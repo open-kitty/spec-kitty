@@ -81,12 +81,9 @@ def coord_mission(tmp_path: Path) -> Path:
     _git(repo, "config", "user.email", "t@example.com")
     _git(repo, "config", "user.name", "Test")
     _git(repo, "config", "commit.gpgsign", "false")
-    # A real spec-kitty project gitignores its own sync-state frame (see e.g.
-    # ``test_accept_residual_partition.py``); without this, the whole-tree
-    # porcelain assertion below would spuriously trip on the offline queue's
-    # ambient ``.kittify/sync-state.json`` local write, which is unrelated to
-    # the #3716 defect under test.
-    (repo / ".gitignore").write_text(".worktrees/\n.kittify/sync-state.json\n", encoding="utf-8")
+    # ``.worktrees/`` is gitignored so the whole-tree porcelain assertion
+    # below only sees what the #3716 defect under test leaves.
+    (repo / ".gitignore").write_text(".worktrees/\n", encoding="utf-8")
 
     fdir = repo / "kitty-specs" / SLUG
     fdir.mkdir(parents=True)

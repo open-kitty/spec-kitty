@@ -447,7 +447,6 @@ Mission runtime behavior is CLI-owned implementation code, not an external share
 - CLI runtime code may consume `spec-kitty-events` as an external package contract where needed.
 - The CLI must not require the standalone `spec-kitty-runtime` PyPI package at runtime.
 - Do not add release gates that require publishing `spec-kitty-runtime` before the CLI can ship.
-- If SaaS needs analogous mission execution behavior, establish an explicit SaaS-owned boundary or a new shared contract through a reviewed issue before reintroducing a shared runtime package.
 
 ### Development Workflow Requirements
 
@@ -596,39 +595,6 @@ The standing close-out sequence that produces such a PR — accept → resolve i
 - `src/specify_cli/skills/command_installer.py` codifies the boundary for shared skills roots: third-party paths under `.agents/skills/` are never touched unless they are manifest-owned.
 - `src/specify_cli/upgrade/migrations/m_3_1_2_globalize_commands.py` is the motivating hazard: broad `spec-kitty.*` filename matching can incorrectly classify user-authored custom slash commands as shipped assets and remove them.
 - Any future migration, installer, or cleanup path that mutates user-visible command or skill directories must document its ownership proof and show why it cannot hit custom user files.
-
----
-
-## Local Docker Development Governance (`spec-kitty-saas`)
-
-The SaaS repository serves the hosted Team Kitty product, which is no longer actively
-supported. This section binds only work the operator explicitly requests there. When such
-work touches the SaaS repository, all contributors and agents must use a two-mode Docker workflow:
-
-1. **`dev-live` mode** for active implementation loops
-- Live code volumes
-- Django autoreload
-- Vite dev server
-- Primary commands: `make docker-app-up-live`, `make docker-app-down-live`
-
-2. **`prod-like` mode** for pre-merge and pre-deploy validation
-- Image-based parity stack
-- Primary commands: `make docker-app-up`, `make docker-auth-check`, `make docker-app-down`
-
-Mandatory gate:
-- A `prod-like` authenticated preflight must pass before considering SaaS integration work complete.
-
-Operational reference:
-- `spec-kitty-saas/docs/docker-development-modes.md` (sibling SaaS repo checkout)
-
----
-
-## Central CLI-SaaS API Contract
-
-- Hosted backend work (hosted auth, the hosted backend, the SaaS surface) is not done unless the operator asks (ADR `2026-10-06-1`); consumer-side work on the Mission Status Read API is not hosted work. Any change that alters the hosted wire surface must still update the contract below.
-- The published current-state CLI↔SaaS contract lives at `../spec-kitty-saas/contracts/cli-saas-current-api.yaml`.
-- Any CLI change that alters hosted routes, request/response bodies, auth headers, websocket behavior, sync payloads, or tracker control-plane semantics must update that contract in the same change.
-- ADRs, PRDs, and roadmap notes may describe future APIs, but the authoritative reference for what the CLI actually speaks to SaaS today is that contract file.
 
 ---
 

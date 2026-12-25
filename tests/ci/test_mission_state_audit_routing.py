@@ -7,7 +7,7 @@ diff that changes only status files selected no job, and the drift surfaced on t
 unrelated PR that ran the upgrade witness. The ``corpus`` jobs would not have caught it either:
 the reality check passes on a drifted snapshot. The router's ``mission_state`` group therefore
 gates one cheap job, ``mission-state-audit``, that runs the same audit and gate as the upgrade
-witness (``doctor mission-state --audit --fail-on teamspace-blocker``) over the checkout's own
+witness (``doctor mission-state --audit --fail-on blocker``) over the checkout's own
 ``kitty-specs/``.
 
 Every assertion reads the parsed router (``scripts/ci/gate_selection.py``), the one routing
@@ -423,7 +423,7 @@ def executed_audit_modules(tmp_path_factory: pytest.TempPathFactory) -> _AuditCa
 def test_every_executed_audit_module_matches_the_group(executed_audit_modules: _AuditCapture) -> None:
     """Every ``src/`` module the audit executes must match a ``mission_state`` glob (#6090).
 
-    Derived from a real ``doctor mission-state --audit --fail-on teamspace-blocker`` run through the
+    Derived from a real ``doctor mission-state --audit --fail-on blocker`` run through the
     typer app (the argv is read from the CI job), not a hand copy, so the trigger cannot silently
     go stale when the audit's module graph changes (#6058).
 
@@ -448,7 +448,7 @@ def test_every_executed_audit_module_matches_the_group(executed_audit_modules: _
     assert modules >= _AUDIT_ANCHOR_MODULES, (
         f"the audit fixture did not exercise the anchor modules {sorted(_AUDIT_ANCHOR_MODULES)}; derived set was {sorted(modules)}"
     )
-    # The gate CI runs (`--fail-on teamspace-blocker`) fires on the planted drift: exit 1, never swallowed.
+    # The gate CI runs (`--fail-on blocker`) fires on the planted drift: exit 1, never swallowed.
     assert run.exit_code == 1, f"the audit gate must exit 1 over the drifting fixture, got {run.exit_code}"
     # The fixture's purpose: the audit reported the mission and produced the SNAPSHOT_DRIFT finding.
     findings = {(m["mission_slug"], f["code"]) for m in run.report["missions"] for f in m["findings"]}
@@ -533,7 +533,7 @@ def test_the_nightly_run_audits_main() -> None:
 
     (command,) = _audit_commands(job)
     assert "--audit" in command and "--json" in command
-    assert command[command.index("--fail-on") + 1] == "teamspace-blocker"
+    assert command[command.index("--fail-on") + 1] == "blocker"
     assert "--mission" not in command
     assert any("upload-artifact" in str(s.get("uses", "")) for s in job["steps"]), "the report is uploaded"
     assert "changes" not in job.get("needs", []), "no path gating: the nightly audits main unconditionally"

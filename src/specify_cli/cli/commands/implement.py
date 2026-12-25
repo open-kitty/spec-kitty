@@ -394,7 +394,9 @@ def _print_workspace_ready_banner(result: Any, workspace_path: Path, lane_test_i
         console.print("[bold cyan]Lane-specific test environment (FR-006):[/bold cyan]")
         for key, value in sorted(lane_env.items()):
             console.print(f"  export {key}={value}")
-        console.print("[dim]Two parallel SaaS / Django lanes will collide on a single shared test DB unless these are exported in the lane's test process.[/dim]")
+        console.print(
+            "[dim]Two parallel lanes of a Django-style project will collide on a single shared test DB unless these are exported in the lane's test process.[/dim]"
+        )
     _print_lane_test_invocation(lane_test_invocation)
 
 

@@ -8,13 +8,13 @@ from pathlib import Path
 import pytest
 
 from specify_cli.audit.models import (
-    TEAMSPACE_BLOCKER_CODES,
+    BLOCKER_CODES,
     AuditOptions,
     MissionAuditResult,
     MissionFinding,
     RepoAuditReport,
     Severity,
-    is_teamspace_blocker,
+    is_blocker,
 )
 
 # ---------------------------------------------------------------------------
@@ -193,20 +193,20 @@ class TestMissionFinding:
         assert d["detail"] == "mission_id field absent"
 
 
-class TestTeamspaceBlockers:
-    def test_all_errors_are_teamspace_blockers(self) -> None:
+class TestBlockers:
+    def test_all_errors_are_blockers(self) -> None:
         f = MissionFinding(code="UNKNOWN", severity=Severity.ERROR, artifact_path="x")
-        assert is_teamspace_blocker(f) is True
+        assert is_blocker(f) is True
 
-    def test_legacy_warning_is_teamspace_blocker(self) -> None:
+    def test_legacy_warning_is_blocker(self) -> None:
         f = MissionFinding(code="LEGACY_KEY", severity=Severity.WARNING, artifact_path="x")
-        assert is_teamspace_blocker(f) is True
+        assert is_blocker(f) is True
 
-    def test_non_blocking_warning_is_not_teamspace_blocker(self) -> None:
+    def test_non_blocking_warning_is_not_blocker(self) -> None:
         f = MissionFinding(code="ACTOR_DRIFT", severity=Severity.WARNING, artifact_path="x")
-        assert is_teamspace_blocker(f) is False
+        assert is_blocker(f) is False
 
-    def test_contract_codes_include_teamspace_import_risks(self) -> None:
+    def test_contract_codes_include_integrity_risks(self) -> None:
         assert {
             "CORRUPT_JSONL",
             "DUPLICATE_MISSION_ID",
@@ -214,7 +214,7 @@ class TestTeamspaceBlockers:
             "IDENTITY_MISSING",
             "LEGACY_KEY",
             "SNAPSHOT_DRIFT",
-        }.issubset(TEAMSPACE_BLOCKER_CODES)
+        }.issubset(BLOCKER_CODES)
 
 
 # ---------------------------------------------------------------------------
@@ -258,13 +258,13 @@ class TestMissionAuditResult:
         r = _make_result(findings=[MissionFinding(code="LEGACY_KEY", severity=Severity.WARNING, artifact_path="x")])
         assert r.has_warnings is True
 
-    def test_has_teamspace_blockers_true_for_legacy_warning(self) -> None:
+    def test_has_blockers_true_for_legacy_warning(self) -> None:
         r = _make_result(findings=[MissionFinding(code="LEGACY_KEY", severity=Severity.WARNING, artifact_path="x")])
-        assert r.has_teamspace_blockers is True
+        assert r.has_blockers is True
 
-    def test_has_teamspace_blockers_false_for_non_blocking_warning(self) -> None:
+    def test_has_blockers_false_for_non_blocking_warning(self) -> None:
         r = _make_result(findings=[MissionFinding(code="ACTOR_DRIFT", severity=Severity.WARNING, artifact_path="x")])
-        assert r.has_teamspace_blockers is False
+        assert r.has_blockers is False
 
     def test_finding_codes(self) -> None:
         r = _make_result(
@@ -284,7 +284,7 @@ class TestMissionAuditResult:
         assert "findings" in d
         assert "finding_count" in d
         assert "has_errors" in d
-        assert "has_teamspace_blockers" in d
+        assert "has_blockers" in d
 
     def test_to_dict_mission_dir_is_string(self) -> None:
         r = _make_result()

@@ -275,7 +275,7 @@ class WorkspaceContext:
     # Lane-specific test database isolation env vars (FR-006).
     # Empty dict for repo-root planning workspaces (no parallel-lane DB risk).
     # Populated by `lane_test_env(mission_slug, lane_id)` so two parallel
-    # SaaS / Django lanes cannot collide on a single shared test DB.
+    # Django-style lanes cannot collide on a single shared test DB.
     lane_test_env: dict[str, str] | None = None
 
     def to_dict(self) -> dict[str, Any]:

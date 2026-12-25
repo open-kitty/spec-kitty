@@ -45,7 +45,7 @@ routing, and the canonical work-package lifecycle FSM.
 3. `target_branch` is resolved **exactly once** per operation and threaded onto
    the context; no downstream surface re-derives it.
 4. `mid8` is derived **exactly once** as `mission_id[:8]`.
-5. Lifecycle authority remains host-owned even when hosted moments are enabled.
+5. Lifecycle authority remains host-owned even when a status-event handler is registered.
 
 ## Single Commit Destination (CommitTarget)
 
@@ -147,7 +147,7 @@ flowchart LR
     workspace["Workspace / worktree lifecycle"]
     status["status/ OHS facade (Mission Management)"]
     guard["commit_guard.evaluate"]
-    moments["Zeitgeist moment (drain-gated, after local persistence)"]
+    moments["status/adapters.py produce seam (no default handler, after local persistence)"]
 
     cmd --> runtime
     runtime --> workspace

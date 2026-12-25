@@ -1,6 +1,6 @@
 """Lane-specific environment helpers.
 
-WP01/T006 (FR-006): Two parallel SaaS / Django lanes must not share a single
+WP01/T006 (FR-006): Two parallel lanes of a Django-style project must not share a single
 test database. The fix is to derive a lane-suffixed test database identifier
 from the mission slug and lane id, and surface it via an environment variable
 that the per-lane test invocation reads.

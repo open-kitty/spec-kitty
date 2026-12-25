@@ -2,8 +2,8 @@
 
 Mission spec-kitty-home-isolation (issue #2171), WP05 — FR-009, FR-010, SC-004.
 
-The state doctor's reported global-sync root, and the per-surface presence
-checks under ``StateRoot.GLOBAL_SYNC``, must resolve to
+The state doctor's reported global-home root, and the per-surface presence
+checks under ``StateRoot.GLOBAL_HOME``, must resolve to
 ``get_runtime_root().base`` under every supported env configuration — never an
 independently recomputed ``~/.spec-kitty`` literal.
 """
@@ -34,12 +34,12 @@ from tests.architectural._lifted_state import test_reported_root_matches_runtime
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 
-def _sync_config_present(report: StateRootsReport) -> bool:
-    """Return whether the ``sync_config`` surface was reported present."""
-    return next(s.present for s in report.surfaces if s.surface.name == "sync_config")
+def _session_present(report: StateRootsReport) -> bool:
+    """Return whether the ``legacy_session_json`` surface was reported present."""
+    return next(s.present for s in report.surfaces if s.surface.name == "legacy_session_json")
 
 
-def test_global_sync_surface_resolves_under_env_root(tmp_path, monkeypatch):
+def test_global_home_surface_resolves_under_env_root(tmp_path, monkeypatch):
     """A ``~/.spec-kitty/`` surface is found under the env root, not HOME."""
     real_home = tmp_path / "home"
     real_home.mkdir()
@@ -48,13 +48,13 @@ def test_global_sync_surface_resolves_under_env_root(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: real_home))
     monkeypatch.setenv("SPEC_KITTY_HOME", str(env_root))
 
-    # sync_config pattern is "~/.spec-kitty/config.toml" -> base / "config.toml".
-    (env_root / "config.toml").write_text("[sync]\n")
+    # legacy_session_json pattern is "~/.spec-kitty/session.json" -> base / "session.json".
+    (env_root / "session.json").write_text("{}\n")
 
-    assert _sync_config_present(check_state_roots(tmp_path)) is True
+    assert _session_present(check_state_roots(tmp_path)) is True
 
 
-def test_global_sync_surface_ignores_legacy_default_home(tmp_path, monkeypatch):
+def test_global_home_surface_ignores_legacy_default_home(tmp_path, monkeypatch):
     """A file only under ~/.spec-kitty is NOT present when env root wins."""
     real_home = tmp_path / "home"
     real_home.mkdir()
@@ -65,13 +65,13 @@ def test_global_sync_surface_ignores_legacy_default_home(tmp_path, monkeypatch):
 
     legacy = real_home / ".spec-kitty"
     legacy.mkdir()
-    (legacy / "config.toml").write_text("[sync]\n")
+    (legacy / "session.json").write_text("{}\n")
 
-    assert _sync_config_present(check_state_roots(tmp_path)) is False
+    assert _session_present(check_state_roots(tmp_path)) is False
 
 
-def test_global_sync_bare_pattern_resolves_under_base(tmp_path, monkeypatch):
-    """A bare (non-``~/``) GLOBAL_SYNC pattern joins directly onto base."""
+def test_global_home_bare_pattern_resolves_under_base(tmp_path, monkeypatch):
+    """A bare (non-``~/``) GLOBAL_HOME pattern joins directly onto base."""
     env_root = tmp_path / "custom-home"
     env_root.mkdir()
     monkeypatch.setenv("SPEC_KITTY_HOME", str(env_root))
@@ -80,7 +80,7 @@ def test_global_sync_bare_pattern_resolves_under_base(tmp_path, monkeypatch):
     surface = StateSurface(
         name="synthetic_bare",
         path_pattern="bare-marker",
-        root=StateRoot.GLOBAL_SYNC,
+        root=StateRoot.GLOBAL_HOME,
         format=StateFormat.TEXT,
         authority=AuthorityClass.LOCAL_RUNTIME,
         git_class=GitClass.OUTSIDE_REPO,

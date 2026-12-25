@@ -8,8 +8,6 @@ related:
 - api/cli-commands
 - api/configuration
 - adr/3.x/2026-08-16-5-operator-config-env-expansion-seam
-- adr/3.x/2026-09-26-3-hosted-interaction-opt-in
-- context/team-kitty
 ---
 # Environment Variables Reference
 
@@ -213,8 +211,7 @@ is only ever printed when it is on the fail-closed printable-var allowlist — e
 shows presence and tier only.
 
 **See also**: [ADR: operator config env-expansion seam](../adr/3.x/2026-08-16-5-operator-config-env-expansion-seam.md),
-[Configuration Reference § env_file Pointer](configuration.md#env_file-pointer),
-[Team Kitty](../context/team-kitty.md).
+[Configuration Reference § env_file Pointer](configuration.md#env_file-pointer).
 
 ---
 
@@ -425,7 +422,6 @@ The codebase also contains test and harness overrides such as `SPEC_KITTY_TEST_M
 - [Non-Interactive Init](../guides/how-to/installation/non-interactive-init.md) — Common automation patterns
 - [ADR: operator config env-expansion seam](../adr/3.x/2026-08-16-5-operator-config-env-expansion-seam.md) — the `.kitty.env` / provenance-token mechanism
 - [ADR: default-off rc release channel](../adr/3.x/2026-08-16-4-rc-release-channel.md) — `SPEC_KITTY_PRERELEASE`
-- [Team Kitty](../context/team-kitty.md) — the hosted surfaces removed in #6164 and what stays
 
 ## Getting Started
 

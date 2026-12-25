@@ -200,8 +200,7 @@ def slug_from_git_remote(repo_root: Path) -> str | None:
     Uses the transport view (``git remote get-url``, which applies any
     global ``url.<base>.insteadOf`` rewrite) rather than the raw configured
     URL on purpose, triaged against spec-kitty#113: #111's raw-config
-    criterion is for sites that consume the URL's *host* (forge admission
-    in ``zeitgeist_client/repo_identity.py``). This function only ever
+    criterion is for sites that consume the URL's *host*. This function only ever
     consumes the URL's trailing path segment (the repo name) via
     ``url.split("/")[-1]``, and ``insteadOf`` is a pure prefix substitution
     — it can rewrite the host but can never alter what comes after the

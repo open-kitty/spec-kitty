@@ -213,7 +213,7 @@ Spec Kitty is inspired by spec-driven development workflows, but adds repo-nativ
 
 ### Does Spec Kitty require a SaaS service?
 
-No. Spec Kitty is local-first and stores its core artifacts in your repo. Hosted tracker and sync integrations are optional.
+No. Spec Kitty is local-first and stores its core artifacts in your repo; it ships no hosted integration.
 
 ## Development
 

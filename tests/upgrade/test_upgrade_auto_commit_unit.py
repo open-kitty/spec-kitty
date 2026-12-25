@@ -13,7 +13,6 @@ import typer
 import specify_cli.cli.commands.upgrade as upgrade_cmd
 from specify_cli.upgrade import autocommit
 from specify_cli.upgrade.migrations.base import MigrationResult
-from specify_cli.upgrade.outcome import MissionStateReportOutcome
 from specify_cli.upgrade.runner import UpgradeResult
 
 
@@ -1097,11 +1096,11 @@ def test_upgrade_no_migrations_respects_no_worktrees_for_schema_stamp(
     assert "schema_version" not in worktree_metadata["spec_kitty"]
 
 
-def test_upgrade_no_migrations_surfaces_teamspace_mission_state_report(
+def test_upgrade_no_migrations_runs_the_mission_state_report(
     tmp_path: Path,
     monkeypatch,
 ) -> None:
-    """A normal upgrade run reports TeamSpace mission-state readiness even when up to date."""
+    """A normal upgrade run runs the report-only mission-state step even when up to date."""
     project_path = _setup_upgrade_project(tmp_path)
     monkeypatch.setattr(Path, "cwd", lambda: project_path)
     monkeypatch.setattr(autocommit, "git_status_paths", lambda _rp: set())
@@ -1109,15 +1108,14 @@ def test_upgrade_no_migrations_surfaces_teamspace_mission_state_report(
 
     calls: list[dict[str, object]] = []
 
-    def _fake_offer(project_path: Path, **kwargs):
+    def _fake_report(project_path: Path, **kwargs):
         kwargs["project_path"] = project_path
         calls.append(kwargs)
-        return MissionStateReportOutcome(pending=True)
 
     monkeypatch.setattr(
         upgrade_cmd,
-        "report_teamspace_mission_state_blockers",
-        _fake_offer,
+        "_report_coordination_husks",
+        _fake_report,
     )
 
     _run_upgrade(
@@ -1133,8 +1131,8 @@ def test_upgrade_no_migrations_surfaces_teamspace_mission_state_report(
 
     assert len(calls) == 1
     assert calls[0]["project_path"] == project_path
-    # Report-only (ADR 2026-10-07-1): no consent or dry-run parameter reaches the gate.
-    assert set(calls[0]) == {"project_path", "console"}
+    # Report-only (ADR 2026-10-07-1): no consent or dry-run parameter reaches the step.
+    assert set(calls[0]) == {"project_path"}
 
 
 def test_upgrade_dry_run_skips_auto_commit(

@@ -145,7 +145,7 @@ Every page in `docs/architecture/`. These pages capture design rationale and mod
 
 - [Architecture Vision (living)](vision/README.md) — current and future forward intent, including the 4.x forward signal.
 - [Architecture Diagrams (living C4)](diagrams/README.md) — the living C4 model and how its modules map onto the enforced layer packages.
-- [Diagrams: System Context (living)](diagrams/01_context/README.md) — C4 level 1 for the shipped host boundary; retired Team Kitty SaaS and Zeitgeist clients are recorded as history.
+- [Diagrams: System Context (living)](diagrams/01_context/README.md) — C4 level 1 for the shipped host boundary.
 - [Diagrams: Containers (living)](diagrams/02_containers/README.md) — C4 level 2.
 - [Diagrams: Runtime/Execution Domain (living)](diagrams/02_containers/runtime-execution-domain.md) — C4 level 2 container detail.
 - [Diagrams: Components (living)](diagrams/03_components/README.md) — C4 level 3.
@@ -184,7 +184,7 @@ Every page in `docs/architecture/`. These pages capture design rationale and mod
 - [WP runtime-state eviction](wp-runtime-state-eviction.md) — evicting runtime-mutable state into the event log.
 - [Doctrine artifact kinds](doctrine-kinds.md) — what each of the eight doctrine artifact kinds is for, with a built-in example of each.
 - [SPDD and the REASONS Canvas](spdd-reasons.md) — the opt-in Structured-Prompt-Driven Development artifact set and its change-intent canvas.
-- [Team Kitty and Zeitgeist](../context/team-kitty.md) — the **historical** hosted model (removed from this repository in #6164): CLI → per-team Zeitgeist relay → Team Kitty Pulse, with the lane-transition sequence diagram. Kept for orientation only.
+- [Team Kitty and Zeitgeist](../context/team-kitty.md) — the retired hosted vocabulary (removed from this repository in #6164) and what open-core keeps.
 
 ### Status, trail & workflow models
 

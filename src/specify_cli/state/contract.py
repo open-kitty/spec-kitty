@@ -23,7 +23,7 @@ _SKILLS_PROJECTION_OWNER_COMMAND = "spec-kitty upgrade"
 class StateRoot(StrEnum):
     """Root directory that anchors a family of state surfaces.
 
-    ``GLOBAL_SYNC`` surface patterns below carry a documentation-only
+    ``GLOBAL_HOME`` surface patterns below carry a documentation-only
     ``~/.spec-kitty/`` prefix; their absolute resolution is NOT computed here.
     Resolution is anchored at the authoritative runtime root
     (``specify_cli.paths.get_runtime_root().base``), which honors
@@ -33,7 +33,7 @@ class StateRoot(StrEnum):
     PROJECT = "project"  # .kittify/
     FEATURE = "feature"  # kitty-specs/<feature>/
     GLOBAL_RUNTIME = "global_runtime"  # ~/.kittify/
-    GLOBAL_SYNC = "global_sync"  # get_runtime_root().base (default ~/.spec-kitty/)
+    GLOBAL_HOME = "global_home"  # get_runtime_root().base (default ~/.spec-kitty/)
     GIT_INTERNAL = "git_internal"  # .git/spec-kitty/
 
 
@@ -268,24 +268,6 @@ STATE_SURFACES: tuple[StateSurface, ...] = (
             "Historical residue: previously written by `spec-kitty charter lint` "
             "(charter_runtime/lint/engine), deleted with the governance package "
             "in 4.0.0. Machine-local decay-scan diagnostic; never commit (#3435)."
-        ),
-        cleanup_policy=CleanupPolicy(RetentionRule.MANUAL),
-    ),
-    StateSurface(
-        name="sync_local_commit_state",
-        path_pattern=".kittify/sync-state.json",
-        root=StateRoot.PROJECT,
-        format=StateFormat.JSON,
-        authority=AuthorityClass.LOCAL_RUNTIME,
-        git_class=GitClass.IGNORED,
-        owner_module="legacy",
-        creation_trigger="historical",
-        atomic_write=True,
-        notes=(
-            "Historical residue: previously owned by sync/local_commit "
-            "(machine-local SaaS sync relay queue), deleted with the sync "
-            "transport (#114); not referenced by current 2.x source. Never "
-            "commit if still present on disk."
         ),
         cleanup_policy=CleanupPolicy(RetentionRule.MANUAL),
     ),
@@ -717,128 +699,15 @@ STATE_SURFACES: tuple[StateSurface, ...] = (
         cleanup_policy=CleanupPolicy(RetentionRule.NEVER),
     ),
     # -----------------------------------------------------------------------
-    # Section E -- User-Home Sync (~/.spec-kitty/) -- partly historical, see below
+    # Section E -- User Home (~/.spec-kitty/) -- historical
     # -----------------------------------------------------------------------
-    StateSurface(
-        name="sync_config",
-        path_pattern="~/.spec-kitty/config.toml",
-        root=StateRoot.GLOBAL_SYNC,
-        format=StateFormat.TOML,
-        authority=AuthorityClass.AUTHORITATIVE,
-        git_class=GitClass.OUTSIDE_REPO,
-        owner_module="auth/server_target",
-        creation_trigger="operator-authored; no command writes this file",
-        cleanup_policy=CleanupPolicy(RetentionRule.NEVER),
-    ),
-    StateSurface(
-        name="sync_credentials",
-        path_pattern="~/.spec-kitty/credentials",
-        root=StateRoot.GLOBAL_SYNC,
-        format=StateFormat.TOML,
-        authority=AuthorityClass.DEPRECATED,
-        git_class=GitClass.OUTSIDE_REPO,
-        owner_module="legacy",
-        creation_trigger="historical",
-        deprecated=True,
-        notes=(
-            "Historical residue: written by the retired tracker integration "
-            "(tracker/credentials, ADR 2026-12-17-1) and, before #6164, by the "
-            "hosted authentication; may still hold tokens. No current module "
-            "reads, rewrites or deletes it: the operator removes it by hand."
-        ),
-        cleanup_policy=CleanupPolicy(RetentionRule.RETIRED),
-    ),
+    # The tracker cache was tombstoned with the tracker integration
+    # (ADR 2026-12-17-1).
     # -----------------------------------------------------------------------
-    # The lamport_clock through scoped_queue and project_sync_store through
-    # project_sync_migration_reports runs below describe on-disk surfaces of
-    # the hosted CLI<->SaaS sync transport deleted in #114 (clock, offline
-    # queue, sync daemon, ProjectSyncStore, machine layout generation,
-    # project-store migration). They are frozen/historical and fully
-    # tombstoned: no current module creates or reads any of these paths. The
-    # tracker surfaces above (sync_credentials, tracker_cache) were tombstoned
-    # with the tracker integration (ADR 2026-12-17-1).
-    # -----------------------------------------------------------------------
-    StateSurface(
-        name="lamport_clock",
-        path_pattern="~/.spec-kitty/clock.json",
-        root=StateRoot.GLOBAL_SYNC,
-        format=StateFormat.JSON,
-        authority=AuthorityClass.DEPRECATED,
-        git_class=GitClass.OUTSIDE_REPO,
-        owner_module="legacy",
-        creation_trigger="historical",
-        deprecated=True,
-        notes="Historical residue: previously owned by sync/clock, deleted with the sync transport (#114); not referenced by current 2.x source.",
-        cleanup_policy=CleanupPolicy(RetentionRule.RETIRED),
-    ),
-    StateSurface(
-        name="active_queue_scope",
-        path_pattern="~/.spec-kitty/active_queue_scope",
-        root=StateRoot.GLOBAL_SYNC,
-        format=StateFormat.TEXT,
-        authority=AuthorityClass.DEPRECATED,
-        git_class=GitClass.OUTSIDE_REPO,
-        owner_module="legacy",
-        creation_trigger="historical",
-        deprecated=True,
-        notes="Historical residue: previously owned by sync/queue, deleted with the sync transport (#114); not referenced by current 2.x source.",
-        cleanup_policy=CleanupPolicy(RetentionRule.RETIRED),
-    ),
-    StateSurface(
-        name="sync_daemon_control",
-        path_pattern="~/.spec-kitty/sync-daemon",
-        root=StateRoot.GLOBAL_SYNC,
-        format=StateFormat.TEXT,
-        authority=AuthorityClass.DEPRECATED,
-        git_class=GitClass.OUTSIDE_REPO,
-        owner_module="legacy",
-        creation_trigger="historical",
-        deprecated=True,
-        notes=(
-            "Historical residue: previously owned by sync/daemon (trigger "
-            "was machine-global sync daemon bootstrap), deleted with the "
-            "sync transport (#114); not referenced by current 2.x source."
-        ),
-        cleanup_policy=CleanupPolicy(RetentionRule.RETIRED),
-    ),
-    StateSurface(
-        name="legacy_queue",
-        path_pattern="~/.spec-kitty/queue.db",
-        root=StateRoot.GLOBAL_SYNC,
-        format=StateFormat.SQLITE,
-        authority=AuthorityClass.DEPRECATED,
-        git_class=GitClass.OUTSIDE_REPO,
-        owner_module="legacy",
-        creation_trigger="historical",
-        deprecated=True,
-        notes=(
-            "Historical residue: previously owned by sync/queue "
-            "(unauthenticated offline queue), deleted with the sync "
-            "transport (#114); not referenced by current 2.x source."
-        ),
-        cleanup_policy=CleanupPolicy(RetentionRule.RETIRED),
-    ),
-    StateSurface(
-        name="scoped_queue",
-        path_pattern="~/.spec-kitty/queues/queue-<hash>.db",
-        root=StateRoot.GLOBAL_SYNC,
-        format=StateFormat.SQLITE,
-        authority=AuthorityClass.DEPRECATED,
-        git_class=GitClass.OUTSIDE_REPO,
-        owner_module="legacy",
-        creation_trigger="historical",
-        deprecated=True,
-        notes=(
-            "Historical residue: previously owned by sync/queue "
-            "(authenticated-scope offline queue), deleted with the sync "
-            "transport (#114); not referenced by current 2.x source."
-        ),
-        cleanup_policy=CleanupPolicy(RetentionRule.RETIRED),
-    ),
     StateSurface(
         name="tracker_cache",
         path_pattern="~/.spec-kitty/trackers/<scope>.db",
-        root=StateRoot.GLOBAL_SYNC,
+        root=StateRoot.GLOBAL_HOME,
         format=StateFormat.SQLITE,
         authority=AuthorityClass.DEPRECATED,
         git_class=GitClass.OUTSIDE_REPO,
@@ -850,112 +719,6 @@ STATE_SURFACES: tuple[StateSurface, ...] = (
             "checkpoints and Work Package mappings (tracker/store, ADR "
             "2026-12-17-1). The mappings are the operator's own record; no "
             "current module reads, rewrites or deletes the file."
-        ),
-        cleanup_policy=CleanupPolicy(RetentionRule.RETIRED),
-    ),
-    StateSurface(
-        name="project_sync_store",
-        path_pattern="~/.spec-kitty/projects/<canonical-uuid>/sync/sync.db",
-        root=StateRoot.GLOBAL_SYNC,
-        format=StateFormat.SQLITE,
-        authority=AuthorityClass.DEPRECATED,
-        git_class=GitClass.OUTSIDE_REPO,
-        owner_module="legacy",
-        creation_trigger="historical",
-        deprecated=True,
-        notes=(
-            "Historical residue: previously owned by sync/project_store "
-            "(one transactionally coherent hosted-sync aggregate per "
-            "canonical UUID), deleted with the sync transport (#114); not "
-            "referenced by current 2.x source."
-        ),
-        cleanup_policy=CleanupPolicy(RetentionRule.RETIRED),
-    ),
-    StateSurface(
-        name="project_sync_egress_lock",
-        path_pattern="~/.spec-kitty/projects/<canonical-uuid>/sync/egress.lock",
-        root=StateRoot.GLOBAL_SYNC,
-        format=StateFormat.LOCKFILE,
-        authority=AuthorityClass.DEPRECATED,
-        git_class=GitClass.OUTSIDE_REPO,
-        owner_module="legacy",
-        creation_trigger="historical",
-        deprecated=True,
-        notes=(
-            "Historical residue: previously owned by sync/project_store "
-            "(transport/result barrier acquisition), deleted with the "
-            "sync transport (#114); not referenced by current 2.x source."
-        ),
-        cleanup_policy=CleanupPolicy(RetentionRule.RETIRED),
-    ),
-    StateSurface(
-        name="project_sync_layout_generation",
-        path_pattern="~/.spec-kitty/projects/.layout-generation.json",
-        root=StateRoot.GLOBAL_SYNC,
-        format=StateFormat.JSON,
-        authority=AuthorityClass.DEPRECATED,
-        git_class=GitClass.OUTSIDE_REPO,
-        owner_module="legacy",
-        creation_trigger="historical",
-        deprecated=True,
-        notes=(
-            "Historical residue: previously owned by sync/layout_generation "
-            "(machine-wide current-writer generation and cutover mode), "
-            "deleted with the sync transport (#114); not referenced by "
-            "current 2.x source."
-        ),
-        cleanup_policy=CleanupPolicy(RetentionRule.RETIRED),
-    ),
-    StateSurface(
-        name="project_sync_layout_generation_lock",
-        path_pattern="~/.spec-kitty/projects/.layout-generation.lock",
-        root=StateRoot.GLOBAL_SYNC,
-        format=StateFormat.LOCKFILE,
-        authority=AuthorityClass.DEPRECATED,
-        git_class=GitClass.OUTSIDE_REPO,
-        owner_module="legacy",
-        creation_trigger="historical",
-        deprecated=True,
-        notes=(
-            "Historical residue: previously owned by sync/layout_generation "
-            "(machine layout authority acquisition), deleted with the sync "
-            "transport (#114); not referenced by current 2.x source."
-        ),
-        cleanup_policy=CleanupPolicy(RetentionRule.RETIRED),
-    ),
-    StateSurface(
-        name="project_sync_layout_generation_marker",
-        path_pattern="~/.spec-kitty/projects/.layout-generation.initialized",
-        root=StateRoot.GLOBAL_SYNC,
-        format=StateFormat.TEXT,
-        authority=AuthorityClass.DEPRECATED,
-        git_class=GitClass.OUTSIDE_REPO,
-        owner_module="legacy",
-        creation_trigger="historical",
-        deprecated=True,
-        notes=(
-            "Historical residue: previously owned by sync/layout_generation "
-            "(fail-closed evidence that a missing layout record is data "
-            "loss), deleted with the sync transport (#114); not referenced "
-            "by current 2.x source."
-        ),
-        cleanup_policy=CleanupPolicy(RetentionRule.RETIRED),
-    ),
-    StateSurface(
-        name="project_sync_migration_reports",
-        path_pattern=("~/.spec-kitty/projects/<canonical-uuid>/sync/migration/reports/"),
-        root=StateRoot.GLOBAL_SYNC,
-        format=StateFormat.DIRECTORY,
-        authority=AuthorityClass.DEPRECATED,
-        git_class=GitClass.OUTSIDE_REPO,
-        owner_module="legacy",
-        creation_trigger="historical",
-        deprecated=True,
-        notes=(
-            "Historical residue: previously owned by "
-            "sync/project_store_migration (non-sensitive counts, IDs, "
-            "hashes, phases, and reason codes only), deleted with the sync "
-            "transport (#114); not referenced by current 2.x source."
         ),
         cleanup_policy=CleanupPolicy(RetentionRule.RETIRED),
     ),
@@ -1022,20 +785,7 @@ STATE_SURFACES: tuple[StateSurface, ...] = (
     StateSurface(
         name="legacy_session_json",
         path_pattern="~/.spec-kitty/session.json",
-        root=StateRoot.GLOBAL_SYNC,
-        format=StateFormat.JSON,
-        authority=AuthorityClass.DEPRECATED,
-        git_class=GitClass.OUTSIDE_REPO,
-        owner_module="legacy",
-        creation_trigger="historical",
-        deprecated=True,
-        notes="Historical residue, not referenced by current 2.x source",
-        cleanup_policy=CleanupPolicy(RetentionRule.RETIRED),
-    ),
-    StateSurface(
-        name="legacy_lamport_clock",
-        path_pattern="~/.spec-kitty/events/lamport_clock.json",
-        root=StateRoot.GLOBAL_SYNC,
+        root=StateRoot.GLOBAL_HOME,
         format=StateFormat.JSON,
         authority=AuthorityClass.DEPRECATED,
         git_class=GitClass.OUTSIDE_REPO,
@@ -1048,7 +798,7 @@ STATE_SURFACES: tuple[StateSurface, ...] = (
     StateSurface(
         name="legacy_mission_sessions",
         path_pattern="~/.spec-kitty/missions/*/session.json",
-        root=StateRoot.GLOBAL_SYNC,
+        root=StateRoot.GLOBAL_HOME,
         format=StateFormat.JSON,
         authority=AuthorityClass.DEPRECATED,
         git_class=GitClass.OUTSIDE_REPO,
@@ -1061,7 +811,7 @@ STATE_SURFACES: tuple[StateSurface, ...] = (
     StateSurface(
         name="legacy_reset_backups",
         path_pattern="~/.spec-kitty/reset-backup-*",
-        root=StateRoot.GLOBAL_SYNC,
+        root=StateRoot.GLOBAL_HOME,
         format=StateFormat.DIRECTORY,
         authority=AuthorityClass.DEPRECATED,
         git_class=GitClass.OUTSIDE_REPO,

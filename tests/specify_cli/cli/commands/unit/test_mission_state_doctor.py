@@ -46,8 +46,8 @@ def test_resolve_fail_on_none() -> None:
     assert ms._resolve_fail_on(None) == (None, False)
 
 
-def test_resolve_fail_on_teamspace_blocker() -> None:
-    sev, blocker = ms._resolve_fail_on("teamspace-blocker")
+def test_resolve_fail_on_blocker() -> None:
+    sev, blocker = ms._resolve_fail_on("blocker")
     assert sev is None and blocker is True
 
 
@@ -136,7 +136,7 @@ class _Report:
             "total_missions": 1,
             "missions_with_errors": 0,
             "missions_with_warnings": 0,
-            "teamspace_blockers": 0,
+            "blockers": 0,
         }
     )
 
@@ -256,7 +256,7 @@ def test_print_rich_audit_report_with_findings() -> None:
             "total_missions": 1,
             "missions_with_errors": 1,
             "missions_with_warnings": 0,
-            "teamspace_blockers": 0,
+            "blockers": 0,
         },
     )
     ms._print_rich_audit_report(report)

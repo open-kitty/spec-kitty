@@ -1560,8 +1560,8 @@ def init(  # noqa: C901
             # (#7555, `_commit_init_writes`; `--no-commit` opts out).
 
             # Persist a local canonical ProjectInitialized event before any
-            # status fan-out so local dashboards and TeamSpace import always
-            # see a complete project history (issue #1067).
+            # status fan-out so local readers always see a complete project
+            # history (issue #1067).
             try:
                 from specify_cli.identity.project import ensure_identity
                 from specify_cli.status import emit_project_initialized

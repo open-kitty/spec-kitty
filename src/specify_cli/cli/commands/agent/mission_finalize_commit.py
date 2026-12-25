@@ -795,7 +795,7 @@ def _run_commit_pipeline(
     """Phase: the post-validate-only commit pipeline.
 
     Seeds canonical state, computes lanes, scaffolds acceptance-matrix, syncs the
-    dossier, commits artifacts, emits SaaS WPCreated, and reports success. Only
+    dossier, commits artifacts, emits WPCreated, and reports success. Only
     ever reached when ``not validate_only`` (INV-6).
 
     A ``--target-branch`` override that just rewrote meta.json
@@ -824,7 +824,7 @@ def _run_commit_pipeline(
     alongside our ``target_branch`` write); an unconditional flip in that
     case fooled ``_revert_unpersisted_target_branch_override``'s ``not
     meta_commit_progress.committed`` guard into skipping a real revert when a
-    LATER step in this function (SaaS emission, the JSON report) goes on to
+    LATER step in this function (event emission, the JSON report) goes on to
     raise, leaving a permanently dangling meta.json write. Reading
     ``commit_outcome.files_committed`` -- a value ``_commit_finalize_
     artifacts`` already computes -- needs no new state to close this.

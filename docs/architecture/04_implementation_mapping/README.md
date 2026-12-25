@@ -101,11 +101,6 @@ configuration reader, the runtime-moment, live-work and decision-widen surfaces,
 status bridge to the relay and the SaaS tracker providers were removed from open-core (#6164; the code is preserved in `spec-kitty/event-router`). Nothing in this map describes
 them as live.
 
-These are guarded against silent reintroduction of the retired surfaces by
-`tests/architectural/test_no_retired_subsystems.py` and the `pyproject.toml`
-TID251 ban block; the surviving `SPEC_KITTY_SYNC_*` / `SPEC_KITTY_*_SAAS_*` env
-vars are sanctioned by design.
-
 ---
 
 ## Level 1 — System Context → Boundary Mapping

@@ -59,9 +59,8 @@ flowchart LR
     sk <-->|reads and writes canonical project state| repo
 ```
 
-Team Kitty SaaS and the Zeitgeist relay are **not** part of the current boundary: their client
-code (auth, the Zeitgeist and SaaS client packages, the drain posture) was removed from this
-repository in #6164. The rows below record them only as history.
+No hosted service is part of the boundary: the hosted clients were removed from this
+repository in #6164.
 
 ## Planned Charter Read and Write Transition
 
@@ -171,8 +170,6 @@ flowchart LR
 | Human In Charge | Command invocation and approval checkpoints | Final acceptance authority stays human-owned. |
 | Agent Tooling | Prompt-, skill-, and Op-driven workflow execution | Agents execute within host constraints and the resolved profile's governance scope. |
 | External Orchestrator Provider | Orchestrator API calls | Provider is adapter-only; host remains lifecycle authority. |
-| Team Kitty SaaS | **Historical — removed in #6164.** Browser-mediated OAuth, repository admission and capability mint no longer ship in this repository. | Recorded for orientation only; no shipped client or transport reaches it. |
-| Zeitgeist relay | **Historical — removed in #6164.** The CLI no longer publishes lane-transition moments. | Not part of the current boundary; an unreachable relay cannot affect local persistence because no publish path exists. |
 | External Tracker Systems | Tracker commands through the local provider | Tracker binding is optional and discovered, not user-supplied (`2026-04-04-1`). |
 | Project Repository Artifacts | Filesystem state read/write | Repository artifacts are canonical persistent state. |
 
@@ -221,7 +218,7 @@ flowchart LR
 
 ## Boundary and Trade-off Notes
 
-1. Host-owned authority is intentional: orchestration and Team Kitty are pluggable,
+1. Host-owned authority is intentional: orchestration and API consumers are pluggable,
    state-mutation authority is not.
 2. External integrations are optional by design to preserve local-first operation.
 3. The model favors traceability and deterministic behavior over implicit
@@ -240,5 +237,4 @@ flowchart LR
 - ExecutionContext owner + CommitTarget ADR (incl. 2026-06-10 addendum): [`docs/adr/3.x/2026-06-03-2-executioncontext-owner-and-committarget.md`](../../../adr/3.x/2026-06-03-2-executioncontext-owner-and-committarget.md)
 - Container view: [`../02_containers/README.md`](../02_containers/README.md)
 - Component view: [`../03_components/README.md`](../03_components/README.md)
-- Hosted boundary: [Team Kitty and Zeitgeist](../../../context/team-kitty.md), ADR [`2026-09-26-3`](../../../adr/3.x/2026-09-26-3-hosted-interaction-opt-in.md)
 - Charter service strangler ADR: [`2026-10-03-1`](../../../adr/4.x/2026-10-03-1-charter-read-write-service-strangler.md)

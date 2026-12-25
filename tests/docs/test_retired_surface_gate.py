@@ -50,9 +50,8 @@ def test_a_surface_without_a_retired_by_note_is_refused() -> None:
     [
         ("See `src/doctrine/directives/` for the old layout.", "src/doctrine"),
         ("Run `spec-kitty merge --mission x`.", "spec-kitty merge"),
-        ("The bundled zeitgeist_client talks to it.", "Zeitgeist"),
-        ("import specify_cli.sync.daemon", "src/specify_cli/sync"),
-        ("Run `spec-kitty sync now`.", "spec-kitty sync"),
+        ("import specify_cli.dashboard.server", "src/specify_cli/dashboard"),
+        ("Run `spec-kitty dashboard --open`.", "spec-kitty dashboard"),
         ("The glossary lived in src/specify_cli/glossary/.", "src/specify_cli/glossary"),
     ],
 )
@@ -69,7 +68,6 @@ def test_a_retired_surface_is_found(line: str, surface_id: str) -> None:
         "Offering content lives in `src/charter/offering/doctrine-kinds.md`.",
         "The glossary pipeline is `src/glossary/`.",
         "Run `spec-kitty consolidate`.",
-        "The Zeitgeist relay was retired (#6164).",
     ],
 )
 def test_a_live_identifier_is_not_a_hit(line: str) -> None:
@@ -161,7 +159,7 @@ def test_a_new_hit_on_a_living_page_fails_naming_page_and_surface(docs: Path) ->
 
 
 def test_a_second_surface_on_a_burned_down_page_is_new(docs: Path) -> None:
-    _page(docs, "guides/old.md", "Run `spec-kitty merge`.\nThe `zeitgeist_client` package.\n")
+    _page(docs, "guides/old.md", "Run `spec-kitty merge`.\nThe `specify_cli.dashboard` package.\n")
 
     assert [finding.split(":")[0] for finding in gate.check(docs, _BURNDOWN)] == ["NEW guides/old.md"]
 
@@ -258,7 +256,7 @@ def test_other_frontmatter_keys_are_not_scanned(docs: Path) -> None:
 
 
 def test_a_code_list_surface_says_there_is_no_replacement(docs: Path) -> None:
-    _page(docs, "guides/clean.md", "The `specify_cli.sync` package.\n")
+    _page(docs, "guides/clean.md", "The `specify_cli.dashboard` package.\n")
 
     (finding,) = gate.check(docs, _BURNDOWN)
 
@@ -273,10 +271,10 @@ def test_a_code_list_surface_says_there_is_no_replacement(docs: Path) -> None:
         ("entries: [3]\n", "entries[0] must be a mapping"),
         ("entries:\n  - page: a.md\n    issue: '#7523'\n", "needs a page, an issue and a non-empty surfaces mapping"),
         ("entries:\n  - page: a.md\n    issue: '#7523'\n    surfaces: {}\n", "needs a page, an issue and a non-empty surfaces mapping"),
-        ("entries:\n  - {page: a.md, issue: '#7523', surfaces: {Zeitgeist: 0}}\n", "every surface needs a positive integer line count"),
+        ("entries:\n  - {page: a.md, issue: '#7523', surfaces: {src/doctrine: 0}}\n", "every surface needs a positive integer line count"),
         ("entries:\n  - {page: a.md, issue: '#7523', surfaces: {not-a-surface: 1}}\n", "unknown retired surface 'not-a-surface'"),
         (
-            "entries:\n  - {page: a.md, issue: '#7523', surfaces: {Zeitgeist: 1}}\n  - {page: a.md, issue: '#7523', surfaces: {saas_client: 1}}\n",
+            "entries:\n  - {page: a.md, issue: '#7523', surfaces: {src/doctrine: 1}}\n  - {page: a.md, issue: '#7523', surfaces: {spec-kitty merge: 1}}\n",
             "duplicate page a.md",
         ),
     ],

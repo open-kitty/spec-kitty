@@ -118,20 +118,12 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
             item.add_marker(pytest.mark.fast)
 
 
-# (Removed: the _restore_zeitgeist_moment_handlers_around_every_status_test
-# autouse fixture. It re-registered the Zeitgeist moment handlers around every
-# status test after a test's adapters.reset_handlers() wipe. #6164 removed the
-# hosted drain bridge and adapters.ensure_zeitgeist_moment_handlers() with it,
-# so there is no drain producer to re-register — the empty registry a
-# reset_handlers() leaves is now the correct production state.)
-
-
 @pytest.fixture(autouse=True)
 def _disable_status_fanout_for_local_status_tests(
     request: pytest.FixtureRequest,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Keep status persistence tests local even when SaaS sync is enabled.
+    """Keep status persistence tests local: no status fan-out.
 
     The dedicated fan-out preservation tests opt out by file name because they
     intentionally exercise the adapter registry. Ordinary status tests assert
@@ -139,8 +131,6 @@ def _disable_status_fanout_for_local_status_tests(
     dashboard-daemon flows.
     """
     if Path(str(request.node.fspath)).name in ("test_emit_fanout_after_adapter.py",):
-        # (test_zeitgeist_moment_handler.py was removed with the hosted drain
-        # bridge, #6164; only the general emit -> adapters fan-out test remains.)
         return
 
     import specify_cli.status.emit as emit_module

@@ -9,13 +9,7 @@ principle. After the trim (commit ``02ef48fc3``) only the canonical
 ``spec_kitty_events`` path remains.
 
 This test guards against a future re-introduction of any of the seven
-re-exports, and equally guards against an over-trim that accidentally
-removes one of the four ``emit_*`` re-exports -- an over-trim there would
-silently break WP02's widened dossier guard with no other test catching it.
-(The original callers, ``sync/dossier_pipeline.py`` and
-``dossier/drift_detector.py``, were themselves deleted as sync-transport
-collateral -- issues #5 and #116 respectively -- but the re-export contract
-remains load-bearing per C-002 regardless of who currently calls it.)
+re-exports.
 """
 
 from __future__ import annotations
@@ -38,15 +32,6 @@ REMOVED_TYPE_REEXPORTS = (
     "MissionDossierArtifactMissingPayload",
     "MissionDossierSnapshotComputedPayload",
     "MissionDossierParityDriftDetectedPayload",
-)
-
-# The four emit_* function re-exports that MUST remain reachable via
-# specify_cli.dossier -- C-002, untouched by this WP.
-RETAINED_EMIT_REEXPORTS = (
-    "emit_artifact_indexed",
-    "emit_artifact_missing",
-    "emit_snapshot_computed",
-    "emit_parity_drift_detected",
 )
 
 
@@ -82,23 +67,3 @@ def test_type_reexport_no_longer_importable_from(name):
 def test_type_reexport_absent_from_dunder_all(dossier_module, name):
     """The seven names are also gone from __all__, not just unreachable."""
     assert name not in dossier_module.__all__
-
-
-@pytest.mark.parametrize("name", RETAINED_EMIT_REEXPORTS)
-def test_emit_reexport_still_reachable_as_attribute(dossier_module, name):
-    """The four emit_* re-exports are untouched by the trim (C-002)."""
-    assert hasattr(dossier_module, name), f"specify_cli.dossier no longer exposes {name!r}; the emit_* re-exports must survive the #3677 trim untouched (C-002)."
-
-
-@pytest.mark.parametrize("name", RETAINED_EMIT_REEXPORTS)
-def test_emit_reexport_still_importable_from(name):
-    """A direct `from specify_cli.dossier import <name>` still succeeds."""
-    namespace: dict[str, object] = {}
-    exec(f"from specify_cli.dossier import {name}", namespace)
-    assert name in namespace
-
-
-@pytest.mark.parametrize("name", RETAINED_EMIT_REEXPORTS)
-def test_emit_reexport_still_present_in_dunder_all(dossier_module, name):
-    """The four emit_* names remain listed in __all__."""
-    assert name in dossier_module.__all__

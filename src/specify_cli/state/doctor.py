@@ -1,6 +1,6 @@
 """State-roots diagnostic for spec-kitty CLI.
 
-Resolves the three state roots (project, global_runtime, global_sync),
+Resolves the three state roots (project, global_runtime, global_home),
 checks on-disk presence of every registered state surface, validates
 gitignore coverage for repo-local runtime surfaces, and returns a
 structured report.
@@ -25,11 +25,11 @@ from specify_cli.state.contract import (
 )
 
 
-# Documentation-only prefix carried by the declarative GLOBAL_SYNC surface
-# patterns (e.g. ``~/.spec-kitty/config.toml``). The authoritative root is
+# Documentation-only prefix carried by the declarative GLOBAL_HOME surface
+# patterns (e.g. ``~/.spec-kitty/session.json``). The authoritative root is
 # ``get_runtime_root().base`` (which honors ``SPEC_KITTY_HOME``); this prefix is
 # stripped before joining so resolution never recomputes the home (FR-010).
-_GLOBAL_SYNC_PATTERN_PREFIX = "~/.spec-kitty/"
+_GLOBAL_HOME_PATTERN_PREFIX = "~/.spec-kitty/"
 # A reserved skill name, covered by the agent block's `spec-kitty-*/` pattern.
 _AGENT_BLOCK_PROBE_NAME = "spec-kitty-doctor-probe"
 
@@ -166,16 +166,16 @@ def _check_surface_present(repo_root: Path, surface: StateSurface) -> bool:
             from specify_cli.runtime.home import get_kittify_home
 
             path = get_kittify_home() / surface.path_pattern
-    elif surface.root == StateRoot.GLOBAL_SYNC:
-        # Anchor global-sync surfaces at the authoritative runtime root, which
+    elif surface.root == StateRoot.GLOBAL_HOME:
+        # Anchor global-home surfaces at the authoritative runtime root, which
         # honors SPEC_KITTY_HOME. The declarative patterns keep their
         # documentation-only "~/.spec-kitty/" prefix; strip it before joining.
-        sync_base = get_runtime_root().base
-        if surface.path_pattern.startswith(_GLOBAL_SYNC_PATTERN_PREFIX):
-            relative = surface.path_pattern[len(_GLOBAL_SYNC_PATTERN_PREFIX) :]
-            path = sync_base / relative
+        home_base = get_runtime_root().base
+        if surface.path_pattern.startswith(_GLOBAL_HOME_PATTERN_PREFIX):
+            relative = surface.path_pattern[len(_GLOBAL_HOME_PATTERN_PREFIX) :]
+            path = home_base / relative
         else:
-            path = sync_base / surface.path_pattern
+            path = home_base / surface.path_pattern
     elif surface.root == StateRoot.GIT_INTERNAL:
         # Resolve git common-dir (worktree-aware — .git may be a file, not a dir)
         import subprocess
@@ -324,7 +324,7 @@ def check_state_roots(repo_root: Path) -> StateRootsReport:
     global_runtime = get_kittify_home()
     # Authoritative runtime root (honors SPEC_KITTY_HOME); never recompute the
     # default home independently (FR-010).
-    global_sync = get_runtime_root().base
+    global_home = get_runtime_root().base
 
     report.roots = [
         StateRootInfo("project", "Project-local state", project_root, project_root.is_dir()),
@@ -334,7 +334,7 @@ def check_state_roots(repo_root: Path) -> StateRootsReport:
             global_runtime,
             global_runtime.is_dir(),
         ),
-        StateRootInfo("global_sync", "Global sync/auth home", global_sync, global_sync.is_dir()),
+        StateRootInfo("global_home", "Global user home", global_home, global_home.is_dir()),
     ]
 
     # Check each surface

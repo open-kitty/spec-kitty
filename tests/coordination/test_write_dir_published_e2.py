@@ -66,7 +66,7 @@ def _porcelain(repo: Path) -> list[str]:
         capture_output=True,
         text=True,
     ).stdout
-    return [line for line in out.splitlines() if not line.endswith(".kittify/sync-state.json")]
+    return out.splitlines()
 
 
 def _switch_to_topic(repo: Path) -> None:

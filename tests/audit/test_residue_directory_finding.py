@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from specify_cli.audit import AuditOptions, run_audit
-from specify_cli.audit.models import MissionAuditResult, is_teamspace_blocker
+from specify_cli.audit.models import MissionAuditResult, is_blocker
 
 pytestmark = [pytest.mark.git_repo]
 
@@ -58,7 +58,7 @@ def test_residue_yields_one_non_blocking_finding_and_no_identity_missing(repo: P
     assert "spec-kitty upgrade" in detail
     assert "or remove the folder" in detail
     assert "backfill-identity" not in detail
-    assert not any(is_teamspace_blocker(f) for f in ghost.findings)
+    assert not any(is_blocker(f) for f in ghost.findings)
 
 
 def test_real_mission_without_mission_id_still_reports_identity_missing(repo: Path) -> None:

@@ -1,6 +1,6 @@
 ---
 title: 'Recovery: Stale Lane Seed After Re-Finalizing Tasks'
-description: 'Recovery for a post-finalize planning commit that stale-seeds a lane, plus the related sparse-checkout false-positive and sync-fan-out hang seen at the same step.'
+description: 'Recovery for a post-finalize planning commit that stale-seeds a lane, plus the related sparse-checkout false-positive seen at the same step.'
 doc_status: active
 kind: How-To
 updated: '2026-08-15T00:00:00Z'
@@ -83,16 +83,6 @@ genuine false positive, not a real sparse-checkout state:
 ```bash
 spec-kitty agent action implement WP## --mission <handle> --agent <agent> --allow-sparse-checkout
 ```
-
-**Sync-fan-out hang.** `implement` / `move-task` can hang on the SaaS sync
-tail after the local claim has already persisted. Wrap the call:
-
-```bash
-SPEC_KITTY_SYNC_DISABLE=1 spec-kitty agent action implement WP## --mission <handle> --agent <agent>
-```
-
-The worktree and claim are already done by the time it hangs; disabling sync
-just lets the command return.
 
 ## Related
 

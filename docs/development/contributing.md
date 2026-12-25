@@ -306,9 +306,7 @@ rm -rf "$tmp"
 ```
 
 If you are testing a fork branch or an exact commit, replace the URL/ref with
-`git+https://github.com/<OWNER>/spec-kitty.git@<BRANCH_OR_SHA>`. Hosted
-Team Kitty behaviour is gated by team membership and repository admission on
-the SaaS side, not by a local sync switch. See [Team Kitty](../context/team-kitty.md).
+`git+https://github.com/<OWNER>/spec-kitty.git@<BRANCH_OR_SHA>`.
 
 ### Test Isolation
 

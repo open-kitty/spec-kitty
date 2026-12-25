@@ -28,15 +28,15 @@ class TestRedactAllowlisted:
 
 class TestRedactNonAllowlisted:
     def test_known_secret_var_never_renders_value(self) -> None:
-        """C-SEC-1: SPEC_KITTY_SAAS_TOKEN is the contract's own worked example."""
+        """C-SEC-1: a token-shaped var is never rendered by value."""
         # Token-shaped but deliberately not a real provider pattern, so
         # secret-scanning push protection does not flag the fixture itself.
         secret_value = "tok_fixture_not_a_real_secret_0000000000"
-        result = redact({"SPEC_KITTY_SAAS_TOKEN": secret_value})
+        result = redact({"SPEC_KITTY_EXAMPLE_TOKEN": secret_value})
 
         assert len(result) == 1
         entry = result[0]
-        assert entry.name == "SPEC_KITTY_SAAS_TOKEN"
+        assert entry.name == "SPEC_KITTY_EXAMPLE_TOKEN"
         assert entry.present is True
         assert entry.value is None
         # Fail-closed at the string level too: the secret payload never
@@ -76,13 +76,13 @@ class TestRedactMixed:
     def test_mixed_mapping_only_allowlisted_entries_carry_values(self) -> None:
         mapping = {
             "SPEC_KITTY_HOME": "/home/op/.kittify",
-            "SPEC_KITTY_SAAS_TOKEN": "top-secret-value",
+            "SPEC_KITTY_EXAMPLE_TOKEN": "top-secret-value",
         }
         result = redact(mapping)
         by_name = {r.name: r for r in result}
 
         assert by_name["SPEC_KITTY_HOME"].value == "/home/op/.kittify"
-        assert by_name["SPEC_KITTY_SAAS_TOKEN"].value is None
+        assert by_name["SPEC_KITTY_EXAMPLE_TOKEN"].value is None
 
     def test_empty_mapping_returns_empty_list(self) -> None:
         assert redact({}) == []

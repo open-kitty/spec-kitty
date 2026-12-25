@@ -2,9 +2,6 @@
 #
 # Mission ci-pipeline-reinstatement, WP07 (FR-004/005/008/016; NFR-002).
 #
-# #6164: removed the dead `auth` filter group (src/specify_cli/auth/** deleted)
-# from both router authorities, and the core_misc zeitgeist_client/** glob.
-#
 # There are exactly TWO hand-authored routing sources; everything else is
 # derived and asserted against them (contract contracts/router-two-authority.md):
 #   1. the dorny `changes` filter block  ->  group -> globs[]   (path -> group)
@@ -1842,12 +1839,12 @@ jobs:
   # with this command and gate, but it runs only when upgrade code changes, so a Mission that landed with a
   # drifted status.json (SNAPSHOT_DRIFT, #5862) went red on the next unrelated upgrade PR instead of its own.
   # The witness now pins the gate on a frozen corpus
-  # (tests/upgrade/preview_support/test_public_witnesses.py::test_original_teamspace_blocker_gate_on_frozen_corpus,
+  # (tests/upgrade/preview_support/test_public_witnesses.py::test_original_blocker_gate_on_frozen_corpus,
   # #5865); this job owns the live corpus. The corpus jobs do not catch it: the reality check passes on a
   # drifted snapshot. This job runs the same audit on every kitty-specs/ change: about 20-30 s of audit after
   # the environment install, against the 4 upgrade shards or the corpus-blocking job (5-10 min). It is
   # read-only. The audit step always reports (#6058): it captures the auditor's exit code instead of letting
-  # `bash -e` abort on it, prints every TeamSpace blocker (error severity or a TEAMSPACE_BLOCKER_CODES code)
+  # `bash -e` abort on it, prints every blocker (error severity or a BLOCKER_CODES code)
   # to the log and the step summary through scripts/ci/mission_state_audit_report.py, uploads the JSON report
   # as an artifact, and then fails with the audit's own status. The fix for SNAPSHOT_DRIFT is
   # `spec-kitty agent status materialize --mission <slug>`, unless many unrelated Missions drift at once (suspect
@@ -1879,7 +1876,7 @@ jobs:
           # The step shell is `bash -e`: capture a non-zero exit instead of letting it end the step
           # before the report and the failing Missions below are printed (#6058).
           status=0
-          uv run --frozen --no-sync spec-kitty doctor mission-state --audit --fail-on teamspace-blocker --json > "$report" || status=$?
+          uv run --frozen --no-sync spec-kitty doctor mission-state --audit --fail-on blocker --json > "$report" || status=$?
           if ! jq -e . "$report" >/dev/null 2>&1; then
             echo "::error::doctor mission-state --audit produced no JSON report (exit $status)."
             # Neutralise any line that would be read as a workflow command (Mission slugs are repo-controlled) and cap the size.

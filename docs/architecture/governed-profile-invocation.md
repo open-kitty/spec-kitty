@@ -124,7 +124,7 @@ Every standalone dispatch follows the same append-only lifecycle:
 
 1. **Opened**: A `started` event is written to
    `kitty-ops/{invocation_id}.jsonl` before the executor returns. This write is
-   unconditional: it happens regardless of SaaS connectivity or charter state.
+   unconditional: it happens regardless of charter state.
 2. **Work happens outside the CLI**: The CLI has returned the context payload.
    The caller or agent performs the work.
 3. **Completed**: When execution finishes, `spec-kitty profile-invocation
@@ -156,10 +156,8 @@ The invocation trail is the local audit record written by every governed
 invocation. It provides:
 
 1. **Local accountability**: operators can reconstruct what happened on any
-   checkout without SaaS connectivity.
-2. **SaaS coherence**: the dashboard timeline shows the same history as the
-   local audit log.
-3. **Governance provenance**: retrospective and doctrine work can reference
+   checkout.
+2. **Governance provenance**: retrospective and doctrine work can reference
    specific invocations.
 
 Trail files live at `kitty-ops/{invocation_id}.jsonl`: one JSONL file per

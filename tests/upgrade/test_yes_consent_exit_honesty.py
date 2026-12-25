@@ -92,21 +92,20 @@ def _up_to_date_outcome() -> UpgradeOutcome:
 
 
 def test_finalizer_step_reports_without_any_consent_parameter(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The step hands the gate only the project and a console: no --yes,
+    """The step hands the reporter only the project: no --yes,
     no opt-in, no dry-run flag can reach a repair because none exists."""
-    spy = MagicMock(name="report_teamspace_mission_state_blockers", return_value=MissionStateReportOutcome(reported=True))
-    monkeypatch.setattr(upgrade_cmd, "report_teamspace_mission_state_blockers", spy)
+    spy = MagicMock(name="_report_coordination_husks", return_value=None)
+    monkeypatch.setattr(upgrade_cmd, "_report_coordination_husks", spy)
 
     upgrade_cmd._finalizer_step_report_mission_state(_up_to_date_outcome(), project_path=tmp_path, json_output=False)
 
-    spy.assert_called_once()
-    assert set(spy.call_args.kwargs) == {"console"}
+    spy.assert_called_once_with(tmp_path)
 
 
 def test_finalizer_step_report_skipped_under_json(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Unchanged pre-existing gating: never invoked under --json."""
-    spy = MagicMock(name="report_teamspace_mission_state_blockers")
-    monkeypatch.setattr(upgrade_cmd, "report_teamspace_mission_state_blockers", spy)
+    spy = MagicMock(name="_report_coordination_husks")
+    monkeypatch.setattr(upgrade_cmd, "_report_coordination_husks", spy)
 
     result = upgrade_cmd._finalizer_step_report_mission_state(_up_to_date_outcome(), project_path=tmp_path, json_output=True)
 

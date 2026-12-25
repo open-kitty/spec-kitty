@@ -17,8 +17,7 @@ resolution surface against the fixture and asserts the expected behaviour:
 Design
 ------
 - The test operates on a ``tmp_path`` fixture; it never touches the real
-  repo or any network.  ``SPEC_KITTY_ENABLE_SAAS_SYNC`` is not exercised
-  because no subprocess is spawned and no SaaS client is instantiated.
+  repo or any network.
 - All assertions run against the real production code paths:
   * ``specify_cli.status.identity_audit`` (doctor identity)
   * ``specify_cli.context.mission_resolver`` (resolve_mission)

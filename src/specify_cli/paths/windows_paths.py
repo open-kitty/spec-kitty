@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from kernel.paths import ensure_runtime_state_root, get_runtime_state_root, to_posix
+from kernel.paths import get_runtime_state_root, to_posix
 
 
 @dataclass(frozen=True)
@@ -58,63 +58,6 @@ def get_runtime_root() -> RuntimeRoot:
     Directory creation is the caller's responsibility.
     """
     return RuntimeRoot(platform=_current_platform(), base=get_runtime_state_root())
-
-
-#: The one runtime-root config file name every "config.toml path" consumer
-#: derives from — DIRECTIVE_044: this filename used to be duplicated as a
-#: literal in four call sites (``hosted_posture.personal_config_path``,
-#: ``auth.config.format_endpoint_unconfigured_message``,
-#: ``auth.server_target._read_configured_server_url``,
-#: ``m_4_0_0_retired_hosted_target.home_config_path``) that each re-derived
-#: ``get_runtime_root().base / "config.toml"`` independently.
-_CONFIG_TOML_FILENAME = "config.toml"
-
-
-def get_runtime_config_toml_path() -> Path:
-    """The machine-scoped ``<runtime-root>/config.toml`` path.
-
-    Pure -- no I/O, no directory creation -- so every caller (auth's
-    endpoint resolver, the hosted-posture reader, the retired-target
-    migration) gets the identical path this module's leaf position already
-    made the natural single owner: they all depend on
-    :func:`get_runtime_root` here already, so collapsing onto this helper
-    adds no new edge to the module graph (DIRECTIVE_044).
-    """
-    return get_runtime_root().base / _CONFIG_TOML_FILENAME
-
-
-def ensure_runtime_root() -> Path:
-    """Create (or re-harden) the shared runtime-state root at ``0o700``.
-
-    :func:`get_runtime_root` itself stays a **pure** resolver (pinned by
-    ``tests/paths/test_runtime_root_spec_kitty_home.py`` T-RR-4/T005/
-    NFR-002: "resolution creates no directories") and the kernel-floor
-    mirror :func:`kernel.paths.get_runtime_state_root` carries the identical
-    contract -- so the actual mkdir/chmod side effect cannot live inside
-    either of those functions without breaking a test that binds this
-    module's public contract. This sibling function is the single door any
-    writer calls instead: co-located with :func:`get_runtime_root` in this
-    module per mission ``local-write-safety-01M2ZPZD`` WP06 (#4812/#4760),
-    which retires the hand-rolled ``chmod(0o700)`` ladder
-    ``zeitgeist_client/credentials.py`` used to run on every credential
-    write, and the equivalent implicit gap in ``tracker/credentials.py``
-    (which never hardened the root at all, only relying on whichever writer
-    happened to create it first) -- closing the FR-011 split-brain where two
-    independent writers raced to be "the" owner of ``~/.spec-kitty``'s mode.
-
-    Idempotent and safe to call on every write: an already-existing
-    directory is re-chmod'd to ``0o700`` rather than trusted at whatever
-    mode a pre-fix write left it (ambient umask, typically ``0o755``).
-
-    The 0o700 mkdir/chmod itself is delegated to the single kernel-floor door
-    :func:`kernel.paths.ensure_runtime_state_root` so this hardening lives in
-    exactly one place, shared with the runtime-layer prompt-namespace writer
-    (``runtime.next._tmp_namespace``) which cannot import ``specify_cli``. The
-    ``get_runtime_root().base`` is the kernel resolver's own answer, so the
-    hardened directory is exactly ``get_runtime_root().base``.
-    """
-    ensure_runtime_state_root()
-    return get_runtime_root().base
 
 
 def render_runtime_path(path: Path, *, for_user: bool = True) -> str:

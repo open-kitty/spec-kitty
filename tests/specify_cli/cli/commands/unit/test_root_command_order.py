@@ -47,14 +47,14 @@ def test_root_command_names_are_alphabetical() -> None:
 
 
 def test_bare_root_invocation_prints_alphabetical_command_list(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    import specify_cli.readiness as readiness
+    import specify_cli.cli.helpers as helpers
 
     command = get_command(cli_app)
     ctx = typer_click.Context(command, info_name="spec-kitty", terminal_width=200)
     expected_names = _visible_root_command_names(command, ctx)
 
     monkeypatch.setattr(sys, "argv", ["spec-kitty"])
-    monkeypatch.setattr(readiness, "evaluate_readiness", lambda _ctx: None)
+    monkeypatch.setattr(helpers, "_render_nag_if_needed", lambda _ctx: None)
     monkeypatch.setenv("CI", "1")
     monkeypatch.setenv("SPEC_KITTY_NO_BANNER", "1")
     monkeypatch.setenv("SPEC_KITTY_NO_NAG", "1")

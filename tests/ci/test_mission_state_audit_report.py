@@ -13,16 +13,16 @@ import pytest
 from scripts.ci import mission_state_audit_report as report_mod
 from scripts.ci.mission_state_audit_report import is_blocking, main, render
 from specify_cli.audit.models import (
-    TEAMSPACE_BLOCKER_CODES,
+    BLOCKER_CODES,
     MissionFinding,
     Severity,
-    is_teamspace_blocker,
+    is_blocker,
 )
 
 pytestmark = pytest.mark.fast
 
-#: One representative non-blocker code; the blocker set itself is the canonical ``TEAMSPACE_BLOCKER_CODES``.
-PARITY_CODES = sorted(TEAMSPACE_BLOCKER_CODES | {"UNKNOWN_SHAPE"})
+#: One representative non-blocker code; the blocker set itself is the canonical ``BLOCKER_CODES``.
+PARITY_CODES = sorted(BLOCKER_CODES | {"UNKNOWN_SHAPE"})
 
 
 def _finding(code: str = "SNAPSHOT_DRIFT", severity: str = "error", detail: str = "d") -> dict[str, Any]:
@@ -33,7 +33,7 @@ def _report(missions: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
     return {
         "repo_summary": {
             "total_missions": len(missions),
-            "missions_with_teamspace_blockers": len(missions),
+            "missions_with_blockers": len(missions),
             "findings_by_severity": {"error": 1},
         },
         "missions": [{"mission_slug": slug, "findings": findings} for slug, findings in missions.items()],
@@ -56,10 +56,10 @@ def test_is_blocking_truth_table(severity: str, code: str, expected: bool) -> No
 
 @pytest.mark.parametrize(("code", "severity"), list(itertools.product(PARITY_CODES, list(Severity))))
 def test_is_blocking_matches_the_canonical_predicate(code: str, severity: Severity) -> None:
-    """The renderer delegates to the audit package's one predicate; pin the JSON-dict path to ``is_teamspace_blocker``."""
+    """The renderer delegates to the audit package's one predicate; pin the JSON-dict path to ``is_blocker``."""
     canonical = MissionFinding(code=code, severity=severity, artifact_path="status.json", detail="x")
 
-    assert is_blocking(canonical.to_dict()) == is_teamspace_blocker(canonical)
+    assert is_blocking(canonical.to_dict()) == is_blocker(canonical)
 
 
 def test_render_counts_lists_only_blockers_and_picks_the_remedy_per_code() -> None:
@@ -84,7 +84,7 @@ def test_render_counts_lists_only_blockers_and_picks_the_remedy_per_code() -> No
 def test_render_of_a_clean_report_says_no_blockers() -> None:
     log, summary = render(_report({"m": [_finding("MISSING_EVIDENCE", "warning")]}), 0)
 
-    assert "No TeamSpace blockers" in log and "No TeamSpace blockers" in summary
+    assert "No Blockers" in log and "No Blockers" in summary
     assert "::error" not in log
     assert "passed" in summary
 
@@ -268,7 +268,7 @@ def test_a_report_without_repo_summary_still_lists_blockers_and_writes_the_summa
     out = capsys.readouterr().out
     assert "::error title=mission-state audit::m SNAPSHOT_DRIFT" in out and "::warning::" not in out
     text = summary.read_text(encoding="utf-8")
-    assert "| `m` |" in text and "? Missions, ? with TeamSpace blockers, ? errors." in text
+    assert "| `m` |" in text and "? Missions, ? with Blockers, ? errors." in text
     assert "None" not in text
 
 
@@ -278,7 +278,7 @@ def test_a_partial_repo_summary_renders_unknown_values_as_question_marks() -> No
 
     _, summary = render(report, 1)
 
-    assert "7 Missions, ? with TeamSpace blockers, ? errors." in summary
+    assert "7 Missions, ? with Blockers, ? errors." in summary
     assert "None" not in summary
 
 

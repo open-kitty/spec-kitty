@@ -20,7 +20,7 @@ def test_roots_resolved(tmp_path):
     root_names = [r.name for r in report.roots]
     assert "project" in root_names
     assert "global_runtime" in root_names
-    assert "global_sync" in root_names
+    assert "global_home" in root_names
 
 
 def test_project_root_exists(tmp_path):
@@ -140,35 +140,16 @@ def test_surfaces_cover_all_state_surfaces(tmp_path):
     assert report_names == registry_names
 
 
-def test_historical_sync_surfaces_report_as_deprecated(tmp_path):
-    """The doctor report renders historical sync residue as deprecated."""
+def test_historical_surfaces_report_as_deprecated(tmp_path):
+    """The doctor report renders historical residue as deprecated."""
     from specify_cli.state.contract import AuthorityClass
 
     report = check_state_roots(tmp_path)
     surfaces_by_name = {check.surface.name: check for check in report.surfaces}
-    historical_names = {
-        "lamport_clock",
-        "active_queue_scope",
-        "sync_daemon_control",
-        "legacy_queue",
-        "scoped_queue",
-        "project_sync_store",
-        "project_sync_egress_lock",
-        "project_sync_layout_generation",
-        "project_sync_layout_generation_lock",
-        "project_sync_layout_generation_marker",
-        "project_sync_migration_reports",
-        # Tombstoned with the tracker integration (ADR 2026-12-17-1).
-        "tracker_cache",
-    }
-    for name in historical_names:
-        check = surfaces_by_name[name]
-        assert check.surface.authority is AuthorityClass.DEPRECATED
-        assert check.surface.deprecated is True
-
-    credentials = surfaces_by_name["sync_credentials"]
-    assert credentials.surface.authority is AuthorityClass.DEPRECATED
-    assert credentials.surface.deprecated is True
+    # Tombstoned with the tracker integration (ADR 2026-12-17-1).
+    check = surfaces_by_name["tracker_cache"]
+    assert check.surface.authority is AuthorityClass.DEPRECATED
+    assert check.surface.deprecated is True
 
 
 # ---------------------------------------------------------------------------
@@ -258,25 +239,24 @@ def test_runtime_staging_dirs_absent_when_no_match(tmp_path, monkeypatch):
     assert staging.present is False  # No matching dirs exist
 
 
-def test_global_sync_surfaces_resolve_from_home(tmp_path, monkeypatch):
-    """Global sync surfaces resolve correctly from home directory.
+def test_global_home_surfaces_resolve_from_home(tmp_path, monkeypatch):
+    """Global home surfaces resolve correctly from home directory.
 
     Ensures the ~/ prefix resolution handles ~/.spec-kitty/ paths properly.
     """
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
 
-    # Create the sync config file
     spec_kitty_dir = tmp_path / ".spec-kitty"
     spec_kitty_dir.mkdir()
-    (spec_kitty_dir / "config.toml").write_text("[sync]")
+    (spec_kitty_dir / "session.json").write_text("{}")
 
     report = check_state_roots(tmp_path)
-    sync_config = next(
-        (s for s in report.surfaces if s.surface.name == "sync_config"),
+    session = next(
+        (s for s in report.surfaces if s.surface.name == "legacy_session_json"),
         None,
     )
-    assert sync_config is not None
-    assert sync_config.present is True
+    assert session is not None
+    assert session.present is True
 
 
 def test_agent_block_surface_is_probed_with_a_reserved_name(tmp_path, monkeypatch):

@@ -109,14 +109,14 @@ def _seed_corpus(case: PreviewCase, *missions: tuple[str, str]) -> None:
 
 def _audit(case: PreviewCase, evidence: Path) -> tuple[int, dict[str, Any]]:
     before = case.observe()
-    result = case.run("doctor", "mission-state", "--audit", "--fail-on", "teamspace-blocker", "--json")
+    result = case.run("doctor", "mission-state", "--audit", "--fail-on", "blocker", "--json")
     after = case.observe()
     case.retain(evidence, result, before, after)
     return result.returncode, result.json()
 
 
-def test_original_teamspace_blocker_gate_on_frozen_corpus(tmp_path: Path) -> None:
-    """Pin the audit's TeamSpace-blocker gate on a frozen corpus (#5865).
+def test_original_blocker_gate_on_frozen_corpus(tmp_path: Path) -> None:
+    """Pin the audit's blocker gate on a frozen corpus (#5865).
 
     Product behaviour only: a clean Mission passes the gate, and a Mission with a
     known blocker fails it and is named in the report. The health of the LIVE
@@ -133,15 +133,15 @@ def test_original_teamspace_blocker_gate_on_frozen_corpus(tmp_path: Path) -> Non
 
     code, data = _audit(clean, _evidence(tmp_path, "frozen-corpus-clean"))
     assert code == 0, data["repo_summary"]
-    assert data["repo_summary"]["teamspace_blockers"] == 0, data["repo_summary"]
+    assert data["repo_summary"]["blockers"] == 0, data["repo_summary"]
     assert [m["mission_slug"] for m in data["missions"]] == ["clean-modern"], data["missions"]
 
     code, data = _audit(blocked, _evidence(tmp_path, "frozen-corpus-blocked"))
     assert code == 1, data["repo_summary"]
-    assert data["repo_summary"]["missions_with_teamspace_blockers"] == 1, data["repo_summary"]
+    assert data["repo_summary"]["missions_with_blockers"] == 1, data["repo_summary"]
     by_slug = {m["mission_slug"]: m for m in data["missions"]}
     assert set(by_slug) == {"clean-modern", "snapshot-drift"}, data["missions"]
-    assert not by_slug["clean-modern"]["has_teamspace_blockers"], by_slug["clean-modern"]
-    assert by_slug["snapshot-drift"]["has_teamspace_blockers"], by_slug["snapshot-drift"]
+    assert not by_slug["clean-modern"]["has_blockers"], by_slug["clean-modern"]
+    assert by_slug["snapshot-drift"]["has_blockers"], by_slug["snapshot-drift"]
     codes = {f["code"] for f in by_slug["snapshot-drift"]["findings"]}
     assert codes == {"IDENTITY_INVALID", "SNAPSHOT_DRIFT"}, by_slug["snapshot-drift"]

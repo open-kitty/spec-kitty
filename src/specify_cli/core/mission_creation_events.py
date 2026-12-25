@@ -129,12 +129,12 @@ def _emit_create_events(
 
     # Mission creation immediately scaffolds ``spec.md`` and opens the specify
     # phase. Record ``SpecifyStarted`` against the canonical local log so that
-    # TeamSpace replay can show "currently specifying" before the agent
+    # a replay can show "currently specifying" before the agent
     # commits substantive spec content (which is where ``setup-plan`` later
     # emits ``SpecifyCompleted``). Without this event the canonical lifecycle
     # stream skips straight from ``MissionCreated`` to ``SpecifyCompleted``,
-    # leaving the specify-phase entry point invisible to dashboards and
-    # TeamSpace -- see issue #1067.
+    # leaving the specify-phase entry point invisible to readers -- see
+    # issue #1067.
     phase_event: dict[str, Any] | None = None
     try:
         from specify_cli.status import (

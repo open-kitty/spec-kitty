@@ -8,7 +8,7 @@ updated: '2026-08-26T00:00:00Z'
 # Identity-Boundary CI Gate
 
 > **Retired (2026-08-26):** the `drift-detector` workflow and its subject were
-> deleted with the CLI→SaaS sync transport (spec-kitty#5); the canonical-registry
+> deleted with the sync transport (spec-kitty#5); the canonical-registry
 > recognition test lived in the deleted `tests/sync/test_diagnose.py`, and the
 > workflow file `.github/workflows/drift-detector.yml` no longer exists. This
 > page is retained only as a historical record of the #1247 gate; the Admin
@@ -27,7 +27,7 @@ This is one of three coordinated CI gates tracked under
 
 - `drift-detector` here (this repo).
 - `cross-repo-harness-tests` in [`spec-kitty-events`](https://github.com/Priivacy-ai/spec-kitty-events) - workflow `.github/workflows/cross-repo-harness-tests.yml`.
-- `identity-boundary-canary` in [`spec-kitty-saas`](https://github.com/Priivacy-ai/spec-kitty-saas) - workflow `.github/workflows/canary-gate.yml`.
+- `identity-boundary-canary` in the hosted product's repository (no longer maintained).
 
 This repo's drift-detector pinned no external SHA. It only ran an in-repo
 test. The sibling repos' workflows pinned a specific commit of

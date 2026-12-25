@@ -22,7 +22,7 @@ from typing import Any
 import pytest
 import yaml
 
-from specify_cli.audit.models import TEAMSPACE_BLOCKER_CODES
+from specify_cli.audit.models import BLOCKER_CODES
 
 pytestmark = pytest.mark.fast
 
@@ -61,7 +61,7 @@ def _mission(slug: str, findings: list[dict[str, str]]) -> dict[str, Any]:
     return {
         "mission_slug": slug,
         "has_errors": any(f["severity"] == "error" for f in findings),
-        "has_teamspace_blockers": bool(findings),
+        "has_blockers": bool(findings),
         "findings": findings,
     }
 
@@ -71,7 +71,7 @@ def _report(missions: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "repo_summary": {
             "total_missions": len(missions),
-            "missions_with_teamspace_blockers": sum(m["has_teamspace_blockers"] for m in missions),
+            "missions_with_blockers": sum(m["has_blockers"] for m in missions),
             "findings_by_severity": {"error": errors},
         },
         "missions": missions,
@@ -173,7 +173,7 @@ def test_a_clean_audit_passes_and_says_so(tmp_path: Path) -> None:
     proc, summary = _run_step(tmp_path, json.dumps(_report([_mission("clean-01DDDDDD", [])])), audit_exit=0)
 
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert "No TeamSpace blockers" in _summary_text(summary)
+    assert "No Blockers" in _summary_text(summary)
 
 
 @needs_tools
@@ -209,7 +209,7 @@ def test_a_renderer_failure_never_masks_the_audit_status(tmp_path: Path) -> None
     assert proc.returncode == 1
     assert "renderer failed" in proc.stdout
     assert "uploaded artifact" in proc.stdout
-    assert "No TeamSpace blockers" not in _summary_text(summary), "a failed renderer must not write a passing summary"
+    assert "No Blockers" not in _summary_text(summary), "a failed renderer must not write a passing summary"
 
 
 def test_the_report_is_uploaded_even_when_the_audit_fails() -> None:
@@ -230,9 +230,7 @@ def test_the_report_is_uploaded_even_when_the_audit_fails() -> None:
 def test_a_realistic_report_lists_every_blocker(tmp_path: Path) -> None:
     """SC-005: a trimmed copy of the real report (blockers of several codes) is listed in full."""
     report = json.loads(REAL_FIXTURE.read_text(encoding="utf-8"))
-    expected = [
-        (m["mission_slug"], f["code"]) for m in report["missions"] for f in m["findings"] if f["severity"] == "error" or f["code"] in TEAMSPACE_BLOCKER_CODES
-    ]
+    expected = [(m["mission_slug"], f["code"]) for m in report["missions"] for f in m["findings"] if f["severity"] == "error" or f["code"] in BLOCKER_CODES]
     assert expected, "the fixture must carry blockers"
 
     started = time.monotonic()

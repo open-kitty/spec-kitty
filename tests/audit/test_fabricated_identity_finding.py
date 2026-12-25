@@ -17,7 +17,7 @@ from specify_cli.audit.classifiers.fabricated_identity import (
     _signal_tracked_allowlist,
     fabricated_identity_signals,
 )
-from specify_cli.audit.models import TEAMSPACE_BLOCKER_CODES
+from specify_cli.audit.models import BLOCKER_CODES
 from specify_cli.cli.commands import doctor
 from specify_cli.context.mission_resolver import tracked_mission_paths
 from specify_cli.mission_metadata import baseline_slug_fields
@@ -84,7 +84,7 @@ def test_positive_reports_exactly_one_warning(tmp_path: Path) -> None:
     assert finding["severity"] == "warning"
     assert finding["artifact_path"] == "meta.json"
     assert "remove this folder's meta.json and status.json in a commit" in finding["detail"]
-    assert CODE not in TEAMSPACE_BLOCKER_CODES
+    assert CODE not in BLOCKER_CODES
 
 
 def test_detail_is_deterministic(tmp_path_factory: pytest.TempPathFactory) -> None:
@@ -204,7 +204,7 @@ def test_project_outside_git_is_a_negative(tmp_path: Path) -> None:
 def test_thresholds(tmp_path: Path) -> None:
     repo = _committed_repo(tmp_path)
 
-    assert _audit(repo, "--fail-on", "teamspace-blocker")[0] == 0
+    assert _audit(repo, "--fail-on", "blocker")[0] == 0
     assert _audit(repo, "--fail-on", "error")[0] == 0
     assert _audit(repo, "--fail-on", "warning")[0] != 0
 

@@ -71,9 +71,6 @@ from specify_cli.cli.click_context import current_click_context
 from specify_cli.cli.console import console
 from specify_cli.cli.helpers import show_banner
 from specify_cli.cli.commands._confirm import safe_confirm
-from specify_cli.cli.commands._teamspace_mission_state_gate import (
-    report_teamspace_mission_state_blockers,
-)
 from specify_cli.core.constants import WORKTREES_DIR
 from specify_cli.core.env import is_truthy
 from specify_cli.core.version_compare import is_version_newer
@@ -1920,16 +1917,15 @@ def _finalizer_step_report_mission_state(
     """Injected ``report_mission_state`` step (C4 order position 4): report only.
 
     ``upgrade`` never runs the mission-state repair and never prompts, so
-    ``--yes`` stays fully non-interactive (ADR 2026-10-07-1). Under hosted
-    drain the gate reports the blockers and names
-    ``spec-kitty doctor mission-state --fix``; with drain off it evaluates
-    nothing. Skipped under ``--json``, after a failed migration, and after a
+    ``--yes`` stays fully non-interactive (ADR 2026-10-07-1); the repair path is
+    ``spec-kitty doctor mission-state --fix``. The step reports coordination-worktree
+    husks. Skipped under ``--json``, after a failed migration, and after a
     failed commit recovery (the checkout's staging restore just failed).
     """
     if json_output or not outcome.result.success or outcome.commit_recovery_failed:
         return MissionStateReportOutcome(pending=True, message="Mission-state report skipped (json output, failed migration or failed commit recovery).")
     _report_coordination_husks(project_path)
-    return report_teamspace_mission_state_blockers(project_path, console=console)
+    return MissionStateReportOutcome(pending=True)
 
 
 def _report_coordination_husks(project_path: Path) -> None:

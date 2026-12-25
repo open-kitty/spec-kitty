@@ -56,7 +56,7 @@ from .models import (
     RESIDUE_DIRECTORY,
     RepoAuditReport,
     Severity,
-    is_teamspace_blocker,
+    is_blocker,
 )
 
 _META_JSON = "meta.json"
@@ -455,20 +455,20 @@ def _build_report(mission_results: list[MissionAuditResult]) -> RepoAuditReport:
     counter: Counter[str] = Counter(f.code for r in mission_results for f in r.findings)
 
     severity_counts: dict[str, int] = {"error": 0, "warning": 0, "info": 0}
-    teamspace_blocker_count = 0
+    blocker_count = 0
     for r in mission_results:
         for f in r.findings:
             severity_counts[f.severity.value] += 1
-            if is_teamspace_blocker(f):
-                teamspace_blocker_count += 1
+            if is_blocker(f):
+                blocker_count += 1
 
     repo_summary: dict[str, Any] = {
         "total_missions": len(mission_results),
         "missions_with_errors": sum(1 for r in mission_results if r.has_errors),
         "missions_with_warnings": sum(1 for r in mission_results if r.has_warnings),
-        "missions_with_teamspace_blockers": sum(1 for r in mission_results if r.has_teamspace_blockers),
+        "missions_with_blockers": sum(1 for r in mission_results if r.has_blockers),
         "total_findings": sum(len(r.findings) for r in mission_results),
-        "teamspace_blockers": teamspace_blocker_count,
+        "blockers": blocker_count,
         "findings_by_severity": severity_counts,
     }
 

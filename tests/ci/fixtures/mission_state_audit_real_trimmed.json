@@ -11,7 +11,7 @@
     }
    ],
    "has_errors": true,
-   "has_teamspace_blockers": true,
+   "has_blockers": true,
    "mission_dir": "kitty-specs/062-fix-doctrine-migration-test-failures",
    "mission_slug": "062-fix-doctrine-migration-test-failures"
   },
@@ -26,7 +26,7 @@
     }
    ],
    "has_errors": true,
-   "has_teamspace_blockers": true,
+   "has_blockers": true,
    "mission_dir": "kitty-specs/062-tracker-binding-context-discovery",
    "mission_slug": "062-tracker-binding-context-discovery"
   },
@@ -47,7 +47,7 @@
     }
    ],
    "has_errors": true,
-   "has_teamspace_blockers": true,
+   "has_blockers": true,
    "mission_dir": "kitty-specs/audit-baseline-seed-payload-01M4P42D",
    "mission_slug": "audit-baseline-seed-payload-01M4P42D"
   },
@@ -68,7 +68,7 @@
     }
    ],
    "has_errors": false,
-   "has_teamspace_blockers": false,
+   "has_blockers": false,
    "mission_dir": "kitty-specs/002-lightweight-pypi-release",
    "mission_slug": "002-lightweight-pypi-release"
   }
@@ -77,7 +77,7 @@
   "findings_by_severity": {
    "error": 4
   },
-  "missions_with_teamspace_blockers": 3,
+  "missions_with_blockers": 3,
   "total_missions": 4
  }
 }

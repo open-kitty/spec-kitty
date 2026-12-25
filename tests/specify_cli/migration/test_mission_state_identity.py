@@ -17,12 +17,12 @@ FR-009 manifest honesty (T014): the canonicalization manifest enumerates every
 touched field, **including removed fields**.
 Landing-pass coherence fold (#3567 review): ``repair_repo`` itself was UNGATED
 -- the guard above was wired only into the CLI shell
-(``_mission_state_doctor.py::_refuse_foreign_lane_fix``), so its second caller
-(``_teamspace_mission_state_gate.py``) bypassed the refusal entirely. The
+(``_mission_state_doctor.py::_refuse_foreign_lane_fix``), so any other caller
+bypassed the refusal entirely. The
 ``test_repair_repo_*`` tests below pin the guard at the ``repair_repo`` level
 (inside ``migration/mission_state.py``, immediately after the #2320 re-anchor
-and before any filesystem write) so every caller -- CLI shell, TeamSpace gate,
-and any future direct call -- fails closed on a foreign-lane invocation.
+and before any filesystem write) so every caller -- the CLI shell and any
+direct call -- fails closed on a foreign-lane invocation.
 """
 
 from __future__ import annotations
@@ -278,12 +278,10 @@ def test_repair_repo_fails_closed_from_foreign_lane_cwd(tmp_path, monkeypatch) -
 
     Mirrors the real CLI shape: ``run_mission_state`` already re-anchors
     ``resolved_root`` to the primary and calls ``repair_repo(resolved_root, ...)``
-    while the OS ``cwd`` stays the invoking (foreign) lane worktree -- exactly
-    what ``_teamspace_mission_state_gate.py``'s ``repair_repo(project_path)``
-    call does too, WITHOUT the CLI shell's ``_refuse_foreign_lane_fix`` guard in
+    while the OS ``cwd`` stays the invoking (foreign) lane worktree, here
+    WITHOUT the CLI shell's ``_refuse_foreign_lane_fix`` guard in
     front of it. Before this fold ``repair_repo`` had no self-protection, so
-    this reproduces a silent foreign-lane canonicalization slipping through the
-    TeamSpace-gate path.
+    this reproduces a silent foreign-lane canonicalization by a direct caller.
     """
     primary, lane = _make_real_primary_with_lane(tmp_path)
     monkeypatch.chdir(lane)

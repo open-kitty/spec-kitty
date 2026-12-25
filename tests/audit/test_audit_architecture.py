@@ -24,7 +24,7 @@ from specify_cli.audit import AuditOptions, run_audit
 from specify_cli.audit.classifiers.meta import classify_meta_json
 from specify_cli.audit.classifiers.status_events import classify_status_events_jsonl
 from specify_cli.audit.classifiers.status_json import classify_status_json
-from specify_cli.audit.models import is_teamspace_blocker
+from specify_cli.audit.models import is_blocker
 from specify_cli.audit.classifiers.wp_files import classify_wp_files
 from spec_kitty_events.decisionpoint import DECISION_POINT_OPENED
 
@@ -124,7 +124,7 @@ def test_forbidden_event_name() -> None:
     assert "FORBIDDEN_KEY" in _codes(findings)
 
 
-def test_decisionpoint_events_in_status_events_are_not_teamspace_blockers(tmp_path: Path) -> None:
+def test_decisionpoint_events_in_status_events_are_not_blockers(tmp_path: Path) -> None:
     """DecisionPoint event envelopes share status.events.jsonl but are not status transitions."""
     mission_dir = tmp_path / "kitty-specs" / "001-decisionpoint"
     mission_dir.mkdir(parents=True)
@@ -142,7 +142,7 @@ def test_decisionpoint_events_in_status_events_are_not_teamspace_blockers(tmp_pa
 
     assert not has_corrupt
     assert _codes(findings).isdisjoint({"FORBIDDEN_KEY", "UNKNOWN_SHAPE"})
-    assert not any(is_teamspace_blocker(finding) for finding in findings)
+    assert not any(is_blocker(finding) for finding in findings)
 
 
 # ---------------------------------------------------------------------------

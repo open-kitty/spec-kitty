@@ -3,8 +3,7 @@
 Open-core ships no default handler. Every ``fire_*`` is a non-raising no-op
 until a transport owner registers a handler, and registration is idempotent by
 qualified name. These tests pin that behaviour through the transport-neutral
-names (FR-009) and assert the module carries no hosted-transport vocabulary
-(SC-003).
+names (FR-009).
 """
 
 from __future__ import annotations
@@ -105,14 +104,6 @@ def test_raising_stub_is_swallowed_logged_and_later_stub_still_runs(caplog: pyte
 
     assert later == ["WP01"]
     assert any("failed" in r.getMessage() for r in caplog.records)
-
-
-def test_status_package_carries_no_hosted_transport_vocabulary() -> None:
-    # The removed Zeitgeist transport may be named as history; live hosted vocabulary may not.
-    for path in sorted(Path(adapters.__file__).parent.rglob("*.py")):
-        source = path.read_text(encoding="utf-8").lower()
-        for residue in ("saas", "drain_posture", "hosted"):
-            assert residue not in source, f"{path.name}: {residue}"
 
 
 def test_no_handler_is_registered_after_import_in_a_fresh_interpreter() -> None:

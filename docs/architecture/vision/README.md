@@ -44,10 +44,9 @@ forward intent that may still change. It is one of the living architecture surfa
 [4.0.0 milestone roadmap](../../plans/4-0-0-milestone-roadmap.md); in architecture terms it
 points at:
 
-- **Hosted collaboration lives outside open-core.** The hosted client surfaces
-  (the Zeitgeist and SaaS client packages, hosted auth and the moment publisher) were removed from
-  open-core (#6164; the code is preserved in `spec-kitty/event-router`), and the retired sync
-  transport stays retired. See [Team Kitty and Zeitgeist](../../context/team-kitty.md).
+- **No hosted collaboration in open-core.** The hosted client surfaces were removed from
+  open-core (#6164), and the retired sync transport stays retired. See
+  [Team Kitty and Zeitgeist](../../context/team-kitty.md).
 - **Structural finish.** One canonical event store stays the single source of lifecycle truth.
 - **One governed front door.** A stable, versioned application API that the CLI, UI, MCP
   and SDK consumers build against, rather than parallel ad-hoc surfaces.

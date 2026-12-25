@@ -15,21 +15,21 @@ from specify_cli.paths import get_runtime_root
 from specify_cli.state.doctor import StateRootsReport, check_state_roots
 
 
-def _global_sync_root(report: StateRootsReport) -> Path:
-    """Return the resolved global-sync root from a state-roots report."""
-    root: Path = next(r.resolved_path for r in report.roots if r.name == "global_sync")
+def _global_home_root(report: StateRootsReport) -> Path:
+    """Return the resolved global-home root from a state-roots report."""
+    root: Path = next(r.resolved_path for r in report.roots if r.name == "global_home")
     return root
 
 
 def test_reported_root_matches_runtime_root_with_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """SPEC_KITTY_HOME set: reported global-sync root == base == env value."""
+    """SPEC_KITTY_HOME set: reported global-home root == base == env value."""
     env_root = tmp_path / "custom-home"
     env_root.mkdir()
     monkeypatch.setenv("SPEC_KITTY_HOME", str(env_root))
 
     report = check_state_roots(tmp_path)
 
-    assert _global_sync_root(report) == get_runtime_root().base == env_root
+    assert _global_home_root(report) == get_runtime_root().base == env_root
 
 
 def test_reported_root_matches_runtime_root_without_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -39,5 +39,5 @@ def test_reported_root_matches_runtime_root_without_env(tmp_path: Path, monkeypa
 
     report = check_state_roots(tmp_path)
 
-    assert _global_sync_root(report) == get_runtime_root().base
-    assert _global_sync_root(report) == tmp_path / ".spec-kitty"
+    assert _global_home_root(report) == get_runtime_root().base
+    assert _global_home_root(report) == tmp_path / ".spec-kitty"

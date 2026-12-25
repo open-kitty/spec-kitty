@@ -11,8 +11,6 @@ related:
 - api/file-structure
 - api/missions
 - adr/3.x/2026-08-16-5-operator-config-env-expansion-seam
-- adr/3.x/2026-09-26-3-hosted-interaction-opt-in
-- context/team-kitty
 ---
 # Configuration Reference
 
@@ -226,17 +224,6 @@ artifacts:
 ```
 
 ---
-
-## hosted (no longer read)
-
-`.kittify/config.yaml` → `hosted.drain` was the repository's half of the live-drain opt-in for
-the hosted surfaces. Those surfaces, and the command that managed the key, were removed from this
-repository in [#6164](https://github.com/spec-kitty/spec-kitty/issues/6164). Nothing reads
-`hosted.drain`, or the personal `config.toml` `[hosted] drain` setting, now, so neither has any
-effect and you can delete both. The decision it implemented is
-recorded in
-[ADR: hosted interaction is opt-in, twice, with no packaged endpoint](../adr/3.x/2026-09-26-3-hosted-interaction-opt-in.md);
-[Context: Team Kitty and Zeitgeist](../context/team-kitty.md) explains what remains.
 
 ## ledger (local execution-state projection refresh)
 

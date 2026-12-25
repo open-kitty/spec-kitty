@@ -372,7 +372,7 @@ def test_banner_for_a_lane_worktree_with_the_lane_test_env(tmp_path: Path) -> No
         "",
         "Lane-specific test environment (FR-006):",
         "  export DB_NAME=test_demo_lane_a",
-        "Two parallel SaaS / Django lanes will collide on a single shared test DB unless these are exported in the lane's test process.",
+        "Two parallel lanes of a Django-style project will collide on a single shared test DB unless these are exported in the lane's test process.",
     ]
 
 

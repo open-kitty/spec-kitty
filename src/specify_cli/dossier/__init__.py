@@ -10,12 +10,6 @@ from .hasher import (
     wp_static_projection,
 )
 from .manifest import ManifestRegistry
-from .events import (
-    emit_artifact_indexed,
-    emit_artifact_missing,
-    emit_snapshot_computed,
-    emit_parity_drift_detected,
-)
 from .snapshot import (
     compute_snapshot,
     compute_parity_hash_from_dossier,
@@ -36,10 +30,6 @@ __all__ = [
     "hash_wp_static_projection",
     "WP_STATIC_PROJECTION_FIELDS",
     "ManifestRegistry",
-    "emit_artifact_indexed",
-    "emit_artifact_missing",
-    "emit_snapshot_computed",
-    "emit_parity_drift_detected",
     "compute_snapshot",
     "compute_parity_hash_from_dossier",
     "get_parity_hash_components",

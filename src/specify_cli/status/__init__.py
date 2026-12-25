@@ -958,14 +958,3 @@ __all__ = [
     "transaction_lock_key",
     "write_checkout_claim_lock",
 ]
-
-
-def _retired_dossier_sync_noop(*_args: object, **_kwargs: object) -> None:
-    """Compatibility target for the retired dossier fan-out API."""
-
-
-def __getattr__(name: str) -> object:
-    """Preserve the 3.2.6 import seam without reviving its retired registry."""
-    if name in {"fire_dossier_sync", "register_dossier_sync_handler"}:
-        return _retired_dossier_sync_noop
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
