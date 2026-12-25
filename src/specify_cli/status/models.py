@@ -1073,8 +1073,8 @@ class GuardContext:
     # verdict, resolved in-lock against their write surface (FR-013). Do NOT
     # copy ``subtasks_complete``'s fail-closed ``is not True`` polarity here.
     dependency_ready: bool | None = None
-    # The pre-review gate's verdict on this move (``guards.context.pre_review_verdict``):
-    # ``None`` when the gate produced none; read only by ``spec-kitty-pre-review``.
+    # What the pre-review gate found on this move (``guards.context.pre_review_verdict``):
+    # ``None`` when it found neither new failures nor a clean run; read only by ``spec-kitty-pre-review``.
     pre_review_verdict: bool | None = None
 
 

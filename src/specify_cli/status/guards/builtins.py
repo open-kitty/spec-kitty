@@ -15,8 +15,10 @@ restating it where the predicate is a function there:
   ``wp_state._check_reviewer_approval`` on any other move. Today's predicate only: there is
   no independence check at the move (spec C-007); independence stays at consolidation (#6715).
 * ``review-ref``: ``wp_state.has_review_ref``.
-* ``spec-kitty-pre-review``: the verdict the pre-review gate already produced
-  (``cli.commands.agent.tasks_move_task_gates._mt_run_transition_gates``); none is indeterminate.
+* ``spec-kitty-pre-review``: what the pre-review gate already found on the move
+  (``cli.commands.agent.tasks_move_task_gates._mt_run_transition_gates``, read by
+  ``guards.context.pre_review_verdict``): new failures fail, a clean run passes, anything
+  else (no record, a skip, no coverage) is indeterminate.
 
 No builtin reads a role. The only state name one reads is ``in_review`` in
 ``review-approved``, which is how today's machine chooses between its two approval
@@ -131,12 +133,12 @@ def review_ref(inputs: GuardInputs) -> BuiltinVerdict:
 
 
 def spec_kitty_pre_review(inputs: GuardInputs) -> BuiltinVerdict:
-    """The pre-review gate's verdict on the move; none is indeterminate."""
+    """What the pre-review gate found on the move; no finding is indeterminate."""
     if inputs.pre_review_verdict is None:
-        return GuardResult.INDETERMINATE, ("The pre-review gate produced no verdict for this move",)
+        return GuardResult.INDETERMINATE, ("The pre-review gate found neither new failures nor a clean run for this move",)
     if inputs.pre_review_verdict:
         return _PASSED
-    return _failed("The pre-review gate stopped this move")
+    return _failed("The pre-review gate found new failures on this move")
 
 
 #: The builtins Core evaluates, by name: exactly ``lifecycle_definition.BUILTIN_GUARDS``.
