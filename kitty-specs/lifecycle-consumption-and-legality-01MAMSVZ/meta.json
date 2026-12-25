@@ -30,6 +30,7 @@
   "purpose_context": "This mission advances lifecycle consumption and legality on main so stakeholders can track the work from mission creation onward.",
   "purpose_tldr": "lifecycle consumption and legality",
   "slug": "lifecycle-consumption-and-legality-01MAMSVZ",
+  "status_phase": "1",
   "target_branch": "main",
   "topology": "lanes_with_coord",
   "topology_decision": {
