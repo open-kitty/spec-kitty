@@ -127,6 +127,15 @@ spec-kitty agent action implement WP12 --agent <name> --mission authored-states-
      - what a Mission Type without a lifecycle now means.
   2. Remove statements made false by this Mission, such as the transitional limitations S1 listed.
 
+### Subtask T058b – Documenting the manual migration route (Operator ruling, 25 Dec 2026, DM 01MAQSHQMJ7TT3W42471YFXB33)
+
+Close-and-keep stands, and Core builds no reader of old logs. The upgrade guide documents, for operators and users who want to carry a Mission forward rather than finish it on 12.x, how to do it by hand with **null-source transitions**:
+1. Note each Work Package's held state on 12.x ().
+2. On this Core, record the Mission Type with a .
+3. Write each Work Package's position as its first row,  to the held state, through the service. Name the CLI route the implementation offers (for example a first  from no state). If none exists, document the client call.
+
+State plainly that this is a manual operator act, that history before it is not carried, and that the old log stays as it is.
+
 ### Subtask T059 – Changelog fragments
 
 - **Steps**: write two fragments, `changed` (Events 13, services, close-and-keep) and `added` (asset guards, grants, finalize from any step, notices), each within the README's limits.

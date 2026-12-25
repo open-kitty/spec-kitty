@@ -255,6 +255,54 @@
       "status": "resolved",
       "step_id": null,
       "summary_json": null
+    },
+    {
+      "created_at": "2026-12-25T23:45:51.614721Z",
+      "decision_id": "01MAQSHEFY0Y85HAH1NRPHA0SE",
+      "final_answer": "Superseded by the follow-up ruling (seed scope): close-and-keep stands.",
+      "input_key": "seed_on_adoption",
+      "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
+      "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
+      "opened_by": "cli",
+      "options": [
+        "Seed on adoption",
+        "Keep close-and-keep",
+        "Other"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "Does Core seed in-progress Work Packages when it adopts the new Events storage (#419 ruling) despite close-and-keep?",
+      "rationale": null,
+      "resolved_at": "2026-12-25T23:45:56.180446Z",
+      "resolved_by": null,
+      "slot_key": "plan.events.seed-on-adoption",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-25T23:46:00.979009Z",
+      "decision_id": "01MAQSHQMJ7TT3W42471YFXB33",
+      "final_answer": "Close and keep. Document the approach to migrate missions using null-source transitions for operators/users who wish to do so (Operator, 25 Dec 2026, verbatim intent). No reader of old logs is built.",
+      "input_key": "seed_scope",
+      "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
+      "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
+      "opened_by": "cli",
+      "options": [
+        "One-time adoption reader",
+        "Close-and-keep after all",
+        "Other"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "Build a one-time reader of Events 12 logs to seed, or keep close-and-keep?",
+      "rationale": null,
+      "resolved_at": "2026-12-25T23:46:05.721638Z",
+      "resolved_by": null,
+      "slot_key": "plan.events.seed-scope",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
     }
   ],
   "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
