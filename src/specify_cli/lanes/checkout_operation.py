@@ -1,4 +1,4 @@
-"""Whether a git operation is in progress in a checkout: the one probe the lane merges ask first (#8520, #8557).
+"""Whether a git operation is in progress in a checkout: the one probe asked before a tool merge runs there (#8520, #8557).
 
 A tool merge into a lane checkout must not start while the operator has a merge, rebase,
 cherry-pick or revert in progress there: git refuses the tool's merge in a way the caller
