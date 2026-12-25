@@ -132,10 +132,10 @@ None. The Charter Check has no violations.
 - **Purpose**: give the test suite definitions that author lifecycles, and one way to make Events 13 rows, before anything is deleted.
 - **Relevant requirements**: FR-011, FR-005 (prerequisite), FR-001.
 - **Affected surfaces**:
-  - `tests/_support/mission_definition.py` and `tests/_support/fixtures/open_packs/<sha>`: Open Packs ≥ 0.5.0, whose foundation software-dev authors `work-package`, plus `packs/analysis-research`.
+  - `tests/_support/mission_definition.py` and `tests/_support/fixtures/open_packs/<sha>`: the released Open Packs 0.5.0 (not released as of 25 Dec; it must carry #511 with the generic parameter names), whose foundation software-dev authors `work-package`, plus `packs/analysis-research`.
   - A shared test factory for definition-bearing rows.
   - Tests that write raw rows move to it.
-- **Sequencing/depends-on**: none. It can start before C-001 lifts, because it is a test-only change against the 12 package.
+- **Sequencing/depends-on**: the Open Packs 0.5.0 release. It can start before C-001 lifts, because it is a test-only change against the 12 package.
 - **Risks**:
   - The size of the raw-row rewrite.
   - The pinned research-inquiry guards don't speak guard/1 until #507. The matrix then records them as unavailable, not as a pass.

@@ -144,7 +144,7 @@ A definition declares things Core records but does not yet act on.
 ## Assumptions
 
 - Events 13.0.0 ships `lane.transitioned.v2` with `definition {lifecycle_id, definition_ref, revision}` and a strict refusal of rows without it (`EVENTS_12_LOG`), as Events main shows at 8365615 (#382, #387, #396). Its fold applies rows by continuity only: no force exemption, terminal set or approval lift. Core, which decides legality, keeps the guarantees it relied on those for (plan, research R-3).
-- Charter's guard/1 and action/1 interfaces are released (`contract-packs-v0.1.0-rc.6`). The research-inquiry guards in Open Packs 0.5.0 still read top-level keys; they run here only after the Lab's alignment under Open Packs #507 reads `parameters`. Until then, the specimen run reports them as unavailable, which is the honest outcome.
+- Charter's guard/1 and action/1 interfaces are released (`contract-packs-v0.1.0-rc.6`). The research-inquiry guards on Open Packs main (0.5.0, not yet released) still read top-level keys; they run here only after the Lab's alignment under Open Packs #507 reads `parameters`. Until then, the specimen run reports them as unavailable, which is the honest outcome.
 - The write service's client and launcher contract are released before implementation (C-001).
 
 ## Moved to S1b-β

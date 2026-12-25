@@ -4,7 +4,7 @@ On 25 Dec 2026 a profile-loaded research squad ran four lenses: generic steps, E
 - Core: `main` 5b203a2e, the Mission branch at a1f342c3;
 - Events: `origin/main` 8365615, plus the draft client PR #405 at f1752c1;
 - Charter: 1f4775e, tagged `contract-charter-v0.2.0-rc.11`, `contract-packs-v0.1.0-rc.6` and `service-v0.1.0-rc.11`;
-- Open Packs: `origin/main` 15ca9fc (0.5.0);
+- Open Packs: `origin/main` 15ca9fc (0.5.0 prepared in the changelog but not released);
 - Wayfinder: `origin/main` 8080602.
 
 The planner checked first-hand the findings marked ✔.
@@ -28,7 +28,7 @@ Ruling: Core publishes `repository_root`, `mission_directory`, `work_package_id`
 Background:
 
 - **The contract.** The released `guard-1.input` ✔ (`additionalProperties: false`) carries execution-time input only under `parameters`, in snake_case. It fixes no key, `repository_root` included.
-- **The specimen.** The research-inquiry guards in 0.5.0 ✔ read top-level `repository_root`, `work_package_id` and `details.inquiry_workspace` (`evidence_cited_guard.py:6-9, 71-96`), still marked provisional. Against a conformant Core they answer 2, which is unavailable.
+- **The specimen.** The research-inquiry guards on Open Packs main ✔ read top-level `repository_root`, `work_package_id` and `details.inquiry_workspace` (`evidence_cited_guard.py:6-9, 71-96`), still marked provisional. Against a conformant Core they answer 2, which is unavailable.
 - **Plan.**
   - Core publishes a generic set of execution facts as parameters: `repository_root`, `mission_directory`, `work_package_id`, `workspace`.
   - The pack reads those names, or its guidance maps its own name to one of them.
