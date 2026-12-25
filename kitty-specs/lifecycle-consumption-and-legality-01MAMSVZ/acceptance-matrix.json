@@ -2,7 +2,7 @@
   "mission_slug": "lifecycle-consumption-and-legality-01MAMSVZ",
   "mission_number": "",
   "mission_type": "software-dev",
-  "overall_verdict": "pending",
+  "overall_verdict": "pass",
   "criteria": [
     {
       "criterion_id": "FR-001",
@@ -66,13 +66,13 @@
     },
     {
       "criterion_id": "FR-007",
-      "description": "Verify FR-007 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "description": "The upgrade guide states the transitional limit: Core before this release refuses Open Packs foundation 4.1.0's software-dev; a changelog fragment names the first Core release that runs it.",
+      "proof_type": "doc_review",
+      "evidence": "combined tree a4b02b61e8 (Mission branch c362fca472 + lanes a..f merged clean): docs/guides/how-to/installation/upgrade-to-4-0.md 'Open Packs foundation 4.1.0's software-dev needs Spec Kitty 4.0.0rc10 or later ... 4.0.0rc9 and earlier refuse ... MISSION_DEFINITION_UNSUPPORTED_FIELD naming work_package_lifecycle'; docs/changelog/unreleased/8538.added.md 'Open Packs foundation 4.1.0's software-dev runs from 4.0.0rc10' (pyproject version 4.0.0rc10). tests/docs: 2155 passed, 2 skipped.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:acceptance-ada:verifier",
+      "verified_at": "2026-12-25T09:00:38.020891+00:00",
+      "notes": "Verified by acceptance-ada by reading the combined tree. Also documents the four semantics accepted but not acted on (guard limits, events on WP edges, terminal outcome, guards of move-task's own forced rollback)."
     }
   ],
   "negative_invariants": []
