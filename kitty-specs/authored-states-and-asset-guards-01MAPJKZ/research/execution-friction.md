@@ -40,3 +40,6 @@ Reconstructed from this session's records, before the trace began.
 
 | When / where | Tried | What got in the way | Cost | Done about it |
 |---|---|---|---|---|
+| 22:40 WP04 review | The reviewer rejects cycle 1 | The implementer deleted a fixture that another WP's merged test file imported. Its recorded runs never included that file, so the tests were silently dropped by an ImportError at collection. Nothing in the implement flow caught a test file of another WP failing to collect. | 1 review cycle | Re-dispatched with the file named explicitly. A "collect every test file the lane touches or merges" step would catch this. |
+| 22:40 WP04 review | The reviewer checks `move-task --json` | A leading `[CODE]` in an error message was parsed into the JSON `code`, changing the contract for unrelated refusals. Codes are encoded in message text rather than as structured fields. | 1 review cycle | Additive `codes` field requested |
+| 22:45 Coordination | Answer #402, #418, the Curator, Wayfinder and the Dispatcher while implementing | Worked well. Cross-session messages were precise and answered quickly. But about 15 inbound coordination messages in 2 hours each needed a planning edit and an analysis re-record. | about 30 min overall | Batched where possible |
