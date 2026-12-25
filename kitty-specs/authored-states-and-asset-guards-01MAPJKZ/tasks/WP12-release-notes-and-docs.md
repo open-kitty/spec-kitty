@@ -147,6 +147,8 @@ spec-kitty agent action implement WP12 --agent <name> --mission authored-states-
      - #6608 and #3893 (epics): comment on what S1b-α delivered, and retarget what remains;
      - #6609 and #6676 are already closed as overtaken (Operator, 25 Dec); don't list them.
 
+- **Coordination with Operation Alexandria (Curator).** AGENTS.md's "Events services (ADR 2026-10-29-1)" bullet (main e1ff192f, L741) links ADR 2026-10-22-1, and maybe 2026-10-27-1. Alexandria retires both. Repoint those links to `docs/adr/RETIRED.md`, which Alexandria creates. Alexandria edits AGENTS.md L328, L330–331 and L432 itself; rebase over its PR.
+
 ### Subtask T061 – Gates
 
 - **Steps**: run the terminology guard and the docs tests, and fix every finding.
