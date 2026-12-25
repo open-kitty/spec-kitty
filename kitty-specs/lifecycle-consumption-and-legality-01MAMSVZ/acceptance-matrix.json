@@ -16,13 +16,13 @@
     },
     {
       "criterion_id": "FR-002",
-      "description": "Verify FR-002 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "description": "Anything Core cannot execute is refused at create, by name, with nothing created: lifecycle states Events 12 cannot record (LIFECYCLE_NOT_RECORDABLE, binding analysis I1/C-005), unknown builtins, asset: guards (C-006), fields outside the contract.",
+      "proof_type": "manual_cli",
+      "evidence": "combined tree a4b02b61e8 (Mission branch c362fca472 + lanes a..f merged clean). Manual CLI (python -m specify_cli, scratch git project), each at both mission-type add and agent mission create (definition planted in .kittify/mission-types), exit 1, no kitty-specs dir, no branch, no supply/staging written: research-inquiry -> LIFECYCLE_NOT_RECORDABLE naming states 'accepted','challenged','investigating','proposed','rejected'; builtin:no-such-check -> GUARD_BUILTIN_UNKNOWN naming transitions[0] guard[0] 'dependency-ready'; asset:check.sh -> GUARD_ASSET_UNSUPPORTED naming the guard; initial: claimed -> LIFECYCLE_NOT_RECORDABLE naming 'initial'; edge planned->done -> LIFECYCLE_NOT_RECORDABLE naming the edge; extra field 'frobnicate' -> MISSION_DEFINITION_UNSUPPORTED_FIELD naming it. Tests 31 passed: tests/next/test_lifecycle_definition.py::{test_what_core_cannot_execute_is_refused_by_name_and_nothing_is_supplied,test_the_research_inquiry_specimen_is_not_recordable}; tests/core/test_governed_mission_create.py::test_a_served_lifecycle_core_cannot_record_refuses_the_create_by_name; tests/specify_cli/cli/commands/test_mission_type_supply.py::test_a_lifecycle_events_cannot_record_is_refused_and_nothing_is_supplied; tests/status/guards/test_guard_evaluation.py::{test_an_asset_guard_is_refused_not_run,test_an_unknown_builtin_is_refused}; tests/next/test_definition_driven_steps.py::test_the_crossroads_research_inquiry_lifecycle_is_refused_by_name.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:acceptance-ada:verifier",
+      "verified_at": "2026-12-25T08:59:48.394719+00:00",
+      "notes": "Refusal code is LIFECYCLE_NOT_RECORDABLE (spec FR-002 text says LIFECYCLE_STATES_NOT_RECORDABLE; analysis I1 binds C-005's name). asset: guards refused with GUARD_ASSET_UNSUPPORTED in S1 (C-006, analysis I3); S1b runs asset guards per Operator ruling."
     },
     {
       "criterion_id": "FR-003",
