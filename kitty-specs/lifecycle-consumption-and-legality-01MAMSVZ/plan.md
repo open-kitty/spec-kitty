@@ -42,10 +42,12 @@ These are the planning survey's eight questions, settled. Each one cites the Ope
 
   The last two are keyed on incumbent names. They're correct while only the nine names are recordable (C-005), and S4/S5 re-home them as facts.
 - **D3, a WP's activity (mine; refines umbrella D-9a).**
+  - *Amended 25 Dec (Operator ruling on WP06 review):* in S1 a held WP is held by state only, as today: it is not handed out again, whoever holds it. The per-actor rule of umbrella D-9d is a follow-up on #8538.
   - The activity is the first step, in declaration order, whose declared moves include an edge leaving the WP's standing. Guards are evaluated when the move is attempted, not when choosing the activity.
   - This keeps resume working: an `in_progress` WP's only move, `→ for_review`, is guarded by `implementation-ready`, which fails until the work is done.
   - Claim binding excludes WPs held by another actor (D-9d).
-- **D4, completion (Operator, 24 Dec: authored meaning).** A step is left only when every WP's standing is in its `completes_when` (true when there are no WPs) and the guards on the chosen transition pass. A step with moves and no `completes_when` gets no completion rule from Core.
+- **D4, completion (Operator, 24 Dec: authored meaning).** A step is left only when every WP's standing is in its `completes_when` (true when there are no WPs, for a step that declares no WP moves) and the guards on the chosen transition pass. A step with moves and no `completes_when` gets no completion rule from Core.
+  - *Amended 25 Dec (Operator ruling on WP06 review):* a step that declares WP moves is not left while the Mission has no WPs (the #8454 A4 rule stays). A step whose `completes_when` already names a WP's state is not that WP's activity (D3 refinement, faithful to D4).
 - **D5, prompts and CLI verbs (mine).**
   - A WP prompt is the step's authored prompt plus Core's generic lines: the WP, its standing, and one `move-task` line per declared move from that standing.
   - Core's review-specific shell text is removed; the definition's review prompt carries it.
