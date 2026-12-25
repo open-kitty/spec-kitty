@@ -20,6 +20,7 @@ runner is called. This module adds no Mission-Type-specific key or rule (C-004).
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import sys
@@ -136,11 +137,11 @@ def _is_scalar(value: object) -> bool:
 def _check_parameter(key: str, value: object) -> None:
     if not _PARAMETER_KEY.match(key) or len(key) > _PARAMETER_KEY_MAX:
         raise ValueError(f"parameter key {key!r} is not lower snake_case of at most {_PARAMETER_KEY_MAX} characters")
-    if _is_scalar(value):
-        return
-    if isinstance(value, tuple | list) and all(_is_scalar(item) for item in value):
-        return
-    raise ValueError(f"parameter {key!r} is not a scalar or a list of scalars")
+    items = value if isinstance(value, tuple | list) else (value,)
+    if not all(_is_scalar(item) for item in items):
+        raise ValueError(f"parameter {key!r} is not a scalar or a list of scalars")
+    if any(isinstance(item, float) and not math.isfinite(item) for item in items):
+        raise ValueError(f"parameter {key!r} is not a finite number (JSON has no NaN or infinity)")
 
 
 @dataclass(frozen=True)
@@ -219,8 +220,8 @@ def _parse_findings(raw: object) -> tuple[AssetFinding, ...] | str:
         message, path, severity = item.get("message"), item.get("path"), item.get("severity")
         if not isinstance(message, str) or not message:
             return "a finding has no message"
-        if not all(value is None or isinstance(value, str) for value in (path, severity)):
-            return "a finding's path or severity is not a string"
+        if any(key in item and not isinstance(item[key], str) for key in ("path", "severity")):
+            return "a finding's path or severity is present but not a string"
         findings.append(AssetFinding(message=message, path=path, severity=severity))
     return tuple(findings)
 
@@ -231,10 +232,12 @@ def parse_guard_output(stdout: bytes) -> tuple[str, tuple[AssetFinding, ...]] | 
         document = json.loads(stdout.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
         return f"output is not JSON ({error})"
+    except RecursionError:
+        return "output is nested too deeply to read"
     if not isinstance(document, dict) or set(document) != _OUTPUT_KEYS:
         return "output is not an object of exactly verdict and findings"
     verdict = document["verdict"]
-    if verdict not in _VERDICTS:
+    if not isinstance(verdict, str) or verdict not in _VERDICTS:
         return f"verdict {verdict!r} is not pass, fail or indeterminate"
     findings = _parse_findings(document["findings"])
     if isinstance(findings, str):
@@ -291,7 +294,10 @@ def run_asset_guard(
     entry = _resolve_entry(executable)
     if isinstance(entry, AssetGuardOutcome):
         return entry
-    stdin_bytes = json.dumps(request.to_input(), separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    try:
+        stdin_bytes = json.dumps(request.to_input(), separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
+    except (TypeError, ValueError) as error:
+        return _unavailable(f"input is not valid JSON ({error})")
     if len(stdin_bytes) > INPUT_CAP_BYTES:
         return _unavailable(f"input exceeds {INPUT_CAP_BYTES} bytes")
     timeout = float(timeout_seconds if timeout_seconds is not None else DEFAULT_TIMEOUT_SECONDS)

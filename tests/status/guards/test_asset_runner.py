@@ -62,7 +62,7 @@ def _guard(tmp_path: Path, body: str, *, min_version: str = "3.11", entry: str =
     return AssetExecutable(runtime="python", min_version=min_version, entry=entry, assets_dir=assets)
 
 
-def _emit(verdict: str, findings: list[dict[str, str]], code: int) -> str:
+def _emit(verdict: str, findings: list[dict[str, str | None]], code: int) -> str:
     return f"import json, sys\nsys.stdin.read()\nprint(json.dumps({{'verdict': {verdict!r}, 'findings': {findings!r}}}))\nsys.exit({code})\n"
 
 
@@ -96,8 +96,16 @@ def test_a_request_must_name_exactly_one_of_lifecycle_and_step() -> None:
 @pytest.mark.fast
 @pytest.mark.parametrize(
     "parameters",
-    [{"Workspace": "x"}, {"k" * 65: "x"}, {"nested": {"a": 1}}, {"absent": None}, {"mixed": ["a", {"b": 1}]}],
-    ids=["not-snake-case", "too-long", "object-value", "null-value", "list-of-object"],
+    [
+        {"Workspace": "x"},
+        {"k" * 65: "x"},
+        {"nested": {"a": 1}},
+        {"absent": None},
+        {"mixed": ["a", {"b": 1}]},
+        {"ratio": float("nan")},
+        {"limits": [1.0, float("inf")]},
+    ],
+    ids=["not-snake-case", "too-long", "object-value", "null-value", "list-of-object", "nan", "infinity-in-list"],
 )
 def test_parameters_outside_guard_1_are_refused(parameters: dict[str, Any]) -> None:
     with pytest.raises(ValueError, match="parameter"):
@@ -149,7 +157,7 @@ def test_a_passing_guard_is_passed_and_reads_its_input_on_windows(tmp_path: Path
 
 
 def test_a_failing_guard_is_failed_with_its_findings(tmp_path: Path) -> None:
-    findings = [{"message": "no evidence", "path": "docs/x.md", "severity": "error"}, {"message": "second"}]
+    findings: list[dict[str, str | None]] = [{"message": "no evidence", "path": "docs/x.md", "severity": "error"}, {"message": "second"}]
     output = {"verdict": "fail", "findings": findings}
     jsonschema.validate(output, _schema("guard-1.output.schema.json"))
 
@@ -188,8 +196,26 @@ def test_the_guard_runs_in_its_asset_directory_without_inherited_secrets(tmp_pat
         (_emit("fail", [], 0), "verdict 'fail' disagrees with exit code 0"),
         (_emit("pass", [], 1), "verdict 'pass' disagrees with exit code 1"),
         ("import sys\nsys.stdout.write('x' * (2 * 1024 * 1024))\n", "output exceeds 1048576 bytes"),
+        ("import json\nprint(json.dumps({'verdict': [], 'findings': []}))\n", "verdict [] is not pass"),
+        ("print('[' * 100000 + ']' * 100000)\n", "output is nested too deeply to read"),
+        (_emit("pass", [{"message": "m", "path": None}], 0), "path or severity is present but not a string"),
+        (_emit("pass", [{"message": "m", "severity": None}], 0), "path or severity is present but not a string"),
     ],
-    ids=["exit-2", "exit-3", "crash", "not-json", "missing-findings", "unknown-verdict", "fail-on-exit-0", "pass-on-exit-1", "oversize"],
+    ids=[
+        "exit-2",
+        "exit-3",
+        "crash",
+        "not-json",
+        "missing-findings",
+        "unknown-verdict",
+        "fail-on-exit-0",
+        "pass-on-exit-1",
+        "oversize",
+        "unhashable-verdict",
+        "deeply-nested",
+        "null-path",
+        "null-severity",
+    ],
 )
 def test_every_other_result_is_unavailable_with_a_named_cause(tmp_path: Path, body: str, cause: str) -> None:
     outcome = run_asset_guard(_guard(tmp_path, body), _request())
@@ -288,3 +314,25 @@ def test_a_min_version_at_the_running_interpreter_runs(tmp_path: Path) -> None:
     outcome = run_asset_guard(_guard(tmp_path, _emit("pass", [], 0), min_version=_RUNNING), _request())
 
     assert outcome.kind == "passed", outcome.cause
+
+
+def test_an_input_over_the_cap_is_unavailable_and_the_guard_not_started(tmp_path: Path) -> None:
+    marker = tmp_path / "started"
+    executable = _guard(tmp_path, f"open({str(marker)!r}, 'w').close()\n")
+
+    outcome = run_asset_guard(executable, _request(parameters={"blob": "x" * (1024 * 1024)}))
+
+    assert outcome.kind == "unavailable"
+    assert outcome.cause == "input exceeds 1048576 bytes"
+    assert not marker.exists()
+
+
+def test_a_config_that_is_not_json_is_unavailable_and_the_guard_not_started(tmp_path: Path) -> None:
+    marker = tmp_path / "started"
+    executable = _guard(tmp_path, f"open({str(marker)!r}, 'w').close()\n")
+
+    outcome = run_asset_guard(executable, _request(config={"threshold": float("nan")}))
+
+    assert outcome.kind == "unavailable"
+    assert outcome.cause is not None and outcome.cause.startswith("input is not valid JSON")
+    assert not marker.exists()

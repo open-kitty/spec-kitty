@@ -234,8 +234,11 @@ def run_bounded(
 
     stdout is read up to *stdout_cap* bytes; more than that stops the tree at once (``truncated``).
     At the deadline the tree is stopped (``timed_out``). After the child exits, anything left in
-    its group is killed, so a grandchild holding the pipe cannot keep the caller waiting. The call
-    returns within ``timeout_s + 3 * grace_s`` (plus thread scheduling).
+    its group is killed, so a grandchild holding the pipe cannot keep the caller waiting.
+
+    Worst case, the call returns within ``timeout_s + 3 * grace_s`` plus thread scheduling: one
+    grace after TERM, one after KILL, and one shared by both pipe readers (a grandchild that left
+    the group can hold the pipes open). At the default grace of 0.5 s that is the limit plus 1.5 s.
     """
     started = time.monotonic()
     deadline = started + timeout_s
@@ -259,8 +262,10 @@ def run_bounded(
     except BaseException:
         _stop_tree(process, grace_s, signal_tree)
         raise
+    # Both readers share one deadline, so a pipe an escaped grandchild holds costs one grace, not two.
+    readers_deadline = time.monotonic() + grace_s
     for thread in (out, err):
-        thread.join(timeout=grace_s)
+        thread.join(timeout=max(0.0, readers_deadline - time.monotonic()))
     timed_out = not exited and not out.truncated
     return BoundedResult(
         returncode=process.returncode if exited else None,

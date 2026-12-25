@@ -145,3 +145,25 @@ def test_a_child_that_never_reads_stdin_does_not_block_the_caller(tmp_path: Path
 
     assert result.returncode == 0
     assert result.stdout.strip() == b"ignored stdin"
+
+
+_STUBBORN_WITH_ESCAPED_GRANDCHILD = """\
+import signal, subprocess, sys, time
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+# start_new_session puts the grandchild outside the group: the group kill cannot reach it, and it
+# keeps stdout and stderr open.
+subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], start_new_session=True)
+time.sleep(60)
+"""
+
+
+@_POSIX_ONLY
+def test_the_worst_case_stays_inside_the_limit_plus_two_seconds(tmp_path: Path) -> None:
+    """A child that ignores TERM, and a grandchild out of the group holding both pipes (NFR-002)."""
+    command = _script(tmp_path, _STUBBORN_WITH_ESCAPED_GRANDCHILD)
+    started = time.monotonic()
+
+    result = _run(command, tmp_path, timeout_s=1.0)
+
+    assert result.timed_out is True
+    assert time.monotonic() - started < 3.0
