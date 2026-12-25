@@ -223,7 +223,7 @@ Each slice is one PR to `main`. Slice A depends on S1 merging.
 - **D1:** record the withdrawal in both places. The Architect closes the Wayfinder entry, and a Core ADR records the withdrawal and supersedes ADR 4.x `2026-10-07-2`.
 - **D2:** archive `spec-kitty-mcp` together with the Orchestrator. Retirement breaking it is accepted.
 - **D3:** retire the design-authoring capability **and** the receipt gates in one go. API-authored Missions lose that provenance check. Slice C removes `api_authoring_completion_gate` and `native_finalization_scope` along with the write side.
-  - **Still open:** whether the design-context Charter check (`test_governed_mission_type_surfaces.py:260-417`) moves to `agent mission create` or is withdrawn. The answer did not cover it.
+  - **Design-context Charter check** (`test_governed_mission_type_surfaces.py:260-417`): it moves to `agent mission create` (Operator answer, 2026-12-25). Slice C re-homes the guarantee that the design context reads the definition `create` would record, and its test, onto `agent mission create` before removing `build_design_context`.
 - **D4/D5:** slice A follows S1's merge and precedes S1b and S4. "Orchestrator 2" is treated as not a live client.
 
 ## 8. Not verified
