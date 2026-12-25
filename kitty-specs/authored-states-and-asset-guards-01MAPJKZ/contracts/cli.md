@@ -1,0 +1,35 @@
+# CLI contract changes (S1b-α)
+
+## `spec-kitty mission-type add <path> [--trust-assets]` and `spec-kitty init --mission-type <path> [--trust-assets]`
+
+- `--trust-assets` records an execution grant for the supplied pack and its revision with the Mission Type's copy.
+- Without it, the pack's asset guards are recorded but refused as unauthorised when a move reaches them.
+- Output, human and `--json`, gains `notices`: a list of `{code, subject, message}` for semantics recorded but not acted on:
+  - `EDGE_EVENT_NOT_SELECTING`
+  - `TERMINAL_OUTCOME_RECORDED`
+  - `GUARD_NETWORK_LIMIT_NOT_ENFORCED`
+  - `GUARD_REPOSITORY_ACCESS_NOT_RESTRICTED`
+- A definition that declares Work Package moves without a `work_package_lifecycle` is refused: `WORK_PACKAGE_LIFECYCLE_MISSING`.
+
+## Execution grant for a Charter-served pack
+
+- The command is `spec-kitty mission-type grant <pack> --revision <rev> [--reason <text>]`. Its name is to be settled in tasks; it must not be confused with Charter authority.
+- It records a project grant scoped to pack and revision.
+- A Mission created afterwards records the grant with its copy. A later served revision needs a new grant.
+
+## `spec-kitty agent mission finalize-tasks`
+
+- Accepted from any step of a Mission whose recorded definition authors a `work_package_lifecycle`.
+- Seeds each Work Package in the lifecycle's initial state.
+- For a Mission without one: `MISSION_HAS_NO_WORK_PACKAGES`.
+
+## Refusals (status reads and writes)
+
+| Code | When | Route printed |
+|---|---|---|
+| `MISSION_CLOSED_EVENTS_12` | any row lacks `definition` | "finish or close this Mission on a 12.x release" |
+| `STATUS_LOG_DISCONTINUOUS` | the Events fold reports an anomaly | names the row(s) |
+| `MISSION_HAS_NO_WORK_PACKAGES` | a Work Package command on a Mission whose definition authors no lifecycle | — |
+| `GUARD_UNAUTHORISED`, `GUARD_UNAVAILABLE`, `GUARD_FAILED` | an asset guard's outcome refuses a move | names the guard, edge and cause |
+
+Codes are provisional until tasks, but the four guard outcomes stay distinct.
