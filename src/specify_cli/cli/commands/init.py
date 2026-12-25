@@ -20,6 +20,7 @@ from rich.live import Live
 from rich.panel import Panel
 from ruamel.yaml import YAML
 
+from runtime.next.definition_notices import notice_lines
 from runtime.next.mission_definition import MissionDefinitionError, check_supply, supply_definitions
 
 from specify_cli.asset_preservation import ManagedPathProver, guard_destructive_removal
@@ -1139,6 +1140,10 @@ def _supply_requested_mission_types(project_path: Path, mission_types: list[Path
         _console.print(f"[red]Mission Types not supplied ({exc.error_code}):[/red] {escape(str(exc))}")
         _console.print(f"Supply them with [cyan]{_SUPPLY_COMMAND}[/cyan].")
         raise typer.Exit(1) from exc
+    for definition in placed:
+        _console.print(f"Supplied Mission Type [cyan]{escape(definition.id)}[/cyan] – {escape(definition.title)} (.kittify/mission-types/{definition.id}/)")
+        for line in notice_lines(definition):
+            _console.print(f"[yellow]{escape(line)}[/yellow]")
     return tuple(definition.id for definition in placed)
 
 

@@ -107,6 +107,7 @@ from specify_cli.cli.commands.agent.tasks_transition_core import (
     _effective_note_text,
     _is_approved_reopen,
     arbiter_persist_signal,
+    guards_not_evaluated,
     is_review_rejection_edge,
 )
 from specify_cli.cli.commands.agent.tasks_verdict_persistence import (
@@ -2431,9 +2432,22 @@ def _mt_output(st: _MoveTaskState) -> None:
     if st.rollback_reset_summary is not None:
         _mt_apply_rollback_signal(result, st.rollback_reset_summary)
         message += "\n" + _mt_rollback_signal_lines(st.rollback_reset_summary)
+    skipped_guards = _mt_guards_not_evaluated(st)
+    if skipped_guards:
+        # FR-008: a rollback this command forced itself bridges its edge's guards unrun; say which.
+        result["guards_not_evaluated"] = list(skipped_guards)
+        message += f"\n[yellow]Guards not evaluated on this rollback: {', '.join(skipped_guards)}[/yellow]"
     _tasks._output_result(st.json_output, result, message)
     # Check for dependent WP warnings when moving to for_review (T083).
     _tasks._check_dependent_warnings(st.repo_root, st.mission_slug, st.task_id, st.target_lane, st.json_output)
+
+
+def _mt_guards_not_evaluated(st: _MoveTaskState) -> tuple[str, ...]:
+    """The guards a rollback this command forced itself did not evaluate (``guards_not_evaluated``)."""
+    if st.emit_plan is None:
+        return ()
+    lifecycle = st.request.lifecycle if st.request is not None else None
+    return guards_not_evaluated(st.emit_plan, old_lane=str(st.old_lane), force=st.force, lifecycle=lifecycle)
 
 
 def _mt_post_transition_diagnostic(

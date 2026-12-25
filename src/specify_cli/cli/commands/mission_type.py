@@ -49,6 +49,7 @@ from specify_cli.cli.console import console
 from specify_cli.cli.helpers import get_project_root_or_exit
 from specify_cli.cli.json_contract import json_error, json_output_guard
 from specify_cli.cli.commands.mission_type_record import record_mission_type
+from runtime.next.definition_notices import notice_lines, notices_for
 from runtime.next.mission_definition import (
     FROZEN_DEFINITION_DIRNAME,
     MissionDefinition,
@@ -1945,7 +1946,15 @@ def add_mission_type(
             raise typer.Exit(1) from exc
     if json_output:
         rows = [
-            {"id": item.id, "title": item.title, "path": f".kittify/mission-types/{item.id}", "digest": item.digest, "execution_granted": trust_assets}
+            {
+                "id": item.id,
+                "title": item.title,
+                "path": f".kittify/mission-types/{item.id}",
+                "digest": item.digest,
+                "execution_granted": trust_assets,
+                # FR-008: what the definition declares that Core records but does not act on.
+                "notices": list(notices_for(item)),
+            }
             for item in placed
         ]
         console.emit_json({"ok": True, "supplied": rows})
@@ -1953,6 +1962,8 @@ def add_mission_type(
     granted = " – its assets may run in this project" if trust_assets else ""
     for item in placed:
         console.print(f"Supplied Mission Type [cyan]{escape(item.id)}[/cyan] – {escape(item.title)} (.kittify/mission-types/{item.id}/){granted}")
+        for line in notice_lines(item):
+            console.print(f"[yellow]{escape(line)}[/yellow]")
 
 
 # ---------------------------------------------------------------------------
