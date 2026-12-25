@@ -2139,25 +2139,17 @@ def _git_status_entries(worktree_path: Path) -> tuple[StatusEntry, ...]:
         raise RuntimeError(f"git status failed in {worktree_path}: {exc.stderr.strip()}") from exc
 
 
-#: What marks a git operation in progress in a checkout: refs, then state directories (``--git-path``).
-_IN_PROGRESS_REFS = ("MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD")
-_IN_PROGRESS_DIRS = ("rebase-merge", "rebase-apply")
-
-
 def _refuse_operation_in_progress(worktree_path: Path, lane_id: str) -> None:
     """Refuse before any git write in *worktree_path* when an operation is in progress there (#8520).
 
     The refusal of an earlier self-heal asks the operator to merge by hand, resolve and
     commit; one who has staged the resolution but not committed must not have it aborted.
     """
-    for ref in _IN_PROGRESS_REFS:
-        probe = subprocess.run(["git", "rev-parse", "-q", "--verify", ref], cwd=str(worktree_path), capture_output=True, text=True)
-        if probe.returncode == 0:
-            raise LaneCheckoutOperationInProgressError(lane_id, worktree_path, f"{ref} exists")
-    for name in _IN_PROGRESS_DIRS:
-        located = subprocess.run(["git", "rev-parse", "--git-path", name], cwd=str(worktree_path), capture_output=True, text=True)
-        if located.returncode == 0 and located.stdout.strip() and (worktree_path / located.stdout.strip()).is_dir():
-            raise LaneCheckoutOperationInProgressError(lane_id, worktree_path, f"a rebase is in progress ({name})")
+    from specify_cli.lanes.checkout_operation import operation_in_progress
+
+    marker = operation_in_progress(worktree_path)
+    if marker is not None:
+        raise LaneCheckoutOperationInProgressError(lane_id, worktree_path, marker)
 
 
 def _validate_worktree_clean(worktree_path: Path, lane_id: str) -> None:

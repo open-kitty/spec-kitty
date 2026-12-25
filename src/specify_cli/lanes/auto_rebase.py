@@ -1320,6 +1320,19 @@ def attempt_auto_rebase(
     ``merge --abort`` can tell the Mission's own regenerable residue from the operator's
     edits (#5965 / #5966); without it nothing but the merge's own paths is treated as residue.
     """
+    # #8557: an operation the operator has in progress in the lane checkout is never touched.
+    # The tool merge would fail on it, and the failure path's merge --abort would discard it.
+    from specify_cli.lanes.checkout_operation import operation_in_progress
+
+    in_progress = operation_in_progress(worktree_path)
+    if in_progress is not None:
+        return _halted(
+            lane.lane_id,
+            [],
+            f"an operation is in progress in the lane checkout {worktree_path} ({in_progress}); nothing was run there. "
+            "Finish it (resolve, stage and `git commit`, or `git rebase --continue`) or abort it there, then re-run",
+        )
+
     context = _abort_context(repo_root, mission_slug)
     own_dir_names = _own_mission_dir_names(repo_root, mission_slug)
     _git_user_env_ready(worktree_path)
