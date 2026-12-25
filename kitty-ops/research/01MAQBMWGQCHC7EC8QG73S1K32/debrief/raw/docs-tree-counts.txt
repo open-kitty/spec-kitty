@@ -1,0 +1,31 @@
+# docs/ file counts per top-level folder, main @ 5b203a2e
+2 docs/_meta/
+246 docs/adr/
+50 docs/api/
+61 docs/architecture/
+231 docs/archive/
+25 docs/assets/
+172 docs/changelog/
+5 docs/configuration/
+41 docs/context/
+5 docs/contracts/
+4 docs/convergence/
+58 docs/development/
+97 docs/guides/
+1 docs/integrations/
+21 docs/migrations/
+13 docs/operations/
+84 docs/plans/
+2129 docs/reports/
+1 docs/security/
+1245 markdown files under docs/
+12 dated ADRs in adr/1.x
+37 dated ADRs in adr/2.x
+138 dated ADRs in adr/3.x
+54 dated ADRs in adr/4.x
+199 docs/reports/architecture-recovery-assessment/
+16 docs/reports/dead-code-review/
+82 docs/reports/test-sanitation/
+26 docs/reports/tracer-friction-recon/
+1806 docs/reports/wayfinder-reconnaissance/
+3248 files under docs/

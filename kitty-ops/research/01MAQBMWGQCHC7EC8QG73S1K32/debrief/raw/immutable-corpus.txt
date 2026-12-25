@@ -1,0 +1,8 @@
+immutable markdown files (scripts.docs._dockitty_contract.is_immutable): 888
+adr 241
+archive 229
+changelog 172
+plans 76
+reports 170
+34:_MIN_IMMUTABLE_FILES: Final[int] = 400
+63:    assert len(files) >= _MIN_IMMUTABLE_FILES, f"non-vacuity: only {len(files)} immutable files found under {_DOCS_ROOT}"

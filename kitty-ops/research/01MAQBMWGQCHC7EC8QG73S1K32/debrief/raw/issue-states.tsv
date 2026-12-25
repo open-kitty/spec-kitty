@@ -1,0 +1,20 @@
+#8576	open	PR merged=no	[#8576] Remove the SaaS / hosted residue from Core
+#8569	open	issue	Retire the orchestrator-api interface (Operation Ghost Protocol)
+#8574	open	PR merged=no	chore(docs): regenerate the docs retrieval index, page inventory and ADR era tables
+#8538	open	issue	Definition-driven work-package execution: Core runs the authored work-package lifecycle
+#8565	closed	PR merged=2026-12-25T12:24:10Z	[#8564] Execute work-package lifecycles as authored in the recorded definition (S1 of #8538)
+#8410	open	issue	Core 4.0.0 governed Charter integration qualification (Wayfinder A2)
+#1619	open	issue	Unify mission execution context across coord/main/lane topology
+#3893	open	issue	Epic: Local event-log integrity — one canonical store, honestly reported
+#6608	open	issue	Epic: Event-native core — one canonical event writer (ADR 2026-10-14-1)
+#6676	closed	issue	Mission Write API: fail-closed write-service launcher (GraalVM native image)
+#6195	open	issue	Mission Write API (5/9): lane-transition cut-over to the write core
+#6609	closed	issue	Lamport-primary ordering for the status log (post-GA direction)
+#1928	open	issue	Code smells — reduce ruff / mypy --strict / SonarCloud debt (4.x)
+#4304	open	issue	tech-debt(sonar): adjudicate + remediate src/ security findings (S6350 x17, S2612/S5443/S5145/S6418)
+#5419	closed	issue	Nightly suite red: performance
+#2519	closed	issue	Charter authoring & lifecycle robustness
+#3892	closed	issue	Epic: zeitgeist-client auth & token-lifecycle reliability (CLI stays authenticated, fails legibly)
+#6915	closed	issue	Ship the full stack from core: remaining gaps for the events write service and the charter service
+#4305	closed	issue	tech-debt(sonar): fix S3516 constant-return BLOCKER in core/file_lock.py
+#2970	closed	issue	Adjudicate the 4 BLOCKER S2083 path-injection findings holding new_security_rating at E

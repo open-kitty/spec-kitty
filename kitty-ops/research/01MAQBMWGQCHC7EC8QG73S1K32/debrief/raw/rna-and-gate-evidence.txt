@@ -1,0 +1,58 @@
+## services/policies.py
+9:Only the write service is launchable today, and the read service is never
+25:__all__ = ["ServicePolicy", "is_launchable", "policy_for"]
+27:ServiceScope = Literal["git_common_dir"]
+38:    launchable: bool
+41:    def require_launchable(self) -> None:
+43:        if not self.launchable:
+47:def _write_service_args(git_common_dir: Path) -> list[str]:
+48:    return [_SERVE, "--git-common-dir", str(git_common_dir)]
+52:    raise ValueError(f"the CLI never launches read-service ({_NOT_LAUNCHABLE_RULE})")
+55:WRITE_SERVICE = ServicePolicy(service="write-service", scope="git_common_dir", launchable=True, start_args=_write_service_args)
+56:#: Pinned for CI conformance only; the CLI never launches it (C-007).
+57:READ_SERVICE = ServicePolicy(service="read-service", scope="git_common_dir", launchable=False, start_args=_read_service_args)
+70:def is_launchable(service: str) -> bool:
+73:    return policy is not None and policy.launchable
+## charter
+427:The read service is pinned for CI conformance only, and the CLI never launches it.
+## AGENTS.md mentions (main vs #8576 head)
+origin/main AGENTS.md 3 charter 2
+FETCH_HEAD AGENTS.md 1 charter 1
+## product-lines after #8576
+24:### Build Kitty
+30:| **Status** | canonical |
+37:### Brain Kitty
+43:| **Status** | canonical |
+## convergence gate
+    # Records the client-repo inversion, in prose.
+    body = text.lower()
+    assert "client" in body and "spec-kitty/zeitgeist" in body and "spec-kitty/saas" in body, (
+        "the new ADR must record the client-repo inversion naming the upstream authoritative repos spec-kitty/zeitgeist and spec-kitty/saas"
+    )
+
+
+def test_shared_package_boundary_adr_stays_accepted() -> None:
+    fm = _parse_front_matter((_REPO_ROOT / _STILL_ACCEPTED_ADR).read_text(encoding="utf-8"))
+    assert fm.get("status") == "Accepted", (
+        "2026-04-25-1-shared-package-boundary.md must stay Accepted — it is the precedent the client-repo inversion extends, not a reversal of it"
+## dead-path gate docstring
+file or directory in the tree, so the next relocation cannot leave the same
+debris behind (the convergence relocated ``src/doctrine/`` →
+``src/charter/offering/`` + ``packs/built-in/`` on 2026-09-05 and eleven living
+docs kept pointing at the deleted tree for a year-class of reader confusion
+## related_validator callers
+none-in-ci
+## migration callers
+scripts/docs/_dockitty_contract.py
+## spec-driven
+## The Spec Kitty Philosophy: Code as Source of Truth
+
+**This is where Spec Kitty diverges from traditional spec-driven development.**
+
+In Spec Kitty, **CODE IS THE SOURCE OF TRUTH** - it represents what exists NOW. The specification is NOT a comprehensive digital twin of the codebase. Instead, specifications are **CHANGE REQUESTS** that describe the DELTA between current reality and desired future state.
+
+### Why This Matters
+
+**For LLMs working with Spec Kitty:**
+- **Always read the code** to understand current implementation
+- The specification tells you WHAT TO CHANGE, not what currently exists
