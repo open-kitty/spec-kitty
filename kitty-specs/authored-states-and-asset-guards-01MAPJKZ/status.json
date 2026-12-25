@@ -1,7 +1,7 @@
 {
-  "event_count": 42,
-  "last_event_id": "01MAQJW2F1A7DJA2HQHQCYZ6EE",
-  "materialized_at": "2026-12-25T21:49:18.572494+00:00",
+  "event_count": 43,
+  "last_event_id": "01MAQN1NP4M6B3DEYD1T5STTTF",
+  "materialized_at": "2026-12-25T22:27:20.388498+00:00",
   "mission_number": "",
   "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
   "mission_type": "software-dev",
@@ -12,8 +12,8 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 0,
-    "in_progress": 1,
+    "for_review": 1,
+    "in_progress": 0,
     "in_review": 0,
     "planned": 11
   },
@@ -103,10 +103,13 @@
       "agent_profile_version": "1.0",
       "force_count": 0,
       "implementer_of_record": "claude",
-      "lane": "in_progress",
-      "last_event_id": "01MAQJW2F1A7DJA2HQHQCYZ6EE",
-      "last_transition_at": "2026-12-25T21:49:18.572494+00:00",
+      "lane": "for_review",
+      "last_event_id": "01MAQN1NP4M6B3DEYD1T5STTTF",
+      "last_transition_at": "2026-12-25T22:27:20.388498+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-25T22:23:48Z – claude – shell_pid=31368 – Implemented in 35ec0a0550. Tests: new tests/status/guards/test_asset_guard_moves.py (9: move-task granted pass/fail/exit-2/overrun/unauthorised, GUARD_STATE_MOVED, 3 next step-transition cases). Runs: tests/status tests/next tests/runtime tests/specify_cli/coordination tests/core/test_charter_provider.py -n6 loadfile: 5637 passed, 21 skipped; tests/specify_cli/cli/commands/agent + tests/agent/cli/commands/test_status_cli.py + guards/lifecycle/mission_definition/charter_provider/guarded_step_transitions: 3495 passed, 7 skipped, 3 xfailed; make test-fast: 3114 passed, 9 skipped; architectural test_no_dead_symbols + allowlist contract/loader + test_layer_rules: 156 passed + dead-symbol rerun 1 passed after fixing AssetFinding (first run 1 failed). ruff check/format clean on all touched files; mypy: no new errors (6 pre-existing no-any-return in transitions.py/emit.py/status_transition.py, same on base). Out-of-map edits: lifecycle_definition.py + mission_definition.py (T017 load-time asset/executable/limits check; asset_executable), status_transition.py + transition_pipeline.py + emit.py (T020: asset guards run before lock in all four doors, verdicts threaded in), tasks_move_task.py (T021: --json code from leading [CODE]), runtime_bridge.py (one StepGuardSite per next so the event check and plan run a guard once), asset_runner.py (RecursionError on deep config -> unavailable, WP02 residual), builtins.py (GuardResult.UNAUTHORISED), dead_symbol_allowlist.yaml (wp04_held category removed), tests updated for GUARD_ASSET_UNSUPPORTED removal (test_lifecycle_definition, test_mission_definition, test_charter_provider, test_guard_evaluation, test_asset_carriage fixture deleted). Specimen matrix not run: tests/_support/specimen_matrix does not exist in this lane (WP01 not landed)."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 31368,
