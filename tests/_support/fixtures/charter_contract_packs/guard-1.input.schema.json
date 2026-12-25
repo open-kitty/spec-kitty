@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:org.open-kitty:schema:charter/packs/interfaces/guard-1.input.schema.json",
+  "title": "Guard1Input",
+  "description": "The one JSON object a client writes on the standard input of an asset-backed guard it runs to guard/1 (ADR-0054 decision 4, as amended on 2026-12-25). It has three parts that never mix. definition is what the resolved definition declares: the guard and the transition it guards; the client copies it. config is the guard entry's authored configuration, as the pack wrote it and Charter checked it against the guard's config_schema. parameters is the execution-time input the executor supplies, generic key-value pairs with no Mission-specific key: the key names a guard reads are published by its pack's guidance, which Charter distributes with the definition. Charter declares this interface; the executor supplies the execution context. action/1 takes the same object (ADR-0096 decision 2).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "interface",
+    "definition",
+    "parameters"
+  ],
+  "properties": {
+    "interface": {
+      "const": "guard/1",
+      "type": "string"
+    },
+    "definition": {
+      "$ref": "#/$defs/Definition"
+    },
+    "config": {
+      "description": "The guard entry's authored config, as written; absent when the entry states none. Its content is the guard's config_schema's. Charter serves the entry's config as compact JSON text (MissionGuardEntry.config); the client parses it into this object.",
+      "type": "object"
+    },
+    "parameters": {
+      "$ref": "#/$defs/Parameters"
+    }
+  },
+  "$defs": {
+    "Reference": {
+      "additionalProperties": false,
+      "properties": {
+        "pack": {
+          "description": "The name of the pack that holds it.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "id": {
+          "description": "Its id: a kebab slug of at most 64 characters, as a guard's and a lifecycle's. A mission type's and an asset's are letter-first, which their own schemas hold.",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "maxLength": 64,
+          "type": "string"
+        }
+      },
+      "required": [
+        "pack",
+        "id"
+      ],
+      "type": "object"
+    },
+    "Definition": {
+      "additionalProperties": false,
+      "description": "What the resolved definition declares about the guarded transition, copied by the client: exactly one of lifecycle (a work-package lifecycle edge) and step (a Mission-level step transition).",
+      "properties": {
+        "guard": {
+          "$ref": "#/$defs/Reference",
+          "description": "The guard being run."
+        },
+        "mission_type": {
+          "$ref": "#/$defs/Reference",
+          "description": "The mission type whose definition names the guard."
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/Reference",
+          "description": "The lifecycle, for a guard on a work-package lifecycle edge; absent for a guard on a Mission-level step transition."
+        },
+        "step": {
+          "description": "The step, for a guard on a Mission-level step transition; absent for a lifecycle edge.",
+          "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+          "maxLength": 64,
+          "type": "string"
+        },
+        "from": {
+          "description": "The state or step the transition leaves.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "to": {
+          "description": "The state or step it enters, or end.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "event": {
+          "description": "The transition's event, with the default applied (next).",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "guard",
+        "mission_type",
+        "from",
+        "to",
+        "event"
+      ],
+      "type": "object",
+      "oneOf": [
+        {
+          "required": [
+            "lifecycle"
+          ],
+          "not": {
+            "required": [
+              "step"
+            ]
+          }
+        },
+        {
+          "required": [
+            "step"
+          ],
+          "not": {
+            "required": [
+              "lifecycle"
+            ]
+          }
+        }
+      ]
+    },
+    "Parameters": {
+      "description": "The execution-time input the executor supplies: key-value pairs, empty when the guard needs none. Each key a guard reads is named by its pack's guidance; the executor supplies the keys the guard's guidance names, such as a workspace location or the work package being moved. A key the executor cannot supply is absent, and the guard answers 2 (could not evaluate) when it needs it. A key is lower snake_case, at most 64 characters.",
+      "additionalProperties": {
+        "$ref": "#/$defs/Value"
+      },
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]*$",
+        "maxLength": 64
+      },
+      "type": "object"
+    },
+    "Value": {
+      "description": "A parameter value: a JSON scalar or a list of scalars.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "type": "array"
+        }
+      ]
+    }
+  }
+}
