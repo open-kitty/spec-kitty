@@ -21,7 +21,11 @@ The planner checked first-hand the findings marked ✔.
 | D-6 | Closed Missions are refused on read as well as write. There is no compatibility reader. | Direction §3.7 ✔: access "through the appropriate older software"; build no compatibility system. Events 13's `parse_diary` and `reduce` raise `Events12LogError` anyway. | Read-only access in Core: rejected, because it means building a 12.x reader. |
 | D-7 | The guard interface is Charter `contract-packs-v0.1.0-rc.6`, no longer provisional. | The tags exist ✔. The packs CHANGELOG lists the guard/1 input under rc.6 "Breaking". The ADR-0054 amendment was accepted on 25 Dec. | — |
 
-## R-1: Guard parameters (open, with the Lab under Open Packs #507)
+## R-1: Guard parameters (settled: generic names; Operator ruling 25 Dec, Decision Moment 01MAQAGA9YH0R5RM8AV8S597AN)
+
+Ruling: Core publishes `repository_root`, `mission_directory`, `work_package_id` and `workspace`. The Lab renames the guards' `inquiry_workspace` to `mission_directory` before Open Packs 0.5.0 ships (open-packs#511, branch `op/guard1-input-parameters`). No Charter change.
+
+Background:
 
 - **The contract.** The released `guard-1.input` ✔ (`additionalProperties: false`) carries execution-time input only under `parameters`, in snake_case. It fixes no key, `repository_root` included.
 - **The specimen.** The research-inquiry guards in 0.5.0 ✔ read top-level `repository_root`, `work_package_id` and `details.inquiry_workspace` (`evidence_cited_guard.py:6-9, 71-96`), still marked provisional. Against a conformant Core they answer 2, which is unavailable.

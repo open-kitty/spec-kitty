@@ -167,6 +167,30 @@
       "status": "resolved",
       "step_id": null,
       "summary_json": null
+    },
+    {
+      "created_at": "2026-12-25T19:23:05.918194Z",
+      "decision_id": "01MAQAGA9YH0R5RM8AV8S597AN",
+      "final_answer": "Generic name: Core publishes generic execution facts (repository_root, mission_directory, work_package_id, workspace); the Lab renames inquiry_workspace to mission_directory before Open Packs 0.5.0 ships (open-packs#511). No Charter change. Operator, 25 Dec 2026.",
+      "input_key": "guard_parameter_names",
+      "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
+      "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
+      "opened_by": "cli",
+      "options": [
+        "Generic name",
+        "Charter declares mapping",
+        "Other"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "How does Core supply a guard parameter only one Mission Type names (inquiry_workspace)?",
+      "rationale": null,
+      "resolved_at": "2026-12-25T19:23:09.248894Z",
+      "resolved_by": null,
+      "slot_key": "plan.guards.parameter-names",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
     }
   ],
   "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
