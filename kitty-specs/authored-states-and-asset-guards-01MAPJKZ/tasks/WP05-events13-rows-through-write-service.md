@@ -1,0 +1,214 @@
+---
+work_package_id: WP05
+title: Events 13 rows written through the write service
+dependencies:
+- WP01
+requirement_refs:
+- C-001
+- FR-001
+- FR-002
+- FR-010
+planning_base_branch: feat/authored-states-and-asset-guards
+merge_target_branch: feat/authored-states-and-asset-guards
+branch_strategy: Planning artifacts for this mission were generated on feat/authored-states-and-asset-guards. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/authored-states-and-asset-guards unless the human explicitly redirects the landing branch.
+subtasks:
+- T023
+- T024
+- T025
+- T026
+- T027
+- T028
+phase: Phase 2 - Events 13
+history:
+- at: '2026-12-25T19:40:00Z'
+  actor: claude
+  action: Prompt generated via /spec-kitty.tasks
+agent_profile: python-pedro
+authoritative_surface: src/specify_cli/status/
+create_intent:
+- pins/write-service.source.yaml
+- tests/status/test_events13_write.py
+execution_mode: code_change
+model: ''
+owned_files:
+- pyproject.toml
+- uv.lock
+- .kittify/release/shared-package-compatibility.json
+- scripts/release/build_simple_index.py
+- pins/write-service.source.yaml
+- src/specify_cli/services/launcher.py
+- src/specify_cli/services/host.py
+- src/specify_cli/services/client.py
+- src/specify_cli/status/models.py
+- src/specify_cli/status/emit.py
+- src/specify_cli/status/transition_pipeline.py
+- src/specify_cli/status/wire_payload.py
+- src/specify_cli/status/write_service_protocol.py
+- src/specify_cli/coordination/status_transition.py
+- src/runtime/next/_internal_runtime/events.py
+- tests/status/test_events13_write.py
+role: implementer
+tags: []
+task_type: implement
+tracker_refs: []
+---
+
+# Work Package Prompt: WP05 – Events 13 rows written through the write service
+
+## ⚡ Do This First: Load Agent Profile
+
+Use the `/spk-charter-profile-load` skill to load the agent profile in the frontmatter (or a user-defined profile), and follow its guidance before reading the rest of this prompt.
+
+- **Profile**: `python-pedro`
+- **Role**: `implementer`
+- **Agent/tool**: assigned at claim time
+
+If no profile is specified, run `spec-kitty agent profile list` and choose the best match for this WP's `task_type` and `authoritative_surface`.
+
+---
+
+## ⚠️ IMPORTANT: Review Feedback
+
+If this WP was returned from review, the feedback reference is in the status event log (`spec-kitty agent tasks status`). Address every item, and record what you changed with `spec-kitty agent tasks add-history WP05 --note "..."`.
+
+---
+
+> **External gate.** The joint Events 13.0.0 release: spec-kitty-events 13.0.0 tagged and on core's release index, the write and read service clients (#405) published, the launcher contract (#404) and the read fields (#411) included, and every maintained reader on 13 (spec C-001). Do not claim this WP until it holds; if it does not, stop and report.
+
+## Objectives & Success Criteria
+
+- Core depends on `spec-kitty-events>=13,<14`, the write and read service clients and `openkitty-charter-client==0.2.0rc11`, all from core's release index, hash-locked.
+- `pins/write-service.source.yaml` pins the write service build.
+- Every work-package row Core writes carries `definition`, a `{lifecycle_id, definition_ref, revision}` triple (data-model.md; research R-2), and authored state names. A Work Package's first row has `from_lane: null`.
+- Rows are written only through the Events write service's client (FR-001; Decision Moment 01MAQ8GV65419AA7GFK3SQ01Q4). Core's direct appends to `status.events.jsonl` are removed.
+- A stale `from_lane` refusal from the service (409, `stale_from_lane`) is reported as a named refusal: the caller re-reads and decides again. There is no blind retry of the same row.
+- Commit and placement on the status surface (the coordination worktree or the Mission branch checkout) stay Core's, after the service appends (research R-4).
+
+## Context & Constraints
+
+Read the Mission's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/` and `quickstart.md` before you start. The Operator's planning rulings are in `decisions/` (Decision Moments 01MAQ8GM7J4SYNS2RZWYRC04YZ, 01MAQ8GQ5DNTMH7QM6CN9CBEGG, 01MAQ8GS5EB8686Q97H7MN4SK3, 01MAQ8GV65419AA7GFK3SQ01Q4, 01MAQ93ANZXV38N132XNQ5M67K and 01MAQAGA9YH0R5RM8AV8S597AN).
+
+- **Pins.** CLAUDE.md "Shared Package Boundary" and "Events services":
+  - bounded SemVer from the release index;
+  - the lock hash equals the release's `SHA256SUMS`;
+  - `scripts/release/check_shared_package_drift.py` and `tests/architectural/test_pyproject_shape.py` refuse other sources;
+  - service pins are bumped only via `spec-kitty service vendor`;
+  - `build_simple_index.py` must serve the new client projects (`openkitty-events-mission-write-client`, `openkitty-events-mission-status-client`; confirm the names in #405's release).
+- **Launcher (#404).** One service per configured root, which is Core's repository root. `missionDirectory` is relative to that root, and paths under `.worktrees/` are accepted after realpath and containment checks. The service is started with a root directory, not a git dir, and runs no git. The lock is Events-owned and per ledger file. Read the released launcher contract for the state directory, single-instance lock, endpoint file and discovery. `RequestContext` is likely `actor` plus `missionDirectory`.
+- **Writers today.** `build_status_event` (`emit.py:163`) is the one builder. Its callers are `transition_pipeline.py:495`, `coordination/status_transition.py:1182` and `emit.py`. Persistence goes through `store.append_events*` (`store.py:498-592`); WP06 owns `store.py`, so remove the append functions there as an out-of-map edit. `bind_event_bridge` (`runtime/next/_internal_runtime/events.py:274`) is unbound (#6195).
+- **Mapping.** `lifecycle_id` = the recorded lifecycle id; `definition_ref` = the Mission Type id from `provenance.yaml`; `revision` = `sha256:<digest>` of the recorded definition.
+
+**Working rules (all WPs)**
+- Purpose before proxy (CLAUDE.md, DIRECTIVE_056). Verify behaviour at public entry points (`move-task`, `mission-type add`, `init`, `finalize-tasks`, `next`), and assert no private structure. Write no coverage-only tests. Keep the negative cases.
+- Use acceptance-first where it gives feedback, and report the real sequence of what you did.
+- No Mission-Type-specific rule (C-004): never branch on `research-inquiry`, `software-dev` or a state or step name.
+- Run the tests you write or change, your blast radius, and `make test-fast`. Never run the whole suite (`NO_FULL_HEAVY_SUITES_IN_MISSION`). Record the commands and pass/fail counts in the WP history.
+- `ruff check`, `ruff format --check --force-exclude <files>` and `mypy` must be clean on every file you touch, with no new suppressions. Keep complexity ≤ 15.
+- Run `uv sync --frozen --all-extras` in your lane checkout and test with its own `.venv`.
+- If you need an Operator decision, permission or guidance, ask with AskUserQuestion, never only in prose. Merge and release authority stays with the Operator.
+
+**Out-of-map edits this WP is expected to make** (record a one-line rationale in the WP history when you make them):
+- `src/specify_cli/status/store.py`: delete the direct append functions (T026)
+- `tests/_support/status_rows.py`: flip the row shape (T027)
+- `tests/**`: repair tests that built Events 12 rows (T027)
+
+## Branch Strategy
+
+- **Strategy**: set by `finalize-tasks`
+- **Planning base branch**: `feat/authored-states-and-asset-guards`
+- **Merge target branch**: `feat/authored-states-and-asset-guards`, then a PR to `main` (the Operator merges)
+
+Execution worktrees are allocated per computed lane from `lanes.json`. Start with:
+
+```bash
+spec-kitty agent action implement WP05 --agent <name> --mission authored-states-and-asset-guards-01MAPJKZ
+```
+
+## Subtasks & Detailed Guidance
+
+### Subtask T023 – Dependency pins
+
+- **Steps**:
+  1. `pyproject.toml`:
+     - `spec-kitty-events>=13,<14`;
+     - the write and read client packages at their released versions;
+     - the `charter` extra at `openkitty-charter-client==0.2.0rc11`.
+  2. Run `uv lock` against the release index, and record the hashes in `.kittify/release/shared-package-compatibility.json`.
+  3. Extend `build_simple_index.py` so the index serves the client projects. Check the hashes against `SHA256SUMS`.
+  4. Run `spec-kitty service vendor --service write-service --tag <service-v… carrying #404>` to create `pins/write-service.source.yaml`.
+  5. Run `scripts/release/check_shared_package_drift.py` and `pytest tests/architectural/test_pyproject_shape.py tests/architectural/test_shared_package_boundary.py`.
+- **Notes**: if the client wheels are not on core's index yet, stop and report. Do not use a direct reference or `[tool.uv.sources]`.
+
+### Subtask T024 – Launch or reach the write service
+
+- **Steps**:
+  1. Implement the #404 contract in `services/launcher.py` and `host.py`: discover a running instance for the repository root, or start one, and fail closed with a named code (the existing launcher codes) when no runtime (native or Java 25) is available.
+  2. Expose a single entry, `write_client_for(repo_root)`, returning the generated client bound to the endpoint.
+  3. Bind the EventBridge (#6195) only if the release requires it for writes; otherwise leave it, and note why.
+- **Notes**: the service is a long-lived process. Reuse the existing `service status` and `stop` plumbing, and start no second instance.
+
+### Subtask T025 – `StatusEvent` with `definition`
+
+- **Steps**:
+  1. Add a `definition` field to `StatusEvent` (`models.py:530-640`).
+  2. Make the lane fields open strings: `from_lane: str | None`, `to_lane: str`.
+  3. Make `build_status_event` require `definition`, resolved once per move from the recorded lifecycle (the same source as `_resolve_work_package_lifecycle`, `emit.py:485`).
+  4. Write `from_lane = None` for a WP's first row.
+  5. Update `wire_payload.py` to Events 13 `StatusTransitionPayload` (`definition` required).
+- **Notes**: the closed `Lane` enum stays for now as Core's own constants where consolidation still compares names (WP08 decides). Don't widen anything else.
+
+### Subtask T026 – Write rows through the client
+
+- **Steps**:
+  1. Replace each persistence call with the client's append: `RequestContext(actor, missionDirectory)`, rows as written.
+  2. Map 409 `stale_from_lane` to a named refusal (for example `STATUS_STATE_MOVED`) that tells the caller to re-read and decide again.
+  3. Map any other client error to a named failure.
+  4. Keep `BookkeepingTransaction`'s commit after a successful append, and the commit door's lost-events guard (`status_surface_guard`).
+  5. Delete the direct append functions in `store.py`; nothing may append to a status log except the service.
+- **Notes**: `write_service_protocol.py`'s shapes are replaced by the generated client. Delete what the client supersedes; keep no dual path.
+
+### Subtask T027 – Switch the row factory and repair tests
+
+- **Steps**:
+  1. Flip `tests/_support/status_rows.py` (owned by WP01; an out-of-map edit) to Events 13 rows.
+  2. Run `tests/status`, `tests/specify_cli/coordination`, `tests/consolidation` and `tests/integration`.
+  3. Move tests that build raw rows to the factory as they break.
+  4. Provide a test double for the write service (a fake client recording appends, or a session-scoped real service if CI provides one), following the existing service test helpers.
+- **Notes**: this is the largest test diff in the Mission. Keep each repair a behaviour-preserving change. A test that asserted Events 12 fold rules (force exemption, approval lift) is now testing Events; delete it with the reason, or point it at Core's own guarantee (research R-3).
+
+### Subtask T028 – Contract and end-to-end tests
+
+- **Steps**: in `tests/status/test_events13_write.py`:
+  - a `move-task` writes through the client;
+  - the row validates as Events 13 `diary.StatusEvent`;
+  - `definition` matches the recorded definition;
+  - the first row has `from_lane: null`;
+  - a stale `from_lane` is refused by name, with nothing written;
+  - no code path appends to `status.events.jsonl` directly (assert behaviour: with the service unavailable, the move is refused, not written locally).
+
+## Test Strategy
+
+- `python -m pytest tests/status tests/specify_cli/coordination tests/architectural/test_pyproject_shape.py tests/architectural/test_shared_package_boundary.py -q`, `tests/consolidation` (the touched writers), plus `make test-fast`.
+
+## Risks & Mitigations
+
+- **The gate is the risk.** Do not start before the release. Do not pin unreleased artifacts.
+- **Java 25 or native on user machines.** The launcher's refusal must name what is missing and how to install it; WP12 documents it.
+- **Test runtime.** Prefer a fake client in unit tests; one integration test uses the real service.
+
+## Review Guidance
+
+- No direct writer remains.
+- Rows carry `definition` with the agreed mapping.
+- The pins are from the release index and hash-locked.
+- Stale-state handling never retries blindly.
+
+- Confirm that the implementer ran `ruff`, `ruff format --check` and `mypy` on the touched files, and that the recorded test counts match.
+
+## Progress & Status
+
+Progress and status live in `status.events.jsonl`, never in this file.
+
+- Record a note: `spec-kitty agent tasks add-history WP05 --note "<what you did>"`
+- Mark subtasks: `spec-kitty agent tasks mark-status <Txxx> --status done`
+- See status: `spec-kitty agent tasks status --mission authored-states-and-asset-guards-01MAPJKZ`

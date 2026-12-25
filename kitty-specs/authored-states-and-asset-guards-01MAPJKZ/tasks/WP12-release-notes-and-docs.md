@@ -1,0 +1,164 @@
+---
+work_package_id: WP12
+title: Release notes, upgrade guide and docs
+dependencies:
+- WP07
+- WP09
+- WP10
+- WP11
+requirement_refs:
+- FR-010
+planning_base_branch: feat/authored-states-and-asset-guards
+merge_target_branch: feat/authored-states-and-asset-guards
+branch_strategy: Planning artifacts for this mission were generated on feat/authored-states-and-asset-guards. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/authored-states-and-asset-guards unless the human explicitly redirects the landing branch.
+subtasks:
+- T058
+- T059
+- T060
+- T061
+phase: Phase 5 - Release
+history:
+- at: '2026-12-25T19:40:00Z'
+  actor: claude
+  action: Prompt generated via /spec-kitty.tasks
+agent_profile: scribe-sally
+authoritative_surface: docs/
+create_intent:
+- docs/changelog/unreleased/8538-s1b-alpha-events-13.changed.md
+- docs/changelog/unreleased/8538-s1b-alpha-asset-guards.added.md
+execution_mode: code_change
+model: ''
+owned_files:
+- CLAUDE.md
+- docs/guides/how-to/installation/upgrade-to-4-0.md
+- docs/architecture/definition-driven-execution.md
+- docs/changelog/unreleased/8538-s1b-alpha-events-13.changed.md
+- docs/changelog/unreleased/8538-s1b-alpha-asset-guards.added.md
+role: implementer
+tags: []
+task_type: implement
+tracker_refs: []
+---
+
+# Work Package Prompt: WP12 – Release notes, upgrade guide and docs
+
+## ⚡ Do This First: Load Agent Profile
+
+Use the `/spk-charter-profile-load` skill to load the agent profile in the frontmatter (or a user-defined profile), and follow its guidance before reading the rest of this prompt.
+
+- **Profile**: `python-pedro`
+- **Role**: `implementer`
+- **Agent/tool**: assigned at claim time
+
+If no profile is specified, run `spec-kitty agent profile list` and choose the best match for this WP's `task_type` and `authoritative_surface`.
+
+---
+
+## ⚠️ IMPORTANT: Review Feedback
+
+If this WP was returned from review, the feedback reference is in the status event log (`spec-kitty agent tasks status`). Address every item, and record what you changed with `spec-kitty agent tasks add-history WP12 --note "..."`.
+
+---
+
+> **External gate.** The joint Events 13.0.0 release (spec C-001), inherited through this WP's dependencies. Do not claim this WP until it holds; if it does not, stop and report.
+
+## Objectives & Success Criteria
+
+- The upgrade guide and the changelog state the following (FR-010):
+  - the move to Events 13;
+  - status reads and writes go through the Events services, with the runtime they need (native build or Java 25);
+  - close-and-keep: **every Mission made by any released Core before this one, rc9 included, is refused on this Core**, and the route is to finish or close it on a 12.x release;
+  - `--trust-assets` and project execution grants;
+  - Missions without Work Packages, and the insufficient-definition refusal;
+  - Work Packages from any step.
+- `docs/architecture/definition-driven-execution.md` describes S1b-α as built and corrects its S4 migration line (`:249`, C-013 dropped).
+- CLAUDE.md:
+  - the Status Model section (the Events 13 continuity fold; Core decides legality; services only);
+  - the Events services section (write-service pin, clients; correct the stale charter pin version);
+  - the 9-lane machine description becomes the recorded lifecycle.
+  The SaaS and Team Kitty sections are another Op's (coordinate; don't edit them).
+- These notes are for the release candidate the Operator cuts after S1b-α and S1b-β land.
+
+## Context & Constraints
+
+Read the Mission's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/` and `quickstart.md` before you start. The Operator's planning rulings are in `decisions/` (Decision Moments 01MAQ8GM7J4SYNS2RZWYRC04YZ, 01MAQ8GQ5DNTMH7QM6CN9CBEGG, 01MAQ8GS5EB8686Q97H7MN4SK3, 01MAQ8GV65419AA7GFK3SQ01Q4, 01MAQ93ANZXV38N132XNQ5M67K and 01MAQAGA9YH0R5RM8AV8S597AN).
+
+- **Changelog fragments** follow `docs/changelog/unreleased/README.md` (`<id>.<section>.md`, length limits). Never edit `CHANGELOG.md`.
+- **Gates:** `pytest tests/architectural/test_no_legacy_terminology.py`, the docs tests (`grep -rl "docs/" tests/docs | head`), and Mission-not-feature wording.
+- **Coordination.** The SaaS-residue cleanup Op edits CLAUDE.md's SaaS sections. Rebase onto it first if it has landed.
+
+**Working rules (all WPs)**
+- Purpose before proxy (CLAUDE.md, DIRECTIVE_056). Verify behaviour at public entry points (`move-task`, `mission-type add`, `init`, `finalize-tasks`, `next`), and assert no private structure. Write no coverage-only tests. Keep the negative cases.
+- Use acceptance-first where it gives feedback, and report the real sequence of what you did.
+- No Mission-Type-specific rule (C-004): never branch on `research-inquiry`, `software-dev` or a state or step name.
+- Run the tests you write or change, your blast radius, and `make test-fast`. Never run the whole suite (`NO_FULL_HEAVY_SUITES_IN_MISSION`). Record the commands and pass/fail counts in the WP history.
+- `ruff check`, `ruff format --check --force-exclude <files>` and `mypy` must be clean on every file you touch, with no new suppressions. Keep complexity ≤ 15.
+- Run `uv sync --frozen --all-extras` in your lane checkout and test with its own `.venv`.
+- If you need an Operator decision, permission or guidance, ask with AskUserQuestion, never only in prose. Merge and release authority stays with the Operator.
+
+**Out-of-map edits this WP is expected to make** (record a one-line rationale in the WP history when you make them):
+- None expected.
+
+## Branch Strategy
+
+- **Strategy**: set by `finalize-tasks`
+- **Planning base branch**: `feat/authored-states-and-asset-guards`
+- **Merge target branch**: `feat/authored-states-and-asset-guards`, then a PR to `main` (the Operator merges)
+
+Execution worktrees are allocated per computed lane from `lanes.json`. Start with:
+
+```bash
+spec-kitty agent action implement WP12 --agent <name> --mission authored-states-and-asset-guards-01MAPJKZ
+```
+
+## Subtasks & Detailed Guidance
+
+### Subtask T058 – Upgrade guide
+
+- **Steps**:
+  1. Add a section to `upgrade-to-4-0.md` covering:
+     - what changed;
+     - which Missions are refused, and how to finish or close them on 12.x (name the last 12.x release);
+     - installing the service runtime;
+     - granting execution to a pack;
+     - what a Mission Type without a lifecycle now means.
+  2. Remove statements made false by this Mission, such as the transitional limitations S1 listed.
+
+### Subtask T059 – Changelog fragments
+
+- **Steps**: write two fragments, `changed` (Events 13, services, close-and-keep) and `added` (asset guards, grants, finalize from any step, notices), each within the README's limits.
+- **Parallel?**: yes.
+
+### Subtask T060 – Architecture doc and CLAUDE.md
+
+- **Steps**:
+  1. Update `definition-driven-execution.md`: S1b-α as built, the residues left for S1b-β, and S4's remaining scope.
+  2. Update the CLAUDE.md sections named above, editing only those sections. Keep each statement true to the code as merged.
+
+### Subtask T061 – Gates
+
+- **Steps**: run the terminology guard and the docs tests, and fix every finding.
+
+## Test Strategy
+
+- `python -m pytest tests/architectural/test_no_legacy_terminology.py tests/docs -q`.
+
+## Risks & Mitigations
+
+- **Overclaiming.** State what is not done (S1b-β, S4), and what is not enforced (`limits.network`, read-only repository access).
+
+## Review Guidance
+
+- The route for refused Missions is concrete.
+- No claim outruns the code.
+- Only the named CLAUDE.md sections changed.
+
+- Confirm that the implementer ran `ruff`, `ruff format --check` and `mypy` on the touched files, and that the recorded test counts match.
+
+## Progress & Status
+
+Progress and status live in `status.events.jsonl`, never in this file.
+
+- Record a note: `spec-kitty agent tasks add-history WP12 --note "<what you did>"`
+- Mark subtasks: `spec-kitty agent tasks mark-status <Txxx> --status done`
+- See status: `spec-kitty agent tasks status --mission authored-states-and-asset-guards-01MAPJKZ`

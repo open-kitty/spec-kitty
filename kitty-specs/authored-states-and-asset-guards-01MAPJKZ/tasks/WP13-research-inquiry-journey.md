@@ -1,0 +1,172 @@
+---
+work_package_id: WP13
+title: Research-inquiry journey and specimen matrix
+dependencies:
+- WP04
+- WP07
+- WP10
+- WP11
+requirement_refs:
+- FR-011
+- NFR-001
+- NFR-003
+- SC-001
+planning_base_branch: feat/authored-states-and-asset-guards
+merge_target_branch: feat/authored-states-and-asset-guards
+branch_strategy: Planning artifacts for this mission were generated on feat/authored-states-and-asset-guards. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/authored-states-and-asset-guards unless the human explicitly redirects the landing branch.
+subtasks:
+- T062
+- T063
+- T064
+- T065
+phase: Phase 5 - Release
+history:
+- at: '2026-12-25T19:40:00Z'
+  actor: claude
+  action: Prompt generated via /spec-kitty.tasks
+agent_profile: python-pedro
+authoritative_surface: tests/integration/
+create_intent:
+- tests/integration/test_research_inquiry_journey.py
+- tests/integration/test_software_dev_control_journey.py
+execution_mode: code_change
+model: ''
+owned_files:
+- tests/integration/test_research_inquiry_journey.py
+- tests/integration/test_software_dev_control_journey.py
+role: implementer
+tags: []
+task_type: implement
+tracker_refs: []
+---
+
+# Work Package Prompt: WP13 – Research-inquiry journey and specimen matrix
+
+## ⚡ Do This First: Load Agent Profile
+
+Use the `/spk-charter-profile-load` skill to load the agent profile in the frontmatter (or a user-defined profile), and follow its guidance before reading the rest of this prompt.
+
+- **Profile**: `python-pedro`
+- **Role**: `implementer`
+- **Agent/tool**: assigned at claim time
+
+If no profile is specified, run `spec-kitty agent profile list` and choose the best match for this WP's `task_type` and `authoritative_surface`.
+
+---
+
+## ⚠️ IMPORTANT: Review Feedback
+
+If this WP was returned from review, the feedback reference is in the status event log (`spec-kitty agent tasks status`). Address every item, and record what you changed with `spec-kitty agent tasks add-history WP13 --note "..."`.
+
+---
+
+> **External gate.** The joint Events 13.0.0 release (spec C-001), inherited through this WP's dependencies. Do not claim this WP until it holds; if it does not, stop and report.
+
+## Objectives & Success Criteria
+
+- On the released Open Packs 0.5.0 specimen (pinned by WP01), research-inquiry runs through Core's public CLI, as `quickstart.md` describes:
+  - supply with `--trust-assets`;
+  - create;
+  - `finalize-tasks` opens lines of inquiry in `proposed`;
+  - `proposed -> investigating`;
+  - `evidence-cited` admits `investigating -> challenged`;
+  - `opposed-review-recorded` (`more-evidence`) admits the back-edge to `investigating`;
+  - lines end `accepted` and `rejected`;
+  - step transitions reach `end`.
+- Rows carry authored names and `definition`, read through the read service (SC-001).
+- Negative journeys are refused by name, with nothing written (NFR-001):
+  - ungranted pack: `GUARD_UNAUTHORISED`;
+  - missing `source:` line: `GUARD_FAILED`;
+  - guard over its limit: `GUARD_UNAVAILABLE`;
+  - Events 12 Mission: `MISSION_CLOSED_EVENTS_12`.
+- The software-dev journey passes unchanged on the foundation lifecycle (NFR-003).
+- The specimen matrix shows no refusal before `end`, and its output is recorded in the WP history (FR-011).
+
+## Context & Constraints
+
+Read the Mission's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/` and `quickstart.md` before you start. The Operator's planning rulings are in `decisions/` (Decision Moments 01MAQ8GM7J4SYNS2RZWYRC04YZ, 01MAQ8GQ5DNTMH7QM6CN9CBEGG, 01MAQ8GS5EB8686Q97H7MN4SK3, 01MAQ8GV65419AA7GFK3SQ01Q4, 01MAQ93ANZXV38N132XNQ5M67K and 01MAQAGA9YH0R5RM8AV8S597AN).
+
+- **Steps and edges:** research R-8 and the asset research (lifecycle and step table).
+- **Guard inputs:** `parameters.mission_directory` and `parameters.work_package_id` (Decision Moment 01MAQAGA9YH0R5RM8AV8S597AN).
+- **Evidence files:**
+  - `<mission dir>/evidence/<wp>.md` with a `source:` line;
+  - `<mission dir>/challenges/<wp>/*.review.md` with `stance: opposed`, `verdict: <wanted>` and `evidence-sha256:` matching the current evidence.
+- **Out of scope here:**
+  - landing through consolidate (S4);
+  - non-review activities after the initial state performed without the `review` verb (S1b-β): the review-verb steps may be driven by `move-task` here;
+  - reviewer independence for research (Charter #882).
+
+**Working rules (all WPs)**
+- Purpose before proxy (CLAUDE.md, DIRECTIVE_056). Verify behaviour at public entry points (`move-task`, `mission-type add`, `init`, `finalize-tasks`, `next`), and assert no private structure. Write no coverage-only tests. Keep the negative cases.
+- Use acceptance-first where it gives feedback, and report the real sequence of what you did.
+- No Mission-Type-specific rule (C-004): never branch on `research-inquiry`, `software-dev` or a state or step name.
+- Run the tests you write or change, your blast radius, and `make test-fast`. Never run the whole suite (`NO_FULL_HEAVY_SUITES_IN_MISSION`). Record the commands and pass/fail counts in the WP history.
+- `ruff check`, `ruff format --check --force-exclude <files>` and `mypy` must be clean on every file you touch, with no new suppressions. Keep complexity ≤ 15.
+- Run `uv sync --frozen --all-extras` in your lane checkout and test with its own `.venv`.
+- If you need an Operator decision, permission or guidance, ask with AskUserQuestion, never only in prose. Merge and release authority stays with the Operator.
+
+**Out-of-map edits this WP is expected to make** (record a one-line rationale in the WP history when you make them):
+- None expected.
+
+## Branch Strategy
+
+- **Strategy**: set by `finalize-tasks`
+- **Planning base branch**: `feat/authored-states-and-asset-guards`
+- **Merge target branch**: `feat/authored-states-and-asset-guards`, then a PR to `main` (the Operator merges)
+
+Execution worktrees are allocated per computed lane from `lanes.json`. Start with:
+
+```bash
+spec-kitty agent action implement WP13 --agent <name> --mission authored-states-and-asset-guards-01MAPJKZ
+```
+
+## Subtasks & Detailed Guidance
+
+### Subtask T062 – Research-inquiry acceptance journey
+
+- **Steps**:
+  1. In `tests/integration/test_research_inquiry_journey.py`, drive the journey above with the CLI runner in a temp repository, with the Events services available as the suite's integration tests provide them.
+  2. Assert after each step: the state read through the read service, `definition` on the rows, and the authored names.
+  3. Assert that the Mission's `next` reaches `end`.
+
+### Subtask T063 – Negative journeys
+
+- **Steps**: in the same file, one test per refusal listed above. Assert the code, the guard or Mission named, and that nothing was written (the WP's history length is unchanged).
+- **Parallel?**: yes.
+
+### Subtask T064 – Software-dev control journey
+
+- **Steps**: in `tests/integration/test_software_dev_control_journey.py`, run software-dev from create through tasks, implement, review and approve on the re-pinned foundation lifecycle. Assert the S1 behaviours still hold, including the guards on approval.
+- **Parallel?**: yes.
+
+### Subtask T065 – Run the specimen matrix
+
+- **Steps**:
+  1. Run `python -m tests._support.specimen_matrix --json`.
+  2. Record the table in the WP history with `add-history`, and paste it into the PR's Tests run section.
+  3. If any step is refused before `end`, report it as a deficiency, naming the code. Do not paper over it.
+
+## Test Strategy
+
+- `python -m pytest tests/integration/test_research_inquiry_journey.py tests/integration/test_software_dev_control_journey.py -q`, plus `make test-fast`.
+
+## Risks & Mitigations
+
+- **Specimen drift.** Pin exactly what WP01 pinned.
+- **A real refusal** is a finding, not a test to weaken.
+
+## Review Guidance
+
+- The journey runs on the real specimen, through public entry points only.
+- The negative journeys write nothing.
+- The matrix output is recorded.
+
+- Confirm that the implementer ran `ruff`, `ruff format --check` and `mypy` on the touched files, and that the recorded test counts match.
+
+## Progress & Status
+
+Progress and status live in `status.events.jsonl`, never in this file.
+
+- Record a note: `spec-kitty agent tasks add-history WP13 --note "<what you did>"`
+- Mark subtasks: `spec-kitty agent tasks mark-status <Txxx> --status done`
+- See status: `spec-kitty agent tasks status --mission authored-states-and-asset-guards-01MAPJKZ`

@@ -1,0 +1,391 @@
+---
+description: "Work packages for S1b-α: authored states and asset guards"
+---
+
+# Work Packages: Authored states and asset guards (S1b-α)
+
+**Inputs**: `kitty-specs/authored-states-and-asset-guards-01MAPJKZ/` (spec.md, plan.md, research.md, data-model.md, contracts/, quickstart.md, decisions/)
+**Prerequisites**: plan.md, spec.md, research.md
+
+**Tests**: The spec requires acceptance evidence at public entry points (SC-001 to SC-005, NFR-001). Each work package verifies the behaviour it adds, as CLAUDE.md's test policy and DIRECTIVE_056 require. No coverage-only tests.
+
+**Organization**: Subtasks (`Txxx`) roll up into work packages (`WPxx`). Record subtask completion with `spec-kitty agent tasks mark-status <Txxx> --status done`. The event log is the authority, so there are no boxes to tick here.
+
+**External gates** (spec C-001; plan, Technical Context). A work package that depends on a gate must not be claimed until the gate holds. The two gates:
+- **Open Packs 0.5.0 released** (with open-packs#511 renaming the guards' parameter to `mission_directory`): WP01.
+- **The joint Events 13.0.0 release** (#404 launcher, #405 write and read clients, #411 read fields), with every maintained reader on 13: WP05 and everything after it.
+
+WP02, WP03, WP04 and WP11 need no external gate. They can proceed now against Events 12, because their tests don't depend on the row shape.
+
+## Subtask Index
+
+| ID | Description | WP | Parallel |
+|----|-------------|----|----------|
+| T001 | Vendor the released Open Packs 0.5.0 definitions as the test pin | WP01 | |
+| T002 | Teach the fixture loader to copy lifecycles, guards and assets | WP01 | |
+| T003 | One shared status-row factory for tests | WP01 | [P] |
+| T004 | Specimen matrix harness for research-inquiry | WP01 | [P] |
+| T005 | Repair tests the re-pin breaks | WP01 | |
+| T006 | Hoist the process-tree launch/kill/reap helper into `kernel` | WP02 | |
+| T007 | Vendor Charter's guard/1 schemas from `contract-packs-v0.1.0-rc.6` | WP02 | [P] |
+| T008 | Guard request, executable and outcome types | WP02 | |
+| T009 | Run an asset guard: argv, env, caps, timeout, outcome mapping | WP02 | |
+| T010 | Runner tests, including timing and process-tree cases | WP02 | |
+| T011 | Carry a definition's assets into the recorded copy, under its fingerprint | WP03 | |
+| T012 | Record the execution grant from `--trust-assets` | WP03 | |
+| T013 | Project grant for a Charter-served pack and revision | WP03 | |
+| T014 | Fetch a Charter-served pack's asset payloads into the record | WP03 | |
+| T015 | Charter service pin to `service-v0.1.0-rc.11` | WP03 | [P] |
+| T016 | Tests for carriage, grant scope and tamper detection | WP03 | |
+| T017 | Load-time check of asset references and executables | WP04 | |
+| T018 | Generic execution facts in the guard context | WP04 | |
+| T019 | Dispatch built-in and asset guards; the four outcomes | WP04 | |
+| T020 | Evaluate guards before the write, outside any lock | WP04 | |
+| T021 | Name the outcome in every refusal (move-task, next, step transitions) | WP04 | |
+| T022 | Move-level tests for all four outcomes | WP04 | |
+| T023 | Dependency pins: Events 13, both service clients, Charter client rc11 | WP05 | |
+| T024 | Launch or reach the write service under the #404 contract | WP05 | |
+| T025 | `StatusEvent` with `definition`, open names, `from_lane: null` | WP05 | |
+| T026 | Write rows through the client; stale `from_lane` is re-decided | WP05 | |
+| T027 | Switch the row factory and repair the tests it breaks | WP05 | |
+| T028 | Write-path contract and end-to-end tests | WP05 | |
+| T029 | The read-client seam and its error mapping | WP06 | |
+| T030 | Snapshots from the read service | WP06 | |
+| T031 | `resolve_status_read` and `lane_reader` through the seam | WP06 | |
+| T032 | History reads (approval stamps, windows, review fields) through the seam | WP06 | |
+| T033 | Read-path tests | WP06 | |
+| T034 | Move the remaining raw readers to the read seam | WP07 | |
+| T035 | Closed-Mission refusal at every entry point | WP07 | |
+| T036 | The status-log merge driver under continuity folding | WP07 | |
+| T037 | Refusal and byte-preservation tests (SC-002) | WP07 | |
+| T038 | Core-local state constants replace Events `Lane` | WP08 | |
+| T039 | Remove Events transition rules and the Events 12 checks | WP08 | |
+| T040 | Remove the `doing` alias for recorded lifecycles | WP08 | |
+| T041 | The decision-point reopen pair defined in Core; force-rule test | WP08 | [P] |
+| T042 | Retire status migrations that write raw rows | WP08 | |
+| T043 | Architectural gate: no Events state vocabulary or rules (SC-004) | WP08 | |
+| T044 | Delete Core's incumbent lifecycle and its readers | WP09 | |
+| T045 | Refuse a definition that moves Work Packages without a lifecycle | WP09 | |
+| T046 | A named refusal wherever a lifecycle was assumed | WP09 | |
+| T047 | Remove the incumbent machine in `wp_state.py` | WP09 | |
+| T048 | Tests: no Work Packages, insufficient definition, legacy tests rewritten | WP09 | |
+| T049 | Remove step-name gates from Work Package finalization | WP10 | |
+| T050 | Seed Work Packages in the lifecycle's initial state | WP10 | |
+| T051 | Lanes for Work Packages that own no code | WP10 | |
+| T052 | `next` after finalization from a non-`tasks` step | WP10 | |
+| T053 | Finalization tests from any step | WP10 | |
+| T054 | Compute supply notices from the recorded definition | WP11 | |
+| T055 | Print notices from `mission-type add` and `init` | WP11 | |
+| T056 | Name the guards a forced rollback skipped | WP11 | |
+| T057 | Notice tests (SC-003) | WP11 | |
+| T058 | Upgrade guide: Events 13, close-and-keep, services, grants | WP12 | |
+| T059 | Changelog fragments | WP12 | [P] |
+| T060 | Architecture doc and CLAUDE.md sections | WP12 | |
+| T061 | Terminology and docs gates | WP12 | |
+| T062 | Research-inquiry acceptance journey (SC-001) | WP13 | |
+| T063 | Negative journeys (NFR-001) | WP13 | [P] |
+| T064 | Software-dev control journey (NFR-003) | WP13 | [P] |
+| T065 | Run the specimen matrix and record the result | WP13 | |
+
+---
+
+## Work Package WP01: Fixture re-pin and the row factory (Priority: P0)
+
+**Goal**: Give the test suite Open Packs definitions that author work-package lifecycles, a single way to build status rows, and a harness for the specimen matrix.
+**Independent Test**: The suite passes on the re-pinned fixtures. `python -m tests._support.specimen_matrix` prints the research-inquiry matrix and its first refusal.
+**Prompt**: `tasks/WP01-fixture-repin-and-row-factory.md`
+**Requirement Refs**: FR-011, FR-005, FR-001
+**External gate**: Open Packs 0.5.0 released, with open-packs#511.
+
+### Included Subtasks
+
+T001 Vendor the released Open Packs 0.5.0 definitions as the test pin (WP01)
+T002 Teach the fixture loader to copy lifecycles, guards and assets (WP01)
+T003 One shared status-row factory for tests (WP01)
+T004 Specimen matrix harness for research-inquiry (WP01)
+T005 Repair tests the re-pin breaks (WP01)
+
+### Dependencies
+
+None, beyond the external gate.
+
+### Risks & Mitigations
+
+The re-pin breaks tests that assert the legacy reading. Repair them here; don't delete coverage of a guarantee.
+
+---
+
+## Work Package WP02: Process-tree helper and guard/1 runner (Priority: P1)
+
+**Goal**: A guard runner that conforms to Charter's released guard/1 interface and reports passed, failed or unavailable, within the time limit.
+**Independent Test**: The runner tests cover pass, fail, exit 2, timeout, crash, malformed or oversize output, a verdict that disagrees with its exit code, and a grandchild that holds the pipe. Every guard stops within `timeout + 2 s`.
+**Prompt**: `tasks/WP02-process-tree-and-guard-runner.md`
+**Requirement Refs**: FR-006, NFR-002, C-003
+
+### Included Subtasks
+
+T006 Hoist the process-tree launch/kill/reap helper into `kernel` (WP02)
+T007 Vendor Charter's guard/1 schemas from `contract-packs-v0.1.0-rc.6` (WP02)
+T008 Guard request, executable and outcome types (WP02)
+T009 Run an asset guard: argv, env, caps, timeout, outcome mapping (WP02)
+T010 Runner tests, including timing and process-tree cases (WP02)
+
+### Dependencies
+
+None.
+
+### Risks & Mitigations
+
+The pre-review gate's behaviour must not change when the helper moves. Keep its tests green, unmodified.
+
+---
+
+## Work Package WP03: Asset carriage and the execution grant (Priority: P1)
+
+**Goal**: A Mission's recorded definition carries the assets it may run, and the project's grant to run them, under the fingerprint.
+**Independent Test**: Supply with `--trust-assets` records a grant. Supply without it records none. An edited asset makes the record unreadable. A Charter-served pack is granted only by a project grant for its revision.
+**Prompt**: `tasks/WP03-asset-carriage-and-execution-grant.md`
+**Requirement Refs**: FR-007, C-003
+
+### Included Subtasks
+
+T011 Carry a definition's assets into the recorded copy, under its fingerprint (WP03)
+T012 Record the execution grant from `--trust-assets` (WP03)
+T013 Project grant for a Charter-served pack and revision (WP03)
+T014 Fetch a Charter-served pack's asset payloads into the record (WP03)
+T015 Charter service pin to `service-v0.1.0-rc.11` (WP03)
+T016 Tests for carriage, grant scope and tamper detection (WP03)
+
+### Dependencies
+
+None.
+
+---
+
+## Work Package WP04: Asset guards decide moves (Priority: P1)
+
+**Goal**: A move or step transition guarded by an `asset:` guard is decided by running it, only where granted, with each outcome named.
+**Independent Test**: `move-task` across a guarded edge is admitted only on passed. Failed, unavailable and unauthorised moves are each refused by name, and nothing is written.
+**Prompt**: `tasks/WP04-asset-guards-decide-moves.md`
+**Requirement Refs**: FR-006, NFR-001, C-004
+
+### Included Subtasks
+
+T017 Load-time check of asset references and executables (WP04)
+T018 Generic execution facts in the guard context (WP04)
+T019 Dispatch built-in and asset guards; the four outcomes (WP04)
+T020 Evaluate guards before the write, outside any lock (WP04)
+T021 Name the outcome in every refusal (move-task, next, step transitions) (WP04)
+T022 Move-level tests for all four outcomes (WP04)
+
+### Dependencies
+
+Depends on WP02 and WP03.
+
+---
+
+## Work Package WP05: Events 13 rows written through the write service (Priority: P0)
+
+**Goal**: Every work-package row carries `definition` and authored state names, and is written by the Events write service through its client.
+**Independent Test**: A `move-task` writes a row through the service. The row carries `definition`, and a Work Package's first row has `from_lane: null`. Core holds no direct append path.
+**Prompt**: `tasks/WP05-events13-rows-through-write-service.md`
+**Requirement Refs**: FR-001, FR-002, FR-010, C-001
+**External gate**: the joint Events 13.0.0 release (C-001).
+
+### Included Subtasks
+
+T023 Dependency pins: Events 13, both service clients, Charter client rc11 (WP05)
+T024 Launch or reach the write service under the #404 contract (WP05)
+T025 `StatusEvent` with `definition`, open names, `from_lane: null` (WP05)
+T026 Write rows through the client; stale `from_lane` is re-decided (WP05)
+T027 Switch the row factory and repair the tests it breaks (WP05)
+T028 Write-path contract and end-to-end tests (WP05)
+
+### Dependencies
+
+Depends on WP01.
+
+---
+
+## Work Package WP06: Status reads through the read service (Priority: P0)
+
+**Goal**: Core's status read door reads through the Events read service, and Core parses no status log.
+**Independent Test**: Snapshots, `resolve_status_read`, history-derived stamps and windows come from the read service. 422 `EVENTS_12_LOG` maps to `MISSION_CLOSED_EVENTS_12`, and anomalies to `STATUS_LOG_DISCONTINUOUS`.
+**Prompt**: `tasks/WP06-status-reads-through-read-service.md`
+**Requirement Refs**: FR-001, FR-004
+**External gate**: the joint Events 13.0.0 release.
+
+### Included Subtasks
+
+T029 The read-client seam and its error mapping (WP06)
+T030 Snapshots from the read service (WP06)
+T031 `resolve_status_read` and `lane_reader` through the seam (WP06)
+T032 History reads (approval stamps, windows, review fields) through the seam (WP06)
+T033 Read-path tests (WP06)
+
+### Dependencies
+
+Depends on WP05.
+
+---
+
+## Work Package WP07: Remaining readers and the closed-Mission refusal (Priority: P0)
+
+**Goal**: No status reader is left outside the seam, and a Mission with Events 12 rows is refused by name everywhere, with its log unchanged.
+**Independent Test**: Every CLI entry point refuses an Events 12 Mission with `MISSION_CLOSED_EVENTS_12` and the 12.x route. The log's bytes are unchanged (SC-002).
+**Prompt**: `tasks/WP07-remaining-readers-and-closed-missions.md`
+**Requirement Refs**: FR-004, NFR-001, C-007, SC-002
+
+### Included Subtasks
+
+T034 Move the remaining raw readers to the read seam (WP07)
+T035 Closed-Mission refusal at every entry point (WP07)
+T036 The status-log merge driver under continuity folding (WP07)
+T037 Refusal and byte-preservation tests (SC-002) (WP07)
+
+### Dependencies
+
+Depends on WP06.
+
+---
+
+## Work Package WP08: Events vocabulary out of Core (Priority: P1)
+
+**Goal**: Core imports no Events state vocabulary or transition rule, the Events 12 limits are gone, and the reopen pair is Core's.
+**Independent Test**: The architectural gate passes, and fails when an Events `Lane` import is planted. The reopen-pair and force-rule tests pass.
+**Prompt**: `tasks/WP08-events-vocabulary-out-of-core.md`
+**Requirement Refs**: FR-002, FR-003, FR-009, SC-004
+
+### Included Subtasks
+
+T038 Core-local state constants replace Events `Lane` (WP08)
+T039 Remove Events transition rules and the Events 12 checks (WP08)
+T040 Remove the `doing` alias for recorded lifecycles (WP08)
+T041 The decision-point reopen pair defined in Core; force-rule test (WP08)
+T042 Retire status migrations that write raw rows (WP08)
+T043 Architectural gate: no Events state vocabulary or rules (SC-004) (WP08)
+
+### Dependencies
+
+Depends on WP07 and WP04.
+
+---
+
+## Work Package WP09: Absence means none (Priority: P0)
+
+**Goal**: Core holds no work-package lifecycle of its own. A definition without one has no Work Packages; one that moves Work Packages without a lifecycle is refused.
+**Independent Test**: A Mission Type without Work Packages runs to its end. A type with `work_package_moves` but no lifecycle is refused at supply. Every Work Package command on a Mission without Work Packages refuses `MISSION_HAS_NO_WORK_PACKAGES` (SC-005).
+**Prompt**: `tasks/WP09-absence-means-none.md`
+**Requirement Refs**: FR-005, SC-005
+
+### Included Subtasks
+
+T044 Delete Core's incumbent lifecycle and its readers (WP09)
+T045 Refuse a definition that moves Work Packages without a lifecycle (WP09)
+T046 A named refusal wherever a lifecycle was assumed (WP09)
+T047 Remove the incumbent machine in `wp_state.py` (WP09)
+T048 Tests: no Work Packages, insufficient definition, legacy tests rewritten (WP09)
+
+### Dependencies
+
+Depends on WP01, WP03 and WP08.
+
+---
+
+## Work Package WP10: Work Packages from any authored step (Priority: P0)
+
+**Goal**: The Work Package files plus `finalize-tasks` work from any step of a Mission whose definition authors a lifecycle. Work Packages start in the lifecycle's initial state.
+**Independent Test**: In a research-inquiry Mission at `frame-question`, `finalize-tasks` creates WP01 in `proposed`, and `next` then hands out `investigate`.
+**Prompt**: `tasks/WP10-work-packages-from-any-step.md`
+**Requirement Refs**: FR-015
+
+### Included Subtasks
+
+T049 Remove step-name gates from Work Package finalization (WP10)
+T050 Seed Work Packages in the lifecycle's initial state (WP10)
+T051 Lanes for Work Packages that own no code (WP10)
+T052 `next` after finalization from a non-`tasks` step (WP10)
+T053 Finalization tests from any step (WP10)
+
+### Dependencies
+
+Depends on WP05 and WP09.
+
+---
+
+## Work Package WP11: Notices for what Core records but does not act on (Priority: P2)
+
+**Goal**: Supply names every recorded-but-unexecuted semantic, and a forced rollback names the guards it skipped.
+**Independent Test**: Supplying research-inquiry prints a notice for each of: edge events, terminal outcomes, `limits.network`, and the read-only repository. A forced rollback lists the guards it did not evaluate (SC-003).
+**Prompt**: `tasks/WP11-notices.md`
+**Requirement Refs**: FR-008, SC-003
+
+### Included Subtasks
+
+T054 Compute supply notices from the recorded definition (WP11)
+T055 Print notices from `mission-type add` and `init` (WP11)
+T056 Name the guards a forced rollback skipped (WP11)
+T057 Notice tests (SC-003) (WP11)
+
+### Dependencies
+
+Depends on WP03 and WP04.
+
+---
+
+## Work Package WP12: Release notes, upgrade guide and docs (Priority: P1)
+
+**Goal**: The release candidate's notes say plainly what changed, that every pre-S1b Mission is refused, and the route to finish or close one.
+**Independent Test**: The docs gates and the terminology guard pass. The upgrade guide names the route and the service requirement.
+**Prompt**: `tasks/WP12-release-notes-and-docs.md`
+**Requirement Refs**: FR-010
+
+### Included Subtasks
+
+T058 Upgrade guide: Events 13, close-and-keep, services, grants (WP12)
+T059 Changelog fragments (WP12)
+T060 Architecture doc and CLAUDE.md sections (WP12)
+T061 Terminology and docs gates (WP12)
+
+### Dependencies
+
+Depends on WP07, WP09, WP10 and WP11.
+
+---
+
+## Work Package WP13: Research-inquiry journey and specimen matrix (Priority: P0)
+
+**Goal**: Demonstrate S1b-α on the real specimen, with negative cases and the software-dev control.
+**Independent Test**: The acceptance tests pass on the released Open Packs 0.5.0 specimen, and the matrix shows no refusal before `end`.
+**Prompt**: `tasks/WP13-research-inquiry-journey.md`
+**Requirement Refs**: FR-011, NFR-001, NFR-003, SC-001
+
+### Included Subtasks
+
+T062 Research-inquiry acceptance journey (SC-001) (WP13)
+T063 Negative journeys (NFR-001) (WP13)
+T064 Software-dev control journey (NFR-003) (WP13)
+T065 Run the specimen matrix and record the result (WP13)
+
+### Dependencies
+
+Depends on WP04, WP07, WP10 and WP11.
+
+---
+
+## Sequencing
+
+```mermaid
+flowchart LR
+  WP01 --> WP05 --> WP06 --> WP07 --> WP08 --> WP09 --> WP10
+  WP02 --> WP04
+  WP03 --> WP04 --> WP08
+  WP03 --> WP09
+  WP01 --> WP09
+  WP03 --> WP11
+  WP04 --> WP11
+  WP07 & WP09 & WP10 & WP11 --> WP12
+  WP04 & WP07 & WP10 & WP11 --> WP13
+```
+
+MVP: WP02, WP03 and WP04 (asset guards under a grant) can land before the Events gate lifts. The research-inquiry run (WP13) needs everything else.
