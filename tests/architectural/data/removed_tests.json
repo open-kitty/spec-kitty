@@ -13507,6 +13507,14 @@
       "work_package": "pre-PR review"
     },
     {
+      "file": "tests/consolidation/test_teardown_refusal_resume.py",
+      "test": "test_abort_teardown_without_only_copy_files_removes_the_worktree",
+      "kind": "retired",
+      "subject": "consolidate --abort's coordination teardown",
+      "reason": "Operator ruling 2026-12-25 (#8566), replacing that of 2026-09-30: --abort keeps the coordination worktree while its branch survives, which it always does (git keeps a branch checked out in a worktree). Guarantee: consolidate --abort removed the coordination worktree when it held no only-copy files. Consumers: none; that removal is what made a default Mission unfindable after an abort. Consequence: retired; its assertion is inverted in test_abort_keeps_the_coordination_worktree_while_its_branch_survives.",
+      "work_package": "pre-PR review"
+    },
+    {
       "file": "tests/cross_cutting/misc/test_template_compliance.py",
       "test": "test_agents_md_shows_flat_structure",
       "kind": "subject_deleted",

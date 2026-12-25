@@ -434,6 +434,10 @@ def _teardown_coordination_for_abort(
         # torn down together or not at all, INV-2). Every command keeps finding the Mission.
         console.print(f"[yellow]Notice:[/yellow] coordination worktree kept: its branch {escape(coordination_branch)} survives the abort.")
         return
+    # Reached only when the coordination branch no longer exists locally: git refuses to delete a branch
+    # checked out in a worktree, so in practice only a ref removed by hand (``git update-ref -d``) or a
+    # legacy Mission without a coordination branch gets here. Kept for those; a candidate for a later
+    # cleanup if no such case remains (#8566).
     if retain_worktree:
         console.print("[yellow]Notice:[/yellow] retention honored for worktrees (source: meta.json) — coordination worktree kept during abort.")
         return
