@@ -290,9 +290,13 @@ Nothing else in this record changes.
 - **D-6 is superseded.** The read service is no longer pinned for CI conformance only. Core reads and writes status only through the Events read and write services and their released clients, and the CLI launches both. Core keeps no file parser for status.
 - **Bounded by a configured root, with no git.** Each service is bounded by a configured root. Core does no git work for status: no commit, merge driver or committed-log guard for the ledgers.
 - **Events owns ledger location and persistence.** Core never addresses ledger files, their location or their persistence. Where and how ledgers persist, including how history reaches another checkout, is Events' to define; consumers choose through the service's configuration (a single per-repository directory is one configuration).
-- **Continuity is essential; clone-local portability depends on the arrangement.** Another checkout must be able to recover authoritative history through the configured service. Whether history also travels with a clone depends on the persistence arrangement the Operator selects, and is not claimed beyond it.
-- **Ledgers are addressed by `mission_id`.**
+- **Continuity is essential; clone-local portability depends on the arrangement.** Another checkout must be able to recover authoritative history through the configured service. Whether history also travels with a clone depends on the persistence arrangement the Operator selects, and is not claimed beyond it (spec C-008).
+- **Ledgers are addressed by `mission_id`**, as the Events 13.0.0 follow-up contract defines (spec C-008); this is that contract's term, not one of the rulings above.
 - **The charter states the client side that stays in core** (External Contract Packages): the EventBridge port, the service launcher and the pinned clients.
+- **Earlier clauses this amendment overrides**, named for readers; each stays as written:
+  - D-5's "Reads keep working with no binary present": status reads go through the read service, and Core keeps no file parser (`01MAQ93ANZXV38N132XNQ5M67K`).
+  - D-5's write-service policy "one per git common dir": the services are bounded by a configured root, and Core does no git work for status (`01MAQE7HSRH8VBEY1CEB12AAJY`).
+  - D-7's list of what stays in core: where it differs from the charter's list above, the charter's list governs.
 
 **What this does not decide.** A service shared by several projects, with activation-based registration, is separate design work (spec-kitty-events #417). Per `01MAQ93ANZXV38N132XNQ5M67K`, reads move to the read service in the same release as the write switch.
 
