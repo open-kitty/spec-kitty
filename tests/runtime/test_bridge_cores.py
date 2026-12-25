@@ -469,6 +469,7 @@ def _snapshot(
     wp_driven: bool = False,
     blocking_artifact_names: frozenset[str] | None = None,
     wp_completes_when: tuple[str, ...] | None = None,
+    wp_pending_message: str | None = None,
 ) -> ArtifactPresenceSnapshot:
     base_status_facts: dict[str, Any] = {
         "tasks_dir_is_dir": False,
@@ -492,6 +493,7 @@ def _snapshot(
         wp_driven=wp_driven,
         blocking_artifact_names=blocking_artifact_names,
         wp_completes_when=wp_completes_when,
+        wp_pending_message=wp_pending_message,
     )
 
 
@@ -570,6 +572,27 @@ def test_implement_and_review_use_wp_advance_ready() -> None:
     assert cores.evaluate_guards(_snapshot(step_id="review", wp_driven=True, wp_advance_ready=False, wp_completes_when=review)) == [
         "Not every work package stands in a state that completes step 'review' (approved, done, canceled)"
     ]
+
+
+def test_a_mission_recorded_without_a_lifecycle_keeps_the_incumbent_completion_text() -> None:
+    """NFR-002: the legacy reading carries the incumbent's words, and the guard prints them unchanged."""
+    from runtime.next.lifecycle_definition import mission_work
+
+    work = mission_work(None, ("implement", "review"))
+    for step_id, expected in (
+        ("implement", "Not all work packages have required status (for_review, approved, or done)"),
+        ("review", "Not all work packages are approved or done"),
+    ):
+        step = work.step(step_id)
+        assert step is not None
+        snapshot = _snapshot(
+            step_id=step_id,
+            wp_driven=True,
+            wp_advance_ready=False,
+            wp_completes_when=step.completes_when,
+            wp_pending_message=step.pending_message,
+        )
+        assert cores.evaluate_guards(snapshot) == [expected]
 
 
 def test_review_without_work_package_steps_checks_only_its_declared_outputs() -> None:

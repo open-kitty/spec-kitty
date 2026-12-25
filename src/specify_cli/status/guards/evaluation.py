@@ -16,10 +16,13 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
-from runtime.next.lifecycle_definition import GuardAssetUnsupportedError, GuardBuiltinUnknownError, GuardDefinition, GuardEntry
 from specify_cli.status.guards.builtins import BUILTINS, GuardResult
 from specify_cli.status.guards.context import GuardInputs
+
+if TYPE_CHECKING:
+    from runtime.next.lifecycle_definition import GuardDefinition, GuardEntry
 
 #: The ``on_indeterminate`` value under which an indeterminate result lets the move proceed.
 INDETERMINATE_PASSES = "pass"
@@ -55,6 +58,10 @@ def evaluate(entry: GuardEntry, definition: GuardDefinition, inputs: GuardInputs
     (C-006) and ``GuardBuiltinUnknownError`` for a builtin this Core does not implement;
     a recorded definition that passed the loader carries neither.
     """
+    # Imported here, not at module level: the ``specify_cli.status`` facade re-exports this
+    # module (SR-2), and ``runtime.next.lifecycle_definition`` imports that facade while it loads.
+    from runtime.next.lifecycle_definition import GuardAssetUnsupportedError, GuardBuiltinUnknownError
+
     if entry.ref != definition.id:
         raise ValueError(f"guard entry {entry.ref!r} is evaluated against the definition of {definition.id!r}")
     if not definition.implemented_by.startswith("builtin:"):

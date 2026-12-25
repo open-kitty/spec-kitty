@@ -131,10 +131,17 @@ def activity_board(
     it (:meth:`MissionWork.activity`). The board's step is the first step that is some
     eligible package's activity. A step's guards are judged when the move is made,
     not here; only a package in the initial state must be claimable to count, so a
-    dependency-walled package never holds the board (#5669).
+    dependency-walled package never holds the board (#5669). An entry state the step's
+    verb does not begin from (:meth:`MissionWork.handout_states`; the foundation's
+    ``blocked``) holds no board either: nothing in it can be handed out, so a board of
+    blocked packages answers ``no actionable wp``, as the incumbent did.
     """
     for step in work.steps:
+        entry = step.entry_states()
+        handed_out = work.handout_states(step)
         for state in step.sources():
+            if state in entry and state not in handed_out:
+                continue
             if work.activity(state) is step and _state_has_eligible_wp(state, work, feature_dir, status_dir=status_dir, board=board):
                 return step.id
     return None
@@ -527,7 +534,8 @@ def _resolve_wp_board_step_action(
 ) -> _WpBoardAction:
     """The board step's Work Package: the first one standing in one of ``step``'s entry states (D3).
 
-    Entry states (:meth:`StepWork.entry_states`) are where a package enters the step; a
+    Entry states (:meth:`StepWork.entry_states`) are where a package enters the step, and
+    those its verb begins from are handed out (:meth:`MissionWork.handout_states`); a
     package the step's own move took further is held by whoever made it and is never
     handed out again (FR-012a). A package in the lifecycle's initial state is resolved
     through ``preview_claimable_wp``, the dependency-aware authority query mode uses
@@ -539,7 +547,7 @@ def _resolve_wp_board_step_action(
     from specify_cli.workspace.context import resolve_workspace_for_wp
 
     claim_reason: str | None = None
-    for state in step.entry_states():
+    for state in work.handout_states(step):
         if state == work.lifecycle.initial:
             preview = preview_claimable_wp(task_board_dir, status_dir=status_dir, board=board)
             wp_id = preview.wp_id
@@ -552,12 +560,45 @@ def _resolve_wp_board_step_action(
             return _wp_dispatch_action(step.id, step.id, wp_id, workspace_path)
     if claim_reason is not None:
         return _wp_blocked_action(step.id, f"{claim_reason}. Inspect the board: `{_inspect_board_recovery_command(mission_slug)}`.")
+    held = _held_by_step(step, work, mission_slug, task_board_dir, status_dir=status_dir, board=board)
+    if held is not None:
+        return held
     # A race between the board's own probe and this re-read: never a WP-less dispatch
     # (FR-005); fall to the blocked floor.
     return _wp_blocked_action(
         step.id,
         f"Board reported a work package for step {step.id!r} but none was found on re-read. Inspect the board: `{_inspect_board_recovery_command(mission_slug)}`.",
     )
+
+
+def _held_by_step(
+    step: StepWork,
+    work: MissionWork,
+    mission_slug: str,
+    task_board_dir: Path,
+    *,
+    status_dir: Path | None,
+    board: BoardStatus | None,
+) -> _WpBoardAction | None:
+    """The step's ``in progress`` answer when its only packages are ones its own moves took further.
+
+    A package standing in a state the step moves out of but did not enter it from (not an
+    entry state: a claim, a start, a start of review led there) and that is still this
+    step's activity is held by whoever made that move (FR-012a, state-only in S1). The
+    step has nothing to hand out, and the board says so in the words the incumbent used
+    for a review in progress, ``No actionable work package (<step> in progress)``, never
+    the lost-race text.
+    """
+    entry = set(step.entry_states())
+    for state in step.sources():
+        if state in entry or work.activity(state) is not step:
+            continue
+        if _find_first_wp_by_lane(task_board_dir, state, status_dir=status_dir, board=board) is not None:
+            return _wp_blocked_action(
+                step.id,
+                f"No actionable work package ({step.id} in progress). Inspect the board: `{_inspect_board_recovery_command(mission_slug)}`.",
+            )
+    return None
 
 
 def _coord_unreadable_block(mission_slug: str, exc: Exception, next_step: str) -> _WpBoardAction:

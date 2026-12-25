@@ -1068,6 +1068,8 @@ class ArtifactPresenceSnapshot:
     in the Mission's recorded definition, read for the threaded run (#6330); it
     selects the work-package completion guard (plan D4). ``wp_completes_when`` is the
     step's ``completes_when``: the states the guard names when it fails.
+    ``wp_pending_message`` replaces that failure with the incumbent's own words for a
+    Mission recorded without a lifecycle (:attr:`StepWork.pending_message`, NFR-002).
     """
 
     present_artifacts: frozenset[str]
@@ -1081,6 +1083,7 @@ class ArtifactPresenceSnapshot:
     # ``work_package_moves``, and the states its ``completes_when`` names (None: none declared).
     wp_driven: bool = False
     wp_completes_when: tuple[str, ...] | None = None
+    wp_pending_message: str | None = None
 
 
 #: The seam failures a per-artifact presence read degrades on (to the supplied
@@ -1299,28 +1302,28 @@ def run_step_ids(run_dir: Path) -> tuple[str, ...] | None:
     return tuple(step.id for step in template.steps)
 
 
-def _wp_driven_fact(step_id: str, run_dir: Path | None, definition: MissionDefinition | None = None) -> tuple[bool, tuple[str, ...] | None]:
-    """The ``wp_driven`` fact and the step's ``completes_when`` (plan D3, D4).
+def _wp_driven_fact(step_id: str, run_dir: Path | None, definition: MissionDefinition | None = None) -> tuple[bool, tuple[str, ...] | None, str | None]:
+    """The ``wp_driven`` fact, the step's ``completes_when`` and its pending message (plan D3, D4).
 
     ``wp_driven`` is true when ``step_id`` declares ``work_package_moves`` in the
     Mission's recorded ``definition`` (or, for a Mission recorded without a lifecycle,
     in the legacy reading of the run's steps). ``run_dir`` -- the run the caller already
     resolved -- is required (#6330): ``feature_dir.name`` is never consulted (AGENTS.md:
     a directory name is not a mission handle), so a caller holding no run gets
-    ``(False, None)``, not a guess; an unreadable frozen template fails closed the same way.
+    ``(False, None, None)``, not a guess; an unreadable frozen template fails closed the same way.
     """
     from runtime.next.lifecycle_definition import mission_work
 
     if run_dir is None:
-        return False, None
+        return False, None, None
     step_ids = run_step_ids(run_dir)
     if step_ids is None:
-        return False, None
+        return False, None, None
     work = mission_work(definition, step_ids)
     step = work.step(step_id)
     if step is None:
-        return False, None
-    return step.moves_work_packages, step.completes_when
+        return False, None, None
+    return step.moves_work_packages, step.completes_when, step.pending_message
 
 
 def gather_artifact_presence(
@@ -1443,7 +1446,7 @@ def gather_artifact_presence(
         # against a manifest looked up by mission-type name.
         present |= present_patterns(definition.artifact_patterns(), planning_dir)
         blocking_artifact_names = definition.blocking_outputs(step_id)
-    wp_driven, wp_completes_when = _wp_driven_fact(step_id, run_dir, definition)
+    wp_driven, wp_completes_when, wp_pending_message = _wp_driven_fact(step_id, run_dir, definition)
 
     return ArtifactPresenceSnapshot(
         present_artifacts=frozenset(present),
@@ -1454,4 +1457,5 @@ def gather_artifact_presence(
         blocking_artifact_names=blocking_artifact_names,
         wp_driven=wp_driven,
         wp_completes_when=wp_completes_when,
+        wp_pending_message=wp_pending_message,
     )

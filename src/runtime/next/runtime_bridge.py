@@ -9,7 +9,7 @@ This module owns the advance path of ``spec-kitty next``
 
 1. Starting or loading a mission run (persisted under .kittify/runtime/)
 2. Delegating step planning to the runtime DAG planner
-3. Handling WP-level iteration within "implement" and "review" steps
+3. Handing out Work Packages to the steps whose declared moves leave their states (plan D3)
 4. Enforcing CLI-level guards (artifact checks, WP status)
 5. Preserving the existing JSON output contract
 
@@ -336,6 +336,7 @@ def _check_cli_guards(
                 wp_advance_ready=_guards._should_advance_wp_step(step_id, feature_dir, work=work),
                 wp_driven=snapshot.wp_driven or step.moves_work_packages,
                 wp_completes_when=step.completes_when,
+                wp_pending_message=step.pending_message,
             )
     return _cores.evaluate_guards(snapshot)
 

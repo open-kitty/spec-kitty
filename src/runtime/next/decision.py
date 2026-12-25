@@ -609,15 +609,16 @@ def _first_wp_in_states(
 def _dispatch_states(step: StepWork, work: MissionWork) -> tuple[str, ...]:
     """The states a Work Package is handed out of for ``step``.
 
-    Its entry states (:meth:`StepWork.entry_states`); for the step that claims Work
+    The entry states its verb begins from (:meth:`MissionWork.handout_states`); for the step that claims Work
     Packages, also the states its own moves took them to, which its performer resumes
     (re-running the claim resumes, #8525). A package another step's performer took
     into a state (a review started) is held there and never handed out again (FR-012a).
     """
     entry = step.entry_states()
+    handed_out = work.handout_states(step)
     if not work.claims(step):
-        return entry
-    return entry + tuple(state for state in step.sources() if state not in entry)
+        return handed_out
+    return handed_out + tuple(state for state in step.sources() if state not in entry)
 
 
 def _wp_step_action(

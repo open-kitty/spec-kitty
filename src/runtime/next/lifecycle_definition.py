@@ -842,12 +842,15 @@ class StepWork:
     left (``None``: the step declares none, and Core adds no rule of its own, D4).
     ``canceled_needs_operator`` is set only by :func:`legacy_step_work`: the incumbent
     ``review`` step counted a canceled Work Package only when an operator canceled it.
+    ``pending_message`` too: the incumbent's own words when the step is not left yet
+    (NFR-002); ``None`` gives Core's generic failure, which names the step and its states.
     """
 
     id: str
     moves: tuple[tuple[str, str], ...] = ()
     completes_when: tuple[str, ...] | None = None
     canceled_needs_operator: bool = False
+    pending_message: str | None = None
 
     @property
     def moves_work_packages(self) -> bool:
@@ -919,6 +922,22 @@ class MissionWork:
         """
         step = self.step(step_id)
         return CLAIM_VERB if step is not None and self.claims(step) else REVIEW_VERB
+
+    def handout_states(self, step: StepWork) -> tuple[str, ...]:
+        """The entry states ``next`` hands a Work Package out of for ``step``: the ones its verb begins from.
+
+        A step that claims Work Packages is performed through ``agent action implement``,
+        which starts a package only from the lifecycle's initial state (a claim); any
+        other entry state of the step (the foundation's ``blocked``) is not handed out, so
+        ``next`` never names a package the verb then refuses. Unblocking stays a
+        ``move-task``. Every other step hands out of all its entry states. The CLI verbs
+        still pick a package by fixed states (``mission_runtime.resolution``); this narrows
+        the hand-out to what they accept until they resolve through D3 (#8538).
+        """
+        entry = step.entry_states()
+        if self.claims(step):
+            return tuple(state for state in entry if state == self.lifecycle.initial)
+        return entry
 
     def activity(self, state: str, *, eligible: bool = True, operator_canceled: bool = False) -> StepWork | None:
         """The step a Work Package standing in ``state`` belongs to (D3), or ``None``.
@@ -1005,6 +1024,7 @@ def legacy_step_work(step_ids: Sequence[str]) -> tuple[StepWork, ...]:
                     id=step_id,
                     moves=(("planned", "claimed"), ("claimed", "in_progress"), ("in_progress", "for_review")),
                     completes_when=("for_review", "approved", "done", _CANCELED),
+                    pending_message="Not all work packages have required status (for_review, approved, or done)",
                 )
             )
         elif iterates and step_id == _INCUMBENT_REVIEW:
@@ -1014,6 +1034,7 @@ def legacy_step_work(step_ids: Sequence[str]) -> tuple[StepWork, ...]:
                     moves=(("for_review", "in_review"),),
                     completes_when=("approved", "done", _CANCELED),
                     canceled_needs_operator=True,
+                    pending_message="Not all work packages are approved or done",
                 )
             )
         else:

@@ -179,10 +179,16 @@ def _build_wp_prompt(
         lines.append("  # Planning-artifact work for this WP happens in the repository root")
     lines.append("")
 
+    if verb != _CLAIM_VERB:
+        # The review range and the owned refusal are facts Core computes for every review-verb
+        # step, recorded or not (Q9, #7403); the anti-pattern checklist is the incumbent's review
+        # text, which a recorded definition's review prompt carries instead (plan D5).
+        lines.extend(_review_command_lines(repo_root, mission_slug, wp_id, wp_meta, workspace, owned))
     if work.recorded:
         lines.extend(_authored_step_lines(repo_root, mission_slug, action, owned))
     elif verb != _CLAIM_VERB:
-        lines.extend(_review_command_lines(repo_root, mission_slug, wp_id, wp_meta, workspace, owned))
+        lines.append(render_wp_review_antipattern_checklist())
+        lines.append("")
 
     # WP content
     lines.append("=" * 78)
@@ -200,7 +206,8 @@ def _build_wp_prompt(
         step = work.step(action)
         standing = _wp_standing(feature_dir, wp_id)
         moves = step.moves_from(standing) if step is not None and standing is not None else ()
-        lines.extend(_declared_move_lines(action, wp_id, agent, mission_slug, standing, moves, work.lifecycle.initial, owned))
+        entry = step.entry_states() if step is not None else ()
+        lines.extend(_declared_move_lines(action, wp_id, agent, mission_slug, standing, moves, entry, verb, owned))
     else:
         lines.extend(_completion_lines(verb, wp_id, mission_slug, subtask_ids, owned, workspace))
     return "\n".join(lines)
@@ -240,14 +247,20 @@ def _declared_move_lines(
     mission_slug: str,
     standing: str | None,
     moves: tuple[tuple[str, str], ...],
-    initial: str,
+    entry_states: tuple[str, ...],
+    verb: str,
     owned: OwnedCheckout | None,
 ) -> list[str]:
     """Core's generic completion lines: the WP, its standing, one command per declared move from it (plan D5).
 
-    A move out of the lifecycle's initial state is the claim, made through the claim
-    verb (it records the claim base the review window starts from, #8525); every other
-    move is a ``move-task``. An owned mission's commands carry ``--owned-checkout <P>``.
+    A move out of one of the step's entry states (a claim, a start of review) is made
+    through the step's ``agent action`` verb, which records what Core's own routes record
+    there (the claim base the review window starts from, #8525; the review claim, the
+    origin-freshness gate and the review range, #5780); every other move is a
+    ``move-task``. A move that Core's integrity checks require review feedback on (plan
+    D2: a rework or reset out of review) carries ``--review-feedback-file``. An owned
+    mission's commands carry ``--owned-checkout <P>`` and stay ``move-task`` lines, since
+    ``agent action implement`` refuses an owned checkout.
     """
     from runtime.next.runtime_bridge_cores import RESUME_COMMAND  # lazy: runtime_bridge_cores imports decision, which builds prompts
 
@@ -257,11 +270,34 @@ def _declared_move_lines(
         lines.append(f"  none. Inspect the board: spec-kitty agent tasks status --mission {mission_slug}{suffix}")
         return lines
     for source, target in moves:
-        if source == initial and owned is None:
-            lines.append("  " + RESUME_COMMAND.format(action=_CLAIM_VERB, wp_id=wp_id, agent=agent, mission_slug=mission_slug))
+        if source in entry_states and owned is None:
+            lines.append("  " + RESUME_COMMAND.format(action=verb, wp_id=wp_id, agent=agent, mission_slug=mission_slug))
+        elif _needs_review_feedback(source, target):
+            lines.append(f"  spec-kitty agent tasks move-task {wp_id} --to {target} --review-feedback-file <feedback-file> --mission {mission_slug}{suffix}")
         else:
             lines.append(f"  spec-kitty agent tasks move-task {wp_id} --to {target} --mission {mission_slug}{suffix}")
     return lines
+
+
+#: The state a rework resets a Work Package to; ``move-task`` records review feedback on every move into it.
+_RESET_STATE = "planned"
+_IN_REVIEW_STATE = "in_review"
+_IN_PROGRESS_STATE = "in_progress"
+
+
+def _needs_review_feedback(source: str, target: str) -> bool:
+    """Whether ``move-task`` needs ``--review-feedback-file`` to make this move as printed.
+
+    Core's own integrity checks, which plan D2 keeps for every lifecycle Mission and which
+    are keyed on incumbent state names while only those are recordable (spec C-005): a move
+    on a ``REVIEW_REF_REQUIRED_EDGES`` edge cites its review feedback, and ``move-task``
+    records the feedback of a review rejection (``* -> planned``, ``in_review ->
+    in_progress``, its ``is_review_rejection_edge``) from that file. S4/S5 re-home both as
+    facts of the lifecycle.
+    """
+    from specify_cli.status import requires_review_ref
+
+    return requires_review_ref(source, target) or target == _RESET_STATE or (source == _IN_REVIEW_STATE and target == _IN_PROGRESS_STATE)
 
 
 def _workspace_header_lines(
@@ -354,7 +390,7 @@ def _review_command_lines(
     workspace: ResolvedWorkspace,
     owned: OwnedCheckout | None,
 ) -> list[str]:
-    """The review-context block plus the anti-pattern checklist (review action only).
+    """The review-context block of a review-verb step, recorded lifecycle or not.
 
     One range authority on every topology: :func:`resolve_wp_review_range` gives the work
     package's range from its window open to its ``for_review`` submission, scoped to its
@@ -382,8 +418,6 @@ def _review_command_lines(
         raise _review_base_unavailable(wp_id, f"the review range is unavailable: {describe_gap(review_range.gap)}")
     branch = owned.write_branch if owned is not None else workspace.branch_name
     lines: list[str] = render_review_context(review_range, cited, branch=branch)
-    lines.append("")
-    lines.append(render_wp_review_antipattern_checklist())
     lines.append("")
     return lines
 

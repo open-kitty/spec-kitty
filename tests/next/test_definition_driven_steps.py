@@ -9,6 +9,9 @@ renamed ``build`` and ``inspect`` (US2), and Missions recorded without a lifecyc
   standing (D3): implement for a claimable or in-progress package, review for a
   submitted one; the renamed definition gives ``build`` / ``inspect`` for the same
   boards, so no step id selects behaviour;
+* a package is handed out only from an entry state the step's verb starts from, so a
+  blocked package is not (``agent action implement`` refuses it), and a step whose only
+  packages are held answers that it is in progress, as the incumbent does;
 * a step is left only when every package stands in its ``completes_when`` (D4):
   implement is not left while a package is in progress (US1-4), and is left once
   every package is handed off;
@@ -153,8 +156,8 @@ def _advance(repo: Path, mission_slug: str) -> Any:
 @pytest.mark.parametrize("mission_type", [_SOFTWARE_DEV, _RENAMED])
 @pytest.mark.parametrize(
     ("lane", "activity"),
-    [(Lane.PLANNED, 0), (Lane.IN_PROGRESS, 0), (Lane.BLOCKED, 0), (Lane.FOR_REVIEW, 1), (Lane.IN_REVIEW, 1)],
-    ids=["planned", "in_progress", "blocked", "for_review", "in_review"],
+    [(Lane.PLANNED, 0), (Lane.IN_PROGRESS, 0), (Lane.FOR_REVIEW, 1), (Lane.IN_REVIEW, 1)],
+    ids=["planned", "in_progress", "for_review", "in_review"],
 )
 def test_the_board_names_the_step_whose_moves_leave_the_standing(tmp_path: Path, mission_type: str, lane: Lane, activity: int) -> None:
     repo = _repo(tmp_path)
@@ -176,6 +179,40 @@ def test_a_board_every_step_has_completed_goes_to_acceptance(tmp_path: Path, mis
     decision = _query(repo, "001-definition-driven")
 
     assert decision.mission_state == "accept"
+
+
+@pytest.mark.parametrize("mission_type", [_SOFTWARE_DEV, _RENAMED, None], ids=["software-dev", "renamed-dev", "no-lifecycle"])
+def test_a_blocked_work_package_is_not_handed_out(tmp_path: Path, mission_type: str | None) -> None:
+    """The implementation step declares ``blocked -> in_progress``, but its verb (``agent action implement``)
+    starts a package only from the initial state and refuses a blocked one, so ``next`` neither names the
+    step for a blocked board nor hands the package out: the answer is the incumbent's, word for word."""
+    build = _STEP_NAMES[mission_type or _SOFTWARE_DEV][0]
+    repo = _repo(tmp_path)
+    _feature_dir, mission_slug = _mission(repo, {"WP01": Lane.BLOCKED}, mission_type)
+
+    board = _query(repo, mission_slug)
+    advance_to_step(repo, mission_slug, mission_type or _SOFTWARE_DEV, build)
+    advanced = _advance(repo, mission_slug)
+
+    assert (board.mission_state, board.reason) == ("blocked", "no actionable wp")
+    assert advanced.kind == DecisionKind.blocked
+    assert advanced.wp_id is None
+    assert advanced.reason == f"No actionable work package (no actionable wp). Inspect the board: `spec-kitty agent tasks status --mission {mission_slug}`."
+
+
+@pytest.mark.parametrize("mission_type", [_SOFTWARE_DEV, _RENAMED, None], ids=["software-dev", "renamed-dev", "no-lifecycle"])
+def test_a_package_held_in_review_is_reported_in_progress(tmp_path: Path, mission_type: str | None) -> None:
+    """A package the review step's own move took to ``in_review`` is held by its reviewer: the advancing
+    loop says the step is in progress, as the incumbent does, never that a lost race hid the package."""
+    inspect = _STEP_NAMES[mission_type or _SOFTWARE_DEV][1]
+    repo = _repo(tmp_path)
+    _feature_dir, mission_slug = _mission(repo, {"WP01": Lane.IN_REVIEW}, mission_type)
+    advance_to_step(repo, mission_slug, mission_type or _SOFTWARE_DEV, inspect)
+
+    decision = _advance(repo, mission_slug)
+
+    assert decision.kind == DecisionKind.blocked
+    assert decision.reason == f"No actionable work package ({inspect} in progress). Inspect the board: `spec-kitty agent tasks status --mission {mission_slug}`."
 
 
 def test_a_mission_recorded_without_a_lifecycle_keeps_the_incumbent_board(tmp_path: Path) -> None:
@@ -265,8 +302,31 @@ def test_a_work_package_prompt_is_the_authored_step_with_its_declared_moves(tmp_
     assert f"{inspect.upper()}: WP01" in prompt
     assert f"({inspect})" in prompt  # the authored step, rendered from the recorded definition
     assert "WP01 stands in for_review" in prompt
-    assert f"spec-kitty agent tasks move-task WP01 --to in_review --mission {mission_slug}" in prompt
+    # The start of review goes through the step's verb, which claims the review and checks origin freshness.
+    assert f"spec-kitty agent action review WP01 --agent ivan --mission {mission_slug}" in prompt
+    assert "move-task WP01 --to in_review" not in prompt
+    assert "REVIEW RANGE (WP01):" in prompt  # the range Core computes for every review-verb step (#7403)
     assert "APPROVE:" not in prompt  # Core's own review text is the definition's to carry
+
+
+@pytest.mark.parametrize("mission_type", [_SOFTWARE_DEV, _RENAMED])
+def test_the_review_verdicts_are_printed_runnable(tmp_path: Path, mission_type: str) -> None:
+    """Every printed move out of ``in_review`` carries what Core's own checks need: a rework or reset
+    names its feedback file (D2), an approval does not."""
+    from runtime.next.prompt_builder import build_prompt
+
+    inspect = _STEP_NAMES[mission_type][1]
+    repo = _repo(tmp_path)
+    feature_dir, mission_slug = _mission(repo, {"WP01": Lane.IN_REVIEW}, mission_type)
+
+    prompt, path = build_prompt(inspect, feature_dir, mission_slug, "WP01", "ivan", repo, mission_type)
+    path.unlink()
+
+    assert "WP01 stands in in_review" in prompt
+    assert f"spec-kitty agent tasks move-task WP01 --to approved --mission {mission_slug}" in prompt
+    assert f"spec-kitty agent tasks move-task WP01 --to done --mission {mission_slug}" in prompt
+    for rework in ("in_progress", "planned"):
+        assert f"spec-kitty agent tasks move-task WP01 --to {rework} --review-feedback-file <feedback-file> --mission {mission_slug}" in prompt
 
 
 # ---------------------------------------------------------------------------

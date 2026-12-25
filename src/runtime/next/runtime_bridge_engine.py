@@ -101,9 +101,7 @@ def _step_guard_findings(agent: str | None, step_id: str, event: str | None, tra
     is counted as failing, so a hand-edited frozen template never takes it unjudged.
     """
     from runtime.next.lifecycle_definition import STEP_TRANSITION_BUILTINS, GuardDefinition, GuardEntry, GuardNotApplicableToStepError
-    from specify_cli.status.guards import GuardInputs, TransitionEdge, decide, evaluate
-    from specify_cli.status.guards.builtins import GuardResult
-    from specify_cli.status.guards.evaluation import GuardOutcome
+    from specify_cli.status import GuardInputs, GuardOutcome, GuardResult, TransitionEdge, decide, evaluate
 
     inputs = GuardInputs(edge=TransitionEdge(source=step_id, target=transition.to, event=event), actor=agent, step=step_id)
     outcomes: list[GuardOutcome] = []

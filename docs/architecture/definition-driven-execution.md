@@ -3,7 +3,7 @@ title: Definition-Driven Execution
 description: "How Core runs a Mission Type's work-package lifecycle: which step a work package belongs to, when a step is left, which built-in guards exist, and what this release refuses."
 doc_status: active
 kind: Explanation
-updated: '2026-12-24T00:00:00Z'
+updated: '2026-12-25T00:00:00Z'
 audience:
 - profile: internal/lead-developer
   guidance_text: Written for pack authors and the Lead Developer reader.
@@ -42,10 +42,16 @@ A work package's **activity** is the first step, in declaration order, that meet
 1. it declares a move out of the work package's current state;
 2. its `completes_when`, if it declares one, does not already name that state.
 
-Two rules qualify this:
+Condition 2 means a step whose `completes_when` already names a state is not the activity of a work
+package in it. Without it, every `approved` work package would belong to `review`, which declares
+rework moves out of `approved`, and the board would never reach acceptance.
+
+Three rules qualify this:
 
 - A work package in the lifecycle's initial state counts only when it can be claimed, that is, when
   its dependencies are ready. A dependency-walled work package never holds the board (#5669).
+- An entry state that the step's CLI verb does not start from holds no board (see "Handing out a
+  work package" below). For the foundation that is `blocked`.
 - Guards are not evaluated here. They are evaluated when the move is made. So a work package in
   progress keeps its activity although its only move (to review) is guarded until the work is done.
 
@@ -54,8 +60,9 @@ foundation `software-dev` that gives:
 
 | Work package state | Step |
 |---|---|
-| `planned` (claimable), `claimed`, `in_progress`, `blocked` | `implement` |
+| `planned` (claimable), `claimed`, `in_progress` | `implement` |
 | `for_review`, `in_review` | `review` |
+| `blocked` | none: `agent action implement` does not start a blocked work package |
 | `approved` | none: `review`'s `completes_when` names it |
 | `done`, `canceled` | none |
 
@@ -74,36 +81,51 @@ When no work package has an activity, Core reports one of these:
 step moves work packages out of but none of its own moves leads into. For the foundation
 `software-dev`, implement's entry states are `planned` and `blocked`, and review's is `for_review`.
 
+`next` hands out only from the entry states the step's CLI verb starts from. The step that claims
+work packages, the one whose moves leave the initial state, is performed through
+`agent action implement`, which starts a work package only from the initial state. So a `blocked`
+work package is not handed out: unblock it with `move-task`. Any other step is performed through
+`agent action review` and hands out from all its entry states. These two CLI verbs are entry points,
+not step ids.
+
 A work package in another state of the step was taken there by the step's own move, such as a claim
-or a start of review. It is held by whoever made that move and is not handed out again. The board
-then names it with its resume command. The step that claims work packages, the one whose moves leave
-the initial state, is resumed through `agent action implement`. Any other step is resumed through
-`agent action review`. These two CLI verbs are entry points, not step ids.
+or a start of review. It is held there and is not handed out again. In this release a work package is
+held by its state only, whoever holds it (Operator ruling, 25 December 2026). The claiming step's own
+performer resumes it by running the claim again. When the step being performed has only held work
+packages, `next` answers `No actionable work package (<step> in progress)`, as it did for a review
+in progress.
 
 ## When a step is left
 
 A step is left only when both of these hold:
 
-- every work package stands in a state its `completes_when` names (true when there are no work
-  packages);
+- every work package stands in a state its `completes_when` names;
 - the guards on the chosen step transition pass (see below).
 
 Rules for authors:
 
 - A step that declares moves but no `completes_when` gets no completion rule from Core.
-- A step that moves work packages, in a Mission that has none, is not left: no performer was given
-  any work.
+- A step that declares work-package moves is not left while the Mission has no work packages: no
+  performer was given any work (the #8454 rule, kept by Operator ruling on 25 December 2026). A step
+  that declares no moves has nothing to wait for, so a Mission Type without work packages, such as a
+  literary one, still advances through its steps.
 - A step that declares `completes_when` but no moves, such as `accept`, is held by it too.
+- A step whose `completes_when` names a state is not the activity of a work package in that state
+  (see "Which step a work package belongs to").
 
 When the step is not left, `next` re-issues it. The failure names the step and its states, for
 example: `Not every work package stands in a state that completes step 'implement' (for_review,
-in_review, approved, done, canceled)`.
+in_review, approved, done, canceled)`. A Mission recorded without a lifecycle keeps the incumbent
+words, such as `Not all work packages have required status (for_review, approved, or done)`.
 
 The authored meaning wins (spec C-004). With the foundation `software-dev` that gives these
 differences from the incumbent behaviour:
 
 - implement can be left while work packages are `in_review`;
-- review counts any cancellation, not only one an operator made.
+- review counts any cancellation, not only one an operator made;
+- a board whose only work package is `in_review` names `review`, with the package's resume command,
+  where the incumbent said `blocked: review in progress`. Once the review step is being performed,
+  `next` answers `No actionable work package (review in progress)` as before.
 
 ## Prompts
 
@@ -113,10 +135,19 @@ A work-package prompt is the step's authored prompt plus Core's generic lines:
 - the state it stands in;
 - one command for each move the step declares from that state.
 
-A move out of the initial state is the claim. It is printed as the claim verb, because the claim
-records the base the review window starts from. Every other move is a `move-task`. Core adds no
-review-specific text: the definition's review prompt carries it, and `agent action review` still
-prints the review range.
+A move out of one of the step's entry states, such as a claim or a start of review, is printed as the
+step's CLI verb (`agent action implement` or `agent action review`). The verb records what Core's
+own routes record there: the claim base the review window starts from, the review claim, the
+origin-freshness check and the review range. Every other move is a `move-task`. A move that Core's
+integrity checks require review feedback on, a rework or a reset, carries
+`--review-feedback-file <feedback-file>`, so each command runs as printed. An owned checkout's
+commands stay `move-task` lines with `--owned-checkout`.
+
+A review-verb step's prompt carries the review range (`render_review_context`) for every Mission, and
+an owned `single_branch` review whose range cannot be proven refuses with
+`OWNED_REVIEW_BASE_UNAVAILABLE`. These are facts Core computes. Core adds no other review-specific
+text, such as the incumbent's approve and reject commands or its anti-pattern checklist: the
+definition's review prompt carries it.
 
 ## Built-in guards
 
@@ -178,3 +209,10 @@ C-013) records the foundation lifecycle into such Missions and deletes it.
   `_ACCEPT_STEP_ID`, the finished board's `accept`/`done`). This is a named residual, #8447.
 - **Guard outcomes.** Guard outcomes on step transitions are not recorded yet. They wait on a carrier
   in Events (spec-kitty-events #393).
+- **The CLI verbs.** `agent action implement` and `agent action review` still pick a work package by
+  fixed states when none is named (implement: `planned`, then `in_progress`; review: `for_review`) and
+  print the incumbent approve and reject commands (`mission_runtime/resolution.py`). They do not yet
+  resolve through the activity rule, because `mission_runtime` may not import `runtime`. `next` names
+  the work package itself and hands out only what the verbs accept. Tracked in #8538.
+- **Holds by actor.** A held work package is held by its state, not by the actor who holds it
+  (umbrella D-9d). The per-actor rule is a follow-up on #8538.

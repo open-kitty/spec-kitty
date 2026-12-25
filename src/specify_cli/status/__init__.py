@@ -531,6 +531,18 @@ from specify_cli.status.landing_evidence import (
     read_landing_evidence,
 )
 
+# lifecycle-consumption-and-legality-01MAMSVZ WP06 (coordinated out-of-map edit, R1): guard
+# evaluation, re-exported so ``runtime.next.runtime_bridge_engine`` judges a step transition's
+# guards through the facade (SR-2) instead of importing ``status.guards`` submodules.
+from specify_cli.status.guards import (
+    GuardInputs,
+    GuardOutcome,
+    GuardResult,
+    TransitionEdge,
+    decide,
+    evaluate,
+)
+
 
 def uninitialized_status_error(mission_slug: str, wp_id: str, feature_dir: Path) -> str:
     """Return the cycle-aware missing-status message without eager dependency-graph imports."""
@@ -549,6 +561,13 @@ def uninitialized_status_error(mission_slug: str, wp_id: str, feature_dir: Path)
 # 8 consumer call sites) was retired.
 
 __all__ = [
+    # lifecycle-consumption-and-legality-01MAMSVZ WP06 (R1): guard evaluation for step transitions.
+    "GuardInputs",
+    "GuardOutcome",
+    "GuardResult",
+    "TransitionEdge",
+    "decide",
+    "evaluate",
     "LandingEvidence",
     "LandingVerdict",
     "landing_evidence_at_target",

@@ -829,6 +829,10 @@ def _wp_workflow_commands(
     ``commands`` mapping — the frozen composite forbids the historical
     ``context.commands["workflow"] = …`` post-build dict-write (T005).
     """
+    # Named residual (#8538, plan D5): the verbs still print the incumbent approve and reject
+    # commands, whatever moves the Mission's recorded lifecycle declares. ``mission_runtime`` may
+    # not import ``runtime`` (layer rule), so these do not read ``runtime.next``'s ``MissionWork``
+    # yet; ``next``'s prompt prints the declared moves instead.
     verb = "implement" if action == "implement" else "review"
     workflow = f"spec-kitty agent action {verb} {wp_id}"
     if agent:
@@ -1065,6 +1069,10 @@ def _resolve_wp_id(
     if explicit_wp_id:
         return explicit_wp_id.upper().split("-", 1)[0]
 
+    # Named residual (#8538, plan D5): with no WP given, the verbs pick one by fixed states
+    # (implement: planned, then in_progress; review: for_review), not by the step's activity
+    # (D3), because ``mission_runtime`` may not import ``runtime``. ``next`` names the WP itself,
+    # and narrows its hand-out to what these verbs accept (``MissionWork.handout_states``).
     if action == "implement":
         for lane in (Lane.PLANNED, Lane.IN_PROGRESS):
             wp_id = _find_first_wp(feature_dir, lane)

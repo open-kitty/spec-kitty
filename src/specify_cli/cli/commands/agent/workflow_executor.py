@@ -845,6 +845,9 @@ def _verb_step_title(repo_root: Path, mission_slug: str, verb: str, owned: Owned
     ``verb`` (:meth:`MissionWork.verb`). ``None`` for a Mission recorded without a
     lifecycle, or whose record cannot be read: its banner stays the incumbent one.
     """
+    # Deferred, as this module's other runtime imports are: ``runtime.next`` imports ``specify_cli``
+    # while it loads, so a module-level import here would put the runtime on every CLI command's
+    # import path (and risk a cycle). Only the banner of a recorded lifecycle needs it.
     from runtime.next.lifecycle_definition import mission_work  # noqa: PLC0415
     from runtime.next.mission_definition import MissionDefinitionError  # noqa: PLC0415
     from runtime.next.runtime_bridge_io import recorded_definition  # noqa: PLC0415
