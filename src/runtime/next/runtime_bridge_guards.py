@@ -11,9 +11,9 @@ without reaching back into the bridge:
   (``_load_wps_manifest_findings``, ``_log_requirement_extraction_warnings``,
   ``_log_requirement_extraction_warnings_safely``); the ``spec.md`` /
   ``tasks.md`` file names are read from ``runtime_bridge_cores``;
-* the WP-advance guard ``_should_advance_wp_step`` (with ``_wp_blocks_step``)
-  that the bridge's CLI guards, its dependency gate and the composition seam's
-  composed-action guard consult.
+* the step-completion guard ``_should_advance_wp_step`` (with ``_wp_blocks_step``):
+  a step's declared ``completes_when`` (plan D4), which the bridge's CLI guards, its
+  dependency gate and the composition seam's composed-action guard consult.
 
 ``_check_cli_guards`` stays in the bridge: it composes these facts with io's
 artifact-presence fact port for the advance path.
@@ -29,15 +29,15 @@ from __future__ import annotations
 import logging
 import re
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from mission_runtime import OwnedCheckout
 from runtime.next import runtime_bridge_cores as _cores
 from runtime.next import runtime_bridge_decision_mapping as _mapping
-from specify_cli.status import Lane, wp_state_for
-from specify_cli.status_lanes import is_acceptable_ending
+from runtime.next.decision import mission_work_at, mission_work_for
 
 if TYPE_CHECKING:
+    from runtime.next.lifecycle_definition import MissionWork, StepWork
     from specify_cli.requirement_mapping import RequirementKinds
 
 logger = logging.getLogger(__name__)
@@ -51,22 +51,26 @@ def _should_advance_wp_step(
     mission_slug: str | None = None,
     owned: OwnedCheckout | None = None,
     iterates_work_packages: bool = False,
+    work: MissionWork | None = None,
 ) -> bool:
-    """Check if all WPs are done for this phase, meaning we should advance.
+    """Whether every work package stands in a state ``step_id``'s ``completes_when`` names (plan D4).
+
+    The step comes from ``work`` (the Mission's :class:`MissionWork`; read from its
+    recorded definition when not given). A step that declares no ``completes_when``
+    gets no rule from Core (D4): it advances. A step's guarded transition is judged
+    separately, by the engine when the transition is chosen (WP05).
 
     ``iterates_work_packages``: the Mission's recorded definition declares the
-    work-package steps. Such a step with no work package to iterate is never
-    advanced (#8454 A4): its issue handed out no action, so a success would record
-    a step completed that no performer was given. A definition that does not
-    iterate work packages (a ``review`` step of a type without them) passes
-    through as before.
+    work-package steps. A step that moves work packages with none to iterate is never
+    advanced (#8454 A4): its issue handed out no action, so a success would record a
+    step completed that no performer was given. A step that moves none passes.
 
-    For implement: all WPs must be handed off, accepted, done, or reach an
-    acceptable ending (operator-canceled).
-    For review: all WPs must be approved, done, or canceled-with-operator-
-    provenance (#3780, D2/D6/D11).
+    For a Mission recorded without a lifecycle, ``work`` is the legacy reading
+    (``lifecycle_definition.legacy_step_work``): implement is left once every WP is
+    handed off, approved, done or canceled; review once every WP is approved, done, or
+    canceled with operator provenance (#3780, D2/D6/D11).
 
-    Routes through WP01's :func:`committed_authority.wp_ending` — a single
+    Reads each WP through WP01's :func:`committed_authority.wp_ending` — a single
     status reduction per WP that yields lane AND operator-provenance in one
     read (C-004), fronted by the same explicit fail-loud event-log gate
     ``get_wp_lane`` used (C-003/D6): a genuinely-absent committed status log
@@ -79,46 +83,42 @@ def _should_advance_wp_step(
     PRIMARY-partition resolution for ``MissionArtifactKind.WORK_PACKAGE_TASK``
     instead of the raw ``feature_dir`` -- a coord-topology mission's
     coordination-worktree ``feature_dir`` never receives ``tasks/WP*.md``
-    (a PRIMARY-partition artifact), so the unanchored read hit this
-    function's own no-``tasks/``-dir early return below and skipped the
-    per-WP loop entirely, regardless of whether FR-004's disjunct exists. Any
-    coord-less topology (``SINGLE_BRANCH``/``LANES``) -- where ``feature_dir``
-    already IS the primary directory -- sees no behavior change: the anchor
-    resolves to the same directory for both. May raise ``MissionSelectorAmbiguous`` for a genuinely
-    ambiguous ``mission_slug`` handle -- caught at this function's one real
-    call site (``_dn_dependency_gate``, FR-010).
+    (a PRIMARY-partition artifact). Any coord-less topology sees no behavior
+    change: the anchor resolves to the same directory for both. May raise
+    ``MissionSelectorAmbiguous`` for a genuinely ambiguous ``mission_slug``
+    handle -- caught at this function's one real call site
+    (``_dn_dependency_gate``, FR-010).
     """
     anchor_dir = feature_dir
     if repo_root is not None:
         from mission_runtime import MissionArtifactKind, placement_seam
 
         # Fail closed on a missing handle rather than silently falling back to
-        # ``feature_dir.name`` (#3981): at this call ``feature_dir`` is a
-        # coord-worktree / status dir whose ``.name`` is NOT a kitty-specs
-        # mission handle, so the old fallback would feed a wrong (and possibly
-        # ambiguous) handle into ``placement_seam``. Matches this function's own
-        # no-silent-fallback stance on ``MissionSelectorAmbiguous`` (C-009): a
-        # caller that anchors (``repo_root=``) must name the mission explicitly.
+        # ``feature_dir.name`` (#3981): a caller that anchors (``repo_root=``)
+        # must name the mission explicitly (C-009).
         if mission_slug is None:
             raise ValueError("_should_advance_wp_step: mission_slug is required when repo_root is supplied (anchoring); feature_dir.name is not a mission handle.")
         anchor_dir = placement_seam(repo_root, mission_slug, owned=owned).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK)
+    if work is None and repo_root is not None and mission_slug is not None:
+        work = mission_work_for(repo_root, mission_slug, anchor_dir, owned=owned)
+    elif work is None:
+        work = mission_work_at(anchor_dir)
+    step = work.step(step_id)
+    if step is None or step.completes_when is None:
+        return True  # D4: Core adds no completion rule of its own
+    moves = step.moves_work_packages
 
     tasks_dir = anchor_dir / "tasks"
     # A file-based WP count cannot distinguish an empty pre-finalize board
     # from finalized lane state whose canonical task file disappeared. Keep
     # the run in its WP step so the board selector can emit the canonical
     # task-read error instead of advancing through composition.
-    # ``mission_slug is not None`` always holds here (the anchoring branch above
-    # raises otherwise); spelled out so the type checker sees it (#2560).
-    if repo_root is not None and mission_slug is not None and _mapping._wp_task_surface_error(anchor_dir, feature_dir, mission_slug) is not None:
+    if moves and repo_root is not None and mission_slug is not None and _mapping._wp_task_surface_error(anchor_dir, feature_dir, mission_slug) is not None:
         return False
 
-    if not tasks_dir.is_dir():
-        return not iterates_work_packages  # no WPs to iterate over
-
-    wp_files = sorted(tasks_dir.glob(_mapping.TASKS_GLOB))
+    wp_files = sorted(tasks_dir.glob(_mapping.TASKS_GLOB)) if tasks_dir.is_dir() else []
     if not wp_files:
-        return not iterates_work_packages
+        return not (moves and iterates_work_packages)  # no WPs to iterate over
 
     from runtime.next import committed_authority
     from specify_cli.status_lanes import OPERATOR_REASON_SOURCE
@@ -127,55 +127,38 @@ def _should_advance_wp_step(
         wp_match = re.match(r"(WP\d+)", wp_file.stem)
         wp_id = wp_match.group(1) if wp_match else wp_file.stem
         ending = committed_authority.wp_ending(feature_dir, wp_id)
-        try:
-            state = wp_state_for(ending.lane)
-        except ValueError:
-            # A lane string outside _STATE_MAP (a genuinely-unknown / malformed
-            # value -- note "uninitialized" and "genesis" ARE in _STATE_MAP and
-            # are handled by _wp_blocks_step's disjunct, not here). Treat an
-            # unknown lane as not-yet-handed-off, so this WP blocks advancement.
-            return False
-        has_provenance = ending.reason_source == OPERATOR_REASON_SOURCE
-        if _wp_blocks_step(step_id, state, has_provenance=has_provenance):
+        if _wp_blocks_step(step, ending.lane, has_provenance=ending.reason_source == OPERATOR_REASON_SOURCE):
             return False
 
     return True
 
 
-def _wp_blocks_step(step_id: str, state: Any, has_provenance: bool = False) -> bool:
-    """Return whether a WP state blocks advancement for ``step_id``.
+def _wp_blocks_step(step: StepWork | str, state: object, has_provenance: bool = False, *, work: MissionWork | None = None) -> bool:
+    """Whether a WP standing in ``state`` keeps ``step`` from being left (plan D4).
 
-    ``has_provenance`` (#3780, defaulted so the single caller above stays the
-    only 3-arg call site) is folded through the shipped
-    :func:`specify_cli.status_lanes.is_acceptable_ending` authority for the
-    ``review`` branch (D2/C-001): approved/done are unconditionally
-    acceptable; canceled is acceptable only with operator-authored
-    provenance (synthetic cancellations stay fail-closed); every other lane
-    still blocks. The ``implement`` branch is unchanged — a canceled WP is
-    never run-affecting there regardless of provenance.
+    It does unless the state is one the step's ``completes_when`` names
+    (:meth:`StepWork.holds`). An unknown lane, ``uninitialized`` and ``genesis`` are
+    never named, so a WP never lifecycled past creation is pending work (FR-004, #3884).
+    ``has_provenance`` (#3780) is the operator provenance of a cancellation, which the
+    legacy review step requires. ``step`` may be named by id, read from ``work`` (the
+    reading of a Mission that recorded no definition when not given); ``state`` is a
+    lane or a WP state object carrying one (``.lane``). A step that declares no
+    ``completes_when`` is blocked by nothing.
     """
-    lane = state.lane
-    if is_acceptable_ending(
-        str(lane),
-        has_provenance=has_provenance,
-    ):
-        return False
-    if step_id == "implement":
-        # Advance past implement only when the WP has been handed off
-        # (for_review or approved) or reaches an acceptable ending.
-        # is_run_affecting is True for all active lanes; we further restrict
-        # to only allow advancement for the "handed off" active lanes.
-        # FR-004 (#3884): the two NON_DISPLAY_LANES -- Lane.UNINITIALIZED and
-        # Lane.GENESIS -- are neither is_blocked nor is_run_affecting (neither
-        # ever entered an active lane), so both fell through the run-affecting
-        # disjunct and silently did not block. A WP that was never claimed
-        # (UNINITIALIZED) or never lifecycled past creation (GENESIS) must not
-        # be conflated with a genuinely-exempt handed-off state -- either one
-        # is pending work that has to block the implement -> review advance.
-        return lane in (Lane.UNINITIALIZED, Lane.GENESIS) or state.is_blocked or (state.is_run_affecting and lane not in (Lane.FOR_REVIEW, Lane.APPROVED))
-    if step_id == "review":
-        return not is_acceptable_ending(str(lane), has_provenance=has_provenance)
-    return False
+    if isinstance(step, str):
+        resolved = (work if work is not None else _no_definition_work()).step(step)
+        if resolved is None:
+            return False
+        step = resolved
+    lane = getattr(state, "lane", state)
+    return not step.holds(str(lane), operator_canceled=has_provenance)
+
+
+def _no_definition_work() -> MissionWork:
+    """The step reading of a Mission that recorded no definition (the incumbent implement/review)."""
+    from runtime.next.lifecycle_definition import mission_work
+
+    return mission_work(None)
 
 
 def _occurrence_gate_failures(feature_dir: Path) -> list[str]:

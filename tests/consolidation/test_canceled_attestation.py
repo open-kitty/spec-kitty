@@ -18,6 +18,10 @@ from specify_cli.consolidation import canceled_attestation as ca
 from specify_cli.status import Lane, StatusEvent, TransitionRequest
 from specify_cli.status.transitions import validate_transition
 from specify_cli.status.models import GuardContext
+from runtime.next.lifecycle_definition import work_package_lifecycle
+
+#: The lifecycle a Mission recorded without one is decided by: Core's incumbent machine (NFR-002 ratchet).
+LEGACY_LIFECYCLE = work_package_lifecycle(None)
 
 pytestmark = [pytest.mark.unit]
 
@@ -56,9 +60,9 @@ def _attestation(seq: int, wp_id: str = "WP02") -> StatusEvent:
 
 def test_forced_self_transition_is_a_legal_fsm_edge_only_under_force() -> None:
     """The record rides the FSM's own force rule: actor AND reason are required."""
-    assert validate_transition("canceled", "canceled", GuardContext(force=True, actor="op", reason="checked")) == (True, None)
-    assert validate_transition("canceled", "canceled", GuardContext(force=False, actor="op", reason="checked"))[0] is False
-    assert validate_transition("canceled", "canceled", GuardContext(force=True, actor="op", reason=""))[0] is False
+    assert validate_transition("canceled", "canceled", GuardContext(force=True, actor="op", reason="checked"), lifecycle=LEGACY_LIFECYCLE) == (True, None)
+    assert validate_transition("canceled", "canceled", GuardContext(force=False, actor="op", reason="checked"), lifecycle=LEGACY_LIFECYCLE)[0] is False
+    assert validate_transition("canceled", "canceled", GuardContext(force=True, actor="op", reason=""), lifecycle=LEGACY_LIFECYCLE)[0] is False
 
 
 def test_valid_attestation_is_recognised() -> None:

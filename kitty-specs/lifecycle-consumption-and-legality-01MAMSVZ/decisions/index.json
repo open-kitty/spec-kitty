@@ -1,0 +1,50 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-24T19:54:41.665441Z",
+      "decision_id": "01MAMSXEM1DM5YGMEZ5520HSJF",
+      "final_answer": "Confirm: S1 = briefs WP01-WP05 as one landing (Operator, 24 Dec 2026)",
+      "input_key": "requirement_set_confirmation",
+      "mission_id": "01MAMSVZ4XP1GTZAADT9H3AHYD",
+      "mission_slug": "lifecycle-consumption-and-legality-01MAMSVZ",
+      "opened_by": "cli",
+      "options": [
+        "Confirm",
+        "Confirm with changes",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Confirm S1's requirement set (FR-001..007, NFR-001..002), which merges briefs WP01-WP05 so moves are never accepted without being executed?",
+      "rationale": null,
+      "resolved_at": "2026-12-24T19:57:29.857117Z",
+      "resolved_by": null,
+      "slot_key": "specify.scope.requirement-set",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-24T20:11:24.624487Z",
+      "decision_id": "01MAMTW22G4EGGP0438BG5TPJF",
+      "final_answer": "Operator 24 Dec 2026: authored completes_when wins (C-004); FR-006 records the step transition only, guard outcomes after spec-kitty-events #393/#390",
+      "input_key": "s1_completion_and_record",
+      "mission_id": "01MAMSVZ4XP1GTZAADT9H3AHYD",
+      "mission_slug": "lifecycle-consumption-and-legality-01MAMSVZ",
+      "opened_by": "cli",
+      "options": [],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "Completion meaning and FR-006 recording",
+      "rationale": null,
+      "resolved_at": "2026-12-24T20:11:36.106468Z",
+      "resolved_by": null,
+      "slot_key": "plan.scope.completion-and-recording",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01MAMSVZ4XP1GTZAADT9H3AHYD",
+  "version": 1
+}

@@ -35,6 +35,10 @@ from specify_cli.status.transition_pipeline import _stamped_policy_metadata, _wp
 from tests._support.ansi import strip_ansi
 from tests.integration.coord_topology_fixture import FlatTopologyContext, _git, build_flat_topology_mission
 from tests.status.conftest import seed_wp_to_planned
+from runtime.next.lifecycle_definition import work_package_lifecycle
+
+#: The lifecycle a Mission recorded without one is decided by: Core's incumbent machine (NFR-002 ratchet).
+LEGACY_LIFECYCLE = work_package_lifecycle(None)
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -175,6 +179,7 @@ def _prepare(
         from_lane=from_lane,
         lane_head_reader=reader,
         at="2026-11-09T10:00:00+00:00",
+        lifecycle=LEGACY_LIFECYCLE,
     )
 
 

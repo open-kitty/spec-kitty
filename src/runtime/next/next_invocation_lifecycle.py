@@ -145,11 +145,6 @@ def _latest_unpaired_started(agent: str, mission_slug: str, repo_root_path: Path
     return find_latest_unpaired_started(records, agent=agent, mission_id=mission_id)
 
 
-#: The actions a finalized board hands out (``implement`` / ``review``): a ``started`` record of
-#: one is a real issuance, never a stale planning-step issuance of the runtime's DAG.
-_BOARD_DISPATCHED_ACTIONS: frozenset[str] = frozenset({"implement", "review"})
-
-
 def latest_unpaired_started_is_board_action(
     agent: str,
     mission_slug: str,
@@ -168,7 +163,9 @@ def latest_unpaired_started_is_board_action(
     started = _latest_unpaired_started(agent, mission_slug, repo_root_path, owned)
     if started is None:
         return False
-    return started.canonical_action_id.rpartition("::")[2] in _BOARD_DISPATCHED_ACTIONS
+    # A finalized board hands out work packages (plan D3): a ``started`` record naming one is a
+    # real issuance, never a stale planning-step issuance of the runtime's DAG.
+    return started.wp_id is not None
 
 
 def pair_previous_lifecycle_record(

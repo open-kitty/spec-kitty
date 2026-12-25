@@ -90,6 +90,7 @@ from .transition_pipeline import PreparedTransition, prepare_transition
 
 if TYPE_CHECKING:
     from mission_runtime import OwnedCheckout
+    from runtime.next.lifecycle_definition import RecordedLifecycle
     from specify_cli.core.dependency_graph import DependencyReadiness
 
 logger = logging.getLogger(__name__)
@@ -330,31 +331,11 @@ def _derive_from_lane(feature_dir: Path, wp_id: str, *, snapshot: StatusSnapshot
     return cast(str, Lane.GENESIS)
 
 
-def _declared_dependencies(planning_feature_dir: Path, wp_id: str, *, owned: OwnedCheckout | None = None) -> tuple[str, ...]:
-    """The ``dependencies`` a WP prompt file declares on the PRIMARY planning surface.
+def _primary_planning_dir(planning_feature_dir: Path, *, owned: OwnedCheckout | None = None) -> Path:
+    """The Mission's PRIMARY planning directory, where its WP prompts and recorded definition live.
 
-    WP files are authored on the primary checkout (``workspace/context.py::
-    find_wp_file``), never on the coordination write surface. Resolve that
-    planning surface even when a flat caller supplies a coord write dir.
-    A WP without a prompt file declares nothing.
-
-    Only the ``dependencies`` key is read, from the raw frontmatter: the typed
-    ``read_wp_frontmatter`` re-points runtime fields from a reduced snapshot
-    (a second full-log read on the emit path, NFR-004), and whole-model
-    ``WPMetadata`` validation would refuse status writes for defects unrelated
-    to dependencies. The value is normalised with the same legacy coercion
-    ``WPMetadata`` applies (:func:`wp_metadata.coerce_legacy_dependencies`), so
-    the shells accept exactly the files the pre-flight sites accept (FR-014).
-
-    Raises ``TransitionError`` when the frontmatter cannot be parsed, the
-    ``dependencies`` value is one ``WPMetadata`` would also refuse, or MORE
-    THAN ONE ``tasks/`` file matches ``wp_id`` (a rename leftover: the
-    declarations are unresolvable, not absent -- distinct from the
-    genuinely-absent case of zero matches, which still declares nothing).
-    The shells do not let that raise escape: :func:`_resolve_dependency_readiness`
-    maps it to an *unsatisfied* verdict, so only the guarded entry edges are
-    refused (fail-closed where the guard has an opinion, ``force`` bypassable)
-    and every other edge is unaffected.
+    Both the declared dependencies and the recorded work-package lifecycle are
+    PRIMARY planning artifacts, read even when a caller supplies a coord write dir.
     """
     # The plain door can also write a registered coord surface (the
     # transactional fallback). WP prompts remain PRIMARY artifacts there;
@@ -383,14 +364,44 @@ def _declared_dependencies(planning_feature_dir: Path, wp_id: str, *, owned: Own
         # owned mission. Its ``mission_dir`` IS the primary planning home; re-anchoring
         # through ``resolve_canonical_root`` would send the read to the repository
         # root and take WP ``dependencies`` from R's (absent or stale) copy.
-        planning_feature_dir = owned.mission_dir
-    elif planning_feature_dir.parent.name == KITTY_SPECS_DIR:
+        return owned.mission_dir
+    if planning_feature_dir.parent.name == KITTY_SPECS_DIR:
         try:
             primary_root = resolve_canonical_root(planning_feature_dir)
         except WorkspaceRootNotFound:
             pass
         else:
             planning_feature_dir = placement_seam(primary_root, planning_feature_dir.name).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK)
+    return planning_feature_dir
+
+
+def _declared_dependencies(planning_feature_dir: Path, wp_id: str, *, owned: OwnedCheckout | None = None) -> tuple[str, ...]:
+    """The ``dependencies`` a WP prompt file declares on the PRIMARY planning surface.
+
+    WP files are authored on the primary checkout (``workspace/context.py::
+    find_wp_file``), never on the coordination write surface. Resolve that
+    planning surface even when a flat caller supplies a coord write dir.
+    A WP without a prompt file declares nothing.
+
+    Only the ``dependencies`` key is read, from the raw frontmatter: the typed
+    ``read_wp_frontmatter`` re-points runtime fields from a reduced snapshot
+    (a second full-log read on the emit path, NFR-004), and whole-model
+    ``WPMetadata`` validation would refuse status writes for defects unrelated
+    to dependencies. The value is normalised with the same legacy coercion
+    ``WPMetadata`` applies (:func:`wp_metadata.coerce_legacy_dependencies`), so
+    the shells accept exactly the files the pre-flight sites accept (FR-014).
+
+    Raises ``TransitionError`` when the frontmatter cannot be parsed, the
+    ``dependencies`` value is one ``WPMetadata`` would also refuse, or MORE
+    THAN ONE ``tasks/`` file matches ``wp_id`` (a rename leftover: the
+    declarations are unresolvable, not absent -- distinct from the
+    genuinely-absent case of zero matches, which still declares nothing).
+    The shells do not let that raise escape: :func:`_resolve_dependency_readiness`
+    maps it to an *unsatisfied* verdict, so only the guarded entry edges are
+    refused (fail-closed where the guard has an opinion, ``force`` bypassable)
+    and every other edge is unaffected.
+    """
+    planning_feature_dir = _primary_planning_dir(planning_feature_dir, owned=owned)
     matches = _match_wp_files(planning_feature_dir, wp_id)
     if len(matches) > 1:
         names = ", ".join(sorted(path.name for path in matches))
@@ -469,6 +480,25 @@ def _resolve_dependency_readiness(
         return readiness
     readiness = readiness_from_snapshot(snapshot, wp_id, declared)
     return readiness
+
+
+def _resolve_work_package_lifecycle(planning_feature_dir: Path, *, owned: OwnedCheckout | None = None) -> RecordedLifecycle:
+    """The lifecycle this Mission's moves are decided by, read beside the dependency verdict (FR-003).
+
+    Read from the Mission's recorded definition on the PRIMARY planning surface
+    (:func:`_primary_planning_dir`): its recorded lifecycle, else Core's incumbent
+    machine (``work_package_lifecycle``, NFR-002). A record that cannot be read or no
+    longer matches its fingerprint refuses the move (``TransitionError``): what the
+    Mission was created to run cannot be established, so no move is decided from it.
+    """
+    from runtime.next.lifecycle_definition import recorded_work_package_lifecycle  # noqa: PLC0415 -- the runtime package loads this one
+    from runtime.next.mission_definition import MissionDefinitionError  # noqa: PLC0415
+
+    try:
+        lifecycle: RecordedLifecycle = recorded_work_package_lifecycle(_primary_planning_dir(planning_feature_dir, owned=owned))
+    except MissionDefinitionError as exc:
+        raise TransitionError(f"Cannot decide the move: the Mission's recorded definition cannot be read ({exc})") from exc
+    return lifecycle
 
 
 def _build_done_evidence(evidence: dict[str, Any]) -> DoneEvidence:
@@ -1021,6 +1051,7 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
         # (FR-013). The declaration reader resolves PRIMARY WP prompts even
         # when this flat shell writes a coord fallback surface.
         readiness = _resolve_dependency_readiness(canonical_feature_dir, request.wp_id, snapshot)
+        lifecycle = _resolve_work_package_lifecycle(canonical_feature_dir)
 
         # Step 4: the status-owned pipeline (validate + build; pure).
         from .lane_head import read_lane_head  # noqa: PLC0415
@@ -1031,6 +1062,7 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
             mission_slug=request_mission_slug,
             mission_id=mission_id,
             from_lane=from_lane,
+            lifecycle=lifecycle,
             readiness=readiness,
             resolve_subtasks_dir=_flat_subtasks_dir_resolver,
             lane_head_reader=read_lane_head,
@@ -1106,6 +1138,7 @@ def _prepare_batch(
     mission_slug: str,
     mission_id: str | None,
     from_lane: str,
+    lifecycle: RecordedLifecycle,
     readiness: DependencyReadiness,
 ) -> list[tuple[StatusEvent, PreparedTransition, TransitionRequest]]:
     """Run the pipeline per request, chaining ``from_lane`` in memory.
@@ -1141,6 +1174,7 @@ def _prepare_batch(
             mission_slug=mission_slug,
             mission_id=mission_id,
             from_lane=from_lane,
+            lifecycle=lifecycle,
             readiness=readiness,
             at=(batch_started_at + timedelta(microseconds=len(built))).isoformat(),
             resolve_subtasks_dir=_flat_subtasks_dir_resolver,
@@ -1196,6 +1230,7 @@ def emit_status_transition_batch(
             mission_slug=mission_slug,
             mission_id=mission_id,
             from_lane=from_lane,
+            lifecycle=_resolve_work_package_lifecycle(feature_dir),
             readiness=readiness,
         )
         if not built:

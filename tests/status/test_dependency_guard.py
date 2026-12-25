@@ -46,6 +46,10 @@ from specify_cli.status.wp_metadata import WPMetadata
 from specify_cli.status.wp_state import wp_state_for
 from tests._support.status_seed import seed_status_event
 from tests.status.conftest import seed_wp_to_planned
+from runtime.next.lifecycle_definition import work_package_lifecycle
+
+#: The lifecycle a Mission recorded without one is decided by: Core's incumbent machine (NFR-002 ratchet).
+LEGACY_LIFECYCLE = work_package_lifecycle(None)
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -166,14 +170,14 @@ class TestGuardPolarity:
 
     @pytest.mark.parametrize("edge", [("planned", "claimed"), ("claimed", "in_progress")])
     def test_false_refuses_both_entry_edges(self, edge: tuple[str, str]) -> None:
-        ok, err = validate_transition(*edge, GuardContext(actor="a", workspace_context="worktree", dependency_ready=False))
+        ok, err = validate_transition(*edge, GuardContext(actor="a", workspace_context="worktree", dependency_ready=False), lifecycle=LEGACY_LIFECYCLE)
         assert ok is False
         assert err == f"Transition {edge[0]} -> {edge[1]} blocked: unsatisfied dependencies (force with reason to override)"
 
     @pytest.mark.parametrize("edge", [("planned", "claimed"), ("claimed", "in_progress")])
     @pytest.mark.parametrize("verdict", [True, None])
     def test_true_and_none_pass_both_entry_edges(self, edge: tuple[str, str], verdict: bool | None) -> None:
-        ok, _ = validate_transition(*edge, GuardContext(actor="a", workspace_context="worktree", dependency_ready=verdict))
+        ok, _ = validate_transition(*edge, GuardContext(actor="a", workspace_context="worktree", dependency_ready=verdict), lifecycle=LEGACY_LIFECYCLE)
         assert ok is True
 
     @pytest.mark.parametrize(
@@ -186,7 +190,7 @@ class TestGuardPolarity:
         ],
     )
     def test_other_edges_ignore_the_field(self, edge: tuple[str, str], ctx: GuardContext) -> None:
-        ok, err = validate_transition(*edge, ctx)
+        ok, err = validate_transition(*edge, ctx, lifecycle=LEGACY_LIFECYCLE)
         assert ok is True, err
 
     def test_default_is_none(self) -> None:
@@ -202,9 +206,9 @@ class TestGuardPolarity:
         assert state.check_transition(Lane.CLAIMED, ctx) == (True, None)
 
     def test_force_bypass_requires_actor_and_reason(self) -> None:
-        ok, _ = validate_transition("planned", "claimed", GuardContext(actor="a", force=True, dependency_ready=False))
+        ok, _ = validate_transition("planned", "claimed", GuardContext(actor="a", force=True, dependency_ready=False), lifecycle=LEGACY_LIFECYCLE)
         assert ok is False
-        ok, _ = validate_transition("planned", "claimed", GuardContext(actor="a", reason="r", force=True, dependency_ready=False))
+        ok, _ = validate_transition("planned", "claimed", GuardContext(actor="a", reason="r", force=True, dependency_ready=False), lifecycle=LEGACY_LIFECYCLE)
         assert ok is True
 
 
@@ -215,7 +219,7 @@ class TestProbeSitesFailOpen:
     def test_recovery_progression_probe_shape(self) -> None:
         """``lanes/recovery.py`` builds a bare context on exactly the guarded edges."""
         for edge in (("planned", "claimed"), ("claimed", "in_progress")):
-            ok, err = validate_transition(*edge, GuardContext(actor=RECOVERY_ACTOR, workspace_context="recovery"))
+            ok, err = validate_transition(*edge, GuardContext(actor=RECOVERY_ACTOR, workspace_context="recovery"), lifecycle=LEGACY_LIFECYCLE)
             assert ok is True, err
 
     def test_recovery_progression_function_reaches_the_ceiling(self) -> None:
@@ -224,8 +228,8 @@ class TestProbeSitesFailOpen:
     def test_backward_edge_probe_shape_unchanged(self) -> None:
         """``tasks_transition_core.py``'s force-free backward-edge probe (FR-015)."""
         ctx = GuardContext(reason="rewind", review_ref=None, review_result=None)
-        assert validate_transition("in_progress", "planned", ctx) == (True, None)
-        assert validate_transition("claimed", "planned", ctx)[0] is False  # no such edge: unchanged
+        assert validate_transition("in_progress", "planned", ctx, lifecycle=LEGACY_LIFECYCLE) == (True, None)
+        assert validate_transition("claimed", "planned", ctx, lifecycle=LEGACY_LIFECYCLE)[0] is False  # no such edge: unchanged
 
 
 # ── T023: the pipeline threads the verdict (FR-013 consumer) ──────────────────
@@ -245,6 +249,7 @@ class TestPipelineThreadsReadiness:
                 mission_id=None,
                 from_lane="planned",
                 readiness=_readiness("WP01"),
+                lifecycle=LEGACY_LIFECYCLE,
             )
 
     def test_satisfied_verdict_builds_the_event(self, feature_dir: Path) -> None:
@@ -255,6 +260,7 @@ class TestPipelineThreadsReadiness:
             mission_id=None,
             from_lane="planned",
             readiness=_readiness(),
+            lifecycle=LEGACY_LIFECYCLE,
         )
         assert prepared.event is not None
         assert prepared.event.to_lane == Lane.CLAIMED
@@ -263,9 +269,9 @@ class TestPipelineThreadsReadiness:
         seen: list[GuardContext] = []
         real = pipeline_module.validate_transition
 
-        def spy(from_lane: str, to_lane: str, ctx: GuardContext) -> tuple[bool, str | None]:
+        def spy(from_lane: str, to_lane: str, ctx: GuardContext, **kwargs: Any) -> tuple[bool, str | None]:
             seen.append(ctx)
-            return real(from_lane, to_lane, ctx)
+            return real(from_lane, to_lane, ctx, **kwargs)
 
         monkeypatch.setattr(pipeline_module, "validate_transition", spy)
         kwargs: dict[str, Any] = {
@@ -275,10 +281,10 @@ class TestPipelineThreadsReadiness:
             "mission_id": None,
             "from_lane": "planned",
         }
-        prepare_transition(readiness=_readiness(), **kwargs)
-        prepare_transition(readiness=None, **kwargs)
+        prepare_transition(readiness=_readiness(), **kwargs, lifecycle=LEGACY_LIFECYCLE)
+        prepare_transition(readiness=None, **kwargs, lifecycle=LEGACY_LIFECYCLE)
         with pytest.raises(TransitionError):
-            prepare_transition(readiness=_readiness("WP01"), **kwargs)
+            prepare_transition(readiness=_readiness("WP01"), **kwargs, lifecycle=LEGACY_LIFECYCLE)
         assert [ctx.dependency_ready for ctx in seen] == [True, None, False]
 
 
@@ -724,7 +730,7 @@ class TestReplayPurity:
         )
         assert findings == []
         # And the live guard would refuse the same claim today: the difference is the whole point.
-        assert validate_transition("planned", "claimed", GuardContext(actor="a", dependency_ready=False))[0] is False
+        assert validate_transition("planned", "claimed", GuardContext(actor="a", dependency_ready=False), lifecycle=LEGACY_LIFECYCLE)[0] is False
 
 
 # ── T024 step 3: coordination topology -- the verdict follows txn.feature_dir ──

@@ -1890,7 +1890,15 @@ def show_mission_type(
 
 @app.command("add")
 def add_mission_type(
-    source: Path = typer.Argument(..., help="A mission-type directory, or a .tar.gz / .zip archive of mission-type directories."),
+    source: Path = typer.Argument(
+        ...,
+        help="A mission-type directory, a .tar.gz / .zip archive of mission-type directories, or, with --mission-type, a pack root.",
+    ),
+    mission_type: str | None = typer.Option(
+        None,
+        "--mission-type",
+        help="Take this Mission Type from the pack root SOURCE, with the lifecycle and guards it references from the pack's lifecycles/ and guards/.",
+    ),
     json_output: bool = typer.Option(False, "--json", help="Output as JSON."),
 ) -> None:
     """Supply Mission Type definitions to this project (copied into ``.kittify/mission-types/<id>/``).
@@ -1898,6 +1906,11 @@ def add_mission_type(
     Validates every definition before anything is placed; an id already supplied
     is refused (``MISSION_DEFINITION_DUPLICATE``) and left as it is. Nothing is
     fetched and there is no default definition.
+
+    A definition that references a work-package lifecycle must carry it and its
+    guards (``lifecycles/``, ``guards/``) in its own directory. A pack keeps them
+    beside its ``missions/``: name the pack root and ``--mission-type <id>`` to supply
+    the type with them (``mission-type add <pack-root> --mission-type software-dev``).
 
     Refused in a governed project (``MISSION_DEFINITION_GOVERNED``): Charter supplies its definitions.
     """
@@ -1909,7 +1922,7 @@ def add_mission_type(
             governed = local_definition_refusal(project_root, "mission-type add")
             if governed is not None:
                 raise governed
-            placed = supply_definitions(project_root, [source.expanduser()])
+            placed = supply_definitions(project_root, [source.expanduser()], mission_type=mission_type)
         except (MissionDefinitionError, GovernanceRefusal) as exc:
             if json_output:
                 console.emit_json(json_error(exc.error_code, str(exc)))

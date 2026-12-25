@@ -1,10 +1,20 @@
-"""Lane alias resolution and the thin ``validate_transition`` delegator.
+"""Lane alias resolution and ``validate_transition``: a move decided by the Mission's lifecycle.
 
-Single-ownership (WP01, DM-01KTH03G): the WPState objects in ``wp_state.py``
-are the SOLE authority for the transition edge graph AND for the act of
-transitioning (structural edge + guards + force-override). This module no longer
-contains any edge table, guard logic, or force logic — ``validate_transition``
-resolves aliases and delegates the entire decision to ``wp_state_for(from)``.
+``validate_transition`` takes the lifecycle the Mission's moves are decided by as a
+required keyword (``runtime.next.lifecycle_definition.work_package_lifecycle``), so
+every caller decides which one explicitly (lifecycle-consumption-and-legality-01MAMSVZ,
+FR-003):
+
+* A Mission with a **recorded lifecycle**: a move is legal only along an edge of
+  that lifecycle whose guards pass (``status.guards.decide``), and Core's integrity
+  checks pass (``wp_state.integrity_refusal``, plan D2). ``force`` (with actor and
+  reason) bridges a missing edge and the guards, as it always has. No fixed edge
+  table is consulted.
+* A Mission **without one** is decided by ``LegacyLifecycle.check_move``, the
+  incumbent machine of ``wp_state.py`` (edge + guards + force-override), exactly
+  as before (NFR-002). That object comes only from ``legacy_interpretation``.
+
+This module holds no edge table and no guard logic of its own.
 
 ``ALLOWED_TRANSITIONS`` is retained ONLY as a non-authoritative derived
 projection for tests and graph/visualisation tooling. It is computed from the
@@ -14,13 +24,17 @@ code as an edge/transition gate (NFR-002, I1).
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from specify_cli.status_lanes import CANONICAL_LANES as CANONICAL_LANES
 from specify_cli.status_lanes import LANE_ALIASES, TERMINAL_LANES
 
 from .models import GuardContext, Lane
-from .wp_state import InvalidTransitionError, wp_state_for
+from .wp_state import integrity_refusal, wp_state_for
+
+if TYPE_CHECKING:
+    from runtime.next.lifecycle_definition import GuardEntry, RecordedLifecycle
+    from specify_cli.core.dependency_graph import DependencyReadiness
 
 __all__ = [
     "ALLOWED_TRANSITIONS",
@@ -28,6 +42,7 @@ __all__ = [
     "LANE_ALIASES",
     "TERMINAL_LANES",
     "is_terminal",
+    "lifecycle_allows_edge",
     "resolve_lane_alias",
     "validate_transition",
 ]
@@ -69,35 +84,114 @@ def validate_transition(
     from_lane: str,
     to_lane: str,
     ctx: GuardContext | None = None,
+    *,
+    lifecycle: RecordedLifecycle,
+    readiness: DependencyReadiness | None = None,
 ) -> tuple[bool, str | None]:
-    """Validate a lane transition. Returns ``(ok, error_message)``.
+    """Validate a lane transition under ``lifecycle``. Returns ``(ok, error_message)``.
 
-    Thin delegator: resolves aliases to canonical lanes, then hands the entire
-    edge + guard + force transition primitive to the source state object
-    (``wp_state_for(resolved_from).transition_to(resolved_to, ctx)``). No edge,
-    guard, or force logic lives in this module (NFR-002, I1, I4).
+    Resolves aliases to canonical lanes, then decides the move by the Mission's
+    lifecycle (module docstring). ``readiness`` is the shell's dependency verdict,
+    which the ``dependency-ready`` guard reads; ``None`` passes, as
+    ``ctx.dependency_ready`` ``None`` does for a legacy Mission (C-004 fail-open).
     """
+    from runtime.next.lifecycle_definition import LegacyLifecycle  # noqa: PLC0415 -- the runtime package loads the CLI one
+
     ctx = ctx or GuardContext()
     resolved_from = resolve_lane_alias(from_lane)
     resolved_to = resolve_lane_alias(to_lane)
 
     try:
-        from_lane_enum = Lane(resolved_from)
+        source = Lane(resolved_from)
     except ValueError:
         return False, f"Unknown lane: {from_lane}"
     try:
-        target_lane_enum = Lane(resolved_to)
+        target = Lane(resolved_to)
     except ValueError:
         return False, f"Unknown lane: {to_lane}"
 
-    try:
-        wp_state_for(from_lane_enum).transition_to(target_lane_enum, ctx)
-    except InvalidTransitionError as exc:
-        # Guarantee a non-None reason: a guard override or a reasonless
-        # InvalidTransitionError could otherwise propagate (False, None), breaking
-        # callers that expect a message (#1775 review m4).
-        return False, exc.reason or f"Illegal transition: {resolved_from} -> {resolved_to}"
-    return True, None
+    if isinstance(lifecycle, LegacyLifecycle):
+        return lifecycle.check_move(source.value, target.value, ctx)
+    return _check_recorded_move(lifecycle, source, target, ctx, readiness)
+
+
+def _check_recorded_move(
+    lifecycle: RecordedLifecycle,
+    source: Lane,
+    target: Lane,
+    ctx: GuardContext,
+    readiness: DependencyReadiness | None,
+) -> tuple[bool, str | None]:
+    """A move in a Mission with a recorded lifecycle: integrity, then edge, then the edge's guards."""
+    refusal = integrity_refusal(source, target, ctx)
+    if refusal is not None:
+        return False, refusal
+    if target.value not in lifecycle.state_ids:
+        return False, f"Illegal transition: {source.value} -> {target.value}: {target.value!r} is not a state of the lifecycle {lifecycle.id!r}"
+    if ctx.force:
+        # Force (with actor and reason, checked above) bridges a missing edge and the guards, as it always has.
+        return True, None
+    if source == Lane.GENESIS:
+        # The seed: a work package enters its lifecycle at the authored ``initial`` state (FR-003).
+        if target.value == lifecycle.initial:
+            return True, None
+        return False, f"Illegal transition: {source.value} -> {target.value}: the lifecycle {lifecycle.id!r} starts a work package in {lifecycle.initial!r}"
+    edge = lifecycle.edges.get((source.value, target.value))
+    if edge is None:
+        return False, f"Illegal transition: {source.value} -> {target.value} is not an edge of the lifecycle {lifecycle.id!r}"
+    return _guards_verdict(lifecycle, source, target, edge.event, edge.guards, ctx, readiness)
+
+
+def _guards_verdict(
+    lifecycle: RecordedLifecycle,
+    source: Lane,
+    target: Lane,
+    event: str | None,
+    entries: tuple[GuardEntry, ...],
+    ctx: GuardContext,
+    readiness: DependencyReadiness | None,
+) -> tuple[bool, str | None]:
+    """Evaluate the edge's guard entries and decide the move (``status.guards.decide``)."""
+    if not entries:
+        return True, None
+    from .guards import GuardInputs, TransitionEdge, decide, evaluate  # noqa: PLC0415 -- evaluation imports the runtime package
+
+    inputs = GuardInputs(
+        edge=TransitionEdge(source=source.value, target=target.value, event=event),
+        actor=ctx.actor,
+        standing=source.value,
+        workspace_context=ctx.workspace_context,
+        reason=ctx.reason,
+        review_ref=ctx.review_ref,
+        evidence=ctx.evidence,
+        review_result=ctx.review_result,
+        subtasks_complete=ctx.subtasks_complete,
+        implementation_evidence_present=ctx.implementation_evidence_present,
+        dependency_readiness=readiness,
+    )
+    allowed, refusals = decide(evaluate(entry, lifecycle.guards[entry.ref], inputs) for entry in entries)
+    if allowed:
+        return True, None
+    named = "; ".join(f"guard {outcome.guard!r} {outcome.result.value}" + (f": {' '.join(outcome.findings)}" if outcome.findings else "") for outcome in refusals)
+    return False, f"Transition {source.value} -> {target.value} refused by the lifecycle {lifecycle.id!r}: {named}"
+
+
+def lifecycle_allows_edge(lifecycle: RecordedLifecycle, from_lane: str, to_lane: str) -> bool:
+    """Whether ``from_lane -> to_lane`` is an unforced edge of ``lifecycle`` (structure only, no guard).
+
+    The edge question for readers that audit or explain moves: a recorded lifecycle's
+    edges, plus the seed from ``genesis`` into its ``initial`` state; for a Mission
+    without one, the incumbent machine's edges (``LegacyLifecycle.allows_edge``).
+    """
+    from runtime.next.lifecycle_definition import LegacyLifecycle  # noqa: PLC0415 -- the runtime package loads the CLI one
+
+    resolved_from = resolve_lane_alias(from_lane)
+    resolved_to = resolve_lane_alias(to_lane)
+    if isinstance(lifecycle, LegacyLifecycle):
+        return lifecycle.allows_edge(resolved_from, resolved_to)
+    if resolved_from == Lane.GENESIS.value:
+        return resolved_to == lifecycle.initial
+    return (resolved_from, resolved_to) in lifecycle.edges
 
 
 def _run_guard(

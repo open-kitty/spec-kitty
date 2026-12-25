@@ -29,6 +29,7 @@ from specify_cli.status.models import ActorField, InnerStateChanged, Lane, WPInn
 _FORCE_REQUIRES_ACTOR_AND_REASON = "Force transitions require actor and reason"
 _REVIEWER_APPROVAL_REQUIRED = "Transition to approved/done requires evidence (reviewer identity and approval reference)"
 _DEPENDENCIES_UNSATISFIED = "Transition {source} -> {target} blocked: unsatisfied dependencies (force with reason to override)"
+_REVIEW_REF_REQUIRED = "Transition requires review_ref (review feedback reference)"
 
 #: Edges whose persisted events the status schema validator refuses without a
 #: ``review_ref``. ONE owning definition, consumed by the write path
@@ -603,7 +604,7 @@ class ApprovedState(WPState):
             return _check_reviewer_approval(ctx)
         if target in (Lane.IN_PROGRESS, Lane.PLANNED):
             if not (ctx.review_ref and ctx.review_ref.strip()):
-                return False, "Transition requires review_ref (review feedback reference)"
+                return False, _REVIEW_REF_REQUIRED
             return True, None
         return True, None
 
@@ -781,6 +782,49 @@ def _check_review_result_consistency(
     if actual != expected:
         return False, "Review evidence must match review_result"
     return True, None
+
+
+# ---------------------------------------------------------------------------
+# Core's integrity checks for a Mission with a recorded lifecycle (plan D2)
+# ---------------------------------------------------------------------------
+
+
+def integrity_refusal(source: Lane, target: Lane, ctx: TransitionInputs) -> str | None:
+    """Core's own checks on a move in a Mission with a recorded lifecycle; the refusal, or ``None``.
+
+    The recorded lifecycle decides which edges exist and which guards they run
+    (``status.transitions.validate_transition``). These checks are Core's, kept for
+    every such Mission whatever its lifecycle declares (plan D2, analysis D1), and
+    they live here, beside the incumbent machine that applies the same rules to a
+    Mission recorded without a lifecycle:
+
+    1. **Genesis target**: ``genesis`` is a seed source, never a move's target, forced or not.
+    2. **Force needs an actor and a reason** (:meth:`WPState._check_force`).
+    3. **``REVIEW_REF_REQUIRED_EDGES``**: a move on one of those edges cites its review
+       feedback (:func:`has_review_ref`), forced or not; force cannot bridge it. A
+       ``migration:`` actor is exempt, as in :meth:`WPState.check_transition`.
+    4. **Every unforced exit from ``in_review``** carries a ``review_result``
+       (:func:`_check_review_result`) **consistent** with the evidence and the
+       ``review_ref`` (:func:`_check_review_result_consistency`). No builtin guard
+       checks either; force bypasses them, as it bypasses every guard today.
+
+    Checks 3 and 4 are keyed on incumbent state names. That is correct while only the
+    nine names Events 12 records are recordable (spec C-005); S4/S5 re-home them as facts.
+    """
+    if target == Lane.GENESIS:
+        return f"Illegal transition: {source.value} -> {target.value}"
+    if ctx.force:
+        _ok, error = WPState._check_force(ctx)
+        if error is not None:
+            return error
+    if requires_review_ref(source, target) and not has_review_ref(ctx.review_ref) and not is_migration_actor(ctx.actor):
+        return review_ref_required_message(source, target) if ctx.force else _REVIEW_REF_REQUIRED
+    if source == Lane.IN_REVIEW and not ctx.force:
+        for check in (_check_review_result, _check_review_result_consistency):
+            _ok, error = check(ctx)
+            if error is not None:
+                return error
+    return None
 
 
 # ---------------------------------------------------------------------------

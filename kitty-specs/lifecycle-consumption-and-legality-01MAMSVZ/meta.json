@@ -1,0 +1,48 @@
+{
+  "accept_commit": "123382b7cfc9386db859f47548f01e319a105d06",
+  "acceptance_history": [
+    {
+      "accept_commit": "123382b7cfc9386db859f47548f01e319a105d06",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-25T09:02:14.231406+00:00",
+      "accepted_by": "system",
+      "accepted_from_commit": "d6cdb1f6756e4a760ddaa99cfa88a15d8a8b664d"
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-25T09:02:14.231406+00:00",
+  "accepted_by": "system",
+  "accepted_from_commit": "d6cdb1f6756e4a760ddaa99cfa88a15d8a8b664d",
+  "contracts": "none",
+  "contracts_rationale": "S1 adds no external interface contract: it consumes Charter's served lifecycle and Events 12's existing shapes; its refusal codes are documented in docs/architecture/definition-driven-execution.md",
+  "coordination_branch": "kitty/mission-lifecycle-consumption-and-legality-01MAMSVZ",
+  "create_return_branch": "main",
+  "created_at": "2026-12-24T19:53:53.881442+00:00",
+  "flattened": false,
+  "friendly_name": "lifecycle consumption and legality",
+  "mid8": "01MAMSVZ",
+  "mission_base_sha": "cf4b560f43a79082ef946ee9aedd8d297d458d67",
+  "mission_branch": "kitty/mission-lifecycle-consumption-and-legality-01MAMSVZ",
+  "mission_id": "01MAMSVZ4XP1GTZAADT9H3AHYD",
+  "mission_number": 272,
+  "mission_slug": "lifecycle-consumption-and-legality-01MAMSVZ",
+  "mission_type": "software-dev",
+  "purpose_context": "This mission advances lifecycle consumption and legality on main so stakeholders can track the work from mission creation onward.",
+  "purpose_tldr": "lifecycle consumption and legality",
+  "slug": "lifecycle-consumption-and-legality-01MAMSVZ",
+  "status_phase": "1",
+  "target_branch": "main",
+  "topology": "lanes_with_coord",
+  "topology_decision": {
+    "code_lane_count": 6,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": true,
+    "to": "lanes_with_coord",
+    "wp_count": 6
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-24T20:19:34.248875+00:00"
+}

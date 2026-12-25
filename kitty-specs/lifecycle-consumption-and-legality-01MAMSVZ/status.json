@@ -1,0 +1,215 @@
+{
+  "event_count": 75,
+  "last_event_id": "01MAP7FEGANZ3DVK2KXE48FNCG",
+  "materialized_at": "2026-12-25T09:10:57.290380+00:00",
+  "mission_number": "272",
+  "mission_slug": "lifecycle-consumption-and-legality-01MAMSVZ",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 6,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "claude:claude-opus-5-5:reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 1,
+      "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan:implementer",
+      "lane": "done",
+      "last_event_id": "01MAP7E2YBW5BB2VRTZTMTYDKF",
+      "last_transition_at": "2026-12-25T09:10:12.683126+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-24T20:40:23Z – claude – shell_pid=849 – Implemented in lane commit c158814d. Tests (lane .venv, uv sync --frozen --all-extras): tests/next/test_lifecycle_definition.py + test_mission_definition.py 123 passed; tests/next/ -n auto --dist loadfile 645 passed 1 skipped; tests/specify_cli/cli/commands/test_mission_type*.py + tests/core/test_charter_provider.py + tests/architectural/test_layer_rules.py 163 passed 3 failed (test_charter_provider::test_what_core_cannot_execute_is_refused_by_name_as_local_supply_is[lifecycle|moves|completes-when]: now refused LIFECYCLE_REFERENCE_UNRESOLVED instead of UNSUPPORTED_FIELD; WP02 re-pins 505-536); tests/core/test_governed_mission_create.py 2 passed 1 failed (same cause, WP02 re-pins 100-108); make test-fast 3077 passed 9 skipped; docs: test_docs_spelling_live, test_changelog_style, test_unreleased_section, test_changelog_fragments_are_not_pages, test_no_legacy_terminology 280 passed. ruff check, ruff format --check, mypy clean on touched files.",
+        "- 2026-12-24T21:50:02Z – claude:claude-opus-5-5:implementer-ivan:implementer – shell_pid=8230 – Re-cycle per Operator ruling: re-claimed as claude:claude-opus-5-5:implementer-ivan:implementer (tool/model/profile/role recorded on claim event 01MAN0C72NXQK29Q0GNC9705KE). Code unchanged from c158814d: git diff c158814d..HEAD outside kitty-specs/ is empty (lane picked up Mission-branch status bookkeeping merges only, 71734e68, da624fc0). Re-verified in lane-a after uv sync --frozen --all-extras: .venv/bin/python -m pytest tests/next/test_lifecycle_definition.py tests/next/test_mission_definition.py tests/specify_cli/cli/commands/test_mission_type*.py -> 163 passed; make test-fast -> 3077 passed, 9 skipped.",
+        "Review passed (cycle 2, reviewer-renata): code unchanged from c158814d (cycle-1 review: all checks pass, non-blocking notes in review-cycle-1.md); range 06becfcc..da624fc0 covers c158814d; implementer set for this cycle = claude:claude-opus-5-5:implementer-ivan, separation basis profile."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/lifecycle-consumption-and-legality-01MAMSVZ/tasks/WP01-recorded-lifecycle-and-loader/review-cycle-2.md",
+        "reference": "review-cycle://lifecycle-consumption-and-legality-01MAMSVZ/WP01-recorded-lifecycle-and-loader/review-cycle-2.md",
+        "reviewer": "claude:claude-opus-5-5:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 11883,
+      "shell_pid_created_at": "1798149144.43",
+      "subtasks": {
+        "WP01-T1": "done"
+      }
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "claude:claude-opus-5-5:reviewer-renata:reviewer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan:implementer",
+      "lane": "done",
+      "last_event_id": "01MAP7EB96JYTV7TW3YH46NGR3",
+      "last_transition_at": "2026-12-25T09:10:21.222369+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-24T22:05:20Z – claude:claude-opus-5-5:implementer-ivan:implementer – shell_pid=19374 – Tests: tests/core/ + tests/next/test_mission_definition.py + tests/next/test_lifecycle_definition.py (-n 8 --dist loadfile): 1263 passed, 4 skipped. tests/specify_cli/design/test_design_context.py + tests/specify_cli/cli/commands/test_governed_mission_type_surfaces.py: 54 passed. make test-fast: 3077 passed, 9 skipped. ruff check/format clean on 4 touched files; mypy clean on both src files (the two test files carry pre-existing mypy errors of the client-model kind; additions follow the same pattern). Sequence: code first, then re-pinned tests (ran green first time); a mutation (dropping edge guards) made the round-trip test fail. Out-of-map edit: mission_creation.py provenance gains lifecycle_pack.",
+        "Ready for review: Charter route records served lifecycle and guards; refusal tests re-pinned",
+        "Review passed (separation basis: profile). Verified: served lifecycle/guards/moves/completes_when/guarded step transitions recorded in authored layout and reload equal via the one reader; refusals at reload in a scratch dir, nothing created; no mission-type add hint. schema_version 1.0 sound: Charter packs schemas pin lifecycle/guard schema_version const 1.0. Tests: tests/core + tests/next/test_lifecycle_definition.py + test_mission_definition.py 1263 passed 4 skipped; make test-fast 3077 passed 9 skipped; ruff/format clean; src mypy clean. Non-blocking follow-ups: (1) guard limits and state outcome are recorded but unexercised (temporary mutation dropping either survived); (2) guard pack and entry source are not recorded (only lifecycle_pack in provenance); (3) +15 mypy errors in test code, same false-positive classes as the 30 pre-existing (client models not re-exported, pydantic alias kwargs, **_CREATE dict) - deferred: fixing needs import-style/plugin change across the file, not suppressions.",
+        "- 2026-12-25T08:11:42Z – claude:claude-opus-5-5:implementer-ivan:implementer – shell_pid=19883 – WP02 re-cycle (lane stale vs #8541): merged Mission branch ba322fe3/8e2ee1ac into lane-b as 38c027a2.\nResolution: took main's mission_creation.py; lifecycle_pack now added in governance_provider.served_definition (only when recorded.lifecycle_pack is not None), so every surface records it; kept both tests in tests/core/test_governed_mission_create.py. Out-of-map file: src/specify_cli/core/governance_provider.py (where #8541 moved the provenance).\nTests, run in lane-b's own .venv after `uv sync --frozen --all-extras`:\n- pytest -n auto --dist loadfile tests/core tests/next/test_lifecycle_definition.py tests/specify_cli/cli/commands/test_mission_type_supply.py tests/integration/test_governed_seam.py tests/specify_cli/cli/commands/test_governed_mission_type_surfaces.py tests/specify_cli/cli/commands/unit/test_mission_type_show_cli.py tests/specify_cli/design/test_design_context.py tests/specify_cli/design/test_design_authoring.py tests/runtime/test_governance_gate_composition.py: 1342 passed, 4 skipped\n- the verifier's four (test_charter_provider [unrecordable-lifecycle|moves|completes-when], test_a_served_lifecycle_core_cannot_record_refuses_the_create_by_name) plus both kept create tests: 7 passed\n- negative check: without the governance_provider edit, test_a_served_foundation_lifecycle_is_recorded_in_the_mission fails (KeyError 'lifecycle_pack')\n- make test-fast: 3077 passed, 9 skipped\n- pytest tests/architectural/test_layer_rules.py: 69 passed\n- ruff check / ruff format --check --force-exclude / mypy on changed files: clean\nCombined check: Mission branch + lanes a..f merged one at a time in a temp detached worktree: all clean.",
+        "Re-cycle review passed: hand merge 38c027a2 resolves exactly as feedback asked (main's mission_creation.py; lifecycle_pack added to served_definition provenance, no second read/id check; both tests kept, unused import dropped). Review range 1d894e46..38c027a2 covers the merge; 1023d68b after it is bookkeeping-only. Targeted 1411 passed/4 skipped, test-fast 3077 passed/9 skipped, ruff/format/mypy clean, lanes a-f combine without conflict."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/lifecycle-consumption-and-legality-01MAMSVZ/tasks/WP02-charter-route-records-lifecycle/review-cycle-1.md",
+        "reference": "review-cycle://lifecycle-consumption-and-legality-01MAMSVZ/WP02-charter-route-records-lifecycle/review-cycle-1.md",
+        "reviewer": "claude:claude-opus-5-5:reviewer-renata:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 8927,
+      "shell_pid_created_at": "1798186459.98",
+      "subtasks": {
+        "WP02-T1": "done"
+      }
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "claude:claude-opus-5-5:reviewer-renata:reviewer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan:implementer",
+      "lane": "done",
+      "last_event_id": "01MAP7EMGPACNCJTED9F2GERCW",
+      "last_transition_at": "2026-12-25T09:10:30.678921+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-24T22:05:59Z – claude:claude-opus-5-5:implementer-ivan:implementer – shell_pid=19376 – Implemented in lane-c commit d81beeda. Tests (lane .venv): pytest tests/status/guards -> 30 passed; pytest tests/status -n auto --dist loadfile -> 2319 passed, 7 skipped; pytest tests/architectural/test_layer_rules.py -> 69 passed; make test-fast -> 3107 passed, 9 skipped. ruff check, ruff format --check, mypy --strict clean on touched files. Mutation spot-checks: review-approved source keying and dependency-ready readiness each turn tests red.",
+        "Ready for review: status/guards (context, six builtins, evaluate, decide)",
+        "Review passed: six builtins delegate to wp_state predicates; parity with WPState.guard_for verified per edge; decide applies blocking/on_indeterminate; asset guards refused; no independence (C-007). tests/status/guards 30 passed; tests/status 2319 passed 7 skipped; layer rules 69 passed; make test-fast 3107 passed 9 skipped. Non-blocking findings for WP04/WP05 in review report.",
+        "- 2026-12-24T23:35:38Z – claude:claude-opus-5-5:implementer-ivan:implementer – shell_pid=29915 – Review-cycle-2 rework, commit 3696437f on lane-c: removed Builtin, BuiltinVerdict, RESET_EVENT, START_EVENT from `specify_cli.status.guards.builtins.__all__` and INDETERMINATE_PASSES from `specify_cli.status.guards.evaluation.__all__`. The definitions are unchanged and there is no behaviour change. No src/ tree (repo root, coord, lanes a-f) references these names outside their own modules.\n\nTests run in the lane-c .venv after `uv sync --frozen --all-extras`:\n- `pytest tests/architectural/test_no_dead_symbols.py -q`: 37 passed\n- `pytest tests/status/guards -q`: 30 passed\n- `pytest tests/status -q -n auto --dist loadfile`: 2319 passed, 7 skipped\n- `ruff check`, `ruff format --check` and `mypy` on both changed files: clean",
+        "Re-review cycle 2 passed. Range 37194960..3696437f. 3696437f removes Builtin, BuiltinVerdict, RESET_EVENT, START_EVENT (builtins.__all__) and INDETERMINATE_PASSES (evaluation.__all__); only __all__ changes, no allowlist edit, no star-imports, no importer of the names in any worktree. Merge e89238a9 has an empty remerge-diff: its src/tests content equals main 8d796c30, except mission_type.py, which is git's clean merge with lane-a's approved WP01 content already on the lane base; the rest is Mission bookkeeping. test_no_dead_symbols 37 passed; tests/status/guards 30 passed; tests/status 2319 passed, 7 skipped; ruff, ruff format and mypy clean on both files."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/lifecycle-consumption-and-legality-01MAMSVZ/tasks/WP03-guard-evaluation/review-cycle-1.md",
+        "reference": "review-cycle://lifecycle-consumption-and-legality-01MAMSVZ/WP03-guard-evaluation/review-cycle-1.md",
+        "reviewer": "claude:claude-opus-5-5:reviewer-renata:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 11805,
+      "shell_pid_created_at": "1798155616.42",
+      "subtasks": {
+        "WP03-T1": "done"
+      }
+    },
+    "WP04": {
+      "actor": "merge",
+      "agent": "claude:claude-opus-5-5:reviewer-renata:reviewer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan:implementer",
+      "lane": "done",
+      "last_event_id": "01MAP7EWG6KYGY48VPR302TAKZ",
+      "last_transition_at": "2026-12-25T09:10:38.854431+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-24T22:55:27Z – claude:claude-opus-5-5:implementer-ivan:implementer – shell_pid=11924 – Tests (lane-d, .venv, commit 9d37e13f): new tests/status/test_recorded_lifecycle_legality.py 7 passed (move-task: foundation accepts in_review->planned/in_progress; SC-001 control: in_review->planned edge+move removed refused by name, no event, no review-cycle artifact, in_review->in_progress still allowed; added implementation-ready guard on in_progress->blocked refuses, unguarded passes; validate_transition: removed edge refused, force bridges, D2 checks). pytest -n8 --dist loadfile tests/status tests/specify_cli/status tests/coordination tests/specify_cli/lanes tests/next/test_lifecycle_definition.py tests/unit/status tests/unit/migration/test_wp_status_backfill.py tests/consolidation/test_canceled_attestation.py tests/integration/test_review_durability_matrix.py tests/integration/test_8525_out_of_window_commit_refused_at_submission.py: 4542 passed, 8 skipped. tests/specify_cli/cli/commands/agent: 3190 passed, 5 skipped, 3 xfailed. make test-fast: 3107 passed, 9 skipped. Arch: test_status_module_boundary+test_layer_rules+test_innerstatechanged_invariants+test_no_legacy_terminology 179 passed (SR-2 red from WP01's lifecycle_definition imports now fixed); test_no_dead_symbols FAILS on 5 WP03 symbols in status/guards (builtins Builtin/BuiltinVerdict/RESET_EVENT/START_EVENT, evaluation INDETERMINATE_PASSES), other 75 arch passed. ruff check/format clean; mypy: no errors on changed lines (7 pre-existing in emit.py/status_transition.py).",
+        "Ready for review: legality from the recorded lifecycle; see history for tests",
+        "Review passed (range 8b6b326f..9d37e13f): legality from the recorded lifecycle (integrity, then edge, then guards), legacy byte-identical via LegacyLifecycle.check_move, SC-001 control verified incl. mutation (removing _guard_lifecycle_edge turns the refusal test red). Tests: new file 7 passed; tests/status+specify_cli/status+coordination 3936 passed 7 skipped; make test-fast 3107 passed 9 skipped; blast radius (next, cli agent, lanes, touched tests) 4202 passed 7 skipped 3 xfailed; arch gates boundary/layer/innerstate pass; test_no_dead_symbols red on 5 WP03 status/guards symbols, also red on lane-c d81beeda, green on main (WP03 finding). Follow-ups: legacy_interpretation does not yet supply implement completes_when / review cancel override (WP06 hand-off); recorded Missions now need --force for rollbacks the lifecycle lacks (for_review->planned/in_progress, claimed->planned): release note; validate.py/review_roles edge readers still incumbent (equal edge set for foundation)."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "kitty-specs/lifecycle-consumption-and-legality-01MAMSVZ/tasks/WP04-legality-from-the-record/review-cycle-1.md",
+        "reference": "review-cycle://lifecycle-consumption-and-legality-01MAMSVZ/WP04-legality-from-the-record/review-cycle-1.md",
+        "reviewer": "claude:claude-opus-5-5:reviewer-renata:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 883,
+      "shell_pid_created_at": "1798153320.97",
+      "subtasks": {
+        "WP04-T1": "done"
+      }
+    },
+    "WP05": {
+      "actor": "merge",
+      "agent": "claude:claude-opus-5-5:reviewer-renata:reviewer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan:implementer",
+      "lane": "done",
+      "last_event_id": "01MAP7F6AGAEZ9D3ED88DWCQ04",
+      "last_transition_at": "2026-12-25T09:10:48.912613+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-24T22:40:45Z – claude:claude-opus-5-5:implementer-ivan:implementer – shell_pid=11922 – Implemented in lane-e commit 730f1e88. Tests (lane .venv): tests/next/test_guarded_step_transitions.py 3 passed (negative control: replay without the recorded choice fails the record test); tests/next+tests/runtime -n auto --dist loadfile 2508 passed, 2 skipped; tests/architectural/test_layer_rules.py + test_no_legacy_terminology.py 163 passed; make test-fast 3107 passed, 9 skipped. ruff check, ruff format --check, mypy clean on 7 touched files. Outside owned_files: mission_definition.py (to_template projects guards), runtime_bridge.py (passes agent to check_reported_event).",
+        "Ready for review: guarded step transitions + recorded transition taken (730f1e88)",
+        "Review passed: guarded choice exactly-one with named refusals and nothing written; D1 recording in existing mission_next rows; replay follows record. Tests: guarded 3/3, tests/next+tests/runtime+test_layer_rules 2577 passed 2 skipped, make test-fast 3107 passed 9 skipped; ruff/format/mypy clean. Follow-ups: replay refusal test, drift-to-end record gap, blocking review-ref on a step, fallback guard_check (WP06)."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "kitty-specs/lifecycle-consumption-and-legality-01MAMSVZ/tasks/WP05-guarded-step-transitions/review-cycle-1.md",
+        "reference": "review-cycle://lifecycle-consumption-and-legality-01MAMSVZ/WP05-guarded-step-transitions/review-cycle-1.md",
+        "reviewer": "claude:claude-opus-5-5:reviewer-renata:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 32537,
+      "shell_pid_created_at": "1798152444.42",
+      "subtasks": {
+        "WP05-T1": "done"
+      }
+    },
+    "WP06": {
+      "actor": "merge",
+      "agent": "claude:claude-opus-5-5:reviewer-renata:reviewer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 3,
+      "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan:implementer",
+      "lane": "done",
+      "last_event_id": "01MAP7FEGANZ3DVK2KXE48FNCG",
+      "last_transition_at": "2026-12-25T09:10:57.290380+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-25T00:31:52Z – claude:claude-opus-5-5:implementer-ivan:implementer – shell_pid=29919 – Tests (lane .venv, uv sync --frozen --all-extras): tests/next/test_definition_driven_steps.py 31 passed (13 of them fail on the pre-WP06 lane: negative control); tests/next tests/runtime tests/kernel tests/status tests/specify_cli/cli/commands/agent tests/acceptance tests/specify_cli/acceptance -n 8 --dist loadfile: 9818 passed, 18 skipped, 3 xfailed; 72 other test files importing the changed modules: 1588 passed, 1 xfailed, 1 failed (test_no_dead_symbols: WP03's five names only, red on base too); make test-fast: 3107 passed, 9 skipped; tests/docs: 2155 passed, 2 skipped; arch gates test_layer_rules, test_mission_runtime_surface: pass; test_status_module_boundary red on base too (runtime_bridge_engine.py WP05 imports of status.guards), not this WP; ruff check/format and mypy clean on changed src files and the new test file.",
+        "Ready for review: activity and completion by definition; legacy reading confined in lifecycle_definition.legacy_step_work",
+        "- 2026-12-25T07:25:09Z – claude:claude-opus-5-5:implementer-ivan:implementer – shell_pid=12144 – Review cycle 1 rework, commit 9bcb50ff on lane-f (R1-R7; N1, N4 addressed; N2, N3, N5 left, see below).\n\nCoordination item (R1, approved by the orchestrator): out-of-map edits to src/specify_cli/status/__init__.py (facade re-export of GuardInputs, GuardOutcome, GuardResult, TransitionEdge, decide, evaluate), src/specify_cli/status/guards/evaluation.py (WP03: runtime.next import moved into evaluate(), the facade import otherwise cycles) and src/runtime/next/runtime_bridge_engine.py (WP05: imports from the facade). Other out-of-map files: src/runtime/next/lifecycle_definition.py (MissionWork.handout_states, StepWork.pending_message), tests/integration/test_prompt_builder_owned_arms.py, tests/runtime/test_bridge_cores.py, tests/runtime/test_wp_driven_guard.py (restored to main), docs/changelog/unreleased/8538.changed.md.\n\nTests (lane-f .venv after uv sync --frozen --all-extras):\n- pytest tests/next/test_definition_driven_steps.py: 37 passed\n- pytest -n 8 --dist loadfile tests/next tests/runtime tests/kernel tests/status: 6081 passed, 12 skipped\n- pytest -n 8 --dist loadfile <75 CLI-side files referencing workflow_cores/workflow_executor/prompt_builder/next_invocation_lifecycle/build_prompt> tests/integration/test_prompt_builder_owned_arms.py tests/review: 2186 passed, 126 skipped, 1 failed (tests/specify_cli/bulk_edit/test_review_gate_single_branch_range.py::test_unforced_move_task_into_review_then_the_gate_judges_the_work[minted], COMMIT_IN_NO_REVIEW_WINDOW; also red on the unchanged lane head 104dd8e4, so not this change)\n- make test-fast: 3107 passed, 9 skipped\n- pytest tests/architectural/{test_layer_rules,test_status_module_boundary,test_mission_runtime_surface,test_no_dead_symbols,test_no_legacy_terminology}.py: 217 passed, 1 failed (test_no_dead_symbols: WP03's five status.guards names only, fixed on lane-c 3696437f)\n- ruff check, ruff format --check, mypy on changed files: clean\nControls: the two owned recorded-lifecycle journeys fail on the pre-fix prompt_builder.py; the blocked, held and prompt journeys reproduce the reviewer's outputs before the fix.\nN5: tests/status/test_recorded_lifecycle_legality.py::test_the_foundation_lifecycle_accepts_the_review_loop (WP04) drives software-dev's review loop through move-task from in_review; no journey drives planned->approved end to end.",
+        "Review cycle 1 rework (9bcb50ff). Coordination item: R1 out-of-map edits to status/__init__.py, status/guards/evaluation.py (WP03) and runtime_bridge_engine.py (WP05), orchestrator-approved.",
+        "Review cycle 2 passed (range 5493ee7d..9bcb50ff; rework 9bcb50ff). R1-R7 resolved and verified first-hand: SR-2 green via the status facade with no allow-list; the lazy import in status/guards/evaluation.py::evaluate() changes no behaviour (same exception classes, annotations under TYPE_CHECKING with __future__ annotations) and git merge-tree of lane-c (3696437f) and lane-f merges cleanly; review range and Q9 refusal kept on recorded Missions (owned-arm tests); dropping Core's checklist on recorded Missions is consistent with D5 (the foundation review prompt carries it, section 4a); entry-state moves print the step verb; held in_review answers '<step> in progress'; blocked not handed out; legacy completion text byte-identical to 5493ee7d; release notes list the differences; residual comments at resolution.py:832,1072; rework/reset moves carry --review-feedback-file. No new step-id selection. Coordination: out-of-map edits to status/__init__.py, status/guards/evaluation.py (WP03), runtime_bridge_engine.py (WP05), lifecycle_definition.py. Non-blocking: N3 left without reason; prompt_builder.py:288 _needs_review_feedback restates is_review_rejection_edge. bulk_edit [minted] failure: red on origin/main since bdca6bf4 (#8525), green at cf4b560f; not S1. Tests (lane .venv): journeys+owned arms 50 passed; tests/next,runtime,kernel,status 6081 passed 12 skipped; tests/review 873 passed 8 skipped; make test-fast 3107 passed 9 skipped; arch gates 123 passed 1 failed (dead symbols: WP03's five names only); ruff/format/mypy clean.",
+        "- 2026-12-25T08:16:47Z – claude:claude-opus-5-5:implementer-ivan:implementer – shell_pid=21333 – Review cycle 3 (Operator ruling 25 Dec), docs only, commit 2ee4cc18 on lane-f.\nAdded \"Accepted but not acted on in this release\" to docs/architecture/definition-driven-execution.md (guard limits; events on work-package edges; terminal outcome; guards on move-task auto-forced rollbacks), the asset: guard note under \"Still to come\", and the same four items to docs/changelog/unreleased/8538.upgrade-notes.md. No code change.\nTests (lane-f .venv, after uv sync --frozen --all-extras):\n- pytest tests/docs tests/architectural/test_no_legacy_terminology.py: 2247 passed, 2 skipped, 2 failed. Both failures are tests/docs/test_changelog_style.py (test_live_changelog_passes, test_module_entry_point_defaults_to_the_live_changelog), reporting only docs/changelog/unreleased/8538.changed.md:1 at 1723 characters (limit 1200); that file is not touched by this commit, so the red predates it.\n- pytest tests/architectural/test_no_legacy_terminology.py alone: 94 passed.",
+        "- 2026-12-25T08:31:41Z – claude:claude-opus-5-5:implementer-ivan:implementer – shell_pid=4735 – Cycle 4 (ded4b9ab): split 8538.changed.md into two entries (746, 947 chars). Lane-f .venv after uv sync --frozen --all-extras: python -m scripts.docs.check_changelog_style -> 0 errors, 9 warnings (one 8538: entry 2 at 947 > 900 advisory); pytest tests/docs tests/architectural/test_no_legacy_terminology.py -> 2249 passed, 2 skipped.",
+        "Cycle 4 review passed (range 5493ee7d..ded4b9ab). ded4b9ab splits 8538.changed.md into two entries (746 and 947 chars, under the 1200 limit; the 947 one is an advisory warning only). All eight listed differences survive, and their claims match lane-f source (WP_COMPLETION_PENDING_MESSAGE, blocked not handed out, --review-feedback-file prompts) and docs/architecture/definition-driven-execution.md. Lane-f .venv: check_changelog_style 0 errors/9 warnings (exit 0); pytest tests/docs + test_no_legacy_terminology.py 2249 passed, 2 skipped."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/lifecycle-consumption-and-legality-01MAMSVZ/tasks/WP06-activity-and-completion-by-definition/review-cycle-2.md",
+        "reference": "review-cycle://lifecycle-consumption-and-legality-01MAMSVZ/WP06-activity-and-completion-by-definition/review-cycle-2.md",
+        "reviewer": "claude:claude-opus-5-5:reviewer-renata:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 27882,
+      "shell_pid_created_at": "1798187747.74",
+      "subtasks": {
+        "WP06-T1": "done"
+      }
+    }
+  }
+}

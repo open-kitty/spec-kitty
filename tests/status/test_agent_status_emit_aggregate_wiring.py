@@ -434,9 +434,9 @@ def test_aggregate_threads_current_actor_into_the_pipeline_guard(tmp_path: Path,
     seen: list[object] = []
     real = transition_pipeline.validate_transition
 
-    def _capture(from_lane: object, to_lane: object, ctx: object) -> object:
+    def _capture(from_lane: object, to_lane: object, ctx: object, **kwargs: object) -> object:
         seen.append(getattr(ctx, "current_actor", None))
-        return real(from_lane, to_lane, ctx)
+        return real(from_lane, to_lane, ctx, **kwargs)
 
     monkeypatch.setattr(transition_pipeline, "validate_transition", _capture)
     ms = MissionStatus.load(repo_root=repo, mission_slug=slug)

@@ -108,26 +108,29 @@ def render_resolved_agent_identity(assignment: AgentAssignment) -> list[str]:
     ]
 
 
-def render_isolation_banner(wp_id: str, mode: str) -> list[str]:
+def render_isolation_banner(wp_id: str, mode: str, step_title: str | None = None) -> list[str]:
     """Render the WP-isolation warning box shared by ``implement``/``review``.
 
     Campsite SAFE item #2 (S1192, DIRECTIVE_025 tidy-first): extracts the
     9x-duplicated blank-box banner line out of the two inline blocks
-    (``implement`` / ``review``). ``mode`` (``"implement"`` or ``"review"``)
-    selects the verb line and the two mode-specific bullets — ``implement``
-    additionally warns about subtask ownership, ``review`` additionally warns
-    about review/approval ownership. The rendered lines are byte-identical to
-    the blocks this replaces (behaviour-preserving extraction, no new text).
+    (``implement`` / ``review``). ``mode`` is the ``agent action`` verb (``"implement"``
+    or ``"review"``, CLI entry points, not step ids: plan D5) and selects the verb line
+    and the two mode-specific bullets — ``implement`` additionally warns about subtask
+    ownership, ``review`` additionally warns about review/approval ownership.
+    ``step_title`` is the title of the step the work package's activity is, as the
+    Mission's recorded definition names it (plan D3); given, the verb line names it.
+    Without it the rendered lines are byte-identical to the blocks this replaced.
     """
     lines = [
         "╔" + "=" * 78 + "╗",
         "║  🚨 CRITICAL: WORK PACKAGE ISOLATION RULES                              ║",
         "╠" + "=" * 78 + "╣",
     ]
+    subject = wp_id if step_title is None else f"{wp_id} ({step_title})"
     if mode == "implement":
-        lines.append(f"║  YOU ARE ASSIGNED TO: {wp_id:<55} ║")
+        lines.append(f"║  YOU ARE ASSIGNED TO: {subject[:55]:<55} ║")
     else:
-        lines.append(f"║  YOU ARE REVIEWING: {wp_id:<56} ║")
+        lines.append(f"║  YOU ARE REVIEWING: {subject[:56]:<56} ║")
     lines.append("║                                                                          ║")
     lines.append("║  ✅ DO:                                                                  ║")
     lines.append(f"║     • Only modify status of {wp_id:<47} ║")

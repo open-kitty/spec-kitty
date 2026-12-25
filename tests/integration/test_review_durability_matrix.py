@@ -180,6 +180,10 @@ from tests.specify_cli.cli.commands.agent.test_tasks_ports import (
     FakeGitOps,
     FakeRender,
 )
+from runtime.next.lifecycle_definition import work_package_lifecycle
+
+#: The lifecycle a Mission recorded without one is decided by: Core's incumbent machine (NFR-002 ratchet).
+LEGACY_LIFECYCLE = work_package_lifecycle(None)
 
 # Architectural convention (test_pytest_marker_convention.py): every test_*.py
 # file must declare a module-level marker. Per-test ``@pytest.mark.fast`` /
@@ -2105,7 +2109,7 @@ def _sc004_refusal_kind(
         target_lane = error.get("requested_lane")
         if current_lane != authoritative_lane or target_lane != requested_lane:
             return None
-        legal, _reason = validate_transition(str(current_lane), str(target_lane))
+        legal, _reason = validate_transition(str(current_lane), str(target_lane), lifecycle=LEGACY_LIFECYCLE)
         return None if legal else "state_refusal"
     return None
 

@@ -9,6 +9,7 @@ audience:
   guidance_text: Written for the Lead Developer reader.
 related:
 - architecture/ai-agent-architecture
+- architecture/definition-driven-execution
 - architecture/execution-lanes
 - architecture/git-workflow
 - architecture/git-worktrees
@@ -33,6 +34,7 @@ here when you want the mental model behind a capability rather than step-by-step
 - [Git workflow](git-workflow.md) — what git operations the runtime owns versus the agent.
 - [Multi-agent orchestration](multi-agent-orchestration.md) — coordinating work across agents.
 - [Kanban workflow](kanban-workflow.md) and [runtime loop](runtime-loop.md) — the mission control loop.
+- [Definition-driven execution](definition-driven-execution.md) — how a Mission Type's declared lifecycle, moves and completion conditions choose and leave steps.
 - [AI agent architecture](ai-agent-architecture.md) — how supported agents integrate.
 - [Doctrine artifact kinds](doctrine-kinds.md) — what each of the eight doctrine artifact kinds is for.
 - [SPDD and the REASONS Canvas](spdd-reasons.md) — the opt-in structured-prompt-driven-development artifact set.

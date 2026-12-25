@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 from pydantic import ValidationError
 from mission_runtime import ActionContextError, OwnedRefusalCode
 from runtime.next._tmp_namespace import prompt_tmp_dir, write_prompt_file
+from runtime.next.lifecycle_definition import CLAIM_VERB
 from runtime.next.mission_definition import MissionDefinitionNotFoundError, render_step_prompt
 from specify_cli.core.commit_recipe import implementation_commit_step
 from specify_cli.core import governance_provider
@@ -46,11 +47,9 @@ def build_prompt(
 
     Returns ``(prompt_text, prompt_file_path)``.
 
-    For planning actions (specify, plan, tasks, research, accept) the prompt is
-    the command template with a mission context header prepended.
-
-    For implement/review actions the prompt includes workspace paths, isolation
-    rules, WP content, and completion instructions.
+    A prompt for a work package (``wp_id`` given) includes workspace paths, isolation
+    rules, WP content and completion instructions (plan D5); any other step's prompt is
+    its recorded definition's step prompt with a mission context header prepended.
 
     ``owned`` (owned-checkout-lifecycle-authority WP12, FR-008/FR-009/FR-010):
     when set, the WP file, workspace, governance, mission-type context and the
@@ -60,7 +59,7 @@ def build_prompt(
     carrying ``OWNED_REVIEW_BASE_UNAVAILABLE``.
     """
     governance_root = owned.owned_root if owned is not None else repo_root
-    if action in ("implement", "review") and wp_id:
+    if wp_id is not None:
         prompt_text = _build_wp_prompt(
             action,
             mission_slug,
@@ -69,6 +68,7 @@ def build_prompt(
             repo_root,
             mission_type,
             owned=owned,
+            feature_dir=feature_dir,
         )
     else:
         prompt_text = _build_template_prompt(
@@ -135,10 +135,24 @@ def _build_wp_prompt(
     mission_type: str,
     *,
     owned: OwnedCheckout | None = None,
+    feature_dir: Path | None = None,
 ) -> str:
-    """Build prompt for implement or review actions with WP context."""
+    """The prompt of step ``action`` for one work package (plan D5).
+
+    The verb lines (the claim, the isolation box, the review context, the completion
+    block) follow the step's ``agent action`` verb (:meth:`MissionWork.verb`), never its
+    id. A Mission whose definition records a lifecycle gets the step's authored prompt
+    and Core's generic lines: the WP, its standing, and one command per move the step
+    declares from that standing (:func:`_declared_move_lines`); Core's own review text
+    is not added, the definition's review prompt carries it. A Mission recorded without
+    one keeps the incumbent prompt (the legacy reading, deleted with S4's migration).
+    """
+    from runtime.next.decision import mission_work_for  # lazy: decision imports this module's callers
+
     governance_root = owned.owned_root if owned is not None else repo_root
     wp_file, wp_meta, wp_content = read_wp_task(_task_board_dir(repo_root, mission_slug, owned) / "tasks", wp_id, mission_slug)
+    work = mission_work_for(repo_root, mission_slug, feature_dir, owned=owned)
+    verb = work.verb(action)
 
     workspace = resolve_workspace_for_wp(repo_root, mission_slug, wp_id, owned=owned)
     workspace_path = workspace.worktree_path
@@ -150,9 +164,9 @@ def _build_wp_prompt(
     if governance is not None:
         lines.append(governance)
     lines.append("")
-    if action == "implement" and owned is None:
+    if verb == _CLAIM_VERB and owned is None:
         lines.extend(_claim_lines(wp_id, agent, mission_slug))
-    lines.extend(_isolation_rule_lines(wp_id, action))
+    lines.extend(_isolation_rule_lines(wp_id, verb))
 
     # Working directory
     lines.append("WORKING DIRECTORY:")
@@ -165,8 +179,16 @@ def _build_wp_prompt(
         lines.append("  # Planning-artifact work for this WP happens in the repository root")
     lines.append("")
 
-    if action == "review":
+    if verb != _CLAIM_VERB:
+        # The review range and the owned refusal are facts Core computes for every review-verb
+        # step, recorded or not (Q9, #7403); the anti-pattern checklist is the incumbent's review
+        # text, which a recorded definition's review prompt carries instead (plan D5).
         lines.extend(_review_command_lines(repo_root, mission_slug, wp_id, wp_meta, workspace, owned))
+    if work.recorded:
+        lines.extend(_authored_step_lines(repo_root, mission_slug, action, owned))
+    elif verb != _CLAIM_VERB:
+        lines.append(render_wp_review_antipattern_checklist())
+        lines.append("")
 
     # WP content
     lines.append("=" * 78)
@@ -180,8 +202,102 @@ def _build_wp_prompt(
     lines.append("=" * 78)
     lines.append("")
 
-    lines.extend(_completion_lines(action, wp_id, mission_slug, subtask_ids, owned, workspace))
+    if work.recorded:
+        step = work.step(action)
+        standing = _wp_standing(feature_dir, wp_id)
+        moves = step.moves_from(standing) if step is not None and standing is not None else ()
+        entry = step.entry_states() if step is not None else ()
+        lines.extend(_declared_move_lines(action, wp_id, agent, mission_slug, standing, moves, entry, verb, owned))
+    else:
+        lines.extend(_completion_lines(verb, wp_id, mission_slug, subtask_ids, owned, workspace))
     return "\n".join(lines)
+
+
+#: The ``agent action`` verb of the step that claims work packages (plan D5).
+_CLAIM_VERB = CLAIM_VERB
+
+
+def _authored_step_lines(repo_root: Path, mission_slug: str, step_id: str, owned: OwnedCheckout | None) -> list[str]:
+    """The step's authored prompt, as its recorded definition renders it (plan D5)."""
+    from runtime.next.runtime_bridge_io import recorded_definition  # lazy: runtime_bridge_io imports this module's callers
+
+    definition = recorded_definition(repo_root, mission_slug, owned)
+    step = definition.step(step_id) if definition is not None else None
+    if definition is None or step is None:
+        raise MissionDefinitionNotFoundError(f"Mission {mission_slug!r} has no recorded definition declaring step {step_id!r}; no prompt is resolved elsewhere.")
+    return [render_step_prompt(definition, step), ""]
+
+
+def _wp_standing(feature_dir: Path | None, wp_id: str) -> str | None:
+    """The work package's current state on the status surface, or ``None`` when it cannot be read."""
+    if feature_dir is None:
+        return None
+    from specify_cli.status import CanonicalStatusNotFoundError, get_wp_lane
+
+    try:
+        return str(get_wp_lane(feature_dir, wp_id))
+    except (CanonicalStatusNotFoundError, OSError, ValueError):
+        return None
+
+
+def _declared_move_lines(
+    step_id: str,
+    wp_id: str,
+    agent: str,
+    mission_slug: str,
+    standing: str | None,
+    moves: tuple[tuple[str, str], ...],
+    entry_states: tuple[str, ...],
+    verb: str,
+    owned: OwnedCheckout | None,
+) -> list[str]:
+    """Core's generic completion lines: the WP, its standing, one command per declared move from it (plan D5).
+
+    A move out of one of the step's entry states (a claim, a start of review) is made
+    through the step's ``agent action`` verb, which records what Core's own routes record
+    there (the claim base the review window starts from, #8525; the review claim, the
+    origin-freshness gate and the review range, #5780); every other move is a
+    ``move-task``. A move that Core's integrity checks require review feedback on (plan
+    D2: a rework or reset out of review) carries ``--review-feedback-file``. An owned
+    mission's commands carry ``--owned-checkout <P>`` and stay ``move-task`` lines, since
+    ``agent action implement`` refuses an owned checkout.
+    """
+    from runtime.next.runtime_bridge_cores import RESUME_COMMAND  # lazy: runtime_bridge_cores imports decision, which builds prompts
+
+    suffix = f" --owned-checkout {shlex.quote(str(owned.owned_root))}" if owned is not None else ""
+    lines = ["WHEN DONE:", _RUN_AS_WRITTEN_LINE, f"  {wp_id} stands in {standing or 'an unreadable state'}; step {step_id!r} declares these moves from it:"]
+    if not moves:
+        lines.append(f"  none. Inspect the board: spec-kitty agent tasks status --mission {mission_slug}{suffix}")
+        return lines
+    for source, target in moves:
+        if source in entry_states and owned is None:
+            lines.append("  " + RESUME_COMMAND.format(action=verb, wp_id=wp_id, agent=agent, mission_slug=mission_slug))
+        elif _needs_review_feedback(source, target):
+            lines.append(f"  spec-kitty agent tasks move-task {wp_id} --to {target} --review-feedback-file <feedback-file> --mission {mission_slug}{suffix}")
+        else:
+            lines.append(f"  spec-kitty agent tasks move-task {wp_id} --to {target} --mission {mission_slug}{suffix}")
+    return lines
+
+
+#: The state a rework resets a Work Package to; ``move-task`` records review feedback on every move into it.
+_RESET_STATE = "planned"
+_IN_REVIEW_STATE = "in_review"
+_IN_PROGRESS_STATE = "in_progress"
+
+
+def _needs_review_feedback(source: str, target: str) -> bool:
+    """Whether ``move-task`` needs ``--review-feedback-file`` to make this move as printed.
+
+    Core's own integrity checks, which plan D2 keeps for every lifecycle Mission and which
+    are keyed on incumbent state names while only those are recordable (spec C-005): a move
+    on a ``REVIEW_REF_REQUIRED_EDGES`` edge cites its review feedback, and ``move-task``
+    records the feedback of a review rejection (``* -> planned``, ``in_review ->
+    in_progress``, its ``is_review_rejection_edge``) from that file. S4/S5 re-home both as
+    facts of the lifecycle.
+    """
+    from specify_cli.status import requires_review_ref
+
+    return requires_review_ref(source, target) or target == _RESET_STATE or (source == _IN_REVIEW_STATE and target == _IN_PROGRESS_STATE)
 
 
 def _workspace_header_lines(
@@ -231,20 +347,20 @@ def _claim_lines(wp_id: str, agent: str, mission_slug: str) -> list[str]:
     return [
         "BEFORE YOU START: claim the work package, before you commit anything for it:",
         _RUN_AS_WRITTEN_LINE,
-        "  " + RESUME_COMMAND.format(action="implement", wp_id=wp_id, agent=agent, mission_slug=mission_slug),
+        "  " + RESUME_COMMAND.format(action=_CLAIM_VERB, wp_id=wp_id, agent=agent, mission_slug=mission_slug),
         "  A commit made before the claim lies outside this work package's review window; on a single_branch Mission that lands a "
         "Mission branch, for_review and consolidate refuse it.",
         "",
     ]
 
 
-def _isolation_rule_lines(wp_id: str, action: str) -> list[str]:
-    """The WORK PACKAGE ISOLATION RULES box."""
+def _isolation_rule_lines(wp_id: str, verb: str) -> list[str]:
+    """The WORK PACKAGE ISOLATION RULES box; ``verb`` is the step's ``agent action`` verb."""
     return [
         "=" * 78,
         "  CRITICAL: WORK PACKAGE ISOLATION RULES",
         "=" * 78,
-        f"  YOU ARE {'IMPLEMENTING' if action == 'implement' else 'REVIEWING'}: {wp_id}",
+        f"  YOU ARE {'IMPLEMENTING' if verb == _CLAIM_VERB else 'REVIEWING'}: {wp_id}",
         "",
         "  DO:",
         f"    - Only modify status of {wp_id}",
@@ -274,7 +390,7 @@ def _review_command_lines(
     workspace: ResolvedWorkspace,
     owned: OwnedCheckout | None,
 ) -> list[str]:
-    """The review-context block plus the anti-pattern checklist (review action only).
+    """The review-context block of a review-verb step, recorded lifecycle or not.
 
     One range authority on every topology: :func:`resolve_wp_review_range` gives the work
     package's range from its window open to its ``for_review`` submission, scoped to its
@@ -303,8 +419,6 @@ def _review_command_lines(
     branch = owned.write_branch if owned is not None else workspace.branch_name
     lines: list[str] = render_review_context(review_range, cited, branch=branch)
     lines.append("")
-    lines.append(render_wp_review_antipattern_checklist())
-    lines.append("")
     return lines
 
 
@@ -331,16 +445,16 @@ def _self_commit_branch(workspace: ResolvedWorkspace | None, owned: OwnedCheckou
 
 
 def _completion_lines(
-    action: str,
+    verb: str,
     wp_id: str,
     mission_slug: str,
     subtask_ids: list[str],
     owned: OwnedCheckout | None = None,
     workspace: ResolvedWorkspace | None = None,
 ) -> list[str]:
-    """The WHEN DONE completion-command block.
+    """The incumbent WHEN DONE completion-command block of a Mission recorded without a lifecycle.
 
-    An owned mission's completion commands carry ``--owned-checkout <P>``: that
+    ``verb`` is the step's ``agent action`` verb. An owned mission's completion commands carry ``--owned-checkout <P>``: that
     is the supported owned lifecycle path, and a bare command would resolve the
     repository root checkout instead.
 
@@ -353,7 +467,7 @@ def _completion_lines(
     # owned root crosses into the shared renderer (owned-authority gate G5).
     suffix = f" --owned-checkout {shlex.quote(str(owned.owned_root))}" if owned is not None else ""
     lines = ["WHEN DONE:", _RUN_AS_WRITTEN_LINE]
-    if action == "implement":
+    if verb == _CLAIM_VERB:
         commit_branch = _self_commit_branch(workspace, owned)
         if commit_branch is not None:
             # Same step, same wording, as the claim output's "After implementation, run".

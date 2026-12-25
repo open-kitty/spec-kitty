@@ -81,6 +81,7 @@ from runtime.next import progression_record as _record
 from runtime.next.mission_definition import (
     FROZEN_DEFINITION_DIRNAME,
     MissionDefinition,
+    MissionDefinitionError,
     MissionDefinitionNotFoundError,
     frozen_definition,
     present_patterns,
@@ -105,7 +106,6 @@ from runtime.next.runtime_bridge_cores import (
 )
 from runtime.next.run_index import FEATURE_RUNS_FILENAME
 from runtime.next.run_index import RunDirOutsideRepoError as RunDirOutsideRepoError  # re-export
-from kernel.mission_runtime_shape import step_ids_declare_wp_iteration
 from specify_cli.status import CanonicalStatusNotFoundError, Lane, get_wp_lane
 from specify_cli.status import MERGE_ACTOR
 
@@ -826,12 +826,12 @@ def read_runtime_acceptance_facts(repo_root: Path, mission_slug: str, *, mission
     recorded = _record.recorded_run_rows(repo_root, mission_slug, mission_id=mission_id)
     run_dir = _resolve_run_dir_for_mission(repo_root, mission_slug, mission_id=mission_id)
     if run_dir is not None and not _cache_behind_record(run_dir, recorded, mission_slug, repo_root):
-        return _acceptance_facts_from_run(run_dir, mission_slug)
+        return _acceptance_facts_from_run(run_dir, mission_slug, repo_root)
     if not recorded:
         return None
     run_ref, store = _start_ephemeral_query_run(mission_slug, repo_root)
     try:
-        return _acceptance_facts_from_run(Path(run_ref.run_dir), mission_slug)
+        return _acceptance_facts_from_run(Path(run_ref.run_dir), mission_slug, repo_root)
     finally:
         remove_tool_owned_tree(store, tool_root=store, reason="ephemeral acceptance run store", best_effort=True)
 
@@ -850,7 +850,7 @@ def _cache_behind_record(run_dir: Path, recorded: list[tuple[str, dict[str, Any]
     return cache_against_record(run_dir, recorded, template) == "rebuild"
 
 
-def _acceptance_facts_from_run(run_dir: Path, mission_slug: str) -> RuntimeAcceptanceFacts:
+def _acceptance_facts_from_run(run_dir: Path, mission_slug: str, repo_root: Path | None = None) -> RuntimeAcceptanceFacts:
     from kernel.content_digest import sha256_digest
     from runtime.next import runtime_bridge_engine as engine
 
@@ -869,13 +869,31 @@ def _acceptance_facts_from_run(run_dir: Path, mission_slug: str) -> RuntimeAccep
     linear_done = snapshot.position is None and bool(step_ids) and set(step_ids) <= set(completed) and snapshot.issued_step_id is None
     return RuntimeAcceptanceFacts(
         mission_family=snapshot.mission_key,
-        wp_driven=step_ids_declare_wp_iteration(step_ids),
+        wp_driven=_run_iterates_work_packages(step_ids, repo_root, mission_slug),
         step_ids=step_ids,
         completed_step_ids=completed,
         issued_step_id=snapshot.issued_step_id,
         blocked_reason=snapshot.blocked_reason,
         reached_end=snapshot.position == END or linear_done,
     )
+
+
+def _run_iterates_work_packages(step_ids: tuple[str, ...], repo_root: Path | None, mission_slug: str) -> bool:
+    """Whether a run's Mission iterates Work Packages: some step of its recorded definition declares moves.
+
+    Read from the Mission's recorded definition when ``repo_root`` locates it; a run whose
+    Mission records no definition (or none can be read) is read by its frozen step ids,
+    the legacy reading (``lifecycle_definition.legacy_step_work``).
+    """
+    from runtime.next.lifecycle_definition import mission_work
+
+    definition: MissionDefinition | None = None
+    if repo_root is not None:
+        try:
+            definition = recorded_definition(repo_root, mission_slug)
+        except (MissionDefinitionError, *_PRESENCE_SEAM_DEGRADES, OSError, ValueError) as exc:
+            _logger.debug("acceptance facts: recorded definition of %s unreadable, reading the run's steps: %s", mission_slug, exc)
+    return mission_work(definition, step_ids).iterates_work_packages
 
 
 def mission_accepted_at(primary_metadata_dir: Path) -> str | None:
@@ -1039,8 +1057,8 @@ class ArtifactPresenceSnapshot:
     ``wp_advance_ready`` (WP06, T022) is deliberately NOT populated by
     :func:`gather_artifact_presence` — it defaults to ``None`` here and is
     set by ``_check_cli_guards`` (and ``_check_composed_action_guard``) from
-    ``runtime_bridge_guards._should_advance_wp_step`` for ``step_id``/``action``
-    in ``{"implement", "review"}`` via
+    ``runtime_bridge_guards._should_advance_wp_step`` for a step that declares a
+    ``completes_when`` via
     ``dataclasses.replace(snapshot, wp_advance_ready=...)``, so this port's
     already-green ``tests/runtime/test_bridge_io.py`` (which does not stub
     ``_should_advance_wp_step``) stays intact.
@@ -1055,9 +1073,12 @@ class ArtifactPresenceSnapshot:
     ``None`` keeps every existing construction call site (including test
     fixtures) compiling unchanged.
 
-    ``wp_driven`` is true for an ``implement``/``review`` snapshot whose threaded
-    run declares the work-package steps (#6330); it selects the work-package
-    guard for those two steps (FR-014).
+    ``wp_driven`` is true for a snapshot whose step declares ``work_package_moves``
+    in the Mission's recorded definition, read for the threaded run (#6330); it
+    selects the work-package completion guard (plan D4). ``wp_completes_when`` is the
+    step's ``completes_when``: the states the guard names when it fails.
+    ``wp_pending_message`` replaces that failure with the incumbent's own words for a
+    Mission recorded without a lifecycle (:attr:`StepWork.pending_message`, NFR-002).
     """
 
     present_artifacts: frozenset[str]
@@ -1067,8 +1088,11 @@ class ArtifactPresenceSnapshot:
     legacy_step_id: str | None = None
     wp_advance_ready: bool | None = None
     blocking_artifact_names: frozenset[str] | None = None
-    # Plain fact (never read from disk by the cores leaf): the run's DAG declares ``implement``.
+    # Plain facts (never read from disk by the cores leaf): the step declares
+    # ``work_package_moves``, and the states its ``completes_when`` names (None: none declared).
     wp_driven: bool = False
+    wp_completes_when: tuple[str, ...] | None = None
+    wp_pending_message: str | None = None
 
 
 #: The seam failures a per-artifact presence read degrades on (to the supplied
@@ -1272,39 +1296,43 @@ def mission_declares_analyze_step(run_dir: Path) -> bool:
     return ANALYZE_STEP_ID in {step.id for step in template.steps}
 
 
-def mission_declares_wp_iteration(run_dir: Path) -> bool:
-    """True when the run's frozen runtime DAG declares the ``implement`` step (WP-driven).
+def run_step_ids(run_dir: Path) -> tuple[str, ...] | None:
+    """The step ids of the run's frozen runtime template, or ``None`` when it cannot be read.
 
-    The rule itself is ``kernel.mission_runtime_shape.step_ids_declare_wp_iteration``.
-    Like :func:`mission_declares_analyze_step` it reads the frozen template from
-    disk, so it lives here and not in the pure cores leaf. A missing or
-    unreadable template still means "not WP-driven" (fail-closed), but the
-    downgrade is observable (#6330): skipping the WP-advance guard is a decision
-    a maintainer must be able to see in the log, not a silent ``False``.
+    Like :func:`mission_declares_analyze_step` it reads the frozen template from disk,
+    so it lives here and not in the pure cores leaf. An unreadable template is logged
+    (#6330): the caller's downgrade must be observable, not a silent ``None``.
     """
     try:
         template = load_mission_template_file(run_dir / "mission_template_frozen.yaml")
     except (OSError, MissionRuntimeError, ValueError) as exc:
-        _logger.warning(
-            "wp_driven fact cannot read the frozen runtime template under %s; treating the run as not WP-driven: %s",
-            run_dir,
-            exc,
-        )
-        return False
-    return step_ids_declare_wp_iteration(step.id for step in template.steps)
+        _logger.warning("the frozen runtime template under %s cannot be read: %s", run_dir, exc)
+        return None
+    return tuple(step.id for step in template.steps)
 
 
-def _wp_driven_fact(step_id: str, run_dir: Path | None) -> bool:
-    """The plain ``wp_driven`` fact for an ``implement``/``review`` snapshot.
+def _wp_driven_fact(step_id: str, run_dir: Path | None, definition: MissionDefinition | None = None) -> tuple[bool, tuple[str, ...] | None, str | None]:
+    """The ``wp_driven`` fact, the step's ``completes_when`` and its pending message (plan D3, D4).
 
-    ``run_dir`` -- the run the caller already resolved -- is the only input
-    (#6330). ``feature_dir.name`` is deliberately not consulted (AGENTS.md: a
-    directory name is not a mission handle), so a caller holding no run gets
-    ``False``, not a guess. Any other step is not WP-driven.
+    ``wp_driven`` is true when ``step_id`` declares ``work_package_moves`` in the
+    Mission's recorded ``definition`` (or, for a Mission recorded without a lifecycle,
+    in the legacy reading of the run's steps). ``run_dir`` -- the run the caller already
+    resolved -- is required (#6330): ``feature_dir.name`` is never consulted (AGENTS.md:
+    a directory name is not a mission handle), so a caller holding no run gets
+    ``(False, None, None)``, not a guess; an unreadable frozen template fails closed the same way.
     """
-    if step_id not in ("implement", "review"):
-        return False
-    return run_dir is not None and mission_declares_wp_iteration(run_dir)
+    from runtime.next.lifecycle_definition import mission_work
+
+    if run_dir is None:
+        return False, None, None
+    step_ids = run_step_ids(run_dir)
+    if step_ids is None:
+        return False, None, None
+    work = mission_work(definition, step_ids)
+    step = work.step(step_id)
+    if step is None:
+        return False, None, None
+    return step.moves_work_packages, step.completes_when, step.pending_message
 
 
 def gather_artifact_presence(
@@ -1427,6 +1455,7 @@ def gather_artifact_presence(
         # against a manifest looked up by mission-type name.
         present |= present_patterns(definition.artifact_patterns(), planning_dir)
         blocking_artifact_names = definition.blocking_outputs(step_id)
+    wp_driven, wp_completes_when, wp_pending_message = _wp_driven_fact(step_id, run_dir, definition)
 
     return ArtifactPresenceSnapshot(
         present_artifacts=frozenset(present),
@@ -1435,5 +1464,7 @@ def gather_artifact_presence(
         step_id=step_id,
         legacy_step_id=legacy_step_id,
         blocking_artifact_names=blocking_artifact_names,
-        wp_driven=_wp_driven_fact(step_id, run_dir),
+        wp_driven=wp_driven,
+        wp_completes_when=wp_completes_when,
+        wp_pending_message=wp_pending_message,
     )

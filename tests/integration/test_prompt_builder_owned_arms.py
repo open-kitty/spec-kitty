@@ -305,3 +305,51 @@ def test_owned_lane_review_never_refuses_and_prints_the_range_notice(
     assert "wrong-repository-root-target" not in text
     assert "WORK PACKAGE PROMPT BEGINS" in text
     path.unlink()
+
+
+# ---------------------------------------------------------------------------
+# A Mission recorded with a lifecycle keeps the review range and the owned refusal
+# (lifecycle-consumption-and-legality-01MAMSVZ WP06, review R2; operator ruling Q9)
+# ---------------------------------------------------------------------------
+
+
+def _record_foundation_lifecycle(checkouts: OwnedCheckouts, tmp_path: Path) -> None:
+    """Re-record the owned Mission's definition as the foundation ``software-dev``, which records a lifecycle."""
+    from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME
+    from tests._support.mission_definition import record_mission_type
+
+    fixtures = Path(__file__).resolve().parents[1] / "next" / "fixtures" / "lifecycles" / "foundation"
+    source = tmp_path / "supply" / "software-dev"
+    shutil.copytree(fixtures / "missions" / "software-dev", source)
+    shutil.copytree(fixtures / "lifecycles", source / "lifecycles")
+    shutil.copytree(fixtures / "guards", source / "guards")
+    shutil.rmtree(checkouts.mission_dir / FROZEN_DEFINITION_DIRNAME)
+    record_mission_type(checkouts.mission_dir, "software-dev", source=source)
+    _git(checkouts.owned_root, "add", "-A")
+    _git(checkouts.owned_root, "commit", "-qm", "record the foundation lifecycle")
+
+
+def test_a_recorded_lifecycle_owned_review_prompt_keeps_the_review_range(owned_checkouts: OwnedCheckouts, tmp_path: Path) -> None:
+    _record_foundation_lifecycle(owned_checkouts, tmp_path)
+    _set_wp_frontmatter(owned_checkouts, owned_files="[wp01.py]")
+    claim = _claim(owned_checkouts)
+    _commit_work(owned_checkouts, "wp01.py")
+    tip = _submit(owned_checkouts)
+
+    text, path = _build(owned_checkouts, "review")
+
+    assert f"REVIEW RANGE ({_WP}): {claim[:12]}..{tip[:12]}  [derived]" in text
+    assert f"  git diff {claim}..{tip} -- wp01.py" in text
+    assert "APPROVE:" not in text  # the incumbent review commands are the definition's to carry
+    path.unlink()
+
+
+def test_a_recorded_lifecycle_owned_review_without_a_provable_base_refuses(owned_checkouts: OwnedCheckouts, tmp_path: Path) -> None:
+    _record_foundation_lifecycle(owned_checkouts, tmp_path)
+    _set_wp_frontmatter(owned_checkouts, owned_files="[]")
+    _claim(owned_checkouts)
+
+    with pytest.raises(ActionContextError) as raised:
+        _build(owned_checkouts, "review")
+
+    assert raised.value.code == OwnedRefusalCode.OWNED_REVIEW_BASE_UNAVAILABLE
