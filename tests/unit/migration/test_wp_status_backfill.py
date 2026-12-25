@@ -23,6 +23,10 @@ from specify_cli.status.reducer import materialize_snapshot
 from specify_cli.status.store import read_event_stream
 from specify_cli.status.transitions import validate_transition
 from tests.unit.migration._backfill_fixture import build_mission
+from runtime.next.lifecycle_definition import work_package_lifecycle
+
+#: The lifecycle a Mission recorded without one is decided by: Core's incumbent machine (NFR-002 ratchet).
+LEGACY_LIFECYCLE = work_package_lifecycle(None)
 
 pytestmark = [pytest.mark.fast]
 
@@ -337,6 +341,7 @@ def test_finished_mission_drives_seeded_wps_to_done_with_forced_cited_events(tmp
             str(event.from_lane),
             str(event.to_lane),
             GuardContext(actor=str(event.actor), reason=event.reason, force=event.force),
+            lifecycle=LEGACY_LIFECYCLE,
         )
         assert ok, error
 
@@ -350,6 +355,7 @@ def test_every_seed_event_passes_validate_transition(tmp_path: Path) -> None:
             str(event.from_lane),
             str(event.to_lane),
             GuardContext(actor=str(event.actor), reason=event.reason, force=event.force),
+            lifecycle=LEGACY_LIFECYCLE,
         )
         assert ok, f"{event.wp_id} {event.from_lane}->{event.to_lane}: {error}"
 

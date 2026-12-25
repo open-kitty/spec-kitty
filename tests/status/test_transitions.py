@@ -24,6 +24,10 @@ from specify_cli.status.transitions import (
 )
 from specify_cli.status.wp_state import _check_review_result_consistency
 from tests._support.coverage_safety import Mutation, assert_mutation_caught
+from runtime.next.lifecycle_definition import work_package_lifecycle
+
+#: The lifecycle a Mission recorded without one is decided by: Core's incumbent machine (NFR-002 ratchet).
+LEGACY_LIFECYCLE = work_package_lifecycle(None)
 
 pytestmark = pytest.mark.fast
 
@@ -198,7 +202,7 @@ class TestLegalTransitions:
         to_lane: str,
         kwargs: dict,
     ) -> None:
-        ok, error = validate_transition(from_lane, to_lane, GuardContext(**kwargs))
+        ok, error = validate_transition(from_lane, to_lane, GuardContext(**kwargs), lifecycle=LEGACY_LIFECYCLE)
         assert ok is True, f"Expected ok for {from_lane}->{to_lane}: {error}"
         assert error is None
 
@@ -233,7 +237,7 @@ class TestIllegalTransitions:
         ],
     )
     def test_illegal_transition_rejected(self, from_lane: str, to_lane: str) -> None:
-        ok, error = validate_transition(from_lane, to_lane, GuardContext())
+        ok, error = validate_transition(from_lane, to_lane, GuardContext(), lifecycle=LEGACY_LIFECYCLE)
         assert ok is False
         assert error is not None
         assert "Illegal transition" in error
@@ -245,26 +249,27 @@ class TestForceOverride:
             "done",
             "planned",
             GuardContext(force=True, actor="admin", reason="reopening"),
+            lifecycle=LEGACY_LIFECYCLE,
         )
         assert ok is True
         assert error is None
 
     def test_force_without_actor_rejected(self) -> None:
-        ok, error = validate_transition("done", "planned", GuardContext(force=True, reason="reopening"))
+        ok, error = validate_transition("done", "planned", GuardContext(force=True, reason="reopening"), lifecycle=LEGACY_LIFECYCLE)
         assert ok is False
         assert "actor and reason" in error
 
     def test_force_without_reason_rejected(self) -> None:
-        ok, error = validate_transition("done", "planned", GuardContext(force=True, actor="admin"))
+        ok, error = validate_transition("done", "planned", GuardContext(force=True, actor="admin"), lifecycle=LEGACY_LIFECYCLE)
         assert ok is False
         assert "actor and reason" in error
 
     def test_force_with_empty_actor_rejected(self) -> None:
-        ok, error = validate_transition("done", "planned", GuardContext(force=True, actor="", reason="reopening"))
+        ok, error = validate_transition("done", "planned", GuardContext(force=True, actor="", reason="reopening"), lifecycle=LEGACY_LIFECYCLE)
         assert ok is False
 
     def test_force_with_empty_reason_rejected(self) -> None:
-        ok, error = validate_transition("done", "planned", GuardContext(force=True, actor="admin", reason=""))
+        ok, error = validate_transition("done", "planned", GuardContext(force=True, actor="admin", reason=""), lifecycle=LEGACY_LIFECYCLE)
         assert ok is False
 
     def test_force_on_legal_transition_bypasses_guards(self) -> None:
@@ -273,6 +278,7 @@ class TestForceOverride:
             "in_review",
             "done",
             GuardContext(force=True, actor="admin", reason="emergency override"),
+            lifecycle=LEGACY_LIFECYCLE,
         )
         assert ok is True
         assert error is None
@@ -282,6 +288,7 @@ class TestForceOverride:
             "planned",
             "genesis",
             GuardContext(force=True, actor="admin", reason="force regression"),
+            lifecycle=LEGACY_LIFECYCLE,
         )
         assert ok is False
         assert error == "Illegal transition: planned -> genesis"
@@ -289,23 +296,23 @@ class TestForceOverride:
 
 class TestGuardConditions:
     def test_actor_required_for_claim(self) -> None:
-        ok, error = validate_transition("planned", "claimed", GuardContext())
+        ok, error = validate_transition("planned", "claimed", GuardContext(), lifecycle=LEGACY_LIFECYCLE)
         assert ok is False
         assert "actor" in error.lower()
 
     def test_actor_required_for_claim_empty_string(self) -> None:
-        ok, error = validate_transition("planned", "claimed", GuardContext(actor=""))
+        ok, error = validate_transition("planned", "claimed", GuardContext(actor=""), lifecycle=LEGACY_LIFECYCLE)
         assert ok is False
 
     def test_review_result_for_in_review_to_in_progress(self) -> None:
         """in_review -> in_progress requires review_result."""
-        ok, error = validate_transition("in_review", "in_progress", GuardContext())
+        ok, error = validate_transition("in_review", "in_progress", GuardContext(), lifecycle=LEGACY_LIFECYCLE)
         assert ok is False
         assert "review_result" in error.lower()
 
     def test_review_result_for_in_review_to_planned(self) -> None:
         """in_review -> planned requires review_result."""
-        ok, error = validate_transition("in_review", "planned", GuardContext())
+        ok, error = validate_transition("in_review", "planned", GuardContext(), lifecycle=LEGACY_LIFECYCLE)
         assert ok is False
         assert "review_result" in error.lower()
 
@@ -314,6 +321,7 @@ class TestGuardConditions:
             "in_review",
             "planned",
             GuardContext(review_result=ReviewResult(reviewer="r", verdict="changes_requested", reference="feedback://1")),
+            lifecycle=LEGACY_LIFECYCLE,
         )
         assert ok is True
         assert error is None
@@ -323,6 +331,7 @@ class TestGuardConditions:
             "in_review",
             "planned",
             GuardContext(review_result=ReviewResult(reviewer="", verdict="changes_requested", reference="feedback://1")),
+            lifecycle=LEGACY_LIFECYCLE,
         )
         assert ok is False
         assert "reviewer" in error.lower()
@@ -332,13 +341,14 @@ class TestGuardConditions:
             "in_review",
             "planned",
             GuardContext(review_result=ReviewResult(reviewer="r", verdict="changes_requested", reference="   ")),
+            lifecycle=LEGACY_LIFECYCLE,
         )
         assert ok is False
         assert "reference" in error.lower()
 
     def test_review_result_for_in_review_to_approved(self) -> None:
         """in_review -> approved requires review_result."""
-        ok, error = validate_transition("in_review", "approved", GuardContext())
+        ok, error = validate_transition("in_review", "approved", GuardContext(), lifecycle=LEGACY_LIFECYCLE)
         assert ok is False
         assert "review_result" in error.lower()
 
@@ -347,6 +357,7 @@ class TestGuardConditions:
             "in_review",
             "approved",
             GuardContext(review_result=ReviewResult(reviewer="r", verdict="approved", reference="PR#42")),
+            lifecycle=LEGACY_LIFECYCLE,
         )
         assert ok is True
 
@@ -355,6 +366,7 @@ class TestGuardConditions:
             "in_review",
             "approved",
             GuardContext(review_result=ReviewResult(reviewer="r", verdict="changes_requested", reference="feedback://1")),
+            lifecycle=LEGACY_LIFECYCLE,
         )
         assert ok is False
         assert "approval" in error.lower()
@@ -366,6 +378,7 @@ class TestGuardConditions:
             "in_review",
             "done",
             GuardContext(review_result=result, evidence=evidence),
+            lifecycle=LEGACY_LIFECYCLE,
         )
         assert ok is False
         assert "approval" in error.lower()
@@ -378,6 +391,7 @@ class TestGuardConditions:
                 review_ref="feedback://other",
                 review_result=ReviewResult(reviewer="r", verdict="changes_requested", reference="feedback://1"),
             ),
+            lifecycle=LEGACY_LIFECYCLE,
         )
         assert ok is False
         assert "match" in error.lower()
@@ -389,6 +403,7 @@ class TestGuardConditions:
             "in_review",
             "done",
             GuardContext(review_result=result, evidence=evidence),
+            lifecycle=LEGACY_LIFECYCLE,
         )
         assert ok is False
         assert "match" in error.lower()
@@ -399,7 +414,7 @@ class TestGuardConditions:
         assert "review_result" in error
 
     def test_workspace_context_required_for_claimed_to_in_progress(self) -> None:
-        ok, error = validate_transition("claimed", "in_progress", GuardContext())
+        ok, error = validate_transition("claimed", "in_progress", GuardContext(), lifecycle=LEGACY_LIFECYCLE)
         assert ok is False
         assert "workspace context" in error.lower()
 
@@ -408,6 +423,7 @@ class TestGuardConditions:
             "claimed",
             "in_progress",
             GuardContext(workspace_context="worktree:/nonexistent/wt1"),
+            lifecycle=LEGACY_LIFECYCLE,
         )
         assert ok is True
 
@@ -416,6 +432,7 @@ class TestGuardConditions:
             "in_progress",
             "for_review",
             GuardContext(implementation_evidence_present=True),
+            lifecycle=LEGACY_LIFECYCLE,
         )
         assert ok is False
         assert "completed subtasks" in error.lower()
@@ -425,6 +442,7 @@ class TestGuardConditions:
             "in_progress",
             "for_review",
             GuardContext(subtasks_complete=True),
+            lifecycle=LEGACY_LIFECYCLE,
         )
         assert ok is False
         assert "implementation evidence" in error.lower()
@@ -434,16 +452,17 @@ class TestGuardConditions:
             "in_progress",
             "for_review",
             GuardContext(subtasks_complete=True, implementation_evidence_present=True),
+            lifecycle=LEGACY_LIFECYCLE,
         )
         assert ok is True
 
     def test_reason_required_for_abandon(self) -> None:
-        ok, error = validate_transition("in_progress", "planned", GuardContext())
+        ok, error = validate_transition("in_progress", "planned", GuardContext(), lifecycle=LEGACY_LIFECYCLE)
         assert ok is False
         assert "reason" in error.lower()
 
     def test_reason_for_abandon_provided(self) -> None:
-        ok, error = validate_transition("in_progress", "planned", GuardContext(reason="reassigning to other agent"))
+        ok, error = validate_transition("in_progress", "planned", GuardContext(reason="reassigning to other agent"), lifecycle=LEGACY_LIFECYCLE)
         assert ok is True
 
     def test_conflict_detection_allows_distinct_actor(self) -> None:
@@ -458,6 +477,7 @@ class TestGuardConditions:
             "for_review",
             "in_review",
             GuardContext(actor="reviewer-B", current_actor="reviewer-A"),
+            lifecycle=LEGACY_LIFECYCLE,
         )
         assert ok is True, f"allow-only guard must permit a distinct actor; error={error}"
 
@@ -467,6 +487,7 @@ class TestGuardConditions:
             "for_review",
             "in_review",
             GuardContext(actor="reviewer-A", current_actor="reviewer-A"),
+            lifecycle=LEGACY_LIFECYCLE,
         )
         assert ok is True
 
@@ -476,6 +497,7 @@ class TestGuardConditions:
             "for_review",
             "in_review",
             GuardContext(actor="reviewer-A"),
+            lifecycle=LEGACY_LIFECYCLE,
         )
         assert ok is True
 
@@ -486,6 +508,7 @@ class TestAliasInTransitions:
             "doing",
             "for_review",
             GuardContext(subtasks_complete=True, implementation_evidence_present=True),
+            lifecycle=LEGACY_LIFECYCLE,
         )
         assert ok is True
 
@@ -494,23 +517,24 @@ class TestAliasInTransitions:
             "claimed",
             "doing",
             GuardContext(workspace_context="worktree:/nonexistent/wt1"),
+            lifecycle=LEGACY_LIFECYCLE,
         )
         assert ok is True
 
     def test_doing_alias_both_lanes(self) -> None:
         # doing -> doing means in_progress -> in_progress — not a legal transition
-        ok, error = validate_transition("doing", "doing", GuardContext())
+        ok, error = validate_transition("doing", "doing", GuardContext(), lifecycle=LEGACY_LIFECYCLE)
         assert ok is False
 
 
 class TestUnknownLanes:
     def test_unknown_from_lane(self) -> None:
-        ok, error = validate_transition("nonexistent", "planned", GuardContext())
+        ok, error = validate_transition("nonexistent", "planned", GuardContext(), lifecycle=LEGACY_LIFECYCLE)
         assert ok is False
         assert "Unknown lane" in error
 
     def test_unknown_to_lane(self) -> None:
-        ok, error = validate_transition("planned", "nonexistent", GuardContext())
+        ok, error = validate_transition("planned", "nonexistent", GuardContext(), lifecycle=LEGACY_LIFECYCLE)
         assert ok is False
         assert "Unknown lane" in error
 
@@ -640,7 +664,7 @@ def _collect_parity_mismatches(
     for from_lane, to_lane, ctx_name, expected_ok, expected_err in rows:
         checked += 1
         ctx = library[ctx_name]
-        ok, err = validate_transition(from_lane, to_lane, ctx)
+        ok, err = validate_transition(from_lane, to_lane, ctx, lifecycle=LEGACY_LIFECYCLE)
         row_id = f"{from_lane}->{to_lane}[{ctx_name}]"
         if ok is not expected_ok:
             mismatches.append(f"{row_id}: expected ok={expected_ok}, got ok={ok} (err={err!r})")
@@ -731,25 +755,25 @@ class TestTerminalForceExitParity:
         ["planned", "claimed", "in_progress", "for_review", "in_review", "approved", "blocked"],
     )
     def test_force_exit_from_terminal_with_actor_and_reason(self, terminal: str, target: str) -> None:
-        ok, err = validate_transition(terminal, target, GuardContext(force=True, actor="admin", reason="reopen"))
+        ok, err = validate_transition(terminal, target, GuardContext(force=True, actor="admin", reason="reopen"), lifecycle=LEGACY_LIFECYCLE)
         assert ok is True
         assert err is None
 
     @pytest.mark.parametrize("terminal", ["done", "canceled"])
     def test_force_exit_requires_actor(self, terminal: str) -> None:
-        ok, err = validate_transition(terminal, "planned", GuardContext(force=True, reason="reopen"))
+        ok, err = validate_transition(terminal, "planned", GuardContext(force=True, reason="reopen"), lifecycle=LEGACY_LIFECYCLE)
         assert ok is False
         assert err is not None and "actor and reason" in err
 
     @pytest.mark.parametrize("terminal", ["done", "canceled"])
     def test_force_exit_requires_reason(self, terminal: str) -> None:
-        ok, err = validate_transition(terminal, "planned", GuardContext(force=True, actor="admin"))
+        ok, err = validate_transition(terminal, "planned", GuardContext(force=True, actor="admin"), lifecycle=LEGACY_LIFECYCLE)
         assert ok is False
         assert err is not None and "actor and reason" in err
 
     @pytest.mark.parametrize("terminal", ["done", "canceled"])
     def test_terminal_exit_without_force_is_illegal(self, terminal: str) -> None:
-        ok, err = validate_transition(terminal, "planned", GuardContext())
+        ok, err = validate_transition(terminal, "planned", GuardContext(), lifecycle=LEGACY_LIFECYCLE)
         assert ok is False
         assert err is not None and "Illegal transition" in err
 

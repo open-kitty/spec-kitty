@@ -392,6 +392,9 @@ def served_definition(project_root: Path, mission_type: str, *, operation: str) 
         "source_fingerprint": recorded.source_fingerprint,
         "pack": recorded.pack_id,
     }
+    if recorded.lifecycle_pack is not None:
+        # The lifecycle may come from another pack of the type's depends_on closure; the record names it by bare id.
+        provenance["lifecycle_pack"] = recorded.lifecycle_pack
     return ServedDefinition(definition, provenance)
 
 

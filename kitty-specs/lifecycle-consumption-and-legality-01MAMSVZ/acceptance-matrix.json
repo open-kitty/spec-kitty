@@ -1,0 +1,79 @@
+{
+  "mission_slug": "lifecycle-consumption-and-legality-01MAMSVZ",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "The recorded definition is self-contained: lifecycle (initial, states, expanded edges with guards), guard definitions and assets are recorded in kitty-specs/<m>/mission-type/ from Charter's resolved read or a standalone supply; one reader loads both; #8529's reference-only record is replaced.",
+      "proof_type": "automated_test",
+      "evidence": "combined tree a4b02b61e8 (Mission branch c362fca472 + lanes a..f merged clean): 7 passed: tests/next/test_lifecycle_definition.py::{test_the_foundation_software_dev_loads_with_its_lifecycle,test_the_recorded_copy_carries_and_fingerprints_the_lifecycle_and_guards}; tests/core/test_governed_mission_create.py::test_a_served_foundation_lifecycle_is_recorded_in_the_mission (Charter route); tests/core/test_charter_provider.py::{test_a_served_lifecycle_and_its_guards_are_recorded_and_reload_as_served,test_a_served_guard_config_is_recorded_as_its_authored_tree}; tests/specify_cli/cli/commands/test_mission_type_supply.py::test_a_type_is_supplied_from_its_pack_with_the_lifecycle_and_guards_it_references[software-dev,renamed-dev]. Manual CLI: mission-type add <foundation> --mission-type software-dev then agent mission create demo recorded mission-type/{lifecycles/work-package.lifecycle.yaml,guards/*.guard.yaml (5)} with provenance.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:acceptance-ada:verifier",
+      "verified_at": "2026-12-25T08:59:39.014227+00:00",
+      "notes": "Verified by acceptance-ada on the combined tree. Scope: no asset is recorded because asset: guards are refused in S1 (C-006); the Operator has ruled S1b runs asset guards."
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Anything Core cannot execute is refused at create, by name, with nothing created: lifecycle states Events 12 cannot record (LIFECYCLE_NOT_RECORDABLE, binding analysis I1/C-005), unknown builtins, asset: guards (C-006), fields outside the contract.",
+      "proof_type": "manual_cli",
+      "evidence": "combined tree a4b02b61e8 (Mission branch c362fca472 + lanes a..f merged clean). Manual CLI (python -m specify_cli, scratch git project), each at both mission-type add and agent mission create (definition planted in .kittify/mission-types), exit 1, no kitty-specs dir, no branch, no supply/staging written: research-inquiry -> LIFECYCLE_NOT_RECORDABLE naming states 'accepted','challenged','investigating','proposed','rejected'; builtin:no-such-check -> GUARD_BUILTIN_UNKNOWN naming transitions[0] guard[0] 'dependency-ready'; asset:check.sh -> GUARD_ASSET_UNSUPPORTED naming the guard; initial: claimed -> LIFECYCLE_NOT_RECORDABLE naming 'initial'; edge planned->done -> LIFECYCLE_NOT_RECORDABLE naming the edge; extra field 'frobnicate' -> MISSION_DEFINITION_UNSUPPORTED_FIELD naming it. Tests 31 passed: tests/next/test_lifecycle_definition.py::{test_what_core_cannot_execute_is_refused_by_name_and_nothing_is_supplied,test_the_research_inquiry_specimen_is_not_recordable}; tests/core/test_governed_mission_create.py::test_a_served_lifecycle_core_cannot_record_refuses_the_create_by_name; tests/specify_cli/cli/commands/test_mission_type_supply.py::test_a_lifecycle_events_cannot_record_is_refused_and_nothing_is_supplied; tests/status/guards/test_guard_evaluation.py::{test_an_asset_guard_is_refused_not_run,test_an_unknown_builtin_is_refused}; tests/next/test_definition_driven_steps.py::test_the_crossroads_research_inquiry_lifecycle_is_refused_by_name.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:acceptance-ada:verifier",
+      "verified_at": "2026-12-25T08:59:48.394719+00:00",
+      "notes": "Refusal code is LIFECYCLE_NOT_RECORDABLE (spec FR-002 text says LIFECYCLE_STATES_NOT_RECORDABLE; analysis I1 binds C-005's name). asset: guards refused with GUARD_ASSET_UNSUPPORTED in S1 (C-006, analysis I3); S1b runs asset guards per Operator ruling."
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "A WP starts in the authored initial state; a move is legal only along a recorded edge whose blocking guards pass; force behaves as today; for Missions with a recorded lifecycle no fixed edge table is consulted.",
+      "proof_type": "automated_test",
+      "evidence": "combined tree a4b02b61e8 (Mission branch c362fca472 + lanes a..f merged clean): 93 passed: tests/status/test_recorded_lifecycle_legality.py (all, incl. test_a_move_whose_edge_the_record_removed_is_refused_by_name_and_writes_nothing, test_a_guard_the_record_adds_refuses_the_move_it_guards, test_the_pipeline_refuses_a_removed_edge_and_force_still_bridges_it, test_cores_integrity_checks_hold_whatever_the_lifecycle_declares); tests/status/test_dependency_guard.py; tests/next/test_definition_driven_steps.py::{test_move_task_decides_from_the_renamed_definitions_lifecycle,test_the_foundation_lifecycle_accepts_every_move_the_incumbent_machine_accepts,test_the_foundation_refuses_what_the_incumbent_refuses}.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:acceptance-ada:verifier",
+      "verified_at": "2026-12-25T08:59:57.859774+00:00",
+      "notes": "Verified by acceptance-ada on the combined tree, including the positive control (removed edge refused, nothing written; force still bridges it)."
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Core evaluates the six contract builtins on WP edges and on step transitions; guards record nothing and read no role (C-007).",
+      "proof_type": "automated_test",
+      "evidence": "combined tree a4b02b61e8 (Mission branch c362fca472 + lanes a..f merged clean): 35 passed: tests/status/guards/test_guard_evaluation.py (all, incl. test_core_evaluates_exactly_the_builtins_the_loader_admits, test_builtin_passes_and_fails_as_todays_machine_does, test_review_approved_reads_no_independence, test_transition_context_complete_on_a_step_transition_needs_only_an_actor, test_indeterminate_counts_as_on_indeterminate_says_and_blocks_when_absent); tests/next/test_mission_definition.py::test_a_step_transition_carries_only_the_guards_that_judge_a_transition.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:acceptance-ada:verifier",
+      "verified_at": "2026-12-25T09:00:07.610700+00:00",
+      "notes": "Verified by acceptance-ada. Builtins: dependency-ready, implementation-ready, review-approved, review-ref, spec-kitty-pre-review, transition-context-complete. Step transitions admit only transition-context-complete and review-ref (GUARD_NOT_APPLICABLE_TO_STEP otherwise). Guard limits are accepted but not acted on (documented)."
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Steps are selected by the definition for WP iteration (binding analysis I2): a WP's activity is the step whose declared moves include an eligible edge from its standing; a step is left only when its completes_when and its transitions' guards pass; a guarded transition is chosen by its guards; no step id selects WP-iteration behaviour.",
+      "proof_type": "automated_test",
+      "evidence": "combined tree a4b02b61e8 (Mission branch c362fca472 + lanes a..f merged clean): 38 passed: tests/next/test_definition_driven_steps.py (all 16 incl. test_the_board_names_the_step_whose_moves_leave_the_standing, test_implementation_is_not_left_while_a_work_package_is_in_progress, test_implementation_is_left_once_every_work_package_is_handed_off, test_move_task_decides_from_the_renamed_definitions_lifecycle, test_the_coordination_topology_reads_the_board_from_its_lifecycle); tests/next/test_lifecycle_definition.py::test_a_step_renamed_definition_reads_the_same_lifecycle_and_moves; grep of src/runtime src/kernel src/mission_runtime for step-id comparisons shows only the named residuals.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:acceptance-ada:verifier",
+      "verified_at": "2026-12-25T09:00:17.988919+00:00",
+      "notes": "Scoped to WP iteration and step completion per analysis I2. Named residuals of step-id keying outside WP iteration, with code comments: analyze/tasks/accept keying (#8447, runtime_bridge.py, runtime_bridge_cores.py, runtime_bridge_decision_mapping.py); mission_runtime/resolution.py agent action implement/review verbs pick a WP by fixed states and print incumbent commands (#8538 plan D5, layer rule). kernel step_ids_declare_wp_iteration deleted (removed_tests.json entry)."
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "The step transition taken (from step, to step, event) is recorded in mission-events.jsonl using Events' existing mission_next shapes, no new shapes; guard outcomes of step transitions are recorded once Events provides a carrier (spec-kitty-events #393 with #390).",
+      "proof_type": "automated_test",
+      "evidence": "combined tree a4b02b61e8 (Mission branch c362fca472 + lanes a..f merged clean): 4 passed: tests/next/test_guarded_step_transitions.py::{test_the_transition_whose_guards_pass_is_taken_and_recorded,test_a_guarded_branch_that_does_not_choose_exactly_one_is_refused_with_nothing_written[*]}; tests/next/test_mission_definition.py::test_a_guarded_branch_on_one_event_is_read_with_its_guards. Source: runtime/next/progression_record.py writes spec_kitty_events.mission_next types only.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:acceptance-ada:verifier",
+      "verified_at": "2026-12-25T09:00:27.553531+00:00",
+      "notes": "Transition only is recorded; guard outcomes wait for spec-kitty-events#393 (Operator decision 24 Dec 2026), as the spec states."
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "The upgrade guide states the transitional limit: Core before this release refuses Open Packs foundation 4.1.0's software-dev; a changelog fragment names the first Core release that runs it.",
+      "proof_type": "doc_review",
+      "evidence": "combined tree a4b02b61e8 (Mission branch c362fca472 + lanes a..f merged clean): docs/guides/how-to/installation/upgrade-to-4-0.md 'Open Packs foundation 4.1.0's software-dev needs Spec Kitty 4.0.0rc10 or later ... 4.0.0rc9 and earlier refuse ... MISSION_DEFINITION_UNSUPPORTED_FIELD naming work_package_lifecycle'; docs/changelog/unreleased/8538.added.md 'Open Packs foundation 4.1.0's software-dev runs from 4.0.0rc10' (pyproject version 4.0.0rc10). tests/docs: 2155 passed, 2 skipped.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:acceptance-ada:verifier",
+      "verified_at": "2026-12-25T09:00:38.020891+00:00",
+      "notes": "Verified by acceptance-ada by reading the combined tree. Also documents the four semantics accepted but not acted on (guard limits, events on WP edges, terminal outcome, guards of move-task's own forced rollback)."
+    }
+  ],
+  "negative_invariants": []
+}

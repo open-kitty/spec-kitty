@@ -11,6 +11,7 @@ The authored form is the packs contract's mission-type layout, one directory::
     <id>.mission-type.yaml
     steps/<step>.prompt.md, steps/<step>.guidelines.md
     templates/...
+    lifecycles/<id>.lifecycle.yaml, guards/<id>.guard.yaml
 
 :func:`load_mission_definition` reads exactly one such directory. It does no
 discovery, no layering, no selection and no activation: what it is given is what
@@ -20,28 +21,37 @@ runs. Anything it cannot execute is refused with a named
 The reader is closed-world (FR-013): available means executed. A definition may
 carry only the fields below; any other key, at the top level or on a step, is
 refused with ``MISSION_DEFINITION_UNSUPPORTED_FIELD`` naming it, never ignored.
-That includes a declared work-package lifecycle (``work_package_lifecycle``,
-``work_package_moves``, ``completes_when``: the lifecycle stays Core's one
-configured lifecycle, C-005) and the retired decision-input keys
-(``requires_inputs``, ``audit_steps``, ``raci``: ruling (c)).
+That includes the retired decision-input keys (``requires_inputs``,
+``audit_steps``, ``raci``: ruling (c)).
 
 * Executed, top level (:data:`DEFINITION_FIELDS`): ``schema_version``, ``id``,
   ``title``, ``description``, ``content``, ``steps``, ``on_demand_steps``,
-  ``requires_substantive_spec``, ``path_conventions`` and
-  ``expected_output_artifacts`` (whose ``template_path`` entries name the templates).
+  ``requires_substantive_spec``, ``path_conventions``,
+  ``expected_output_artifacts`` (whose ``template_path`` entries name the templates)
+  and ``work_package_lifecycle`` (``lifecycle`` and ``add_guards``, Charter
+  ADR-0089): the Work Packages' lifecycle, read from the directory's own
+  ``lifecycles/`` and ``guards/`` by :mod:`runtime.next.lifecycle_definition`, which
+  also refuses by name what this Core cannot record or run
+  (``LIFECYCLE_NOT_RECORDABLE``, ``GUARD_ASSET_UNSUPPORTED`` and the others it lists).
 * Executed, per step (:data:`STEP_FIELDS`): ``id``, ``title``, ``description``,
   ``prompt_path``, ``guidelines_path``, ``role``, ``expected_input_artifacts``,
-  ``expected_output_artifacts`` and ``transitions``.
-* Executed, per transition (:data:`TRANSITION_FIELDS`): ``to`` and ``event``, the
-  packs contract's Mission-level transition (Charter ADR-0050 decision 8): a step
-  is left for a declared step or the reserved ``end`` on a declared event, or on
-  no event (the ``next`` the performer reports with a plain success; ``event: next``
-  states that same transition, Charter ADR-0050). A step that
-  declares none goes to the next step in the list, and the last step to ``end``.
-  A transition ``guard`` is refused: this Core executes no guard a definition names
-  yet, so two transitions of one step on the same event (a guard-selected branch)
-  are refused as ambiguous rather than chosen between. ``on_demand_steps`` declare
-  no transitions (ADR-0050 decision 11), and no step is named ``end``.
+  ``expected_output_artifacts``, ``transitions``, ``work_package_moves`` (the edges
+  of the lifecycle the step performs) and ``completes_when`` (the states every Work
+  Package must stand in before the step is left). Both must name the lifecycle's
+  edges and states.
+* Executed, per transition (:data:`TRANSITION_FIELDS`): ``to``, ``event`` and
+  ``guard``, the packs contract's Mission-level transition (Charter ADR-0050
+  decision 8): a step is left for a declared step or the reserved ``end`` on a
+  declared event, or on no event (the ``next`` the performer reports with a plain
+  success; ``event: next`` states that same transition, Charter ADR-0050), behind
+  its guards. A step that declares none goes to the next step in the list, and the
+  last step to ``end``. A step transition may be guarded only by
+  ``transition-context-complete`` or ``review-ref`` (``GUARD_NOT_APPLICABLE_TO_STEP``
+  otherwise). Two transitions of one step on one event are a guard-selected branch
+  and are read (#8524 removed the refusal of guards and of a repeated event); two
+  *unguarded* transitions on one event are still refused, since no guard could ever
+  choose between them. ``on_demand_steps`` declare no transitions (ADR-0050
+  decision 11), and no step is named ``end``.
 * Carried as written, per step (:data:`CARRIED_STEP_FIELDS`): ``substeps`` and
   ``model_tier`` (Charter ADR-0080's advisory cost tier, operator ruling 2026-12-24), kept
   as authored and not interpreted.
@@ -66,7 +76,10 @@ steps that iterate work packages, ``requires_substantive_spec`` as declared.
 A project receives definitions only by explicit supply (FR-004, D-1a):
 :func:`supply_definitions` reads a directory or a ``.tar.gz`` / ``.zip`` archive
 the operator names (:func:`read_supply`), validates every definition in it, and
-moves it into ``.kittify/mission-types/<id>/``. There is no default source, no
+moves it into ``.kittify/mission-types/<id>/``. A pack root may be named with the
+Mission Type to take from it (plan D9): its ``missions/<id>/`` is staged with the
+lifecycle and guards it references, from the pack's own ``lifecycles/`` and
+``guards/``, so the supplied copy is self-contained. There is no default source, no
 fetching, and an id already supplied is refused, never overwritten (FR-005).
 """
 
@@ -86,11 +99,10 @@ import zlib
 from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import IO, Any
+from typing import IO, TYPE_CHECKING, Any
 
 import yaml
 
-from kernel.mission_runtime_shape import step_ids_declare_wp_iteration
 from kernel.requirement_kind_vocabulary import REQUIREMENT_KIND_COVERAGES as _KIND_COVERAGES
 from kernel.requirement_kind_vocabulary import REQUIREMENT_PREFIX_PATTERN
 from kernel.tree_removal import remove_tool_owned_tree
@@ -103,8 +115,12 @@ from runtime.next._internal_runtime.schema import (
     MissionTemplate,
     PromptStep,
     PromptTransition,
+    PromptTransitionGuard,
     effective_transitions,
 )
+
+if TYPE_CHECKING:
+    from runtime.next.lifecycle_definition import DefinitionResolver, GuardDefinition, GuardEntry, RecordedLifecycle
 
 DEFINITION_SUFFIX = ".mission-type.yaml"
 SUPPORTED_SCHEMA_MAJOR = "1"
@@ -125,14 +141,27 @@ DEFINITION_FIELDS: frozenset[str] = frozenset(
         "requires_substantive_spec",
         "path_conventions",
         "expected_output_artifacts",
+        "work_package_lifecycle",
     }
 )
 #: The step keys the executor acts on (FR-013).
 STEP_FIELDS: frozenset[str] = frozenset(
-    {"id", "title", "description", "prompt_path", "guidelines_path", "role", "expected_input_artifacts", "expected_output_artifacts", "transitions"}
+    {
+        "id",
+        "title",
+        "description",
+        "prompt_path",
+        "guidelines_path",
+        "role",
+        "expected_input_artifacts",
+        "expected_output_artifacts",
+        "transitions",
+        "work_package_moves",
+        "completes_when",
+    }
 )
 #: The keys of a step's ``transitions`` entry the executor acts on.
-TRANSITION_FIELDS: frozenset[str] = frozenset({"to", "event"})
+TRANSITION_FIELDS: frozenset[str] = frozenset({"to", "event", "guard"})
 #: A transition's event token, as the packs contract states it.
 _EVENT_TOKEN = re.compile(r"[a-z][a-z0-9_-]*")
 #: The step keys carried as written and not interpreted (FR-013).
@@ -226,10 +255,12 @@ class ExpectedArtifact:
 
 @dataclass(frozen=True)
 class StepTransition:
-    """A Mission-level transition a step declares: to a step or ``end``, on an event or on none."""
+    """A Mission-level transition a step declares: to a step or ``end``, on an event or on none, behind its guards."""
 
     to: str
     event: str | None = None
+    #: The guards that choose this transition, in authored order; empty when it is unguarded.
+    guards: tuple[GuardEntry, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -247,6 +278,10 @@ class DefinitionStep:
     #: The Mission-level transitions the step declares, in authored order; empty when it
     #: declares none (it then goes to the next step, the last to ``end``).
     transitions: tuple[StepTransition, ...] = ()
+    #: The lifecycle edges ``(from, to)`` the step performs on a Work Package, in authored order.
+    work_package_moves: tuple[tuple[str, str], ...] = ()
+    #: The states every Work Package must stand in before the step is left; ``None`` when it declares none.
+    completes_when: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -282,6 +317,10 @@ class MissionDefinition:
     digest: str = ""
     #: Where a recorded definition came from, as recorded at create; empty for one read from its source.
     provenance: Mapping[str, str] = field(default_factory=dict)
+    #: The work-package lifecycle the definition declares, expanded; ``None`` when it declares none.
+    lifecycle: RecordedLifecycle | None = None
+    #: Every guard the lifecycle and the step transitions name, by bare id.
+    guards: Mapping[str, GuardDefinition] = field(default_factory=dict)
 
     def step(self, step_id: str) -> DefinitionStep | None:
         for candidate in (*self.steps, *self.on_demand_steps):
@@ -297,8 +336,10 @@ class MissionDefinition:
         return frozenset(patterns)
 
     def code_producing(self) -> bool:
-        """True when the definition declares the steps that iterate work packages (research R-10)."""
-        return step_ids_declare_wp_iteration(step.id for step in (*self.steps, *self.on_demand_steps))
+        """True when the definition's Mission has Work Packages: it declares a lifecycle, or is read under the legacy one."""
+        from runtime.next.lifecycle_definition import legacy_interpretation  # imports this module
+
+        return self.lifecycle is not None or legacy_interpretation(self) is not None
 
     def artifact_name(self, artifact_key: str) -> str | None:
         """The path pattern the definition declares for ``artifact_key``, if it declares one."""
@@ -313,6 +354,9 @@ class MissionDefinition:
         The implicit transition goes to the next step of ``steps`` on no event, and from
         the last step to :data:`END`. An on-demand step, or an unknown id, has none.
         """
+        step = next((candidate for candidate in self.steps if candidate.id == step_id), None)
+        if step is not None and step.transitions:
+            return step.transitions
         return tuple(StepTransition(to=transition.to, event=transition.event) for transition in effective_transitions(self.to_template().steps, step_id))
 
     def blocking_outputs(self, step_id: str) -> frozenset[str]:
@@ -334,8 +378,24 @@ class MissionDefinition:
         """The template the definition names for ``spec.md``, if it names one."""
         return self.output_template("spec.md")
 
+    def _prompt_transition(self, transition: StepTransition) -> PromptTransition:
+        """A step transition as the run template carries it, each guard resolved against its definition."""
+        guards = []
+        for entry in transition.guards:
+            definition = self.guards[entry.ref]
+            guards.append(
+                PromptTransitionGuard(
+                    ref=entry.ref,
+                    implemented_by=definition.implemented_by,
+                    config=dict(entry.config),
+                    blocking=entry.blocking,
+                    on_indeterminate=definition.on_indeterminate or None,
+                )
+            )
+        return PromptTransition(to=transition.to, event=transition.event, guards=guards)
+
     def to_template(self) -> MissionTemplate:
-        """Project onto the engine's run template: the ordered steps, each after the last."""
+        """Project onto the engine's run template: the ordered steps, each after the last, with their transitions' guards."""
         steps: list[PromptStep] = []
         previous: str | None = None
         for step in self.steps:
@@ -346,7 +406,7 @@ class MissionDefinition:
                     description=step.description,
                     prompt=step.prompt,
                     depends_on=[previous] if previous else [],
-                    transitions=[PromptTransition(to=t.to, event=t.event) for t in step.transitions] if step.transitions else None,
+                    transitions=[self._prompt_transition(t) for t in step.transitions] if step.transitions else None,
                 )
             )
             previous = step.id
@@ -441,6 +501,19 @@ class _Reader:
     def read(self, relative: str, where: str) -> str:
         return self.file(relative, where).read_text(encoding="utf-8")
 
+    def has_file(self, relative: str) -> bool:
+        """Whether ``relative`` names a file inside the directory (nothing is recorded by asking)."""
+        candidate = (self.root / relative).resolve()
+        return candidate.is_relative_to(self.root) and candidate.is_file()
+
+    def yaml_file(self, relative: str, where: str) -> object:
+        """The YAML document at ``relative``, read through :meth:`file` so it is recorded and digested."""
+        path = self.file(relative, where)
+        try:
+            return yaml.safe_load(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+            raise MissionDefinitionMalformedError(f"{self.path.name}: {where}: {relative} cannot be read: {exc}") from exc
+
     def artifacts(self, data: Mapping[str, Any], key: str, where: str) -> tuple[ExpectedArtifact, ...]:
         result: list[ExpectedArtifact] = []
         for index, item in enumerate(self.items(data, key, where)):
@@ -476,7 +549,9 @@ class _Reader:
             kinds.append(RequirementKind(prefix=prefix, term=self.text(item, "term", at), coverage=coverage))
         return tuple(kinds)
 
-    def step(self, data: Mapping[str, Any], where: str) -> DefinitionStep:
+    def step(self, data: Mapping[str, Any], where: str, resolver: DefinitionResolver) -> DefinitionStep:
+        from runtime.next.lifecycle_definition import read_completes_when, read_work_package_moves  # imports this module
+
         step_id = self.text(data, "id", where)
         at = f"step {step_id!r}"
         self.closed(data, STEP_FIELDS | CARRIED_STEP_FIELDS, at)
@@ -491,11 +566,18 @@ class _Reader:
             expected_inputs=self.artifacts(data, "expected_input_artifacts", at),
             expected_outputs=self.artifacts(data, "expected_output_artifacts", at),
             substeps=tuple(self.items(data, "substeps", at)),
-            transitions=self.transitions(data, at),
+            transitions=self.transitions(data, at, step_id, resolver),
+            work_package_moves=read_work_package_moves(self, data, at),
+            completes_when=read_completes_when(self, data, at),
         )
 
-    def transitions(self, data: Mapping[str, Any], where: str) -> tuple[StepTransition, ...]:
-        """The step's declared transitions, each checked on its own; targets are checked in :meth:`definition`."""
+    def transitions(self, data: Mapping[str, Any], where: str, step_id: str, resolver: DefinitionResolver) -> tuple[StepTransition, ...]:
+        """The step's declared transitions, each checked on its own; targets are checked in :meth:`definition`.
+
+        A guard and a repeated event are read (#8524 removed both refusals): two transitions
+        on one event are a branch their guards choose. Two *unguarded* ones on one event are
+        refused, since no guard could ever choose between them.
+        """
         if "transitions" not in data:
             return ()
         entries = self.items(data, "transitions", where)
@@ -504,11 +586,6 @@ class _Reader:
         result: list[StepTransition] = []
         for index, item in enumerate(entries):
             at = f"{where}, transitions[{index}]"
-            if "guard" in item:
-                raise MissionDefinitionUnsupportedFieldError(
-                    f"{self.path.name}: {at}: 'guard' is not a field this Core executes: it runs no guard a definition names yet, "
-                    "and a transition it cannot guard is refused rather than taken unguarded"
-                )
             self.closed(item, TRANSITION_FIELDS, at)
             event: str | None = None
             if "event" in item:
@@ -517,13 +594,11 @@ class _Reader:
                     raise self.fail(at, f"'event' must be a token of lower-case letters, digits, '_' and '-', starting with a letter; got {raw!r}")
                 # An absent event counts as `next` (Charter ADR-0050), so the two spellings are one transition.
                 event = None if raw == DEFAULT_EVENT else raw
-            if any(existing.event == event for existing in result):
+            guards = resolver.step_guards(step_id, item["guard"], at) if "guard" in item else ()
+            if not guards and any(existing.event == event and not existing.guards for existing in result):
                 named = f"event {event!r}" if event else "no event"
-                raise self.fail(
-                    at,
-                    f"a second transition on {named}: choosing between them needs guards, which this Core does not execute, so the choice would be arbitrary",
-                )
-            result.append(StepTransition(to=self.text(item, "to", at), event=event))
+                raise self.fail(at, f"a second unguarded transition on {named}: no guard could choose between them, so the choice would be arbitrary")
+            result.append(StepTransition(to=self.text(item, "to", at), event=event, guards=guards))
         return tuple(result)
 
     def check_transitions(self, steps: tuple[DefinitionStep, ...], on_demand: tuple[DefinitionStep, ...]) -> None:
@@ -546,14 +621,19 @@ class _Reader:
             raise MissionDefinitionSchemaUnsupportedError(
                 f"{self.path.name}: schema_version {schema!r} is not supported (this Core reads {SUPPORTED_SCHEMA_MAJOR}.x)"
             )
+        from runtime.next.lifecycle_definition import DefinitionResolver, check_step_declarations  # imports this module
+
         self.closed(data, DEFINITION_FIELDS | CARRIED_DEFINITION_FIELDS, "the definition")
         mission_id = self.text(data, "id", "the definition")
         if self.path.name != f"{mission_id}{DEFINITION_SUFFIX}":
             raise self.fail("the definition", f"id {mission_id!r} does not match the file name")
-        steps = tuple(self.step(item, f"steps[{i}]") for i, item in enumerate(self.items(data, "steps", "the definition")))
+        resolver = DefinitionResolver(self, self.path.name)
+        lifecycle = resolver.lifecycle(data["work_package_lifecycle"]) if "work_package_lifecycle" in data else None
+        steps = tuple(self.step(item, f"steps[{i}]", resolver) for i, item in enumerate(self.items(data, "steps", "the definition")))
         if not steps:
             raise self.fail("the definition", "declares no steps")
-        on_demand = tuple(self.step(item, f"on_demand_steps[{i}]") for i, item in enumerate(self.items(data, "on_demand_steps", "the definition")))
+        on_demand = tuple(self.step(item, f"on_demand_steps[{i}]", resolver) for i, item in enumerate(self.items(data, "on_demand_steps", "the definition")))
+        check_step_declarations(lifecycle, (*steps, *on_demand), self.path.name)
         seen: set[str] = set()
         for step in (*steps, *on_demand):
             if step.id in seen:
@@ -577,6 +657,8 @@ class _Reader:
             root=self.root,
             files=tuple(sorted(named.relative_to(self.root).as_posix() for named in self.named)),
             digest=self._digest(),
+            lifecycle=lifecycle,
+            guards=dict(sorted(resolver.guards.items())),
         )
 
     def _digest(self) -> str:
@@ -815,18 +897,22 @@ SUPPLY_ARCHIVE_SUFFIXES: tuple[str, ...] = (".tar.gz", ".zip")
 _STAGING_PREFIX = ".mission-type-supply-"
 
 
-def read_supply(source: Path, staging: Path) -> tuple[MissionDefinition, ...]:
+def read_supply(source: Path, staging: Path, *, mission_type: str | None = None) -> tuple[MissionDefinition, ...]:
     """Stage the supply ``source`` into the empty directory ``staging`` and validate every definition in it.
 
     ``source`` is one mission-type directory (its name is the id), or a
     ``.tar.gz`` / ``.zip`` archive whose top-level directories are mission-type
-    directories. Nothing is read from the network. Every member is checked
+    directories. With ``mission_type``, ``source`` is a pack root instead, and only
+    that type is staged, with what it references (:func:`_stage_pack_mission_type`).
+    Nothing is read from the network. Every member is checked
     before it is written: an absolute or ``..`` path, a symlink, hard link,
     device or FIFO member, or a symlink in a directory that leaves it, is refused
     (:class:`MissionDefinitionSupplyUnsafeError`). The returned definitions are
     rooted in ``staging``; the caller moves them into place or discards them.
     """
-    if source.is_dir():
+    if mission_type is not None:
+        _stage_pack_mission_type(source, staging, mission_type)
+    elif source.is_dir():
         _stage_directory(source, staging / source.resolve().name)
     elif source.is_file() and source.name.endswith(".tar.gz"):
         _stage_archive(source, staging, _tar_members)
@@ -853,7 +939,12 @@ def _load_staged(source: Path, directory: Path) -> MissionDefinition:
     try:
         return _load_named(directory, directory.name)
     except MissionDefinitionError as exc:
-        label = str(source) if source.is_dir() else f"{source}: {directory.name}/"
+        if not source.is_dir():
+            label = f"{source}: {directory.name}/"
+        elif source.resolve().name == directory.name:
+            label = str(source)
+        else:  # a pack root: the type was staged from its missions/<id>/
+            label = str(source / PACK_MISSIONS_DIRNAME / directory.name)
         message = str(exc)
         for staged in {str(directory.resolve()), str(directory)}:
             message = message.replace(staged, label)
@@ -900,6 +991,97 @@ def _stage_directory_entry(source: Path, root: Path, path: Path, destination: Pa
         shutil.copyfile(path, destination)
     else:
         raise _unsafe(source, member, "is not a plain file or directory (a device, FIFO or socket)")
+
+
+# -- pack-root supply (plan D9) ------------------------------------------------
+
+#: Where a pack keeps its Mission Types, relative to its root (the packs contract's layout).
+PACK_MISSIONS_DIRNAME = "missions"
+
+
+def _stage_pack_mission_type(pack_root: Path, staging: Path, mission_type: str) -> None:
+    """Stage ``<pack_root>/missions/<mission_type>/`` with the lifecycle and guards it references.
+
+    The pack keeps a type's lifecycle and guards beside its ``missions/``, in
+    ``lifecycles/`` and ``guards/``; they are copied into the staged directory, so
+    the copy carries what it names. A referenced file the pack lacks is left for the
+    loader to refuse by name. A file the type's own directory already carries is
+    kept when it is identical to the pack's, and refused when it differs.
+    """
+    from runtime.next.lifecycle_definition import (  # imports this module
+        GUARD_SUFFIX,
+        GUARDS_DIRNAME,
+        LIFECYCLE_SUFFIX,
+        LIFECYCLES_DIRNAME,
+    )
+
+    if not pack_root.is_dir():
+        raise MissionDefinitionNotFoundError(f"No pack root at {pack_root}")
+    source = pack_root / PACK_MISSIONS_DIRNAME / mission_type
+    if not source.is_dir():
+        raise MissionDefinitionNotFoundError(f"{pack_root} holds no Mission Type {mission_type!r} (no {PACK_MISSIONS_DIRNAME}/{mission_type}/ directory)")
+    target = staging / mission_type
+    _stage_directory(source, target)
+    lifecycle, guards = _pack_references(target / f"{mission_type}{DEFINITION_SUFFIX}", pack_root, LIFECYCLES_DIRNAME, LIFECYCLE_SUFFIX)
+    wanted = [f"{LIFECYCLES_DIRNAME}/{lifecycle}{LIFECYCLE_SUFFIX}"] if lifecycle else []
+    wanted.extend(f"{GUARDS_DIRNAME}/{guard}{GUARD_SUFFIX}" for guard in sorted(guards))
+    root = pack_root.resolve()
+    for relative in wanted:
+        _stage_pack_file(pack_root, root, relative, target)
+
+
+def _pack_references(definition: Path, pack_root: Path, lifecycles_dirname: str, lifecycle_suffix: str) -> tuple[str | None, set[str]]:
+    """The bare lifecycle id and guard ids a staged definition references, read leniently.
+
+    Anything malformed is left for the loader, which refuses it by name.
+    """
+    from runtime.next.lifecycle_definition import split_reference  # imports this module
+
+    def bare(reference: object, kind: str) -> str | None:
+        try:
+            return split_reference(reference, kind)[1] if isinstance(reference, str) else None
+        except MissionDefinitionMalformedError:
+            return None
+
+    data = _lenient_yaml(definition)
+    declared = data.get("work_package_lifecycle")
+    declared = declared if isinstance(declared, Mapping) else {}
+    references = [entry.get("guard") for entry in _mappings(declared.get("add_guards"))]
+    for step in (*_mappings(data.get("steps")), *_mappings(data.get("on_demand_steps"))):
+        references.extend(transition.get("guard") for transition in _mappings(step.get("transitions")))
+    lifecycle = bare(declared.get("lifecycle"), "lifecycle")
+    if lifecycle:
+        authored = _lenient_yaml(pack_root / lifecycles_dirname / f"{lifecycle}{lifecycle_suffix}")
+        references.extend(transition.get("guard") for transition in _mappings(authored.get("transitions")))
+    guards = {name for entries in references for entry in _mappings(entries) if (name := bare(entry.get("ref"), "guard"))}
+    return lifecycle, guards
+
+
+def _lenient_yaml(path: Path) -> Mapping[str, Any]:
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        return {}
+    return data if isinstance(data, Mapping) else {}
+
+
+def _mappings(value: object) -> list[Mapping[str, Any]]:
+    return [item for item in value if isinstance(item, Mapping)] if isinstance(value, list) else []
+
+
+def _stage_pack_file(pack_root: Path, root: Path, relative: str, target: Path) -> None:
+    path = root / relative
+    if not path.exists() and not path.is_symlink():
+        return  # the loader refuses the unresolved reference by name
+    destination = target / relative
+    if destination.exists():
+        if destination.read_bytes() != path.resolve().read_bytes():
+            raise MissionDefinitionMalformedError(
+                f"{pack_root}: the Mission Type's directory carries its own {relative}, which differs from the pack's; nothing was placed"
+            )
+        return
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    _stage_directory_entry(pack_root, root, path, destination)
 
 
 # -- archive supply -----------------------------------------------------------
@@ -1001,21 +1183,21 @@ def _zip_members(source: Path) -> Generator[_Member]:
 # -- placement ----------------------------------------------------------------
 
 
-def check_supply(sources: Sequence[Path]) -> tuple[MissionDefinition, ...]:
+def check_supply(sources: Sequence[Path], *, mission_type: str | None = None) -> tuple[MissionDefinition, ...]:
     """Validate ``sources`` as :func:`supply_definitions` would, writing nothing to the project.
 
     Refuses what :func:`read_supply` refuses and an id that two sources both supply.
     """
     with tempfile.TemporaryDirectory(prefix=_STAGING_PREFIX) as scratch:
-        return _read_all(sources, Path(scratch))
+        return _read_all(sources, Path(scratch), mission_type)
 
 
-def _read_all(sources: Sequence[Path], staging: Path) -> tuple[MissionDefinition, ...]:
+def _read_all(sources: Sequence[Path], staging: Path, mission_type: str | None = None) -> tuple[MissionDefinition, ...]:
     definitions: list[MissionDefinition] = []
     for index, source in enumerate(sources):
         area = staging / str(index)
         area.mkdir()
-        definitions.extend(read_supply(source, area))
+        definitions.extend(read_supply(source, area, mission_type=mission_type))
     seen: set[str] = set()
     for definition in definitions:
         if definition.id in seen:
@@ -1024,8 +1206,11 @@ def _read_all(sources: Sequence[Path], staging: Path) -> tuple[MissionDefinition
     return tuple(definitions)
 
 
-def supply_definitions(project_root: Path, sources: Sequence[Path]) -> tuple[MissionDefinition, ...]:
+def supply_definitions(project_root: Path, sources: Sequence[Path], *, mission_type: str | None = None) -> tuple[MissionDefinition, ...]:
     """Place the definitions in ``sources`` into ``project_root``'s ``.kittify/mission-types/<id>/``.
+
+    With ``mission_type``, each source is a pack root and only that type is taken
+    from it, with the lifecycle and guards it references (:func:`read_supply`).
 
     All or nothing: every source is staged in a temporary directory beside the
     destination and validated there; an id already supplied is refused
@@ -1038,7 +1223,7 @@ def supply_definitions(project_root: Path, sources: Sequence[Path]) -> tuple[Mis
     destination.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=_STAGING_PREFIX, dir=destination.parent))
     try:
-        staged = _read_all(sources, staging)
+        staged = _read_all(sources, staging, mission_type)
         _refuse_present(staged, destination)
         destination.mkdir(exist_ok=True)
         _rename_into_place(staged, destination)

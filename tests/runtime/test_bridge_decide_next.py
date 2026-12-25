@@ -134,7 +134,9 @@ def _engine_returning(decision: NextDecision) -> Any:
     """Fake ``runtime_next_step``: like the engine, it calls the abort-only
     ``before_run_completed`` guard on the transition into terminal."""
 
-    def _step(run_ref: Any, *, agent_id: str, result: str, emitter: Any, before_run_completed: Any = None, record: Any = None) -> NextDecision:
+    def _step(
+        run_ref: Any, *, agent_id: str, result: str, emitter: Any, before_run_completed: Any = None, record: Any = None, guard_check: Any = None
+    ) -> NextDecision:
         if decision.kind == "terminal" and before_run_completed is not None:
             before_run_completed()
         return decision
@@ -454,7 +456,7 @@ def test_bootstrap_preserves_phase_and_guards_when_optional_seed_unavailable(
     assert ctx.current_step_id == "implement"
     assert context_calls[0]["step_id"] == "implement"
     assert context_calls[0]["mission_state"] == "implement"
-    monkeypatch.setattr(decision_mapping, "_is_wp_iteration_step", lambda _: True)
+    monkeypatch.setattr(decision_mapping, "_is_wp_iteration_step", lambda *_: True)
 
     def unavailable_status(*args: Any, **kwargs: Any) -> bool:
         raise CanonicalStatusNotFoundError("guard still active")
@@ -524,7 +526,7 @@ def test_dependency_gate_returns_none_without_current_step(tmp_path: Path, monke
 
 def test_dependency_gate_returns_blocked_decision_on_status_lookup_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ctx = _make_ctx(tmp_path, current_step_id="implement")
-    monkeypatch.setattr(decision_mapping, "_is_wp_iteration_step", lambda step: True)
+    monkeypatch.setattr(decision_mapping, "_is_wp_iteration_step", lambda step, *_: True)
 
     def _raise(*_a: Any, **_kw: Any) -> bool:
         raise CanonicalStatusNotFoundError("no status file")
@@ -541,7 +543,7 @@ def test_dependency_gate_returns_blocked_decision_on_status_lookup_failure(tmp_p
 
 def test_dependency_gate_stays_in_step_when_wps_remain(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ctx = _make_ctx(tmp_path, current_step_id="implement")
-    monkeypatch.setattr(decision_mapping, "_is_wp_iteration_step", lambda step: True)
+    monkeypatch.setattr(decision_mapping, "_is_wp_iteration_step", lambda step, *_: True)
     monkeypatch.setattr(bridge_guards, "_should_advance_wp_step", lambda step, fd, **kw: False)
     monkeypatch.setattr(rb, "_check_cli_guards", _raising)
 
@@ -562,7 +564,7 @@ def test_dependency_gate_stays_in_step_when_wps_remain(tmp_path: Path, monkeypat
 
 def test_dependency_gate_stays_in_step_with_guard_failures_on_advance(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ctx = _make_ctx(tmp_path, current_step_id="implement")
-    monkeypatch.setattr(decision_mapping, "_is_wp_iteration_step", lambda step: True)
+    monkeypatch.setattr(decision_mapping, "_is_wp_iteration_step", lambda step, *_: True)
     monkeypatch.setattr(bridge_guards, "_should_advance_wp_step", lambda step, fd, **kw: True)
     monkeypatch.setattr(rb, "_check_cli_guards", lambda step, fd, **kw: ["missing artifact"])
 
@@ -583,7 +585,7 @@ def test_dependency_gate_stays_in_step_with_guard_failures_on_advance(tmp_path: 
 
 def test_dependency_gate_falls_through_when_wp_step_advances_cleanly(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ctx = _make_ctx(tmp_path, current_step_id="implement")
-    monkeypatch.setattr(decision_mapping, "_is_wp_iteration_step", lambda step: True)
+    monkeypatch.setattr(decision_mapping, "_is_wp_iteration_step", lambda step, *_: True)
     monkeypatch.setattr(bridge_guards, "_should_advance_wp_step", lambda step, fd, **kw: True)
     monkeypatch.setattr(rb, "_check_cli_guards", lambda step, fd, **kw: [])
 
@@ -592,7 +594,7 @@ def test_dependency_gate_falls_through_when_wp_step_advances_cleanly(tmp_path: P
 
 def test_dependency_gate_returns_step_decision_for_non_wp_guard_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ctx = _make_ctx(tmp_path, current_step_id="specify")
-    monkeypatch.setattr(decision_mapping, "_is_wp_iteration_step", lambda step: False)
+    monkeypatch.setattr(decision_mapping, "_is_wp_iteration_step", lambda step, *_: False)
     monkeypatch.setattr(rb, "_check_cli_guards", lambda step, fd, **kw: ["spec incomplete"])
     monkeypatch.setattr(rb, "_state_to_action", lambda step, slug, fd, root, **_kw: ("specify", None, None))
     prompt_path = tmp_path / "prompt.md"
@@ -619,7 +621,7 @@ def test_dependency_gate_uses_ctx_mission_type_when_feature_dir_has_no_meta(tmp_
     # held by that declaration, not by its name.
     record_mission_type(feature_dir)
     assert rb.get_mission_type(ctx.feature_dir) == ""
-    monkeypatch.setattr(decision_mapping, "_is_wp_iteration_step", lambda step: False)
+    monkeypatch.setattr(decision_mapping, "_is_wp_iteration_step", lambda step, *_: False)
     monkeypatch.setattr(rb, "_state_to_action", lambda step, slug, fd, root, **_kw: ("specify", None, None))
     prompt_path = tmp_path / "prompt.md"
     prompt_path.write_text("hello", encoding="utf-8")
@@ -638,7 +640,7 @@ def test_dependency_gate_uses_ctx_mission_type_when_feature_dir_has_no_meta(tmp_
 
 def test_dependency_gate_falls_back_to_blocked_when_no_action_mapped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ctx = _make_ctx(tmp_path, current_step_id="mystery_step")
-    monkeypatch.setattr(decision_mapping, "_is_wp_iteration_step", lambda step: False)
+    monkeypatch.setattr(decision_mapping, "_is_wp_iteration_step", lambda step, *_: False)
     monkeypatch.setattr(rb, "_check_cli_guards", lambda step, fd, **kw: ["blocked"])
     monkeypatch.setattr(rb, "_state_to_action", lambda *a, **kw: (None, None, None))
     monkeypatch.setattr(rb, "_build_prompt_or_error", _raising)

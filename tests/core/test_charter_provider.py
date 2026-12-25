@@ -11,6 +11,7 @@ Charter supplies is written so Core's executor reads it as it reads any other.
 from __future__ import annotations
 
 import enum
+import json
 import sys
 import types
 from dataclasses import dataclass, field
@@ -23,7 +24,13 @@ import urllib3
 
 from openkitty_charter_client import models
 
-from runtime.next.mission_definition import DEFINITION_SUFFIX, MissionDefinitionUnsupportedFieldError, load_mission_definition
+from runtime.next.lifecycle_definition import (
+    GuardAssetUnsupportedError,
+    GuardNotApplicableToStepError,
+    LifecycleNotRecordableError,
+    LifecycleReferenceUnresolvedError,
+)
+from runtime.next.mission_definition import DEFINITION_SUFFIX, load_mission_definition
 from specify_cli.core import charter_provider as cp
 from specify_cli.core import governance_provider as gp
 
@@ -497,6 +504,7 @@ def _recorded(recorded: cp.RecordedDefinition) -> dict[str, Any]:
 
 
 def _lifecycle() -> Any:
+    """research-inquiry's lifecycle as Charter serves it: states Events 12 cannot record (spec C-005)."""
     state = lambda sid, terminal=False: models.MissionLifecycleState(id=sid, title=sid, terminal=terminal)  # noqa: E731
     return models.MissionWorkPackageLifecycle(
         ref="research-inquiry", pack="xbase", id="research-inquiry", title="Inquiry", initial="proposed",
@@ -505,32 +513,184 @@ def _lifecycle() -> Any:
     )  # fmt: skip
 
 
+#: The Open Packs foundation pack WP01 pins as a test fact: its work-package lifecycle and guards, as authored.
+_FOUNDATION = Path(__file__).resolve().parents[1] / "next" / "fixtures" / "lifecycles" / "foundation"
+
+
+def _served_entry(ref: str, pack: str = "foundation", config: dict[str, Any] | None = None, blocking: bool = True) -> Any:
+    source = models.MissionGuardSource(kind="lifecycle", pack=pack, id="work-package")
+    return models.MissionGuardEntry(guard=ref, pack=pack, config=json.dumps(config) if config is not None else None, blocking=blocking, source=source)
+
+
+def _served_guard(document: dict[str, Any], pack: str = "foundation") -> Any:
+    """A guard file as Charter serves it: its config schema as JSON text."""
+    served = {key: value for key, value in document.items() if key not in ("schema_version", "config_schema", "implemented_by", "on_indeterminate")}
+    served.update(pack=pack, implementedBy=document["implemented_by"], _links={})
+    if "config_schema" in document:
+        served["configSchema"] = json.dumps(document["config_schema"])
+    if "on_indeterminate" in document:
+        served["onIndeterminate"] = document["on_indeterminate"]
+    return models.MissionGuard.from_dict(served)
+
+
+def _served_foundation() -> dict[str, Any]:
+    """The foundation work-package lifecycle and its guards as Charter rc.10 resolves them: every edge expanded."""
+    import yaml
+
+    authored = yaml.safe_load((_FOUNDATION / "lifecycles" / "work-package.lifecycle.yaml").read_text(encoding="utf-8"))
+    transitions = [
+        models.MissionLifecycleTransition(
+            var_from=source, to=item["to"], event=item.get("event", "next"), guards=[_served_entry(entry["ref"]) for entry in item.get("guard", [])]
+        )
+        for item in authored["transitions"]
+        for source in ([item["from"]] if isinstance(item["from"], str) else item["from"])
+    ]
+    states = [
+        models.MissionLifecycleState(id=state["id"], title=state["title"], description=state.get("description"), terminal=state.get("terminal", False))
+        for state in authored["states"]
+    ]
+    lifecycle = models.MissionWorkPackageLifecycle(
+        ref="work-package", pack="foundation", id="work-package", title=authored["title"], description=authored["description"],
+        initial=authored["initial"], states=states, transitions=transitions,
+    )  # fmt: skip
+    guards = [_served_guard(yaml.safe_load(path.read_text(encoding="utf-8"))) for path in sorted((_FOUNDATION / "guards").glob("*.guard.yaml"))]
+    return {"lifecycle": lifecycle, "guards": guards}
+
+
+def _authored_foundation(tmp_path: Path) -> Any:
+    """The same lifecycle read by the one reader from the pack's own files: what the served copy must reload as."""
+    import shutil
+
+    directory = tmp_path / "authored" / "software-dev"
+    shutil.copytree(_FOUNDATION / "missions" / "software-dev", directory)
+    shutil.copytree(_FOUNDATION / "lifecycles", directory / "lifecycles")
+    shutil.copytree(_FOUNDATION / "guards", directory / "guards")
+    return load_mission_definition(directory)
+
+
+def test_a_served_lifecycle_and_its_guards_are_recorded_and_reload_as_served(established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    # FR-001: the record is self-contained. Charter's resolved lifecycle and guards are written as authored
+    # files, and the one reader loads them exactly as it loads the pack's own copy.
+    review_ref = models.MissionStepTransition(to="end", event="next", guards=[_served_entry("review-ref")], implicit=False)
+    served = _Service(
+        **_served_foundation(),
+        moves={"plan": [models.MissionWorkPackageMove(var_from="planned", to="claimed")]},
+        completes={"plan": models.MissionCompletesWhen(work_packages_in=["for_review", "in_review"])},
+        transitions={"plan": [review_ref]},
+    )
+    _install(monkeypatch, served)
+
+    recorded = cp.obtain_definition(established, "checks", tmp_path / "def")
+
+    assert isinstance(recorded, cp.RecordedDefinition)
+    assert recorded.lifecycle_pack == "foundation"
+    definition = load_mission_definition(recorded.directory)
+    authored = _authored_foundation(tmp_path)
+    assert definition.lifecycle is not None
+    assert definition.lifecycle == authored.lifecycle
+    plan = definition.step("plan")
+    assert plan is not None
+    assert (plan.work_package_moves, plan.completes_when) == ((("planned", "claimed"),), ("for_review", "in_review"))
+    assert [(t.to, [g.ref for g in t.guards]) for t in plan.transitions] == [("end", ["review-ref"])]
+    # One consistent form: every reference in the record is a bare id, and the lifecycle adds no guard of its own.
+    assert _recorded(recorded)["work_package_lifecycle"] == {"lifecycle": "work-package"}
+    assert {path.name for path in (recorded.directory / "guards").iterdir()} == {path.name for path in (_FOUNDATION / "guards").iterdir()}
+
+
+def test_a_served_guard_config_is_recorded_as_its_authored_tree(established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    # The contract carries a config and a config schema as JSON text; the record holds the trees, and the reader checks one against the other.
+    foundation = _served_foundation()
+    schema = {"type": "object", "properties": {"minimum": {"type": "integer"}}, "additionalProperties": False}
+    foundation["guards"] = [
+        _served_guard({**g.to_dict(), "implemented_by": g.implemented_by, "config_schema": schema}) if g.id == "implementation-ready" else g
+        for g in foundation["guards"]
+    ]
+    for transition in foundation["lifecycle"].transitions:
+        if (transition.var_from, transition.to) == ("in_progress", "for_review"):
+            transition.guards[0] = _served_entry("implementation-ready", config={"minimum": 2}, blocking=False)
+    _install(monkeypatch, _Service(**foundation))
+
+    recorded = cp.obtain_definition(established, "checks", tmp_path / "def")
+
+    assert isinstance(recorded, cp.RecordedDefinition)
+    lifecycle = load_mission_definition(recorded.directory).lifecycle
+    assert lifecycle is not None
+    entry = lifecycle.edges[("in_progress", "for_review")].guards[0]
+    assert (entry.ref, dict(entry.config), entry.blocking) == ("implementation-ready", {"minimum": 2}, False)
+    assert lifecycle.guards["implementation-ready"].config_schema == schema
+
+
+def _asset_guard(guard_id: str) -> Any:
+    return _served_guard({"id": guard_id, "title": guard_id, "interface": "guard/1", "implemented_by": f"asset:{guard_id}.py"}, pack="xbase")
+
+
+def _builtin_guard(guard_id: str) -> Any:
+    return _served_guard({"id": guard_id, "title": guard_id, "interface": "guard/1", "implemented_by": f"builtin:{guard_id}"}, pack="xbase")
+
+
 @pytest.mark.parametrize(
-    ("served", "field_named"),
+    ("served", "refusal", "named"),
     [
-        ({"lifecycle": _lifecycle()}, "work_package_lifecycle"),
-        ({"moves": {"plan": [models.MissionWorkPackageMove(var_from="proposed", to="investigating")]}}, "work_package_moves"),
-        ({"completes": {"plan": models.MissionCompletesWhen(work_packages_in=["accepted"])}}, "completes_when"),
-        ({"transitions": {"plan": [_authored("end", guards=(_guard_entry(),))]}}, "guard"),
+        ({"lifecycle": _lifecycle()}, LifecycleNotRecordableError, "'proposed'"),
+        ({"moves": {"plan": [models.MissionWorkPackageMove(var_from="proposed", to="investigating")]}}, LifecycleReferenceUnresolvedError, "'work_package_moves'"),
+        ({"completes": {"plan": models.MissionCompletesWhen(work_packages_in=["accepted"])}}, LifecycleReferenceUnresolvedError, "'completes_when'"),
         (
-            {"transitions": {"plan": [models.MissionStepTransition(to="end", event="next", guards=[_guard_entry("step_enhancement")], implicit=True)]}},
-            "guard",
+            {"transitions": {"plan": [_authored("end", guards=(_guard_entry(),))]}, "guards": [_asset_guard("evidence-present")]},
+            GuardAssetUnsupportedError,
+            "'evidence-present'",
+        ),
+        (
+            {
+                "transitions": {"plan": [models.MissionStepTransition(to="end", event="next", guards=[_served_entry("dependency-ready", "xbase")], implicit=True)]},
+                "guards": [_builtin_guard("dependency-ready")],
+            },
+            GuardNotApplicableToStepError,
+            "'dependency-ready'",
         ),
     ],
-    ids=["lifecycle", "moves", "completes-when", "transition-guard", "implicit-transition-guard"],
+    ids=["unrecordable-lifecycle", "moves", "completes-when", "asset-guard", "implicit-transition-guard"],
 )
 def test_what_core_cannot_execute_is_refused_by_name_as_local_supply_is(
-    established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, served: dict[str, Any], field_named: str
+    established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, served: dict[str, Any], refusal: type[Exception], named: str
 ) -> None:
-    # #8524: never record a different definition from the one Charter put in force. The recorded copy
-    # carries the field, so the one reader refuses it with the code a locally supplied copy gets.
+    # #8524, FR-002: never record a different definition from the one Charter put in force. The recorded copy
+    # carries what was served, so the one reader refuses it with the code a locally supplied copy gets.
     _install(monkeypatch, _Service(**served))
 
     recorded = cp.obtain_definition(established, "checks", tmp_path / "def")
 
     assert isinstance(recorded, cp.RecordedDefinition)
-    with pytest.raises(MissionDefinitionUnsupportedFieldError, match=repr(field_named)):
+    with pytest.raises(refusal, match=named) as refused:
         load_mission_definition(recorded.directory)
+    # A governed project cannot supply a definition locally, so no refusal on this route points there.
+    assert "mission-type add" not in str(refused.value)
+
+
+def test_a_guard_entry_naming_a_guard_the_type_does_not_serve_is_a_contract_mismatch(
+    established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # Recorded, the reference would resolve to no file; the answer is incomplete, and nothing is written.
+    _install(monkeypatch, _Service(transitions={"plan": [_authored("end", guards=(_guard_entry(),))]}))
+
+    result = cp.obtain_definition(established, "checks", tmp_path / "def")
+
+    assert isinstance(result, gp.Unavailable)
+    assert result.code is gp.UnavailableCode.CONTRACT_MISMATCH
+    assert "'evidence-present'" in result.detail
+    assert not (tmp_path / "def").exists()
+
+
+def test_two_served_guards_of_one_id_are_not_recorded(established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    # The record names guards by bare id, one file each; which of two packs' guards is meant could not be told.
+    foundation = _served_foundation()
+    foundation["guards"].append(_builtin_guard("review-ref"))
+    _install(monkeypatch, _Service(**foundation))
+
+    result = cp.obtain_definition(established, "checks", tmp_path / "def")
+
+    assert isinstance(result, cp.Unrecordable)
+    assert "review-ref" in result.detail
+    assert not (tmp_path / "def").exists()
 
 
 def test_a_definition_not_in_force_is_refused(established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

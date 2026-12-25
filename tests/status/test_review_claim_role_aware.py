@@ -34,6 +34,10 @@ from specify_cli.status.models import (
 from specify_cli.status.store import append_annotations_atomic_verified
 from specify_cli.status.transitions import validate_transition
 from tests._support.status_seed import seed_status_event
+from runtime.next.lifecycle_definition import work_package_lifecycle
+
+#: The lifecycle a Mission recorded without one is decided by: Core's incumbent machine (NFR-002 ratchet).
+LEGACY_LIFECYCLE = work_package_lifecycle(None)
 
 pytestmark = pytest.mark.fast
 
@@ -153,6 +157,7 @@ def test_validate_transition_allows_reviewer_over_implementer_holder() -> None:
         "for_review",
         "in_review",
         GuardContext(actor="reviewer-renata", current_actor="implementer-ivan"),
+        lifecycle=LEGACY_LIFECYCLE,
     )
     assert ok is True, f"expected allow-only guard, got error={error}"
 
@@ -163,6 +168,7 @@ def test_validate_transition_allows_distinct_reviewer_at_for_review() -> None:
         "for_review",
         "in_review",
         GuardContext(actor="reviewer-b", current_actor="reviewer-a"),
+        lifecycle=LEGACY_LIFECYCLE,
     )
     assert ok is True, f"guard must be allow-only; error={error}"
 
@@ -173,6 +179,7 @@ def test_validate_transition_still_requires_actor() -> None:
         "for_review",
         "in_review",
         GuardContext(actor=""),
+        lifecycle=LEGACY_LIFECYCLE,
     )
     assert ok is False
     assert error and "actor" in error.lower()

@@ -11,8 +11,15 @@ payload contracts, whose semantics fit each fact the run engine states:
 * the question an issued step leaves open, and the declared event that answered
   it: ``DecisionInputRequested`` (its ``options`` are the step's declared
   events) and ``DecisionInputAnswered``;
-* a step completed with its result: ``NextStepAutoCompleted``; with the event
-  that answered it and the recorded definition, that names the transition taken;
+* a step completed with its result: ``NextStepAutoCompleted``;
+* the step transition taken (from step, to step, event; FR-006, plan D1): the
+  step left is the ``NextStepAutoCompleted``, the event the ``DecisionInputAnswered``
+  written with it (none: ``next``), and the step gone to the ``NextStepIssued`` that
+  follows it, or ``MissionRunCompleted`` for the definition's end. Where guards chose
+  the transition, a replay takes it from these rows and never judges the guards again
+  (``engine.recorded_transition_target``). The guards' outcomes are not recorded: the
+  ``mission_next`` payloads are closed (``extra="forbid"``) and Events has no carrier
+  for them yet (spec-kitty-events #393, with #390);
 * the definition's terminal reached: ``MissionRunCompleted``; and the run begun:
   ``MissionRunStarted``.
 

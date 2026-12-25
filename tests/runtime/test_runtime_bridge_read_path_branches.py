@@ -28,6 +28,7 @@ from typing import Any
 import pytest
 
 from mission_runtime import ActionContextError
+from runtime.next.lifecycle_definition import mission_work
 from runtime.next.runtime_bridge_decision_log import DecisionGitLogUnavailable, _wrap_with_decision_git_log
 from runtime.next.runtime_bridge_decision_mapping import (
     _WP_BOARD_DECLINE,
@@ -35,7 +36,7 @@ from runtime.next.runtime_bridge_decision_mapping import (
     _finalized_task_board_override_step,
     _reduced_wp_lane,
     _resolve_wp_board_action,
-    _resolve_wp_board_review_action,
+    _resolve_wp_board_step_action,
 )
 from runtime.next.runtime_bridge_query import QueryModeValidationError, _query_read_runtime_plan
 from specify_cli.coordination.workspace import CoordinationWorkspaceUnavailable
@@ -153,12 +154,15 @@ def test_wp_board_review_action_blocks_when_reviewable_wp_vanished_on_reread(tmp
     board = tmp_path / "tasks"
     board.mkdir()
 
-    action = _resolve_wp_board_review_action(_MISSION, tmp_path, board, tmp_path)
+    work = mission_work(None)
+    review = work.step("review")
+    assert review is not None
+    action = _resolve_wp_board_step_action(review, work, _MISSION, tmp_path, board, tmp_path)
 
     assert action.board_step == "review"
     assert action.wp_id is None
     assert action.blocked_reason is not None
-    assert action.blocked_reason.startswith("Board reported a reviewable work package but none was found on re-read.")
+    assert action.blocked_reason.startswith("Board reported a work package for step 'review' but none was found on re-read.")
     assert _MISSION in action.blocked_reason
 
 

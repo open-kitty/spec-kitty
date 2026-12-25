@@ -24,6 +24,7 @@ not Core's.
 from __future__ import annotations
 
 import base64
+import json
 import os
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
@@ -34,6 +35,7 @@ import yaml
 from packaging.version import InvalidVersion, Version
 
 from runtime.next._internal_runtime.schema import DEFAULT_EVENT
+from runtime.next.lifecycle_definition import GUARD_SUFFIX, GUARDS_DIRNAME, LIFECYCLE_SUFFIX, LIFECYCLES_DIRNAME
 from runtime.next.mission_definition import DEFINITION_SUFFIX
 from specify_cli.core.governance_provider import (
     Answered,
@@ -60,6 +62,10 @@ MISSION_TYPE_KIND = "mission_type"
 SOURCE_FINGERPRINT_HEADER = "Charter-Source-Fingerprint"
 #: The largest page the contract allows for the effective list.
 _PAGE_SIZE = 200
+#: The ``schema_version`` written into a served lifecycle or guard. The contract serves both resolved and
+#: without their document's version; schema 1 is the one ``lifecycle.schema.json`` and ``guard.schema.json``
+#: publish, and the one the reader accepts.
+_SERVED_DOCUMENT_SCHEMA = "1.0"
 
 
 # 408 and 429 say the provider cannot answer now; they are not its answer.
@@ -98,6 +104,8 @@ class RecordedDefinition:
     governance_fingerprint: str
     source_fingerprint: str
     pack_id: str
+    #: The pack that holds the work-package lifecycle Charter resolved for the type; ``None`` when it declares none.
+    lifecycle_pack: str | None = None
 
 
 @dataclass(frozen=True)
@@ -384,6 +392,7 @@ def _write_definition(session: _Session, activation: str, mission_type: str, des
         raise _NoAnswer(UnavailableCode.NO_ANSWER, f"activation {activation} changed while its {mission_type} definition was read; nothing was recorded, ask again")
 
     files = _Files()
+    guards = _ServedGuards(definition.guards or (), files)
     record: dict[str, Any] = {
         "schema_version": definition.schema_version,
         "id": definition.id,
@@ -391,8 +400,8 @@ def _write_definition(session: _Session, activation: str, mission_type: str, des
         "description": definition.description,
         "requires_substantive_spec": definition.requires_substantive_spec,
         "expected_output_artifacts": [_artifact(a) for a in definition.expected_output_artifacts],
-        "steps": [_step(step, files) for step in steps if not step.on_demand],
-        "on_demand_steps": [_step(step, files) for step in steps if step.on_demand],
+        "steps": [_step(step, files, guards) for step in steps if not step.on_demand],
+        "on_demand_steps": [_step(step, files, guards) for step in steps if step.on_demand],
     }
     # Recorded as served, so the frozen definition holds what Charter declared (ADR-0092); a type
     # that declares none omits the key, as ADR-0092 decision 3 writes it. Core's requirement IDs
@@ -403,16 +412,26 @@ def _write_definition(session: _Session, activation: str, mission_type: str, des
         record["content"] = definition.content
     if definition.path_conventions is not None:
         record["path_conventions"] = {k: v for k, v in definition.path_conventions.to_dict().items() if v is not None}
-    # Recorded in its authored form, so the one reader judges it as it judges a locally supplied copy:
-    # this Core runs no authored work-package lifecycle yet and refuses it by name
-    # (MISSION_DEFINITION_UNSUPPORTED_FIELD), never records the type without it (#8524).
-    if definition.work_package_lifecycle is not None:
-        record["work_package_lifecycle"] = {"lifecycle": definition.work_package_lifecycle.ref}
+    # The resolved lifecycle and the guards are written as authored files in the layout a supplied
+    # definition carries, so the one reader judges them as it judges a supplied copy and refuses by name
+    # what this Core cannot run (LIFECYCLE_NOT_RECORDABLE, GUARD_ASSET_UNSUPPORTED, ...). The served
+    # edges already carry the type's added guards, so the record names the lifecycle and adds none.
+    lifecycle = definition.work_package_lifecycle
+    if lifecycle is not None:
+        record["work_package_lifecycle"] = {"lifecycle": _lifecycle(lifecycle, files, guards)}
     for skeleton in skeletons:
         files.add(skeleton.path, skeleton.content.encode("utf-8") if skeleton.encoding == "text" else base64.b64decode(skeleton.content), "a skeleton")
     files.add(f"{definition.id}{DEFINITION_SUFFIX}", yaml.safe_dump(record, sort_keys=False, allow_unicode=True).encode("utf-8"), "the definition")
     _write_within(destination, files.planned)
-    return RecordedDefinition(destination, activation, snapshot.revision, snapshot.governance_fingerprint, snapshot.source_fingerprint, envelope.pack_id)
+    return RecordedDefinition(
+        destination,
+        activation,
+        snapshot.revision,
+        snapshot.governance_fingerprint,
+        snapshot.source_fingerprint,
+        envelope.pack_id,
+        lifecycle_pack=lifecycle.pack if lifecycle is not None else None,
+    )
 
 
 @dataclass(frozen=True)
@@ -547,7 +566,107 @@ class _Files:
         self._source[name] = source
 
 
-def _step(step: Any, files: _Files) -> dict[str, Any]:
+class _ServedGuards:
+    """The guards a type serves, each written once as ``guards/<id>.guard.yaml``, and the entries that name them.
+
+    Every reference in the record is a bare id, the form a definition directory's
+    own files take, so the reader's check that one id comes from one pack is
+    answered by the files themselves: two served guards of one id are refused by
+    :class:`_Files` as one file supplied twice. An entry naming a guard the type
+    does not serve is an answer outside the contract, never recorded as a reference
+    the reader would then fail to resolve.
+    """
+
+    def __init__(self, served: Iterable[Any], files: _Files) -> None:
+        self._served: set[tuple[str, str]] = set()
+        for guard in served:
+            self._served.add((guard.id, guard.pack))
+            files.add(
+                f"{GUARDS_DIRNAME}/{guard.id}{GUARD_SUFFIX}",
+                yaml.safe_dump(_guard(guard), sort_keys=False, allow_unicode=True).encode("utf-8"),
+                f"guard {guard.id!r} of pack {guard.pack!r}",
+            )
+
+    def entries(self, served: Iterable[Any], where: str) -> list[dict[str, Any]]:
+        """Served guard entries in their authored form: ``ref`` (the bare id), ``config`` when stated, ``blocking``."""
+        authored: list[dict[str, Any]] = []
+        for entry in served:
+            if (entry.guard, entry.pack) not in self._served:
+                raise _NoAnswer(
+                    UnavailableCode.CONTRACT_MISMATCH,
+                    f"the service answered {where} with the guard {entry.guard!r} of pack {entry.pack!r}, which the type's guards do not include",
+                )
+            item: dict[str, Any] = {"ref": entry.guard}
+            if entry.config is not None:
+                item["config"] = _json(entry.config, f"the config of the guard {entry.guard!r} on {where}")
+            item["blocking"] = entry.blocking
+            authored.append(item)
+        return authored
+
+
+def _guard(guard: Any) -> dict[str, Any]:
+    """A served guard as its authored file (``guard.schema.json``); its asset, if any, is not fetched (spec C-006)."""
+    document: dict[str, Any] = {"schema_version": _SERVED_DOCUMENT_SCHEMA, "id": guard.id, "title": guard.title}
+    if guard.description:
+        document["description"] = guard.description
+    document["interface"] = guard.interface
+    document["implemented_by"] = guard.implemented_by
+    if guard.config_schema is not None:
+        document["config_schema"] = _json(guard.config_schema, f"the config_schema of the guard {guard.id!r}")
+    if guard.limits is not None:
+        limits = {key: value for key, value in (("timeout_seconds", guard.limits.timeout_seconds), ("network", guard.limits.network)) if value is not None}
+        if limits:
+            document["limits"] = limits
+    if guard.on_indeterminate is not None:
+        document["on_indeterminate"] = guard.on_indeterminate
+    return document
+
+
+def _lifecycle(lifecycle: Any, files: _Files, guards: _ServedGuards) -> str:
+    """Write the served lifecycle as ``lifecycles/<id>.lifecycle.yaml``; its bare id, which the record names.
+
+    The served transitions are already expanded (one ``from`` each) and carry every
+    guard entry that applies, the type's added guards included.
+    """
+    states: list[dict[str, Any]] = []
+    for state in lifecycle.states:
+        authored: dict[str, Any] = {"id": state.id, "title": state.title}
+        if state.description:
+            authored["description"] = state.description
+        if state.terminal:
+            authored["terminal"] = True
+        if state.outcome is not None:
+            authored["outcome"] = state.outcome
+        states.append(authored)
+    transitions: list[dict[str, Any]] = []
+    for transition in lifecycle.transitions:
+        edge: dict[str, Any] = {"from": transition.var_from, "to": transition.to}
+        if transition.event != DEFAULT_EVENT:
+            edge["event"] = transition.event
+        if transition.guards:
+            edge["guard"] = guards.entries(transition.guards, f"the lifecycle edge {transition.var_from} -> {transition.to}")
+        transitions.append(edge)
+    document: dict[str, Any] = {"schema_version": _SERVED_DOCUMENT_SCHEMA, "id": lifecycle.id, "title": lifecycle.title}
+    if lifecycle.description:
+        document["description"] = lifecycle.description
+    document.update({"initial": lifecycle.initial, "states": states, "transitions": transitions})
+    files.add(
+        f"{LIFECYCLES_DIRNAME}/{lifecycle.id}{LIFECYCLE_SUFFIX}",
+        yaml.safe_dump(document, sort_keys=False, allow_unicode=True).encode("utf-8"),
+        f"the lifecycle {lifecycle.id!r} of pack {lifecycle.pack!r}",
+    )
+    return str(lifecycle.id)
+
+
+def _json(text: str, what: str) -> Any:
+    """A JSON text the contract serves (a guard entry's config, a guard's config_schema), parsed; the reader judges its shape."""
+    try:
+        return json.loads(text)
+    except ValueError as exc:
+        raise _NoAnswer(UnavailableCode.CONTRACT_MISMATCH, f"the service answered {what} as text that is not JSON: {exc}") from exc
+
+
+def _step(step: Any, files: _Files, guards: _ServedGuards) -> dict[str, Any]:
     entry: dict[str, Any] = {"id": step.id, "title": step.title}
     if step.description:
         entry["description"] = step.description
@@ -573,7 +692,7 @@ def _step(step: Any, files: _Files) -> dict[str, Any]:
         raise _NoAnswer(UnavailableCode.CONTRACT_MISMATCH, f"the service answered step {step.id!r} without its transitions")
     # An implicit transition is the reader's own default and is left out, unless it carries a guard: that is
     # recorded so the reader refuses it, never dropped.
-    authored = [_transition(transition) for transition in step.transitions or () if not transition.implicit or transition.guards]
+    authored = [_transition(transition, guards, step.id) for transition in step.transitions or () if not transition.implicit or transition.guards]
     if authored:
         entry["transitions"] = authored
     if step.work_package_moves:
@@ -583,16 +702,17 @@ def _step(step: Any, files: _Files) -> dict[str, Any]:
     return entry
 
 
-def _transition(transition: Any) -> dict[str, Any]:
+def _transition(transition: Any, guards: _ServedGuards, step_id: str) -> dict[str, Any]:
     """A served step transition in its authored form: ``to``, ``event`` unless it is the default, ``guard``.
 
     Charter serves ``next`` for a transition that states no event (ADR-0050 decision 8),
-    which the reader takes as the plain success; a guard entry is kept so the reader
-    refuses the transition it cannot guard rather than taking it unguarded.
+    which the reader takes as the plain success. Its guard entries are written as
+    authored (``ref``, ``config``, ``blocking``), so the reader runs the ones a step
+    transition may carry and refuses the rest rather than taking the transition unguarded.
     """
     entry: dict[str, Any] = {"to": transition.to}
     if transition.event != DEFAULT_EVENT:
         entry["event"] = transition.event
     if transition.guards:
-        entry["guard"] = [{"guard": guard.guard, "pack": guard.pack} for guard in transition.guards]
+        entry["guard"] = guards.entries(transition.guards, f"step {step_id!r}'s transition to {transition.to!r}")
     return entry

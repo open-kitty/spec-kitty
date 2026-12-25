@@ -47,6 +47,8 @@ from runtime.next.decision import (
     _compute_wp_progress,
     _find_first_wp_by_lane,
     _state_to_action,
+    mission_work_at,
+    mission_work_for,
 )
 from specify_cli.mission import get_mission_type
 from specify_cli.status import CanonicalStatusNotFoundError, Lane, get_all_wp_snapshots
@@ -54,23 +56,32 @@ from specify_cli.status_lanes import has_operator_provenance, is_acceptable_endi
 
 if TYPE_CHECKING:
     from runtime.next.board_status import BoardStatus
+    from runtime.next.lifecycle_definition import MissionWork, StepWork
     from specify_cli.status import StatusReadSurface
 
 
 TASKS_GLOB = "WP*.md"
 
 
-_STEP_IMPLEMENT = "implement"
-_STEP_REVIEW = "review"
-_WP_ITERATION_STEPS = frozenset({_STEP_IMPLEMENT, _STEP_REVIEW})
-
 #: Fallback label for a decision id, step id or action the runtime did not name.
 _UNKNOWN = "unknown"
 
 
-def _is_wp_iteration_step(step_id: str) -> bool:
-    """Check if a step is a WP-iteration step (implement, review)."""
-    return step_id in _WP_ITERATION_STEPS
+def _is_wp_iteration_step(step_id: str, work: MissionWork | None = None) -> bool:
+    """Whether ``step_id`` declares ``work_package_moves`` in the Mission's recorded definition (D3).
+
+    ``work`` is the Mission's :class:`~runtime.next.lifecycle_definition.MissionWork`
+    (:func:`runtime.next.decision.mission_work_for`); a caller holding none gets the
+    reading of a Mission that recorded no definition.
+    """
+    return (work if work is not None else _legacy_work()).moves_work_packages(step_id)
+
+
+def _legacy_work() -> MissionWork:
+    """The reading of a Mission that recorded no definition (the incumbent implement/review)."""
+    from runtime.next.lifecycle_definition import mission_work
+
+    return mission_work(None)
 
 
 def _has_claimable_planned_wp(feature_dir: Path, *, status_dir: Path | None = None, board: BoardStatus | None = None) -> bool:
@@ -88,26 +99,96 @@ def _has_claimable_planned_wp(feature_dir: Path, *, status_dir: Path | None = No
     return preview_claimable_wp(feature_dir, status_dir=status_dir, board=board).wp_id is not None
 
 
+def _state_has_eligible_wp(
+    state: str,
+    work: MissionWork,
+    feature_dir: Path,
+    *,
+    status_dir: Path | None,
+    board: BoardStatus | None,
+) -> bool:
+    """Whether a Work Package stands in ``state`` and may make a move out of it.
+
+    A package in the lifecycle's initial state is eligible only when it can be claimed
+    (its dependencies are ready, #5669); a package in any other state always is.
+    """
+    if state == work.lifecycle.initial:
+        return _has_claimable_planned_wp(feature_dir, status_dir=status_dir, board=board)
+    return _find_first_wp_by_lane(feature_dir, state, status_dir=status_dir, board=board) is not None
+
+
+def activity_board(
+    feature_dir: Path,
+    work: MissionWork,
+    *,
+    status_dir: Path | None = None,
+    board: BoardStatus | None = None,
+) -> str | None:
+    """The step the board's Work Packages call for, or ``None`` when none calls for one (plan D3).
+
+    A Work Package's activity is the first step, in declaration order, that declares
+    a move out of its standing and whose ``completes_when`` does not already hold for
+    it (:meth:`MissionWork.activity`). The board's step is the first step that is some
+    eligible package's activity. A step's guards are judged when the move is made,
+    not here; only a package in the initial state must be claimable to count, so a
+    dependency-walled package never holds the board (#5669). An entry state the step's
+    verb does not begin from (:meth:`MissionWork.handout_states`; the foundation's
+    ``blocked``) holds no board either: nothing in it can be handed out, so a board of
+    blocked packages answers ``no actionable wp``, as the incumbent did.
+    """
+    for step in work.steps:
+        entry = step.entry_states()
+        handed_out = work.handout_states(step)
+        for state in step.sources():
+            if state in entry and state not in handed_out:
+                continue
+            if work.activity(state) is step and _state_has_eligible_wp(state, work, feature_dir, status_dir=status_dir, board=board):
+                return step.id
+    return None
+
+
+def _held_step_sentinel(
+    feature_dir: Path,
+    work: MissionWork,
+    *,
+    status_dir: Path | None,
+    board: BoardStatus | None,
+) -> str | None:
+    """``blocked:<step>_in_progress`` when a Work Package is held where a step's own move took it.
+
+    A package standing in a state a step's move leads into, out of which that step
+    declares no move and which its ``completes_when`` does not name, is in the hands of
+    that step's performer (a review in progress): nothing can be handed out for it.
+    """
+    for step in work.steps:
+        for _source, target in step.moves:
+            if work.holding_step(target) is not step or (step.completes_when is not None and target in step.completes_when):
+                continue
+            if work.activity(target) is None and _find_first_wp_by_lane(feature_dir, target, status_dir=status_dir, board=board) is not None:
+                return f"blocked:{step.id}_in_progress"
+    return None
+
+
 def _finalized_task_board_override_step(
     feature_dir: Path,
     progress: dict[str, int | float] | None,
     *,
     status_dir: Path | None = None,
     board: BoardStatus | None = None,
+    work: MissionWork | None = None,
 ) -> str | None:
     """Return the next step implied by finalized WP state, if available.
 
     This is intentionally narrow: it only overrides stale early runtime phases
     after a mission already has tasks.md, finalized WP files, and canonical WP
     lane state. It does not reorder non-finalized mission DAG execution.
-    A board whose WPs all reach acceptable endings reports ``accept``; ``done``
-    remains reserved for a board whose reduced lanes are all done, so an
-    operator-canceled WP is never reported as done.
 
-    Only a *claimable* ``planned`` WP reports ``implement``; a dependency-walled
-    one falls through so a pending ``for_review`` WP reports ``review`` (#5669).
-    ``claimed``/``in_progress`` WPs are a genuine resume and always report
-    ``implement``.
+    The step is :func:`activity_board`'s, read from the Mission's recorded definition
+    (``work``; read from ``feature_dir``, the PRIMARY directory, when not given). With
+    no activity, a package held mid-step reports ``blocked:<step>_in_progress``; a
+    board whose WPs all reach acceptable endings reports ``accept``; ``done`` remains
+    reserved for a board whose reduced lanes are all done, so an operator-canceled WP
+    is never reported as done.
 
     Lane state comes from ``board`` when given (the preferred form, #7310 FR-008), else from
     ``status_dir`` (or ``feature_dir``).
@@ -120,17 +201,16 @@ def _finalized_task_board_override_step(
     if not (feature_dir / "tasks.md").is_file() or not (feature_dir / "tasks").is_dir():
         return None
 
-    if _has_claimable_planned_wp(feature_dir, status_dir=status_dir, board=board):
-        return _STEP_IMPLEMENT
-    if _find_first_wp_by_lane(feature_dir, "claimed", status_dir=status_dir, board=board) is not None:
-        return _STEP_IMPLEMENT
-    if _find_first_wp_by_lane(feature_dir, "in_progress", status_dir=status_dir, board=board) is not None:
-        return _STEP_IMPLEMENT
-    if _find_first_wp_by_lane(feature_dir, "for_review", status_dir=status_dir, board=board) is not None:
-        return _STEP_REVIEW
-    if _find_first_wp_by_lane(feature_dir, "in_review", status_dir=status_dir, board=board) is not None:
-        return "blocked:review_in_progress"
+    work = work if work is not None else mission_work_at(feature_dir)
+    step = activity_board(feature_dir, work, status_dir=status_dir, board=board)
+    if step is not None:
+        return step
+    held = _held_step_sentinel(feature_dir, work, status_dir=status_dir, board=board)
+    if held is not None:
+        return held
 
+    # The finished board's ``accept``/``done`` stay keyed on the incumbent ending rule:
+    # a named residual of step-id keying outside Work Package iteration (#8447).
     done_endings, acceptable_endings = _count_wp_endings(
         feature_dir,
         status_dir=status_dir,
@@ -441,7 +521,9 @@ def _wp_dispatch_action(board_step: str, action: str, wp_id: str, workspace_path
     return _WpBoardAction(board_step=board_step, action=action, wp_id=wp_id, workspace_path=workspace_path, blocked_reason=None)
 
 
-def _resolve_wp_board_implement_action(
+def _resolve_wp_board_step_action(
+    step: StepWork,
+    work: MissionWork,
     mission_slug: str,
     repo_root: Path,
     task_board_dir: Path,
@@ -450,50 +532,73 @@ def _resolve_wp_board_implement_action(
     owned: OwnedCheckout | None = None,
     board: BoardStatus | None = None,
 ) -> _WpBoardAction:
-    """CT-3 / FR-003: implement-branch WP resolution, mirroring query mode's
-    ``_build_finalized_override_query_decision`` exactly (the same
-    ``preview_claimable_wp`` dependency-aware authority, the same coord-aware
-    ``status_dir``). A ``None`` claimable WP (e.g. the only planned-lane WP
-    is dependency-walled) is a genuine blocked floor here — FR-005 forbids a
-    WP-less ``kind=step`` dispatch."""
+    """The board step's Work Package: the first one standing in one of ``step``'s entry states (D3).
+
+    Entry states (:meth:`StepWork.entry_states`) are where a package enters the step, and
+    those its verb begins from are handed out (:meth:`MissionWork.handout_states`); a
+    package the step's own move took further is held by whoever made it and is never
+    handed out again (FR-012a). A package in the lifecycle's initial state is resolved
+    through ``preview_claimable_wp``, the dependency-aware authority query mode uses
+    (CT-3 / FR-003), and any other through the canonical ``_find_first_wp_by_lane``
+    reader (C-003: no further lane reader is minted). With none, the board blocks: FR-005
+    forbids a WP-less ``kind=step`` dispatch.
+    """
     from runtime.next.discovery import preview_claimable_wp
     from specify_cli.workspace.context import resolve_workspace_for_wp
 
-    preview = preview_claimable_wp(task_board_dir, status_dir=status_dir, board=board)
-    if preview.wp_id is None:
-        reason = preview.selection_reason or "no claimable work package"
-        return _wp_blocked_action(
-            _STEP_IMPLEMENT,
-            f"{reason}. Inspect the board: `{_inspect_board_recovery_command(mission_slug)}`.",
-        )
-    workspace_path = str(resolve_workspace_for_wp(repo_root, mission_slug, preview.wp_id, owned=owned).worktree_path)
-    return _wp_dispatch_action(_STEP_IMPLEMENT, _STEP_IMPLEMENT, preview.wp_id, workspace_path)
+    claim_reason: str | None = None
+    for state in work.handout_states(step):
+        if state == work.lifecycle.initial:
+            preview = preview_claimable_wp(task_board_dir, status_dir=status_dir, board=board)
+            wp_id = preview.wp_id
+            if wp_id is None:
+                claim_reason = preview.selection_reason or "no claimable work package"
+        else:
+            wp_id = _find_first_wp_by_lane(task_board_dir, state, status_dir=status_dir, board=board)
+        if wp_id is not None:
+            workspace_path = str(resolve_workspace_for_wp(repo_root, mission_slug, wp_id, owned=owned).worktree_path)
+            return _wp_dispatch_action(step.id, step.id, wp_id, workspace_path)
+    if claim_reason is not None:
+        return _wp_blocked_action(step.id, f"{claim_reason}. Inspect the board: `{_inspect_board_recovery_command(mission_slug)}`.")
+    held = _held_by_step(step, work, mission_slug, task_board_dir, status_dir=status_dir, board=board)
+    if held is not None:
+        return held
+    # A race between the board's own probe and this re-read: never a WP-less dispatch
+    # (FR-005); fall to the blocked floor.
+    return _wp_blocked_action(
+        step.id,
+        f"Board reported a work package for step {step.id!r} but none was found on re-read. Inspect the board: `{_inspect_board_recovery_command(mission_slug)}`.",
+    )
 
 
-def _resolve_wp_board_review_action(
+def _held_by_step(
+    step: StepWork,
+    work: MissionWork,
     mission_slug: str,
-    repo_root: Path,
     task_board_dir: Path,
-    status_dir: Path | None,
     *,
-    owned: OwnedCheckout | None = None,
-    board: BoardStatus | None = None,
-) -> _WpBoardAction:
-    """CT-2 / FR-001: review-branch WP resolution via the canonical
-    ``_find_first_wp_by_lane`` for_review reader (C-003 — no fifth lane
-    reader is minted)."""
-    from specify_cli.workspace.context import resolve_workspace_for_wp
+    status_dir: Path | None,
+    board: BoardStatus | None,
+) -> _WpBoardAction | None:
+    """The step's ``in progress`` answer when its only packages are ones its own moves took further.
 
-    wp_id = _find_first_wp_by_lane(task_board_dir, "for_review", status_dir=status_dir, board=board)
-    if wp_id is None:
-        # A race between the board's own for_review probe and this re-read
-        # — never a WP-less dispatch (FR-005); fall to the blocked floor.
-        return _wp_blocked_action(
-            _STEP_REVIEW,
-            f"Board reported a reviewable work package but none was found on re-read. Inspect the board: `{_inspect_board_recovery_command(mission_slug)}`.",
-        )
-    workspace_path = str(resolve_workspace_for_wp(repo_root, mission_slug, wp_id, owned=owned).worktree_path)
-    return _wp_dispatch_action(_STEP_REVIEW, _STEP_REVIEW, wp_id, workspace_path)
+    A package standing in a state the step moves out of but did not enter it from (not an
+    entry state: a claim, a start, a start of review led there) and that is still this
+    step's activity is held by whoever made that move (FR-012a, state-only in S1). The
+    step has nothing to hand out, and the board says so in the words the incumbent used
+    for a review in progress, ``No actionable work package (<step> in progress)``, never
+    the lost-race text.
+    """
+    entry = set(step.entry_states())
+    for state in step.sources():
+        if state in entry or work.activity(state) is not step:
+            continue
+        if _find_first_wp_by_lane(task_board_dir, state, status_dir=status_dir, board=board) is not None:
+            return _wp_blocked_action(
+                step.id,
+                f"No actionable work package ({step.id} in progress). Inspect the board: `{_inspect_board_recovery_command(mission_slug)}`.",
+            )
+    return None
 
 
 def _coord_unreadable_block(mission_slug: str, exc: Exception, next_step: str) -> _WpBoardAction:
@@ -586,8 +691,13 @@ def _board_step_action(
     task_board_dir: Path,
     board: BoardStatus,
     owned: OwnedCheckout | None,
+    work: MissionWork | None = None,
 ) -> _WpBoardAction:
-    """Turn the finalized board's step into the selector's action (dispatch, block or decline)."""
+    """Turn the finalized board's step into the selector's action (dispatch, block or decline).
+
+    ``work`` is the Mission's step reading (read from ``task_board_dir`` when not given).
+    A step that declares no moves, and the finished board's ``accept``/``done``, decline.
+    """
     if board_step is None or board_step in ("accept", "done"):
         return _WP_BOARD_DECLINE
     if board_step.startswith("blocked:"):
@@ -596,11 +706,11 @@ def _board_step_action(
             board_step,
             f"No actionable work package ({sentinel.replace('_', ' ')}). Inspect the board: `{_inspect_board_recovery_command(mission_slug)}`.",
         )
-    if board_step == _STEP_IMPLEMENT:
-        return _resolve_wp_board_implement_action(mission_slug, repo_root, task_board_dir, None, owned=owned, board=board)
-    if board_step == _STEP_REVIEW:
-        return _resolve_wp_board_review_action(mission_slug, repo_root, task_board_dir, None, owned=owned, board=board)
-    return _WP_BOARD_DECLINE  # forward-compat: an unrecognized board step declines rather than guesses
+    work = work if work is not None else mission_work_at(task_board_dir)
+    step = work.step(board_step)
+    if step is None or not step.moves_work_packages:
+        return _WP_BOARD_DECLINE  # forward-compat: a step that moves no work package declines rather than guesses
+    return _resolve_wp_board_step_action(step, work, mission_slug, repo_root, task_board_dir, None, owned=owned, board=board)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -659,25 +769,42 @@ def _resolve_finalized_board_step(
     return _FinalizedBoardStep(board_step=board_step, task_board_dir=task_board_dir, board=board)
 
 
-#: The lanes whose WP makes a board step busy (in this order, the board's own order): the
-#: work package the step is waiting on, never a claimable one.
-_BUSY_LANES_BY_BOARD_STEP: dict[str, tuple[str, ...]] = {
-    _STEP_IMPLEMENT: ("claimed", "in_progress"),
-    _STEP_REVIEW: ("for_review",),
-}
+def _busy_states(step: StepWork, work: MissionWork) -> tuple[str, ...]:
+    """The states whose Work Package a board step that cannot dispatch is waiting on (FR-016).
+
+    The states the step's own moves took a package into (held by their performer), then
+    its entry states other than the lifecycle's initial one: never a claimable package.
+    """
+    entry = step.entry_states()
+    held = tuple(state for state in step.sources() if state not in entry)
+    return held + tuple(state for state in entry if state != work.lifecycle.initial)
 
 
-def _board_step_busy_wp(board_step: str, task_board_dir: Path, board: BoardStatus) -> tuple[str, str] | None:
+def _board_step_busy_wp(board_step: str, task_board_dir: Path, board: BoardStatus, work: MissionWork | None = None) -> tuple[str, str] | None:
     """The ``(wp_id, lane)`` a board step that cannot dispatch is waiting on, or ``None`` (FR-016).
 
     Reads the lanes through the canonical ``_find_first_wp_by_lane`` reader (C-003: no new
-    lane reader) over the board already read.
+    lane reader) over the board already read. A step that moves no work package waits on none.
     """
-    for lane in _BUSY_LANES_BY_BOARD_STEP.get(board_step, ()):
+    work = work if work is not None else mission_work_at(task_board_dir)
+    step = work.step(board_step)
+    if step is None or not step.moves_work_packages:
+        return None
+    for lane in _busy_states(step, work):
         wp_id = _find_first_wp_by_lane(task_board_dir, lane, board=board)
         if wp_id is not None:
             return wp_id, lane
     return None
+
+
+def resume_verb(board_step: str, work: MissionWork) -> str:
+    """The ``agent action`` verb that resumes a Work Package of ``board_step`` (plan D5).
+
+    The CLI verbs stay ``implement`` and ``review``: ``implement`` for the step that
+    claims Work Packages (its moves leave the lifecycle's initial state), ``review`` for
+    any other step that moves them.
+    """
+    return work.verb(board_step)
 
 
 def _resolve_wp_board_action(
@@ -1095,8 +1222,8 @@ def _map_runtime_decision(
             )
         )
 
-    # kind == "step"
-    if step_id and _is_wp_iteration_step(step_id):
+    # kind == "step": a step that declares work_package_moves hands out a Work Package (D3).
+    if step_id and _is_wp_iteration_step(step_id, mission_work_for(repo_root, mission_slug, feature_dir, owned=owned)):
         return _map_wp_step_decision(
             step_id=step_id,
             agent=agent,

@@ -24,6 +24,10 @@ from specify_cli.lanes.recovery import (
 )
 from specify_cli.status.models import GuardContext, Lane
 from specify_cli.status.transitions import validate_transition
+from runtime.next.lifecycle_definition import work_package_lifecycle
+
+#: The lifecycle a Mission recorded without one is decided by: Core's incumbent machine (NFR-002 ratchet).
+LEGACY_LIFECYCLE = work_package_lifecycle(None)
 
 pytestmark = [pytest.mark.non_sandbox, pytest.mark.integration, pytest.mark.git_repo]
 # ---------------------------------------------------------------------------
@@ -117,6 +121,7 @@ def test_recovery_transitions_align_with_canonical_matrix() -> None:
         Lane.PLANNED.value,
         Lane.CLAIMED.value,
         GuardContext(actor=RECOVERY_ACTOR, workspace_context="recovery"),
+        lifecycle=LEGACY_LIFECYCLE,
     )
     assert ok_pc, "planned -> claimed must be in canonical transition matrix"
 
@@ -125,6 +130,7 @@ def test_recovery_transitions_align_with_canonical_matrix() -> None:
         Lane.CLAIMED.value,
         Lane.IN_PROGRESS.value,
         GuardContext(actor=RECOVERY_ACTOR, workspace_context="recovery"),
+        lifecycle=LEGACY_LIFECYCLE,
     )
     assert ok_ci, "claimed -> in_progress must be in canonical transition matrix"
 

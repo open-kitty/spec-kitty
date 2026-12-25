@@ -14680,6 +14680,14 @@
       "subject": "specify_cli.config.path_conventions mission-type roster (_layered_mission_type_ids, mission_type_ids=)",
       "reason": "the roster-wide check of per-type section ids is retired (Afterimage R2, Operator ruling 24 Dec 2026): accept validates only the flat overrides and the accepted Mission's own section, offline; checking every id against a catalogue needed the local .kittify/mission-types/ store, which a governed project does not use, or a live Charter, which acceptance must not need, and a Mission's own section must not turn invalid when Charter stops offering its type; a mistyped id now never applies (test_a_mistyped_section_id_never_applies)",
       "work_package": "Afterimage R2"
+    },
+    {
+      "file": "tests/kernel/test_mission_runtime_shape.py",
+      "test": "test_wp_iteration_rule",
+      "kind": "subject_deleted",
+      "subject": "kernel.mission_runtime_shape.step_ids_declare_wp_iteration",
+      "reason": "Guarantee: a Mission iterated Work Packages when its steps included the id 'implement'. Consumers: the runtime bridge, the acceptance facts and the legacy lifecycle reading. Mission lifecycle-consumption-and-legality-01MAMSVZ WP06 (FR-005) deleted the rule: a step iterates Work Packages when it declares work_package_moves; a Mission recorded without a lifecycle is read by runtime.next.lifecycle_definition.legacy_step_work, pinned through next and move-task in tests/next/test_definition_driven_steps.py. Consequence: retired with its subject.",
+      "work_package": "WP06"
     }
   ]
 }

@@ -21,8 +21,9 @@ from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, PROVENANC
 from specify_cli.core import charter_provider as cp
 from specify_cli.core.governance_provider import POINTER_PATH
 from specify_cli.core.mission_creation import create_mission_core
-from runtime.next.mission_definition import MissionDefinitionIdMismatchError, MissionDefinitionUnsupportedFieldError
-from tests.core.test_charter_provider import _authored, _install, _lifecycle, _Service
+from runtime.next.lifecycle_definition import LifecycleNotRecordableError
+from runtime.next.mission_definition import MissionDefinitionIdMismatchError
+from tests.core.test_charter_provider import _authored, _install, _lifecycle, _served_foundation, _Service
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -98,15 +99,29 @@ def test_the_mission_runs_the_step_transitions_charter_put_in_force(governed_rep
     assert [(t.to, t.event) for t in definition.transitions_from("plan")] == [("specify", "more_evidence"), ("end", None)]
 
 
-def test_a_served_work_package_lifecycle_refuses_the_create_by_name(governed_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # #8524: Core cannot execute an authored lifecycle yet; it refuses, as for a locally supplied copy,
-    # and records no Mission that would run without it.
+def test_a_served_lifecycle_core_cannot_record_refuses_the_create_by_name(governed_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # FR-002, C-005: research-inquiry's states are outside what Events 12 records. The create refuses by name,
+    # as for a locally supplied copy, and records no Mission that would run without its lifecycle.
     _install(monkeypatch, _Service(lifecycle=_lifecycle()))
 
-    with pytest.raises(MissionDefinitionUnsupportedFieldError, match="'work_package_lifecycle'"):
+    with pytest.raises(LifecycleNotRecordableError, match="'proposed'"):
         create_mission_core(governed_repo, "demo", **_CREATE)
 
     assert list((governed_repo / "kitty-specs").iterdir()) == []
+
+
+def test_a_served_foundation_lifecycle_is_recorded_in_the_mission(governed_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # FR-001: the Mission's frozen copy is self-contained, and its provenance names the pack the lifecycle came from.
+    _install(monkeypatch, _Service(**_served_foundation()))
+
+    created = create_mission_core(governed_repo, "demo", **_CREATE)
+
+    definition = frozen_definition(created.feature_dir)
+    assert definition is not None and definition.lifecycle is not None
+    assert (definition.lifecycle.id, definition.lifecycle.initial) == ("work-package", "planned")
+    frozen = created.feature_dir / FROZEN_DEFINITION_DIRNAME
+    assert (frozen / "lifecycles" / "work-package.lifecycle.yaml").is_file()
+    assert yaml.safe_load((frozen / PROVENANCE_FILE).read_text(encoding="utf-8"))["lifecycle_pack"] == "foundation"
 
 
 def test_a_definition_served_under_another_id_refuses_the_create(governed_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:

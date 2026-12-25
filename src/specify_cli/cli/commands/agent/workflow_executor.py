@@ -838,6 +838,32 @@ def implement_resolve_feedback_and_gate(
     return feature_dir, has_feedback, review_feedback_ref, review_feedback_file, review_feedback_source
 
 
+def _verb_step_title(repo_root: Path, mission_slug: str, verb: str, owned: OwnedCheckout | None = None) -> str | None:
+    """The title of the step ``agent action <verb>`` performs, from a recorded lifecycle (plan D3, D5).
+
+    The first step of the Mission's recorded definition that moves work packages under
+    ``verb`` (:meth:`MissionWork.verb`). ``None`` for a Mission recorded without a
+    lifecycle, or whose record cannot be read: its banner stays the incumbent one.
+    """
+    # Deferred, as this module's other runtime imports are: ``runtime.next`` imports ``specify_cli``
+    # while it loads, so a module-level import here would put the runtime on every CLI command's
+    # import path (and risk a cycle). Only the banner of a recorded lifecycle needs it.
+    from runtime.next.lifecycle_definition import mission_work  # noqa: PLC0415
+    from runtime.next.mission_definition import MissionDefinitionError  # noqa: PLC0415
+    from runtime.next.runtime_bridge_io import recorded_definition  # noqa: PLC0415
+
+    try:
+        definition = recorded_definition(repo_root, mission_slug, owned)
+    except (MissionDefinitionError, ActionContextError, OSError, ValueError):
+        return None
+    if definition is None or definition.lifecycle is None:
+        return None
+    work = mission_work(definition)
+    step = next((step for step in work.steps if step.moves_work_packages and work.verb(step.id) == verb), None)
+    declared = definition.step(step.id) if step is not None else None
+    return declared.title if declared is not None else None
+
+
 def _mission_declares_analysis(feature_dir: Path) -> bool:
     """Whether implementation waits for a current analysis report.
 
@@ -1709,7 +1735,7 @@ def build_implement_prompt_lines(
     lines.extend(render_governance_text(repo_root, "implement", mission_type=mission_type))
 
     # CRITICAL: WP isolation rules
-    lines.extend(render_isolation_banner(normalized_wp_id, "implement"))
+    lines.extend(render_isolation_banner(normalized_wp_id, "implement", _verb_step_title(repo_root, mission_slug, "implement", owned)))
     lines.append("")
 
     # Inject worktree topology context for stacked branches
@@ -2410,7 +2436,7 @@ def build_review_prompt_lines(
         lines.extend(dependents_warning)
         lines.append("")
 
-    lines.extend(render_isolation_banner(normalized_wp_id, "review"))
+    lines.extend(render_isolation_banner(normalized_wp_id, "review", _verb_step_title(repo_root, mission_slug, "review", owned)))
     lines.append("")
 
     try:

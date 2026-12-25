@@ -298,7 +298,7 @@ _LEVELS = {
 }
 
 
-@pytest.mark.parametrize("key", ["work_package_lifecycle", "zz_unrecognised", "requires_inputs", "audit_steps", "raci"])
+@pytest.mark.parametrize("key", ["zz_unrecognised", "requires_inputs", "audit_steps", "raci"])
 @pytest.mark.parametrize("level", sorted(_LEVELS))
 def test_a_field_the_executor_does_not_act_on_is_refused_by_name(tmp_path: Path, key: str, level: str) -> None:
     """FR-013: every key outside the executed and carried sets is refused, naming it, never ignored.
@@ -306,6 +306,9 @@ def test_a_field_the_executor_does_not_act_on_is_refused_by_name(tmp_path: Path,
     ``requires_inputs``, ``audit_steps`` and ``raci`` are the retired decision-input
     keys (ruling (c)); before the closed world they loaded silently. The control is
     the same pinned copy, unedited, which loads (the parametrised test above).
+    ``work_package_lifecycle`` left this list when the lifecycle became executed
+    (lifecycle-consumption-and-legality-01MAMSVZ): ``test_lifecycle_definition.py``
+    covers its refusals.
     """
     mission_type, change, where = _LEVELS[level]
     directory = _pinned(tmp_path, mission_type)
@@ -524,12 +527,12 @@ def test_an_authored_next_event_is_the_transition_on_no_event(checks: Path) -> N
         ([{"to": "nowhere"}], MissionDefinitionMalformedError, "neither a step of 'steps' nor 'end'"),
         ([{"to": "tasks", "event": "Ready"}], MissionDefinitionMalformedError, "'event' must be a token"),
         ([{"to": "tasks", "event": True}], MissionDefinitionMalformedError, "'event' must be a token"),
-        ([{"to": "tasks", "event": "go"}, {"to": "specify", "event": "go"}], MissionDefinitionMalformedError, "second transition on event 'go'"),
-        ([{"to": "tasks"}, {"to": "specify"}], MissionDefinitionMalformedError, "second transition on no event"),
-        ([{"to": "tasks", "event": "next"}, {"to": "specify"}], MissionDefinitionMalformedError, "second transition on no event"),
+        ([{"to": "tasks", "event": "go"}, {"to": "specify", "event": "go"}], MissionDefinitionMalformedError, "second unguarded transition on event 'go'"),
+        ([{"to": "tasks"}, {"to": "specify"}], MissionDefinitionMalformedError, "second unguarded transition on no event"),
+        ([{"to": "tasks", "event": "next"}, {"to": "specify"}], MissionDefinitionMalformedError, "second unguarded transition on no event"),
         ([], MissionDefinitionMalformedError, "'transitions' is empty"),
         ([{"event": "go"}], MissionDefinitionMalformedError, "'to' must be a non-empty string"),
-        ([{"to": "tasks", "guard": [{"ref": "review-approved"}]}], MissionDefinitionUnsupportedFieldError, "'guard' is not a field"),
+        ([{"to": "tasks", "guard": [{"ref": "review-ref", "when": "x"}]}], MissionDefinitionUnsupportedFieldError, "'when'"),
         ([{"to": "tasks", "action": "emit"}], MissionDefinitionUnsupportedFieldError, "'action'"),
     ],
 )
@@ -550,3 +553,51 @@ def test_a_step_named_end_and_an_on_demand_step_with_transitions_are_refused(tmp
     _edit_pinned(on_demand, lambda data: data["on_demand_steps"][0].update(transitions=[{"to": "end"}]))
     with pytest.raises(MissionDefinitionMalformedError, match="on-demand step declares no transitions"):
         load_mission_definition(on_demand)
+
+
+# -- guarded step transitions (#8524 removed the guard and repeated-event refusals) --
+
+_REVIEW_REF_GUARD = "schema_version: '1.0'\nid: review-ref\ntitle: Cites review\ninterface: guard/1\nimplemented_by: builtin:review-ref\n"
+
+
+def _with_guard(directory: Path, guard_id: str, implemented_by: str) -> None:
+    (directory / "guards").mkdir(exist_ok=True)
+    body = _REVIEW_REF_GUARD.replace("review-ref", guard_id).replace(f"builtin:{guard_id}", implemented_by)
+    (directory / "guards" / f"{guard_id}.guard.yaml").write_text(body, encoding="utf-8")
+
+
+def test_a_guarded_branch_on_one_event_is_read_with_its_guards(checks: Path) -> None:
+    """Two transitions on one event are a branch their guards choose; the guards travel with the transition."""
+    _with_guard(checks, "review-ref", "builtin:review-ref")
+    branch = [{"to": "specify", "event": "rework", "guard": [{"ref": "review-ref"}]}, {"to": "tasks", "event": "rework"}]
+    _edit(checks, lambda data: _step(data, "plan").update(transitions=branch))
+
+    definition = load_mission_definition(checks)
+
+    taken = definition.transitions_from("plan")
+    assert [(t.to, t.event, [g.ref for g in t.guards]) for t in taken] == [("specify", "rework", ["review-ref"]), ("tasks", "rework", [])]
+    assert definition.guards["review-ref"].builtin == "review-ref"
+    assert "guards/review-ref.guard.yaml" in definition.files
+
+
+@pytest.mark.parametrize(
+    ("implemented_by", "code"),
+    [
+        ("builtin:dependency-ready", "GUARD_NOT_APPLICABLE_TO_STEP"),
+        ("builtin:review-approved", "GUARD_NOT_APPLICABLE_TO_STEP"),
+        ("asset:check", "GUARD_ASSET_UNSUPPORTED"),
+        ("builtin:transition-context-complete", None),
+        ("builtin:review-ref", None),
+    ],
+)
+def test_a_step_transition_carries_only_the_guards_that_judge_a_transition(checks: Path, implemented_by: str, code: str | None) -> None:
+    _with_guard(checks, "probe", implemented_by)
+    _edit(checks, lambda data: _step(data, "plan").update(transitions=[{"to": "tasks", "guard": [{"ref": "probe"}]}]))
+
+    if code is None:
+        assert load_mission_definition(checks).transitions_from("plan")[0].guards[0].ref == "probe"
+        return
+    with pytest.raises(MissionDefinitionError) as refused:
+        load_mission_definition(checks)
+    assert refused.value.error_code == code
+    assert "'probe'" in str(refused.value)
