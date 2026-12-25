@@ -8,12 +8,14 @@ requirement_refs:
 planning_base_branch: feat/authored-states-and-asset-guards
 merge_target_branch: feat/authored-states-and-asset-guards
 branch_strategy: Planning artifacts for this mission were generated on feat/authored-states-and-asset-guards. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/authored-states-and-asset-guards unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-authored-states-and-asset-guards-01MAPJKZ
+base_commit: e2f63ee4ae2b86fcad4a237786dbf2461c95525c
+created_at: '2026-12-25T20:46:30.992978+00:00'
 subtasks:
 - T011
 - T012
 - T013
 - T014
-- T015
 - T016
 phase: Phase 1 - Asset guards
 history:
@@ -34,7 +36,6 @@ owned_files:
 - src/specify_cli/cli/commands/init.py
 - src/specify_cli/core/charter_provider.py
 - src/specify_cli/core/execution_grants.py
-- pins/charter-service.source.yaml
 - tests/next/test_asset_carriage.py
 - tests/specify_cli/cli/commands/test_mission_type_execution_grant.py
 role: implementer
@@ -149,7 +150,11 @@ spec-kitty agent action implement WP03 --agent <name> --mission authored-states-
   2. If a payload is unavailable, record the definition without it. WP04 then reports that guard as `unavailable` at the move.
   3. Replace the "not fetched" note at `charter_provider.py:608`.
 
-### Subtask T015 – Charter service pin
+### Subtask T015 – Charter service pin (moved to WP05, 25 Dec)
+
+Moved: `service vendor` verifies the release attestation through the GitHub API for spec-kitty-charter, which WP03's session could not reach. WP05 already moves the Charter client pin, so both Charter pins move together there.
+
+Original text:
 
 - **Steps**:
   1. Run `spec-kitty service vendor --service charter-service --tag service-v0.1.0-rc.11`; never edit the pin by hand.

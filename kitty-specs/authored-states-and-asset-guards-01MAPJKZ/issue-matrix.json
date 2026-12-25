@@ -1,7 +1,7 @@
 {
   "rows": {
     "#382": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "spec-kitty-events #382, another repository: S1b-alpha consumes its released 13.0.0 contract (spec C-001); no Core work owed",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -9,11 +9,11 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "verdict": "not-applicable",
       "wp": null
     },
     "#387": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "spec-kitty-events #387, another repository: S1b-alpha consumes its released 13.0.0 contract (spec C-001); no Core work owed",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -21,11 +21,23 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "verdict": "not-applicable",
       "wp": null
     },
+    "#3893": {
+      "evidence_ref": "Epic: local event-log integrity moves to Events (C-008). Follow-up: #3893 retargeted for what remains",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "deferred-with-followup",
+      "wp": "WP12"
+    },
     "#396": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "spec-kitty-events #396, another repository: S1b-alpha consumes its released 13.0.0 contract (spec C-001); no Core work owed",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -33,11 +45,23 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#402": {
+      "evidence_ref": "spec-kitty-events #402, another repository: Mission-level rows ship in Events 13.0.0; Core consumes them (WP15)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
       "wp": null
     },
     "#404": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "spec-kitty-events #404, another repository: S1b-alpha consumes its released 13.0.0 contract (spec C-001); no Core work owed",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -45,11 +69,11 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "verdict": "not-applicable",
       "wp": null
     },
     "#405": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "spec-kitty-events #405, another repository: S1b-alpha consumes its released 13.0.0 contract (spec C-001); no Core work owed",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -57,11 +81,11 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "verdict": "not-applicable",
       "wp": null
     },
     "#411": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "spec-kitty-events #411, another repository: S1b-alpha consumes its released 13.0.0 contract (spec C-001); no Core work owed",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -69,11 +93,47 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#416": {
+      "evidence_ref": "spec-kitty-events #416, another repository: the launcher contract Core consumes",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#417": {
+      "evidence_ref": "spec-kitty-events #417: future design work, not a prerequisite",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#418": {
+      "evidence_ref": "spec-kitty-events #418, another repository: part of the 13.0.0 release Core consumes",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
       "wp": null
     },
     "#507": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "open-packs #507, another repository: the Lab aligns the research-inquiry specimen; Core consumes the released pack (WP01 gate)",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -81,11 +141,83 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#511": {
+      "evidence_ref": "open-packs #511, another repository: guard parameter names; Core consumes the release",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#6195": {
+      "evidence_ref": "Lane-transition cut-over to the write service: closed by WP05/WP06",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "in-mission",
+      "wp": "WP05"
+    },
+    "#6608": {
+      "evidence_ref": "Epic: S1b-alpha delivers the services-only cut-over for status and Mission rows. Follow-up: #6608 retargeted for what remains",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "deferred-with-followup",
+      "wp": "WP12"
+    },
+    "#6609": {
+      "evidence_ref": "Closed by the Operator as overtaken, 25 Dec; cited for context",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#6676": {
+      "evidence_ref": "Closed by the Operator as overtaken, 25 Dec; cited for context",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#8454": {
+      "evidence_ref": "Cited for context: the zero-WP hold rule stays an authored completes_when",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
       "wp": null
     },
     "#8538": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "Umbrella; S1b-alpha delivers part of it. Follow-up: #8538 continues through S1b-beta, S4 and S6",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -93,7 +225,19 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "verdict": "deferred-with-followup",
+      "wp": null
+    },
+    "#882": {
+      "evidence_ref": "spec-kitty-charter #882, cited for context (reviewer independence for research), another repository",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
       "wp": null
     }
   },

@@ -54,7 +54,6 @@
         "WP03"
       ],
       "write_scope": [
-        "pins/charter-service.source.yaml",
         "src/runtime/next/mission_definition.py",
         "src/specify_cli/cli/commands/init.py",
         "src/specify_cli/cli/commands/mission_type.py",
@@ -120,6 +119,7 @@
       ],
       "write_scope": [
         ".kittify/release/shared-package-compatibility.json",
+        "pins/charter-service.source.yaml",
         "pins/write-service.source.yaml",
         "pyproject.toml",
         "scripts/release/build_simple_index.py",
@@ -216,6 +216,27 @@
         "tracker-integration"
       ],
       "depends_on_lanes": [
+        "lane-f"
+      ],
+      "parallel_group": 4
+    },
+    {
+      "lane_id": "lane-o",
+      "wp_ids": [
+        "WP15"
+      ],
+      "write_scope": [
+        "src/runtime/next/next_invocation_lifecycle.py",
+        "src/runtime/next/progression_record.py",
+        "tests/next/test_mission_rows_through_services.py"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup",
+        "tracker-integration"
+      ],
+      "depends_on_lanes": [
+        "lane-e",
         "lane-f"
       ],
       "parallel_group": 4
@@ -322,7 +343,8 @@
         "lane-g",
         "lane-i",
         "lane-j",
-        "lane-k"
+        "lane-k",
+        "lane-o"
       ],
       "parallel_group": 8
     },
@@ -344,12 +366,13 @@
         "lane-d",
         "lane-g",
         "lane-j",
-        "lane-k"
+        "lane-k",
+        "lane-o"
       ],
       "parallel_group": 8
     }
   ],
-  "computed_at": "2026-12-25T20:44:05.899822+00:00",
+  "computed_at": "2026-12-25T21:19:34.308263+00:00",
   "computed_from": "dependency_graph+ownership",
   "planning_artifact_wps": [],
   "planning_commit_sha": "5b203a2eece1803edf4a657dd0458393d7a746c6"

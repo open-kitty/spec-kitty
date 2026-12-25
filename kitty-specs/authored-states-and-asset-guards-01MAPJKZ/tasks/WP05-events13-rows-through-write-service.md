@@ -15,6 +15,7 @@ merge_target_branch: feat/authored-states-and-asset-guards
 branch_strategy: Planning artifacts for this mission were generated on feat/authored-states-and-asset-guards. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/authored-states-and-asset-guards unless the human explicitly redirects the landing branch.
 subtasks:
 - T023
+- T015
 - T024
 - T025
 - T026
@@ -38,6 +39,7 @@ owned_files:
 - .kittify/release/shared-package-compatibility.json
 - scripts/release/build_simple_index.py
 - pins/write-service.source.yaml
+- pins/charter-service.source.yaml
 - src/specify_cli/services/launcher.py
 - src/specify_cli/services/host.py
 - src/specify_cli/services/client.py
@@ -143,6 +145,14 @@ spec-kitty agent action implement WP05 --agent <name> --mission authored-states-
   5. Run `scripts/release/check_shared_package_drift.py` and `pytest tests/architectural/test_pyproject_shape.py tests/architectural/test_shared_package_boundary.py`.
 - **Notes**: if the client wheels are not on core's index yet, stop and report. Do not use a direct reference or `[tool.uv.sources]`.
 
+### Subtask T015 – Charter service pin (moved from WP03)
+
+- **Steps**:
+  1. Run `spec-kitty service vendor --service charter-service --tag service-v0.1.0-rc.11` in a session with GitHub API access to open-kitty/spec-kitty-charter (the attestation check needs it).
+  2. Confirm the jar sha256 `585c1083a9241dbdbb573db57657072fd520f1e48afaf751bd5f92d43868fb54` against the release's `SHA256SUMS`.
+  3. Never hand-edit the pin.
+  4. Also update `pins/README.md` and `docs/development/how-to/service-pins.md`, which still say the read service is CI-only (review finding on WP14).
+
 ### Subtask T024 – Launch or reach the write service
 
 - **Retire ADR 2026-10-29-1 D-6's launch rule.** `services/policies.py:51-57` still scopes both services to the git common dir and refuses to launch the read service. The 25 Dec rulings make the boundary a configured root, with no git, and route reads through the read service too. Change both policies:
@@ -176,7 +186,7 @@ spec-kitty agent action implement WP05 --agent <name> --mission authored-states-
   4. Core does no git work for status (spec C-008): stop committing `status.events.jsonl` after a move. `BookkeepingTransaction` keeps committing other bookkeeping files, but not the status log. WP07 retires the status-only guards and the merge driver.
   5. Delete the direct append functions in `store.py`; nothing may append to a status log except the service.
   6. Write `mission_id` on every status row from the first. The service's identity check only bites when rows carry it (a row naming another Mission gives 404 `MISSION_NOT_FOUND`).
-  7. Address each request by Mission identity (`mission_id`) as the released contract allows, never by a ledger path Core computes. Ledger files and locks are the service's (spec C-008).
+  7. Address each request by `mission_id`, per the 13.0.0 follow-up contract: write `RequestContext {actor}` with the Mission in the path, and reads with no location parameter. Never use a ledger path Core computes. Launch with `--root` and `--state-dir` only; `--storage-dir` is the service's default. Ledger files and locks are the service's (spec C-008). A first write for a `mission_id` creates its ledger.
 - **Notes**: `write_service_protocol.py`'s shapes are replaced by the generated client. Delete what the client supersedes; keep no dual path.
 
 ### Subtask T027 – Switch the row factory and repair tests

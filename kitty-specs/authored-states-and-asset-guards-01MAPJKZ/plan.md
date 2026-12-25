@@ -166,7 +166,7 @@ The service owns where ledgers live and how history persists, including to a fre
 - the status-log merge driver;
 - placement on the coordination branch.
 
-Core identifies a ledger to the service by Mission identity, not by a checkout path. This needs #416's addressing to follow; it is raised with Events.
+Core identifies a ledger by `mission_id`. The Events 13.0.0 follow-up to #416 addresses both contracts by `mission_id` (write `RequestContext {actor}`, Mission in the path; reads with no location parameter), and `--storage-dir` defaults to a service-owned folder under the root. Owned checkouts anywhere then need nothing special. Continuity is required. Portability depends on the arrangement: the 13.0.0 default keeps the ledgers in the repository, and the user's own commits may carry them. That is a property of the arrangement: Core never stages or commits them, and S6 claims no portability from it. Owned checkouts write through the clients by `mission_id`, independent of any location check. Demonstrated in S6: recovery through the clients from a fresh clone against the same history, including an independently located owned checkout.
 
 The coordination branch keeps its other lifecycle surfaces (notes, trace, issue matrix). Whether it is still needed once status leaves git is S1b-β/S4's question.
 
@@ -176,9 +176,9 @@ The coordination branch keeps its other lifecycle surfaces (notes, trace, issue 
 - WP05 changes the launch policies.
 - WP12 changes the wording; the charter edit is confirmed by the Operator.
 - Issue dispositions:
-  - #6195 and #6676: closed by S1b-α;
+  - #6195: closed by S1b-α;
   - #6608 and #3893: commented on and retargeted;
-  - #6609: superseded by Events 13's continuity fold.
+  - #6609 and #6676: already closed as overtaken (Operator, 25 Dec).
 
 ### IC-08: Status reads through the read service
 
@@ -202,6 +202,14 @@ The coordination branch keeps its other lifecycle surfaces (notes, trace, issue 
   - The largest read-side blast radius in the Mission.
   - Latency of a service round trip on hot paths (`next`, the board): read the Mission once per operation.
   - Fresh-clone reads need the service running over the checkout.
+
+### IC-09: Mission-level rows through the services
+
+- **Purpose**: a Mission's own progression rows (creation, run, step, decision) go through the Events clients under #402. Core keeps no direct history writer (Decision Moment 01MAQGSNWJHDT4FST18ME3T1TM).
+- **Relevant requirements**: FR-001, C-008.
+- **Affected surfaces**: `runtime/next/progression_record.py`, `next_invocation_lifecycle.py`, the Mission-created writer, and the replay source.
+- **Sequencing/depends-on**: IC-02 and IC-08. Gated on #402 in 13.0.0.
+- **Risks**: keeping the record-before-journal guarantee under client failures.
 
 ### IC-03: Refusal of closed Missions, and Events vocabulary removed
 

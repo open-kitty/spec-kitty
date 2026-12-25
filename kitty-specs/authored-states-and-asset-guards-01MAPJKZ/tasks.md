@@ -35,7 +35,7 @@ WP02, WP03, WP04 and WP11 need no external gate. They can proceed now against Ev
 | T012 | Record the execution grant from `--trust-assets` | WP03 | |
 | T013 | Project grant for a Charter-served pack and revision | WP03 | |
 | T014 | Fetch a Charter-served pack's asset payloads into the record | WP03 | |
-| T015 | Charter service pin to `service-v0.1.0-rc.11` | WP03 | [P] |
+| T015 | Charter service pin to `service-v0.1.0-rc.11` (moved from WP03) | WP05 | |
 | T016 | Tests for carriage, grant scope and tamper detection | WP03 | |
 | T017 | Load-time check of asset references and executables | WP04 | |
 | T018 | Generic execution facts in the guard context | WP04 | |
@@ -90,6 +90,10 @@ WP02, WP03, WP04 and WP11 need no external gate. They can proceed now against Ev
 | T067 | Charter amendment (approved wording) | WP14 | |
 | T068 | ADR 2026-10-29-1 amendment superseding D-6 | WP14 | |
 | T069 | AGENTS.md alignment and gates | WP14 | |
+| T070 | Mission-level rows through the write client | WP15 | |
+| T071 | Mission creation through the client | WP15 | |
+| T072 | Mission-level reads and replay through the read client | WP15 | |
+| T073 | Mission-level row tests | WP15 | |
 
 ---
 
@@ -157,7 +161,6 @@ T011 Carry a definition's assets into the recorded copy, under its fingerprint (
 T012 Record the execution grant from `--trust-assets` (WP03)
 T013 Project grant for a Charter-served pack and revision (WP03)
 T014 Fetch a Charter-served pack's asset payloads into the record (WP03)
-T015 Charter service pin to `service-v0.1.0-rc.11` (WP03)
 T016 Tests for carriage, grant scope and tamper detection (WP03)
 
 ### Dependencies
@@ -199,6 +202,7 @@ Depends on WP02 and WP03.
 ### Included Subtasks
 
 T023 Dependency pins: Events 13, both service clients, Charter client rc11 (WP05)
+T015 Charter service pin to `service-v0.1.0-rc.11` (moved from WP03) (WP05)
 T024 Launch or reach the write service under the #404 contract (WP05)
 T025 `StatusEvent` with `definition`, open names, `from_lane: null` (WP05)
 T026 Write rows through the client; stale `from_lane` is re-decided (WP05)
@@ -397,6 +401,27 @@ None. WP05 depends on it.
 
 ---
 
+## Work Package WP15: Mission-level rows through the Events services (Priority: P0)
+
+**Goal**: A Mission's own progression rows are written and read only through the Events clients (#402), and the progression guarantees are kept.
+**Independent Test**: `next` rows arrive through the client with the frozen definition, and a fresh checkout replays the run through the read client.
+**Prompt**: `tasks/WP15-mission-level-rows-through-services.md`
+**Requirement Refs**: FR-001, C-008
+**External gate**: the joint Events 13.0.0 release, including #402.
+
+### Included Subtasks
+
+T070 Mission-level rows through the write client (WP15)
+T071 Mission creation through the client (WP15)
+T072 Mission-level reads and replay through the read client (WP15)
+T073 Mission-level row tests (WP15)
+
+### Dependencies
+
+Depends on WP05 and WP06.
+
+---
+
 ## Sequencing
 
 ```mermaid
@@ -410,8 +435,10 @@ flowchart LR
   WP01 --> WP09
   WP03 --> WP11
   WP04 --> WP11
-  WP07 & WP09 & WP10 & WP11 --> WP12
-  WP04 & WP07 & WP10 & WP11 --> WP13
+  WP05 --> WP15
+  WP06 --> WP15
+  WP07 & WP09 & WP10 & WP11 & WP15 --> WP12
+  WP04 & WP07 & WP10 & WP11 & WP15 --> WP13
 ```
 
 MVP: WP02, WP03 and WP04 (asset guards under a grant) can land before the Events gate lifts. The research-inquiry run (WP13) needs everything else.
