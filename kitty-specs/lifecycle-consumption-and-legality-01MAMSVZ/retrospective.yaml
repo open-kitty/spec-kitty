@@ -1,0 +1,156 @@
+schema_version: 1
+mission_id: 01MAMSVZ4XP1GTZAADT9H3AHYD
+mission_slug: lifecycle-consumption-and-legality-01MAMSVZ
+mission_number: 272
+friendly_name: lifecycle consumption and legality
+mission_type: software-dev
+target_branch: main
+created_at: '2026-12-25T09:12:22.913193+00:00'
+created_by:
+  kind: runtime
+  id: spec-kitty-generator
+  display: Spec Kitty Generator
+provenance:
+  kind: runtime_post_completion
+  invoked_at: '2026-12-25T09:12:22.913193+00:00'
+  policy_resolved_from:
+    enabled: <default>
+    timing: <default>
+    failure_policy: <default>
+    write_record: <default>
+    generate_proposals: <default>
+    apply_proposals: <default>
+    permissions.write_record: <default>
+    permissions.inspect_mission_artifacts: <default>
+    permissions.propose_glossary_changes: <default>
+    permissions.propose_drg_changes: <default>
+    permissions.propose_doctrine_changes: <default>
+    permissions.apply_low_risk_changes: <default>
+    permissions.apply_structural_changes: <default>
+    precedence: <default>
+    generator: <default>
+policy_source:
+  enabled: <default>
+  timing: <default>
+  failure_policy: <default>
+  write_record: <default>
+  generate_proposals: <default>
+  apply_proposals: <default>
+  permissions.write_record: <default>
+  permissions.inspect_mission_artifacts: <default>
+  permissions.propose_glossary_changes: <default>
+  permissions.propose_drg_changes: <default>
+  permissions.propose_doctrine_changes: <default>
+  permissions.apply_low_risk_changes: <default>
+  permissions.apply_structural_changes: <default>
+  precedence: <default>
+  generator: <default>
+findings_status: has_findings
+helped:
+- id: h-001
+  category: implementation
+  summary: WP04 completed without rejection cycles
+  evidence_refs:
+  - e-011
+- id: h-002
+  category: implementation
+  summary: WP05 completed without rejection cycles
+  evidence_refs:
+  - e-011
+not_helpful:
+- id: n-005
+  category: doc
+  summary: analysis-report.md present; findings not machine-readable
+  evidence_refs:
+  - e-016
+  details: An analysis-report.md artifact is present for this mission and its frontmatter carries a machine-readable
+    findings count, but no resolved verdict (the verdict key is absent or records the legacy 'unknown' marker), so the
+    count is not asserted; review it manually.
+- id: n-001
+  category: review_loop
+  summary: WP01 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-012
+  details: WP WP01 was sent back to an earlier lane with documented review feedback 1 time(s).
+- id: n-002
+  category: review_loop
+  summary: WP02 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-013
+  details: WP WP02 was sent back to an earlier lane with documented review feedback 1 time(s).
+- id: n-003
+  category: review_loop
+  summary: WP03 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-014
+  details: WP WP03 was sent back to an earlier lane with documented review feedback 1 time(s).
+- id: n-004
+  category: review_loop
+  summary: WP06 required 3 rejection cycle(s) before approval
+  evidence_refs:
+  - e-015
+  details: WP WP06 was sent back to an earlier lane with documented review feedback 3 time(s).
+gaps:
+- id: g-001
+  category: doc
+  summary: research.md absent
+  evidence_refs:
+  - e-002
+  details: spec.md is present but research.md is missing. Research artifacts help future maintainers understand design
+    decisions.
+proposals: []
+evidence_refs:
+- id: e-001
+  kind: file
+  path: kitty-specs/lifecycle-consumption-and-legality-01MAMSVZ/meta.json
+- id: e-002
+  kind: file
+  path: kitty-specs/lifecycle-consumption-and-legality-01MAMSVZ/spec.md
+- id: e-003
+  kind: file
+  path: kitty-specs/lifecycle-consumption-and-legality-01MAMSVZ/plan.md
+- id: e-004
+  kind: file
+  path: kitty-specs/lifecycle-consumption-and-legality-01MAMSVZ/tasks.md
+- id: e-005
+  kind: file
+  path: kitty-specs/lifecycle-consumption-and-legality-01MAMSVZ/tasks/WP01-recorded-lifecycle-and-loader.md
+- id: e-006
+  kind: file
+  path: kitty-specs/lifecycle-consumption-and-legality-01MAMSVZ/tasks/WP02-charter-route-records-lifecycle.md
+- id: e-007
+  kind: file
+  path: kitty-specs/lifecycle-consumption-and-legality-01MAMSVZ/tasks/WP03-guard-evaluation.md
+- id: e-008
+  kind: file
+  path: kitty-specs/lifecycle-consumption-and-legality-01MAMSVZ/tasks/WP04-legality-from-the-record.md
+- id: e-009
+  kind: file
+  path: kitty-specs/lifecycle-consumption-and-legality-01MAMSVZ/tasks/WP05-guarded-step-transitions.md
+- id: e-010
+  kind: file
+  path: kitty-specs/lifecycle-consumption-and-legality-01MAMSVZ/tasks/WP06-activity-and-completion-by-definition.md
+- id: e-011
+  kind: file
+  path: kitty-specs/lifecycle-consumption-and-legality-01MAMSVZ/status.events.jsonl
+- id: e-012
+  kind: event_range
+  path: kitty-specs/lifecycle-consumption-and-legality-01MAMSVZ/status.events.jsonl
+  range: 01MAN0A7Z2WRWXWTNXMQ0J9QRV
+- id: e-013
+  kind: event_range
+  path: kitty-specs/lifecycle-consumption-and-legality-01MAMSVZ/status.events.jsonl
+  range: 01MAP3NNEEAWKXKN7F9FJGY2WH
+- id: e-014
+  kind: event_range
+  path: kitty-specs/lifecycle-consumption-and-legality-01MAMSVZ/status.events.jsonl
+  range: 01MAN68KGYA7DJK2CT9H2F1V4B
+- id: e-015
+  kind: event_range
+  path: kitty-specs/lifecycle-consumption-and-legality-01MAMSVZ/status.events.jsonl
+  range: 01MANBQYQ39PY96Y2G1JG98SDW..01MAP506G60GPW9NWWBBW3R70V
+- id: e-016
+  kind: file
+  path: kitty-specs/lifecycle-consumption-and-legality-01MAMSVZ/analysis-report.md
+generator_version: '1.0'
+provenance_history: []
