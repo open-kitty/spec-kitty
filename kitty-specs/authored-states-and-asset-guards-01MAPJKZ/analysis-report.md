@@ -4,27 +4,27 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: authored-states-and-asset-guards-01MAPJKZ
 mission_id: 01MAPJKZB214Z9QNQND5MAZMGB
-generated_at: '2026-12-25T21:03:59.464880+00:00'
+generated_at: '2026-12-25T21:14:48.610137+00:00'
 analyzer_agent: unknown
 input_artifacts:
   spec.md:
     path: .worktrees/authored-states-and-asset-guards-01MAPJKZ-coord/kitty-specs/authored-states-and-asset-guards-01MAPJKZ/spec.md
-    sha256: a4a110ca3a71b7c086fc60c69341e5e1772d05779b3dbdd0be3cf6943258e8c2
+    sha256: 901704b752cd97a1c1a4a8906895fce41f9d8cd7759a45789bdd8876ce20e6e8
   plan.md:
     path: .worktrees/authored-states-and-asset-guards-01MAPJKZ-coord/kitty-specs/authored-states-and-asset-guards-01MAPJKZ/plan.md
-    sha256: 714b5fead7a34bfa3452d3a2578a2ef0fbe3b04d9ab97a5c3d309580d435dd7a
+    sha256: 081d8d19a34a2f6a9bac6bdb824dca13a9a6980c6404513fae7ce50e5e62dca3
   tasks.md:
     path: .worktrees/authored-states-and-asset-guards-01MAPJKZ-coord/kitty-specs/authored-states-and-asset-guards-01MAPJKZ/tasks.md
-    sha256: 6dc7a7be7548b2a92986dc4302285d1cfd025dd3365e19c698e60fc811d1f187
+    sha256: 133e1338c1455346b44a81bf7e951921adc152239c583d93d5355eeadf685ce8
   charter:
     path: .kittify/charter/charter.yaml
     sha256: d58f748015232674f41d64801e4e0f05f4b91771ac76b50a608eab48d6a42996
 verdict: ready
 issue_counts:
-  low: 2
   high: 0
-  critical: 0
+  low: 2
   medium: 0
+  critical: 0
   info: 0
 findings:
 - id: C1

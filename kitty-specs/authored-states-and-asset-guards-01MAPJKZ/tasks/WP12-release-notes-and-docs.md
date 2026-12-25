@@ -6,6 +6,7 @@ dependencies:
 - WP09
 - WP10
 - WP11
+- WP15
 requirement_refs:
 - FR-010
 planning_base_branch: feat/authored-states-and-asset-guards
