@@ -280,6 +280,12 @@ modules:
   - specify_cli.task_utils
   - specify_cli.template
   tier: standard
+  # tests/readiness promoted from out_of_matrix_test_dirs: with the readiness coordinator removed, the CLI
+  # callback no longer reaches specify_cli.readiness (still unrouted, see gate_selection), so only these tests
+  # exercise upgrade_ux per PR. Naming test_dirs replaces the tests/upgrade fallback claim, so it is named explicitly.
+  test_dirs:
+  - tests/upgrade
+  - tests/readiness
   # 4 shards: the module's ~840 tests run near-instant in pytest's measured
   # "call" phase (module_test_durations sums to ~5s) but each carries heavy
   # per-test fixture setup (project init / ensure_runtime) that the call-phase
@@ -1163,7 +1169,6 @@ out_of_matrix_test_dirs:
   - tests/git_ops
   - tests/invocation
   - tests/perf
-  - tests/readiness
   - tests/research
   - tests/scripts
   - tests/tasks

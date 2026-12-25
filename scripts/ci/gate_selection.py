@@ -417,7 +417,7 @@ UNROUTED_SRC_ALLOWLIST: dict[str, str] = {
     ),
     "src/specify_cli/readiness/**": (
         "no in-matrix test imports it, so no module may own it as a root without growing the dark-roots baseline (.github/ci-foreign-coverage-baseline.json); "
-        "used by cli/helpers.py and the upgrade command (tests/readiness is out of matrix)"
+        "used by the upgrade command; tests/readiness runs in the upgrade module row"
     ),
     "src/specify_cli/verify_enhanced.py": (
         "no in-matrix test imports it, so no module may own it as a root without growing the dark-roots baseline (.github/ci-foreign-coverage-baseline.json); "
