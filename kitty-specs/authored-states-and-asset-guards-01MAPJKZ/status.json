@@ -1,20 +1,20 @@
 {
-  "event_count": 39,
-  "last_event_id": "01MAQJG10EBX07W0C0W4K5YN8K",
-  "materialized_at": "2026-12-25T21:42:45.006710+00:00",
+  "event_count": 40,
+  "last_event_id": "01MAQJTJ9KA611NCPNAW9CQFSR",
+  "materialized_at": "2026-12-25T21:48:30.387399+00:00",
   "mission_number": "",
   "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
   "mission_type": "software-dev",
   "schema_version": 2,
   "summary": {
-    "approved": 2,
+    "approved": 3,
     "blocked": 0,
     "canceled": 0,
     "claimed": 0,
     "done": 0,
     "for_review": 0,
     "in_progress": 0,
-    "in_review": 1,
+    "in_review": 0,
     "planned": 12
   },
   "work_packages": {
@@ -32,9 +32,9 @@
       "agent_profile_version": "1.0",
       "force_count": 1,
       "implementer_of_record": "claude",
-      "lane": "in_review",
-      "last_event_id": "01MAQJG10EBX07W0C0W4K5YN8K",
-      "last_transition_at": "2026-12-25T21:42:45.006710+00:00",
+      "lane": "approved",
+      "last_event_id": "01MAQJTJ9KA611NCPNAW9CQFSR",
+      "last_transition_at": "2026-12-25T21:48:30.387399+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-25T21:07:45Z – claude – shell_pid=14632 – Commit 03a5b6c881. Tests (lane .venv): tests/kernel/test_process_tree.py + tests/status/guards: 71 passed, 3 skipped (windows_ci/POSIX-only). Pre-review gate tests (grep -rl pre_review_gate tests/, non-architectural): 576 passed, 6 skipped, unmodified. make test-fast: 3108 passed, 9 skipped. Arch gates: test_no_dead_symbols + dead-symbol allowlist contract/loader 147 passed; test_layer_rules, test_workflow_coherence, test_ci_collection_completeness, test_no_duplicate_suite_execution, test_ci_integrity_oracle_nonvacuous, test_dossier_sha_provenance passed; test_scenario_contract: 2 setup errors SERVICE_BINARY_MISSING (contract-tools not in service cache; environmental, not this diff). ruff check, ruff format --check --force-exclude, mypy clean on the 5 touched py files; no new suppressions. Negative check: removing the post-exit group kill reddens test_a_grandchild_left_holding_stdout_after_exit_neither_blocks_nor_survives. Out-of-map edits: .github/workflows/ci-windows.yml (add the two new test files to the windows_critical filter; windows_ci cases discovered by marker) and tests/architectural/dead_symbol_allowlist.yaml (category_c_authored_states_wp04_held: the runner's 6 public names have no src caller until WP04; WP04 must remove the entries). Specimen matrix (FR-011) not run: tests/_support/specimen_matrix is absent in this lane (WP01 not merged here).",
@@ -45,10 +45,10 @@
       "provider": "__resolved_provider_absent__",
       "review": null,
       "review_result": {
-        "feedback_path": "kitty-specs/authored-states-and-asset-guards-01MAPJKZ/tasks/WP02-process-tree-and-guard-runner/review-cycle-1.md",
-        "reference": "review-cycle://authored-states-and-asset-guards-01MAPJKZ/WP02-process-tree-and-guard-runner/review-cycle-1.md",
+        "feedback_path": "kitty-specs/authored-states-and-asset-guards-01MAPJKZ/tasks/WP02-process-tree-and-guard-runner/review-cycle-2.md",
+        "reference": "review-cycle://authored-states-and-asset-guards-01MAPJKZ/WP02-process-tree-and-guard-runner/review-cycle-2.md",
         "reviewer": "claude",
-        "verdict": "changes_requested"
+        "verdict": "approved"
       },
       "role": "reviewer",
       "shell_pid": 6593,
