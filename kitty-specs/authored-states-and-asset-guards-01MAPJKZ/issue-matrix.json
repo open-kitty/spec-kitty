@@ -132,6 +132,18 @@
       "verdict": "not-applicable",
       "wp": null
     },
+    "#6195": {
+      "evidence_ref": "Lane-transition cut-over to the write service: closed by WP05/WP06",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "in-mission",
+      "wp": "WP05"
+    },
     "#6609": {
       "evidence_ref": "Closed by the Operator as overtaken, 25 Dec; cited for context",
       "fr": null,
