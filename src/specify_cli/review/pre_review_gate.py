@@ -38,7 +38,6 @@ from __future__ import annotations
 
 import contextlib
 import os
-import signal
 import subprocess
 import tempfile
 import time
@@ -50,6 +49,12 @@ from typing import Protocol
 
 from kernel.locks import LockAcquireTimeout, LockNotAcquired, machine_file_lock
 from kernel.paths import is_windows, to_posix
+from kernel.process_tree import (
+    launch_process_group,
+    run_windows_taskkill,
+    signal_process_tree,
+    terminate_and_reap,
+)
 from specify_cli.lanes.lane_invocation import INTERPRETER_REDIRECT_KEYS, lane_interpreter
 from specify_cli.paths import get_runtime_root
 from specify_cli.review._interpreter import resolve_pytest_command
@@ -301,14 +306,11 @@ def _default_process_wait(process: subprocess.Popen[str], timeout: float) -> tup
     return process.communicate(timeout=timeout)
 
 
-def _run_windows_taskkill(command: Sequence[str]) -> subprocess.CompletedProcess[str]:
-    """Invoke Windows' tree-aware process terminator without a shell."""
-    return subprocess.run(
-        command,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+# The bounded-child-process mechanics live in ``kernel.process_tree`` (shared with the
+# asset-guard runner). These module-level names stay as the gate's seams: callers and tests
+# replace them here, and ``_terminate_and_reap`` looks ``_signal_owned_process_tree`` up at
+# call time so a replacement applies.
+_run_windows_taskkill = run_windows_taskkill
 
 
 def _signal_owned_process_tree(
@@ -319,24 +321,7 @@ def _signal_owned_process_tree(
     windows_tree_kill: Callable[[Sequence[str]], subprocess.CompletedProcess[str]] = (_run_windows_taskkill),
 ) -> None:
     """Signal only the process group created for this runner-owned child."""
-    platform = platform or os.name
-    if platform == "nt":
-        command = ["taskkill", "/PID", str(process.pid), "/T"]
-        if force:
-            command.append("/F")
-        result = windows_tree_kill(command)
-        if result.returncode != 0 and process.poll() is None:
-            # The tree-aware authority can race a naturally exiting child. If
-            # it genuinely fails while the parent is still alive, ensure at
-            # least that direct child receives the requested signal; the
-            # non-zero taskkill diagnostic remains captured by the caller's
-            # process output rather than widening to unrelated host PIDs.
-            (process.kill if force else process.terminate)()
-        return
-    try:
-        os.killpg(process.pid, signal.SIGKILL if force else signal.SIGTERM)
-    except (OSError, ProcessLookupError):
-        (process.kill if force else process.terminate)()
+    signal_process_tree(process, force=force, platform=platform, windows_tree_kill=windows_tree_kill)
 
 
 def _terminate_and_reap(
@@ -344,26 +329,19 @@ def _terminate_and_reap(
     *,
     wait: _ProcessWait,
 ) -> tuple[str, str]:
-    """Request termination, escalate after a bound, and reap the owned child."""
-    _signal_owned_process_tree(process, force=False)
-    try:
-        return wait(process, _HEAD_RUN_TERMINATE_GRACE)
-    except subprocess.TimeoutExpired:
-        _signal_owned_process_tree(process, force=True)
-        try:
-            return process.communicate(timeout=_HEAD_RUN_TERMINATE_GRACE)
-        except subprocess.TimeoutExpired:
-            # The owned child is dead post-SIGKILL, but a grandchild that
-            # escaped the process group (it called ``setsid`` itself) can
-            # inherit and hold the stdout pipe, so the drain never sees EOF.
-            # Reap the dead child by PID and return rather than wedging the
-            # gate forever on a pipe the group-kill cannot reach. The escaped
-            # orphan subtree is a separate, tracked reaping concern
-            # (killpg/taskkill cannot cover a re-parented subtree) — it must
-            # never turn the runner's own reap into an unbounded hang.
-            with contextlib.suppress(Exception):
-                process.wait(timeout=_HEAD_RUN_TERMINATE_GRACE)
-            return "", ""
+    """Request termination, escalate after a bound, and reap the owned child.
+
+    A grandchild that escaped the process group (it called ``setsid`` itself) can hold
+    the stdout pipe; the kernel helper then reaps the dead child by PID and returns
+    ``("", "")`` rather than wedging the gate on that pipe.
+    """
+    return terminate_and_reap(
+        process,
+        wait=wait,
+        empty="",
+        grace_s=_HEAD_RUN_TERMINATE_GRACE,
+        signal_tree=lambda candidate, *, force: _signal_owned_process_tree(candidate, force=force),
+    )
 
 
 def _observe_process(
@@ -414,26 +392,8 @@ def _launch_scoped_process(
     platform: str | None = None,
 ) -> subprocess.Popen[str]:
     """Launch one isolated process group using platform-native flags."""
-    platform = platform or os.name
-    if platform == "nt":
-        return subprocess.Popen(
-            command,
-            cwd=str(repo_root),
-            env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
-        )
-    return subprocess.Popen(
-        command,
-        cwd=str(repo_root),
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        start_new_session=True,
-    )
+    process: subprocess.Popen[str] = launch_process_group(command, cwd=repo_root, env=env, text=True, platform=platform)
+    return process
 
 
 def run_scoped_tests_at_head(
