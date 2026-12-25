@@ -26,13 +26,13 @@
     },
     {
       "criterion_id": "FR-003",
-      "description": "Verify FR-003 is satisfied",
+      "description": "A WP starts in the authored initial state; a move is legal only along a recorded edge whose blocking guards pass; force behaves as today; for Missions with a recorded lifecycle no fixed edge table is consulted.",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "combined tree a4b02b61e8 (Mission branch c362fca472 + lanes a..f merged clean): 93 passed: tests/status/test_recorded_lifecycle_legality.py (all, incl. test_a_move_whose_edge_the_record_removed_is_refused_by_name_and_writes_nothing, test_a_guard_the_record_adds_refuses_the_move_it_guards, test_the_pipeline_refuses_a_removed_edge_and_force_still_bridges_it, test_cores_integrity_checks_hold_whatever_the_lifecycle_declares); tests/status/test_dependency_guard.py; tests/next/test_definition_driven_steps.py::{test_move_task_decides_from_the_renamed_definitions_lifecycle,test_the_foundation_lifecycle_accepts_every_move_the_incumbent_machine_accepts,test_the_foundation_refuses_what_the_incumbent_refuses}.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:acceptance-ada:verifier",
+      "verified_at": "2026-12-25T08:59:57.859774+00:00",
+      "notes": "Verified by acceptance-ada on the combined tree, including the positive control (removed edge refused, nothing written; force still bridges it)."
     },
     {
       "criterion_id": "FR-004",
