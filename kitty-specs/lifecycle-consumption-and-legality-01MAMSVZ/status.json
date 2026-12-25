@@ -51,7 +51,7 @@
     },
     "WP02": {
       "actor": "claude",
-      "agent": "claude:claude-opus-5-5:reviewer-renata:reviewer",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -66,6 +66,7 @@
         "Review passed (separation basis: profile). Verified: served lifecycle/guards/moves/completes_when/guarded step transitions recorded in authored layout and reload equal via the one reader; refusals at reload in a scratch dir, nothing created; no mission-type add hint. schema_version 1.0 sound: Charter packs schemas pin lifecycle/guard schema_version const 1.0. Tests: tests/core + tests/next/test_lifecycle_definition.py + test_mission_definition.py 1263 passed 4 skipped; make test-fast 3077 passed 9 skipped; ruff/format clean; src mypy clean. Non-blocking follow-ups: (1) guard limits and state outcome are recorded but unexercised (temporary mutation dropping either survived); (2) guard pack and entry source are not recorded (only lifecycle_pack in provenance); (3) +15 mypy errors in test code, same false-positive classes as the 30 pre-existing (client models not re-exported, pydantic alias kwargs, **_CREATE dict) - deferred: fixing needs import-style/plugin change across the file, not suppressions."
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/lifecycle-consumption-and-legality-01MAMSVZ/tasks/WP02-charter-route-records-lifecycle/review-cycle-2.md",
         "reference": "review-cycle://lifecycle-consumption-and-legality-01MAMSVZ/WP02-charter-route-records-lifecycle/review-cycle-2.md",
@@ -73,10 +74,10 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 31905,
-      "shell_pid_created_at": "1798150279.23",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "WP02-T1": "done"
+        "WP02-T1": "planned"
       }
     },
     "WP03": {
