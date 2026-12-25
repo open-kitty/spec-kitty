@@ -1,7 +1,7 @@
 {
-  "event_count": 47,
-  "last_event_id": "01MAQNXKGHY8QBBB17C41D7SNC",
-  "materialized_at": "2026-12-25T22:42:34.541917+00:00",
+  "event_count": 48,
+  "last_event_id": "01MAQPW324ME8TQ3REN38881K6",
+  "materialized_at": "2026-12-25T22:59:14.628335+00:00",
   "mission_number": "",
   "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
   "mission_type": "software-dev",
@@ -12,8 +12,8 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 0,
-    "in_progress": 1,
+    "for_review": 1,
+    "in_progress": 0,
     "in_review": 0,
     "planned": 11
   },
@@ -103,13 +103,14 @@
       "agent_profile_version": "1.0",
       "force_count": 1,
       "implementer_of_record": "claude",
-      "lane": "in_progress",
-      "last_event_id": "01MAQNXKGHY8QBBB17C41D7SNC",
-      "last_transition_at": "2026-12-25T22:42:34.541917+00:00",
+      "lane": "for_review",
+      "last_event_id": "01MAQPW324ME8TQ3REN38881K6",
+      "last_transition_at": "2026-12-25T22:59:14.628335+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-25T22:23:48Z – claude – shell_pid=31368 – Implemented in 35ec0a0550. Tests: new tests/status/guards/test_asset_guard_moves.py (9: move-task granted pass/fail/exit-2/overrun/unauthorised, GUARD_STATE_MOVED, 3 next step-transition cases). Runs: tests/status tests/next tests/runtime tests/specify_cli/coordination tests/core/test_charter_provider.py -n6 loadfile: 5637 passed, 21 skipped; tests/specify_cli/cli/commands/agent + tests/agent/cli/commands/test_status_cli.py + guards/lifecycle/mission_definition/charter_provider/guarded_step_transitions: 3495 passed, 7 skipped, 3 xfailed; make test-fast: 3114 passed, 9 skipped; architectural test_no_dead_symbols + allowlist contract/loader + test_layer_rules: 156 passed + dead-symbol rerun 1 passed after fixing AssetFinding (first run 1 failed). ruff check/format clean on all touched files; mypy: no new errors (6 pre-existing no-any-return in transitions.py/emit.py/status_transition.py, same on base). Out-of-map edits: lifecycle_definition.py + mission_definition.py (T017 load-time asset/executable/limits check; asset_executable), status_transition.py + transition_pipeline.py + emit.py (T020: asset guards run before lock in all four doors, verdicts threaded in), tasks_move_task.py (T021: --json code from leading [CODE]), runtime_bridge.py (one StepGuardSite per next so the event check and plan run a guard once), asset_runner.py (RecursionError on deep config -> unavailable, WP02 residual), builtins.py (GuardResult.UNAUTHORISED), dead_symbol_allowlist.yaml (wp04_held category removed), tests updated for GUARD_ASSET_UNSUPPORTED removal (test_lifecycle_definition, test_mission_definition, test_charter_provider, test_guard_evaluation, test_asset_carriage fixture deleted). Specimen matrix not run: tests/_support/specimen_matrix does not exist in this lane (WP01 not landed).",
-        "Ready for review"
+        "Ready for review",
+        "- 2026-12-25T22:57:18Z – claude – shell_pid=9624 – Cycle 2 (01019281f4). Issue 1: removed the deleted asset_guards_load import, __all__ line and 7 usefixtures markers from tests/specify_cli/cli/commands/test_mission_type_execution_grant.py; all 13 tests now collect and pass against the real load check; added a rationale to its type: ignore[attr-defined] (the stub is a bare ModuleType). Issue 2: move-task --json code is invalid_transition for every pipeline refusal (built-in guards and [MISSION_DEFINITION_*] included); named codes go in the additive codes field (present only when the message leads with a code). Only an asset guard's refusal is prefixed [GUARD_*] in the human message and at next; built-in refusals keep their earlier form with no code (intended, per contracts/cli.md). New tests: asset-guard --json -> code invalid_transition, codes [GUARD_FAILED]; built-in implementation-ready refusal -> code invalid_transition, no codes, no GUARD_ in human output. Runs: tests/status tests/next tests/runtime tests/specify_cli/coordination tests/core/test_charter_provider.py tests/specify_cli/cli/commands/agent tests/specify_cli/cli/commands/test_mission_type_execution_grant.py tests/agent/cli/commands/test_status_cli.py tests/integration/test_review_durability_matrix.py (-n6 loadfile): 8908 passed, 26 skipped, 3 xfailed; test_asset_guard_moves + test_recorded_lifecycle_legality + grant file: 51 passed; make test-fast: 3114 passed, 9 skipped. ruff check/format clean; mypy no new errors. Residuals: (a) forced moves, incl. move-task's forced backward rewinds, bypass asset guards as force always bypassed guards; WP11 to name the skipped guard. (b) next fallback with no previewed plan (PLAN_UNAVAILABLE_ERRORS) may run a step's asset guard under the run-cursor lock (not the status lock or commit transaction), bounded by limit+2 s; the planned path is the norm. (c) guard/1 guard, mission_type and lifecycle refs use the grant's pack: the recorded definition keeps only bare guard ids, so a cross-pack guard's own pack is not available cheaply (the <pack>::asset: prefix names the asset's pack, not the guard's); input stays schema-valid and the grant is bound by the fingerprint. (d) GUARD_STATE_MOVED is detected by edge lookup, so an A->B->A change between evaluation and the lock is not detected. Specimen matrix still absent (WP01 not landed)."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
