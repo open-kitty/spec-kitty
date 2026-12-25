@@ -1,7 +1,7 @@
 {
-  "event_count": 49,
-  "last_event_id": "01MANZGXSG3GCXK3022Z8EM90G",
-  "materialized_at": "2026-12-25T06:51:56.032770+00:00",
+  "event_count": 50,
+  "last_event_id": "01MAP1HC6TAG1NVP1KK61PB9JM",
+  "materialized_at": "2026-12-25T07:27:09.018383+00:00",
   "mission_number": "",
   "mission_slug": "lifecycle-consumption-and-legality-01MAMSVZ",
   "mission_type": "software-dev",
@@ -12,8 +12,8 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 0,
-    "in_progress": 1,
+    "for_review": 1,
+    "in_progress": 0,
     "in_review": 0,
     "planned": 0
   },
@@ -179,13 +179,14 @@
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
       "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan:implementer",
-      "lane": "in_progress",
-      "last_event_id": "01MANZGXSG3GCXK3022Z8EM90G",
-      "last_transition_at": "2026-12-25T06:51:56.032770+00:00",
+      "lane": "for_review",
+      "last_event_id": "01MAP1HC6TAG1NVP1KK61PB9JM",
+      "last_transition_at": "2026-12-25T07:27:09.018383+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-25T00:31:52Z – claude:claude-opus-5-5:implementer-ivan:implementer – shell_pid=29919 – Tests (lane .venv, uv sync --frozen --all-extras): tests/next/test_definition_driven_steps.py 31 passed (13 of them fail on the pre-WP06 lane: negative control); tests/next tests/runtime tests/kernel tests/status tests/specify_cli/cli/commands/agent tests/acceptance tests/specify_cli/acceptance -n 8 --dist loadfile: 9818 passed, 18 skipped, 3 xfailed; 72 other test files importing the changed modules: 1588 passed, 1 xfailed, 1 failed (test_no_dead_symbols: WP03's five names only, red on base too); make test-fast: 3107 passed, 9 skipped; tests/docs: 2155 passed, 2 skipped; arch gates test_layer_rules, test_mission_runtime_surface: pass; test_status_module_boundary red on base too (runtime_bridge_engine.py WP05 imports of status.guards), not this WP; ruff check/format and mypy clean on changed src files and the new test file.",
-        "Ready for review: activity and completion by definition; legacy reading confined in lifecycle_definition.legacy_step_work"
+        "Ready for review: activity and completion by definition; legacy reading confined in lifecycle_definition.legacy_step_work",
+        "- 2026-12-25T07:25:09Z – claude:claude-opus-5-5:implementer-ivan:implementer – shell_pid=12144 – Review cycle 1 rework, commit 9bcb50ff on lane-f (R1-R7; N1, N4 addressed; N2, N3, N5 left, see below).\n\nCoordination item (R1, approved by the orchestrator): out-of-map edits to src/specify_cli/status/__init__.py (facade re-export of GuardInputs, GuardOutcome, GuardResult, TransitionEdge, decide, evaluate), src/specify_cli/status/guards/evaluation.py (WP03: runtime.next import moved into evaluate(), the facade import otherwise cycles) and src/runtime/next/runtime_bridge_engine.py (WP05: imports from the facade). Other out-of-map files: src/runtime/next/lifecycle_definition.py (MissionWork.handout_states, StepWork.pending_message), tests/integration/test_prompt_builder_owned_arms.py, tests/runtime/test_bridge_cores.py, tests/runtime/test_wp_driven_guard.py (restored to main), docs/changelog/unreleased/8538.changed.md.\n\nTests (lane-f .venv after uv sync --frozen --all-extras):\n- pytest tests/next/test_definition_driven_steps.py: 37 passed\n- pytest -n 8 --dist loadfile tests/next tests/runtime tests/kernel tests/status: 6081 passed, 12 skipped\n- pytest -n 8 --dist loadfile <75 CLI-side files referencing workflow_cores/workflow_executor/prompt_builder/next_invocation_lifecycle/build_prompt> tests/integration/test_prompt_builder_owned_arms.py tests/review: 2186 passed, 126 skipped, 1 failed (tests/specify_cli/bulk_edit/test_review_gate_single_branch_range.py::test_unforced_move_task_into_review_then_the_gate_judges_the_work[minted], COMMIT_IN_NO_REVIEW_WINDOW; also red on the unchanged lane head 104dd8e4, so not this change)\n- make test-fast: 3107 passed, 9 skipped\n- pytest tests/architectural/{test_layer_rules,test_status_module_boundary,test_mission_runtime_surface,test_no_dead_symbols,test_no_legacy_terminology}.py: 217 passed, 1 failed (test_no_dead_symbols: WP03's five status.guards names only, fixed on lane-c 3696437f)\n- ruff check, ruff format --check, mypy on changed files: clean\nControls: the two owned recorded-lifecycle journeys fail on the pre-fix prompt_builder.py; the blocked, held and prompt journeys reproduce the reviewer's outputs before the fix.\nN5: tests/status/test_recorded_lifecycle_legality.py::test_the_foundation_lifecycle_accepts_the_review_loop (WP04) drives software-dev's review loop through move-task from in_review; no journey drives planned->approved end to end."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
