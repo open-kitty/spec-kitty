@@ -393,6 +393,7 @@ def _teardown_coordination_for_abort(
 
     abort_teardown_args: tuple[Path, str, str] | None = None
     retain_worktree = False
+    coordination_branch: str | None = None
     try:
         main_for_abort = get_main_repo_root(repo_root)
         coord_slug = resolved
@@ -417,6 +418,7 @@ def _teardown_coordination_for_abort(
         for warning in retention.warnings:
             console.print(f"[yellow]Warning:[/yellow] {warning}")
         retain_worktree = not retention.remove_worktree
+        coordination_branch = _surviving_coordination_branch(main_for_abort, meta, coord_slug, mid8)
         abort_teardown_args = (main_for_abort, coord_slug, mid8)
     except Exception as exc:  # noqa: BLE001 — slug/meta resolution is best-effort
         logger.debug(
@@ -425,6 +427,12 @@ def _teardown_coordination_for_abort(
         )
 
     if abort_teardown_args is None:
+        return
+    if coordination_branch is not None:
+        # #8566 (Operator ruling 2026-12-25, replacing that of 2026-09-30): an abort undoes the attempt, and
+        # the coordination branch survives it, so its worktree is kept with it (the branch and worktree are
+        # torn down together or not at all, INV-2). Every command keeps finding the Mission.
+        console.print(f"[yellow]Notice:[/yellow] coordination worktree kept: its branch {escape(coordination_branch)} survives the abort.")
         return
     if retain_worktree:
         console.print("[yellow]Notice:[/yellow] retention honored for worktrees (source: meta.json) — coordination worktree kept during abort.")
@@ -438,6 +446,22 @@ def _teardown_coordination_for_abort(
     except CoordTeardownKeptOnlyCopy as exc:
         console.print(f"[red]Error:[/red] coordination teardown refused: {escape(str(exc))}")
         raise typer.Exit(exc.exit_code) from exc
+
+
+def _surviving_coordination_branch(repo_root: Path, meta: object, mission_slug: str, mid8: str) -> str | None:
+    """The Mission's coordination branch when it still exists locally, else ``None`` (#8566)."""
+    from kernel.git.runner import GitCommandError, run_git
+    from specify_cli.coordination.workspace import CoordinationWorkspace
+
+    recorded = meta.get("coordination_branch") if isinstance(meta, dict) else None
+    branch = recorded if isinstance(recorded, str) and recorded else (CoordinationWorkspace.branch_name(mission_slug, mid8) if mid8 else None)
+    if branch is None:
+        return None
+    try:
+        run_git(repo_root, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}")
+    except GitCommandError:
+        return None
+    return branch
 
 
 _GLOBAL_MERGE_LOCK = GLOBAL_MERGE_LOCK_ID

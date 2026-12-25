@@ -63,7 +63,7 @@ The command prints a rollback report with one line per branch. A branch is resto
 - **A branch could not be restored.** The command exits 1 and keeps the record. Running `--abort` again gives the same answer until you decide what happens to that branch; see [Keep a branch that cannot be restored](#keep-a-branch-that-cannot-be-restored).
 - **The landing was already verified.** The command prints `Kept the landing verified by an earlier reconciliation`, rolls nothing back, exits 1 and keeps the record. Finish with `spec-kitty consolidate --resume` instead.
 
-A lane branch is moved back only when this run's own auto-rebase merged into it: the rollback restores that recorded move, and only while the lane is still at the merge the run made. A lane that moved again since then is reported and kept. No other lane move is restored. For a Mission with a coordination topology, `--abort` also removes the coordination worktree unless the Mission's `meta.json` retains worktrees.
+A lane branch is moved back only when this run's own auto-rebase merged into it: the rollback restores that recorded move, and only while the lane is still at the merge the run made. A lane that moved again since then is reported and kept. No other lane move is restored. For a Mission with a coordination topology, `--abort` keeps the coordination worktree while its branch survives, so every command still finds the Mission (#8566).
 
 For the full description, see [Recover from an Interrupted Consolidation](recover-from-interrupted-merge.md#aborting-a-consolidation).
 
@@ -231,7 +231,7 @@ Every branch the run moved is back at its pre-run commit, so nothing of that att
 
 - **What it means.** The next run re-derives its reconciliation baseline from the target's **current** tip. Anything committed on the target since the failed attempt — your own fix for the cause, a teammate's commit, another Mission's status commit — is already landed content, not Mission content, so it is neither reported un-attributable nor rolled back over.
 - **What to run.** Fix the cause. On a Mission without a coordination branch, then run `spec-kitty consolidate --mission <slug>`; `--resume` also works, and it re-derives the target baseline from the live tip. On a Mission with a coordination branch the same re-run works too (#8051); see the next section for a Mission an earlier release left refused.
-- **`--abort`.** With nothing left to restore, `--abort` prints `Aborted ... state and workspace cleaned up`, clears what remains of the record and exits 0. It does not refuse; on a coordination Mission it can also tear down the coordination worktree and marker (the coordination branch is kept), and it holds the consolidation lock for that.
+- **`--abort`.** With nothing left to restore, `--abort` prints `Aborted ... state and workspace cleaned up`, clears what remains of the record and exits 0. It does not refuse; on a coordination Mission it keeps the coordination worktree with its surviving branch (#8566), and it holds the consolidation lock while it clears the record.
 - **The boundary.** A rollback that leaves a branch `NOT restored` keeps the attempt's baseline and snapshot untouched, because that content is still on the target: resolve the branch, then `--abort` — or `--resume` once the branch is back at a tip the record can explain. When the kept content is yours to keep, release it as described in [Keep a branch that cannot be restored](#keep-a-branch-that-cannot-be-restored).
 
 ### Coordination Missions: clearing the record before a re-run is optional

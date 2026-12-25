@@ -333,7 +333,7 @@ What happens next depends on the report:
 
 `--abort` moves a lane branch back only when this run's own auto-rebase merged into it, and only while the lane is still at that merge; a lane that moved again since is reported and kept, and no other lane move is restored. A lane branch that was deleted since the run began is reported with the `git branch` command that recreates it, and does not block the abort.
 
-`--abort` does not touch a git merge in progress in your own checkout. For a Mission with a coordination topology, it also removes the coordination worktree unless the Mission's `meta.json` retains worktrees (`retain_worktrees`); it then prints a notice.
+`--abort` does not touch a git merge in progress in your own checkout. For a Mission with a coordination topology, it keeps the coordination worktree while the coordination branch survives (#8566), and prints a notice saying so.
 
 ## The consolidation state file
 

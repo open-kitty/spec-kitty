@@ -192,7 +192,7 @@ Effective cleanup follows this order:
 - A corrupt `meta.json` stops the run with an error. A retention value that is not a boolean counts as retain and prints a warning.
 - `--dry-run` shows the resolved decision, with a `retention` object that names its source.
 
-For a Mission with a coordination topology, the coordination branch, its worktree and its marker in `meta.json` are kept or removed together. They are removed only when branches are deleted **and** worktrees are removed. Keeping either one keeps all three. `--abort` follows the same rule for the coordination worktree.
+For a Mission with a coordination topology, the coordination branch, its worktree and its marker in `meta.json` are kept or removed together. They are removed only when branches are deleted **and** worktrees are removed. Keeping either one keeps all three. `--abort` never deletes the coordination branch, so it keeps the coordination worktree too (#8566).
 
 The private scratch worktree that `consolidate` uses under `.kittify/runtime/merge/<mission_id>/workspace` is not a retained resource. It is always removed.
 
