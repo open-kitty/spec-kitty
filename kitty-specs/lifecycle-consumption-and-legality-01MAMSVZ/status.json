@@ -1,7 +1,7 @@
 {
-  "event_count": 62,
-  "last_event_id": "01MAP4M4587XEJDDDRFGWVJTPR",
-  "materialized_at": "2026-12-25T08:21:04.808996+00:00",
+  "event_count": 63,
+  "last_event_id": "01MAP4S23EH6RF8SPB2PPMD30B",
+  "materialized_at": "2026-12-25T08:23:46.542321+00:00",
   "mission_number": "",
   "mission_slug": "lifecycle-consumption-and-legality-01MAMSVZ",
   "mission_type": "software-dev",
@@ -12,9 +12,9 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 1,
+    "for_review": 0,
     "in_progress": 0,
-    "in_review": 0,
+    "in_review": 1,
     "planned": 0
   },
   "work_packages": {
@@ -177,14 +177,14 @@
     },
     "WP06": {
       "actor": "claude",
-      "agent": "claude:claude-opus-5-5:implementer-ivan:implementer",
+      "agent": "claude:claude-opus-5-5:reviewer-renata:reviewer",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 2,
       "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan:implementer",
-      "lane": "for_review",
-      "last_event_id": "01MAP4GYTGQB9RF7GBTXMJ62NR",
-      "last_transition_at": "2026-12-25T08:19:21.040837+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MAP4S23EH6RF8SPB2PPMD30B",
+      "last_transition_at": "2026-12-25T08:23:46.542321+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-25T00:31:52Z – claude:claude-opus-5-5:implementer-ivan:implementer – shell_pid=29919 – Tests (lane .venv, uv sync --frozen --all-extras): tests/next/test_definition_driven_steps.py 31 passed (13 of them fail on the pre-WP06 lane: negative control); tests/next tests/runtime tests/kernel tests/status tests/specify_cli/cli/commands/agent tests/acceptance tests/specify_cli/acceptance -n 8 --dist loadfile: 9818 passed, 18 skipped, 3 xfailed; 72 other test files importing the changed modules: 1588 passed, 1 xfailed, 1 failed (test_no_dead_symbols: WP03's five names only, red on base too); make test-fast: 3107 passed, 9 skipped; tests/docs: 2155 passed, 2 skipped; arch gates test_layer_rules, test_mission_runtime_surface: pass; test_status_module_boundary red on base too (runtime_bridge_engine.py WP05 imports of status.guards), not this WP; ruff check/format and mypy clean on changed src files and the new test file.",
@@ -202,9 +202,9 @@
         "reviewer": "claude:claude-opus-5-5:reviewer-renata:reviewer",
         "verdict": "changes_requested"
       },
-      "role": "implementer",
-      "shell_pid": 21333,
-      "shell_pid_created_at": "1798186313.31",
+      "role": "reviewer",
+      "shell_pid": 29776,
+      "shell_pid_created_at": "1798187013.38",
       "subtasks": {
         "WP06-T1": "done"
       }
