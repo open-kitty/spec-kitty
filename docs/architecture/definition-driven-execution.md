@@ -184,6 +184,24 @@ Core refuses these at create, by name, and creates nothing:
 These limits exist because this release's status log (Events 12) records only the nine incumbent
 states. A lifecycle it cannot record would be decided by Core and then lost.
 
+## Accepted but not acted on in this release
+
+Core accepts these four authored semantics and records them, but does not act on them. S1b turns
+each into a refusal or a "recorded, not executed" notice.
+
+- **Guard `limits`.** A guard's `limits` (`timeout_seconds`, `network`) are recorded with the guard
+  definition. No built-in reads them.
+- **Events on work-package edges.** An edge's `event` is recorded and passed to its guards; only
+  `transition-context-complete` reads it (`start` and `reset`). It does not choose the edge, because a
+  move names its target state. Two transitions that give the same pair of states are refused at
+  supply with `LIFECYCLE_EDGE_AMBIGUOUS`. Events on step transitions are interpreted: they choose
+  which transition leaves the step.
+- **A terminal state's `outcome`.** It is recorded in the Mission's copy of the definition. Nothing
+  reads it.
+- **Guards on rollbacks `move-task` forces automatically.** When `move-task` forces a backward move
+  itself, the edge's guards are not evaluated, as before this change. The edge must still be one the
+  lifecycle declares.
+
 ## Missions recorded without a lifecycle
 
 A Mission recorded before this change, or with a definition that declares no lifecycle, runs as it
@@ -214,5 +232,7 @@ C-013) records the foundation lifecycle into such Missions and deletes it.
   print the incumbent approve and reject commands (`mission_runtime/resolution.py`). They do not yet
   resolve through the activity rule, because `mission_runtime` may not import `runtime`. `next` names
   the work package itself and hands out only what the verbs accept. Tracked in #8538.
+- **Asset guards.** `asset:` guards are refused in this release (`GUARD_ASSET_UNSUPPORTED`, C-006).
+  The Operator has ruled that S1b runs them from trusted packs.
 - **Holds by actor.** A held work package is held by its state, not by the actor who holds it
   (umbrella D-9d). The per-actor rule is a follow-up on #8538.
