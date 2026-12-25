@@ -56,7 +56,10 @@ What Core relied on, and how it is kept:
 - **Concurrent writers and the #4941 class.** The single write service serialises appends under its ledger lock (D-4). Before it writes, a writer reads the held state, and a stale `from_lane` is refused (`stale_from_lane`). So a rejection minted against an earlier view is refused rather than silently reordered.
 - **Rows that are not applied (a cross-branch union of status logs).** This is the residual risk. Core reads the `anomalies` the fold reports, and any anomaly refuses the read by name (`STATUS_LOG_DISCONTINUOUS`) instead of showing a state the log does not support. Merge-driver behaviour on the coordination branch is to be checked in IC-02 (R-4).
 
-## R-4: Placement and commit under the service
+## R-4: Placement and commit under the service (superseded 25 Dec: Events owns persistence, spec C-008)
+
+Superseded by the Operator's rulings (Decision Moments 01MAQE78YVFPFHC1SV2XDPKB4P, 01MAQE7HSRH8VBEY1CEB12AAJY). The service owns its ledgers' location and persistence, and Core does no git work for status. What follows is kept as history.
+
 
 - **Today.** Core writes the log, then commits it to the coordination or Mission branch (`BookkeepingTransaction`, the status-surface guard).
 - **Under #404.**

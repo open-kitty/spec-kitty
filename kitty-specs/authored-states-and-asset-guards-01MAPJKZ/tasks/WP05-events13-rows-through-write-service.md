@@ -170,11 +170,10 @@ spec-kitty agent action implement WP05 --agent <name> --mission authored-states-
   1. Replace each persistence call with the client's append: `RequestContext(actor, missionDirectory)`, rows as written.
   2. Map 409 `stale_from_lane` to a named refusal (for example `STATUS_STATE_MOVED`) that tells the caller to re-read and decide again.
   3. Map any other client error to a named failure.
-  4. Keep `BookkeepingTransaction`'s commit after a successful append, and the commit door's lost-events guard (`status_surface_guard`).
+  4. Core does no git work for status (spec C-008): stop committing `status.events.jsonl` after a move. `BookkeepingTransaction` keeps committing other bookkeeping files, but not the status log. WP07 retires the status-only guards and the merge driver.
   5. Delete the direct append functions in `store.py`; nothing may append to a status log except the service.
   6. Write `mission_id` on every status row from the first. The service's identity check only bites when rows carry it (a row naming another Mission gives 404 `MISSION_NOT_FOUND`).
-  7. Ignore the service's lock file: add `*.jsonl.lock` to the repository `.gitignore` and to whatever spec-kitty writes into projects' ignore files (an out-of-map edit; follow the migration rules if projects need it).
-  8. Handle 422 `WRITE_LOCATION_UNVERIFIED` (a Mission directory outside the root) as a named refusal; see the plan's owned-checkout note.
+  7. Address each request by Mission identity (`mission_id`) as the released contract allows, never by a ledger path Core computes. Ledger files and locks are the service's (spec C-008).
 - **Notes**: `write_service_protocol.py`'s shapes are replaced by the generated client. Delete what the client supersedes; keep no dual path.
 
 ### Subtask T027 – Switch the row factory and repair tests

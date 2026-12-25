@@ -158,6 +158,18 @@ None. The Charter Check has no violations.
   - Java 25 or a native build on user machines.
   - Commit and placement on the coordination branch now happen outside Core's write path (R-4).
 
+### Note: Events owns persistence (spec C-008)
+
+The service owns where ledgers live and how history persists, including to a fresh clone. Core retires its git handling of status:
+- the commit of `status.events.jsonl` after each move;
+- the committed-log guard (`status_surface_guard`, the commit door's lost-events check);
+- the status-log merge driver;
+- placement on the coordination branch.
+
+Core identifies a ledger to the service by Mission identity, not by a checkout path. This needs #416's addressing to follow; it is raised with Events.
+
+The coordination branch keeps its other lifecycle surfaces (notes, trace, issue matrix). Whether it is still needed once status leaves git is S1b-β/S4's question.
+
 ### Note: ADR 2026-10-29-1 D-6 is retired
 
 `services/policies.py` scopes both services to the git common dir and refuses to launch the read service. The charter (about line 427) and AGENTS.md say the same. The 25 Dec rulings supersede this: a configured root, no git, and services-only reads.

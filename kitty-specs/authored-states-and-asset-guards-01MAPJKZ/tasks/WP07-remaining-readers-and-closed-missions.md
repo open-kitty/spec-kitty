@@ -106,12 +106,15 @@ spec-kitty agent action implement WP07 --agent <name> --mission authored-states-
 
 ## Subtasks & Detailed Guidance
 
-### Subtask T034 – Move the remaining raw readers
+### Subtask T034 – Move the remaining readers; retire Core's git handling of status
 
-- **Steps**: for each reader above, either:
-  - route it through the WP06 seam (state, history), or
-  - if it inspects committed bytes in git, keep the byte comparison with no state fold, and document why.
-  Delete `read_events_lenient` if nothing needs it.
+- **Steps**:
+  1. Route every reader above that needs state or history through the WP06 seam.
+  2. Events owns persistence (spec C-008), so retire what exists only because Core kept the log in git:
+     - `status_surface_guard`'s committed-log check and the commit door's lost-events check for `status.events.jsonl`;
+     - the coordination projection of the status log in `bookkeeping_projection`.
+     Keep their checks for other files.
+  3. Delete `read_events_lenient`.
 
 ### Subtask T035 – Closed-Mission refusal at every entry point
 
@@ -121,13 +124,12 @@ spec-kitty agent action implement WP07 --agent <name> --mission authored-states-
   3. Don't catch it and continue anywhere.
 - **Notes**: `doctor` reports a closed Mission as closed, not as a failure of the repository.
 
-### Subtask T036 – The status-log merge driver
+### Subtask T036 – Retire the status-log merge driver
 
 - **Steps**:
-  1. Check what the merge driver produces for two branches that each appended rows to the same WP.
-  2. Under continuity, decide: either the driver keeps file order such that a continuous chain results, or the read surfaces `STATUS_LOG_DISCONTINUOUS`.
-  3. Write the test that shows which, and document the outcome in the driver's docstring.
-- **Notes**: escalate with AskUserQuestion if neither holds without rewriting rows.
+  1. Remove the `status.events.jsonl` merge driver and its registration (Core no longer keeps the log in git, spec C-008).
+  2. Retire it through the migration rules for projects that installed it (CLAUDE.md, migration ledger; supersede, never edit, a shipped migration).
+  3. Keep the other drivers.
 
 ### Subtask T037 – Refusal and byte-preservation tests
 
