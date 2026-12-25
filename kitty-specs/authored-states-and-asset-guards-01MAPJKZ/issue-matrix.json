@@ -144,6 +144,18 @@
       "verdict": "not-applicable",
       "wp": null
     },
+    "#511": {
+      "evidence_ref": "open-packs #511, another repository: guard parameter names; Core consumes the release",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#6195": {
       "evidence_ref": "Lane-transition cut-over to the write service: closed by WP05/WP06",
       "fr": null,
