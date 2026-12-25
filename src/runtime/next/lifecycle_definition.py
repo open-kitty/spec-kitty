@@ -21,8 +21,9 @@ refuses by name what this Core cannot execute, creating nothing:
 
 * ``LIFECYCLE_NOT_RECORDABLE`` (spec C-005): a state Events 12 cannot record (one
   outside ``spec_kitty_events.diary.Lane`` less ``genesis`` and ``uninitialized``),
-  an ``initial`` other than the one Events 12 seeds, or an edge outside Events 12's
-  ``_ALLOWED_TRANSITIONS``. Both are read from the installed package at run time.
+  or an ``initial`` other than the one Events 12 seeds, both read from the installed
+  package's public API at run time. An edge Events 12 cannot record unforced is
+  refused at the move, by ``move-task`` (Operator ruling, 25 Dec 2026).
 * ``GUARD_BUILTIN_UNKNOWN``: a ``builtin:`` outside the six of ``guard.schema.json``.
 * ``GUARD_ASSET_UNSUPPORTED`` (spec C-006): every ``asset:`` guard, whatever its pack.
 * ``GUARD_NOT_APPLICABLE_TO_STEP``: a step transition guarded by anything but
@@ -59,7 +60,6 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol
 
 from spec_kitty_events.diary import Lane as _EventsLane
-from spec_kitty_events.status import _ALLOWED_TRANSITIONS as _EVENTS_ALLOWED_TRANSITIONS  # Events 12's edge table; C-005 reads it, never copies it
 
 from runtime.next._internal_runtime.schema import DEFAULT_EVENT
 from runtime.next.mission_definition import MissionDefinitionError, MissionDefinitionMalformedError
@@ -117,14 +117,24 @@ _REFERENCE_KEYWORDS: frozenset[str] = frozenset({"$ref", "$dynamicRef", "$dynami
 #: Python ``re`` constructs RE2 refuses (backreferences, lookaround); a pattern that uses one means something else to Charter.
 _NON_RE2 = re.compile(r"\(\?[=!]|\(\?<[=!]|\(\?P=|\\[1-9]|\\k<")
 
+
+def _events_accepts_first_move(lane: _EventsLane) -> bool:
+    """Whether Events 12 records ``lane`` as a work package's first state, asked through its public API.
+
+    The payload is built without validation: ``validate_transition`` reads only the lanes,
+    ``force``, ``reason`` and ``review_ref``, and a first move needs none of the evidence a
+    validated payload would demand.
+    """
+    from spec_kitty_events import StatusTransitionPayload, validate_transition  # noqa: PLC0415 -- read once, at import
+
+    probe = StatusTransitionPayload.model_construct(from_lane=None, to_lane=lane, force=False, reason="probe", review_ref="probe")
+    return validate_transition(probe).valid
+
+
 #: Events 12's recordable states: its lanes less the two that are never a Work Package's standing.
 _RECORDABLE_STATES: frozenset[str] = frozenset(lane.value for lane in _EventsLane if lane not in (_EventsLane.GENESIS, _EventsLane.UNINITIALIZED))
-#: Events 12's initial state: the target of its one edge from no lane.
-_RECORDABLE_INITIAL: frozenset[str] = frozenset(target.value for source, target in _EVENTS_ALLOWED_TRANSITIONS if source is None)
-#: Events 12's unforced edges between recordable states.
-_RECORDABLE_EDGES: frozenset[tuple[str, str]] = frozenset(
-    (source.value, target.value) for source, target in _EVENTS_ALLOWED_TRANSITIONS if source is not None and source.value in _RECORDABLE_STATES
-)
+#: Events 12's initial state: the lanes its public ``validate_transition`` accepts, unforced, as a first move.
+_RECORDABLE_INITIAL: frozenset[str] = frozenset(lane.value for lane in _EventsLane if lane.value in _RECORDABLE_STATES and _events_accepts_first_move(lane))
 
 
 # ---------------------------------------------------------------------------
@@ -630,7 +640,11 @@ def merge_add_guards(
 
 
 def check_recordable(lifecycle: RecordedLifecycle, named: str) -> None:
-    """Refuse a lifecycle whose states, initial state or edges Events 12 cannot record (spec C-005, until S5)."""
+    """Refuse a lifecycle whose states or initial state Events 12 cannot record (spec C-005, until S5).
+
+    An edge Events 12 cannot record unforced is refused at the move, by ``move-task``'s check
+    through Events' public ``validate_transition`` (Operator ruling, 25 Dec 2026).
+    """
     unrecordable = sorted(state.id for state in lifecycle.states if state.id not in _RECORDABLE_STATES)
     if unrecordable:
         raise LifecycleNotRecordableError(
@@ -641,9 +655,6 @@ def check_recordable(lifecycle: RecordedLifecycle, named: str) -> None:
         raise LifecycleNotRecordableError(
             f"{named}: 'initial' is {lifecycle.initial!r}; this Core's status log starts a work package in {', '.join(sorted(_RECORDABLE_INITIAL))}"
         )
-    for source, target in lifecycle.edges:
-        if (source, target) not in _RECORDABLE_EDGES:
-            raise LifecycleNotRecordableError(f"{named}: the edge {source} -> {target} cannot be recorded by this Core's status log unforced")
 
 
 def check_step_declarations(lifecycle: RecordedLifecycle | None, steps: Iterable[DefinitionStep], named: str) -> None:

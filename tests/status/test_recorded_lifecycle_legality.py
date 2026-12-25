@@ -9,6 +9,9 @@ Mission's definition recorded the way ``agent mission create`` records it:
 * the same definition with the edge ``in_review -> planned`` and the review step's
   move along it removed refuses that move by name and writes nothing (SC-001's
   control: the lifecycle is actually read);
+* an edge the lifecycle declares but Events 12 cannot record unforced (``blocked ->
+  planned``) is accepted at supply and refused at the move, by name, with nothing written
+  (spec C-005 at the move, Operator ruling 25 Dec 2026);
 * a guard the record adds to an edge refuses a move that edge otherwise allows
   (``in_progress -> blocked``, which the foundation leaves unguarded, guarded by
   ``implementation-ready``; the same move passes without the added guard).
@@ -86,6 +89,15 @@ def _implementation_ready_on_in_progress_to_blocked(definition: Path) -> None:
     _edit_yaml(definition / _DEFINITION_FILE, add_guard)
 
 
+def _with_blocked_to_planned(definition: Path) -> None:
+    """Add the edge ``blocked -> planned``, which the lifecycle may declare and Events 12 cannot record unforced."""
+
+    def add_edge(data: dict[str, Any]) -> None:
+        data["transitions"].append({"from": "blocked", "to": "planned"})
+
+    _edit_yaml(definition / _LIFECYCLE_FILE, add_edge)
+
+
 def _sent_back_to_in_progress(feature_dir: Path) -> None:
     """Seed the review's send-back, so the WP stands in ``in_progress``."""
     seed_status_event(
@@ -152,6 +164,21 @@ def test_a_move_whose_edge_the_record_removed_is_refused_by_name_and_writes_noth
     allowed = _move_task_cli(mission_slug=_PARITY_MISSION_SLUG, to="in_progress", feedback_file=repo / "feedback.md")
     assert allowed.exit_code == 0, allowed.stdout
     assert read_events(feature_dir)[-1].to_lane == Lane.IN_PROGRESS
+
+
+def test_an_edge_events_12_cannot_record_is_refused_at_the_move_and_writes_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo, feature_dir, _sub = _in_review_mission(tmp_path, _with_blocked_to_planned, in_progress=True)
+    monkeypatch.chdir(repo)
+    blocked = _move_task_cli(mission_slug=_PARITY_MISSION_SLUG, to="blocked", feedback_file=None)
+    assert blocked.exit_code == 0, blocked.stdout
+    events_before = read_events(feature_dir)
+
+    refused = _move_task_cli(mission_slug=_PARITY_MISSION_SLUG, to="planned", feedback_file=repo / "feedback.md")
+
+    assert refused.exit_code != 0
+    assert "LIFECYCLE_NOT_RECORDABLE" in refused.stdout
+    assert "blocked -> planned" in refused.stdout
+    assert read_events(feature_dir) == events_before
 
 
 @pytest.mark.parametrize("added_guard", [False, True], ids=["unguarded", "guarded"])

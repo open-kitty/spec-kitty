@@ -174,7 +174,7 @@ Core refuses these at create, by name, and creates nothing:
 
 | Code | What |
 |---|---|
-| `LIFECYCLE_NOT_RECORDABLE` | states outside the nine the status log records, an initial state other than `planned`, or an unforced edge outside the status log's table (C-005, until S5); for example, the Crossroads `research-inquiry` lifecycle |
+| `LIFECYCLE_NOT_RECORDABLE` | at supply: states outside the nine the status log records, or an initial state other than `planned` (C-005, until S5); for example, the Crossroads `research-inquiry` lifecycle. At the move: a lifecycle edge the status log cannot record unforced is accepted at supply, and `move-task` refuses that move by name with nothing written |
 | `GUARD_ASSET_UNSUPPORTED` | every `asset:` guard (C-006, until S5) |
 | `GUARD_BUILTIN_UNKNOWN` | a `builtin:` outside the six above |
 | `GUARD_NOT_APPLICABLE_TO_STEP` | a step transition guarded by a built-in other than `transition-context-complete` or `review-ref` |

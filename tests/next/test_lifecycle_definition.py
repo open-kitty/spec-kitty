@@ -221,11 +221,8 @@ _PLANTED: dict[str, tuple[Plant, str, str]] = {
         "'parked'",
     ),
     "initial other than planned": (_in_lifecycle(lambda data: data.update(initial="claimed")), "LIFECYCLE_NOT_RECORDABLE", "'claimed'"),
-    "edge Events 12 refuses unforced": (
-        _in_lifecycle(_add_transition({"from": "for_review", "to": "in_progress", "event": "recall"})),
-        "LIFECYCLE_NOT_RECORDABLE",
-        "for_review -> in_progress",
-    ),
+    # An edge Events 12 cannot record unforced is refused at the move, not at supply (Operator
+    # ruling, 25 Dec 2026): tests/status/test_recorded_lifecycle_legality.py.
     "unknown builtin": (_in_guard("review-ref", lambda data: data.update(implemented_by="builtin:coffee-ready")), "GUARD_BUILTIN_UNKNOWN", "builtin:coffee-ready"),
     "asset guard of this pack": (
         _in_guard("review-ref", lambda data: data.update(implemented_by="asset:review-ref-check")),

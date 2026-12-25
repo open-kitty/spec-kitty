@@ -861,8 +861,31 @@ def _guard_lifecycle_edge(req: MoveTaskRequest) -> RefuseExit1 | None:
                 f"Cannot move {req.task_id} from '{source}' to '{target}': {source} -> {target} is not an edge of this "
                 f"Mission's lifecycle {lifecycle.id!r} (recorded in its mission-type definition). Moves from '{source}': {onward}."
             )
+        if not _is_backward_transition(source, target) and not _events_records_unforced(source, target):
+            return RefuseExit1(
+                f"Cannot move {req.task_id} from '{source}' to '{target}': LIFECYCLE_NOT_RECORDABLE: the lifecycle "
+                f"{lifecycle.id!r} declares {source} -> {target}, but this Core's status log (Events 12) cannot record "
+                "that move unforced. Nothing was written."
+            )
         source = target
     return None
+
+
+def _events_records_unforced(source: str, target: str) -> bool:
+    """Whether Events 12 records ``source -> target`` without force, asked through its public ``validate_transition``.
+
+    Spec C-005 at the move (Operator ruling, 25 Dec 2026): a lifecycle edge outside Events 12's
+    table is refused here, before anything is written. The payload is built without validation
+    and carries a reason and a review reference, so the only answer left is the table's: the
+    remaining checks are a terminal source (no lifecycle edge leaves one) and the review-rejection
+    rewinds, which are backward moves the caller does not ask about.
+    """
+    from spec_kitty_events import StatusTransitionPayload  # noqa: PLC0415 -- the shared package, read at the move
+    from spec_kitty_events import validate_transition as _events_validate  # noqa: PLC0415 -- the shared package, read at the move
+    from spec_kitty_events.status import Lane as _EventsLane  # noqa: PLC0415 -- the shared package, read at the move
+
+    probe = StatusTransitionPayload.model_construct(from_lane=_EventsLane(source), to_lane=_EventsLane(target), force=False, reason="probe", review_ref="probe")
+    return _events_validate(probe).valid
 
 
 def _guard_done_exit(req: MoveTaskRequest) -> RefuseExit1 | None:
