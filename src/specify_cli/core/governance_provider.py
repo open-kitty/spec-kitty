@@ -395,7 +395,11 @@ def served_definition(project_root: Path, mission_type: str, *, operation: str) 
     if recorded.lifecycle_pack is not None:
         # The lifecycle may come from another pack of the type's depends_on closure; the record names it by bare id.
         provenance["lifecycle_pack"] = recorded.lifecycle_pack
-    return ServedDefinition(definition, provenance)
+    # Execution of the pack's code is granted in the project (FR-007): the activation that served it
+    # grants nothing, so the copy carries a grant only when the project recorded one for this pack and revision.
+    from specify_cli.core.execution_grants import with_project_grant
+
+    return ServedDefinition(with_project_grant(project_root, definition, recorded.pack_id), provenance)
 
 
 def offered_mission_types(project_root: Path, *, operation: str) -> OfferedMissionTypes | None:
