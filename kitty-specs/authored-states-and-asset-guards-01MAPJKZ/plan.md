@@ -50,7 +50,7 @@ Planning rulings (Operator, 25 Dec 2026), each recorded as a Decision Moment:
 **Project Type**: single. The `src/` packages `runtime`, `mission_runtime`, `specify_cli` and `kernel`.
 **Performance Goals**: an asset guard is stopped within `limits.timeout_seconds + 2 s` (NFR-002); the default limit is 30 s.
 **Constraints**:
-- C-001: implementation is gated on the Events 13 release, client and launcher, and on every reader being on 13, SaaS included.
+- C-001: implementation is gated on the joint Events 13.0.0 release (#404 launcher, #405 clients, #411 read fields) and on every maintained reader being on 13; the unmaintained SaaS is out of scope.
 - C-003: the guard interface is Charter `contract-packs-v0.1.0-rc.6`.
 - C-004: no Mission-Type-specific rule.
 - C-007: no compatibility reader for closed Missions.
