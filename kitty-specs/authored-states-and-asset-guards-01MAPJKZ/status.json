@@ -1,7 +1,7 @@
 {
-  "event_count": 33,
-  "last_event_id": "01MAQHNQ02QB5F96YNXCHHHVTQ",
-  "materialized_at": "2026-12-25T21:28:22.786603+00:00",
+  "event_count": 35,
+  "last_event_id": "01MAQHPPKASCD80C1Q23D4ZKBG",
+  "materialized_at": "2026-12-25T21:28:53.910032+00:00",
   "mission_number": "",
   "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
   "mission_type": "software-dev",
@@ -13,9 +13,9 @@
     "claimed": 0,
     "done": 0,
     "for_review": 1,
-    "in_progress": 0,
+    "in_progress": 1,
     "in_review": 0,
-    "planned": 13
+    "planned": 12
   },
   "work_packages": {
     "WP01": {
@@ -27,14 +27,14 @@
     },
     "WP02": {
       "actor": "claude",
-      "agent": null,
-      "agent_profile": "reviewer-renata",
+      "agent": "claude",
+      "agent_profile": "python-pedro",
       "agent_profile_version": "1.0",
       "force_count": 1,
       "implementer_of_record": "claude",
-      "lane": "planned",
-      "last_event_id": "01MAQHM76R1BCQBWY64XTPJQB1",
-      "last_transition_at": "2026-12-25T21:27:33.848817+00:00",
+      "lane": "in_progress",
+      "last_event_id": "01MAQHPPKASCD80C1Q23D4ZKBG",
+      "last_transition_at": "2026-12-25T21:28:53.910032+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-25T21:07:45Z – claude – shell_pid=14632 – Commit 03a5b6c881. Tests (lane .venv): tests/kernel/test_process_tree.py + tests/status/guards: 71 passed, 3 skipped (windows_ci/POSIX-only). Pre-review gate tests (grep -rl pre_review_gate tests/, non-architectural): 576 passed, 6 skipped, unmodified. make test-fast: 3108 passed, 9 skipped. Arch gates: test_no_dead_symbols + dead-symbol allowlist contract/loader 147 passed; test_layer_rules, test_workflow_coherence, test_ci_collection_completeness, test_no_duplicate_suite_execution, test_ci_integrity_oracle_nonvacuous, test_dossier_sha_provenance passed; test_scenario_contract: 2 setup errors SERVICE_BINARY_MISSING (contract-tools not in service cache; environmental, not this diff). ruff check, ruff format --check --force-exclude, mypy clean on the 5 touched py files; no new suppressions. Negative check: removing the post-exit group kill reddens test_a_grandchild_left_holding_stdout_after_exit_neither_blocks_nor_survives. Out-of-map edits: .github/workflows/ci-windows.yml (add the two new test files to the windows_critical filter; windows_ci cases discovered by marker) and tests/architectural/dead_symbol_allowlist.yaml (category_c_authored_states_wp04_held: the runner's 6 public names have no src caller until WP04; WP04 must remove the entries). Specimen matrix (FR-011) not run: tests/_support/specimen_matrix is absent in this lane (WP01 not merged here).",
@@ -48,9 +48,9 @@
         "reviewer": "claude",
         "verdict": "changes_requested"
       },
-      "role": "reviewer",
-      "shell_pid": null,
-      "shell_pid_created_at": null,
+      "role": "implementer",
+      "shell_pid": 3598,
+      "shell_pid_created_at": "1798234113.97",
       "subtasks": {
         "T006": "planned",
         "T007": "planned",
