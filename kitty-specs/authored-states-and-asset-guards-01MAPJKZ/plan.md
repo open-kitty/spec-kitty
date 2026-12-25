@@ -22,6 +22,7 @@ Planning rulings (Operator, 25 Dec 2026), each recorded as a Decision Moment:
 | Work Package creation | Generic `finalize-tasks` from any authored step; the pack's guidance names it (Open Packs #507) | 01MAQ8GQ5DNTMH7QM6CN9CBEGG |
 | Slice shape | Split: this Mission is S1b-α; S1b-β follows; the release candidate waits for both | 01MAQ8GS5EB8686Q97H7MN4SK3 |
 | Write route | Through the Events write service via its released client; Core's direct writes retired | 01MAQ8GV65419AA7GFK3SQ01Q4 |
+| Read route | Through the Events read service via its released client, in this Mission; Core parses no status log | 01MAQ93ANZXV38N132XNQ5M67K |
 
 ## Technical Context
 
@@ -156,6 +157,29 @@ None. The Charter Check has no violations.
   - The launcher contract is still moving (Events #404: root directory, Events-owned lock, `RequestContext` shrinking to `actor` and `missionDirectory`).
   - Java 25 or a native build on user machines.
   - Commit and placement on the coordination branch now happen outside Core's write path (R-4).
+
+### IC-08: Status reads through the read service
+
+- **Purpose**: every status read goes through the Events mission-status read service and its client:
+  - current state per Work Package: `GET /missions/{id}`;
+  - history and anomalies: `/missions/{id}/work-packages/{wp}/history`;
+  - Mission history.
+  Core parses no status log.
+- **Relevant requirements**: FR-001 (read half), FR-004, research R-3.
+- **Affected surfaces**:
+  - `status/store.py` reads, `reducer`/`materialize`, `read_surface.resolve_status_read`, `lane_reader`;
+  - the raw readers listed under IC-03;
+  - review range, approval stamps and windows (`policyMetadata`);
+  - consolidation and acceptance reads, which change source but keep their rules until S4;
+  - the read-client pin.
+  Mapping:
+  - 422 `EVENTS_12_LOG` → `MISSION_CLOSED_EVENTS_12`;
+  - served anomalies → `STATUS_LOG_DISCONTINUOUS`.
+- **Sequencing/depends-on**: IC-02. Gated on the read API serving `evidence`, `review_ref`, the full `review_result` and `execution_mode` (raised with Events, 25 Dec).
+- **Risks**:
+  - The largest read-side blast radius in the Mission.
+  - Latency of a service round trip on hot paths (`next`, the board): read the Mission once per operation.
+  - Fresh-clone reads need the service running over the checkout.
 
 ### IC-03: Refusal of closed Missions, and Events vocabulary removed
 
