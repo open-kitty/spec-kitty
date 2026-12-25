@@ -130,9 +130,9 @@ spec-kitty agent action implement WP12 --agent <name> --mission authored-states-
 ### Subtask T058b – Documenting the manual migration route (Operator ruling, 25 Dec 2026, DM 01MAQSHQMJ7TT3W42471YFXB33)
 
 Close-and-keep stands, and Core builds no reader of old logs. The upgrade guide documents, for operators and users who want to carry a Mission forward rather than finish it on 12.x, how to do it by hand with **null-source transitions**:
-1. Note each Work Package's held state on 12.x ().
-2. On this Core, record the Mission Type with a .
-3. Write each Work Package's position as its first row,  to the held state, through the service. Name the CLI route the implementation offers (for example a first  from no state). If none exists, document the client call.
+1. Note each Work Package's held state on 12.x (`spec-kitty agent tasks status`).
+2. On this Core, record the Mission Type with a `work_package_lifecycle`.
+3. Write each Work Package's position as its first row, `from_lane: null` to the held state, through the service. Name the CLI route the implementation offers (for example a first `move-task` from no state). If none exists, document the client call.
 
 State plainly that this is a manual operator act, that history before it is not carried, and that the old log stays as it is.
 
