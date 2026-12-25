@@ -24,6 +24,18 @@
       "verdict": "not-applicable",
       "wp": null
     },
+    "#3893": {
+      "evidence_ref": "Epic: local event-log integrity moves to Events (C-008). Follow-up: #3893 retargeted for what remains",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "deferred-with-followup",
+      "wp": "WP12"
+    },
     "#396": {
       "evidence_ref": "spec-kitty-events #396, another repository: S1b-alpha consumes its released 13.0.0 contract (spec C-001); no Core work owed",
       "fr": null,
