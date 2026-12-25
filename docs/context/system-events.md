@@ -96,7 +96,7 @@ Terms describing Spec Kitty's append-only event model, replay behavior, and syst
 | | |
 |---|---|
 | **Definition** | An event emitted during dossier operations. Four types: `MissionDossierArtifactIndexed` (artifact scanned), `MissionDossierSnapshotComputed` (snapshot created), `MissionDossierArtifactMissing` (required artifact not found), `MissionDossierParityDriftDetected` (content changed since baseline). |
-| **Note** | The four emitters in `src/specify_cli/dossier/events.py` are defined, but no code path in `src/` calls them today. |
+| **Note** | Core emits none of them: its uncalled dossier emitters were removed with the hosted residue. The payload schemas live in `spec-kitty-events`. |
 | **Context** | System Events |
 | **Status** | candidate |
 | **Applicable to** | `1.x`, `2.x` |
