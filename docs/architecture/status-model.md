@@ -37,8 +37,7 @@ The status model uses a single canonical append-only event log per mission as th
 > `mission-status` contract live in `spec-kitty-events` (`service/`, `contracts/`, ADR
 > [`2026-10-29-1`](../adr/4.x/2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md));
 > core pins a release (`pins/read-service.source.yaml`) and checks this Python reducer against its
-> bundled contract and conformance fixtures. Consumers (Team Kitty /
-> "Multiplayer Mode") read that API across its contract, never this log directly.
+> bundled contract and conformance fixtures. External consumers read that API across its contract, never this log directly.
 
 **Key principles**:
 - `status.events.jsonl` is the **sole source of truth** for WP lane state

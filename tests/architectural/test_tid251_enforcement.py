@@ -135,15 +135,15 @@ def test_annotated_sha256_is_allowed() -> None:
 def test_retired_subsystem_imports_are_flagged() -> None:
     """The #795 retired-subsystem bans must bite through Ruff TID251."""
     dotted = chr(46)
-    retired_sync = dotted.join(("specify_cli", "sync"))
-    retired_delivery = dotted.join(("specify_cli", "delivery"))
+    retired_partition = dotted.join(("specify_cli", "core", "batch_partition"))
+    retired_seam = dotted.join(("specify_cli", "migration", "envelope_seam"))
     proc = _ruff_probe(
-        f"import {retired_sync}\nfrom specify_cli import {retired_delivery.split(dotted, 1)[1]}\n",
+        f"import {retired_partition}\nfrom specify_cli.migration import {retired_seam.rsplit(dotted, 1)[1]}\n",
         "src/specify_cli/_retired_subsystem_probe.py",
     )
     assert proc.returncode != 0, f"Ruff did not flag retired subsystem imports.\nstdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
-    assert retired_sync in proc.stdout
-    assert retired_delivery in proc.stdout
+    assert retired_partition in proc.stdout
+    assert retired_seam in proc.stdout
 
 
 def test_click_exceptions_probe_in_src_is_flagged() -> None:
