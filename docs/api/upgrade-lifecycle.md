@@ -101,9 +101,8 @@ restored with `spec-kitty agent config sync --create-missing`. Its absence is ex
 defect; the manifest describes what will be regenerated.
 
 After migration selection, one guarded finalizer orders activation provisioning,
-managed-surface repair, and the generated-churn commit. When hosted drain is on, upgrade
-only reports TeamSpace mission-state blockers (last, never committed); it never
-repairs. The repair runs only via `spec-kitty doctor mission-state --fix`.
+managed-surface repair, and the generated-churn commit. Upgrade never repairs mission
+state; the repair runs only via `spec-kitty doctor mission-state --fix`.
 Owner preconditions are rechecked immediately before writes; a changed input
 requires reassessment rather than replaying stale prepared bytes.
 

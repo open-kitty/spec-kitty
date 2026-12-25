@@ -514,7 +514,7 @@ def test_e2_consolidated_coord_kind_write_lands_on_the_invoking_branch_and_agree
 
     def _residue() -> list[str]:
         status = _git(repo, "status", "--porcelain", "--untracked-files=all")
-        return [line[3:].strip() for line in status.stdout.splitlines() if line.strip() and not line[3:].strip().endswith(".kittify/sync-state.json")]
+        return [line[3:].strip() for line in status.stdout.splitlines() if line.strip()]
 
     from mission_runtime import placement_seam
 

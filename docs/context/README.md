@@ -39,10 +39,9 @@ root-level `glossary/` stub and the previously homeless context docs:
 - [Spec Kitty Inc. Product Lines](product-lines.md) — Build Kitty and Brain Kitty (the
   open-core producer lines) and Team Kitty (the consumer line, "Multiplayer Mode"),
   distinct from the Spec Kitty toolkit.
-- [Team Kitty and Zeitgeist](team-kitty.md) — the hosted surfaces that were
-  removed from open-core in #6164, what open-core keeps (the Mission Status Read
-  API and the status-event produce seam), the vocabulary of the removed model, and
-  why "sync" is a dead word.
+- [Team Kitty and Zeitgeist](team-kitty.md) — the retired hosted vocabulary
+  (removed from open-core in #6164), what open-core keeps (the Mission Status Read
+  API and the status-event produce seam), and why "sync" is a dead word.
 - [Specification-Driven Development (SDD)](spec-driven.md) — the methodology
   behind Spec Kitty, rehomed from the repository root.
 - [Naming Decision: Tool vs Agent](naming-decision-tool-vs-agent.md) — the

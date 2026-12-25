@@ -233,7 +233,7 @@ execution/routing invariants.
 
 ## Interaction Constraints
 
-1. State transitions are host-authoritative; orchestrator, Team Kitty
+1. State transitions are host-authoritative; orchestrator, API consumers
    and trackers use contract surfaces only.
 2. Modules communicate through OHS facades; `status` internals are import-forbidden
    outside Mission Management.

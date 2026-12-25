@@ -9,12 +9,9 @@ historical Missions must leave every pre-existing ``status.events.jsonl``
 byte-identical, write no audit manifest, and commit/dirty no Mission history —
 even when one unrelated Mission carries a blocker.
 
-Historical note (#6241): the TeamSpace mission-state *repair offer* that
-originally caused the over-rewrite was removed with the hosted TeamSpace surface
-in #6164, so ``report_teamspace_mission_state_blockers`` is now a deliberate
-no-op that evaluates and prints nothing (no "blocker" count). The #5811 property
-these tests guard is unaffected and still holds, so the tests no longer assert
-that a gate *ran* — they assert the no-op invariants directly.
+Historical note (#6241): the mission-state *repair offer* that originally
+caused the over-rewrite was removed (#6164); the report step now evaluates no
+mission-state blockers. The tests assert the no-op invariants directly.
 
 Histories are produced by the live writer (``build_status_event`` +
 ``seed_status_event``), never hand-written JSON.

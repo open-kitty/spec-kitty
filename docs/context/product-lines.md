@@ -30,7 +30,7 @@ Brain Kitty) and Team Kitty as the **consumer** side.
 | **Context** | Product lines |
 | **Status** | canonical |
 | **Applicable to** | `4.x` |
-| **Do NOT use when** | Naming the CLI package, an executable or a command (those are `spec-kitty` and its subcommands), or using it as a code identifier; it is a product-line name, not a runtime surface. For the hosted consumer side use [Team Kitty](#team-kitty). |
+| **Do NOT use when** | Naming the CLI package, an executable or a command (those are `spec-kitty` and its subcommands), or using it as a code identifier; it is a product-line name, not a runtime surface. For the consumer side use [Team Kitty](#team-kitty). |
 | **Related terms** | [Brain Kitty](#brain-kitty), [Team Kitty](#team-kitty), [ADR 2026-10-01-2](../adr/4.x/2026-10-01-2-mission-status-read-api-and-dashboard-extraction.md) |
 
 ---
@@ -52,7 +52,7 @@ Brain Kitty) and Team Kitty as the **consumer** side.
 
 | | |
 |---|---|
-| **Definition** | The consumer line, framed as "Multiplayer Mode": the UI and multiplayer surfaces (mission-ui, the pack composer) that consume the open-core Mission Status Read API across its public contract, never reaching into CLI internals. The hosted, sync and drain surfaces and their clients were removed from open-core in #6164 (the code is preserved in `spec-kitty/event-router`); what that leaves is in [Team Kitty and Zeitgeist](team-kitty.md). |
+| **Definition** | The consumer line, framed as "Multiplayer Mode": the UI and multiplayer surfaces (mission-ui, the pack composer) that consume the open-core Mission Status Read API across its public contract, never reaching into CLI internals. The hosted surfaces and their clients were removed from open-core in #6164; see [Team Kitty and Zeitgeist](team-kitty.md). |
 | **Context** | Product lines |
 | **Status** | canonical |
 | **Applicable to** | `4.x` |

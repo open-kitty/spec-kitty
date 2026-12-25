@@ -157,11 +157,7 @@ def _build_coord_mission(repo_root: Path, *, primary_dir_name: str = _HANDLE) ->
     # coord worktree materialised below never shows up as primary-tree dirt
     # itself (a nested-repo pointer would otherwise pollute the porcelain
     # assertions this suite makes about the PRIMARY surface staying clean).
-    # ``.kittify/sync-state.json`` is a real spec-kitty gitignore entry (a
-    # sync-event side effect of ``safe_commit``'s post-commit hook); ignoring
-    # it here mirrors a real project so it never pollutes the primary-tree
-    # cleanliness assertions this suite makes.
-    (repo_root / ".gitignore").write_text(".worktrees/\n.kittify/sync-state.json\n")
+    (repo_root / ".gitignore").write_text(".worktrees/\n")
     (repo_root / ".gitkeep").write_text("")
     _git(repo_root, "add", "-A")
     _git(repo_root, "commit", "-q", "-m", "init")

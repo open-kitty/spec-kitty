@@ -89,7 +89,7 @@ class TestModeValidationErrors:
 
         Arrange: project root monkeypatched.
         Act: invoke mission-state --audit --fail-on critical.
-        Assert: exit_code == 2, 'teamspace-blocker' in error (valid values listed).
+        Assert: exit_code == 2, 'blocker' in error (valid values listed).
         """
         monkeypatch.setattr(mission_state_mod, "locate_project_root", lambda: tmp_path)
         result = runner.invoke(
@@ -105,7 +105,7 @@ class TestModeValidationErrors:
         )
         assert result.exit_code == 2
         combined = (result.output or "") + (result.stderr or "")
-        assert "teamspace-blocker" in combined
+        assert "blocker" in combined
 
     def test_include_fixtures_and_fixture_dir_mutually_exclusive(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """--include-fixtures and --fixture-dir are mutually exclusive (exit 2).

@@ -164,7 +164,7 @@ def _scaffold_coord_mission_with_mapping(repo: Path, *, target_branch: str) -> s
         encoding="utf-8",
     )
     record_mission_type(feature_dir, "software-dev")
-    (repo / ".gitignore").write_text(".worktrees/\n.kittify/sync-state.json\n", encoding="utf-8")
+    (repo / ".gitignore").write_text(".worktrees/\n", encoding="utf-8")
     branch_strategy = (
         f"Planning artifacts for this mission were generated on {target_branch}. "
         f"During /spec-kitty.implement this WP may branch from a dependency-specific "

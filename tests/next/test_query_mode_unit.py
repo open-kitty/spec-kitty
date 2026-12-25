@@ -117,14 +117,6 @@ class TestQueryModeOutput:
         assert lines[1] == "  Mission: 069-test @ specify"
         assert lines[2] == "  Mission Type: software-dev"
 
-    # Removed: test_hosted_readiness_does_not_prepend_query_output. It asserted
-    # that the hosted auth-readiness guidance (readiness.auth.probe_auth_status +
-    # the SPEC_KITTY_ENABLE_SAAS_SYNC path) never polluted the `next` query
-    # protocol response. That hosted surface was removed from open-core (#6164):
-    # the coordinator no longer probes auth or prepends guidance, so the premise
-    # no longer exists. Clean query output is still asserted by the sibling tests
-    # above and below (lines asserting `lines[0] == "[QUERY ...]"`).
-
     def test_json_output_includes_is_query_true(self, tmp_path: Path) -> None:
         """JSON output includes is_query: true."""
         mock_decision = _make_mock_decision(is_query=True)

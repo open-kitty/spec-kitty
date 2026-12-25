@@ -24,7 +24,7 @@ downstream of ``fire_status_fanout`` (in ``emit_wp_status_changed`` →
 logs. See ``kitty-specs/investigate-canary-followups-1142-1141-01KS02TV/
 research/h1-evidence-1141.md`` for the bisect plan.
 
-NB: this file MUST opt out of the autouse SaaS-fanout disabling fixture in
+NB: this file MUST opt out of the autouse fan-out disabling fixture in
 ``tests/status/conftest.py`` — the contract under test IS the fan-out call.
 ``conftest.py`` skips that fixture for ``test_emit_fanout_after_adapter.py``
 by filename; we extend that allowlist by overriding the fixture locally.
@@ -171,10 +171,10 @@ class TestBackwardTransitionFanOut:
         adapters.reset_handlers()
         captured: list[dict[str, Any]] = []
 
-        def fake_saas(**kwargs: Any) -> None:
+        def fake_handler(**kwargs: Any) -> None:
             captured.append(dict(kwargs))
 
-        adapters.register_status_fanout_handler(fake_saas)
+        adapters.register_status_fanout_handler(fake_handler)
 
         try:
             _drive_forward_chain(feature_dir, wp_id="WP01", actor="canary-actor")
@@ -228,10 +228,10 @@ class TestBackwardTransitionFanOut:
         adapters.reset_handlers()
         captured: list[dict[str, Any]] = []
 
-        def fake_saas(**kwargs: Any) -> None:
+        def fake_handler(**kwargs: Any) -> None:
             captured.append(dict(kwargs))
 
-        adapters.register_status_fanout_handler(fake_saas)
+        adapters.register_status_fanout_handler(fake_handler)
 
         try:
             _drive_forward_chain(feature_dir, wp_id="WP02", actor="canary-actor")
@@ -275,14 +275,14 @@ class TestBackwardTransitionFanOut:
             adapters.reset_handlers()
 
     def test_backward_fanout_carries_mission_slug_and_wp_id(self, feature_dir: Path) -> None:
-        """The fan-out kwargs include the identity fields the SaaS materializer requires."""
+        """The fan-out kwargs include the identity fields a handler requires."""
         adapters.reset_handlers()
         captured: list[dict[str, Any]] = []
 
-        def fake_saas(**kwargs: Any) -> None:
+        def fake_handler(**kwargs: Any) -> None:
             captured.append(dict(kwargs))
 
-        adapters.register_status_fanout_handler(fake_saas)
+        adapters.register_status_fanout_handler(fake_handler)
 
         try:
             _drive_forward_chain(feature_dir, wp_id="WP03", actor="canary-actor")

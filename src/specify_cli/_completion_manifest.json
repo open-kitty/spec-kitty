@@ -106,7 +106,7 @@
        "deprecated": false
       },
       "setup-plan": {
-       "help": "Scaffold an implementation plan template in the repository root checkout or an owned checkout.\n\nThis command is designed for AI agents to call programmatically.\nCreates plan.md and commits to target branch.\n\nExamples:\n    spec-kitty agent mission setup-plan --json\n    spec-kitty agent mission setup-plan --mission 020-my-feature --json\n\n------------------------------------------------------------------\nThe SaaS-sync boundary gates this command used to enforce (FR-011 auth\nrefusal, boundary preflight, dossier push) were removed with the sync\ntransport (issue #5); only local planning artifacts are produced here.\n------------------------------------------------------------------",
+       "help": "Scaffold an implementation plan template in the repository root checkout or an owned checkout.\n\nThis command is designed for AI agents to call programmatically.\nCreates plan.md and commits to target branch.\n\nExamples:\n    spec-kitty agent mission setup-plan --json\n    spec-kitty agent mission setup-plan --mission 020-my-feature --json\n\n------------------------------------------------------------------\nOnly local planning artifacts are produced here.\n------------------------------------------------------------------",
        "hidden": false,
        "deprecated": false
       },
@@ -699,7 +699,7 @@
      "deprecated": false
     },
     "normalize-lifecycle": {
-     "help": "Normalize legacy ``kitty-specs`` missions for the MVP lifecycle model.\n\nThis command repairs enough historical mission state to make the canonical\nlifecycle model reliable across old repositories. It backfills identity\nwhere needed, rebuilds missing event logs from legacy state, and regenerates\nstatus/progress/lifecycle projections used by the CLI and Teamspace.\n\nExit codes:\n\n- ``0`` — all targeted missions normalized or skipped cleanly\n- ``1`` — one or more missions hit an unrecoverable error",
+     "help": "Normalize legacy ``kitty-specs`` missions for the MVP lifecycle model.\n\nThis command repairs enough historical mission state to make the canonical\nlifecycle model reliable across old repositories. It backfills identity\nwhere needed, rebuilds missing event logs from legacy state, and regenerates\nstatus/progress/lifecycle projections used by the CLI.\n\nExit codes:\n\n- ``0`` — all targeted missions normalized or skipped cleanly\n- ``1`` — one or more missions hit an unrecoverable error",
      "hidden": false,
      "deprecated": false
     },

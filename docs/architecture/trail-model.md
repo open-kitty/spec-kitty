@@ -1,6 +1,6 @@
 ---
 title: Trail Model
-description: 'Operator reference for the Phase 4 trail model: how every standalone spec-kitty dispatch writes an auditable JSONL trail for accountability, SaaS coherence, and provenance.'
+description: 'Operator reference for the Phase 4 trail model: how every standalone spec-kitty dispatch writes an auditable JSONL trail for accountability and provenance.'
 doc_status: active
 kind: Explanation
 updated: '2026-11-10T00:00:00Z'
@@ -18,8 +18,8 @@ related:
 
 Every standalone Spec Kitty dispatch leaves an auditable trail. The trail serves three purposes:
 
-1. **Local accountability**: operators can reconstruct what happened on any checkout without SaaS connectivity.
-2. **Local only**: no hosted projection path exists; an Op record stays on the checkout that wrote it. See [SaaS Read-Model Policy](#saas-read-model-policy).
+1. **Local accountability**: operators can reconstruct what happened on any checkout.
+2. **Local only**: no projection path exists; an Op record stays on the checkout that wrote it. See [Local-Only Policy](#local-only-policy).
 3. **Governance provenance**: downstream retrospective and doctrine work can reference specific invocations.
 
 ## minimal viable trail
@@ -34,7 +34,7 @@ kitty-ops/{invocation_id}.jsonl
 
 When `spec-kitty profile-invocation complete` is called, a `completed` event is appended to the same file.
 
-This is the unconditional minimum — it is always written, regardless of SaaS connectivity, charter state, or sync configuration. The data model is defined in `src/specify_cli/invocation/record.py`.
+This is the unconditional minimum — it is always written, regardless of charter state. The data model is defined in `src/specify_cli/invocation/record.py`.
 
 Mission-scoped dispatchers may also record `mission_id` and `wp_id` on the
 `started` event. An implement or review claim that supplies `--invocation-id`
@@ -115,7 +115,7 @@ the `started`/`completed` pair.
 
 Both events are append-only (never mutate existing lines) and readable by a single-file scan. Readers that do not recognise these event types may safely skip the line — the same additive-reader invariant that protects `glossary_checked`.
 
-**SaaS projection status**: Correlation events are **local-only**, like every Op record (see [SaaS Read-Model Policy](#saas-read-model-policy)); nothing leaves the checkout.
+**Projection status**: Correlation events are **local-only**, like every Op record (see [Local-Only Policy](#local-only-policy)); nothing leaves the checkout.
 
 See ADR-001-correlation-contract.md for the design; contracts/profile-invocation-complete.md for the CLI shape.
 
@@ -253,20 +253,9 @@ it reports a result. `doctor ops --close-stale` closes the rest:
 - `--json` lists them under the additive `lifecycle_records` key; a fresh one left
   open makes the command exit 1, as a fresh Op does.
 
-## SaaS Read-Model Policy
+## Local-Only Policy
 
-**Op records are local only.** Nothing in open-core projects an Op record, a correlation event or an evidence artifact off the machine: there is no projection path and no projection policy table. The former invocation SaaS propagator was removed; it never sent anything, because no registered factory ever returned a SaaS client for it.
-
-## Tier 2 SaaS Projection — Deferred
-
-**Status**: Tier 2 evidence artifacts (`.kittify/evidence/<invocation_id>/evidence.md` and `record.json`) are **local-only**. They are not uploaded to SaaS. This decision was finalised by the Phase 4 closeout mission (ADR-004-tier2-saas-deferral.md).
-
-**Reasoning**:
-1. The product has always behaved this way (since the 3.2.0a5 baseline); operators see local-only evidence.
-2. SaaS projection of evidence bodies requires privacy, redaction, and size-limit design that lies outside the Phase 4 closeout scope.
-3. Future projection remains possible without contract change — a later epic can read the existing local artifact and emit its own envelope.
-
-**Revisit trigger**: any of (a) a named future epic accepts SaaS evidence projection as scope, (b) operators actively request the feature with a concrete use case, (c) a regulatory or audit requirement mandates centralised retention.
+**Op records are local only.** Nothing in open-core projects an Op record, a correlation event or an evidence artifact (`.kittify/evidence/<invocation_id>/evidence.md` and `record.json`) off the machine: there is no projection path and no projection policy table.
 
 ## Retention and Redaction
 
@@ -275,7 +264,7 @@ it reports a result. `doctor ops --close-stale` closes the rest:
 | `request_text` | Retained as-written in local JSONL. No automatic redaction. |
 | `governance_context_hash` | First 16 hex chars of SHA-256 only. Full governance context is never persisted. |
 | JSONL files | Persist indefinitely unless the operator purges `kitty-ops/`. |
-| SaaS propagation | None. Op records are local only. |
+| Propagation | None. Op records are local only. |
 
 `kitty-ops/propagation-errors.jsonl` is a legacy name: nothing writes it any more, but an older checkout may still hold the file, and it is never read as an Op record.
 

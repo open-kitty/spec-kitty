@@ -352,7 +352,7 @@ EXPECTED_HELP: dict[str, list[str]] = {
         "--fix Repair mission-state artifacts in place and write a migration manifest",
         "--json Emit JSON report to stdout",
         "--mission <str> Scope to a single mission handle",
-        "--fail-on <str> Exit 1 if findings meet a gate (error|warning|info|teamspace-blocker)",
+        "--fail-on <str> Exit 1 if findings meet a gate (error|warning|info|blocker)",
         "--fixture-dir <path> Override scan root (for testing)",
         "--include-fixtures Audit the bundled mission-state survey fixtures",
         "--manifest-path <path> Path for --fix migration manifest",

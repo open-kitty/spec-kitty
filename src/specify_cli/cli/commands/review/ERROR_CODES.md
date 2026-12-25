@@ -209,7 +209,7 @@ MISSION_REVIEW_GATE_RECORD_MISSING: Expected gate_2 (dead_code_scan) record not 
 
 **Remediation**:
 1. Ensure `mission-exception.md` contains a clear description of the exception, its scope, and the approver.
-2. For post-merge mode when exceptions occurred (e.g., SaaS endpoint unavailable during E2E), document them in `mission-exception.md` before running `spec-kitty review`.
+2. For post-merge mode when exceptions occurred (e.g., an external endpoint unavailable during E2E), document them in `mission-exception.md` before running `spec-kitty review`.
 3. If no exception is needed, do not create the file; its presence signals to reviewers that an exception was granted.
 
 **Body example**:

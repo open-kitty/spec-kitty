@@ -21,7 +21,7 @@ This document defines the **target-state** canonical terminology for Spec Kitty'
 
 | Term | Definition | Identity Field | Example Usage |
 |------|-----------|----------------|---------------|
-| **Project** | SaaS collaboration surface that groups one or more repositories under a shared identity for collaboration, visibility, and governance. A project may span multiple repositories and exists independent of any single Git checkout. | `project_uuid` (optional, SaaS-assigned) | "Bind this repository to a project" |
+| **Project** | External collaboration grouping of one or more repositories under a shared identity. A project may span multiple repositories and exists independent of any single Git checkout. Nothing in open-core assigns one (the hosted service that did was removed in #6164). | `project_uuid` (optional, externally assigned) | "Bind this repository to a project" |
 | **Repository** | Local Git resource (one `.git` directory) that holds mission artifacts, source code, and `.kittify/` configuration. Multiple checkouts (worktrees) of the same repository share one repository identity. | `repository_uuid` (stable, locally minted) | "Initialize a new repository" |
 | **Build** | One checkout or worktree of one repository. Each build has its own working tree, `.kittify/` state snapshot, and execution context. Builds are ephemeral relative to the repository they belong to. | `build_id` (per worktree) | "This build is running lane-a" |
 
@@ -31,10 +31,10 @@ This document defines the **target-state** canonical terminology for Spec Kitty'
 
 | Field | Scope | Description | Stability | Migration Note |
 |-------|-------|-------------|-----------|----------------|
-| `repository_uuid` | Repository | Stable local repository identity, minted once per repository. Required namespace key for body sync and deduplication. | Immutable once minted | Was mislabeled as `project_uuid` before mission 081 |
+| `repository_uuid` | Repository | Stable local repository identity, minted once per repository. Required namespace key for deduplication. | Immutable once minted | Was mislabeled as `project_uuid` before mission 081 |
 | `repository_label` | Repository | Human-readable display name derived from git remote or directory name. | Mutable; display only | Was called `project_slug` before mission 081 |
 | `repo_slug` | Repository | Optional `owner/repo` Git provider reference (e.g. `spec-kitty/spec-kitty`). | Unchanged from current; optional | No change -- retains pre-081 meaning |
-| `project_uuid` | Collaboration | SaaS-assigned project binding. Absent until a repository is bound to a SaaS project. Never locally minted. | Absent until binding | Was incorrectly used for locally minted repository identity |
+| `project_uuid` | Collaboration | Externally assigned project binding. Absent unless a repository is bound to an external project; nothing in open-core assigns it. Never locally minted. | Absent until binding | Was incorrectly used for locally minted repository identity |
 | `mission_id` | Mission | **Canonical mission machine identity.** ULID (26 chars), minted at `agent mission create`. Aggregate key for events and selectors. | Immutable once minted | Replaces `mission_number` as canonical identity as of mission 083 |
 | `mid8` | Mission | First 8 characters of `mission_id`. Short disambiguator used in branch and worktree names. | Derived from `mission_id` | New in mission 083 |
 | `mission_slug` | Mission | Human-readable kebab slug (e.g. `auth-system`). Used in directory names and as a convenience selector. | Mutable in principle; stable in practice | Pre-083 slugs embedded a `NNN-` numeric prefix; that prefix is display-only as of mission 083 |
@@ -49,7 +49,7 @@ See the [mission identity migration runbook](../migrations/mission-id-canonical-
 ## Quick Rules
 
 1. If you mean the local Git directory, say **repository**.
-2. If you mean the SaaS collaboration group, say **project**.
+2. If you mean an external collaboration group, say **project**.
 3. If you mean one specific checkout or worktree, say **build**.
 4. If you mean the Jira/Linear/GitHub workspace, say **tracker project** (qualified).
 5. `repository_label` is a mutable display name -- never use it as a primary key.
@@ -106,7 +106,7 @@ When location and branch both matter, name both explicitly. Example: "Run `/spec
 | `repository.repository_uuid` | `project.uuid` |
 | `repository.repository_label` | `project.slug` |
 | `repository.repo_slug` | `project.repo_slug` |
-| `project.project_uuid` (SaaS binding only) | `project.uuid` (for local identity) |
+| `project.project_uuid` (external binding only) | `project.uuid` (for local identity) |
 
 ### Wire protocol fields
 
@@ -115,7 +115,7 @@ When location and branch both matter, name both explicitly. Example: "Run `/spec
 | `repository_uuid` | `project_uuid` (for locally minted identity) |
 | `repository_label` | `project_slug` (for display name) |
 | `repo_slug` (unchanged) | Repurposing `repo_slug` for display names |
-| `project_uuid` (only when SaaS binding exists) | `project_uuid` (for local identity) |
+| `project_uuid` (only when an external binding exists) | `project_uuid` (for local identity) |
 
 ### CLI help text
 
@@ -137,7 +137,7 @@ Is the thing you're naming...
 |   +-- Use "repository" / repo_root / repository_uuid
 +-- A specific checkout or worktree?
 |   +-- Use "build" / build_id
-+-- The SaaS collaboration group?
++-- An external collaboration group?
 |   +-- Use "project" / project_uuid
 +-- A Jira/Linear/GitHub workspace?
 |   +-- Use "tracker project" / tracker_project_slug
@@ -145,7 +145,7 @@ Is the thing you're naming...
 |   +-- Use repository_label (and note it's display-only, not an identity)
 +-- The owner/repo Git provider reference?
 |   +-- Use repo_slug (and note it's optional, unchanged from current)
-+-- A namespace key for body sync or dedup?
++-- A namespace key for dedup?
     +-- Use repository_uuid (never project_uuid, which is optional)
 ```
 
@@ -163,6 +163,6 @@ Mission 081 established canonical definitions and identified naming drift. The r
 | `locate_project_root()` | `locate_repository_root()` | Resolves the repository, not a project |
 | `get_project_root_or_exit()` | `get_repository_root_or_exit()` | Resolves the repository, not a project |
 | `ProjectIdentity` | `RepositoryIdentity` | The identity class represents a repository |
-| "project" (meaning local Git resource) | "repository" | Reserved "project" for SaaS collaboration surface |
+| "project" (meaning local Git resource) | "repository" | Reserved "project" for an external collaboration grouping |
 
-Fields that are **unchanged**: `repo_slug`, `build_id`, `node_id`, `project_uuid` (when used for actual SaaS binding).
+Fields that are **unchanged**: `repo_slug`, `build_id`, `node_id`, `project_uuid` (when used for an actual external binding).

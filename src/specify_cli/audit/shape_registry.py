@@ -229,7 +229,7 @@ KNOWN_TOP_LEVEL_KEYS_BY_ARTIFACT: dict[str, frozenset[str]] = {
 # status-transition rows. The audit engine then raised ``FORBIDDEN_KEY``
 # findings against legitimate lifecycle keys (``event_type``,
 # ``aggregate_type``), blocking canary scenarios 1 + 2 with
-# ``TeamSpace migration required. Finding codes: FORBIDDEN_KEY``.
+# a blocking ``FORBIDDEN_KEY`` finding.
 LIFECYCLE_AGGREGATE_TYPES: frozenset[str] = frozenset({"Mission", "Project", "WorkPackage", "MissionDossier"})
 STATUS_TRANSITION_DISCRIMINATORS: frozenset[str] = frozenset({"from_lane", "to_lane"})
 DECISIONPOINT_STATUS_EVENT_KEYS: frozenset[str] = KNOWN_TOP_LEVEL_KEYS_BY_ARTIFACT["decision_event_row"]

@@ -106,7 +106,7 @@ lifecycle guards.
 
 ### 4. Local-First Operation
 
-All external integrations (trackers, Team Kitty moments, orchestrator APIs) are **optional
+All external integrations (trackers, orchestrator APIs) are **optional
 and feature-gated**. The system must function fully with filesystem-only
 persistence and no network connectivity. This ensures that the core
 planning → execution → review workflow is never blocked by external

@@ -11,10 +11,7 @@ CORE set (src/specify_cli/):
 
 INTEGRATION set (src/specify_cli/):
   - orchestrator_api/
-  - sync/
   - tracker/
-  - saas/
-  - saas_client/
 
 Rule: CORE MUST NOT import INTEGRATION (any direction of INTEGRATION → CORE is
       allowed, never the reverse).
@@ -31,9 +28,7 @@ rather than a re-implementation of it.
 
 Allowlist: the exemption set is permanently closed — no CORE→INTEGRATION
 crossing is allowed. A count-ratchet test pins ``len(ALLOWLIST) == 0`` so no
-exemption can ever be reintroduced. (The former sole exemption,
-``readiness/coordinator.py`` → ``specify_cli.saas.rollout``, was retired when the
-flag reader relocated to ``specify_cli.core.saas_sync_config``.)
+exemption can ever be reintroduced.
 
 Tests:
   - ``test_core_package_dirs_exist``: C-008 sanity — all CORE dirs exist on disk
@@ -74,27 +69,7 @@ CORE_PACKAGES = [
 
 INTEGRATION_PREFIXES = [
     "specify_cli.orchestrator_api",
-    "specify_cli.sync",
-    # C-005 (#3110): the consolidated project-egress refusal module. It is a
-    # plain module rather than a package, which the matcher below handles on its
-    # `mod == prefix` arm. Classifying it is not optional and nothing else
-    # notices if this line goes: `_gate_coverage._src_dir_of_glob` returns None
-    # for any `src/specify_cli/<file>.py` glob and the unclaimed-src-dir worklist
-    # iterates directories, so a module is structurally outside that detector at
-    # any size. Removing this line makes the gate PERMISSIVE, not red — which is
-    # why SC-025 asserts the line's presence from outside this file
-    # (tests/specify_cli/test_egress_consolidation_3110.py).
-    "specify_cli.egress",
-    # The default egress-consent resolver's home (#3110 C-003): it lazily imports
-    # specify_cli.sync.routing/.consent, so a CORE module reaching it directly
-    # would be an INTEGRATION import through a side door around an adapter
-    # registry. Classified for the same reason as
-    # specify_cli.egress above — a plain module is structurally outside the
-    # unclaimed-src-dir detector, so leaving it out makes the gate permissive.
-    "specify_cli.egress_consent",
     "specify_cli.tracker",
-    "specify_cli.saas",
-    "specify_cli.saas_client",
 ]
 
 # ---------------------------------------------------------------------------
@@ -104,8 +79,6 @@ INTEGRATION_PREFIXES = [
 # Each entry is a 2-tuple of (source_file_relative_to_repo_root, import_prefix).
 # Changes here require a written rationale comment.
 # The exemption set is permanently closed: no CORE→INTEGRATION crossing is allowed.
-# The former sole exemption (readiness/coordinator.py → specify_cli.saas.rollout) was
-# retired when the flag reader relocated to specify_cli.core.saas_sync_config (#2252).
 ALLOWLIST: frozenset[tuple[str, str]] = frozenset()
 
 # ---------------------------------------------------------------------------
@@ -142,8 +115,8 @@ def _is_allowlisted(rel: str, mod: str) -> bool:
     """True if (rel, mod) is covered by an ALLOWLIST entry.
 
     The module match is dot-bounded (exact, or a true sub-module) so an entry for
-    ``specify_cli.saas.rollout`` cannot silently exempt a sibling like a future
-    ``specify_cli.saas.rollout_v2`` — mirrors the prefix match in :func:`_scan_trees`.
+    ``specify_cli.tracker.store`` cannot silently exempt a sibling like a future
+    ``specify_cli.tracker.store_v2`` — mirrors the prefix match in :func:`_scan_trees`.
     """
     return any(rel == entry[0] and (mod == entry[1] or mod.startswith(entry[1] + ".")) for entry in ALLOWLIST)
 
@@ -220,7 +193,7 @@ def test_allowlist_cannot_be_bypassed(tmp_path: Path) -> None:
     """
     injected = tmp_path / "injected_core_violation.py"
     injected.write_text(
-        "from specify_cli.sync.events import emit_mission_created\n",
+        "from specify_cli.tracker.store import open_store\n",
         encoding="utf-8",
     )
     # Read back from disk and parse through the real path.
@@ -230,5 +203,5 @@ def test_allowlist_cannot_be_bypassed(tmp_path: Path) -> None:
     violations = _scan_trees([(fake_rel, tree)])
 
     assert violations, "Enforcement scan did NOT flag a non-allowlisted INTEGRATION import in a CORE-set file — the gate would pass vacuously."
-    assert "specify_cli.sync.events" in violations[0]
+    assert "specify_cli.tracker.store" in violations[0]
     assert fake_rel in violations[0]

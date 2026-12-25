@@ -24,14 +24,8 @@ runs these three hard gates in order (the fourth, the issue matrix, is the skill
 check and stays in it). A FAIL on any gate produces a FAIL verdict
 in the mission review report unless the operator-exception path documented below is used.
 
-The CLI-to-SaaS sync transport these gates once exercised (the old daemon,
-offline queue, and `SPEC_KITTY_ENABLE_SAAS_SYNC` floor scenario) was retired
-in The Convergence — see
-`docs/adr/3.x/2026-09-06-1-convergence-retirement-and-client-repo-inversion.md`
-and [`docs/context/team-kitty.md`](../../context/team-kitty.md).
-Do not pin `SPEC_KITTY_ENABLE_SAAS_SYNC` on the gate commands below: Gate 1's
-`tests/contract/` suite does not read this flag at all, and none of Gate 3's
-surviving E2E scenarios read the outer shell's value for it either.
+The sync transport these gates once exercised was retired in The Convergence — see
+`docs/adr/3.x/2026-09-06-1-convergence-retirement-and-client-repo-inversion.md`.
 
 ### Gate 1: Contract tests (FR-023)
 
@@ -71,9 +65,8 @@ required schema (see below).
 
 The three floor scenarios are the current supported cross-repo floor
 (`EXPERIMENTAL-spec-kitty-end-to-end-testing`, `scenarios/`). The retired
-fourth scenario, `saas_sync_enabled.py` (FR-040), was deleted with the sync
-transport (commit `e59564b`, e2e issue #4) and is not part of the floor —
-see spec-kitty#4949:
+fourth scenario (FR-040) was deleted with the sync transport and is not part
+of the floor — see spec-kitty#4949:
 
 - `dependent_wp_planning_lane.py` — FR-001, FR-005, FR-038
 - `uninitialized_repo_fail_loud.py` — FR-032, FR-039
@@ -87,8 +80,8 @@ Record the result under `## Gate Results — Cross-Repo E2E`.
 
 ### Operator exception path (Gate 3 only)
 
-The cross-repo e2e gate has one allowed exception path: the dev SaaS
-endpoint or some other environmental dependency is genuinely unreachable
+The cross-repo e2e gate has one allowed exception path: an environmental
+dependency is genuinely unreachable
 on the reviewer's machine, and the failing scenario is not actually
 about a code defect. In that case the operator authors a
 `mission-exception.md` artifact under `kitty-specs/<slug>/`. The reviewer

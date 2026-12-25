@@ -305,7 +305,7 @@ _SURFACE_KEYWORDS: dict[str, tuple[str, ...]] = {
     "app-shell": ("app shell", "app-shell", "navigation", "sidebar", "layout"),
     "legacy-cleanup": ("legacy", "cleanup", "deprecat", "remov"),
     "tests": ("test suite", "test infrastructure", "e2e test", "integration test"),
-    "tracker-integration": ("tracker", "saas", "sync"),
+    "tracker-integration": ("tracker", "sync"),
     "artifact-rendering": ("artifact", "render", "template"),
     "api": ("api", "endpoint", "route", "view"),
 }

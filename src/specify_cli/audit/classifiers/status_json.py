@@ -127,7 +127,7 @@ def classify_status_json(
                         "last_event_id, last_transition_at); a reducer-version "
                         "change re-attributed provenance without altering "
                         "lane/outcome state, so this drift is not an actionable "
-                        "TeamSpace-readiness problem — an active mission's "
+                        "mission-state problem — an active mission's "
                         "snapshot self-heals on the next materialize, and an "
                         "archived mission's is frozen by the archive gate"
                     ),
@@ -144,7 +144,7 @@ def classify_status_json(
                         "the current reducer output, but every work package is "
                         "'done' and the dossier is immutable (the archive gate "
                         "forbids editing it), so this drift is not an actionable "
-                        "TeamSpace-readiness problem"
+                        "mission-state problem"
                     ),
                 )
             )

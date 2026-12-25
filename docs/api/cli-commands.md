@@ -1621,7 +1621,7 @@ _Project health diagnostics; a bare invocation runs the default check set_
 │ --json                              Emit JSON report to stdout               │
 │ --mission                   <str>   Scope to a single mission handle         │
 │ --fail-on                   <str>   Exit 1 if findings meet a gate           │
-│                                     (error|warning|info|teamspace-blocker)   │
+│                                     (error|warning|info|blocker)             │
 │ --fixture-dir               <path>  Override scan root (for testing)         │
 │ --include-fixtures                  Audit the bundled mission-state survey   │
 │                                     fixtures                                 │
@@ -3377,7 +3377,7 @@ _Migration commands: backfill and repair state in legacy projects and Missions, 
  This command repairs enough historical mission state to make the canonical
  lifecycle model reliable across old repositories. It backfills identity
  where needed, rebuilds missing event logs from legacy state, and regenerates
- status/progress/lifecycle projections used by the CLI and Teamspace.
+ status/progress/lifecycle projections used by the CLI.
 
  Exit codes:
 
@@ -3400,7 +3400,7 @@ _Migration commands: backfill and repair state in legacy projects and Missions, 
  This command repairs enough historical mission state to make the canonical
  lifecycle model reliable across old repositories. It backfills identity
  where needed, rebuilds missing event logs from legacy state, and regenerates
- status/progress/lifecycle projections used by the CLI and Teamspace.
+ status/progress/lifecycle projections used by the CLI.
 
  Exit codes:
 

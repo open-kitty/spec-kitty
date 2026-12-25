@@ -22,7 +22,7 @@ three exception cases the gate recognizes.
 ## What the gate is
 
 After every Spec Kitty mission that touches cross-repo behavior
-(events / tracker / SaaS / sync / merge / intake / runtime), the
+(events / tracker / merge / intake / runtime), the
 mission review runs three pass/fail checks before allowing
 acceptance:
 
@@ -35,8 +35,7 @@ acceptance:
    production paths, public events/tracker imports only, etc.).
 3. **Cross-repo e2e gate** — `pytest
    spec-kitty-end-to-end-testing/scenarios/ -v`. Drives real
-   workflows against a real dev SaaS endpoint to verify cross-repo
-   behavior end to end.
+   workflows to verify cross-repo behavior end to end.
 
 All three are hard gates. A FAIL on any of them blocks
 `/spec-kitty.accept`.
@@ -58,18 +57,16 @@ least these scenarios. Future missions add more on top.
 | `uninitialized_repo_fail_loud.py` | FR-032, FR-039 | `spec-kitty specify`/`plan`/`tasks` in a non-Spec-Kitty directory exit non-zero with `SPEC_KITTY_REPO_NOT_INITIALIZED` and write zero files into a sibling initialized repo. |
 | `contract_drift_caught.py` | FR-041 | Staging a fake `spec-kitty-events` candidate that drops a required envelope field causes `pytest tests/contract/` to exit non-zero with a missing-field diagnostic. |
 
-A fourth scenario, `saas_sync_enabled.py` (FR-040), was retired along with
-the CLI-to-SaaS sync transport it exercised (commit `e59564b` in
-`EXPERIMENTAL-spec-kitty-end-to-end-testing`) and is not part of the floor
-— see spec-kitty#4949.
+A fourth scenario (FR-040) was retired with the sync transport it exercised
+and is not part of the floor — see spec-kitty#4949.
 
 ## How to run the gate
 
 From the spec-kitty repo:
 
 ```bash
-# 0. TeamSpace mission-state gate
-spec-kitty doctor mission-state --audit --fail-on teamspace-blocker
+# 0. Mission-state gate
+spec-kitty doctor mission-state --audit --fail-on blocker
 
 # 1. Contract gate
 pytest tests/contract/ -v
@@ -85,15 +82,13 @@ pytest scenarios/ -v
 If all three exit zero AND the issue matrix is fully populated, the
 mission is gate-clean.
 
-For launch-readiness checks that should run in GitHub without a full release
-candidate, use the manual `TeamSpace Mission-State Readiness` workflow. It
-executes the mission-state audit with the selected `--fail-on` threshold and
-uploads the JSON report as a workflow artifact.
+In CI, the router's `mission-state audit` job and its nightly backstop run the
+same audit with `--fail-on blocker`.
 
 ## Exception path: `mission-exception.md`
 
-The e2e gate has one allowed exception path: the dev SaaS endpoint or
-some other environment dependency is genuinely unreachable on the
+The e2e gate has one allowed exception path: an environment dependency
+is genuinely unreachable on the
 reviewer's machine, and the failing scenario is not actually about a
 code defect.
 

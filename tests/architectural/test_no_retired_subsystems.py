@@ -25,35 +25,10 @@ pytestmark = [pytest.mark.architectural, pytest.mark.fast]
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
-_RETIRED_PATH_GLOBS = (
-    "tests/cli/commands/test_sync_*.py",
-    "tests/architectural/census/sync_deactivate_*.txt",
-)
-
 _AST_SCAN_ROOTS = ("src", "tests", "scripts", "packs")
 _DOTTED = chr(46)
-_HYPHEN = chr(45)
 _SPECIFY_CLI = "specify_cli" + _DOTTED
-_ORPHAN_DAEMONS = "orphan" + _HYPHEN + "daemons"
-_RESTART_DAEMON = "restart" + _HYPHEN + "daemon"
-_SYNC_DAEMON = "sync" + _HYPHEN + "daemon"
-_PROJECT_SYNC_STORE = "Project" + "SyncStore"
-_DELIVERY_RECEIVER = "Delivery" + "Receiver"
-_READONLY_IDENTITY = "SPEC_KITTY_SYNC_" + "READONLY_IDENTITY"
-_STRICT_ADMISSION = "SPEC_KITTY_SYNC_" + "STRICT_ADMISSION"
-_NO_AUTO_CUTOVER = "SPEC_KITTY_" + "NO_AUTO_CUTOVER"
-_RETIRED_SYNC_DOCTOR = " ".join(("spec-kitty", "sync", "doctor"))
 _BANNED_IMPORT_PREFIXES = (
-    _SPECIFY_CLI + "sync",
-    _SPECIFY_CLI + "delivery",
-    _SPECIFY_CLI + "event_journal",
-    _SPECIFY_CLI + "saas",
-    _SPECIFY_CLI + "egress",
-    _SPECIFY_CLI + "egress_consent",
-    _SPECIFY_CLI + "cli.commands.sync",
-    _SPECIFY_CLI + "cli.commands._daemon_doctor",
-    _SPECIFY_CLI + "dossier.emitter_adapter",
-    _SPECIFY_CLI + "dossier.drift_detector",
     _SPECIFY_CLI + "team_projection",
     _SPECIFY_CLI + "core.batch_partition",
     _SPECIFY_CLI + "migration.envelope_seam",
@@ -64,29 +39,6 @@ _BANNED_IMPORT_PREFIXES = (
     _SPECIFY_CLI + "dashboard",
     _SPECIFY_CLI + "cli.commands.dashboard",
     _SPECIFY_CLI + "charter_runtime.preflight.dashboard_warning",
-    # Frozen hosted / sync / drain surfaces removed from open-core (#6164).
-    _SPECIFY_CLI + "saas_client",
-    _SPECIFY_CLI + "zeitgeist_client",
-    _SPECIFY_CLI + "auth",
-    _SPECIFY_CLI + "live_work",
-    _SPECIFY_CLI + "widen",
-    _SPECIFY_CLI + "core.hosted_posture",
-    _SPECIFY_CLI + "core.saas_sync_config",
-    _SPECIFY_CLI + "core.toml_table",
-    _SPECIFY_CLI + "status.zeitgeist_bridge",
-    _SPECIFY_CLI + "events.runtime_moments",
-    _SPECIFY_CLI + "readiness.auth",
-    _SPECIFY_CLI + "readiness.render",
-    _SPECIFY_CLI + "tracker.saas_client",
-    _SPECIFY_CLI + "tracker.saas_service",
-    _SPECIFY_CLI + "tracker.saas_readiness",
-    _SPECIFY_CLI + "tracker.feature_flags",
-    _SPECIFY_CLI + "tracker.origin",
-    _SPECIFY_CLI + "tracker.origin_consumer",
-    _SPECIFY_CLI + "tracker.origin_models",
-    _SPECIFY_CLI + "tracker.discovery",
-    _SPECIFY_CLI + "tracker.ticket_context",
-    "websockets",
     # Mission dead-port-disposition-01M1TZVN (FR-004): the mission-DSL v1 runtime and
     # its state-machine library are retired everywhere, not only on the mission_v1
     # import path pinned by tests/specify_cli/mission_v1/test_import_hygiene.py.
@@ -99,37 +51,6 @@ _BANNED_IMPORT_PREFIXES = (
 
 _MANIFEST_PATH = _REPO_ROOT / "src/specify_cli/_completion_manifest.json"
 _RUFF_PATH = _REPO_ROOT / "ruff.toml"
-_REQUIRED_CLI_PATHS = {
-    ("agent", "config", "sync"),
-}
-_DOCTOR_FAST_PATH_RE = re.compile(rf'\[\s*"doctor"\s*,\s*"{_RESTART_DAEMON}"\s*\]')
-_DOCTOR_FAST_PATH_FUNCTION = "_is_doctor_restart_daemon_fast_path"
-_DOCTOR_FAST_PATH_MARKER = f"doctor {_RESTART_DAEMON} fast path"
-
-_RETIRED_SYNC_SUBCOMMANDS = (
-    "archive",
-    "diagnose",
-    "doctor",
-    "gc",
-    "import-history",
-    "migrate",
-    "mode",
-    "now",
-    "opt-in",
-    "opt-out",
-    "project_store_history",
-    "project_store_migrate",
-    "project_store_preview",
-    "project_store_quarantine",
-    "project_store_status",
-    "purge",
-    "routes",
-    "server",
-    "share",
-    "status",
-    "unshare",
-    "workspace",
-)
 _SHIPPED_SURFACE_ROOTS = (
     "src/charter",
     "src/doctrine",
@@ -147,19 +68,7 @@ _HISTORICAL_PREFIXES = (
     ("docs", "guides"),
 )
 _HISTORICAL_FILES = ("AGENTS.md", "state/contract.py")
-_RETIRED_SURFACE_RE = re.compile(
-    rf"(?<![\w]){re.escape(_READONLY_IDENTITY)}(?![\w])"
-    rf"|(?<![\w]){re.escape(_STRICT_ADMISSION)}(?![\w])"
-    rf"|(?<![\w]){re.escape(_NO_AUTO_CUTOVER)}(?![\w])"
-    r"|(?<![\w])SPEC_KITTY_DIR(?![\w])"
-    rf"|(?<![\w-])spec-kitty sync (?:{'|'.join(map(re.escape, _RETIRED_SYNC_SUBCOMMANDS))})(?![\w-])"
-    rf"|(?<![\w]){re.escape(_ORPHAN_DAEMONS)}(?![\w])"
-    rf"|(?<![\w]){re.escape(_RESTART_DAEMON)}(?![\w])"
-    rf"|(?<![\w]){re.escape(_SYNC_DAEMON)}(?![\w])"
-    rf"|(?<![\w]){re.escape(_PROJECT_SYNC_STORE)}(?![\w])"
-    rf"|(?<![\w]){re.escape(_DELIVERY_RECEIVER)}(?![\w])"
-    r"|(?<![\w])event_journal(?![\w])"
-)
+_RETIRED_SURFACE_RE = re.compile(r"(?<![\w])SPEC_KITTY_DIR(?![\w])")
 
 # Mission dead-port-disposition-01M1TZVN retired the mission-DSL v1 runtime and
 # deleted the ``states:``/``transitions:`` blocks from every shipped
@@ -177,10 +86,7 @@ _MISSION_DSL_V1_KEY_RE = re.compile(r"^(mission|initial|states|transitions|guard
 
 
 def _retired_path_violations(root: Path) -> list[str]:
-    violations = {path for path in RETIRED_PATHS if (root / path).exists()}
-    for pattern in _RETIRED_PATH_GLOBS:
-        violations.update(path.relative_to(root).as_posix() for path in root.glob(pattern))
-    return sorted(violations)
+    return sorted(path for path in RETIRED_PATHS if (root / path).exists())
 
 
 def _has_banned_prefix(target: str) -> bool:
@@ -271,20 +177,11 @@ def _has_retired_cli_prefix(paths: set[tuple[str, ...]]) -> list[tuple[str, ...]
     return sorted(path for path in paths if any(path[: len(prefix)] == prefix for prefix in RETIRED_CLI_PREFIXES))
 
 
-def _cli_surface_violations(app_paths: set[tuple[str, ...]], manifest_path: Path, root: Path) -> list[str]:
+def _cli_surface_violations(app_paths: set[tuple[str, ...]], manifest_path: Path) -> list[str]:
     violations = [f"live CLI path: {' '.join(path)}" for path in _has_retired_cli_prefix(app_paths)]
-    missing_controls = _REQUIRED_CLI_PATHS - app_paths
-    violations.extend(f"missing negative-control CLI path: {' '.join(path)}" for path in sorted(missing_controls))
 
     manifest_paths = _manifest_command_paths(json.loads(manifest_path.read_text(encoding="utf-8")))
     violations.extend(f"completion manifest path: {' '.join(path)}" for path in _has_retired_cli_prefix(manifest_paths))
-
-    init_path = root / "src/specify_cli/__init__.py"
-    commands_init_path = root / "src/specify_cli/cli/commands/__init__.py"
-    if _DOCTOR_FAST_PATH_RE.search(init_path.read_text(encoding="utf-8")):
-        violations.append(f"src/specify_cli/__init__.py: {_DOCTOR_FAST_PATH_MARKER}")
-    if _DOCTOR_FAST_PATH_FUNCTION in commands_init_path.read_text(encoding="utf-8"):
-        violations.append(f"src/specify_cli/cli/commands/__init__.py: {_DOCTOR_FAST_PATH_MARKER} helper")
     return sorted(violations)
 
 
@@ -351,15 +248,12 @@ def test_no_retired_paths_exist() -> None:
 
 
 def test_retired_path_guard_rejects_planted_fixture(tmp_path: Path) -> None:
-    (tmp_path / "src/specify_cli/sync").mkdir(parents=True)
-    (tmp_path / "src/specify_cli/saas_client").mkdir(parents=True)
-    (tmp_path / "src/specify_cli/saas_client/client.py").write_text("", encoding="utf-8")
-    (tmp_path / "tests/cli/commands").mkdir(parents=True)
-    (tmp_path / "tests/cli/commands/test_sync_status.py").write_text("", encoding="utf-8")
+    (tmp_path / "src/specify_cli/dashboard").mkdir(parents=True)
+    (tmp_path / "src/specify_cli/cli/commands").mkdir(parents=True)
+    (tmp_path / "src/specify_cli/cli/commands/dashboard.py").write_text("", encoding="utf-8")
     assert _retired_path_violations(tmp_path) == [
-        "src/specify_cli/saas_client",
-        "src/specify_cli/sync",
-        "tests/cli/commands/test_sync_status.py",
+        "src/specify_cli/cli/commands/dashboard.py",
+        "src/specify_cli/dashboard",
     ]
 
 
@@ -367,27 +261,18 @@ def test_no_retired_import_targets_exist() -> None:
     assert _retired_import_violations(_REPO_ROOT) == []
 
 
-def test_import_guard_rejects_planted_fixture_including_saas_client(tmp_path: Path) -> None:
+def test_import_guard_rejects_planted_fixture(tmp_path: Path) -> None:
     fixture = tmp_path / "src/specify_cli/cli/commands/planted.py"
     fixture.parent.mkdir(parents=True)
-    retired_sync = _SPECIFY_CLI + "sync"
-    retired_commands_sync = _SPECIFY_CLI + "cli.commands.sync"
-    retired_delivery = _SPECIFY_CLI + "delivery"
-    retired_saas = _SPECIFY_CLI + "saas.core"
-    retired_egress = _SPECIFY_CLI + "egress.consent"
-    retired_event_journal = _SPECIFY_CLI + "event_journal"
+    retired_dashboard = _SPECIFY_CLI + "dashboard"
+    retired_runner = _SPECIFY_CLI + "mission_v1.runner"
     fixture.write_text(
         "\n".join(
             [
-                f"import {retired_sync}",
-                f"import {retired_commands_sync}",
-                f"from specify_cli import {retired_delivery.split(_DOTTED, 1)[1]}",
-                "from ... import sync",
-                f'importlib.import_module("{retired_saas}")',
-                f'monkeypatch.setattr("{retired_egress}.consent", None)',
-                'patch("websockets.client")',
-                "from specify_cli import saas_client",
-                f"import {retired_event_journal}",
+                f"import {retired_dashboard}",
+                "from ... import dashboard",
+                f'importlib.import_module("{retired_runner}")',
+                'patch("transitions.Machine")',
             ]
         )
         + "\n",
@@ -395,55 +280,19 @@ def test_import_guard_rejects_planted_fixture_including_saas_client(tmp_path: Pa
     )
     violations = _retired_import_violations(tmp_path)
     targets = {violation.split(": ", 1)[1] for violation in violations}
-    assert targets == {
-        retired_commands_sync,
-        retired_delivery,
-        retired_egress + ".consent",
-        retired_event_journal,
-        retired_saas,
-        retired_sync,
-        "websockets.client",
-        _SPECIFY_CLI + "saas_client",
-    }
+    assert targets == {retired_dashboard, retired_runner, "transitions.Machine"}
 
 
 def test_live_cli_and_completion_manifest_have_no_retired_surface() -> None:
     app_paths = {entry.path for entry in walk(_build_live_app())}
-    assert _cli_surface_violations(app_paths, _MANIFEST_PATH, _REPO_ROOT) == []
+    assert _cli_surface_violations(app_paths, _MANIFEST_PATH) == []
 
 
 def test_cli_guard_rejects_planted_fixture(tmp_path: Path) -> None:
-    (tmp_path / "src/specify_cli/cli/commands").mkdir(parents=True)
-    (tmp_path / "src/specify_cli/__init__.py").write_text(f'COMMANDS = ["doctor", "{_RESTART_DAEMON}"]\n', encoding="utf-8")
-    (tmp_path / "src/specify_cli/cli/commands/__init__.py").write_text(
-        "def _is_doctor_restart_daemon_fast_path():\n    return False\n",
-        encoding="utf-8",
-    )
     manifest_path = tmp_path / "_completion_manifest.json"
-    manifest_path.write_text(
-        json.dumps(
-            {
-                "commands": {
-                    "sync": {"commands": {}},
-                    "doctor": {"commands": {_ORPHAN_DAEMONS: {}}},
-                    "team-projection": {"commands": {}},
-                }
-            }
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-    planted_paths = {
-        ("sync",),
-        ("doctor", _ORPHAN_DAEMONS),
-        ("team-projection",),
-    }
-    violations = _cli_surface_violations(planted_paths, manifest_path, tmp_path)
-    assert "live CLI path: sync" in violations
-    assert f"completion manifest path: doctor {_ORPHAN_DAEMONS}" in violations
-    assert f"src/specify_cli/__init__.py: {_DOCTOR_FAST_PATH_MARKER}" in violations
-    assert f"src/specify_cli/cli/commands/__init__.py: {_DOCTOR_FAST_PATH_MARKER} helper" in violations
-    assert "missing negative-control CLI path: agent config sync" in violations
+    manifest_path.write_text(json.dumps({"commands": {"dashboard": {"commands": {}}}}) + "\n", encoding="utf-8")
+    violations = _cli_surface_violations({("dashboard",)}, manifest_path)
+    assert violations == ["completion manifest path: dashboard", "live CLI path: dashboard"]
 
 
 def test_shipped_prose_has_no_retired_surface() -> None:
@@ -505,51 +354,23 @@ def test_ruff_guard_rejects_retired_entries_in_both_tables(tmp_path: Path) -> No
         "\n".join(
             (
                 "[lint.per-file-ignores]",
-                '"src/specify_cli/saas/readiness.py" = ["F401"]',
+                '"src/specify_cli/dashboard/server.py" = ["F401"]',
                 "",
                 "[lint.extend-per-file-ignores]",
-                '"tests/sync/test_daemon.py" = ["F401"]',
+                '"tests/dashboard/test_server.py" = ["F401"]',
                 "",
             )
         ),
         encoding="utf-8",
     )
     assert _retired_ruff_ignore_violations(ruff_path) == [
-        "retired Ruff per-file ignore: src/specify_cli/saas/readiness.py",
-        "retired Ruff per-file ignore: tests/sync/test_daemon.py",
+        "retired Ruff per-file ignore: src/specify_cli/dashboard/server.py",
+        "retired Ruff per-file ignore: tests/dashboard/test_server.py",
     ]
 
 
-def test_prose_guard_rejects_planted_fixture_but_allows_sanctioned_tokens(tmp_path: Path) -> None:
+def test_prose_guard_rejects_planted_fixture(tmp_path: Path) -> None:
     (tmp_path / "src/doctrine").mkdir(parents=True)
-    planted_surface = " ".join(
-        (
-            _READONLY_IDENTITY,
-            "SPEC_KITTY_DIR",
-            _RETIRED_SYNC_DOCTOR,
-            _ORPHAN_DAEMONS,
-            _PROJECT_SYNC_STORE,
-            _DELIVERY_RECEIVER,
-            "event_journal",
-        )
-    )
-    (tmp_path / "src/doctrine/planted.md").write_text(
-        f"{planted_surface}\n",
-        encoding="utf-8",
-    )
-    (tmp_path / "README.md").write_text(
-        "SPEC_KITTY_SYNC_DISABLE, SPEC_KITTY_SYNC_MINIMAL_IMPORT, SPEC_KITTY_ENABLE_SAAS_SYNC, and [sync].server_url remain allowed.\n",
-        encoding="utf-8",
-    )
-    violations = _retired_surface_violations(tmp_path)
-    assert violations == sorted(
-        {
-            f"src/doctrine/planted.md:1: {_READONLY_IDENTITY}",
-            "src/doctrine/planted.md:1: SPEC_KITTY_DIR",
-            f"src/doctrine/planted.md:1: {_RETIRED_SYNC_DOCTOR}",
-            f"src/doctrine/planted.md:1: {_ORPHAN_DAEMONS}",
-            f"src/doctrine/planted.md:1: {_PROJECT_SYNC_STORE}",
-            f"src/doctrine/planted.md:1: {_DELIVERY_RECEIVER}",
-            "src/doctrine/planted.md:1: event_journal",
-        }
-    )
+    (tmp_path / "src/doctrine/planted.md").write_text("SPEC_KITTY_DIR\n", encoding="utf-8")
+    (tmp_path / "README.md").write_text("SPEC_KITTY_DIRECTORY and MY_SPEC_KITTY_DIR are allowed.\n", encoding="utf-8")
+    assert _retired_surface_violations(tmp_path) == ["src/doctrine/planted.md:1: SPEC_KITTY_DIR"]

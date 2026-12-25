@@ -74,9 +74,8 @@ def test_all_git_classes_used():
 def test_all_authority_classes_used():
     """At least one surface per AuthorityClass value.
 
-    SECRET is exempt: its only surface, ``sync_credentials``, was tombstoned
-    with the tracker integration (ADR 2026-12-17-1) and so carries DEPRECATED.
-    The value stays for the next surface that holds secrets.
+    SECRET is exempt: no current surface holds secrets. The value stays for
+    the next surface that does.
     """
     authorities_used = {s.authority for s in STATE_SURFACES}
     for auth in AuthorityClass:
@@ -248,7 +247,6 @@ def test_runtime_gitignore_entries_exact() -> None:
         ".kittify/missions/__pycache__/",
         ".kittify/runtime/",
         ".kittify/skills-manifest.json",
-        ".kittify/sync-state.json",
         ".kittify/workspaces/",
         ".worktrees/",
         "kitty-ops/ops-index.jsonl",
@@ -422,64 +420,15 @@ def test_section_d_git_internal_present():
     assert "review_feedback_artifact" in names
 
 
-def test_section_e_sync_surfaces_present():
-    """Key Section E surfaces exist."""
-    names = {s.name for s in STATE_SURFACES}
-    expected = {
-        "sync_config",
-        "sync_credentials",
-        "lamport_clock",
-        "active_queue_scope",
-        "legacy_queue",
-        "scoped_queue",
-        "tracker_cache",
-    }
-    missing = expected - names
-    assert not missing, f"Missing Section E surfaces: {missing}"
-
-
-def test_credential_lock_surface_is_removed():
-    """The credential store locks its own file, not a lockfile sidecar."""
-    assert all(surface.name != "credential_lock" for surface in STATE_SURFACES)
-    assert all(surface.path_pattern != "~/.spec-kitty/credentials.lock" for surface in STATE_SURFACES)
-
-
-def test_section_e_historical_sync_rows_are_fully_tombstoned():
-    """Historical sync rows are deprecated and excluded from live authorities."""
-    surfaces_by_name = {s.name: s for s in STATE_SURFACES}
-    historical_names = {
-        "lamport_clock",
-        "active_queue_scope",
-        "sync_daemon_control",
-        "legacy_queue",
-        "scoped_queue",
-        "project_sync_store",
-        "project_sync_egress_lock",
-        "project_sync_layout_generation",
-        "project_sync_layout_generation_lock",
-        "project_sync_layout_generation_marker",
-        "project_sync_migration_reports",
-        # Tombstoned with the tracker integration (ADR 2026-12-17-1).
-        "tracker_cache",
-    }
-    for name in historical_names:
-        surface = surfaces_by_name[name]
-        assert surface.authority is AuthorityClass.DEPRECATED
-        assert surface.deprecated is True
-        assert surface.owner_module == "legacy"
-        assert surface.creation_trigger == "historical"
-        assert surface.to_dict()["authority"] == AuthorityClass.DEPRECATED.value
-        assert surface.to_dict()["deprecated"] is True
-
-    live_authorities = {
-        AuthorityClass.AUTHORITATIVE,
-        AuthorityClass.LOCAL_RUNTIME,
-    }
-    authority_names = {authority: {surface.name for surface in get_surfaces_by_authority(authority)} for authority in live_authorities}
-    assert all(name not in names for names in authority_names.values() for name in historical_names)
-    credentials = surfaces_by_name["sync_credentials"]
-    assert credentials.authority is AuthorityClass.DEPRECATED
-    assert credentials.deprecated is True
+def test_section_e_tracker_cache_is_fully_tombstoned():
+    """The Section E tracker cache is deprecated and excluded from live authorities."""
+    surface = {s.name: s for s in STATE_SURFACES}["tracker_cache"]
+    assert surface.authority is AuthorityClass.DEPRECATED
+    assert surface.deprecated is True
+    assert surface.owner_module == "legacy"
+    assert surface.creation_trigger == "historical"
+    for authority in (AuthorityClass.AUTHORITATIVE, AuthorityClass.LOCAL_RUNTIME):
+        assert surface.name not in {live.name for live in get_surfaces_by_authority(authority)}
 
 
 def test_section_f_global_runtime_present():
@@ -499,7 +448,6 @@ def test_section_g_legacy_present():
     names = {s.name for s in STATE_SURFACES}
     expected = {
         "legacy_session_json",
-        "legacy_lamport_clock",
         "legacy_mission_sessions",
         "legacy_reset_backups",
     }

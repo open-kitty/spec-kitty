@@ -117,7 +117,7 @@ def disk_corpus_membership(repo: Path) -> frozenset[str]:
 def audit(repo: Path, expected_membership: frozenset[str]) -> tuple[subprocess.CompletedProcess[bytes], dict[str, Any]]:
     physical = disk_corpus_membership(repo)
     assert physical == expected_membership, f"disk corpus membership differs: {sorted(physical ^ expected_membership)}"
-    result, report = cli(repo, "doctor", "mission-state", "--audit", "--fail-on", "teamspace-blocker", "--json")
+    result, report = cli(repo, "doctor", "mission-state", "--audit", "--fail-on", "blocker", "--json")
     counts = Counter(mission["mission_slug"] for mission in report["missions"])
     duplicates = sorted(name for name, count in counts.items() if count != 1)
     assert not duplicates, f"duplicate corpus membership: {duplicates}"
@@ -130,7 +130,7 @@ def audit(repo: Path, expected_membership: frozenset[str]) -> tuple[subprocess.C
 
 def assert_zero(result: subprocess.CompletedProcess[bytes], report: dict[str, Any]) -> None:
     assert report["missions"], "empty corpus discovery"
-    assert report["repo_summary"]["teamspace_blockers"] == 0, "full corpus TeamSpace blockers remain"
+    assert report["repo_summary"]["blockers"] == 0, "full corpus Blockers remain"
     assert result.returncode == 0, result.stderr.decode(errors="replace")
 
 
@@ -226,7 +226,7 @@ def test_original_full_corpus_residue_then_recovered_and_landed_corpus_passes(
             terminal = _is_terminal_snapshot(materialize_to_json(materialize_snapshot(mission_dir)))
             if terminal:
                 # A completed (all-WPs-done) mission's snapshot drift is no
-                # longer a hard teamspace blocker after the corpus-tolerance
+                # longer a hard blocker after the corpus-tolerance
                 # fix (SNAPSHOT_DRIFT_TERMINAL/WARNING) -- writing back the
                 # old drifted status.json would no longer reintroduce a
                 # blocker here, defeating this loop's anti-hollowing proof.
@@ -239,7 +239,7 @@ def test_original_full_corpus_residue_then_recovered_and_landed_corpus_passes(
                 source = gate.SOURCE if path == gate.SNAPSHOTS[2] else gate.ORIGINAL
                 target.write_bytes(git(REPO_ROOT, "show", f"{source}:{path}"))
         bad_result, bad = audit(repo, recovered_membership)
-        with pytest.raises(AssertionError, match="full corpus TeamSpace blockers remain"):
+        with pytest.raises(AssertionError, match="full corpus Blockers remain"):
             assert_zero(bad_result, bad)
         target.write_bytes(old)
         control_result, control = audit(repo, recovered_membership)
@@ -448,7 +448,7 @@ def test_real_upgrade_yes_leaves_a_damaged_corpus_untouched(tmp_path: Path) -> N
     if _is_terminal_snapshot(materialize_to_json(materialize_snapshot(mission_dir))):
         # This mission is completed (every WP reaches "done" in the event
         # log), so its historical snapshot drift alone is no longer a hard
-        # teamspace blocker after the corpus-tolerance fix
+        # blocker after the corpus-tolerance fix
         # (SNAPSHOT_DRIFT_TERMINAL is WARNING, not ERROR) -- the damaged
         # corpus would no longer reach the gate this test proves. Corrupt
         # the JSON outright instead: CORRUPT_JSON is a hard blocker

@@ -341,7 +341,7 @@ def test_owned_review_prompt_uses_owned_target_branch(checkouts, monkeypatch):
 def test_finalize_refresh_reports_owned_checkout_commit_success(checkouts):
     primary, owned, sibling = checkouts
     before_other_checkouts = snapshot(primary), snapshot(sibling)
-    (owned / ".gitignore").write_text(".kittify/sync-state.json\n.kittify/derived/\n", encoding="utf-8")
+    (owned / ".gitignore").write_text(".kittify/derived/\n", encoding="utf-8")
     git(owned, "add", ".gitignore")
     git(owned, "commit", "-qm", "fixture: ignore derived checkout state")
     setup = invoke("finalize-tasks", owned)

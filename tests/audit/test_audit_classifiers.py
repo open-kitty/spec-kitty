@@ -20,7 +20,7 @@ from specify_cli.audit.classifiers.mission_events import classify_mission_events
 from specify_cli.audit.classifiers.status_events import classify_status_events_jsonl
 from specify_cli.audit.classifiers.status_json import classify_status_json
 from specify_cli.audit.classifiers.wp_files import classify_wp_files
-from specify_cli.audit.models import Severity, is_teamspace_blocker
+from specify_cli.audit.models import Severity, is_blocker
 
 
 # ---------------------------------------------------------------------------
@@ -662,7 +662,7 @@ def test_status_json_terminal_mission_drift_is_warning_not_blocker(
     """A completed (all-WPs-done) mission's frozen, drifted status.json must
     report SNAPSHOT_DRIFT_TERMINAL/WARNING, not SNAPSHOT_DRIFT/ERROR — the
     archive gate forbids editing an archived dossier's status.json, so a
-    hard teamspace-blocker on unfixable drift would be permanently red.
+    hard blocker on unfixable drift would be permanently red.
     """
     from specify_cli.status.reducer import materialize
 
@@ -695,7 +695,7 @@ def test_status_json_terminal_mission_drift_is_warning_not_blocker(
     terminal_drift = [f for f in findings if f.code == "SNAPSHOT_DRIFT_TERMINAL"]
     assert len(terminal_drift) == 1
     assert terminal_drift[0].severity == Severity.WARNING
-    assert is_teamspace_blocker(terminal_drift[0]) is False
+    assert is_blocker(terminal_drift[0]) is False
     assert "SNAPSHOT_DRIFT" not in _codes(findings)
 
 
@@ -703,7 +703,7 @@ def test_status_json_active_mission_drift_stays_hard_blocker(
     tmp_path: Path,
 ) -> None:
     """An active (not all-WPs-done) mission's drifted status.json must keep
-    the existing SNAPSHOT_DRIFT/ERROR teamspace-blocker behavior — its live
+    the existing SNAPSHOT_DRIFT/ERROR blocker behavior — its live
     status.json is stale and fixable by regeneration, unlike a frozen
     archived dossier.
     """
@@ -734,7 +734,7 @@ def test_status_json_active_mission_drift_stays_hard_blocker(
     drift = [f for f in findings if f.code == "SNAPSHOT_DRIFT"]
     assert len(drift) == 1
     assert drift[0].severity == Severity.ERROR
-    assert is_teamspace_blocker(drift[0]) is True
+    assert is_blocker(drift[0]) is True
     assert "SNAPSHOT_DRIFT_TERMINAL" not in _codes(findings)
 
 
@@ -779,7 +779,7 @@ def test_status_json_provenance_only_drift_is_tolerated_warning(
     provenance_drift = [f for f in findings if f.code == "SNAPSHOT_DRIFT_PROVENANCE"]
     assert len(provenance_drift) == 1
     assert provenance_drift[0].severity == Severity.WARNING
-    assert is_teamspace_blocker(provenance_drift[0]) is False
+    assert is_blocker(provenance_drift[0]) is False
     assert "SNAPSHOT_DRIFT" not in _codes(findings)
     assert "SNAPSHOT_DRIFT_TERMINAL" not in _codes(findings)
 
@@ -854,7 +854,7 @@ def test_status_json_runtime_claim_slot_drift_is_a_hard_blocker(tmp_path: Path, 
     drift = [f for f in findings if f.code == "SNAPSHOT_DRIFT"]
     assert len(drift) == 1
     assert drift[0].severity == Severity.ERROR
-    assert is_teamspace_blocker(drift[0]) is True
+    assert is_blocker(drift[0]) is True
     assert "SNAPSHOT_DRIFT_PROVENANCE" not in _codes(findings)
     assert "SNAPSHOT_DRIFT_TERMINAL" not in _codes(findings)
 
@@ -895,7 +895,7 @@ def test_status_json_lane_drift_stays_hard_blocker_despite_provenance_diffs(
     drift = [f for f in findings if f.code == "SNAPSHOT_DRIFT"]
     assert len(drift) == 1
     assert drift[0].severity == Severity.ERROR
-    assert is_teamspace_blocker(drift[0]) is True
+    assert is_blocker(drift[0]) is True
     assert "SNAPSHOT_DRIFT_PROVENANCE" not in _codes(findings)
     assert "SNAPSHOT_DRIFT_TERMINAL" not in _codes(findings)
 
@@ -936,7 +936,7 @@ def test_status_json_terminal_mission_non_provenance_wp_drift_stays_terminal_war
     terminal_drift = [f for f in findings if f.code == "SNAPSHOT_DRIFT_TERMINAL"]
     assert len(terminal_drift) == 1
     assert terminal_drift[0].severity == Severity.WARNING
-    assert is_teamspace_blocker(terminal_drift[0]) is False
+    assert is_blocker(terminal_drift[0]) is False
     assert "SNAPSHOT_DRIFT" not in _codes(findings)
     assert "SNAPSHOT_DRIFT_PROVENANCE" not in _codes(findings)
 

@@ -1240,7 +1240,7 @@ class TestStatusFanOut:
         yield
         adapters.reset_handlers()
 
-    def test_saas_called_when_available(self):
+    def test_fanout_handler_called_when_available(self):
         """A registered fan-out handler receives the full canonical call shape."""
         from specify_cli.status.wp_status_metadata import WPStatusChangeMetadata
 
@@ -1290,8 +1290,8 @@ class TestStatusFanOut:
         _status_fan_out(event, "034-test-feature", None)
         assert len(captured) == 1
 
-    def test_saas_exception_does_not_propagate(self):
-        """Exception from SaaS emit is caught and logged."""
+    def test_fanout_handler_exception_does_not_propagate(self):
+        """Exception from a fan-out handler is caught and logged."""
         event = self._make_event(
             from_lane=Lane.CLAIMED,
             to_lane=Lane.IN_PROGRESS,
@@ -1308,7 +1308,7 @@ class TestStatusFanOut:
             _status_fan_out(event, "034-test-feature", None)
             mock_logger.warning.assert_called_once()
 
-    def test_saas_failure_does_not_block_emit(self, feature_dir: Path):
+    def test_fanout_handler_failure_does_not_block_emit(self, feature_dir: Path):
         """Full emit succeeds even when status fan-out fails."""
 
         def _boom(**kwargs):

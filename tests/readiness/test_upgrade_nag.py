@@ -1,10 +1,8 @@
-"""Nag passthrough behavioral tests for the readiness coordinator.
+"""Behavioral tests for the CLI startup upgrade nag (``_render_nag_if_needed``).
 
-Asserts FR-006 (the coordinator wraps _render_nag_if_needed byte-for-byte)
-and FR-010 (the coordinator never raises, even when the planner inside the
-nag does).
-
-Mission: cli-startup-readiness-coordinator-skeleton-01KS7JRV
+The nag renders on stderr, is suppressed for machine output, never raises
+(even when the planner inside it does), and keeps the upgrade-readiness
+preferences in its cache.
 """
 
 from __future__ import annotations
@@ -16,7 +14,7 @@ from typing import Any
 import pytest
 import typer
 
-from specify_cli.readiness import ReadinessResult, evaluate_readiness
+from specify_cli.cli.helpers import _render_nag_if_needed
 
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -40,7 +38,7 @@ def test_A_nag_renders_on_stderr_under_allow_with_nag(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """When compat.plan returns ALLOW_WITH_NAG and conditions permit, the nag
-    renders on stderr through the coordinator path."""
+    renders on stderr."""
     monkeypatch.delenv("CI", raising=False)
     monkeypatch.delenv("SPEC_KITTY_NO_NAG", raising=False)
     monkeypatch.setattr(sys, "argv", ["spec-kitty", "status"])
@@ -92,10 +90,8 @@ def test_A_nag_renders_on_stderr_under_allow_with_nag(
     monkeypatch.setattr(compat_mod, "NagCache", _NoopCache)
     monkeypatch.setattr(compat_mod, "NagCacheRecord", _NoopCacheRecord)
 
-    ctx = _make_ctx()
-    result = evaluate_readiness(ctx)
+    _render_nag_if_needed(_make_ctx())
 
-    assert isinstance(result, ReadinessResult)
     captured = capsys.readouterr()
     assert expected_nag in captured.err, f"expected nag on stderr, got stdout={captured.out!r} stderr={captured.err!r}"
 
@@ -130,8 +126,7 @@ def test_B_nag_suppressed_when_json_in_argv(
 
     monkeypatch.setattr(compat_mod, "plan", lambda inv: _FakeResult())
 
-    ctx = _make_ctx()
-    evaluate_readiness(ctx)
+    _render_nag_if_needed(_make_ctx())
 
     captured = capsys.readouterr()
     assert sentinel not in captured.out, f"nag leaked to stdout: {captured.out!r}"
@@ -142,7 +137,7 @@ def test_C_planner_exception_does_not_propagate(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A planner exception inside the wrapped nag is swallowed by
-    _render_nag_if_needed's own try/except; the coordinator does not raise."""
+    _render_nag_if_needed's own try/except; it does not raise."""
     monkeypatch.setattr(sys, "argv", ["spec-kitty", "status"])
     monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
 
@@ -153,10 +148,8 @@ def test_C_planner_exception_does_not_propagate(
 
     monkeypatch.setattr(compat_mod, "plan", _raising_plan)
 
-    ctx = _make_ctx()
     # Must not raise.
-    result = evaluate_readiness(ctx)
-    assert isinstance(result, ReadinessResult)
+    _render_nag_if_needed(_make_ctx())
 
 
 def test_D_legacy_nag_cache_update_preserves_upgrade_readiness_preferences(
@@ -214,7 +207,7 @@ def test_D_legacy_nag_cache_update_preserves_upgrade_readiness_preferences(
     monkeypatch.setattr(compat_mod, "plan", lambda inv: _FakeResult())
     monkeypatch.setattr(compat_mod, "NagCache", _MemCache)
 
-    evaluate_readiness(_make_ctx())
+    _render_nag_if_needed(_make_ctx())
 
     assert writes, "nag display should refresh last_shown_at"
     written = writes[-1]

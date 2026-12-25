@@ -74,11 +74,11 @@ def test_every_src_importer_is_routed(census: ReducerLockCensus) -> None:
 
 def test_census_is_non_vacuous(census: ReducerLockCensus) -> None:
     # Named boundary files, not counts: the census must find the known importers in both trees.
-    for path in ("src/specify_cli/status/reducer.py", "src/specify_cli/dossier/events.py"):
+    for path in ("src/specify_cli/status/reducer.py", "src/specify_cli/consolidation/undertaking_landing.py"):
         assert path in census.src_owners
     assert "tests/_support/reconstruction_seed.py" in census.test_importers
     # The #6605 problem list: each consumer the old {upgrade, status} set left out is routed now.
-    assert {"status", "upgrade", "consolidation", "core_misc", "next", "dossier", "lanes"} <= census.modules
+    assert {"status", "upgrade", "consolidation", "core_misc", "next", "lanes"} <= census.modules
     assert census.modules <= _MODULES
 
 

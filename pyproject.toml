@@ -287,7 +287,7 @@ ignore = [
     "S607",   # partial executable path (CLI tool by design)
     "B008",   # function calls in default arguments (intentional in CLI/Typer)
     "S110",   # try-except-pass: redundant with SIM105 (contextlib.suppress), which is already selected
-    "S310",   # urllib-urlopen: spec-kitty intentionally makes HTTP requests to the SaaS backend
+    "S310",   # urllib-urlopen: spec-kitty intentionally makes HTTP requests (release assets, version check)
 ]
 
 [tool.ruff.lint.per-file-ignores]
@@ -353,21 +353,10 @@ ignore = [
 "click.exceptions.ClickException".msg = "Raise through ctx.fail / typer's public surface or the exceptions module of the command's own click universe — click.exceptions.ClickException is unrelated to typer>=0.26's vendored click (TID251 / Gap 5)."
 "click.core.ParameterSource".msg = "Compare ctx.get_parameter_source(...).name via specify_cli.cli.helpers.parameter_source_name — the enum from the real click shares no identity with typer>=0.26's vendored one (TID251 / Gap 5)."
 
-"specify_cli\u002esync".msg = "Retired subsystem; see tests/architectural/test_no_retired_subsystems.py (#795)."
-"specify_cli\u002edelivery".msg = "Retired subsystem; see tests/architectural/test_no_retired_subsystems.py (#795)."
-"specify_cli\u002eevent_journal".msg = "Retired subsystem; see tests/architectural/test_no_retired_subsystems.py (#795)."
-"specify_cli\u002esaas".msg = "Retired subsystem; see tests/architectural/test_no_retired_subsystems.py (#795)."
-"specify_cli\u002eegress".msg = "Retired subsystem; see tests/architectural/test_no_retired_subsystems.py (#795)."
-"specify_cli\u002eegress_consent".msg = "Retired subsystem; see tests/architectural/test_no_retired_subsystems.py (#795)."
-"specify_cli\u002ecli.commands.sync".msg = "Retired subsystem; see tests/architectural/test_no_retired_subsystems.py (#795)."
-"specify_cli\u002ecli.commands._daemon_doctor".msg = "Retired subsystem; see tests/architectural/test_no_retired_subsystems.py (#795)."
-"specify_cli\u002edossier.emitter_adapter".msg = "Retired subsystem; see tests/architectural/test_no_retired_subsystems.py (#795)."
-"specify_cli\u002edossier.drift_detector".msg = "Retired subsystem; see tests/architectural/test_no_retired_subsystems.py (#795)."
 "specify_cli\u002eteam_projection.write".msg = "Retired subsystem; see tests/architectural/test_no_retired_subsystems.py (#795)."
 "specify_cli\u002eteam_projection.attestation".msg = "Retired subsystem; see tests/architectural/test_no_retired_subsystems.py (#795)."
 "specify_cli\u002ecore.batch_partition".msg = "Retired subsystem; see tests/architectural/test_no_retired_subsystems.py (#795)."
 "specify_cli\u002emigration.envelope_seam".msg = "Retired subsystem; see tests/architectural/test_no_retired_subsystems.py (#795)."
-"websockets".msg = "Retired dependency; see tests/architectural/test_no_retired_subsystems.py (#795)."
 
 [tool.ruff.lint.mccabe]
 max-complexity = 15  # Match SonarCloud S3776 threshold

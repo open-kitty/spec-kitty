@@ -1,8 +1,7 @@
 """Deterministic SHA256 hashing utilities for mission artifacts.
 
 This module is the single owning definition (C-001) of the **canonical
-dossier snapshot hash** used across the CLI and the SaaS server
-(spec-kitty#2180). It also provides per-artifact content hashing and the
+dossier snapshot hash** (spec-kitty#2180). It also provides per-artifact content hashing and the
 normalized WP static-projection input the snapshot hash is computed over.
 
 Canonical dossier snapshot hash (:func:`compute_dossier_snapshot_hash`):
@@ -143,11 +142,9 @@ def hash_file_with_validation(file_path: Path) -> tuple[str | None, str | None]:
 def compute_dossier_snapshot_hash(entries: list[tuple[str, str | None]]) -> str:
     """Compute the ONE canonical dossier snapshot hash (FR-001, FR-003, C-001).
 
-    This is the single owning definition of the snapshot hash. It is
-    byte-identical to the SaaS server's
-    ``apps/dossier/materialize.py::_compute_snapshot_hash`` (cross-repo
-    contract C-003, spec-kitty#2180) — do NOT change the ordering, separator,
-    or algorithm without updating the server in lock-step.
+    This is the single owning definition of the snapshot hash (spec-kitty#2180).
+    Recorded snapshots carry it, so a change to the ordering, separator or
+    algorithm needs a re-baseline (``dossier/rebaseline.py``).
 
     Algorithm:
         1. Sort ``(artifact_path, content_hash)`` entries by path (tuple sort).

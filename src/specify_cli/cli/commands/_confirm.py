@@ -2,9 +2,8 @@
 
 Kept as its own module (relocated by #4804, originally added by #4775) rather
 than living inside a specifically-named gate module: ``safe_confirm`` is a
-general-purpose prompt wrapper, not TeamSpace-mission-state-gate-specific,
-and more than one command surface (``upgrade.py``'s migration-apply prompt,
-the TeamSpace mission-state repair sub-gate) now imports it.
+general-purpose prompt wrapper, not specific to one gate (``upgrade.py``'s
+migration-apply prompt imports it).
 """
 
 from __future__ import annotations

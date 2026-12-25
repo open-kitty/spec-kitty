@@ -224,14 +224,13 @@ With the environment active:
 command -v spec-kitty          # -> <clone-root>/.venv/bin/spec-kitty
 echo "$SPEC_KITTY_HOME"        # -> <clone-root>/.spec-kitty-home
 spec-kitty agent tasks status  # any command now writes only under .spec-kitty-home/
-ls .spec-kitty-home            # clone-local runtime state (auth/, gate-locks/, ...) appears here
+ls .spec-kitty-home            # clone-local runtime state (gate-locks/, ...) appears here
 ```
 
 Confirm the machine-global root is untouched — nothing new should appear under
 `~/.spec-kitty` as a result of commands run inside the Shadow Clone.
-The isolated state root starts without a login session, so a tracker or hosted
-call that needs authentication finds no credentials until you authenticate
-inside the activated Shadow Clone.
+The isolated state root starts without credentials, so a tracker call that needs
+authentication finds none until you authenticate inside the activated Shadow Clone.
 
 ## Optional: auto-activate with direnv
 
@@ -254,7 +253,7 @@ works in any clone.
 **Isolated per clone once activated:**
 
 - Which `spec-kitty` binary runs (clone `.venv`, editable → live `src/`).
-- Runtime state under `SPEC_KITTY_HOME`: auth, config, tracker credentials
+- Runtime state under `SPEC_KITTY_HOME`: config, tracker credentials
   and stores, and gate-locks. (A `queue.db` or `sync-daemon` file under an old
   `~/.spec-kitty` is inert residue from the retired sync transport.)
 
@@ -262,7 +261,7 @@ works in any clone.
 
 - The machine-global `spec-kitty` — it stays your default everywhere outside an
   activated Shadow Clone. Setting up a Shadow Clone never rewrites it.
-- Anything a command reaches over the network (a hosted Team Kitty or tracker backend is
+- Anything a command reaches over the network (a tracker backend is
   shared infrastructure regardless of local state). Isolation here is about
   *local* runtime state, not remote services.
 
@@ -273,7 +272,7 @@ works in any clone.
 | `spec-kitty` still resolves to `~/.local/bin/...` after activating | The helper was executed, not sourced, so the exports never reached your shell. | `source scripts/dev/activate-isolated-env.sh` (note the leading `source`). |
 | `no .venv found at <root>` | The clone-local virtualenv was not created yet. | Run step 1 (create `.venv` + `pip install -e .`). |
 | `no executable spec-kitty CLI found at <root>/.venv/bin/spec-kitty` | The checkout's `.venv` does not contain the Spec Kitty CLI. | Install this checkout with step 1, then activate again. |
-| A tracker or hosted call that needs authentication says `Not authenticated` | This Shadow Clone has its own empty auth store. | Authenticate again inside the activated Shadow Clone. |
+| A tracker call that needs authentication says `Not authenticated` | This Shadow Clone has its own empty auth store. | Authenticate again inside the activated Shadow Clone. |
 | Edits to the clone's `src/` have no effect | The active CLI is the machine-global one, or the `.venv` install is not editable. | Activate the env; reinstall with `pip install -e .`. |
 | A gate lock, tracker binding, or login seems to come from another clone | `SPEC_KITTY_HOME` was unset, so the shared `~/.spec-kitty` was in play. | Activate the env; confirm `echo "$SPEC_KITTY_HOME"` points inside the clone. |
 | State appeared under `~/.spec-kitty` while working in a clone | A command ran before activation. | Deactivate/reactivate; run clone commands only inside an activated session. |

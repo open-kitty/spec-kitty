@@ -4,8 +4,8 @@ This module is the durable, local-first writer for the canonical event
 stream that records project initialization, mission creation,
 spec/plan/tasks artifact lifecycle, and work-package creation. Lifecycle
 events land on disk synchronously *before* any best-effort outbox
-fan-out, so local dashboards and TeamSpace import always have a complete
-history even when a fan-out handler is unavailable.
+fan-out, so local readers always have a complete history even when a
+fan-out handler is unavailable.
 
 Two log targets exist:
 

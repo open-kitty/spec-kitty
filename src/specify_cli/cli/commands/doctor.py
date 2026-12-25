@@ -298,14 +298,14 @@ def _print_state_surfaces(report: object) -> None:
         StateRoot.PROJECT,
         StateRoot.FEATURE,
         StateRoot.GLOBAL_RUNTIME,
-        StateRoot.GLOBAL_SYNC,
+        StateRoot.GLOBAL_HOME,
         StateRoot.GIT_INTERNAL,
     ]
     root_labels = {
         StateRoot.PROJECT: "Project Surfaces (.kittify/)",
         StateRoot.FEATURE: "Feature Surfaces (kitty-specs/)",
         StateRoot.GLOBAL_RUNTIME: f"Global Runtime ({render_runtime_path(get_kittify_home())})",
-        StateRoot.GLOBAL_SYNC: f"Global Sync ({render_runtime_path(get_runtime_root().base)})",
+        StateRoot.GLOBAL_HOME: f"Global Home ({render_runtime_path(get_runtime_root().base)})",
         StateRoot.GIT_INTERNAL: "Git-Internal (.git/spec-kitty/)",
     }
 
@@ -922,7 +922,7 @@ def mission_state(
         str | None,
         typer.Option(
             "--fail-on",
-            help=("Exit 1 if findings meet a gate (error|warning|info|teamspace-blocker)"),
+            help=("Exit 1 if findings meet a gate (error|warning|info|blocker)"),
         ),
     ] = None,
     fixture_dir: Annotated[

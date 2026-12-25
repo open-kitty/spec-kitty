@@ -347,7 +347,7 @@ def _scaffold_residue_mission(repo: Path) -> str:
     # Real spec-kitty projects gitignore the worktree root and local sync
     # state; without this, fixture-environment noise (not stager residue)
     # would pollute the porcelain assertions.
-    (repo / ".gitignore").write_text(".worktrees/\n.kittify/sync-state.json\n", encoding="utf-8")
+    (repo / ".gitignore").write_text(".worktrees/\n", encoding="utf-8")
     # The WP frontmatter is pre-enriched with the fields finalize-tasks
     # records on first run (WP07 branch recording et al.) so the finalize
     # under test performs no frontmatter write — the porcelain check then

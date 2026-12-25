@@ -3,7 +3,7 @@
 Derived views (status.json, board-summary.json, progress.json, lifecycle.json)
 are output-only artefacts stored under ``.kittify/derived/<mission_slug>/``.
 This command forces full regeneration for one or all features, which is
-useful for CI pipelines, debugging, and external SaaS consumers.
+useful for CI pipelines, debugging, and external consumers.
 """
 
 from __future__ import annotations

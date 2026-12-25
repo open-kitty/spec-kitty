@@ -1,6 +1,6 @@
 """WP01/T006 — Lane-specific test database isolation (FR-006).
 
-Two parallel SaaS / Django lanes must not share a single test database.
+Two parallel lanes of a Django-style project must not share a single test database.
 The fix derives a lane-suffixed DB name from ``mission_slug`` + ``lane_id``
 and exposes it via the ``SPEC_KITTY_TEST_DB_NAME`` env var. Per-lane test
 runners read that env var (Django settings modules typically pick up
@@ -152,7 +152,7 @@ class TestLaneIsolationContract:
         """Simulate two lane test runners booting at the same time. Each reads
         its own (mission_slug, lane_id) and builds an env. The two env mappings
         must end up with different DB names — the bug being pinned is that two
-        SaaS / Django lanes concurrently picked up the same DB name."""
+        Django-style lanes concurrently picked up the same DB name."""
         mission = "083-saas-feature"
 
         with ThreadPoolExecutor(max_workers=2) as pool:

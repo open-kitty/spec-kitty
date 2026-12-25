@@ -4,12 +4,12 @@
 GitHub runs ``run:`` steps under ``bash -e``, so a failing audit used to abort the step before
 anything was printed. The ``mission-state-audit`` job in ``.github/workflows/ci-router.yml`` now
 captures the auditor's exit code and hands the JSON report to this script, which prints every
-TeamSpace blocker (mission, code, artifact, detail, remedy) to the log as ``::error`` annotations
+blocker (mission, code, artifact, detail, remedy) to the log as ``::error`` annotations
 and appends the same table to ``$GITHUB_STEP_SUMMARY``.
 
 The blocker predicate is *not* a second authority: :func:`is_blocking` delegates to
-``specify_cli.audit.models.is_blocker_payload``, the function ``is_teamspace_blocker`` itself is built on,
-so the renderer lists exactly what the auditor's ``--fail-on teamspace-blocker`` counts.
+``specify_cli.audit.models.is_blocker_payload``, the function ``is_blocker`` itself is built on,
+so the renderer lists exactly what the auditor's ``--fail-on blocker`` counts.
 
 The script never changes the step's result (contract R5): :func:`main` returns 0 and the step's own
 ``exit "$status"`` decides. Usage::
@@ -38,12 +38,12 @@ DETAIL_LIMIT = 300
 MANY_DRIFT_THRESHOLD = 5
 SNAPSHOT_DRIFT = "SNAPSHOT_DRIFT"
 SUMMARY_ENV = "GITHUB_STEP_SUMMARY"
-NO_BLOCKERS = "No TeamSpace blockers."
+NO_BLOCKERS = "No Blockers."
 NO_MISSIONS_NOTE = "The report has no `missions` list, so no blockers could be listed; see the uploaded artifact."
 ANNOTATION_TITLE = "mission-state audit"
 SUMMARY_HEADING = "## Mission-state audit"
 TABLE_HEADER = ("| Mission | Code | Artifact | Detail | Remedy |", "|---|---|---|---|---|")
-REPAIR_DOC = "docs/api/cli-commands.md"  # the live `doctor mission-state` reference (the TeamSpace repair guide is archived)
+REPAIR_DOC = "docs/api/cli-commands.md"  # the live `doctor mission-state` reference
 REMEDY_SNAPSHOT_DRIFT = "spec-kitty agent status materialize --mission {slug}"
 REMEDY_DEFAULT = f"spec-kitty doctor mission-state --audit --mission {{slug}} (see {REPAIR_DOC})"
 MANY_DRIFT_HINT = f"{{count}} Missions report {SNAPSHOT_DRIFT} in one run: suspect a reducer or dependency change (see #6058) before re-materializing anything."
@@ -52,7 +52,7 @@ Blocker = tuple[str, Mapping[str, Any]]
 
 
 def is_blocking(finding: Mapping[str, Any]) -> bool:
-    """Whether a finding blocks TeamSpace readiness: error severity OR a blocker code."""
+    """Whether a finding blocks mission-state readiness: error severity OR a blocker code."""
     return bool(is_blocker_payload(finding.get("code"), finding.get("severity")))
 
 
@@ -136,7 +136,7 @@ def _stat(value: object) -> str:
 def _summary_stats(report: Mapping[str, Any]) -> str:
     stats = report.get("repo_summary") or {}
     errors = (stats.get("findings_by_severity") or {}).get("error")
-    return f"{_stat(stats.get('total_missions'))} Missions, {_stat(stats.get('missions_with_teamspace_blockers'))} with TeamSpace blockers, {_stat(errors)} errors."
+    return f"{_stat(stats.get('total_missions'))} Missions, {_stat(stats.get('missions_with_blockers'))} with Blockers, {_stat(errors)} errors."
 
 
 def _no_blockers_text(report: Mapping[str, Any]) -> str:

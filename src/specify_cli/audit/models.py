@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 
-TEAMSPACE_BLOCKER_CODES: frozenset[str] = frozenset(
+BLOCKER_CODES: frozenset[str] = frozenset(
     {
         "CORRUPT_JSON",
         "CORRUPT_JSONL",
@@ -31,13 +31,13 @@ TEAMSPACE_BLOCKER_CODES: frozenset[str] = frozenset(
 )
 
 #: A ``kitty-specs/`` child holding only untracked or gitignored residue (#5812).
-#: Reported at INFO and deliberately absent from ``TEAMSPACE_BLOCKER_CODES``.
+#: Reported at INFO and deliberately absent from ``BLOCKER_CODES``.
 #: Glossary: ``docs/context/orchestration.md#residue`` (audit-engine sense).
 RESIDUE_DIRECTORY = "RESIDUE_DIRECTORY"
 
 #: A committed ``meta.json`` that looks fabricated by a baseline writer: allow-listed
 #: contents only, baseline slug fields, and a ``mission_id`` that contradicts the slug's
-#: mid8 (#6668). Reported at WARNING and deliberately absent from ``TEAMSPACE_BLOCKER_CODES``.
+#: mid8 (#6668). Reported at WARNING and deliberately absent from ``BLOCKER_CODES``.
 FABRICATED_IDENTITY_SUSPECTED = "FABRICATED_IDENTITY_SUSPECTED"
 
 _MISSION_ROOT_DIRNAME = KITTY_SPECS_DIR
@@ -146,16 +146,16 @@ class MissionFinding:
 
 
 def is_blocker_payload(code: object, severity: object) -> bool:
-    """Return True when a finding's ``code`` / ``severity`` make it a TeamSpace blocker.
+    """Return True when a finding's ``code`` / ``severity`` make it a blocker.
 
     The single authority for the predicate; it takes the two fields so callers holding a serialized finding
     (the ``--json`` report, as the CI renderer does) need not rebuild a :class:`MissionFinding`.
     """
-    return severity == Severity.ERROR or code in TEAMSPACE_BLOCKER_CODES
+    return severity == Severity.ERROR or code in BLOCKER_CODES
 
 
-def is_teamspace_blocker(finding: MissionFinding) -> bool:
-    """Return True when a finding should block TeamSpace import/sync readiness."""
+def is_blocker(finding: MissionFinding) -> bool:
+    """Return True when a finding should block mission-state readiness."""
     return is_blocker_payload(finding.code, finding.severity)
 
 
@@ -182,9 +182,9 @@ class MissionAuditResult:
         return any(f.severity == Severity.WARNING for f in self.findings)
 
     @property
-    def has_teamspace_blockers(self) -> bool:
-        """True if any finding blocks TeamSpace import/sync readiness."""
-        return any(is_teamspace_blocker(f) for f in self.findings)
+    def has_blockers(self) -> bool:
+        """True if any finding blocks mission-state readiness."""
+        return any(is_blocker(f) for f in self.findings)
 
     @property
     def finding_codes(self) -> set[str]:
@@ -201,7 +201,7 @@ class MissionAuditResult:
             "finding_count": len(self.findings),
             "findings": [f.to_dict() for f in self.findings],
             "has_errors": self.has_errors,
-            "has_teamspace_blockers": self.has_teamspace_blockers,
+            "has_blockers": self.has_blockers,
             "mission_dir": _stable_mission_dir_for_json(self.mission_dir, self.mission_slug),
             "mission_slug": self.mission_slug,
         }
@@ -222,9 +222,9 @@ class RepoAuditReport:
         {
             "findings_by_severity": {"error": 5, "info": 3, "warning": 10},
             "missions_with_errors": 3,
-            "missions_with_teamspace_blockers": 4,
+            "missions_with_blockers": 4,
             "missions_with_warnings": 7,
-            "teamspace_blockers": 8,
+            "blockers": 8,
             "total_findings": 18,
             "total_missions": 42,
         }

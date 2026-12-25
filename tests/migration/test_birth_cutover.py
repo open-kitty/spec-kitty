@@ -299,14 +299,12 @@ def _bootstrap_born_mission(
 
     # ``.worktrees/`` (a nested worktree has no submodule/gitlink registration
     # in this bare fixture, so an un-ignored ``git add -A`` would sweep its own
-    # files in) and ``.kittify/sync-state.json`` (the offline-queue's local
-    # fallback file, touched by every status-emit call in this sandboxed
-    # fixture — no real Teamspace project_uuid is configured) are pure
+    # files in) is pure
     # test-harness churn, orthogonal to the birth-cutover behavior under test;
-    # ignore both so neither trips the merge's dirty-tree guard.
-    (repo / ".gitignore").write_text(".worktrees/\n.kittify/sync-state.json\n", encoding="utf-8")
+    # ignore it so it does not trip the merge's dirty-tree guard.
+    (repo / ".gitignore").write_text(".worktrees/\n", encoding="utf-8")
     _git(repo, "add", ".gitignore")
-    _git(repo, "commit", "-m", "chore: ignore worktrees + sync-state churn")
+    _git(repo, "commit", "-m", "chore: ignore worktrees")
 
     result = create_mission_core(repo, "birth-cutover-demo", topology=topology, mission="software-dev")
     feature_dir = result.feature_dir
@@ -374,9 +372,8 @@ def _bootstrap_born_mission(
         _git(coord_worktree, "add", "-A")
         _git(coord_worktree, "commit", "-m", f"chore({slug}): WP01 runtime events")
 
-    # Sweep any incidental main-repo residue. ``.worktrees/`` and
-    # ``.kittify/sync-state.json`` are gitignored above, so a plain ``-A`` is
-    # safe here (git already excludes both).
+    # Sweep any incidental main-repo residue. ``.worktrees/`` is gitignored
+    # above, so a plain ``-A`` is safe here (git already excludes it).
     import subprocess as _subprocess
 
     _git(repo, "add", "-A")
@@ -1071,9 +1068,9 @@ def _coord_seed_run_real_meta(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     # Mirrors _bootstrap_born_mission's churn-ignore setup: the nested
     # coordination worktree is untracked test-harness scaffolding, orthogonal
     # to the placement-port behavior under test.
-    (repo / ".gitignore").write_text(".worktrees/\n.kittify/sync-state.json\n", encoding="utf-8")
+    (repo / ".gitignore").write_text(".worktrees/\n", encoding="utf-8")
     _git(repo, "add", ".gitignore")
-    _git(repo, "commit", "-m", "chore: ignore worktrees + sync-state churn")
+    _git(repo, "commit", "-m", "chore: ignore worktrees")
 
     result = create_mission_core(repo, "coord-seed-real-meta-demo", topology=MissionTopology.COORD, mission="software-dev")
     feature_dir = result.feature_dir

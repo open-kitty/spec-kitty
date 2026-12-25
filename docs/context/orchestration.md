@@ -297,8 +297,6 @@ Mission topology terms (the four topologies, write checkout, repo-root lane, cod
 | **Status** | canonical |
 | **Applicable to** | `1.x`, `2.x`, `3.x` |
 | **Lifecycle** | Until 4.0.0, a pending runtime Decision was opened by [Decision Input Request](#decision-input-request) and closed by [Decision Input Answer](#decision-input-answer); that runtime decision-input mechanism was retired for 4.0.0 (ruling (c), 20 December 2026). |
-| **Former SaaS projection** | Before the hosted surfaces were removed from open-core (#6164), the hosted product materialised a Decision as a `DecisionInboxItem` (pending → answered) in the TeamSpace. Open-core no longer sends it there. |
-| **Not to be confused with** | SaaS `Decision` (an immutable recorded past collaboration choice); SaaS `DecisionPoint` (a first-class team-consultation entity that can be widened, deferred, or resolved independently of the loop). |
 | **Related terms** | [Decision Kind](#decision-kind), [Decision Input Request](#decision-input-request), [Decision Input Answer](#decision-input-answer), [Human-in-Charge (HiC)](./identity.md#human-in-charge-hic) |
 
 ---
@@ -324,7 +322,6 @@ Mission topology terms (the four topologies, write checkout, repo-root lane, cod
 | **Status** | deprecated |
 | **Applicable to** | `2.x`, `3.x` |
 | **Event type** | `DecisionInputRequested` (in `spec-kitty-events`) |
-| **Former SaaS effect** | Before #6164, created a `DecisionInboxItem` row with `state=pending` in the hosted product. Open-core no longer sends it there. |
 | **Related terms** | [Decision](#decision), [Decision Input Answer](#decision-input-answer), [Mission Run](#mission-run) |
 
 ---
@@ -338,7 +335,6 @@ Mission topology terms (the four topologies, write checkout, repo-root lane, cod
 | **Status** | deprecated |
 | **Applicable to** | `2.x`, `3.x` |
 | **Event type** | `DecisionInputAnswered` (in `spec-kitty-events`) |
-| **Former SaaS effect** | Before #6164, updated the matching `DecisionInboxItem` to `state=answered` in the hosted product. Open-core no longer sends it there. |
 | **Related terms** | [Decision](#decision), [Decision Input Request](#decision-input-request) |
 
 ---

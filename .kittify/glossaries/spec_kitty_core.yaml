@@ -429,7 +429,7 @@ terms:
     status: active
 
   - surface: project
-    definition: SaaS collaboration surface grouping one or more repositories. Not the local Git resource.
+    definition: External collaboration grouping of one or more repositories; nothing in open-core assigns it (#6164). Not the local Git resource.
     confidence: 1.0
     status: active
 
@@ -439,7 +439,7 @@ terms:
     status: deprecated
 
   - surface: project_uuid
-    definition: Optional SaaS-assigned collaboration identity. Absent until a repository is bound to a SaaS project. Never locally minted.
+    definition: Optional externally assigned collaboration identity; nothing in open-core assigns it (#6164). Never locally minted.
     confidence: 1.0
     status: active
 
@@ -570,7 +570,7 @@ terms:
       and `refactoring-extract-class-by-responsibility-split` tactics. Distinguished from deliberate
       linearity by the *absence* of a documented design intent and by the presence of independent
       dispatch arms or triplicated patterns. Canonical example: `doctor.py::mission_state` at CC 57
-      (three independent dispatch arms — `--audit`, `--fix`, `--teamspace-dry-run` — sharing no state
+      (three independent dispatch arms — `--audit`, `--fix` and a since-removed dry-run arm — sharing no state
       after option parsing, plus triplicated JSON-vs-pretty emit logic). WP06 of mission
       `quality-devex-hardening-3-2-01KRJGKH` extracted it to a CC 3 thin orchestrator plus per-mode
       runners.
@@ -604,16 +604,6 @@ terms:
       same value when queried at the mission level.
     confidence: 1.0
     status: active
-
-  - surface: teamspace
-    definition: A shared workspace or channel used for collaborative input to spec-kitty decision moments, particularly in widen mode flows.
-    confidence: 0.6
-    status: draft
-
-  - surface: widen mode
-    definition: A CLI feature that allows a mission owner to escalate an interview question to a collaborative channel for group input, with the response written back into the local decision moment.
-    confidence: 0.75
-    status: draft
 
   - surface: work package
     definition: Execution slice inside a Mission, the unit of human/agent handoff

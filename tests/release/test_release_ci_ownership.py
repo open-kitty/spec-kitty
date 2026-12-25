@@ -138,11 +138,11 @@ def test_shared_package_drift_is_local_and_unconditional() -> None:
     workflow = load_workflow(DRIFT_WORKFLOW)
     job = workflow["jobs"]["verify-drift"]
     step = next(step for step in job["steps"] if step.get("name") == "Validate shared package drift")
-    assert "if" not in step, "Local validation must run even when no SaaS read secret is available"
+    assert "if" not in step, "Local validation must run unconditionally"
     assert "continue-on-error" not in job
     assert "continue-on-error" not in step
     text = workflow_text(DRIFT_WORKFLOW)
-    for retired_reference in ("fetch_refs", "--saas-pyproject", "secrets.", "CROSS_REPO_TOKEN", "HAS_SAAS_READ_TOKEN"):
+    for retired_reference in ("fetch_refs", "secrets.", "CROSS_REPO_TOKEN"):
         assert retired_reference not in text
     run = step["run"]
     assert f"python {DRIFT_SCRIPT}" in run
@@ -205,9 +205,8 @@ def test_shared_package_drift_workflow_executes_real_local_validator_without_sec
     elif mutation == "missing-manifest":
         manifest_path.unlink()
     env = dict(os.environ)
-    for key in ("SPEC_KITTY_SAAS_READ_TOKEN", "CROSS_REPO_TOKEN", "GITHUB_TOKEN", "GH_TOKEN"):
+    for key in ("CROSS_REPO_TOKEN", "GITHUB_TOKEN", "GH_TOKEN"):
         env.pop(key, None)
-    env["HAS_SAAS_READ_TOKEN"] = "false"
     env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
     result = subprocess.run(
         ["bash", "-e", "-o", "pipefail", "-c", step["run"]],

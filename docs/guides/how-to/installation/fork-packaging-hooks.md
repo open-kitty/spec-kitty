@@ -28,7 +28,7 @@ preserves today’s public-PyPI / `spec-kitty-cli` behavior.
 | Built-in `PyPIProvider` + `SimpleIndexProvider` | Private-index upload and credentials |
 | Compat planner / remediation / notifier wiring | CI triggers, VCS tag filters, webhooks |
 | This guide and stock regression behavior | Agent Docker / build workarounds |
-| | SaaS / E2E release gates in your pipelines |
+| | E2E release gates in your pipelines |
 
 Do **not** sed/cp overlays onto `session_presence/upgrade_check.py`,
 `version_utils.py`, `compat/provider.py`, `compat/planner.py`,

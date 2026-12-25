@@ -21,14 +21,9 @@ def test_trail_model_has_correlation_links_subsection() -> None:
     assert "### Correlation Links (Tier 1 extension)" in content
 
 
-def test_trail_model_has_saas_read_model_policy_section() -> None:
+def test_trail_model_has_local_only_policy_section() -> None:
     content = TRAIL.read_text()
-    assert "## SaaS Read-Model Policy" in content
-
-
-def test_trail_model_has_tier2_deferral_subsection() -> None:
-    content = TRAIL.read_text()
-    assert "## Tier 2 SaaS Projection — Deferred" in content
+    assert "## Local-Only Policy" in content
 
 
 def test_trail_model_has_host_surfaces_subsection() -> None:

@@ -17,10 +17,9 @@ step: it separates the three conditions a single boolean used to carry
 preview) so each is reported for what it is.
 
 ``MissionStateReportOutcome`` is the return contract for the report-only mission-state
-gate (``_teamspace_mission_state_gate.report_teamspace_mission_state_blockers``,
-D-9; ADR 2026-10-07-1). ``upgrade`` never repairs mission state: ``reported``
-is set only when drain is on and blockers were printed; ``pending`` means
-nothing was evaluated or nothing needed reporting.
+step of the finalizer (D-9; ADR 2026-10-07-1). ``upgrade`` never repairs mission
+state: ``reported`` means findings were printed; ``pending`` means nothing was
+evaluated or nothing needed reporting.
 """
 
 from __future__ import annotations

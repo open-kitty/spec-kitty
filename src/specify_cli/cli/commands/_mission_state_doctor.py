@@ -89,7 +89,7 @@ def _print_rich_audit_report(report: object) -> None:
         f"Total missions: {summary['total_missions']} | "
         f"With errors: {summary['missions_with_errors']} | "
         f"With warnings: {summary['missions_with_warnings']} | "
-        f"TeamSpace blockers: {summary['teamspace_blockers']}"
+        f"Blockers: {summary['blockers']}"
     )
 
 
@@ -124,7 +124,7 @@ def _validate_modes(audit: bool, fix: bool) -> _MissionStateMode:
 
 
 def _resolve_fail_on(fail_on: str | None) -> tuple[Severity | None, bool]:
-    """Parse --fail-on into (severity, teamspace_blocker_flag).
+    """Parse --fail-on into (severity, blocker_flag).
 
     Returns (None, False) when fail_on is None.
     Raises typer.Exit(2) on invalid values.
@@ -133,12 +133,12 @@ def _resolve_fail_on(fail_on: str | None) -> tuple[Severity | None, bool]:
 
     if fail_on is None:
         return None, False
-    if fail_on == "teamspace-blocker":
+    if fail_on == "blocker":
         return None, True
     try:
         return Severity(fail_on), False
     except ValueError:
-        valid = ", ".join([*(s.value for s in Severity), "teamspace-blocker"])
+        valid = ", ".join([*(s.value for s in Severity), "blocker"])
         typer.echo(
             f"Invalid --fail-on value: {fail_on!r}. Valid values: {valid}",
             err=True,
@@ -385,10 +385,10 @@ def _emit_json_error(error_code: str, **extra: object) -> None:
 def _audit_fail_gate(
     report: object,
     fail_on_severity: Severity | None,
-    fail_on_teamspace_blocker: bool,
+    fail_on_blocker: bool,
 ) -> None:
     """Raise typer.Exit(1) if any finding meets the --fail-on gate."""
-    from specify_cli.audit.models import is_teamspace_blocker
+    from specify_cli.audit.models import is_blocker
 
     if fail_on_severity is not None and any(
         f.severity <= fail_on_severity
@@ -396,8 +396,8 @@ def _audit_fail_gate(
         for f in result.findings
     ):
         raise typer.Exit(1)
-    if fail_on_teamspace_blocker and any(
-        is_teamspace_blocker(f)
+    if fail_on_blocker and any(
+        is_blocker(f)
         for result in report.missions  # type: ignore[attr-defined]
         for f in result.findings
     ):
@@ -409,7 +409,7 @@ def _run_audit_mode(
     fixture_dir: Path | None,
     mission: str | None,
     fail_on_severity: Severity | None,
-    fail_on_teamspace_blocker: bool,
+    fail_on_blocker: bool,
     json_output: bool,
 ) -> None:
     """Execute the --audit dispatch arm: run the audit engine and emit findings."""
@@ -444,7 +444,7 @@ def _run_audit_mode(
     else:
         _print_rich_audit_report(report)
 
-    _audit_fail_gate(report, fail_on_severity, fail_on_teamspace_blocker)
+    _audit_fail_gate(report, fail_on_severity, fail_on_blocker)
 
 
 def _refuse_foreign_lane_fix(resolved_root: Path) -> None:
@@ -527,7 +527,7 @@ def run_mission_state(
     the root itself, preserving the standalone entrypoint contract.
     """
     mode = _validate_modes(audit, fix)
-    fail_on_severity, fail_on_teamspace_blocker = _resolve_fail_on(fail_on)
+    fail_on_severity, fail_on_blocker = _resolve_fail_on(fail_on)
     resolved_root, resolved_fixture_dir = _resolve_audit_root(fixture_dir, include_fixtures, repo_root, json_output=json_output)
 
     # Unify audit + fix on ONE canonical-root authority (#2320 follow-up). The
@@ -559,7 +559,7 @@ def run_mission_state(
         resolved_fixture_dir,
         mission,
         fail_on_severity,
-        fail_on_teamspace_blocker,
+        fail_on_blocker,
         json_output,
     )
     if disagreement:

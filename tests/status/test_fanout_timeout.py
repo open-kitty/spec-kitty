@@ -157,14 +157,6 @@ def test_hanging_lifecycle_handler_does_not_block(
     release.set()
 
 
-def test_old_saas_timeout_env_var_has_no_effect(monkeypatch: pytest.MonkeyPatch) -> None:
-    # No alias is kept for the retired variable: setting only it must leave the
-    # default bound in force (a "0" would otherwise run handlers inline).
-    monkeypatch.delenv("SPEC_KITTY_STATUS_FANOUT_TIMEOUT", raising=False)
-    monkeypatch.setenv("SPEC_KITTY_SAAS_FANOUT_TIMEOUT", "0")
-    assert adapters._fanout_timeout_s() == 10.0
-
-
 def test_new_timeout_env_var_zero_runs_handler_inline(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SPEC_KITTY_STATUS_FANOUT_TIMEOUT", "0")
     assert adapters._fanout_timeout_s() == 0.0

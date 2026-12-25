@@ -1,7 +1,7 @@
 """setup-plan command family for ``agent mission`` (#2056 WP06).
 
 Hosts the ``setup-plan`` command, decomposed from its pre-decomposition 507-LOC
-monolith into ≤15-CC phase helpers (SaaS/auth preflight → git preflight →
+monolith into ≤15-CC phase helpers (git preflight →
 feature-dir resolution → spec gate → plan scaffold → lifecycle emit → plan
 commit → documentation wiring → result emit), plus the planning-commit helpers
 it owns: ``_commit_to_branch`` + ``CommitToBranchResult``, ``_kind_for_artifact``
@@ -1526,9 +1526,7 @@ def setup_plan(
         spec-kitty agent mission setup-plan --mission 020-my-feature --json
 
     ------------------------------------------------------------------
-    The SaaS-sync boundary gates this command used to enforce (FR-011 auth
-    refusal, boundary preflight, dossier push) were removed with the sync
-    transport (issue #5); only local planning artifacts are produced here.
+    Only local planning artifacts are produced here.
     ------------------------------------------------------------------
     """
     # Deferred import keeps this leaf free of an import cycle while honoring the

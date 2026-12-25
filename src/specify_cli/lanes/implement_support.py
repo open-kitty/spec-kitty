@@ -653,7 +653,7 @@ def create_lane_workspace(
         execution_mode=resolved_workspace.execution_mode,
         resolution_kind=resolved_workspace.resolution_kind,
         # FR-006: derive a lane-suffixed test DB name so two parallel lanes
-        # (e.g. SaaS / Django) cannot collide on a shared test database.
+        # (e.g. of a Django project) cannot collide on a shared test database.
         lane_test_env=lane_test_env(mission_slug, lane_id),
         hook_backup_path=hook_backup_path,
         commit_guard_not_installed=commit_guard_not_installed,

@@ -87,12 +87,10 @@ def prompt_tmp_dir(repo_root: Path) -> Path:
     (``get_runtime_state_root()``) is hardened to ``0700`` here too, not
     just this leaf subdir. Before this, ``mkdir(parents=True)`` created any
     missing ancestor (including the root) at the ambient umask (typically
-    ``0755``); a prompt-only workload that runs before any credential write
-    left the root world-traversable until a later credential write self-healed
-    it. The root hardening is delegated to the single kernel-floor door
-    :func:`kernel.paths.ensure_runtime_state_root`, shared with WP06's
-    ``specify_cli.paths.windows_paths.ensure_runtime_root`` -- one 0o700
-    implementation, no longer a second inline copy. ``kernel`` is the root
+    ``0755``), leaving the root world-traversable. The root hardening is
+    delegated to the single kernel-floor door
+    :func:`kernel.paths.ensure_runtime_state_root` -- one 0o700
+    implementation, no inline copy. ``kernel`` is the root
     layer, importable here (the enforced direction is
     ``kernel <- runtime <- specify_cli``), so this module can share the door
     without importing ``specify_cli``.

@@ -781,11 +781,6 @@ modules:
   shard_count: 1
   test_dirs:
   - tests/ci
-# (The `auth` module row was removed: #6164 deleted the src/specify_cli/auth/**
-# package and the tests/auth suite with the frozen hosted/sync/drain surfaces,
-# so the row, its scrub group in tests/release/ci_retirement_scrub.json, and its
-# own_root_ratios entry in .github/ci-foreign-coverage-baseline.json are retired
-# together.)
 # OUT-OF-MATRIX INVENTORY (spec-kitty#4369). Every test-bearing directory under
 # tests/ that no modules[] row claims, each with the reason it is deliberately
 # outside the per-PR module matrix. Enforced by

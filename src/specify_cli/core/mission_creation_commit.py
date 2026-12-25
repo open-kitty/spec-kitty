@@ -209,7 +209,7 @@ def _build_create_result(
 
     Publishing happens after local creation has fully succeeded, including
     main's explicitly disclosed bootstrap skips: a hard scaffold
-    failure must leave no hosted events whose local authority was rolled
+    failure must leave no published events whose local authority was rolled
     back.
 
     ``status_log_path`` (T031): the ``status.events.jsonl`` a reader should

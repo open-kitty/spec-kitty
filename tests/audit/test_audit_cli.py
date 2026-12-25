@@ -55,7 +55,7 @@ def _make_corrupt_mission(parent: Path, slug: str = "corrupt-mission") -> Path:
 
 
 def _make_legacy_mission(parent: Path, slug: str = "legacy-mission") -> Path:
-    """Create a mission directory with a TeamSpace-blocking legacy warning."""
+    """Create a mission directory with a blocking legacy warning."""
     mission_dir = parent / slug
     mission_dir.mkdir(parents=True, exist_ok=True)
     (mission_dir / "meta.json").write_text(
@@ -185,7 +185,7 @@ def test_cli_invalid_fail_on_exits_2(tmp_path: Path, monkeypatch: pytest.MonkeyP
         ],
     )
     assert result.exit_code == 2
-    assert "teamspace-blocker" in result.output
+    assert "blocker" in result.output
 
 
 # ---------------------------------------------------------------------------
@@ -233,8 +233,8 @@ def test_cli_json_determinism(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     assert result1.output == result2.output
 
 
-def test_cli_fail_on_teamspace_blocker_exits_1_for_legacy_warning(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """--fail-on teamspace-blocker exits 1 for LEGACY_KEY warnings."""
+def test_cli_fail_on_blocker_exits_1_for_legacy_warning(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """--fail-on blocker exits 1 for LEGACY_KEY warnings."""
     fixture_root = tmp_path / "fixtures"
     _make_legacy_mission(fixture_root)
     monkeypatch.setattr(doctor_mod, "locate_project_root", lambda: tmp_path)
@@ -245,7 +245,7 @@ def test_cli_fail_on_teamspace_blocker_exits_1_for_legacy_warning(tmp_path: Path
             "mission-state",
             "--audit",
             "--fail-on",
-            "teamspace-blocker",
+            "blocker",
             "--fixture-dir",
             str(fixture_root),
         ],
@@ -261,7 +261,7 @@ def test_cli_include_fixtures_json(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     assert result.exit_code == 0, result.output
     data = json.loads(result.output)
     assert data["repo_summary"]["total_missions"] >= 4
-    assert data["repo_summary"]["teamspace_blockers"] >= 3
+    assert data["repo_summary"]["blockers"] >= 3
     assert data["shape_counters"]["LEGACY_KEY"] >= 1
     assert data["shape_counters"]["FORBIDDEN_KEY"] >= 1
     assert data["shape_counters"]["CORRUPT_JSONL"] >= 1

@@ -56,7 +56,7 @@ def compute_parity_hash_from_dossier(dossier: MissionDossier) -> str:
     :func:`specify_cli.dossier.hasher.compute_dossier_snapshot_hash` over the
     ``(relative_path, content_hash)`` entries of the present artifacts. The
     canonical form is content-addressed, order-independent (sorted by path),
-    and byte-identical to the SaaS server (cross-repo contract C-003). The
+    and recorded in snapshots. The
     prior concat-of-hashes / bare-hex form is retired (FR-003).
 
     Args:

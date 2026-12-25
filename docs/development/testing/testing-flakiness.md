@@ -176,11 +176,9 @@ Six baseline-red categories that are **not yours to fix**:
    `SPEC_KITTY_RUN_P0_REPRO=1` run, where each failure names its `[OPEN P0 #N]` issue.
    **Leave it red.** Do not unmark it, quarantine it, or "fix" it in an unrelated change
    (the fold-first policy in [pr-landing.md](../how-to/pr-landing.md)).
-2. **CI-environment failures.** Auth state (`logged_out_on_connected_teamspace` during
-   `upgrade`) and the gate opt-out `SPEC_KITTY_SKIP_PRE_REVIEW_GATE` (the pre-review
-   gate's own name since #3980 — it no longer reads the sync-disable vocabulary) make
-   some CI jobs red while the same tests pass locally. These are configuration, not
-   your diff.
+2. **CI-environment failures.** The gate opt-out `SPEC_KITTY_SKIP_PRE_REVIEW_GATE` (the
+   pre-review gate's own name since #3980) can make some CI jobs red while the same tests
+   pass locally. This is configuration, not your diff.
 3. **Stale-install false reds.** Product code that shells out to `spec-kitty` (e.g. the
    `merge-driver-meta`/`-traces` commands) runs the interpreter's installed copy. With the
    checkout's own editable install (the norm, see

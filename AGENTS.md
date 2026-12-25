@@ -115,17 +115,13 @@ Core 4.0.0 deleted its governance package (`src/charter`) and the glossary pipel
 
 ---
 
-## ⚠️ CRITICAL: Team Kitty is "Multiplayer Mode" (consumer side) — build only on the open-core API
+## ⚠️ CRITICAL: Build only on the open-core Mission Status Read API
 
-**The hosted, sync and drain surfaces and their clients were removed from open-core in #6164.** The removed code is preserved in `spec-kitty/event-router` (PR #45). That covers `auth`, `issue-search`, `live-work`, `moments`, `routes` and `zeitgeist` CLI entries, `zeitgeist_client/`, `saas_client/`, the auth package, `core/hosted_posture.py` (the drain posture) and `status/zeitgeist_bridge.py`. Nothing hosted ships in this repository. Do not re-add, propose or extend hosted surfaces unless the operator explicitly asks, and do not point users or agent harnesses at them. The `spk-team-*` skills stay retired.
-
-What remains true ([ADR `2026-10-06-1`](docs/adr/4.x/2026-10-06-1-team-kitty-surfaces-are-hidden-unless-drain-is-on.md), Amendment 2026-10-12; its drain and hiding mechanics are now historical):
+**Core ships nothing hosted.** The hosted SaaS product is no longer maintained; its clients were removed from Core in #6164. Do not re-add, propose or extend hosted surfaces unless the operator explicitly asks.
 
 - **Producer (open-core, being built now):** the Mission Status Read API — the stable entry point to ledger + event data that the free CLI exposes ([ADR `2026-10-01-2`](docs/adr/4.x/2026-10-01-2-mission-status-read-api-and-dashboard-extraction.md), Accepted). Not a hosted surface. Its Java service moves to `spec-kitty-events`, which builds and releases it on the `service-v*` line together with the Java write service and the events contracts ([ADR `2026-10-29-1`](docs/adr/4.x/2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md)). Core pins it for CI conformance only, and the CLI never launches it: the first pin is vendored (`pins/read-service.source.yaml`, spec-kitty-events `service-v0.1.0-rc.5`), and core's copies (`services/` and the moving `contracts/` modules) are removed (#6915). See the Shared Package Boundary / Modularity SSOT sections for the charter direction.
-- **Consumer ("Multiplayer Mode"):** the UI/multiplayer surfaces — mission-ui, the pack composer — that *consume* the producer API across its public contract boundary, never reaching into CLI internals.
-- **The produce seam stays:** `src/specify_cli/status/adapters.py` is the publish/subscribe surface for status events. Open-core registers no default handler, so every `fire_*` is a no-op until a transport owner registers one. Producing an event never depends on a drain.
-
-**"Sync" is residue vocabulary.** The old sync transport (daemon, offline queue, per-project consent, `api/v1/sync/*` ingress) is gone. Any remaining "sync" identifier is leftover naming: never design against or "re-enable" it. Background: [`docs/context/team-kitty.md`](docs/context/team-kitty.md).
+- **Consumers:** surfaces such as mission-ui and the pack composer *consume* the producer API across its public contract boundary, never reaching into CLI internals.
+- **The produce seam stays:** `src/specify_cli/status/adapters.py` is the publish/subscribe surface for status events. Open-core registers no default handler, so every `fire_*` is a no-op until a transport owner registers one.
 
 ---
 
@@ -332,10 +328,7 @@ not any prose map:
 Every other module map (this file, `docs/architecture/00_landscape`, `04_implementation_mapping`,
 the demoted `05_ownership_map.md`) is a **derived view**; on conflict the enforced pair wins. The
 former self-declared authority `docs/architecture/05_ownership_manifest.yaml` was deleted (mission
-`post-convergence-governance-01M1TMPH`). The former `zeitgeist_client/` and `saas_client/`
-clients were removed in #6164 (code preserved in `spec-kitty/event-router`); the earlier
-client-repo inversion is recorded in ADR
-`docs/adr/3.x/2026-09-06-1-convergence-retirement-and-client-repo-inversion.md`.
+`post-convergence-governance-01M1TMPH`).
 
 ## Commands
 
@@ -395,10 +388,8 @@ red that is **NOT your change**. Before treating a failure as yours, classify it
    #2772, #1834. Their reproductions carry `p0_repro(issue=N)` and run only in the nightly
    `p0-repro` lane, so a normal local or per-PR run does not show them. Do **not** "fix" them;
    check the tracker, or run with `SPEC_KITTY_RUN_P0_REPRO=1` on the merge-base to confirm.
-2. **CI-environment failures** — auth (`logged_out_on_connected_teamspace`) and the
-   gate opt-out (`SPEC_KITTY_SKIP_PRE_REVIEW_GATE`; the pre-review gate no longer
-   reads the sync-disable vocabulary, #3980). These pass locally; they are config,
-   not your diff.
+2. **CI-environment failures** — the gate opt-out (`SPEC_KITTY_SKIP_PRE_REVIEW_GATE`).
+   These pass locally; they are config, not your diff.
 3. **Stale-install false reds** — code that shells out to `spec-kitty` (e.g. the
    `merge-driver-*` commands) runs the interpreter's installed copy. With the checkout's own
    editable install (the norm, see Commands) that copy is the checkout's live source, and only
@@ -781,19 +772,6 @@ These issues predate the 2026-09-07 org move that made this repository `spec-kit
 GitHub branch protection and review requirements enforce the repository workflow. `spec-kitty consolidate` still consolidates into **local** `main` only — do NOT use `spec-kitty consolidate --push` or `git push origin main`; publish via a topic branch and a PR targeting `main`.
 
 Live GitHub Actions are part of that workflow. The reinstated lean modular CI (`ci-router.yml` → `module-tests.yml` / `ci-modules.yml` → `ci-aggregate.yml`, plus `packs.yml`, `ci-nightly.yml`, and `sonar.yml`) is the sole/primary public producer, replacing the archived EXPERIMENTAL Blacksmith producer (`#3995`). `ci-quality.yml` and `protect-main.yml` are [#830 Phase-1](https://github.com/spec-kitty/EXPERIMENTAL-spec-kitty/issues/830) infrastructure; `ci-quality.yml` carried a per-PR `sonarcloud` job ([#3993](https://github.com/spec-kitty/spec-kitty/issues/3993)) until mission `sonar-per-pr-coverage-reuse` ([#4334](https://github.com/spec-kitty/spec-kitty/issues/4334)) retired it: it re-ran the fast tier under `pytest --cov` to build a coverage report the `CI Modules` shards had already produced for the same commit. The per-change report is now the **`sonar-pr` job in `ci-aggregate.yml`**, which consumes that measurement instead of re-measuring. It keeps the same posture — **reported, not required**: `continue-on-error`, and excluded from the terminal `aggregate-gate` job by a `needs:` set-equality assertion. `ci-windows.yml`, `docs-pages.yml`, and `check-spec-kitty-events-alignment.yml` are also live.
-
----
-
-## Docker Mode Policy (`spec-kitty-saas`)
-
-The SaaS repository serves the hosted Team Kitty product, whose client surfaces were removed from this repository (see the Team Kitty section above). This policy applies only when the operator explicitly asks for work there. When work touches `/spec-kitty-saas`, use two explicit Docker modes:
-
-- **`dev-live`** (implementation/debug loops): `make docker-app-up-live`, `make docker-app-down-live`
-- **`prod-like`** (pre-merge gate): `make docker-app-up`, `make docker-auth-check` (required before merge), `make docker-app-down`
-
-Default to `dev-live` while editing Python, templates, or assets. Always run and pass `prod-like` auth preflight before merge. If tracker connectors are missing in UI, verify waffle flag `tracker_connectors` is enabled for the team.
-
-Runbook: `spec-kitty-saas/docs/docker-development-modes.md` in the sibling SaaS repo.
 
 ---
 

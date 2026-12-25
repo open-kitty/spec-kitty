@@ -14,7 +14,7 @@ The seeded repo carries two missions:
   normalizes the value away and the mission completes successfully.
 * ``audit-blocking-mission`` (b) — a genuinely audit-blocking shape (a corrupt,
   non-JSON ``status.events.jsonl``). ``run_audit`` flags it ``CORRUPT_JSONL``,
-  which is a TeamSpace blocker; the repair cannot heal it, so it stays invalid.
+  which is a blocker; the repair cannot heal it, so it stays invalid.
 
 The suite asserts, against the real objects:
 
@@ -97,7 +97,7 @@ def _seed_repo(tmp_path: Path) -> Path:
     )
 
     # (b) genuinely audit-blocking — a corrupt, non-JSON status.events.jsonl that
-    # ``run_audit`` flags CORRUPT_JSONL (a TeamSpace blocker) and the repair
+    # ``run_audit`` flags CORRUPT_JSONL (a blocker) and the repair
     # cannot heal, so the dry-run must keep refusing it.
     blocked = primary / "kitty-specs" / BLOCKED_SLUG
     blocked.mkdir(parents=True)
