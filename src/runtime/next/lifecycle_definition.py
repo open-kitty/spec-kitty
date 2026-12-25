@@ -855,6 +855,9 @@ class StepWork:
     ``review`` step counted a canceled Work Package only when an operator canceled it.
     ``pending_message`` too: the incumbent's own words when the step is not left yet
     (NFR-002); ``None`` gives Core's generic failure, which names the step and its states.
+    ``resumed`` too: the states, other than its entry states, in which the incumbent
+    ``implement`` handed a Work Package back to its performer (``in_progress``, never a
+    ``claimed`` one, NFR-002); ``None`` hands back every such state the step moves out of.
     """
 
     id: str
@@ -862,6 +865,7 @@ class StepWork:
     completes_when: tuple[str, ...] | None = None
     canceled_needs_operator: bool = False
     pending_message: str | None = None
+    resumed: tuple[str, ...] | None = None
 
     @property
     def moves_work_packages(self) -> bool:
@@ -885,6 +889,18 @@ class StepWork:
         """
         targets = {target for _source, target in self.moves}
         return tuple(state for state in self.sources() if state not in targets)
+
+    def resumed_states(self) -> tuple[str, ...]:
+        """The states, other than its entry states, in which the step hands a Work Package back to its performer.
+
+        Only a step that claims Work Packages resumes them (re-running the claim resumes, #8525);
+        ``next`` asks this of such a step only (``decision._dispatch_states``).
+        """
+        entry = self.entry_states()
+        held = tuple(state for state in self.sources() if state not in entry)
+        if self.resumed is None:
+            return held
+        return tuple(state for state in held if state in self.resumed)
 
     def holds(self, state: str, *, operator_canceled: bool = False) -> bool:
         """Whether a Work Package standing in ``state`` meets ``completes_when`` (true when none is declared)."""
@@ -1036,6 +1052,7 @@ def legacy_step_work(step_ids: Sequence[str]) -> tuple[StepWork, ...]:
                     moves=(("planned", "claimed"), ("claimed", "in_progress"), ("in_progress", "for_review")),
                     completes_when=("for_review", "approved", "done", _CANCELED),
                     pending_message="Not all work packages have required status (for_review, approved, or done)",
+                    resumed=("in_progress",),
                 )
             )
         elif iterates and step_id == _INCUMBENT_REVIEW:

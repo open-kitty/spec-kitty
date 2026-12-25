@@ -168,6 +168,7 @@ def _guards_verdict(
         subtasks_complete=ctx.subtasks_complete,
         implementation_evidence_present=ctx.implementation_evidence_present,
         dependency_readiness=readiness,
+        pre_review_verdict=ctx.pre_review_verdict,
     )
     allowed, refusals = decide(evaluate(entry, lifecycle.guards[entry.ref], inputs) for entry in entries)
     if allowed:

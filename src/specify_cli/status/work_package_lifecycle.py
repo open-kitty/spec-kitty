@@ -314,7 +314,31 @@ def _review_lane_exit_reason(
             actor,
             submitted=True,
         )
+    _refuse_undeclared_withdrawal(feature_dir, wp_id, current_lane)
     return f"Implementer of record withdrew {wp_id} from for_review to continue implementation"
+
+
+def _refuse_undeclared_withdrawal(feature_dir: Path, wp_id: str, current_lane: Lane) -> None:
+    """Refuse the implementer's withdrawal when the Mission's recorded lifecycle does not declare it.
+
+    The withdrawal is a force Core adds itself, as ``move-task`` adds one to a rollback
+    (``_guard_lifecycle_edge``), so it must not bridge an edge the recorded lifecycle lacks:
+    only an operator's explicit force does (``operator_force_note``). A Mission recorded
+    without a lifecycle keeps the incumbent withdrawal (NFR-002). An unreadable record
+    refuses by name (``TransitionError``), as every move does.
+    """
+    from runtime.next.lifecycle_definition import LegacyLifecycle  # noqa: PLC0415 -- the runtime package loads the CLI one
+    from specify_cli.status.emit import _resolve_work_package_lifecycle
+    from specify_cli.status.transitions import lifecycle_allows_edge
+
+    lifecycle = _resolve_work_package_lifecycle(feature_dir)
+    if isinstance(lifecycle, LegacyLifecycle) or lifecycle_allows_edge(lifecycle, current_lane, Lane.IN_PROGRESS):
+        return
+    raise WorkPackageStartRejected(
+        f"WP {wp_id} is in {current_lane}, and {current_lane} -> {Lane.IN_PROGRESS} is not an edge of this Mission's "
+        f"lifecycle {lifecycle.id!r} (recorded in its mission-type definition), so implementation cannot withdraw it. "
+        f"As an operator, {FORCE_NOTE_HINT}"
+    )
 
 
 def _implementer_of_record_label(feature_dir: Path, mission_slug: str, wp_id: str, repo_root: Path | None) -> str:

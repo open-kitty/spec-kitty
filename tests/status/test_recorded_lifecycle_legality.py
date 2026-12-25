@@ -242,3 +242,118 @@ def test_cores_integrity_checks_hold_whatever_the_lifecycle_declares(tmp_path: P
     assert forced_rewind[0] is False
     assert "requires review_ref" in (forced_rewind[1] or "")
     assert validate_transition("planned", "genesis", GuardContext(actor="op", reason="x", force=True), lifecycle=lifecycle)[0] is False
+
+
+# -- the pre-review gate's verdict reaches ``spec-kitty-pre-review`` ------------------
+
+
+def _pre_review_only_and_blocking(definition: Path) -> None:
+    """``in_progress -> for_review`` guarded by ``spec-kitty-pre-review`` alone, blocking when it has no verdict."""
+
+    def only_pre_review(data: dict[str, Any]) -> None:
+        for item in data["transitions"]:
+            if item["from"] == "in_progress" and item["to"] == "for_review":
+                item["guard"] = [{"ref": "spec-kitty-pre-review"}]
+
+    def block_on_indeterminate(data: dict[str, Any]) -> None:
+        data["on_indeterminate"] = "block"
+
+    _edit_yaml(definition / _LIFECYCLE_FILE, only_pre_review)
+    _edit_yaml(definition / "guards" / "spec-kitty-pre-review.guard.yaml", block_on_indeterminate)
+
+
+def _submit(feature_dir: Path, lifecycle: RecordedLifecycle, policy_metadata: dict[str, Any] | None) -> None:
+    """Move WP01 ``in_progress -> for_review`` through the pipeline every status door shares."""
+    from specify_cli.status.models import TransitionRequest
+    from specify_cli.status.transition_pipeline import prepare_transition
+
+    prepare_transition(
+        request=TransitionRequest(
+            feature_dir=feature_dir,
+            mission_slug=feature_dir.name,
+            wp_id="WP01",
+            to_lane="for_review",
+            actor="claude",
+            policy_metadata=policy_metadata,
+        ),
+        feature_dir=feature_dir,
+        mission_slug=feature_dir.name,
+        mission_id=None,
+        from_lane=Lane.IN_PROGRESS,
+        lifecycle=lifecycle,
+        # The subtask and evidence readers are not under test: the edge carries no guard that reads them.
+        resolve_subtasks_dir=lambda feature_dir, *_args, **_kwargs: feature_dir,
+        infer_subtasks_complete=lambda *_args, **_kwargs: True,
+        infer_implementation_evidence=lambda *_args, **_kwargs: True,
+    )
+
+
+def _gate_record(outcome: str, *, blocked: bool = False) -> dict[str, Any]:
+    """The ``pre_review_gate`` record ``move-task`` puts on the ``for_review`` hop (the gate's own shape)."""
+    return {"pre_review_gate": {"outcome": outcome, "blocked": blocked, "block_enabled": blocked, "force_bypassed": False}}
+
+
+@pytest.mark.parametrize("outcome", ["no_new_failures", "no_coverage"])
+def test_the_pre_review_guard_passes_a_move_the_gate_let_through(tmp_path: Path, outcome: str) -> None:
+    lifecycle = _recorded_lifecycle(tmp_path / "definition", _pre_review_only_and_blocking)
+    feature_dir = tmp_path / "kitty-specs" / "099-pre-review"
+    feature_dir.mkdir(parents=True)
+
+    _submit(feature_dir, lifecycle, _gate_record(outcome))
+
+
+@pytest.mark.parametrize(
+    ("record", "finding"),
+    [
+        (None, "guard 'spec-kitty-pre-review' indeterminate"),
+        (_gate_record("skipped"), "guard 'spec-kitty-pre-review' indeterminate"),
+        (_gate_record("new_failures", blocked=True), "guard 'spec-kitty-pre-review' fail"),
+    ],
+    ids=["no-gate-ran", "gate-skipped", "gate-stopped-it"],
+)
+def test_the_pre_review_guard_refuses_without_a_passing_verdict(tmp_path: Path, record: dict[str, Any] | None, finding: str) -> None:
+    from specify_cli.status.emit import TransitionError
+
+    lifecycle = _recorded_lifecycle(tmp_path / "definition", _pre_review_only_and_blocking)
+    feature_dir = tmp_path / "kitty-specs" / "099-pre-review"
+    feature_dir.mkdir(parents=True)
+
+    with pytest.raises(TransitionError, match=finding):
+        _submit(feature_dir, lifecycle, record)
+
+
+# -- one reading policy: an unreadable record refuses the move by name -----------------
+
+
+def _alter_record(feature_dir: Path) -> None:
+    """Change the recorded lifecycle without an amendment: the record no longer matches its fingerprint."""
+    lifecycle_file = next((feature_dir / "mission-type").rglob("work-package.lifecycle.yaml"))
+    lifecycle_file.write_text(lifecycle_file.read_text(encoding="utf-8") + "# altered\n", encoding="utf-8")
+
+
+def _break_record(feature_dir: Path) -> None:
+    """Make the recorded definition unparseable."""
+    definition_file = next((feature_dir / "mission-type").rglob("*.mission-type.yaml"))
+    definition_file.write_text("steps: [\n", encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("damage", "code"),
+    [(_alter_record, "MISSION_DEFINITION_ALTERED"), (_break_record, "MISSION_DEFINITION_MALFORMED")],
+    ids=["altered", "unreadable"],
+)
+def test_move_task_refuses_a_record_it_cannot_read_by_name_and_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, damage: Callable[[Path], None], code: str
+) -> None:
+    repo, feature_dir, sub_artifact_dir = _in_review_mission(tmp_path)
+    damage(feature_dir)
+    events_before = read_events(feature_dir)
+    monkeypatch.chdir(repo)
+
+    refused = _move_task_cli(mission_slug=_PARITY_MISSION_SLUG, to="planned", feedback_file=repo / "feedback.md")
+
+    assert refused.exit_code != 0
+    assert code in refused.stdout
+    assert "Nothing was written" in refused.stdout
+    assert read_events(feature_dir) == events_before
+    assert ReviewCycleArtifact.latest(sub_artifact_dir) is None

@@ -305,3 +305,35 @@ def test_reconcile_status_returns_zero_when_no_commits_and_no_context(
 
     result = reconcile_status(tmp_path, mission_slug, state)
     assert result == 0, "no commits + no context → cannot determine target → return 0"
+
+
+def test_reconcile_status_refuses_an_altered_record_by_name_and_emits_nothing(tmp_path: Path) -> None:
+    """One reading policy: a record that no longer matches its fingerprint is refused, never read as the incumbent."""
+    from runtime.next.mission_definition import MissionDefinitionAlteredError
+    from specify_cli.lanes.recovery import RecoveryState
+    from specify_cli.status.store import read_events
+    from tests._support.mission_definition import record_mission_type
+
+    mission_slug = "080-test"
+    feature_dir = tmp_path / "kitty-specs" / mission_slug
+    feature_dir.mkdir(parents=True)
+    record_mission_type(feature_dir)
+    recorded = next((feature_dir / "mission-type").rglob("*.mission-type.yaml"))
+    recorded.write_text(recorded.read_text(encoding="utf-8") + "# altered\n", encoding="utf-8")
+    state = RecoveryState(
+        wp_id="WP01",
+        lane_id="lane-a",
+        branch_name="kitty/mission-080-test-lane-a",
+        branch_exists=True,
+        worktree_exists=True,
+        context_exists=True,
+        status_lane=Lane.PLANNED.value,
+        has_commits=True,
+        recovery_action="emit_transitions",
+    )
+
+    with pytest.raises(MissionDefinitionAlteredError) as exc_info:
+        reconcile_status(tmp_path, mission_slug, state)
+
+    assert exc_info.value.error_code == "MISSION_DEFINITION_ALTERED"
+    assert read_events(feature_dir) == []

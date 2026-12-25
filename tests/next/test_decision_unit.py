@@ -547,6 +547,43 @@ class TestInReviewLaneDecision:
         assert wp_id is None
 
 
+class TestLegacyImplementHandout:
+    """NFR-002: a Mission recorded without a lifecycle hands out what the incumbent did.
+
+    The incumbent ``implement`` handed out a claimable ``planned`` Work Package, then an
+    ``in_progress`` one, and never a ``claimed`` one: a claim is agent A's, and agent B
+    must not be handed it.
+    """
+
+    @staticmethod
+    def _board(feature_dir: Path, lanes: dict[str, str]) -> Path:
+        tasks_dir = feature_dir / "tasks"
+        tasks_dir.mkdir()
+        for wp_id, lane in lanes.items():
+            (tasks_dir / f"{wp_id}.md").write_text(f"---\nwork_package_id: {wp_id}\nlane: {lane}\n---\nContent\n", encoding="utf-8")
+            _seed_wp_lane(feature_dir, wp_id, lane)
+        write_single_lane_manifest(feature_dir, wp_ids=tuple(lanes))
+        return feature_dir
+
+    def test_a_claimed_work_package_is_not_handed_out(self, feature_dir: Path) -> None:
+        board = self._board(feature_dir, {"WP01": "claimed"})
+
+        action, wp_id, _ws = _state_to_action("implement", board.name, board, board.parent.parent)
+
+        assert (action, wp_id) == (None, None)
+
+    def test_an_in_progress_work_package_is_still_handed_out_past_a_claimed_one(self, feature_dir: Path) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        board = self._board(feature_dir, {"WP01": "claimed", "WP02": "in_progress"})
+
+        with patch("runtime.next.decision.resolve_workspace_for_wp", return_value=SimpleNamespace(worktree_path=Path("/nonexistent"))):
+            action, wp_id, _ws = _state_to_action("implement", board.name, board, board.parent.parent)
+
+        assert (action, wp_id) == ("implement", "WP02")
+
+
 # ---------------------------------------------------------------------------
 # DecisionKind StrEnum serialisation compatibility (refs #1881)
 # ---------------------------------------------------------------------------

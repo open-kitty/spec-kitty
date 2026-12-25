@@ -60,6 +60,7 @@ from .models import (
     actor_identity_str,
     is_migration_actor,
 )
+from .guards.context import pre_review_verdict
 from .transitions import resolve_lane_alias, validate_transition
 from .wp_state import annotate
 
@@ -465,6 +466,7 @@ def prepare_transition(
             review_result=request.review_result,
             current_actor=request.current_actor,
             dependency_ready=None if readiness is None else readiness.satisfied,
+            pre_review_verdict=pre_review_verdict(request.policy_metadata),
         ),
         lifecycle=lifecycle,
         readiness=readiness,
