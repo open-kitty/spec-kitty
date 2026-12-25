@@ -84,7 +84,7 @@ def test_render_counts_lists_only_blockers_and_picks_the_remedy_per_code() -> No
 def test_render_of_a_clean_report_says_no_blockers() -> None:
     log, summary = render(_report({"m": [_finding("MISSING_EVIDENCE", "warning")]}), 0)
 
-    assert "No Blockers" in log and "No Blockers" in summary
+    assert "No blockers" in log and "No blockers" in summary
     assert "::error" not in log
     assert "passed" in summary
 
@@ -268,7 +268,7 @@ def test_a_report_without_repo_summary_still_lists_blockers_and_writes_the_summa
     out = capsys.readouterr().out
     assert "::error title=mission-state audit::m SNAPSHOT_DRIFT" in out and "::warning::" not in out
     text = summary.read_text(encoding="utf-8")
-    assert "| `m` |" in text and "? Missions, ? with Blockers, ? errors." in text
+    assert "| `m` |" in text and "? Missions, ? with blockers, ? errors." in text
     assert "None" not in text
 
 
@@ -278,7 +278,7 @@ def test_a_partial_repo_summary_renders_unknown_values_as_question_marks() -> No
 
     _, summary = render(report, 1)
 
-    assert "7 Missions, ? with Blockers, ? errors." in summary
+    assert "7 Missions, ? with blockers, ? errors." in summary
     assert "None" not in summary
 
 

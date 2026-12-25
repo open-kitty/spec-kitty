@@ -121,6 +121,8 @@ Core 4.0.0 deleted its governance package (`src/charter`) and the glossary pipel
 
 - **Producer (open-core, being built now):** the Mission Status Read API — the stable entry point to ledger + event data that the free CLI exposes ([ADR `2026-10-01-2`](docs/adr/4.x/2026-10-01-2-mission-status-read-api-and-dashboard-extraction.md), Accepted). Not a hosted surface. Its Java service moves to `spec-kitty-events`, which builds and releases it on the `service-v*` line together with the Java write service and the events contracts ([ADR `2026-10-29-1`](docs/adr/4.x/2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md)). Core pins it for CI conformance only, and the CLI never launches it: the first pin is vendored (`pins/read-service.source.yaml`, spec-kitty-events `service-v0.1.0-rc.5`), and core's copies (`services/` and the moving `contracts/` modules) are removed (#6915). See the Shared Package Boundary / Modularity SSOT sections for the charter direction.
 - **Consumers** read the producer API across its public contract boundary, never reaching into CLI internals. Team Kitty, including its "Multiplayer Mode" consumer line, is retired (Operator ruling, 25 December 2026).
+
+**"Sync" is residue vocabulary:** never design against or "re-enable" it. Background: [`docs/context/team-kitty.md`](docs/context/team-kitty.md).
 - **The produce seam stays:** `src/specify_cli/status/adapters.py` is the publish/subscribe surface for status events. Open-core registers no default handler, so every `fire_*` is a no-op until a transport owner registers one.
 
 ---

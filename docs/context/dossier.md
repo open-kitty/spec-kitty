@@ -154,7 +154,7 @@ Terms describing the local artifact inventory, integrity validation, and drift d
 | | |
 |---|---|
 | **Definition** | When the current parity hash no longer matches the saved baseline, something in the dossier has changed since it was last accepted. This mismatch is called parity drift. It tells the curator "artifacts have been modified — review what changed." |
-| **Note** | Today `spec-kitty reconcile` reports drift as `DIVERGENCE`, naming each differing artifact. The `MissionDossierParityDriftDetected` event emitter (`emit_parity_drift_detected`) is defined but has no caller in `src/`. |
+| **Note** | Today `spec-kitty reconcile` reports drift as `DIVERGENCE`, naming each differing artifact. Core emits no `MissionDossierParityDriftDetected` event. |
 | **Context** | Dossier |
 | **Status** | candidate |
 | **Applicable to** | `1.x`, `2.x` |

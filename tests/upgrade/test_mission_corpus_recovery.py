@@ -130,7 +130,7 @@ def audit(repo: Path, expected_membership: frozenset[str]) -> tuple[subprocess.C
 
 def assert_zero(result: subprocess.CompletedProcess[bytes], report: dict[str, Any]) -> None:
     assert report["missions"], "empty corpus discovery"
-    assert report["repo_summary"]["blockers"] == 0, "full corpus Blockers remain"
+    assert report["repo_summary"]["blockers"] == 0, "full corpus blockers remain"
     assert result.returncode == 0, result.stderr.decode(errors="replace")
 
 
@@ -239,7 +239,7 @@ def test_original_full_corpus_residue_then_recovered_and_landed_corpus_passes(
                 source = gate.SOURCE if path == gate.SNAPSHOTS[2] else gate.ORIGINAL
                 target.write_bytes(git(REPO_ROOT, "show", f"{source}:{path}"))
         bad_result, bad = audit(repo, recovered_membership)
-        with pytest.raises(AssertionError, match="full corpus Blockers remain"):
+        with pytest.raises(AssertionError, match="full corpus blockers remain"):
             assert_zero(bad_result, bad)
         target.write_bytes(old)
         control_result, control = audit(repo, recovered_membership)

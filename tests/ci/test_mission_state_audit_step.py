@@ -173,7 +173,7 @@ def test_a_clean_audit_passes_and_says_so(tmp_path: Path) -> None:
     proc, summary = _run_step(tmp_path, json.dumps(_report([_mission("clean-01DDDDDD", [])])), audit_exit=0)
 
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert "No Blockers" in _summary_text(summary)
+    assert "No blockers" in _summary_text(summary)
 
 
 @needs_tools
@@ -209,7 +209,7 @@ def test_a_renderer_failure_never_masks_the_audit_status(tmp_path: Path) -> None
     assert proc.returncode == 1
     assert "renderer failed" in proc.stdout
     assert "uploaded artifact" in proc.stdout
-    assert "No Blockers" not in _summary_text(summary), "a failed renderer must not write a passing summary"
+    assert "No blockers" not in _summary_text(summary), "a failed renderer must not write a passing summary"
 
 
 def test_the_report_is_uploaded_even_when_the_audit_fails() -> None:
