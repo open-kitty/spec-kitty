@@ -86,6 +86,7 @@ WP02, WP03, WP04 and WP11 need no external gate. They can proceed now against Ev
 | T063 | Negative journeys (NFR-001) | WP13 | [P] |
 | T064 | Software-dev control journey (NFR-003) | WP13 | [P] |
 | T065 | Run the specimen matrix and record the result | WP13 | |
+| T066 | Retire the D-6 wording (charter, AGENTS.md); issue dispositions | WP12 | |
 
 ---
 
@@ -346,6 +347,7 @@ T058 Upgrade guide: Events 13, close-and-keep, services, grants (WP12)
 T059 Changelog fragments (WP12)
 T060 Architecture doc and CLAUDE.md sections (WP12)
 T061 Terminology and docs gates (WP12)
+T066 Retire the D-6 wording (charter, AGENTS.md); issue dispositions (WP12)
 
 ### Dependencies
 

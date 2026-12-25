@@ -16,6 +16,7 @@ subtasks:
 - T059
 - T060
 - T061
+- T066
 phase: Phase 5 - Release
 history:
 - at: '2026-12-25T19:40:00Z'
@@ -34,6 +35,7 @@ owned_files:
 - docs/architecture/definition-driven-execution.md
 - docs/changelog/unreleased/8538-s1b-alpha-events-13.changed.md
 - docs/changelog/unreleased/8538-s1b-alpha-asset-guards.added.md
+- .kittify/charter/charter.md
 role: implementer
 tags: []
 task_type: implement
@@ -134,6 +136,17 @@ spec-kitty agent action implement WP12 --agent <name> --mission authored-states-
 - **Steps**:
   1. Update `definition-driven-execution.md`: S1b-α as built, the residues left for S1b-β, and S4's remaining scope.
   2. Update the CLAUDE.md sections named above, editing only those sections. Keep each statement true to the code as merged.
+
+### Subtask T066 – Retire D-6 wording; issue dispositions
+
+- **Steps**:
+  1. Charter `.kittify/charter/charter.md` (about line 427: "The read service is pinned for CI conformance only, and the CLI never launches it") and AGENTS.md repeat ADR 2026-10-29-1 D-6, which the 25 Dec rulings superseded. The services are bounded by a configured root, and reads go through the read service.
+  2. The charter is the binding governance document. Before editing it, ask the Operator with AskUserQuestion to confirm the amendment wording. Edit AGENTS.md's matching text.
+  3. Record an amendment to ADR 2026-10-29-1 superseding D-6, if the Operator wants it in the ADR rather than only the charter.
+  4. Issue dispositions, for the PR body. Don't close anything by hand before the PR merges:
+     - #6195 (lane-transition cut-over) and #6676 (fail-closed launcher): closed by S1b-α (WP05/WP06);
+     - #6608 and #3893 (epics): comment on what S1b-α delivered, and retarget what remains;
+     - #6609 (Lamport-primary ordering): superseded by Events 13's continuity fold; propose closing it as superseded.
 
 ### Subtask T061 – Gates
 

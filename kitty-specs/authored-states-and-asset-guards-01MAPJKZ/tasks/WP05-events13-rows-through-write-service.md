@@ -39,6 +39,7 @@ owned_files:
 - src/specify_cli/services/launcher.py
 - src/specify_cli/services/host.py
 - src/specify_cli/services/client.py
+- src/specify_cli/services/policies.py
 - src/specify_cli/status/models.py
 - src/specify_cli/status/emit.py
 - src/specify_cli/status/transition_pipeline.py
@@ -141,7 +142,13 @@ spec-kitty agent action implement WP05 --agent <name> --mission authored-states-
 
 ### Subtask T024 – Launch or reach the write service
 
+- **Retire ADR 2026-10-29-1 D-6's launch rule.** `services/policies.py:51-57` still scopes both services to the git common dir and refuses to launch the read service. The 25 Dec rulings make the boundary a configured root, with no git, and route reads through the read service too. Change both policies:
+  - write and read are started with `serve --root <repo root> --state-dir <abs dir>` (spec-kitty-events #416). `--git-common-dir` is gone; passing it exits 2.
+  - the read service is launchable;
+  - the recommended state dir is `<gcd>/spec-kitty-write-service` (and a sibling for the read service if it needs its own; follow the released contract);
+  - the readiness check hashes realpath(root) as `repositoryId`.
 - **Steps**:
+  0. A second Core process passes the same state dir: the launch finds the lock held, exits 0, and reads `endpoint.json`.
   1. Implement the #404 contract in `services/launcher.py` and `host.py`: discover a running instance for the repository root, or start one, and fail closed with a named code (the existing launcher codes) when no runtime (native or Java 25) is available.
   2. Expose a single entry, `write_client_for(repo_root)`, returning the generated client bound to the endpoint.
   3. Bind the EventBridge (#6195) only if the release requires it for writes; otherwise leave it, and note why.
@@ -165,6 +172,9 @@ spec-kitty agent action implement WP05 --agent <name> --mission authored-states-
   3. Map any other client error to a named failure.
   4. Keep `BookkeepingTransaction`'s commit after a successful append, and the commit door's lost-events guard (`status_surface_guard`).
   5. Delete the direct append functions in `store.py`; nothing may append to a status log except the service.
+  6. Write `mission_id` on every status row from the first. The service's identity check only bites when rows carry it (a row naming another Mission gives 404 `MISSION_NOT_FOUND`).
+  7. Ignore the service's lock file: add `*.jsonl.lock` to the repository `.gitignore` and to whatever spec-kitty writes into projects' ignore files (an out-of-map edit; follow the migration rules if projects need it).
+  8. Handle 422 `WRITE_LOCATION_UNVERIFIED` (a Mission directory outside the root) as a named refusal; see the plan's owned-checkout note.
 - **Notes**: `write_service_protocol.py`'s shapes are replaced by the generated client. Delete what the client supersedes; keep no dual path.
 
 ### Subtask T027 – Switch the row factory and repair tests

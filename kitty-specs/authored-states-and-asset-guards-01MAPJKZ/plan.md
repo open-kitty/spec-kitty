@@ -158,6 +158,16 @@ None. The Charter Check has no violations.
   - Java 25 or a native build on user machines.
   - Commit and placement on the coordination branch now happen outside Core's write path (R-4).
 
+### Note: ADR 2026-10-29-1 D-6 is retired
+
+`services/policies.py` scopes both services to the git common dir and refuses to launch the read service. The charter (about line 427) and AGENTS.md say the same. The 25 Dec rulings supersede this: a configured root, no git, and services-only reads.
+- WP05 changes the launch policies.
+- WP12 changes the wording; the charter edit is confirmed by the Operator.
+- Issue dispositions:
+  - #6195 and #6676: closed by S1b-α;
+  - #6608 and #3893: commented on and retargeted;
+  - #6609: superseded by Events 13's continuity fold.
+
 ### IC-08: Status reads through the read service
 
 - **Purpose**: every status read goes through the Events mission-status read service and its client:
