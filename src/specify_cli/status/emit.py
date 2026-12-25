@@ -497,7 +497,7 @@ def _resolve_work_package_lifecycle(planning_feature_dir: Path, *, owned: OwnedC
     try:
         lifecycle: RecordedLifecycle = recorded_work_package_lifecycle(_primary_planning_dir(planning_feature_dir, owned=owned))
     except MissionDefinitionError as exc:
-        raise TransitionError(f"Cannot decide the move: the Mission's recorded definition cannot be read ({exc})") from exc
+        raise TransitionError(f"[{exc.error_code}] Cannot decide the move: the Mission's recorded definition cannot be read ({exc})") from exc
     return lifecycle
 
 

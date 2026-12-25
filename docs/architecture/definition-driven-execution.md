@@ -161,7 +161,7 @@ records nothing and reads no role (FR-004, C-007).
 | `review-approved` | a recorded approval verdict (reviewer, approved verdict, reference); independence stays at consolidation (C-007) |
 | `review-ref` | a review reference is present |
 | `transition-context-complete` | the actor, and the workspace and reason the move needs |
-| `spec-kitty-pre-review` | the pre-review gate's verdict on the move, read from the record `move-task` puts on it; a move the gate did not judge (`agent status emit`, `orchestrator-api`) or skipped has no verdict and is indeterminate |
+| `spec-kitty-pre-review` | what the pre-review gate found on the move, read from the record `move-task` puts on it: new failures fail, whatever the repository's blocking setting (`review.fail_on_pre_review_regression`); a run with no new failures passes; anything else is indeterminate: a move the gate did not judge (`agent status emit`, `orchestrator-api`), a skipped gate (the operator's escape hatch included), no coverage, an unverified baseline |
 
 Only `transition-context-complete` and `review-ref` may guard a step transition. A step transition
 supplies only its edge, the actor `next` names, and the step. Among the step transitions on one
@@ -189,14 +189,15 @@ Every other check runs only when the lifecycle declares the guard that makes it:
 | a recorded approval verdict | `review-approved` |
 | a review reference | `review-ref` |
 | the actor, and the workspace and reason a move needs | `transition-context-complete` |
-| the pre-review gate's verdict | `spec-kitty-pre-review` |
+| what the pre-review gate found | `spec-kitty-pre-review` |
 
 A lifecycle that does not name a guard gives up its check. For example, a Mission whose lifecycle
 declares no `dependency-ready` on its claim lets a work package be claimed before its dependencies
 are approved.
 
-A force Core adds to a move itself never crosses an edge the recorded lifecycle does not declare.
-`move-task` adds one to a rollback for the status log's wire contract, and `agent action implement`
+A force `move-task` or `agent action implement` adds to a move itself never crosses an edge the
+recorded lifecycle does not declare (consolidation's done bookkeeping is the one exception, listed
+under "Still to come"). `move-task` adds one to a rollback for the status log's wire contract, and `agent action implement`
 adds one when the implementer of record withdraws a `for_review` work package. Both refuse a move
 along an undeclared edge, and nothing is written. Only an operator's explicit `--force`, with an actor
 and a reason (`--force --note` on `agent action implement`), crosses one. The foundation lifecycle
@@ -293,5 +294,9 @@ are listed under "Still to come".
     (`cli/commands/agent/workflow_executor.py`, `_verb_step_title`).
   - `finalize-tasks` refuses such a record when it seeds work packages (`status/bootstrap.py`), but
     with the unformatted `MissionDefinitionError`, not a rendered refusal.
+- **Consolidation's forced `done`.** When the coordination surface holds no event for a work
+  package, consolidation's done bookkeeping forces its move to `done` from the state the coordination
+  surface reports, `planned` (`consolidation/done_bookkeeping.py`, `_force_done`), whether or not the
+  lifecycle declares that edge.
 - **Holds by actor.** A held work package is held by its state, not by the actor who holds it
   (umbrella D-9d). The per-actor rule is a follow-up on #8538.

@@ -39,8 +39,8 @@ class GuardInputs:
 
     A value the caller does not hold stays ``None``; each builtin says what it does then.
     ``dependency_readiness`` ``None`` passes (the fail-open of today's dependency gate),
-    and ``pre_review_verdict`` ``None`` (the gate produced no verdict, for example because
-    it was skipped) is indeterminate.
+    and ``pre_review_verdict`` ``None`` (the gate found neither new failures nor a clean
+    run, for example because it was skipped) is indeterminate.
     """
 
     edge: TransitionEdge
@@ -56,8 +56,8 @@ class GuardInputs:
     subtasks_complete: bool | None = None
     implementation_evidence_present: bool | None = None
     dependency_readiness: DependencyReadiness | None = None
-    #: The pre-review gate's verdict on this move: ``True`` when it lets the move proceed,
-    #: ``False`` when it stops it, ``None`` when it produced none.
+    #: What the pre-review gate found on this move (:func:`pre_review_verdict`): ``False``
+    #: when its run found new failures, ``True`` when it found none, ``None`` otherwise.
     pre_review_verdict: bool | None = None
     repo_root: Path | None = None
     mission_type: str | None = None
@@ -69,21 +69,32 @@ __all__ = ["GuardInputs", "TransitionEdge"]
 
 #: Where ``move-task`` records the pre-review gate's result on the move to review (``policy_metadata``).
 PRE_REVIEW_GATE_RECORD = "pre_review_gate"
-#: The gate's outcome when it did not run (no gate declared, or an operator escape hatch): no verdict.
-_PRE_REVIEW_SKIPPED = "skipped"
+#: The gate's findings that decide the guard (``review.pre_review_gate.GateOutcome`` values):
+#: a run that found new failures against the baseline, and a run that found none.
+_PRE_REVIEW_FOUND_NEW_FAILURES = "new_failures"
+_PRE_REVIEW_FOUND_NO_NEW_FAILURES = "no_new_failures"
 
 
 def pre_review_verdict(policy_metadata: Mapping[str, Any] | None) -> bool | None:
-    """The pre-review gate's verdict on a move, read from the record the gate put on it.
+    """What the pre-review gate found on a move, read from the record ``move-task`` put on it.
 
-    ``None`` when the gate left no record (it did not run on this move: ``agent status
-    emit``, ``orchestrator-api``) or recorded a skip. Otherwise ``False`` when it stopped
-    the move (blocked it, or refused it and ``--force`` passed it) and ``True`` when it
-    let it through. The move only reaches the pipeline once the gate has let it
-    through or ``--force`` passed it, so the record is the gate's own decision.
+    The guard reads the gate's finding (the record's ``outcome``), not what the gate did
+    with it: ``False`` when the gate's run found new failures against the baseline,
+    whether or not the repository opted into blocking on them
+    (``review.fail_on_pre_review_regression``) and whether or not ``--force`` passed a
+    block; ``True`` when its run found none. Every other record is ``None``
+    (indeterminate, decided by the guard's ``on_indeterminate``): no record (the gate did
+    not judge the move: ``agent status emit``, ``orchestrator-api``), a skip (an
+    undeclared gate, or the operator's escape hatch, which records ``no_coverage`` with
+    the reason ``gate skipped — ...``), no coverage, an unverified baseline, a source
+    mismatch, an oversized scope, a forced-past foreign tree.
     """
     record = (policy_metadata or {}).get(PRE_REVIEW_GATE_RECORD)
-    if not isinstance(record, Mapping) or record.get("outcome") == _PRE_REVIEW_SKIPPED:
+    if not isinstance(record, Mapping):
         return None
-    stopped = bool(record.get("blocked")) or bool(record.get("force_bypassed")) or record.get("transition_applied") is False
-    return not stopped
+    outcome = record.get("outcome")
+    if outcome == _PRE_REVIEW_FOUND_NEW_FAILURES:
+        return False
+    if outcome == _PRE_REVIEW_FOUND_NO_NEW_FAILURES:
+        return True
+    return None
