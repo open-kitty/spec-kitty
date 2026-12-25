@@ -762,16 +762,19 @@ def get_or_start_run(
 # ---------------------------------------------------------------------------
 
 
-def _resolve_run_dir_for_mission(repo_root: Path, mission_slug: str) -> Path | None:
+def _resolve_run_dir_for_mission(repo_root: Path, mission_slug: str, *, mission_id: str | None = None) -> Path | None:
     """Return the persisted run directory for ``mission_slug``, read-only.
 
     Looks the run up in the durable ``feature-runs.json`` index without
     starting a new run (unlike :func:`get_or_start_run`). Returns ``None`` when
     no run has been recorded yet. This keeps OC construction at the claim sites
     free of any run-start side effect (NFR-004). The canonical (rekeyed) view
-    is computed in memory only; nothing is persisted here.
+    is computed in memory only; nothing is persisted here. *mission_id*, when given, is the
+    Mission's identity read by the caller (a Mission whose ``meta.json`` is only on its own
+    branch resolves none from the checkout, #8486); otherwise it is resolved from *repo_root*.
     """
-    mission_id = _identity._resolve_mission_ulid(mission_slug, repo_root)
+    if mission_id is None:
+        mission_id = _identity._resolve_mission_ulid(mission_slug, repo_root)
     index, _rekeyed = _load_run_index(repo_root)
     entry = _entry_for_mission(index, mission_slug=mission_slug, mission_id=mission_id)
     if not entry:
@@ -799,7 +802,7 @@ class RuntimeAcceptanceFacts:
     reached_end: bool = False
 
 
-def read_runtime_acceptance_facts(repo_root: Path, mission_slug: str) -> RuntimeAcceptanceFacts | None:
+def read_runtime_acceptance_facts(repo_root: Path, mission_slug: str, *, mission_id: str | None = None) -> RuntimeAcceptanceFacts | None:
     """Never start, advance or repair a run while gathering acceptance facts.
 
     A clone with no run of its own, or whose run's cache the record has moved ahead of,
@@ -813,9 +816,15 @@ def read_runtime_acceptance_facts(repo_root: Path, mission_slug: str) -> Runtime
     record by ``next``'s rule (:func:`cache_against_record`): a cache holding rows the
     record lacks, rows that differ from it or another run raises
     ``PROGRESSION_HISTORY_DIVERGED``.
+
+    *mission_id*, when given, is the Mission's identity as the caller read it (for a Mission
+    whose ``meta.json`` lives only on its own branch, #8486); otherwise it is resolved from
+    *repo_root*.
     """
-    recorded = _record.recorded_run_rows(repo_root, mission_slug, mission_id=_run_mission_id(mission_slug, repo_root, None))
-    run_dir = _resolve_run_dir_for_mission(repo_root, mission_slug)
+    if mission_id is None:
+        mission_id = _run_mission_id(mission_slug, repo_root, None)
+    recorded = _record.recorded_run_rows(repo_root, mission_slug, mission_id=mission_id)
+    run_dir = _resolve_run_dir_for_mission(repo_root, mission_slug, mission_id=mission_id)
     if run_dir is not None and not _cache_behind_record(run_dir, recorded, mission_slug, repo_root):
         return _acceptance_facts_from_run(run_dir, mission_slug, repo_root)
     if not recorded:

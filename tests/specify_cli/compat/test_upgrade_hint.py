@@ -13,7 +13,7 @@ from kernel.site_urls import INSTALL_AND_UPGRADE_URL
 from specify_cli.compat._detect.install_method import InstallMethod
 from specify_cli.compat.provider import NoNetworkProvider
 from specify_cli.compat.upgrade_hint import UpgradeHint, build_upgrade_hint
-from specify_cli.distribution.profile import DegradedDistributionProfile
+from specify_cli.distribution.profile import DegradedDistributionProfile, DistributionProfile
 
 
 # ---------------------------------------------------------------------------
@@ -208,19 +208,33 @@ class TestInvariantEnforcement:
 
 
 class TestBuildUpgradeHintPackageArg:
+    @pytest.mark.parametrize("method", [InstallMethod.PIP_USER, InstallMethod.PIP_SYSTEM])
+    def test_pip_with_the_release_index_takes_pre_releases_as_the_guide_does(self, method: InstallMethod) -> None:
+        hint = build_upgrade_hint(method)
+        assert hint.command is not None
+        assert " --upgrade --pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ spec-kitty-cli" in hint.command
+
     def test_package_arg_is_accepted_without_error(self) -> None:
         """The *package* kwarg is accepted (reserved for future use)."""
         hint = build_upgrade_hint(InstallMethod.PIPX, package="spec-kitty-cli")
         assert hint.install_method == InstallMethod.PIPX
 
-    @pytest.mark.parametrize("target_version", ["3.2.2", "3.2.2;rm", None])
-    def test_uv_tool_with_the_release_index_gets_the_pip_route_note(self, target_version: str | None) -> None:
-        """uv cannot resolve across the release index and PyPI; no uv command is printed."""
+    def test_uv_tool_with_the_release_index_gets_the_documented_pinned_command(self) -> None:
+        """The guide's uv route (#8531): pinned, release index, unsafe-best-match (#8547)."""
+        hint = build_upgrade_hint(InstallMethod.UV_TOOL, target_version="3.2.2")
+        assert hint.command == (
+            "uv tool install --force --prerelease=if-necessary-or-explicit "
+            "--index https://open-kitty.github.io/spec-kitty/simple/ --index-strategy unsafe-best-match spec-kitty-cli==3.2.2"
+        )
+
+    @pytest.mark.parametrize("target_version", ["3.2.2;rm", None])
+    def test_uv_tool_with_no_version_to_pin_names_the_guide(self, target_version: str | None) -> None:
+        """The documented uv route pins a version; without one the hint names the guide, never claiming uv cannot install."""
         hint = build_upgrade_hint(InstallMethod.UV_TOOL, target_version=target_version)
         assert hint.command is None
         assert hint.note is not None
-        assert "pipx --backend pip" in hint.note
         assert "install-spec-kitty" in hint.note
+        assert "cannot" not in hint.note
 
     def test_uv_tool_without_an_extra_index_keeps_its_command(self) -> None:
         hint = build_upgrade_hint(InstallMethod.UV_TOOL, package="spec-kitty-cli", target_version="3.2.2")
@@ -229,11 +243,25 @@ class TestBuildUpgradeHintPackageArg:
     def test_pipx_passes_the_index_through_pip_args(self) -> None:
         """pipx has no --extra-index-url option; the index must reach pip via --pip-args."""
         hint = build_upgrade_hint(InstallMethod.PIPX)
-        assert hint.command == "pipx upgrade --backend pip --pip-args=--extra-index-url=https://open-kitty.github.io/spec-kitty/simple/ spec-kitty-cli"
+        # pip takes pre-releases as the guide's `--pip-args="--pre ..."` asks; CHK028 has no quote, so via PIP_PRE (#8547).
+        assert hint.command == "PIP_PRE=1 pipx upgrade --backend pip --pip-args=--extra-index-url=https://open-kitty.github.io/spec-kitty/simple/ spec-kitty-cli"
         assert hint.command is not None
         pipx_tokens = hint.command.split()
         assert "--extra-index-url" not in pipx_tokens
         assert not any(t.startswith("--extra-index-url") for t in pipx_tokens)
+
+    @pytest.mark.parametrize("method", [InstallMethod.PIPX, InstallMethod.PIP_USER, InstallMethod.PIP_SYSTEM])
+    def test_unrenderable_index_command_never_falls_back_to_a_pypi_only_command(self, method: InstallMethod, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A profile's index the sanitiser refuses gets the guide note, not the table's index-less command (#8547)."""
+        profile = DistributionProfile(package_name="spec-kitty-cli", extra_index_url="https://example.test/~releases/simple/")
+        monkeypatch.setattr("specify_cli.distribution.resolve_distribution_profile", lambda: profile)
+
+        hint = build_upgrade_hint(method)
+
+        assert hint.command is None
+        assert hint.note is not None
+        assert "release index" in hint.note
+        assert INSTALL_AND_UPGRADE_URL in hint.note
 
 
 # ---------------------------------------------------------------------------
