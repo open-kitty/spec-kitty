@@ -97,7 +97,7 @@ No new third-party dependency. The adversarial pass over these pins is deferred 
 | Accept and consolidate never reach `accepted`/`rejected` | The S4 scope (C-005). The release candidate's research run demonstrates conclusion (`end`); it does not land through consolidate. This is to be stated in S6's journey. |
 | Status display keyed to 9 names | `agent tasks status` and progress read the recorded lifecycle's states (IC-02/IC-03). |
 | `cave-dev`/`qa` have WP steps without a lifecycle | Upstream (Lab): they run here as Missions without Work Packages. Raised with the Root Dispatcher. |
-| SaaS reader gate (24 Dec) dropped from C-001 | Restored in C-001. |
+| SaaS reader gate (24 Dec) dropped from C-001 | Restored as "every maintained reader on 13"; the unmaintained SaaS is out of scope (Operator ruling, 25 Dec). |
 
 ## R-8: Specimen matrix baseline
 
