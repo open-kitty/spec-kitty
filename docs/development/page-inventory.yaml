@@ -1910,6 +1910,12 @@
   owning_workstream: none
   current_target: true
   notes: null
+- path: docs/architecture/definition-driven-execution.md
+  tag: current
+  divio_type: explanation
+  owning_workstream: none
+  current_target: true
+  notes: null
 - path: docs/architecture/diagrams/01_context/README.md
   tag: current
   divio_type: none

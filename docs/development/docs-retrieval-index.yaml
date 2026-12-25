@@ -4933,7 +4933,6 @@ pages:
     - {slug: "docsite-build-doc-kitty", text: "Docsite build (doc-kitty)", level: 2}
     - {slug: "charter-md-project-principles", text: "charter.md (Project Principles)", level: 2}
     - {slug: "mission-configuration-advanced", text: "Mission Configuration (Advanced)", level: 2}
-    - {slug: "hosted-no-longer-read", text: "hosted (no longer read)", level: 2}
     - {slug: "ledger-local-execution-state-projection-refresh", text: "ledger (local execution-state projection refresh)", level: 2}
     - {slug: "vcs-configuration", text: "VCS configuration", level: 2}
     - {slug: "project-level-vcs-settings", text: "Project-Level VCS Settings", level: 3}
@@ -5718,6 +5717,24 @@ pages:
     - {slug: "ceiling-history", text: "Ceiling history", level: 3}
     - {slug: "where-the-older-records-live", text: "Where the older records live", level: 3}
     - {slug: "see-also", text: "See Also", level: 2}
+  - path: "docs/architecture/definition-driven-execution.md"
+    title: "Definition-Driven Execution"
+    divio_type: "explanation"
+    abstract: "How Core runs a Mission Type's work-package lifecycle: which step a work package belongs to, when a step is left, which built-in guards exist, and what this release refuses."
+    anchors:
+    - {slug: "what-a-definition-declares", text: "What a definition declares", level: 2}
+    - {slug: "which-step-a-work-package-belongs-to", text: "Which step a work package belongs to", level: 2}
+    - {slug: "handing-out-a-work-package", text: "Handing out a work package", level: 3}
+    - {slug: "when-a-step-is-left", text: "When a step is left", level: 2}
+    - {slug: "prompts", text: "Prompts", level: 2}
+    - {slug: "built-in-guards", text: "Built-in guards", level: 2}
+    - {slug: "checks-core-applies-whatever-the-lifecycle-says", text: "Checks Core applies whatever the lifecycle says", level: 2}
+    - {slug: "what-this-release-refuses", text: "What this release refuses", level: 2}
+    - {slug: "accepted-but-not-acted-on-in-this-release", text: "Accepted but not acted on in this release", level: 2}
+    - {slug: "missions-recorded-without-a-lifecycle", text: "Missions recorded without a lifecycle", level: 2}
+    - {slug: "reading-the-recorded-definition", text: "Reading the recorded definition", level: 2}
+    - {slug: "upgrade-notes", text: "Upgrade notes", level: 2}
+    - {slug: "still-to-come", text: "Still to come", level: 2}
   - path: "docs/architecture/diagrams/01_context/README.md"
     title: "System Context (living)"
     divio_type: "none"
@@ -5728,7 +5745,7 @@ pages:
     - {slug: "primary-audience", text: "Primary Audience", level: 2}
     - {slug: "context-diagram-mermaid", text: "Context Diagram (Mermaid)", level: 2}
     - {slug: "planned-charter-read-and-write-transition", text: "Planned Charter Read and Write Transition", level: 2}
-    - {slug: "open-core-producer-boundary-and-team-kitty-multiplayer-mode-2026-10-12", text: "Open-core producer boundary and Team Kitty = \"Multiplayer Mode\" (2026-10-12)", level: 2}
+    - {slug: "open-core-producer-boundary-2026-10-12", text: "Open-core producer boundary (2026-10-12)", level: 2}
     - {slug: "external-interaction-contracts", text: "External Interaction Contracts", level: 2}
     - {slug: "domain-context-map", text: "Domain Context Map", level: 2}
     - {slug: "branch-and-routing-boundary", text: "Branch and Routing Boundary", level: 2}
@@ -6388,7 +6405,7 @@ pages:
   - path: "docs/architecture/trail-model.md"
     title: "Trail Model"
     divio_type: "explanation"
-    abstract: "Operator reference for the Phase 4 trail model: how every standalone spec-kitty dispatch writes an auditable JSONL trail for accountability, SaaS coherence, and provenance."
+    abstract: "Operator reference for the Phase 4 trail model: how every standalone spec-kitty dispatch writes an auditable JSONL trail for accountability and provenance."
     anchors:
     - {slug: "overview", text: "Overview", level: 2}
     - {slug: "minimal-viable-trail", text: "minimal viable trail", level: 2}
@@ -6403,8 +6420,7 @@ pages:
     - {slug: "promotion-rules", text: "Promotion Rules", level: 3}
     - {slug: "doctor-sweep-closures-and-the-archive-freeze-4397", text: "Doctor-Sweep Closures and the Archive Freeze (#4397)", level: 2}
     - {slug: "lifecycle-records-in-the-same-sweep-7346", text: "Lifecycle records in the same sweep (#7346)", level: 3}
-    - {slug: "saas-read-model-policy", text: "SaaS Read-Model Policy", level: 2}
-    - {slug: "tier-2-saas-projection-deferred", text: "Tier 2 SaaS Projection — Deferred", level: 2}
+    - {slug: "local-only-policy", text: "Local-Only Policy", level: 2}
     - {slug: "retention-and-redaction", text: "Retention and Redaction", level: 2}
     - {slug: "spec-kitty-intake-not-a-profile-invocation", text: "`spec-kitty intake` — Not a Profile Invocation", level: 2}
     - {slug: "host-surfaces-that-teach-the-trail", text: "Host surfaces that teach the trail", level: 2}
@@ -11767,12 +11783,11 @@ pages:
   - path: "docs/context/product-lines.md"
     title: "Context: Spec Kitty Inc. Product Lines"
     divio_type: "reference"
-    abstract: "Glossary context for the Spec Kitty Inc. product lines (Build Kitty, Brain Kitty, Team Kitty) and how they differ from the Spec Kitty toolkit and CLI."
+    abstract: "Glossary context for the Spec Kitty Inc. product lines (Build Kitty, Brain Kitty) and how they differ from the Spec Kitty toolkit and CLI."
     anchors:
     - {slug: "context-spec-kitty-inc-product-lines", text: "Context: Spec Kitty Inc. Product Lines", level: 2}
     - {slug: "build-kitty", text: "Build Kitty", level: 3}
     - {slug: "brain-kitty", text: "Brain Kitty", level: 3}
-    - {slug: "team-kitty", text: "Team Kitty", level: 3}
   - path: "docs/context/spec-driven.md"
     title: "Specification-Driven Development (SDD)"
     divio_type: "explanation"
@@ -11834,13 +11849,10 @@ pages:
   - path: "docs/context/team-kitty.md"
     title: "Context: Team Kitty and Zeitgeist"
     divio_type: "explanation"
-    abstract: "Glossary context for Team Kitty and Zeitgeist: the hosted surfaces were removed from open-core in #6164, what that leaves, and why 'sync' is a dead word."
+    abstract: "Glossary context for the retired Team Kitty line (hosted product and 'Multiplayer Mode'), what open-core keeps, and why 'sync' is a dead word."
     anchors:
-    - {slug: "what-was-removed", text: "What was removed", level: 2}
     - {slug: "what-stays", text: "What stays", level: 2}
     - {slug: "sync-is-dead", text: "\"Sync\" is dead", level: 2}
-    - {slug: "canonical-vocabulary", text: "Canonical vocabulary", level: 2}
-    - {slug: "stale-surfaces-you-will-meet", text: "Stale surfaces you will meet", level: 2}
   - path: "docs/context/technology-foundations.md"
     title: "Context: Technology Foundations"
     divio_type: "explanation"
@@ -13545,6 +13557,7 @@ pages:
     - {slug: "1-supply-the-mission-types-the-project-runs", text: "1. Supply the Mission Types the project runs", level: 2}
     - {slug: "in-a-new-project", text: "In a new project", level: 3}
     - {slug: "in-an-existing-project", text: "In an existing project", level: 3}
+    - {slug: "a-mission-type-whose-lifecycle-lives-in-its-pack", text: "A Mission Type whose lifecycle lives in its pack", level: 3}
     - {slug: "when-supplying-refuses", text: "When supplying refuses", level: 3}
     - {slug: "limitations-of-supplied-mission-types", text: "Limitations of supplied Mission Types", level: 3}
     - {slug: "2-upgrade-a-project-that-has-unfinished-missions", text: "2. Upgrade a project that has unfinished Missions", level: 2}
@@ -14684,7 +14697,7 @@ pages:
   - path: "docs/operations/stale-lane-seed.md"
     title: "Recovery: Stale Lane Seed After Re-Finalizing Tasks"
     divio_type: "how-to"
-    abstract: "Recovery for a post-finalize planning commit that stale-seeds a lane, plus the related sparse-checkout false-positive and sync-fan-out hang seen at the same step."
+    abstract: "Recovery for a post-finalize planning commit that stale-seeds a lane, plus the related sparse-checkout false-positive seen at the same step."
     anchors:
     - {slug: "why-this-happens", text: "Why this happens", level: 2}
     - {slug: "no-shipped-fix-for-this-case-and-one-to-avoid", text: "No shipped `--fix` for this case — and one to avoid", level: 2}
