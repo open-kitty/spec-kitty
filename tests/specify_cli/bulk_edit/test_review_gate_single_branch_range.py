@@ -79,19 +79,39 @@ _KITTIFY_PROBE = ".kittify/bulk-edit-probe.yaml"
 
 
 def _make_bulk_edit(repo: Path, slug: str, occurrence_map: str = _OCCURRENCE_MAP) -> None:
-    """Declare the Mission bulk_edit, add its occurrence map and a protected file, before any WP opens."""
+    """Declare the Mission bulk_edit, add its occurrence map and a protected file, before any WP opens.
+
+    The protected files are the project's own, already on the target: on a Mission branch they are
+    committed on the target and merged in, never authored on the Mission branch before a claim.
+    Content committed there before any work package's claim is in no review window, which
+    consolidate refuses and, since #8525, ``for_review`` refuses up front.
+    """
     feature_dir = repo / "kitty-specs" / slug
     meta_path = feature_dir / "meta.json"
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    target = str(meta.get("target_branch") or "main")
+    if sb.git(repo, "rev-parse", "--abbrev-ref", "HEAD") == target:
+        _write_protected_files(repo)
+    else:
+        project = repo.parent / f"{repo.name}-target"
+        sb.git(repo, "worktree", "add", "-q", str(project), target)
+        _write_protected_files(project)
+        sb.git(project, "commit", "-qm", "test: the project's protected files")
+        sb.git(repo, "worktree", "remove", str(project))
+        sb.git(repo, "merge", "-q", "--no-ff", "--no-edit", target)
     meta["change_mode"] = "bulk_edit"
     meta_path.write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     (feature_dir / "occurrence_map.yaml").write_text(occurrence_map, encoding="utf-8")
-    (repo / "config.yaml").write_text("oldName: true\n", encoding="utf-8")
-    (repo / _KITTIFY_PROBE).parent.mkdir(parents=True, exist_ok=True)
-    (repo / _KITTIFY_PROBE).write_text("oldName: true\n", encoding="utf-8")
     sb.git(repo, "add", "-A")
-    sb.git(repo, "add", "-f", _KITTIFY_PROBE)
     sb.git(repo, "commit", "-qm", "test: declare the Mission bulk_edit")
+
+
+def _write_protected_files(checkout: Path) -> None:
+    (checkout / "config.yaml").write_text("oldName: true\n", encoding="utf-8")
+    (checkout / _KITTIFY_PROBE).parent.mkdir(parents=True, exist_ok=True)
+    (checkout / _KITTIFY_PROBE).write_text("oldName: true\n", encoding="utf-8")
+    sb.git(checkout, "add", "config.yaml")
+    sb.git(checkout, "add", "-f", _KITTIFY_PROBE)
 
 
 class _Templates:
