@@ -283,7 +283,8 @@ def test_group_module_fanout_is_wired(router: Router) -> None:
     """
     # #6166: the chosen target set, pinned so a future routing change cannot silently shrink it
     # (DIRECTIVE_003 -- the PR records the set + the per-module reason in gate_selection.py).
-    assert GROUP_MODULE_FANOUT["cli_lifecycle"] == frozenset({"agent", "core_misc"})
+    # core_misc left with tests/specify_cli/design, its only lifecycle.py importer (#8569).
+    assert GROUP_MODULE_FANOUT["cli_lifecycle"] == frozenset({"agent"})
     assert set(GROUP_MODULE_FANOUT) == {"cli_lifecycle"}
     # #6238 / #6605: the dependency fan-out is census-derived; its floor and drift gate live in
     # tests/ci/test_reducer_lock_census.py::test_live_fanout_keys_and_floor.
@@ -443,7 +444,7 @@ def test_every_registry_module_test_tree_is_reachable(router: Router) -> None:
     explicit-``test_dirs`` rows: a row without them defaults to ``tests/{module}``
     which may legitimately route its tree to OTHER modules — the ``agent`` row's
     ``tests/agent`` routes to ``[cli, execution_context]`` (its own-root coverage
-    debt, tracked by the foreign-coverage guard), not a phantom. INV-2 + non-empty
+    debt), not a phantom. INV-2 + non-empty
     routing still fail closed for any future phantom mirror or route-nowhere tree.
     """
     from scripts.ci.gate_selection import _registry_rows

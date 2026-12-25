@@ -305,28 +305,14 @@ def _assert_review_range_holds(mission: _Mission, owned_sha: str) -> None:
     assert owned_sha in {commit.sha for commit in review.commits}, f"the review range must list the owned commit {owned_sha}; range={review}"
 
 
-_POLICY = json.dumps(
-    {
-        "orchestrator_id": "qa-orch",
-        "orchestrator_version": "0.1.0",
-        "agent_family": "claude",
-        "approval_mode": "supervised",
-        "sandbox_mode": "sandbox",
-        "network_mode": "restricted",
-        "dangerous_flags": [],
-    }
-)
-
-
 def test_a_removed_coordination_worktree_fails_closed(tmp_path: Path) -> None:
-    """Residual 8a (pinned, not fixed): with the coordination worktree gone, both claim verbs refuse at Mission lookup.
+    """Residual 8a (pinned, not fixed): with the coordination worktree gone, the claim refuses at Mission lookup.
 
     ``lanes.json`` and the Mission directory exist only on the Mission branch, so the Mission
-    lookup refuses before the workspace resolver can say ``PLANNING_CHECKOUT_MISSING``: the
-    orchestrator API answers a lookup code (``WP_NOT_FOUND`` here, ``MISSION_NOT_FOUND`` when no
-    Mission directory is found at all) and ``agent action implement`` refuses with "Error locating
-    work package: ... has no tasks directory".
-    Both fail closed: no claim is recorded, no workspace is named and nothing falls back to the
+    lookup refuses before the workspace resolver can say ``PLANNING_CHECKOUT_MISSING``:
+    ``agent action implement`` refuses with "Error locating work package: ... has no tasks
+    directory".
+    It fails closed: no claim is recorded, no workspace is named and nothing falls back to the
     repository root checkout. The lookup refusal does not yet name contract C1's remedy
     (``spec-kitty doctor coordination --mission <slug> --fix``); recorded as a residual in
     ``docs/migrations/planning-lane-write-branch.md``. When the lookup learns that remedy, update
@@ -336,17 +322,11 @@ def test_a_removed_coordination_worktree_fails_closed(tmp_path: Path) -> None:
     _git(mission.repo, "worktree", "remove", "--force", str(mission.topic_checkout))
 
     implemented = _sk(mission, "agent", "action", "implement", "WP02", "--agent", "alice", "--mission", mission.slug)
-    started = _sk(mission, "orchestrator-api", "start-implementation", "--mission", mission.slug, "--wp", "WP02", "--actor", "alice", "--policy", _POLICY)
     implement_output = _flat(implemented)
 
     assert implemented.returncode != 0, f"implement must refuse without the Mission branch checkout. output:\n{implement_output[-3000:]}"
     # Today's order: the work package lookup refuses first ("no tasks directory"), not the resolver.
     assert "Error locating work package" in implement_output, implement_output[-3000:]
     assert f"Workspace: {mission.repo}" not in implement_output and f"Workspace: cd {mission.repo} " not in implement_output, implement_output[-3000:]
-    assert started.returncode != 0, started.stdout[-3000:]
-    # A lookup refusal, never a workspace: WP_NOT_FOUND on this real-CLI shape (the repository root
-    # checkout no longer carries the Mission's work packages); MISSION_NOT_FOUND where no Mission
-    # directory is found at all (WP03 review, residual 8a).
-    assert json.loads(started.stdout)["error_code"] in {"WP_NOT_FOUND", "MISSION_NOT_FOUND"}, started.stdout[-3000:]
     claim_refs = _git(mission.repo, "for-each-ref", "--format=%(refname)", "refs/spec-kitty/")
     assert "WP02" not in claim_refs, f"no claim base may be recorded; refs={claim_refs}"

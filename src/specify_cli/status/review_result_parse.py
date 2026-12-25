@@ -1,9 +1,9 @@
 """Canonical parser for external review-outcome JSON (FR-010, FR-011).
 
-Co-located with :class:`~specify_cli.status.models.ReviewResult` so both verdict
-surfaces -- ``orchestrator-api transition`` and (WP09) ``agent status emit`` --
-validate ``--review-result-json`` through the SAME function rather than each
-re-implementing the shape checks. Depends only on ``json`` and the two ``status``
+Co-located with :class:`~specify_cli.status.models.ReviewResult` so the verdict
+surface (``agent status emit``) validates ``--review-result-json`` through the
+status package's own function rather than re-implementing the shape checks in
+a command module. Depends only on ``json`` and the two ``status``
 siblings (:class:`ReviewResult`, :func:`event_verdicts`) -- no new import cycle,
 since every consumer already imports ``status``.
 """

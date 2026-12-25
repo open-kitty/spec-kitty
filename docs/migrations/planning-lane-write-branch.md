@@ -39,7 +39,7 @@ refused with `IMPLEMENTATION_MISSING`, and operators forced the move into review
 Now, until the Mission lands, the Mission branch is the one place a planning work package is
 written, reviewed and evidenced (operator ruling A', recorded on #7860):
 
-- `agent action implement`, native `implement` and `orchestrator-api start-implementation` name
+- `agent action implement` and native `implement` name
   the coordination worktree as the workspace and say the work is committed on the Mission branch.
 - The claim base is recorded from that checkout, so the move-into-review gate counts the work
   package's own commits.
@@ -234,16 +234,12 @@ spec-kitty doctor coordination --mission <slug> --fix
 
 When the branch exists only as a remote-tracking ref, create the local branch first
 (`git branch <mission-branch> <remote>/<mission-branch>`); the refusal prints that command.
-The orchestrator API reports it as
-`LANE_ALLOCATION_FAILED` with `data.workspace_error_code = "PLANNING_CHECKOUT_MISSING"`.
 
 ## Known residuals
 
 - **The Mission lookup refuses first when the coordination worktree is gone (8a).** The Mission
-  directory and `lanes.json` exist only on the Mission branch, so `orchestrator-api
-  start-implementation` refuses with a lookup code (`WP_NOT_FOUND`, or `MISSION_NOT_FOUND` when
-  no Mission directory is found at all), and `agent action implement` refuses
-  with "Error locating work package: ... has no tasks directory", before the workspace resolver can say `PLANNING_CHECKOUT_MISSING`. Both fail closed
+  directory and `lanes.json` exist only on the Mission branch, so `agent action implement` refuses
+  with "Error locating work package: ... has no tasks directory", before the workspace resolver can say `PLANNING_CHECKOUT_MISSING`. It fails closed
   (no claim is recorded, nothing falls back), but the refusal does not name the remedy above. Run
   `spec-kitty doctor coordination --mission <slug> --fix` in that case too.
 - **`move-task --to done` asks for `--done-override-reason` (#7877)** for a `code_change` work

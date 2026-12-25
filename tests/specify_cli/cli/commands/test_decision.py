@@ -1104,9 +1104,8 @@ def test_cancel_corrupt_index_exits_1_no_traceback(tmp_path: Path) -> None:
 # ``decision open``'s idempotent re-open repair path must present as a
 # structured diagnostic, NOT regress to the global hook's plain-text line.
 # WP07 changed ``_opened_event_exists`` to raise DecisionEventLogReadError
-# (not DecisionError); the orchestrator-api mirror's catchers were updated but
-# the CLI cmd_open catcher was not (whack-a-field, sibling to the corrupt-index
-# handling directly above).
+# (not DecisionError); the CLI cmd_open catcher was not updated with it
+# (whack-a-field, sibling to the corrupt-index handling directly above).
 # ---------------------------------------------------------------------------
 
 

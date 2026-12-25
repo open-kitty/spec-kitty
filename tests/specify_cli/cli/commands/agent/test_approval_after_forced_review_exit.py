@@ -93,22 +93,15 @@ def _force_out_of_review(surface: str, m: h.ReworkMission, monkeypatch: pytest.M
     """Force WP01 to ``blocked`` through one transition surface; ``note`` is the surface's own note flag."""
     if surface == "move-task":
         return h.move(m, h.WP, "blocked", h.THIRD, "--force", *([] if not note else ["--note", *note]))
-    if surface == "status-emit":
-        from specify_cli.cli.commands.agent import status as status_module
+    from specify_cli.cli.commands.agent import status as status_module
 
-        monkeypatch.setattr(status_module, "locate_project_root", lambda *_a, **_k: m.repo)
-        monkeypatch.setattr(status_module, "get_main_repo_root", lambda *_a, **_k: m.repo)
-        argv = ["emit", h.WP, "--to", "blocked", "--actor", "operator", "--mission", m.mission_slug, "--force", "--json"]
-        return CliRunner().invoke(status_module.app, [*argv, *([] if not note else ["--reason", *note])])
-    from specify_cli.orchestrator_api import _common
-    from specify_cli.orchestrator_api.commands import app as orchestrator_app
-
-    monkeypatch.setattr(_common, "_get_main_repo_root", lambda: m.repo)
-    argv = ["transition", "--mission", m.mission_slug, "--wp", h.WP, "--to", "blocked", "--actor", "operator", "--force"]
-    return CliRunner().invoke(orchestrator_app, [*argv, *([] if not note else ["--note", *note])])
+    monkeypatch.setattr(status_module, "locate_project_root", lambda *_a, **_k: m.repo)
+    monkeypatch.setattr(status_module, "get_main_repo_root", lambda *_a, **_k: m.repo)
+    argv = ["emit", h.WP, "--to", "blocked", "--actor", "operator", "--mission", m.mission_slug, "--force", "--json"]
+    return CliRunner().invoke(status_module.app, [*argv, *([] if not note else ["--reason", *note])])
 
 
-@pytest.mark.parametrize("surface", ["move-task", "status-emit", "orchestrator-api"])
+@pytest.mark.parametrize("surface", ["move-task", "status-emit"])
 @pytest.mark.parametrize("lane", ["in_review", "approved"])
 def test_unnoted_force_out_of_review_is_refused_on_every_surface(surface: str, lane: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """#5446: the transition pipeline refuses a verdict-less force out of in_review/approved on every surface."""

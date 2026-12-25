@@ -131,8 +131,9 @@ _ADAPTER_WRAPPER_NAME: dict[str, str] = {}
 #   * ``orchestrator_api/commands.py``'s former ``answer_decision`` (WP08)
 #
 # Both answer paths were removed with the runtime decision-input mechanism
-# (ruling (c), 2026-12-20); the guard stays on both modules so no new
-# direct import reaches the engine privates from them.
+# (ruling (c), 2026-12-20), and the orchestrator-api package itself with the
+# interface (#8569); the guard stays on ``next_cmd.py`` so no new direct
+# import reaches the engine privates from it.
 #
 # Named explicitly (not a recursive repo-wide walk, which would risk
 # unrelated false positives elsewhere in a large codebase) -- these are the
@@ -141,12 +142,7 @@ _ADAPTER_WRAPPER_NAME: dict[str, str] = {}
 # resolve_pending_decision_id`` / ``runtime_bridge_engine._read_snapshot``
 # as part of this same fix, so the guard below closes the class by
 # construction: a future direct import in either file fails this test.
-# The orchestrator-api side is the whole package: #5628 split ``commands.py``
-# into per-concern modules, so every module of it stays in scope.
-_CLI_ADJACENT_MODULES = (
-    Path(__file__).resolve().parents[2] / "src" / "specify_cli" / "cli" / "commands" / "next_cmd.py",
-    *sorted((Path(__file__).resolve().parents[2] / "src" / "specify_cli" / "orchestrator_api").glob("*.py")),
-)
+_CLI_ADJACENT_MODULES = (Path(__file__).resolve().parents[2] / "src" / "specify_cli" / "cli" / "commands" / "next_cmd.py",)
 
 
 def test_no_sibling_module_accesses_engine_planner_privates() -> None:
@@ -154,7 +150,7 @@ def test_no_sibling_module_accesses_engine_planner_privates() -> None:
     ``_internal_runtime.engine``/``.planner`` privates directly (FR-013).
 
     Scope: every top-level sibling under ``src/runtime/next/`` PLUS the two
-    named CLI-adjacent modules in ``_CLI_ADJACENT_MODULES`` (the widened
+    named CLI-adjacent module in ``_CLI_ADJACENT_MODULES`` (the widened
     scope from PR-BOUNDARY-001 -- see the comment above that tuple).
     """
     offenders: list[str] = []

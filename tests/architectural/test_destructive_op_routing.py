@@ -257,7 +257,7 @@ def test_guard_internal_modules_exist() -> None:
 # sites are not merely "absent because the file doesn't exist".
 # ---------------------------------------------------------------------------
 _ROUTED_WORKTREE_REMOVE_SITES: tuple[str, ...] = (
-    # S5 (#7280): the consolidate executor, orchestrator-api and ``mission close --discard`` lane
+    # S5 (#7280): the consolidate executor and ``mission close --discard`` lane
     # legs all go through the one lane-cleanup module.
     "specify_cli/consolidation/lane_cleanup.py",
     "specify_cli/coordination/workspace.py",
@@ -265,9 +265,8 @@ _ROUTED_WORKTREE_REMOVE_SITES: tuple[str, ...] = (
 
 
 def test_live_worktree_removal_sites_route_through_the_guard() -> None:
-    """C-003: merge lane cleanup, coordination teardown+stale-prune, and
-    orchestrator cleanup each call ``guarded_worktree_remove`` -- not a raw
-    ``git worktree remove --force``."""
+    """C-003: merge lane cleanup and coordination teardown+stale-prune each
+    call ``guarded_worktree_remove`` -- not a raw ``git worktree remove --force``."""
     missing = [rel for rel in _ROUTED_WORKTREE_REMOVE_SITES if "guarded_worktree_remove(" not in (SRC_ROOT / rel).read_text(encoding="utf-8")]
     assert not missing, f"Expected routed site(s) no longer call guarded_worktree_remove(...): {missing}"
 
@@ -800,7 +799,6 @@ _ACCEPTANCE_MODULE = SRC_ROOT / "specify_cli" / "acceptance" / "__init__.py"
 #: lane to ``GuardedLaneRemover``, which calls ``guarded_landed_removal``.
 _LANDED_LANE_REMOVER_SITES: tuple[str, ...] = (
     "specify_cli/consolidation/phase_teardown.py",
-    "specify_cli/orchestrator_api/consolidation.py",
     "specify_cli/acceptance/__init__.py",
 )
 
@@ -814,7 +812,7 @@ def test_the_lane_remover_binds_the_landed_removal_entry() -> None:
 
 
 def test_landing_proof_lane_removals_use_the_guarded_remover() -> None:
-    """Consolidate, orchestrator-api and pr-mode acceptance each remove lanes through ``GuardedLaneRemover``."""
+    """Consolidate and pr-mode acceptance each remove lanes through ``GuardedLaneRemover``."""
     missing = [rel for rel in _LANDED_LANE_REMOVER_SITES if "GuardedLaneRemover" not in _called_names(SRC_ROOT / rel)]
     assert not missing, f"landing-proof lane removal no longer uses GuardedLaneRemover: {missing}"
     assert _called_names(_ACCEPTANCE_MODULE) & _LOWER_LEVEL_PRIMITIVES == set()

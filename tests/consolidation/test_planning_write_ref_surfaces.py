@@ -8,8 +8,7 @@ of a default Mission that has not landed, else the target), and the checkout hol
 * **Follow the authority.** A real-git explicit-topology Mission whose true answer is the
   target branch in the repository root checkout. With the reader replaced by a sentinel branch held
   by a sentinel worktree, every planning surface must report the sentinel: the planning lane target,
-  the workspace (``implement``), the claim base, the ``for_review`` gate, the orchestrator API's
-  repo-root lane branch, the evidence window (``consolidate`` / ``accept``) and ``move-task``'s
+  the workspace (``implement``), the claim base, the ``for_review`` gate, the evidence window (``consolidate`` / ``accept``) and ``move-task``'s
   evidence leg. A surface that decides on its own keeps reporting the target and fails here. The
   control test proves the same surfaces report the target without the patch (non-vacuity).
 """
@@ -34,7 +33,6 @@ from specify_cli.lanes.compute import PLANNING_LANE_ID
 from specify_cli.lanes.implement_support import guard_repo_root_claim
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
-from specify_cli.orchestrator_api import wp_lifecycle
 from specify_cli.status import read_events
 from specify_cli.status.models import Lane
 from specify_cli.workspace.context import MISSION_BRANCH_CHECKOUT_KIND, clear_workspace_resolution_caches, resolve_workspace_for_wp
@@ -190,7 +188,6 @@ def _surfaces(repo: Path, sentinel: Path, monkeypatch: pytest.MonkeyPatch) -> di
         "workspace.worktree_path": Path(workspace.worktree_path).resolve(),
         "claim_base": read_claim_base(repo, _SLUG, _WP),
         "for_review_gate.lane_branch": gate.lane_branch,
-        "orchestrator._repo_root_lane_branch": wp_lifecycle._repo_root_lane_branch(repo, _SLUG, manifest),
         "planning_evidence_window.end": window[1] if window is not None else _TARGET,
         "move_task.window.end": move_window[1] if move_window is not None else _TARGET,
     }
@@ -212,7 +209,6 @@ def test_without_the_patch_every_surface_reports_the_target(tmp_path: Path, monk
         "workspace.worktree_path": repo.resolve(),
         "claim_base": _git(repo, "rev-parse", "HEAD"),
         "for_review_gate.lane_branch": _TARGET,
-        "orchestrator._repo_root_lane_branch": _TARGET,
         "planning_evidence_window.end": _TARGET,
         "move_task.window.end": _TARGET,
     }
@@ -240,7 +236,6 @@ def test_every_planning_surface_follows_the_one_authority(tmp_path: Path, monkey
         "workspace.worktree_path": sentinel.resolve(),
         "claim_base": _git(sentinel, "rev-parse", "HEAD"),
         "for_review_gate.lane_branch": _SENTINEL,
-        "orchestrator._repo_root_lane_branch": _SENTINEL,
         "planning_evidence_window.end": _SENTINEL,
         "move_task.window.end": _SENTINEL,
     }

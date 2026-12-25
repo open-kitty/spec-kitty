@@ -1,12 +1,12 @@
 # Security Position: Spec Kitty
 
-**Last updated**: 2026-02-18
+**Last updated**: 2026-12-25
 
 ## Executive Summary
 
 Spec Kitty core is a deterministic workflow CLI. It does not force external AI tools into unrestricted execution modes.
 
-As of 2026-02-18, autonomous orchestration is externalized behind a host CLI contract and is optional.
+Spec Kitty ships no autonomous orchestrator and no external orchestration interface. The `spec-kitty orchestrator-api` interface was withdrawn on 2026-12-25 (#8569); an agent or tool drives Spec Kitty through the same ordinary CLI commands an operator uses.
 
 ## What Spec Kitty Core Does
 
@@ -18,8 +18,8 @@ As of 2026-02-18, autonomous orchestration is externalized behind a host CLI con
 
 1. **No forced YOLO mode in core**: core does not set external AI CLI approval/sandbox/network flags.
 2. **State authority in host CLI**: workflow mutations must go through host commands.
-3. **Orchestrator is optional**: autonomous runtime is external (`spec-kitty-orchestrator`) and can be disallowed by policy.
-4. **Policy metadata required for run-affecting orchestration calls**: host validates and records policy metadata.
+3. **No autonomous runtime in core**: Spec Kitty ships no autonomous orchestrator. The former external provider (`spec-kitty-orchestrator`) and `spec-kitty-mcp` are archived, and the `orchestrator-api` interface they used is withdrawn.
+4. **One door for automation**: an agent or tool that automates Spec Kitty runs the ordinary CLI commands (with `--json` where it needs machine-readable output), under the same guards as an operator.
 5. **No direct provider to SaaS write path**: observability is host-event driven.
 
 ## Enterprise Deployment Guidance
@@ -30,5 +30,4 @@ As of 2026-02-18, autonomous orchestration is externalized behind a host CLI con
 
 ## Clarification
 
-Historic concerns about bundled autonomous paths in earlier implementations are addressed by current separation:
-core host workflow in `spec-kitty`, optional external provider in `spec-kitty-orchestrator`.
+Historic concerns about bundled autonomous paths in earlier implementations are addressed: core host workflow lives in `spec-kitty`, which bundles no autonomous runtime and no external orchestration interface. The former external provider in `spec-kitty-orchestrator` is archived, and any autonomous driver you run is a separately governed component.

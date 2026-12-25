@@ -342,7 +342,7 @@ def test_the_write_side_reads_the_declared_target_after_settlement(settled_root_
     assert seam.write_target(MissionArtifactKind.TRACER_FILE).ref == mission.topic
     assert seam.write_target(MissionArtifactKind.WORK_PACKAGE_TASK).ref == mission.topic
     assert resolve_action_context(mission.root, action="tasks", feature=mission.slug).target_branch == "dev"
-    # ``consolidate`` / ``orchestrator-api`` resolve the landing branch through this helper: it must agree.
+    # ``consolidate`` resolves the landing branch through this helper: it must agree.
     assert resolve_merge_target_branch(mission.root, mission.slug, None) == ("dev", "meta.json")
     # The phase probe still reads the root checkout, which is sound only because the landing alone records
     # ``baseline_merge_commit``: a settled, unlanded Mission is PRE_CONSOLIDATION.

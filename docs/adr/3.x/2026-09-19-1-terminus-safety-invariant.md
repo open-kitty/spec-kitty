@@ -5,7 +5,7 @@ status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-09-19'
-updated: '2026-12-13T00:00:00Z'
+updated: '2026-12-25T00:00:00Z'
 ---
 
 ## Context and Problem Statement
@@ -1006,6 +1006,16 @@ file after its landing had verified.
 still refuses or lands a commit made after the landing tip),
 `tests/consolidation/test_late_window_base_resume.py` and `test_pre_landing_window.py` (base
 selection, the field's write and clear).
+
+### Amendment 2026-12-25 — the orchestrator-api landing path is withdrawn (#8569)
+
+The `spec-kitty orchestrator-api` interface is withdrawn
+([`2026-12-25-1`](../4.x/2026-12-25-1-the-orchestrator-api-interface-is-withdrawn.md)). `orchestrator-api consolidate-mission` was a second landing
+executor with no rollback door; every part of this record about it is withdrawn: its own lane
+consolidation, its duplicated bookkeeping preflight, its `PREFLIGHT_FAILED` failure envelope and
+`data.teardown_error_code`, and the residuals that say "the orchestrator-api path has no rollback
+door" or that it never re-baselines. `spec-kitty consolidate` is the one landing executor, and
+the one rollback authority this record decides is unchanged.
 
 ## Alternatives Considered
 

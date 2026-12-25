@@ -51,11 +51,11 @@ classifiers = [
 dependencies = [
     # Upper bound #3794: every typer in [0.24.1, 0.28) is a surface this code
     # is exercised against (0.24.x lock, 0.25 pre-vendoring, 0.26/0.27 vendored
-    # typer._click eras — see orchestrator_api/commands.py's shim); an
+    # typer._click eras); an
     # unbounded range let fresh resolves pick untested future majors of the
     # private typer._click surface and break at import time.
     "typer>=0.27.3,<0.28",
-    "click>=8.2.1",  # Used directly in cli/helpers.py, selector_resolution.py, orchestrator_api, widen/review; typer>=0.26 no longer re-exports click
+    "click>=8.2.1",  # Used directly in cli/helpers.py, selector_resolution.py, widen/review; typer>=0.26 no longer re-exports click
     "rich>=14.3.3",
     "pygments>=2.20.0",  # CVE-2026-4539 fix; transitive dep of rich, pinned explicitly
     "charset-normalizer>=3.4,<4",  # encoding detection in kernel.encoding_recovery (FR-016; was transitive via requests)
@@ -419,7 +419,6 @@ module = [
     "charter.offering.packs.pack_layout",           # resolve_pack_layout() -> tuple[Path | None, Path] (drg/org_pack_loader.py, #6059)
     "specify_cli.lanes.branch_naming",              # *_lock_dir_name() -> str (status/mission_write.py)
     "specify_cli.status.locking",                   # holds_status_lock() -> bool (status/mission_write.py)
-    "specify_cli.orchestrator_api._common",         # _fail() -> NoReturn (orchestrator_api verbs)
     "specify_cli.consolidation.mission_number",     # is_assigned_mission_number() -> bool (check-prerequisites)
     "charter.packs",                                # facade re-exporting RetiredPackFieldError (charter generate)
     "charter.offering.packs.retired_fields",        # RetiredPackFieldError.code (charter generate)
@@ -475,7 +474,6 @@ module = [
     "specify_cli.mission_v1",
     "runtime.next.decision",
     "runtime.next.runtime_bridge",
-    "specify_cli.orchestrator_api.commands",
     "specify_cli.scripts.validate_encoding",
     "specify_cli.status.validate",
     "specify_cli.template.github_client",
@@ -572,7 +570,6 @@ pytest_add_cli_args = [
     "--ignore=tests/unit/agent/",
     "--ignore=tests/unit/mission_v1/",
     "--ignore=tests/unit/next/",
-    "--ignore=tests/unit/orchestrator_api/",
     "--ignore=tests/unit/runtime/",
     "--ignore=tests/specify_cli/cli/commands/agent/",
     "--ignore=tests/specify_cli/core/",
@@ -619,7 +616,6 @@ also_copy = [
     "src/specify_cli/runtime/",  # Copy runtime
     "src/specify_cli/events/",  # Copy events
     "src/specify_cli/dossier/",  # Copy dossier
-    "src/specify_cli/orchestrator_api/",  # Copy orchestrator API
     "src/specify_cli/mission_v1/",  # Copy mission v1
     "src/specify_cli/scripts/",  # Copy scripts
     "src/specify_cli/skills/",  # Copy skills distribution runtime

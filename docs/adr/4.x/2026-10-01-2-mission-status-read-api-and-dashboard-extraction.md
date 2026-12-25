@@ -5,7 +5,7 @@ status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-10-01'
-updated: '2026-10-30T00:00:00Z'
+updated: '2026-12-25T00:00:00Z'
 ---
 
 **Status:** Accepted (2026-10-12). D-1 and D-2 recorded a direction the operator stated on
@@ -457,3 +457,13 @@ Which sentences above are superseded in wording (their decisions stand unchanged
   The conformance gate is unchanged and remains the reason the pair is acceptable.
 
 Nothing else in this record changes.
+
+## Amendment 2026-12-25: the orchestrator-api reads are withdrawn (#8569)
+
+The `spec-kitty orchestrator-api` interface is withdrawn
+([`2026-12-25-1`](2026-12-25-1-the-orchestrator-api-interface-is-withdrawn.md)). The parts of this record that name its reads are withdrawn with it:
+`orchestrator-api mission-state` and `list-ready` no longer exist, so the promise to keep their
+verbs and envelopes and to re-point them to this API (#5532) is void. The read API decided here
+remains the intended read interface for programmatic consumers. Until the CLI offers it,
+programmatic readers use `--json` on ordinary commands (`agent tasks status --json`,
+`next --json`). Nothing else in this record changes.

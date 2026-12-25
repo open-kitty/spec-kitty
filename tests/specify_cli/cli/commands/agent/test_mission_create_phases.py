@@ -193,9 +193,8 @@ def test_run_create_core_phase_handles_creation_error(monkeypatch: pytest.Monkey
 
 def test_run_create_core_phase_carries_typed_error_code_into_json(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """#3861: the delegate's typed failure reason travels in the ``--json``
-    error payload as ``error_code`` so scripted callers (the orchestrator-api
-    ``specify`` verb) classify on the structured code, never on message
-    prose. A generic ``MissionCreationError`` (no typed reason) still emits
+    error payload as ``error_code`` so scripted callers classify on the
+    structured code, never on message prose. A generic ``MissionCreationError`` (no typed reason) still emits
     the bare ``{"error": ...}`` shape -- no code is invented for it."""
 
     import json

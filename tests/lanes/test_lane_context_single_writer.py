@@ -1,9 +1,8 @@
 """FR-022 (#5100): the lane allocator module is the single lane-context writer.
 
-Every lane allocation path (implement, orchestrator API, crash recovery)
-persists the lane ``WorkspaceContext`` through
-``worktree_allocator.persist_lane_context`` -- the ONE call site of
-``save_context`` under ``lanes/`` and ``orchestrator_api/``.
+Every lane allocation path (implement, crash recovery) persists the lane
+``WorkspaceContext`` through ``worktree_allocator.persist_lane_context`` -- the
+ONE call site of the workspace ``save_context`` under ``src/specify_cli/``.
 """
 
 from __future__ import annotations

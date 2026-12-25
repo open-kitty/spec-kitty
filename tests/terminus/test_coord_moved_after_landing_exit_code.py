@@ -3,11 +3,10 @@
 The behaviour itself (the branch delete is a compare-and-swap, the late commit
 survives, ``--resume`` projects it) and the real-CLI exit code 75 with the
 ``COORD_MOVED_AFTER_LANDING`` code are pinned by
-``tests/terminus/test_coord_teardown_cas_branch_delete.py`` and
-``tests/orchestrator_api/test_mission_branch_delete_cas.py``. This file pins what
+``tests/terminus/test_coord_teardown_cas_branch_delete.py``. This file pins what
 automation keys on at the unit seam: the code and the distinct exit code of the
-teardown error, both asserted by value, next to the existing message; the early
-teardown-gate window that stays a plain exit 1; and the orchestrator-api message.
+teardown error, both asserted by value, next to the existing message; and the early
+teardown-gate window that stays a plain exit 1.
 """
 
 from __future__ import annotations
@@ -20,8 +19,6 @@ import pytest
 
 from specify_cli.consolidation import phase_teardown, run_state
 from specify_cli.git.ref_advance import RefDeleteMismatchError
-from specify_cli.lanes.models import ExecutionLane, LanesManifest
-from specify_cli.orchestrator_api import consolidation
 from tests.terminus.conftest import _cli_env as cli_env
 from tests.terminus.conftest import build_coord_mission
 from tests.terminus.test_coord_teardown_cas_branch_delete import _COORD_MOVED_CODE, _COORD_MOVED_EXIT, _flat
@@ -88,37 +85,3 @@ def test_5637_a_tip_that_moves_before_the_teardown_gate_is_a_rendered_refusal_wi
     assert result.returncode == 1 and "Traceback" not in combined, combined
     assert _COORD_MOVED_CODE not in combined
     assert mission.rev(mission.coord_branch), "nothing may be torn down: the coordination branch must survive"
-
-
-def test_orchestrator_api_moved_mission_branch_names_the_code(tmp_path: Path) -> None:
-    repo = tmp_path / "repo"
-    repo.mkdir()
-
-    def git(*args: str) -> str:
-        return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True).stdout.strip()
-
-    branch = "kitty/mission-orch-moved-01M5570P"
-    git("init", "-q", "-b", "main")
-    git("-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "seed")
-    git("branch", branch)
-    approved = git("rev-parse", branch)
-    late = git("-c", "user.name=L", "-c", "user.email=l@example.invalid", "commit-tree", git("rev-parse", "main^{tree}"), "-p", branch, "-m", "late")
-    git("update-ref", f"refs/heads/{branch}", late)
-    manifest = LanesManifest(
-        version=1,
-        mission_slug="orch-moved-01M5570P",
-        mission_id="orch-moved-01M5570P",
-        mission_branch=branch,
-        target_branch="main",
-        lanes=[ExecutionLane(lane_id="lane-a", wp_ids=("WP01",), write_scope=(), predicted_surfaces=(), depends_on_lanes=(), parallel_group=0)],
-        computed_at="2026-01-01T00:00:00+00:00",
-        computed_from="test",
-    )
-
-    with pytest.raises(RuntimeError) as raised:
-        consolidation._delete_mission_branch_at(repo, manifest, approved)
-
-    message = str(raised.value)
-    assert message.endswith(f" Error code: {_COORD_MOVED_CODE}.")
-    assert f"git log main..{branch}" in message, "the existing message is kept"
-    assert git("rev-parse", branch) == late

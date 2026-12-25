@@ -81,9 +81,8 @@ _ALLOWED_WRITE_SEAM_CALLERS: dict[str, str] = {
 
 #: Production callers of ``record_acceptance`` (``mission_metadata.py``) are
 #: pinned to exactly one site: ``acceptance/__init__.py``'s
-#: pre-stamp-guard helper. Host ``accept`` and orchestrator ``accept-mission``
-#: both stamp through it, so a second direct caller would be an unguarded
-#: stamp path.
+#: pre-stamp-guard helper. Host ``accept`` stamps through it, so a second
+#: direct caller would be an unguarded stamp path.
 _ALLOWED_RECORD_ACCEPTANCE_CALLERS: dict[str, str] = {
     "src/specify_cli/acceptance/__init__.py::_stamp_acceptance_record": (
         "the pre-stamp-guard helper -- records acceptance inside "

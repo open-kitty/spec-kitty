@@ -190,9 +190,14 @@ _STATUS_BY_FAMILY: dict[int, tuple[WriteRefusalCode, ...]] = {
 #: The HTTP status each refusal code fixes.
 REFUSAL_STATUS: Mapping[WriteRefusalCode, int] = MappingProxyType({code: status for status, codes in _STATUS_BY_FAMILY.items() for code in codes})
 
-#: Codes the contract mints because the CLI has no counterpart today.
+#: Codes the contract mints because the CLI has no counterpart today. The first
+#: four lost theirs with the orchestrator-api, their only CLI raise site (#8569).
 PROTOCOL_ONLY_CODES: frozenset[WriteRefusalCode] = frozenset(
     {
+        _C.TRANSITION_REJECTED,
+        _C.WP_ALREADY_CLAIMED,
+        _C.DEPENDENCIES_NOT_SATISFIED,
+        _C.WP_NOT_FOUND,
         _C.COORDINATION_REF_MOVED,
         _C.COORDINATION_REF_CHECKED_OUT,
         _C.COORDINATION_LEDGER_UNREADABLE,

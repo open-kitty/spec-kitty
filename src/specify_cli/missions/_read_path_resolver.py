@@ -779,9 +779,8 @@ def read_primary_meta(repo_root: Path, handle: str, *, resolver: MissionResolver
     (FR-011 / M3). The caller's ``declares_coordination`` topology gate then
     decides fail-closed vs. primary-read.
 
-    Lifted from the orchestrator prototype ``orchestrator_api/_common.py``
-    so the seam and the orchestrator share ONE primitive (NFR-004) rather
-    than two parallel cascades.
+    Every read seam shares this ONE primitive (NFR-004) rather than keeping
+    parallel cascades.
 
     ``resolver`` (#6788): optional :class:`~mission_runtime.MissionResolver`
     threaded into the raw-miss canonicalization below, so a caller that holds
@@ -1100,13 +1099,11 @@ def resolve_handle_to_read_path(
 ) -> Path:
     """Resolve a mission *handle* to its topology-aware read-surface directory.
 
-    THE single guarded read-side seam (IC-01; FR-001, FR-004, FR-005-invariant),
-    lifted from the working orchestrator prototype
-    (``orchestrator_api/_common.py:_resolve_mission_dir`` + ``_read_primary_meta``).
+    THE single guarded read-side seam (IC-01; FR-001, FR-004, FR-005-invariant).
     Every read-side migration consumes this so exactly ONE definition exists
     (NFR-004).
 
-    Body (the prototype pattern, in order):
+    Body (in order):
 
     0. ``canonical_status_read_root(repo_root)`` — a lane worktree is never a
        status-surface root (#6466): its fork-time copy of the mission directory

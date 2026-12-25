@@ -56,8 +56,8 @@ modules within a single-process CLI application. The main ones map as follows.
 | **Control Plane** | `src/specify_cli/cli/` | `specify_cli` | Typer-based CLI. Single user entry point for all commands. |
 | **Kitty-core** | `src/specify_cli/core/`, `mission.py`, `mission_v1/`, `missions/`, `template/`, `runtime/` | `specify_cli` | Planning pipeline (specify→plan→tasks). The next-action loop itself lives at `src/runtime/next/_internal_runtime/` (`specify_cli/next` is gone). |
 | **Event Store** | `src/specify_cli/status/` | `specify_cli` | JSONL event logs (`store.py`), reducer (`reducer.py`), WP frontmatter, `meta.json`. Filesystem-only today. |
-| **Orchestration** | `src/specify_cli/orchestrator_api/`, `consolidation/`, `post_merge/`, `lanes/`, `workspace/` | `specify_cli` | Lifecycle engine, worktree management, lane consolidation. (The former local `sync/` transport was retired in the convergence, and the tracker projection with the tracker integration, ADR 2026-12-17-1.) |
-| **Dashboard** | None in the CLI (the former dashboard package was removed, #5530) | external | The container now lives outside the CLI. Interim read path: `spec-kitty agent tasks status` and `orchestrator-api mission-state`. Replacement UIs, in their own repository, will consume the planned Mission Status Read API (#5528; [ADR 2026-10-01-2](../../adr/4.x/2026-10-01-2-mission-status-read-api-and-dashboard-extraction.md), Accepted — open-core producer surface). |
+| **Orchestration** | `consolidation/`, `post_merge/`, `lanes/`, `workspace/` | `specify_cli` | Lifecycle engine, worktree management, lane consolidation. (The former local `sync/` transport was retired in the convergence, and the tracker projection with the tracker integration, ADR 2026-12-17-1.) |
+| **Dashboard** | None in the CLI (the former dashboard package was removed, #5530) | external | The container now lives outside the CLI. Interim read path: `spec-kitty agent tasks status --json`. Replacement UIs, in their own repository, will consume the planned Mission Status Read API (#5528; [ADR 2026-10-01-2](../../adr/4.x/2026-10-01-2-mission-status-read-api-and-dashboard-extraction.md), Accepted — open-core producer surface). |
 | **Agent Tool Connectors** | Core's command shells in `src/specify_cli/assets/commands/` → deployed as `.claude/`, `.codex/`, `.amazonq/`, etc.; step prompts come at runtime from the Mission's recorded definition (`kitty-specs/<mission>/mission-type/`) | `specify_cli` | One rendered shell per command per agent. Since 4.0.0 no pack is pinned or rendered: Mission Type definitions come from Open Packs or the Charter provider. |
 | **Skills Installer** | `src/specify_cli/skills/` | `specify_cli` | Deployment bridge introduced in mission 055. `SkillRegistry` discovers canonical skills from `src/specify_cli/assets/skills/`; `ManagedSkillManifest` tracks installed files by hash for drift detection; `installer.py` and `verifier.py` deploy skills into agent directories alongside command templates during `spec-kitty init`. |
 | **Charter Offering** | Removed from Core in 4.0.0 (Mission `core-consumes-only-01MA3P9W`) | external (`spec-kitty-charter`) | Doctrine is authored in Open Packs and established by the Charter service. Core's own operating skills ship from `src/specify_cli/assets/skills/`. |
@@ -118,7 +118,7 @@ them as live.
 |---|---|
 | Host-owned authority is non-negotiable | ✅ All state mutations go through `status/emit.py` — agents cannot bypass |
 | Agent Tools are external | ✅ Agents receive rendered prompts; they do not call `specify_cli` directly |
-| Dashboard is read-only | ✅ No dashboard ships in the CLI; the read surfaces (`agent tasks status`, `orchestrator-api mission-state`) have no write path |
+| Dashboard is read-only | ✅ No dashboard ships in the CLI; the read surface (`agent tasks status`) has no write path |
 | Tracker integration is optional | ✅ Tracker modules are feature-gated; system works without them |
 | Repository is canonical state | ✅ All persistence is filesystem-based; no external state authority |
 
@@ -445,8 +445,8 @@ architecture:
 4. **No single status read contract yet:** The former bundled dashboard's
    `dashboard/scanner.py` read WP frontmatter files directly, bypassing the
    Event Store abstraction; it was removed (#5530). The
-   orchestrator-api reads (`mission-state`, `list-ready`) and `agent tasks status`
-   each reduce the event log again, and do not all use the same reducer. The fix is
+   `agent tasks status` and other readers each reduce the event log again, and do not
+   all use the same reducer. The fix is
    one Mission Status Read API that every display and external consumer reads
    through ([ADR 2026-10-01-2](../../adr/4.x/2026-10-01-2-mission-status-read-api-and-dashboard-extraction.md), Accepted — open-core producer surface).
 

@@ -441,7 +441,7 @@ below.
 | `domain:upgrade` | `src/specify_cli/upgrade/` (incl. `upgrade/migrations/`) + `cli/commands/upgrade.py` — `spec-kitty upgrade`: version detection, migration registry/runner, redeploying generated commands and skills |
 | `domain:review` | `src/specify_cli/review/` + `cli/commands/review/` — WP review cycle, verdicts, arbiter, the pre-review transition gate (`gate_registry`, `pre_review_gate`), and the `spec-kitty review` mission-review gates |
 | `domain:acceptance` | `src/specify_cli/acceptance/` — the `accept` gate: acceptance matrix, verify, `summary_core` path conventions |
-| `domain:orchestrator` | `src/specify_cli/orchestrator_api/` — the `orchestrator-api` external machine contract (JSON envelope + subcommands), documented in `docs/api/orchestrator-api.md` |
+| `domain:orchestrator` | Historical: the `orchestrator-api` external machine contract, withdrawn in 4.0.0 (#8569, ADR `2026-12-25-1`). No live source; use it only for issues about the withdrawal itself. |
 | `domain:contracts` | `src/specify_cli/contracts/` + `docs/contracts/` — payload / handoff-packet contract registry |
 | `domain:docs` | `docs/` + `scripts/docs/` + `src/specify_cli/docs/` + `cli/commands/docs.py` — documentation content, docs build/freshness tooling, and the `docs query` retrieval index |
 | `domain:ci` | GitHub Actions workflows (`.github/workflows/`) + `scripts/ci/` — pipeline, gate selection, coverage aggregation |

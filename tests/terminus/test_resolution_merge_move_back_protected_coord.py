@@ -2,7 +2,7 @@
 
 The refusal's recovery block (``approved_bound._unreviewed_merge_block``) prints one send-back line per work
 package (``approved_bound.move_back_command``). The docs (ADR ``2026-10-04-5`` Amendment 2026-11-26, the
-orchestrator-api code table, the recovery how-to) quote that line, so it is the single authority: this test runs
+recovery how-to) quote that line, so it is the single authority: this test runs
 it, exactly as printed, through the real CLI on the route fixture's coordination topology (a coordination branch,
 target ``main``), and asserts that it exits 0, that the work package leaves ``approved``, and that ``main`` is
 untouched. Real git, no in-process status write.

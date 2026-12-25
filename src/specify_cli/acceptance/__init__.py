@@ -451,11 +451,9 @@ def _filter_coordination_residue(
 
 
 #: Canonical "not ready" wording for a failed host readiness verdict
-#: (``summary.ok is False``). Single-sourced (review cycle 1, WP03 nit) so
-#: every caller -- ``perform_acceptance`` below and orchestrator-api's
-#: ``accept_mission`` (``orchestrator_api/consolidation.py``) -- describes the
-#: same refusal with the identical string, rather than each holding its own
-#: copy that can drift.
+#: (``summary.ok is False``). Single-sourced (review cycle 1, WP03 nit) and
+#: exported, so ``perform_acceptance`` below and any caller that describes the
+#: same refusal use the identical string rather than a copy that can drift.
 ACCEPTANCE_CHECKS_FAILED_MESSAGE = "Acceptance checks failed; run verify to see outstanding issues."
 
 
@@ -617,7 +615,7 @@ class AcceptanceSummary:
     #: #7566: the reason given with ``accept --waive-path-conventions`` for this
     #: run (``None`` when not waived). Path-convention misses were advisory for
     #: this summary, and :func:`_stamp_acceptance_record` records the reason on
-    #: the acceptance history entry. Never set on the orchestrator-api path.
+    #: the acceptance history entry.
     path_conventions_waiver_reason: str | None = None
 
     def _operator_provenance_by_wp(self) -> dict[str, bool]:
@@ -2478,7 +2476,6 @@ def perform_acceptance(
 
 
 __all__ = [
-    "ACCEPTANCE_CHECKS_FAILED_MESSAGE",
     "ACCEPTANCE_HISTORY_FIELD",
     "ACCEPTANCE_PROVENANCE_FIELDS",
     "AcceptanceError",

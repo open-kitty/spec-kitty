@@ -2,8 +2,8 @@
 
 ``consolidate`` lands a Mission onto its target. Before this check it never read the acceptance
 record, so a Mission whose ``accept`` never ran (``meta.json`` with no ``accepted_at``) landed with
-exit 0 and "Reconciliation verified". One verdict, read by the entry preflight, the ``--dry-run``
-forecast and ``orchestrator-api consolidate-mission``.
+exit 0 and "Reconciliation verified". One verdict, read by the entry preflight and the ``--dry-run``
+forecast.
 """
 
 from __future__ import annotations
@@ -24,8 +24,9 @@ def acceptance_not_recorded_refusal(main_repo: Path, mission_slug: str, *, targe
     Read from the ``meta.json`` ``accept`` writes into (:func:`specify_cli.acceptance.accept_record_dir`),
     through the fail-closed reader (:func:`specify_cli.core.paths.load_meta_fail_closed`). Every recorder sets
     a non-empty ``accepted_at`` there: ``spec-kitty accept`` in ``local`` and ``pr`` mode (lenient and
-    strict alike) and ``orchestrator-api accept-mission``. ``accept --mode checklist`` records
-    nothing, so it does not count.
+    strict alike), and an acceptance recorded in mode ``orchestrator`` before that recorder was
+    withdrawn (#8569) carries one too. ``accept --mode checklist`` records nothing, so it does not
+    count.
 
     Refused when no merge record exists and ``meta.json`` there:
 

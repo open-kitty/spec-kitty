@@ -13,7 +13,7 @@ Two tracks exist and should remain distinct:
 
 1. **Skills** — how an external agent correctly uses Spec Kitty itself:
    runtime-next control loop, governance context from the project's provider,
-   review workflow, setup/repair, git workflow, orchestrator API.
+   review workflow, setup/repair, git workflow.
 
 2. **Doctrine mission composition** — how a team does product work: which
    steps a mission follows, what procedures each step delegates to, which
@@ -66,7 +66,7 @@ Families:
 - `spk-admin-*`: setup, agent config, upgrade.
 - `spk-practice-*`: bulk-edit policy, compact visual communication grounded in
   diagram doctrine, behavior-preserving code reduction.
-- `spk-integrate-*`: orchestrator API, CI, external automation.
+- `spk-integrate-*`: CI, external automation.
 - `spk-meta-*`: skill discovery and future skill authoring.
 
 Generated slash-command files keep their command names
@@ -105,7 +105,6 @@ hierarchy moves to `spk-*`; none of them uses a command name.
 | `spk-admin-git-workflow` | Git and worktree workflows |
 | `spk-practice-show-me` | Compact visuals, diagrams, and TUI status rendering |
 | `spk-practice-bulk-edit` | Detect bulk-edit intent and drive occurrence-map guardrail (DIRECTIVE_035) |
-| `spk-integrate-orchestrator-api` | External orchestrator API |
 | `spk-meta-skill-map` | Discovery and naming convention |
 | `spk-meta-skill-authoring` | Future skill authoring |
 
@@ -119,7 +118,6 @@ hierarchy moves to `spk-*`; none of them uses a command name.
 | `spec-kitty-program-orchestrate` | Multi-repo program orchestration: drive several missions end-to-end in dependency order with parallel sub-agents and a pulse-heartbeat safety net |
 | `spec-kitty-setup-doctor` | Installation diagnostics and repair |
 | `spec-kitty-git-workflow` | Git operations, worktree lifecycle, safe-commit pattern |
-| `spec-kitty-orchestrator-api-operator` | External automation via orchestrator-api |
 
 ## Source Location
 

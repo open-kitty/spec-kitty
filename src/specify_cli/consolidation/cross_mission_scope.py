@@ -20,8 +20,7 @@ definition of ownership.
 * **Inherited history** (#6771 ``--dependency-ref``, #7560 pre-Mission history) is not this
   Mission's change, as on the other squash axes; a claim-free caller passes none.
 
-The claim builder refuses on it before the first mutation, so ``--dry-run`` forecasts it too;
-``orchestrator-api consolidate-mission`` refuses on it before its first merge.
+The claim builder refuses on it before the first mutation, so ``--dry-run`` forecasts it too.
 """
 
 from __future__ import annotations
@@ -38,8 +37,7 @@ from specify_cli.consolidation.reconciliation_kernel import _is_bookkeeping
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.ownership.matching import matches_owned, owned_patterns
 
-#: The refusal code, shared by ``spec-kitty consolidate`` (a claim refusal) and
-#: ``orchestrator-api consolidate-mission`` (``data.preflight_error_code``).
+#: The refusal code of ``spec-kitty consolidate`` (a claim refusal).
 OTHER_MISSION_CHANGE_UNAUTHORIZED = "OTHER_MISSION_CHANGE_UNAUTHORIZED"
 
 #: Another Mission's status pair: judged by ``OTHER_MISSION_STATUS_CHANGED`` (#7930), never authorisable.
@@ -412,7 +410,6 @@ def landing_refusal(
 
 
 __all__ = [
-    "OTHER_MISSION_CHANGE_UNAUTHORIZED",
     "InheritedHistory",
     "landing_refusal",
 ]

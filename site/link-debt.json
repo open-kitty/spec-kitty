@@ -590,6 +590,48 @@
       "reason": "broken link inside an immutable history body (pre-existing); the body is never rewritten"
     },
     {
+      "gate": "built-links",
+      "source": "changelog/1x/orchestration-and-api.md",
+      "target": "../../api/orchestrator-api.md",
+      "reason": "the page was removed with the orchestrator-api withdrawal (#8569, ADR 2026-12-25-1); the history body is never rewritten"
+    },
+    {
+      "gate": "built-links",
+      "source": "changelog/1x/orchestration-and-api.md",
+      "target": "../../guides/how-to/collaboration/build-custom-orchestrator.md",
+      "reason": "the page was removed with the orchestrator-api withdrawal (#8569, ADR 2026-12-25-1); the history body is never rewritten"
+    },
+    {
+      "gate": "built-links",
+      "source": "changelog/1x/orchestration-and-api.md",
+      "target": "../../guides/how-to/collaboration/run-external-orchestrator.md",
+      "reason": "the page was removed with the orchestrator-api withdrawal (#8569, ADR 2026-12-25-1); the history body is never rewritten"
+    },
+    {
+      "gate": "built-links",
+      "source": "changelog/2x/orchestration-and-api.md",
+      "target": "../../api/orchestrator-api.md",
+      "reason": "the page was removed with the orchestrator-api withdrawal (#8569, ADR 2026-12-25-1); the history body is never rewritten"
+    },
+    {
+      "gate": "built-links",
+      "source": "changelog/2x/orchestration-and-api.md",
+      "target": "../../guides/how-to/collaboration/build-custom-orchestrator.md",
+      "reason": "the page was removed with the orchestrator-api withdrawal (#8569, ADR 2026-12-25-1); the history body is never rewritten"
+    },
+    {
+      "gate": "built-links",
+      "source": "changelog/2x/orchestration-and-api.md",
+      "target": "../../guides/how-to/collaboration/run-external-orchestrator.md",
+      "reason": "the page was removed with the orchestrator-api withdrawal (#8569, ADR 2026-12-25-1); the history body is never rewritten"
+    },
+    {
+      "gate": "built-links",
+      "source": "changelog/release-notes-3.2.6.md",
+      "target": "../api/orchestrator-api.md#design-phase-commands",
+      "reason": "the page was removed with the orchestrator-api withdrawal (#8569, ADR 2026-12-25-1); the history body is never rewritten"
+    },
+    {
       "gate": "check-links",
       "source": "adr/3.x/2026-04-25-1-shared-package-boundary.md",
       "target": "../../../tests/contract/spec_kitty_tracker_consumer/",
@@ -878,6 +920,48 @@
       "reason": "unpublished by #6932 (operator ruling 2026-11-09); #6933 redirects the route to the section hub"
     },
     {
+      "gate": "check-links",
+      "source": "changelog/1x/orchestration-and-api.md",
+      "target": "../../api/orchestrator-api.md",
+      "reason": "the page was removed with the orchestrator-api withdrawal (#8569, ADR 2026-12-25-1); the history body is never rewritten"
+    },
+    {
+      "gate": "check-links",
+      "source": "changelog/1x/orchestration-and-api.md",
+      "target": "../../guides/how-to/collaboration/build-custom-orchestrator.md",
+      "reason": "the page was removed with the orchestrator-api withdrawal (#8569, ADR 2026-12-25-1); the history body is never rewritten"
+    },
+    {
+      "gate": "check-links",
+      "source": "changelog/1x/orchestration-and-api.md",
+      "target": "../../guides/how-to/collaboration/run-external-orchestrator.md",
+      "reason": "the page was removed with the orchestrator-api withdrawal (#8569, ADR 2026-12-25-1); the history body is never rewritten"
+    },
+    {
+      "gate": "check-links",
+      "source": "changelog/2x/orchestration-and-api.md",
+      "target": "../../api/orchestrator-api.md",
+      "reason": "the page was removed with the orchestrator-api withdrawal (#8569, ADR 2026-12-25-1); the history body is never rewritten"
+    },
+    {
+      "gate": "check-links",
+      "source": "changelog/2x/orchestration-and-api.md",
+      "target": "../../guides/how-to/collaboration/build-custom-orchestrator.md",
+      "reason": "the page was removed with the orchestrator-api withdrawal (#8569, ADR 2026-12-25-1); the history body is never rewritten"
+    },
+    {
+      "gate": "check-links",
+      "source": "changelog/2x/orchestration-and-api.md",
+      "target": "../../guides/how-to/collaboration/run-external-orchestrator.md",
+      "reason": "the page was removed with the orchestrator-api withdrawal (#8569, ADR 2026-12-25-1); the history body is never rewritten"
+    },
+    {
+      "gate": "check-links",
+      "source": "changelog/release-notes-3.2.6.md",
+      "target": "../api/orchestrator-api.md#design-phase-commands",
+      "reason": "the page was removed with the orchestrator-api withdrawal (#8569, ADR 2026-12-25-1); the history body is never rewritten"
+    },
+    {
       "gate": "relative-links",
       "source": "adr/3.x/2026-04-25-1-shared-package-boundary.md",
       "target": "../../../tests/contract/spec_kitty_tracker_consumer/",
@@ -966,6 +1050,54 @@
       "source": "adr/4.x/2026-10-19-1-activation-ledger-persists-deactivation.md",
       "target": "../../../tests/charter/conformance/activation_ledger_cases.yaml",
       "reason": "deleted by core-consumes-only-01MA3P9W (FR-001, Operation Saving Grace); ADR text is historical record and is never rewritten"
+    },
+    {
+      "gate": "relative-links",
+      "source": "changelog/1x/orchestration-and-api.md",
+      "target": "../../api/orchestrator-api.md",
+      "reason": "the page was removed with the orchestrator-api withdrawal (#8569, ADR 2026-12-25-1); the history body is never rewritten"
+    },
+    {
+      "gate": "relative-links",
+      "source": "changelog/1x/orchestration-and-api.md",
+      "target": "../../guides/how-to/collaboration/build-custom-orchestrator.md",
+      "reason": "the page was removed with the orchestrator-api withdrawal (#8569, ADR 2026-12-25-1); the history body is never rewritten"
+    },
+    {
+      "gate": "relative-links",
+      "source": "changelog/1x/orchestration-and-api.md",
+      "target": "../../guides/how-to/collaboration/run-external-orchestrator.md",
+      "reason": "the page was removed with the orchestrator-api withdrawal (#8569, ADR 2026-12-25-1); the history body is never rewritten"
+    },
+    {
+      "gate": "relative-links",
+      "source": "changelog/2x/orchestration-and-api.md",
+      "target": "../../api/orchestrator-api.md",
+      "reason": "the page was removed with the orchestrator-api withdrawal (#8569, ADR 2026-12-25-1); the history body is never rewritten"
+    },
+    {
+      "gate": "relative-links",
+      "source": "changelog/2x/orchestration-and-api.md",
+      "target": "../../guides/how-to/collaboration/build-custom-orchestrator.md",
+      "reason": "the page was removed with the orchestrator-api withdrawal (#8569, ADR 2026-12-25-1); the history body is never rewritten"
+    },
+    {
+      "gate": "relative-links",
+      "source": "changelog/2x/orchestration-and-api.md",
+      "target": "../../guides/how-to/collaboration/run-external-orchestrator.md",
+      "reason": "the page was removed with the orchestrator-api withdrawal (#8569, ADR 2026-12-25-1); the history body is never rewritten"
+    },
+    {
+      "gate": "relative-links",
+      "source": "changelog/release-notes-3.2.6.md",
+      "target": "../api/orchestrator-api.md",
+      "reason": "the page was removed with the orchestrator-api withdrawal (#8569, ADR 2026-12-25-1); the history body is never rewritten"
+    },
+    {
+      "gate": "relative-links",
+      "source": "plans/engineering-notes/architectural-review/2026-09-27-kitty-shared-architecture-alignment.md",
+      "target": "../../../../src/specify_cli/orchestrator_api/envelope.py",
+      "reason": "the source file was deleted with the orchestrator-api withdrawal (#8569, ADR 2026-12-25-1); the point-in-time review body is never rewritten"
     }
   ]
 }

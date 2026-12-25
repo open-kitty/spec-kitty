@@ -39,7 +39,7 @@ of the evicted mutations are **non-transition** — they carry no lane change:
 |---|---|---|
 | `shell_pid` refresh on **resume** | every `implement` / `agent action`, incl. resume of an already `in_progress` WP | `implement_claim.py::_start_wp_implementation_status`, `workflow_executor.py:669` |
 | **subtask mark** (`- [x] T###`) | mid-`in_progress` | `tasks_materialization.py:260,304`; uncheck in `tasks.md` at `tasks_move_task.py:1662` |
-| **activity-log note** | mid-work, any time | 6 writers incl. `orchestrator_api/wp_lifecycle.py::append_history` |
+| **activity-log note** | mid-work, any time | several writers, incl. `agent tasks add-history` (the `orchestrator-api` `append-history` writer was withdrawn with that interface, #8569) |
 
 A transition-event payload cannot carry any of these without a lane change to
 attach to. The design's core structural move is therefore a **non-transition
@@ -206,7 +206,7 @@ backfill  →  verify  →  reader cutover  →  writer cutover
 3. **Reader cutover** — repoint §4 readers to the snapshot; keep the frontmatter
    fallback **behind a flag** until verify passes for the corpus.
 4. **Writer cutover** — cut every §2 / scope §C2 writer off the file, incl.
-   `move-task` and the external `orchestrator_api`. **Co-sequence with #2160**
+   `move-task`. **Co-sequence with #2160**
    (its Wave-2 `implement.py` / `workflow.py` degod owns the same `shell_pid`
    writers — add a `blocks` / `blocked_by` edge; do not race it).
 5. **Delete fallbacks** (§4) + land the stable-hash guard.

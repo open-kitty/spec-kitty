@@ -5,8 +5,7 @@ repository root checkout, two planning work packages in ``lane-planning``, each 
 approved in its own status commit. WP02 committed its owned file on the Mission branch after its
 claim; WP03 is hollow. Each caller of the axis is driven:
 
-* ``mission_evidence_report`` (``accept`` and the orchestrator API's ``accept-mission`` /
-  ``consolidate-mission``);
+* ``mission_evidence_report`` (``accept``);
 * ``evaluate_evidence`` as ``reconciliation_claim.build_approved_wp_set`` calls it (the
   ``consolidate`` claim);
 * ``plan_no_implementation_attestations`` (``--attest-no-implementation``): it lifts the hollow

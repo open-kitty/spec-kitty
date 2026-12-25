@@ -172,9 +172,8 @@ def build_canceled_dependency_mission(
     slug = mission.slug
     repo = mission.repo
 
-    # Both lanes are allocated up front, at the same coordination tip (the
-    # orchestrator's start-implementation shape), so lane-b's base is an ancestor
-    # of lane-a's later work.
+    # Both lanes are allocated up front, at the same coordination tip (before
+    # either lane commits), so lane-b's base is an ancestor of lane-a's later work.
     lane_a_tree, lane_a_branch = allocate_lane_worktree(repo, slug, "WP01", manifest)
     lane_b_tree, lane_b_branch = allocate_lane_worktree(repo, slug, "WP02", manifest)
 

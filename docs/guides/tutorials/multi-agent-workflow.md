@@ -120,6 +120,5 @@ You've completed the core tutorials. Explore how-to guides for specific tasks or
 ### Learn More
 
 - [Multi-Agent Orchestration](../../architecture/multi-agent-orchestration.md) - Coordination patterns
-- [Run External Orchestrator](../how-to/collaboration/run-external-orchestrator.md) - The experimental external provider (unqualified for 4.0.0)
 - [Execution Workspace Model](../../architecture/execution-lanes.md) - Isolation strategy
 - [Git Worktrees](../../architecture/git-worktrees.md) - How worktrees work

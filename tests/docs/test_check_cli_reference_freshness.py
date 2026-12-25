@@ -709,7 +709,12 @@ def test_real_typer_app_visible_count_within_tolerance() -> None:
     removal pinned in ``tests/architectural/data/removed_commands.json`` and
     ``removed_commands_post_t001.json``; the exact tree is checked by
     ``tests/architectural/test_governance_package_absent.py``.
-    Tolerance: ±10% on the visible count (197..241) to allow natural growth.
+    Re-pinned 2026-12-25 at 184 visible (orchestrator-api-retirement-01MAP9KQ,
+    #8569): the drop from 219 combines the 27 paths this Mission removed (the
+    ``orchestrator-api`` group and its verbs, each declared in
+    ``removed_commands_post_t001.json``) with 8 that had already left before
+    it and were never re-pinned.
+    Tolerance: ±10% on the visible count (166..202) to allow natural growth.
 
     Block-scoped (``pytest.MonkeyPatch.context()``, not the ``monkeypatch``
     fixture): the sibling
@@ -736,7 +741,7 @@ def test_real_typer_app_visible_count_within_tolerance() -> None:
     entries = walk(app)
     visible = [e for e in entries if not e.hidden]
     deprecated = [e for e in entries if e.deprecated]
-    assert 197 <= len(visible) <= 241, f"visible count {len(visible)} is outside the ±10% tolerance band around the 2026-12-20 re-pinned baseline of 219"
+    assert 166 <= len(visible) <= 202, f"visible count {len(visible)} is outside the ±10% tolerance band around the 2026-12-25 re-pinned baseline of 184"
     assert len(deprecated) >= 1
 
 

@@ -5,8 +5,7 @@ prompt file's ``## Activity Log`` markdown section is retired in favour of
 ``status.events.jsonl``. The CLI ``add-history`` must therefore:
 
 * record the note as an ``InnerStateChanged`` ``note`` annotation in the event
-  log (the single canonical surface, matching the orchestrator-api
-  ``append_history`` path), and
+  log (the single canonical surface, matching ``move-task --note``), and
 * NOT append a ``## Activity Log`` section to the WP prompt body (no second,
   cwd-sensitive markdown writer — the #2334 cross-worktree dual-writer drift).
 

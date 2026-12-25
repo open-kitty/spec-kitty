@@ -62,7 +62,7 @@ class MissionAlreadyExistsError(MissionCreationError):
     the base slug and mission type) and by the scaffold commit's genuine
     empty-changeset refusal (byte-identical scaffold already committed --
     the same duplicate-mission signature). ``error_code`` is the stable
-    identifier consumed by the orchestrator-api ``specify`` verb.
+    identifier ``agent mission create --json`` reports.
     """
 
     # Report the façade as home, as before #5634 (tracebacks, repr, pickling).

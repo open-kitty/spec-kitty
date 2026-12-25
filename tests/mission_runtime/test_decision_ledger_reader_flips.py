@@ -323,15 +323,15 @@ def test_review_dirty_classifier_treats_ledger_as_not_benign() -> None:
 
 
 def test_injected_residue_predicate_treats_ledger_as_real_work() -> None:
-    """Rollback / ordering / orchestrator lane cleanup / workspace teardown.
+    """Rollback / ordering / workspace teardown.
 
-    ``consolidation/rollback.py``, ``consolidation/mission_number/bake.py``,
-    ``orchestrator_api/commands.py`` and ``coordination/workspace.py`` each
+    ``consolidation/rollback.py``, ``consolidation/mission_number/bake.py``
+    and ``coordination/workspace.py`` each
     inject ``is_toolchain_generated_churn`` (via ``functools.partial(...,
     mission_slug=mission_slug)``) as the ``churn`` callback a lower-level
     primitive (``restore_branch_ref`` / ``advance_branch_ref`` /
     ``guarded_worktree_remove``) consults before treating dirt as safely
-    discardable. This pins the SAME call shape each of those four sites uses.
+    discardable. This pins the SAME call shape each of those sites uses.
     """
     churn = functools.partial(is_toolchain_generated_churn, mission_slug="some-mission")
     assert churn("kitty-specs/some-mission/decisions/index.json") is False

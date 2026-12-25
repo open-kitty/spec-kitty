@@ -200,7 +200,7 @@ def build_status_event(  # noqa: PLR0913 -- pass-through to a dataclass construc
         review_ref: Optional review-feedback reference.
         evidence: Optional :class:`DoneEvidence` for done transitions.
         review_result: Optional structured review outcome for review exits.
-        policy_metadata: Optional orchestrator policy metadata dict.
+        policy_metadata: Optional policy metadata dict.
 
     Returns:
         A new :class:`StatusEvent` ready to append to the event log.
@@ -258,15 +258,14 @@ def claim_policy_metadata(
     """The ``policy_metadata`` sidecar of every claim transition (WP07/T026-T027, #5781).
 
     The claim-sidecar builder for the claim entry points: host claims
-    (``cli.commands.implement_claim``, ``cli.commands.agent.workflow_executor``),
-    ``orchestrator-api start-implementation`` / ``transition --to claimed`` and ``agent status
-    emit --to claimed`` route through it, so each records ``agent`` under the key the reducer fold
+    (``cli.commands.implement_claim``, ``cli.commands.agent.workflow_executor``) and ``agent
+    status emit --to claimed`` route through it, so each records ``agent`` under the key the reducer fold
     reads. ``move-task --to claimed`` builds the same shape through
     :func:`build_claim_policy_metadata`, the key-shape authority both share.
 
-    ``shell_pid`` is ``None`` for a claim with no live shell behind it (an orchestrator-api
-    call): the pid keys are then omitted, never fabricated. ``extra`` (the orchestrator
-    ``--policy``) rides beside the claim keys, which it can never supply or override.
+    ``shell_pid`` is ``None`` for a claim with no live shell behind it (``agent status
+    emit``): the pid keys are then omitted, never fabricated. ``extra`` (a caller's own
+    policy keys) rides beside the claim keys, which it can never supply or override.
 
     ``shell_pid_created_at`` capture is best-effort (C-007): when
     :func:`~specify_cli.core.process_liveness.capture_creation_time_baseline`
@@ -971,7 +970,7 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
         implementation_evidence_present: Whether implementation evidence is present.
         execution_mode: "worktree" or "direct_repo".
         repo_root: Repository root for status fan-out (optional).
-        policy_metadata: Orchestrator policy metadata dict (optional).
+        policy_metadata: Policy metadata dict (optional).
         review_result: Structured ReviewResult for in_review -> * transitions (optional).
         fan_out: When False, step 7 (status + resolved-binding fan-out) is
             skipped and the persisted event is returned as-is. The coord

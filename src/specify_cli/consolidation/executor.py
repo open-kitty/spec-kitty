@@ -1063,7 +1063,6 @@ def _run_lane_based_consolidation(
     attest_approved_reviewed: tuple[str, ...] = (),
     attest_no_implementation: tuple[str, ...] = (),
     origin_check: str | None = None,
-    origin_gated: bool = False,
     dependency_refs: tuple[str, ...] = (),
     retarget: bool = False,
     retarget_reason: str | None = None,
@@ -1093,9 +1092,6 @@ def _run_lane_based_consolidation(
             logged via ``require_no_sparse_checkout``.
         origin_check: ``--origin-check`` value (``enforce``/``warn``/``off``) or ``None`` to
             defer to ``SPEC_KITTY_ORIGIN_CHECK``; see :mod:`.origin_gate` (#5780).
-        origin_gated: ``True`` when the caller already ran the origin freshness gate
-            with its own resolved setting (``orchestrator-api consolidate-mission``),
-            so this entry neither re-checks nor contacts the remote a second time.
         retarget: #7692 — ``consolidate --target <b> --retarget``: make ``target_override``
             the Mission's recorded target in this run. Judged up front against the new
             target (entry preflight); the rewritten ``meta.json`` is committed as the
@@ -1136,8 +1132,7 @@ def _run_lane_based_consolidation(
     _refuse_unaccepted_mission_or_continue(main_repo, mission_slug, target_override)
     # #5780: the origin freshness check runs BEFORE the status dir is resolved (that
     # resolution can seed or commit the coordination surface) and before any branch moves.
-    if not origin_gated:
-        _enforce_origin_gate(main_repo, seam, origin_check)
+    _enforce_origin_gate(main_repo, seam, origin_check)
     feature_dir = _resolve_run_status_dir(seam)
     _warn_on_materialization_drift(feature_dir, mission_slug)
     # PRIMARY-partition reads (FR-002 #2185), routed per-leg DIRECTLY (NOT threaded

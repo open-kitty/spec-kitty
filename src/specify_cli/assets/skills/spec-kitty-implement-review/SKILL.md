@@ -153,18 +153,13 @@ no-ops; rely on the host not sleeping.
 
 **Windows:** there is no shell one-liner. The keep-awake primitive is the Win32
 `SetThreadExecutionState` API (callable from `ctypes`, no extra dependency), so
-it must be held by a live process, not a command — run under
-`spec-kitty-orchestrator` (below), or accept that an unattended Windows session
-can sleep.
+it must be held by a live process, not a command — keep a small helper process
+holding it for the duration of the run, or accept that an unattended Windows
+session can sleep.
 
-**Canonical cross-platform home.** When `spec-kitty-orchestrator` (the standalone
-binary, not an agent-harness session following this skill) drives the run, skip
-all of the above: it holds the idle-sleep assertion for the duration of
-`orchestrate`/`resume` (on by default; `--no-caffeinate` to opt out — see its
-README) behind a single no-op-safe `prevent_idle_sleep()` seam, which is the
-intended home for this handling across platforms. That coverage is internal to
-the binary and does not extend to an agent-harness session following this skill
-directly — which is exactly why the per-platform guidance above exists.
+Spec Kitty itself ships no standalone runner that holds this for you: the
+former `spec-kitty-orchestrator` binary is archived, so the per-platform
+guidance above is the only handling.
 
 ---
 

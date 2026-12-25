@@ -1,13 +1,18 @@
 ---
 title: 'ADR: governed planning application seam and status integration'
 description: 'Close the external planning artifact handoff while preserving native workflow, decision, status and commit authorities.'
-status: Accepted
-doc_status: active
+status: Superseded
+doc_status: superseded
 kind: ADR
 date: '2026-10-07'
-updated: '2026-10-07T00:00:00Z'
+updated: '2026-12-25T00:00:00Z'
 ---
 # Governed planning application seam and status integration
+
+> **Superseded (2026-12-25)** by
+> [`2026-12-25-1` the orchestrator-api interface is withdrawn](2026-12-25-1-the-orchestrator-api-interface-is-withdrawn.md).
+> The external design lifecycle this record decided, the `specify_cli.design` seam and its
+> receipt gates are removed with the interface (#8569). The body below is kept as history.
 
 Status: Accepted. Date: 2026-10-07.
 

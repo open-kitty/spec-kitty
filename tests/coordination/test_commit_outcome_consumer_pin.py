@@ -79,8 +79,6 @@ _CONSUMERS: tuple[tuple[str, str], ...] = (
     (_MRA, "_warn_on_incomplete_surfaces"),
     # report transaction (D8: git/report_transaction.py L199).
     ("src/specify_cli/git/report_transaction.py", "record_report_transaction"),
-    # orchestrator API (D8: orchestrator_api/commands.py L3018; in design_phase.py since #5628).
-    ("src/specify_cli/orchestrator_api/design_phase.py", "_record_analysis_commit_surfaces_payload"),
     # acceptance (D8: acceptance/__init__.py L1791, L1822).
     ("src/specify_cli/acceptance/__init__.py", "_route_acceptance_record"),
     # write seam -> acceptance matrix (D8: acceptance/matrix.py L524). The matrix
@@ -145,7 +143,6 @@ _D8_RENDERING_MODULES: frozenset[str] = frozenset(
         _MSP,
         _MRA,
         "src/specify_cli/git/report_transaction.py",
-        "src/specify_cli/orchestrator_api/design_phase.py",
         "src/specify_cli/acceptance/__init__.py",
         _VERDICT,
         _ISSUE_MATRIX,

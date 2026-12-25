@@ -95,8 +95,9 @@ PROBE_GROUPS = frozenset({"any_src"})
 # pins or reads packs/built-in, so no diff can change pack content a test consumes.
 GROUP_MODULE_FANOUT: dict[str, frozenset[str]] = {
     # #6166 task B -- src/specify_cli/cli/commands/lifecycle.py already routes to `cli`; add the
-    # modules whose tests exercise it but that `cli` does not reach (agent, core_misc).
-    "cli_lifecycle": frozenset({"agent", "core_misc"}),
+    # module whose tests exercise it but that `cli` does not reach (agent). core_misc left with
+    # tests/specify_cli/design, its only test importing lifecycle.py (#8569).
+    "cli_lifecycle": frozenset({"agent"}),
 }
 
 # Dependency-lock fan-out (#6238, #6605). Kept OUT of the consumer census: a lock file is not a
@@ -372,57 +373,35 @@ UNROUTED_SRC_ALLOWLIST: dict[str, str] = {
         "and their only test, tests/cross_cutting/encoding, is out of matrix"
     ),
     "src/specify_cli/schemas/**": (
-        "wps.schema.json is read only by scripts/ci/coverage_guard_lib.py; the `ci` group that owns it is non-src "
-        "by design (it gates no router job and stays out of the catch-all)"
+        "wps.schema.json is data no src module imports (tests/specify_cli/core/test_wps_manifest.py reads it); "
+        "the `ci` group that owns it is non-src by design (it gates no router job and stays out of the catch-all)"
     ),
     "src/specify_cli/_completion_manifest.json": (
-        "no in-matrix test imports it, so no module may own it as a root without growing the dark-roots baseline (.github/ci-foreign-coverage-baseline.json); "
-        "shell-completion data read by completion.py, which no in-matrix test imports"
+        "no in-matrix test imports it, so no module row owns it as a root; shell-completion data read by completion.py, which no in-matrix test imports"
     ),
     "src/specify_cli/agent_upgrade_prompt.py": (
-        "no in-matrix test imports it, so no module may own it as a root without growing the dark-roots baseline (.github/ci-foreign-coverage-baseline.json); "
-        "reached only through skills/, runtime/ and template/ code"
+        "no in-matrix test imports it, so no module row owns it as a root; reached only through skills/, runtime/ and template/ code"
     ),
     "src/specify_cli/ast_analysis/**": (
-        "no in-matrix test imports it, so no module may own it as a root without growing the dark-roots baseline (.github/ci-foreign-coverage-baseline.json); "
+        "no in-matrix test imports it, so no module row owns it as a root; "
         "used by post_merge/stale_assertions.py and the architectural gates (tests/ast_analysis is out of matrix)"
     ),
     "src/specify_cli/bytecode_heal.py": (
-        "no in-matrix test imports it, so no module may own it as a root without growing the dark-roots baseline (.github/ci-foreign-coverage-baseline.json); "
-        "used by the upgrade and doctor commands and compat/planner.py"
+        "no in-matrix test imports it, so no module row owns it as a root; used by the upgrade and doctor commands and compat/planner.py"
     ),
-    "src/specify_cli/completion.py": (
-        "no in-matrix test imports it, so no module may own it as a root without growing the dark-roots baseline (.github/ci-foreign-coverage-baseline.json); "
-        "imported only by the package root"
-    ),
-    "src/specify_cli/configured_command.py": (
-        "no in-matrix test imports it, so no module may own it as a root without growing the dark-roots baseline (.github/ci-foreign-coverage-baseline.json); "
-        "used by review/ and acceptance/"
-    ),
+    "src/specify_cli/completion.py": ("no in-matrix test imports it, so no module row owns it as a root; imported only by the package root"),
+    "src/specify_cli/configured_command.py": ("no in-matrix test imports it, so no module row owns it as a root; used by review/ and acceptance/"),
     "src/specify_cli/docs/**": (
-        "no in-matrix test imports it, so no module may own it as a root without growing the dark-roots baseline (.github/ci-foreign-coverage-baseline.json); "
-        "used by the docs command and scripts/docs (tests/docs is out of matrix)"
+        "no in-matrix test imports it, so no module row owns it as a root; used by the docs command and scripts/docs (tests/docs is out of matrix)"
     ),
-    "src/specify_cli/doctor/**": (
-        "no in-matrix test imports it, so no module may own it as a root without growing the dark-roots baseline (.github/ci-foreign-coverage-baseline.json); "
-        "used by the doctor command (tests/doctor is out of matrix)"
-    ),
-    "src/specify_cli/encoding.py": (
-        "no in-matrix test imports it, so no module may own it as a root without growing the dark-roots baseline (.github/ci-foreign-coverage-baseline.json); "
-        "imported only by cli/__init__.py"
-    ),
-    "src/specify_cli/intake_sources.py": (
-        "no in-matrix test imports it, so no module may own it as a root without growing the dark-roots baseline (.github/ci-foreign-coverage-baseline.json); "
-        "used by the intake command and intake/"
-    ),
+    "src/specify_cli/doctor/**": ("no in-matrix test imports it, so no module row owns it as a root; used by the doctor command (tests/doctor is out of matrix)"),
+    "src/specify_cli/encoding.py": ("no in-matrix test imports it, so no module row owns it as a root; imported only by cli/__init__.py"),
+    "src/specify_cli/intake_sources.py": ("no in-matrix test imports it, so no module row owns it as a root; used by the intake command and intake/"),
     "src/specify_cli/readiness/**": (
-        "no in-matrix test imports it, so no module may own it as a root without growing the dark-roots baseline (.github/ci-foreign-coverage-baseline.json); "
-        "used by the upgrade command; tests/readiness runs in the upgrade module row"
+        "no in-matrix test imports it, so no module row owns it as a root; used by cli/helpers.py and the upgrade command; "
+        "tests/readiness runs in the upgrade module row"
     ),
-    "src/specify_cli/verify_enhanced.py": (
-        "no in-matrix test imports it, so no module may own it as a root without growing the dark-roots baseline (.github/ci-foreign-coverage-baseline.json); "
-        "used by the verify command"
-    ),
+    "src/specify_cli/verify_enhanced.py": ("no in-matrix test imports it, so no module row owns it as a root; used by the verify command"),
 }
 
 
@@ -1213,14 +1192,6 @@ EVENTS_CONSUMER_PR_PATHS: tuple[str, ...] = (
     *_EVENTS_UNOWNED_CONSUMER_DIRS,
     "tests/contract/test_events_envelope_matches_resolved_version.py",
 )
-
-
-# The per-PR `tests (orchestrator-api contract)` router job (#7870, operator ruling 2026-11-25): on an
-# ``orchestrator_api_contract`` match it runs the non-corpus tests/contract modules listed here, which the
-# two corpus-marker jobs deselect. The other non-corpus tests/contract modules (#7874) join by appending
-# a module here and its triggers to the group. ci-router.yml must name exactly these paths (GitHub
-# Actions needs literal YAML), pinned by tests/ci/test_orchestrator_api_contract_routing.py.
-CONTRACT_SHAPE_PR_PATHS: tuple[str, ...] = ("tests/contract/test_orchestrator_api.py",)
 
 
 def events_latest_lane_paths(repo_root: Path | None = None) -> tuple[str, ...]:

@@ -181,25 +181,6 @@ def test_declared_cross_mission_edit_lands(tmp_path: Path) -> None:
     assert git(route.repo, "show", f"{route.mission.target_branch}:{OTHER_SPEC}") + "\n" == REWRITTEN_SPEC
 
 
-@pytest.mark.usefixtures("orchestrator_experimental_opt_in")
-def test_orchestrator_consolidate_mission_refuses_before_its_first_merge(tmp_path: Path) -> None:
-    """``orchestrator-api consolidate-mission`` lands with no gate behind it, so it refuses before any merge."""
-    route = build(tmp_path, declare=False, mid8="01R7CCCC")
-    other_before = _other_tree(route)
-    reflogs = branch_reflog_lengths(route)
-
-    result = cli(route, "orchestrator-api", "consolidate-mission", "--mission", route.slug, "--strategy", "squash")
-
-    lines = [line for line in (result.stdout or "").splitlines() if line.strip()]
-    envelope = json.loads(lines[-1])
-    assert envelope["success"] is False, envelope
-    assert envelope["error_code"] == "PREFLIGHT_FAILED", envelope
-    assert envelope["data"]["preflight_error_code"] == OTHER_MISSION_CHANGE_UNAUTHORIZED, envelope
-    assert OTHER_SPEC in json.dumps(envelope["data"]), envelope
-    assert_no_branch_moved(route, reflogs)
-    assert _other_tree(route) == other_before
-
-
 def test_a_declaration_does_not_lift_the_status_check(tmp_path: Path) -> None:
     """No bypass (operator check, 2026-12-10): declaring another Mission's status file in owned_files lands nothing.
 

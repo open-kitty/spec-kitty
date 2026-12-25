@@ -48,7 +48,7 @@ from tests.specify_cli.cli.commands.agent.test_finalize_topology_settlement impo
 )
 from tests._support.mission_definition import record_mission_type
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox, pytest.mark.slow, pytest.mark.usefixtures("orchestrator_experimental_opt_in")]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox, pytest.mark.slow]
 
 _SRC = str(Path(__file__).resolve().parents[2] / "src")
 _TARGET = "work"
@@ -368,7 +368,7 @@ def test_resume_and_rollback_lose_no_primary_change(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Control and orchestrator-api parity
+# Control
 # ---------------------------------------------------------------------------
 
 
@@ -381,14 +381,3 @@ def test_explicit_lanes_with_coord_consolidate_unchanged(tmp_path: Path) -> None
     meta = target_meta(built)
     assert meta["mission_number"] == 1 and meta.get("baseline_merge_commit")
     assert meta.get("topology_source") == "explicit"
-
-
-def test_primary_landing_through_orchestrator_api(tmp_path: Path) -> None:
-    built = build(tmp_path)
-    _commit_window_a(built)
-    proc = cli(built, "orchestrator-api", "consolidate-mission", "--mission", built.slug, "--strategy", "squash")
-    payload = json.loads(proc.stdout[proc.stdout.find("{") :])
-    # Characterization pin (C-012): the outcome this path has today. Window A is carried by the landing.
-    assert payload.get("success") is True, payload
-    assert _WINDOW_A_MARK in target_file(built, "spec.md")
-    assert target_meta(built)["window_a_key"] == "A"

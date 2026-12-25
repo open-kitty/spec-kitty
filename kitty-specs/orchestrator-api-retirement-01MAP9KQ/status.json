@@ -1,0 +1,320 @@
+{
+  "event_count": 78,
+  "last_event_id": "01MAQPJZHFTAW7PFQBMNYD0HM9",
+  "materialized_at": "2026-12-25T22:54:16.111579+00:00",
+  "mission_number": "273",
+  "mission_slug": "orchestrator-api-retirement-01MAP9KQ",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 8,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "claude:claude-opus-5-5:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01MAQPJT6SBCFZ0QFFPH1VKHFG",
+      "last_transition_at": "2026-12-25T22:54:10.649277+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-25T13:11:51Z – claude – shell_pid=13477 – Implemented in d40746e7 (tests + 1 doc row; no src change). Tests run (.venv, -n 4 --dist loadfile): tests/specify_cli/acceptance 436p/1s; tests/status 2349p/7s; tests/integration/test_governance_provider_journey.py 6p; tests/specify_cli/missions 244p; tests/specify_cli/lanes 220p/1s; tests/terminus 357p; tests/consolidation 4407p/1s/11xf + 1 failed (mine: test_reconciliation_family_guard flagged a single-module patch in test_lane_window_query_count; fixed with setattr_reconciliation_family, rerun 13p); make test-fast 3109p/9s. Non-vacuity (scratch src edits reverted, or pytest plugin monkeypatch): T001 strict gate ignoring the implementer of record -> 5 red; canceled-without-claim needing an implementer -> 3 red; any cancellation counted as operator provenance -> synthetic negative red; profile-only note suppressed -> profile-only arm red. T002 claim bound silenced -> late-commit test and reconciliation canceled-work test red; query-count with an O(commits) window check -> 3 red. T003 test-side code reader blinded -> 19 red. T004 event_lamport required / untyped / excluded from dump -> both arms red each time. T005 id check disabled in governance_provider -> real-CLI arm red. T006 claim emit removed from setup -> 12 red; lane re-anchor disabled in canonical_status_read_root -> 4 shadow tests red. Retired for WP03 removed_tests.json: test_lane_approval_windows.py::test_approved_bound_refusal_matches_claim_refusal, ::test_approved_bound_refusal_matches_claim_on_canceled_commits; test_approved_bound.py::test_refusal_codes_lists_each_code_that_leads_a_block_once_in_text_order; test_reconciliation.py::test_canceled_work_committed_after_the_approval_refuses_until_the_work_package_is_approved_again[orchestrator-entry] (param). Drift: tests/consolidation/test_single_rollback_authority.py:30,279 still name approved_bound_refusal in prose (WP05 owns it). T006 uses allocate_lane_worktree + start_implementation_status, not the host CLI: host implement refuses these hand-built fixtures (no analysis report, incomplete meta.json, unmaterialized coordination worktree, 9-char mid8 in the gate fixture).",
+        "Ready for review: coverage re-homed (T001-T006), d40746e7",
+        "- 2026-12-25T13:38:02Z – claude:claude-opus-5-5:reviewer-renata – shell_pid=29857 – Review (reviewer-renata): APPROVE. Ran 5680 passed/3 skipped/11 xfailed/0 failed over tests/consolidation, terminus, acceptance, missions, lanes, lamport, governance journey; mutation checks red as expected. Low findings folded by orchestrator in a follow-up commit: 4 new mypy no-any-return fixed (7->3 errors, the 3 left predate the Mission), vanished-lane docstring narrowed; 4 files re-run 90 passed, ruff clean. Nits accepted: sorted test-side refusal_codes (order still pinned by startswith). For WP03: move test_status_emit_to_claimed_records_the_claiming_agent before deleting test_api_claim_sidecar_5781.py.",
+        "Review passed (reviewer-renata); low findings folded"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "kitty-specs/orchestrator-api-retirement-01MAP9KQ/tasks/WP01-rehome-sole-coverage/review-cycle-1.md",
+        "reference": "review-cycle://orchestrator-api-retirement-01MAP9KQ/WP01-rehome-sole-coverage/review-cycle-1.md",
+        "reviewer": "claude:claude-opus-5-5:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 29857,
+      "shell_pid_created_at": "1798204510.21",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done",
+        "T006": "done"
+      }
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "claude:claude-opus-5-5:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "claude:claude-opus-5-5:python-pedro",
+      "lane": "done",
+      "last_event_id": "01MAQPJTZFJZYCJZJH7FTZVN36",
+      "last_transition_at": "2026-12-25T22:54:11.439674+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-25T13:54:08Z – claude:claude-opus-5-5:python-pedro – shell_pid=1153 – Implemented in 2820aaa9 + 617eb033. retired.py: both names added (#8569); both skill trees deleted; rows dropped from assets/skills/README.md, spk-skill-map.md (empty Integration section removed) and docs/api/skills/README.md; no other src/ text names either skill. base_capture.py: RULED_RETIREMENTS/_RULED_PATTERNS rows for both, the operator-references edited rule dropped, spk-skill-map edited reason names this WP. declared_diffs.json rebuilt with base_capture's own _diff_kind over the pinned delivered_surface_base.json (base 37ebc75699 is not fetchable for a full --at run; the rebuild reproduced the committed file byte-for-byte before the change), spk-skill-map expected_sha256 updated to the new source sha 27f75d97. install_hashes.json and delivered_surface_base.json are base facts and unchanged. historical_skill_renders.json: one digest appended by scripts.skills.build_historical_skill_digests (test_every_current_render_is_listed required it; needed git fetch --unshallow). Long-path member: 91 -> 90 chars (spk-practice-show-me/assets/mermaid-theme-bluegray-conversation-template.md, the longest shipped skill path now; no 91+ member remains; retired copies are pruned or kept, never backed up); backup overhead 158 -> 157, room 103 >= 72. Tests: skills+assets+declared_install_diffs+windows deep root: 696 passed 1 skipped; make test-fast: 3109 passed 9 skipped; tests/ci+tests/release: 12 failed 3584 passed — 9 corpus_compare + contracts_routing + jvm pin check are SERVICE_BINARY_MISSING (env, make sync-services), and 1 test_orchestrator_api_contract_routing + 2 tests/contract/test_orchestrator_api.py fail because they read the deleted operator reference; both files are deleted by WP03. ruff check/format clean; mypy 0 issues before and after.",
+        "- 2026-12-25T13:54:43Z – claude:claude-opus-5-5:python-pedro – shell_pid=1153 – Orchestrator dispositions: (1) long-path member 91->90 accepted (longest shipped member; retired copies are pruned or kept, never backed up); (2) transient red in tests/contract/test_orchestrator_api.py (2) and tests/ci/test_orchestrator_api_contract_routing.py (1) accepted: both files are deleted by WP03, the next WP, and are outside the fast tier; WP03 must clear them; (3) declared_diffs.json rebuilt with base_capture's own functions over the pinned surface, verified byte-identical before the change, accepted. Note: the clone was unshallowed.",
+        "Ready for review: skills retired (2820aaa9, 617eb033)",
+        "- 2026-12-25T14:19:23Z – claude:claude-opus-5-5:reviewer-renata – shell_pid=23175 – Review (reviewer-renata): APPROVE. 1714 passed/2 skipped (skills, assets, runtime, tool_surface, declared diffs, long-path); scratch run proved project copies removed by upgrade (edited kept, warned) and global copies removed by the startup refresh on the next command (edited kept); tests/contract+ci new reds are exactly the 3 accepted (WP03 deletes them). For WP07: upgrade note must say global copies go on the first command after upgrade, not during upgrade itself.",
+        "Review passed (reviewer-renata)"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "kitty-specs/orchestrator-api-retirement-01MAP9KQ/tasks/WP02-retire-skills/review-cycle-1.md",
+        "reference": "review-cycle://orchestrator-api-retirement-01MAP9KQ/WP02-retire-skills/review-cycle-1.md",
+        "reviewer": "claude:claude-opus-5-5:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 23175,
+      "shell_pid_created_at": "1798207018.01",
+      "subtasks": {
+        "T007": "done",
+        "T008": "done",
+        "T009": "done",
+        "T010": "done"
+      }
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "claude:claude-opus-5-5:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "claude:claude-opus-5-5:python-pedro",
+      "lane": "done",
+      "last_event_id": "01MAQPJVQQEV2ASRD8W8N94WXT",
+      "last_transition_at": "2026-12-25T22:54:12.215119+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-25T14:49:09Z – claude:claude-opus-5-5:python-pedro – shell_pid=9041 – Implemented in f7ba8df349. Deleted 72 test files (tests/orchestrator_api 24, tests/specify_cli/orchestrator_api 25 incl __init__, tests/specify_cli/design 3, 9 tests/agent, contract/ci/arch/docs API tests, test_contract_gate, test_next_api_authoring_gate) + 4 build_design_context tests. Moved test_status_emit_to_claimed_records_the_claiming_agent to tests/status/test_agent_status_emit_cli.py (out-of-map). Inlined _envelope in tests/terminus/test_consolidate_skip_worktree_checkout.py (WP04 file, out-of-map). DEFERRED to WP04: tests/_support/orchestrator_experimental.py + tests/conftest.py plugin registration (fixture still used by test_machine_facing_canonical_fields, test_default_mission_consolidate_lands_primary, 3 terminus files). Out-of-map (WP05 files): ci-router.yml contract lane (output, filter, job, router-gate need) + cli_lifecycle comment; gate_selection.CONTRACT_SHAPE_PR_PATHS deleted (lane gone, #7874 closed) and core_misc dropped from GROUP_MODULE_FANOUT[cli_lifecycle] (review finding 4, triggered by deleting tests/specify_cli/design); ci-module-registry.yml test_dirs rows + out-of-matrix tests/orchestrator_api + contract reason; .github/ci-consumer-census.json regenerated (scripts/ci/consumer_census.py --write); tests/architectural/test_gate_selection_authority.py pin updated. ci_topology_census.json hand-edited (orchestrator_api worklist row + mapped_dirs): --emit-census rewrites ~380 lines of pre-existing drift (--verify-census already STALE at parent). removed_tests.json +74 rows (70 WP03, 4 WP01). Tests: make test-fast 3110 passed/9 skipped; tests/ci+tests/contract+governed surfaces+moved/edited tests+arch gates (module_shard_registry, interpreter_shard_coverage, ci_corpus_trigger_completeness, scenario_contract, consumer_census_routing, gate_selection_authority, retirement_scrub, ci_router_transcription_guards) 3652 passed, 15 failed, 6 skipped, 2007 errors: 2007 errors + 12 failures SERVICE_BINARY_MISSING (env; same 12 fail at parent); 3 caused by this WP: tests/ci/test_coverage_guards.py baselines (dark_roots +agent::specify_cli.orchestrator_api +agent::specify_cli.acceptance; truly_dark +specify_cli.design; in_matrix_dark +specify_cli.missions.plan) -- orchestrator_api/design clear when WP05 deletes the source; acceptance/missions.plan need an Operator decision (fold into .github/ci-foreign-coverage-baseline.json vs enroll tests). WP02's 3 transient reds gone with their files. ruff/format clean; mypy 0 new errors.",
+        "- 2026-12-25T14:59:16Z – claude:claude-opus-5-5:python-pedro – shell_pid=9041 – Second commit 88226a0ae4 (Operator decision 2026-12-25: retire the coverage-honesty guard, Sonar covers it). Deleted tests/ci/test_coverage_guards.py, tests/architectural/test_foreign_coverage_guard.py, tests/architectural/test_src_reachability_guard.py, .github/ci-foreign-coverage-baseline.json + .gitignore exception. coverage_guard_lib.py reduced to load_registry/registry_rows/resolve_test_dirs (used by tests/ci/test_corpus_blocking_home.py); all guard-only analysis removed. Removed the always-on roster row (registry), the baseline clause of the auth-row comment, 19 shard-timing rows (no generator without a measured run; aggregates untouched), baseline/guard wording in gate_selection UNROUTED_SRC_ALLOWLIST (12 reasons + schemas reason), test_every_src_file_is_routed docstring, test_gate_selection_authority docstring. wps.schema.json kept: tests/specify_cli/core/test_wps_manifest.py reads it (and it is src/). No workflow ran the guards; docs/adr untouched. removed_tests.json +3 rows. Tests: tests/ci + arch gates (module_shard_registry, gate_selection_authority, ci_router_transcription_guards, retirement_scrub, scenario_contract) 3343 passed, 11 failed, 2 skipped, 2 errors -- all SERVICE_BINARY_MISSING (env; same as parent). make test-fast 3110 passed/9 skipped. ruff/format clean; mypy 0 errors on changed .py.",
+        "Ready for review: API-only tests and contract lane deleted (f7ba8df3); coverage-honesty guard retired by Operator decision (88226a0a)",
+        "- 2026-12-25T15:17:40Z – claude:claude-opus-5-5:reviewer-renata – shell_pid=7092 – Review (reviewer-renata): APPROVE. 3892 passed (ci, contract, acceptance, moved tests) with the 12 failures/2005 errors all SERVICE_BINARY_MISSING and an exact subset of the parent's; 264 architectural gate tests passed (2 env errors); make test-fast 3110 passed. Carried to WP05: remove ci-shard-timings rows for all deleted tests consistently (551 remain; no generator short of a measured CI run); confirm ci_topology_census.json matches build_census once the source is gone; ci_retirement_scrub orchestrator_api_contract group; stale registry comment :505-511.",
+        "Review passed (reviewer-renata)"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "kitty-specs/orchestrator-api-retirement-01MAP9KQ/tasks/WP03-delete-api-only-tests/review-cycle-1.md",
+        "reference": "review-cycle://orchestrator-api-retirement-01MAP9KQ/WP03-delete-api-only-tests/review-cycle-1.md",
+        "reviewer": "claude:claude-opus-5-5:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 7092,
+      "shell_pid_created_at": "1798210925.62",
+      "subtasks": {
+        "T011": "done",
+        "T012": "done",
+        "T013": "done",
+        "T014": "done",
+        "T015": "done"
+      }
+    },
+    "WP04": {
+      "actor": "merge",
+      "agent": "claude:claude-opus-5-5:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "claude:claude-opus-5-5:python-pedro",
+      "lane": "done",
+      "last_event_id": "01MAQPJWH4MAPKAZBEC9TJTXTE",
+      "last_transition_at": "2026-12-25T22:54:13.028665+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-25T16:15:17Z – claude:claude-opus-5-5:python-pedro – shell_pid=3547 – Implemented in cf52577031. Dropped API arm -> surviving CLI arm:\n- integration: 8260 test_orchestrator_api_accepts_the_same_mission -> test_planning_only_default_mission_accepts_then_consolidates; default_mission test_primary_landing_through_orchestrator_api -> test_characterize_default_mission_primary_windows; planning_evidence_window_e2e API step in test_a_removed_coordination_worktree_fails_closed -> the agent action implement arm of the same test; SC-008 (sc008_topology_resolution): orchestrator append-history REPLACED by host `agent tasks add-history` as the writer (fixture seeds WP01 planned uncommitted after the worktree is cut; two-sided proof's unhealed control now patches locate_project_root + _ensure_target_branch_checked_out + a cwd-rooted placement seam; healed test renamed test_bad_root_alone_is_healed_before_the_emit). 6 passed.\n- terminus: unaccepted + skip_worktree test_consolidate_mission_refuses_with_the_same_code -> the host consolidate/--dry-run tests in the same files (skip-worktree: host arm covers meta.json only; the status.events.jsonl row was API-only); coord_moved test_orchestrator_api_moved_mission_branch_names_the_code -> test_tip_moved_error_carries_the_code_and_exit_code + test_coord_teardown_cas_branch_delete.py; other_mission test_orchestrator_consolidate_mission_refuses_before_its_first_merge -> test_unauthorised_cross_mission_edit_is_refused_and_its_recovery_lands.\n- consolidation: executor_coverage 2 retention tests -> test_teardown_coordination_gate_retains_coord_triple_on_partial_retention / _for_abort_* / test_merge_resume_threads_raw_retention_flags_unchanged; auto_rebase_6736 2 -> test_phase_advance_records_* + test_cleanup_follows/ignores_*; lane_cleanup_module param row -> phase_teardown and mission_type rows; planning_write_ref_surfaces 3 dict entries dropped (other 8 surfaces remain).\n- lanes: claim_base 2 -> test_create_lane_workspace_records_claim_base_for_planning_wp; lane_tip_record_points M8 + M9b -> test_status_emit_for_review_records_tip_despite_foreign_hook (M7) + test_status_emit_for_review_of_a_planning_wp_lands_with_no_tip_ref; allocation_integrity Caller 2 -> Caller 1 (host implement) in the same test; lane_base_honoring nfr004 -> test_unhonorable_base_error_to_dict_carries_route_wp_id_base + TestAC3FailLoud; for_review_gate_parity surface 2 (and _transition_for_review) dropped: parity test renamed test_for_review_gate_verdict_both_directions (leaf only), test_transition_passes_with_checkout_removed renamed test_gate_passes_with_checkout_removed; CLI arms test_status_emit_passes_with_checkout_removed / test_move_task_parity_checkout_absent / test_missing_lane_branch_refuses_distinct_reason.\n- status: forced_rewind_door_parity 2 orchestrator door tests -> tests/status/test_forced_rewind_requires_review_ref.py::test_invalid_forced_rewind_is_refused_before_append + test_pointer_carrying_forced_rewind_still_appends (agent status emit); file keeps the move-task pair, not renamed; execution_mode_stamp_paths 2 -> test_move_task_stamps_execution_mode + test_review_resolve_wp_and_lane_gate_stamps_execution_mode.\n- cli/commands: approval_after_forced_review_exit [*-orchestrator-api] -> [*-move-task]/[*-status-emit]; emit_review_result test_both_verdict_surfaces_share_one_parser dropped whole (one surface left; an import-identity assert alone is not a guarantee) -> test_emit_rejects_malformed_review_result_json; its _gate_start_implementation setup now uses the host claim steps (allocator + start_implementation_status), as WP01 did in for_review_gate_parity; golden_contract orchestrator check-prerequisites -> test_check_prerequisites_names_the_definition_code; implement_claim_concurrency: 2 orchestrator rows -> implement-implement rows, lock-order test -> tests/status/test_checkout_claim_lock.py, lock-held [orchestrator] row dropped and test renamed ..._on_the_implement_path; coord_reader_fixes T018 class (4, called API _resolve_mission_dir) -> TestResolveMissionReadPath.\n- acceptance test_orchestrator_accept_mission_carries_the_definition_code -> test_accept_reports_the_code_in_human_and_json_output; regression 1616: 5 API tests + source scan -> tests/specify_cli/missions/test_resolve_handle_to_read_path.py, class renamed TestIssue1616Mid8Cascade keeps test_red_cause; commit_helpers: contract-list assertion dropped, did-land + error_code kept.\n- contract: machine_facing 3 -> the host payload tests in the file; terminology: test_orchestrator_api_envelope_width_unchanged + test_orchestrator_api_docs_do_not_teach_... dropped (2 found, not 3: drift). test_no_removed_orchestrator_api_command_names_in_live_docs KEPT UNCHANGED, question raised: no other gate covers live docs (parity gate covers docs/api CLI reference + skills only); a narrowed \"live docs do not name orchestrator-api\" gate would be red until WP07 and would forbid WP07's own upgrade note/glossary entry. cli_gate safe 2 + unsafe 1 dropped -> the host stale-gate tests in tests/cli_gate.\n- plugin tests/_support/orchestrator_experimental.py + conftest registration deleted.\nremoved_tests.json +50 rows (WP04). Tests: touched files 395 passed; subsystem dirs (terminus, consolidation, lanes, status, specify_cli/{lanes,status,cli/commands/agent,regression,acceptance,git}, contract, cli_gate + 2 cli/commands files) 13885 passed, 21 skipped, 14 xfailed, 1 failed + 2005 errors all SERVICE_BINARY_MISSING (env: tests/contract/test_mission_status_*, test_mission_write_contract, test_pinned_service_assets); make test-fast 3110 passed, 9 skipped; removed_tests readers 106 passed, 2 errors SERVICE_BINARY_MISSING (same at parent). ruff check/format clean; mypy 0 new errors (53 pre-existing in the touched files vs 75 at parent).",
+        "- 2026-12-25T16:16:13Z – claude:claude-opus-5-5:python-pedro – shell_pid=3547 – Orchestrator disposition: test_no_removed_orchestrator_api_command_names_in_live_docs kept as is (still passes, forbids long-removed subcommands); WP07 refreshes its fix text after the docs rewrite; no new docs gate (DIRECTIVE_056). Unowned stale docstrings (test_recorded_lifecycle_legality.py, test_agent_status_emit_cli.py, test_lane_allocation_integrity_e2e.py prose) handed to WP08.",
+        "Ready for review: dual-door API arms dropped (cf525770)",
+        "- 2026-12-25T16:47:19Z – claude:claude-opus-5-5:reviewer-renata – shell_pid=13145 – Review (reviewer-renata): APPROVE. 8695 passed/14 skipped/3 xfailed/0 failed over touched files + terminus, lanes, status, specify_cli lanes/status/agent, cli_gate, regression; make test-fast 3110 passed. SC-008 probe (11 stub combinations) shows the control reproduces the leak and each healing layer prevents it alone. Low findings: SC-008 control over-patches and its comment misattributes healing (WP08 tidy); legacy undeclared-coordination resolver cell covered only indirectly.",
+        "Review passed (reviewer-renata)"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "kitty-specs/orchestrator-api-retirement-01MAP9KQ/tasks/WP04-drop-dual-door-arms/review-cycle-1.md",
+        "reference": "review-cycle://orchestrator-api-retirement-01MAP9KQ/WP04-drop-dual-door-arms/review-cycle-1.md",
+        "reviewer": "claude:claude-opus-5-5:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 13145,
+      "shell_pid_created_at": "1798215519.2",
+      "subtasks": {
+        "T016": "done",
+        "T017": "done",
+        "T018": "done",
+        "T019": "done",
+        "T020": "done"
+      }
+    },
+    "WP05": {
+      "actor": "merge",
+      "agent": "claude:claude-opus-5-5:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude:claude-opus-5-5:python-pedro",
+      "lane": "done",
+      "last_event_id": "01MAQPJX928X0ZKCBPBJCA8ZWK",
+      "last_transition_at": "2026-12-25T22:54:13.794104+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-25T17:23:43Z – claude:claude-opus-5-5:python-pedro – shell_pid=2860 – Implemented in 2e4baeb88e (source+registration), 93b27f610e (gates/pins/conftest/declarations), b3eba7d8eb (CI/packaging/baselines). Tests: make test-fast 3108 passed 9 skipped; tests/specify_cli/upgrade tests/status tests/contract tests/specify_cli/compat tests/cli_gate tests/next tests/specify_cli/next tests/specify_cli/acceptance + lanes/kernel/runtime/coordination/consolidation pins: 7082 passed 15 skipped 1 xfailed; tests/ci + module_shard_registry/pyproject_shape/retirement_scrub/ci_router_transcription/coverage_breadth/gate_selection_authority/ci_corpus_trigger: 3336 passed 2 skipped; 83 next/finalize files under tests/specify_cli/cli/commands + edited arch gates + governance_package_absent, completion_manifest_freshness, layer_rules, contextive: 2151 passed 3 xfailed 1 failed (test_no_dead_src_path_literals: docs/api/*.md, docs/context/orchestration.md, 04_implementation_mapping, manage-issue-tracker.md name deleted paths; docs are WP07's; already red at base for the retired skill reference). ruff/format clean; mypy 10 changed src files clean. Residual grep: only removal records (removed_tests, removed_commands_post_t001, cli_tree_base), the measured coverage_breadth_baseline (left as measured), shard-timings capture provenance, comment-only lines (next_invocation_lifecycle.py:21, decision.py:292, decisions/models.py:74, test_caller_seed_refusal_6754.py:14, ci-module-registry.yml:495) and the unrelated test_mission_review_contract_gate. Drift vs prompt: test_example_round_trip row kept (kitty-specs/064 contract file still exists, history); refusal-parity rows re-attributed origin cli with source status/write_service_protocol.py (protocol-only would contradict PROTOCOL_ONLY_CODES).",
+        "- 2026-12-25T17:24:42Z – claude:claude-opus-5-5:python-pedro – shell_pid=2860 – Orchestrator dispositions: (1) coverage_breadth_baseline.json left unchanged (measured data; editing totals would fabricate a measurement); (2) refusal-parity codes attributed origin cli at status/write_service_protocol.py accepted (protocol-only would change S1's file); (3) DESIGN_STATUS_EVENT_LOG_UNREADABLE kept (live code string; rename = behaviour change, PR follow-up candidate); (4) AGENTS.md 'six call sites' -> five handed to WP07; (5) test_no_dead_src_path_literals red only on WP07-owned docs, red at base too; WP07 clears it. S1 owner informed of status/ edits.",
+        "Ready for review: interface + design source deleted (2e4baeb8, 93b27f61, b3eba7d8)",
+        "- 2026-12-25T17:57:16Z – claude:claude-opus-5-5:python-pedro – shell_pid=6929 – Review feedback 1 addressed (fix option 1): parity rows TRANSITION_REJECTED, WP_ALREADY_CLAIMED, DEPENDENCIES_NOT_SATISFIED, WP_NOT_FOUND now origin: protocol (no source); the four codes added to PROTOCOL_ONLY_CODES with a comment citing #8569. Premise grep: no raise site outside write_service_protocol.py. Tests: contract + write_service_protocol 149 passed; make test-fast 3108 passed, 9 skipped. Non-vacuity: WP_NOT_FOUND set back to origin cli fails test_every_refusal_code_has_a_proven_origin (reverted). ruff/format/mypy clean.",
+        "Review feedback 1 addressed (671ed1dc): four codes protocol-origin + PROTOCOL_ONLY_CODES; S1 owner agreed",
+        "- 2026-12-25T18:01:28Z – claude:claude-opus-5-5:reviewer-renata – shell_pid=24318 – Review cycle 2 (reviewer-renata): APPROVE. 671ed1dc fixes cycle-1 issue; check bites both ways (cli flip and set removal each red); 149 passed contract/protocol, make test-fast 3108 passed. S1 owner confirmed agreement in session message (2026-12-25 17:54Z): S1b will drop three of these codes entirely when moving to Events 13.",
+        "Review cycle 2 passed (reviewer-renata)"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/orchestrator-api-retirement-01MAP9KQ/tasks/WP05-delete-interface-and-design-source/review-cycle-2.md",
+        "reference": "review-cycle://orchestrator-api-retirement-01MAP9KQ/WP05-delete-interface-and-design-source/review-cycle-2.md",
+        "reviewer": "claude:claude-opus-5-5:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 24318,
+      "shell_pid_created_at": "1798221475.2",
+      "subtasks": {
+        "T021": "done",
+        "T022": "done",
+        "T023": "done",
+        "T024": "done",
+        "T025": "done",
+        "T026": "done"
+      }
+    },
+    "WP06": {
+      "actor": "merge",
+      "agent": "claude:claude-opus-5-5:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude:claude-opus-5-5:python-pedro",
+      "lane": "done",
+      "last_event_id": "01MAQPJY179BK5XFP6MNCY9W3F",
+      "last_transition_at": "2026-12-25T22:54:14.567797+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-25T18:38:55Z – claude:claude-opus-5-5:python-pedro – shell_pid=9245 – Implemented in b08ab873: deleted pre_mutation_safety_preflight alias, approved_bound_refusal (+re-export), approved_bound.refusal_codes, persisted_retarget_refusal, origin_gated param, other_mission_status_changes_by_carrier/_other_mission_status_changes_on_refs + mission_branch field, 6 consolidate.py done_bookkeeping re-exports, SafeCommitBackstopError/UnexpectedStagedPath + 3 catch sites; all re-grepped with zero live callers. Out-of-map: tests/architectural/test_evidence_gates_check_origin.py (6 origin_gated bypass tests retired, rows in removed_tests.json), tests/consolidation/test_merge_done_recording.py (import repoint). Tests: make test-fast 3108 passed/9 skipped; targeted (tests/consolidation, tests/terminus, test_merge*.py, test_merge_status_commit, test_runtime_hard_fail, safe_commit_cmd tests, tests/specify_cli/missions, tests/git_ops, arch gates evidence_gates/layer_rules/destructive_op_routing) 5582 passed/1 skipped/11 xfailed/0 failed; removed_tests consumers 77 passed, 1 failed test_docs_cli_reference_parity (pre-existing on base: docs still name orchestrator-api, WP07 scope). ruff/format clean; mypy: 7 pre-existing errors, 0 new.",
+        "Ready for review: consolidation residue collapsed (b08ab873)",
+        "- 2026-12-25T19:12:02Z – claude:claude-opus-5-5:reviewer-renata – shell_pid=3213 – Review (reviewer-renata): APPROVE. Caller proof per symbol (grep + AST): 0 live references; origin_gated always False at every caller so behaviour identical; rendering unchanged (field never set); catch tuples still cover what can be raised; bypass-scan deletion agreed (no route left to guard; entry-point scan + 5 planted cases remain). 5200 passed/0 failed blast radius, 314 passed safe-commit/missions/rollback, make test-fast 3108 passed; mypy 7 errors identical to parent. Leftovers to WP08.",
+        "Review passed (reviewer-renata)",
+        "- 2026-12-25T22:28:12Z – claude:claude-opus-5-5:python-pedro – shell_pid=27854 – Acceptance fix (review-cycle-2): f9f5156b removes the nine names the orchestrator-api alone imported from their modules' __all__ (acceptance/__init__.py, cross_mission_scope.py, done_bookkeeping.py x4, origin_gate.py, reconciliation_rendering.py, lanes/for_review_gate.py). Out-of-map for acceptance/__init__.py, lanes/for_review_gate.py and done_bookkeeping.py, as the reviewer directed. Grep confirmed no other src importer for any name; no behaviour change, no allowlist entry. Tests: test_no_dead_symbols.py 37 passed (was 1 failed on the parent); consolidation+acceptance+lanes (-n4 loadfile) 6514 passed, 4 skipped, 11 xfailed; make test-fast 3102 passed, 9 skipped. ruff check/format clean; mypy: one pre-existing done_bookkeeping.py:48 no-any-return, same on parent.",
+        "Acceptance finding fixed (f9f5156b): nine names dropped from __all__",
+        "- 2026-12-25T22:41:10Z – claude:claude-opus-5-5:reviewer-renata – shell_pid=23695 – Acceptance-fix review (reviewer-renata): APPROVE. f9f5156b only __all__ edits; no cross-module importer; no allowlist; test_no_dead_symbols 37 passed; consolidation+acceptance 4832 passed; make test-fast 3102 passed; ruff clean (orchestrator).",
+        "Acceptance-fix review passed (reviewer-renata)"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/orchestrator-api-retirement-01MAP9KQ/tasks/WP06-collapse-consolidation-residue/review-cycle-1.md",
+        "reference": "review-cycle://orchestrator-api-retirement-01MAP9KQ/WP06-collapse-consolidation-residue/review-cycle-1.md",
+        "reviewer": "claude:claude-opus-5-5:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 23695,
+      "shell_pid_created_at": "1798237725.64",
+      "subtasks": {
+        "T027": "done",
+        "T028": "done",
+        "T029": "done",
+        "T030": "done"
+      }
+    },
+    "WP07": {
+      "actor": "merge",
+      "agent": "claude:claude-opus-5-5:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "claude:claude-opus-5-5:curator-carla",
+      "lane": "done",
+      "last_event_id": "01MAQPJYS4EAZM0CDAVQY29319",
+      "last_transition_at": "2026-12-25T22:54:15.332030+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-25T19:35:11Z – claude:claude-opus-5-5:curator-carla – shell_pid=3724 – Implemented (commits e0821e0c5f, 72e6f0df39, 61e53210ec, dcf9b25334, e55d63f037, c7614f95ae). ADR 4.x 2026-12-25-1 (Proposed) supersedes 2026-10-07-2; dated 2026-12-25 amendments on 2026-10-01-2, 2026-10-04-5, 2026-10-06-3, 3.x 2026-09-19-1 and 3.x 2026-09-26-1 (coverage-honesty guard retired; authoritative home). Charter :700 states the --feature rule itself. AGENTS.md: 7 Consolidation passages cleaned, approved_bound_refusal removed, six->five. Deleted pages: api/orchestrator-api.md, api/event-envelope.md (described only the deleted contract), collaboration/run-external-orchestrator.md, collaboration/build-custom-orchestrator.md, tutorials/orchestrator-quickstart.md; 5 moves.yaml entries, legacy-redirects.json regenerated, url-baseline already held the routes; test_redirect_spine.py needed no change. Edited live pages: README.md, api/{README,agent-subcommands,cli-commands(regenerated),finalize-tasks-internals,mission-creation-internals}, architecture/{00_landscape,04_implementation_mapping,artifact-placement-seam,charter-backend-service-future,definition-driven-execution,diagrams/01_context,diagrams/02_containers,kanban-workflow,multi-agent-orchestration(rewritten),runtime-loop,wp-runtime-state-eviction}, context/orchestration (3 terms deprecated), development/{how-to/manage-issue-tracker,how-to/pr-landing,multi-session-orchestration}, guides/how-to/{collaboration/README,parallel-development,run-an-autonomous-mission,governance/connect-to-a-charter-service,installation/upgrade-to-4-0,missions/accept-and-merge,missions/merge-mission,monitoring/README,monitoring/use-dashboard,recovery/troubleshoot-merge,scenarios/agency-client-demo,multi-agent-mission-development,parallel-implementation-tracking}, guides/tutorials/{README,multi-agent-workflow}, migrations/{mission-id-canonical-identity,planning-lane-write-branch,upgrade-floor}. Left as history: docs/convergence/landing.md, docs/assets/spec-kitty-evolution-v1-to-v3.html, development/reference/read-side-seam-classification.md, architecture/event-ledger-writers-and-readers.md (frozen in core). Out of map: SECURITY-POSITION.md, implement-review SKILL.md + historical render, site/link-debt.json (22 priced history links), test_terminology_guards fix text, test_check_cli_reference_freshness re-pin 219->184. Tests: tests/docs 2134 passed/2 skipped; terminology+legacy-terminology+cli-parity+dead-src-path+status-model-reference 131 passed; tests/specify_cli/skills+assets 680 passed; test_declared_install_diffs 16 passed; docs-referencing arch/docs gates 144 passed; dockitty check-links 0 failures; frontmatter validator OK; make test-fast 3108 passed/9 skipped. built-links gate not run locally (needs a site build).",
+        "- 2026-12-25T19:36:00Z – claude:claude-opus-5-5:curator-carla – shell_pid=3724 – Orchestrator: deleting docs/api/event-envelope.md accepted (described only the deleted contract/contract_gate); Curator-reported items (SECURITY-POSITION.md, implement-review SKILL.md, README links) folded in.",
+        "Ready for review: ADR, charter, AGENTS.md, docs, changelog (e0821e0c..c7614f95)",
+        "- 2026-12-25T19:42:10Z – claude:claude-opus-5-5:reviewer-renata – shell_pid=17392 – Review (reviewer-renata): APPROVE. ADR/amendment/AGENTS.md claims truth-checked against branch code; 2961 passed docs/terminology/skills set, make test-fast 3108 passed. Recorded: docs/convergence/landing.md and docs/assets/spec-kitty-evolution-v1-to-v3.html deliberately left (point-in-time history, C-003); event-ledger-writers-and-readers.md frozen in Core (ADR D-1); read-side-seam-classification.md a dated ledger. Low findings handed to WP08: unreleased fragments contradicting the withdrawal; count-pin docstring overstatement; AGENTS.md wording nit.",
+        "Review passed (reviewer-renata)"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "kitty-specs/orchestrator-api-retirement-01MAP9KQ/tasks/WP07-records-and-docs/review-cycle-1.md",
+        "reference": "review-cycle://orchestrator-api-retirement-01MAP9KQ/WP07-records-and-docs/review-cycle-1.md",
+        "reviewer": "claude:claude-opus-5-5:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 17392,
+      "shell_pid_created_at": "1798227475.89",
+      "subtasks": {
+        "T031": "done",
+        "T032": "done",
+        "T033": "done",
+        "T034": "done",
+        "T035": "done"
+      }
+    },
+    "WP08": {
+      "actor": "merge",
+      "agent": "claude:claude-opus-5-5:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 2,
+      "implementer_of_record": "claude:claude-opus-5-5:python-pedro",
+      "lane": "done",
+      "last_event_id": "01MAQPJZHFTAW7PFQBMNYD0HM9",
+      "last_transition_at": "2026-12-25T22:54:16.111579+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-25T20:17:02Z – claude:claude-opus-5-5:python-pedro – shell_pid=5404 – WP08 implemented. Commits: f90d0e61d5 (src sweep + 2 skill prose fixes, declared in declared_diffs.json), a95a8bd743 (historical_skill_renders.json regenerated, append-only), 40df6a3d3b (tests sweep + listed exceptions), 118f6ea6ff (unreleased changelog reconciliation, landscape doc, AGENTS.md nit).\n\nOut-of-map (recorded): _TRIGGERS loses dead _execute_lane_merge (+docstring); SC-008 control drops locate_project_root/_ensure_target_branch_checked_out/canonical_status_read_root stubs (proved: leak reproduces with only seam+canonicalize stubs; seam alone heals; canonicalization alone heals); corr-<uuid> rule removed from tests/characterization/_normalize.py (no src emits it, no fixture carries <CORRELATION_ID>); count-pin docstring 219->184 = 27 + 8; 4 unowned test files fixed; approved_bound/entry_preflight/preflight_retarget prose fixed; reconciliation_other_mission already clean. Changelog: 4 named fragments plus 7 more with the same API-only clauses (8389, 8455, 8538, 8541, afterimage-q3, afterimage-r2, core-consumes-only.changed, core-consumes-only-upgrade); 8534.fixed.md deleted (its only entry was about the API contract version). Skipped: tests/architectural/test_egress_consent_boundary.py (SaaS-residue Op).\n\nResidual grep (src tests scripts .github AGENTS.md README SECURITY-POSITION pyproject ruff pytest.ini; extended pattern) = 870 lines, all classified: declared-removal records (removed_tests.json 492, removed_commands_post_t001.json 142, cli_tree_base.json 55, base_capture.py 9, declared_diffs.json 30, install_hashes.json 24, delivered_surface_base.json 24, incumbent_notice.py + its test, write_service_protocol.py:194, mission_write_refusal_parity.yaml:11, test_terminology_guards.py 8); retired-skill list (skills/retired.py 3, test_retired_skill_completeness 2, historical_skill_renders.json 4); released notes (.github/release-notes rc8 2, rc9 4); history notes written as withdrawn (next_invocation_lifecycle.py 3 + seam test 2, test_bridge_engine 3, test_no_unsandboxed 2, test_evidence_gates :69, test_merge_compat_surface:214, test_no_write_side_rederivation 2, test_lane_window_query_count 2, test_check_cli_reference_freshness 2, test_forced_rewind_door_parity, test_for_review_gate_parity, test_readiness_of_api_shaped_status_rows (C-005), SECURITY-POSITION.md 2, ci-module-registry.yml 2); recorded data (coverage_breadth_baseline.json 5, ci-shard-timings.json 11, changelog rewrite fixtures 15, test_example_round_trip path into another Mission, test_redirect_spine redirect); false positives (test_mission_review_contract_gate in ci-router 2, packs.yml, absorption-ledger, test_corpus_blocking_home, test_ci_corpus_trigger_completeness; slug sc006-full-accept-mission); egress-consent file 1 (left). docs/ (excl archive/reports/plans/adr/changelog) 84 after the landscape fix: generated bot-owned (docs-retrieval-index.yaml 52, page-inventory.yaml 1), withdrawal statements (orchestration.md 7, upgrade-to-4-0 4, multi-agent-orchestration 2, charter-backend-service-future 2, runtime-loop, wp-runtime-state-eviction, 01_context, manage-issue-tracker label), frozen (event-ledger-writers-and-readers 3, convergence/landing 2, evolution html 2), historical ledger row (read-side-seam-classification:815, reported), false positives (contract_gate x3, cutover-guard pre-accept-missions anchor). No live code references the API.\n\nTests: make test-fast 3108 passed, 9 skipped. Changed test files + characterization + named gates (terminology, declared_install_diffs, no_unsandboxed, lane_context_single_writer) + tests/specify_cli/assets + skills: 1588 passed, 1 skipped, 1 failed (historical renders, fixed by a95a8bd743; rerun with declared diffs 33 passed). decisions/lanes/acceptance/git/workspace/next/status dirs + tests/coordination + tests/docs + evidence_gates, planning_lane, mission_runtime_surface, acceptance_matrix_write_seam, canonical_acceptance, sc008, canceled_dependency verdicts: 5627 passed, 6 skipped, 1 xfailed. tests/status tests/lanes tests/consolidation: 8207 passed, 9 skipped, 11 xfailed. ruff check + format clean on 98 changed .py; mypy on 56 changed src files: same 12 pre-existing errors before and after. check_changelog_style 0 errors, check_spelling 0 findings, retired_surface_gate clean.",
+        "Ready for review: comment sweep + residual check (f90d0e61..118f6ea6)",
+        "- 2026-12-25T20:31:33Z – claude:claude-opus-5-5:python-pedro – shell_pid=26591 – Review cycle 1 addressed in f0a6703e80: deleted docs/changelog/unreleased/orchestrator-independence-cause.fixed.md (entirely about the external Orchestrator docs WP07 deleted and an 'experimental' integration that is withdrawn; nothing true remains, same disposition as 8534.fixed.md). Removed dead helper lane_cleanup_json (no caller) and its now-unused json import from tests/consolidation/test_lane_cleanup_kept_report.py. Out-of-map: regenerated src/specify_cli/.contextive/orchestration.yml (stale since WP07's docs/context/orchestration.md edit; only that file changed). Nits: paths.py resolve_merge_target_branch docstring names finalize-tasks and checkout_identity callers; approved_bound.render_refusals wording 'the first code' (docstring/comment only, AST-identical). Checks: make docs-lint pass (0 errors, 9 pre-existing length warnings; glossary check up-to-date); tests/docs + test_contextive_traceability + test_lane_cleanup_kept_report 2166 passed 2 skipped; make test-fast 3108 passed 9 skipped; ruff check/format clean on changed .py.",
+        "Review cycle 1 addressed (f0a6703e)",
+        "- 2026-12-25T20:37:59Z – claude:claude-opus-5-5:reviewer-renata – shell_pid=20972 – Review cycle 2 (reviewer-renata): APPROVE. f0a6703e fixes all cycle-1 findings; no unreleased fragment presents the interface as live; contextive check up to date; docs-lint exit 0; make test-fast 3108 passed; tests/docs + kept-report 2139 passed; contextive traceability 27 passed.",
+        "Review cycle 2 passed (reviewer-renata)",
+        "- 2026-12-25T21:22:35Z – claude:claude-opus-5-5:python-pedro – shell_pid=29634 – Review cycle 3 fix (1866351d): orchestration.md Command Envelope, Contract Version and Orchestrator API now name 'the orchestrator-api command group' without the spec-kitty prefix; contextive glossary regenerated (only .contextive/orchestration.yml changed). Tests: governance_package_absent + no_legacy_terminology + contextive_traceability + tests/docs 2262 passed 2 skipped; make docs-lint clean; make test-fast 3108 passed 9 skipped.",
+        "Aggregate blocker fixed (1866351d)",
+        "- 2026-12-25T21:27:44Z – claude:claude-opus-5-5:reviewer-renata – shell_pid=17187 – Review cycle 3 (reviewer-renata): APPROVE. 1866351d fixes the aggregate blocker; 2262 passed targeted incl. test_shipped_skills_templates_and_shells_name_no_removed_command; docs-lint exit 0; make test-fast 3108 passed.",
+        "Review cycle 3 passed (reviewer-renata)"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/orchestrator-api-retirement-01MAP9KQ/tasks/WP08-comment-sweep-and-residual-check/review-cycle-2.md",
+        "reference": "review-cycle://orchestrator-api-retirement-01MAP9KQ/WP08-comment-sweep-and-residual-check/review-cycle-2.md",
+        "reviewer": "claude:claude-opus-5-5:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 17187,
+      "shell_pid_created_at": "1798233782.18",
+      "subtasks": {
+        "T036": "done",
+        "T037": "done",
+        "T038": "done"
+      }
+    }
+  }
+}

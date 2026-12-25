@@ -1,7 +1,7 @@
 """Shared lifecycle operations for work-package starts.
 
 These helpers are the single status-facing implementation of "start work" for
-agent commands, the internal implement command, and orchestrator-api. Workspace
+agent commands and the internal implement command. Workspace
 creation stays with the caller; durable lane transitions live here.
 """
 

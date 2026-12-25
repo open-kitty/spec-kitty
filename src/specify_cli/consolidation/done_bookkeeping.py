@@ -7,8 +7,8 @@ the resume reconcile, and the per-WP recording loop moved out of the command
 shim. ``_mark_wp_merged_done`` (CC22) and ``_assert_merged_wps_done_on_target``
 (CC16) were decomposed into focused helpers (each <= 15 CC, FR-005) preserving
 the PLANNED-fallback / force-done / dedup branching exactly. ``_mark_wp_merged_done``
-is consumed by ``orchestrator_api/consolidation.py`` and is re-exported from the shim
-(FR-006). One-way import: this module never imports the command shim.
+is the per-WP step of the recording loop. One-way import: this module never imports the
+command shim.
 """
 
 from __future__ import annotations
@@ -800,10 +800,6 @@ def _record_merged_wps_done_for_merge(
 __all__ = [
     "acceptably_canceled_wp_ids",
     "_resolve_merge_actor",
-    "_has_transition_to",
-    "_mark_wp_merged_done",
-    "_assert_merged_wps_reached_done",
     "_assert_merged_wps_done_on_target",
-    "_reconcile_completed_wps_for_resume",
     "_record_merged_wps_done_for_merge",
 ]

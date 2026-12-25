@@ -38,8 +38,8 @@ class TopologySource(StrEnum):
     DEFAULT = "default"
 
 
-#: The ONE ``--topology`` help text, shared by ``agent mission create``, ``specify`` and
-#: ``orchestrator-api specify`` (FR-059).
+#: The ONE ``--topology`` help text, shared by ``agent mission create`` and ``specify``
+#: (FR-059).
 TOPOLOGY_HELP = (
     "Mission shape: single_branch | lanes | coord | lanes_with_coord. "
     "Default (no --topology): create mints one Mission topic branch "

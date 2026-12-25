@@ -165,7 +165,7 @@ def _append_raw_event(events_path: Path, event_dict: dict[str, Any]) -> int:
       the lock is safer.
     * Lock timeout: the lock's default (unbounded). Decision emission is
       reached only from the planning interviews, the ``decision`` CLI, the
-      widen flows and the orchestrator API -- none of which holds the
+      widen flows -- none of which holds the
       verdict-save queue (rule a) or the merge sentinel (rule b), so neither
       bounded-take rule applies; a finite default is the #3893 follow-up.
     * Nothing inside the critical section spawns git (NFR-001).

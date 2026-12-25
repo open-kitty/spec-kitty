@@ -1106,9 +1106,8 @@ def own_mission_dir_names(repo_root: Path, mission_slug: str | None) -> frozense
 #:
 #: Outside the auto-rebase, another Mission's ``status.events.jsonl`` is union-merged by its
 #: ``spec-kitty-event-log`` driver and never conflicts, so it is not resolved here: a foreign
-#: change it carries on the squash and lane paths is caught by the reconciliation gate
-#: (``spec-kitty consolidate``) or the ``orchestrator-api consolidate-mission`` preflight, both
-#: ``OTHER_MISSION_STATUS_CHANGED`` (#7930).
+#: change it carries on the squash and lane paths is caught by the reconciliation gate of
+#: ``spec-kitty consolidate`` as ``OTHER_MISSION_STATUS_CHANGED`` (#7930).
 RULE_ID_OTHER_MISSION_STATUS = "R-OTHER-MISSION-STATUS-KEEP-TARGET-SIDE"
 
 

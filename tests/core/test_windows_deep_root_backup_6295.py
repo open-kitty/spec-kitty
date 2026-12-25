@@ -28,10 +28,10 @@ import pytest
 
 from specify_cli.skills.installer import _archive_existing_path
 
-#: A representative managed skill reference file, installed under the project and then
-#: retained verbatim by the backup. This is a real currently-shipped charter skill (the
-#: longest-named one); any managed skill reference member is mirrored the same way.
-INSTALLED_MEMBER = Path(".agents/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md")
+#: A representative managed skill member, installed under the project and then retained
+#: verbatim by the backup. It is the longest path of any currently-shipped skill file
+#: (90 chars); any managed skill member is mirrored the same way.
+INSTALLED_MEMBER = Path(".agents/skills/spk-practice-show-me/assets/mermaid-theme-bluegray-conversation-template.md")
 
 
 @pytest.mark.windows_ci

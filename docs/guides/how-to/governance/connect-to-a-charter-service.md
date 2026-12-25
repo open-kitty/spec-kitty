@@ -158,7 +158,6 @@ activation determined that no governance applies to that step.
 | `agent mission create` | Takes and records the definition | Refused | Refused | Refused |
 | `mission-type list`, `mission-type show <id>` | Lists the types in force; shows Charter's definition | Refused | Refused | Refused |
 | `mission-type record <mission>` | Records Charter's definition of the Mission's type | Refused; nothing written | Refused; nothing written | Refused; nothing written |
-| `orchestrator-api design-context` before creation | Reads the definition create would record | Refused | Refused | Refused |
 | `mission-type add` | Not asked: refused (`MISSION_DEFINITION_GOVERNED`) | | | |
 | `agent action implement`, `agent action review` | Delivers the governance in force for the step | Refused before any change | Refused before any change | Goes on; the prompt states the gap, and a `Warning:` line on stderr says so |
 | `next` (advancing) | Delivers the governance in force for the step it issues | Refused before the run advances to that step | Refused before the run advances to that step | Goes on; the prompt states the gap. A `Warning:` line on stderr says so at a step of the Mission's definition such as `specify`, but not at a work-package step such as `implement`: there only the prompt states it (`agent action implement` and `review` print the line) |
@@ -182,8 +181,7 @@ When the live activation stops putting a Mission Type in force (Charter answers 
 while the type is still in one of the activation's packs), creating a Mission of that type refuses. A Mission that
 already exists continues under the definition recorded at its creation, with the gap stated: `next`,
 `agent action implement` and `agent action review` warn with the code on stderr, the performer's prompt says that
-no live governance is delivered, and `next --json` carries the gap as `governance_gap`. The orchestrator API's
-`design-context` reads such a Mission the same way (`provider: NotInForce`). Putting the type back in force
+no live governance is delivered, and `next --json` carries the gap as `governance_gap`. Putting the type back in force
 restores live governance to Missions in flight.
 
 `accept` and `consolidate` do not consult Charter, so they show no gap and behave as before.

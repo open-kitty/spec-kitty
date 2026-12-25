@@ -18,8 +18,8 @@ Placement (plan.md § (a), not re-derived here): top-level under
 ``decision.py`` -- NOT under ``_internal_runtime/`` (reserved for
 internalized former-``spec-kitty-runtime``-package DAG-engine re-exports;
 that subpackage carries no ``lifecycle_record``/``issuance`` concept), and
-NOT under ``specify_cli.orchestrator_api`` (exactly the "inline into the
-orchestrator-api layer" the operator ruling rejected). ``runtime.next``
+not inlined into a caller's own command layer (which the operator ruling
+rejected). ``runtime.next``
 modules already freely import ``specify_cli.*`` domain modules
 (``decision.py`` imports ``specify_cli.mission_metadata`` and
 ``specify_cli.mission_v1.events``; ``runtime_bridge.py`` imports

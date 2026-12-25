@@ -19,7 +19,6 @@ modules:
   - src/specify_cli/git/**
   - src/specify_cli/invocation/**
   - src/specify_cli/migration/**
-  - src/specify_cli/orchestrator_api/**
   - src/specify_cli/ownership/**
   - src/specify_cli/policy/**
   - src/specify_cli/status_lanes.py
@@ -33,7 +32,6 @@ modules:
   - specify_cli.git
   - specify_cli.invocation
   - specify_cli.migration
-  - specify_cli.orchestrator_api
   - specify_cli.ownership
   - specify_cli.policy
   - specify_cli.status_lanes
@@ -142,7 +140,6 @@ modules:
   - src/specify_cli/identity/**
   - src/specify_cli/invocation/**
   - src/specify_cli/migration/**
-  - src/specify_cli/orchestrator_api/**
   - src/specify_cli/ownership/**
   - src/specify_cli/retrospective/**
   - src/specify_cli/status_lanes.py
@@ -161,7 +158,6 @@ modules:
   - specify_cli.identity
   - specify_cli.invocation
   - specify_cli.migration
-  - specify_cli.orchestrator_api
   - specify_cli.ownership
   - specify_cli.retrospective
   - specify_cli.status_lanes
@@ -224,7 +220,6 @@ modules:
   - src/specify_cli/gitignore_manager.py
   - src/specify_cli/manifest.py
   - src/specify_cli/migration/**
-  - src/specify_cli/orchestrator_api/**
   - src/specify_cli/ownership/**
   - src/specify_cli/policy/**
   - src/specify_cli/tasks/**
@@ -237,7 +232,6 @@ modules:
   - specify_cli.gitignore_manager
   - specify_cli.manifest
   - specify_cli.migration
-  - specify_cli.orchestrator_api
   - specify_cli.ownership
   - specify_cli.policy
   - specify_cli.tasks
@@ -396,7 +390,6 @@ modules:
   - src/specify_cli/doc_analysis/**
   - src/specify_cli/frontmatter.py
   - src/specify_cli/gitignore_manager.py
-  - src/specify_cli/orchestrator_api/**
   - src/specify_cli/skills/**
   - src/specify_cli/task_utils/**
   - src/specify_cli/template/**
@@ -410,7 +403,6 @@ modules:
   - specify_cli.doc_analysis
   - specify_cli.frontmatter
   - specify_cli.gitignore_manager
-  - specify_cli.orchestrator_api
   - specify_cli.skills
   - specify_cli.task_utils
   - specify_cli.template
@@ -466,7 +458,6 @@ modules:
   - src/specify_cli/meta_keys.py
   - src/specify_cli/migration/**
   - src/specify_cli/mission_loader/**
-  - src/specify_cli/orchestrator_api/**
   - src/specify_cli/ownership/**
   - src/specify_cli/requirement_mapping/**
   - src/specify_cli/retrospective/**
@@ -496,7 +487,6 @@ modules:
   - specify_cli.meta_keys
   - specify_cli.migration
   - specify_cli.mission_loader
-  - specify_cli.orchestrator_api
   - specify_cli.ownership
   - specify_cli.requirement_mapping
   - specify_cli.retrospective
@@ -508,7 +498,8 @@ modules:
   - specify_cli.version_utils
   - specify_cli.workspace
   tier: standard
-  # shard_count=3 kept (#7846): recaptured with tests/specify_cli/orchestrator_api by
+  # shard_count=3 kept (#7846; the tests/specify_cli/orchestrator_api tree it was recaptured with is
+  # gone since #8569, so each shard now carries less than the figures below): recaptured by
   # `python scripts/ci/capture_shard_timings.py --module execution_context --run-id
   # local-7846-execution-context --part <dir> --part-output <file>` for each test_dirs entry, then
   # `--from-parts ... --write`: 7037 tests, 1223.4 s serial locally (the new tree 239 tests, 121.0 s).
@@ -530,17 +521,6 @@ modules:
   # cli/commands/agent, status and acceptance; ~23 s serial (94 tests). Untimed node ids
   # take the module median until the nightly recapture records them.
   - tests/characterization
-  # #7846: tests/specify_cli/orchestrator_api promoted from out_of_matrix_test_dirs
-  # (nightly-only). #7809 added a finalize-tasks JSON key that the orchestrator-api `tasks`
-  # verb passes through; the key-set pin in this tree ran only in the nightly, so main went
-  # red there (#7829/#7835) and blocked the RC9 cut. This row is the only one that roots both
-  # src/specify_cli/orchestrator_api/** and the finalize-tasks source that builds every key of
-  # that payload (src/specify_cli/cli/commands/agent/**). Residual: a change elsewhere that
-  # alters only payload VALUES (design/**, core/wps_manifest.py, lanes/**) does not select this
-  # row; the pin checks keys. The root-level mirror tests/orchestrator_api stays out of the
-  # matrix (691 s serial locally for 87 tests, consolidate-mission envelopes): #7869.
-  # Pinned by tests/architectural/test_orchestrator_api_per_pr_claim.py.
-  - tests/specify_cli/orchestrator_api
 - module: core_misc
   roots:
   - src/kernel/**
@@ -567,7 +547,6 @@ modules:
   - src/specify_cli/config/**
   - src/specify_cli/context/**
   - src/specify_cli/decisions/**
-  - src/specify_cli/design/**
   - src/specify_cli/distribution/**
   - src/specify_cli/events/**
   - src/specify_cli/frontmatter.py
@@ -576,7 +555,6 @@ modules:
   - src/specify_cli/invocation/**
   - src/specify_cli/meta_keys.py
   - src/specify_cli/migration/**
-  - src/specify_cli/orchestrator_api/**
   - src/specify_cli/ownership/**
   - src/specify_cli/retrospective/**
   - src/specify_cli/session_presence/**
@@ -601,7 +579,6 @@ modules:
   - specify_cli.config
   - specify_cli.context
   - specify_cli.decisions
-  - specify_cli.design
   - specify_cli.distribution
   - specify_cli.events
   - specify_cli.frontmatter
@@ -610,7 +587,6 @@ modules:
   - specify_cli.invocation
   - specify_cli.meta_keys
   - specify_cli.migration
-  - specify_cli.orchestrator_api
   - specify_cli.ownership
   - specify_cli.retrospective
   - specify_cli.session_presence
@@ -666,18 +642,12 @@ modules:
   # cov_target covers it, so the tree is enrolled here for per-PR execution
   # (same precedent as the bootstrap/config/live_work enrolments above).
   - tests/specify_cli/workspace
-  # governed planning (#5846): the specify_cli.design package's own tests. They
-  # lived under the then out-of-matrix tests/specify_cli/orchestrator_api tree, which
-  # left the new package in_matrix_dark (a shrink-only baseline). No row roots
-  # src/specify_cli/design/**; this row's `specify_cli` cov_target covers it, so
-  # the tree is enrolled here for per-PR execution (same precedent as above).
-  - tests/specify_cli/design
   # commit-scope rule (#5443): the specify_cli.git owner tests (safe_commit's
   # link/stage/index-deletion paths and the merge-conclusion owner). They lived
   # under the out-of-matrix tests/git_ops tree, so no per-PR lane ran them. No row
   # roots src/specify_cli/git/** (a git/** change is unmatched and selects every
   # row); this row's `specify_cli` cov_target covers the package, so the tree is
-  # enrolled here for per-PR execution (same precedent as the design enrolment).
+  # enrolled here for per-PR execution.
   - tests/specify_cli/git_commit_scope
   # pinned-service-binaries-01M64N66 (#6590): the specify_cli.services owner tests
   # (pin resolution, launcher, vendor, the `spec-kitty service` commands), run per-PR
@@ -970,21 +940,6 @@ out_of_matrix_test_dirs:
   - tests/specify_cli/test_cli
 
 - reason: >-
-    Root-level mirror of tests/specify_cli/orchestrator_api (that tree runs per PR in the
-    execution_context row since #7846). Added by the merge-destructive-op-safety mission
-    (#4752/#4753/#4754) to hold the orchestrator-api consolidate-mission and accept-mission
-    envelope and destructive-op guard regressions (test_merge_mission_destructive_refusal.py,
-    test_worktree_cleanup_guard.py, test_consolidate_mission_*.py). Kept out of the per-PR
-    matrix for cost: 87 tests take 691 s serial locally (three lane-evidence cases about
-    150-180 s each), against 681 s for the whole execution_context row, and their real
-    dependencies (consolidation/**, lanes/**) do not select that row. The primary
-    #4752/#4753 guard behavior runs per PR via tests/consolidation and tests/coordination
-    (and nightly via tests/integration); this tree runs in the full/nightly run
-    (make test-full / ci-nightly.yml). A per-PR home is tracked by #7869.
-  dirs:
-  - tests/orchestrator_api
-
-- reason: >-
     Nightly home is ci-nightly.yml's `integration-next-shard-<N>` jobs (#7456: the
     tests/integration + tests/next files split across four jobs by
     scripts/ci/integration_next_shard.py, each `pytest @<files> -n auto --dist loadfile`,
@@ -1052,9 +1007,8 @@ out_of_matrix_test_dirs:
     corpus path group.
     The resolved-version envelope pin (tests/contract/test_events_envelope_matches_resolved_version.py)
     runs in 'tests (events consumers)' on a uv.lock change (#6605).
-    The orchestrator-api contract-shape module (tests/contract/test_orchestrator_api.py, not corpus-marked)
-    runs in 'tests (orchestrator-api contract)', gated on the orchestrator_api_contract group (#7870,
-    operator ruling 2026-11-25); the other non-corpus modules have no per-PR home yet (#7874).
+    The non-corpus modules have no per-PR home (#7874); the orchestrator-api contract-shape
+    lane that ran one of them (#7870) was removed with that module (#8569).
     Not a disguised snapshot (#2979 class).
   dirs:
   - tests/contract
@@ -1224,7 +1178,6 @@ special_tiers:
       - {path: tests/architectural/test_docs_cli_reference_parity.py, budget_seconds: 10, reason: "red 2x in the 2026-09-30 census window"}
       - {path: tests/architectural/tool_artifact_enrolment/test_enrolment_inventory.py, budget_seconds: 10, reason: "red 1x in the 2026-09-30 census window"}
       - {path: tests/architectural/test_status_module_boundary.py, budget_seconds: 18, reason: "red 1x in the 2026-09-30 census window"}
-      - {path: tests/architectural/test_src_reachability_guard.py, budget_seconds: 38, reason: "red 1x in the 2026-09-30 census window; reads tests/** and the foreign-coverage baseline through coverage_guard_lib, outside its scan scope, so it stays always-on (#7115)"}
       - {path: tests/architectural/test_events_cutover_absent.py, budget_seconds: 12, reason: "absence gate of the events cut-over (ADR 2026-10-29-1, #6915; replaces the D-9 freeze gate): its paths span the ci, corpus and packaging files, so it must run on every PR"}
       - {path: tests/architectural/test_no_tmp_paths_in_tests.py, budget_seconds: 10, reason: "red 1x in the 2026-09-30 census window"}
       - {path: tests/architectural/test_module_shard_registry.py, budget_seconds: 10, reason: "red 1x in the 2026-09-30 census window"}

@@ -176,6 +176,6 @@ columns are in the
 ## Relation to other pages
 
 - [Multi-agent orchestration](../architecture/multi-agent-orchestration.md)
-  describes how external orchestration providers drive a Mission through
-  `spec-kitty orchestrator-api`. That is a different layer: one Mission's work
-  packages, not several sessions.
+  describes how agents drive one Mission's work packages through the ordinary
+  commands. That is a different layer: one Mission's work packages, not several
+  sessions.

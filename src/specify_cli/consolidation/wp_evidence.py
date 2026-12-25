@@ -1,9 +1,8 @@
 """Implementation evidence and review independence of approved work packages (#6715, #5939).
 
 The single authority for the question "may this approved work package land as reviewed?",
-asked by ``consolidate`` (claim time, :func:`~specify_cli.consolidation.reconciliation.build_approved_wp_set`),
-``orchestrator-api consolidate-mission`` / ``accept-mission`` and, through the same predicate,
-``accept`` and ``move-task``. It is a separate axis from the approval bound
+asked by ``consolidate`` (claim time, :func:`~specify_cli.consolidation.reconciliation.build_approved_wp_set`)
+and, through the same predicate, ``accept`` and ``move-task``. It is a separate axis from the approval bound
 (:mod:`~specify_cli.consolidation.approved_bound`, unchanged): the bound refuses content a lane
 gained after its approval; this axis refuses an approval with no owned content behind it, or one
 recorded by the implementer itself.
@@ -1357,7 +1356,7 @@ def mission_evidence_report(
     landed_commit: str | None = None,
     owned: OwnedCheckout | None = None,
 ) -> EvidenceReport:
-    """Public entry for callers outside the claim builder (``accept``, ``orchestrator-api``).
+    """Public entry for callers outside the claim builder (``accept``).
 
     Reads WP membership through :func:`specify_cli.status.materialize_snapshot` exactly as the
     claim builder does. A snapshot or status log that cannot be read raises (``StoreError``) so

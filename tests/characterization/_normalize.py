@@ -38,9 +38,6 @@ _PID_RE = re.compile(r"\bshell_pid[\"']?\s*[:=]\s*[\"']?(\d{2,7})[\"']?")
 # ULID-shaped identifiers (26 Crockford-base32 chars) -- mission_id, event_id.
 _ULID_RE = re.compile(r"\b[0-9A-HJKMNP-TV-Z]{26}\b")
 
-# orchestrator-api / CLI correlation ids, e.g. "corr-<uuid>".
-_CORRELATION_ID_RE = re.compile(r"\bcorr-[0-9a-fA-F-]{8,}\b")
-
 # Lane worktree / branch disambiguators: "<slug>-lane-<id>" or "-lane-a" etc.
 _WORKTREE_ID_RE = re.compile(r"\blane-[a-z0-9]+\b")
 
@@ -63,11 +60,6 @@ def normalize_pid(text: str) -> str:
 def normalize_ulid(text: str) -> str:
     """Replace ULID-shaped identifiers (mission_id, event_id) with a stable token."""
     return _ULID_RE.sub("<ULID>", text)
-
-
-def normalize_correlation_id(text: str) -> str:
-    """Replace ``corr-...`` correlation ids with a stable token."""
-    return _CORRELATION_ID_RE.sub("<CORRELATION_ID>", text)
 
 
 def normalize_worktree_id(text: str) -> str:
@@ -96,14 +88,12 @@ def normalize_envelope(text: str, *roots: Path | str) -> str:
 
     Order matters: paths first (they may contain hex-looking path segments
     that would otherwise be mangled by the SHA pattern), then timestamps,
-    then pids, then ULIDs, then correlation ids, then worktree ids, then
-    trailing bare SHAs.
+    then pids, then ULIDs, then worktree ids, then trailing bare SHAs.
     """
     normalized = normalize_abs_paths(text, *roots)
     normalized = normalize_timestamp(normalized)
     normalized = normalize_pid(normalized)
     normalized = normalize_ulid(normalized)
-    normalized = normalize_correlation_id(normalized)
     normalized = normalize_worktree_id(normalized)
     normalized = normalize_sha(normalized)
     return normalized

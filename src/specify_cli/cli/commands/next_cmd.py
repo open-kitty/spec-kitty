@@ -20,7 +20,6 @@ opened directly from the next command.
 
 from __future__ import annotations
 
-import contextlib
 import importlib
 import json
 import sys
@@ -35,8 +34,6 @@ from mission_runtime import MissionArtifactKind, placement_seam
 # behind ``_owned_checkout``'s own lazy imports so the ``next --help`` no-op
 # path never loads them (tests/specify_cli/next/test_next_import_footprint.py).
 if TYPE_CHECKING:
-    from collections.abc import Iterator
-
     from mission_runtime import OwnedCheckout
     from runtime.next.next_invocation_lifecycle import MissionNextInvokedWrite
     from runtime.next.decision import AnalysisCurrency, AnalysisVerdict, Decision
@@ -147,56 +144,6 @@ def decide_next(
 def _runtime_bridge_module():
     """Return the patched bridge when tests/consumers installed one."""
     return sys.modules.get("runtime.next.runtime_bridge") or importlib.import_module("runtime.next.runtime_bridge")
-
-
-def _emit_design_refusal(exc: object, mission_slug: str, json_output: bool) -> None:
-    """Surface a design-authoring refusal as the single-JSON error contract.
-
-    In ``--json`` mode the payload is the only document on stdout (native notices
-    stay on stderr), so the orchestrator-api projection's single-document decode
-    keeps working and maps ``reason`` to the typed ``DesignError`` code. In human
-    mode the refusal goes to stderr.
-    """
-    code = getattr(exc, "code", "DESIGN_REQUEST_INVALID")
-    message = getattr(exc, "message", str(exc))
-    details = getattr(exc, "details", {})
-    if json_output:
-        payload: dict[str, object] = {"kind": "error", "error": message, "reason": code, "mission_slug": mission_slug}
-        if details:
-            payload["details"] = details
-        print(json.dumps(payload))
-    else:
-        print(f"Error: {message} ({code})", file=sys.stderr)
-
-
-@contextlib.contextmanager
-def _api_authoring_completion_gate(
-    mission_slug: str,
-    repo_root: object,
-    json_output: bool,
-    *,
-    result: str | None,
-    owned: OwnedCheckout | None,
-) -> Iterator[None]:
-    """Render ``design.validation.api_authoring_completion_gate`` refusals (#5879).
-
-    Only a ``--result success`` completion is gated. The authority (marker, lock,
-    proof) lives in the design seam; a refusal is surfaced here as the
-    single-JSON error contract and ``typer.Exit(1)`` BEFORE the body mutates.
-    """
-    if result != "success":
-        yield
-        return
-    from specify_cli.design.errors import DesignError
-    from specify_cli.design.validation import api_authoring_completion_gate
-
-    with contextlib.ExitStack() as stack:
-        try:
-            stack.enter_context(api_authoring_completion_gate(Path(str(repo_root)), mission_slug, owned=owned))
-        except DesignError as exc:
-            _emit_design_refusal(exc, mission_slug, json_output)
-            raise typer.Exit(1) from exc
-        yield
 
 
 def _legacy_main_repo_guard() -> None:
@@ -348,39 +295,34 @@ def next_step(
         # (no ``mission_id``) still proceeds, with an advisory backfill nudge.
         _maybe_emit_backfill_nudge(mission_slug, repo_root, owned=owned)
     _validate_result(result)
-    # #5879: for an API-authored Mission, a ``--result success`` completion first
-    # proves the issued stage's content (stale/unfinished refusal) and holds the
-    # authoring lock across the completion below, so a refusal leaves no side
-    # effect (it precedes the run-start) and a concurrent API writer cannot slip in.
-    with _api_authoring_completion_gate(mission_slug, repo_root, json_output, result=result, owned=owned):
-        # Query mode: bare call without --result remains read-only and does not
-        # require agent identity.
-        if result is None:
-            if event is not None:
-                _emit_event_without_result(json_output)
-                raise typer.Exit(1)
-            _dispatch_query_mode(
-                agent,
-                mission_slug,
-                repo_root,
-                json_output,
-                owned=owned,
-            )
-            return  # No event emitted, no DAG advancement
-
-        if not agent:
-            print("Error: --agent is required when --result is provided", file=sys.stderr)
+    # Query mode: bare call without --result remains read-only and does not
+    # require agent identity.
+    if result is None:
+        if event is not None:
+            _emit_event_without_result(json_output)
             raise typer.Exit(1)
-
-        _dispatch_advancing_mode(
+        _dispatch_query_mode(
             agent,
             mission_slug,
-            result,
             repo_root,
             json_output,
             owned=owned,
-            **({} if event is None else {"event": event}),
         )
+        return  # No event emitted, no DAG advancement
+
+    if not agent:
+        print("Error: --agent is required when --result is provided", file=sys.stderr)
+        raise typer.Exit(1)
+
+    _dispatch_advancing_mode(
+        agent,
+        mission_slug,
+        result,
+        repo_root,
+        json_output,
+        owned=owned,
+        **({} if event is None else {"event": event}),
+    )
 
 
 def _dispatch_query_mode(

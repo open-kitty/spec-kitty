@@ -500,21 +500,6 @@ def test_check_prerequisites_names_the_definition_code(
     assert envelope["error"].startswith(f"{code}:"), envelope
 
 
-def test_orchestrator_check_prerequisites_carries_the_definition_code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """S3: orchestrator-api keeps its own failure code and passes the definition's through."""
-    from specify_cli.orchestrator_api.commands import app as orchestrator_app
-
-    _definition_fixture(tmp_path, "absent")
-    monkeypatch.chdir(tmp_path)
-
-    result = CliRunner().invoke(orchestrator_app, ["check-prerequisites", "--mission", "001-golden-fixture"])
-
-    envelope = json.loads(result.output[result.output.index("{") :])
-    assert envelope["success"] is False
-    assert envelope["error_code"] == "CHECK_PREREQUISITES_FAILED", envelope
-    assert envelope["data"]["definition_error_code"] == "MISSION_DEFINITION_NOT_FOUND", envelope
-
-
 # ---------------------------------------------------------------------------
 # T004 — representative error JSON envelope (PLAN_CONTEXT_UNRESOLVED)
 # ---------------------------------------------------------------------------

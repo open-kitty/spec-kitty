@@ -150,7 +150,7 @@ def test_click_exceptions_probe_in_src_is_flagged() -> None:
     """Gap-5 must be live for production files, not just tests."""
     proc = _ruff_probe(
         "import click\nraise click.exceptions.UsageError('bad')\n",
-        "src/specify_cli/orchestrator_api/_tid251_probe.py",
+        "src/specify_cli/cli/commands/_tid251_probe.py",
     )
     assert proc.returncode != 0, (
         f"Bare click.exceptions.UsageError under src/ was NOT flagged — Gap-5 enforcement is dead for production code.\nstdout:\n{proc.stdout}"

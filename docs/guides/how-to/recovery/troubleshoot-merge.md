@@ -299,7 +299,7 @@ For `APPROVAL_STAMP_MISSING` only, you can attest that the lane as it stands is 
 spec-kitty consolidate --mission <slug> --attest-approved-reviewed WP01 --attest-approved-reviewed WP02 --attest-reason "<what you checked>"
 ```
 
-The attestation is recorded with your name and reason. It does not lift the other two codes, and `orchestrator-api consolidate-mission` has no attestation flag: use the CLI.
+The attestation is recorded with your name and reason. It does not lift the other two codes.
 
 If a `--resume` is refused this way after an earlier attempt already moved the target, the message says so. Run `spec-kitty consolidate --abort` first: until then the local target holds content from the interrupted attempt.
 
@@ -350,7 +350,7 @@ Known cases that refuse this way, even though nobody else touched the branch:
 - The run was killed right after a commit it makes without first saving where it moves the branch: the mission-number bake commit in the repository root checkout, or a plain status commit on the target.
 - You ran `git pull` (or committed) on the target after a hard kill, before re-running or aborting.
 
-Not covered yet: `orchestrator-api`'s planning-closeout path reports this refusal as `PREFLIGHT_FAILED` without the code, and `spec-kitty consolidate --dry-run` does not predict it.
+Not covered yet: `spec-kitty consolidate --dry-run` does not predict it.
 
 ### Exit code 75: the landing stands
 

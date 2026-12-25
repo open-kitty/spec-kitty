@@ -29,10 +29,10 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 #: Classic Win32 ``MAX_PATH`` ceiling (``LongPathsEnabled=0``, no ``\\?\`` prefix).
 MAX_PATH = 260
 
-#: A representative managed skill reference file -- a real currently-shipped charter
-#: skill (the longest-named one), mirrored verbatim under the backup root. Any managed
-#: skill reference member is retained the same way; this is the worst current case.
-REPRESENTATIVE_INSTALLED_MEMBER = ".agents/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md"
+#: A representative managed skill member -- the longest path of any currently-shipped
+#: skill file (90 chars), mirrored verbatim under the backup root. Any managed skill
+#: member is retained the same way; this is the worst current case.
+REPRESENTATIVE_INSTALLED_MEMBER = ".agents/skills/spk-practice-show-me/assets/mermaid-theme-bluegray-conversation-template.md"
 
 #: A reasonable budget for an ordinary Windows project root, e.g.
 #: ``C:\Users\firstname.lastname\source\repos\acme-platform\spec-kitty`` (~65 chars).

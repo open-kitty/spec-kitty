@@ -2,8 +2,8 @@
 
 The preflight runs after the origin-freshness gate and before the acceptance summary is
 collected, whatever ``--lenient`` says, so nothing is written on a refusal. It reads the shared
-predicate (``consolidation.wp_evidence.mission_evidence_report``) that consolidate and
-orchestrator-api read. ``--attest-no-implementation <WP> --attest-reason "<why>"`` records the
+predicate (``consolidation.wp_evidence.mission_evidence_report``) that consolidate reads
+too. ``--attest-no-implementation <WP> --attest-reason "<why>"`` records the
 WP02 attestation first (validated as a whole, nothing recorded on a refusal); ``--no-commit`` and
 ``--diagnose`` are read-only, so they refuse the flag and still report the evidence refusal.
 

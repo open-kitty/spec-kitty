@@ -278,7 +278,9 @@ def test_no_feature_flag_in_live_first_party_docs() -> None:
 def test_no_removed_orchestrator_api_command_names_in_live_docs() -> None:
     """Live docs must not teach removed host orchestrator-api subcommands.
 
-    Authority: spec.md FR-010, FR-022.
+    Authority: spec.md FR-010, FR-022. The whole ``orchestrator-api`` interface
+    was later withdrawn (#8569, ADR 2026-12-25-1); this guard keeps only the
+    three subcommand names it always forbade.
     """
     forbidden_patterns = (
         r"spec-kitty orchestrator-api feature-state\b",
@@ -291,28 +293,8 @@ def test_no_removed_orchestrator_api_command_names_in_live_docs() -> None:
                 line = _line_number(content, match.start())
                 pytest.fail(
                     f"{path.relative_to(REPO_ROOT)}:{line}: doc teaches removed orchestrator-api command. "
-                    "Authority: spec.md FR-010/FR-022. Fix: use mission-state/accept-mission/consolidate-mission."
-                )
-
-
-def test_orchestrator_api_docs_do_not_teach_removed_json_flag_or_unpinned_provider_source() -> None:
-    """Live docs must not teach host/provider patterns known to fail today.
-
-    Authority: orchestrator-api JSON-default contract and host/provider
-    compatibility boundary.
-    """
-    forbidden_patterns = (
-        r"spec-kitty orchestrator-api[^\n]*--json",
-        r"--json[^\n]*spec-kitty orchestrator-api",
-        r"git\+https://github\.com/spec-kitty/spec-kitty-orchestrator\.git",
-    )
-    for path, content in _live_doc_scan_targets():
-        for pattern in forbidden_patterns:
-            for match in re.finditer(pattern, content):
-                line = _line_number(content, match.start())
-                pytest.fail(
-                    f"{path.relative_to(REPO_ROOT)}:{line}: doc teaches an incompatible orchestrator provider pattern. "
-                    "Fix: orchestrator-api output is JSON by default and provider installs must be pinned to a compatible build."
+                    "Authority: spec.md FR-010/FR-022. Fix: the orchestrator-api interface is withdrawn (#8569); "
+                    "use `spec-kitty agent tasks status --json`, `spec-kitty accept` or `spec-kitty consolidate`."
                 )
 
 
@@ -412,29 +394,6 @@ def test_no_main_branch_workflow_language_in_live_docs_and_skills() -> None:
                 pytest.fail(
                     f"{relative}:{line}: teaches deprecated main-centric workflow wording. Fix: distinguish repository root checkout from explicit branch intent."
                 )
-
-
-def test_orchestrator_api_envelope_width_unchanged() -> None:
-    """The orchestrator-api envelope must remain the canonical 7-key shape.
-
-    Authority: spec.md C-010.
-    """
-    from specify_cli.orchestrator_api.envelope import make_envelope
-
-    envelope = make_envelope("test-cmd", success=True, data={})
-    expected_keys = {
-        "contract_version",
-        "command",
-        "timestamp",
-        "correlation_id",
-        "success",
-        "error_code",
-        "data",
-    }
-    assert set(envelope.keys()) == expected_keys, (
-        f"Orchestrator-api envelope keys must remain exactly {expected_keys}; got {set(envelope.keys())}. Authority: spec.md C-010."
-    )
-    assert len(envelope) == 7, f"Orchestrator-api envelope must remain exactly 7 keys; got {len(envelope)}. Authority: spec.md C-010."
 
 
 def test_grep_guards_do_not_scan_historical_artifacts() -> None:

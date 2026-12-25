@@ -1,8 +1,8 @@
 """Unit pins for :func:`specify_cli.lanes.worktree_allocator.predict_lane_worktree`.
 
 The predict seam is the ONE lane-worktree placement decision (path + branch):
-the write authority (``allocate_lane_worktree``) and the read-only mirrors
-(``orchestrator-api resolve-workspace``, its transition guard) all consume it,
+the write authority (``allocate_lane_worktree``) and the read-only callers
+(workspace resolution, recovery, lane cleanup, acceptance) all consume it,
 so the mid8 cutover — when it comes — is a single edit. These tests pin:
 
 1. parity with the canonical naming seams it wraps (``code_lane_branch_name`` +

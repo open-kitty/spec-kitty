@@ -641,7 +641,7 @@ class TestPlanningArtifactWorkflowPrompt:
 
 # ---------------------------------------------------------------------------
 # Dependency gate on the `agent action implement` verb (explicit WP, existing
-# workspace). Mirrors the orchestrator-api start-implementation twin.
+# workspace).
 # ---------------------------------------------------------------------------
 
 

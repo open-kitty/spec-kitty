@@ -192,7 +192,6 @@ _WRITES_THROUGH_READ = "writes the review override through a read_dir(STATUS_STA
 _PARTITION = "handed-dir partition authority (#5180) consumed as a Path by verdict/feedback readers"
 _HANDED_REF = "consolidation strand authority reads the committed coordination ref the rollback handed it (no re-resolution drift)"
 _IDENTITY = "identity check compares the owned Mission dir with the STATUS_STATE dir; not a log read"
-_DRIFT = "tasks_are_finalized cross-checks status.json beside the log (SNAPSHOT_DRIFT); needs a surface-typed drift check"
 _FAIL_LOUD = "lane-destroyed guard depends on the seam raising for an unmaterialized coordination worktree (#4889)"
 _AGGREGATE = "MissionStatus keeps a Path read dir for its create-window gate (#3462)"
 _WORKPACKAGE = "WorkPackage.status_dir / reconstruct_wp_view are Path-typed (20 + 15 callers in the census)"
@@ -220,7 +219,6 @@ LEGACY_READ_ALLOWLIST: dict[str, str] = {
     "src/specify_cli/coordination/status_transition.py::_read_events_from_transaction_target::read_event_log": _WRITE_SIDE,
     "src/specify_cli/coordination/status_transition.py::read_current_wp_state_transactional::read_event_stream_log": _WRITE_SIDE,
     "src/specify_cli/coordination/surface_resolver.py::resolve_status_surface::resolve_status_surface_with_anchor": _DELEGATOR,
-    "src/specify_cli/design/validation.py::_tasks_finalized::read_dir(STATUS_STATE)": _DRIFT,
     "src/specify_cli/lanes/implement_support.py::reenter_lane_self_heal::read_dir(STATUS_STATE)": _PATH_CONSUMER,
     "src/specify_cli/lanes/worktree_allocator.py::_canonical_wp_lane_value::read_dir(STATUS_STATE)": _FAIL_LOUD,
     "src/specify_cli/missions/_read_path_resolver.py::resolve_surface_dir_or_typed_error::resolve_status_surface": _DELEGATOR,

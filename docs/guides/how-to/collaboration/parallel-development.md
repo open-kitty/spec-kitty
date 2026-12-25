@@ -10,7 +10,6 @@ audience:
 related:
 - guides/how-to/missions/handle-dependencies
 - guides/how-to/missions/implement-work-package
-- guides/how-to/collaboration/run-external-orchestrator
 ---
 # How to Develop in Parallel with Multiple Agents
 
@@ -103,7 +102,6 @@ Re-run it (or add `--json` for tooling) to follow lane movement as agents progre
 
 - [Agent Subcommands](../../../api/agent-subcommands.md) - Workflow commands for agents
 - [CLI Commands](../../../api/cli-commands.md) - Full CLI reference
-- [Orchestrator API](../../../api/orchestrator-api.md) - Host contract for external automation providers
 
 ## See Also
 
@@ -119,4 +117,3 @@ Re-run it (or add `--json` for tooling) to follow lane movement as agents progre
 ## Getting Started
 
 - [Multi-Agent Workflow](../../tutorials/multi-agent-workflow.md) - Hands-on parallel tutorial
-- [Run External Orchestrator](run-external-orchestrator.md) - The experimental `spec-kitty-orchestrator` integration (unqualified for 4.0.0)

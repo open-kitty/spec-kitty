@@ -1,7 +1,7 @@
-"""Mode-aware safety predicates for ``doctor`` and ``orchestrator-api`` commands.
+"""Mode-aware safety predicates for ``doctor`` commands.
 
-This module registers predicates that classify ``doctor`` and
-``orchestrator-api`` invocations as SAFE or UNSAFE based on the presence of mutating flags in
+This module registers predicates that classify ``doctor``
+invocations as SAFE or UNSAFE based on the presence of mutating flags in
 ``raw_args``.  Read-only invocations (no mutating flags) are always SAFE;
 write/kill/fix invocations are UNSAFE under schema mismatch.
 
@@ -113,77 +113,12 @@ def _mission_state_predicate(invocation: _InvocationProtocol) -> Safety:
 
 
 # ---------------------------------------------------------------------------
-# Orchestrator API
-# ---------------------------------------------------------------------------
-# Read-only API verbs and parser/usage errors must keep their JSON contract.
-# State-mutating verbs are unsafe under a schema mismatch or the upgrade floor.
-# ``tests/specify_cli/compat/test_safety_modes_classify_every_command.py`` requires every verb of the
-# orchestrator-api app to be in exactly one of the two sets (#8132: the mutating list had
-# gone stale, naming ``merge-mission`` and missing a dozen verbs).
-_ORCHESTRATOR_API_READ_ONLY_SUBCOMMANDS: frozenset[str] = frozenset(
-    {
-        "artifact-read",
-        "check-prerequisites",
-        "contract-version",
-        "design-context",
-        "design-status",
-        "design-validate",
-        "list-ready",
-        "mission-state",
-        "resolve-workspace",
-    }
-)
-_ORCHESTRATOR_API_UNSAFE_SUBCOMMANDS: frozenset[str] = frozenset(
-    {
-        "accept-mission",
-        "append-history",
-        "artifact-submit",
-        "cancel-decision",
-        "consolidate-mission",
-        "defer-decision",
-        "interview-record",
-        "next",  # it can advance the lifecycle; classified by verb, not by its query/advance mode
-        "open-decision",
-        "plan",
-        "record-analysis",
-        "resolve-decision",
-        "specify",
-        "start-implementation",
-        "start-review",
-        "tasks",
-        "transition",
-    }
-)
-
-
-def _orchestrator_api_predicate(invocation: _InvocationProtocol) -> Safety:
-    """Classify orchestrator-api by its concrete API verb.
-
-    Unknown or missing verbs are treated as SAFE so the command group can emit
-    its JSON usage-error envelope instead of root prose.
-    """
-    args = list(invocation.raw_args)
-    try:
-        idx = args.index("orchestrator-api")
-    except ValueError:
-        return Safety.SAFE
-
-    if len(args) <= idx + 1:
-        return Safety.SAFE
-
-    if args[idx + 1] in _ORCHESTRATOR_API_UNSAFE_SUBCOMMANDS:
-        return Safety.UNSAFE
-
-    return Safety.SAFE
-
-
-# ---------------------------------------------------------------------------
 # Registration
 # ---------------------------------------------------------------------------
 
 
 def register_mode_predicates() -> None:
-    """Register doctor and orchestrator-api mode-aware safety predicates.
+    """Register the doctor mode-aware safety predicates.
 
     Replaces the unconditional ``None`` (always-SAFE) entries seeded in
     ``SAFETY_REGISTRY`` by WP04 with predicates that inspect ``raw_args``
@@ -205,8 +140,6 @@ def register_mode_predicates() -> None:
         register_safety(("doctor", subcommand), predicate=_doctor_predicate)
     register_safety(("doctor", "mission-state"), predicate=_mission_state_predicate)  # mode-aware
     register_safety(("doctor", "sparse-checkout"), predicate=_sparse_checkout_predicate)  # mode-aware
-    # Orchestrator API — JSON parser/read-only paths safe; state transitions unsafe.
-    register_safety(("orchestrator-api",), predicate=_orchestrator_api_predicate)
 
 
 # Public re-exports for callers that want to import from this module directly.

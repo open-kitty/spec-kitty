@@ -3,15 +3,14 @@
 The implement-review skill and its dispatch matrix told the orchestrating agent to
 launch Codex with ``--sandbox danger-full-access``, Gemini, Qwen, Copilot and
 Kilocode with ``--yolo``, LLxprt with ``--approval-mode=yolo`` and Cursor with
-``--force``: unrestricted write and network access the user never chose, and the
-opposite of the orchestrator API's own ``BANNED_FLAGS``.
+``--force``: unrestricted write and network access the user never chose.
 
 Shipped dispatch examples use each harness's workspace-scoped or approval-keeping
 mode. Elevated dispatch is an operator decision documented outside the shipped
 surface (``docs/guides/how-to/harnesses/agent-dispatch-permissions.md``), so this
 gate scans everything that ships or generates shipped text (``src/`` and the
-fetched ``packs/`` trees) and allows exactly one file: the ``BANNED_FLAGS``
-definition itself.
+fetched ``packs/`` trees) and allows no file. (The one allowed file was the
+orchestrator API's own ban list, withdrawn with that interface in #8569.)
 """
 
 from __future__ import annotations
@@ -20,8 +19,6 @@ import re
 from pathlib import Path
 
 import pytest
-
-from specify_cli.orchestrator_api.envelope import BANNED_FLAGS
 
 # ``corpus``: the scan reads the fetched ``packs/built-in`` tree.
 pytestmark = [pytest.mark.architectural, pytest.mark.corpus, pytest.mark.fast]
@@ -35,8 +32,9 @@ _SCAN_ROOTS: tuple[str, ...] = ("src", "packs")
 _TEXT_SUFFIXES: frozenset[str] = frozenset({".py", ".md", ".yaml", ".yml", ".json", ".toml", ".txt", ".sh", ".ps1", ".j2", ".jinja"})
 _SKIPPED_DIR_NAMES: frozenset[str] = frozenset({"__pycache__", ".git", "node_modules"})
 
-#: The ban-list definition is the one place the flags may be spelled out.
-_ALLOWED_FILES: frozenset[str] = frozenset({"src/specify_cli/orchestrator_api/envelope.py"})
+#: Flags that turn a harness's sandbox or approvals off outright, on any command line
+#: (the list the withdrawn orchestrator API banned from policy payloads, #8569).
+BANNED_FLAGS: frozenset[str] = frozenset({"--full-auto", "--yolo", "--dangerously-bypass-approvals-and-sandbox", "--dangerously-skip-permissions"})
 
 # Flags that switch a harness's sandbox or approvals off wherever they appear.
 _ANYWHERE: tuple[re.Pattern[str], ...] = tuple(
@@ -95,11 +93,10 @@ def _scanned_files() -> list[Path]:
 
 
 def test_scan_is_not_vacuous() -> None:
-    """The scan reads the real tree, the skill that motivated it and the ban-list definition included."""
+    """The scan reads the real tree, the skill that motivated it included."""
     scanned = {path.relative_to(REPO_ROOT).as_posix() for path in _scanned_files()}
     assert "src/specify_cli/assets/skills/spec-kitty-implement-review/SKILL.md" in scanned
     assert "src/specify_cli/assets/skills/spec-kitty-implement-review/references/agent-dispatch-matrix.md" in scanned
-    assert scanned >= _ALLOWED_FILES
 
 
 @pytest.mark.parametrize(
@@ -154,8 +151,6 @@ def test_no_shipped_text_dispatches_an_agent_unsandboxed() -> None:
     violations: dict[str, list[str]] = {}
     for path in _scanned_files():
         rel = path.relative_to(REPO_ROOT).as_posix()
-        if rel in _ALLOWED_FILES:
-            continue
         found = dangerous_dispatch_spans(path.read_text(encoding="utf-8", errors="replace"))
         if found:
             violations[rel] = found
@@ -164,9 +159,3 @@ def test_no_shipped_text_dispatches_an_agent_unsandboxed() -> None:
         "workspace-scoped mode; elevated dispatch is an operator opt-in documented in "
         f"docs/guides/how-to/harnesses/agent-dispatch-permissions.md: {violations}"
     )
-
-
-def test_allowed_file_still_defines_the_ban_list() -> None:
-    """The one allowlisted file keeps its reason to be allowlisted."""
-    (allowed,) = _ALLOWED_FILES
-    assert "BANNED_FLAGS" in (REPO_ROOT / allowed).read_text(encoding="utf-8")

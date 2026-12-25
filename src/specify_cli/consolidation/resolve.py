@@ -456,8 +456,8 @@ def _resolve_target_branch(
 ) -> tuple[str, str | None]:
     """Resolve target branch and its provenance.
 
-    Delegates to the shared :func:`resolve_merge_target_branch` so this command
-    and ``orchestrator-api consolidate-mission`` resolve the target identically (reading
+    Delegates to the shared :func:`resolve_merge_target_branch` so every consolidate
+    step resolves the target identically (reading
     the PRIMARY-checkout meta, never silently falling back to main when the
     mission declares a target_branch).
 

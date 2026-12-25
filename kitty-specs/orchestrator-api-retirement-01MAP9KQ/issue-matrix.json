@@ -1,0 +1,77 @@
+{
+  "rows": {
+    "#150": {
+      "evidence_ref": "open-kitty/wayfinder#150: the Wayfinder record, a separate repository's PR, not a Core issue",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#5781": {
+      "evidence_ref": "tests/specify_cli/acceptance/test_readiness_of_api_shaped_status_rows.py",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "verified-already-fixed",
+      "wp": "WP01"
+    },
+    "#5818": {
+      "evidence_ref": "tests/specify_cli/acceptance/test_readiness_of_api_shaped_status_rows.py",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "verified-already-fixed",
+      "wp": "WP01"
+    },
+    "#7874": {
+      "evidence_ref": "cited only as the gate_selection comment's origin (WP03 T013); owes this Mission no work",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#8565": {
+      "evidence_ref": "S1 PR: sequencing dependency only (C-002), merged as 5b203a2e",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#8569": {
+      "evidence_ref": "WP01-WP08 approved; interface, contract machinery, API-only consolidation entry points and design authoring withdrawn; ADR 2026-12-25-1",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "fixed",
+      "wp": null
+    }
+  },
+  "schema_version": 1
+}

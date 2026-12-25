@@ -79,7 +79,7 @@ class TestAssertMergedWpsReachedDoneAbsentLog:
     def test_clean_exit_when_canonical_log_absent(self, tmp_path: Path) -> None:
         import typer
 
-        from specify_cli.cli.commands.consolidate import _assert_merged_wps_reached_done
+        from specify_cli.consolidation.done_bookkeeping import _assert_merged_wps_reached_done
 
         mission_slug = "068-no-canonical-log"
         feature_dir = tmp_path / "kitty-specs" / mission_slug

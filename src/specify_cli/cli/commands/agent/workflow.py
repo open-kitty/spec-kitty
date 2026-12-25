@@ -1894,10 +1894,10 @@ def implement(
                     raise typer.Exit(1)
                 print("Warning: --base is ignored for repository-root planning work")
             reenter_lane_self_heal(main_repo_root, mission_slug, normalized_wp_id)
-            # #6650/#3946 (F-78): the third claim path (``agent action
+            # #6650/#3946 (F-78): this claim path (``agent action
             # implement`` over an existing lane worktree) must land on the
-            # SAME shared context refresh the native implement reuse arm and
-            # the orchestrator's start-implementation already run, so a later
+            # SAME shared context refresh the native implement reuse arm
+            # already runs, so a later
             # WP claimed into a reused lane does not leave the context
             # pointing at the lane's first WP (ACTIVE_WP_CONTEXT_STALE).
             from specify_cli.core.dependency_graph import parse_wp_dependencies
@@ -2063,7 +2063,7 @@ def implement(
         print(f"Error: {e.code}: {e.message}")
         raise typer.Exit(1) from e
     except FeatureStatusLockTimeoutError as e:
-        # A claim lock held past its bound is retryable and has its own code, like the orchestrator API.
+        # A claim lock held past its bound is retryable and has its own code.
         with contextlib.suppress(Exception):
             _print_commit_summary(command_name="implement")
         print(f"Error: {e.error_code}: {e}. Another writer holds the lock; retry the claim.")

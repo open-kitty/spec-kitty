@@ -559,8 +559,7 @@ def _build_claim_review_override(st: _MoveTaskState, ports: TasksPorts) -> dict[
         reset = _mt_prepare_rollback_reset(st, ports)
     if reset:
         additions["subtasks"] = reset
-    # #7644: the release is defined once (``status.claim_release``) and shared with
-    # ``orchestrator-api transition --to planned``.
+    # #7644: the release is defined once (``status.claim_release``).
     additions.update(planned_claim_release_fields())
     # #3578: the operator signal for all three otherwise-silent deltas (subtask
     # reset + claim release + review-override clear) is ``st.rollback_reset_summary``,

@@ -370,8 +370,8 @@ def served_definition(project_root: Path, mission_type: str, *, operation: str) 
 
     ``None`` when no provider is established. Refuses as :func:`provided_definition`
     does, and raises ``MissionDefinitionIdMismatchError`` when Charter served a
-    definition of another Mission Type: create, record, show and design-context
-    never use a definition whose id is not the one they asked for.
+    definition of another Mission Type: create, record and show never use a definition
+    whose id is not the one they asked for.
     """
     from runtime.next.mission_definition import MissionDefinitionIdMismatchError, load_mission_definition
 

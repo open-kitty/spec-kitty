@@ -19,10 +19,9 @@ Entry points exercised here:
   (``cli/commands/agent/workflow.py`` /
   ``workflow_executor.py::implement_claim_transition`` ->
   ``_commit_via_coordination_transaction``, the shared sink #4905 fixed).
-* the orchestrator-api ``start-implementation`` command
-  (``orchestrator_api/commands.py::_resolve_start_workspace`` ->
-  ``allocate_lane_worktree``) -- the non-CLI caller FR-008 requires the
-  #4889 guard to cover independently of the CLI.
+
+FR-008 also named a non-CLI caller, withdrawn in #8569; the CLI is the remaining
+caller.
 
 RED/GREEN provenance (T023, ADR 2026-07-17-1)
 -----------------------------------------------
@@ -37,9 +36,7 @@ in this shared lane worktree:
 * Reverting WP01's guard (dropping the ``_refuse_if_lane_destroyed`` call
   before ``allocate_lane_worktree``'s FRESH route) would make
   ``test_destroyed_lane_fail_closed_e2e`` fail: the CLI would print
-  ``Lane worktree ready`` and exit 0 instead of refusing, and the
-  orchestrator's ``start-implementation`` would return a fresh
-  ``workspace_path`` instead of ``LANE_ALLOCATION_FAILED``.
+  ``Lane worktree ready`` and exit 0 instead of refusing.
 * Reverting WP02's partition (routing PRIMARY-partition paths back onto the
   coordination worktree) would make ``test_coord_second_wp_starts_e2e``
   fail: ``_wp_task_blobs_on_coord`` would find ``tasks/WP01.md`` on the
@@ -47,7 +44,7 @@ in this shared lane worktree:
   ``PlanningCommitMergeConflictError`` instead of exiting 0.
 
 Trim note (#5618 part 2): one smoke per fix is kept -- ``test_destroyed_lane_fail_closed_e2e``
-(#4889, through the CLI and the orchestrator-api caller) and ``test_coord_second_wp_starts_e2e``
+(#4889, through the CLI) and ``test_coord_second_wp_starts_e2e``
 (#4905). The control-arms and fixes-are-independent replays were retired after planted
 breaks turned their seam guards red: removing the ``_refuse_if_lane_destroyed`` call and an
 always-refuse over-trigger break both fail ``test_issue_4889_destroyed_lane_guard.py``
@@ -60,11 +57,10 @@ already has a focused unit home for the allocator decision table (it calls
 ``tests/specify_cli/cli/commands/agent/test_issue_4905_coord_staging.py``
 already has a focused unit home for the per-funnel-site partition. Neither
 is redundant with this file today -- this module adds the CROSS-CUTTING /
-caller-independence proof neither of those exercises (the orchestrator-api
-caller for #4889; the combined #4889+#4905 interaction for #4905) -- so
-nothing is marked for demotion here. Per red-first-tests-are-transitional,
-if a future change gives the orchestrator-api caller and the interaction
-proof their own focused unit coverage, this file's ``@pytest.mark.
+proof neither of those exercises (the real CLI entry point for #4889; the
+combined #4889+#4905 interaction for #4905) -- so nothing is marked for
+demotion here. Per red-first-tests-are-transitional, if a future change gives
+the interaction proof its own focused unit coverage, this file's ``@pytest.mark.
 regression`` marker becomes the demotion candidate instead.
 """
 
@@ -73,7 +69,6 @@ from __future__ import annotations
 import json
 import subprocess
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 from typer.testing import CliRunner, Result
@@ -89,7 +84,6 @@ from specify_cli.coordination.workspace import CoordinationWorkspace
 from specify_cli.lanes._git import branch_exists
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
-from specify_cli.orchestrator_api.commands import app as orchestrator_app
 from specify_cli.workspace.context import WorkspaceContext, find_context_for_wp, get_context_path
 from tests._support.mission_definition import record_mission_type
 from tests.lane_test_utils import derive_mission_id
@@ -303,20 +297,6 @@ def _build_coord_mission(
 # ---------------------------------------------------------------------------
 
 
-def _valid_policy_json() -> str:
-    return json.dumps(
-        {
-            "orchestrator_id": "wp03-e2e",
-            "orchestrator_version": "0.1.0",
-            "agent_family": "claude",
-            "approval_mode": "supervised",
-            "sandbox_mode": "sandbox",
-            "network_mode": "restricted",
-            "dangerous_flags": [],
-        }
-    )
-
-
 def _run_cli_implement(mission_dirname: str, wp_id: str, *, actor: str = "test-actor") -> Result:
     """Drive the real top-level ``spec-kitty implement`` CLI command."""
     return runner.invoke(
@@ -357,28 +337,6 @@ def _run_move_task(mission_dirname: str, wp_id: str, to_lane: str) -> Result:
     )
 
 
-def _run_start_implementation(repo_root: Path, mission_dirname: str, wp_id: str) -> Result:
-    """Drive the real orchestrator-api ``start-implementation`` command."""
-    with patch(
-        "specify_cli.orchestrator_api._common._get_main_repo_root",
-        return_value=repo_root,
-    ):
-        return runner.invoke(
-            orchestrator_app,
-            [
-                "start-implementation",
-                "--mission",
-                mission_dirname,
-                "--wp",
-                wp_id,
-                "--actor",
-                "claude",
-                "--policy",
-                _valid_policy_json(),
-            ],
-        )
-
-
 def _destroy_lane(repo_root: Path, worktree_path: Path, branch: str) -> None:
     """Delete a lane's worktree AND local branch (the #4889 defect trigger)."""
     _git(repo_root, "worktree", "remove", "--force", str(worktree_path))
@@ -406,10 +364,7 @@ def _wp_context(repo_root: Path, mission_dirname: str, wp_id: str) -> WorkspaceC
 
 def test_destroyed_lane_fail_closed_e2e(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Drive a coord mission to ``in_progress``, destroy the lane, and refuse
-    via BOTH the real CLI (``spec-kitty implement``) and the real
-    orchestrator-api (``start-implementation``) callers -- FR-008
-    caller-independence, on the identical destroyed state so both refusals
-    provably see the same fail-closed condition.
+    via the real CLI (``spec-kitty implement``) entry point.
     """
     repo_root, mission_dirname, _coord_branch = _build_coord_mission(tmp_path, monkeypatch, mission_slug="wp03-4889-e2e")
 
@@ -440,7 +395,6 @@ def test_destroyed_lane_fail_closed_e2e(tmp_path: Path, monkeypatch: pytest.Monk
     strand_check = _git(repo_root, "cat-file", "-e", work_sha)
     assert strand_check.returncode == 0, "stranded commit must remain a resolvable git object after lane destruction"
 
-    # --- Caller 1: the real CLI entry point. ---
     cli_refusal = _run_cli_implement(mission_dirname, "WP01")
     assert cli_refusal.exit_code != 0, cli_refusal.output
     assert branch_name in cli_refusal.output, cli_refusal.output
@@ -449,16 +403,6 @@ def test_destroyed_lane_fail_closed_e2e(tmp_path: Path, monkeypatch: pytest.Monk
     assert context_path.read_text(encoding="utf-8") == context_before, "CLI refusal must not touch the persisted workspace context"
     assert not worktree_path.exists()
     assert not branch_exists(repo_root, branch_name)
-
-    # --- Caller 2: the real orchestrator-api entry point, same destroyed state. ---
-    orch_refusal = _run_start_implementation(repo_root, mission_dirname, "WP01")
-    assert orch_refusal.exit_code == 1, orch_refusal.output
-    orch_payload = json.loads(orch_refusal.output)
-    assert orch_payload["error_code"] == "LANE_ALLOCATION_FAILED", orch_payload
-    assert branch_name in json.dumps(orch_payload.get("data", {})), orch_payload
-    assert not worktree_path.exists()
-    assert not branch_exists(repo_root, branch_name)
-    assert context_path.read_text(encoding="utf-8") == context_before, "orchestrator refusal must not touch the persisted workspace context"
 
 
 # ---------------------------------------------------------------------------

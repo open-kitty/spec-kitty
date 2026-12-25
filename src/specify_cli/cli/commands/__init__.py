@@ -31,9 +31,6 @@ _TOP_LEVEL_GROUP_EMPTY_INVOCATION_EXCEPTIONS = frozenset(
         # a subcommand.
         "context",
         "migrate",
-        # This surface is JSON-first; even usage failures must remain JSON
-        # envelopes, not Rich/prose help.
-        "orchestrator-api",
     }
 )
 
@@ -331,12 +328,6 @@ def _register_plugin(app: typer.Typer) -> None:
     app.add_typer(plugin_module.plugin_app, name="plugin", help="Plugin bundle commands")
 
 
-def _register_orchestrator_api(app: typer.Typer) -> None:
-    from specify_cli import orchestrator_api as orchestrator_api_module
-
-    app.add_typer(orchestrator_api_module.app, name="orchestrator-api")
-
-
 def _register_reconcile(app: typer.Typer) -> None:
     from . import reconcile as reconcile_module
 
@@ -478,7 +469,6 @@ _ALL_COMMAND_REGISTRARS: tuple[_CommandRegistrar, ...] = (
     _register_mission_type,
     _register_ops,
     _register_plugin,
-    _register_orchestrator_api,
     _register_reconcile,
     _register_research,
     _register_review,
@@ -533,7 +523,6 @@ _COMMAND_REGISTRARS: dict[str, _CommandRegistrar] = {
     "mission-type": _register_mission_type,
     "ops": _register_ops,
     "plugin": _register_plugin,
-    "orchestrator-api": _register_orchestrator_api,
     "reconcile": _register_reconcile,
     "research": _register_research,
     "review": _register_review,

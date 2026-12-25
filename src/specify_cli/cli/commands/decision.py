@@ -288,8 +288,8 @@ def _handle_status_read_path_error(exc: StatusReadPathNotFound) -> None:
     materialization failure). That MUST surface as the same
     ``{"error", "code", "next_step"}`` JSON shape every other structured
     handler on this module emits — never an uncaught Rich traceback (the #8 /
-    #5113 symptom class). No new ``DecisionErrorCode`` is introduced (the
-    orchestrator ``upstream_contract.json`` stays unchanged).
+    #5113 symptom class). No new ``DecisionErrorCode`` is introduced: the
+    error's own ``error_code`` is the code.
     """
     payload = {
         "error": str(exc),
@@ -423,13 +423,13 @@ def _handle_event_log_read_error(exc: DecisionEventLogReadError) -> None:
     path reads
     ``status.events.jsonl`` and, when it exists but is corrupt, fails closed
     with :class:`DecisionEventLogReadError` (a ``RuntimeError``, NOT a
-    ``DecisionError``). WP07 introduced that type and the orchestrator-api
-    mirror caught it on all four write verbs, but this CLI catcher was not
-    updated — so it regressed to the global hook's plain ``Error:`` line. This
+    ``DecisionError``). WP07 introduced that type, but this CLI catcher was
+    not updated — so it regressed to the global hook's plain ``Error:`` line. This
     restores parity with the sibling :func:`_handle_index_read_error` on the
     same command: a structured ``{code, error, details}`` payload to stderr,
-    then ``typer.Exit(1)``. Reuses the ``DESIGN_STATUS_EVENT_LOG_UNREADABLE``
-    envelope code the orchestrator handler and ``design-status`` already emit.
+    then ``typer.Exit(1)``. Emits the ``DESIGN_STATUS_EVENT_LOG_UNREADABLE``
+    code, unchanged since the withdrawn design-authoring commands shared it
+    (#8569), so scripted callers keep classifying on it.
     """
     payload = {
         "code": "DESIGN_STATUS_EVENT_LOG_UNREADABLE",

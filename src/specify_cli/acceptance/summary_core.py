@@ -104,8 +104,7 @@ def missing_implementer_issue(
 
     ``generic_claimant`` is the placeholder actor (one of ``GENERIC_IMPLEMENTATION_ACTORS``)
     that did claim the WP, when one did: such a claim names no implementer, so the issue
-    says so and asks for the claim to be recorded under a real agent name (an
-    ``orchestrator-api`` caller passes it as ``--actor``).
+    says so and asks for the claim to be recorded under a real agent name.
     """
     from specify_cli.status import implementer_claim_target, implementer_release_target
 
@@ -113,10 +112,7 @@ def missing_implementer_issue(
         return None
     prefix = f"{wp_id}: missing agent in canonical runtime state (no implementing claim recorded"
     if generic_claimant:
-        prefix += (
-            f"; it was claimed by the placeholder actor '{generic_claimant}', which names no implementer: "
-            "claim under a real agent name (`--agent <name>`, or `--actor <name>` for orchestrator-api)"
-        )
+        prefix += f"; it was claimed by the placeholder actor '{generic_claimant}', which names no implementer: claim under a real agent name (`--agent <name>`)"
     target = implementer_claim_target(lane)
     release = implementer_release_target(lane)
     if target is None and release is not None:
@@ -152,8 +148,8 @@ def build_work_package_state(
     ``implementer`` is the WP's implementer of record, read by the caller from the
     event log through the single authority :mod:`specify_cli.status.review_roles`
     (#5781). The strict gate reads only it, never the snapshot ``agent`` slot: that
-    slot is filled by a claim sidecar, which orchestrator-api claims recorded without
-    before #5781, so a slot read refused every API-claimed Mission.
+    slot is filled by a claim sidecar, which API-written claims recorded before #5781
+    lack (such rows stay readable), so a slot read refused every such Mission.
 
     ``wp`` supplies authored presentation fields only; ``wp_snapshot`` supplies
     every runtime field. Both are already-resolved inputs, so this function
@@ -366,7 +362,7 @@ def evaluate_path_conventions(
     the run passes ``path_conventions_waiver_reason`` (``accept
     --waive-path-conventions``) or the Mission's ``meta.json`` declares
     ``"path_conventions": "waived"`` with a rationale. The latter applies on every
-    accept path, orchestrator-api included (operator ruling Q4).
+    accept path (operator ruling Q4).
     """
     if not mission.config.paths:
         return [], _NO_CONVENTIONS_NOTICE, frozenset()

@@ -12,18 +12,17 @@ The refusal contract
 A wait that runs out raises :class:`~specify_cli.decisions.models.DecisionError`
 built by :func:`lock_timeout_error`, and only that:
 
-* **code** -- ``DECISION_LOCK_TIMEOUT`` (:attr:`DecisionErrorCode.LOCK_TIMEOUT`,
-  orchestrator-api contract 1.19.0);
+* **code** -- ``DECISION_LOCK_TIMEOUT`` (:attr:`DecisionErrorCode.LOCK_TIMEOUT`);
 * **message** -- names the wait and the lock file, says another decision
   command holds it, that nothing was written under this lock, and to retry
   ("under this lock" keeps it true for an owned ``next``, whose advancement is
   already recorded before the commit takes the lock);
 * **details** -- ``decision_id``, ``mission_slug``, ``lock_path`` and
-  ``timeout_seconds`` (the orchestrator-api ``data`` keys, unchanged);
+  ``timeout_seconds``;
 * **retryability** -- always retryable: the critical section never ran, so the
   same call can be made again. The code itself is the retryability signal;
-  no envelope carries a separate ``retryable`` flag (adding one would change
-  the orchestrator-api contract). :func:`is_lock_timeout` is the one predicate a
+  no envelope carries a separate ``retryable`` flag. :func:`is_lock_timeout` is
+  the one predicate a
   caller uses to recognise it; a caller renders it in its own envelope and lets
   every other :class:`DecisionError` propagate unchanged.
 

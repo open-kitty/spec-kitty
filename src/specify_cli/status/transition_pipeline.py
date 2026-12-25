@@ -270,8 +270,7 @@ def _wire_review_ref(request: TransitionRequest) -> str | None:
 
     ``move-task`` has threaded ``review_result.reference`` onto the wire since #3307
     (``tasks_transition_core.build_transition_plan``); the generic emit doors -- ``agent
-    status emit``, ``orchestrator-api wp transition`` and any direct
-    ``emit_status_transition`` caller -- did not, so an ``in_review`` exit recorded
+    status emit`` and any direct ``emit_status_transition`` caller -- did not, so an ``in_review`` exit recorded
     ``review_ref: null`` while the caller had supplied the reference in structured form.
     That is why the shared contract's third gated rewind could not be gated locally
     without refusing a legitimate write (the #6955 deferral, closed here).
@@ -302,7 +301,7 @@ def _refuse_unnoted_review_exit(request: TransitionRequest, from_lane: str) -> N
     """Refuse a forced exit from ``in_review``/``approved`` that is no verdict and carries no note (#5446).
 
     The one door every transition surface (``move-task``, ``agent status emit``,
-    ``orchestrator-api transition``, ``agent action implement``) goes through. A
+    ``agent action implement``) goes through. A
     transition that records a ``review_result`` is a verdict and is exempt; so is a
     ``migration:`` actor, which reconstructs state rather than acting.
     """

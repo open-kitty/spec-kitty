@@ -1,8 +1,7 @@
-"""Unit tests for WP02: coord-aware status reads in implement.py and orchestrator_api.
+"""Unit tests for WP02: coord-aware status reads in implement.py.
 
 T016: resolve_mission_read_path prefers coord worktree when it exists on disk.
 T017: resolve_mission_read_path falls back to primary checkout when coord absent.
-T018: _resolve_mission_dir (orchestrator_api) returns None when neither path exists.
 T019: implement.py dependency gate uses resolved coord path (not raw repo_root/kitty-specs).
 T020: mid8 extraction from slug works for slugs with 8-char ULID suffix.
 T021: mid8 extraction returns empty string for legacy slugs without ULID suffix.
@@ -144,57 +143,6 @@ class TestResolveMissionReadPath:
         )
 
         result = _resolve_runtime_feature_dir(tmp_path, mission_slug)
-        assert result == primary_mission_dir
-
-
-# ---------------------------------------------------------------------------
-# T018: orchestrator_api _resolve_mission_dir returns None when absent
-# ---------------------------------------------------------------------------
-
-
-class TestResolveMissionDirOrchestratorApi:
-    """Verify _resolve_mission_dir behaves correctly for coord and legacy missions."""
-
-    def test_returns_none_when_neither_coord_nor_primary_exists(self, tmp_path: Path) -> None:
-        """_resolve_mission_dir returns None when mission not found (T018)."""
-        from specify_cli.orchestrator_api._common import _resolve_mission_dir
-
-        result = _resolve_mission_dir(tmp_path, "nonexistent-mission-01KT3YBD")
-        assert result is None
-
-    def test_returns_coord_path_when_coord_exists(self, tmp_path: Path) -> None:
-        """_resolve_mission_dir returns coord path when coord worktree present."""
-        from specify_cli.orchestrator_api._common import _resolve_mission_dir
-
-        slug = "my-feature"
-        mid8 = "01KT3YBD"
-        coord_mission_dir = tmp_path / ".worktrees" / f"{slug}-{mid8}-coord" / "kitty-specs" / f"{slug}-{mid8}"
-        coord_mission_dir.mkdir(parents=True)
-
-        result = _resolve_mission_dir(tmp_path, f"{slug}-{mid8}")
-        assert result == coord_mission_dir
-
-    def test_returns_primary_path_when_only_primary_exists(self, tmp_path: Path) -> None:
-        """_resolve_mission_dir returns primary path when only primary exists."""
-        from specify_cli.orchestrator_api._common import _resolve_mission_dir
-
-        slug = "my-feature"
-        mid8 = "01KT3YBD"
-        primary_mission_dir = tmp_path / "kitty-specs" / f"{slug}-{mid8}"
-        primary_mission_dir.mkdir(parents=True)
-
-        result = _resolve_mission_dir(tmp_path, f"{slug}-{mid8}")
-        assert result == primary_mission_dir
-
-    def test_legacy_slug_without_mid8_uses_primary(self, tmp_path: Path) -> None:
-        """Legacy slug without mid8 suffix resolves to primary checkout path."""
-        from specify_cli.orchestrator_api._common import _resolve_mission_dir
-
-        slug = "legacy-mission"
-        primary_mission_dir = tmp_path / "kitty-specs" / slug
-        primary_mission_dir.mkdir(parents=True)
-
-        result = _resolve_mission_dir(tmp_path, slug)
         assert result == primary_mission_dir
 
 

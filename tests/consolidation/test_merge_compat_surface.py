@@ -111,15 +111,6 @@ _PUSH_PREFLIGHT_SYMBOLS: tuple[str, ...] = (
 # #2600: the bake cluster left ``ordering`` for ``mission_number.bake``.
 _MISSION_NUMBER_BAKE_SYMBOLS: tuple[str, ...] = ("_bake_mission_number_into_mission_branch",)
 
-_DONE_BOOKKEEPING_SYMBOLS: tuple[str, ...] = (
-    "_mark_wp_merged_done",
-    "_assert_merged_wps_reached_done",
-    "_assert_merged_wps_done_on_target",
-    "_reconcile_completed_wps_for_resume",
-    "_has_transition_to",
-    "_resolve_merge_actor",
-)
-
 # WP09 (T048 / TAO-3): the final-bookkeeping snapshot/restore compensator and its
 # merge-side trust helper were retired from ``bookkeeping_projection`` (the executor
 # now enrols through the single owner compensator in ``coordination.atomic_write``),
@@ -145,7 +136,6 @@ SYMBOL_RESIDUAL_MAP: dict[str, ModuleType] = {
     **dict.fromkeys(_PREFLIGHT_SYMBOLS, preflight),
     **dict.fromkeys(_PUSH_PREFLIGHT_SYMBOLS, push_preflight),
     **dict.fromkeys(_MISSION_NUMBER_BAKE_SYMBOLS, mission_number_bake),
-    **dict.fromkeys(_DONE_BOOKKEEPING_SYMBOLS, db),
     **dict.fromkeys(_BOOKKEEPING_PROJECTION_SYMBOLS, bp),
 }
 
@@ -160,11 +150,10 @@ def test_map_has_no_duplicate_source_symbol() -> None:
         + _PREFLIGHT_SYMBOLS
         + _PUSH_PREFLIGHT_SYMBOLS
         + _MISSION_NUMBER_BAKE_SYMBOLS
-        + _DONE_BOOKKEEPING_SYMBOLS
         + _BOOKKEEPING_PROJECTION_SYMBOLS
     )
     assert len(all_names) == len(set(all_names)), f"duplicate symbol across seam batteries: {sorted({n for n in all_names if all_names.count(n) > 1})}"
-    assert len(all_names) == len(SYMBOL_RESIDUAL_MAP) == 51
+    assert len(all_names) == len(SYMBOL_RESIDUAL_MAP) == 45
 
 
 # ===========================================================================
@@ -221,13 +210,8 @@ _RETIRED_BATTERY_UNION: frozenset[str] = frozenset(
         "_target_branch_sync_payload",
         # test_ordering_bake_seam.py test_shim_re_exports_bake_entrypoint (1)
         "_bake_mission_number_into_mission_branch",
-        # test_done_bookkeeping_seam.py SHIM_REEXPORTED (6)
-        "_mark_wp_merged_done",
-        "_assert_merged_wps_reached_done",
-        "_assert_merged_wps_done_on_target",
-        "_reconcile_completed_wps_for_resume",
-        "_has_transition_to",
-        "_resolve_merge_actor",
+        # test_done_bookkeeping_seam.py SHIM_REEXPORTED (6): no longer re-exported by the shim;
+        # their only src importer outside the seam, orchestrator_api, is deleted (#8569).
         # test_bookkeeping_projection_seam.py SHIM_REEXPORTED (6; WP09 T048 retired
         # the 3 snapshot/restore-compensator symbols to the owner compensator)
         "_validate_mission_slug_path_segment",
@@ -250,7 +234,7 @@ def test_consolidated_map_is_superset_of_retired_batteries() -> None:
     # sets; this pins the union produced no accidental duplicate-symbol
     # collisions across the 8 retired per-seam batteries (a count invariant,
     # not a membership one -- membership is pinned by the literals themselves).
-    assert len(_RETIRED_BATTERY_UNION) == 51
+    assert len(_RETIRED_BATTERY_UNION) == 45
     missing = _RETIRED_BATTERY_UNION - set(SYMBOL_RESIDUAL_MAP)
     assert not missing, f"consolidated guard dropped symbols: {sorted(missing)}"
     assert set(SYMBOL_RESIDUAL_MAP) >= _RETIRED_BATTERY_UNION

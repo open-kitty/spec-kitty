@@ -571,7 +571,7 @@ _SEAM_FOLD_CALLEES: frozenset[str] = frozenset(
 #: constrain the scan itself -- see ``_whole_tree_scan_scope`` (imported from
 #: the shared ``_placement_whole_tree_scan`` helper) for the actual scope.
 _RETIRED_EXTRA_CHECKOUT_GRAMMAR_MODULES: tuple[Path, ...] = (
-    _SRC / "orchestrator_api" / "commands.py",
+    _SRC / "orchestrator_api" / "commands.py",  # deleted with the interface (#8569); kept as history
     _SRC / "coordination" / "transaction.py",
     _SRC / "retrospective" / "writer.py",
 )

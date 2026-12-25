@@ -741,9 +741,8 @@ def _check_implementation_commit_present(
     target_lane: str,
 ) -> list[str] | None:
     """Block when the lane branch has no commit beyond its base."""
-    # Check if branch has commits beyond base (use actual base, not target).
-    # Shared with the orchestrator-api for_review gate so both enforce the
-    # same "an implementation commit exists" rule.
+    # Check if branch has commits beyond base (use actual base, not target):
+    # the "an implementation commit exists" rule of the for_review gate.
     if lane_has_commit_beyond_base(worktree_path, check_branch):
         return None
 
@@ -1014,7 +1013,7 @@ def _validate_repo_root_workspace(
     implementation guard) keeps the historic short-circuit. A repo-root WP that
     owns a real branch (single_branch code WP) has no worktree to inspect, so
     the shared claim-base ``for_review`` gate (:mod:`specify_cli.lanes.for_review_gate`,
-    the same one ``agent status emit`` and the orchestrator use) decides.
+    the same one ``agent status emit`` uses) decides.
     """
     if workspace_override is not None or str(getattr(target_lane, "value", target_lane)) != "for_review" or getattr(workspace, "branch_name", None) is None:
         return True, []

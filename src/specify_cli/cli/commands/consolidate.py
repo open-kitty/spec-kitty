@@ -146,20 +146,6 @@ from specify_cli.consolidation.retention import (
     retention_cleanup_conflicts,
 )
 
-# WP08 (#2057): done/approved transition emission, the done asserts, resume
-# reconcile, and the per-WP recording loop live in the merge seam's
-# ``done_bookkeeping`` module. _mark_wp_merged_done + the asserts are re-exported
-# from the shim so orchestrator_api/consolidation.py and tests import unchanged
-# (FR-006). One-way import: ``done_bookkeeping`` never imports this shim.
-from specify_cli.consolidation.done_bookkeeping import (
-    _assert_merged_wps_done_on_target,
-    _assert_merged_wps_reached_done,
-    _has_transition_to,
-    _mark_wp_merged_done,
-    _reconcile_completed_wps_for_resume,
-    _resolve_merge_actor,
-)
-
 # WP10 (#2057): the lane-based merge executor (the global-lock wrapper + the
 # decomposed CC-102 locked driver) lives in the merge seam's ``executor``
 # module. Re-imported here (and re-exported via __all__) so the command body +
@@ -1711,16 +1697,11 @@ def _dry_run_attestation_notices(
 
 
 __all__ = [
-    "_has_transition_to",
-    "_assert_merged_wps_reached_done",
-    "_assert_merged_wps_done_on_target",
-    "_reconcile_completed_wps_for_resume",
     "_assert_baseline_merge_commit_on_target",
     "_record_baseline_merge_commit",
     "_recorded_baseline_from_working_meta",
     "_read_committed_meta_json",
     "BaselineMergeCommitError",
-    "_mark_wp_merged_done",
     "_project_status_bookkeeping_to_target",
     "_validate_mission_slug_path_segment",
     "_target_bookkeeping_status_paths",
@@ -1736,7 +1717,6 @@ __all__ = [
     "_lane_already_integrated",
     "_raw_porcelain_status",
     "_paths_have_status_changes",
-    "_resolve_merge_actor",
     "_refresh_primary_checkout_after_merge",
     "_effective_push_requested",
     "_enforce_canonical_status_history",

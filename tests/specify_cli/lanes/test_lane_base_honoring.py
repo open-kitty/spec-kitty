@@ -19,10 +19,8 @@ from __future__ import annotations
 import json
 import subprocess
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
-import typer
 from click.testing import Result
 from kernel.clock import now_utc_iso
 from mission_runtime import MissionArtifactKind, placement_seam
@@ -793,51 +791,3 @@ def test_fr007_planning_lane_base_ignored_with_warning(tmp_path: Path) -> None:
     assert not any(_SUCCESS_PREFIX in line for line in captured)
     # No lane worktree was allocated for the planning lane.
     assert not (repo / ".worktrees" / f"{mission_slug}-{PLANNING_LANE_ID}").exists()
-
-
-# ---------------------------------------------------------------------------
-# NFR-004 -- orchestrator-api envelope carries the machine-readable error_code
-# ---------------------------------------------------------------------------
-
-
-def test_nfr004_orchestrator_envelope_carries_unhonorable_base_error_code(tmp_path: Path) -> None:
-    """Defensive/synthetic (per plan.md): the orchestrator passes base=None
-    (inert), so the raise is mock-injected to prove the envelope wiring."""
-    from specify_cli.lanes.worktree_allocator import UnhonorableBaseError
-    from specify_cli.orchestrator_api import _common, wp_lifecycle
-
-    captured_envelopes: list[dict[str, object]] = []
-
-    def _fake_allocate(**_kwargs: object) -> tuple[Path, str]:
-        raise UnhonorableBaseError(route="reuse", wp_id="WP06", base="some-ref")
-
-    with (
-        patch("specify_cli.lanes.worktree_allocator.allocate_lane_worktree", side_effect=_fake_allocate),
-        patch.object(_common, "_emit", side_effect=lambda env: captured_envelopes.append(env)),
-        patch.object(
-            wp_lifecycle,
-            "_lane_assignment_or_legacy",
-            return_value=(
-                _make_manifest(mission_branch=f"kitty/mission-{MISSION_SLUG}"),
-                _make_manifest(mission_branch=f"kitty/mission-{MISSION_SLUG}").lanes[0],
-            ),
-        ),
-        pytest.raises(typer.Exit),
-    ):
-        wp_lifecycle._resolve_start_workspace(
-            "implement-start",
-            tmp_path,
-            MISSION_SLUG,
-            tmp_path / "kitty-specs" / MISSION_SLUG,
-            WP_ID,
-        )
-
-    assert captured_envelopes, "expected the failure envelope to be emitted"
-    envelope = captured_envelopes[0]
-    assert envelope["error_code"] == "LANE_ALLOCATION_FAILED"
-    data = envelope["data"]
-    assert isinstance(data, dict)
-    assert data["error_code"] == "UNHONORABLE_BASE"
-    assert data["route"] == "reuse"
-    assert data["wp_id"] == "WP06"
-    assert data["base"] == "some-ref"

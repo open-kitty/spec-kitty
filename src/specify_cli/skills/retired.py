@@ -55,6 +55,10 @@ RETIRED_CANONICAL_SKILL_NAMES = (
             # Whether SPDD/REASONS applies is governance, decided through the provider;
             # its guidance belongs in Open Packs. Retired by Operator round 10, 2026-12-19.
             "spk-charter-spdd-reasons",
+            # Taught the `spec-kitty orchestrator-api` group, which is withdrawn with no
+            # replacement (Operation Ghost Protocol, #8569).
+            "spec-kitty-orchestrator-api-operator",
+            "spk-integrate-orchestrator-api",
         }
     )
     | RETIRED_STANDALONE_SKILL_NAMES

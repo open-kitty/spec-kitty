@@ -428,3 +428,8 @@ moves:
   - {from: /operations/manual-test-plan.html, to: /operations/index.html, ref: "#7528", note: "manual test plan for the hosted platform, archived (#7528)"}
   - {from: /development/agent-fleet.html, to: /development/index.html, ref: "#6503", note: "the SkyKitty agent fleet is retired; its page is removed"}
   - {from: /migrations/tracker-egress-refusal.html, to: /migrations/index.html, ref: "ADR 2026-12-17-1", note: "egress-refusal migration of the retired tracker integration, archived (ADR 2026-12-17-1)"}
+  - {from: /api/orchestrator-api.html, to: /api/index.html, ref: "#8569", note: "the orchestrator-api interface is withdrawn (ADR 2026-12-25-1); its reference page is removed"}
+  - {from: /api/event-envelope.html, to: /api/index.html, ref: "#8569", note: "the vendored upstream contract and contract_gate are removed with the orchestrator-api interface (ADR 2026-12-25-1)"}
+  - {from: /guides/how-to/collaboration/run-external-orchestrator.html, to: /guides/how-to/collaboration/run-an-autonomous-mission.html, ref: "#8569", note: "the external orchestrator drove the withdrawn orchestrator-api interface (ADR 2026-12-25-1)"}
+  - {from: /guides/how-to/collaboration/build-custom-orchestrator.html, to: /guides/how-to/collaboration/index.html, ref: "#8569", note: "the orchestrator-api interface a custom orchestrator called is withdrawn (ADR 2026-12-25-1)"}
+  - {from: /guides/tutorials/orchestrator-quickstart.html, to: /guides/tutorials/index.html, ref: "#8569", note: "the orchestrator-api interface the tutorial used is withdrawn (ADR 2026-12-25-1)"}

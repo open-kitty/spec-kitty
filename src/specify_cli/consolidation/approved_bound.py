@@ -26,13 +26,12 @@ code lane against it (plan D-2):
 
 Pure functions over a status event list and git probes; no status write, no lane
 state, no prompt. The claim builder calls it before any branch moves
-(:func:`specify_cli.consolidation.reconciliation.approved_bound_refusal`).
+(:func:`specify_cli.consolidation.reconciliation.build_approved_wp_set`).
 """
 
 from __future__ import annotations
 
 import logging
-import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
@@ -335,7 +334,7 @@ def _unreviewed_merge_block(group: Sequence[BoundRefusal], mission: str, term: _
 def render_refusals(refusals: Sequence[BoundRefusal], mission_slug: str) -> str:
     """One operator-facing text for *refusals*: a short line per refused lane or work package, then ONE recovery block per code.
 
-    The text starts with ``<CODE>: `` (the orchestrator extracts it) and each further code
+    The text starts with ``<CODE>: `` (the first code) and each further code
     starts its own block. The approval stamp is defined once. Every printed command carries
     *mission_slug*, so it runs as printed.
     """
@@ -350,21 +349,10 @@ def render_refusals(refusals: Sequence[BoundRefusal], mission_slug: str) -> str:
         BoundRefusalCode.RESOLUTION_MERGE_UNREVIEWED: _unreviewed_merge_block,
     }
     # The three older codes keep their order of first appearance; FR-004's block always comes last,
-    # so the first line (the orchestrator reads ``codes[0]``) is never the new code beside an older one.
+    # so the first line (the first code) is never the new code beside an older one.
     last = BoundRefusalCode.RESOLUTION_MERGE_UNREVIEWED
     order: list[BoundRefusalCode] = [code for code in groups if code != last] + [code for code in groups if code == last]
     return "\n".join(line for code in order for line in blocks[code](groups[code], mission_slug, term))
-
-
-def refusal_codes(text: str) -> list[str]:
-    """Every distinct :class:`BoundRefusalCode` that leads a line of *text*, in order of first appearance.
-
-    :func:`render_refusals` starts each code's block with ``<CODE>: ``. A consumer that
-    keys on codes (``orchestrator-api consolidate-mission``) reads them here, so the code
-    list is exactly what the text names: one entry per distinct code, never a guess.
-    """
-    pattern = "|".join(re.escape(code.value) for code in BoundRefusalCode)
-    return list(dict.fromkeys(re.findall(rf"^({pattern}): ", text, flags=re.MULTILINE)))
 
 
 def is_approved_reviewed_attestation(policy_metadata: Mapping[str, object] | None) -> bool:
@@ -988,7 +976,6 @@ __all__ = [
     "merges_beyond",
     "is_approved_reviewed_attestation",
     "move_back_command",
-    "refusal_codes",
     "render_refusals",
     "resolves_commit",
     "unreviewed_merge_candidates",

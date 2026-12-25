@@ -818,16 +818,15 @@ def splice_owned_rows(fresh: AcceptanceMatrix, snapshot: AcceptanceMatrix, judge
 class AcceptanceVerdictNotReadyError(RuntimeError):
     """Raised by :func:`locked_acceptance_verdict_guard` on a non-ready verdict.
 
-    FR-010's locked pre-stamp re-check: host ``accept`` and
-    ``accept-mission`` must refuse to record acceptance unless the matrix,
+    FR-010's locked pre-stamp re-check: host ``accept`` must refuse to
+    record acceptance unless the matrix,
     read FRESH under the lock immediately before the stamp, carries a
     ``pass`` or ``VERDICT_PASS_PENDING_CONSOLIDATION`` verdict. Defined here
     (matrix-level), not as an :class:`~specify_cli.acceptance.AcceptanceError`
     subclass, so this module never imports ``specify_cli.acceptance``'s
     package ``__init__`` (a circular import -- that package is the one that
-    imports FROM ``matrix.py``). The caller (host accept / accept-mission,
-    WP02) catches this and translates it into its own structured, non-zero
-    exit / envelope error.
+    imports FROM ``matrix.py``). The caller (host accept, WP02) catches this
+    and translates it into its own structured, non-zero exit.
     """
 
     def __init__(self, *, matrix_dir: Path, verdict: str) -> None:

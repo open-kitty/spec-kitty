@@ -45,8 +45,7 @@ the human operator and runs `move-task` on the agent's behalf after completion.
 
 Dispatch never turns a harness's sandbox or approvals off on its own. Flags
 that do (a "yolo", "force", "allow all", "bypass" or full-access mode) give a
-sub-agent unrestricted write and network access the user did not choose, and
-Spec Kitty's orchestrator API refuses such flags (`BANNED_FLAGS`) in a dispatch policy.
+sub-agent unrestricted write and network access the user did not choose.
 
 Elevated dispatch is the operator's decision. Use it only when the operator
 asks for it in their own message in the current session, naming the agent, and

@@ -103,12 +103,6 @@ re-listing it here.
 | `spk-practice-semantic-compression` | Semantic compression | — | — |
 | `spk-practice-show-me` | Compact visuals, diagrams, and TUI status rendering | — | — |
 
-## spk-integrate-*
-
-| Skill ID | Purpose | Legacy Alias | Deep Page |
-|---|---|---|---|
-| `spk-integrate-orchestrator-api` | External orchestrator API | `spec-kitty-orchestrator-api-operator` | — |
-
 ## spk-meta-*
 
 | Skill ID | Purpose | Legacy Alias | Deep Page |

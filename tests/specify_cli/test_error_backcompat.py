@@ -22,8 +22,7 @@ including tuple-catches and ``pytest.raises`` sites):
 
 Representative tuple-catch shapes found live in ``src/``:
 ``(MissingLanesError, CorruptLanesError)`` (``merge/forecast.py``,
-``cli/commands/merge.py``, ``orchestrator_api/commands.py``,
-``cli/commands/mission_type.py``) and
+``cli/commands/merge.py``, ``cli/commands/mission_type.py``) and
 ``(ValueError, FileNotFoundError, MissingLanesError, CorruptLanesError)``
 (``cli/commands/agent/tasks_move_task.py``, two sites) — the coupled pair
 research.md flags is exercised as one tuple below, not just the bare types.

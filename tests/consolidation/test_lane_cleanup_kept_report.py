@@ -15,7 +15,6 @@ behaves the same on Linux and Windows (NFR-008).
 
 from __future__ import annotations
 
-import json
 import os
 import subprocess
 import sys
@@ -43,7 +42,7 @@ specify_cli.main()
 """
 
 
-# -- shared helpers (also imported by the module and orchestrator-api test files) -----------------
+# -- shared helpers (also imported by test_lane_cleanup_module.py) -------------------------------
 
 
 def git(repo: Path, *args: str) -> str:
@@ -297,13 +296,3 @@ def test_coord_teardown_refusal_exit_codes_unchanged(tmp_path: Path) -> None:
         assert ref_exists(mission.repo, f"refs/heads/{lane_branch(mission, lane_id)}"), f"{lane_id} must stay as evidence\n{out}"
     assert lane_worktree(mission, "lane-a").is_dir(), out
     assert state_files(mission), f"the record survives a coordination refusal so --resume can finish\n{out}"
-
-
-def lane_cleanup_json(result: subprocess.CompletedProcess[str]) -> list[dict[str, object]]:
-    """``data.lane_cleanup`` of an orchestrator-api envelope (the last JSON line of stdout)."""
-    lines = [line for line in result.stdout.splitlines() if line.strip().startswith("{")]
-    assert lines, output(result)
-    envelope = json.loads(lines[-1])
-    cleanup = envelope["data"]["lane_cleanup"]
-    assert isinstance(cleanup, list)
-    return cleanup

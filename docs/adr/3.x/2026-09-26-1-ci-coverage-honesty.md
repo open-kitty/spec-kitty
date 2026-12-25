@@ -5,7 +5,7 @@ status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-09-26'
-updated: '2026-10-01T00:00:00Z'
+updated: '2026-12-25T00:00:00Z'
 ---
 
 ## Context and Problem Statement
@@ -151,3 +151,27 @@ waited on.
   is itself a required context (a path-scoped job is never required, per ADR 2026-09-23-1).
 - Measurements for the mission's non-functional requirements are recorded in the mission
   evidence file `kitty-specs/ci-runtime-stabilisation-01M3TZH6/evidence/ci-measurements.md`.
+
+## Amendment 2026-12-25 — the shrink-only coverage-honesty guard is retired
+
+**Operator decision, 2026-12-25** (Mission `orchestrator-api-retirement-01MAP9KQ`, #8569). The
+withdrawal of the `orchestrator-api` interface
+([`2026-12-25-1`](../4.x/2026-12-25-1-the-orchestrator-api-interface-is-withdrawn.md)) deleted
+the only per-PR tests that imported two surfaces (`agent::specify_cli.acceptance` and
+`specify_cli.missions.plan`). Both are still tested by CLI tests that run in the nightly, but
+the guard of Decision part 1 went red on them. Asked to choose between enrolling the existing
+tests, recording baseline debt or writing new per-PR tests, the operator answered: "Get rid of
+the shrink-only coverage-honesty guard … This is covered by Sonar."
+
+- **Retired:** Decision part 1. The guard tests
+  `tests/architectural/test_foreign_coverage_guard.py`,
+  `tests/architectural/test_src_reachability_guard.py` and `tests/ci/test_coverage_guards.py`,
+  the baseline `.github/ci-foreign-coverage-baseline.json`, the guard's registry, routing (CI
+  selection sense) and CI footprints, and the parts of `scripts/ci/coverage_guard_lib.py` only
+  the guard used are deleted.
+- **What covers the need now:** SonarCloud's coverage analysis (the per-PR `sonar-pr` report and
+  the nightly `sonar.yml` scan) and the per-PR diff-cover gate in `ci-aggregate.yml`.
+- **Unchanged:** Decision parts 2 to 4 (the enrolled suites, the nightly run-all
+  `integration-next` lane with P0 escalation, and the release gate on a green nightly), and the
+  2026-10-01 amendment. The last Consequences bullet, the shrink-only `in-matrix-dark` ledger,
+  no longer holds: nightly-only debt is no longer recorded in a baseline.

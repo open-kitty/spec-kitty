@@ -65,11 +65,6 @@ def _build_command_path(invoked_subcommand: str | None = None) -> tuple[str, ...
     # If sys.argv agrees with the invoked_subcommand (first token matches),
     # trust the full argv path — it has the complete nested structure.
     if invoked_subcommand is not None and argv_path and argv_path[0] == invoked_subcommand:
-        if invoked_subcommand == "orchestrator-api":
-            # The orchestrator API owns JSON error formatting for parse and
-            # usage failures. Keep the top-level command path so its
-            # mode-aware safety predicate can inspect raw_args and decide.
-            return (invoked_subcommand,)
         return tuple(argv_path)
 
     # Otherwise, fall back: use invoked_subcommand as a single-element tuple.

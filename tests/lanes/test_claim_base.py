@@ -165,8 +165,7 @@ def test_ref_is_scoped_per_mission_and_wp(tmp_path: Path) -> None:
 
 # ---------------------------------------------------------------------------
 # Production wiring (WP02 review cycle 1, Issue 1): drive the REAL seams --
-# implement_support.create_lane_workspace, orchestrator_api._resolve_start_
-# workspace / _resolve_existing_workspace, coordination.status_transition's
+# implement_support.create_lane_workspace, coordination.status_transition's
 # terminal hook (both the primary-fallback and transactional arms) -- so
 # deleting any of those production call sites fails one of these tests
 # (mutation-checked; see the fix commit for the delete/restore evidence).
@@ -255,45 +254,6 @@ def test_create_lane_workspace_records_claim_base_for_planning_wp(tmp_path: Path
     create_lane_workspace(repo, _ANCESTRY_MISSION_SLUG, _WP_SELF, wp_file, workspace, manifest, [], "git")
 
     assert read_claim_base(repo, _ANCESTRY_MISSION_SLUG, _WP_SELF) == head
-
-
-def test_orchestrator_resolve_start_workspace_records_claim_base_for_planning_lane(tmp_path: Path) -> None:
-    """(b) orchestrator_api._resolve_start_workspace's repo-root arm returns
-    workspace_path == repo_root and records the claim base."""
-    from specify_cli.orchestrator_api.wp_lifecycle import _resolve_start_workspace
-    from tests.specify_cli.cli.commands.agent.test_claim_ancestry_gate import (
-        _MISSION_SLUG as _ANCESTRY_MISSION_SLUG,
-    )
-    from tests.specify_cli.cli.commands.agent.test_claim_ancestry_gate import (
-        _WP_SELF,
-        _feature_dir,
-    )
-
-    repo = _planning_lane_legacy_repo(tmp_path)
-    head = _git(repo, "rev-parse", "HEAD")
-
-    start_ws = _resolve_start_workspace("start-implementation", repo, _ANCESTRY_MISSION_SLUG, _feature_dir(repo), _WP_SELF)
-
-    assert start_ws.workspace_path == str(repo)
-    assert read_claim_base(repo, _ANCESTRY_MISSION_SLUG, _WP_SELF) == head
-
-
-def test_orchestrator_resolve_existing_workspace_does_not_record_claim_base(tmp_path: Path) -> None:
-    """(b) the read-only companion never writes the claim-base ref."""
-    from specify_cli.orchestrator_api.wp_lifecycle import _resolve_existing_workspace
-    from tests.specify_cli.cli.commands.agent.test_claim_ancestry_gate import (
-        _MISSION_SLUG as _ANCESTRY_MISSION_SLUG,
-    )
-    from tests.specify_cli.cli.commands.agent.test_claim_ancestry_gate import (
-        _WP_SELF,
-    )
-
-    repo = _planning_lane_legacy_repo(tmp_path)
-
-    existing_ws = _resolve_existing_workspace(repo, _ANCESTRY_MISSION_SLUG, _WP_SELF)
-
-    assert existing_ws.workspace_path == str(repo)
-    assert read_claim_base(repo, _ANCESTRY_MISSION_SLUG, _WP_SELF) is None
 
 
 # --- (c) terminal transitions clear the ref; non-terminal ones leave it ---

@@ -92,39 +92,6 @@
     },
     {
       "kind": "edited",
-      "selector": "*/skills/spec-kitty-orchestrator-api-operator/references/*.md",
-      "reason": "WP05 3312984789 (T048 ruling): the runtime decision-input mechanism is retired from the contract text",
-      "files": [
-        "claude:home/.claude/skills/spec-kitty-orchestrator-api-operator/references/host-boundary-rules.md",
-        "claude:home/.claude/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md",
-        "claude:project/.claude/skills/spec-kitty-orchestrator-api-operator/references/host-boundary-rules.md",
-        "claude:project/.claude/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md",
-        "codex:home/.agents/skills/spec-kitty-orchestrator-api-operator/references/host-boundary-rules.md",
-        "codex:home/.agents/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md",
-        "codex:project/.agents/skills/spec-kitty-orchestrator-api-operator/references/host-boundary-rules.md",
-        "codex:project/.agents/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md",
-        "opencode:home/.agents/skills/spec-kitty-orchestrator-api-operator/references/host-boundary-rules.md",
-        "opencode:home/.agents/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md",
-        "opencode:project/.agents/skills/spec-kitty-orchestrator-api-operator/references/host-boundary-rules.md",
-        "opencode:project/.agents/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md"
-      ],
-      "expected_sha256": {
-        "claude:home/.claude/skills/spec-kitty-orchestrator-api-operator/references/host-boundary-rules.md": "e33ac569641e574a9ae72a361ff31fe2daa02bce122dee84a16bb8a8de346b11",
-        "claude:home/.claude/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md": "2fdecf78014b01876b48b6093c5104404e425632f0927a9bb14498f5ac36513f",
-        "claude:project/.claude/skills/spec-kitty-orchestrator-api-operator/references/host-boundary-rules.md": "e33ac569641e574a9ae72a361ff31fe2daa02bce122dee84a16bb8a8de346b11",
-        "claude:project/.claude/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md": "2fdecf78014b01876b48b6093c5104404e425632f0927a9bb14498f5ac36513f",
-        "codex:home/.agents/skills/spec-kitty-orchestrator-api-operator/references/host-boundary-rules.md": "e33ac569641e574a9ae72a361ff31fe2daa02bce122dee84a16bb8a8de346b11",
-        "codex:home/.agents/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md": "2fdecf78014b01876b48b6093c5104404e425632f0927a9bb14498f5ac36513f",
-        "codex:project/.agents/skills/spec-kitty-orchestrator-api-operator/references/host-boundary-rules.md": "e33ac569641e574a9ae72a361ff31fe2daa02bce122dee84a16bb8a8de346b11",
-        "codex:project/.agents/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md": "2fdecf78014b01876b48b6093c5104404e425632f0927a9bb14498f5ac36513f",
-        "opencode:home/.agents/skills/spec-kitty-orchestrator-api-operator/references/host-boundary-rules.md": "e33ac569641e574a9ae72a361ff31fe2daa02bce122dee84a16bb8a8de346b11",
-        "opencode:home/.agents/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md": "2fdecf78014b01876b48b6093c5104404e425632f0927a9bb14498f5ac36513f",
-        "opencode:project/.agents/skills/spec-kitty-orchestrator-api-operator/references/host-boundary-rules.md": "e33ac569641e574a9ae72a361ff31fe2daa02bce122dee84a16bb8a8de346b11",
-        "opencode:project/.agents/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md": "2fdecf78014b01876b48b6093c5104404e425632f0927a9bb14498f5ac36513f"
-      }
-    },
-    {
-      "kind": "edited",
       "selector": "*/skills/spec-kitty-plan/SKILL.md",
       "reason": "WP09 5b0133d8c9, c6b42e748d: Core's command shells and CLI wrappers replace the pack-rendered mission-step prompts (FR-011); the CLI shims no longer forbid separate charter loads",
       "files": [
@@ -309,7 +276,7 @@
     {
       "kind": "edited",
       "selector": "*/skills/spk-meta-skill-map/references/spk-skill-map.md",
-      "reason": "WP03 b4be9ea4d8, af9459e100, a97afa025a: retargets text naming a removed command or retired skill",
+      "reason": "WP03 b4be9ea4d8, af9459e100, a97afa025a, and orchestrator-api-retirement WP02 (#8569): retargets text naming a removed command or retired skill",
       "files": [
         "claude:home/.claude/skills/spk-meta-skill-map/references/spk-skill-map.md",
         "claude:project/.claude/skills/spk-meta-skill-map/references/spk-skill-map.md",
@@ -319,12 +286,12 @@
         "opencode:project/.agents/skills/spk-meta-skill-map/references/spk-skill-map.md"
       ],
       "expected_sha256": {
-        "claude:home/.claude/skills/spk-meta-skill-map/references/spk-skill-map.md": "9146cd8dcf9032cabb748e5681b3fe191bcf808bad2ec80e350e5b2d9883b104",
-        "claude:project/.claude/skills/spk-meta-skill-map/references/spk-skill-map.md": "9146cd8dcf9032cabb748e5681b3fe191bcf808bad2ec80e350e5b2d9883b104",
-        "codex:home/.agents/skills/spk-meta-skill-map/references/spk-skill-map.md": "9146cd8dcf9032cabb748e5681b3fe191bcf808bad2ec80e350e5b2d9883b104",
-        "codex:project/.agents/skills/spk-meta-skill-map/references/spk-skill-map.md": "9146cd8dcf9032cabb748e5681b3fe191bcf808bad2ec80e350e5b2d9883b104",
-        "opencode:home/.agents/skills/spk-meta-skill-map/references/spk-skill-map.md": "9146cd8dcf9032cabb748e5681b3fe191bcf808bad2ec80e350e5b2d9883b104",
-        "opencode:project/.agents/skills/spk-meta-skill-map/references/spk-skill-map.md": "9146cd8dcf9032cabb748e5681b3fe191bcf808bad2ec80e350e5b2d9883b104"
+        "claude:home/.claude/skills/spk-meta-skill-map/references/spk-skill-map.md": "27f75d9775ea20a1b9b3bbff282d4d23d8b8b64baf143aa421dbc9316b5e223c",
+        "claude:project/.claude/skills/spk-meta-skill-map/references/spk-skill-map.md": "27f75d9775ea20a1b9b3bbff282d4d23d8b8b64baf143aa421dbc9316b5e223c",
+        "codex:home/.agents/skills/spk-meta-skill-map/references/spk-skill-map.md": "27f75d9775ea20a1b9b3bbff282d4d23d8b8b64baf143aa421dbc9316b5e223c",
+        "codex:project/.agents/skills/spk-meta-skill-map/references/spk-skill-map.md": "27f75d9775ea20a1b9b3bbff282d4d23d8b8b64baf143aa421dbc9316b5e223c",
+        "opencode:home/.agents/skills/spk-meta-skill-map/references/spk-skill-map.md": "27f75d9775ea20a1b9b3bbff282d4d23d8b8b64baf143aa421dbc9316b5e223c",
+        "opencode:project/.agents/skills/spk-meta-skill-map/references/spk-skill-map.md": "27f75d9775ea20a1b9b3bbff282d4d23d8b8b64baf143aa421dbc9316b5e223c"
       }
     },
     {
@@ -665,6 +632,27 @@
       "expected_sha256": {
         "codex:project/AGENTS.md": "700827028da73363322a6745b256ba5158accff60b513afdf4d9251540f64c0f",
         "opencode:project/AGENTS.md": "700827028da73363322a6745b256ba5158accff60b513afdf4d9251540f64c0f"
+      }
+    },
+    {
+      "kind": "edited",
+      "selector": "*/skills/spec-kitty-implement-review/references/agent-dispatch-matrix.md",
+      "reason": "orchestrator-api-retirement WP08 (#8569): drops the claim that the withdrawn orchestrator API refuses sandbox-bypass flags",
+      "files": [
+        "claude:home/.claude/skills/spec-kitty-implement-review/references/agent-dispatch-matrix.md",
+        "claude:project/.claude/skills/spec-kitty-implement-review/references/agent-dispatch-matrix.md",
+        "codex:home/.agents/skills/spec-kitty-implement-review/references/agent-dispatch-matrix.md",
+        "codex:project/.agents/skills/spec-kitty-implement-review/references/agent-dispatch-matrix.md",
+        "opencode:home/.agents/skills/spec-kitty-implement-review/references/agent-dispatch-matrix.md",
+        "opencode:project/.agents/skills/spec-kitty-implement-review/references/agent-dispatch-matrix.md"
+      ],
+      "expected_sha256": {
+        "claude:home/.claude/skills/spec-kitty-implement-review/references/agent-dispatch-matrix.md": "1509de23a883fdf5118fb1f822e47038b513374d1428238df0bcb0204bf17598",
+        "claude:project/.claude/skills/spec-kitty-implement-review/references/agent-dispatch-matrix.md": "1509de23a883fdf5118fb1f822e47038b513374d1428238df0bcb0204bf17598",
+        "codex:home/.agents/skills/spec-kitty-implement-review/references/agent-dispatch-matrix.md": "1509de23a883fdf5118fb1f822e47038b513374d1428238df0bcb0204bf17598",
+        "codex:project/.agents/skills/spec-kitty-implement-review/references/agent-dispatch-matrix.md": "1509de23a883fdf5118fb1f822e47038b513374d1428238df0bcb0204bf17598",
+        "opencode:home/.agents/skills/spec-kitty-implement-review/references/agent-dispatch-matrix.md": "1509de23a883fdf5118fb1f822e47038b513374d1428238df0bcb0204bf17598",
+        "opencode:project/.agents/skills/spec-kitty-implement-review/references/agent-dispatch-matrix.md": "1509de23a883fdf5118fb1f822e47038b513374d1428238df0bcb0204bf17598"
       }
     },
     {
@@ -1573,6 +1561,31 @@
     },
     {
       "kind": "retired",
+      "selector": "skill spec-kitty-orchestrator-api-operator",
+      "reason": "taught the spec-kitty orchestrator-api group, withdrawn with no replacement; retired with it (Mission orchestrator-api-retirement-01MAP9KQ WP02, #8569)",
+      "files": [
+        "claude:home/.claude/skills/spec-kitty-orchestrator-api-operator/SKILL.md",
+        "claude:home/.claude/skills/spec-kitty-orchestrator-api-operator/references/host-boundary-rules.md",
+        "claude:home/.claude/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md",
+        "claude:project/.claude/skills/spec-kitty-orchestrator-api-operator/SKILL.md",
+        "claude:project/.claude/skills/spec-kitty-orchestrator-api-operator/references/host-boundary-rules.md",
+        "claude:project/.claude/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md",
+        "codex:home/.agents/skills/spec-kitty-orchestrator-api-operator/SKILL.md",
+        "codex:home/.agents/skills/spec-kitty-orchestrator-api-operator/references/host-boundary-rules.md",
+        "codex:home/.agents/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md",
+        "codex:project/.agents/skills/spec-kitty-orchestrator-api-operator/SKILL.md",
+        "codex:project/.agents/skills/spec-kitty-orchestrator-api-operator/references/host-boundary-rules.md",
+        "codex:project/.agents/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md",
+        "opencode:home/.agents/skills/spec-kitty-orchestrator-api-operator/SKILL.md",
+        "opencode:home/.agents/skills/spec-kitty-orchestrator-api-operator/references/host-boundary-rules.md",
+        "opencode:home/.agents/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md",
+        "opencode:project/.agents/skills/spec-kitty-orchestrator-api-operator/SKILL.md",
+        "opencode:project/.agents/skills/spec-kitty-orchestrator-api-operator/references/host-boundary-rules.md",
+        "opencode:project/.agents/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md"
+      ]
+    },
+    {
+      "kind": "retired",
       "selector": "skill spec-kitty-runtime-next",
       "reason": "names a removed command; re-authoring belongs to Open Packs",
       "files": [
@@ -1707,6 +1720,19 @@
         "opencode:home/.agents/skills/spk-charter-spdd-reasons/references/reasons-canvas-workflow.md",
         "opencode:project/.agents/skills/spk-charter-spdd-reasons/SKILL.md",
         "opencode:project/.agents/skills/spk-charter-spdd-reasons/references/reasons-canvas-workflow.md"
+      ]
+    },
+    {
+      "kind": "retired",
+      "selector": "skill spk-integrate-orchestrator-api",
+      "reason": "taught the spec-kitty orchestrator-api group, withdrawn with no replacement; retired with it (Mission orchestrator-api-retirement-01MAP9KQ WP02, #8569)",
+      "files": [
+        "claude:home/.claude/skills/spk-integrate-orchestrator-api/SKILL.md",
+        "claude:project/.claude/skills/spk-integrate-orchestrator-api/SKILL.md",
+        "codex:home/.agents/skills/spk-integrate-orchestrator-api/SKILL.md",
+        "codex:project/.agents/skills/spk-integrate-orchestrator-api/SKILL.md",
+        "opencode:home/.agents/skills/spk-integrate-orchestrator-api/SKILL.md",
+        "opencode:project/.agents/skills/spk-integrate-orchestrator-api/SKILL.md"
       ]
     },
     {

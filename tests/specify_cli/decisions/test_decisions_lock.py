@@ -1,8 +1,8 @@
 """The decisions lock's one refusal contract (#6763).
 
 ``decisions/lock.py`` is the single owner of the decisions lock. These rows pin what
-every holder relies on: the code, the message, the ``details`` keys (the
-orchestrator-api ``data`` shape, contract 1.19.0) and that the refusal is retryable and
+every holder relies on: the code, the message, the ``details`` keys and that the
+refusal is retryable and
 recognised by exactly one predicate. The command-level rows that render it live beside
 each command (``tests/decisions/test_decisions_reconciler.py``,
 ``tests/specify_cli/cli/commands/unit/test_next_owned_lock_timeout.py``,

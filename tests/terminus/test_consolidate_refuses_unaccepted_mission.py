@@ -3,25 +3,23 @@
 Witnessed on main before the fix: a Mission with every work package approved and no ``accept``
 (``meta.json`` without ``accepted_at``) landed on ``main``, exit 0, "Reconciliation verified", no
 warning. The run is now refused up front, pre-lock and before any snapshot, with
-``ACCEPTANCE_NOT_RECORDED``; ``--dry-run`` and ``orchestrator-api consolidate-mission`` (contract
-1.40.0) report the same code. The control: the same Mission, accepted, still lands.
+``ACCEPTANCE_NOT_RECORDED``; ``--dry-run`` reports the same code. The control: the same Mission, accepted, still lands.
 """
 
 from __future__ import annotations
 
 import json
-import subprocess
 from pathlib import Path
 
 import pytest
 
-from tests.terminus.conftest import CoordMission, blob_present_at, run_terminus
+from tests.terminus.conftest import CoordMission, blob_present_at
 from tests.terminus.conftest import _git as git
 from tests.terminus.retarget_support import CODE_FILE, PREFLIGHT_LINE, dry_run
 from tests.terminus.rollback_harness import flat, reflog_shas
 from tests.terminus.test_target_override_recorded_target_unwritable import _branches, _consolidate, _lanes, _merge_records
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.usefixtures("orchestrator_experimental_opt_in")]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
 _CODE = "ACCEPTANCE_NOT_RECORDED"
 _TARGET = "main"
@@ -84,22 +82,6 @@ def test_an_accepted_mission_dry_run_is_not_refused(tmp_path: Path) -> None:
     forecast, payload = dry_run(mission)
     assert forecast.returncode == 0, flat(forecast)
     assert payload.get("error_code") != _CODE, payload
-
-
-def test_consolidate_mission_refuses_with_the_same_code(tmp_path: Path) -> None:
-    """``orchestrator-api consolidate-mission`` refuses too (contract 1.40.0), before any branch moves."""
-    mission = _unaccepted(tmp_path, "01M8241C")
-    before = _snapshot(mission)
-
-    result = run_terminus(mission, ["orchestrator-api", "consolidate-mission", "--mission", mission.slug])
-
-    envelope = json.loads(result.stdout.strip().splitlines()[-1])
-    assert envelope["success"] is False, envelope
-    assert envelope["error_code"] == "PREFLIGHT_FAILED", envelope
-    assert envelope["data"]["preflight_error_code"] == _CODE, envelope
-    assert _snapshot(mission) == before
-    assert not blob_present_at(mission.repo, _TARGET, CODE_FILE)
-    assert subprocess.run(["git", "-C", str(mission.repo), "diff", "--quiet"], check=False).returncode == 0
 
 
 @pytest.mark.parametrize("exemption", [None, "merged_at", "merge_record", "slug_keyed_merge_record"])

@@ -1,9 +1,9 @@
 ---
 title: Multi-Agent Orchestration
-description: Coordination model for multi-agent delivery with a host-owned workflow state and external orchestration providers.
+description: Coordination model for multi-agent delivery, where the spec-kitty CLI owns workflow state and every agent drives it through the same ordinary commands.
 doc_status: active
 kind: Explanation
-updated: '2026-12-21T00:00:00Z'
+updated: '2026-12-25T00:00:00Z'
 audience:
 - profile: internal/lead-developer
   guidance_text: Written for the Lead Developer reader.
@@ -12,169 +12,95 @@ related:
 ---
 # Multi-Agent Orchestration
 
-Spec Kitty supports multi-agent delivery through a host/provider split:
+Spec Kitty supports multi-agent delivery with one owner of workflow state:
 
 - `spec-kitty` owns workflow state, lane validation, and git-safe mutations.
-- external providers such as `spec-kitty-orchestrator` run agents and call
-  `spec-kitty orchestrator-api`.
+- every agent, and any tool that automates a run, drives that state through the same
+  ordinary commands an operator uses (`next`, `agent action implement`,
+  `agent action review`, `agent tasks move-task`, `accept`, `consolidate`).
 
-This replaces in-core orchestration commands. The core CLI does not provide `spec-kitty orchestrate`.
+The core CLI does not provide `spec-kitty orchestrate`, and it has no separate external
+orchestration interface: the `spec-kitty orchestrator-api` command group was withdrawn in
+4.0.0 ([ADR `2026-12-25-1`](../adr/4.x/2026-12-25-1-the-orchestrator-api-interface-is-withdrawn.md),
+#8569), and the external `spec-kitty-orchestrator` provider that used it is archived.
 
 ## Why this model exists
 
-1. Security boundary: autonomous orchestration is optional and can be disallowed by policy.
-2. Extensibility: multiple provider strategies can exist without branching core CLI behavior.
-3. Operational clarity: one host contract for state transitions and lifecycle events.
+1. Security boundary: core ships no autonomous runtime; whether an agent runs unattended is
+   the operator's decision.
+2. One door: every capability has one entry point, so each safety rule (the claim gate, the
+   rollback door, review independence) is enforced once, on the path everyone uses.
+3. Operational clarity: one state model for transitions and lifecycle events.
 4. Review independence: one agent can implement while a different agent reviews
    without either agent owning the mission state machine.
 
 ## Core Principles
 
-1. Planning in main, implementation in worktrees.
-2. One worktree per WP.
+1. Planning on the Mission's branch, implementation in the resolved workspace.
+2. One execution workspace per lane (or the write checkout on `single_branch`).
 3. Lane transitions validated by the host state model.
-4. External providers drive automation through API calls, not direct file edits.
+4. Agents change state through commands, not direct file edits.
 5. Activity logs and run state are audit artifacts, not the source of truth.
 
-## Two orchestration styles
+## Driving a run
 
-### 1) Manual (human- or agent-driven)
-
-Manual coordination still works via normal commands:
+An operator or an agent follows the loop `next` prints:
 
 ```bash
 spec-kitty next --agent <agent> --mission <slug>
 # Your agent calls: spec-kitty agent action implement WP01 --agent <name>
 spec-kitty agent tasks move-task WP01 --to for_review
-spec-kitty agent tasks move-task WP01 --to done
+spec-kitty agent action review WP01 --agent <reviewer>
 ```
 
-### 2) External automated orchestration
+To run implementation and review with different agents, dispatch the implementer and the
+reviewer as separate sessions, each with its own identity. The host, not either agent,
+decides which lane transitions are legal, and acceptance refuses an approval whose reviewer is
+not provably independent of the implementer (`REVIEW_NOT_INDEPENDENT`).
 
-Automated coordination is run by external providers that call the host contract.
-`spec-kitty-orchestrator` is one such provider, and it is **experimental and
-unqualified for Spec Kitty 4.0.0**: no release of it is verified as compatible. On
-4.0.0rc9 with 0.1.3, acceptance refuses its Missions with `REVIEW_NOT_INDEPENDENT`,
-because it records one identity (tool `spec-kitty-orchestrator`, with no profile or
-model) for both implementer and reviewer. Its unforced move from `in_review` to
-`done` is not a cause: that move counts as the approval. The review-independence
-requirement is not relaxed for it. The PyPI `0.1.0` release also appends `--json`
-to host API calls and is not compatible with current hosts. The commands below
-record the earlier workflow.
+A tool that needs machine-readable output uses `--json` on the ordinary commands, for example
+`spec-kitty agent tasks status --json` and `spec-kitty next --json`. The Mission Status Read
+API ([ADR `2026-10-01-2`](../adr/4.x/2026-10-01-2-mission-status-read-api-and-dashboard-extraction.md))
+is the intended read interface; Core pins it for CI conformance only, and the CLI does not
+launch it.
 
-```bash
-spec-kitty orchestrator-api contract-version
-spec-kitty-orchestrator orchestrate --mission 034-my-feature --dry-run
-spec-kitty-orchestrator orchestrate --mission 034-my-feature
-```
+## Review flow
 
-Host-compatible provider loop responsibilities:
-
-1. Discover ready WPs via host API.
-2. Start implementation, prepare usable worktrees, and run agents there.
-3. Transition WPs through review cycles.
-4. Accept when WPs are accepted-ready (`approved` or `done`), then merge.
-
-The common local pattern is:
-
-```bash
-spec-kitty-orchestrator orchestrate \
-  --mission 034-my-feature \
-  --impl-agent claude-code \
-  --review-agent codex \
-  --max-concurrent 1
-```
-
-That means Claude Code receives the WP prompt and writes the implementation;
-Codex receives the same WP context after implementation and acts as reviewer.
-The host, not either agent, decides which lane transitions are legal.
-
-## Host API boundary
-
-All state-changing automation calls flow through `spec-kitty orchestrator-api`.
-
-- `start-implementation`
-- `start-review`
-- `transition`
-- `append-history`
-- `accept-mission`
-- `consolidate-mission`
-
-The host returns a stable JSON envelope with `success` and `error_code` for deterministic provider control flow.
-
-The provider can be replaced. The boundary cannot. A custom orchestrator may
-use a different scheduler, model router, queue, or CI runner, but it still must
-call the same host API.
-
-## Lane semantics
-
-Public API lanes:
-
-- `planned`
-- `in_progress`
-- `for_review`
-- `in_review`
-- `approved`
-- `done`
-- `blocked`
-- `canceled`
-
-Compatibility mapping:
-
-- API `in_progress` maps to internal `doing`.
-- `planned`, `for_review`, `in_review`, `approved`, and `done` map directly.
-
-Current host review flow is:
+The host review flow is:
 
 ```text
-in_progress -> for_review -> in_review -> done
+in_progress -> for_review -> in_review -> approved -> done
 ```
 
 A rejected review moves back to implementation:
 
 ```text
-in_review -> in_progress -> for_review
+in_review -> in_progress -> for_review   (or in_review -> planned, to be claimed again)
 ```
 
-Providers should preserve a review reference for both approval and rejection so
+Reviews should leave a review reference for both approval and rejection so
 humans can trace why a WP moved.
 
 ## Worktrees and Protected Branches
 
-The orchestrator model assumes protected branches stay clean:
+The model assumes protected branches stay clean:
 
-- mission planning artifacts live on the main project branch
-- implementation runs in WP worktrees
-- provider state lives under `.kittify/`
-- host lane events are appended by the host API
+- Mission planning artifacts live on the Mission's branch until it lands
+- implementation runs in the resolved execution workspace
+- status events are appended by the host commands
 
-This matters because activity-log updates may be committed by the host. A
-provider that invokes mutation commands directly from protected `main` can hit
-branch-protection errors. A compatible provider must create or reuse the
-mission and WP worktrees before mutating state or spawning agents.
-
-## Policy metadata and mutation authority
-
-Run-affecting operations require policy metadata (`--policy`) and are validated by the host.
-
-This ensures:
-
-- identity and mode are explicit for each mutation
-- malformed or secret-like policy payloads are rejected
-- orchestrators cannot bypass host transition rules
+A command that mutates state from protected `main` can hit branch-protection refusals.
+`spec-kitty implement` creates or reuses the workspace before work starts; agents consume the
+resolved workspace path rather than reconstructing it.
 
 ## What this means for teams
 
-- Teams that want full automation can run an external provider.
-- Teams with strict security constraints can keep orchestration manual.
-- Teams can build custom providers while preserving a consistent workflow model.
-- Teams can test automation safely with deterministic fake-agent e2e before
-  enabling real agent CLIs on a trusted machine.
+- Teams that want unattended runs can let an agent follow `spec-kitty next`.
+- Teams with strict security constraints can keep coordination manual.
+- Every team gets the same guards, whichever agent or tool drives the run.
 
 ## See Also
 
-- [Orchestrator Quickstart](../guides/tutorials/orchestrator-quickstart.md)
-- [Run the External Orchestrator](../guides/how-to/collaboration/run-external-orchestrator.md)
-- [Build a Custom Orchestrator](../guides/how-to/collaboration/build-custom-orchestrator.md)
-- [Orchestrator API Reference](../api/orchestrator-api.md)
+- [Run an Autonomous Mission](../guides/how-to/collaboration/run-an-autonomous-mission.md)
+- [How to Develop in Parallel with Multiple Agents](../guides/how-to/collaboration/parallel-development.md)
 - [Kanban Workflow](kanban-workflow.md)

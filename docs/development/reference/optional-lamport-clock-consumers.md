@@ -65,7 +65,7 @@ named.
 | `src/specify_cli/status/store.py` | Reader (`read_events`, `read_events_raw`) | Unaffected. Rows become `StatusEvent`, which has no clock field; raw rows are handed to the dependency unchanged. | `test_mixed_stream_materializes_identically` |
 | `src/specify_cli/retrospective/lifecycle_events.py` | Producer (separate local clock) | Unaffected. The retrospective log's own `lamport` field (default `0`) is not `Event.lamport_clock`; `_next_lamport` already guards with `isinstance(lp, int)`. | `test_retrospective_clock_reads_tolerate_null` |
 | `src/specify_cli/retrospective/summary.py` | Reader (separate local clock) | Handles `None`. Every read is `obj.get("lamport", 0)` followed by an `isinstance(..., int)` guard, so an explicit `null` behaves as absent. | `test_retrospective_clock_reads_tolerate_null` |
-| `src/specify_cli/decisions/models.py`, `decisions/service.py`, `orchestrator_api/decision_verbs.py` | Response field `event_lamport` | Unaffected. Typed `int | None`, only serialized, never compared or unpacked. | `test_decision_event_lamport_is_an_optional_passthrough` |
+| `src/specify_cli/decisions/models.py`, `decisions/service.py` | Response field `event_lamport` | Unaffected. Typed `int | None` on `DecisionOpenResponse` and `DecisionTerminalResponse`: absent or `null` reads as unclocked, an integer round-trips through the JSON shape, and it is never compared or unpacked. | `test_decision_event_lamport_is_an_optional_passthrough` |
 | `tests/_factories/coord_mission.py` | Test probe (`_row_lamport`) | Already tolerant. Returns `None` for an absent or non-integer clock. | None: a test helper, not core behaviour |
 
 ## Residual

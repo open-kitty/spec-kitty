@@ -7,7 +7,7 @@ could omit it and silently get ``"main"`` (the #5100 defect). ``mypy --strict``
 already makes the keyword required at the type level, but several modules
 that call this function are under a "transitional quarantine" mypy override
 (``pyproject.toml``'s ``[[tool.mypy.overrides]]`` — e.g.
-``orchestrator_api/commands.py``, ``cli/commands/implement.py``) where a
+``cli/commands/agent/workflow.py``, ``cli/commands/agent/tasks.py``) where a
 stale positional/keyword-missing call would NOT be caught by
 ``mypy --strict src/``. This AST-based gate is a mypy-independent backstop
 that also covers those quarantined modules, closing the defect class by

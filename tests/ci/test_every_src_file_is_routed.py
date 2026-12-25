@@ -9,9 +9,8 @@ for genuinely unowned paths, each recorded in
 ``gate_selection.UNROUTED_SRC_ALLOWLIST`` with its reason.
 
 The owners of a newly routed package are every in-matrix module whose tests
-import it, by the same static-import analysis the dark-roots coverage guard uses
-(``scripts/ci/coverage_guard_lib.py``), so routing never grows that guard's
-baseline. A package no in-matrix test imports stays on the allowlist.
+import it, so a module is routed only what its tests exercise. A package no
+in-matrix test imports stays on the allowlist.
 """
 
 from __future__ import annotations
@@ -79,7 +78,7 @@ def test_allowlisted_path_still_forces_run_all() -> None:
         ("src/specify_cli/migration/mission_state.py", "upgrade"),
         ("src/specify_cli/compat/planner.py", "core_misc"),
         ("src/specify_cli/workspace/context.py", "core_misc"),
-        ("src/specify_cli/orchestrator_api/__init__.py", "agent"),
+        ("src/specify_cli/validators/__init__.py", "agent"),
     ],
 )
 def test_previously_unrouted_paths_now_select_their_owner(path: str, module: str) -> None:

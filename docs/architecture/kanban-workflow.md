@@ -487,7 +487,7 @@ rejection. That means forcing a rejected WP from `planned` straight to `approved
 `done`, with a note. The override counts after a rejection from either `for_review`
 or `in_review`.
 
-### Users and External Orchestrators Can Override
+### Users and Automation Can Override
 
 Users can override lane transitions when needed:
 ```bash
@@ -495,9 +495,9 @@ Users can override lane transitions when needed:
 spec-kitty agent tasks move-task WP01 --to planned --force --note "Reopening after hotfix"
 ```
 
-A work package leaves `in_review` or `approved` only through a recorded review verdict or an operator force with a note. The rule lives in the transition pipeline, so it holds on every surface: `move-task --force --note`, `agent status emit --force --reason`, `orchestrator-api transition --force --note` and `agent action implement --force --note`. Without the note the move is refused before anything is written. See ADR [2026-10-07-3](../adr/4.x/2026-10-07-3-review-lane-exit-requires-verdict-or-forced-note.md).
+A work package leaves `in_review` or `approved` only through a recorded review verdict or an operator force with a note. The rule lives in the transition pipeline, so it holds on every surface: `move-task --force --note`, `agent status emit --force --reason` and `agent action implement --force --note`. Without the note the move is refused before anything is written. See ADR [2026-10-07-3](../adr/4.x/2026-10-07-3-review-lane-exit-requires-verdict-or-forced-note.md).
 
-External orchestrators should request equivalent transitions through `spec-kitty orchestrator-api transition ...`, including review-handoff evidence such as `--subtasks-complete`, `--implementation-evidence-present`, `--review-ref`, and `--evidence-json`, so host validation and audit history stay consistent.
+Automation should request equivalent transitions through `spec-kitty agent status emit ...`, including review-handoff evidence such as `--subtasks-complete`, `--implementation-evidence-present`, `--review-ref`, and `--evidence-json`, so host validation and audit history stay consistent.
 
 ## Rules and Constraints
 

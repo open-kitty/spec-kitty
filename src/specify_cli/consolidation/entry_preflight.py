@@ -268,11 +268,6 @@ def _pre_mutation_safety_preflight(
         assert_worktree_clean(coord_worktree, context=_as_mission_checkout(base_context), treat_untracked_as_dirty=True)
 
 
-#: Public name for callers outside the consolidation package (``orchestrator_api``): the same
-#: refuse-before-destroy preflight, importable without reaching for the private name.
-pre_mutation_safety_preflight = _pre_mutation_safety_preflight
-
-
 def _as_mission_checkout(context: ResidueContext | NothingIsResidue) -> ResidueContext | NothingIsResidue:
     """The same Mission judged as a MISSION checkout (a strictest classifier has no role to change)."""
     return replace(context, role=CheckoutRole.MISSION) if isinstance(context, ResidueContext) else context
@@ -558,7 +553,7 @@ def _refuse_unaccepted_mission_or_continue(main_repo: Path, mission_slug: str, t
     """#8241: refuse, before any branch moves, a Mission whose acceptance was never recorded (``ACCEPTANCE_NOT_RECORDED``).
 
     The verdict is :func:`~specify_cli.consolidation.preflight_acceptance.acceptance_not_recorded_refusal`, which
-    the ``--dry-run`` forecast and ``orchestrator-api consolidate-mission`` read too. Runs before the origin
+    the ``--dry-run`` forecast reads too. Runs before the origin
     gate and before the status directory is resolved (it is local and reads only ``meta.json``), so an
     unaccepted Mission is told so before any remote is contacted. Pre-lock, so a refusal writes no merge
     record (NFR-001); a run with a merge record is never refused by it.

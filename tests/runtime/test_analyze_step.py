@@ -441,7 +441,7 @@ class TestRunOrderIsFrozen:
 
 
 # ---------------------------------------------------------------------------
-# The real wiring: spec-kitty next, and the orchestrator-api verb (B4, T060, SC-005)
+# The real wiring: spec-kitty next (B4, T060, SC-005)
 # ---------------------------------------------------------------------------
 
 runner = CliRunner()

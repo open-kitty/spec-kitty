@@ -271,7 +271,8 @@ class DiffRule:
     reason: str
 
 
-#: Retirements the Operator ruled after the pin (WP03 rounds 9-11): (selector, pattern, reason).
+#: Retirements the Operator ruled after the pin (WP03 rounds 9-11), and the two orchestrator-api
+#: skills retired with their command group (orchestrator-api-retirement WP02): (selector, pattern, reason).
 RULED_RETIREMENTS: tuple[DiffRule, ...] = (
     DiffRule(
         "retired",
@@ -292,11 +293,23 @@ RULED_RETIREMENTS: tuple[DiffRule, ...] = (
         "byte copies of Open Packs toolguides naming a moved path; the skill points to the Mermaid and "
         "PlantUML diagramming toolguides in Open Packs instead; dropped by Operator round 11, 2026-12-19",
     ),
+    DiffRule(
+        "retired",
+        "skill spec-kitty-orchestrator-api-operator",
+        "taught the spec-kitty orchestrator-api group, withdrawn with no replacement; retired with it (Mission orchestrator-api-retirement-01MAP9KQ WP02, #8569)",
+    ),
+    DiffRule(
+        "retired",
+        "skill spk-integrate-orchestrator-api",
+        "taught the spec-kitty orchestrator-api group, withdrawn with no replacement; retired with it (Mission orchestrator-api-retirement-01MAP9KQ WP02, #8569)",
+    ),
 )
 _RULED_PATTERNS: dict[str, str] = {
     "skill spk-charter-glossary": "*/skills/spk-charter-glossary/*",
     "skill spk-charter-spdd-reasons": "*/skills/spk-charter-spdd-reasons/*",
     "skill spk-practice-show-me bundled diagramming guides": "*/skills/spk-practice-show-me/assets/*_DIAGRAMMING.md",
+    "skill spec-kitty-orchestrator-api-operator": "*/skills/spec-kitty-orchestrator-api-operator/*",
+    "skill spk-integrate-orchestrator-api": "*/skills/spk-integrate-orchestrator-api/*",
 }
 
 
@@ -318,7 +331,10 @@ _EDITS: tuple[tuple[str, str], ...] = (
     ("*/skills/spk-mission-types/SKILL.md", f"WP03 b4be9ea4d8: {_RETARGET}"),
     ("*/skills/spk-start-command-map/references/command-map.md", f"WP03 b4be9ea4d8: {_RETARGET}"),
     ("*/skills/spk-mission-specify/SKILL.md", f"WP03 b4be9ea4d8, af9459e100: {_RETARGET}"),
-    ("*/skills/spk-meta-skill-map/references/spk-skill-map.md", f"WP03 b4be9ea4d8, af9459e100, a97afa025a: {_RETARGET}"),
+    (
+        "*/skills/spk-meta-skill-map/references/spk-skill-map.md",
+        f"WP03 b4be9ea4d8, af9459e100, a97afa025a, and orchestrator-api-retirement WP02 (#8569): {_RETARGET}",
+    ),
     ("*/skills/spk-practice-bulk-edit/references/bulk-edit-workflow.md", f"WP03 b4be9ea4d8, af9459e100, a97afa025a: {_RETARGET}"),
     (
         "*/skills/spk-practice-show-me/SKILL.md",
@@ -327,10 +343,6 @@ _EDITS: tuple[tuple[str, str], ...] = (
     (
         "*/skills/spk-practice-show-me/references/spec-kitty-diagram-sources.md",
         "WP03 a97afa025a, 857ab9fcc0 (Operator round 11): names the Open Packs guides instead of the dropped bundled copies",
-    ),
-    (
-        "*/skills/spec-kitty-orchestrator-api-operator/references/*.md",
-        "WP05 3312984789 (T048 ruling): the runtime decision-input mechanism is retired from the contract text",
     ),
     ("*/skills/spk-run-blocked-recovery/SKILL.md", "WP05 3312984789 (T048 ruling): the decision-input recovery route is retired"),
     ("*/skills/spk-run-next/SKILL.md", f"WP03 b4be9ea4d8 and WP05 3312984789 (T048 ruling): {_RETARGET}; decision input retired"),

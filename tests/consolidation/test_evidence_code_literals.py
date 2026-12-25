@@ -1,7 +1,6 @@
 """The evidence refusal codes, the attestation value and its flag, pinned by their literal strings (#6715, #5939).
 
-Operators, the ``--json`` envelopes and orchestrator-api ``data.preflight_error_codes`` key on
-these strings, so renaming a Python name must never change one. Every assertion compares
+Operators and the ``--json`` envelopes key on these strings, so renaming a Python name must never change one. Every assertion compares
 against a literal, never against the module constant itself.
 """
 

@@ -562,8 +562,8 @@ def _emit_create_core_error_and_exit(
         if json_output:
             # #3861: carry the delegate's TYPED failure reason (e.g.
             # ``MissionAlreadyExistsError.error_code``) into the --json
-            # envelope so scripted callers (the orchestrator-api ``specify``
-            # verb) classify on the structured code, never on message prose.
+            # envelope so scripted callers classify on the structured code,
+            # never on message prose.
             error_payload: dict[str, object] = {"error": error_msg}
             if exc.error_code is not None:
                 error_payload["error_code"] = exc.error_code
