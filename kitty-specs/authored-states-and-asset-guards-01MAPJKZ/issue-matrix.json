@@ -144,6 +144,18 @@
       "verdict": "in-mission",
       "wp": "WP05"
     },
+    "#6608": {
+      "evidence_ref": "Epic: S1b-alpha delivers the services-only cut-over for status and Mission rows. Follow-up: #6608 retargeted for what remains",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "deferred-with-followup",
+      "wp": "WP12"
+    },
     "#6609": {
       "evidence_ref": "Closed by the Operator as overtaken, 25 Dec; cited for context",
       "fr": null,
