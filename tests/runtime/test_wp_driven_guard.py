@@ -23,7 +23,7 @@ from tests.runtime._next_mission_scaffold import (
 
 pytestmark = [pytest.mark.git_repo]
 
-_PENDING = "Not all work packages have required status (for_review, approved, or done)"
+_PENDING = "Not every work package stands in a state that completes step 'implement' (for_review, approved, done, canceled)"
 _PLAN_FAMILY = "acme-plan"
 _PLAN_STEPS = ("specify", "research", "plan", "review")
 #: A planning-directory name that is deliberately NOT the mission handle.

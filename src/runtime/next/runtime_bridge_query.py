@@ -37,7 +37,7 @@ from runtime.next import runtime_bridge_engine as _engine_adapter
 from runtime.next import runtime_bridge_io as _io_seam
 from runtime.next._internal_runtime import RecordedHistoryError
 from runtime.next._internal_runtime.schema import load_mission_template_file
-from runtime.next.decision import AnalysisCurrency, Decision, DecisionKind, _compute_wp_progress
+from runtime.next.decision import AnalysisCurrency, Decision, DecisionKind, _compute_wp_progress, mission_work_at
 from runtime.next.mission_definition import MissionDefinitionError
 from specify_cli.mission import get_mission_type
 
@@ -236,8 +236,15 @@ def _build_finalized_override_query_decision(
     FR-008: one door read per query). A direct caller that passes neither gets them read
     here, once, the same way.
     """
-    # No run (direct callers) means no resolved DAG to read, so no analyze gate.
-    if finalized_override == "implement" and run_dir is not None and _io_seam.mission_declares_analyze_step(run_dir):
+    if task_board_dir is None or board is None:
+        _slug, task_board_dir, _type, _meta_dir = _query_resolve_primary(repo_root, mission_slug, owned=owned)
+        board = _query_read_board(repo_root, mission_slug, owned=owned)
+    work = mission_work_at(task_board_dir)
+    step = work.step(finalized_override)
+    moving_steps = [candidate.id for candidate in work.steps if candidate.moves_work_packages]
+    # The board hands out its first Work-Package-moving step as if the DAG had walked
+    # through analyze. No run (direct callers) means no resolved DAG to read, so no analyze gate.
+    if moving_steps and finalized_override == moving_steps[0] and run_dir is not None and _io_seam.mission_declares_analyze_step(run_dir):
         analysis_failures = _cores.evaluate_analysis_currency(_io_seam.gather_analysis_currency(analysis_currency))
         if analysis_failures:
             return _build_analysis_refusal_query_decision(
@@ -262,12 +269,10 @@ def _build_finalized_override_query_decision(
         mission_state = finalized_override
         preview_step = finalized_override
         reason = None
-        if finalized_override == "implement":
+        if step is not None and work.claims(step):
+            # The step that claims previews the package it would claim (the selector's WP, D3).
             from runtime.next.discovery import preview_claimable_wp
 
-            if task_board_dir is None or board is None:
-                _slug, task_board_dir, _type, _meta_dir = _query_resolve_primary(repo_root, mission_slug, owned=owned)
-                board = _query_read_board(repo_root, mission_slug, owned=owned)
             preview = preview_claimable_wp(task_board_dir, board=board)
             override_wp_id = preview.wp_id
             if preview.wp_id is None and preview.selection_reason is not None:

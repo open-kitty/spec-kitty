@@ -34,6 +34,8 @@
   href: acceptance-scenario-contract.md
 - name: Runtime Loop
   href: runtime-loop.md
+- name: Definition-Driven Execution
+  href: definition-driven-execution.md
 - name: AI Agent Architecture
   href: ai-agent-architecture.md
 - name: Host-Surface Parity Matrix

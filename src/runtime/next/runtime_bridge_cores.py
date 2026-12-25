@@ -556,6 +556,9 @@ class _ArtifactPresenceSnapshotLike(Protocol):
     @property
     def wp_driven(self) -> bool: ...
 
+    @property
+    def wp_completes_when(self) -> tuple[str, ...] | None: ...
+
 
 _CLI_TASKS_STEP_IDS = frozenset({"tasks_outline", "tasks_packages", "tasks_finalize"})
 
@@ -689,12 +692,19 @@ def _evaluate_composed_tasks_guard(snapshot: _ArtifactPresenceSnapshotLike) -> l
     return _evaluate_composed_tasks_terminal_guard(snapshot)
 
 
-def _evaluate_wp_iteration_guard(step_id: str, snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
-    if snapshot.wp_advance_ready:
+#: The completion guard's failure (plan D4): it names the step and the states its ``completes_when`` declares.
+WP_COMPLETION_PENDING_MESSAGE = "Not every work package stands in a state that completes step {step!r} ({states})"
+
+
+def _evaluate_wp_completion_guard(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
+    """The step's ``completes_when`` does not hold for every work package (plan D4).
+
+    ``wp_advance_ready`` is the gathered verdict; ``None`` (not gathered) and a step
+    that declares no ``completes_when`` add no rule of Core's own.
+    """
+    if snapshot.wp_completes_when is None or snapshot.wp_advance_ready is None or snapshot.wp_advance_ready:
         return []
-    if step_id == "implement":
-        return ["Not all work packages have required status (for_review, approved, or done)"]
-    return ["Not all work packages are approved or done"]
+    return [WP_COMPLETION_PENDING_MESSAGE.format(step=snapshot.step_id, states=", ".join(snapshot.wp_completes_when))]
 
 
 def evaluate_analysis_currency(fact: Mapping[str, Any] | None) -> list[str]:
@@ -742,7 +752,7 @@ def _cli_tasks_step(step_key: str) -> Callable[[_ArtifactPresenceSnapshotLike], 
     return _guard
 
 
-#: The guards of the work-package machinery, keyed on the step id (FR-014). Every
+#: The guards of the planning machinery, keyed on the step id (FR-014). Every
 #: other step is judged only by what its recorded definition declares: its blocking
 #: outputs (:func:`_declared_blocking_outputs_missing`) and the transitions it may
 #: take. The artifact-existence guards once keyed here on ``specify``, ``plan``,
@@ -754,9 +764,11 @@ def _cli_tasks_step(step_key: str) -> Callable[[_ArtifactPresenceSnapshotLike], 
 #: Mission Type needs is declared by its definition (the Architect's ruling of
 #: 22 December 2026: capabilities "are invoked by the applicable authored
 #: definition", never "implicitly applied, hard-coded Mission Type or step-specific
-#: governance"). What remains is the work-package machinery Core still fixes in code
-#: (``analyze``, ``tasks`` and its parts; ``implement``/``review`` below), a residual
-#: until a definition can declare it (#8447). Keys are normalised by
+#: governance"). What remains is the planning machinery Core still fixes in code
+#: (``analyze``, ``tasks`` and its parts), a named residual of step-id keying outside Work
+#: Package iteration until a definition can declare it (#8447, plan D5). A step that moves
+#: Work Packages is judged by its declared ``completes_when`` instead
+#: (:func:`_evaluate_wp_completion_guard`), whatever its id. Keys are normalised by
 #: :func:`guard_step_key`.
 STEP_GUARDS: Mapping[str, Callable[[_ArtifactPresenceSnapshotLike], list[str]]] = {
     ANALYZE_STEP_ID: _evaluate_analyze_guard,
@@ -764,15 +776,13 @@ STEP_GUARDS: Mapping[str, Callable[[_ArtifactPresenceSnapshotLike], list[str]]] 
     **{step_key: _cli_tasks_step(step_key) for step_key in _CLI_TASKS_STEP_IDS},
 }
 
-_WP_ITERATION_STEP_IDS = frozenset({"implement", "review"})
-
 _WP_FILES_PATTERN = "tasks/WP*.md"
 _TASKS_TERMINAL_CHECKS = frozenset({TASKS_ARTIFACT, _WP_FILES_PATTERN})
 
 #: Exactly the declared output patterns each step's own guard checks, so the declared
 #: blocking-outputs check reports nothing twice and skips nothing a guard does not check
-#: (WP07 review cycle 2). A guard that checks no file has no entry (``analyze``,
-#: ``implement``/``review``); the composed ``tasks`` step depends on its
+#: (WP07 review cycle 2). A guard that checks no file has no entry (``analyze``, and a
+#: step that moves Work Packages); the composed ``tasks`` step depends on its
 #: ``legacy_step_id`` (:func:`_covered_by_own_guard`).
 GUARD_COVERS: Mapping[str, frozenset[str]] = {
     "tasks": _TASKS_TERMINAL_CHECKS,
@@ -784,7 +794,7 @@ GUARD_COVERS: Mapping[str, frozenset[str]] = {
 
 def _covered_by_own_guard(snapshot: _ArtifactPresenceSnapshotLike, step_key: str) -> frozenset[str]:
     """The declared patterns the guard that runs for ``snapshot`` checks itself."""
-    if step_key in _WP_ITERATION_STEP_IDS and snapshot.wp_driven:
+    if snapshot.wp_driven:
         return frozenset()
     if step_key == "tasks" and snapshot.legacy_step_id in ("tasks_outline", "tasks_packages"):
         return GUARD_COVERS[snapshot.legacy_step_id]
@@ -808,18 +818,20 @@ def _declared_blocking_outputs_missing(snapshot: _ArtifactPresenceSnapshotLike, 
 
 
 def _own_guard_failures(snapshot: _ArtifactPresenceSnapshotLike, step_key: str) -> list[str]:
-    if snapshot.step_id in _WP_ITERATION_STEP_IDS and snapshot.wp_driven:
-        return _evaluate_wp_iteration_guard(snapshot.step_id, snapshot)
+    """A step that moves Work Packages is judged by its ``completes_when`` alone; any other
+    step by its own planning guard, then its ``completes_when`` when it declares one."""
+    if snapshot.wp_driven:
+        return _evaluate_wp_completion_guard(snapshot)
     guard = STEP_GUARDS.get(step_key)
-    return guard(snapshot) if guard is not None else []
+    return (guard(snapshot) if guard is not None else []) + _evaluate_wp_completion_guard(snapshot)
 
 
 def evaluate_guards(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
     """The guard failures of ``snapshot.step_id`` (FR-009, FR-013, FR-014).
 
     Keyed on the step, never on the Mission Type id. Two checks apply, in this order:
-    the step's own guard (:data:`STEP_GUARDS`; for ``implement``/``review`` of a
-    definition that declares the work-package steps, the work-package guard), then
+    the step's own guard (:data:`STEP_GUARDS`; for a step that declares
+    ``work_package_moves``, its ``completes_when``), then
     the blocking outputs the recorded definition declares for the step that the own
     guard does not already check (:data:`GUARD_COVERS`). A step with no guard of its
     own is judged by its declared blocking outputs alone; none declared passes

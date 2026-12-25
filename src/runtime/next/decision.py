@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from specify_cli.core.agent_config import AgentConfigError
-from mission_runtime import ActionContextError, OwnedCheckout
+from mission_runtime import ActionContextError, MissionSelectorAmbiguous, OwnedCheckout, StatusReadPathNotFound
 from runtime.next._tmp_namespace import prompt_tmp_dir
 from specify_cli.mission_metadata import mission_identity_fields
 from specify_cli.status import wp_state_for
@@ -36,9 +36,10 @@ from specify_cli.status import NON_DISPLAY_LANES
 from specify_cli.workspace.context import resolve_workspace_for_wp
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
 
     from runtime.next.board_status import BoardStatus
+    from runtime.next.lifecycle_definition import MissionWork, StepWork
 
 _logger = logging.getLogger(__name__)
 
@@ -533,58 +534,145 @@ def _with_guard_failure_paths(decision: Decision, repo_root: Path, *, owned: Own
 # ---------------------------------------------------------------------------
 
 
-def _implement_state_action(
-    mission_slug: str,
+#: What reading a Mission's recorded definition may raise besides a definition error: an
+#: unresolvable or ambiguous handle or placement, or an unreadable file. The legacy reading
+#: then applies; the caller that resolves the Mission itself still meets the error by name.
+_DEFINITION_READ_ERRORS: tuple[type[Exception], ...] = (
+    ActionContextError,
+    MissionSelectorAmbiguous,
+    StatusReadPathNotFound,
+    OSError,
+    ValueError,
+    LookupError,
+)
+
+
+def mission_work_for(repo_root: Path, mission_slug: str, feature_dir: Path | None = None, *, owned: OwnedCheckout | None = None) -> MissionWork:
+    """The Mission's steps as Core executes them over Work Packages (plan D3, D4).
+
+    Read from the definition recorded in the Mission's definition home
+    (``runtime_bridge_io.recorded_definition``), else from ``feature_dir`` when the
+    home cannot be resolved. A Mission that recorded no definition, or whose record
+    cannot be read, is read as the incumbent Mission
+    (``lifecycle_definition.INCUMBENT_STEP_IDS``): the run start refuses an unreadable record by name, and
+    this reading only keeps the board's answer what it was.
+    """
+    from runtime.next.lifecycle_definition import mission_work
+    from runtime.next.mission_definition import MissionDefinitionError, frozen_definition
+    from runtime.next.runtime_bridge_io import recorded_definition  # lazy: runtime_bridge_io imports this module
+
+    definition = None
+    try:
+        definition = recorded_definition(repo_root, mission_slug, owned)
+    except MissionDefinitionError as exc:
+        _logger.debug("recorded definition of %s unreadable; reading it as a legacy Mission: %s", mission_slug, exc)
+    except _DEFINITION_READ_ERRORS:
+        if feature_dir is not None:
+            with contextlib.suppress(MissionDefinitionError, *_DEFINITION_READ_ERRORS):
+                definition = frozen_definition(feature_dir)
+    return mission_work(definition)
+
+
+def mission_work_at(mission_dir: Path) -> MissionWork:
+    """:func:`mission_work_for` for a caller holding only the Mission's PRIMARY directory."""
+    from runtime.next.lifecycle_definition import mission_work
+    from runtime.next.mission_definition import MissionDefinitionError, frozen_definition
+
+    definition = None
+    try:
+        definition = frozen_definition(mission_dir)
+    except (MissionDefinitionError, *_DEFINITION_READ_ERRORS) as exc:
+        _logger.debug("recorded definition in %s unreadable; reading it as a legacy Mission: %s", mission_dir, exc)
+    return mission_work(definition)
+
+
+def _first_wp_in_states(
     feature_dir: Path,
-    repo_root: Path,
-    *,
-    owned: OwnedCheckout | None = None,
-) -> tuple[str | None, str | None, str | None]:
-    """Campsite extraction (T066) of ``_state_to_action``'s ``"implement"``
-    branch: the dependency-aware planned-WP authority (#4860), falling back
-    to a claimable review WP. Behaviour-preserving."""
+    states: Sequence[str],
+    work: MissionWork,
+) -> str | None:
+    """The first Work Package standing in one of ``states`` (in that order).
+
+    A package in the lifecycle's initial state is taken only when it can be claimed:
+    the dependency-aware authority query mode and ``agent action implement`` use
+    (``preview_claimable_wp``, #4860), so a dependency-walled package is never handed out.
+    """
     from runtime.next.discovery import preview_claimable_wp
 
-    wp_id = preview_claimable_wp(feature_dir).wp_id
-    if wp_id is None:
-        wp_id = _find_first_wp_by_lane(feature_dir, "doing")
-    if wp_id is None:
-        wp_id = _find_first_wp_by_lane(feature_dir, "in_progress")
-
-    if wp_id is None:
-        # No implementable WPs — check for reviewable ones.
-        # Only for_review WPs are available for pickup; in_review WPs
-        # are already claimed by another reviewer and must NOT be
-        # reassigned (FR-012a).
-        review_wp = _find_first_wp_by_lane(feature_dir, "for_review")
-        if review_wp:
-            workspace_path = str(resolve_workspace_for_wp(repo_root, mission_slug, review_wp, owned=owned).worktree_path)
-            return "review", review_wp, workspace_path
-        # in_review WPs exist but are not actionable by this agent —
-        # review is already in progress, nothing to pick up.
-        return None, None, None
-
-    workspace_path = str(resolve_workspace_for_wp(repo_root, mission_slug, wp_id, owned=owned).worktree_path)
-    return "implement", wp_id, workspace_path
+    for state in states:
+        wp_id = preview_claimable_wp(feature_dir).wp_id if state == work.lifecycle.initial else _find_first_wp_by_lane(feature_dir, state)
+        if wp_id is not None:
+            return wp_id
+    return None
 
 
-def _review_state_action(
+def _dispatch_states(step: StepWork, work: MissionWork) -> tuple[str, ...]:
+    """The states a Work Package is handed out of for ``step``.
+
+    Its entry states (:meth:`StepWork.entry_states`); for the step that claims Work
+    Packages, also the states its own moves took them to, which its performer resumes
+    (re-running the claim resumes, #8525). A package another step's performer took
+    into a state (a review started) is held there and never handed out again (FR-012a).
+    """
+    entry = step.entry_states()
+    if not work.claims(step):
+        return entry
+    return entry + tuple(state for state in step.sources() if state not in entry)
+
+
+def _wp_step_action(
+    step: StepWork,
+    work: MissionWork,
     mission_slug: str,
     feature_dir: Path,
     repo_root: Path,
     *,
     owned: OwnedCheckout | None = None,
 ) -> tuple[str | None, str | None, str | None] | None:
-    """Campsite extraction (T066) of ``_state_to_action``'s ``"review"``
-    branch. Returns ``None`` to signal fall-through to generic template
-    resolution (no claimable ``for_review`` WP). Behaviour-preserving."""
-    wp_id = _find_first_wp_by_lane(feature_dir, "for_review")
-    if wp_id is not None:
-        workspace_path = str(resolve_workspace_for_wp(repo_root, mission_slug, wp_id, owned=owned).worktree_path)
-        return "review", wp_id, workspace_path
-    # Explicitly skip in_review WPs — they are claimed by another
-    # reviewer (FR-012a). Fall through to generic template resolution.
+    """The activity board (D3) filtered to ``step``, then to the steps after it.
+
+    The first Work Package ``step`` can be handed out; when it has none, the first one a
+    later step that moves Work Packages can (a step with nothing left to hand out does
+    not hold the performer idle while a later step has work). ``None`` when no step
+    from ``step`` on has a package to hand out.
+    """
+    index = work.steps.index(step)
+    for candidate in work.steps[index:]:
+        if not candidate.moves_work_packages:
+            continue
+        wp_id = _first_wp_in_states(feature_dir, _dispatch_states(candidate, work), work)
+        if wp_id is not None:
+            workspace_path = str(resolve_workspace_for_wp(repo_root, mission_slug, wp_id, owned=owned).worktree_path)
+            return candidate.id, wp_id, workspace_path
     return None
+
+
+def _after_work_packages_step(repo_root: Path, mission_slug: str, work: MissionWork, owned: OwnedCheckout | None) -> str | None:
+    """The step the definition goes to once its Work Packages are done (the ``done`` board).
+
+    The step the last Work-Package-moving step leaves to on no event. A Mission that
+    recorded no definition keeps the incumbent ``accept``.
+    """
+    from runtime.next.mission_definition import END, MissionDefinitionError
+    from runtime.next.runtime_bridge_io import recorded_definition  # lazy: runtime_bridge_io imports this module
+
+    try:
+        definition = recorded_definition(repo_root, mission_slug, owned)
+    except (MissionDefinitionError, *_DEFINITION_READ_ERRORS):
+        definition = None
+    if definition is None:
+        return _LEGACY_DONE_STEP
+    moving = [step for step in work.steps if step.moves_work_packages]
+    if not moving:
+        return None
+    transition = next((t for t in definition.transitions_from(moving[-1].id) if t.event is None), None)
+    if transition is None or transition.to == END:
+        return None
+    return transition.to
+
+
+#: What a ``done`` board meant for a Mission that recorded no definition.
+_LEGACY_DONE_STEP = "accept"
 
 
 def _state_to_action(
@@ -597,29 +685,31 @@ def _state_to_action(
 ) -> tuple[str | None, str | None, str | None]:
     """Map a mission state to a ``(action, wp_id, workspace_path)`` triple.
 
-    Returns ``(None, None, None)`` when the Mission's recorded definition does
-    not declare ``state``. A dispatch over ``_implement_state_action``,
-    ``_review_state_action``, the ``"done"`` terminal, and the recorded
-    definition's own steps: no alias and no command template (FR-003).
+    One branch, read from the Mission's recorded definition (plan D3, D5):
+
+    * a step that declares ``work_package_moves`` hands out the first Work Package it
+      (or a later Work-Package-moving step) can take (:func:`_wp_step_action`); with
+      none, the step itself is performed;
+    * ``done`` (every Work Package finished) is the step the definition goes to after
+      its Work Packages (:func:`_after_work_packages_step`);
+    * any other step the definition declares is performed under its own id: no alias
+      and no command template (FR-003).
+
+    Returns ``(None, None, None)`` when the definition does not declare ``state``.
     """
-    # "implement" state: use the same dependency-aware planned-WP authority
-    # as query mode and ``agent action implement`` (#4860). Filename/lane order
-    # alone cannot make a dependency-blocked package actionable.
-    if state == "implement":
-        return _implement_state_action(mission_slug, feature_dir, repo_root, owned=owned)
+    work = mission_work_for(repo_root, mission_slug, feature_dir, owned=owned)
+    step = work.step(state)
+    if step is not None and step.moves_work_packages:
+        action = _wp_step_action(step, work, mission_slug, feature_dir, repo_root, owned=owned)
+        if action is not None:
+            return action
+        if work.claims(step):
+            # Nothing to claim or resume and nothing later to hand out: Work Packages are
+            # held by their performers (a review in progress), so there is no action.
+            return None, None, None
 
-    # "review" state: WP-level if for_review WP exists, else template-level.
-    # in_review WPs are already being reviewed by another agent and must
-    # NOT be reassigned — only for_review WPs are available for pickup.
-    if state == "review":
-        review_action = _review_state_action(mission_slug, feature_dir, repo_root, owned=owned)
-        if review_action is not None:
-            return review_action
-        # Fall through to generic template resolution below.
-
-    # "done" state -- terminal, no action
     if state == "done":
-        return "accept", None, None
+        return _after_work_packages_step(repo_root, mission_slug, work, owned), None, None
 
     # A Mission created from a recorded definition performs the step that
     # definition declares, under its own id: no alias, no command template.

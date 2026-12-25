@@ -468,6 +468,7 @@ def _snapshot(
     wp_advance_ready: bool | None = None,
     wp_driven: bool = False,
     blocking_artifact_names: frozenset[str] | None = None,
+    wp_completes_when: tuple[str, ...] | None = None,
 ) -> ArtifactPresenceSnapshot:
     base_status_facts: dict[str, Any] = {
         "tasks_dir_is_dir": False,
@@ -490,6 +491,7 @@ def _snapshot(
         wp_advance_ready=wp_advance_ready,
         wp_driven=wp_driven,
         blocking_artifact_names=blocking_artifact_names,
+        wp_completes_when=wp_completes_when,
     )
 
 
@@ -556,13 +558,18 @@ def test_cli_native_tasks_finalize_occurrence_gate_always_appended() -> None:
 
 
 def test_implement_and_review_use_wp_advance_ready() -> None:
-    """The work-package guard, where the run declares the work-package steps (``wp_driven``)."""
-    assert cores.evaluate_guards(_snapshot(step_id="implement", wp_driven=True, wp_advance_ready=True)) == []
-    assert cores.evaluate_guards(_snapshot(step_id="implement", wp_driven=True, wp_advance_ready=False)) == [
-        "Not all work packages have required status (for_review, approved, or done)"
+    """The completion guard, where the step moves work packages (``wp_driven``): its failure names
+    the step and the states its ``completes_when`` declares (plan D4)."""
+    implement = ("for_review", "approved", "done", "canceled")
+    review = ("approved", "done", "canceled")
+    assert cores.evaluate_guards(_snapshot(step_id="implement", wp_driven=True, wp_advance_ready=True, wp_completes_when=implement)) == []
+    assert cores.evaluate_guards(_snapshot(step_id="implement", wp_driven=True, wp_advance_ready=False, wp_completes_when=implement)) == [
+        "Not every work package stands in a state that completes step 'implement' (for_review, approved, done, canceled)"
     ]
-    assert cores.evaluate_guards(_snapshot(step_id="review", wp_driven=True, wp_advance_ready=True)) == []
-    assert cores.evaluate_guards(_snapshot(step_id="review", wp_driven=True, wp_advance_ready=False)) == ["Not all work packages are approved or done"]
+    assert cores.evaluate_guards(_snapshot(step_id="review", wp_driven=True, wp_advance_ready=True, wp_completes_when=review)) == []
+    assert cores.evaluate_guards(_snapshot(step_id="review", wp_driven=True, wp_advance_ready=False, wp_completes_when=review)) == [
+        "Not every work package stands in a state that completes step 'review' (approved, done, canceled)"
+    ]
 
 
 def test_review_without_work_package_steps_checks_only_its_declared_outputs() -> None:

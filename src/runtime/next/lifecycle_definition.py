@@ -40,9 +40,14 @@ refuses by name what this Core cannot execute, creating nothing:
 
 A key outside the contract stays ``MISSION_DEFINITION_UNSUPPORTED_FIELD``.
 
-:func:`legacy_interpretation` is the one confined reading of a definition recorded
-without a lifecycle (spec US4, plan "Single canonical authority"); it is deleted
-with S4's migration.
+:func:`legacy_interpretation` and its companion :func:`legacy_step_work` are the one
+confined reading of a definition recorded without a lifecycle (spec US4, plan "Single
+canonical authority"); they are deleted with S4's migration.
+
+:class:`MissionWork` is what ``next`` and the ``agent action`` verbs read to choose a
+Work Package's activity and to decide when a step is left (plan D3, D4): each step's
+declared ``work_package_moves`` and ``completes_when``, from the recorded definition,
+or from :func:`legacy_step_work` for a Mission recorded without a lifecycle.
 """
 
 from __future__ import annotations
@@ -55,8 +60,6 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from spec_kitty_events.diary import Lane as _EventsLane
 from spec_kitty_events.status import _ALLOWED_TRANSITIONS as _EVENTS_ALLOWED_TRANSITIONS  # Events 12's edge table; C-005 reads it, never copies it
-
-from kernel.mission_runtime_shape import step_ids_declare_wp_iteration
 
 from runtime.next._internal_runtime.schema import DEFAULT_EVENT
 from runtime.next.mission_definition import MissionDefinitionError, MissionDefinitionMalformedError
@@ -751,7 +754,7 @@ class LegacyLifecycle(RecordedLifecycle):
         from specify_cli.status import Lane, wp_state_for
 
         try:
-            return wp_state_for(Lane(source)).may_transition_to(Lane(target))
+            return bool(wp_state_for(Lane(source)).may_transition_to(Lane(target)))
         except ValueError:
             return False
 
@@ -774,7 +777,7 @@ def legacy_interpretation(definition: MissionDefinition) -> LegacyLifecycle | No
     """
     if definition.lifecycle is not None:
         return None
-    if not step_ids_declare_wp_iteration(step.id for step in (*definition.steps, *definition.on_demand_steps)):
+    if not _declares_incumbent_steps(step.id for step in (*definition.steps, *definition.on_demand_steps)):
         return None
     return _incumbent_lifecycle()
 
@@ -823,3 +826,196 @@ def _incumbent_lifecycle() -> LegacyLifecycle:
     states = tuple(LifecycleState(id=lane.value, title=lane.value, terminal=wp_state_for(lane).is_terminal) for lane in lanes)
     edges = {(lane.value, target.value): Edge() for lane in lanes for target in sorted(wp_state_for(lane).allowed_targets(), key=lanes.index)}
     return LegacyLifecycle(id="legacy-work-package", initial=seeds.pop(), states=states, edges=edges)
+
+
+# ---------------------------------------------------------------------------
+# What steps do with Work Packages (plan D3, D4)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class StepWork:
+    """What one step does with Work Packages: the moves it declares and when it may be left.
+
+    ``moves`` are the lifecycle edges the step performs, in authored order;
+    ``completes_when`` the states every Work Package must stand in before the step is
+    left (``None``: the step declares none, and Core adds no rule of its own, D4).
+    ``canceled_needs_operator`` is set only by :func:`legacy_step_work`: the incumbent
+    ``review`` step counted a canceled Work Package only when an operator canceled it.
+    """
+
+    id: str
+    moves: tuple[tuple[str, str], ...] = ()
+    completes_when: tuple[str, ...] | None = None
+    canceled_needs_operator: bool = False
+
+    @property
+    def moves_work_packages(self) -> bool:
+        """Whether the step declares moves: it iterates Work Packages."""
+        return bool(self.moves)
+
+    def sources(self) -> tuple[str, ...]:
+        """The states the step moves a Work Package out of, in authored order, each once."""
+        return tuple(dict.fromkeys(source for source, _target in self.moves))
+
+    def moves_from(self, state: str) -> tuple[tuple[str, str], ...]:
+        """The moves the step declares out of ``state``, in authored order."""
+        return tuple(move for move in self.moves if move[0] == state)
+
+    def entry_states(self) -> tuple[str, ...]:
+        """The states a Work Package enters the step from: sources no move of the step leads to.
+
+        A Work Package in another source state was taken there by this step's own move
+        (a claim, a start, a start of review): it is held by whoever made that move and is
+        never handed out again (FR-012a).
+        """
+        targets = {target for _source, target in self.moves}
+        return tuple(state for state in self.sources() if state not in targets)
+
+    def holds(self, state: str, *, operator_canceled: bool = False) -> bool:
+        """Whether a Work Package standing in ``state`` meets ``completes_when`` (true when none is declared)."""
+        if self.completes_when is None:
+            return True
+        if state not in self.completes_when:
+            return False
+        return not (self.canceled_needs_operator and state == _CANCELED and not operator_canceled)
+
+
+@dataclass(frozen=True)
+class MissionWork:
+    """A Mission's steps as Core executes them over Work Packages (plan D3, D4).
+
+    ``steps`` are the definition's ordered steps (on-demand steps are never chosen as
+    an activity); ``lifecycle`` the lifecycle its moves are edges of; ``recorded`` is
+    true when the definition records a lifecycle, false for the legacy reading.
+    """
+
+    lifecycle: RecordedLifecycle
+    steps: tuple[StepWork, ...]
+    recorded: bool
+
+    def step(self, step_id: str) -> StepWork | None:
+        return next((step for step in self.steps if step.id == step_id), None)
+
+    @property
+    def iterates_work_packages(self) -> bool:
+        return any(step.moves_work_packages for step in self.steps)
+
+    def moves_work_packages(self, step_id: str | None) -> bool:
+        """Whether ``step_id`` names a step that declares moves."""
+        step = self.step(step_id) if step_id else None
+        return step is not None and step.moves_work_packages
+
+    def claims(self, step: StepWork) -> bool:
+        """Whether ``step`` takes Work Packages out of the lifecycle's initial state (it claims them)."""
+        return any(source == self.lifecycle.initial for source, _target in step.moves)
+
+    def verb(self, step_id: str) -> str:
+        """The ``agent action`` verb that performs ``step_id`` for one Work Package (plan D5).
+
+        The CLI verbs stay ``implement`` and ``review``: ``implement`` for a step that
+        claims Work Packages (its moves leave the lifecycle's initial state), ``review``
+        for any other.
+        """
+        step = self.step(step_id)
+        return CLAIM_VERB if step is not None and self.claims(step) else REVIEW_VERB
+
+    def activity(self, state: str, *, eligible: bool = True, operator_canceled: bool = False) -> StepWork | None:
+        """The step a Work Package standing in ``state`` belongs to (D3), or ``None``.
+
+        The first step, in declaration order, that declares a move out of ``state`` and
+        whose ``completes_when`` does not already hold for it. ``eligible`` is false for
+        a Work Package in the initial state that cannot be claimed yet (its dependencies
+        are not ready, #5669): such a package has no activity.
+        """
+        if not eligible:
+            return None
+        for step in self.steps:
+            if step.moves_from(state) and not (step.completes_when is not None and step.holds(state, operator_canceled=operator_canceled)):
+                return step
+        return None
+
+    def holding_step(self, state: str) -> StepWork | None:
+        """The first step whose own move leads into ``state`` and declares none out of it (a Work Package held there)."""
+        for step in self.steps:
+            if any(target == state for _source, target in step.moves) and not step.moves_from(state):
+                return step
+        return None
+
+
+_CANCELED = "canceled"
+
+#: The ``agent action`` verbs (CLI entry points, not step ids; plan D5).
+CLAIM_VERB = "implement"
+REVIEW_VERB = "review"
+
+
+def mission_work(definition: MissionDefinition | None, step_ids: Sequence[str] = ()) -> MissionWork:
+    """The :class:`MissionWork` of a Mission's recorded ``definition``.
+
+    A recorded lifecycle gives each step its declared moves and completion condition.
+    A definition recorded without one, or no definition (``step_ids`` then names the
+    run's steps; none named reads the incumbent :data:`INCUMBENT_STEP_IDS`), is read by
+    :func:`legacy_step_work`.
+    """
+    if definition is not None and definition.lifecycle is not None:
+        steps = tuple(StepWork(id=step.id, moves=step.work_package_moves, completes_when=step.completes_when) for step in definition.steps)
+        return MissionWork(lifecycle=definition.lifecycle, steps=steps, recorded=True)
+    ids = tuple(step.id for step in definition.steps) if definition is not None else (tuple(step_ids) or INCUMBENT_STEP_IDS)
+    return MissionWork(lifecycle=_incumbent_lifecycle(), steps=legacy_step_work(ids), recorded=False)
+
+
+#: The incumbent work-package steps, as :func:`legacy_step_work` reads them.
+_INCUMBENT_IMPLEMENT = "implement"
+_INCUMBENT_REVIEW = "review"
+#: The steps a Mission that recorded no definition at all is read with.
+INCUMBENT_STEP_IDS: tuple[str, ...] = (_INCUMBENT_IMPLEMENT, _INCUMBENT_REVIEW)
+
+
+def _declares_incumbent_steps(step_ids: Iterable[str]) -> bool:
+    """Whether a definition recorded without a lifecycle declares the incumbent work-package step ``implement``."""
+    return _INCUMBENT_IMPLEMENT in set(step_ids)
+
+
+def legacy_step_work(step_ids: Sequence[str]) -> tuple[StepWork, ...]:
+    """The steps of a Mission recorded without a lifecycle, as the incumbent ran them (spec US4, NFR-002).
+
+    Companion of :func:`legacy_interpretation`, and with it the one place a step id
+    selects behaviour: a Mission whose steps include ``implement`` iterates Work
+    Packages through ``implement`` and ``review`` exactly as Core did before it read
+    lifecycles. Every other step, and every step of a Mission without ``implement``,
+    moves none.
+
+    * ``implement`` claims and starts a planned package and hands it to review
+      (``planned -> claimed -> in_progress -> for_review``), and is left once every
+      package is ``for_review``, ``approved``, ``done`` or ``canceled``.
+    * ``review`` starts the review of a submitted package (``for_review -> in_review``;
+      its verdict is the reviewer's own move) and is left once every package is
+      ``approved`` or ``done``, or ``canceled`` by an operator.
+
+    S4's migration (umbrella C-013) records the foundation lifecycle into these
+    Missions and deletes this function.
+    """
+    iterates = _declares_incumbent_steps(step_ids)
+    steps: list[StepWork] = []
+    for step_id in step_ids:
+        if iterates and step_id == _INCUMBENT_IMPLEMENT:
+            steps.append(
+                StepWork(
+                    id=step_id,
+                    moves=(("planned", "claimed"), ("claimed", "in_progress"), ("in_progress", "for_review")),
+                    completes_when=("for_review", "approved", "done", _CANCELED),
+                )
+            )
+        elif iterates and step_id == _INCUMBENT_REVIEW:
+            steps.append(
+                StepWork(
+                    id=step_id,
+                    moves=(("for_review", "in_review"),),
+                    completes_when=("approved", "done", _CANCELED),
+                    canceled_needs_operator=True,
+                )
+            )
+        else:
+            steps.append(StepWork(id=step_id))
+    return tuple(steps)

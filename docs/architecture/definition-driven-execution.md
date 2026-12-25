@@ -1,0 +1,180 @@
+---
+title: Definition-Driven Execution
+description: "How Core runs a Mission Type's work-package lifecycle: which step a work package belongs to, when a step is left, which built-in guards exist, and what this release refuses."
+doc_status: active
+kind: Explanation
+updated: '2026-12-24T00:00:00Z'
+audience:
+- profile: internal/lead-developer
+  guidance_text: Written for pack authors and the Lead Developer reader.
+related:
+- architecture/runtime-loop
+- architecture/status-model
+- architecture/mission-gates
+- architecture/mission-type-resolution
+---
+# Definition-Driven Execution
+
+This page is for pack authors. It explains how Core runs a Mission Type definition that declares a
+work-package lifecycle: the moves a work package may make, the step each work package belongs to,
+and when a step is left. It describes Core from Mission `lifecycle-consumption-and-legality-01MAMSVZ`
+(slice S1 of `definition-driven-work-package-execution-01MAMCBB`, tracked in #8538).
+
+## What a definition declares
+
+A definition says three things about work packages:
+
+- **The lifecycle** (`work_package_lifecycle`): its states, its initial state, its edges, and the
+  guards on each edge. Core records it with the Mission and decides every work-package move from
+  that copy (`move-task`, `agent status emit`, `orchestrator-api`).
+- **Each step's moves** (`work_package_moves`): the lifecycle edges the step performs.
+- **Each step's completion** (`completes_when.work_packages_in`): the states every work package must
+  stand in before the step is left.
+
+Core chooses behaviour from these declarations. No step id selects behaviour: a definition that
+renames `implement` and `review` to `build` and `inspect` and declares the same moves runs the same
+way. The test fixture `renamed-dev` checks this (`tests/next/test_definition_driven_steps.py`).
+
+## Which step a work package belongs to
+
+A work package's **activity** is the first step, in declaration order, that meets two conditions:
+
+1. it declares a move out of the work package's current state;
+2. its `completes_when`, if it declares one, does not already name that state.
+
+Two rules qualify this:
+
+- A work package in the lifecycle's initial state counts only when it can be claimed, that is, when
+  its dependencies are ready. A dependency-walled work package never holds the board (#5669).
+- Guards are not evaluated here. They are evaluated when the move is made. So a work package in
+  progress keeps its activity although its only move (to review) is guarded until the work is done.
+
+The **board's step** is the first step that is some eligible work package's activity. For the
+foundation `software-dev` that gives:
+
+| Work package state | Step |
+|---|---|
+| `planned` (claimable), `claimed`, `in_progress`, `blocked` | `implement` |
+| `for_review`, `in_review` | `review` |
+| `approved` | none: `review`'s `completes_when` names it |
+| `done`, `canceled` | none |
+
+When no work package has an activity, Core reports one of these:
+
+- `blocked:<step>_in_progress`: a work package stands where a step's own move took it, the step
+  declares no move out of that state, and the step's `completes_when` does not name it. The work
+  package is in its performer's hands.
+- `accept`, or `done` when every work package is done: every work package has reached an acceptable
+  ending.
+- `blocked:no_actionable_wp`: anything else.
+
+### Handing out a work package
+
+`next` hands out a work package from one of the step's **entry states**. An entry state is a state the
+step moves work packages out of but none of its own moves leads into. For the foundation
+`software-dev`, implement's entry states are `planned` and `blocked`, and review's is `for_review`.
+
+A work package in another state of the step was taken there by the step's own move, such as a claim
+or a start of review. It is held by whoever made that move and is not handed out again. The board
+then names it with its resume command. The step that claims work packages, the one whose moves leave
+the initial state, is resumed through `agent action implement`. Any other step is resumed through
+`agent action review`. These two CLI verbs are entry points, not step ids.
+
+## When a step is left
+
+A step is left only when both of these hold:
+
+- every work package stands in a state its `completes_when` names (true when there are no work
+  packages);
+- the guards on the chosen step transition pass (see below).
+
+Rules for authors:
+
+- A step that declares moves but no `completes_when` gets no completion rule from Core.
+- A step that moves work packages, in a Mission that has none, is not left: no performer was given
+  any work.
+- A step that declares `completes_when` but no moves, such as `accept`, is held by it too.
+
+When the step is not left, `next` re-issues it. The failure names the step and its states, for
+example: `Not every work package stands in a state that completes step 'implement' (for_review,
+in_review, approved, done, canceled)`.
+
+The authored meaning wins (spec C-004). With the foundation `software-dev` that gives these
+differences from the incumbent behaviour:
+
+- implement can be left while work packages are `in_review`;
+- review counts any cancellation, not only one an operator made.
+
+## Prompts
+
+A work-package prompt is the step's authored prompt plus Core's generic lines:
+
+- the work package and its workspace;
+- the state it stands in;
+- one command for each move the step declares from that state.
+
+A move out of the initial state is the claim. It is printed as the claim verb, because the claim
+records the base the review window starts from. Every other move is a `move-task`. Core adds no
+review-specific text: the definition's review prompt carries it, and `agent action review` still
+prints the review range.
+
+## Built-in guards
+
+Guards are referenced by id from `guards/<id>.guard.yaml`, each implemented by one built-in. A guard
+records nothing and reads no role (FR-004, C-007).
+
+| Built-in | Checks |
+|---|---|
+| `dependency-ready` | every declared dependency is approved or done; no verdict supplied passes |
+| `implementation-ready` | subtasks are complete and implementation evidence is present |
+| `review-approved` | a recorded approval verdict (reviewer, approved verdict, reference); independence stays at consolidation (C-007) |
+| `review-ref` | a review reference is present |
+| `transition-context-complete` | the actor, and the workspace and reason the move needs |
+| `spec-kitty-pre-review` | the pre-review gate's verdict on the move; no verdict is indeterminate |
+
+Only `transition-context-complete` and `review-ref` may guard a step transition. A step transition
+supplies only its edge, the actor `next` names, and the step. Among the step transitions on one
+event, the one whose guards pass is taken. When more than one passes, or none does, the step is not
+left, and the refusal says why.
+
+## What this release refuses
+
+Core refuses these at create, by name, and creates nothing:
+
+| Code | What |
+|---|---|
+| `LIFECYCLE_NOT_RECORDABLE` | states outside the nine the status log records, an initial state other than `planned`, or an unforced edge outside the status log's table (C-005, until S5); for example, the Crossroads `research-inquiry` lifecycle |
+| `GUARD_ASSET_UNSUPPORTED` | every `asset:` guard (C-006, until S5) |
+| `GUARD_BUILTIN_UNKNOWN` | a `builtin:` outside the six above |
+| `GUARD_NOT_APPLICABLE_TO_STEP` | a step transition guarded by a built-in other than `transition-context-complete` or `review-ref` |
+| `GUARD_CONFIG_INVALID` | a guard `config` its schema rejects |
+| `MISSION_DEFINITION_UNSUPPORTED_FIELD` | any field outside the contract |
+
+These limits exist because this release's status log (Events 12) records only the nine incumbent
+states. A lifecycle it cannot record would be decided by Core and then lost.
+
+## Missions recorded without a lifecycle
+
+A Mission recorded before this change, or with a definition that declares no lifecycle, runs as it
+always did. One confined reading in `runtime/next/lifecycle_definition.py` handles it:
+`legacy_interpretation` for its moves, and `legacy_step_work` for its `implement` and `review` steps
+and their completion. It is the only place a step id selects behaviour. S4's migration (umbrella
+C-013) records the foundation lifecycle into such Missions and deletes it.
+
+## Upgrade notes
+
+- **A rollback the lifecycle does not declare needs `--force`.** A Mission with a recorded lifecycle
+  makes no move along an edge the lifecycle does not declare. Such a move needs an explicit `--force`
+  with an actor and a reason.
+- **The workspace-context and rollback-reason checks need `transition-context-complete`.** A Mission
+  whose lifecycle does not name this guard loses the incumbent's workspace-context check on a start
+  and its reason check on a rollback. The foundation lifecycle does not name it.
+
+## Still to come
+
+- **Landing.** Consolidation and acceptance keep their incumbent rules. Landing waits on Charter
+  transition actions (umbrella C-010) and S4.
+- **Planning steps.** `analyze`, `tasks` and `accept` are still keyed by step id (`STEP_GUARDS`,
+  `_ACCEPT_STEP_ID`, the finished board's `accept`/`done`). This is a named residual, #8447.
+- **Guard outcomes.** Guard outcomes on step transitions are not recorded yet. They wait on a carrier
+  in Events (spec-kitty-events #393).
