@@ -262,7 +262,8 @@ None. The Charter Check has no violations.
 ```mermaid
 flowchart LR
   IC01[IC-01 fixtures + row factory] --> IC02[IC-02 rows via service]
-  IC02 --> IC03[IC-03 closed Missions, vocabulary]
+  IC02 --> IC08[IC-08 reads via read service]
+  IC08 --> IC03[IC-03 closed Missions, vocabulary]
   IC01 --> IC04[IC-04 absence means none]
   IC03 --> IC04
   IC04 --> IC05[IC-05 WPs from any step]
