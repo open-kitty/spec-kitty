@@ -36,13 +36,13 @@
     },
     {
       "criterion_id": "FR-004",
-      "description": "Verify FR-004 is satisfied",
+      "description": "Core evaluates the six contract builtins on WP edges and on step transitions; guards record nothing and read no role (C-007).",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "combined tree a4b02b61e8 (Mission branch c362fca472 + lanes a..f merged clean): 35 passed: tests/status/guards/test_guard_evaluation.py (all, incl. test_core_evaluates_exactly_the_builtins_the_loader_admits, test_builtin_passes_and_fails_as_todays_machine_does, test_review_approved_reads_no_independence, test_transition_context_complete_on_a_step_transition_needs_only_an_actor, test_indeterminate_counts_as_on_indeterminate_says_and_blocks_when_absent); tests/next/test_mission_definition.py::test_a_step_transition_carries_only_the_guards_that_judge_a_transition.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:acceptance-ada:verifier",
+      "verified_at": "2026-12-25T09:00:07.610700+00:00",
+      "notes": "Verified by acceptance-ada. Builtins: dependency-ready, implementation-ready, review-approved, review-ref, spec-kitty-pre-review, transition-context-complete. Step transitions admit only transition-context-complete and review-ref (GUARD_NOT_APPLICABLE_TO_STEP otherwise). Guard limits are accepted but not acted on (documented)."
     },
     {
       "criterion_id": "FR-005",
