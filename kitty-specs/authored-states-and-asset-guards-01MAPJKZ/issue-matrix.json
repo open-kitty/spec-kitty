@@ -85,7 +85,7 @@
       "wp": null
     },
     "#8538": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "Umbrella; S1b-alpha delivers part of it. Follow-up: #8538 continues through S1b-beta, S4 and S6",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -93,7 +93,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "verdict": "deferred-with-followup",
       "wp": null
     }
   },
