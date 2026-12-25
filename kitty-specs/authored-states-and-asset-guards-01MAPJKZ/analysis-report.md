@@ -4,15 +4,15 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: authored-states-and-asset-guards-01MAPJKZ
 mission_id: 01MAPJKZB214Z9QNQND5MAZMGB
-generated_at: '2026-12-25T20:44:36.153345+00:00'
+generated_at: '2026-12-25T20:49:07.061654+00:00'
 analyzer_agent: unknown
 input_artifacts:
   spec.md:
     path: .worktrees/authored-states-and-asset-guards-01MAPJKZ-coord/kitty-specs/authored-states-and-asset-guards-01MAPJKZ/spec.md
-    sha256: ebe2b3726d0458e8aa357ae020c5b0e31a188e218bcc90a69effa398e6b63dfd
+    sha256: a44468b861629df0ea3f8f4f36e7fe0c96819a88575f2fe49867d3568d3a4720
   plan.md:
     path: .worktrees/authored-states-and-asset-guards-01MAPJKZ-coord/kitty-specs/authored-states-and-asset-guards-01MAPJKZ/plan.md
-    sha256: 3f81a6bc5e811ab311b38be75cd47706ca3b14292fed19980584ac4381c1d5f5
+    sha256: 80492e4aad6213c0e923c911d2f3743394c915c81f31d2d686f35c90d81dcb51
   tasks.md:
     path: .worktrees/authored-states-and-asset-guards-01MAPJKZ-coord/kitty-specs/authored-states-and-asset-guards-01MAPJKZ/tasks.md
     sha256: 6dc7a7be7548b2a92986dc4302285d1cfd025dd3365e19c698e60fc811d1f187
@@ -21,10 +21,10 @@ input_artifacts:
     sha256: d58f748015232674f41d64801e4e0f05f4b91771ac76b50a608eab48d6a42996
 verdict: ready
 issue_counts:
-  low: 2
-  medium: 0
   critical: 0
   high: 0
+  low: 2
+  medium: 0
   info: 0
 findings:
 - id: C1
@@ -37,7 +37,7 @@ findings:
   summary: WP prompts are below the 200-line target; they are dense rather than thin.
 ---
 
-## Specification Analysis Report (re-run after remediation)
+## Specification Analysis Report (re-run after remediation; re-recorded after the 25 Dec persistence clarifications to C-008, which add no findings)
 
 | ID | Category | Severity | Location(s) | Summary | Recommendation |
 |----|----------|----------|-------------|---------|----------------|
