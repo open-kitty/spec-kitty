@@ -10,8 +10,9 @@ log, and it writes nothing.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -64,3 +65,25 @@ class GuardInputs:
 
 
 __all__ = ["GuardInputs", "TransitionEdge"]
+
+
+#: Where ``move-task`` records the pre-review gate's result on the move to review (``policy_metadata``).
+PRE_REVIEW_GATE_RECORD = "pre_review_gate"
+#: The gate's outcome when it did not run (no gate declared, or an operator escape hatch): no verdict.
+_PRE_REVIEW_SKIPPED = "skipped"
+
+
+def pre_review_verdict(policy_metadata: Mapping[str, Any] | None) -> bool | None:
+    """The pre-review gate's verdict on a move, read from the record the gate put on it.
+
+    ``None`` when the gate left no record (it did not run on this move: ``agent status
+    emit``, ``orchestrator-api``) or recorded a skip. Otherwise ``False`` when it stopped
+    the move (blocked it, or refused it and ``--force`` passed it) and ``True`` when it
+    let it through. The move only reaches the pipeline once the gate has let it
+    through or ``--force`` passed it, so the record is the gate's own decision.
+    """
+    record = (policy_metadata or {}).get(PRE_REVIEW_GATE_RECORD)
+    if not isinstance(record, Mapping) or record.get("outcome") == _PRE_REVIEW_SKIPPED:
+        return None
+    stopped = bool(record.get("blocked")) or bool(record.get("force_bypassed")) or record.get("transition_applied") is False
+    return not stopped

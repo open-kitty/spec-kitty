@@ -161,12 +161,47 @@ records nothing and reads no role (FR-004, C-007).
 | `review-approved` | a recorded approval verdict (reviewer, approved verdict, reference); independence stays at consolidation (C-007) |
 | `review-ref` | a review reference is present |
 | `transition-context-complete` | the actor, and the workspace and reason the move needs |
-| `spec-kitty-pre-review` | the pre-review gate's verdict on the move; no verdict is indeterminate |
+| `spec-kitty-pre-review` | the pre-review gate's verdict on the move, read from the record `move-task` puts on it; a move the gate did not judge (`agent status emit`, `orchestrator-api`) or skipped has no verdict and is indeterminate |
 
 Only `transition-context-complete` and `review-ref` may guard a step transition. A step transition
 supplies only its edge, the actor `next` names, and the step. Among the step transitions on one
 event, the one whose guards pass is taken. When more than one passes, or none does, the step is not
 left, and the refusal says why.
+
+## Checks Core applies whatever the lifecycle says
+
+A Mission with a recorded lifecycle keeps four of Core's own checks on every move (Operator ruling D2,
+`wp_state.integrity_refusal`). No lifecycle adds or removes them:
+
+1. `genesis` is never a move's target, forced or not.
+2. A forced move names an actor and a reason.
+3. A move on one of the review-feedback edges (`REVIEW_REF_REQUIRED_EDGES`) cites its review feedback,
+   forced or not.
+4. Every unforced move out of `in_review` carries a structured review result, consistent with its
+   evidence and its review reference.
+
+Every other check runs only when the lifecycle declares the guard that makes it:
+
+| Check | Guard the lifecycle declares |
+|---|---|
+| dependency readiness | `dependency-ready` |
+| subtasks complete and implementation evidence present | `implementation-ready` |
+| a recorded approval verdict | `review-approved` |
+| a review reference | `review-ref` |
+| the actor, and the workspace and reason a move needs | `transition-context-complete` |
+| the pre-review gate's verdict | `spec-kitty-pre-review` |
+
+A lifecycle that does not name a guard gives up its check. For example, a Mission whose lifecycle
+declares no `dependency-ready` on its claim lets a work package be claimed before its dependencies
+are approved.
+
+A force Core adds to a move itself never crosses an edge the recorded lifecycle does not declare.
+`move-task` adds one to a rollback for the status log's wire contract, and `agent action implement`
+adds one when the implementer of record withdraws a `for_review` work package. Both refuse a move
+along an undeclared edge, and nothing is written. Only an operator's explicit `--force`, with an actor
+and a reason (`--force --note` on `agent action implement`), crosses one. The foundation lifecycle
+declares no `for_review -> in_progress`, so in a Mission recording it the implementer withdraws a
+submission only through an operator's force.
 
 ## What this release refuses
 
@@ -206,9 +241,22 @@ each into a refusal or a "recorded, not executed" notice.
 
 A Mission recorded before this change, or with a definition that declares no lifecycle, runs as it
 always did. One confined reading in `runtime/next/lifecycle_definition.py` handles it:
-`legacy_interpretation` for its moves, and `legacy_step_work` for its `implement` and `review` steps
-and their completion. It is the only place a step id selects behaviour. S4's migration (umbrella
-C-013) records the foundation lifecycle into such Missions and deletes it.
+`legacy_interpretation` for its moves, and `legacy_step_work` for its `implement` and `review` steps,
+their completion, and what `next` hands out. Like the incumbent, `next` hands out a claimable
+`planned` work package, then an `in_progress` one, and never a `claimed` one. It is the only place a
+step id selects work-package behaviour; the planning steps are the other named residual (see "Still
+to come"). S4's migration (umbrella C-013) records the foundation lifecycle into such Missions and
+deletes it.
+
+## Reading the recorded definition
+
+`None` means only that a Mission recorded no definition: it runs under Core's incumbent machine. A
+record that cannot be read, or no longer matches the fingerprint recorded with it, is refused by
+name, with the definition error's code (`MISSION_DEFINITION_ALTERED`, `MISSION_DEFINITION_MALFORMED`,
+and so on). It is never read as the incumbent. Every work-package move refuses it before anything is
+written (`move-task`, `agent status emit`, `orchestrator-api`, `agent action implement`), and crash
+recovery emits nothing for it and reports the refusal with its code. The readers that still fall back
+are listed under "Still to come".
 
 ## Upgrade notes
 
@@ -234,5 +282,16 @@ C-013) records the foundation lifecycle into such Missions and deletes it.
   the work package itself and hands out only what the verbs accept. Tracked in #8538.
 - **Asset guards.** `asset:` guards are refused in this release (`GUARD_ASSET_UNSUPPORTED`, C-006).
   The Operator has ruled that S1b runs them from trusted packs.
+- **One reading policy everywhere.** Some readers still read an unreadable or altered record as a
+  Mission without a lifecycle, rather than refusing it by name. Each answers a question, and a move it
+  leads to is refused when it is made:
+  - `next`'s board (`runtime/next/decision.py`, `mission_work_for`, `mission_work_at` and
+    `_after_work_packages_step`). The run start refuses such a Mission by name.
+  - the completion guard of the step that moves work packages (`runtime/next/runtime_bridge.py`,
+    `_declares_wp_iteration`).
+  - the banner of `agent action implement` and `agent action review`
+    (`cli/commands/agent/workflow_executor.py`, `_verb_step_title`).
+  - `finalize-tasks` refuses such a record when it seeds work packages (`status/bootstrap.py`), but
+    with the unformatted `MissionDefinitionError`, not a rendered refusal.
 - **Holds by actor.** A held work package is held by its state, not by the actor who holds it
   (umbrella D-9d). The per-actor rule is a follow-up on #8538.

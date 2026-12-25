@@ -360,6 +360,8 @@ class _MoveTaskState:
     wp: WorkPackage | None = None
     old_lane: Lane = Lane.PLANNED
     current_agent: str | None = None
+    #: The lifecycle the Mission's moves are decided by, read once with the targets (FR-003).
+    lifecycle: RecordedLifecycle | None = None
     resolved_binding: ResolvedBinding | None = None
     # --- phase B: decision facts ---
     verdict_artifact_path: Path | None = None
@@ -790,6 +792,8 @@ def _mt_resolve_targets(st: _MoveTaskState, ports: TasksPorts) -> None:
     # ungated snapshot accessor in an extracted helper, not
     # ``extract_scalar(frontmatter, "agent")``.
     st.current_agent = _mt_resolve_current_agent(st)
+    # FR-003: read before any mission write, so a record that cannot be read refuses with nothing written.
+    st.lifecycle = _mt_lifecycle(st)
 
 
 #: #7582 FR-013 refusal codes for ``--reset-subtasks`` (each with its own message).
@@ -943,7 +947,7 @@ def _mt_build_request(
         effective_approval_ref=None,
         mission_slug=st.mission_slug,
         latest_implementer=latest_implementer,
-        lifecycle=_mt_lifecycle(st),
+        lifecycle=st.lifecycle,
     )
 
 
@@ -1177,8 +1181,11 @@ _NOT_SHIPPED_CODE = "ticked subtask checkboxes are not shipped code"
 def _mt_lifecycle(st: _MoveTaskState) -> RecordedLifecycle | None:
     """The lifecycle the Mission's moves are decided by (FR-003), read from its PRIMARY record.
 
-    ``None`` when no Mission slug is resolved (a unit-built state) or the record cannot be
-    read: the transition pipeline then refuses the move itself, naming the record.
+    ``None`` only when no Mission slug is resolved (a unit-built state). A Mission that
+    recorded no lifecycle gets Core's incumbent machine. A record that cannot be read, or
+    no longer matches its fingerprint, refuses the move by name (the definition error's
+    code), before anything is written: what the Mission was created to run cannot be
+    established, so no move is decided from it.
     """
     from runtime.next.lifecycle_definition import recorded_work_package_lifecycle
     from runtime.next.mission_definition import MissionDefinitionError
@@ -1188,8 +1195,12 @@ def _mt_lifecycle(st: _MoveTaskState) -> RecordedLifecycle | None:
     planning_dir = placement_seam(st.main_repo_root, st.mission_slug, owned=st.owned).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK)
     try:
         return recorded_work_package_lifecycle(planning_dir)
-    except MissionDefinitionError:
-        return None
+    except MissionDefinitionError as exc:
+        raise ActionContextError(
+            exc.error_code,
+            f"[{exc.error_code}] Cannot move {st.task_id}: the Mission's recorded definition cannot be read, so no move is decided "
+            f"from it. Nothing was written. {exc}",
+        ) from exc
 
 
 def _mt_lanes_manifest(st: _MoveTaskState) -> LanesManifest | None:

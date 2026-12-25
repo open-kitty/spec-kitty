@@ -833,18 +833,16 @@ def recover_context(
     return context
 
 
-def _mission_lifecycle(repo_root: Path, mission_slug: str) -> RecordedLifecycle | None:
-    """The lifecycle the Mission's moves are decided by, from its PRIMARY record; ``None`` when unreadable.
+def _mission_lifecycle(repo_root: Path, mission_slug: str) -> RecordedLifecycle:
+    """The lifecycle the Mission's moves are decided by, from its PRIMARY record.
 
-    An unreadable record is the transition pipeline's to refuse, naming it; recovery then emits nothing.
+    A record that cannot be read, or no longer matches its fingerprint, raises its named
+    ``MissionDefinitionError`` (``error_code``): recovery then emits nothing for the work
+    package, and ``run_recovery`` reports the refusal.
     """
     from runtime.next.lifecycle_definition import recorded_work_package_lifecycle  # noqa: PLC0415
-    from runtime.next.mission_definition import MissionDefinitionError  # noqa: PLC0415
 
-    try:
-        return recorded_work_package_lifecycle(placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK))
-    except MissionDefinitionError:
-        return None
+    return recorded_work_package_lifecycle(placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK))
 
 
 def reconcile_status(
@@ -999,6 +997,8 @@ def run_recovery(
                 report.recovered_wps.append(state.wp_id)
 
         except Exception as exc:
-            report.errors.append(f"{state.wp_id} ({state.lane_id}): {exc}")
+            # A named refusal (a recorded definition that cannot be read) keeps its code.
+            code = getattr(exc, "error_code", None)
+            report.errors.append(f"{state.wp_id} ({state.lane_id}): " + (f"[{code}] " if isinstance(code, str) else "") + str(exc))
 
     return report

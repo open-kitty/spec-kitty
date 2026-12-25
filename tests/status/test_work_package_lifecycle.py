@@ -597,6 +597,40 @@ def test_operator_force_with_note_leaves_any_review_lane(tmp_path: Path, lane: L
         assert last.review_ref == "force-override"
 
 
+def _record_foundation_lifecycle(feature_dir: Path, tmp_path: Path) -> None:
+    """Record the foundation software-dev, whose lifecycle declares no ``for_review -> in_progress`` edge."""
+    import shutil
+
+    from tests._support.mission_definition import record_mission_type
+
+    foundation = Path(__file__).resolve().parents[1] / "next" / "fixtures" / "lifecycles" / "foundation"
+    definition = tmp_path / "supply" / "software-dev"
+    shutil.copytree(foundation / "missions" / "software-dev", definition)
+    shutil.copytree(foundation / "lifecycles", definition / "lifecycles")
+    shutil.copytree(foundation / "guards", definition / "guards")
+    record_mission_type(feature_dir, source=definition)
+
+
+def test_implementer_withdrawal_does_not_bridge_an_edge_the_recorded_lifecycle_lacks(tmp_path: Path) -> None:
+    """A force Core adds itself never crosses an undeclared edge; only an operator's explicit force does."""
+    feature_dir = _feature_dir(tmp_path)
+    _record_foundation_lifecycle(feature_dir, tmp_path)
+    _seed_review_lane(feature_dir, Lane.FOR_REVIEW)
+    before = read_events(feature_dir)
+
+    with pytest.raises(WorkPackageStartRejected) as exc_info:
+        _start_wp(feature_dir, tmp_path, review_lane_exit=True)
+
+    message = str(exc_info.value)
+    assert "for_review -> in_progress is not an edge of this Mission's lifecycle 'work-package'" in message
+    assert "--force --note" in message
+    assert read_events(feature_dir) == before
+
+    forced = _start_wp(feature_dir, tmp_path, review_lane_exit=True, operator_force_note="withdraw it")
+    assert (forced.from_lane, forced.to_lane) == (Lane.FOR_REVIEW, Lane.IN_PROGRESS)
+    assert read_events(feature_dir)[-1].reason == "Operator force: withdraw it"
+
+
 @pytest.mark.parametrize("lane", [Lane.PLANNED, Lane.CLAIMED, Lane.IN_PROGRESS])
 def test_operator_force_is_refused_outside_review_lanes_before_any_write(tmp_path: Path, lane: Lane) -> None:
     feature_dir = _feature_dir(tmp_path)

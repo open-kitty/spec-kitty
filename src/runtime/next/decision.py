@@ -611,14 +611,14 @@ def _dispatch_states(step: StepWork, work: MissionWork) -> tuple[str, ...]:
 
     The entry states its verb begins from (:meth:`MissionWork.handout_states`); for the step that claims Work
     Packages, also the states its own moves took them to, which its performer resumes
-    (re-running the claim resumes, #8525). A package another step's performer took
+    (re-running the claim resumes, #8525; :meth:`StepWork.resumed_states`, which keeps a
+    legacy Mission's ``claimed`` Work Package out, NFR-002). A package another step's performer took
     into a state (a review started) is held there and never handed out again (FR-012a).
     """
-    entry = step.entry_states()
     handed_out = work.handout_states(step)
     if not work.claims(step):
         return handed_out
-    return handed_out + tuple(state for state in step.sources() if state not in entry)
+    return handed_out + step.resumed_states()
 
 
 def _wp_step_action(
