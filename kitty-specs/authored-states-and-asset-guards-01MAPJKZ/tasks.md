@@ -90,6 +90,10 @@ WP02, WP03, WP04 and WP11 need no external gate. They can proceed now against Ev
 | T067 | Charter amendment (approved wording) | WP14 | |
 | T068 | ADR 2026-10-29-1 amendment superseding D-6 | WP14 | |
 | T069 | AGENTS.md alignment and gates | WP14 | |
+| T070 | Mission-level rows through the write client | WP15 | |
+| T071 | Mission creation through the client | WP15 | |
+| T072 | Mission-level reads and replay through the read client | WP15 | |
+| T073 | Mission-level row tests | WP15 | |
 
 ---
 
@@ -397,6 +401,27 @@ None. WP05 depends on it.
 
 ---
 
+## Work Package WP15: Mission-level rows through the Events services (Priority: P0)
+
+**Goal**: A Mission's own progression rows are written and read only through the Events clients (#402), and the progression guarantees are kept.
+**Independent Test**: `next` rows arrive through the client with the frozen definition, and a fresh checkout replays the run through the read client.
+**Prompt**: `tasks/WP15-mission-level-rows-through-services.md`
+**Requirement Refs**: FR-001, C-008
+**External gate**: the joint Events 13.0.0 release, including #402.
+
+### Included Subtasks
+
+T070 Mission-level rows through the write client (WP15)
+T071 Mission creation through the client (WP15)
+T072 Mission-level reads and replay through the read client (WP15)
+T073 Mission-level row tests (WP15)
+
+### Dependencies
+
+Depends on WP05 and WP06.
+
+---
+
 ## Sequencing
 
 ```mermaid
@@ -410,8 +435,10 @@ flowchart LR
   WP01 --> WP09
   WP03 --> WP11
   WP04 --> WP11
-  WP07 & WP09 & WP10 & WP11 --> WP12
-  WP04 & WP07 & WP10 & WP11 --> WP13
+  WP05 --> WP15
+  WP06 --> WP15
+  WP07 & WP09 & WP10 & WP11 & WP15 --> WP12
+  WP04 & WP07 & WP10 & WP11 & WP15 --> WP13
 ```
 
 MVP: WP02, WP03 and WP04 (asset guards under a grant) can land before the Events gate lifts. The research-inquiry run (WP13) needs everything else.

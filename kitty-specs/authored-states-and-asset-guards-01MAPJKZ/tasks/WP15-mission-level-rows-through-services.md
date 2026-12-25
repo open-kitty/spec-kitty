@@ -1,0 +1,162 @@
+---
+work_package_id: WP15
+title: Mission-level rows through the Events services
+dependencies:
+- WP05
+- WP06
+requirement_refs:
+- FR-001
+- C-008
+planning_base_branch: feat/authored-states-and-asset-guards
+merge_target_branch: feat/authored-states-and-asset-guards
+branch_strategy: Planning artifacts for this mission were generated on feat/authored-states-and-asset-guards. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/authored-states-and-asset-guards unless the human explicitly redirects the landing branch.
+subtasks:
+- T070
+- T071
+- T072
+- T073
+phase: Phase 2 - Events 13
+history:
+- at: '2026-12-25T19:40:00Z'
+  actor: claude
+  action: Prompt generated via /spec-kitty.tasks
+agent_profile: python-pedro
+authoritative_surface: src/runtime/next/progression_record.py
+create_intent:
+- tests/next/test_mission_rows_through_services.py
+execution_mode: code_change
+model: ''
+owned_files:
+- src/runtime/next/progression_record.py
+- src/runtime/next/next_invocation_lifecycle.py
+- tests/next/test_mission_rows_through_services.py
+role: implementer
+tags: []
+task_type: implement
+tracker_refs: []
+---
+
+# Work Package Prompt: WP15 – Mission-level rows through the Events services
+
+## ⚡ Do This First: Load Agent Profile
+
+Use the `/spk-charter-profile-load` skill to load the agent profile in the frontmatter (or a user-defined profile), and follow its guidance before reading the rest of this prompt.
+
+- **Profile**: `python-pedro`
+- **Role**: `implementer`
+- **Agent/tool**: assigned at claim time
+
+If no profile is specified, run `spec-kitty agent profile list` and choose the best match for this WP's `task_type` and `authoritative_surface`.
+
+---
+
+## ⚠️ IMPORTANT: Review Feedback
+
+If this WP was returned from review, the feedback reference is in the status event log (`spec-kitty agent tasks status`). Address every item, and record what you changed with `spec-kitty agent tasks add-history WP15 --note "..."`.
+
+---
+
+> **External gate.** The joint Events 13.0.0 release, now including #402 (Mission-level rows) with #418 and #411 (spec C-001; Operator ruling, Decision Moment 01MAQGSNWJHDT4FST18ME3T1TM). Do not claim this WP until it holds; if it does not, stop and report.
+
+## Objectives & Success Criteria
+
+- A Mission's own progression is written only through the Events write client, under the #402 contract:
+  - Mission creation;
+  - run started;
+  - step issued;
+  - decision input requested and answered;
+  - step completed;
+  - run completed;
+  - `MissionNextInvoked`.
+
+  It is read only through the read client (FR-001; Decision Moment 01MAQGSNWJHDT4FST18ME3T1TM).
+- Core keeps no direct history writer. Direct appends to, and reads of, `kitty-specs/<m>/mission-events.jsonl` are removed (spec C-008).
+- Mission-level rows carry `definition`: the Mission Type definition as frozen at creation, with its fingerprint (`provenance.yaml` `id` and `sha256`).
+- Replay (`recorded_run_rows`, `engine.recorded_transition_target`) reads through the read client. A fresh checkout configured against the same service rebuilds its run from that history (continuity, spec C-008).
+- The progression guarantees are kept: the advance's rows are recorded before the engine writes its journal and cursor, and an advance whose rows cannot be recorded does not happen (`ProgressionRecordUnwritable`).
+
+## Context & Constraints
+
+Read the Mission's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/` and `quickstart.md` before you start. The Operator's planning rulings are in `decisions/` (Decision Moments 01MAQ8GM7J4SYNS2RZWYRC04YZ, 01MAQ8GQ5DNTMH7QM6CN9CBEGG, 01MAQ8GS5EB8686Q97H7MN4SK3, 01MAQ8GV65419AA7GFK3SQ01Q4, 01MAQ93ANZXV38N132XNQ5M67K and 01MAQAGA9YH0R5RM8AV8S597AN).
+
+- **Today.** `src/runtime/next/progression_record.py` writes the `mission_next` payloads to the committed `mission-events.jsonl` with the envelope (`type`, `timestamp`, `mission`, `payload`). `next_invocation_lifecycle.py` writes `MissionNextInvoked`. Find the `MissionCreated` writer with `grep -rn "MissionCreated\|MISSION_CREATED" src`.
+- **Contract.** The #402 row shapes, the previous-row precondition if Events ships it (refused rows are re-read and re-decided, never retried blindly), and `mission_id` addressing come from the released 13.0.0 contract. Read it before starting.
+- **Out of scope.** The board's authority over Mission position is S1b-β's. This WP changes where rows go, not how `next` decides.
+
+**Working rules (all WPs)**
+- Purpose before proxy (CLAUDE.md, DIRECTIVE_056). Verify behaviour at public entry points (`move-task`, `mission-type add`, `init`, `finalize-tasks`, `next`), and assert no private structure. Write no coverage-only tests. Keep the negative cases.
+- Use acceptance-first where it gives feedback, and report the real sequence of what you did.
+- No Mission-Type-specific rule (C-004): never branch on `research-inquiry`, `software-dev` or a state or step name.
+- Run the tests you write or change, your blast radius, and `make test-fast`. Never run the whole suite (`NO_FULL_HEAVY_SUITES_IN_MISSION`). Record the commands and pass/fail counts in the WP history.
+- `ruff check`, `ruff format --check --force-exclude <files>` and `mypy` must be clean on every file you touch, with no new suppressions. Keep complexity ≤ 15.
+- Run `uv sync --frozen --all-extras` in your lane checkout and test with its own `.venv`.
+- If you need an Operator decision, permission or guidance, ask with AskUserQuestion, never only in prose. Merge and release authority stays with the Operator.
+
+**Out-of-map edits this WP is expected to make** (record a one-line rationale in the WP history when you make them):
+- `src/specify_cli/core/mission_creation.py`: Mission-created row through the client (T071)
+- `src/runtime/next/_internal_runtime/engine.py`: replay source (T072)
+- `src/specify_cli/audit/classifiers/mission_events.py`: retire for new Missions (T072)
+
+## Branch Strategy
+
+- **Strategy**: set by `finalize-tasks`
+- **Planning base branch**: `feat/authored-states-and-asset-guards`
+- **Merge target branch**: `feat/authored-states-and-asset-guards`, then a PR to `main` (the Operator merges)
+
+Execution worktrees are allocated per computed lane from `lanes.json`. Start with:
+
+```bash
+spec-kitty agent action implement WP15 --agent <name> --mission authored-states-and-asset-guards-01MAPJKZ
+```
+
+## Subtasks & Detailed Guidance
+
+### Subtask T070 – Write Mission-level rows through the write client
+
+- **Steps**:
+  1. Replace each append to `mission-events.jsonl` with the client call, addressed by `mission_id`, rows per #402 carrying `definition` (the frozen Mission Type definition and fingerprint).
+  2. Keep the record-before-journal ordering, and `ProgressionRecordUnwritable` on failure.
+  3. Map a previous-row refusal to a named refusal, if the contract has one.
+
+### Subtask T071 – Mission creation through the client
+
+- **Steps**: write the Mission-created row through the client at `agent mission create`. That first write creates the Mission's ledger in the service. Out-of-map in the creation module; record it.
+
+### Subtask T072 – Read and replay through the read client
+
+- **Steps**:
+  1. Route `recorded_run_rows` and every reader of `mission-events.jsonl` (`grep -rn "mission-events.jsonl" src`) through the read client.
+  2. Delete the file readers.
+  3. The audit classifiers that inspect `mission-events.jsonl` shape (`specify_cli/audit/classifiers/mission_events.py`) are retired for new Missions; a closed Mission is refused, per FR-004.
+
+### Subtask T073 – Tests
+
+- **Steps**: in `tests/next/test_mission_rows_through_services.py`:
+  - `next` issues and completes a step, and the rows arrive through the client with `definition`;
+  - an unwritable record refuses the advance;
+  - a fresh checkout against the same service replays the run (continuity);
+  - no code path writes `mission-events.jsonl`.
+
+## Test Strategy
+
+- `python -m pytest tests/next tests/runtime -q`, plus `make test-fast`.
+
+## Risks & Mitigations
+
+- **The ordering guarantee** (record before journal) is the subtle part. Keep it under the client's failure modes: timeout, refusal and unreachable service.
+
+## Review Guidance
+
+- No direct writer or reader of `mission-events.jsonl` remains.
+- Rows carry the frozen definition.
+- The progression guarantees hold.
+
+- Confirm that the implementer ran `ruff`, `ruff format --check` and `mypy` on the touched files, and that the recorded test counts match.
+
+## Progress & Status
+
+Progress and status live in `status.events.jsonl`, never in this file.
+
+- Record a note: `spec-kitty agent tasks add-history WP15 --note "<what you did>"`
+- Mark subtasks: `spec-kitty agent tasks mark-status <Txxx> --status done`
+- See status: `spec-kitty agent tasks status --mission authored-states-and-asset-guards-01MAPJKZ`
