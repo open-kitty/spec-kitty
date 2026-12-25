@@ -1,0 +1,54 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-25T12:25:59.653528Z",
+      "decision_id": "01MAPJMJK5NS7RS24Q4AFQV555",
+      "final_answer": "Granted at supply: the Charter activation for served packs; an explicit --trust-assets on mission-type add for local packs, recorded with the Mission copy",
+      "input_key": "asset_guard_trust",
+      "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
+      "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
+      "opened_by": "cli",
+      "options": [
+        "Granted at supply: the Charter activation for served packs; an explicit --trust-assets on mission-type add for local packs, recorded with the Mission copy",
+        "A project-wide list of trusted packs in Core configuration",
+        "Only Charter-served packs run assets; locally supplied asset guards stay refused",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Where does a project state that a pack's guard code may run (asset guards under guard/1), including a project with no Charter provider?",
+      "rationale": null,
+      "resolved_at": "2026-12-25T12:51:09.583021Z",
+      "resolved_by": null,
+      "slot_key": "specify.guards.asset-trust",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-25T12:51:22.900602Z",
+      "decision_id": "01MAPM324MFSQ9C9F37ND00PWE",
+      "final_answer": "Confirm as written",
+      "input_key": "intent_summary",
+      "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
+      "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
+      "opened_by": "cli",
+      "options": [
+        "Confirm as written",
+        "Change"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Confirm the S1b Intent Summary, including the per-item handling of the four accepted-not-acted-on semantics and the lifecycle-less Mission Type default",
+      "rationale": null,
+      "resolved_at": "2026-12-25T13:07:39.532312Z",
+      "resolved_by": null,
+      "slot_key": "specify.intent.summary",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
+  "version": 1
+}
