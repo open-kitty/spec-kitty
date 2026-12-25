@@ -426,12 +426,13 @@ each with a sha256). Core consumes `spec-kitty-events` as two artifact kinds:
 The `spec-kitty-cli` wheel stays pure: it ships the pins, never a service binary. The CLI
 fetches the host binary on first need, executes it only when its digest matches the pin, and
 fails closed with a named code and remedy when it cannot. There is no Python fallback writer.
-The read service is pinned for CI conformance only, and the CLI never launches it.
+Core reads and writes status only through the Events read and write services and their released
+clients. The CLI launches both, bounded by a configured root, and never addresses ledger files,
+their location or their persistence, which the services own (Operator rulings, 25 Dec 2026). The
+client side that stays in core: the EventBridge port, the service launcher and the pinned clients.
 `make dev-setup` fetches the pinned extras only, CI jobs fetch through the `sync-services`
-action, and `release.yml` verifies the service pins before it builds. The client side stays in
-core: the EventBridge port, `write_service_protocol`, the launcher, `kernel.locks`, and the
-Python oracle tests. Core holds no copy of the services or their contracts (only the five
-handoff fixtures `contracts/fixtures/fixture_0*.json`);
+action, and `release.yml` verifies the service pins before it builds. Core holds no copy of
+the services or their contracts (only the five handoff fixtures `contracts/fixtures/fixture_0*.json`);
 `tests/architectural/test_events_cutover_absent.py` keeps them absent. Java work on these
 modules is done in `spec-kitty-events`. `docs/architecture/event-ledger-writers-and-readers.md`
 stays frozen in core; corrections to it are made in `spec-kitty-events` (ADR `2026-10-29-1`
