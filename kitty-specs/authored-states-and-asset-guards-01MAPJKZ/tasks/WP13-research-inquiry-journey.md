@@ -6,6 +6,7 @@ dependencies:
 - WP07
 - WP10
 - WP11
+- WP15
 requirement_refs:
 - FR-011
 - NFR-001

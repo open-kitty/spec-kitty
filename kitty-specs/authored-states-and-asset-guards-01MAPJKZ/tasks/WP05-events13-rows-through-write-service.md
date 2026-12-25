@@ -176,7 +176,7 @@ spec-kitty agent action implement WP05 --agent <name> --mission authored-states-
   4. Core does no git work for status (spec C-008): stop committing `status.events.jsonl` after a move. `BookkeepingTransaction` keeps committing other bookkeeping files, but not the status log. WP07 retires the status-only guards and the merge driver.
   5. Delete the direct append functions in `store.py`; nothing may append to a status log except the service.
   6. Write `mission_id` on every status row from the first. The service's identity check only bites when rows carry it (a row naming another Mission gives 404 `MISSION_NOT_FOUND`).
-  7. Address each request by Mission identity (`mission_id`) as the released contract allows, never by a ledger path Core computes. Ledger files and locks are the service's (spec C-008).
+  7. Address each request by `mission_id`, per the 13.0.0 follow-up contract: write `RequestContext {actor}` with the Mission in the path, and reads with no location parameter. Never use a ledger path Core computes. Launch with `--root` and `--state-dir` only; `--storage-dir` is the service's default. Ledger files and locks are the service's (spec C-008). A first write for a `mission_id` creates its ledger.
 - **Notes**: `write_service_protocol.py`'s shapes are replaced by the generated client. Delete what the client supersedes; keep no dual path.
 
 ### Subtask T027 – Switch the row factory and repair tests

@@ -231,6 +231,30 @@
       "status": "resolved",
       "step_id": null,
       "summary_json": null
+    },
+    {
+      "created_at": "2026-12-25T21:13:04.146705Z",
+      "decision_id": "01MAQGSNWJHDT4FST18ME3T1TM",
+      "final_answer": "Yes: #402 ships in 13.0.0 with #418 and #411; S1b-alpha writes and reads Work Package and Mission-level rows only through the clients; Core keeps no direct history writer. Operator, 25 Dec 2026.",
+      "input_key": "mission_level_rows",
+      "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
+      "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
+      "opened_by": "cli",
+      "options": [
+        "Yes, #402 in 13.0.0",
+        "WP rows now, Mission rows S4",
+        "Other"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "Does S1b-alpha move Mission-level rows (mission-events.jsonl) to the Events service, making #402 part of the 13.0.0 gate?",
+      "rationale": null,
+      "resolved_at": "2026-12-25T21:13:09.650852Z",
+      "resolved_by": null,
+      "slot_key": "plan.events.mission-level-rows",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
     }
   ],
   "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
