@@ -240,6 +240,18 @@
       "verdict": "not-applicable",
       "wp": null
     },
+    "#432": {
+      "evidence_ref": "spec-kitty-events #432, another repository, open: lands before 13.0.0 in its own PR; Core's shapes do not change",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "spec-kitty-events #432: followup.recorded.v2 conditional",
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#434": {
       "evidence_ref": "https://github.com/open-kitty/spec-kitty-events/issues/434 (Operator ruling 'Ask Events for 13.0.0', DM 01MASGBMSBMAQ1QH8EZ0ZQ6K70): external gate item; WP05 launches and WP06 reaches the read service under it (state dir, endpoint.json, lock, token, idle timeout, stop)",
       "fr": null,
