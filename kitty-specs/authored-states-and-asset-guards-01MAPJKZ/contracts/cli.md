@@ -29,7 +29,7 @@
 | Code | When | Route printed |
 |---|---|---|
 | `MISSION_LEDGER_NOT_FOUND` | before any status read or write, the read service holds no ledger for the Mission (`404`). Nothing is written. One code for every cause (FR-004; Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70). Core does not seed | names the Mission and both routes: "made by an earlier Core: finish or close it on a 12.x release (or re-log it as Events' guidance describes); made on this Core: its ledger storage (`kitty-events/`) is not in this checkout." |
-| `STATUS_LEDGER_UNPARSEABLE` | the service answers `LEDGER_UNPARSEABLE` (a line that is not a valid row, an Events 12 row put there by hand included). Nothing is written (FR-004, Core-owner application pending confirmation) | names the line's `seq` and says it is repaired by hand |
+| `STATUS_LEDGER_UNPARSEABLE` | the service answers `LEDGER_UNPARSEABLE` (a line that is not a valid row, an Events 12 row put there by hand included). Nothing is written (FR-004, Core-owner application, confirmed by the Core owner 26 Dec 2026) | names the line's `seq` and says it is repaired by hand |
 | `STATUS_LOG_DISCONTINUOUS` | the read service serves a `discontinuous` anomaly (every other anomaly reason is reported by its name) | names the row(s) |
 | `STATUS_STATE_MOVED`, `STATUS_AT_REGRESSED` | the write service refuses a transition as `stale_from_lane` or `at_regressed`; nothing written | re-read and decide again |
 | `MISSION_STEP_MOVED`, `MISSION_ROW_MOVED` | the write service refuses Mission rows as `stale_from_step` or `stale_previous_event` | re-read and decide again |

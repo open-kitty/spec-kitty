@@ -34,7 +34,7 @@ history:
   action: 'One-code amendment (DM 01MASHVV1J2M2XNFXT3SX6YT70, superseding 01MASGBXV8RNGBYRT2MYCZR486): marker and discriminator removed; one refusal MISSION_LEDGER_NOT_FOUND from one helper, read before any write at every status door (listed); depends on WP15 so the refusal lands with or after the create-time write; consolidate --abort checked (no status)'
 - at: '2026-12-26T18:30:00Z'
   actor: claude
-  action: 'Re-planned for the Events 13.0.0 full cut (Option C, DM 01MASP5FVGR4QYDJE07CQVRAE1): T034 moved to WP06 (validate.py, board_status.py with it); EVENTS_12_LOG gone, 404 -> MISSION_LEDGER_NOT_FOUND, 409 ledger_unparseable -> STATUS_LEDGER_UNPARSEABLE (Core-owner application, pending); T097 added: item 10 row-set guards retired and commit_introducing_status_event re-pointed to the claim''s lane_head (Core-owner decision, pending confirmation); T036 retires the merge driver with a supersession plus one registration-removal migration; T098 added: status-log-repairs in the doctor (item 15); no seeding'
+  action: 'Re-planned for the Events 13.0.0 full cut (Option C, DM 01MASP5FVGR4QYDJE07CQVRAE1): T034 moved to WP06 (validate.py, board_status.py with it); EVENTS_12_LOG gone, 404 -> MISSION_LEDGER_NOT_FOUND, 409 ledger_unparseable -> STATUS_LEDGER_UNPARSEABLE (Core-owner application, pending); T097 added: item 10 row-set guards retired and commit_introducing_status_event re-pointed to the claim''s lane_head (Core-owner decision, confirmed by the Core owner 26 Dec 2026); T036 retires the merge driver with a supersession plus one registration-removal migration; T098 added: status-log-repairs in the doctor (item 15); no seeding'
 agent_profile: python-pedro
 authoritative_surface: src/specify_cli/status/
 create_intent:
@@ -83,15 +83,15 @@ If this WP was returned from review, the feedback reference is in the status eve
 
 > **External gate.** The same Events `v13.0.0-rc.N` as WP05 (spec C-001).
 
-> **Re-planned 26 Dec 2026 for the Events 13.0.0 full cut** (Operator ruling, Option C; Decision Moment 01MASP5FVGR4QYDJE07CQVRAE1). The remaining raw readers moved to WP06 (T034). This WP keeps the one-code refusal, takes the Core-owner decision on the row-set guards (proposal §9 item 10, pending confirmation) and wires status-log repair into the doctor (item 15).
+> **Re-planned 26 Dec 2026 for the Events 13.0.0 full cut** (Operator ruling, Option C; Decision Moment 01MASP5FVGR4QYDJE07CQVRAE1). The remaining raw readers moved to WP06 (T034). This WP keeps the one-code refusal, takes the Core-owner decision on the row-set guards (proposal §9 item 10, confirmed by the Core owner 26 Dec 2026) and wires status-log repair into the doctor (item 15).
 
 ## Objectives & Success Criteria
 
 - **One refusal, one code (FR-004; Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70).** Before any status read or write, every status door reads the Mission through WP05's read seam. When the service holds no ledger for the `mission_id` (the seam's typed not-found, from `404`), the door refuses `MISSION_LEDGER_NOT_FOUND` and writes nothing. The message names both routes: "made by an earlier Core: finish or close it on a 12.x release (or re-log it as Events' guidance describes); made on this Core: its ledger storage (`kitty-events/`) is not in this checkout." Old logs keep their bytes (SC-002).
-- **An unparseable ledger is its own refusal.** Events 13 has no `EVENTS_12_LOG`: a line that is not a valid row (an Events 12 row put in the storage by hand included) is answered `409 LEDGER_UNPARSEABLE` / `ledger_unparseable` on every route (proposal §3.3, F0). Core refuses `STATUS_LEDGER_UNPARSEABLE`, naming the line's `seq` and saying it is repaired by hand; it is not "no ledger", so it does not use the 12.x route (Core-owner application of the one-code rule, pending confirmation; spec FR-004).
+- **An unparseable ledger is its own refusal.** Events 13 has no `EVENTS_12_LOG`: a line that is not a valid row (an Events 12 row put in the storage by hand included) is answered `409 LEDGER_UNPARSEABLE` / `ledger_unparseable` on every route (proposal §3.3, F0). Core refuses `STATUS_LEDGER_UNPARSEABLE`, naming the line's `seq` and saying it is repaired by hand; it is not "no ledger", so it does not use the 12.x route (Core-owner application of the one-code rule, confirmed by the Core owner 26 Dec 2026; spec FR-004).
 - Core does not tell the causes of a `404` apart: no marker, no discriminator, no file stat, no legacy-file hint. A Mission re-logged by hand has a ledger and reads. Core does not seed (proposal §9 item 13 overridden).
 - Only `agent mission create` starts a ledger (WP15). The read-before-write guard sits in the write seam, so no other write can fork a ledger for an unknown Mission.
-- **The row-set guards (item 10, Core-owner decision pending confirmation; plan "Core-owner decisions"):** the status-log-loss guards, the status-log merge driver and the landing union of status logs are retired; `commit_introducing_status_event` is re-pointed to the claim transition's `policy_metadata.lane_head` stamp, then deleted. The store's text parser goes with them.
+- **The row-set guards (item 10, Core-owner decision, confirmed 26 Dec; plan "Core-owner decisions"):** the status-log-loss guards, the status-log merge driver and the landing union of status logs are retired; `commit_introducing_status_event` is re-pointed to the claim transition's `policy_metadata.lane_head` stamp, then deleted. The store's text parser goes with them.
 - **Status-log repair (item 15):** `spec-kitty doctor` reaches `POST /missions/{id}/status-log-repairs` through the write seam under `--fix`, and reports each Mission's ledger state by name.
 
 ## Context & Constraints
@@ -144,7 +144,7 @@ spec-kitty agent action implement WP07 --agent <name> --mission authored-states-
   2. Call it at each door listed above. Any later writer (operational facts, S4) goes through the seam and inherits it.
   3. Don't catch it and continue anywhere.
 
-### Subtask T097 – Retire the row-set guards; re-point the claim commit (item 10, pending confirmation)
+### Subtask T097 – Retire the row-set guards; re-point the claim commit (item 10, confirmed)
 
 - **Steps**:
   1. Retire `coordination/status_surface_guard.py`'s status-log checks (`committed_events_missing_from_worktree`, `refuse_status_log_loss`, `COORD_STATUS_SURFACE_DIVERGED`, `COORD_STATUS_SURFACE_UNREADABLE`, `STATUS_LOG_DROPS_COMMITTED_EVENTS`), the commit door's lost-events check (`git/commit_helpers.py::_refuse_status_log_loss`), `finalize-tasks`' early call of the same predicate, and `consolidation/bookkeeping_projection.py`'s union of status logs (`_union_event_logs`, `_status_event_ids_missing_from_target`). Keep their checks for other files.

@@ -58,17 +58,17 @@ The interface is spec-kitty-events `kitty-specs/events-13-full-cut-01MASNQX/rese
 | 7 `MissionNextInvoked` | Stays retired, with its display, audit and merge-union readers; no 33rd variant | WP15 T090 |
 | 8 Session timestamps | No Core writer sends them; the sanitizer's rewrite goes with the direct-write path | WP06 T093 |
 | 9 `profile_source` invariants | Stay Core-side | WP06 T025 |
-| 10 Row-set guards | **Core-owner decision, pending confirmation**: see below | WP07 T097, T036 |
+| 10 Row-set guards | **Core-owner decision, confirmed 26 Dec**: see below | WP07 T097, T036 |
 | 11 History in `event_id` record order, paged `after=` | Accepted | WP05 T029; WP06 T032 |
 | 12 Decision index and run replay fold over §4.3 | Accepted (Core interprets) | WP15 T072 |
 | 13 Seed Missions in flight | **Overridden: Core does not seed.** Only `agent mission create` starts a ledger; a Mission with no ledger is refused `MISSION_LEDGER_NOT_FOUND` (01MASHVV1J2M2XNFXT3SX6YT70); re-logging is consumer guidance only. Events was asked to change item 13 | WP07 T035; WP12 T058b |
 | 14 Delete `dossier/events.py` | Accepted | WP08 T100 |
 | 15 `status-log-repairs` in the doctor | Accepted | WP07 T098 |
-| 16 Launch client | **Core-owner decision, pending confirmation**: see below | WP05 T092 |
+| 16 Launch client | **Core-owner decision, confirmed 26 Dec**: see below | WP05 T092 |
 
 Also applied: `ProjectInitialized` retired (Core S1b's decision, 01MASGC7MC7G20RYWWD1AMAYW4); no Python `spec-kitty-events` dependency (WP08); the read-service launcher follows #434 (sibling state dirs, a token per service, the same storage, `endpoint.json` keys `contract` and `storage_dir`; WP05 T024); the generated clients come from core's release index (`EXTERNAL_SOURCES`, WP05 T023). JCS does not affect Core.
 
-### Core-owner decisions, pending confirmation
+### Core-owner decisions (confirmed by the Core owner, 26 Dec 2026)
 
 **§9 item 10, the row-set guards: retire them, and re-point the one that carries a fact Core still needs.**
 - *Retire* the status-log-loss guards (`status_surface_guard`'s committed-log check, the commit door's `_refuse_status_log_loss`), the status-log merge driver (`spec-kitty-event-log` for `status.events.jsonl` and `decisions.events.jsonl`) and the landing union of status logs (`bookkeeping_projection._union_event_logs`). Each protected `kitty-specs/<m>/status.events.jsonl` while Core kept it in git. Under services-only that file is never written: the ledger is Events' storage (ADR-0010), Core knows no ledger path, and the git hazards of `kitty-events/` are Events' (ADR-0010 D-7's standing rule). Record order by `event_id` survives a merge, pull or reset that reorders lines, and a disagreeing duplicate is served as an anomaly Core reports by name. Re-pointing the guards at `kitty-events/` would make Core read the ledger's storage and the row format, which the cut forbids (a duplicate reader in all but name).
@@ -83,7 +83,7 @@ Also applied: `ProjectInitialized` retired (Core S1b's decision, 01MASGC7MC7G20R
 - Drift is caught by testing it against the released contract's examples and the real pinned services (WP05 T091, T092), not by generation.
 - Cost of the alternative: a third hash-locked wheel and its index entry for three routes. If the Core owner prefers the generated `openkitty-events-service-launch-client` (the ruling's default), WP05 T092 swaps it in and T023 pins it; nothing else changes.
 
-**Consequence of the one-code ruling under Events 13 (an application, pending confirmation).** Events 13 has no `EVENTS_12_LOG`; a ledger line that is not a valid row is `LEDGER_UNPARSEABLE` on every route. Core keeps `MISSION_LEDGER_NOT_FOUND` for "no ledger" (`404`) and refuses an unparseable ledger with its own code, `STATUS_LEDGER_UNPARSEABLE`, naming the line and the repair by hand: the 12.x route would be wrong advice for a corrupted ledger of a Mission made on this Core.
+**Consequence of the one-code ruling under Events 13 (an application, confirmed by the Core owner, 26 Dec 2026).** Events 13 has no `EVENTS_12_LOG`; a ledger line that is not a valid row is `LEDGER_UNPARSEABLE` on every route. Core keeps `MISSION_LEDGER_NOT_FOUND` for "no ledger" (`404`) and refuses an unparseable ledger with its own code, `STATUS_LEDGER_UNPARSEABLE`, naming the line and the repair by hand: the 12.x route would be wrong advice for a corrupted ledger of a Mission made on this Core.
 
 ## Technical Context
 
@@ -260,7 +260,7 @@ None. The Charter Check has no violations.
 
 ### Note: Events owns persistence (spec C-008)
 
-The service owns where ledgers live and how history persists, including to a fresh clone. Core retires its git handling of status (WP06, WP07; §9 item 10, pending confirmation):
+The service owns where ledgers live and how history persists, including to a fresh clone. Core retires its git handling of status (WP06, WP07; §9 item 10, confirmed by the Core owner 26 Dec 2026):
 - the commit of `status.events.jsonl` after each move;
 - the committed-log guard (`status_surface_guard`, the commit door's lost-events check);
 - the status-log merge driver and the landing union;

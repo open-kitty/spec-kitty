@@ -156,7 +156,7 @@ Sources ✔: `docs/adr/0097-a-definition-declares-the-authority-a-decision-requi
 - **Core's inventories it was built from.** `research/core-projection-needs.md` and `research/core-events-consumption-map.md` (this Mission, lane-q `8367022c05`, `spec-kitty-events==12.0.0`).
 - **What changes for this Mission's research.**
   - R-3: Events 13's one fold already drops the #4941 lift, the claim sidecar and the verdict clear on a forced exit (proposal §0). Where a Core walker relied on one, the guarantee is Core's over served history (WP06 T032).
-  - R-4: still superseded; under the cut Core also retires the guards that protected a git-held status log (plan, "Core-owner decisions": §9 item 10, pending confirmation).
+  - R-4: still superseded; under the cut Core also retires the guards that protected a git-held status log (plan, "Core-owner decisions": §9 item 10, confirmed by the Core owner 26 Dec 2026).
   - R-6: the supply-chain review covers the two generated client wheels and the service pins; `spec-kitty-events` leaves the dependency set (WP08).
 - **Core-owner positions on §9** are tabled in plan.md; item 13 (seeding) is overridden: Core does not seed.
 - **Verified first-hand by the planner (26 Dec):** the ref and its five files exist at `f1ce85ae`; `services/client.py` is a stdlib launch client (item 16); `build_simple_index.py` `EXTERNAL_SOURCES` serves `spec-kitty-events` today, and earlier Core releases still resolve it from that index (so WP05 adds the clients and keeps it); `commit_introducing_status_event` is used by `review/wp_range.py` and `consolidation/wp_evidence.py` (item 10); `events/sanitizer.py` holds the session-timestamp rewrite (item 8).

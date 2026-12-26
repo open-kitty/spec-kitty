@@ -101,7 +101,7 @@ If this WP was returned from review, the feedback reference is in the status eve
 - Both services are pinned through `spec-kitty service vendor` at the rc's service assets (`pins/write-service.source.yaml`, `pins/read-service.source.yaml`), and the read service is launchable.
 - Core launches or reaches both services under the launcher contract (spec-kitty-events #434 and the proposal §5): sibling state dirs, a token per service, the same storage, and the `endpoint.json` keys `contract` and `storage_dir`. Launching stays apart from talking to the ledger (Option C).
 - Two seams own every call to the ledger services, and nothing else in Core calls them: `status/write_client.py` (write routes) and `status/read_client.py` (read routes). Each maps the contract's refusals and errors to named Core outcomes, by `code` and `reason`, never by HTTP status alone, and treats the enums as open.
-- The launch client is the existing hand-written stdlib client (`services/client.py`), re-pointed to `contracts/service-launch` (Core-owner decision on proposal §9 item 16, pending confirmation; plan "Core-owner decisions").
+- The launch client is the existing hand-written stdlib client (`services/client.py`), re-pointed to `contracts/service-launch` (Core-owner decision on proposal §9 item 16, confirmed by the Core owner 26 Dec 2026; plan "Core-owner decisions").
 - Core's dirty, evidence and sparse guards and the consolidation preflights know the service storage `<main working tree>/kitty-events/` (T089).
 - A test harness runs the pinned real services for tests that need projections; seam unit tests use canned client responses. No test fake folds rows.
 - Nothing in Core reads or writes status through the services yet; `make test-fast` passes in this lane.
@@ -169,7 +169,7 @@ spec-kitty agent action implement WP05 --agent <name> --mission authored-states-
   5. Reuse `spec-kitty service status` and `stop` for both services.
 - **Notes**: the services are long-lived. Start no second instance.
 
-### Subtask T092 – The launch client (Core-owner decision on item 16, pending confirmation)
+### Subtask T092 – The launch client (Core-owner decision on item 16, confirmed)
 
 - **Decision proposed**: keep Core's hand-written stdlib launch client (`services/client.py`: `/handshake`, `/health`, `/shutdown`), re-pointed to `contracts/service-launch` and tested against it, rather than adding the generated `openkitty-events-service-launch-client` wheel. Rationale in plan "Core-owner decisions". If the Core owner chooses the generated client instead, replace `services/client.py` with it here and add its pin in T023.
 - **Steps**:
