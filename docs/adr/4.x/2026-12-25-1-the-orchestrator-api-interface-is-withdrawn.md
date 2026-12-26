@@ -1,16 +1,16 @@
 ---
 title: 'ADR: the orchestrator-api interface is withdrawn'
 description: 'The orchestrator-api command group, its contract and design authoring are removed with no replacement write API; programmatic readers use --json on ordinary commands.'
-status: Proposed
+status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-12-25'
-updated: '2026-12-25T00:00:00Z'
+updated: '2026-12-26T00:00:00Z'
 ---
 
 # The orchestrator-api interface is withdrawn
 
-**Status:** Proposed. The operator accepts it by merging this change.
+**Status:** Accepted (2026-12-26; proposed 2026-12-25). The operator accepted it at the landing review of PR #8578.
 
 **Date:** 2026-12-25
 
