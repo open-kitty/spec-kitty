@@ -4,7 +4,7 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: authored-states-and-asset-guards-01MAPJKZ
 mission_id: 01MAPJKZB214Z9QNQND5MAZMGB
-generated_at: '2026-12-26T10:00:41.522513+00:00'
+generated_at: '2026-12-26T10:01:19.887716+00:00'
 analyzer_agent: unknown
 input_artifacts:
   spec.md:
@@ -23,8 +23,8 @@ verdict: ready
 issue_counts:
   low: 4
   high: 0
-  medium: 0
   critical: 0
+  medium: 0
   info: 0
 findings:
 - id: C1
