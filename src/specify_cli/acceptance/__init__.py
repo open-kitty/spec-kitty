@@ -451,9 +451,9 @@ def _filter_coordination_residue(
 
 
 #: Canonical "not ready" wording for a failed host readiness verdict
-#: (``summary.ok is False``). Single-sourced (review cycle 1, WP03 nit) and
-#: exported, so ``perform_acceptance`` below and any caller that describes the
-#: same refusal use the identical string rather than a copy that can drift.
+#: (``summary.ok is False``). Single-sourced (review cycle 1, WP03 nit) so every
+#: refusal in this module that describes the same verdict uses the identical
+#: string rather than a copy that can drift.
 ACCEPTANCE_CHECKS_FAILED_MESSAGE = "Acceptance checks failed; run verify to see outstanding issues."
 
 

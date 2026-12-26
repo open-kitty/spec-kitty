@@ -601,6 +601,7 @@ def _st_emit_json(st: _StatusState, ports: TasksPorts) -> None:
         "stale_wps": view.stale_count,
         "stale_verdicts": st.stale_verdicts,
         "stalled_wps": st.stalled_wps,
+        "dependency_readiness": _st_dependency_readiness_payload(view),
         "auto_commit": auto_commit_enabled,
     }
     if st.owned is not None:
@@ -610,6 +611,24 @@ def _st_emit_json(st: _StatusState, ports: TasksPorts) -> None:
 
         result.update(stale_copy_payload(st.owned))
     print(ports.render.json_envelope(result))
+
+
+def _st_dependency_readiness_payload(view: StatusView) -> dict[str, dict[str, object]]:
+    """Each work package's dependency readiness, keyed by work package id.
+
+    The same verdict the board shows and the dependency gate's pre-flight reads
+    (``dependency_readiness_for_wp``, FR-009: ``approved``/``done`` and an
+    operator-canceled dependency satisfy it). ``blocked_by`` lists the
+    dependencies that do not yet.
+    """
+    return {
+        wp_id: {
+            "dependencies": list(readiness.dependencies),
+            "dependencies_satisfied": readiness.satisfied,
+            "blocked_by": list(readiness.unsatisfied),
+        }
+        for wp_id, readiness in view.dependency_readiness.items()
+    }
 
 
 def _st_board_cell(wp: Any, lane: Lane) -> str:
