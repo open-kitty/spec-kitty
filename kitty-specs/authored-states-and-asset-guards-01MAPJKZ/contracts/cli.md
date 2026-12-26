@@ -9,6 +9,7 @@
   - `TERMINAL_OUTCOME_RECORDED`
   - `GUARD_NETWORK_LIMIT_NOT_ENFORCED`
   - `GUARD_REPOSITORY_ACCESS_NOT_RESTRICTED`
+  - `TRANSITION_ACTION_RECORDED`: an `on_transition` action, "recorded, not executed until S4" (FR-016, WP16)
 - A definition that declares Work Package moves without a `work_package_lifecycle` is refused: `WORK_PACKAGE_LIFECYCLE_MISSING`.
 
 ## Execution grant for a Charter-served pack
@@ -31,5 +32,9 @@
 | `STATUS_LOG_DISCONTINUOUS` | the Events fold reports an anomaly | names the row(s) |
 | `MISSION_HAS_NO_WORK_PACKAGES` | a Work Package command on a Mission whose definition authors no lifecycle | — |
 | `GUARD_UNAUTHORISED`, `GUARD_UNAVAILABLE`, `GUARD_FAILED` | an asset guard's outcome refuses a move | names the guard, edge and cause |
+| `AUTHORITY_NOT_HELD` | the named authority source answers that the actor does not hold the kind an edge or step requires | names the kind, the edge or step, the actor and the source |
+| `AUTHORITY_SOURCE_UNAVAILABLE` | an authority source is named but has no resolver for its URI scheme, or does not answer; only decisions that require an authority are refused | names the source and the kind |
+
+A move that requires an authority and is admitted reports it, human and `--json` (`authority: {kind, basis, source?}`), and, from Events 13.0.0 on (WP05), the row records it too.
 
 Codes are provisional until tasks, but the four guard outcomes stay distinct.

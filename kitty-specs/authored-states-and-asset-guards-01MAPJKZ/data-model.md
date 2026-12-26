@@ -11,11 +11,30 @@
 | `definition` | `{lifecycle_id, definition_ref, revision}` | the recorded lifecycle id; the Mission Type id; `sha256:<digest>` of the recorded definition (research R-2) |
 | `at`, `actor`, `force`, `execution_mode` | as today | `force` requires `actor` and `reason` (FR-009) |
 | `reason`, `review_ref`, `evidence`, `review_result`, `policy_metadata`, `mission_slug`, `mission_id` | optional | as today |
+| `authority` | `{kind, basis, source?}` | optional, from Events 13.0.0 (spec-kitty-events #429; FR-019, written by WP05). `kind`: the role token the edge or step declares; `basis`: `asserted` or `verified`; `source`: the activation's `authoritySource.uri`, only when verified. Absent when no authority is required. Until 13.0.0 is adopted, Core does not write it |
 
 Invariants:
 - Rows are written only by the Events write service (FR-001).
 - A log holding any row without `definition` belongs to a closed Mission and is refused (FR-004).
 - A row the fold reports as an anomaly refuses the read (research R-3).
+
+## Lifecycle transition (recorded)
+
+What S1b-α reads on a work-package lifecycle edge:
+
+| Field | Type | Rule |
+|---|---|---|
+| `from`, `to`, `event`, `guard` | as S1 | unchanged |
+| `on_transition` | list of actions | each exactly one of `executor_action: <id>` (optional `config`), `run: {asset, config?}` or `emit`; authored order kept. **Recorded, not executed** (FR-016; execution is S4) |
+| `authority` | role token | the kind of authority taking the edge requires (Charter packs rc.7; `generic` refused). Never a holder (FR-017) |
+
+A `"*"` or list `from` carries `on_transition` and `authority` onto every edge it expands to. A step's `role` is also an authority kind (FR-017); its shape is unchanged.
+
+## Authority source
+
+- `ActivationConfig.authoritySource {uri}`, read from the Charter activation through the provider seam (FR-018). Absent means no source.
+- Resolved only through a resolver registered for the URI's scheme. Core registers none, so a named source is unavailable.
+- Decision per move: `asserted` (no source), `verified` (the source says the actor holds the kind), `AUTHORITY_NOT_HELD` (it says the actor does not), `AUTHORITY_SOURCE_UNAVAILABLE` (named, but no resolver or no answer).
 
 ## Recorded definition (`kitty-specs/<mission>/mission-type/`)
 
@@ -34,7 +53,7 @@ The fingerprint covers `assets/` and the grant, so an edited asset or grant make
 
 ## Guard evaluation
 
-- **Input**: `guard-1.input` (Charter `contract-packs-v0.1.0-rc.6`): `interface`, `definition` (the guard, the Mission Type, `from`, `to`, `event`, and the lifecycle or step), `config` and `parameters`.
+- **Input**: `guard-1.input` (Charter `contract-packs-v0.1.0-rc.6`, unchanged in rc.7): `interface`, `definition` (the guard, the Mission Type, `from`, `to`, `event`, and the lifecycle or step), `config` and `parameters`.
 - **Execution facts → `parameters`**: Core's published, generic set:
   - `repository_root`
   - `mission_directory`

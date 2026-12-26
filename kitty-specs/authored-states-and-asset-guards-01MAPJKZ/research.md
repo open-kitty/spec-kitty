@@ -19,7 +19,11 @@ The planner checked first-hand the findings marked ✔.
 | D-4 | Rows are written through the Events write service and its released client. | The "services only" ruling. Events #404 makes the ledger lock Events-owned, so Core's direct writers would no longer exclude the service. Operator ruling (DM 01MAQ8GV65419AA7GFK3SQ01Q4). | The package in-process now, the service in S4. |
 | D-5 | The incumbent lifecycle is deleted in α, not β. | An Events 13 row must cite the Mission's recorded `definition`. A Mission whose definition authors no lifecycle has none to cite, and citing a Core-invented one fabricates a definition (direction §3.5). | Keep it until β: not writable under Events 13. |
 | D-6 | Closed Missions are refused on read as well as write. There is no compatibility reader. | Direction §3.7 ✔: access "through the appropriate older software"; build no compatibility system. Events 13's `parse_diary` and `reduce` raise `Events12LogError` anyway. | Read-only access in Core: rejected, because it means building a 12.x reader. |
-| D-7 | The guard interface is Charter `contract-packs-v0.1.0-rc.6`, no longer provisional. | The tags exist ✔. The packs CHANGELOG lists the guard/1 input under rc.6 "Breaking". The ADR-0054 amendment was accepted on 25 Dec. | — |
+| D-7 | The guard interface is Charter `contract-packs-v0.1.0-rc.6`, no longer provisional. Moved to rc.7 on 26 Dec (D-9); the interfaces did not change. | The tags exist ✔. The packs CHANGELOG lists the guard/1 input under rc.6 "Breaking". The ADR-0054 amendment was accepted on 25 Dec. | — |
+| D-8 | `on_transition` is recorded, not executed (26 Dec). | Open Packs v0.5.0 needs it to load at all (R-9). Execution is S4's. Operator ruling (DM 01MARNKGS9YAJR4JMPRTN23ZGD). | Execute `land` now (S4 scope); an overlay that drops the key (the fixture would no longer be the release). |
+| D-9 | Take Charter rc.12 in α: authority on edges and steps (26 Dec). | Released mid-Mission; its client is a breaking regenerate (R-10). Operator ruling (DM 01MARNKS01TWY42JTRY1GEGD1V). | Stay on rc.11 and leave authority to S1b-β. |
+| D-10 | A resolver port, with no resolver shipped (26 Dec). | Nothing defines how a source is consulted (R-10). Operator ruling (DM 01MARNKWJJGMX9DCW8A5HH0S5V). | A `file:` resolver with a Core-invented format. |
+| D-11 | The authority record goes on the row through an Events field (spec-kitty-events #429, in 13.0.0), written by WP05 (26 Dec). | The row schema is Events'. Operator ruling (DM 01MARNM05GCCZFW2KV7F85Q561). | A Core-side annotation row. |
 
 ## R-1: Guard parameters (settled: generic names; Operator ruling 25 Dec, Decision Moment 01MAQAGA9YH0R5RM8AV8S597AN)
 
@@ -89,8 +93,8 @@ Superseded by the Operator's rulings (Decision Moments 01MAQE78YVFPFHC1SV2XDPKB4
 | `spec-kitty-events` 13.x | core's release index | `uv.lock` hash = the release's `SHA256SUMS`; drift check | No v13 tag yet (C-001) |
 | Write-service client | core's release index, published with `service-v*` (Events #405) | Same as above | The index must serve it; `build_simple_index.py` gains the project |
 | Write-service build | `pins/write-service.source.yaml` (tag, commit, sha256 per asset), `spec-kitty service vendor` | Digest-verified on fetch | Java 25, or native where built |
-| `openkitty-charter-client` 0.2.0rc11 | core's release index, from `contract-charter-v0.2.0-rc.11` (the wheel and its `.sha256` were published 25 Dec) | Lock hash = the release's `.sha256` | At about 18:52 UTC the index served up to rc10; the hourly `release-index-refresh` picks it up |
-| Charter service `service-v0.1.0-rc.11` | `pins/charter-service.source.yaml` via `spec-kitty service vendor` | `SHA256SUMS` (jar `585c1083…`) | Released 25 Dec; main pins rc.10 |
+| `openkitty-charter-client` 0.2.0rc12 | core's release index, from `contract-charter-v0.2.0-rc.12` (published 26 Dec 00:43 UTC) | Lock hash = the wheel's published sha256 | The index served rc12 when checked on 26 Dec. Replaces rc11 (D-9) |
+| Charter service `service-v0.1.0-rc.12` | `pins/charter-service.source.yaml` via `spec-kitty service vendor` | `SHA256SUMS` (jar `55365a5570d5d6c989ffc358409a501e88aefda96205ee01333cc6b18c8844d9`) | Released 26 Dec 01:13 UTC at 96419b4; main pins rc.10. The attestation check needs GitHub API access to the Charter repository, which this planning session now has |
 
 No new third-party dependency. The adversarial pass over these pins is deferred to the pin work package, when the artifacts exist. Its dispositions will be recorded here.
 
@@ -119,3 +123,26 @@ At S1 (`5b203a2e`) with Open Packs c17bec1, research-inquiry stops at supply wit
 - step transitions to `publish-findings` and `end`.
 
 Each run reports the first refusal.
+
+## R-9: `on_transition` in Open Packs v0.5.0 (26 Dec 2026)
+
+- **What blocked WP01.** v0.5.0 (1db6950a43) puts `on_transition: [{executor_action: land}]` on the foundation work-package lifecycle's `approved -> done` edge ✔ (`packs/foundation/lifecycles/work-package.lifecycle.yaml:65`). Core's transition reader accepts only `from`, `to`, `event` and `guard` ✔ (`LIFECYCLE_TRANSITION_FIELDS`), so supply refuses software-dev with `MISSION_DEFINITION_UNSUPPORTED_FIELD`. The WP01 implementer found it before any edit (WP01 history, 26 Dec 02:52).
+- **The contract.** Packs contract rc.6 ✔ added `on_transition`: an ordered list, each entry exactly one of `executor_action: <id>` (optional `config`), `run: {asset, config?}` or `emit`. Charter rc.11 serves them as `MissionLifecycleTransition.actions`. ADR-0096: Charter declares them, the executor performs them.
+- **Ruling.** Record, don't execute (D-8). The action is kept on the edge, under the fingerprint; supply names it (`TRANSITION_ACTION_RECORDED`). WP04 and WP11 were approved without it (WP04 T017 accepted it only "if Charter rc.6 requires it"; WP11's notice was conditional on WP04), so a new WP16 adds both.
+- **Pack layout at v0.5.0** ✔: `research` is in `packs/planning-analysis`, `qa` in `packs/quality-assurance`, `documentation` in `packs/writing`, `cave-dev` in `packs/cave-kitty`, and `research-inquiry` in `packs/analysis-research`. Only `software-dev` and `plan` stay in `packs/foundation`.
+- **No `authority` yet.** v0.5.0 pins the packs contract rc.6 ✔ (`charter.lock.yaml`), so no edge declares `authority`.
+
+## R-10: Charter rc.12 and ADR-0097 (26 Dec 2026)
+
+Sources ✔: `docs/adr/0097-a-definition-declares-the-authority-a-decision-requires-and-an-activation-may-name-its-source.md` (Accepted and built 25 Dec); `contracts/charter/CHANGELOG.md` 0.2.0-rc.12; `contracts/packs/CHANGELOG.md` 0.1.0-rc.7. All three tags are at 96419b4.
+
+- **What rc.12 brings.**
+  - `authority: <role token>` on a lifecycle `Transition` (packs rc.7, additive), served as `MissionLifecycleTransition.authority`, absent when undeclared, carried onto every edge a `"*"` or list `from` expands to.
+  - `ActivationConfig.authoritySource {uri}` (charter rc.12, breaking for a generated client): served by `getActivation`, not by `listActivations`. The `uri` is a scheme, a colon and no whitespace, at most 2048 characters. Charter never fetches or checks it.
+  - A step's `role` is the authority kind its decisions require (decision 1), covering an explicit transition and the implicit move to the next step. A step that moves a Work Package across an edge is under both authorities (decision 2).
+  - The packs interfaces (guard/1, action/1) and `guard.schema.json` are byte-identical to rc.6; only `lifecycle.schema.json` and `mission-type.schema.json` changed.
+- **What Core must do (decision 5, Keystone D7).** No source: take the decision, recorded as asserted. Source answering: refuse an actor who does not hold the kind. Source unavailable: report it and refuse only the decisions that require an authority. Never infer authority from a step name, state, passed guard, capability or profile selection. Record who decided and under which authority.
+- **What is missing: a source protocol.** ADR-0097 names the source but defines no protocol, file format or URI scheme; Charter "does not fetch, resolve, check or mediate what it names", and connection and credentials are consumer configuration. Anything Core built would be a Core-invented format. Hence D-10: a port keyed by URI scheme and no resolver. Every named source is unavailable until a resolver exists, which D7 already tells Core how to handle.
+- **The record.** The Events 13 row has no member for it. Core asked Events for one (spec-kitty-events #429, opened 26 Dec: optional `authority: {kind, basis, source}`, also on Mission-level step rows if #402's route carries them). #429 joins Events 13.0.0 (Operator via the Root Dispatcher, 26 Dec), so the record is written when Core adopts 13.0.0 (WP05); until then it is enforced and shown in output only (D-11).
+- **Step-driven moves in α.** `next` performs step transitions, and `agent action implement/review` make the moves a step declares in `work_package_moves` (software-dev `implement`, role `implementer`). So step `role` authority applies in α at those two places; S1b-β's generic step execution inherits it. `move-task` and `agent status emit` are operator moves, not step acts: only the edge's authority applies.
+- **Out of scope here.** Cancelling the undertaking always requires `operator` (open question 1). Undertaking cancellation is S4's, so the rule is built there (spec C-009). The foundation `cancel` edge declares `authority: operator` only once Open Packs moves its packs pin (decision 6).

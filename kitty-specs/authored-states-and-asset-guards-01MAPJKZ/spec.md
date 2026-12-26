@@ -17,6 +17,10 @@ S1b also states plainly what Core accepts but does not yet act on. Events 13 is 
 
 S1b is split in two (Operator ruling, 25 Dec 2026; Decision Moment 01MAQ8GS5EB8686Q97H7MN4SK3). This Mission is **S1b-α**. It also removes one S1 residue the Operator-endorsed direction of 25 Dec 2026 names, because Events 13 makes it unavoidable: a definition without a work-package lifecycle has none (§3.2). Core cannot cite a definition the Mission did not record, so its built-in incumbent lifecycle cannot write Events 13 rows and is deleted here.
 
+Two releases on 26 Dec 2026 widened α (Operator rulings, 26 Dec 2026; Decision Moments listed under FR-016 to FR-019):
+- Open Packs v0.5.0 puts `on_transition` actions on a work-package lifecycle edge (Charter ADR-0096). Core records them and does not execute them; execution is S4's.
+- Charter `contract-charter-v0.2.0-rc.12` lets a definition declare the authority a decision requires, and an activation name where its holders are found (Charter ADR-0097). Core applies it at the move, per ADR-0097 decision 5 and Keystone D7.
+
 **S1b-β**, a second Mission, takes the remaining residues: generic execution of any authored step instead of the `implement`/`review` verb split (§3.1), the board no longer deciding the Mission's position (§3.3), the narrowing of move-time checks keyed on incumbent state names (§3.4, move time), and Work Package cancellation by an authorised operator. Its requirements are listed under "Moved to S1b-β" below. The release candidate after S1b waits for both.
 
 ## User Scenarios & Testing *(mandatory)*
@@ -79,6 +83,24 @@ A definition declares things Core records but does not yet act on.
 
 1. **Given** a definition with WP-edge events, terminal `outcome`s or a guard's `limits.network`, **When** it is supplied, **Then** a notice names each as "recorded, not executed" and says why.
 2. **Given** a rollback that `move-task` forces itself on a guarded edge, **When** it runs, **Then** its output names the guards it did not evaluate.
+3. **Given** a lifecycle edge with `on_transition` actions (the Open Packs v0.5.0 `approved -> done` edge carries `executor_action: land`), **When** the definition is supplied, **Then** supply succeeds, the actions are recorded with the definition, and a notice names them as "recorded, not executed until S4". **When** a Work Package takes that edge, **Then** no action runs.
+
+---
+
+### User Story 5 - A decision that requires authority is taken only under it (Priority: P2)
+
+A definition declares `authority: operator` on a lifecycle edge, or a step declares a `role`. The project's Charter activation may name an authority source.
+
+**Why this priority**: Charter rc.12 states the authority a decision requires. Core must not take that decision on an actor's say-so where a source is named, and must not invent authority where none is.
+
+**Independent Test**: supply a pack whose edge declares `authority: operator`, then move a Work Package across it three ways: with no source named, with a source a test resolver answers, and with a source whose scheme has no resolver.
+
+**Acceptance Scenarios**:
+
+1. **Given** no authority source named, **When** the move is made, **Then** it is admitted, and its output names the authority as asserted by the actor.
+2. **Given** a named source that answers, **When** an actor that does not hold the authority makes the move, **Then** it is refused `AUTHORITY_NOT_HELD`, naming the kind, the edge and the actor, and nothing is written. **When** an actor that holds it makes the move, **Then** it is admitted as verified.
+3. **Given** a named source with no resolver for its URI scheme, **When** the move is made, **Then** it is refused `AUTHORITY_SOURCE_UNAVAILABLE`, naming the source, and nothing is written. A move across an edge that declares no authority is admitted.
+4. **Given** any of these, **When** the row is written on a Core that has adopted Events 13.0.0, **Then** it records the authority: its kind, whether it was asserted or verified, and the source when verified (spec-kitty-events #429).
 
 ### Edge Cases
 
@@ -86,6 +108,9 @@ A definition declares things Core records but does not yet act on.
 - **A Mission Type with no WP steps** (the literary case). It is a legitimate undertaking without Work Packages. It records no lifecycle and writes no WP rows, and its Mission progresses through its own authored steps. A Work Package move attempted in it is refused by name.
 - **A guard's parameters.** Core fills `parameters` from a published, generic set of execution facts (see FR-006); it never adds a Mission-Type-specific key. A key the guard needs that Core does not supply is absent, and the guard answers "could not evaluate", which refuses the move as unavailable.
 - **Creating Work Packages without a `tasks` step.** The research-inquiry step `frame-question` opens one Work Package per line of inquiry through Core's generic Work Package creation (FR-015); no step id selects it.
+- **An authority source Core cannot reach.** Core ships no resolver, so every named source counts as unavailable until a resolver for its URI scheme exists. Only the decisions that require an authority are refused; everything else stays usable (Keystone D7).
+- **Authority is never inferred.** A step name, a state, a guard that passed, a capability, a profile or a role pin does not establish authority (ADR-0097 decision 5). An actor label is passed to the source; Core never treats it as authority.
+- **Cancelling the undertaking** always requires `operator` authority (ADR-0097, open question 1). Cancellation of the undertaking lives in S4, so the rule is built there, not here.
 - **A mixed log.** A log with both Events 12 and Events 13 rows is refused like an Events 12 log.
 
 ## Requirements *(mandatory)*
@@ -106,12 +131,16 @@ A definition declares things Core records but does not yet act on.
 | FR-010 | `spec-kitty-events` is consumed at `>=13,<14` from the release index, and the lockfile resolves the released artifact. The upgrade guide and changelog state the Events 13 move and the close-and-keep route. They say plainly that every Mission made by any released Core before this one, rc9 included, is refused on this Core, and they give the route: finish or close it on a 12.x release. These notes are written for the release candidate the Operator cuts once this slice lands (Operator ruling, 25 Dec 2026). | definition-driven-work-package-execution-01MAMCBB#FR-010 | Proposed | [build] | no |
 | FR-015 | Work Packages are created by any authored step, with no step-name rule (Operator ruling, 25 Dec 2026; Decision Moment 01MAQ8GQ5DNTMH7QM6CN9CBEGG). Core's existing Work Package files and `finalize-tasks` work for a Mission whose recorded definition authors a `work_package_lifecycle`, from whichever step the definition is at; the Work Packages start in the lifecycle's initial state. The pack's step guidance names the route (Open Packs #507). | definition-driven-work-package-execution-01MAMCBB#FR-005 | Proposed | [build] | no |
 | FR-011 | The research-inquiry fixture is re-pinned from Open Packs `packs/analysis-research`. The specimen matrix is re-run at each WP and reported, naming the first refusal. | definition-driven-work-package-execution-01MAMCBB#NFR-001 | Proposed | [build] | no |
+| FR-016 | A lifecycle transition's `on_transition` actions (`executor_action`, `run` or `emit`, Charter ADR-0096; packs contract rc.6) are accepted at supply, kept in authored order and recorded with the definition, under its fingerprint, on the supplied and the Charter-served path alike. Core executes none of them; execution is S4's. Supply prints `TRANSITION_ACTION_RECORDED` for each ("recorded, not executed until S4"). A malformed action is refused by name (Operator ruling, 26 Dec 2026, "Record, don't execute"; Decision Moment 01MARNKGS9YAJR4JMPRTN23ZGD). | definition-driven-work-package-execution-01MAMCBB#FR-002 | Proposed | [build] | no |
+| FR-017 | Core applies the authority a definition declares (Charter ADR-0097 decisions 1, 2 and 5; Keystone D7). A lifecycle edge's `authority` and a step's `role` each name an authority kind; a step that moves a Work Package across an edge is under both. With no authority source named, the move is taken and the decision is asserted by the actor. With a source named and answering, an actor that does not hold the kind is refused `AUTHORITY_NOT_HELD`. With a source named and unavailable, Core reports it and refuses only the decisions that require an authority, `AUTHORITY_SOURCE_UNAVAILABLE`. Core never infers authority from a step name, a state, a passed guard, a capability or a profile selection. The check is made at every status door and step transition, before any lock, like the guards (Operator ruling, 26 Dec 2026, "Take rc.12 now"; Decision Moment 01MARNKS01TWY42JTRY1GEGD1V). | definition-driven-work-package-execution-01MAMCBB#FR-004 | Proposed | [build] | no |
+| FR-018 | Core reads `ActivationConfig.authoritySource {uri}` through its Charter provider seam, and resolves holders only through a resolver port keyed by URI scheme. Core ships no resolver: a named source with no resolver for its scheme counts as unavailable (FR-017). Connection and credentials stay consumer configuration (Keystone D7) (Operator ruling, 26 Dec 2026, "Port, no resolver"; Decision Moment 01MARNKWJJGMX9DCW8A5HH0S5V). | definition-driven-work-package-execution-01MAMCBB#FR-004 | Proposed | [build] | no |
+| FR-019 | Core records the authority of each decision that requires one (`kind`, `basis` asserted or verified, and `source` when verified) on the work-package transition row, through the optional field Events 13.0.0 carries (spec-kitty-events #429), and on Mission-level step rows where #402's route carries it. It is written when Core adopts 13.0.0 (WP05, under C-001's gate). Until 13.0.0 is adopted, authority is enforced (FR-017) and shown in the move's output, but not recorded on rows (Operator ruling, 26 Dec 2026, "Ask Events for a field"; Decision Moment 01MARNM05GCCZFW2KV7F85Q561; #429 joins 13.0.0, Operator via the Root Dispatcher, 26 Dec 2026). | definition-driven-work-package-execution-01MAMCBB#FR-010 | Proposed | [build] | no |
 
 ### Non-Functional Requirements
 
 | ID | Requirement | Category | Status |
 |----|-------------|----------|--------|
-| NFR-001 | Every refusal names its code and the state, edge, guard or Mission concerned. 100% of planted unsupported cases (untrusted asset guard, guard timeout, malformed guard output, Events 12 log) are refused, with nothing written. | Reliability | Proposed |
+| NFR-001 | Every refusal names its code and the state, edge, guard or Mission concerned. 100% of planted unsupported cases (untrusted asset guard, guard timeout, malformed guard output, Events 12 log, an authority not held, an unavailable authority source) are refused, with nothing written. | Reliability | Proposed |
 | NFR-002 | An asset guard that exceeds `limits.timeout_seconds` is stopped and its move refused within the limit plus 2 seconds. With no limit declared, a default of 30 seconds applies. | Reliability | Proposed |
 | NFR-003 | A Mission created on this Core, supplied from an unchanged definition, behaves as on S1 for every move a nine-state lifecycle allows. The S1 journeys pass unchanged, except where they assert Events 12 refusals this slice lifts. | Compatibility | Proposed |
 
@@ -121,18 +150,22 @@ A definition declares things Core records but does not yet act on.
 |----|------------|--------|
 | C-001 | Implementation waits for the joint Events 13.0.0 release, which ships with its ledger services, the released write and read clients (#405), the launcher contract (#404) and the read API serving `evidence`, `review_ref`, the full `review_result` and `execution_mode` (#411), and Mission-level rows (#402) (Operator ruling, 25 Dec 2026). It also waits for every maintained reader Core relies on to be on Events 13 (Operator decision, 24 Dec 2026; the unmaintained SaaS is out of scope by Operator ruling, 25 Dec 2026). Planning, and tests against the published contracts, may proceed before. | Fixed |
 | C-002 | No status history is rewritten. Missions with Events 12 rows are closed and kept (Operator ruling, 25 Dec 2026). The umbrella's C-013 migration is dropped, and nothing anticipates it: no lifecycle is recorded into an existing Mission (direction §3.7). | Fixed |
-| C-003 | Asset guards and `land` share Charter's released guard/1 and action/1 interfaces, tagged `contract-packs-v0.1.0-rc.6` (commit 1f4775e, `contracts/packs/interfaces/guard-1.input`, `guard-1.output` and `action-1.input`). The Charter client and service pins move to rc.11 once the client wheel and service assets are published. | Fixed |
+| C-003 | Asset guards and `land` share Charter's released guard/1 and action/1 interfaces. The packs contract is `contract-packs-v0.1.0-rc.7` (commit 96419b4; its interfaces are unchanged from rc.6, and it adds `authority` on a lifecycle `Transition`). The Charter client moves to `openkitty-charter-client==0.2.0rc12` (`contract-charter-v0.2.0-rc.12`) and the service pin to `service-v0.1.0-rc.12` (Operator ruling, 26 Dec 2026; Decision Moment 01MARNKS01TWY42JTRY1GEGD1V). | Fixed |
 | C-004 | Core adds no Mission-Type-specific rule (Operator ruling, 25 Dec 2026, on `medium`). Step-level environment facts are forwarded generically once Charter serves them; that is not in this slice. | Fixed |
 | C-005 | Out of scope: operational facts and the `land` action (S4); the state-name checks in consolidation and acceptance (`approved`, `done`, `canceled`), which S4 replaces with authored conditions and recorded facts (direction §3.4); recoverable action and recording outcomes (S4, direction §3.6); orchestrator-api, which Ghost Protocol retires first; per-actor holds; and the review-approved disposition. | Fixed |
-| C-008 | Events owns where and how status ledgers persist, including how history reaches a fresh clone; consumers choose through the service's configuration (Operator rulings, 25 Dec 2026; Decision Moments 01MAQE78YVFPFHC1SV2XDPKB4P and 01MAQE7HSRH8VBEY1CEB12AAJY). Core never addresses a ledger file or its location, and does no git work for status: no commit, merge driver or committed-log guard for `status.events.jsonl`. Ledgers are addressed by `mission_id` (the Events 13.0.0 follow-up contract); the 13.0.0 default stores them in a service-owned folder inside the repository, which the project's own commits may carry to a clone as a property of that arrangement. Core never stages or commits them, and no demonstration claims portability from it. Continuity, meaning another checkout recovers authoritative history through the configured service, is required. Clone-local portability depends on the arrangement the Operator selects and is not claimed beyond it. A service shared by several projects is future design work, not a prerequisite (spec-kitty-events #417). Decision Moment rows and the Mission lifecycle rows go through #402's Mission-level route in 13.0.0 (Operator, 26 Dec 2026; spec-kitty-events #427). Core keeps no direct writer. | Fixed |
+| C-008 | Events owns where and how status ledgers persist, including how history reaches a fresh clone; consumers choose through the service's configuration (Operator rulings, 25 Dec 2026; Decision Moments 01MAQE78YVFPFHC1SV2XDPKB4P and 01MAQE7HSRH8VBEY1CEB12AAJY). Core never addresses a ledger file or its location, and does no git work for status: no commit, merge driver or committed-log guard for `status.events.jsonl`. Ledgers are addressed by `mission_id` (the Events 13.0.0 follow-up contract); the 13.0.0 default stores them in a service-owned folder inside the repository, which the project's own commits may carry to a clone as a property of that arrangement. Core never stages or commits them, and no demonstration claims portability from it. Continuity, meaning another checkout recovers authoritative history through the configured service, is required. Clone-local portability depends on the arrangement the Operator selects and is not claimed beyond it. A service shared by several projects is future design work, not a prerequisite (spec-kitty-events #417). A separate ledger worktree is opt-in and documented by Events (spec-kitty-events #419); Core neither selects nor requires it. Decision Moment rows and the Mission lifecycle rows go through #402's Mission-level route in 13.0.0 (Operator, 26 Dec 2026; spec-kitty-events #427). Core keeps no direct writer. | Fixed |
 | C-007 | A closed Mission (Events 12 rows) is read and finished with the older release that wrote it. This Core builds no compatibility reader for it (direction §3.7). | Fixed |
 | C-006 | S1's C-006 (refuse `asset:` guards) is reversed by Operator ruling (25 Dec 2026). The other S1 constraints stand. | Fixed |
+| C-009 | Out of scope, owned by S4: executing `on_transition` actions (`land` among them), and the rule that cancelling the undertaking always requires `operator` authority (ADR-0097, open question 1), because undertaking cancellation lives in S4. Work Package cancellation by an authorised operator stays S1b-β's. | Fixed |
 
 ### Key Entities
 
 - **Recorded lifecycle**: the Mission's copy of the authored lifecycle, its states, edges and guards, identified by the `definition` that every row carries.
 - **Asset trust**: the record, kept with the Mission's copy, that its pack may run code: either the activation, or `--trust-assets` given at supply.
 - **Guard input**: definition, authored config and named parameters (guard-1.input).
+- **Transition action**: an `on_transition` entry recorded with its edge; not executed in this slice.
+- **Authority requirement**: the kind an edge's `authority` or a step's `role` names; never a holder.
+- **Authority source**: the activation's `authoritySource {uri}`, resolved through a port by URI scheme; Core ships no resolver.
 
 ## Success Criteria *(mandatory)*
 
@@ -141,12 +174,16 @@ A definition declares things Core records but does not yet act on.
 - **SC-003**: supplying research-inquiry prints a notice for each recorded-not-executed semantic, and the specimen matrix reports no "silently ignored" row. — [build] · no-op passable: no
 - **SC-004**: Core's source imports no Events state vocabulary or transition rule, as checked by an architectural gate. — [build] · no-op passable: no
 - **SC-005**: a Mission Type without Work Packages runs to its end; a type that declares Work Package moves without authoring a lifecycle is refused at supply; Core's source holds no work-package lifecycle of its own. — [build] · no-op passable: no
+- **SC-006**: Core supplies the released Open Packs v0.5.0 software-dev unmodified, with its `land` action recorded and named in a notice; a move across an edge that declares `authority` is admitted as asserted with no source, refused with an unavailable source, and decided by a test resolver otherwise. — [build] · no-op passable: no
 
 ## Assumptions
 
 - Events 13.0.0 ships `lane.transitioned.v2` with `definition {lifecycle_id, definition_ref, revision}` and a strict refusal of rows without it (`EVENTS_12_LOG`), as Events main shows at 8365615 (#382, #387, #396). Its fold applies rows by continuity only: no force exemption, terminal set or approval lift. Core, which decides legality, keeps the guarantees it relied on those for (plan, research R-3).
 - Charter's guard/1 and action/1 interfaces are released (`contract-packs-v0.1.0-rc.6`). The research-inquiry guards on Open Packs main (0.5.0, not yet released) still read top-level keys; they run here only after the Lab's alignment under Open Packs #507 reads `parameters`. Until then, the specimen run reports them as unavailable, which is the honest outcome.
 - The write service's client and launcher contract are released before implementation (C-001).
+- Charter rc.12 (`contract-charter-v0.2.0-rc.12`, `contract-packs-v0.1.0-rc.7`, `service-v0.1.0-rc.12`, all at 96419b4) is released, and `openkitty-charter-client==0.2.0rc12` is on core's release index (checked 26 Dec 2026).
+- Open Packs v0.5.0 (1db6950a43) declares no `authority` yet: it pins the packs contract rc.6. Its foundation `cancel` edge gains `authority: operator` only when Open Packs moves its pin (ADR-0097 decision 6). The authority tests therefore build their own small pack.
+- spec-kitty-events #429 (the optional authority record on transition rows) ships in Events 13.0.0 (Operator, 26 Dec 2026). **Until 13.0.0 is adopted**, authority is enforced and reported in the move's output, but not recorded on rows; WP05 writes the record when it adopts 13.0.0.
 
 ## Moved to S1b-β
 

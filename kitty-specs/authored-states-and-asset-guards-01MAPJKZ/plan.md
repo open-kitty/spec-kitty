@@ -12,6 +12,10 @@ S1b-α lets Core run a work-package lifecycle it did not know in advance, under 
 - Any authored step can create Work Packages.
 - `asset:` guards run under Charter's released guard/1 interface, only where the project has granted their pack execution. Each guard outcome is reported as one of four, kept apart.
 
+Two releases on 26 Dec widened α (Operator rulings, 26 Dec 2026):
+- `on_transition` actions on a lifecycle edge are recorded, not executed (FR-016); execution is S4's.
+- Charter rc.12: an edge's `authority` and a step's `role` are applied at the move, against the activation's authority source through a resolver port with no resolver shipped (FR-017, FR-018). The record on rows is written when Core adopts Events 13.0.0, which carries spec-kitty-events #429 (FR-019, WP05).
+
 The demonstration target is research-inquiry (Open Packs `packs/analysis-research`). S1b-β, a second Mission, follows with generic step execution, independent progression and Work Package cancellation (spec, "Moved to S1b-β").
 
 Planning rulings (Operator, 25 Dec 2026), each recorded as a Decision Moment:
@@ -23,6 +27,10 @@ Planning rulings (Operator, 25 Dec 2026), each recorded as a Decision Moment:
 | Slice shape | Split: this Mission is S1b-α; S1b-β follows; the release candidate waits for both | 01MAQ8GS5EB8686Q97H7MN4SK3 |
 | Write route | Through the Events write service via its released client; Core's direct writes retired | 01MAQ8GV65419AA7GFK3SQ01Q4 |
 | Read route | Through the Events read service via its released client, in this Mission; Core parses no status log | 01MAQ93ANZXV38N132XNQ5M67K |
+| Transition actions (26 Dec) | Record, don't execute: `on_transition` accepted and recorded; execution is S4 (WP16) | 01MARNKGS9YAJR4JMPRTN23ZGD |
+| Charter rc.12 (26 Dec) | Take rc.12 now: client 0.2.0rc12, packs contract rc.7, service rc.12; authority applied per ADR-0097 d5 (WP17) | 01MARNKS01TWY42JTRY1GEGD1V |
+| Authority source (26 Dec) | Port, no resolver: a named source with no resolver for its URI scheme is unavailable | 01MARNKWJJGMX9DCW8A5HH0S5V |
+| Authority record (26 Dec) | Ask Events for a field (spec-kitty-events #429, in 13.0.0); enforced by WP17, recorded by WP05 when it adopts 13.0.0 | 01MARNM05GCCZFW2KV7F85Q561 |
 
 ## Technical Context
 
@@ -31,8 +39,8 @@ Planning rulings (Operator, 25 Dec 2026), each recorded as a Decision Moment:
 - `spec-kitty-events>=13,<14`, from core's release index.
 - The Events write-service client (`openkitty-events-mission-write-client`, Events #405), at the release that ships with `service-v*`.
 - The write-service pin `pins/write-service.source.yaml`.
-- `openkitty-charter-client==0.2.0rc11` and `pins/charter-service.source.yaml` at `service-v0.1.0-rc.11` (main pins rc10). Both were released on 25 Dec; the client wheel reaches core's release index at its hourly refresh. They are pinned in IC-06, which needs no Events gate.
-- Charter's released guard/1 interface (`contract-packs-v0.1.0-rc.6`), vendored as test fixtures, not as a runtime dependency.
+- `openkitty-charter-client==0.2.0rc12` and `pins/charter-service.source.yaml` at `service-v0.1.0-rc.12` (main pins rc10). Both were released on 26 Dec at 96419b4, and the client wheel is on core's release index. They are pinned in IC-11 (WP17), which needs no Events gate.
+- Charter's released guard/1 interface and the lifecycle schema (`contract-packs-v0.1.0-rc.7`; its interfaces are byte-identical to rc.6), vendored as test fixtures, not as a runtime dependency.
 - typer, rich and ruamel.yaml, as today.
 
 **Storage**:
@@ -51,7 +59,8 @@ Planning rulings (Operator, 25 Dec 2026), each recorded as a Decision Moment:
 **Performance Goals**: an asset guard is stopped within `limits.timeout_seconds + 2 s` (NFR-002); the default limit is 30 s.
 **Constraints**:
 - C-001: implementation is gated on the joint Events 13.0.0 release (#404 launcher, #405 clients, #411 read fields) and on every maintained reader being on 13; the unmaintained SaaS is out of scope.
-- C-003: the guard interface is Charter `contract-packs-v0.1.0-rc.6`.
+- C-003: the packs contract is Charter `contract-packs-v0.1.0-rc.7`; the client and service pins are rc.12.
+- C-009: executing `on_transition` actions and the undertaking-cancellation authority rule are S4's.
 - C-004: no Mission-Type-specific rule.
 - C-007: no compatibility reader for closed Missions.
 - The layer rule `kernel <- {runtime, mission_runtime} <- specify_cli`.
@@ -73,7 +82,7 @@ Charter: `.kittify/charter/charter.md`. It is read directly; no Charter provider
 | Architectural alignment / Wayfinder | Pass. ADR-0007, the Architect rulings of 21 Dec (§3 trust) and the 25 Dec direction (§3.2, §3.7) are applied. §3.1, §3.3 and §3.4 are scheduled in S1b-β (spec). |
 | ATDD-first, purpose before proxy (DIRECTIVE_056) | Pass. Acceptance at public entry points; no coverage-only tests; the negative cases listed in NFR-001 are kept. |
 | Terminology (Mission, not feature; name the sense of primary/merge/routing) | Pass. To watch: `feature_slug` fields stay only where the Events schema names them. |
-| Supply-chain (DIRECTIVE_051) | Pending. The dependency changes are `spec-kitty-events` 13, the write-service client, the write-service pin and the Charter client rc.11. Each is resolved from core's release index or a pinned, digest-verified service release. No new third-party package. The checks are recorded in research R-6, and the adversarial pass is deferred to the pin work package, when the artifacts exist. |
+| Supply-chain (DIRECTIVE_051) | Pending. The dependency changes are `spec-kitty-events` 13, the write-service client, the write-service pin and the Charter client rc.12. Each is resolved from core's release index or a pinned, digest-verified service release. No new third-party package. The checks are recorded in research R-6, and the adversarial pass is deferred to the pin work package, when the artifacts exist. |
 | NO_FULL_HEAVY_SUITES_IN_MISSION | Pass. The targeted architectural gates are named per concern. |
 | Operator merges; draft PR first | Pass. One PR from `feat/authored-states-and-asset-guards` to `main`. |
 
@@ -166,7 +175,7 @@ The service owns where ledgers live and how history persists, including to a fre
 - the status-log merge driver;
 - placement on the coordination branch.
 
-Core identifies a ledger by `mission_id`. The Events 13.0.0 follow-up to #416 addresses both contracts by `mission_id` (write `RequestContext {actor}`, Mission in the path; reads with no location parameter), and `--storage-dir` defaults to a service-owned folder under the root. Owned checkouts anywhere then need nothing special. Continuity is required. Portability depends on the arrangement: the 13.0.0 default keeps the ledgers in the repository, and the user's own commits may carry them. That is a property of the arrangement: Core never stages or commits them, and S6 claims no portability from it. Owned checkouts write through the clients by `mission_id`, independent of any location check. Demonstrated in S6: recovery through the clients from a fresh clone against the same history, including an independently located owned checkout.
+Core identifies a ledger by `mission_id`. The Events 13.0.0 follow-up to #416 addresses both contracts by `mission_id` (write `RequestContext {actor}`, Mission in the path; reads with no location parameter), and `--storage-dir` defaults to a service-owned folder under the root. Owned checkouts anywhere then need nothing special. Continuity is required. A separate ledger worktree is opt-in and documented by Events (#419); Core neither selects nor requires it. Portability depends on the arrangement: the 13.0.0 default keeps the ledgers in the repository, and the user's own commits may carry them. That is a property of the arrangement: Core never stages or commits them, and S6 claims no portability from it. Owned checkouts write through the clients by `mission_id`, independent of any location check. Demonstrated in S6: recovery through the clients from a fresh clone against the same history, including an independently located owned checkout.
 
 The coordination branch keeps its other lifecycle surfaces (notes, trace, issue matrix). Whether it is still needed once status leaves git is S1b-β/S4's question.
 
@@ -287,6 +296,45 @@ The coordination branch keeps its other lifecycle surfaces (notes, trace, issue 
 - **Sequencing/depends-on**: IC-03, IC-06.
 - **Risks**: none beyond keeping the wording true.
 
+### IC-10: Transition actions are recorded, not executed
+
+- **Purpose**: Core supplies a lifecycle whose edges carry `on_transition` actions, as the released Open Packs v0.5.0 software-dev does, and executes none of them (FR-016; Decision Moment 01MARNKGS9YAJR4JMPRTN23ZGD).
+- **Relevant requirements**: FR-016, FR-008, SC-006.
+- **Affected surfaces**:
+  - `lifecycle_definition.LIFECYCLE_TRANSITION_FIELDS` gains `on_transition`; each entry is read as exactly one of `executor_action` (with optional `config`), `run {asset, config?}` or `emit`, in authored order, and kept on the edge. A `"*"` or list `from` carries them onto every edge it expands to.
+  - The Charter-served path re-emits `MissionLifecycleTransition.actions` as `on_transition` (`charter_provider.py`), so both paths record the same thing.
+  - `definition_notices.notices_for` gains `TRANSITION_ACTION_RECORDED`, which WP11 planned but did not build (it waited on this ruling).
+  - No move path reads the actions.
+- **Sequencing/depends-on**: WP11 (the notices module). WP01's re-pin depends on it.
+- **Risks**: an action naming another pack's asset (`<pack>::asset:<id>`) is recorded as authored; nothing runs it, so no grant is checked here. S4 checks the grant when it executes.
+
+### IC-11: Authority on edges and steps (Charter rc.12)
+
+- **Purpose**: a decision that requires an authority is taken only as ADR-0097 decision 5 and Keystone D7 allow (FR-017, FR-018; Decision Moments 01MARNKS01TWY42JTRY1GEGD1V and 01MARNKWJJGMX9DCW8A5HH0S5V).
+- **Relevant requirements**: FR-017, FR-018, FR-019 (the gap), C-003, NFR-001, SC-006.
+- **Affected surfaces**:
+  - Pins: `openkitty-charter-client==0.2.0rc12` (pyproject `charter` extra, `uv.lock`, the compatibility record) and `pins/charter-service.source.yaml` at `service-v0.1.0-rc.12` (T015, moved here from WP05).
+  - The vendored packs fixtures move to rc.7 and add `lifecycle.schema.json`.
+  - `lifecycle_definition`: `authority` on a transition, a role token (the step `role` pattern; `generic` refused), carried onto every expanded edge.
+  - The provider seam (`charter_provider`, `governance_provider`): read `authoritySource` from the activation within the operation's one consultation.
+  - A new `specify_cli/core/authority.py`: the resolver port (`AuthorityResolver`, keyed by URI scheme), an empty registry, and one decision function with three answers: asserted, verified, refused (`AUTHORITY_NOT_HELD` or `AUTHORITY_SOURCE_UNAVAILABLE`).
+  - The four status doors WP04 built (flat single, flat batch, transactional single, transactional batch), which serve `move-task`, `agent status emit` and the `agent action` moves: decide authority next to `_asset_guard_verdicts`, before any lock.
+  - Step `role`: where Core performs a step, at `next`'s step transitions (`runtime_bridge_engine`) and at the moves `agent action implement/review` make for a step's `work_package_moves`. `move-task` and `agent status emit` are not step acts, so only the edge's authority applies there.
+  - Output: the move's human and JSON output names the kind and basis, because the row cannot carry it yet.
+- **Sequencing/depends-on**: IC-10 (both edit the transition reader and the served path). No Events gate. WP05 depends on it, because both edit `pyproject.toml` and `uv.lock`.
+- **Risks**:
+  - Every named source is unavailable until someone writes a resolver, so a project that names one loses every authority-requiring decision. That is the ruling, and the refusal says why.
+  - A provider that is unavailable is not a named source that is unavailable. It keeps the seam's existing `on_unavailable` handling; the refusal names which case applies.
+  - The actor passed to a resolver is the move's actor as stated. Core never treats that label as authority (ADR-0097 context).
+
+### IC-12: Authority recorded on rows
+
+- **Purpose**: record `{kind, basis, source}` on transition rows through the optional field Events 13.0.0 carries (spec-kitty-events #429; FR-019; Decision Moment 01MARNM05GCCZFW2KV7F85Q561).
+- **Relevant requirements**: FR-019.
+- **Affected surfaces**: the row builder and the write-client call (`emit.py`, `models.py`, `wire_payload.py`, `coordination/status_transition.py`); Mission-level step rows where #402's route carries the field (WP15).
+- **Sequencing/depends-on**: folded into IC-02 (WP05), which already writes every row through the 13.0.0 client, depends on IC-11 (WP17) and sits behind the same gate (C-001). A separate work package would only edit WP05's files from outside them.
+- **Risks**: none beyond IC-02's. Until 13.0.0 is adopted, the authority is enforced and shown in output, not recorded.
+
 ### Sequencing
 
 ```mermaid
@@ -300,7 +348,14 @@ flowchart LR
   IC02 --> IC06[IC-06 asset guards + grant]
   IC03 --> IC07[IC-07 notices + release notes]
   IC06 --> IC07
+  IC06 --> IC10[IC-10 transition actions recorded]
+  IC10 --> IC01
+  IC10 --> IC11[IC-11 authority, Charter rc.12]
+  IC11 --> IC02
+  IC02 --- IC12[IC-12 authority on rows, within IC-02]
 ```
+
+IC-10 needs IC-07's supply notices (WP11), which follow IC-06; it does not wait for IC-07's release notes.
 
 The specimen matrix (FR-011) is re-run after each concern lands and its first refusal is reported.
 

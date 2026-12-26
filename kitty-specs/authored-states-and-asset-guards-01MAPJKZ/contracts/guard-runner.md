@@ -1,6 +1,6 @@
 # Guard runner contract (S1b-α)
 
-This is Core's side of Charter's released guard/1 interface (`contract-packs-v0.1.0-rc.6`: `contracts/packs/interfaces/guard-1.input.schema.json` and `guard-1.output.schema.json`; ADR-0054 decisions 4, 5 and 7, as amended 25 Dec 2026).
+This is Core's side of Charter's released guard/1 interface (`contract-packs-v0.1.0-rc.6`, unchanged in `contract-packs-v0.1.0-rc.7`: `contracts/packs/interfaces/guard-1.input.schema.json` and `guard-1.output.schema.json`; ADR-0054 decisions 4, 5 and 7, as amended 25 Dec 2026).
 
 ## Invocation
 
