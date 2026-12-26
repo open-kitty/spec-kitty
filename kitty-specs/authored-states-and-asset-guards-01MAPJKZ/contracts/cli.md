@@ -28,8 +28,9 @@
 
 | Code | When | Route printed |
 |---|---|---|
-| `MISSION_CLOSED_EVENTS_12` | any row lacks `definition` | "finish or close this Mission on a 12.x release" |
-| `STATUS_LOG_DISCONTINUOUS` | the Events fold reports an anomaly | names the row(s) |
+| `MISSION_CLOSED_EVENTS_12` | the Mission's `meta.json` has no `status_ledger` marker (made before S1b); or the service answers `EVENTS_12_LOG` / `ledger: events_12` for storage edited by hand | "finish or close this Mission on a 12.x release" |
+| `MISSION_LEDGER_MISSING` | a marked Mission the read service answers `404 not_found` for: its ledger storage (`kitty-events/`) is not in this clone | names the Mission and the missing storage |
+| `STATUS_LOG_DISCONTINUOUS` | the read service serves a `discontinuous` anomaly (the other seven anomaly reasons are reported by name, not as discontinuity) | names the row(s) |
 | `MISSION_HAS_NO_WORK_PACKAGES` | a Work Package command on a Mission whose definition authors no lifecycle | — |
 | `GUARD_UNAUTHORISED`, `GUARD_UNAVAILABLE`, `GUARD_FAILED` | an asset guard's outcome refuses a move | names the guard, edge and cause |
 | `AUTHORITY_NOT_HELD` | the named authority source answers that the actor does not hold the kind an edge or step requires (only a resolver produces it; none ships, so live with the first real resolver) | names the kind, the edge or step, the actor and the source |

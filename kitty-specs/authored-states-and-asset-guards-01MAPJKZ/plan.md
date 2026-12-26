@@ -33,6 +33,12 @@ Planning rulings (Operator, 25 Dec 2026), each recorded as a Decision Moment:
 | Unavailable authority (26 Dec) | Never block for now: an unqueryable source or a down provider is reported, the move goes through as asserted; `AUTHORITY_NOT_HELD` only from a resolver, live with the first real one (transitional departure from ADR-0097 d5 / Keystone D7) | 01MARP9T6N420K2ANDKEMJ41ED |
 | Force and authority (26 Dec) | Force doesn't bypass authority (WP17 T082) | 01MARP9XKE14B02Z3YSTZFY29G |
 | Authority record (26 Dec) | Ask Events for a field (spec-kitty-events #429, in 13.0.0); enforced by WP17, recorded by WP05 when it adopts 13.0.0 | 01MARNM05GCCZFW2KV7F85Q561 |
+| Events 13 sequencing (26 Dec) | Prep WP now + fold into WP05: WP18 (T038, T041, the zeitgeist bound) lands on Events 12; WP05 takes T039, T040 and the Events 13 payload builders so its pin bump lands green (IC-13) | 01MASGBG66E2PQ8TDJQJJKMH5D |
+| Read-service launcher (26 Dec) | Ask Events for 13.0.0: spec-kitty-events #434, a launcher contract mirroring the write service's; an external gate item | 01MASGBMSBMAQ1QH8EZ0ZQ6K70 |
+| Served actor basis (26 Dec) | Use the one Events offers: `{tool, role, profile}`; review independence read through the service has no model (FR-020) | 01MASGBS5MJAZFXC1VDHY892CD |
+| Closed-Mission discriminator (26 Dec) | `meta.json` marker `status_ledger: "events-13"` written at create (WP05); no marker is `MISSION_CLOSED_EVENTS_12`; marked plus 404 is `MISSION_LEDGER_MISSING` (WP07) | 01MASGBXV8RNGBYRT2MYCZR486 |
+| `MissionNextInvoked` (26 Dec) | Retire it (WP15) | 01MASGC2E0CR4T75DPBNMESCCK |
+| `ProjectInitialized` (26 Dec) | Retire it, with its `.kittify/canonical-events.jsonl` write and that file's readers (WP15) | 01MASGC7MC7G20RYWWD1AMAYW4 |
 
 ## Technical Context
 
@@ -60,7 +66,7 @@ Planning rulings (Operator, 25 Dec 2026), each recorded as a Decision Moment:
 **Project Type**: single. The `src/` packages `runtime`, `mission_runtime`, `specify_cli` and `kernel`.
 **Performance Goals**: an asset guard is stopped within `limits.timeout_seconds + 2 s` (NFR-002); the default limit is 30 s.
 **Constraints**:
-- C-001: implementation is gated on the joint Events 13.0.0 release (#404 launcher, #405 clients, #411 read fields) and on every maintained reader being on 13; the unmaintained SaaS is out of scope.
+- C-001: implementation is gated on the joint Events 13.0.0 release (#404 launcher, #405 clients, #411 read fields, #434 read-service launcher contract) and on every maintained reader being on 13; the unmaintained SaaS is out of scope. WP18 is the one exception: it lands on Events 12 and is behaviour-preserving (IC-13).
 - C-003: the packs contract is Charter `contract-packs-v0.1.0-rc.7`; the client and service pins are rc.12.
 - C-009: executing `on_transition` actions and the undertaking-cancellation authority rule are S4's.
 - C-004: no Mission-Type-specific rule.
@@ -115,7 +121,7 @@ src/runtime/next/
   decision.py, runtime_bridge*.py, prompt_builder.py   # callers of the deleted legacy reading: refuse by name
 src/specify_cli/status/
   models.py, emit.py, transition_pipeline.py, store.py, reducer.py, wire_payload.py
-                                # definition on rows; write through the client; EVENTS_12 refusal
+                                # definition on rows; write through the client; closed-Mission refusal (meta.json marker)
   guards/ (evaluation.py, context.py, builtins.py, asset_runner.py [new])
   status_lanes.py, transitions.py  # drop Events vocabulary imports
 src/specify_cli/services/       # write-service launcher binding (#6195) and client
@@ -165,7 +171,7 @@ None. The Charter Check has no violations.
   - The CLAUDE.md note on the write-service pin.
 - **Sequencing/depends-on**: IC-01; C-001.
 - **Risks**:
-  - The launcher contract is still moving (Events #404: root directory, Events-owned lock, `RequestContext` shrinking to `actor` and `missionDirectory`).
+  - The write launcher contract is settled (`contracts/mission-write/LAUNCHER.md`: `serve --root <main working tree> --state-dir <gcd>/spec-kitty-write-service`; `RequestContext` is `{actor}` only, closed; the Mission is the path id). The read service has no launcher contract yet: Events is asked for one in 13.0.0 (spec-kitty-events #434, Decision Moment 01MASGBMSBMAQ1QH8EZ0ZQ6K70).
   - Java 25 or a native build on user machines.
   - Core does no git work for status (spec C-008): no commit, placement or merge of status ledgers.
 
@@ -205,9 +211,13 @@ The coordination branch keeps its other lifecycle surfaces (notes, trace, issue 
   - review range, approval stamps and windows (`policyMetadata`);
   - consolidation and acceptance reads, which change source but keep their rules until S4;
   - the read-client pin.
-  Mapping:
-  - 422 `EVENTS_12_LOG` → `MISSION_CLOSED_EVENTS_12`;
-  - served anomalies → `STATUS_LOG_DISCONTINUOUS`.
+  Mapping (corrected 26 Dec, Decision Moment 01MASGBXV8RNGBYRT2MYCZR486):
+  - the services never read `kitty-specs/`, so a Mission made before S1b never reaches the service as `EVENTS_12_LOG`: it answers `404 not_found`. Core decides first, from `meta.json`: no `status_ledger` marker → `MISSION_CLOSED_EVENTS_12`, without a service call;
+  - a marked Mission answered `404 not_found` → `MISSION_LEDGER_MISSING` (its `kitty-events/` storage is not in this clone);
+  - 422 `EVENTS_12_LOG` on the history routes, or the overview's `ledger: events_12` (answered 200), only from storage edited by hand → `MISSION_CLOSED_EVENTS_12`;
+  - a served `discontinuous` anomaly → `STATUS_LOG_DISCONTINUOUS`; the other seven anomaly reasons are rendered by name, not as discontinuity.
+  - The served actor is `{tool, role, profile}` with no model: review independence read through the service compares on that basis (FR-020, Decision Moment 01MASGBS5MJAZFXC1VDHY892CD).
+  - Every route takes `mission_id` alone; there is no `missionDirectory`. Reaching the read service follows the launcher contract Events is asked for (spec-kitty-events #434).
 - **Sequencing/depends-on**: IC-02. Gated on the read API serving `evidence`, `review_ref`, the full `review_result` and `execution_mode` (spec-kitty-events #411, filed 25 Dec).
 - **Risks**:
   - The largest read-side blast radius in the Mission.
@@ -224,10 +234,10 @@ The coordination branch keeps its other lifecycle surfaces (notes, trace, issue 
 
 ### IC-03: Refusal of closed Missions, and Events vocabulary removed
 
-- **Purpose**: a Mission with any row without `definition` is refused by name on every status read and write. Core imports no Events state vocabulary or rule.
+- **Purpose**: a Mission made before S1b (no `status_ledger` marker in `meta.json`) is refused by name on every status read and write; a marked Mission whose ledger the service does not find is refused `MISSION_LEDGER_MISSING`. Core imports no Events state vocabulary or rule.
 - **Relevant requirements**: FR-003, FR-004, FR-009, C-007, SC-002, SC-004.
 - **Affected surfaces**:
-  - The store's text door and `reducer`: translate `Events12LogError` into one Core code with the route.
+  - The `meta.json` marker check (FR-004) before any status call, and the seam's `404` / `EVENTS_12_LOG` mapping, rendered by one helper with the route.
   - The raw readers (`read_events_lenient`, `event_log_merge`, `status/validate.py`, the doctor, `board_status`, `claim_commit`, `bookkeeping_projection`, `status_surface_guard`).
   - `status_lanes.py`, `transitions.ALLOWED_TRANSITIONS`, `tasks_transition_core` (`_wire_contract_allows_force_free`, `_events_records_unforced`) and `lifecycle_definition` (`_RECORDABLE_*`, `LifecycleNotRecordableError`).
   - `decisions/index_fold.py`: the local reopen pair.
@@ -237,6 +247,18 @@ The coordination branch keeps its other lifecycle surfaces (notes, trace, issue 
 - **Risks**:
   - Consolidation and acceptance keep comparing the strings `approved`, `done` and `canceled` until S4. They become Core-local constants, not Events imports.
   - Tests that read this repository's real `kitty-specs/` logs.
+- **Split (26 Dec, Decision Moment 01MASGBG66E2PQ8TDJQJJKMH5D):** the parts Events 13 breaks at import move ahead of the pin bump. `status_lanes.py`'s constants and the local reopen pair go to IC-13 (WP18); `transitions.ALLOWED_TRANSITIONS`, `tasks_transition_core`'s Events checks, `lifecycle_definition`'s Events 12 recordability (`diary.Lane` at `:73`, `validate_transition` at `:152`) and the `doing` alias go with the pin bump (WP05). WP08 keeps the retired migrations and the SC-004 gate.
+
+### IC-13: Events 12 vocabulary prep, ahead of the pin bump
+
+- **Purpose**: let IC-02's pin bump land green. On Events 13 `status.Lane`, `diary.Lane`, `validate_transition`, `DECISION_POINT_TERMINAL_REOPEN` and `zeitgeist_attrs` are gone, and Core imports them, some at module level (readiness audit B1, verified against the #428 package). The parts that are behaviour-preserving on Events 12 land first, in WP18.
+- **Relevant requirements**: FR-003, FR-009.
+- **Affected surfaces**:
+  - `status_lanes.py`: Core-local state constants replace `spec_kitty_events.status.Lane` (T038);
+  - `decisions/index_fold.py`: a Core-local reopen pair replaces `DECISION_POINT_TERMINAL_REOPEN` (T041), with `decisions/service.py` and the merge driver pointed at it;
+  - `status/lifecycle_events.py`: the zeitgeist byte bound and the email-length degrade are retired (#8581 item 1; T086).
+- **Sequencing/depends-on**: none beyond approved work (WP18 depends on WP17, whose lane carries every approved lane). No external gate. IC-02 (WP05) depends on it.
+- **Folded into IC-02 instead** (not behaviour-preserving on Events 12, so they go with the bump): `validate_transition` and the Events 12 recordability (T039), the `doing` alias (T040), and the Events 13 payload builders: `mission_id` and `definition` on `MissionCreated`, `WPCreated`, `MissionReopened`, `FollowUpRecorded` and `ReviewerSelfApproval`, and `DecisionPointResolved` written for `resolved` only, with deferral and cancellation as their own rows.
 
 ### IC-04: Absence means none
 
@@ -356,6 +378,8 @@ flowchart LR
   IC10 --> IC11[IC-11 authority, Charter rc.12]
   IC11 --> IC02
   IC02 --- IC12[IC-12 authority on rows, within IC-02]
+  IC11 --> IC13[IC-13 Events 12 vocabulary prep]
+  IC13 --> IC02
 ```
 
 IC-10 needs IC-07's supply notices (WP11), which follow IC-06; it does not wait for IC-07's release notes.

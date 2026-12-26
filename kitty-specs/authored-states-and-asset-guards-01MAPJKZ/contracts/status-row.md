@@ -4,8 +4,13 @@
 - They are written only through the Events write service's released client, addressed by Mission identity. They are read only through the read service's released client (`GET /missions/{id}`, `/missions/{id}/work-packages/{wp}/history`, `/missions/{id}/history`).
 - Core never parses a status ledger and never addresses its file or location (spec FR-001, C-008).
 - See data-model.md for the fields and the `definition` mapping.
-- Error mapping:
-  - 422 `EVENTS_12_LOG` → `MISSION_CLOSED_EVENTS_12`;
-  - anomalies served in a Work Package's history → `STATUS_LOG_DISCONTINUOUS`;
-  - 409 `stale_from_lane` → a named refusal: re-read and decide again.
+- Closed Missions (FR-004; corrected 26 Dec, Decision Moment 01MASGBXV8RNGBYRT2MYCZR486): the services never read `kitty-specs/`, so a Mission made before S1b reaches the service as `404 not_found`, never as `EVENTS_12_LOG`. Core decides from `meta.json` first: no `status_ledger` marker → `MISSION_CLOSED_EVENTS_12`, with no service call.
+- Read error mapping (every route takes `mission_id` alone; no `missionDirectory`):
+  - a marked Mission answered `404 not_found` → `MISSION_LEDGER_MISSING`;
+  - 422 `EVENTS_12_LOG` (history routes, scoped stream) or `ledger: events_12` on the overview (answered 200), only from storage edited by hand → `MISSION_CLOSED_EVENTS_12`;
+  - a served `discontinuous` anomaly → `STATUS_LOG_DISCONTINUOUS`; the other anomaly reasons are reported by name;
+  - 500 → a named failure, never an empty Mission.
+- Write refusal mapping (route on `code`, never on status): 409 `TRANSITION_REJECTED` `stale_from_lane` → a named refusal, re-read and decide again; 409 `EVENTS_12_LOG`, `LEDGER_UNPARSEABLE`, `STATUS_LOCK_HELD`; 404 `MISSION_NOT_FOUND` (a foreign row); 422 `IDEMPOTENCY_KEY_REUSED`; 503 `SERVICE_BUSY` / `SERVICE_DRAINING` (re-read `endpoint.json`; a retry under the same key is safe). A replay is recognised only for byte-identical rows, `at` included.
+- Served actor: `{tool, role, profile}`, with no model. Review independence read through the service compares on that basis (FR-020, Decision Moment 01MASGBS5MJAZFXC1VDHY892CD).
+- Reaching the read service follows the launcher contract Events is asked for in 13.0.0 (spec-kitty-events #434); the write service follows `contracts/mission-write/LAUNCHER.md`.
 - Authority record (FR-019): an optional `authority {kind, basis, source?}` member, from Events 13.0.0 (spec-kitty-events #429). Core writes it when it adopts 13.0.0 (WP05); until 13.0.0 is adopted, the move's output carries it and the row does not.

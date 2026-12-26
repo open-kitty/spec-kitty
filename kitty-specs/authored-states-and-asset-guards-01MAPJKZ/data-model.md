@@ -4,19 +4,27 @@
 
 | Field | Type | Rule |
 |---|---|---|
-| `event_id` | ULID string | required |
+| `event_id` | ULID string | minted by the write service and returned in the ack (#418); Core sends none (a row carrying one is `REQUEST_MALFORMED`) |
 | `wp_id` | string | required |
 | `from_lane` | authored state name, or `null` | `null` only on a Work Package's first row; otherwise the state held when the move was decided |
 | `to_lane` | authored state name | a state of the recorded lifecycle |
 | `definition` | `{lifecycle_id, definition_ref, revision}` | the recorded lifecycle id; the Mission Type id; `sha256:<digest>` of the recorded definition (research R-2) |
-| `at`, `actor`, `force`, `execution_mode` | as today | `force` requires `actor` and `reason` (FR-009) |
+| `at`, `actor`, `force`, `execution_mode` | as today | `force` requires `actor` and `reason` (FR-009). `at` is RFC 3339, at most 5 minutes ahead of the service clock. Read back, the actor is served as `{tool, role, profile}`, with no model (FR-020) |
 | `reason`, `review_ref`, `evidence`, `review_result`, `policy_metadata`, `mission_slug`, `mission_id` | optional | as today |
 | `authority` | `{kind, basis, source?}` | optional, from Events 13.0.0 (spec-kitty-events #429; FR-019, written by WP05). `kind`: the role token the edge or step declares; `basis`: `asserted` or `verified`; `source`: the activation's `authoritySource.uri`, only when verified. Absent when no authority is required. Until 13.0.0 is adopted, Core does not write it |
 
 Invariants:
 - Rows are written only by the Events write service (FR-001).
-- A log holding any row without `definition` belongs to a closed Mission and is refused (FR-004).
+- A Mission whose `meta.json` has no `status_ledger` marker was made before S1b: it is closed and refused (FR-004). The services never read its `kitty-specs/` logs; they answer it `404`, never `EVENTS_12_LOG`.
+- A marked Mission the read service answers `404` for has its ledger storage missing from this clone: refused `MISSION_LEDGER_MISSING` (FR-004).
+- A ledger the service answers `EVENTS_12_LOG` for (definition-less rows put in its storage by hand) is refused like a closed Mission.
 - A row the fold reports as an anomaly refuses the read (research R-3).
+
+## Mission `meta.json`: the status-ledger marker (FR-004)
+
+| Field | Type | Rule |
+|---|---|---|
+| `status_ledger` | string, `"events-13"` | written once at `agent mission create` by this Core (WP05), beside the other create-time fields; never written into an existing Mission (C-002). Absent: the Mission was made before S1b and is closed. |
 
 ## Lifecycle transition (recorded)
 

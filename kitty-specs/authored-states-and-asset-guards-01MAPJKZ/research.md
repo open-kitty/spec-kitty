@@ -77,6 +77,7 @@ Superseded by the Operator's rulings (Decision Moments 01MAQE78YVFPFHC1SV2XDPKB4
   - It then commits as today.
   - The commit door's lost-events guard stays.
 - **Open.** One service per checkout root, or one per repository with `missionDirectory` relative to it: settled by the launcher contract the Events implementer will send (25 Dec message).
+- **Settled since (26 Dec).** `RequestContext` is `{actor}` only and closed; the Mission is the path id, and no route takes `missionDirectory` (spec-kitty-events PR #419). The write service runs as `serve --root <main working tree> --state-dir <gcd>/spec-kitty-write-service`, one ledger per `mission_id` per root, and Core does no git work for status (C-008), so the commit steps above are retired. The read service's launcher contract is asked of Events for 13.0.0 (spec-kitty-events #434).
 
 ## R-5: Running guard code
 
