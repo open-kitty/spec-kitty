@@ -83,7 +83,7 @@ class _ApiException(Exception):
 class _Service:
     """What the fake service answers; each field is one read."""
 
-    contract: str = "0.2.0-rc.10"
+    contract: str = "0.2.0-rc.12"
     context: _Context | Exception = field(default_factory=lambda: _Context([_Item("DIRECTIVE_010"), _Item("tdd", kind="tactic", enforcement=None)]))
     mission_type_state: _State = _State.ACTIVE
     #: The revision each successive list read answers at; the last one repeats.
@@ -115,6 +115,8 @@ class _Service:
     #: The advisory model tier each step serves (Charter ADR-0080).
     model_tiers: dict[str, Any] = field(default_factory=dict)
     guards: list[Any] = field(default_factory=list)
+    #: The activation ``getActivation`` answers: its ``authoritySource`` uri (``None``: none named), or an error.
+    authority_source: str | None | Exception = None
 
 
 def _answer(service: _Service, read: str, data: Any) -> Any:
@@ -185,7 +187,7 @@ def _guard_entry(source_kind: str = "mission_type") -> Any:
     )
 
 
-def _client_module(service: _Service, version: str = "0.2.0rc10") -> types.ModuleType:
+def _client_module(service: _Service, version: str = "0.2.0rc12") -> types.ModuleType:
     module = types.ModuleType("openkitty_charter_client")
     module.__version__ = version  # type: ignore[attr-defined]
     module.exceptions = types.SimpleNamespace(ApiException=_ApiException)  # type: ignore[attr-defined]
@@ -222,6 +224,18 @@ def _client_module(service: _Service, version: str = "0.2.0rc10") -> types.Modul
         def get_effective_consultation_context(self, activation: str, _request_timeout: object) -> Any:
             return answer(service.context)
 
+        def get_activation(self, activation: str, _request_timeout: object) -> Any:
+            answer(service.authority_source)
+            document: dict[str, Any] = {
+                "activationId": activation, "revision": "sha256:" + "a" * 64,
+                "config": {"schemaVersion": 2, "packs": [{"packId": "foundation"}]}, "_links": {},
+            }  # fmt: skip
+            if service.authority_source is not None:
+                document["config"]["authoritySource"] = {"uri": service.authority_source}
+            from openkitty_charter_client.models.activation import Activation
+
+            return Activation.from_dict(document)
+
         def list_effective_artifacts_with_http_info(
             self, activation: str, *, kind: str, state: str, page_size: int, _request_timeout: object, page_cursor: str | None = None
         ) -> Any:
@@ -252,7 +266,7 @@ def established(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> gp.Establish
     return gp.Established(pointer=gp.Pointer(activation_id="proj", revision="r1", on_unavailable="report"))
 
 
-def _install(monkeypatch: pytest.MonkeyPatch, service: _Service, version: str = "0.2.0rc10") -> None:
+def _install(monkeypatch: pytest.MonkeyPatch, service: _Service, version: str = "0.2.0rc12") -> None:
     monkeypatch.setitem(sys.modules, "openkitty_charter_client", _client_module(service, version))
 
 
@@ -365,7 +379,7 @@ def test_a_service_on_another_contract_is_not_read(established: gp.Established, 
     assert guidance.code is gp.UnavailableCode.CONTRACT_MISMATCH
 
 
-@pytest.mark.parametrize("served", ["0.2.0-rc.9", "0.2.0-rc.11"])
+@pytest.mark.parametrize("served", ["0.2.0-rc.11", "0.2.0-rc.13"])
 def test_another_prerelease_contract_on_the_same_minor_is_not_read(established: gp.Established, monkeypatch: pytest.MonkeyPatch, served: str) -> None:
     # A contract prerelease can add or retire fields (rc.7 added requirementKinds and retired excluding;
     # rc.8 retired PackRegistration.level; rc.9 retired level from the reads);
@@ -377,11 +391,11 @@ def test_another_prerelease_contract_on_the_same_minor_is_not_read(established: 
     assert isinstance(guidance, gp.Unavailable)
     assert guidance.code is gp.UnavailableCode.CONTRACT_MISMATCH
     assert served in guidance.detail
-    assert "0.2.0rc10" in guidance.detail
+    assert "0.2.0rc12" in guidance.detail
 
 
 def test_the_contract_the_client_was_generated_for_is_read(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
-    _install(monkeypatch, _Service(contract="0.2.0-rc.10"))
+    _install(monkeypatch, _Service(contract="0.2.0-rc.12"))
 
     guidance = cp.consult(established, mission_type="software-dev", action="implement")
 
@@ -508,7 +522,7 @@ def _lifecycle() -> Any:
     return models.MissionWorkPackageLifecycle(
         ref="research-inquiry", pack="xbase", id="research-inquiry", title="Inquiry", initial="proposed",
         states=[state("proposed"), state("investigating"), state("accepted", terminal=True)],
-        transitions=[models.MissionLifecycleTransition(var_from="proposed", to="investigating", event="next", guards=[])],
+        transitions=[models.MissionLifecycleTransition(var_from="proposed", to="investigating", event="next", guards=[], actions=[])],
     )  # fmt: skip
 
 
@@ -533,13 +547,18 @@ def _served_guard(document: dict[str, Any], pack: str = "foundation") -> Any:
 
 
 def _served_foundation() -> dict[str, Any]:
-    """The foundation work-package lifecycle and its guards as Charter rc.10 resolves them: every edge expanded."""
+    """The foundation work-package lifecycle and its guards as Charter rc.12 resolves them: every edge expanded."""
     import yaml
 
     authored = yaml.safe_load((_FOUNDATION / "lifecycles" / "work-package.lifecycle.yaml").read_text(encoding="utf-8"))
     transitions = [
         models.MissionLifecycleTransition(
-            var_from=source, to=item["to"], event=item.get("event", "next"), guards=[_served_entry(entry["ref"]) for entry in item.get("guard", [])]
+            var_from=source,
+            to=item["to"],
+            event=item.get("event", "next"),
+            guards=[_served_entry(entry["ref"]) for entry in item.get("guard", [])],
+            actions=[],
+            authority=item.get("authority"),
         )
         for item in authored["transitions"]
         for source in ([item["from"]] if isinstance(item["from"], str) else item["from"])
@@ -880,3 +899,55 @@ def test_an_offering_without_an_endpoint_is_unavailability(established: gp.Estab
     offered = cp.list_mission_types(established)
 
     assert isinstance(offered, gp.Unavailable) and offered.code is gp.UnavailableCode.NOT_CONFIGURED
+
+
+# -- authority (Charter rc.12; ADR-0097, FR-017, FR-018) -----------------------------------
+
+
+def test_a_served_edge_authority_is_recorded_and_reloads_as_authored(established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    import shutil
+
+    import yaml
+
+    foundation = _served_foundation()
+    into_blocked = [t for t in foundation["lifecycle"].transitions if t.to == "blocked"]
+    transitions = [t.model_copy(update={"authority": "operator"}) if t.to == "blocked" else t for t in foundation["lifecycle"].transitions]
+    foundation["lifecycle"] = foundation["lifecycle"].model_copy(update={"transitions": transitions})
+    _install(monkeypatch, _Service(**foundation))
+
+    recorded = cp.obtain_definition(established, "checks", tmp_path / "def")
+
+    assert isinstance(recorded, cp.RecordedDefinition)
+    served = load_mission_definition(recorded.directory).lifecycle
+    authored_dir = tmp_path / "authored" / "software-dev"
+    shutil.copytree(_FOUNDATION / "missions" / "software-dev", authored_dir)
+    shutil.copytree(_FOUNDATION / "lifecycles", authored_dir / "lifecycles")
+    shutil.copytree(_FOUNDATION / "guards", authored_dir / "guards")
+    lifecycle_file = authored_dir / "lifecycles" / "work-package.lifecycle.yaml"
+    document = yaml.safe_load(lifecycle_file.read_text(encoding="utf-8"))
+    next(item for item in document["transitions"] if item["to"] == "blocked")["authority"] = "operator"
+    lifecycle_file.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    authored = load_mission_definition(authored_dir).lifecycle
+    assert served is not None and authored is not None
+    assert len(into_blocked) > 1
+    assert {edge: e.authority for edge, e in served.edges.items() if e.authority} == {(t.var_from, "blocked"): "operator" for t in into_blocked}
+    assert served == authored
+
+
+@pytest.mark.parametrize("uri", ["ldap://directory.example/ou=deciders", None], ids=["named", "none-named"])
+def test_the_activation_authority_source_is_read_through_the_provider(established: gp.Established, monkeypatch: pytest.MonkeyPatch, uri: str | None) -> None:
+    _install(monkeypatch, _Service(authority_source=uri))
+
+    read = cp.read_authority_source(established)
+
+    assert isinstance(read, gp.AuthoritySourceAnswered)
+    assert (read.activation, read.uri) == ("proj", uri)
+
+
+def test_an_unreadable_activation_is_unavailable_not_no_source(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
+    _install(monkeypatch, _Service(authority_source=urllib3.exceptions.ProtocolError("connection refused")))
+
+    read = cp.read_authority_source(established)
+
+    assert isinstance(read, gp.Unavailable)
+    assert read.code is gp.UnavailableCode.NO_ANSWER

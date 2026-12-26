@@ -1,0 +1,294 @@
+"""The authority a decision requires, and the one place Core decides it (FR-017, FR-018; Charter ADR-0097).
+
+A lifecycle edge's ``authority`` and a step's ``role`` each name an authority *kind*
+(ADR-0097 decisions 1 and 2). Core resolves who holds a kind only against the source
+the project's activation names (``ActivationConfig.authoritySource``, read through the
+provider seam), and only through a resolver registered for the source's URI scheme. It
+never infers authority from a step name, a state, a passed guard, a capability, a
+profile selection or a role pin, and it never treats the move's actor label as
+authority: the actor is passed to the resolver as stated.
+
+Core ships no resolver: nothing yet defines how a source is consulted (research R-10,
+D-10). The registry here is empty, and a test registers one.
+
+The decision (:func:`decide`) has three answers:
+
+* **asserted**: no source is named (ordinary ungoverned operation), or the source cannot
+  be queried. A named source with no resolver for its scheme, or whose resolver gives no
+  answer, is reported with the notice ``AUTHORITY_SOURCE_UNAVAILABLE``; a provider that is
+  unavailable is reported with its own ``CHARTER_*`` code. Neither refuses: the Operator
+  ruled "Never block for now" (26 Dec 2026, Decision Moment 01MARP9T6N420K2ANDKEMJ41ED), a
+  transitional departure from ADR-0097 decision 5 and Keystone D7 that is retired with
+  the first real resolver.
+* **verified**: the source says the actor holds the kind.
+* **refused**, ``AUTHORITY_NOT_HELD`` (:class:`AuthorityNotHeld`): the source says the actor
+  does not. Only a resolver produces it, so today only a test-registered one.
+
+``force`` bridges guards, not authority (ADR-0097 decision 5; Operator ruling 26 Dec 2026,
+Decision Moment 01MARP9XKE14B02Z3YSTZFY29G): no caller passes it here.
+
+Until Events 13.0.0 carries the field (spec-kitty-events #429, WP05), an admitted
+decision is shown in the move's output only (:attr:`AuthorityDecision.record`); no row
+records it yet.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import enum
+import json
+from collections.abc import Iterator, Mapping, Sequence
+from contextvars import ContextVar
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal, Protocol
+
+from specify_cli.core.errors import StructuredError
+
+#: The refusal: the named source says the actor does not hold the kind (contracts/cli.md).
+AUTHORITY_NOT_HELD = "AUTHORITY_NOT_HELD"
+#: The reported notice, never a refusal: a source is named but could not be queried (contracts/cli.md).
+AUTHORITY_SOURCE_UNAVAILABLE = "AUTHORITY_SOURCE_UNAVAILABLE"
+
+Actor = str | Mapping[str, str | None]
+Origin = Literal["edge", "step"]
+
+
+class Basis(enum.StrEnum):
+    """How an admitted decision's authority stands: as the actor asserted it, or as the source verified it."""
+
+    ASSERTED = "asserted"
+    VERIFIED = "verified"
+
+
+class Holding(enum.Enum):
+    """A resolver's answer: the actor holds the kind, does not, or the source gives no answer."""
+
+    HOLDS = "holds"
+    DOES_NOT_HOLD = "does_not_hold"
+    NO_ANSWER = "no_answer"
+
+
+@dataclass(frozen=True)
+class AuthorityRequirement:
+    """A kind of authority a decision requires, and what requires it: an edge (``"a -> b"``) or a step (its id)."""
+
+    kind: str
+    origin: Origin
+    subject: str
+
+    def describe(self) -> str:
+        return f"the edge {self.subject}" if self.origin == "edge" else f"step {self.subject!r}"
+
+
+@dataclass(frozen=True)
+class AuthoritySource:
+    """The source an activation names; ``uri`` identifies it and need not be how a resolver connects."""
+
+    uri: str
+
+    @property
+    def scheme(self) -> str:
+        return self.uri.split(":", 1)[0].lower()
+
+
+@dataclass(frozen=True)
+class ProviderGap:
+    """The provider could not say whether a source is named: its ``CHARTER_*`` code and detail."""
+
+    code: str
+    activation: str
+    detail: str
+
+
+#: What the activation says about its source: none named, a named source, or a provider that could not say.
+SourceSituation = AuthoritySource | ProviderGap | None
+
+
+class AuthorityResolver(Protocol):
+    """Answers whether ``actor`` holds ``kind`` according to ``source``; connection and credentials are the resolver's own.
+
+    A resolver that cannot answer returns :attr:`Holding.NO_ANSWER`; an exception it raises is a
+    defect, not an answer, and propagates.
+    """
+
+    def holds(self, kind: str, actor: Actor, source: AuthoritySource) -> Holding: ...
+
+
+#: Resolvers by URI scheme. Core registers none (FR-018).
+_RESOLVERS: dict[str, AuthorityResolver] = {}
+
+
+def register_resolver(scheme: str, resolver: AuthorityResolver) -> None:
+    """Make ``resolver`` answer for sources whose URI has ``scheme``."""
+    _RESOLVERS[scheme.lower()] = resolver
+
+
+def unregister_resolver(scheme: str) -> None:
+    _RESOLVERS.pop(scheme.lower(), None)
+
+
+@contextlib.contextmanager
+def resolver_registered(scheme: str, resolver: AuthorityResolver) -> Iterator[None]:
+    """``resolver`` answers for ``scheme`` within the block (how a test stands in for a real resolver)."""
+    register_resolver(scheme, resolver)
+    try:
+        yield
+    finally:
+        unregister_resolver(scheme)
+
+
+@dataclass(frozen=True)
+class AuthorityNotice:
+    """Why an admitted decision is asserted although a source should have answered: reported, never a refusal."""
+
+    code: str
+    message: str
+
+
+@dataclass(frozen=True)
+class AuthorityDecision:
+    """An admitted decision that required an authority."""
+
+    requirement: AuthorityRequirement
+    actor: Actor
+    basis: Basis
+    source: AuthoritySource | None = None
+    notice: AuthorityNotice | None = None
+
+    @property
+    def record(self) -> dict[str, str]:
+        """``{kind, basis, source?}``: the value the row will carry from Events 13.0.0 (FR-019); ``source`` only when verified."""
+        record = {"kind": self.requirement.kind, "basis": self.basis.value}
+        if self.basis is Basis.VERIFIED and self.source is not None:
+            record["source"] = self.source.uri
+        return record
+
+    def to_output(self) -> dict[str, object]:
+        """The machine-readable form a move's ``--json`` carries: the record, what required it, and any notice."""
+        output: dict[str, object] = {**self.record, "required_by": self.requirement.describe()}
+        if self.notice is not None:
+            output["notice"] = {"code": self.notice.code, "message": self.notice.message}
+        return output
+
+    def line(self) -> str:
+        """The human line a move prints."""
+        text = f"Authority {self.requirement.kind!r} for {self.requirement.describe()}: {self.basis.value}"
+        if self.basis is Basis.VERIFIED and self.source is not None:
+            text += f" by {self.source.uri}"
+        if self.notice is not None:
+            text += f" ({self.notice.code}: {self.notice.message})"
+        return text
+
+
+class AuthorityNotHeld(StructuredError):
+    """The named source answers that the actor does not hold the kind the edge or step requires; nothing was written."""
+
+    error_code = AUTHORITY_NOT_HELD
+
+    def __init__(self, requirement: AuthorityRequirement, actor: Actor, source: AuthoritySource) -> None:
+        self.requirement = requirement
+        self.actor = actor
+        self.source = source
+        super().__init__(
+            f"[{AUTHORITY_NOT_HELD}] {requirement.describe()} requires the authority {requirement.kind!r}, which the actor "
+            f"{actor_label(actor)} does not hold according to the authority source {source.uri}; nothing was written"
+        )
+
+
+def actor_label(actor: Actor) -> str:
+    """The actor as stated, for a message: a plain identity quoted, a structured actor as compact JSON."""
+    if isinstance(actor, str):
+        return repr(actor)
+    return json.dumps(dict(actor), sort_keys=True, separators=(",", ":"))
+
+
+def decide(requirement: AuthorityRequirement, actor: Actor, situation: SourceSituation) -> AuthorityDecision:
+    """Decide one requirement for ``actor`` (ADR-0097 decision 5, as the "Never block for now" ruling applies it).
+
+    Raises :class:`AuthorityNotHeld` only when a registered resolver answers "does not hold".
+    """
+    if situation is None:
+        return AuthorityDecision(requirement, actor, Basis.ASSERTED)
+    if isinstance(situation, ProviderGap):
+        notice = AuthorityNotice(
+            situation.code,
+            f"whether Charter activation {situation.activation} names an authority source could not be read ({situation.detail}); "
+            "the decision is asserted by the actor, not verified",
+        )
+        return AuthorityDecision(requirement, actor, Basis.ASSERTED, notice=notice)
+    resolver = _RESOLVERS.get(situation.scheme)
+    if resolver is None:
+        return _unqueried(requirement, actor, situation, f"Core has no resolver for its scheme {situation.scheme!r}")
+    holding = resolver.holds(requirement.kind, actor, situation)
+    if holding is Holding.HOLDS:
+        return AuthorityDecision(requirement, actor, Basis.VERIFIED, source=situation)
+    if holding is Holding.DOES_NOT_HOLD:
+        raise AuthorityNotHeld(requirement, actor, situation)
+    return _unqueried(requirement, actor, situation, "its resolver gave no answer")
+
+
+def _unqueried(requirement: AuthorityRequirement, actor: Actor, source: AuthoritySource, why: str) -> AuthorityDecision:
+    message = (
+        f"the authority source {source.uri} is named but could not be queried ({why}); the authority {requirement.kind!r} is asserted by the actor, not verified"
+    )
+    return AuthorityDecision(requirement, actor, Basis.ASSERTED, source=source, notice=AuthorityNotice(AUTHORITY_SOURCE_UNAVAILABLE, message))
+
+
+def source_situation(project_root: Path) -> SourceSituation:
+    """The authority source the project's activation names, through the provider seam (FR-018).
+
+    No pointer: no source. A provider that is unavailable, or refuses the read, is a
+    :class:`ProviderGap`: the seam's own ``on_unavailable`` handling governs what the
+    operation does about the provider; an authority decision goes on as asserted with
+    the gap stated, and adds no refusal of its own.
+    """
+    from specify_cli.core import governance_provider as gp
+
+    read = gp.authority_source(project_root)
+    if isinstance(read, gp.NotEstablished):
+        return None
+    if isinstance(read, gp.AuthoritySourceAnswered):
+        return AuthoritySource(read.uri) if read.uri is not None else None
+    if isinstance(read, gp.Unavailable):
+        return ProviderGap(read.code.value, read.activation, read.detail)
+    return ProviderGap(read.code, read.activation, read.detail)
+
+
+def decide_all(requirements: Sequence[AuthorityRequirement], actor: Actor, project_root: Path) -> tuple[AuthorityDecision, ...]:
+    """Decide every requirement in order, reading the source at most once and only when one is required.
+
+    The first refusal is raised; the admitted decisions are noted for the operation's
+    output (:func:`collect_decisions`).
+    """
+    if not requirements:
+        return ()
+    situation = source_situation(project_root)
+    decisions = tuple(decide(requirement, actor, situation) for requirement in requirements)
+    noted = _DECIDED.get()
+    if noted is not None:
+        noted.extend(decisions)
+    return decisions
+
+
+_DECIDED: ContextVar[list[AuthorityDecision] | None] = ContextVar("authority_decisions", default=None)
+
+
+@contextlib.contextmanager
+def collect_decisions() -> Iterator[list[AuthorityDecision]]:
+    """Within, every admitted decision is noted in the yielded list, for the command's output; a nested use joins it."""
+    current = _DECIDED.get()
+    if current is not None:
+        yield current
+        return
+    noted: list[AuthorityDecision] = []
+    token = _DECIDED.set(noted)
+    try:
+        yield noted
+    finally:
+        _DECIDED.reset(token)
+
+
+def decided() -> tuple[AuthorityDecision, ...]:
+    """The decisions noted so far in the open operation; empty outside one."""
+    return tuple(_DECIDED.get() or ())

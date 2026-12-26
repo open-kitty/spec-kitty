@@ -1819,6 +1819,7 @@ def implement(
         # The work is handed to a performer under the established provider's guidance:
         # consult it before the workspace or the claim, so a refusal changes nothing.
         _executor.refuse_without_governance(main_repo_root, mission_slug, action="implement", wp_id=normalized_wp_id)
+        _executor.refuse_without_step_authority(main_repo_root, mission_slug, action="implement", agent=agent)
 
         # FR-008/#1832 (C-IC05): SINGLE resolution path. Resolve the workspace
         # exactly once here, then *consume* that resolved context for the rest
@@ -2700,6 +2701,7 @@ def review(
         )
 
         _executor.refuse_without_governance(main_repo_root, mission_slug, action="review", wp_id=normalized_wp_id)
+        _executor.refuse_without_step_authority(main_repo_root, mission_slug, action="review", agent=agent)
 
         wp = _executor.review_claim_transition(
             wp=wp,

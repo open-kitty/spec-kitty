@@ -20,7 +20,6 @@ import json
 import shutil
 import subprocess
 import tarfile
-import types
 from pathlib import Path
 from typing import Any
 
@@ -260,16 +259,34 @@ def established(monkeypatch: pytest.MonkeyPatch) -> gp.Established:
 
 
 def _served_action(kind: str, **members: Any) -> Any:
-    """A served ``MissionLifecycleAction`` (charter contract 0.2.0-rc.11) with the generated client's member names."""
-    base: dict[str, Any] = {"kind": kind, "executor_action": None, "asset": None, "event": None, "config": None}
-    base.update(members)
-    return types.SimpleNamespace(**base)
+    """A served ``MissionLifecycleAction`` (charter contract 0.2.0-rc.12), built with the generated client's own model.
+
+    The model does not enforce the contract's one-member-per-kind rule (its ``allOf`` branches), so a
+    test can build an answer outside the contract, as a misbehaving service could serve one.
+    """
+    from openkitty_charter_client.models.mission_guard_source import MissionGuardSource
+    from openkitty_charter_client.models.mission_lifecycle_action import MissionLifecycleAction
+
+    source = MissionGuardSource(kind="lifecycle", pack="foundation", id="work-package")
+    return MissionLifecycleAction(kind=kind, source=source, _links={}, **members)
+
+
+def _asset(pack: str, asset_id: str) -> Any:
+    from openkitty_charter_client.models.mission_action_asset import MissionActionAsset
+
+    return MissionActionAsset(pack=pack, id=asset_id)
+
+
+def _event(namespace: str, event_type: str) -> Any:
+    from openkitty_charter_client.models.mission_action_event import MissionActionEvent
+
+    return MissionActionEvent(namespace=namespace, type=event_type)
 
 
 _SERVED_ACTIONS = [
     _served_action("executor_action", executor_action="land", config=json.dumps({"strategy": "squash"})),
-    _served_action("run", asset=types.SimpleNamespace(pack="checks-pack", id=_ASSET_ID), config=json.dumps({"note": "x"})),
-    _served_action("emit", event=types.SimpleNamespace(namespace="com.acme", type="work-package.landed.v1")),
+    _served_action("run", asset=_asset("checks-pack", _ASSET_ID), config=json.dumps({"note": "x"})),
+    _served_action("emit", event=_event("com.acme", "work-package.landed.v1")),
 ]
 
 
@@ -278,10 +295,7 @@ def _served_with_actions(actions: list[Any]) -> dict[str, Any]:
     foundation = _served_foundation()
     lifecycle = foundation["lifecycle"]
     into_done = {("approved", "done"), ("in_review", "done")}
-    transitions = [
-        types.SimpleNamespace(var_from=t.var_from, to=t.to, event=t.event, guards=t.guards, actions=actions if (t.var_from, t.to) in into_done else [])
-        for t in lifecycle.transitions
-    ]
+    transitions = [t.model_copy(update={"actions": actions}) if (t.var_from, t.to) in into_done else t for t in lifecycle.transitions]
     foundation["lifecycle"] = lifecycle.model_copy(update={"transitions": transitions})
     return foundation
 
@@ -310,9 +324,13 @@ def test_the_served_path_records_the_same_actions_as_the_supplied_path(establish
     [
         _served_action("run"),  # no asset
         _served_action("unknown_default_open_api"),
-        _served_action("emit", event=types.SimpleNamespace(namespace="Not A Namespace", type="x.v1")),
+        _served_action("emit", event=_event("Not A Namespace", "x.v1")),
         _served_action("executor_action", executor_action="land", config="not json"),
+        # A member of another kind beside the kind's own: the contract forbids it, so it is never recorded as only one of them.
+        _served_action("executor_action", executor_action="land", asset=_asset("checks-pack", _ASSET_ID)),
+        _served_action("run", asset=_asset("checks-pack", _ASSET_ID), event=_event("com.acme", "x.v1")),
     ],
+    ids=["run-without-asset", "unknown-kind", "malformed-event", "config-not-json", "executor-action-with-asset", "run-with-event"],
 )
 def test_a_served_action_the_reader_would_refuse_is_a_contract_mismatch(
     established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, action: Any

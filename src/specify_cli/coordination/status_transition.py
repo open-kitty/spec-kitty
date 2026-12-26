@@ -1708,6 +1708,7 @@ def emit_status_transition_transactional(
 
     # Asset guards run before the transaction's lock (FR-006, research R-5); the pipeline
     # re-checks the held state in-lock and refuses a move whose state moved meanwhile.
+    _emit._decide_authority([request], owned=identity.owned)  # before the lock and before any guard runs (FR-017)
     asset_verdicts = _emit._asset_guard_verdicts([request], owned=identity.owned)
     with _acquire_status_transaction(
         identity,
@@ -2007,6 +2008,7 @@ def emit_status_transition_batch_transactional(
             mission_slug,
         )
 
+    _emit._decide_authority(requests, owned=identity.owned)  # before the lock and before any guard runs (FR-017)
     asset_verdicts = _emit._asset_guard_verdicts(requests, owned=identity.owned)  # before the lock (FR-006, research R-5)
     with _acquire_status_transaction(
         identity,

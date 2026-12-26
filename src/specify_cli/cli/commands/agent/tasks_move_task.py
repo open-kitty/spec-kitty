@@ -120,6 +120,7 @@ from specify_cli.cli.commands.agent.tasks_verdict_persistence import (
     revert_committed_verdict_write,
 )
 from specify_cli.cli.console import err_console
+from specify_cli.core import authority
 from specify_cli.core.constants import KITTY_SPECS_DIR
 from specify_cli.core.paths import assert_safe_path_segment, is_worktree_context
 from mission_runtime import OwnedCheckout
@@ -2437,6 +2438,11 @@ def _mt_output(st: _MoveTaskState) -> None:
         # FR-008: a rollback this command forced itself bridges its edge's guards unrun; say which.
         result["guards_not_evaluated"] = list(skipped_guards)
         message += f"\n[yellow]Guards not evaluated on this rollback: {', '.join(skipped_guards)}[/yellow]"
+    decided = authority.decided()
+    if decided:
+        # FR-017: the authority an admitted move required, shown here until Events 13.0.0 records it on the row (WP05).
+        result["authority"] = [decision.to_output() for decision in decided]
+        message += "".join(f"\n{decision.line()}" for decision in decided)
     _tasks._output_result(st.json_output, result, message)
     # Check for dependent WP warnings when moving to for_review (T083).
     _tasks._check_dependent_warnings(st.repo_root, st.mission_slug, st.task_id, st.target_lane, st.json_output)
@@ -2564,6 +2570,7 @@ class _MoveTaskArgs:
     as_implementer: bool = False
 
 
+@authority.collect_decisions()  # the authority each moved edge required, for the output (FR-017)
 def _do_move_task(args: _MoveTaskArgs, *, ports: TasksPorts | None = None) -> None:
     """Orchestrate ``move-task`` over the WP03 core + WP02 ports (C-005 seam).
 

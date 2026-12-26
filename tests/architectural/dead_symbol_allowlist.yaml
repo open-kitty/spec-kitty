@@ -671,6 +671,11 @@ widened_grandfathered_470:
     name: resolve_identity
   - module: specify_cli.mission_metadata
     name: set_origin_ticket
+  - module: specify_cli.core.authority
+    name: resolver_registered
+    note: the authority resolver port's registration (FR-018, research D-10). Core ships no resolver by
+      Operator ruling (Decision Moment 01MARNKWJJGMX9DCW8A5HH0S5V), so nothing in src/ registers one; tests
+      stand in for the first real resolver through it. Gains its src/ caller with that resolver.
   - module: runtime.next._internal_runtime.events
     name: reset_runtime_emitter_factory
     note: test-reset hook for the emitter-factory registry (used by tests/specify_cli/events + tests/next).

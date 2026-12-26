@@ -57,6 +57,7 @@ from specify_cli.core.constants import KITTY_SPECS_DIR
 from specify_cli.core.wp_task_files import match_wp_task_files, non_regular
 from specify_cli.mission_metadata import load_meta
 from specify_cli.frontmatter import FrontmatterError, read_frontmatter, write_frontmatter
+from specify_cli.core import authority
 from specify_cli.workspace import canonicalize_feature_dir
 from .views import refresh_execution_projection
 from .wp_metadata import coerce_legacy_dependencies, read_wp_frontmatter
@@ -555,6 +556,56 @@ def _asset_guard_verdicts(requests: Sequence[TransitionRequest], *, owned: Owned
         definition=definition,
     )
     return asset_verdicts_for_edges(edges, inputs)
+
+
+def _decide_authority(requests: Sequence[TransitionRequest], *, owned: OwnedCheckout | None = None) -> None:
+    """Decide the authority each requested edge declares, BEFORE the shell acquires its lock (FR-017).
+
+    The edges chain from the state the Work Package holds now, as :func:`_asset_guard_verdicts`
+    reads it. Forced members are decided too: ``force`` bridges guards, not authority
+    (ADR-0097 decision 5). Only an edge of the Mission's recorded lifecycle that declares
+    ``authority`` is decided; every other edge is untouched, whatever the source's state. A
+    refusal (``AUTHORITY_NOT_HELD``) raises ``TransitionError`` and nothing is written; an
+    admitted decision is noted for the command's output (``authority.collect_decisions``).
+    """
+    first = requests[0] if requests else None
+    raw_dir = (first.feature_dir or first.mission_dir) if first is not None else None
+    if first is None or raw_dir is None or first.wp_id is None or first.actor is None:
+        return
+    read_dir = canonicalize_feature_dir(raw_dir)
+    lifecycle = _recorded_lifecycle_or_none(_primary_planning_dir(read_dir, owned=owned))
+    if lifecycle is None or not any(edge.authority for edge in lifecycle.edges.values()):
+        return
+    try:
+        held = str(_derive_from_lane(read_dir, first.wp_id))
+    except _store.StoreError:
+        return
+    from .transitions import resolve_lane_alias  # noqa: PLC0415
+
+    requirements: list[authority.AuthorityRequirement] = []
+    source = held
+    for request in requests:
+        target = resolve_lane_alias(str(request.to_lane))
+        edge = lifecycle.edges.get((source, target))
+        if edge is not None and edge.authority:
+            requirements.append(authority.AuthorityRequirement(edge.authority, "edge", f"{source} -> {target}"))
+        source = target
+    repo_root = _repo_root_for_lane_head(read_dir, first.repo_root) or read_dir
+    try:
+        authority.decide_all(requirements, first.actor, repo_root)
+    except authority.AuthorityNotHeld as refusal:
+        raise TransitionError(str(refusal)) from refusal
+
+
+def _recorded_lifecycle_or_none(mission_dir: Path) -> RecordedLifecycle | None:
+    """The recorded definition's lifecycle; ``None`` when it records none or cannot be read here (the in-lock read refuses that by name)."""
+    from runtime.next.mission_definition import MissionDefinitionError, frozen_definition  # noqa: PLC0415
+
+    try:
+        definition = frozen_definition(mission_dir)
+    except (MissionDefinitionError, OSError):
+        return None
+    return definition.lifecycle if definition is not None else None
 
 
 def _asset_guarded_definition(mission_dir: Path) -> MissionDefinition | None:
@@ -1127,6 +1178,7 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
     # slugs no longer over-serialize, and the primary and coordination directories of
     # one Mission take one lock file, the one ``BookkeepingTransaction`` takes.
     # Asset guards run here, before the lock (FR-006, research R-5); the pipeline re-checks the held state.
+    _decide_authority([request])  # before the lock and before any guard runs (FR-017)
     asset_verdicts = _asset_guard_verdicts([request])
     lock_root = _feature_status_lock_root(canonical_feature_dir, request.repo_root)
     with feature_status_lock(lock_root, mission_lock_key(canonical_feature_dir, repo_root=lock_root)):
@@ -1311,6 +1363,7 @@ def emit_status_transition_batch(
     for request in requests:
         _check_batch_request_identity(request, feature_dir=feature_dir, mission_slug=mission_slug, wp_id=wp_id)
 
+    _decide_authority(requests)  # before the lock and before any guard runs (FR-017)
     asset_verdicts = _asset_guard_verdicts(requests)  # before the lock (FR-006, research R-5)
     lock_root = _feature_status_lock_root(feature_dir, requests[0].repo_root)
     with feature_status_lock(lock_root, mission_lock_key(feature_dir, repo_root=lock_root)):

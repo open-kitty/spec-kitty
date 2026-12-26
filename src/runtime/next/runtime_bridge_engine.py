@@ -49,6 +49,7 @@ if TYPE_CHECKING:
     from runtime.next._internal_runtime.schema import PromptTransition, PromptTransitionGuard
     from runtime.next.lifecycle_definition import GuardDefinition
     from runtime.next.mission_definition import MissionDefinition
+    from specify_cli.core.authority import AuthorityRequirement
     from specify_cli.status import GuardOutcome, TransitionEdge
     from specify_cli.status.guards import AssetVerdict
 
@@ -117,6 +118,23 @@ class StepGuardSite:
             except (MissionDefinitionError, OSError) as exc:
                 self._definition = (None, f"the Mission's recorded definition cannot be read ({exc})")
         return self._definition
+
+
+def step_role_requirement(site: StepGuardSite | None, step_id: str) -> AuthorityRequirement | None:
+    """The authority the recorded step ``step_id`` requires (its ``role``, ADR-0097 decision 1); ``None`` when it declares none.
+
+    Read from the Mission's recorded definition (``site``); a record that cannot be read
+    here requires nothing here, and the advance's own reads report it.
+    """
+    from specify_cli.core.authority import AuthorityRequirement
+
+    if site is None:
+        return None
+    definition, _unreadable = site.recorded()
+    step = definition.step(step_id) if definition is not None else None
+    if step is None or not step.role:
+        return None
+    return AuthorityRequirement(step.role, "step", step_id)
 
 
 def _asset_step_verdict(

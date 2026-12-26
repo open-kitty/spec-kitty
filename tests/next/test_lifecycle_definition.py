@@ -149,6 +149,62 @@ def test_added_guards_are_appended_to_the_lifecycles_own(tmp_path: Path) -> None
     assert [(entry.ref, entry.blocking) for entry in lifecycle.edges[("planned", "claimed")].guards] == [("dependency-ready", True), ("review-ref", False)]
 
 
+def test_an_edge_authority_is_carried_onto_every_edge_its_transition_gives(tmp_path: Path) -> None:
+    directory = _self_contained(tmp_path)
+    _edit(directory / _LIFECYCLE, lambda data: _transition(data, "canceled", _CANCEL_SOURCES).update({"from": "*", "authority": "operator"}))
+
+    lifecycle = load_mission_definition(directory).lifecycle
+
+    assert lifecycle is not None
+    required = {edge for edge, declared in lifecycle.edges.items() if declared.authority == "operator"}
+    assert required == {(state.id, "canceled") for state in lifecycle.states if not state.terminal}
+    assert all(declared.authority is None for edge, declared in lifecycle.edges.items() if edge not in required)
+
+
+def test_added_guards_keep_the_edges_actions_and_authority(tmp_path: Path) -> None:
+    """``add_guards`` appends guards only: what else the edge declares stays on it."""
+    directory = _self_contained(tmp_path)
+    _edit(
+        directory / _LIFECYCLE,
+        lambda data: _transition(data, "claimed", "planned").update(
+            authority="implementer", on_transition=[{"emit": {"namespace": "com.acme", "type": "claimed.v1"}}]
+        ),
+    )
+    added = {"transition": {"from": "planned", "to": "claimed"}, "guard": [{"ref": "review-ref", "blocking": False}]}
+    _edit(directory / _DEFINITION, lambda data: data["work_package_lifecycle"].update(add_guards=[added]))
+
+    lifecycle = load_mission_definition(directory).lifecycle
+
+    assert lifecycle is not None
+    edge = lifecycle.edges[("planned", "claimed")]
+    assert [entry.ref for entry in edge.guards] == ["dependency-ready", "review-ref"]
+    assert edge.authority == "implementer"
+    assert [(action.kind, action.operand) for action in edge.actions] == [("emit", "com.acme.claimed.v1")]
+
+
+@pytest.mark.parametrize("token", ["operator", "release-manager", "a1", "generic-steward", "generic", "Operator", "re--viewer", "-x", "x" * 65])
+def test_the_authority_the_reader_accepts_is_the_role_token_the_packs_contract_accepts(tmp_path: Path, token: str) -> None:
+    """The reader and packs rc.7's ``lifecycle.schema.json`` (vendored, ``RoleToken``) agree on every token."""
+    import json
+
+    import jsonschema
+
+    schema_path = Path(__file__).resolve().parents[1] / "_support" / "fixtures" / "charter_contract_packs" / "lifecycle.schema.json"
+    role_token = json.loads(schema_path.read_text(encoding="utf-8"))["$defs"]["RoleToken"]
+    contract_accepts = jsonschema.Draft202012Validator(role_token).is_valid(token)
+    directory = _self_contained(tmp_path)
+    _edit(directory / _LIFECYCLE, lambda data: _transition(data, "canceled", _CANCEL_SOURCES).update(authority=token))
+
+    refusal: str | None = None
+    try:
+        load_mission_definition(directory)
+    except MissionDefinitionError as refused:
+        refusal = refused.error_code
+
+    assert (refusal is None) is contract_accepts
+    assert refusal in (None, "MISSION_DEFINITION_MALFORMED")
+
+
 def test_a_qualified_reference_resolves_to_the_bare_id_file(tmp_path: Path) -> None:
     """``<pack>::lifecycle:<id>`` and ``<pack>::guard:<id>`` are accepted when the bare-id file exists."""
     directory = _self_contained(tmp_path)
@@ -228,6 +284,7 @@ def _rename_state(old: str, new: str) -> Callable[[dict[str, Any]], object]:
 
 
 _STEP_GUARD = [{"to": "plan", "guard": [{"ref": "dependency-ready"}]}]
+_CANCEL_SOURCES = ["planned", "claimed", "in_progress", "for_review", "in_review", "approved", "blocked"]
 _REVIEW_REF_SCHEMA = {"type": "object", "properties": {"note": {"type": "string", "pattern": "^(?=x)"}}}
 _PLANTED: dict[str, tuple[Plant, str, str]] = {
     "state outside Events 12": (
@@ -312,6 +369,17 @@ _PLANTED: dict[str, tuple[Plant, str, str]] = {
         _in_definition(lambda data: _step(data, "specify").update(transitions=_STEP_GUARD)),
         "GUARD_NOT_APPLICABLE_TO_STEP",
         "'dependency-ready'",
+    ),
+    # An edge's authority is a role token of packs rc.7's lifecycle.schema.json (ADR-0097 decision 2).
+    "authority the reserved generic role": (
+        _in_lifecycle(lambda data: _transition(data, "canceled", _CANCEL_SOURCES).update(authority="generic")),
+        "MISSION_DEFINITION_MALFORMED",
+        "'generic'",
+    ),
+    "authority not a role token": (
+        _in_lifecycle(lambda data: _transition(data, "canceled", _CANCEL_SOURCES).update(authority="Operator")),
+        "MISSION_DEFINITION_MALFORMED",
+        "'Operator'",
     ),
     "unknown key in the lifecycle file": (_in_lifecycle(lambda data: data.update(on_enter="x")), "MISSION_DEFINITION_UNSUPPORTED_FIELD", "'on_enter'"),
     "unknown key in work_package_lifecycle": (

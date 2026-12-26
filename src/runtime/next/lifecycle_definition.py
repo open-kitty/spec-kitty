@@ -47,7 +47,9 @@ refuses by name what this Core cannot execute, creating nothing:
 
 A key outside the contract stays ``MISSION_DEFINITION_UNSUPPORTED_FIELD``. A transition's
 ``on_transition`` actions are read by ``transition_actions`` and kept on every edge the
-transition gives, recorded and never executed (FR-016).
+transition gives, recorded and never executed (FR-016). Its ``authority`` (a role token,
+never ``generic``) is kept on every edge it gives too, and decided at the move by
+:mod:`specify_cli.core.authority` (FR-017).
 
 :func:`legacy_interpretation` and its companion :func:`legacy_step_work` are the one
 confined reading of a definition recorded without a lifecycle (spec US4, plan "Single
@@ -101,7 +103,9 @@ GUARD_ENTRY_FIELDS: frozenset[str] = frozenset({"ref", "config", "blocking"})
 #: The keys of a lifecycle file, of one of its states and of one of its transitions (``lifecycle.schema.json``).
 LIFECYCLE_FIELDS: frozenset[str] = frozenset({"schema_version", "id", "title", "description", "initial", "states", "transitions"})
 STATE_FIELDS: frozenset[str] = frozenset({"id", "title", "description", "terminal", "outcome"})
-LIFECYCLE_TRANSITION_FIELDS: frozenset[str] = frozenset({"from", "to", "event", "guard", ON_TRANSITION})
+#: The key of a lifecycle transition naming the authority kind taking it requires (packs rc.7, ADR-0097 decision 2).
+AUTHORITY = "authority"
+LIFECYCLE_TRANSITION_FIELDS: frozenset[str] = frozenset({"from", "to", "event", "guard", ON_TRANSITION, AUTHORITY})
 #: The keys of a guard file (``guard.schema.json``) and of its ``limits``.
 GUARD_FIELDS: frozenset[str] = frozenset(
     {"schema_version", "id", "title", "description", "interface", "implemented_by", "config_schema", "limits", "on_indeterminate"}
@@ -125,6 +129,10 @@ ANY_STATE = "*"
 _ID = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 _STATE_ID = re.compile(r"[a-z][a-z0-9]*(?:[_-][a-z0-9]+)*")
 _EVENT_TOKEN = re.compile(r"[a-z][a-z0-9_-]*")
+#: ``lifecycle.schema.json``'s ``RoleToken`` (packs rc.7): at most 64 characters, never the reserved ``generic``.
+_ROLE_TOKEN = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
+_ROLE_TOKEN_MAX = 64
+_RESERVED_ROLE = "generic"
 _BUILTIN = re.compile(r"builtin:(.+)")
 _ASSET = re.compile(rf"(?:{_ID}::)?asset:[A-Za-z0-9_/.-]+")
 _VERSION = re.compile(r"\d+(?:\.\d+){0,2}")
@@ -286,11 +294,14 @@ class Edge:
     """One edge of the lifecycle: the event it is taken on (``None`` for ``next``), its guards and its actions, in authored order.
 
     The actions are recorded, never executed by Core (FR-016): no move path reads them.
+    ``authority`` is the kind of authority taking the edge requires (ADR-0097 decision 2),
+    ``None`` when it declares none; :mod:`specify_cli.core.authority` decides it at the move.
     """
 
     event: str | None = None
     guards: tuple[GuardEntry, ...] = ()
     actions: tuple[TransitionAction, ...] = ()
+    authority: str | None = None
 
 
 @dataclass(frozen=True)
@@ -302,6 +313,7 @@ class AuthoredTransition:
     event: str | None = None
     guards: tuple[GuardEntry, ...] = ()
     actions: tuple[TransitionAction, ...] = ()
+    authority: str | None = None
 
 
 @dataclass(frozen=True)
@@ -593,6 +605,7 @@ class DefinitionResolver:
             event=_event(self.reader, item, at),
             guards=tuple(entry for entry, _ in authored),
             actions=read_transition_actions(self.reader, item[ON_TRANSITION], at) if ON_TRANSITION in item else (),
+            authority=_authority(self.reader, item, at),
         )
         return transition, [(entry, reference, f"{at}, guard[{index}]") for index, (entry, reference) in enumerate(authored)]
 
@@ -622,6 +635,18 @@ def _event(reader: DefinitionReader, item: Mapping[str, Any], at: str) -> str | 
     if not isinstance(raw, str) or not _EVENT_TOKEN.fullmatch(raw):
         raise reader.fail(at, f"'event' must be a token of lower-case letters, digits, '_' and '-', starting with a letter; got {raw!r}")
     return None if raw == DEFAULT_EVENT else raw
+
+
+def _authority(reader: DefinitionReader, item: Mapping[str, Any], at: str) -> str | None:
+    """A transition's ``authority``: a role token (``lifecycle.schema.json`` ``RoleToken``), never ``generic``; ``None`` when absent."""
+    if AUTHORITY not in item:
+        return None
+    raw = item[AUTHORITY]
+    if raw == _RESERVED_ROLE:
+        raise reader.fail(at, f"'authority' may not be the reserved role {_RESERVED_ROLE!r}: it names no kind of authority")
+    if not isinstance(raw, str) or len(raw) > _ROLE_TOKEN_MAX or not _ROLE_TOKEN.fullmatch(raw):
+        raise reader.fail(at, f"'authority' must be a role token (lower-case words joined by '-', at most {_ROLE_TOKEN_MAX} characters); got {raw!r}")
+    return raw
 
 
 def _check_schema_version(reader: DefinitionReader, data: Mapping[str, Any], at: str) -> None:
@@ -717,7 +742,7 @@ def expand_transitions(transitions: Sequence[AuthoredTransition], states: Sequen
                 raise LifecycleTerminalExitError(f"{named}: the edge {source} -> {transition.to} leaves {source!r}, which the lifecycle marks terminal")
             if (source, transition.to) in edges:
                 raise LifecycleEdgeAmbiguousError(f"{named}: the edge {source} -> {transition.to} is given by more than one transition")
-            edges[(source, transition.to)] = Edge(event=transition.event, guards=transition.guards, actions=transition.actions)
+            edges[(source, transition.to)] = Edge(event=transition.event, guards=transition.guards, actions=transition.actions, authority=transition.authority)
     return edges
 
 

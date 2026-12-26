@@ -1623,6 +1623,33 @@ def _announce(notice: str | None) -> None:
         print(notice, file=sys.stderr)
 
 
+def _dn_step_authority_gate(ctx: DecideNextContext, plan: Any) -> tuple[Decision | None, list[dict[str, object]] | None]:
+    """Decide the authority the issued step's ``role`` requires before ``plan`` leaves it (FR-017; ADR-0097 decision 1).
+
+    A step's role is the kind of authority its decisions require, the move to the next step
+    included; it is decided for the agent ``next`` names, by the one decision function
+    (``specify_cli.core.authority``), never by a profile, role pin or the step's name. A
+    refusal (``AUTHORITY_NOT_HELD``, only a registered resolver produces it) is a ``blocked``
+    Decision with nothing written. An admitted decision is announced on stderr and returned
+    for the Decision's ``authority``. No plan, a plan that stays in the step, or a step that
+    declares no role: nothing is decided.
+    """
+    from specify_cli.core import authority
+
+    if plan is None or ctx.current_step_id is None or plan.decision.step_id == ctx.current_step_id:
+        return None, None
+    requirement = _engine_adapter.step_role_requirement(ctx.step_guard_site, ctx.current_step_id)
+    if requirement is None:
+        return None, None
+    try:
+        decisions = authority.decide_all([requirement], ctx.agent, ctx.repo_root)
+    except authority.AuthorityNotHeld as refusal:
+        return _advance_refused_decision(ctx, refusal), None
+    for decision in decisions:
+        _announce(decision.line())
+    return None, [decision.to_output() for decision in decisions]
+
+
 def _dn_governance_gate(ctx: DecideNextContext, plan: Any) -> tuple[Decision | None, str | None, dict[str, str] | None]:
     """Ask an established governance provider about the step ``plan`` will issue, before it is persisted.
 
@@ -1794,6 +1821,9 @@ def _dn_decision_materialize(ctx: DecideNextContext) -> Decision:
     if refused is not None:
         return refused
     _announce(notice)
+    refused, authority_record = _dn_step_authority_gate(ctx, preview_plan)
+    if refused is not None:
+        return refused
 
     # Decision-log emitter disposition (ADR 2026-09-06-2 (c)): the engine emits
     # into a buffer during the advance and we replay it into the
@@ -1878,6 +1908,7 @@ def _dn_decision_materialize(ctx: DecideNextContext) -> Decision:
     )
     # #8455: the gap announced on stderr, machine-readable in the JSON result.
     decision.governance_gap = gap
+    decision.authority = authority_record
     if record.recorded:
         decision.progression_recorded = True
     return decision

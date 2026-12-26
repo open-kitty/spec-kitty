@@ -36,8 +36,9 @@ def test_contract_version_response_reports_the_current_contract_version() -> Non
     # 3.1.0 (#8455): ``next`` adds the additive ``governance_gap`` field.
     # 3.2.0 (Afterimage Q3): accept-mission and consolidate-mission data add review_separation_notes.
     # 3.3.0 (Afterimage R2): design-context before creation, governed, reads Charter's definition and offering.
-    assert envelope["data"]["api_version"] == "3.3.0"
-    assert envelope["contract_version"] == "3.3.0"
+    # 3.4.0 (FR-017): next's data adds authority when leaving a step required its role.
+    assert envelope["data"]["api_version"] == "3.4.0"
+    assert envelope["contract_version"] == "3.4.0"
 
 
 def test_min_provider_version_unchanged() -> None:

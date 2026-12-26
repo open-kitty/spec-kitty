@@ -40,6 +40,7 @@ from runtime.next.mission_definition import ASSET_SIDECAR_SUFFIX, ASSETS_DIRNAME
 from runtime.next.transition_actions import action_problem
 from specify_cli.core.governance_provider import (
     Answered,
+    AuthoritySourceAnswered,
     Established,
     Guidance,
     NothingApplies,
@@ -210,6 +211,27 @@ def list_mission_types(state: Established) -> OfferedMissionTypes | ProviderRefu
     return OfferedMissionTypes(activation, snapshot.revision, snapshot.governance_fingerprint, tuple(offered))
 
 
+def read_authority_source(state: Established) -> AuthoritySourceAnswered | ProviderRefused | Unavailable:
+    """The authority source the activation names (``getActivation``'s ``config.authoritySource``; FR-018).
+
+    Served by ``getActivation`` only, not by ``listActivations``, and covered by the
+    activation's revision. Charter never contacts the source, and neither does this
+    read: it only names it.
+    """
+    assert state.pointer is not None
+    activation = state.pointer.activation_id
+    try:
+        session = _Session.open()
+        api = session.module.ActivationApi(session.api_client)
+        read = session.call(api.get_activation, activation)
+    except _Refused as refusal:
+        return ProviderRefused(activation, refusal.code, refusal.detail)
+    except _NoAnswer as missing:
+        return Unavailable(activation, missing.code, missing.detail, state.on_unavailable)
+    source = read.config.authority_source
+    return AuthoritySourceAnswered(read.activation_id, read.revision, source.uri if source is not None else None)
+
+
 class _Session:
     """A client bound to the configured endpoint, after the contract handshake."""
 
@@ -285,11 +307,12 @@ def _contract_compatible(client_contract: str, served_contract: str) -> bool:
     ``__version__`` is that document's version in PEP 440 form), so it names the
     contract this build is qualified on. Only that exact version is read,
     prerelease included (operator ruling 2026-12-21: adopt each contract
-    prerelease exactly; this build is on rc.10). A major.minor match is not enough: a
+    prerelease exactly; this build is on rc.12). A major.minor match is not enough: a
     contract prerelease can add or retire fields (0.2.0-rc.7 added a Mission Type's
     ``requirementKinds`` and retired a profile's ``excluding``; 0.2.0-rc.8 retired
     ``PackRegistration.level``; 0.2.0-rc.9 retired ``level`` from every read and added
-    a Mission Type's ``workPackageLifecycle`` and ``guards``), which a client of
+    a Mission Type's ``workPackageLifecycle`` and ``guards``; 0.2.0-rc.12 added an edge's
+    ``authority`` and an activation's ``authoritySource``), which a client of
     another prerelease drops or fails on, so reading it could record incomplete
     definitions silently. An unreadable version is never compatible.
     """
@@ -714,11 +737,12 @@ def _lifecycle(lifecycle: Any, files: _Files, guards: _ServedGuards) -> str:
             edge["event"] = transition.event
         if transition.guards:
             edge["guard"] = guards.entries(transition.guards, f"the lifecycle edge {transition.var_from} -> {transition.to}")
-        # Charter serves the edge's on_transition actions from contract 0.2.0-rc.11; a client of an earlier
-        # contract has no member and serves none. They are recorded as authored, never executed (FR-016).
-        actions = getattr(transition, "actions", None)
-        if actions:
-            edge["on_transition"] = [_action(action, f"the lifecycle edge {transition.var_from} -> {transition.to}") for action in actions]
+        # The edge's on_transition actions are recorded as authored, never executed (FR-016).
+        if transition.actions:
+            edge["on_transition"] = [_action(action, f"the lifecycle edge {transition.var_from} -> {transition.to}") for action in transition.actions]
+        # The kind of authority taking the edge requires (ADR-0097 decision 2), a role token; absent when undeclared.
+        if transition.authority is not None:
+            edge["authority"] = transition.authority
         transitions.append(edge)
     document: dict[str, Any] = {"schema_version": _SERVED_DOCUMENT_SCHEMA, "id": lifecycle.id, "title": lifecycle.title}
     if lifecycle.description:
@@ -745,22 +769,34 @@ def _action(action: Any, where: str) -> dict[str, Any]:
     return entry
 
 
+#: The one member each action kind carries (``MissionLifecycleAction``: each branch requires its own and forbids the others).
+_ACTION_MEMBERS: dict[str, str] = {"executor_action": "executor_action", "run": "asset", "emit": "event"}
+
+
 def _served_action(action: Any, where: str) -> dict[str, Any]:
+    """The authored form of a served action; a kind without its member, or with another kind's member, is a mismatch."""
     kind = getattr(action, "kind", None)
+    present = {member for member in _ACTION_MEMBERS.values() if getattr(action, member, None) not in (None, "")}
+    if kind not in _ACTION_MEMBERS or present != {_ACTION_MEMBERS[kind]}:
+        raise _NoAnswer(
+            UnavailableCode.CONTRACT_MISMATCH,
+            f"the service answered an action of kind {kind!r} on {where} carrying {sorted(present) or 'no member'}; "
+            f"the contract gives that kind exactly its own member",
+        )
     config = _json(action.config, f"the config of an action on {where}") if getattr(action, "config", None) is not None else None
-    if kind == "executor_action" and getattr(action, "executor_action", None):
+    if kind == "executor_action":
         entry: dict[str, Any] = {"executor_action": action.executor_action}
         if config is not None:
             entry["config"] = config
         return entry
-    if kind == "run" and getattr(action, "asset", None) is not None:
+    if kind == "run":
         run: dict[str, Any] = {"asset": f"{action.asset.pack}::asset:{action.asset.id}"}
         if config is not None:
             run["config"] = config
         return {"run": run}
-    if kind == "emit" and getattr(action, "event", None) is not None and config is None:
-        return {"emit": {"namespace": action.event.namespace, "type": action.event.type}}
-    raise _NoAnswer(UnavailableCode.CONTRACT_MISMATCH, f"the service answered an action of kind {kind!r} on {where} without the member its kind requires")
+    if config is not None:
+        raise _NoAnswer(UnavailableCode.CONTRACT_MISMATCH, f"the service answered an emit action on {where} with a config, which an emit does not take")
+    return {"emit": {"namespace": action.event.namespace, "type": action.event.type}}
 
 
 def _json(text: str, what: str) -> Any:
