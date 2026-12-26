@@ -336,6 +336,18 @@
       "verdict": "in-mission",
       "wp": "WP05"
     },
+    "#6448": {
+      "evidence_ref": "Cited for history: status_lanes.py once mirrored the Events Lane enum; WP18 makes the constants Core-local",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#6608": {
       "evidence_ref": "Epic: S1b-alpha delivers the services-only cut-over for status and Mission rows. Follow-up: #6608 retargeted for what remains",
       "fr": null,
