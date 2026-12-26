@@ -457,7 +457,7 @@ Depends on WP11. No external gate. WP01 depends on it.
 ## Work Package WP17: Charter rc.12: authority on edges and steps (Priority: P1)
 
 **Goal**: Core consumes Charter rc.12 and applies an edge's `authority` and a step's `role` per ADR-0097 decision 5 and Keystone D7, through a resolver port with no resolver shipped.
-**Independent Test**: A move across an `authority: operator` edge is admitted as asserted with no source, decided by a test resolver when one is registered, and refused `AUTHORITY_SOURCE_UNAVAILABLE` for a source with no resolver, with nothing written; an edge without `authority` is unaffected.
+**Independent Test**: A move across an `authority: operator` edge is admitted as asserted with no source, decided by a test resolver when one is registered, refused `AUTHORITY_NOT_HELD` with nothing written when a test resolver answers "does not hold" (forced or not), and admitted as asserted with the notice `AUTHORITY_SOURCE_UNAVAILABLE` for a source with no resolver; an edge without `authority` is unaffected.
 **Prompt**: `tasks/WP17-charter-rc12-authority-on-edges.md`
 **Requirement Refs**: FR-017, FR-018, C-003, NFR-001, SC-006
 

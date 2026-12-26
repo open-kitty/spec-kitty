@@ -127,7 +127,7 @@ spec-kitty agent action implement WP12 --agent <name> --mission authored-states-
      - granting execution to a pack;
      - what a Mission Type without a lifecycle now means;
      - `on_transition` actions: recorded, not executed until S4 (FR-016);
-     - authority (FR-017 to FR-019): an edge's `authority` and a step's `role` under the activation's authority source; no source means asserted; a named source is unavailable because Core ships no resolver, which refuses only authority-requiring moves; rows record the authority from Events 13.0.0; cancelling the undertaking needs `operator` authority, built in S4.
+     - authority (FR-017 to FR-019): an edge's `authority` and a step's `role` under the activation's authority source; no source means asserted; a named source is unavailable because Core ships no resolver, which for now is reported and does not block (moves go through as asserted; refusals arrive with the first real resolver); rows record the authority from Events 13.0.0; cancelling the undertaking needs `operator` authority, built in S4.
   2. Remove statements made false by this Mission, such as the transitional limitations S1 listed.
 
 ### Subtask T058b – Documenting the manual migration route (Operator ruling, 25 Dec 2026, DM 01MAQSHQMJ7TT3W42471YFXB33)

@@ -73,9 +73,10 @@ If this WP was returned from review, the feedback reference is in the status eve
 - A lifecycle edge's `authority` and a step's `role` are applied as ADR-0097 decision 5 and Keystone D7 say (FR-017):
   - no authority source named: the move is taken, asserted by the actor;
   - source named and answering: an actor that does not hold the kind is refused `AUTHORITY_NOT_HELD`; one that holds it is admitted, verified;
-  - source named and unavailable: reported, and only decisions that require an authority are refused, `AUTHORITY_SOURCE_UNAVAILABLE`;
+  - source named and unavailable (no resolver, or no answer): the move goes through as asserted, with the reported notice `AUTHORITY_SOURCE_UNAVAILABLE` (not a refusal); a provider that is down keeps the seam's `on_unavailable` handling and the move goes through as asserted with the gap stated, with no new refusal. Transitional departure from ADR-0097 d5 / Keystone D7, retired with the first real resolver (Operator ruling 26 Dec 2026, "Never block for now"; Decision Moment 01MARP9T6N420K2ANDKEMJ41ED);
+  - `AUTHORITY_NOT_HELD` is exercised only through a test-registered resolver; it becomes live with the first real resolver, future work outside S1b-α;
   - never inferred from a step name, a state, a passed guard, a capability, a profile or a role pin.
-- The source is read from the activation through the provider seam and resolved only through a resolver port keyed by URI scheme. Core ships no resolver, so any named source is unavailable today (FR-018; Decision Moment 01MARNKWJJGMX9DCW8A5HH0S5V).
+- The source is read from the activation through the provider seam and resolved only through a resolver port keyed by URI scheme. Core ships no resolver, so any named source is unavailable today, reported and not blocking (FR-018; Decision Moment 01MARNKWJJGMX9DCW8A5HH0S5V).
 - An admitted move that required an authority reports `authority: {kind, basis, source?}` in its output (human and `--json`). Until Events 13.0.0 is adopted (WP05), the row does not carry it.
 - Refusals write nothing.
 
@@ -85,7 +86,7 @@ Read the Mission's `spec.md` (US5, FR-017 to FR-019, C-003, C-009), `plan.md` (I
 
 - **The doors.** WP04 decides asset guards in four status doors, before any lock: flat single (`status/emit.py`, about `:1130`), flat batch (`emit.py`, about `:1314`), transactional single (`coordination/status_transition.py`, about `:1711`) and transactional batch (about `:2010`), all through `emit._asset_guard_verdicts`. `move-task`, `agent status emit` and the `agent action implement/review` moves reach them. Decide authority in the same place, before any lock.
 - **Steps.** Step transitions go through `runtime_bridge_engine.py` (WP04's step-guard path). The moves a step declares in `work_package_moves` are made by `agent action implement/review` in α. Those are the two places Core performs a step, so a step's `role` applies there, together with the edge's authority for a move (ADR-0097 decision 2). `move-task` and `agent status emit` are not step acts: only the edge's authority applies. S1b-β's generic step execution inherits this.
-- **The source.** `ActivationConfig.authoritySource {uri}` is served by `getActivation` only (not `listActivations`), and is covered by the activation's revision, which the project's pointer pins. Read it inside the operation's one consultation (CLAUDE.md, "Governance Provider"). No pointer: no source. A provider that is unavailable is a different case from a named source that is unavailable: it keeps the seam's existing `on_unavailable` handling, and the refusal says which case applies. If that handling and D7 seem to disagree for an authority-requiring move, stop and ask.
+- **The source.** `ActivationConfig.authoritySource {uri}` is served by `getActivation` only (not `listActivations`), and is covered by the activation's revision, which the project's pointer pins. Read it inside the operation's one consultation (CLAUDE.md, "Governance Provider"). No pointer: no source. A provider that is unavailable is a different case from a named source that is unavailable: it keeps the seam's existing `on_unavailable` handling, an authority move goes through as asserted with the gap stated, and the notice says which case applies. Core adds no new refusal for it, though D7 would refuse: the Operator ruled "Never block for now" (26 Dec 2026, Decision Moment 01MARP9T6N420K2ANDKEMJ41ED), a transitional departure retired with the first real resolver.
 - **The actor.** Pass the move's actor as stated to the resolver. Core never treats the label as authority.
 - **Layers.** The decision lives in `specify_cli.core.authority`. `runtime` may reach it only within the `runtime` allowlist in `tests/architectural/test_layer_rules.py`; if the step path needs a new edge, inject the check instead of widening the allowlist.
 - **Out of scope:** cancelling the undertaking always requires `operator` (ADR-0097, open question 1); undertaking cancellation is S4's (spec C-009). Do not build it. Work Package cancellation by an authorised operator is S1b-β's. The row record is WP05's.
@@ -160,9 +161,9 @@ spec-kitty agent action implement WP17 --agent <name> --mission authored-states-
      - `AuthorityRequirement` (kind, and whether it comes from an edge or a step);
      - `AuthoritySource` (`uri`) and the `AuthorityResolver` protocol: given the kind, the actor and the source, answer holds, does not hold, or no answer;
      - a registry keyed by URI scheme, empty in Core; tests register a fake;
-     - one decision function returning `asserted`, `verified`, or a refusal with code `AUTHORITY_NOT_HELD` or `AUTHORITY_SOURCE_UNAVAILABLE`, naming the kind, the edge or step, the actor and the source.
-  2. Read `authoritySource` from the activation the pointer names, through `governance_provider` / `charter_provider`, within the operation's one consultation. No pointer: no source. Provider unavailable: the seam's existing handling, named as that case.
-  3. A requirement with no source is `asserted`. A named source whose scheme has no resolver is `AUTHORITY_SOURCE_UNAVAILABLE`, whose message says Core ships no resolver for that scheme.
+     - one decision function returning `asserted` (with the notice `AUTHORITY_SOURCE_UNAVAILABLE` when a named source cannot be queried), `verified`, or a refusal with code `AUTHORITY_NOT_HELD`, naming the kind, the edge or step, the actor and the source. The basis stays `asserted` / `verified`; the notice is not a row field.
+  2. Read `authoritySource` from the activation the pointer names, through `governance_provider` / `charter_provider`, within the operation's one consultation. No pointer: no source. Provider unavailable: the seam's existing handling, named as that case; an authority move is then asserted with the gap stated, no new refusal.
+  3. A requirement with no source is `asserted`. A named source whose scheme has no resolver, or whose resolver does not answer, is `asserted` with the reported notice `AUTHORITY_SOURCE_UNAVAILABLE`, whose message says the source is named but could not be queried (Core ships no resolver for that scheme). It never refuses (Decision Moment 01MARP9T6N420K2ANDKEMJ41ED).
   4. Return the decision as a value WP05 can put on the row (`kind`, `basis`, `source`), so the record needs no second decision.
 
 ### Subtask T082 – Enforce at the four status doors
@@ -171,7 +172,7 @@ spec-kitty agent action implement WP17 --agent <name> --mission authored-states-
   1. Next to `_asset_guard_verdicts`, before any lock, decide authority for each requested edge that declares one. Edges without `authority` are untouched, whatever the source's state.
   2. A refusal is a `TransitionError` with the named code, rendered like the guard refusals in `move-task` (human and `--json`), keeping `code: invalid_transition` and exposing the named code the way WP04's rework did (WP04 review cycle 1, issue 2). Nothing is written.
   3. An admitted move that required an authority reports `authority: {kind, basis, source?}` in its output.
-  4. A forced move does not bypass authority: `force` bridges guards, not the decision's authority (ADR-0097 decision 5). If an existing forced path cannot carry an actor to check, stop and ask.
+  4. A forced move does not bypass authority: `force` bridges guards, not the decision's authority (ADR-0097 decision 5). Confirmed by Operator ruling, 26 Dec 2026, "Force doesn't bypass (Recommended)" (Decision Moment 01MARP9XKE14B02Z3YSTZFY29G); today it bites only under a test-registered resolver. If an existing forced path cannot carry an actor to check, stop and ask.
 
 ### Subtask T083 – Step `role` where Core performs a step
 
@@ -186,10 +187,11 @@ spec-kitty agent action implement WP17 --agent <name> --mission authored-states-
   - `tests/status/test_authority_on_edges.py`, through `move-task` and `agent status emit` on a `tmp_path` pack whose edge declares `authority: operator`:
     - no pointer: admitted, output says asserted;
     - a source with a test resolver that answers holds / does not hold: admitted verified / `AUTHORITY_NOT_HELD`, nothing written;
-    - a source whose scheme has no resolver: `AUTHORITY_SOURCE_UNAVAILABLE`, nothing written; a move across an edge with no `authority` in the same Mission is admitted;
+    - a source whose scheme has no resolver, and a test resolver that does not answer: admitted as asserted, written, output carries the notice `AUTHORITY_SOURCE_UNAVAILABLE`; a move across an edge with no `authority` in the same Mission is admitted with no notice;
+    - a forced move under a test resolver that answers "does not hold": refused `AUTHORITY_NOT_HELD`;
     - `authority: generic` refused at supply;
     - a batch where one edge is refused writes nothing.
-  - `tests/next/test_step_role_authority.py`: a step with a `role` under an unavailable source is refused at `next`; a step without one proceeds.
+  - `tests/next/test_step_role_authority.py`: a step with a `role` under a test resolver that answers "does not hold" is refused at `next`; under an unavailable source it proceeds as asserted with the notice; a step without one proceeds.
   - The served path: a served transition's `authority` is recorded; a served activation's `authoritySource` is read (follow the existing served-path helpers).
 
 ## Test Strategy
@@ -198,7 +200,7 @@ spec-kitty agent action implement WP17 --agent <name> --mission authored-states-
 
 ## Risks & Mitigations
 
-- **A named source refuses every authority-requiring decision.** Core ships no resolver, so this is the ruling's consequence. The message names the scheme and says so.
+- **A named source cannot be queried.** Core ships no resolver, so every named source is unavailable; under the "Never block for now" ruling the move is asserted and the notice names the scheme. Authority enforcement is therefore inert outside tests until the first real resolver.
 - **Two "unavailable" cases.** A provider that is down and a named source that has no resolver are reported differently.
 - **No row record yet.** Until 13.0.0 is adopted (WP05), only the output carries the authority; say so in the history.
 
