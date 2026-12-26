@@ -4,27 +4,27 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: authored-states-and-asset-guards-01MAPJKZ
 mission_id: 01MAPJKZB214Z9QNQND5MAZMGB
-generated_at: '2026-12-26T17:39:44.869796+00:00'
+generated_at: '2026-12-26T17:41:22.383547+00:00'
 analyzer_agent: unknown
 input_artifacts:
   spec.md:
     path: .worktrees/authored-states-and-asset-guards-01MAPJKZ-coord/kitty-specs/authored-states-and-asset-guards-01MAPJKZ/spec.md
-    sha256: bbb70cdb2e5b6255943d7950e82508fa20936ca96f47fa9c822263cb69547527
+    sha256: 0ef94599fd6392a64de92c4074eb08faf5bc13b487a35bed234e4880f79f3ec9
   plan.md:
     path: .worktrees/authored-states-and-asset-guards-01MAPJKZ-coord/kitty-specs/authored-states-and-asset-guards-01MAPJKZ/plan.md
-    sha256: 94210ee6eccf63206afcfa9fc28141c77896efe4d6a1a0ab332bba9d8951fae6
+    sha256: db3a35dee4ff4ca8a258fc2f95b732b1342dd1a3d0e96c41d4f0e1e3125fef2b
   tasks.md:
     path: .worktrees/authored-states-and-asset-guards-01MAPJKZ-coord/kitty-specs/authored-states-and-asset-guards-01MAPJKZ/tasks.md
-    sha256: 52966483337f324387b1dd6dbcce9a977f9986594ac7e6603e0199f218e14343
+    sha256: b127f9efc4bdcf5d1b8917d570f228e541fb90f66fd3ca395342997419571568
   charter:
     path: .kittify/charter/charter.yaml
     sha256: d58f748015232674f41d64801e4e0f05f4b91771ac76b50a608eab48d6a42996
 verdict: ready
 issue_counts:
+  medium: 0
+  high: 0
   critical: 0
   low: 7
-  high: 0
-  medium: 0
   info: 0
 findings:
 - id: C1
@@ -50,7 +50,7 @@ findings:
 - id: D1
   severity: low
   category: pending-decision
-  summary: "Two Core-owner decisions pending confirmation: section 9 item 10 (retire the row-set guards, re-point commit_introducing_status_event to the claim's lane_head; one registration-removal migration) and item 16 (keep the hand-written stdlib launch client). Plus one application of the one-code ruling: LEDGER_UNPARSEABLE -> STATUS_LEDGER_UNPARSEABLE. WP07 T097 stops before deleting a guard if item 10 is not confirmed."
+  summary: "Two Core-owner decisions, confirmed 26 Dec: section 9 item 10 (retire the row-set guards, re-point commit_introducing_status_event to the claim's lane_head; one registration-removal migration) and item 16 (keep the hand-written stdlib launch client). Plus one application of the one-code ruling: LEDGER_UNPARSEABLE -> STATUS_LEDGER_UNPARSEABLE. WP07 T097 stops before deleting a guard if item 10 is not confirmed."
 - id: X1
   severity: low
   category: size
