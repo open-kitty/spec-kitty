@@ -71,6 +71,7 @@ If this WP was returned from review, the feedback reference is in the status eve
   - the move to Events 13;
   - status reads and writes go through the Events services, with the runtime they need (native build or Java 25);
   - close-and-keep: **every Mission made by any released Core before this one, rc9 included, is refused on this Core**, and the route is to finish or close it on a 12.x release;
+  - lead with the default (Operator ruling on #428, 26 Dec): **finish your open Missions before upgrading to the Events 13 line**. A "log them again" path may be described as consumer guidance only, never automated or offered by Core. Say the same on #8581 when the PR lands (comment only with the Operator's go-ahead);
   - `--trust-assets` and project execution grants;
   - Missions without Work Packages, and the insufficient-definition refusal;
   - Work Packages from any step.

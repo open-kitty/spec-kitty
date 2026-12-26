@@ -143,6 +143,14 @@ The Mission-level route also carries:
 
 Move every writer to the route. `decisions/index_fold.py` rebuilds the index from the history route instead of the file. Per the #402 Operator ruling of 26 Dec (about 00:30 UTC), each of the 14 types becomes `.v2`, with v1 removed. `definition` is required (a reference, or the `ungoverned`/`user-defined` marker), `mission_id` is a ULID, the `Idempotency-Key` is scoped per ledger, and the service keeps them in its Mission ledger. Exact field shapes come from #402.
 
+**Decision rows: one form (Operator, first-hand, 26 Dec, Decision Moment 01MAS5YB7F51P5FPMCF4NTT22A; Core's shapes sent to #402, built on #428 at cf96e30).**
+- Deferral and cancellation are written as their own rows: `event_type` `DecisionPointDeferred` / `DecisionPointCanceled` (CloudEvents names `decision.deferred.v2` / `decision.canceled.v2`; the route refuses those as `event_type`). Add `emit_decision_deferred` / `emit_decision_canceled` and call them where `decision defer` / `decision cancel` reach `emit_decision_resolved` today.
+- `decision.resolved.v2`'s `terminal_outcome` is the constant `resolved`. Never write a deferral or cancellation as Resolved.
+- Deferred/Canceled payload: `decision_point_id`, `origin_surface`, `run_id`, `mission_slug`, `mission_type`, `rationale` (required, non-empty), `deferred_by` / `canceled_by`, `state_entered_at`, `recorded_at`, plus `definition` and ULID `mission_id`. No `deferred_until`.
+- `decisions/index_fold.py` reads the three terminal types. Events enforces no ordering or finality: Core keeps deferred → resolved allowed (`is_allowed_terminal_reopen`) and canceled final.
+
+**#428 scope (Operator, 26 Dec, relayed by the Root Dispatcher).** #428 moves 29 Mission-level types to `.v2`. That adds `run.significance.evaluated`, `run.decision.timeoutexpired`, `run.decision.denied`, `mission.started`, `mission.closed`, `mission.completed`, `mission.cancelled` and `mission.phase.entered`. Move any Core writer of these to the route too; check which ones Core writes on the 13.0.0 tag. A foreign row in either ledger makes the Mission unknown on every route; map it to a named refusal, rendered by WP07's helper.
+
 **Lifecycle rows** (#402 branch `issue-402-mission-level-rows`, COMPATIBILITY.md 13.0.0 section; schemas in `src/spec_kitty_events/producer_contract/composed/legacy/*.v2.legacy.schema.json`):
 - (1) `payload.mission_id` (ULID) and `payload.definition` are required on all ten.
 - (2) `aggregate_id` is the Mission's ULID, not its slug, on `MissionCreated`, `Specify/Plan/Tasks` `Started`/`Completed`, `MissionReopened` and `FollowUpRecorded`. A slug is refused, and a mismatch is `MISSION_ID_CONFLICT`. `WPCreated` and `ReviewerSelfApproval` keep the WP as `aggregate_id`.
