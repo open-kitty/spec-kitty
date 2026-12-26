@@ -9,7 +9,7 @@ set is now narrow, and is computed here from the configured agents:
   credential and local-only files (``.codex/auth.json``, ``.gemini/.env``,
   ``.claude/settings.local.json`` ...), the state a project-local Codex home
   writes (``agent_utils.codex_home``), and the state folders of Vibe, Pi,
-  Letta and Copilot. These guard a credential, not ownership, so they never
+  Letta, Devin and Copilot. These guard a credential, not ownership, so they never
   depend on config.
 - **Generated command files** (``<command dir>/spec-kitty.*``) for each
   configured slash-command agent.
@@ -69,7 +69,9 @@ _SECRET_ENTRIES: tuple[str, ...] = (
 )
 
 #: Folders that hold an agent's runtime state, sessions or auth; ignored whole.
-STATE_DIR_ENTRIES: tuple[str, ...] = (".vibe/", ".pi/", ".letta/", ".github/copilot/")
+#: ``.devin/`` joined in #2551 (Operator ruling): like ``.pi/``, it is a skill root
+#: Spec Kitty never writes to (Devin's command skills go to ``.agents/skills/``).
+STATE_DIR_ENTRIES: tuple[str, ...] = (".vibe/", ".pi/", ".letta/", ".devin/", ".github/copilot/")
 
 #: Skill-folder names reserved for Spec Kitty (CLAUDE.md, "Pack skills").
 _RESERVED_SKILL_DIR_PATTERNS: tuple[str, ...] = ("spec-kitty/", "spec-kitty-*/", "spec-kitty.*/", "spk-*/")
