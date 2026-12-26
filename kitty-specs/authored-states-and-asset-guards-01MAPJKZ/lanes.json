@@ -6,29 +6,6 @@
   "target_branch": "feat/authored-states-and-asset-guards",
   "lanes": [
     {
-      "lane_id": "lane-a",
-      "wp_ids": [
-        "WP01"
-      ],
-      "write_scope": [
-        "tests/_support/fixtures/open_packs/**",
-        "tests/_support/mission_definition.py",
-        "tests/_support/specimen_matrix.py",
-        "tests/_support/status_rows.py",
-        "tests/_support/test_specimen_matrix_harness.py"
-      ],
-      "predicted_surfaces": [
-        "api",
-        "app-shell",
-        "artifact-rendering",
-        "legacy-cleanup",
-        "tests",
-        "tracker-integration"
-      ],
-      "depends_on_lanes": [],
-      "parallel_group": 0
-    },
-    {
       "lane_id": "lane-b",
       "wp_ids": [
         "WP02"
@@ -113,13 +90,95 @@
       "parallel_group": 1
     },
     {
+      "lane_id": "lane-k",
+      "wp_ids": [
+        "WP11"
+      ],
+      "write_scope": [
+        "src/runtime/next/definition_notices.py",
+        "tests/next/test_definition_notices.py"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "tracker-integration"
+      ],
+      "depends_on_lanes": [
+        "lane-c",
+        "lane-d"
+      ],
+      "parallel_group": 2
+    },
+    {
+      "lane_id": "lane-p",
+      "wp_ids": [
+        "WP16"
+      ],
+      "write_scope": [
+        "src/runtime/next/transition_actions.py",
+        "tests/next/test_transition_actions_recorded.py"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "tracker-integration"
+      ],
+      "depends_on_lanes": [
+        "lane-k"
+      ],
+      "parallel_group": 3
+    },
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "tests/_support/fixtures/open_packs/**",
+        "tests/_support/mission_definition.py",
+        "tests/_support/specimen_matrix.py",
+        "tests/_support/status_rows.py",
+        "tests/_support/test_specimen_matrix_harness.py"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "app-shell",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "tests",
+        "tracker-integration"
+      ],
+      "depends_on_lanes": [
+        "lane-p"
+      ],
+      "parallel_group": 4
+    },
+    {
+      "lane_id": "lane-q",
+      "wp_ids": [
+        "WP17"
+      ],
+      "write_scope": [
+        "pins/charter-service.source.yaml",
+        "src/specify_cli/core/authority.py",
+        "tests/next/test_step_role_authority.py",
+        "tests/status/test_authority_on_edges.py"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "tracker-integration"
+      ],
+      "depends_on_lanes": [
+        "lane-p"
+      ],
+      "parallel_group": 4
+    },
+    {
       "lane_id": "lane-e",
       "wp_ids": [
         "WP05"
       ],
       "write_scope": [
         ".kittify/release/shared-package-compatibility.json",
-        "pins/charter-service.source.yaml",
         "pins/write-service.source.yaml",
         "pyproject.toml",
         "scripts/release/build_simple_index.py",
@@ -147,28 +206,10 @@
       "depends_on_lanes": [
         "lane-a",
         "lane-d",
-        "lane-n"
+        "lane-n",
+        "lane-q"
       ],
-      "parallel_group": 2
-    },
-    {
-      "lane_id": "lane-k",
-      "wp_ids": [
-        "WP11"
-      ],
-      "write_scope": [
-        "src/runtime/next/definition_notices.py",
-        "tests/next/test_definition_notices.py"
-      ],
-      "predicted_surfaces": [
-        "api",
-        "tracker-integration"
-      ],
-      "depends_on_lanes": [
-        "lane-c",
-        "lane-d"
-      ],
-      "parallel_group": 2
+      "parallel_group": 5
     },
     {
       "lane_id": "lane-f",
@@ -191,7 +232,7 @@
       "depends_on_lanes": [
         "lane-e"
       ],
-      "parallel_group": 3
+      "parallel_group": 6
     },
     {
       "lane_id": "lane-g",
@@ -218,7 +259,7 @@
       "depends_on_lanes": [
         "lane-f"
       ],
-      "parallel_group": 4
+      "parallel_group": 7
     },
     {
       "lane_id": "lane-o",
@@ -232,6 +273,7 @@
       ],
       "predicted_surfaces": [
         "api",
+        "artifact-rendering",
         "legacy-cleanup",
         "tracker-integration"
       ],
@@ -239,7 +281,7 @@
         "lane-e",
         "lane-f"
       ],
-      "parallel_group": 4
+      "parallel_group": 7
     },
     {
       "lane_id": "lane-h",
@@ -265,7 +307,7 @@
         "lane-d",
         "lane-g"
       ],
-      "parallel_group": 5
+      "parallel_group": 8
     },
     {
       "lane_id": "lane-i",
@@ -294,7 +336,7 @@
         "lane-c",
         "lane-h"
       ],
-      "parallel_group": 6
+      "parallel_group": 9
     },
     {
       "lane_id": "lane-j",
@@ -320,7 +362,7 @@
         "lane-e",
         "lane-i"
       ],
-      "parallel_group": 7
+      "parallel_group": 10
     },
     {
       "lane_id": "lane-l",
@@ -344,9 +386,10 @@
         "lane-i",
         "lane-j",
         "lane-k",
-        "lane-o"
+        "lane-o",
+        "lane-q"
       ],
-      "parallel_group": 8
+      "parallel_group": 11
     },
     {
       "lane_id": "lane-m",
@@ -369,10 +412,10 @@
         "lane-k",
         "lane-o"
       ],
-      "parallel_group": 8
+      "parallel_group": 11
     }
   ],
-  "computed_at": "2026-12-25T21:19:34.308263+00:00",
+  "computed_at": "2026-12-26T08:03:24.508166+00:00",
   "computed_from": "dependency_graph+ownership",
   "planning_artifact_wps": [],
   "planning_commit_sha": "5b203a2eece1803edf4a657dd0458393d7a746c6"

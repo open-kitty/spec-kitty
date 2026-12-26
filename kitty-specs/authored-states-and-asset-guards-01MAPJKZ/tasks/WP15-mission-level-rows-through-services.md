@@ -7,6 +7,7 @@ dependencies:
 requirement_refs:
 - FR-001
 - C-008
+- FR-019
 planning_base_branch: feat/authored-states-and-asset-guards
 merge_target_branch: feat/authored-states-and-asset-guards
 branch_strategy: Planning artifacts for this mission were generated on feat/authored-states-and-asset-guards. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/authored-states-and-asset-guards unless the human explicitly redirects the landing branch.
@@ -131,6 +132,8 @@ spec-kitty agent action implement WP15 --agent <name> --mission authored-states-
   1. Replace each append to `mission-events.jsonl` with the client call, addressed by `mission_id`, rows per #402 carrying `definition` (the frozen Mission Type definition and fingerprint).
   2. Keep the record-before-journal ordering, and `ProgressionRecordUnwritable` on failure.
   3. Map a previous-row refusal to a named refusal, if the contract has one.
+
+- **Authority (FR-019).** Where #402's route carries the optional authority record (spec-kitty-events #429, in 13.0.0), write it on a step row from WP17's decision for a step with a `role`; leave it absent otherwise.
 
 ### Also in scope (Operator, 26 Dec; spec-kitty-events #427)
 

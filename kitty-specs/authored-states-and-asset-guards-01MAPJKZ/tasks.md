@@ -12,10 +12,10 @@ description: "Work packages for S1b-α: authored states and asset guards"
 **Organization**: Subtasks (`Txxx`) roll up into work packages (`WPxx`). Record subtask completion with `spec-kitty agent tasks mark-status <Txxx> --status done`. The event log is the authority, so there are no boxes to tick here.
 
 **External gates** (spec C-001; plan, Technical Context). A work package that depends on a gate must not be claimed until the gate holds. The two gates:
-- **Open Packs 0.5.0 released** (with open-packs#511 renaming the guards' parameter to `mission_directory`): WP01.
-- **The joint Events 13.0.0 release** (#404 launcher, #405 write and read clients, #411 read fields), with every maintained reader on 13: WP05 and everything after it.
+- **Open Packs 0.5.0 released** (with open-packs#511 renaming the guards' parameter to `mission_directory`): WP01. Holds since 26 Dec (v0.5.0, 1db6950a43); WP01 also waits for WP16.
+- **The joint Events 13.0.0 release** (#404 launcher, #405 write and read clients, #411 read fields, and spec-kitty-events #429, the authority record), with every maintained reader on 13: WP05 and everything after it.
 
-WP02, WP03, WP04 and WP11 need no external gate. They can proceed now against Events 12, because their tests don't depend on the row shape.
+WP02, WP03, WP04, WP11, WP16 and WP17 need no external gate. WP17 needs only the Charter rc.12 releases, which are out (26 Dec). They can proceed now against Events 12, because their tests don't depend on the row shape.
 
 ## Subtask Index
 
@@ -35,7 +35,7 @@ WP02, WP03, WP04 and WP11 need no external gate. They can proceed now against Ev
 | T012 | Record the execution grant from `--trust-assets` | WP03 | |
 | T013 | Project grant for a Charter-served pack and revision | WP03 | |
 | T014 | Fetch a Charter-served pack's asset payloads into the record | WP03 | |
-| T015 | Charter service pin to `service-v0.1.0-rc.11` (moved from WP03) | WP05 | |
+| T015 | Charter service pin to `service-v0.1.0-rc.12` (moved from WP03, then WP05) | WP17 | |
 | T016 | Tests for carriage, grant scope and tamper detection | WP03 | |
 | T017 | Load-time check of asset references and executables | WP04 | |
 | T018 | Generic execution facts in the guard context | WP04 | |
@@ -43,7 +43,7 @@ WP02, WP03, WP04 and WP11 need no external gate. They can proceed now against Ev
 | T020 | Evaluate guards before the write, outside any lock | WP04 | |
 | T021 | Name the outcome in every refusal (move-task, next, step transitions) | WP04 | |
 | T022 | Move-level tests for all four outcomes | WP04 | |
-| T023 | Dependency pins: Events 13, both service clients, Charter client rc11 | WP05 | |
+| T023 | Dependency pins: Events 13 and both service clients | WP05 | |
 | T024 | Launch or reach the write service under the #404 contract | WP05 | |
 | T025 | `StatusEvent` with `definition`, open names, `from_lane: null` | WP05 | |
 | T026 | Write rows through the client; stale `from_lane` is re-decided | WP05 | |
@@ -94,6 +94,18 @@ WP02, WP03, WP04 and WP11 need no external gate. They can proceed now against Ev
 | T071 | Mission creation through the client | WP15 | |
 | T072 | Mission-level reads and replay through the read client | WP15 | |
 | T073 | Mission-level row tests | WP15 | |
+| T074 | Read and record `on_transition` | WP16 | |
+| T075 | The served path keeps the actions | WP16 | |
+| T076 | The `TRANSITION_ACTION_RECORDED` notice | WP16 | |
+| T077 | Transition-action tests | WP16 | |
+| T078 | The Charter client to 0.2.0rc12 | WP17 | |
+| T079 | The vendored packs fixtures to rc.7 | WP17 | [P] |
+| T080 | Read `authority` on a transition | WP17 | |
+| T081 | The authority source and the resolver port | WP17 | |
+| T082 | Enforce authority at the four status doors | WP17 | |
+| T083 | Step `role` where Core performs a step | WP17 | |
+| T084 | Authority tests | WP17 | |
+| T085 | Record the authority on rows (spec-kitty-events #429) | WP05 | |
 
 ---
 
@@ -115,7 +127,7 @@ T005 Repair tests the re-pin breaks (WP01)
 
 ### Dependencies
 
-None, beyond the external gate.
+Depends on WP16 (Open Packs v0.5.0 carries `on_transition`; the external gate holds).
 
 ### Risks & Mitigations
 
@@ -196,22 +208,22 @@ Depends on WP02 and WP03.
 **Goal**: Every work-package row carries `definition` and authored state names, and is written by the Events write service through its client.
 **Independent Test**: A `move-task` writes a row through the service. The row carries `definition`, and a Work Package's first row has `from_lane: null`. Core holds no direct append path.
 **Prompt**: `tasks/WP05-events13-rows-through-write-service.md`
-**Requirement Refs**: FR-001, FR-002, FR-010, C-001
-**External gate**: the joint Events 13.0.0 release (C-001).
+**Requirement Refs**: FR-001, FR-002, FR-010, FR-019, C-001
+**External gate**: the joint Events 13.0.0 release (C-001), which carries spec-kitty-events #429.
 
 ### Included Subtasks
 
-T023 Dependency pins: Events 13, both service clients, Charter client rc11 (WP05)
-T015 Charter service pin to `service-v0.1.0-rc.11` (moved from WP03) (WP05)
+T023 Dependency pins: Events 13 and both service clients (WP05)
 T024 Launch or reach the write service under the #404 contract (WP05)
 T025 `StatusEvent` with `definition`, open names, `from_lane: null` (WP05)
 T026 Write rows through the client; stale `from_lane` is re-decided (WP05)
 T027 Switch the row factory and repair the tests it breaks (WP05)
 T028 Write-path contract and end-to-end tests (WP05)
+T085 Record the authority on rows (spec-kitty-events #429) (WP05)
 
 ### Dependencies
 
-Depends on WP01, WP04 and WP14.
+Depends on WP01, WP04, WP14 and WP17. The authority record (FR-019) is folded in here: this WP builds every row and adopts 13.0.0, which carries #429, so a separate WP would only edit these files from outside.
 
 ---
 
@@ -358,7 +370,7 @@ T066 Align remaining D-6 wording in docs; issue dispositions (WP12)
 
 ### Dependencies
 
-Depends on WP07, WP09, WP10 and WP11.
+Depends on WP07, WP09, WP10, WP11, WP15 and WP17.
 
 ---
 
@@ -422,12 +434,59 @@ Depends on WP05 and WP06.
 
 ---
 
+## Work Package WP16: Lifecycle transitions record their actions (Priority: P0)
+
+**Goal**: Core supplies a lifecycle whose edges carry `on_transition` actions, records them with the definition, and executes none of them; supply names each.
+**Independent Test**: The released Open Packs v0.5.0 software-dev supplies unmodified. A `tmp_path` pack with one action of each kind is recorded in order; a malformed action is refused; supply prints `TRANSITION_ACTION_RECORDED`; a move across the edge runs nothing.
+**Prompt**: `tasks/WP16-transition-actions-recorded.md`
+**Requirement Refs**: FR-016, FR-008, SC-006
+
+### Included Subtasks
+
+T074 Read and record `on_transition` (WP16)
+T075 The served path keeps the actions (WP16)
+T076 The `TRANSITION_ACTION_RECORDED` notice (WP16)
+T077 Transition-action tests (WP16)
+
+### Dependencies
+
+Depends on WP11. No external gate. WP01 depends on it.
+
+---
+
+## Work Package WP17: Charter rc.12: authority on edges and steps (Priority: P1)
+
+**Goal**: Core consumes Charter rc.12 and applies an edge's `authority` and a step's `role` per ADR-0097 decision 5 and Keystone D7, through a resolver port with no resolver shipped.
+**Independent Test**: A move across an `authority: operator` edge is admitted as asserted with no source, decided by a test resolver when one is registered, and refused `AUTHORITY_SOURCE_UNAVAILABLE` for a source with no resolver, with nothing written; an edge without `authority` is unaffected.
+**Prompt**: `tasks/WP17-charter-rc12-authority-on-edges.md`
+**Requirement Refs**: FR-017, FR-018, C-003, NFR-001, SC-006
+
+### Included Subtasks
+
+T078 The Charter client to 0.2.0rc12 (WP17)
+T015 Charter service pin to `service-v0.1.0-rc.12` (moved from WP05) (WP17)
+T079 The vendored packs fixtures to rc.7 (WP17)
+T080 Read `authority` on a transition (WP17)
+T081 The authority source and the resolver port (WP17)
+T082 Enforce authority at the four status doors (WP17)
+T083 Step `role` where Core performs a step (WP17)
+T084 Authority tests (WP17)
+
+### Dependencies
+
+Depends on WP16 (both edit the transition reader and the served lifecycle). No Events gate. WP05 depends on it, because both edit `pyproject.toml` and `uv.lock`. T015 moved here from WP05 because the service pin needs no Events 13 and sits with the client pin.
+
+---
+
 ## Sequencing
 
 ```mermaid
 flowchart LR
   WP14 --> WP05
   WP04 --> WP05
+  WP11 --> WP16 --> WP01
+  WP16 --> WP17 --> WP05
+  WP17 --> WP12
   WP01 --> WP05 --> WP06 --> WP07 --> WP08 --> WP09 --> WP10
   WP02 --> WP04
   WP03 --> WP04 --> WP08

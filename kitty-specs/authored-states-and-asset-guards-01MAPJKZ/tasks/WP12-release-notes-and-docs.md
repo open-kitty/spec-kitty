@@ -7,6 +7,7 @@ dependencies:
 - WP10
 - WP11
 - WP15
+- WP17
 requirement_refs:
 - FR-010
 planning_base_branch: feat/authored-states-and-asset-guards
@@ -124,7 +125,9 @@ spec-kitty agent action implement WP12 --agent <name> --mission authored-states-
      - which Missions are refused, and how to finish or close them on 12.x (name the last 12.x release);
      - installing the service runtime;
      - granting execution to a pack;
-     - what a Mission Type without a lifecycle now means.
+     - what a Mission Type without a lifecycle now means;
+     - `on_transition` actions: recorded, not executed until S4 (FR-016);
+     - authority (FR-017 to FR-019): an edge's `authority` and a step's `role` under the activation's authority source; no source means asserted; a named source is unavailable because Core ships no resolver, which refuses only authority-requiring moves; rows record the authority from Events 13.0.0; cancelling the undertaking needs `operator` authority, built in S4.
   2. Remove statements made false by this Mission, such as the transitional limitations S1 listed.
 
 ### Subtask T058b – Documenting the manual migration route (Operator ruling, 25 Dec 2026, DM 01MAQSHQMJ7TT3W42471YFXB33)
@@ -138,7 +141,7 @@ State plainly that this is a manual operator act, that history before it is not 
 
 ### Subtask T059 – Changelog fragments
 
-- **Steps**: write two fragments, `changed` (Events 13, services, close-and-keep) and `added` (asset guards, grants, finalize from any step, notices), each within the README's limits.
+- **Steps**: write two fragments, `changed` (Events 13, services, close-and-keep) and `added` (asset guards, grants, finalize from any step, notices, recorded transition actions, authority on edges and steps, Charter rc.12), each within the README's limits.
 - **Parallel?**: yes.
 
 ### Subtask T060 – Architecture doc and CLAUDE.md

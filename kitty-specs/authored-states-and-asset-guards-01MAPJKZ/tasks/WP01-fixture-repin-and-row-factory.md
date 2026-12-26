@@ -1,13 +1,17 @@
 ---
 work_package_id: WP01
 title: Fixture re-pin and the row factory
-dependencies: []
+dependencies:
+- WP16
 requirement_refs:
 - FR-005
 - FR-011
 planning_base_branch: feat/authored-states-and-asset-guards
 merge_target_branch: feat/authored-states-and-asset-guards
 branch_strategy: Planning artifacts for this mission were generated on feat/authored-states-and-asset-guards. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/authored-states-and-asset-guards unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-authored-states-and-asset-guards-01MAPJKZ
+base_commit: 3c2850df1a0eefafc20fc46bb78f94168f645b24
+created_at: '2026-12-26T02:50:05.179617+00:00'
 subtasks:
 - T001
 - T002
@@ -59,7 +63,9 @@ If this WP was returned from review, the feedback reference is in the status eve
 
 ---
 
-> **External gate.** Open Packs 0.5.0 must be **released**, as a tag with a published release, and must carry open-packs#511, so that the research-inquiry guards read `parameters.mission_directory`. On 25 Dec 2026 its changelog was prepared on `main` (15ca9fc), but it was not released. Check with `git -C <open-packs clone> tag --contains <commit>` and the Open Packs releases page. Do not claim this WP until it holds; if it does not, stop and report.
+> **External gate: holds.** Open Packs v0.5.0 is released (tag object ee07bc34, commit 1db6950a43; checked 26 Dec 2026 02:50 UTC).
+>
+> **Depends on WP16** (planning amendment, 26 Dec 2026; Decision Moment 01MARNKGS9YAJR4JMPRTN23ZGD). v0.5.0's foundation work-package lifecycle carries `on_transition: [{executor_action: land}]` on `approved -> done`, which this Core refused (`MISSION_DEFINITION_UNSUPPORTED_FIELD`; this WP's history, 26 Dec 02:52). WP16 makes Core record it without executing it. Re-pin only on a base that includes WP16, and vendor the release **unmodified**: no overlay, no dropped key.
 
 ## Objectives & Success Criteria
 
@@ -111,13 +117,19 @@ spec-kitty agent action implement WP01 --agent <name> --mission authored-states-
 - **Steps**:
   1. Clone or fetch `open-kitty/open-packs` and check out the 0.5.0 release commit. Record the tag and the commit SHA.
   2. Under `tests/_support/fixtures/open_packs/<release sha>/`, vendor the files the pinned Mission Types need:
-     - `packs/foundation`: the software-dev, research and plan Mission Types and their step prompts and templates, `lifecycles/work-package.lifecycle.yaml`, and the guards it names;
+     - `packs/foundation`: the software-dev and plan Mission Types and their step prompts and templates, `lifecycles/work-package.lifecycle.yaml`, and the guards it names;
+     - `packs/planning-analysis`: `missions/research/**` (at v0.5.0 `research` is here, not in foundation);
+     - `packs/writing`: `missions/documentation/**`;
+     - `packs/quality-assurance`: `missions/qa/**`;
+     - `packs/cave-kitty`: `missions/cave-dev/**`;
      - `packs/analysis-research`: `missions/research-inquiry/**`, `lifecycles/**`, `guards/**`, `assets/**`.
+     Plus whatever each of these references from another pack (lifecycles, guards); check each loads through the public supply route.
      Keep the layout the definition loader expects; read `_stage_pack_mission_type` in `src/runtime/next/mission_definition.py`.
   3. Update `OPEN_PACKS_SHA` and the release note constant, and add `research-inquiry` to `PINNED_MISSION_TYPES` only if shared fixtures should supply it by default. Otherwise expose a separate constant for it.
-  4. Delete the old vendored tree once nothing references it.
+  4. Delete the old `138e9173…` vendored tree once nothing references it. `ALL_PINNED_MISSION_TYPES` also needs `documentation`, `qa` and `cave-dev`, so they are vendored from v0.5.0 above before the old tree goes.
+  5. Retire the `requirement_kinds` overlay (`REQUIREMENT_KINDS_REVISION`): v0.5.0 carries `requirement_kinds` itself, and the pinned files must equal the release.
 - **Files**: `tests/_support/mission_definition.py`, `tests/_support/fixtures/open_packs/**`.
-- **Notes**: copy exactly; edit no vendored file. If the release lacks #511, stop: the gate does not hold.
+- **Notes**: copy exactly; edit no vendored file. If a released definition still fails to load on a base that includes WP16, stop and report the code; do not patch the fixture.
 
 ### Subtask T002 – Teach the fixture loader to copy lifecycles, guards and assets
 

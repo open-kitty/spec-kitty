@@ -5,22 +5,24 @@ dependencies:
 - WP01
 - WP04
 - WP14
+- WP17
 requirement_refs:
 - C-001
 - FR-001
 - FR-002
 - FR-010
+- FR-019
 planning_base_branch: feat/authored-states-and-asset-guards
 merge_target_branch: feat/authored-states-and-asset-guards
 branch_strategy: Planning artifacts for this mission were generated on feat/authored-states-and-asset-guards. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/authored-states-and-asset-guards unless the human explicitly redirects the landing branch.
 subtasks:
 - T023
-- T015
 - T024
 - T025
 - T026
 - T027
 - T028
+- T085
 phase: Phase 2 - Events 13
 history:
 - at: '2026-12-25T19:40:00Z'
@@ -39,7 +41,6 @@ owned_files:
 - .kittify/release/shared-package-compatibility.json
 - scripts/release/build_simple_index.py
 - pins/write-service.source.yaml
-- pins/charter-service.source.yaml
 - src/specify_cli/services/launcher.py
 - src/specify_cli/services/host.py
 - src/specify_cli/services/client.py
@@ -82,11 +83,12 @@ If this WP was returned from review, the feedback reference is in the status eve
 
 ## Objectives & Success Criteria
 
-- Core depends on `spec-kitty-events>=13,<14`, the write and read service clients and `openkitty-charter-client==0.2.0rc11`, all from core's release index, hash-locked.
+- Core depends on `spec-kitty-events>=13,<14` and the write and read service clients, from core's release index, hash-locked. The Charter client (0.2.0rc12) and service pin (rc.12) are WP17's, which this WP depends on.
 - `pins/write-service.source.yaml` pins the write service build.
 - Every work-package row Core writes carries `definition`, a `{lifecycle_id, definition_ref, revision}` triple (data-model.md; research R-2), and authored state names. A Work Package's first row has `from_lane: null`.
 - Rows are written only through the Events write service's client (FR-001; Decision Moment 01MAQ8GV65419AA7GFK3SQ01Q4). Core's direct appends to `status.events.jsonl` are removed.
 - A stale `from_lane` refusal from the service (409, `stale_from_lane`) is reported as a named refusal: the caller re-reads and decides again. There is no blind retry of the same row.
+- Each row of a move that required an authority records it (`authority {kind, basis, source?}`, spec-kitty-events #429, carried by 13.0.0; FR-019), from WP17's decision.
 - Commit and placement on the status surface (the coordination worktree or the Mission branch checkout) stay Core's, after the service appends (research R-4).
 
 ## Context & Constraints
@@ -163,21 +165,13 @@ Python client diff: `docs/guides/python-client.md` on that branch.
 - **Steps**:
   1. `pyproject.toml`:
      - `spec-kitty-events>=13,<14`;
-     - the write and read client packages at their released versions;
-     - the `charter` extra at `openkitty-charter-client==0.2.0rc11`.
+     - the write and read client packages at their released versions.
+     The `charter` extra is already at `openkitty-charter-client==0.2.0rc12` (WP17); leave it.
   2. Run `uv lock` against the release index, and record the hashes in `.kittify/release/shared-package-compatibility.json`.
   3. Extend `build_simple_index.py` so the index serves the client projects. Check the hashes against `SHA256SUMS`.
   4. Run `spec-kitty service vendor --service write-service --tag <service-v… carrying #404>` to create `pins/write-service.source.yaml`.
   5. Run `scripts/release/check_shared_package_drift.py` and `pytest tests/architectural/test_pyproject_shape.py tests/architectural/test_shared_package_boundary.py`.
 - **Notes**: if the client wheels are not on core's index yet, stop and report. Do not use a direct reference or `[tool.uv.sources]`.
-
-### Subtask T015 – Charter service pin (moved from WP03)
-
-- **Steps**:
-  1. Run `spec-kitty service vendor --service charter-service --tag service-v0.1.0-rc.11` in a session with GitHub API access to open-kitty/spec-kitty-charter (the attestation check needs it).
-  2. Confirm the jar sha256 `585c1083a9241dbdbb573db57657072fd520f1e48afaf751bd5f92d43868fb54` against the release's `SHA256SUMS`.
-  3. Never hand-edit the pin.
-  4. Also update `pins/README.md` and `docs/development/how-to/service-pins.md`, which still say the read service is CI-only (review finding on WP14).
 
 ### Subtask T024 – Launch or reach the write service
 
@@ -234,6 +228,17 @@ Python client diff: `docs/guides/python-client.md` on that branch.
   - the first row has `from_lane: null`;
   - a stale `from_lane` is refused by name, with nothing written;
   - no code path appends to `status.events.jsonl` directly (assert behaviour: with the service unavailable, the move is refused, not written locally).
+
+### Subtask T085 – Record the authority on rows (FR-019)
+
+- **Purpose**: Events 13.0.0 carries spec-kitty-events #429, an optional authority record on transition rows. Folded here because this WP builds every row and adopts 13.0.0 (Operator via the Root Dispatcher, 26 Dec 2026).
+- **Steps**:
+  1. Read the released field's name and shape from Events 13.0.0; #429 proposed `authority: {kind, basis: asserted|verified, source?}`, but the shape is Events'.
+  2. In `build_status_event`, write it from WP17's decision for every move whose edge or step required an authority; leave it absent otherwise. `source` only when verified.
+  3. Write it through the client on all four doors; batch rows carry their own.
+  4. Remove any "not recorded on rows" wording WP17 left in output or history notes, and tell WP12 if the upgrade guide already describes the gap.
+  5. Tests in `tests/status/test_events13_write.py`: an asserted move records `basis: asserted` and no source; a verified move (test resolver) records the source; an edge with no authority records none; the row validates against the 13.0.0 schema.
+- **Notes**: Mission-level step rows carry it where #402's route does; that is WP15's.
 
 ## Test Strategy
 
