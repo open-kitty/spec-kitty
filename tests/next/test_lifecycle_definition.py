@@ -191,6 +191,21 @@ def _in_guard(guard: str, change: Callable[[dict[str, Any]], object]) -> Plant:
     return lambda directory: _edit(directory / "guards" / f"{guard}.guard.yaml", change)
 
 
+def _with_asset(guard: str, implemented_by: str, executable: dict[str, Any]) -> Plant:
+    """``guard`` implemented by the asset ``review-ref-check``, carried in ``assets/`` with ``executable``."""
+
+    def plant(directory: Path) -> None:
+        _edit(directory / "guards" / f"{guard}.guard.yaml", lambda data: data.update(implemented_by=implemented_by))
+        assets = directory / "assets"
+        assets.mkdir(exist_ok=True)
+        entry = str(executable["entry"])
+        (assets / entry).write_text("print('{}')\n", encoding="utf-8")
+        sidecar = {"id": "review-ref-check", "path": entry, "executable": executable}
+        (assets / f"{entry}.asset.yaml").write_text(yaml.safe_dump(sidecar), encoding="utf-8")
+
+    return plant
+
+
 def _both(*plants: Plant) -> Plant:
     def plant(directory: Path) -> None:
         for each in plants:
@@ -224,15 +239,16 @@ _PLANTED: dict[str, tuple[Plant, str, str]] = {
     # An edge Events 12 cannot record unforced is refused at the move, not at supply (Operator
     # ruling, 25 Dec 2026): tests/status/test_recorded_lifecycle_legality.py.
     "unknown builtin": (_in_guard("review-ref", lambda data: data.update(implemented_by="builtin:coffee-ready")), "GUARD_BUILTIN_UNKNOWN", "builtin:coffee-ready"),
-    "asset guard of this pack": (
-        _in_guard("review-ref", lambda data: data.update(implemented_by="asset:review-ref-check")),
-        "GUARD_ASSET_UNSUPPORTED",
-        "'review-ref'",
+    # An asset guard loads (FR-006); one whose carried asset cannot run as declared is refused by name.
+    "asset guard whose runtime this Core does not run": (
+        _with_asset("review-ref", "asset:review-ref-check", {"runtime": "node", "min_version": "20", "entry": "check.js"}),
+        "GUARD_ASSET_MALFORMED",
+        "'node'",
     ),
-    "asset guard of another pack": (
-        _in_guard("review-ref", lambda data: data.update(implemented_by="other::asset:check")),
-        "GUARD_ASSET_UNSUPPORTED",
-        "other::asset:check",
+    "asset guard of another pack whose min_version is not a version": (
+        _with_asset("review-ref", "other::asset:review-ref-check", {"runtime": "python", "min_version": "latest", "entry": "check.py"}),
+        "GUARD_ASSET_MALFORMED",
+        "'latest'",
     ),
     "lifecycle file absent": (lambda directory: shutil.rmtree(directory / "lifecycles"), "LIFECYCLE_REFERENCE_UNRESOLVED", "'work-package'"),
     "guard file absent": (lambda directory: (directory / "guards/review-ref.guard.yaml").unlink(), "LIFECYCLE_REFERENCE_UNRESOLVED", "'review-ref'"),

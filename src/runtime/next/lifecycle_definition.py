@@ -25,9 +25,15 @@ refuses by name what this Core cannot execute, creating nothing:
   package's public API at run time. An edge Events 12 cannot record unforced is
   refused at the move, by ``move-task`` (Operator ruling, 25 Dec 2026).
 * ``GUARD_BUILTIN_UNKNOWN``: a ``builtin:`` outside the six of ``guard.schema.json``.
-* ``GUARD_ASSET_UNSUPPORTED`` (spec C-006): every ``asset:`` guard, whatever its pack.
-* ``GUARD_NOT_APPLICABLE_TO_STEP``: a step transition guarded by anything but
-  ``transition-context-complete`` or ``review-ref``.
+* ``GUARD_ASSET_MALFORMED`` (FR-006): an ``asset:`` guard whose asset the definition
+  carries but whose ``executable`` this Core cannot run as declared (a runtime it does
+  not know, a ``min_version`` that is not a version, an ``entry`` outside ``assets/``,
+  ``args`` that are not strings). An asset the definition does not carry is not refused
+  here: a supply refuses it (``GUARD_ASSET_MISSING``), and a recorded copy without it
+  reports its guard unavailable at the move. Whether the guard may run at all is the
+  project's execution grant, decided at the move (``unauthorised``), never at load.
+* ``GUARD_NOT_APPLICABLE_TO_STEP``: a step transition guarded by a built-in other than
+  ``transition-context-complete`` or ``review-ref``; an asset guard may guard one.
 * ``GUARD_CONFIG_INVALID``: an entry's ``config`` that its guard's ``config_schema``
   rejects, a ``config`` for a guard that declares none, or a ``config_schema`` that
   is not a valid, reference-free JSON Schema with RE2-compatible patterns.
@@ -39,7 +45,9 @@ refuses by name what this Core cannot execute, creating nothing:
   ``LIFECYCLE_EDGE_AMBIGUOUS`` (two transitions on one edge once expanded) and
   ``LIFECYCLE_TERMINAL_HAS_EXIT``.
 
-A key outside the contract stays ``MISSION_DEFINITION_UNSUPPORTED_FIELD``.
+A key outside the contract stays ``MISSION_DEFINITION_UNSUPPORTED_FIELD``. A transition's
+``on_transition`` actions are read by ``transition_actions`` and kept on every edge the
+transition gives, recorded and never executed (FR-016).
 
 :func:`legacy_interpretation` and its companion :func:`legacy_step_work` are the one
 confined reading of a definition recorded without a lifecycle (spec US4, plan "Single
@@ -56,13 +64,15 @@ from __future__ import annotations
 import functools
 import re
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from pathlib import PurePosixPath, PureWindowsPath
 from typing import TYPE_CHECKING, Any, Protocol
 
 from spec_kitty_events.diary import Lane as _EventsLane
 
 from runtime.next._internal_runtime.schema import DEFAULT_EVENT
 from runtime.next.mission_definition import MissionDefinitionError, MissionDefinitionMalformedError
+from runtime.next.transition_actions import ON_TRANSITION, TransitionAction, read_transition_actions
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -91,12 +101,17 @@ GUARD_ENTRY_FIELDS: frozenset[str] = frozenset({"ref", "config", "blocking"})
 #: The keys of a lifecycle file, of one of its states and of one of its transitions (``lifecycle.schema.json``).
 LIFECYCLE_FIELDS: frozenset[str] = frozenset({"schema_version", "id", "title", "description", "initial", "states", "transitions"})
 STATE_FIELDS: frozenset[str] = frozenset({"id", "title", "description", "terminal", "outcome"})
-LIFECYCLE_TRANSITION_FIELDS: frozenset[str] = frozenset({"from", "to", "event", "guard"})
+LIFECYCLE_TRANSITION_FIELDS: frozenset[str] = frozenset({"from", "to", "event", "guard", ON_TRANSITION})
 #: The keys of a guard file (``guard.schema.json``) and of its ``limits``.
 GUARD_FIELDS: frozenset[str] = frozenset(
     {"schema_version", "id", "title", "description", "interface", "implemented_by", "config_schema", "limits", "on_indeterminate"}
 )
 GUARD_LIMITS_FIELDS: frozenset[str] = frozenset({"timeout_seconds", "network"})
+#: ``limits.timeout_seconds`` bounds (``guard.schema.json`` ``Limits``): at least a second, at most a day.
+TIMEOUT_SECONDS_RANGE = (1, 86400)
+#: The keys of an asset sidecar's ``executable`` block (Charter ADR-0054 decision 5), and the runtimes this Core runs.
+ASSET_EXECUTABLE_FIELDS: frozenset[str] = frozenset({"runtime", "min_version", "entry", "args"})
+ASSET_RUNTIMES: frozenset[str] = frozenset({"python"})
 #: The closed list of built-in guards ``guard.schema.json`` names; Core implements these and no others.
 BUILTIN_GUARDS: frozenset[str] = frozenset(
     {"transition-context-complete", "dependency-ready", "implementation-ready", "review-approved", "review-ref", "spec-kitty-pre-review"}
@@ -112,6 +127,7 @@ _STATE_ID = re.compile(r"[a-z][a-z0-9]*(?:[_-][a-z0-9]+)*")
 _EVENT_TOKEN = re.compile(r"[a-z][a-z0-9_-]*")
 _BUILTIN = re.compile(r"builtin:(.+)")
 _ASSET = re.compile(rf"(?:{_ID}::)?asset:[A-Za-z0-9_/.-]+")
+_VERSION = re.compile(r"\d+(?:\.\d+){0,2}")
 #: JSON Schema keywords that reference another schema; a ``config_schema`` is compiled offline, so none is allowed.
 _REFERENCE_KEYWORDS: frozenset[str] = frozenset({"$ref", "$dynamicRef", "$dynamicAnchor", "$recursiveRef", "$recursiveAnchor", "$anchor"})
 #: Python ``re`` constructs RE2 refuses (backreferences, lookaround); a pattern that uses one means something else to Charter.
@@ -186,10 +202,10 @@ class GuardBuiltinUnknownError(MissionDefinitionError):
     error_code = "GUARD_BUILTIN_UNKNOWN"
 
 
-class GuardAssetUnsupportedError(MissionDefinitionError):
-    """An ``asset:`` guard: this slice runs none (spec C-006); asset execution and its trust policy land with S5."""
+class GuardAssetMalformedError(MissionDefinitionError):
+    """An ``asset:`` guard whose carried asset declares an ``executable`` this Core cannot run as declared."""
 
-    error_code = "GUARD_ASSET_UNSUPPORTED"
+    error_code = "GUARD_ASSET_MALFORMED"
 
 
 class GuardConfigInvalidError(MissionDefinitionError):
@@ -218,18 +234,42 @@ class GuardEntry:
 
 @dataclass(frozen=True)
 class GuardDefinition:
-    """A guard file: its implementation (a built-in, in this slice), its config schema and its indeterminate verdict."""
+    """A guard file: its implementation (a built-in or an asset), its config schema, limits and indeterminate verdict."""
 
     id: str
     implemented_by: str
     config_schema: Mapping[str, Any] | None = None
     on_indeterminate: str = "block"
+    #: The guard's ``limits`` as authored (``timeout_seconds``, ``network``); see :attr:`timeout_seconds`.
     limits: Mapping[str, Any] = field(default_factory=dict)
 
     @property
     def builtin(self) -> str:
-        """The built-in's name (``builtin:<name>``); every guard this slice accepts is one."""
+        """The built-in's name (``builtin:<name>``); the whole reference for an asset guard."""
         return self.implemented_by.removeprefix("builtin:")
+
+    @property
+    def asset(self) -> str | None:
+        """The asset id an ``asset:`` / ``<pack>::asset:`` guard runs; ``None`` for a built-in."""
+        from runtime.next.mission_definition import asset_reference  # imports this module
+
+        return asset_reference(self.implemented_by)
+
+    @property
+    def timeout_seconds(self) -> int | None:
+        """``limits.timeout_seconds`` when authored (the runner applies its default otherwise)."""
+        value = self.limits.get("timeout_seconds")
+        return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+@dataclass(frozen=True)
+class AssetExecutableSpec:
+    """An asset's ``executable`` block as authored and checked at load: what to run and with what."""
+
+    runtime: str
+    min_version: str
+    entry: str
+    args: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -243,10 +283,14 @@ class LifecycleState:
 
 @dataclass(frozen=True)
 class Edge:
-    """One edge of the lifecycle: the event it is taken on (``None`` for ``next``) and its guards, in authored order."""
+    """One edge of the lifecycle: the event it is taken on (``None`` for ``next``), its guards and its actions, in authored order.
+
+    The actions are recorded, never executed by Core (FR-016): no move path reads them.
+    """
 
     event: str | None = None
     guards: tuple[GuardEntry, ...] = ()
+    actions: tuple[TransitionAction, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -257,6 +301,7 @@ class AuthoredTransition:
     to: str
     event: str | None = None
     guards: tuple[GuardEntry, ...] = ()
+    actions: tuple[TransitionAction, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -426,6 +471,7 @@ class DefinitionResolver:
             raise self.reader.fail(at, f"'on_indeterminate' must be one of {', '.join(sorted(ON_INDETERMINATE_VALUES))}")
         limits = self.reader.mapping(data.get("limits", {}), f"{at}, limits")
         self.reader.closed(limits, GUARD_LIMITS_FIELDS, f"{at}, limits")
+        _check_limits(self.reader, limits, f"{at}, limits")
         config_schema = data.get("config_schema")
         if config_schema is not None:
             config_schema = dict(self.reader.mapping(config_schema, f"{at}, config_schema"))
@@ -546,17 +592,21 @@ class DefinitionResolver:
             to=self.reader.text(item, "to", at),
             event=_event(self.reader, item, at),
             guards=tuple(entry for entry, _ in authored),
+            actions=read_transition_actions(self.reader, item[ON_TRANSITION], at) if ON_TRANSITION in item else (),
         )
         return transition, [(entry, reference, f"{at}, guard[{index}]") for index, (entry, reference) in enumerate(authored)]
 
     # -- steps -----------------------------------------------------------
 
     def step_guards(self, step_id: str, value: object, where: str) -> tuple[GuardEntry, ...]:
-        """A step transition's guards; refuses one that judges a Work Package rather than the transition."""
+        """A step transition's guards; refuses a built-in that judges a Work Package rather than the transition.
+
+        An asset guard judges what its guard/1 input gives it, so it may guard a step transition.
+        """
         entries = self.entries(value, where)
         for index, entry in enumerate(entries):
             definition = self.guards[entry.ref]
-            if definition.builtin not in STEP_TRANSITION_BUILTINS:
+            if definition.asset is None and definition.builtin not in STEP_TRANSITION_BUILTINS:
                 raise GuardNotApplicableToStepError(
                     f"{self.name}: {where}, guard[{index}]: step {step_id!r}'s transition names the guard {entry.ref!r} "
                     f"({definition.implemented_by}), which judges a Work Package; a step transition may carry only "
@@ -589,11 +639,55 @@ def _check_implementation(implemented_by: str, named: str) -> None:
             )
         return
     if _ASSET.fullmatch(implemented_by):
-        raise GuardAssetUnsupportedError(
-            f"{named} is implemented by {implemented_by!r}: this Core runs no asset guard yet, and a transition it cannot guard "
-            "is refused rather than taken unguarded"
-        )
+        # Accepted: whether the asset is carried and well formed is read from the definition's
+        # ``assets/`` (:func:`read_asset_executable`); whether it may run is the grant's, at the move.
+        return
     raise MissionDefinitionMalformedError(f"{named}: 'implemented_by' {implemented_by!r} is neither builtin:<id> nor an asset reference")
+
+
+def _check_limits(reader: DefinitionReader, limits: Mapping[str, Any], at: str) -> None:
+    """``timeout_seconds`` an integer within :data:`TIMEOUT_SECONDS_RANGE`, ``network`` a boolean."""
+    if "timeout_seconds" in limits:
+        timeout = limits["timeout_seconds"]
+        low, high = TIMEOUT_SECONDS_RANGE
+        if not isinstance(timeout, int) or isinstance(timeout, bool) or not low <= timeout <= high:
+            raise reader.fail(at, f"'timeout_seconds' must be an integer from {low} to {high}")
+    if "network" in limits and not isinstance(limits["network"], bool):
+        raise reader.fail(at, "'network' must be true or false")
+
+
+def read_asset_executable(sidecar: Mapping[str, Any], named: str) -> AssetExecutableSpec:
+    """The ``executable`` block of an asset sidecar, refused by name (``GUARD_ASSET_MALFORMED``) unless this Core can run it as declared.
+
+    ``runtime`` must be one of :data:`ASSET_RUNTIMES`, ``min_version`` a dotted version of
+    one to three numbers, ``entry`` a relative path that stays inside ``assets/`` and
+    ``args`` (optional) a list of strings. Whether the running interpreter meets
+    ``min_version`` is decided at the move, where an older one makes the guard unavailable.
+    """
+    executable = sidecar.get("executable")
+    if not isinstance(executable, Mapping):
+        raise GuardAssetMalformedError(f"{named}: the asset declares no 'executable' block")
+    unknown = sorted(str(key) for key in executable if key not in ASSET_EXECUTABLE_FIELDS)
+    if unknown:
+        raise GuardAssetMalformedError(f"{named}: 'executable' has keys this Core does not read: {', '.join(unknown)}")
+    runtime, min_version, entry = executable.get("runtime"), executable.get("min_version"), executable.get("entry")
+    if runtime not in ASSET_RUNTIMES:
+        raise GuardAssetMalformedError(f"{named}: 'executable.runtime' {runtime!r} is not one this Core runs ({', '.join(sorted(ASSET_RUNTIMES))})")
+    if not isinstance(min_version, str) or _VERSION.fullmatch(min_version) is None:
+        raise GuardAssetMalformedError(f"{named}: 'executable.min_version' {min_version!r} is not a version (for example 3.11)")
+    if not isinstance(entry, str) or not _entry_stays_inside(entry):
+        raise GuardAssetMalformedError(f"{named}: 'executable.entry' {entry!r} is not a relative path inside assets/")
+    args = executable.get("args", [])
+    if not isinstance(args, list) or not all(isinstance(arg, str) for arg in args):
+        raise GuardAssetMalformedError(f"{named}: 'executable.args' must be a list of strings")
+    return AssetExecutableSpec(runtime=str(runtime), min_version=min_version, entry=entry, args=tuple(args))
+
+
+def _entry_stays_inside(entry: str) -> bool:
+    if not entry.strip():
+        return False
+    flavours = (PurePosixPath(entry), PureWindowsPath(entry))
+    return not any(flavour.is_absolute() or flavour.drive or ".." in flavour.parts for flavour in flavours)
 
 
 # ---------------------------------------------------------------------------
@@ -623,7 +717,7 @@ def expand_transitions(transitions: Sequence[AuthoredTransition], states: Sequen
                 raise LifecycleTerminalExitError(f"{named}: the edge {source} -> {transition.to} leaves {source!r}, which the lifecycle marks terminal")
             if (source, transition.to) in edges:
                 raise LifecycleEdgeAmbiguousError(f"{named}: the edge {source} -> {transition.to} is given by more than one transition")
-            edges[(source, transition.to)] = Edge(event=transition.event, guards=transition.guards)
+            edges[(source, transition.to)] = Edge(event=transition.event, guards=transition.guards, actions=transition.actions)
     return edges
 
 
@@ -635,7 +729,7 @@ def merge_add_guards(
     for edge, guards in added:
         if edge not in merged:
             raise LifecycleEdgeUnknownError(f"{named}: guards are added to the edge {edge[0]} -> {edge[1]}, which the lifecycle does not declare")
-        merged[edge] = Edge(event=merged[edge].event, guards=(*merged[edge].guards, *guards))
+        merged[edge] = replace(merged[edge], guards=(*merged[edge].guards, *guards))
     return merged
 
 

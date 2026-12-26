@@ -42,6 +42,7 @@ jobs:
               - 'tests/cli/test_migrate_cmd_messaging.py'
               - 'tests/core/test_checkout_ownership.py'
               - 'tests/kernel/test_paths_unified_windows_root.py'
+              - 'tests/kernel/test_process_tree.py'
               - 'tests/lanes/test_acceptance_matrix.py'
               - 'tests/mission/test_active_mission_handle_windows.py'
               - 'tests/mission_runtime/test_owned_checkout.py'
@@ -51,6 +52,7 @@ jobs:
               - 'tests/regressions/test_issue_105_hook_python_lookup.py'
               - 'tests/review/test_baseline.py'
               - 'tests/runtime/test_home_unit.py'
+              - 'tests/status/guards/test_asset_runner.py'
               # Full src tree (mission ci-suite-map-bind FR-007 / WS5 AC):
               # Windows-sensitive packages outside specify_cli/kernel (e.g.
               # src/mission_runtime, src/runtime) must also trigger this job.
