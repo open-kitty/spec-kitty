@@ -204,6 +204,18 @@
       "verdict": "in-mission",
       "wp": "WP15"
     },
+    "#428": {
+      "evidence_ref": "WP15 moves Core's Mission-level writers to the .v2 route (29 types, decision rows one form, DM 01MAS5YB); gated on the Events 13.0.0 release",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "spec-kitty-events #428: Mission-level types to .v2",
+      "verdict": "in-mission",
+      "wp": "WP15"
+    },
     "#429": {
       "evidence_ref": "spec-kitty-events #429, in Events 13.0.0 (Operator, 26 Dec 2026): WP05 writes the authority record on rows when Core adopts 13.0.0 (FR-019); WP15 on Mission-level step rows",
       "fr": null,
