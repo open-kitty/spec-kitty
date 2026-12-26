@@ -284,7 +284,8 @@ Spec Kitty supports AI agents across different platforms. Agent configuration is
 | `cursor` | `~/.cursor/commands/` | Cursor AI |
 | `qwen` | `~/.qwen/commands/` | Qwen Code |
 | `opencode` | `~/.opencode/command/` | OpenCode |
-| `windsurf` | `~/.windsurf/workflows/` | Windsurf |
+| `windsurf` | `~/.windsurf/workflows/` | Windsurf (Devin Desktop / Cascade) |
+| `devin` | `.agents/skills/spec-kitty-<command>/` | Devin CLI / Devin Local |
 | `codex` | `.agents/skills/spec-kitty-<command>/` | Codex CLI |
 | `pi` | `.agents/skills/spec-kitty-<command>/` | Pi |
 | `letta` | `.agents/skills/spec-kitty-<command>/` | Letta Code |

@@ -129,7 +129,7 @@ spec-kitty verify-setup
 
 Supply more later with `spec-kitty mission-type add <path>`.
 
-Replace `claude` with your agent key when needed. Common choices include `codex`, `cursor`, `gemini`, `copilot`, `opencode`, `qwen`, `windsurf`, `kiro`, `vibe`, `pi`, `letta`, `antigravity`, and `llxprt`. See [Supported Agents](docs/api/supported-agents.md) for the current list.
+Replace `claude` with your agent key when needed. Common choices include `codex`, `cursor`, `gemini`, `copilot`, `opencode`, `qwen`, `windsurf`, `devin`, `kiro`, `vibe`, `pi`, `letta`, `antigravity`, and `llxprt`. See [Supported Agents](docs/api/supported-agents.md) for the current list.
 
 Open your AI coding agent in the project and run the core workflow:
 
