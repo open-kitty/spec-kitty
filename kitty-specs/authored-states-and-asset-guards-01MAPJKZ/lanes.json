@@ -173,17 +173,46 @@
       "parallel_group": 4
     },
     {
+      "lane_id": "lane-r",
+      "wp_ids": [
+        "WP18"
+      ],
+      "write_scope": [
+        "src/specify_cli/decisions/index_fold.py",
+        "src/specify_cli/status_lanes.py",
+        "tests/decisions/test_reopen_pair_in_core.py"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup",
+        "tracker-integration"
+      ],
+      "depends_on_lanes": [
+        "lane-q"
+      ],
+      "parallel_group": 5
+    },
+    {
       "lane_id": "lane-e",
       "wp_ids": [
         "WP05"
       ],
       "write_scope": [
         ".kittify/release/shared-package-compatibility.json",
+        "pins/read-service.source.yaml",
         "pins/write-service.source.yaml",
         "pyproject.toml",
         "scripts/release/build_simple_index.py",
         "src/runtime/next/_internal_runtime/events.py",
+        "src/specify_cli/cli/commands/agent/tasks_transition_core.py",
+        "src/specify_cli/consolidation/entry_preflight.py",
+        "src/specify_cli/consolidation/preflight.py",
         "src/specify_cli/coordination/status_transition.py",
+        "src/specify_cli/core/mission_payload.py",
+        "src/specify_cli/lanes/for_review_gate.py",
+        "src/specify_cli/lanes/implement_support.py",
+        "src/specify_cli/lanes/lane_checkout.py",
+        "src/specify_cli/mission_metadata.py",
         "src/specify_cli/services/client.py",
         "src/specify_cli/services/host.py",
         "src/specify_cli/services/launcher.py",
@@ -207,9 +236,10 @@
         "lane-a",
         "lane-d",
         "lane-n",
-        "lane-q"
+        "lane-q",
+        "lane-r"
       ],
-      "parallel_group": 5
+      "parallel_group": 6
     },
     {
       "lane_id": "lane-f",
@@ -232,7 +262,7 @@
       "depends_on_lanes": [
         "lane-e"
       ],
-      "parallel_group": 6
+      "parallel_group": 7
     },
     {
       "lane_id": "lane-g",
@@ -240,6 +270,7 @@
         "WP07"
       ],
       "write_scope": [
+        ".gitattributes",
         "src/mission_runtime/claim_commit.py",
         "src/runtime/next/board_status.py",
         "src/specify_cli/consolidation/bookkeeping_projection.py",
@@ -259,29 +290,7 @@
       "depends_on_lanes": [
         "lane-f"
       ],
-      "parallel_group": 7
-    },
-    {
-      "lane_id": "lane-o",
-      "wp_ids": [
-        "WP15"
-      ],
-      "write_scope": [
-        "src/runtime/next/next_invocation_lifecycle.py",
-        "src/runtime/next/progression_record.py",
-        "tests/next/test_mission_rows_through_services.py"
-      ],
-      "predicted_surfaces": [
-        "api",
-        "artifact-rendering",
-        "legacy-cleanup",
-        "tracker-integration"
-      ],
-      "depends_on_lanes": [
-        "lane-e",
-        "lane-f"
-      ],
-      "parallel_group": 7
+      "parallel_group": 8
     },
     {
       "lane_id": "lane-h",
@@ -289,14 +298,10 @@
         "WP08"
       ],
       "write_scope": [
-        "src/specify_cli/cli/commands/agent/tasks_transition_core.py",
-        "src/specify_cli/decisions/index_fold.py",
         "src/specify_cli/migration/backfill_runtime_state.py",
         "src/specify_cli/migration/verdict_provenance_backfill.py",
         "src/specify_cli/migration/wp_status_backfill.py",
-        "src/specify_cli/status_lanes.py",
-        "tests/architectural/test_no_events_state_vocabulary.py",
-        "tests/decisions/test_reopen_pair_in_core.py"
+        "tests/architectural/test_no_events_state_vocabulary.py"
       ],
       "predicted_surfaces": [
         "api",
@@ -307,7 +312,32 @@
         "lane-d",
         "lane-g"
       ],
-      "parallel_group": 8
+      "parallel_group": 9
+    },
+    {
+      "lane_id": "lane-o",
+      "wp_ids": [
+        "WP15"
+      ],
+      "write_scope": [
+        "src/runtime/next/next_invocation_lifecycle.py",
+        "src/runtime/next/progression_record.py",
+        "src/specify_cli/decisions/emit.py",
+        "src/specify_cli/status/lifecycle_events.py",
+        "tests/next/test_mission_rows_through_services.py"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "tracker-integration"
+      ],
+      "depends_on_lanes": [
+        "lane-e",
+        "lane-f",
+        "lane-g"
+      ],
+      "parallel_group": 9
     },
     {
       "lane_id": "lane-i",
@@ -336,7 +366,7 @@
         "lane-c",
         "lane-h"
       ],
-      "parallel_group": 9
+      "parallel_group": 10
     },
     {
       "lane_id": "lane-j",
@@ -345,6 +375,7 @@
       ],
       "write_scope": [
         "src/specify_cli/cli/commands/agent/mission_finalize.py",
+        "src/specify_cli/cli/commands/agent/mission_finalize_bootstrap.py",
         "src/specify_cli/cli/commands/agent/mission_finalize_lanes.py",
         "src/specify_cli/cli/commands/agent/mission_finalize_validation.py",
         "src/specify_cli/cli/commands/agent/tasks_finalize.py",
@@ -360,9 +391,10 @@
       ],
       "depends_on_lanes": [
         "lane-e",
-        "lane-i"
+        "lane-i",
+        "lane-o"
       ],
-      "parallel_group": 10
+      "parallel_group": 11
     },
     {
       "lane_id": "lane-l",
@@ -389,7 +421,7 @@
         "lane-o",
         "lane-q"
       ],
-      "parallel_group": 11
+      "parallel_group": 12
     },
     {
       "lane_id": "lane-m",
@@ -412,10 +444,10 @@
         "lane-k",
         "lane-o"
       ],
-      "parallel_group": 11
+      "parallel_group": 12
     }
   ],
-  "computed_at": "2026-12-26T08:09:56.390038+00:00",
+  "computed_at": "2026-12-26T15:52:44.827611+00:00",
   "computed_from": "dependency_graph+ownership",
   "planning_artifact_wps": [],
   "planning_commit_sha": "5b203a2eece1803edf4a657dd0458393d7a746c6"

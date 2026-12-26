@@ -21,6 +21,9 @@ history:
 - at: '2026-12-25T19:40:00Z'
   actor: claude
   action: Prompt generated via /spec-kitty.tasks
+- at: '2026-12-26T16:00:00Z'
+  actor: claude
+  action: 'Events 13 readiness amendment: the closed-Mission discriminator is the meta.json marker (DM 01MASGBXV8RNGBYRT2MYCZR486), MISSION_LEDGER_MISSING added, .gitattributes registration owned here, mixed-log tests split'
 agent_profile: python-pedro
 authoritative_surface: src/specify_cli/status/
 create_intent:
@@ -36,6 +39,7 @@ owned_files:
 - src/specify_cli/consolidation/bookkeeping_projection.py
 - src/specify_cli/coordination/status_surface_guard.py
 - src/specify_cli/consolidation/drivers.py
+- .gitattributes
 - tests/status/test_closed_mission_refusal.py
 role: implementer
 tags: []
@@ -68,7 +72,9 @@ If this WP was returned from review, the feedback reference is in the status eve
 ## Objectives & Success Criteria
 
 - No status reader outside WP06's seam remains.
-- A Mission whose log holds any row without `definition` (an Events 12 log) is refused by name at every CLI entry point, with the 12.x route, and its log's bytes are unchanged (FR-004, SC-002).
+- A Mission made before S1b is refused by name at every CLI entry point, `MISSION_CLOSED_EVENTS_12` with the 12.x route, and its old logs' bytes are unchanged (FR-004, SC-002). The discriminator is the `meta.json` marker WP05 writes at create (`status_ledger: "events-13"`): no marker means closed, decided before any service call (Operator ruling "meta.json marker", 26 Dec 2026, Decision Moment 01MASGBXV8RNGBYRT2MYCZR486). The services never read `kitty-specs/`, so such a Mission would only ever read as `404 not_found`, never as `EVENTS_12_LOG`.
+- A marked Mission the read service answers `404 not_found` for (its `kitty-events/` storage is not in this clone) is refused `MISSION_LEDGER_MISSING`, naming the Mission and the missing storage: not closed, and not an empty Mission.
+- A ledger the service answers `EVENTS_12_LOG` for (storage edited by hand) is refused `MISSION_CLOSED_EVENTS_12`, as WP06's seam maps it.
 - No compatibility reader is built (C-007; direction §3.7).
 
 ## Context & Constraints
@@ -116,28 +122,30 @@ spec-kitty agent action implement WP07 --agent <name> --mission authored-states-
      - the coordination projection of the status log in `bookkeeping_projection`.
      Keep their checks for other files.
   3. Delete `read_events_lenient`.
+  4. The guards' knowledge of the new storage (`kitty-events/` in the dirty, evidence and sparse guards and the consolidation preflights) is WP05's (T089). Retire here only what was kept for `kitty-specs/<slug>/status.events.jsonl` in git.
 
 ### Subtask T035 – Closed-Mission refusal at every entry point
 
 - **Steps**:
-  1. Make every CLI entry point that touches a Mission's status refuse `MISSION_CLOSED_EVENTS_12` with the route: `agent tasks status`, `move-task`, `next`, `agent action implement` and `review`, `accept`, `consolidate`, `doctor`, `finalize-tasks`.
+  0. Implement the discriminator once: read `meta.json`; no `status_ledger` marker → `MISSION_CLOSED_EVENTS_12` with no service call; marked and the seam's typed not-found → `MISSION_LEDGER_MISSING`. Both codes go in `contracts/cli.md`'s table and render through the same helper.
+  1. Make every CLI entry point that touches a Mission's status refuse `MISSION_CLOSED_EVENTS_12` (and `MISSION_LEDGER_MISSING`, as above) with the route: `agent tasks status`, `move-task`, `next`, `agent action implement` and `review`, `accept`, `consolidate`, `doctor`, `finalize-tasks`.
   2. Use one rendering helper.
   3. Don't catch it and continue anywhere.
-- **Notes**: `doctor` reports a closed Mission as closed, not as a failure of the repository.
+- **Notes**: `doctor` reports a closed Mission as closed, not as a failure of the repository. Until WP15 writes `MissionCreated` through the Mission-level route at create, a marked Mission that has had no move yet has no ledger, and also reads `404`: WP15 closes that window (WP15 depends on this WP and adds the test that a freshly created Mission reads, not refuses). WP07's own tests for `MISSION_LEDGER_MISSING` use a marked Mission whose ledger existed and whose storage is then absent.
 
 ### Subtask T036 – Retire the status-log merge driver
 
 - **Steps**:
-  1. Remove the `status.events.jsonl` merge driver and its registration (Core no longer keeps the log in git, spec C-008).
+  1. Remove the `status.events.jsonl` merge driver and its registration (Core no longer keeps the log in git, spec C-008). `.gitattributes:13-14` also registers `decisions.events.jsonl` on `spec-kitty-event-log` (this WP owns `.gitattributes`): once WP15 moves Decision Moment rows to the Mission-level route, no new Mission writes that file, so retire its registration here too unless a reader still needs it; record which. The `mission-events.jsonl` union that `progression_record.py:212` cites is WP15's.
   2. Retire it through the migration rules for projects that installed it (CLAUDE.md, migration ledger; supersede, never edit, a shipped migration).
   3. Keep the other drivers.
 
 ### Subtask T037 – Refusal and byte-preservation tests
 
 - **Steps**: in `tests/status/test_closed_mission_refusal.py`:
-  - copy a real Events 12 Mission log fixture;
-  - run each entry point from T035; assert the code and route, and that the log's sha256 is unchanged;
-  - a mixed log (Events 12 and 13 rows) is refused the same way.
+  - copy a real Events 12 Mission (its `meta.json` without the marker, and its `kitty-specs/<m>/status.events.jsonl` and `mission-events.jsonl`);
+  - run each entry point from T035; assert the code and route, and that each old log's sha256 is unchanged;
+  - test the two other paths separately (through Core a ledger never mixes rows, since the write service refuses a definition-less row): a marked Mission whose service storage holds a hand-planted definition-less row is refused `MISSION_CLOSED_EVENTS_12` from `EVENTS_12_LOG`; a marked Mission whose storage is absent is refused `MISSION_LEDGER_MISSING`.
 
 ## Test Strategy
 

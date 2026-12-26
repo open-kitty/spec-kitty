@@ -4,6 +4,7 @@ title: Mission-level rows through the Events services
 dependencies:
 - WP05
 - WP06
+- WP07
 requirement_refs:
 - FR-001
 - C-008
@@ -16,11 +17,15 @@ subtasks:
 - T071
 - T072
 - T073
+- T090
 phase: Phase 2 - Events 13
 history:
 - at: '2026-12-25T19:40:00Z'
   actor: claude
   action: Prompt generated via /spec-kitty.tasks
+- at: '2026-12-26T16:00:00Z'
+  actor: claude
+  action: 'Events 13 readiness amendment: MissionNextInvoked and ProjectInitialized retired (T090; DMs 01MASGC2E0CR4T75DPBNMESCCK, 01MASGC7MC7G20RYWWD1AMAYW4); WPCreated added; zeitgeist bound moved to WP18; payload builders moved to WP05; depends on WP07 for its refusal helper; brief corrections from the audit'
 agent_profile: python-pedro
 authoritative_surface: src/runtime/next/progression_record.py
 create_intent:
@@ -30,6 +35,8 @@ model: ''
 owned_files:
 - src/runtime/next/progression_record.py
 - src/runtime/next/next_invocation_lifecycle.py
+- src/specify_cli/status/lifecycle_events.py
+- src/specify_cli/decisions/emit.py
 - tests/next/test_mission_rows_through_services.py
 role: implementer
 tags: []
@@ -67,11 +74,13 @@ If this WP was returned from review, the feedback reference is in the status eve
   - step issued;
   - decision input requested and answered;
   - step completed;
-  - run completed;
-  - `MissionNextInvoked`.
+  - run completed.
+
+  `MissionNextInvoked` is not among them: it is retired (T090).
 
   It is read only through the read client (FR-001; Decision Moment 01MAQGSNWJHDT4FST18ME3T1TM).
 - Core keeps no direct history writer. Direct appends to, and reads of, `kitty-specs/<m>/mission-events.jsonl` are removed (spec C-008).
+- Rows no Events route takes are retired with their writers and readers, not kept beside the service (T090): `MissionNextInvoked` (Operator ruling "Retire it", 26 Dec 2026, Decision Moment 01MASGC2E0CR4T75DPBNMESCCK) and `ProjectInitialized` with its `.kittify/canonical-events.jsonl` write (Operator ruling "Retire it", 26 Dec 2026, Decision Moment 01MASGC7MC7G20RYWWD1AMAYW4).
 - Mission-level rows carry `definition`: the Mission Type definition as frozen at creation, with its fingerprint (`provenance.yaml` `id` and `sha256`).
 - Replay (`recorded_run_rows`, `engine.recorded_transition_target`) reads through the read client. A fresh checkout configured against the same service rebuilds its run from that history (continuity, spec C-008).
 - The progression guarantees are kept: the advance's rows are recorded before the engine writes its journal and cursor, and an advance whose rows cannot be recorded does not happen (`ProgressionRecordUnwritable`).
@@ -80,7 +89,7 @@ If this WP was returned from review, the feedback reference is in the status eve
 
 Read the Mission's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/` and `quickstart.md` before you start. The Operator's planning rulings are in `decisions/` (Decision Moments 01MAQ8GM7J4SYNS2RZWYRC04YZ, 01MAQ8GQ5DNTMH7QM6CN9CBEGG, 01MAQ8GS5EB8686Q97H7MN4SK3, 01MAQ8GV65419AA7GFK3SQ01Q4, 01MAQ93ANZXV38N132XNQ5M67K and 01MAQAGA9YH0R5RM8AV8S597AN).
 
-- **Today.** `src/runtime/next/progression_record.py` writes the `mission_next` payloads to the committed `mission-events.jsonl` with the envelope (`type`, `timestamp`, `mission`, `payload`). `next_invocation_lifecycle.py` writes `MissionNextInvoked`. Find the `MissionCreated` writer with `grep -rn "MissionCreated\|MISSION_CREATED" src`.
+- **Today.** `src/runtime/next/progression_record.py` writes the `mission_next` payloads to the committed `mission-events.jsonl` with the envelope (`type`, `timestamp`, `mission`, `payload`). `next_invocation_lifecycle.py` writes `MissionNextInvoked` (retired here, T090). Find the `MissionCreated` writer with `grep -rn "MissionCreated\|MISSION_CREATED" src`.
 - **Contract.** The #402 row shapes, the previous-row precondition if Events ships it (refused rows are re-read and re-decided, never retried blindly), and `mission_id` addressing come from the released 13.0.0 contract. Read it before starting.
 - **Out of scope.** The board's authority over Mission position is S1b-β's. This WP changes where rows go, not how `next` decides.
 
@@ -97,6 +106,10 @@ Read the Mission's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contra
 - `src/specify_cli/core/mission_creation.py`: Mission-created row through the client (T071)
 - `src/runtime/next/_internal_runtime/engine.py`: replay source (T072)
 - `src/specify_cli/audit/classifiers/mission_events.py`: retire for new Missions (T072)
+- `src/specify_cli/decisions/index_fold.py`: rebuild the index from the history route (T070); WP18 owns the file
+- `src/specify_cli/core/mission_payload.py`: only if the route needs more than WP05's builder (T071); WP05 owns the file
+- `src/specify_cli/cli/commands/init.py`, `src/specify_cli/status/locking.py`, `src/specify_cli/cli/commands/_events_tail_logs.py`, `src/kernel/event_log_append.py`, `src/specify_cli/status/store.py` (docstring): retire `ProjectInitialized` and its file's readers (T090)
+- `src/specify_cli/cli/commands/next_cmd.py`, `src/specify_cli/audit/shape_registry.py`, `src/specify_cli/consolidation/drivers.py`, `src/specify_cli/lanes/consolidation.py`, `src/specify_cli/mission_v1/`: retire `MissionNextInvoked` readers (T090)
 
 ## Branch Strategy
 
@@ -124,22 +137,23 @@ spec-kitty agent action implement WP15 --agent <name> --mission authored-states-
   - `mission_id` is required and non-null on every row, `mission.created` included. Core's `MissionCreated`, now written to `status.events.jsonl`, moves to this Mission-level stream (T071).
   - `definition` is required: a reference, or a marker plus a label.
   - `from_step` and `event` go on `NextStepIssued` and `MissionRunCompleted`.
-  - Rows without `definition` are refused as `EVENTS_12_LOG`. That is the closed-Mission refusal of FR-004, rendered by WP07's helper.
+  - Rows without `definition` are refused as `EVENTS_12_LOG`; only a hand edit of the service storage can produce one, since the route refuses such rows on write. A Mission made before S1b never reaches the service: it is closed by WP07's `meta.json` discriminator (FR-004), rendered by WP07's helper.
 
 ### Subtask T070 – Write Mission-level rows through the write client
 
 - **Steps**:
   1. Replace each append to `mission-events.jsonl` with the client call, addressed by `mission_id`, rows per #402 carrying `definition` (the frozen Mission Type definition and fingerprint).
   2. Keep the record-before-journal ordering, and `ProgressionRecordUnwritable` on failure.
-  3. Map a previous-row refusal to a named refusal, if the contract has one.
+  3. Map the previous-row refusals to named refusals; the contract has them (`WriteRefusalReason.yaml`): 409 `TRANSITION_REJECTED` `stale_from_step` (a stale move), `stale_previous_event` (when `expectedPreviousEventId` is sent), and 409 `LEDGER_UNPARSEABLE` (a manual fix). Re-read and decide again; never retry blindly.
+  4. The route (#428 `e8b14eb3`): `POST /missions/{id}/mission-rows`, `MissionRowsRequest{rows[1..64], context{actor}, expectedPreviousEventId?}`, all or nothing, no `event_id`, an `Idempotency-Key` scoped per ledger. Three envelopes (`schemas/MissionRow.yaml`): journal `{row_version, event_type, timestamp, payload}`; lifecycle `{event_type, aggregate_id, aggregate_type, schema_version, timestamp, payload, project_uuid, project_slug}`; decision `{at, event_type, payload}`. Validate each row with `spec_kitty_events.conformance.validate_event` before sending. #428 is not merged: recheck on the 13.0.0 tag.
 
-- **Authority (FR-019).** Where #402's route carries the optional authority record (spec-kitty-events #429, in 13.0.0), write it on a step row from WP17's decision for a step with a `role`; leave it absent otherwise.
+- **Authority (FR-019).** Where #402's route carries the optional authority record (spec-kitty-events #429, in 13.0.0), write it on a step row from WP17's decision for a step with a `role`; leave it absent otherwise. **OPEN:** #428 carries no `authority`, and #429 has no PR yet. If 13.0.0 ships without it, the DM 01MARNM05GCCZFW2KV7F85Q561 fallback applies (enforced, shown in output, not recorded; state the gap).
 
 ### Also in scope (Operator, 26 Dec; spec-kitty-events #427)
 
 The Mission-level route also carries:
 - the four DecisionPoint types, written by `decisions/emit.py` today in the envelope `event_id, at, event_type, payload`; drop the Core-minted id;
-- the Mission lifecycle rows: `SpecifyStarted/Completed`, `PlanStarted/Completed`, `TasksStarted/Completed`, `ReviewerSelfApproval`, `MissionReopened`, `FollowUpRecorded`, plus `MissionCreated` (T071).
+- the Mission lifecycle rows: `SpecifyStarted/Completed`, `PlanStarted/Completed`, `TasksStarted/Completed`, `ReviewerSelfApproval`, `MissionReopened`, `FollowUpRecorded`, `WPCreated` (which #427/#428 also carry; Core's writer is `lifecycle_events.py:872`, called by finalize), plus `MissionCreated` (T071). WP10 routes the finalize leg (`WPCreated`, `TasksCompleted` in `mission_finalize_bootstrap.py`) through this route, so WP10 depends on this WP.
 
 Move every writer to the route. `decisions/index_fold.py` rebuilds the index from the history route instead of the file. Per the #402 Operator ruling of 26 Dec (about 00:30 UTC), each of the 14 types becomes `.v2`, with v1 removed. `definition` is required (a reference, or the `ungoverned`/`user-defined` marker), `mission_id` is a ULID, the `Idempotency-Key` is scoped per ledger, and the service keeps them in its Mission ledger. Exact field shapes come from #402.
 
@@ -149,7 +163,7 @@ Move every writer to the route. `decisions/index_fold.py` rebuilds the index fro
 - Deferred/Canceled payload: `decision_point_id`, `origin_surface`, `run_id`, `mission_slug`, `mission_type`, `rationale` (required, non-empty), `deferred_by` / `canceled_by`, `state_entered_at`, `recorded_at`, plus `definition` and ULID `mission_id`. No `deferred_until`.
 - `decisions/index_fold.py` reads the three terminal types. Events enforces no ordering or finality: Core keeps deferred → resolved allowed (`is_allowed_terminal_reopen`) and canceled final.
 
-**#428 scope (Operator, 26 Dec, relayed by the Root Dispatcher).** #428 moves 29 Mission-level types to `.v2`. That adds `run.significance.evaluated`, `run.decision.timeoutexpired`, `run.decision.denied`, `mission.started`, `mission.closed`, `mission.completed`, `mission.cancelled` and `mission.phase.entered`. Move any Core writer of these to the route too; check which ones Core writes on the 13.0.0 tag. A foreign row (one naming another Mission) in either ledger makes the Mission unknown on every route, reads and writes alike: WP writes, `mission-rows` and repair refuse with `MISSION_NOT_FOUND` (Operator, "Write routes too", 26 Dec). Map it to a named refusal, rendered by WP07's helper.
+**#428 scope (Operator, 26 Dec, relayed by the Root Dispatcher).** #428 moves 29 Mission-level types to `.v2`. That adds `run.significance.evaluated`, `run.decision.timeoutexpired`, `run.decision.denied`, `mission.started`, `mission.closed`, `mission.completed`, `mission.cancelled` and `mission.phase.entered`. Checked on lane-q (readiness audit, 26 Dec): Core writes none of the eight (no writer of significance, timeout, denied or `mission.*`), so there is nothing to move; recheck on the 13.0.0 tag. A foreign row (one naming another Mission) in either ledger makes the Mission unknown on every route, reads and writes alike: WP writes, `mission-rows` and repair refuse with `MISSION_NOT_FOUND` (Operator, "Write routes too", 26 Dec). Map it to a named refusal, rendered by WP07's helper. Writes give a distinct `MISSION_NOT_FOUND` (a foreign row only; a first write creates the ledger). Reads give a generic `404 not_found`, which cannot be told apart from "unknown": WP07's `meta.json` discriminator decides (`MISSION_CLOSED_EVENTS_12` without the marker, `MISSION_LEDGER_MISSING` with it).
   - Details from #402/#428 (26 Dec): none of the eight moves the position. The five `mission.*` types had no persisted form before; their `.v2` uses the lifecycle envelope, like `MissionCreated`. RACI `actor_id` stays optional and nullable on the significance and timeout rows (Operator, "Keep optional", 26 Dec): write no sentinels. Exact shapes: `src/spec_kitty_events/producer_contract/composed/legacy/*.v2.legacy.schema.json` on the 13.0.0 tag.
 
 **Lifecycle rows** (#402 branch `issue-402-mission-level-rows`, COMPATIBILITY.md 13.0.0 section; schemas in `src/spec_kitty_events/producer_contract/composed/legacy/*.v2.legacy.schema.json`):
@@ -160,14 +174,17 @@ Move every writer to the route. `decisions/index_fold.py` rebuilds the index fro
 
 ### Subtask T071 – Mission creation through the client
 
-- **Also:** spec-kitty-events #421 retires the hosted Zeitgeist codec before 13.0.0 (Operator ruling). `src/specify_cli/status/lifecycle_events.py:620` imports `spec_kitty_events.zeitgeist_attrs.ZEITGEIST_ATTRS_MAX_BYTES` to bound the actor email on `MissionCreated`. Operation Ghost Town (Operator, 26 Dec) asks whether the bound serves a current requirement. It doesn't. Its only purpose, in `_resolve_local_actor`'s docstring (#74), was to keep a moment from being dropped at Zeitgeist broadcast, a hosted surface removed from open-core in #6164. So **retire the bound and the email-length degrade.** Don't relocate the constant or add an alias.
+- **Moved:** the zeitgeist bound retirement (#8581 item 1) is WP18's (T086), ahead of the pin bump (Decision Moment 01MASGBG66E2PQ8TDJQJJKMH5D). The `mission_id` and `definition` members on `MissionCreatedPayload` and the other lifecycle payloads are WP05's (T087). This subtask moves the writer to the route.
 
-If the `mission.created` v2 shape itself constrains `actor`, Events owns that validation, and Core surfaces its refusal by name.
+- **Steps**: write the Mission-created row through the client at `agent mission create`. That first write creates the Mission's ledger in the service, so from here a marked Mission always has a ledger and a `404` means missing storage (`MISSION_LEDGER_MISSING`, WP07). Add the test that a freshly created Mission reads, not refuses. Out-of-map in the creation module; record it.
 
-**Order:** this Core change must land before Events removes the module. Coordinate the timing with the Events implementer. If 13.0.0 removes the module first, this change has to ship in the same S1b-α release that adopts 13.0.0, which it does, because WP15 is gated on that release.
+### Subtask T090 – Retire `MissionNextInvoked` and `ProjectInitialized`
 
-
-- **Steps**: write the Mission-created row through the client at `agent mission create`. That first write creates the Mission's ledger in the service. Out-of-map in the creation module; record it.
+- **Rulings:** "Retire it" for both (Operator, first-hand, 26 Dec 2026; Decision Moments 01MASGC2E0CR4T75DPBNMESCCK and 01MASGC7MC7G20RYWWD1AMAYW4). No Events route takes either (`mission-rows` refuses `MissionNextInvoked` as `REQUEST_MALFORMED`; `ProjectInitialized` is a project-level row), and Core keeps no direct history writer.
+- **Steps**:
+  1. `MissionNextInvoked`: drop the row and its writer in `next_invocation_lifecycle.py` (`:323-463`), and its readers: `progression_record.py`, `cli/commands/next_cmd.py`, `audit/shape_registry.py`, `consolidation/drivers.py`, `lanes/consolidation.py`, `mission_v1/events.py` and `mission_v1/__init__.py` (`git grep -n MissionNextInvoked src`). Keep whatever `next` needs from an invocation that is not that row.
+  2. `ProjectInitialized`: drop `emit_project_initialized` (`status/lifecycle_events.py:559-595`) and its call in `spec-kitty init` (`cli/commands/init.py:1587-1602`), `PROJECT_INITIALIZED` from the registry, `PROJECT_EVENTS_FILENAME`, and the project-level lock (`status/locking.py::project_event_log_lock`). Retire the readers of `.kittify/canonical-events.jsonl`: the `canonical` kind of `spec-kitty events tail` (`cli/commands/_events_tail_logs.py:60, 118`; its tests `tests/cli/test_events_tail_log_selector.py`, `test_events_tail_logs_unit.py`) and the docstring mentions in `kernel/event_log_append.py` and `status/store.py`. A file already written is left as it is; Core neither deletes nor reads it (C-002).
+  3. Tests: `next` writes no `MissionNextInvoked`; `init` writes no `.kittify/canonical-events.jsonl`; `events tail` no longer offers the `canonical` kind, and names that it was retired if asked for it.
 
 ### Subtask T072 – Read and replay through the read client
 
@@ -183,10 +200,11 @@ If the `mission.created` v2 shape itself constrains `actor`, Events owns that va
   - an unwritable record refuses the advance;
   - a fresh checkout against the same service replays the run (continuity);
   - no code path writes `mission-events.jsonl`.
+  - a freshly created Mission reads through the service, and is not refused as missing (T071).
 
 ## Test Strategy
 
-- `python -m pytest tests/next tests/runtime -q`, plus `make test-fast`.
+- `python -m pytest tests/next tests/runtime tests/decisions tests/status/test_lifecycle_events.py tests/cli/test_events_tail_log_selector.py tests/cli/test_events_tail_logs_unit.py -q`, plus `make test-fast`.
 
 ## Risks & Mitigations
 
@@ -195,6 +213,7 @@ If the `mission.created` v2 shape itself constrains `actor`, Events owns that va
 ## Review Guidance
 
 - No direct writer or reader of `mission-events.jsonl` remains.
+- No `MissionNextInvoked` or `ProjectInitialized` writer or reader remains.
 - Rows carry the frozen definition.
 - The progression guarantees hold.
 

@@ -10,6 +10,7 @@ dependencies:
 - WP17
 requirement_refs:
 - FR-010
+- FR-020
 planning_base_branch: feat/authored-states-and-asset-guards
 merge_target_branch: feat/authored-states-and-asset-guards
 branch_strategy: Planning artifacts for this mission were generated on feat/authored-states-and-asset-guards. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/authored-states-and-asset-guards unless the human explicitly redirects the landing branch.
@@ -24,6 +25,9 @@ history:
 - at: '2026-12-25T19:40:00Z'
   actor: claude
   action: Prompt generated via /spec-kitty.tasks
+- at: '2026-12-26T16:00:00Z'
+  actor: claude
+  action: 'Events 13 readiness amendment: release notes record the served-actor basis (FR-020, DM 01MASGBS5MJAZFXC1VDHY892CD), the meta.json marker and MISSION_LEDGER_MISSING, the retired MissionNextInvoked and ProjectInitialized rows, the storage and runtime facts; authority-on-rows claim held until #429 lands'
 agent_profile: scribe-sally
 authoritative_surface: docs/
 create_intent:
@@ -70,7 +74,10 @@ If this WP was returned from review, the feedback reference is in the status eve
 - The upgrade guide and the changelog state the following (FR-010):
   - the move to Events 13;
   - status reads and writes go through the Events services, with the runtime they need (native build or Java 25);
-  - close-and-keep: **every Mission made by any released Core before this one, rc9 included, is refused on this Core**, and the route is to finish or close it on a 12.x release;
+  - close-and-keep: **every Mission made by any released Core before this one, rc9 included, is refused on this Core** (`MISSION_CLOSED_EVENTS_12`), and the route is to finish or close it on a 12.x release. Say how Core tells: a Mission this Core creates carries `status_ledger: "events-13"` in its `meta.json`, and one without it is closed (FR-004). Say also that a Mission made on this Core whose ledger storage (`kitty-events/`) is not in the clone is refused `MISSION_LEDGER_MISSING`, with what to do;
+  - **a recorded change of basis for review independence (FR-020; Operator ruling, 26 Dec 2026, Decision Moment 01MASGBS5MJAZFXC1VDHY892CD):** reads through the Events read service give the actor as `{tool, role, profile}`, with no model, so the independence check no longer tells apart two actors that differ only in model. State it plainly, as a deliberate change, in the changelog and the upgrade guide;
+  - the storage and the runtime: the default ledger storage is `<main working tree>/kitty-events/`, which the user commits (an opt-in ledger worktree is Events' to document: link `LAUNCHER.md` "The storage folder in git"); the services run as a native build or on Java 25, and macOS natives were dropped (#352), so macOS needs Java 25; the read service is reached through its launcher contract (spec-kitty-events #434);
+  - retired rows: `MissionNextInvoked` is no longer written, and `ProjectInitialized` and `.kittify/canonical-events.jsonl` are no longer written or read (the `canonical` kind of `events tail` is gone); a file already written is left as it is;
   - lead with the default (Operator ruling on #428, 26 Dec): **finish your open Missions before upgrading to the Events 13 line**. A "log them again" path may be described as consumer guidance only, never automated or offered by Core (#428's guidance: the first move starts with `from_step: null` at the Mission's current step, and its definition is the frozen ref or a `user-defined` marker labelled as re-logged; link Events' text rather than restating it). Say the same on #8581 when the PR lands (comment only with the Operator's go-ahead);
   - `--trust-assets` and project execution grants;
   - Missions without Work Packages, and the insufficient-definition refusal;
@@ -128,7 +135,7 @@ spec-kitty agent action implement WP12 --agent <name> --mission authored-states-
      - granting execution to a pack;
      - what a Mission Type without a lifecycle now means;
      - `on_transition` actions: recorded, not executed until S4 (FR-016);
-     - authority (FR-017 to FR-019): an edge's `authority` and a step's `role` under the activation's authority source; no source means asserted; a named source is unavailable because Core ships no resolver, which for now is reported and does not block (moves go through as asserted; refusals arrive with the first real resolver); rows record the authority from Events 13.0.0; cancelling the undertaking needs `operator` authority, built in S4.
+     - authority (FR-017 to FR-019): an edge's `authority` and a step's `role` under the activation's authority source; no source means asserted; a named source is unavailable because Core ships no resolver, which for now is reported and does not block (moves go through as asserted; refusals arrive with the first real resolver); rows record the authority from Events 13.0.0 (hold this claim until spec-kitty-events #429 has landed in the release; if 13.0.0 ships without it, say the authority is enforced and shown in output but not recorded on rows, DM 01MARNM05GCCZFW2KV7F85Q561); cancelling the undertaking needs `operator` authority, built in S4.
   2. Remove statements made false by this Mission, such as the transitional limitations S1 listed.
 
 ### Subtask T058b – Documenting the manual migration route (Operator ruling, 25 Dec 2026, DM 01MAQSHQMJ7TT3W42471YFXB33)
@@ -138,7 +145,7 @@ Close-and-keep stands, and Core builds no reader of old logs. The upgrade guide 
 2. On this Core, record the Mission Type with a `work_package_lifecycle`.
 3. Write each Work Package's position as its first row, `from_lane: null` to the held state, through the service. Name the CLI route the implementation offers (for example a first `move-task` from no state). If none exists, document the client call.
 
-State plainly that this is a manual operator act, that history before it is not carried, and that the old log stays as it is.
+State plainly that this is a manual operator act, that history before it is not carried, and that the old log stays as it is. A carried-forward Mission also needs the `meta.json` marker to be read on this Core; say whether the documented route sets it (the CLI route WP05 and WP07 offer decides). Link #428's re-log text for Mission-level rows (`NextStepIssued from_step: null` plus a `user-defined` marker) rather than restating it, and note the limit Events states: a storage `status.events.jsonl` holding Events 12 rows still gives `EVENTS_12_LOG`.
 
 ### Subtask T059 – Changelog fragments
 

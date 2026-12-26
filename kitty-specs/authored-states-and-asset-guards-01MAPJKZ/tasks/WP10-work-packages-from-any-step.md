@@ -4,6 +4,7 @@ title: Work Packages from any authored step
 dependencies:
 - WP05
 - WP09
+- WP15
 requirement_refs:
 - FR-015
 planning_base_branch: feat/authored-states-and-asset-guards
@@ -20,6 +21,9 @@ history:
 - at: '2026-12-25T19:40:00Z'
   actor: claude
   action: Prompt generated via /spec-kitty.tasks
+- at: '2026-12-26T16:00:00Z'
+  actor: claude
+  action: 'Events 13 readiness amendment: owns mission_finalize_bootstrap.py; its WPCreated and TasksCompleted leg goes through the Mission-level route, so WP10 depends on WP15'
 agent_profile: python-pedro
 authoritative_surface: src/specify_cli/cli/commands/agent/
 create_intent:
@@ -32,6 +36,7 @@ owned_files:
 - src/specify_cli/cli/commands/agent/mission_finalize.py
 - src/specify_cli/cli/commands/agent/mission_finalize_lanes.py
 - src/specify_cli/cli/commands/agent/mission_finalize_validation.py
+- src/specify_cli/cli/commands/agent/mission_finalize_bootstrap.py
 - tests/specify_cli/cli/commands/agent/test_finalize_any_step.py
 role: implementer
 tags: []
@@ -119,6 +124,8 @@ spec-kitty agent action implement WP10 --agent <name> --mission authored-states-
 - **Steps**:
   1. Seed each WP's first row at the recorded lifecycle's `initial` (not `planned`), through the WP05 write path.
   2. A re-run of finalize seeds only new WPs.
+  3. The finalize leg also writes `WPCreated` and `TasksCompleted` (`mission_finalize_bootstrap.py:955-1027`). On Events 13 they are Mission-level `.v2` rows: route them through `record_mission_rows` (WP15's route) with `definition` and the Mission ULID as `mission_id`. `WPCreated` keeps the WP id as `aggregate_id`; its payload is `{mission_id, mission_slug, definition, wp_id, wp_title, actor}` (`legacy/wp.created.v2.legacy.schema.json`, #428, not merged: recheck on the 13.0.0 tag).
+  4. The first WP row is `from_lane: null` at the lifecycle's `initial`, written through `record_work_package_transition`; the service accepts a first move from null for a WP with no rows.
 
 ### Subtask T051 – Lanes for Work Packages that own no code
 

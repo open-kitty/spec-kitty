@@ -5,18 +5,12 @@ dependencies:
 - WP07
 - WP04
 requirement_refs:
-- FR-002
 - FR-003
-- FR-009
 - SC-004
 planning_base_branch: feat/authored-states-and-asset-guards
 merge_target_branch: feat/authored-states-and-asset-guards
 branch_strategy: Planning artifacts for this mission were generated on feat/authored-states-and-asset-guards. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/authored-states-and-asset-guards unless the human explicitly redirects the landing branch.
 subtasks:
-- T038
-- T039
-- T040
-- T041
 - T042
 - T043
 phase: Phase 3 - Core owns its rules
@@ -24,22 +18,20 @@ history:
 - at: '2026-12-25T19:40:00Z'
   actor: claude
   action: Prompt generated via /spec-kitty.tasks
+- at: '2026-12-26T16:00:00Z'
+  actor: claude
+  action: 'Events 13 readiness amendment (Decision Moment 01MASGBG66E2PQ8TDJQJJKMH5D): T038 and T041 moved to WP18; T039 and T040 moved to WP05; T042 path corrected'
 agent_profile: python-pedro
-authoritative_surface: src/specify_cli/status_lanes.py
+authoritative_surface: tests/architectural/test_no_events_state_vocabulary.py
 create_intent:
 - tests/architectural/test_no_events_state_vocabulary.py
-- tests/decisions/test_reopen_pair_in_core.py
 execution_mode: code_change
 model: ''
 owned_files:
-- src/specify_cli/status_lanes.py
-- src/specify_cli/cli/commands/agent/tasks_transition_core.py
-- src/specify_cli/decisions/index_fold.py
 - src/specify_cli/migration/wp_status_backfill.py
 - src/specify_cli/migration/verdict_provenance_backfill.py
 - src/specify_cli/migration/backfill_runtime_state.py
 - tests/architectural/test_no_events_state_vocabulary.py
-- tests/decisions/test_reopen_pair_in_core.py
 role: implementer
 tags: []
 task_type: implement
@@ -70,25 +62,14 @@ If this WP was returned from review, the feedback reference is in the status eve
 
 ## Objectives & Success Criteria
 
-- Core imports no Events state vocabulary or transition rule: no `Lane`, `validate_transition` or `_ALLOWED_TRANSITIONS`, from either `spec_kitty_events.status` or `.diary` (FR-003, SC-004). An architectural gate enforces this and fails when an import is planted.
-- S1's Events 12 limits are gone (FR-002):
-  - the supply-time recordability check (`_RECORDABLE_*`, `LifecycleNotRecordableError`);
-  - `move-task`'s `_events_records_unforced` and `_wire_contract_allows_force_free`.
-- The decision-point reopen pair `(deferred, resolved)` is defined once in Core. Force requires an actor and a reason, which a test covers (FR-009).
+- Core imports no Events state vocabulary or transition rule: no `Lane`, `validate_transition` or `_ALLOWED_TRANSITIONS`, from either `spec_kitty_events.status` or `.diary` (FR-003, SC-004). An architectural gate enforces this and fails when an import is planted. WP18 and WP05 remove the imports; this WP proves none is left and keeps it so.
 - Status migrations that write raw rows are retired.
 
 ## Context & Constraints
 
 Read the Mission's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/` and `quickstart.md` before you start. The Operator's planning rulings are in `decisions/` (Decision Moments 01MAQ8GM7J4SYNS2RZWYRC04YZ, 01MAQ8GQ5DNTMH7QM6CN9CBEGG, 01MAQ8GS5EB8686Q97H7MN4SK3, 01MAQ8GV65419AA7GFK3SQ01Q4, 01MAQ93ANZXV38N132XNQ5M67K and 01MAQAGA9YH0R5RM8AV8S597AN).
 
-- **Imports to remove** (Events lens):
-  - `status_lanes.py:17` (`status.Lane`);
-  - `tasks_transition_core.py:283-284, 883-885` (`validate_transition`, `Lane`, `StatusTransitionPayload`);
-  - `lifecycle_definition.py:62` (`diary.Lane`), `:121-148` (`_events_accepts_first_move`, `_RECORDABLE_*`, `LifecycleNotRecordableError`);
-  - `decisions/index_fold.py:52` (`DECISION_POINT_TERMINAL_REOPEN`, removed in 13);
-  - `status/transitions.py:51-68` `ALLOWED_TRANSITIONS`.
-- **Constants that stay.** Consolidation and acceptance still compare `approved`, `done` and `canceled` until S4 (spec C-005). Make them Core-local named constants in one place, not Events imports.
-- **`doing` alias.** `resolve_lane_alias` runs at about 10 input boundaries and would rewrite an authored state named `doing`.
+- **Imports already removed before this WP** (readiness audit B1): `status_lanes.py:17` and `decisions/index_fold.py:52` by WP18; `tasks_transition_core.py:283-284, 900-902`, `lifecycle_definition.py:73, 152` and `status/transitions.py` `ALLOWED_TRANSITIONS` by WP05 with the pin bump. If the gate finds one left, remove it here and record the rationale.
 - **Migration rules.** CLAUDE.md "Migration Ledger Model": never edit a shipped migration. Supersede it through `SUPERSEDED_MIGRATIONS`, or retire a non-migration command with a named refusal.
 
 **Working rules (all WPs)**
@@ -102,10 +83,8 @@ Read the Mission's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contra
 - If you need an Operator decision, permission or guidance, ask with AskUserQuestion, never only in prose. Merge and release authority stays with the Operator.
 
 **Out-of-map edits this WP is expected to make** (record a one-line rationale in the WP history when you make them):
-- `src/runtime/next/lifecycle_definition.py`: remove Events 12 recordability (T039)
-- `src/specify_cli/status/transitions.py`: remove ALLOWED_TRANSITIONS (T039)
-- `src/specify_cli/decisions/service.py, src/specify_cli/consolidation/drivers.py`: point at the local reopen pair (T041)
-- `input-boundary modules calling resolve_lane_alias`: drop the alias (T040)
+- `src/specify_cli/upgrade/supersession.py`: supersede the raw-row migrations, if they are registered migrations (T042)
+- Any `src/` module where the gate finds an Events vocabulary import left behind (T043)
 
 ## Branch Strategy
 
@@ -121,37 +100,18 @@ spec-kitty agent action implement WP08 --agent <name> --mission authored-states-
 
 ## Subtasks & Detailed Guidance
 
-### Subtask T038 – Core-local state constants
+### Moved out of this WP (26 Dec 2026, Decision Moment 01MASGBG66E2PQ8TDJQJJKMH5D)
 
-- **Steps**:
-  1. Replace `status_lanes.py`'s Events `Lane` import with Core-local constants for the names Core still compares: the consolidation and acceptance predicates, until S4.
-  2. Keep `PACKAGE_LANES` / `CANONICAL_LANES` only if still used after WP09. Otherwise mark them for WP09's deletion.
+Events 13 removes names Core imports at module level, so WP05's pin bump could not import Core while these fixes waited here (readiness audit B1). The Operator ruled "Prep WP now + fold into WP05":
+- **T038** (Core-local state constants) and **T041** (the reopen pair in Core, with its force-rule test) moved to **WP18**, which lands on Events 12 ahead of WP05.
+- **T039** (Events transition rules and the Events 12 checks) and **T040** (the `doing` alias) moved to **WP05**: they are Events 12's own rules, not behaviour-preserving there, so they go with the pin bump.
 
-### Subtask T039 – Remove Events transition rules and the Events 12 checks
-
-- **Steps**:
-  1. Delete `_events_records_unforced`, `_wire_contract_allows_force_free` and their call sites in `tasks_transition_core.py`.
-  2. Delete `_RECORDABLE_*`, `_events_accepts_first_move` and `LifecycleNotRecordableError` in `lifecycle_definition.py` (an out-of-map edit; WP09 owns the file). Remove the refusal `LIFECYCLE_NOT_RECORDABLE`.
-  3. Delete `status/transitions.py` `ALLOWED_TRANSITIONS` and its users (an out-of-map edit; WP04 owns the file).
-  4. Legality comes only from the recorded lifecycle and Core's integrity checks.
-- **Notes**: S1's test `tests/status/test_recorded_lifecycle_legality.py::test_an_edge_events_12_cannot_record_is_refused_at_the_move_and_writes_nothing` asserted the Events 12 limit. Replace it with one asserting that a non-incumbent edge is admitted.
-
-### Subtask T040 – Remove the `doing` alias
-
-- **Steps**: stop resolving `doing` to `in_progress` at every input boundary. A Mission with a recorded lifecycle (all of them, after WP09) takes state names as authored. A `doing` typed against a lifecycle without that state is refused as an unknown state.
-
-### Subtask T041 – The reopen pair in Core
-
-- **Steps**:
-  1. Define `TERMINAL_REOPEN = {("deferred", "resolved")}` once in `decisions/index_fold.py`.
-  2. Point `decisions/service._is_allowed_terminal_reopen` and the merge driver (`consolidation/drivers.py:105, 1508-1510`) at it.
-  3. Add `tests/decisions/test_reopen_pair_in_core.py`, plus a test that a forced move without an actor or a reason is refused.
-- **Parallel?**: yes.
+What remains here is the retirement of the raw-row migrations and the gate that keeps the vocabulary out.
 
 ### Subtask T042 – Retire raw-row status migrations
 
 - **Steps**:
-  1. For `migration/wp_status_backfill.py`, `migration/verdict_provenance_backfill.py` and `services/backfill_runtime_state.py`: if they are registered migrations, supersede them (`SUPERSEDED_MIGRATIONS`, CLAUDE.md).
+  1. For `migration/wp_status_backfill.py`, `migration/verdict_provenance_backfill.py` and `migration/backfill_runtime_state.py` (the step text said `services/`; corrected 26 Dec): if they are registered migrations, supersede them (`SUPERSEDED_MIGRATIONS`, CLAUDE.md).
   2. If they are commands, make them refuse with a named code pointing at close-and-keep.
   3. Never let them write a row without `definition`.
 
@@ -171,7 +131,7 @@ spec-kitty agent action implement WP08 --agent <name> --mission authored-states-
 
 - The gate exists and has a negative control.
 - No Events 12 check remains.
-- The reopen pair has one home.
+- No migration writes a row without `definition`.
 
 - Confirm that the implementer ran `ruff`, `ruff format --check` and `mypy` on the touched files, and that the recorded test counts match.
 

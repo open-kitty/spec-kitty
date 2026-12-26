@@ -25,6 +25,9 @@ history:
 - at: '2026-12-25T19:40:00Z'
   actor: claude
   action: Prompt generated via /spec-kitty.tasks
+- at: '2026-12-26T16:00:00Z'
+  actor: claude
+  action: 'Events 13 readiness amendment: closed-Mission journey keyed on the meta.json marker (DM 01MASGBXV8RNGBYRT2MYCZR486); "nothing written" read from WorkPackageHistory.records or transitionCount'
 agent_profile: python-pedro
 authoritative_surface: tests/integration/
 create_intent:
@@ -79,7 +82,7 @@ If this WP was returned from review, the feedback reference is in the status eve
   - ungranted pack: `GUARD_UNAUTHORISED`;
   - missing `source:` line: `GUARD_FAILED`;
   - guard over its limit: `GUARD_UNAVAILABLE`;
-  - Events 12 Mission: `MISSION_CLOSED_EVENTS_12`.
+  - a Mission made before S1b (no `status_ledger` marker in `meta.json`): `MISSION_CLOSED_EVENTS_12`; a marked Mission whose ledger storage is absent: `MISSION_LEDGER_MISSING`.
 - The software-dev journey passes unchanged on the foundation lifecycle (NFR-003).
 - The specimen matrix shows no refusal before `end`, and its output is recorded in the WP history (FR-011).
 
@@ -133,7 +136,7 @@ spec-kitty agent action implement WP13 --agent <name> --mission authored-states-
 
 ### Subtask T063 – Negative journeys
 
-- **Steps**: in the same file, one test per refusal listed above. Assert the code, the guard or Mission named, and that nothing was written (the WP's history length is unchanged).
+- **Steps**: in the same file, one test per refusal listed above. Assert the code, the guard or Mission named, and that nothing was written (the WP's history length is unchanged: read `WorkPackageHistory.records` length, or `transitionCount`, which counts lane rows only).
 - **Parallel?**: yes.
 
 ### Subtask T064 – Software-dev control journey
