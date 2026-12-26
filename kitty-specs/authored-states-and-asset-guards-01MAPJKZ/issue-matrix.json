@@ -204,6 +204,18 @@
       "verdict": "in-mission",
       "wp": "WP05"
     },
+    "#4941": {
+      "evidence_ref": "Cited for context in research R-3 (the stale-approval ordering class the write service's stale_from_lane refusal covers); no work owed",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#507": {
       "evidence_ref": "open-packs #507, another repository: the Lab aligns the research-inquiry specimen; Core consumes the released pack (WP01 gate)",
       "fr": null,
