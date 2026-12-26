@@ -124,8 +124,7 @@ def _asset_step_verdict(
 ) -> tuple[AssetVerdict, GuardDefinition | None]:
     """Run (once per site) the asset guard *guard* on a step transition, and the guard's recorded definition."""
     from runtime.next.lifecycle_definition import GuardEntry
-    from specify_cli.status import GuardInputs, GuardResult
-    from specify_cli.status.guards import AssetVerdict, run_asset_guard_on
+    from specify_cli.status import AssetVerdict, GuardInputs, GuardResult, run_asset_guard_on
 
     if site is None:
         return AssetVerdict(GuardResult.INDETERMINATE, cause="not evaluated: this caller names no Mission to run it in"), None

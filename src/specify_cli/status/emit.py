@@ -45,7 +45,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any, cast
 
 import ulid as _ulid_mod
@@ -506,14 +506,25 @@ def _resolve_work_package_lifecycle(planning_feature_dir: Path, *, owned: OwnedC
     return lifecycle
 
 
-def _asset_guard_verdicts(requests: Sequence[TransitionRequest], *, owned: OwnedCheckout | None = None) -> AssetGuardVerdicts | None:
+def _asset_guard_verdicts(
+    requests: Sequence[TransitionRequest],
+    *,
+    read_dir: Path,
+    owned: OwnedCheckout | None = None,
+    held: Callable[[], str] | None = None,
+) -> AssetGuardVerdicts | None:
     """Run the asset guards of the edges *requests* take, BEFORE the shell acquires its lock (FR-006, research R-5).
 
     A slow guard therefore holds no lock. The edges chain from the state the Work
-    Package holds now, read from the request's own status surface without the lock;
+    Package holds now, read from the door's own status surface without the lock;
     the shell's in-lock decision re-checks that state and refuses the move
     (``GUARD_STATE_MOVED``) when it moved meanwhile: no guard is re-run and nothing is
     retried. Forced members run nothing (force bypasses guards, as it always has).
+
+    *read_dir* is the Mission directory the door already resolved (the guard resolves
+    no surface of its own). ``held`` reads the state the Work Package holds now from the
+    door's own status surface (a transactional door's coordination branch); without it
+    *read_dir* is read.
 
     Returns ``None`` (nothing run) when the Mission's recorded lifecycle names no asset
     guard, or when what is needed cannot be read here: the in-lock read refuses an
@@ -521,23 +532,22 @@ def _asset_guard_verdicts(requests: Sequence[TransitionRequest], *, owned: Owned
     refused as unavailable.
     """
     first = requests[0] if requests else None
-    raw_dir = (first.feature_dir or first.mission_dir) if first is not None else None
-    if first is None or raw_dir is None or first.wp_id is None:
+    if first is None or first.wp_id is None:
         return None
-    read_dir = canonicalize_feature_dir(raw_dir)
     mission_dir = _primary_planning_dir(read_dir, owned=owned)
     definition = _asset_guarded_definition(mission_dir)
     if definition is None:
         return None
+    wp_id = first.wp_id
+    held_now = held if held is not None else lambda: str(_derive_from_lane(read_dir, wp_id))
     try:
-        held = str(_derive_from_lane(read_dir, first.wp_id))
+        source = held_now()
     except _store.StoreError:
         return None
     from .guards import GuardInputs, TransitionEdge, asset_verdicts_for_edges  # noqa: PLC0415 -- evaluation imports the runtime package
     from .transitions import resolve_lane_alias  # noqa: PLC0415
 
     edges: list[TransitionEdge] = []
-    source = held
     for request in requests:
         target = resolve_lane_alias(str(request.to_lane))
         if target != source and not request.force:
@@ -1127,7 +1137,7 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
     # slugs no longer over-serialize, and the primary and coordination directories of
     # one Mission take one lock file, the one ``BookkeepingTransaction`` takes.
     # Asset guards run here, before the lock (FR-006, research R-5); the pipeline re-checks the held state.
-    asset_verdicts = _asset_guard_verdicts([request])
+    asset_verdicts = _asset_guard_verdicts([request], read_dir=canonical_feature_dir)
     lock_root = _feature_status_lock_root(canonical_feature_dir, request.repo_root)
     with feature_status_lock(lock_root, mission_lock_key(canonical_feature_dir, repo_root=lock_root)):
         # T023: mission_id (ULID) from meta.json is the canonical machine-facing
@@ -1311,7 +1321,7 @@ def emit_status_transition_batch(
     for request in requests:
         _check_batch_request_identity(request, feature_dir=feature_dir, mission_slug=mission_slug, wp_id=wp_id)
 
-    asset_verdicts = _asset_guard_verdicts(requests)  # before the lock (FR-006, research R-5)
+    asset_verdicts = _asset_guard_verdicts(requests, read_dir=feature_dir)  # before the lock (FR-006, research R-5)
     lock_root = _feature_status_lock_root(feature_dir, requests[0].repo_root)
     with feature_status_lock(lock_root, mission_lock_key(feature_dir, repo_root=lock_root)):
         mission_id = _load_mission_id(feature_dir)

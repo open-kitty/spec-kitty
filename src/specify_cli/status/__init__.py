@@ -535,12 +535,14 @@ from specify_cli.status.landing_evidence import (
 # evaluation, re-exported so ``runtime.next.runtime_bridge_engine`` judges a step transition's
 # guards through the facade (SR-2) instead of importing ``status.guards`` submodules.
 from specify_cli.status.guards import (
+    AssetVerdict,
     GuardInputs,
     GuardOutcome,
     GuardResult,
     TransitionEdge,
     decide,
     evaluate,
+    run_asset_guard_on,
 )
 
 
@@ -568,6 +570,9 @@ __all__ = [
     "TransitionEdge",
     "decide",
     "evaluate",
+    # authored-states-and-asset-guards-01MAPJKZ WP04: an asset guard on a step transition.
+    "AssetVerdict",
+    "run_asset_guard_on",
     "LandingEvidence",
     "LandingVerdict",
     "landing_evidence_at_target",

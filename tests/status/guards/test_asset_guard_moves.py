@@ -100,8 +100,8 @@ def _write_asset_guard(directory: Path) -> None:
     (assets / _ENTRY).write_text(_GUARD_SCRIPT, encoding="utf-8")
 
 
-def _guarded_definition(root: Path, guard: str = _GUARD_ID) -> Path:
-    """The foundation software-dev with its ``in_progress -> blocked`` edge guarded by ``guard`` (the asset guard by default)."""
+def _guarded_definition(root: Path, guard: str = _GUARD_ID, edge: tuple[str, str] = ("in_progress", "blocked")) -> Path:
+    """The foundation software-dev with its ``edge`` (``in_progress -> blocked`` by default) guarded by ``guard`` (the asset guard by default)."""
     definition = root / "supply" / "software-dev"
     shutil.copytree(_FOUNDATION / "missions" / "software-dev", definition)
     shutil.copytree(_FOUNDATION / "lifecycles", definition / "lifecycles")
@@ -109,7 +109,7 @@ def _guarded_definition(root: Path, guard: str = _GUARD_ID) -> Path:
     _write_asset_guard(definition)
     path = definition / "software-dev.mission-type.yaml"
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    data["work_package_lifecycle"]["add_guards"] = [{"transition": {"from": "in_progress", "to": "blocked"}, "guard": [{"ref": guard}]}]
+    data["work_package_lifecycle"]["add_guards"] = [{"transition": {"from": edge[0], "to": edge[1]}, "guard": [{"ref": guard}]}]
     path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
     return definition
 
@@ -307,6 +307,114 @@ def test_a_move_decided_from_another_state_than_its_guards_were_run_from_is_refu
     assert moved[0] is False and (moved[1] or "").startswith("[GUARD_STATE_MOVED]")
     assert admitted == (True, None)
     assert not_run[0] is False and (not_run[1] or "").startswith("[GUARD_UNAVAILABLE]")
+
+
+# -- the transactional doors: a Mission whose status surface is its coordination branch ----
+#
+# Shaped after the coordination fixture of ``tests/status/test_authority_on_edges.py``. WP01
+# stands in ``planned`` on the coordination branch only; the Mission directory a caller
+# names (the primary one) holds no status log, so it reads ``genesis``. The guards must be
+# run from the state the door's own surface holds.
+
+_COORD_SLUG = "asset-guard-coord"
+_COORD_MID8 = "01KT2468"
+_COORD_DIRNAME = f"{_COORD_SLUG}-{_COORD_MID8}"
+_COORD_BRANCH = f"kitty/mission-{_COORD_DIRNAME}"
+
+
+def _coord_git(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True).stdout
+
+
+@pytest.fixture
+def coord_mission(tmp_path: Path) -> Path:
+    """A coordination Mission recording a granted asset guard on ``planned -> claimed``, its evidence present; WP01 in ``planned``."""
+    from specify_cli.coordination.status_service import EventLogWriteContract, append_event_stream_log
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _coord_git(repo, "init", "-q", "-b", "main")
+    for key, value in (("user.email", "t@example.invalid"), ("user.name", "Test"), ("commit.gpgsign", "false")):
+        _coord_git(repo, "config", key, value)
+    (repo / ".kittify").mkdir()
+    (repo / ".gitignore").write_text(".kittify/runtime/\n", encoding="utf-8")
+    feature_dir = repo / "kitty-specs" / _COORD_DIRNAME
+    feature_dir.mkdir(parents=True)
+    meta = {"mission_slug": _COORD_SLUG, "mission_id": f"{_COORD_MID8}000000000000000000", "mid8": _COORD_MID8, "coordination_branch": _COORD_BRANCH}
+    (feature_dir / "meta.json").write_text(json.dumps(meta) + "\n", encoding="utf-8")
+    (feature_dir / "evidence.md").write_text("cited\n", encoding="utf-8")
+    definition = _guarded_definition(tmp_path, edge=("planned", "claimed"))
+    supply_definitions(repo, [definition], record=supply_record(trust_assets=True, actor="qa"))
+    supplied = supplied_definition(repo, "software-dev")
+    assert supplied is not None
+    freeze_definition(supplied, feature_dir, {"source": "project", "location": ".kittify/mission-types/software-dev"})
+    _coord_git(repo, "add", "-A")
+    _coord_git(repo, "commit", "-q", "-m", "seed mission")
+    _coord_git(repo, "branch", _COORD_BRANCH)
+    seed = StatusEvent(
+        event_id="01SEEDGENESIS0000000000004A",
+        mission_slug=_COORD_SLUG,
+        mission_id=meta["mission_id"],
+        wp_id="WP01",
+        from_lane=Lane.GENESIS,
+        to_lane=Lane.PLANNED,
+        at="2026-05-31T00:00:00+00:00",
+        actor="seed",
+        force=False,
+        reason="seed",
+        execution_mode="worktree",
+    )
+    worktree = repo / ".worktrees" / "seed-genesis"
+    _coord_git(repo, "worktree", "add", "-q", str(worktree), _COORD_BRANCH)
+    append_event_stream_log(EventLogWriteContract.coordination_transaction_append(worktree / "kitty-specs" / _COORD_DIRNAME), [seed])
+    _coord_git(worktree, "add", "kitty-specs")
+    _coord_git(worktree, "commit", "-q", "-m", "seed genesis->planned")
+    _coord_git(repo, "worktree", "remove", "-f", str(worktree))
+    return repo
+
+
+def _coord_request(repo: Path, to_lane: str) -> Any:
+    from specify_cli.status import TransitionRequest
+
+    return TransitionRequest(
+        feature_dir=repo / "kitty-specs" / _COORD_DIRNAME, mission_slug=_COORD_SLUG, wp_id="WP01", to_lane=to_lane, actor="claude", repo_root=repo
+    )
+
+
+def _refuse_flat_door(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fail loudly if a transactional door falls back to the flat shell: these tests are about the doors themselves."""
+    from specify_cli.coordination import status_transition as st
+
+    def refuse(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("the move fell back to the flat door")
+
+    monkeypatch.setattr(st, "_fallback_emit_single", refuse)
+    monkeypatch.setattr(st, "_fallback_emit_batch", refuse)
+
+
+def test_the_transactional_single_door_runs_the_guards_from_the_state_its_own_surface_holds(coord_mission: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from specify_cli.coordination.status_transition import emit_status_transition_transactional
+
+    repo = coord_mission
+    _refuse_flat_door(monkeypatch)
+    assert not (repo / "kitty-specs" / _COORD_DIRNAME / "status.events.jsonl").exists()  # the named directory reads genesis
+
+    event = emit_status_transition_transactional(_coord_request(repo, "claimed"))
+
+    assert (event.from_lane, event.to_lane) == (Lane.PLANNED, Lane.CLAIMED)
+    assert (repo / _MARKER).exists()  # the guard was run (for planned -> claimed)
+
+
+def test_the_transactional_batch_door_runs_the_guards_from_the_state_its_own_surface_holds(coord_mission: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from specify_cli.coordination.status_transition import emit_status_transition_batch_transactional
+
+    repo = coord_mission
+    _refuse_flat_door(monkeypatch)
+
+    events = emit_status_transition_batch_transactional([_coord_request(repo, "claimed")])
+
+    assert [(event.from_lane, event.to_lane) for event in events] == [(Lane.PLANNED, Lane.CLAIMED)]
+    assert (repo / _MARKER).exists()
 
 
 # -- a step transition, through ``next`` ---------------------------------------------------
