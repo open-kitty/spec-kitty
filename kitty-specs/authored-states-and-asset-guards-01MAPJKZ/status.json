@@ -1,20 +1,20 @@
 {
-  "event_count": 63,
-  "last_event_id": "01MARQWQVZ5NJPGPE7047YWZC7",
-  "materialized_at": "2026-12-26T08:36:18.943396+00:00",
+  "event_count": 64,
+  "last_event_id": "01MARRFZ70QTTG07VF3AY0PN8H",
+  "materialized_at": "2026-12-26T08:46:49.056916+00:00",
   "mission_number": "",
   "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
   "mission_type": "software-dev",
   "schema_version": 2,
   "summary": {
-    "approved": 5,
+    "approved": 6,
     "blocked": 0,
     "canceled": 0,
     "claimed": 0,
     "done": 0,
     "for_review": 0,
     "in_progress": 1,
-    "in_review": 1,
+    "in_review": 0,
     "planned": 10
   },
   "work_packages": {
@@ -284,15 +284,21 @@
       "agent_profile_version": "1.0",
       "force_count": 0,
       "implementer_of_record": "claude",
-      "lane": "in_review",
-      "last_event_id": "01MARQWQVZ5NJPGPE7047YWZC7",
-      "last_transition_at": "2026-12-26T08:36:18.943396+00:00",
+      "lane": "approved",
+      "last_event_id": "01MARRFZ70QTTG07VF3AY0PN8H",
+      "last_transition_at": "2026-12-26T08:46:49.056916+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-26T08:31:46Z – claude – shell_pid=29585 – Implemented in 611c2dad5a. Sequence: reproduced the refusal first (read_supply of a git-archive export of open-packs v0.5.0 packs/foundation, --mission-type software-dev, refused MISSION_DEFINITION_UNSUPPORTED_FIELD on transitions[6] on_transition), then built transition_actions.py, wired the reader/edge, notice and served path, then wrote tests. Out-of-map edits (expected by the prompt): lifecycle_definition.py (on_transition in LIFECYCLE_TRANSITION_FIELDS; Edge/AuthoredTransition carry actions; expand_transitions carries them over * and from lists; merge_add_guards uses dataclasses.replace so added guards keep actions); definition_notices.py (TRANSITION_ACTION_RECORDED, one per edge and action kind); charter_provider.py (served MissionLifecycleTransition.actions -> on_transition; read via getattr since the pinned rc10 client has no member; shape checked with transition_actions.action_problem -> CONTRACT_MISMATCH). Shape rules follow packs lifecycle.schema.json at contract-packs-v0.1.0-rc.7 (not vendored in this lane, WP02 vendored only guard/action-1 schemas); every action fault is MISSION_DEFINITION_MALFORMED. Tests: .venv/bin/python -m pytest tests/next/test_transition_actions_recorded.py -> 17 passed; blast radius pytest tests/next tests/status/guards tests/core/test_charter_provider.py tests/specify_cli/cli/commands/test_mission_type_supply.py tests/specify_cli/cli/commands/test_mission_type_execution_grant.py tests/integration/test_explicit_supply_journey.py tests/architectural/test_no_dead_symbols.py tests/architectural/test_layer_rules.py -n 8 --dist loadfile -> 1027 passed, 3 skipped, 1 failed (dead-symbol gate on three public constants of transition_actions; made private); rerun tests/architectural/test_no_dead_symbols.py tests/architectural/test_layer_rules.py -> 106 passed; make test-fast -> 3114 passed, 9 skipped. ruff check, ruff format --check --force-exclude, mypy clean on all touched files. specimen_matrix not run (WP01 not landed in this lane).",
         "Ready for review"
       ],
       "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "kitty-specs/authored-states-and-asset-guards-01MAPJKZ/tasks/WP16-transition-actions-recorded/review-cycle-1.md",
+        "reference": "review-cycle://authored-states-and-asset-guards-01MAPJKZ/WP16-transition-actions-recorded/review-cycle-1.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
       "role": "reviewer",
       "shell_pid": 18076,
       "shell_pid_created_at": "1798274169.0",
