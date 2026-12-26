@@ -841,6 +841,75 @@
       "status": "resolved",
       "step_id": null,
       "summary_json": null
+    },
+    {
+      "created_at": "2026-12-26T18:46:43.091759Z",
+      "decision_id": "01MASTTDMKW2N6WMJKJYDT6YP7",
+      "final_answer": "Keep the canceled refusal",
+      "input_key": "canceled-dependency-refusal",
+      "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
+      "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
+      "opened_by": "claude",
+      "options": [
+        "Confirm: it lands, the refusal retires",
+        "Keep the canceled refusal"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "Planner application (d) of the guarantee review: under 'only content covered by a recorded acceptance lands', a canceled Work Package's commit that an accepted package's reviewed tip already contains (for example via a dependency) would land, because the reviewer saw it, so CANCELED_REACHABLE_VIA_DEPENDENCY would retire and WP12 would state the break. Confirm, or keep the canceled refusal?",
+      "rationale": "Operator, first-hand via AskUserQuestion, 26 Dec 2026. Reverses planner application (d). CANCELED_REACHABLE_VIA_DEPENDENCY is kept: a canceled Work Package's content is refused even when it sits inside an accepted package's reviewed tip. Kept narrowly: the mechanism that detects a fully canceled dependency lane's content reachable from an approved lane, re-keyed off state names onto the definition's declared terminal outcome or its canceled state. Reconciliation with DM 01MASSD87T65KYFAC7CHP35E02 ('Reduce to acceptance coverage'): canceled-content and line attribution (#5046, #6309) and the canceled-superseded attestation still retire; only the dependency-reachable refusal is kept, and for that refusal this ruling supersedes the earlier one. WP12's break statement for this refusal is removed.",
+      "resolved_at": "2026-12-26T18:47:26.410890Z",
+      "resolved_by": null,
+      "slot_key": "canceled-dependency-refusal",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-26T18:46:46.687511Z",
+      "decision_id": "01MASTTH4ZTWK1D8WMW98P6M1H",
+      "final_answer": "Yes, refuse by name (Recommended)",
+      "input_key": "acceptance-not-declared",
+      "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
+      "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
+      "opened_by": "claude",
+      "options": [
+        "Yes, refuse by name (Recommended)",
+        "No"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "Planner application (a) of the guarantee review: accepting edges are the edges into the state the land-carrying edge leaves (Open Packs v0.5.0: the edges into approved). A lifecycle that declares no land action has no accepting edge. Should landing its code-lane content be refused by name with ACCEPTANCE_NOT_DECLARED?",
+      "rationale": "Operator, first-hand via AskUserQuestion, 26 Dec 2026. Confirms planner application (a): accepting edges are the edges into the state that the land-carrying edge leaves (Open Packs v0.5.0: the edges into approved). A lifecycle that declares no land action has no accepting edge, and consolidate refuses landing its code-lane content with ACCEPTANCE_NOT_DECLARED (FR-024; WP06 T106).",
+      "resolved_at": "2026-12-26T18:47:29.807849Z",
+      "resolved_by": null,
+      "slot_key": "acceptance-not-declared",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-26T18:46:50.270737Z",
+      "decision_id": "01MASTTMMYDYFRQFSMWGHN0QE3",
+      "final_answer": "Author them in Open Packs (Recommended)",
+      "input_key": "authored-escape-routes",
+      "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
+      "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
+      "opened_by": "claude",
+      "options": [
+        "Author them in Open Packs (Recommended)",
+        "Leave them unauthored"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "Under 'force bridges guards only on declared edges' (DM 01MASSDEFA844XX33R5JWQA7AR), three S1 escape routes lose their path because Open Packs v0.5.0 authors no such edge: an operator withdrawing a WP from review (for_review->in_progress), reopening a done WP (done->planned), and leaving canceled. Should these be authored in Open Packs' foundation lifecycle (for example with authority on them), alongside #531?",
+      "rationale": "Operator, first-hand via AskUserQuestion, 26 Dec 2026. Resolves analysis finding G2. The S1 escape routes are authored as foundation lifecycle edges in Open Packs, within open-kitty/open-packs#531's scope: for_review->in_progress (withdraw from review), done->planned (reopen) and an exit from canceled, with authority where they are overrides; the #531 implementer has been asked. Until those edges ship, these moves are refused under the force ruling (DM 01MASSDEFA844XX33R5JWQA7AR). WP12 states this; WP13's journeys reflect it. No edge is invented in Core.",
+      "resolved_at": "2026-12-26T18:47:33.333472Z",
+      "resolved_by": null,
+      "slot_key": "authored-escape-routes",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
     }
   ],
   "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",

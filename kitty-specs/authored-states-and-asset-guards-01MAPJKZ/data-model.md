@@ -55,7 +55,8 @@ Core reads these facts from the served history. It reads no state name for them.
 
 | Term | What Core reads |
 |---|---|
-| Accepting edge | An edge of the recorded lifecycle into the state that the `land`-carrying edge leaves (Open Packs v0.5.0: the edges into `approved`). With no `land` action authored, no acceptance is declared, and code-lane content is refused `ACCEPTANCE_NOT_DECLARED` (plan, "Planner applications") |
+| Accepting edge | An edge of the recorded lifecycle into the state that the `land`-carrying edge leaves (Open Packs v0.5.0: the edges into `approved`). With no `land` action authored, no acceptance is declared, and code-lane content is refused `ACCEPTANCE_NOT_DECLARED` (Operator ruling "Yes, refuse by name", Decision Moment 01MASTTH4ZTWK1D8WMW98P6M1H) |
+| Canceled outcome | The definition's declared terminal outcome for cancellation, where one is declared (Open Packs #531, item 3); otherwise a terminal state the `land`-carrying edge does not enter (Open Packs v0.5.0: `canceled`, the target of the `cancel` event). A dependency lane whose every Work Package holds it is fully canceled; its content carried by an accepted lane refuses `CANCELED_REACHABLE_VIA_DEPENDENCY` (Decision Moment 01MASTTDMKW2N6WMJKJYDT6YP7) |
 | Acceptance | A recorded transition along an accepting edge, forced or not. It covers what its `lane_head` reaches. Its authority, when one is required, is on the row (FR-019) |
 | Execution grant | The claim unit: a transition plus the annotation that records `implementer`. Its `lane_head` opens the work window |
 | Work window | From an execution grant's `lane_head` to the newest acceptance's `lane_head`. The next execution grant opens a new window |
