@@ -1,7 +1,7 @@
 {
   "rows": {
     "#136": {
-      "evidence_ref": "Events-repo issue cited in WP15 as the source of the RACI sentinel values Core writes; no Core change tracked under it",
+      "evidence_ref": "No longer cited: RACI actor_id stays optional (Operator, Keep optional, 26 Dec)",
       "fr": null,
       "nfr": null,
       "repo": null,
