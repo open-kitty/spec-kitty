@@ -421,7 +421,8 @@ def evaluate_path_conventions(
     )
     waiver_notice = _joined_notice(waiver_notice, paths_notice)
     if strict_metadata and (not paths_waived or unwaived_artifacts):
-        return [_with_notice(path_result.format_errors() or _PATH_CONVENTIONS_NOT_SATISFIED, waiver_notice)], None, dedup_tokens | waived_tokens
+        errors = path_result.format_errors(waiver_in_force=paths_waived)
+        return [_with_notice(errors or _PATH_CONVENTIONS_NOT_SATISFIED, waiver_notice)], None, dedup_tokens | waived_tokens
     return [], _with_notice(path_result.format_warnings() or _PATH_CONVENTIONS_NOT_SATISFIED, waiver_notice), waived_tokens
 
 

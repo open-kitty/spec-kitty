@@ -228,7 +228,7 @@ def test_lenient_mode_returns_no_dedup_tokens(tmp_path: Path, monkeypatch: pytes
         lambda *_a, **_k: SimpleNamespace(
             missing_paths=["contracts/"],
             missing_artifact_tokens=["contracts"],
-            format_errors=lambda: "missing contracts/",
+            format_errors=lambda **_k: "missing contracts/",
             format_warnings=lambda: "missing contracts/ (advisory)",
         ),
     )
@@ -269,7 +269,7 @@ def _patch_path_result(monkeypatch: pytest.MonkeyPatch, missing_artifact_tokens:
         lambda *_a, **_k: SimpleNamespace(
             missing_paths=["placeholder"],
             missing_artifact_tokens=missing_artifact_tokens,
-            format_errors=lambda: "placeholder",
+            format_errors=lambda **_k: "placeholder",
         ),
     )
 

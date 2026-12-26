@@ -100,7 +100,7 @@ class PathValidationResult:
         lines.extend(self._deliverable_action_lines("Suggestions:"))
         return "\n".join(lines)
 
-    def format_errors(self) -> str:
+    def format_errors(self, *, waiver_in_force: bool = False) -> str:
         """Return human-readable error text for strict enforcement.
 
         Remedy order (#7566, Mission path-conventions-per-type-01M7VRQM): the
@@ -110,8 +110,9 @@ class PathValidationResult:
         deliverables (Mission artifact and research deliverable paths, #7512),
         with the ``contracts: none`` waiver named beside ``contracts/``. The
         path-convention waivers are offered only for a missing layout path (#7791):
-        they never clear a missing Mission artifact. The
-        former last resort, copying mission.yaml into ``.kittify/overrides/``, is
+        they never clear a missing Mission artifact, and with ``waiver_in_force`` (one was
+        given and a Mission artifact still blocks) they are not offered again: the caller
+        states the waiver's limit. The former last resort, copying mission.yaml into ``.kittify/overrides/``, is
         not offered: the override tier is retired (Operator ruling (b)).
         """
         if self.is_valid:
@@ -121,16 +122,19 @@ class PathValidationResult:
         for warning in self.warnings:
             lines.append(f"  - {warning}")
         lines.extend(self._remap_guidance_lines())
-        lines.extend(self._waiver_guidance_lines())
+        lines.extend(self._waiver_guidance_lines(waiver_in_force=waiver_in_force))
         lines.extend(self._deliverable_action_lines("Required Actions:"))
         return "\n".join(lines)
 
-    def _waiver_guidance_lines(self) -> list[str]:
+    def _waiver_guidance_lines(self, *, waiver_in_force: bool) -> list[str]:
         """The escapes that can clear these misses (#7791).
 
         A path-convention waiver covers layout paths only, so it is left out when every
-        miss is a Mission artifact, and its limit is stated when only some are.
+        miss is a Mission artifact, and its limit is stated when only some are. When a
+        waiver is already in force it is left out too: offering it again would not help.
         """
+        if waiver_in_force:
+            return ["", _LENIENT_GUIDANCE_LINE]
         if not self.missing_artifact_tokens:
             return [*_WAIVER_GUIDANCE_LINES, _LENIENT_GUIDANCE_LINE]
         if len(self.missing_paths) == len(self.missing_artifact_tokens):
