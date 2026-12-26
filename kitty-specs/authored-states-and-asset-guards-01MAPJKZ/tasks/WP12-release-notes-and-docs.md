@@ -159,6 +159,8 @@ State plainly that this is a manual operator act, that history before it is not 
      - #6608 and #3893 (epics): comment on what S1b-α delivered, and retarget what remains;
      - #6609 and #6676 are already closed as overtaken (Operator, 25 Dec); don't list them.
 
+- **Carry from WP17 (Charter rc.12).** After WP17, Core refuses an rc.10 Charter service. `docs/guides/how-to/governance/connect-to-a-charter-service.md`, `docs/guides/how-to/installation/upgrade-to-4-0.md` and the existing changelog fragments still name client and service rc.10. Update them to client 0.2.0rc12 and service-v0.1.0-rc.12. Where a recorded journey run names rc.10, say it was recorded on rc.10 rather than re-recording it, unless you can re-run it. `.kittify/release/shared-package-compatibility.json` does not record the Charter client, because the drift check covers only spec-kitty-events. Leave that file as it is, and note the gap in the PR.
+
 - **Carry from Operation Alexandria (Operator-accepted; #8579, merged as d6be4e70).** Alexandria retired 62 ADRs into `docs/adr/RETIRED.md`, among them 2026-10-22-1 and 2026-10-27-1. AGENTS.md's "Events services (ADR 2026-10-29-1)" bullet (main d6be4e70, L741) still links the deleted ADR 2026-10-22-1 (twice). This WP repoints those links to `docs/adr/RETIRED.md`. `RETIRED.md` rows 2026-10-22-1 and 2026-10-27-1 cite ADR 2026-10-29-1's Amendment 2026-12-25 as pending (S1b-α). Neither retired ADR has an amendment of its own: "its" means ADR 2026-10-29-1 (Curator, 26 Dec). Reword both rows to name "ADR 2026-10-29-1 and its Amendment 2026-12-25" without "pending", since WP14's amendment lands with this Mission. `docs/adr/RETIRED.md` is in this WP's reach (out-of-map edit; note it). Rebase over main first.
 
 ### Subtask T061 – Gates
