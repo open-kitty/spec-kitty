@@ -447,6 +447,23 @@ def build_transition_plan(
     )
 
 
+def guards_not_evaluated(plan: TransitionPlan, *, old_lane: str, force: bool, lifecycle: RecordedLifecycle | None) -> tuple[str, ...]:
+    """The guards of the edge a rollback that this command forced itself left unevaluated (FR-008).
+
+    When the operator did not pass ``--force`` but the plan emits ``force=True`` (the
+    wire contract's rollback family, :func:`build_transition_plan`), the transition
+    pipeline bridges the edge's guards, built-in and asset alike, unrun. This names them,
+    in authored order, from the Mission's recorded lifecycle; ``()`` when the operator
+    forced the move, the plan is unforced, or the lifecycle declares no guard on the edge.
+    """
+    if force or not plan.emit_force or lifecycle is None:
+        return ()
+    edge = lifecycle.edges.get((resolve_lane_alias(old_lane), plan.canonical_lane))
+    if edge is None:
+        return ()
+    return tuple(dict.fromkeys(entry.ref for entry in edge.guards))
+
+
 # ---------------------------------------------------------------------------
 # Guard helpers (pure; each returns a RefuseExit1 or None). Order matters.
 # ---------------------------------------------------------------------------
