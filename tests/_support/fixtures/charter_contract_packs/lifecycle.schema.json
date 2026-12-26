@@ -1,0 +1,390 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:org.open-kitty:schema:charter/packs/lifecycle.schema.json",
+  "$defs": {
+    "Action": {
+      "additionalProperties": false,
+      "description": "One action of a transition's on_transition list (ADR-0096 decisions 1 to 4): exactly one of executor_action, run or emit. Charter validates it; the executor performs it.",
+      "properties": {
+        "executor_action": {
+          "description": "An action the executor performs with its own code, named by an id from this closed list, versioned with the contract (ADR-0096 decisions 3 and 4). An id outside the list is refused with the violation executor_action_undeclared. It is an authored invocation of an execution capability, not a special meaning attached to 'approved' or 'done'; Core remains responsible for safe incorporation and truthful recording of the operation's outcome; a failed operation must not falsely record successful completion.",
+          "enum": [
+            "land"
+          ],
+          "title": "Executor Action",
+          "type": "string"
+        },
+        "config": {
+          "description": "The executor action's configuration, passed to the executor as written; its content is open.",
+          "title": "Config",
+          "type": "object"
+        },
+        "run": {
+          "$ref": "#/$defs/RunAction"
+        },
+        "emit": {
+          "$ref": "#/$defs/EventReference"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "executor_action"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "run"
+                ]
+              },
+              {
+                "required": [
+                  "emit"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "required": [
+            "run"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "executor_action"
+                ]
+              },
+              {
+                "required": [
+                  "emit"
+                ]
+              },
+              {
+                "required": [
+                  "config"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "required": [
+            "emit"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "executor_action"
+                ]
+              },
+              {
+                "required": [
+                  "run"
+                ]
+              },
+              {
+                "required": [
+                  "config"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "title": "Action",
+      "type": "object"
+    },
+    "EventReference": {
+      "description": "The event type an emit names (ADR-0051 decision 9, ADR-0096 decision 2): preferably {namespace, type}; also accepted as the joined identifier namespace + \".\" + type, which can be read only against the registries in force, so the tuple form is the one to write. Either form is kept as written. It must resolve to exactly one entry of a registry in the lifecycle's pack's depends_on closure, the pack itself included, or the pack is refused with the violation event_unresolved; the resolved definition serves it as {namespace, type} from that entry (Operator, 25 December 2026).",
+      "oneOf": [
+        {
+          "description": "The joined identifier, for example com.acme.review.requested.v1.",
+          "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+\\.[a-z][a-z0-9_-]*(\\.[a-z0-9][a-z0-9_-]*)*$",
+          "maxLength": 257,
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "namespace": {
+              "description": "The registry namespace, for example com.acme.",
+              "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$",
+              "maxLength": 128,
+              "title": "Namespace",
+              "type": "string"
+            },
+            "type": {
+              "description": "The event's local name with its version, for example review.requested.v1.",
+              "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z0-9][a-z0-9_-]*)*$",
+              "maxLength": 128,
+              "title": "Type",
+              "type": "string"
+            }
+          },
+          "required": [
+            "namespace",
+            "type"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "EventReference"
+    },
+    "GuardEntry": {
+      "additionalProperties": false,
+      "description": "A guard a transition names (ADR-0054 decision 2).",
+      "properties": {
+        "ref": {
+          "description": "The guard: its bare id in the same pack, or <pack>::guard:<id> in another pack.",
+          "pattern": "^([a-z0-9]+(-[a-z0-9]+)*::guard:)?[a-z0-9]+(-[a-z0-9]+)*$",
+          "maxLength": 135,
+          "title": "Ref",
+          "type": "string",
+          "not": {
+            "$ref": "#/$defs/YamlWord"
+          }
+        },
+        "config": {
+          "description": "The entry's configuration, checked at load against the guard's config_schema; its content is open (ADR-0042 S4 as amended).",
+          "title": "Config",
+          "type": "object"
+        },
+        "blocking": {
+          "description": "Whether a failing guard blocks this transition (absent means true) or only reports.",
+          "title": "Blocking",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ref"
+      ],
+      "title": "GuardEntry",
+      "type": "object"
+    },
+    "RoleToken": {
+      "description": "An open role token of at most 64 characters, for example operator, with the constraints of a mission type step's role. Never the reserved 'generic' (ADR-0068 decision 4).",
+      "maxLength": 64,
+      "not": {
+        "const": "generic"
+      },
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+      "title": "Role token",
+      "type": "string"
+    },
+    "RunAction": {
+      "additionalProperties": false,
+      "description": "A pack code asset the client runs to the action/1 interface, behind the trust policy (ADR-0096 decision 2, ADR-0053 decision 17).",
+      "properties": {
+        "asset": {
+          "description": "The asset: asset:<id> of this pack, or <pack>::asset:<id> of a pack in the depends_on closure. It must declare an executable block (ADR-0054 decision 5).",
+          "pattern": "^([a-z0-9]+(-[a-z0-9]+)*::)?asset:[A-Za-z0-9_/.-]+$",
+          "title": "Asset",
+          "type": "string"
+        },
+        "config": {
+          "description": "The configuration passed to the asset; its content is open.",
+          "title": "Config",
+          "type": "object"
+        }
+      },
+      "required": [
+        "asset"
+      ],
+      "title": "RunAction",
+      "type": "object"
+    },
+    "State": {
+      "additionalProperties": false,
+      "description": "One state of the machine.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/StateId"
+        },
+        "title": {
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "description": {
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "terminal": {
+          "description": "Whether the state ends the machine: no transition leaves it.",
+          "title": "Terminal",
+          "type": "boolean"
+        },
+        "outcome": {
+          "description": "The terminal outcome the state declares: an author-defined identifier saying what ending in it means, known without the state's name (ADR-0089 decision 12, as answered by the Architect's ruling of 22 December 2026). Only a terminal state declares one; no universal vocabulary applies, and it establishes no fulfilment. A word a YAML 1.1 reader takes for a boolean or null is refused.",
+          "not": {
+            "$ref": "#/$defs/YamlWord"
+          },
+          "pattern": "^[a-z][a-z0-9]*([_-][a-z0-9]+)*$",
+          "maxLength": 64,
+          "title": "Outcome",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "title": "State",
+      "type": "object"
+    },
+    "StateId": {
+      "description": "A state id: lower case, words joined by an underscore or a hyphen (core's lane names are snake_case). A word a YAML 1.1 reader takes for a boolean or null is refused, so every reader reads the same id.",
+      "not": {
+        "$ref": "#/$defs/YamlWord"
+      },
+      "pattern": "^[a-z][a-z0-9]*([_-][a-z0-9]+)*$",
+      "maxLength": 64,
+      "title": "StateId",
+      "type": "string"
+    },
+    "Transition": {
+      "additionalProperties": false,
+      "description": "A transition between states.",
+      "properties": {
+        "from": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StateId"
+            },
+            {
+              "const": "*",
+              "type": "string"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/StateId"
+              },
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            }
+          ],
+          "description": "The state the transition leaves: one state, a list of states, or * for every non-terminal state other than the transition's target (ADR-0050 decision 17 as annotated).",
+          "title": "From"
+        },
+        "to": {
+          "$ref": "#/$defs/StateId"
+        },
+        "event": {
+          "description": "The triggering event, a free token the client interprets (ADR-0050 decisions 8 and 17, the key renamed from on by the operator on 2026-11-02, since a YAML 1.1 reader takes a plain on key for true). A word a YAML 1.1 reader takes for a boolean or null is refused.",
+          "not": {
+            "$ref": "#/$defs/YamlWord"
+          },
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Event",
+          "type": "string"
+        },
+        "guard": {
+          "items": {
+            "$ref": "#/$defs/GuardEntry"
+          },
+          "minItems": 1,
+          "title": "Guard",
+          "type": "array"
+        },
+        "authority": {
+          "$ref": "#/$defs/RoleToken",
+          "description": "The kind of authority taking the transition requires (ADR-0097 decision 2): a role token, resolved only against the activation's authority source, never through profile selection. It names a kind, never a holder. A \"*\" or list from carries it onto every edge it expands to; absent when the transition declares none."
+        },
+        "on_transition": {
+          "description": "What taking the transition entails: an ordered list of actions (ADR-0050 decision 15, ADR-0096 decision 1). The order is the order written; Charter gives it no other meaning.",
+          "items": {
+            "$ref": "#/$defs/Action"
+          },
+          "minItems": 1,
+          "title": "On Transition",
+          "type": "array"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "title": "Transition",
+      "type": "object"
+    },
+    "YamlWord": {
+      "description": "A word a YAML 1.1 reader takes for a boolean or null (core reads packs with one, so an id of this word would be read as true, false or null there).",
+      "enum": [
+        "y",
+        "n",
+        "yes",
+        "no",
+        "on",
+        "off",
+        "true",
+        "false",
+        "null"
+      ],
+      "title": "YamlWord"
+    }
+  },
+  "additionalProperties": false,
+  "description": "A declared, reusable state machine (ADR-0050 decision 17): states, an initial state and transitions, each transition guarded by guard artifacts (ADR-0054). A mission type references it as its work-package lifecycle (ADR-0089 decision 1); operational coordination, the client, interprets and enforces it.",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "id": {
+      "description": "The lifecycle's id, kebab-case; it is the file stem.",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 64,
+      "title": "Id",
+      "type": "string",
+      "not": {
+        "$ref": "#/$defs/YamlWord"
+      }
+    },
+    "title": {
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    },
+    "description": {
+      "minLength": 1,
+      "title": "Description",
+      "type": "string"
+    },
+    "initial": {
+      "$ref": "#/$defs/StateId"
+    },
+    "states": {
+      "items": {
+        "$ref": "#/$defs/State"
+      },
+      "minItems": 1,
+      "title": "States",
+      "type": "array"
+    },
+    "transitions": {
+      "items": {
+        "$ref": "#/$defs/Transition"
+      },
+      "minItems": 1,
+      "title": "Transitions",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "id",
+    "title",
+    "initial",
+    "states",
+    "transitions"
+  ],
+  "title": "Lifecycle",
+  "type": "object"
+}

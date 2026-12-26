@@ -48,7 +48,10 @@ class GuardResult(StrEnum):
 
     PASS = "pass"  # noqa: S105 - a verdict, not a password
     FAIL = "fail"
+    #: Could not be evaluated: the guard's ``on_indeterminate`` decides (an asset guard's ``unavailable``).
     INDETERMINATE = "indeterminate"
+    #: An asset guard the project has not granted execution: it did not run, and it never counts as a pass.
+    UNAUTHORISED = "unauthorised"
 
 
 #: A builtin's verdict and the findings that explain it (empty on a pass).
