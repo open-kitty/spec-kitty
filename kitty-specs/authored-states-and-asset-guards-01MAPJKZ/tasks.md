@@ -55,7 +55,7 @@ WP02, WP03, WP04, WP11, WP16, WP17 and WP18 need no external gate. WP18 lands on
 | T032 | History reads (approval stamps, windows, review fields) through the seam | WP06 | |
 | T033 | Read-path tests | WP06 | |
 | T034 | Move the remaining raw readers to the read seam | WP07 | |
-| T035 | Closed-Mission refusal at every entry point | WP07 | |
+| T035 | The single `MISSION_LEDGER_NOT_FOUND` refusal at every status door | WP07 | |
 | T036 | The status-log merge driver under continuity folding | WP07 | |
 | T037 | Refusal and byte-preservation tests (SC-002) | WP07 | |
 | T038 | Core-local state constants replace Events `Lane` (moved from WP08) | WP18 | |
@@ -108,7 +108,6 @@ WP02, WP03, WP04, WP11, WP16, WP17 and WP18 need no external gate. WP18 lands on
 | T085 | Record the authority on rows (spec-kitty-events #429) | WP05 | |
 | T086 | Retire the zeitgeist bound (#8581 item 1; moved from WP15 T071) | WP18 | |
 | T087 | Events 13 payload builders (`mission_id`, `definition`; decision rows one form) | WP05 | |
-| T088 | The status-ledger marker in `meta.json` at create (FR-004) | WP05 | |
 | T089 | Core's guards know the service storage (`kitty-events/`) | WP05 | |
 | T090 | Retire `MissionNextInvoked` and `ProjectInitialized` | WP15 | |
 
@@ -228,19 +227,18 @@ T085 Record the authority on rows (spec-kitty-events #429) (WP05)
 T039 Remove Events transition rules and the Events 12 checks (WP05)
 T040 Remove the `doing` alias for recorded lifecycles (WP05)
 T087 Events 13 payload builders (WP05)
-T088 The status-ledger marker in `meta.json` at create (WP05)
 T089 Core's guards know the service storage (`kitty-events/`) (WP05)
 
 ### Dependencies
 
-Depends on WP01, WP04, WP14, WP17 and WP18. The authority record (FR-019) is folded in here: this WP builds every row and adopts 13.0.0, which carries #429, so a separate WP would only edit these files from outside. T039, T040 and the Events 13 payload builders (T087) are folded in so the pin bump lands green (Operator ruling "Prep WP now + fold into WP05", 26 Dec 2026, Decision Moment 01MASGBG66E2PQ8TDJQJJKMH5D). It writes the `meta.json` marker that tells an S1b Mission from a closed one (T088; Decision Moment 01MASGBXV8RNGBYRT2MYCZR486), and teaches Core's guards the service storage (T089).
+Depends on WP01, WP04, WP14, WP17 and WP18. The authority record (FR-019) is folded in here: this WP builds every row and adopts 13.0.0, which carries #429, so a separate WP would only edit these files from outside. T039, T040 and the Events 13 payload builders (T087) are folded in so the pin bump lands green (Operator ruling "Prep WP now + fold into WP05", 26 Dec 2026, Decision Moment 01MASGBG66E2PQ8TDJQJJKMH5D). It teaches Core's guards the service storage (T089). (T088, the `meta.json` marker, was retired with Decision Moment 01MASGBXV8RNGBYRT2MYCZR486, superseded by 01MASHVV1J2M2XNFXT3SX6YT70.)
 
 ---
 
 ## Work Package WP06: Status reads through the read service (Priority: P0)
 
 **Goal**: Core's status read door reads through the Events read service, and Core parses no status log.
-**Independent Test**: Snapshots, `resolve_status_read`, history-derived stamps and windows come from the read service, keyed by `mission_id`. A `404` is a typed not-found (never an empty Mission); 422 `EVENTS_12_LOG` maps to `MISSION_CLOSED_EVENTS_12`, and a `discontinuous` anomaly to `STATUS_LOG_DISCONTINUOUS`. Review independence compares the served actor `{tool, role, profile}` (FR-020).
+**Independent Test**: Snapshots, `resolve_status_read`, history-derived stamps and windows come from the read service, keyed by `mission_id`. A `404`, 422 `EVENTS_12_LOG` and `ledger: events_12` give the typed ledger-not-found that WP07 refuses as `MISSION_LEDGER_NOT_FOUND`; a `404` never reads as an empty overview or zero Work Packages (negative test); and a `discontinuous` anomaly to `STATUS_LOG_DISCONTINUOUS`. Review independence compares the served actor `{tool, role, profile}` (FR-020).
 **Prompt**: `tasks/WP06-status-reads-through-read-service.md`
 **Requirement Refs**: FR-001, FR-004, FR-020
 **External gate**: the joint Events 13.0.0 release.
@@ -261,21 +259,21 @@ Depends on WP05.
 
 ## Work Package WP07: Remaining readers and the closed-Mission refusal (Priority: P0)
 
-**Goal**: No status reader is left outside the seam, and a Mission with Events 12 rows is refused by name everywhere, with its log unchanged.
-**Independent Test**: Every CLI entry point refuses a Mission made before S1b (no `status_ledger` marker in `meta.json`) with `MISSION_CLOSED_EVENTS_12` and the 12.x route, and a marked Mission whose ledger storage is absent with `MISSION_LEDGER_MISSING`. The old logs' bytes are unchanged (SC-002).
+**Goal**: No status reader is left outside the seam, and a Mission the Events services hold no ledger for is refused by name everywhere, before any write, with its log unchanged.
+**Independent Test**: Every status door refuses a Mission the service holds no ledger for (made before S1b, or its `kitty-events/` storage absent from the checkout) with one code, `MISSION_LEDGER_NOT_FOUND`, naming both routes, and writes nothing: no door starts a ledger. The old logs' bytes are unchanged (SC-002; Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70).
 **Prompt**: `tasks/WP07-remaining-readers-and-closed-missions.md`
 **Requirement Refs**: FR-004, NFR-001, C-007, SC-002
 
 ### Included Subtasks
 
 T034 Move the remaining raw readers to the read seam (WP07)
-T035 Closed-Mission refusal at every entry point (WP07)
+T035 The single `MISSION_LEDGER_NOT_FOUND` refusal at every status door (WP07)
 T036 The status-log merge driver under continuity folding (WP07)
 T037 Refusal and byte-preservation tests (SC-002) (WP07)
 
 ### Dependencies
 
-Depends on WP06.
+Depends on WP06 and WP15. Land together: the refusal must not land before `agent mission create` writes the first row (WP15 T071), or every new Mission would be refused.
 
 ---
 
@@ -437,7 +435,7 @@ T090 Retire `MissionNextInvoked` and `ProjectInitialized` (WP15)
 
 ### Dependencies
 
-Depends on WP05, WP06 and WP07 (its refusals render through WP07's helper; its first row at create closes WP07's not-yet-written window).
+Depends on WP05 and WP06. WP07 depends on this WP: its `MissionCreated` write at create is the only write that starts a ledger, so it lands before WP07's `MISSION_LEDGER_NOT_FOUND` refusal (Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70).
 
 ---
 
@@ -514,7 +512,7 @@ flowchart LR
   WP16 --> WP17 --> WP05
   WP17 --> WP18 --> WP05
   WP17 --> WP12
-  WP01 --> WP05 --> WP06 --> WP07 --> WP08 --> WP09 --> WP10
+  WP01 --> WP05 --> WP06 --> WP15 --> WP07 --> WP08 --> WP09 --> WP10
   WP02 --> WP04
   WP03 --> WP04 --> WP08
   WP03 --> WP09
@@ -522,8 +520,6 @@ flowchart LR
   WP03 --> WP11
   WP04 --> WP11
   WP05 --> WP15
-  WP06 --> WP15
-  WP07 --> WP15
   WP15 --> WP10
   WP07 & WP09 & WP10 & WP11 & WP15 --> WP12
   WP04 & WP07 & WP10 & WP11 & WP15 --> WP13

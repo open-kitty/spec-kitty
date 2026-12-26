@@ -28,6 +28,9 @@ history:
 - at: '2026-12-26T16:00:00Z'
   actor: claude
   action: 'Events 13 readiness amendment: closed-Mission journey keyed on the meta.json marker (DM 01MASGBXV8RNGBYRT2MYCZR486); "nothing written" read from WorkPackageHistory.records or transitionCount'
+- at: '2026-12-26T16:30:00Z'
+  actor: claude
+  action: 'One-code amendment (DM 01MASHVV1J2M2XNFXT3SX6YT70): marker-keyed branch removed; one negative journey, a Mission the service holds no ledger for, refused MISSION_LEDGER_NOT_FOUND with nothing written'
 agent_profile: python-pedro
 authoritative_surface: tests/integration/
 create_intent:
@@ -82,7 +85,7 @@ If this WP was returned from review, the feedback reference is in the status eve
   - ungranted pack: `GUARD_UNAUTHORISED`;
   - missing `source:` line: `GUARD_FAILED`;
   - guard over its limit: `GUARD_UNAVAILABLE`;
-  - a Mission made before S1b (no `status_ledger` marker in `meta.json`): `MISSION_CLOSED_EVENTS_12`; a marked Mission whose ledger storage is absent: `MISSION_LEDGER_MISSING`.
+  - a Mission the Events services hold no ledger for (one made before S1b): `MISSION_LEDGER_NOT_FOUND`, and the service still holds no ledger for it afterwards (FR-004; Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70). WP07 covers the other cause (storage absent from the checkout) with the same code; do not repeat it here.
 - The software-dev journey passes unchanged on the foundation lifecycle (NFR-003).
 - The specimen matrix shows no refusal before `end`, and its output is recorded in the WP history (FR-011).
 

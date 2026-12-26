@@ -24,6 +24,9 @@ history:
 - at: '2026-12-26T16:00:00Z'
   actor: claude
   action: 'Events 13 readiness amendment: routes by mission_id, MissionOverview, error map corrected (404 for pre-S1b Missions, DM 01MASGBXV8RNGBYRT2MYCZR486), served actor basis (FR-020, DM 01MASGBS5MJAZFXC1VDHY892CD), read-service launcher from spec-kitty-events #434 (DM 01MASGBMSBMAQ1QH8EZ0ZQ6K70)'
+- at: '2026-12-26T16:30:00Z'
+  actor: claude
+  action: 'One-code amendment (DM 01MASHVV1J2M2XNFXT3SX6YT70): 404, EVENTS_12_LOG and ledger: events_12 all give the typed not-found WP07 refuses as MISSION_LEDGER_NOT_FOUND; a 404 never reads as an empty MissionOverview or zero Work Packages (contract line, negative test)'
 agent_profile: python-pedro
 authoritative_surface: src/specify_cli/status/
 create_intent:
@@ -72,8 +75,9 @@ If this WP was returned from review, the feedback reference is in the status eve
 
 - Core's status read door reads through the Events mission-status read service and its client. Core parses no status log (Decision Moment 01MAQ93ANZXV38N132XNQ5M67K).
 - One seam, `src/specify_cli/status/read_client.py`, owns every call to the read service and maps its errors (corrected 26 Dec; contracts/status-row.md):
-  - a Mission made before S1b never reaches the service as `EVENTS_12_LOG`: the services never read `kitty-specs/`, so it answers `404 not_found`. The seam reports a 404 as a typed "not found", never as an empty Mission. WP07 applies the `meta.json` discriminator (no `status_ledger` marker → `MISSION_CLOSED_EVENTS_12`; a marked Mission not found → `MISSION_LEDGER_MISSING`) through one helper;
-  - 422 `EVENTS_12_LOG` (history routes, scoped stream), or `ledger: events_12` on the overview (answered 200), arises only from storage edited by hand → `MISSION_CLOSED_EVENTS_12`, with the route "finish or close this Mission on a 12.x release";
+  - `404 not_found`: the service holds no ledger for the `mission_id` (a Mission made before S1b, since the services never read `kitty-specs/`, or one made on this Core whose `kitty-events/` storage is not in this checkout). The seam returns a typed "ledger not found", which WP07's one helper refuses as `MISSION_LEDGER_NOT_FOUND` (FR-004; Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70). The seam does not try to tell the causes apart;
+  - **a 404 never reads as empty**: it never becomes an empty `MissionOverview`, zero Work Packages, an empty history or a default snapshot, on any accessor (contract line in `contracts/status-row.md`);
+  - 422 `EVENTS_12_LOG` (history routes, scoped stream), or `ledger: events_12` on the overview (answered 200), arises only from storage edited by hand → the same typed "ledger not found" (`MISSION_LEDGER_NOT_FOUND`);
   - a served `discontinuous` anomaly → `STATUS_LOG_DISCONTINUOUS`, naming the rows. The other seven reasons (`duplicate_event_id_disagrees`, `lane_event_id_unknown`, `taken_without_lane_event_id`, `refused_with_lane_event_id`, `event_id_shared_with_lane_row`, `fact_type_unknown`, `value_unknown`) are not discontinuity: report each by its own name;
   - 500 (the log can't be read whole) → a named failure.
 - Review independence read through the service compares the served actor `{tool, role, profile}`; the model is not served (FR-020; Operator ruling "Use the one events offers: tool, role, profile", 26 Dec 2026, Decision Moment 01MASGBS5MJAZFXC1VDHY892CD). This is a recorded change of basis, not a gap to fill.
@@ -128,7 +132,7 @@ spec-kitty agent action implement WP06 --agent <name> --mission authored-states-
      - `wp_history(repo_root, mission_id, wp_id) -> WorkPackageHistory`, holding records and anomalies;
      - `mission_history(repo_root, mission_id)`.
      Key the seam by `mission_id`. Use the service launcher from WP05 (`services/*`, following spec-kitty-events #434) to reach the read service.
-  2. Map errors as above. A 404 is a typed "not found" for WP07's discriminator, never an empty Mission. Treat an unreachable service as a named failure.
+  2. Map errors as above. A 404 is the typed "ledger not found" WP07 refuses, never an empty Mission. Treat an unreachable service as a named failure.
   3. Keep any cache to one CLI invocation, keyed by `mission_id` (and `lastTransitionEventId` if needed).
 
 ### Subtask T030 – Snapshots from the read service
@@ -151,7 +155,8 @@ spec-kitty agent action implement WP06 --agent <name> --mission authored-states-
 
 - **Steps**: in `tests/status/test_read_service_reads.py`, using a real read service over a fixture Mission, or the client's test double if Events ships one:
   - the snapshot matches the rows written through WP05;
-  - a Mission the service does not know gives the seam's typed not-found (WP07 maps it); storage holding a definition-less row (planted by hand) gives `MISSION_CLOSED_EVENTS_12`, from 422 `EVENTS_12_LOG` and from the overview's `ledger: events_12`;
+  - a Mission the service does not know gives the seam's typed "ledger not found"; storage holding a definition-less row (planted by hand) gives the same, from 422 `EVENTS_12_LOG` and from the overview's `ledger: events_12`;
+  - **negative test, 404 never empty:** for a `mission_id` the service answers `404`, every seam accessor (`mission_overview`, `wp_history`, `mission_history`, and `materialize_snapshot` / `resolve_status_read` / `lane_reader` on top) raises the typed not-found; none returns an empty overview, zero Work Packages or an empty history. Check the test fails if the mapping is changed to return an empty overview;
   - only a `discontinuous` anomaly gives `STATUS_LOG_DISCONTINUOUS`; another anomaly reason is reported by its name;
   - a reviewer that differs from the implementer only in model is not independent (FR-020);
   - a discontinuous log gives `STATUS_LOG_DISCONTINUOUS`;

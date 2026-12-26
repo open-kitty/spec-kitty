@@ -4,7 +4,6 @@ title: Mission-level rows through the Events services
 dependencies:
 - WP05
 - WP06
-- WP07
 requirement_refs:
 - FR-001
 - C-008
@@ -26,6 +25,9 @@ history:
 - at: '2026-12-26T16:00:00Z'
   actor: claude
   action: 'Events 13 readiness amendment: MissionNextInvoked and ProjectInitialized retired (T090; DMs 01MASGC2E0CR4T75DPBNMESCCK, 01MASGC7MC7G20RYWWD1AMAYW4); WPCreated added; zeitgeist bound moved to WP18; payload builders moved to WP05; depends on WP07 for its refusal helper; brief corrections from the audit'
+- at: '2026-12-26T16:30:00Z'
+  actor: claude
+  action: 'One-code amendment (DM 01MASHVV1J2M2XNFXT3SX6YT70): no longer depends on WP07; WP07 depends on this WP so the MISSION_LEDGER_NOT_FOUND refusal lands with or after the create-time write; marker and discriminator references removed'
 agent_profile: python-pedro
 authoritative_surface: src/runtime/next/progression_record.py
 create_intent:
@@ -137,7 +139,7 @@ spec-kitty agent action implement WP15 --agent <name> --mission authored-states-
   - `mission_id` is required and non-null on every row, `mission.created` included. Core's `MissionCreated`, now written to `status.events.jsonl`, moves to this Mission-level stream (T071).
   - `definition` is required: a reference, or a marker plus a label.
   - `from_step` and `event` go on `NextStepIssued` and `MissionRunCompleted`.
-  - Rows without `definition` are refused as `EVENTS_12_LOG`; only a hand edit of the service storage can produce one, since the route refuses such rows on write. A Mission made before S1b never reaches the service: it is closed by WP07's `meta.json` discriminator (FR-004), rendered by WP07's helper.
+  - Rows without `definition` are refused as `EVENTS_12_LOG`; only a hand edit of the service storage can produce one, since the route refuses such rows on write. A Mission made before S1b has no ledger in the service: WP07 refuses it `MISSION_LEDGER_NOT_FOUND` before any write (FR-004, Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70).
 
 ### Subtask T070 – Write Mission-level rows through the write client
 
@@ -163,7 +165,7 @@ Move every writer to the route. `decisions/index_fold.py` rebuilds the index fro
 - Deferred/Canceled payload: `decision_point_id`, `origin_surface`, `run_id`, `mission_slug`, `mission_type`, `rationale` (required, non-empty), `deferred_by` / `canceled_by`, `state_entered_at`, `recorded_at`, plus `definition` and ULID `mission_id`. No `deferred_until`.
 - `decisions/index_fold.py` reads the three terminal types. Events enforces no ordering or finality: Core keeps deferred → resolved allowed (`is_allowed_terminal_reopen`) and canceled final.
 
-**#428 scope (Operator, 26 Dec, relayed by the Root Dispatcher).** #428 moves 29 Mission-level types to `.v2`. That adds `run.significance.evaluated`, `run.decision.timeoutexpired`, `run.decision.denied`, `mission.started`, `mission.closed`, `mission.completed`, `mission.cancelled` and `mission.phase.entered`. Checked on lane-q (readiness audit, 26 Dec): Core writes none of the eight (no writer of significance, timeout, denied or `mission.*`), so there is nothing to move; recheck on the 13.0.0 tag. A foreign row (one naming another Mission) in either ledger makes the Mission unknown on every route, reads and writes alike: WP writes, `mission-rows` and repair refuse with `MISSION_NOT_FOUND` (Operator, "Write routes too", 26 Dec). Map it to a named refusal, rendered by WP07's helper. Writes give a distinct `MISSION_NOT_FOUND` (a foreign row only; a first write creates the ledger). Reads give a generic `404 not_found`, which cannot be told apart from "unknown": WP07's `meta.json` discriminator decides (`MISSION_CLOSED_EVENTS_12` without the marker, `MISSION_LEDGER_MISSING` with it).
+**#428 scope (Operator, 26 Dec, relayed by the Root Dispatcher).** #428 moves 29 Mission-level types to `.v2`. That adds `run.significance.evaluated`, `run.decision.timeoutexpired`, `run.decision.denied`, `mission.started`, `mission.closed`, `mission.completed`, `mission.cancelled` and `mission.phase.entered`. Checked on lane-q (readiness audit, 26 Dec): Core writes none of the eight (no writer of significance, timeout, denied or `mission.*`), so there is nothing to move; recheck on the 13.0.0 tag. A foreign row (one naming another Mission) in either ledger makes the Mission unknown on every route, reads and writes alike: WP writes, `mission-rows` and repair refuse with `MISSION_NOT_FOUND` (Operator, "Write routes too", 26 Dec). Writes give a distinct `MISSION_NOT_FOUND` (a foreign row only; a first write creates the ledger); map it to a typed refusal here, which WP07's helper renders as `MISSION_LEDGER_NOT_FOUND`. Reads give a generic `404 not_found`, which is `MISSION_LEDGER_NOT_FOUND` too (WP07): Core does not tell the causes apart.
   - Details from #402/#428 (26 Dec): none of the eight moves the position. The five `mission.*` types had no persisted form before; their `.v2` uses the lifecycle envelope, like `MissionCreated`. RACI `actor_id` stays optional and nullable on the significance and timeout rows (Operator, "Keep optional", 26 Dec): write no sentinels. Exact shapes: `src/spec_kitty_events/producer_contract/composed/legacy/*.v2.legacy.schema.json` on the 13.0.0 tag.
 
 **Lifecycle rows** (#402 branch `issue-402-mission-level-rows`, COMPATIBILITY.md 13.0.0 section; schemas in `src/spec_kitty_events/producer_contract/composed/legacy/*.v2.legacy.schema.json`):
@@ -176,7 +178,8 @@ Move every writer to the route. `decisions/index_fold.py` rebuilds the index fro
 
 - **Moved:** the zeitgeist bound retirement (#8581 item 1) is WP18's (T086), ahead of the pin bump (Decision Moment 01MASGBG66E2PQ8TDJQJJKMH5D). The `mission_id` and `definition` members on `MissionCreatedPayload` and the other lifecycle payloads are WP05's (T087). This subtask moves the writer to the route.
 
-- **Steps**: write the Mission-created row through the client at `agent mission create`. That first write creates the Mission's ledger in the service, so from here a marked Mission always has a ledger and a `404` means missing storage (`MISSION_LEDGER_MISSING`, WP07). Add the test that a freshly created Mission reads, not refuses. Out-of-map in the creation module; record it.
+- **Steps**: write the Mission-created row through the client at `agent mission create`. This is the only write that starts a ledger (FR-004, Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70): every other write is refused by WP07's read-before-write guard when the service holds no ledger. From here a Mission made on this Core always has a ledger, so a `404` means its storage is missing (`MISSION_LEDGER_NOT_FOUND`, WP07). Add the test that a freshly created Mission reads, not refuses. Out-of-map in the creation module; record it.
+- **Land together.** WP07's refusal depends on this WP, so it never lands before create writes the first row. Until WP07 lands, write nothing else that would start a ledger for a Mission with none: the first `NextStepIssued` (null `from_step`) and finalize seeding are writes to a Mission whose ledger `MissionCreated` already started.
 
 ### Subtask T090 – Retire `MissionNextInvoked` and `ProjectInitialized`
 

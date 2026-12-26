@@ -28,6 +28,9 @@ history:
 - at: '2026-12-26T16:00:00Z'
   actor: claude
   action: 'Events 13 readiness amendment: release notes record the served-actor basis (FR-020, DM 01MASGBS5MJAZFXC1VDHY892CD), the meta.json marker and MISSION_LEDGER_MISSING, the retired MissionNextInvoked and ProjectInitialized rows, the storage and runtime facts; authority-on-rows claim held until #429 lands'
+- at: '2026-12-26T16:30:00Z'
+  actor: claude
+  action: 'One-code amendment (DM 01MASHVV1J2M2XNFXT3SX6YT70): release notes state MISSION_LEDGER_NOT_FOUND with both routes, no marker; marker caveat on the manual route removed (a re-logged Mission has a ledger and reads; Core offers no route of its own); link Events LAUNCHER.md rewording (Core does not seed)'
 agent_profile: scribe-sally
 authoritative_surface: docs/
 create_intent:
@@ -74,7 +77,8 @@ If this WP was returned from review, the feedback reference is in the status eve
 - The upgrade guide and the changelog state the following (FR-010):
   - the move to Events 13;
   - status reads and writes go through the Events services, with the runtime they need (native build or Java 25);
-  - close-and-keep: **every Mission made by any released Core before this one, rc9 included, is refused on this Core** (`MISSION_CLOSED_EVENTS_12`), and the route is to finish or close it on a 12.x release. Say how Core tells: a Mission this Core creates carries `status_ledger: "events-13"` in its `meta.json`, and one without it is closed (FR-004). Say also that a Mission made on this Core whose ledger storage (`kitty-events/`) is not in the clone is refused `MISSION_LEDGER_MISSING`, with what to do;
+  - close-and-keep: **every Mission made by any released Core before this one, rc9 included, is refused on this Core** (`MISSION_LEDGER_NOT_FOUND`), and the route is to finish or close it on a 12.x release (FR-004; Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70). Say how Core tells, in one line: it asks the Events read service; when the service holds no ledger for the Mission, every status command refuses with that one code and writes nothing. The same code covers a Mission made on this Core whose ledger storage (`kitty-events/`) is not in the checkout: give both routes as the message does. Only `agent mission create` starts a ledger;
+  - Core does not seed: Events' `LAUNCHER.md` ("Missions in progress at the upgrade") is being reworded at the Operator's request to say Core does not seed Missions in progress. Link Events' text rather than restating it;
   - **a recorded change of basis for review independence (FR-020; Operator ruling, 26 Dec 2026, Decision Moment 01MASGBS5MJAZFXC1VDHY892CD):** reads through the Events read service give the actor as `{tool, role, profile}`, with no model, so the independence check no longer tells apart two actors that differ only in model. State it plainly, as a deliberate change, in the changelog and the upgrade guide;
   - the storage and the runtime: the default ledger storage is `<main working tree>/kitty-events/`, which the user commits (an opt-in ledger worktree is Events' to document: link `LAUNCHER.md` "The storage folder in git"); the services run as a native build or on Java 25, and macOS natives were dropped (#352), so macOS needs Java 25; the read service is reached through its launcher contract (spec-kitty-events #434);
   - retired rows: `MissionNextInvoked` is no longer written, and `ProjectInitialized` and `.kittify/canonical-events.jsonl` are no longer written or read (the `canonical` kind of `events tail` is gone); a file already written is left as it is;
@@ -143,9 +147,9 @@ spec-kitty agent action implement WP12 --agent <name> --mission authored-states-
 Close-and-keep stands, and Core builds no reader of old logs. The upgrade guide documents, for operators and users who want to carry a Mission forward rather than finish it on 12.x, how to do it by hand with **null-source transitions**:
 1. Note each Work Package's held state on 12.x (`spec-kitty agent tasks status`).
 2. On this Core, record the Mission Type with a `work_package_lifecycle`.
-3. Write each Work Package's position as its first row, `from_lane: null` to the held state, through the service. Name the CLI route the implementation offers (for example a first `move-task` from no state). If none exists, document the client call.
+3. Write each Work Package's position as its first row, `from_lane: null` to the held state, through the service, following Events' re-log guidance. Core offers no CLI route for this: every Core status door refuses a Mission the service holds no ledger for (`MISSION_LEDGER_NOT_FOUND`), by design, so the re-log is made with Events' client, as Events documents.
 
-State plainly that this is a manual operator act, that history before it is not carried, and that the old log stays as it is. A carried-forward Mission also needs the `meta.json` marker to be read on this Core; say whether the documented route sets it (the CLI route WP05 and WP07 offer decides). Link #428's re-log text for Mission-level rows (`NextStepIssued from_step: null` plus a `user-defined` marker) rather than restating it, and note the limit Events states: a storage `status.events.jsonl` holding Events 12 rows still gives `EVENTS_12_LOG`.
+State plainly that this is a manual operator act, that history before it is not carried, and that the old log stays as it is. Once re-logged, the Mission has a ledger and reads on this Core like any other; nothing else is needed. Link #428's re-log text for Mission-level rows (`NextStepIssued from_step: null` plus a `user-defined` marker) rather than restating it, and note the limit Events states: a storage `status.events.jsonl` holding Events 12 rows still gives `EVENTS_12_LOG`.
 
 ### Subtask T059 – Changelog fragments
 

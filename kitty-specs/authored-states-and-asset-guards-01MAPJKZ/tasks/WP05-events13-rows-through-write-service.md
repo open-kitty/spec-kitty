@@ -29,7 +29,6 @@ subtasks:
 - T039
 - T040
 - T087
-- T088
 - T089
 phase: Phase 2 - Events 13
 history:
@@ -39,6 +38,9 @@ history:
 - at: '2026-12-26T16:00:00Z'
   actor: claude
   action: 'Events 13 readiness amendment: T039, T040 and the Events 13 payload builders (T087) folded in so the pin bump lands green (DM 01MASGBG66E2PQ8TDJQJJKMH5D); the meta.json status-ledger marker (T088, DM 01MASGBXV8RNGBYRT2MYCZR486); the kitty-events/ storage guards (T089); read-service launcher from spec-kitty-events #434 (DM 01MASGBMSBMAQ1QH8EZ0ZQ6K70); brief corrections from the audit'
+- at: '2026-12-26T16:30:00Z'
+  actor: claude
+  action: 'One-code amendment (DM 01MASHVV1J2M2XNFXT3SX6YT70, superseding 01MASGBXV8RNGBYRT2MYCZR486): T088 (the meta.json status_ledger marker) removed with mission_metadata.py from owned_files; EVENTS_12_LOG maps to MISSION_LEDGER_NOT_FOUND'
 agent_profile: python-pedro
 authoritative_surface: src/specify_cli/status/
 create_intent:
@@ -66,7 +68,6 @@ owned_files:
 - src/runtime/next/_internal_runtime/events.py
 - src/specify_cli/cli/commands/agent/tasks_transition_core.py
 - src/specify_cli/core/mission_payload.py
-- src/specify_cli/mission_metadata.py
 - src/specify_cli/lanes/implement_support.py
 - src/specify_cli/lanes/for_review_gate.py
 - src/specify_cli/lanes/lane_checkout.py
@@ -120,7 +121,6 @@ If this WP was returned from review, the feedback reference is in the status eve
 - Each row of a move that required an authority records it (`authority {kind, basis, source?}`, spec-kitty-events #429, carried by 13.0.0; FR-019), from WP17's decision.
 - Core does no git work for status (spec C-008, superseding research R-4's commit step): the service appends; Core neither commits nor places the ledger.
 - Core imports at all on Events 13: `validate_transition`, `Lane` and the Events 12 recordability are gone with the bump (T039), the `doing` alias goes with it (T040), and every lifecycle payload Core still builds validates on 13 (T087). WP18 has already removed `status.Lane`, `DECISION_POINT_TERMINAL_REOPEN` and `zeitgeist_attrs`. The pin bump lands green: `make test-fast` passes in this lane.
-- `agent mission create` records `status_ledger: "events-13"` in `meta.json` (T088; FR-004): the marker that tells an S1b Mission from a closed one.
 - Core's dirty, evidence and sparse guards and the consolidation preflights know the service's default storage, `<main working tree>/kitty-events/`, so a status write does not make the checkout dirty in Core's eyes (T089).
 
 ## Context & Constraints
@@ -157,7 +157,6 @@ Read the Mission's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contra
 - `src/specify_cli/status/transitions.py`: delete `ALLOWED_TRANSITIONS` and its users (T039); WP04 owns the file
 - input-boundary modules calling `resolve_lane_alias`: drop the alias (T040)
 - `src/specify_cli/status/lifecycle_events.py`, `src/specify_cli/decisions/emit.py`: the Events 13 payload builders (T087); WP15 owns both and later moves their writers to the Mission-level route
-- `src/specify_cli/core/mission_creation.py`: record the status-ledger marker at create (T088); WP15 edits it later for `MissionCreated`
 - `tests/status/test_recorded_lifecycle_legality.py`: replace the Events 12 limit test (T039)
 
 ## Branch Strategy
@@ -243,12 +242,12 @@ Python client diff: `docs/guides/python-client.md` on that branch.
 
 - **Steps**:
   1. Replace each persistence call with the client's append: `WorkPackagesApi.record_work_package_transition(mission_id, 1, TransitionUnit{wpId, rows, context:{actor}}, idempotency_key=)` (and the batch, annotation, operational-fact and repair calls). `RequestContext` is `{actor}` only; rows carry no `event_id` and no `idempotency_key` (either is 400 `REQUEST_MALFORMED`), `definition` non-null, `at` RFC 3339 `…T…+00:00` and at most 5 minutes ahead of the service clock. The ack is `DurabilityAck{event_ids[], fsynced, replayed, …}`.
-  2. Route on the refusal `code`, never on the status. Map 409 `TRANSITION_REJECTED` `stale_from_lane` to a named refusal (for example `STATUS_STATE_MOVED`) that tells the caller to re-read and decide again. Also map: 409 `LEDGER_UNPARSEABLE` (a manual fix; the WP route uses it once #431 lands, until then a torn line is 500), 409 `STATUS_LOCK_HELD`, 409 `EVENTS_12_LOG` (rendered as `MISSION_CLOSED_EVENTS_12`), 404 `MISSION_NOT_FOUND` (a foreign row in either ledger), 422 `IDEMPOTENCY_KEY_REUSED`, 503 `SERVICE_BUSY` (Retry-After) and `SERVICE_DRAINING` (re-read `endpoint.json`; a retry under the same key is safe), and 500 `STATUS_EVENT_PERSISTENCE_VERIFICATION_FAILED`.
+  2. Route on the refusal `code`, never on the status. Map 409 `TRANSITION_REJECTED` `stale_from_lane` to a named refusal (for example `STATUS_STATE_MOVED`) that tells the caller to re-read and decide again. Also map: 409 `LEDGER_UNPARSEABLE` (a manual fix; the WP route uses it once #431 lands, until then a torn line is 500), 409 `STATUS_LOCK_HELD`, 409 `EVENTS_12_LOG` (rendered as `MISSION_LEDGER_NOT_FOUND`, WP07), 404 `MISSION_NOT_FOUND` (a foreign row in either ledger), 422 `IDEMPOTENCY_KEY_REUSED`, 503 `SERVICE_BUSY` (Retry-After) and `SERVICE_DRAINING` (re-read `endpoint.json`; a retry under the same key is safe), and 500 `STATUS_EVENT_PERSISTENCE_VERIFICATION_FAILED`.
   3. Map any other client error to a named failure.
   4. Core does no git work for status (spec C-008): stop committing `status.events.jsonl` after a move. `BookkeepingTransaction` keeps committing other bookkeeping files, but not the status log. WP07 retires the status-only guards and the merge driver.
   5. Delete the direct append functions in `store.py`; nothing may append to a status log except the service.
   6. Write `mission_id` on every status row from the first. The service's identity check only bites when rows carry it (a row naming another Mission gives 404 `MISSION_NOT_FOUND`).
-  7. Address each request by `mission_id`, per the 13.0.0 follow-up contract: write `RequestContext {actor}` with the Mission in the path, and reads with no location parameter. Never use a ledger path Core computes. Launch with `--root` and `--state-dir` only; `--storage-dir` is the service's default. Ledger files and locks are the service's (spec C-008). A first write for a `mission_id` creates its ledger.
+  7. Address each request by `mission_id`, per the 13.0.0 follow-up contract: write `RequestContext {actor}` with the Mission in the path, and reads with no location parameter. Never use a ledger path Core computes. Launch with `--root` and `--state-dir` only; `--storage-dir` is the service's default. Ledger files and locks are the service's (spec C-008). A first write for a `mission_id` creates its ledger, so only `agent mission create` may make one (WP15); WP07 puts the read-before-write guard on this seam (FR-004, Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70).
   8. Event ids are minted by the service on every route (#418) and returned in the ack. Core mints no `event_id`, and stores the acked id wherever it needs one. Send an idempotency key with each write, so a retry with the same key and body returns the original ack and appends nothing. A replay is recognised only for byte-identical rows, `at` included: build the rows once and resend those bytes; a re-stamped `at` gives 422 `IDEMPOTENCY_KEY_REUSED`. A retry is only ever this; never re-send a fresh row.
 - **Notes**: `write_service_protocol.py`'s shapes are replaced by the generated client. Delete what the client supersedes; keep no dual path.
 
@@ -308,15 +307,6 @@ Python client diff: `docs/guides/python-client.md` on that branch.
   4. Validate each built row with `spec_kitty_events.conformance.validate_event` in a test.
 - **Notes**: shapes from `src/spec_kitty_events/producer_contract/composed/legacy/*.v2.legacy.schema.json` on the 13.0.0 tag. #428 and #432 are open; read the released shapes, don't invent them.
 
-### Subtask T088 – The status-ledger marker in `meta.json` (FR-004; Decision Moment 01MASGBXV8RNGBYRT2MYCZR486)
-
-- **Why here:** this WP is the first to write through the service, so a Mission created from here on is an S1b Mission. The services never read `kitty-specs/`, so Core needs its own discriminator (readiness audit B4; Operator ruling "meta.json marker").
-- **Steps**:
-  1. Add `status_ledger: "events-13"` to the `meta.json` fields in `mission_metadata.py`, with a `record_status_ledger(meta)` helper in the style of `record_mission_base_sha` (written once; never overwritten).
-  2. Call it from `core/mission_creation.py` at `agent mission create`, beside the other create-time fields. Never write it into an existing Mission (C-002); no migration adds it.
-  3. Check that the `meta.json` merge driver (`spec-kitty-meta`) and the `meta.json` readers keep an unknown-to-them field.
-  4. Test: a Mission created on this Core carries the marker; a re-run of create does not rewrite it. WP07 implements the refusal that reads it.
-
 ### Subtask T089 – Core's guards know the service storage (`kitty-events/`; readiness audit B5)
 
 - **Why here:** by default the write service stores ledgers in `<main working tree>/kitty-events/`, which the user commits (C-008). Every status write therefore dirties the main working tree, and Core's guards know only `kitty-specs/<slug>/status.events.jsonl`. Without this, `WRITE_CHECKOUT_DIRTY` and the consolidation "commit, stash or revert" refusals follow the first move, and a `kitty-events/` committed on a lane branch puts ledgers in lanes.
@@ -350,7 +340,6 @@ Python client diff: `docs/guides/python-client.md` on that branch.
 - The pins are from the release index and hash-locked.
 - Stale-state handling never retries blindly.
 - Core imports and `make test-fast` passes on Events 13; no Events 12 check or `doing` alias remains.
-- A new Mission carries `status_ledger: "events-13"`; no existing Mission is given it.
 - A status write never makes Core's guards see a dirty checkout.
 
 - Confirm that the implementer ran `ruff`, `ruff format --check` and `mypy` on the touched files, and that the recorded test counts match.

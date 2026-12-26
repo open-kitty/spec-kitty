@@ -3,6 +3,7 @@ work_package_id: WP07
 title: Remaining readers and the closed-Mission refusal
 dependencies:
 - WP06
+- WP15
 requirement_refs:
 - C-007
 - FR-004
@@ -24,9 +25,13 @@ history:
 - at: '2026-12-26T16:00:00Z'
   actor: claude
   action: 'Events 13 readiness amendment: the closed-Mission discriminator is the meta.json marker (DM 01MASGBXV8RNGBYRT2MYCZR486), MISSION_LEDGER_MISSING added, .gitattributes registration owned here, mixed-log tests split'
+- at: '2026-12-26T16:30:00Z'
+  actor: claude
+  action: 'One-code amendment (DM 01MASHVV1J2M2XNFXT3SX6YT70, superseding 01MASGBXV8RNGBYRT2MYCZR486): marker and discriminator removed; one refusal MISSION_LEDGER_NOT_FOUND from one helper, read before any write at every status door (listed); depends on WP15 so the refusal lands with or after the create-time write; consolidate --abort checked (no status)'
 agent_profile: python-pedro
 authoritative_surface: src/specify_cli/status/
 create_intent:
+- src/specify_cli/status/ledger_guard.py
 - tests/status/test_closed_mission_refusal.py
 execution_mode: code_change
 model: ''
@@ -40,6 +45,7 @@ owned_files:
 - src/specify_cli/coordination/status_surface_guard.py
 - src/specify_cli/consolidation/drivers.py
 - .gitattributes
+- src/specify_cli/status/ledger_guard.py
 - tests/status/test_closed_mission_refusal.py
 role: implementer
 tags: []
@@ -72,10 +78,12 @@ If this WP was returned from review, the feedback reference is in the status eve
 ## Objectives & Success Criteria
 
 - No status reader outside WP06's seam remains.
-- A Mission made before S1b is refused by name at every CLI entry point, `MISSION_CLOSED_EVENTS_12` with the 12.x route, and its old logs' bytes are unchanged (FR-004, SC-002). The discriminator is the `meta.json` marker WP05 writes at create (`status_ledger: "events-13"`): no marker means closed, decided before any service call (Operator ruling "meta.json marker", 26 Dec 2026, Decision Moment 01MASGBXV8RNGBYRT2MYCZR486). The services never read `kitty-specs/`, so such a Mission would only ever read as `404 not_found`, never as `EVENTS_12_LOG`.
-- A marked Mission the read service answers `404 not_found` for (its `kitty-events/` storage is not in this clone) is refused `MISSION_LEDGER_MISSING`, naming the Mission and the missing storage: not closed, and not an empty Mission.
-- A ledger the service answers `EVENTS_12_LOG` for (storage edited by hand) is refused `MISSION_CLOSED_EVENTS_12`, as WP06's seam maps it.
+- One refusal, one code (FR-004; Operator ruling "Adopt one-code design", 26 Dec 2026, Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70, which supersedes the `meta.json` marker ruling 01MASGBXV8RNGBYRT2MYCZR486). Before any status read or write, every status door reads the Mission through WP06's seam. When the service holds no ledger for the `mission_id` (the seam's typed not-found, from `404`), or answers `EVENTS_12_LOG` / `ledger: events_12`, the door refuses `MISSION_LEDGER_NOT_FOUND` and writes nothing. The message names both routes: "made by an earlier Core: finish or close it on a 12.x release (or re-log it as Events' guidance describes); made on this Core: its ledger storage (`kitty-events/`) is not in this checkout." Old logs' bytes are unchanged (SC-002).
+- Core does not tell the two causes apart: no marker, no discriminator, no file stat as a gate and no legacy-file hint. A Mission re-logged by hand has a ledger and simply reads.
+- Only `agent mission create` starts a ledger (WP15's `MissionCreated` write). The write service creates a ledger on its first write (spec-kitty-events `contracts/mission-write/LAUNCHER.md:67`), so this read-before-write guard is what stops any other write from forking a ledger for an unknown Mission.
 - No compatibility reader is built (C-007; direction §3.7).
+
+**Land together.** This WP depends on WP15: the refusal must not land before create writes the first row, or every new Mission would be refused. Keep WP15's test that a freshly created Mission reads.
 
 ## Context & Constraints
 
@@ -97,7 +105,8 @@ Read the Mission's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contra
 
 **Out-of-map edits this WP is expected to make** (record a one-line rationale in the WP history when you make them):
 - `src/specify_cli/status/store.py`: delete read_events_lenient (T034)
-- `CLI command modules for the entry points in T035`: refusal rendering
+- `CLI command modules for the doors in T035`: call the guard first and render its refusal
+- the write-client seam (WP05's `status/emit.py` / write client, WP15's Mission-row writer): the read-before-write guard (T035 step 1)
 
 ## Branch Strategy
 
@@ -124,14 +133,26 @@ spec-kitty agent action implement WP07 --agent <name> --mission authored-states-
   3. Delete `read_events_lenient`.
   4. The guards' knowledge of the new storage (`kitty-events/` in the dirty, evidence and sparse guards and the consolidation preflights) is WP05's (T089). Retire here only what was kept for `kitty-specs/<slug>/status.events.jsonl` in git.
 
-### Subtask T035 – Closed-Mission refusal at every entry point
+### Subtask T035 – The single `MISSION_LEDGER_NOT_FOUND` refusal at every status door
 
 - **Steps**:
-  0. Implement the discriminator once: read `meta.json`; no `status_ledger` marker → `MISSION_CLOSED_EVENTS_12` with no service call; marked and the seam's typed not-found → `MISSION_LEDGER_MISSING`. Both codes go in `contracts/cli.md`'s table and render through the same helper.
-  1. Make every CLI entry point that touches a Mission's status refuse `MISSION_CLOSED_EVENTS_12` (and `MISSION_LEDGER_MISSING`, as above) with the route: `agent tasks status`, `move-task`, `next`, `agent action implement` and `review`, `accept`, `consolidate`, `doctor`, `finalize-tasks`.
-  2. Use one rendering helper.
-  3. Don't catch it and continue anywhere.
-- **Notes**: `doctor` reports a closed Mission as closed, not as a failure of the repository. Until WP15 writes `MissionCreated` through the Mission-level route at create, a marked Mission that has had no move yet has no ledger, and also reads `404`: WP15 closes that window (WP15 depends on this WP and adds the test that a freshly created Mission reads, not refuses). WP07's own tests for `MISSION_LEDGER_MISSING` use a marked Mission whose ledger existed and whose storage is then absent.
+  0. Implement the refusal once, in one helper (`status/ledger_guard.py`) over WP06's seam: read the Mission through the seam; the typed not-found, `EVENTS_12_LOG` or `ledger: events_12` → raise `MISSION_LEDGER_NOT_FOUND`, rendered with both routes (the code and message are in `contracts/cli.md`). Every door calls it first; nothing writes before it answers.
+  1. Put the read-before-write guard where every non-create write passes (the write-client seam WP05 and WP15 call), so a path that forgets the entry-point check still cannot write to a Mission with no ledger. `agent mission create`'s `MissionCreated` write is the only write that skips it.
+  2. The doors, each refusing identically before any write:
+     - `agent tasks status` and the board (`board_status`);
+     - `move-task` and `agent status emit` (WP rows);
+     - annotations: `agent tasks add-history`, `mark-status`, notes and every `emit_inner_state_changed` path;
+     - `next`, including the first `NextStepIssued` with a null `from_step` (it must not start a ledger);
+     - `agent action implement` and `review`;
+     - `finalize-tasks`: Work Package seeding (WP10) and `WPCreated` / `TasksCompleted`;
+     - the specify, plan and tasks lifecycle rows (`SpecifyStarted/Completed`, `PlanStarted/Completed`, `TasksStarted/Completed`), `MissionReopened`, `FollowUpRecorded`, `ReviewerSelfApproval`;
+     - `agent decision open`, `resolve`, `defer`, `cancel` (Decision Moment rows);
+     - `accept`, `orchestrator-api` accept and consolidate;
+     - `consolidate`, through the same path, before its claim;
+     - `doctor`, which reports the Mission as `MISSION_LEDGER_NOT_FOUND` with the routes, not as a failure of the repository.
+     Any later writer (operational facts, S4) goes through the same seam and inherits the guard.
+  3. `consolidate --abort` is not a door: it restores refs, clears the consolidation record and tears down coordination (`_dispatch_abort`, `_teardown_coordination_for_abort` with `persist=False`) and reads or writes no status, so it runs on such a Mission without the read. Confirm that still holds once T034 lands; if it has come to need status, it refuses through the helper like the others and its route is the 12.x release.
+  4. Don't catch it and continue anywhere.
 
 ### Subtask T036 – Retire the status-log merge driver
 
@@ -143,9 +164,10 @@ spec-kitty agent action implement WP07 --agent <name> --mission authored-states-
 ### Subtask T037 – Refusal and byte-preservation tests
 
 - **Steps**: in `tests/status/test_closed_mission_refusal.py`:
-  - copy a real Events 12 Mission (its `meta.json` without the marker, and its `kitty-specs/<m>/status.events.jsonl` and `mission-events.jsonl`);
-  - run each entry point from T035; assert the code and route, and that each old log's sha256 is unchanged;
-  - test the two other paths separately (through Core a ledger never mixes rows, since the write service refuses a definition-less row): a marked Mission whose service storage holds a hand-planted definition-less row is refused `MISSION_CLOSED_EVENTS_12` from `EVENTS_12_LOG`; a marked Mission whose storage is absent is refused `MISSION_LEDGER_MISSING`.
+  - copy a real Events 12 Mission (its `meta.json`, and its `kitty-specs/<m>/status.events.jsonl` and `mission-events.jsonl`);
+  - run each door from T035; assert `MISSION_LEDGER_NOT_FOUND`, both routes in the message, that each old log's sha256 is unchanged, and that the service still holds no ledger for the `mission_id` afterwards (no door forked one; `next` and `finalize-tasks` included);
+  - the same code for a Mission created on this Core whose `kitty-events/` storage is then removed from the checkout, and for one whose storage holds a hand-planted definition-less row (`EVENTS_12_LOG`; through Core a ledger never mixes rows, since the write service refuses a definition-less row);
+  - a freshly created Mission is not refused (WP15's test stays; do not duplicate it).
 
 ## Test Strategy
 
