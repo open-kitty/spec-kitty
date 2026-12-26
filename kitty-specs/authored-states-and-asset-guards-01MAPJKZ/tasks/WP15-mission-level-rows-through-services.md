@@ -132,6 +132,14 @@ spec-kitty agent action implement WP15 --agent <name> --mission authored-states-
   2. Keep the record-before-journal ordering, and `ProgressionRecordUnwritable` on failure.
   3. Map a previous-row refusal to a named refusal, if the contract has one.
 
+### Also in scope (Operator, 26 Dec; spec-kitty-events #427)
+
+The Mission-level route also carries:
+- the four DecisionPoint types, written by `decisions/emit.py` today in the envelope `event_id, at, event_type, payload`; drop the Core-minted id;
+- the Mission lifecycle rows: `SpecifyStarted/Completed`, `PlanStarted/Completed`, `TasksStarted/Completed`, `ReviewerSelfApproval`, `MissionReopened`, `FollowUpRecorded`, plus `MissionCreated` (T071).
+
+Move every writer to the route. `decisions/index_fold.py` rebuilds the index from the history route instead of the file.
+
 ### Subtask T071 – Mission creation through the client
 
 - **Also:** spec-kitty-events #421 retires the hosted Zeitgeist codec before 13.0.0 (Operator ruling). `src/specify_cli/status/lifecycle_events.py:620` imports `spec_kitty_events.zeitgeist_attrs.ZEITGEIST_ATTRS_MAX_BYTES` to bound the actor email on `MissionCreated`. Operation Ghost Town (Operator, 26 Dec) asks whether the bound serves a current requirement. It doesn't. Its only purpose, in `_resolve_local_actor`'s docstring (#74), was to keep a moment from being dropped at Zeitgeist broadcast, a hosted surface removed from open-core in #6164. So **retire the bound and the email-length degrade.** Don't relocate the constant or add an alias.
