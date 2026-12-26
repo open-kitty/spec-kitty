@@ -37,6 +37,9 @@ history:
 - at: '2026-12-26T18:30:00Z'
   actor: claude
   action: 'Re-planned for the Events 13.0.0 full cut (Option C, DM 01MASP5FVGR4QYDJE07CQVRAE1): one Mission envelope {event_type, at, payload}, 32 typed variants from the generated write client (no Python payload models, no validate_event); T087 moved in from WP05; T095 added (retrospective rows on the Mission route, no lamport, item 5); T072 folds run replay and the decision index over the section 4.3 history in Core (item 12) and moves every Mission-row reader; T090 retires MissionNextInvoked with its display, audit and merge-union readers (Core owner confirmed: no 33rd variant) and ProjectInitialized; authority not carried on Mission rows (DM 01MARNM05 fallback); FollowUpRecorded discriminated oneOf (#432)'
+- at: '2026-12-26T19:30:00Z'
+  actor: claude
+  action: 'Guarantee review applied (DMs 01MASSBTG68SMCEZDNRXAV42TP, 01MASSCCSRCQKT99VHETGTQFJZ): T072 step 3: the ReviewerSelfApproval reader and its doctor check stay as part of the interim independence check (FR-025), retired with it; the hollow-review force-count bucket they shared a function with is retired by WP06 T105, so only the self-approval scan moves to the Mission history'
 agent_profile: python-pedro
 authoritative_surface: src/runtime/next/progression_record.py
 create_intent:
@@ -167,6 +170,9 @@ spec-kitty agent action implement WP15 --agent <name> --mission authored-states-
   1. `recorded_run_rows`, `engine.recorded_transition_target`, `cache_against_record` and `runtime_bridge_io`'s record checks read `mission_history(event_types=<the six mission_next types>)` and fold by run in Core (item 12).
   2. `decisions/index_fold.py` rebuilds `decisions/index.json` from `mission_history(event_types=<the four DecisionPoint types>)`; `_decisions_doctor`, `fork.py` and `service.py` read the same.
   3. The other Mission-row readers (inventory 1(c)) read §4.3 with an `eventType` filter: the creation snapshot and planning-branch holder (`MissionCreated`), post-mission phase (`MissionReopened`, `FollowUpRecorded`), self-approval warnings (`ReviewerSelfApproval`), and `has_lifecycle_event`'s idempotency checks.
+     - **Guarantee review** (Decision Moments 01MASSBTG68SMCEZDNRXAV42TP, 01MASSCCSRCQKT99VHETGTQFJZ): the self-approval warning (`consolidation/preflight.py::_collect_self_approval_warnings`, `status/doctor.py::check_reviewer_self_approval`, `retrospective/generator.py`) is kept only as part of the interim independence check (FR-025). It is the record of a `--self-review-fallback`, and it retires with the check once a definition declares the independence guard (Charter #897, Open Packs #531); say so in its docstring.
+     - The hollow-review force-count bucket it shared `_collect_hollow_review_warnings` with is retired by WP06 T105: do not move it; move only the self-approval scan.
+     - If WP06 has already removed the force-count half, keep the self-approval scan as its own function.
   4. Delete the file readers.
 
 ### Subtask T095 – Retrospective rows on the Mission route (item 5)

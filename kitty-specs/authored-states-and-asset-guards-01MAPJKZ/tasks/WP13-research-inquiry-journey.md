@@ -9,8 +9,11 @@ dependencies:
 - WP15
 requirement_refs:
 - C-001
+- FR-009
 - FR-010
 - FR-011
+- FR-024
+- FR-025
 - NFR-001
 - NFR-003
 - SC-001
@@ -37,6 +40,9 @@ history:
 - at: '2026-12-26T18:30:00Z'
   actor: claude
   action: 'Events 13 full cut (Option C, DM 01MASP5FVGR4QYDJE07CQVRAE1): T103 added, the final v13.0.0 pins and a re-run of the journeys on them (gate: the v13.0.0 tag); ''nothing written'' read from the served history or transitionCount; journeys run against the real pinned services'
+- at: '2026-12-26T19:30:00Z'
+  actor: claude
+  action: 'Guarantee review applied (DMs 01MASSAXYSRYH01CRHPMT1Q9T5, 01MASSBTG68SMCEZDNRXAV42TP, 01MASSCCSRCQKT99VHETGTQFJZ, 01MASSCKJV0A08JZZH0FJP28R1, 01MASSD87T65KYFAC7CHP35E02, 01MASSDEFA844XX33R5JWQA7AR, 01MASSDN0Q7VZ1BD3S90NTC0B6): negative journeys add a forced move across an undeclared edge (FR-009); the software-dev control asserts the acceptance-coverage invariant and the interim checks (hand-off refused) instead of the retired heuristics'
 agent_profile: python-pedro
 authoritative_surface: tests/integration/
 create_intent:
@@ -92,7 +98,12 @@ If this WP was returned from review, the feedback reference is in the status eve
   - missing `source:` line: `GUARD_FAILED`;
   - guard over its limit: `GUARD_UNAVAILABLE`;
   - a Mission the Events services hold no ledger for (one made before S1b): `MISSION_LEDGER_NOT_FOUND`, and the service still holds no ledger for it afterwards (FR-004; Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70). WP07 covers the other cause (storage absent from the checkout) with the same code; do not repeat it here.
-- The software-dev journey passes unchanged on the foundation lifecycle (NFR-003).
+- More negative journeys: a forced move across an edge the lifecycle does not declare (for example `accepted -> proposed` on research-inquiry, or `done -> planned` on software-dev) is refused with nothing written (FR-009).
+- The software-dev journey passes on the foundation lifecycle (NFR-003). It also shows the guarantee review's outcome:
+  - a post-acceptance commit is refused at consolidation (FR-024);
+  - a hand-off approval (A claims, B implements, B approves) is refused `REVIEW_NOT_INDEPENDENT` (FR-025);
+  - a hollow approval is refused `IMPLEMENTATION_MISSING` (FR-025).
+  No retired warning or attestation is asserted.
 - The specimen matrix shows no refusal before `end`, and its output is recorded in the WP history (FR-011).
 
 ## Context & Constraints

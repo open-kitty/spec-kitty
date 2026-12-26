@@ -25,6 +25,9 @@ history:
 - at: '2026-12-26T18:30:00Z'
   actor: claude
   action: 'Events 13 full cut (Option C, DM 01MASP5FVGR4QYDJE07CQVRAE1): scope unchanged; context notes that WP06 removed the Events 12 recordability and the doing alias and WP08 the Events package'
+- at: '2026-12-26T19:30:00Z'
+  actor: claude
+  action: 'Guarantee review applied (DM 01MASSBTG68SMCEZDNRXAV42TP, 01MASSDEFA844XX33R5JWQA7AR): T047 keeps force needs actor and reason; the forced-rewind review_ref check yields to the authored review-ref guard, which force bridges on a declared edge (WP06 T104, T105)'
 agent_profile: python-pedro
 authoritative_surface: src/runtime/next/
 create_intent:
@@ -162,7 +165,7 @@ spec-kitty agent action implement WP09 --agent <name> --mission authored-states-
 
 - **Steps**:
   1. Delete the incumbent machine.
-  2. Keep `integrity_refusal`'s checks that are keyed to a guarantee (force needs actor and reason; review-ref and review-result evidence), and leave the name-keyed parts in place for S1b-β to re-key (spec "Moved to S1b-β"). Note each in the history.
+  2. Keep `integrity_refusal`'s checks that are keyed to a guarantee (force needs actor and reason; review-ref and review-result evidence on an unforced move), and leave the name-keyed parts in place for S1b-β to re-key (spec "Moved to S1b-β"). Note each in the history. **Guarantee review** (Operator rulings, 26 Dec 2026): the forced-rewind sentinel is retired (WP06 T105), and force bridges the guards of a declared edge only (WP06 T104). So a forced rewind's `review_ref` demand yields to the authored `review-ref` guard, which force bridges; keep no Core check that re-imposes it on a forced move. Force across an undeclared edge is refused before this check runs.
 
 ### Subtask T048 – Tests
 

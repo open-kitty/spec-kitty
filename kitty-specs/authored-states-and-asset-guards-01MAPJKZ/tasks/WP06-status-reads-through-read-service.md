@@ -10,10 +10,13 @@ requirement_refs:
 - FR-001
 - FR-002
 - FR-004
+- FR-009
 - FR-019
 - FR-020
 - FR-021
 - FR-022
+- FR-024
+- FR-025
 planning_base_branch: feat/authored-states-and-asset-guards
 merge_target_branch: feat/authored-states-and-asset-guards
 branch_strategy: Planning artifacts for this mission were generated on feat/authored-states-and-asset-guards. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/authored-states-and-asset-guards unless the human explicitly redirects the landing branch.
@@ -27,6 +30,9 @@ subtasks:
 - T030
 - T031
 - T032
+- T104
+- T105
+- T106
 - T034
 - T042
 - T027
@@ -46,6 +52,9 @@ history:
 - at: '2026-12-26T18:30:00Z'
   actor: claude
   action: 'Re-planned for the Events 13.0.0 full cut (Option C, DM 01MASP5FVGR4QYDJE07CQVRAE1): now the work-package ledger cut-over, writes and reads together (Core keeps no reducer): T025-T028, T085, T039, T040 moved in from WP05, T034 from WP07, T042 from WP08; T093 added (claims as annotations in the transition''s unit, implementer at claim, shell_pid int, null release, tracker_refs and release_runtime_claim dropped, session-timestamp rewrite removed); lane_head on every transition; reducer fold deleted, snapshot from WorkPackageState/MissionOverview; history walks over the served history in event_id record order with after= paging; FR-020 revised (full actor served, DM 01MASHG67 rule kept); T029 moved to WP05; depends on WP01, WP04, WP05'
+- at: '2026-12-26T19:30:00Z'
+  actor: claude
+  action: 'Guarantee review applied (Operator rulings, 26 Dec 2026; DMs 01MASSAXYSRYH01CRHPMT1Q9T5, 01MASSBTG68SMCEZDNRXAV42TP, 01MASSCCSRCQKT99VHETGTQFJZ, 01MASSCKJV0A08JZZH0FJP28R1, 01MASSD87T65KYFAC7CHP35E02, 01MASSDEFA844XX33R5JWQA7AR, 01MASSDN0Q7VZ1BD3S90NTC0B6): per-event walks no longer kept with rules unchanged; T032 rewritten (each walker carries its disposition; independence reads every implementer actor of the review cycle); T104 added (force bridges guards only, on declared edges; corrects WP18''s approved test_reopen_pair_in_core.py force test and two S1 tests; no-implementation attestation moved onto the accepting move); T105 added (retire the incumbent methodology, canceled-content and line attribution included); T106 added (re-key the acceptance-coverage invariant onto the authored accepting edge and the execution grant; review range as presentation; interim evidence over the work window); FR-009, FR-024, FR-025 added'
 agent_profile: python-pedro
 authoritative_surface: src/specify_cli/status/
 create_intent:
@@ -115,7 +124,12 @@ If this WP was returned from review, the feedback reference is in the status eve
   - no top-level session timestamps (item 8: no Core writer sends them); the sanitizer's session-timestamp rewrite goes with the direct-write path;
   - the authority record on each transition that required one (FR-019; T085).
 - **Reads (FR-001, FR-021).** The snapshot, `resolve_status_read`, `lane_reader` and the board come from the served projections (`WorkPackageState`, `MissionOverview`). `status/reducer.py`'s fold over `spec_kitty_events.diary` is deleted, with `_project_implementer_attribution`, `_project_cancellation_provenance` and `_reduce_retrospective`. Core re-derives none of the generic projection: current state, claims, annotation slots, subtasks, recorded reviews, cancellation provenance.
-- **Per-event walks stay Core's (FR-021).** The approval bound, work windows, review independence, review range, evidence windows, canceled-content attribution, commit-to-target stamp stripping, the arbiter classification, the hollow-review warning and the other history readers read WP05's `wp_history` (§4.2: record order by `event_id`, paged with `after=<event_id>`). Their rules do not change (S4 owns them); only the source does.
+- **Per-event walks carry the guarantee review's dispositions (FR-021; plan "Guarantee review").** Nothing is ported because Events stopped holding it (Operator clarification, DM 01MASSAXYSRYH01CRHPMT1Q9T5).
+  - **Kept, re-keyed (FR-024; T106).** One generic invariant: only content covered by a recorded acceptance lands. It covers the approval bound (`LANE_MOVED_AFTER_APPROVAL`, fail-closed `APPROVAL_STAMP_MISSING`), `RESOLUTION_MERGE_UNREVIEWED` and work windows. It is keyed on the authored accepting edge and the execution grant, never on a state name, and read from WP05's `wp_history` (§4.2: record order by `event_id`, paged with `after=<event_id>`).
+  - **Kept as presentation (T106).** The review range: from the execution grant's stamp to the latest stamp, the whole window, without the owned-path filter.
+  - **Interim (FR-025; T032, T106).** Review independence and owned-file evidence, retired once a definition declares the guard (Charter #897, Open Packs #531).
+  - **Retired (T105).** The approval lift, "unforced `in_review -> done` counts as approval", the forced-exit verdict clear, the forced-rewind sentinel, the hollow-review and force-count warning, the arbiter-override classification, the forced-approval heuristics and the approved-reviewed attestation, commit-to-target stamp stripping, canceled-content and line attribution with the canceled-superseded attestation, and lane-name keying in these walkers. The later-claim guard, the claim sidecar and the seed rule go with T093; the `doing` alias with T040; `ALLOWED_TRANSITIONS` with T039.
+- **Force bridges guards only (FR-009; T104).** A forced move across an edge the recorded lifecycle does not declare is refused; approved work that asserted otherwise is corrected here.
 - **Legality is Core's alone (FR-002).** The Events 12 checks (`validate_transition`, the recordability limits, `ALLOWED_TRANSITIONS`) and the `doing` alias are gone.
 - Core's direct appends to `status.events.jsonl` and the raw-row migrations are gone. No status door or history walker parses a status log; the text parser remains only for the row-set guards WP07 retires.
 - No module this WP owns imports `spec_kitty_events`.
@@ -125,7 +139,7 @@ If this WP was returned from review, the feedback reference is in the status eve
 Read the Mission's `spec.md`, `plan.md`, `research.md` (R-3, R-11), `data-model.md` and `contracts/`, the proposal §2, §3.2, §3.3, §4.1, §4.2 and §4.4, and Core's inventory `research/core-projection-needs.md` (sections 0, 1 and 4 list every consumer site), before you start.
 
 - **Field map (proposal §4.4)**: `lane` ← `state`; `actor` ← `lastTransition.actor` (Core renders the display string); `last_transition_at`, `last_event_id` ← `lastTransition.at`, `.eventId`; `force_count` ← `forceCount`; runtime slots ← `slots`, `subtasks`, `review`; `review_result` ← `reviewResult.value`; `implementer_of_record` ← `slots.implementer`; `summary` ← `stateCounts`; `event_count` ← `transitionCount`; `materialized_at` ← the Mission's `lastTransition.at`. `mission_slug`, `mission_number` and `mission_type` come from Core's own `meta.json`. Cancellation provenance is `lastTransition.reason` / `.reasonSource`, read when Core interprets `state` as cancelled; unlike Core's code, the projection never picks an unapplied row (a recorded change). The snapshot's `retrospective` block goes (WP15 reads the latest Retrospective row).
-- **Changed fold facts to know** (proposal §0, §4.1): records fold in `event_id` order (in a ledger only the service wrote, that is append order); `reviewResult` is kept until a later transition carries a new one (Events no longer clears it on a forced exit from `in_review`, and no longer applies the #4941 approval lift or the claim sidecar). Where Core relied on one of those, it is now Core's own rule over history; find each with the inventory's section 4 and keep it, or record why the guarantee no longer applies.
+- **Changed fold facts to know** (proposal §0, §4.1): records fold in `event_id` order (in a ledger only the service wrote, that is append order); `reviewResult` is kept until a later transition carries a new one (Events no longer clears it on a forced exit from `in_review`, and no longer applies the #4941 approval lift or the claim sidecar). Core re-creates none of them. The guarantee review decided each (plan, "Guarantee review"): a reader of `reviewResult` compares its `eventId` with the start of the current review cycle (T105); the lift and the sidecar are not replaced.
 - **Served actor** (proposal §3.2, §4.2): history serves the actor exactly as written, a handle string or `{role, profile, tool, model, profile_source?}`. Review independence keeps the Operator's separation rule: independent when the roles differ **and** the profile or the tool differs; a role difference alone never separates (Decision Moment 01MASHG67RP3Y482Z5EJ4J2HHD). The model is served now, but the rule does not use it (FR-020, revised). A handle-string actor has no role, so it never separates.
 - **Writers today.** `build_status_event` (`emit.py`) and its callers `transition_pipeline.py`, `coordination/status_transition.py` and `emit.py`; the annotation writers `emit_inner_state_changed`, `emit_resolved_binding`, `emit_inner_state_changed_transactional`, `emit_runtime_annotation`; persistence through `store.append_events*` and `status/_unsafe.py`; the claim sidecar `build_claim_policy_metadata` / `claim_policy_metadata`. `bind_event_bridge` (`runtime/next/_internal_runtime/events.py`) is unbound (#6195).
 - **Seeding is not Core's** (Core-owner position; proposal §9 item 13 overridden): no Core path writes rows for a Mission in flight on an earlier Core. A first write for a `mission_id` creates its ledger, so until WP07's read-before-write guard lands, only test fixtures and `agent mission create` (WP15) start one.
@@ -148,6 +162,9 @@ Read the Mission's `spec.md`, `plan.md`, `research.md` (R-3, R-11), `data-model.
 - `src/specify_cli/events/sanitizer.py`: delete the session-timestamp rewrite (T093)
 - `src/specify_cli/consolidation/*.py`, `src/specify_cli/review/*.py`, `src/specify_cli/lanes/*.py`, `src/mission_runtime/resolution.py`, `src/specify_cli/cli/commands/agent/workflow*.py`, `src/specify_cli/task_utils/support.py`, `src/specify_cli/core/subtask_rows.py`: switch history reads to the seam (T032, T034)
 - `src/specify_cli/upgrade/supersession.py`: supersede the raw-row migrations, if registered (T042)
+- `src/specify_cli/status/transitions.py`, `src/specify_cli/status/wp_state.py`, `src/specify_cli/status/work_package_lifecycle.py`, `src/specify_cli/cli/commands/agent/tasks_move_task*.py`: force bridges guards only (T104); the forced-rewind sentinel (T105)
+- `tests/decisions/test_reopen_pair_in_core.py` (WP18's, approved, on lane-r), `tests/status/test_recorded_lifecycle_legality.py`, `tests/status/test_work_package_lifecycle.py`: correct the tests that assert force bridges a missing edge (T104)
+- `src/specify_cli/consolidation/{approved_attestation,canceled_attestation,no_implementation_attestation,wp_attribution,line_attribution,reconciliation_canceled,commit_to_target_stamps,approved_bound,write_branch_bound,wp_evidence,preflight}.py`, `src/specify_cli/review/{arbiter,wp_range}.py`, `src/specify_cli/status/{review_roles,wp_window_selector}.py`, `src/specify_cli/cli/commands/{consolidate,accept}.py`: retire or re-key (T105, T106)
 - `tests/_support/status_rows.py` (WP01's): rewrite to seed through the seam (T027)
 - `tests/**`: repair tests that built Events 12 rows or read the reducer (T027)
 
@@ -225,12 +242,76 @@ spec-kitty agent action implement WP06 --agent <name> --mission authored-states-
 
 - **Steps**: route the read door and `lane_reader` through the seam. There is one ledger per `mission_id` per root, the same from every checkout (C-008), so status-surface selection no longer selects the status source; it only picks where Core's own files (`meta.json`, `tasks/`) are read.
 
-### Subtask T032 – History walks over §4.2
+### Subtask T032 – History walks over §4.2, by disposition
 
 - **Steps**:
-  1. Give the walkers (inventory section 1(b) and 4) their rows from `read_client.wp_history`: transition rows where they read transitions, annotation rows where they read annotations (the subtask stream). "Append order" in their docstrings becomes record order, which is the same order in a ledger only the service wrote; correct the wording.
-  2. Keep their rules unchanged (S4 owns them); change only the source. Where a walker read a snapshot field Events now serves differently (`reviewResult` kept across a forced exit, no approval lift), the walker's own rule decides; record each such site.
-  3. **Review independence (FR-020, revised).** `status.actor_identities_independent` and `review_separation` read the served actor and apply the separation rule (DM 01MASHG67RP3Y482Z5EJ4J2HHD). Tests: same role with a different profile is not independent; a different role with the same tool and profile is not independent; a different role with a different profile is.
+  1. Each walker of the inventory (section 1(b) and 4) takes the disposition the guarantee review gave it (FR-021; plan "Guarantee review"; DMs 01MASSBTG68SMCEZDNRXAV42TP, 01MASSD87T65KYFAC7CHP35E02). A retired walker is deleted (T105), not re-sourced. A kept or interim walker reads `read_client.wp_history`: transition rows where it read transitions, annotation rows where it read annotations (the subtask stream). "Append order" in their docstrings becomes record order, which is the same order in a ledger only the service wrote; correct the wording.
+  2. A kept walker's guarantee stays; its keying changes where T106 says. Where a walker read a snapshot field Events now serves differently (`reviewResult` kept across a forced exit, no approval lift), apply T105's reading (the verdict counts only inside the current review cycle); record each such site.
+  3. **Review independence (FR-020, revised; FR-025, interim).** `status.actor_identities_independent` and `review_separation` read the served actor and apply the separation rule (DM 01MASHG67RP3Y482Z5EJ4J2HHD). It is an interim check (DM 01MASSCCSRCQKT99VHETGTQFJZ), retired once the recorded definition declares an independence guard on its accepting edges (Charter #897, Open Packs #531); say so in its docstring.
+     - **Close the hand-off gap** the opposed lens found. Compare the approver with every implementer actor of the review cycle read from the served history: every actor recorded on the Work Package's transitions and claims since its latest execution grant, before its review began, plus each `implementer` slot value in that cycle. Do not compare with the single `implementer` slot alone. The "review began" boundary may stay keyed as the interim check keys it today; S1b-β re-keys move-time checks.
+     - Keep `--self-review-fallback` and its `ReviewerSelfApproval` record with the interim check; they retire with it.
+     - Tests: same role with a different profile is not independent; a different role with the same tool and profile is not independent; a different role with a different profile is; **A claims, B implements and submits, B approves: refused `REVIEW_NOT_INDEPENDENT`**, with nothing written.
+
+### Subtask T104 – Force bridges guards only, on declared edges (ruling 5)
+
+- **Ruling**: "No: force bridges guards only" (Operator, 26 Dec 2026; Decision Moment 01MASSDEFA844XX33R5JWQA7AR). Force, with actor and reason, overrides the guards of an edge the recorded lifecycle declares. It never bypasses authority (WP17 T082, DM 01MARP9XKE14B02Z3YSTZFY29G; unchanged). It never creates a move the lifecycle does not declare.
+- **Steps**:
+  1. `status/transitions.py::_check_recorded_move`: look up the edge before honouring force. A forced move along a declared edge skips that edge's guards, built-in and asset alike, as today; FR-008's notice still names them. A forced move along an undeclared edge is refused like an unforced one (`Illegal transition: <from> -> <to> is not an edge of the lifecycle <id>`). That covers leaving a terminal state, `done -> planned`, `for_review -> in_progress` on Open Packs v0.5.0, and a self-transition. Correct the module docstring ("bridges a missing edge and the guards, as it always has").
+  2. Every forced path that relied on bridging. List each in the history with its new outcome: the operator withdrawal in `status/work_package_lifecycle.py::start_implementation_status` (`--force --note`), `move-task --force`, `agent status emit --force`, and Core's own forced rollbacks (they already stay on declared edges). No new escape route is invented in Core: the route is an authored edge, usually with authority. Report which S1 escape routes lose their path on Open Packs v0.5.0 (for the Operator; see research R-12).
+  3. **The no-implementation attestation** was a forced self-transition (`consolidation/no_implementation_attestation.py`), now an undeclared edge. Move it onto the accepting move: `move-task <WP> --to <accepting state> --attest-no-implementation --reason ...` records `policy_metadata.attestation: no_implementation`, with actor and reason, on the accepting transition. The interim evidence check (FR-025) reads it from there. Retire `accept` / `consolidate --attest-no-implementation` and its forced self-transition writer (plan, "Planner applications"). If this application does not hold up, stop and ask with AskUserQuestion. The `approved_reviewed` and `canceled_superseded` attestations retire in T105.
+  4. **Correct approved and S1 tests that assert the old rule.** Do not edit lane branches; make each correction on this WP's lane:
+     - `tests/decisions/test_reopen_pair_in_core.py` (WP18, approved, lane-r): `test_force_with_an_actor_and_a_reason_bridges_a_missing_edge` asserts "A force with actor and reason bridges the missing done -> planned edge". Rewrite it to assert the refusal. Keep `test_force_without_an_actor_or_a_reason_is_refused` (FR-009's integrity rule), and add that a forced move along a declared edge with actor and reason is admitted. Correct the module docstring ("where force otherwise bridges a move").
+     - `tests/status/test_recorded_lifecycle_legality.py::test_the_pipeline_refuses_a_removed_edge_and_force_still_bridges_it`: force no longer bridges the removed edge. Keep the guard-bridging test that follows the pre-review gate (`--force still bridges it`): that is a declared edge's guard.
+     - `tests/status/test_work_package_lifecycle.py::test_implementer_withdrawal_does_not_bridge_an_edge_the_recorded_lifecycle_lacks`: the operator's forced withdrawal across the undeclared `for_review -> in_progress` is now refused too, with nothing written.
+     - `git grep -n -i "bridge" tests/` for any other assertion of the old rule.
+  5. Tests: through `move-task` and `agent status emit`, a forced `done -> planned` and a forced move out of `canceled` are refused with nothing written; a forced move along a declared, guarded edge is admitted and names the skipped guards; under a test resolver that answers "does not hold", a forced move on a declared edge is still refused `AUTHORITY_NOT_HELD` (WP17's test stays green).
+
+### Subtask T105 – Retire the incumbent methodology (ruling 1, ruling 4)
+
+- **Rulings**: "Adopt as proposed" (DM 01MASSBTG68SMCEZDNRXAV42TP) and "Reduce to acceptance coverage" (DM 01MASSD87T65KYFAC7CHP35E02). Each item below is incumbent methodology, retired, not re-sourced. Delete the code and its tests. If a deleted test held a guarantee that FR-024 or FR-025 keeps, point it there; otherwise delete it with the reason. Record each in the history.
+- **Steps**:
+  1. **Approval lift and approval readings.** Nothing re-creates the #4941 lift: the write service's `stale_from_lane` refusal covers the stale-approval class (R-3). "An unforced `in_review -> done` counts as approval" goes (`consolidation/preflight.py::_enters_lane`, `approved_bound`'s reading): an acceptance is an accepting edge (T106).
+  2. **Forced-exit verdict clear.** A reader of the recorded verdict (`reviewResult`; inventory §1(a) "review") counts it only when its `eventId` falls inside the current review cycle, which starts at the latest execution grant. Compare the event id; do not clear or mask the slot.
+  3. **Forced-rewind sentinel.** Core no longer writes the `force-override` review_ref, and no walker reads it (`status/review_roles.py`, `status/wp_state.py`). On a declared edge, the authored `review-ref` guard is what force bridges (T104). Narrow WP09 T047's kept `integrity_refusal` check accordingly: tell WP09.
+  4. **Hollow-review and force-count warning.** Delete `consolidation/preflight.py::_collect_force_count_warnings`, `_review_force_counts` and `_is_discounted_force`. No Core reader of `force_count` remains; the force is on the row with actor, reason and authority (FR-019). `--self-review-fallback` no longer needs `--force` for the force count. The `ReviewerSelfApproval` warning stays with the interim independence check (T032).
+  5. **Arbiter-override classification and forced-approval heuristics (#5721).** Delete `review/arbiter.py::is_arbiter_override_history` and its classification, `approved_bound._is_forced_review_approval`, `_entered_review_by_claim`, `_is_claimed_review_verdict`, `forced_approval_warning`, and the approved-reviewed attestation (`consolidation/approved_attestation.py`, `consolidate --attest-approved-reviewed`). A forced acceptance is an acceptance; who may take it is the edge's authority (WP17), recorded on the row (T085). The `review` annotation slot stays readable as recorded data.
+  6. **Commit-to-target stamp stripping (#7578).** Delete `consolidation/commit_to_target_stamps.py`. The claim reads the stamps as recorded, so FR-024 holds on every topology, `single_branch` included. Tell WP12 the verdict change.
+  7. **Canceled-content and line attribution (#5046, #6309).** Delete:
+     - `consolidation/line_attribution.py`;
+     - `wp_attribution`'s canceled-content resolution;
+     - `reconciliation_canceled.py`'s verdicts (`Divergence.canceled_content`, `CANCELED_REACHABLE_VIA_DEPENDENCY`);
+     - the mixed-lane attribution refusals and the window exemption for attributed canceled commits;
+     - the canceled-superseded attestation (`consolidation/canceled_attestation.py`, `consolidate --attest-canceled-superseded`);
+     - their strict-`xfail` residual files.
+     Uncovered content, a canceled Work Package's included, refuses through FR-024 (T106). A canceled commit that an acceptance stamp reaches lands: tell WP12.
+  8. **Lane-name keying in these walkers.** No kept walker compares a state name (`for_review`, `in_review`, `approved`, `done`, `claimed`, `in_progress`, `planned`) for its own rule: T106 keys them on the definition. Out of scope, unchanged: move-time checks (S1b-β) and the membership checks that decide which Work Packages a landing claims (S4, C-005).
+  9. Tests: the retired codes and warnings are no longer produced (assert through `consolidate --dry-run --json` and `move-task`, not by import).
+
+### Subtask T106 – Re-key the acceptance-coverage invariant; the review range and the interim evidence window
+
+- **Ruling**: one generic Core invariant, only content covered by a recorded acceptance lands (FR-024; DM 01MASSBTG68SMCEZDNRXAV42TP). It is re-keyed off state names onto the authored accepting edge and the execution grant. `lane_head` is stamped on every transition (T026). It stays a Core check, sourced from the served history, until S4 executes `land` (C-005, C-009).
+- **Steps**:
+  1. **Accepting edges** come from the recorded definition: the edges into the state that the `land`-carrying edge leaves (plan, "Planner applications"). Open Packs v0.5.0: `approved -> done` carries `executor_action: land`, so the edges into `approved` accept. One function answers it. A definition with no `land` declares no acceptance, and landing its code-lane content refuses `ACCEPTANCE_NOT_DECLARED`. If the recorded definition offers a declared outcome that says it better, use that and record it.
+  2. **Execution grant.** The claim unit of T093 (the transition plus the annotation recording `implementer`). Its `lane_head` opens the Work Package's work window. The next execution grant opens a new one. This replaces `wp_window_selector`'s name-keyed opener ("first move into `claimed`/`in_progress` after a return to `planned`"). `wp_window` stays written as today; nothing reads its opener rule.
+  3. **The bound** (`approved_bound.check_lane`, `write_branch_bound.check_lane_windows`, `reconciliation_bound`). An acceptance stamp is the `lane_head` of the newest acceptance. Keep the codes and remedies:
+     - a commit that no acceptance stamp, the pre-run target tip or declared inherited history reaches refuses `LANE_MOVED_AFTER_APPROVAL`, and so does a commit outside every work window;
+     - an accepted Work Package with no stamp refuses `APPROVAL_STAMP_MISSING`, fail closed (its remedy is re-acceptance along an authored edge; no attestation lifts it);
+     - an unreviewed merge refuses `RESOLUTION_MERGE_UNREVIEWED`.
+     Keep the anchors that rest on recorded facts (`--dependency-ref`, pre-Mission history, the auto-rebase record). Drop the fully-canceled-lane special cases (T105). Remedies print an authored route; never a forced undeclared edge.
+  4. **Review range (presentation).** `review/wp_range.py::resolve_wp_review_range` runs from the execution grant's `lane_head` to the Work Package's latest `lane_head`: the whole window, without the owned-path filter. The listing and the printed command show every commit of the window, merges included. The event-commit and claim-base fallbacks go (WP07 T097 deletes `commit_introducing_status_event`).
+  5. **Owned-file evidence (interim, FR-025; DM 01MASSCKJV0A08JZZH0FJP28R1).**
+     - `IMPLEMENTATION_MISSING` and `OWNERSHIP_UNRESOLVED` judge the work window from the execution grant's stamp to the acceptance's stamp, on every topology.
+     - The planning-specific window (`wp_evidence.planning_evidence_window`, `_planning_window_start`, `planning_approval_end`) is not ported beyond that.
+     - The attestation is read from the accepting transition (T104).
+     - Say in the docstring that the check retires once the recorded definition guards its accepting edges with `implementation-ready` (Open Packs #531).
+  6. Tests at the public entry points (`consolidate`, `consolidate --dry-run --json`, `move-task`, `agent action review`), on a lifecycle whose accepting state is **not** named `approved`: build it with the row factory from a small `tmp_path` definition carrying `land`. Cover:
+     - a post-acceptance commit refuses;
+     - a commit before the execution grant and outside every window refuses;
+     - an unreviewed merge refuses;
+     - a canceled Work Package's commit on a shared lane that no acceptance reaches refuses, and one an acceptance reaches lands;
+     - a definition with no `land` refuses `ACCEPTANCE_NOT_DECLARED`;
+     - the review range lists the whole window;
+     - a hollow accepted Work Package refuses `IMPLEMENTATION_MISSING` unless its accepting move carries the attestation.
 
 ### Subtask T034 – Every remaining reader of the work-package log (moved from WP07)
 
@@ -249,7 +330,7 @@ spec-kitty agent action implement WP06 --agent <name> --mission authored-states-
 
 - **Steps**:
   1. Rewrite `tests/_support/status_rows.py` (WP01's) to build generated `TransitionRow` / `AnnotationRow` requests and seed them through WP05's write seam against the harness's real services. It writes no file, names no ledger path and mints no `event_id`; the `_ROW_CARRIES_DEFINITION` switch goes.
-  2. Repair the tests that built Events 12 rows or asserted the reducer (`tests/status`, `tests/specify_cli/coordination`, `tests/consolidation`, `tests/review`, `tests/lanes`, `tests/next`, `tests/integration`). A test that asserted an Events 12 fold rule (force exemption, approval lift, claim sidecar, verdict clear on a forced exit) was testing Events: delete it with the reason, or point it at Core's own guarantee (research R-3).
+  2. Repair the tests that built Events 12 rows or asserted the reducer (`tests/status`, `tests/specify_cli/coordination`, `tests/consolidation`, `tests/review`, `tests/lanes`, `tests/next`, `tests/integration`). A test that asserted an Events 12 fold rule (force exemption, approval lift, claim sidecar, verdict clear on a forced exit) was testing Events: delete it with the reason, or point it at a guarantee Core keeps (FR-024, FR-025; plan "Guarantee review"). Tests of mechanisms T105 retires go with them.
   3. Tests of the row-set guards WP07 retires keep their own inline file rows until WP07.
 - **Notes**: the largest test diff in the Mission. Each repair is behaviour-preserving; record any that is not.
 
@@ -279,14 +360,16 @@ spec-kitty agent action implement WP06 --agent <name> --mission authored-states-
 ## Risks & Mitigations
 
 - **Blast radius.** About 116 fold call sites and about 90 test files (Events plan risk 6). Keep the public snapshot contract where its meaning is unchanged; change callers only where Events 13's facts differ.
-- **Walkers that leaned on Events 12 fold rules.** Each is listed in the inventory; keep the guarantee in Core or record why it no longer applies.
+- **Walkers that leaned on Events 12 fold rules.** The guarantee review decided each (plan, "Guarantee review"); none is re-created. Re-keying the invariant is the subtle part: test it on a lifecycle whose names differ from the incumbent's.
+- **Escape routes.** Force no longer bridges a missing edge; some S1 routes (operator withdrawal from review, reopening `done`) have no authored edge on Open Packs v0.5.0. Report them; do not add one in Core.
 - **Latency.** Read the Mission once per operation.
 
 ## Review Guidance
 
 - No writer appends to a status log; every row goes through the seam in the Events 13 form.
 - No status door, snapshot or walker folds rows in-process; `status/reducer.py`'s fold is gone.
-- Walker rules are unchanged, only their source; the independence rule is DM 01MASHG67's.
+- Each walker carries its guarantee-review disposition: retired ones are deleted; the acceptance-coverage invariant keys on the authored accepting edge and the execution grant, never a state name; the interim checks say they retire with an upstream guard; independence uses DM 01MASHG67's rule over every implementer actor of the cycle.
+- A forced move across an undeclared edge is refused; the corrected tests (WP18's included) say so.
 - No Events 12 check or `doing` alias remains; no owned module imports `spec_kitty_events`.
 - Confirm that the implementer ran `ruff`, `ruff format --check` and `mypy` on the touched files, and that the recorded test counts match.
 

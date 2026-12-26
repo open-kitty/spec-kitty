@@ -13,8 +13,12 @@ requirement_refs:
 - C-010
 - FR-010
 - FR-020
+- FR-009
+- FR-021
 - FR-022
 - FR-023
+- FR-024
+- FR-025
 planning_base_branch: feat/authored-states-and-asset-guards
 merge_target_branch: feat/authored-states-and-asset-guards
 branch_strategy: Planning artifacts for this mission were generated on feat/authored-states-and-asset-guards. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/authored-states-and-asset-guards unless the human explicitly redirects the landing branch.
@@ -39,6 +43,9 @@ history:
 - at: '2026-12-26T18:30:00Z'
   actor: claude
   action: 'Re-planned for the Events 13.0.0 full cut (Option C, DM 01MASP5FVGR4QYDJE07CQVRAE1): breaks documented honestly (generated clients, no Python package, no reducer, event_id record order, retired rows and guards, STATUS_LEDGER_UNPARSEABLE and doctor --fix, storage unredacted and not to be published); Core does not seed (item 13 overridden; consumer guidance only, linked); FR-020 revised (full actor served, DM 01MASHG67 rule); T102 added: reconcile WP14''s ADR 2026-10-29-1 amendment, the charter and AGENTS.md with Wayfinder 612f2bf and Events ADR-0011 (charter wording needs the Operator''s confirmation); depends on WP08 too'
+- at: '2026-12-26T19:30:00Z'
+  actor: claude
+  action: 'Guarantee review applied (DMs 01MASSAXYSRYH01CRHPMT1Q9T5, 01MASSBTG68SMCEZDNRXAV42TP, 01MASSCCSRCQKT99VHETGTQFJZ, 01MASSCKJV0A08JZZH0FJP28R1, 01MASSD87T65KYFAC7CHP35E02, 01MASSDEFA844XX33R5JWQA7AR, 01MASSDN0Q7VZ1BD3S90NTC0B6): T058 step 3 and T059 state each retirement as a break, honestly; T060 rewrites the CLAUDE.md consolidation sections to the one acceptance-coverage invariant and the two interim checks; issue dispositions add Charter #897 and Open Packs #531'
 agent_profile: scribe-sally
 authoritative_surface: docs/
 create_intent:
@@ -142,6 +149,26 @@ spec-kitty agent action implement WP12 --agent <name> --mission authored-states-
 - **Steps**:
   1. Add a section to `upgrade-to-4-0.md` covering every item above: what changed, which Missions are refused and how to finish or close them on 12.x (name the last 12.x release), installing the service runtime, granting execution to a pack, what a Mission Type without a lifecycle means, transition actions, authority.
   2. Remove statements made false by this Mission (the transitional limitations S1 listed; any "Events validates transitions" or Python-package wording).
+  3. **Breaking changes from the guarantee review** (Operator rulings, 26 Dec 2026; plan "Guarantee review"). State each one plainly: what stops, what replaces it, and what a user does instead. Do not call a retirement a simplification without saying what it no longer catches.
+     - **Force bridges guards only.** A forced move across an edge the lifecycle does not declare is refused: leaving `done` or `canceled`, `done -> planned`, or an operator's forced withdrawal from review where the lifecycle has no such edge. The route is an authored edge, usually with authority. Name which escape routes Open Packs v0.5.0 does not author (WP06 T104's report).
+     - **Retired, with no replacement check:**
+       - the approval lift;
+       - "an unforced `in_review -> done` counts as approval";
+       - the hollow-review and force-count warning and the forced-approval warning;
+       - the arbiter-override classification;
+       - commit-to-target stamp stripping. Commit-to-target `single_branch` Missions are now bounded like every other Mission; say what that can newly refuse.
+     - **Retired attestations:**
+       - `consolidate --attest-approved-reviewed` (a forced acceptance now counts, with its authority recorded);
+       - `consolidate --attest-canceled-superseded`;
+       - `accept` / `consolidate --attest-no-implementation`, moved onto the accepting move as `move-task --attest-no-implementation --reason`.
+     - **Canceled content.** Line and canceled-content attribution (#5046, #6309) and `CANCELED_REACHABLE_VIA_DEPENDENCY` are gone. State what is caught now and what is not:
+       - a canceled Work Package's commit that no acceptance covers is refused;
+       - one that an accepted Work Package's reviewed tip reached lands. The reviewer saw it in the range, which now shows the whole window.
+     - **Kept, re-keyed:**
+       - only content covered by a recorded acceptance lands (`LANE_MOVED_AFTER_APPROVAL`, `APPROVAL_STAMP_MISSING`, `RESOLUTION_MERGE_UNREVIEWED`), keyed on the authored accepting edge and the execution grant;
+       - a definition without `land` refuses `ACCEPTANCE_NOT_DECLARED`;
+       - the review range shows the whole window, without the owned-path filter.
+     - **Interim:** `REVIEW_NOT_INDEPENDENT` (now also refusing a hand-off: A claims, B implements, B approves), `IMPLEMENTATION_MISSING` and `OWNERSHIP_UNRESOLVED`. Each is retired once a definition declares the guard (Charter #897, Open Packs #531).
 
 ### Subtask T058b – The manual route for a Mission in flight (consumer guidance only)
 
@@ -149,14 +176,14 @@ Close-and-keep stands, and Core builds no reader or seeder of old ledgers (C-007
 
 ### Subtask T059 – Changelog fragments
 
-- **Steps**: two fragments, `changed` (Events 13 full cut, generated clients, services, close-and-keep, the retired rows and guards, the independence rule) and `added` (asset guards, grants, finalize from any step, notices, recorded transition actions, authority on edges and steps, Charter rc.12, `doctor --fix` status-log repair), each within the README's limits.
+- **Steps**: two fragments, `changed` (Events 13 full cut, generated clients, services, close-and-keep, the retired rows and guards, the independence rule, and the guarantee review's breaks of T058 step 3: force on declared edges only, the retired attestations, warnings and attribution, the re-keyed acceptance coverage, the interim checks) and `added` (asset guards, grants, finalize from any step, notices, recorded transition actions, authority on edges and steps, Charter rc.12, `doctor --fix` status-log repair), each within the README's limits.
 - **Parallel?**: yes.
 
 ### Subtask T060 – Architecture doc and CLAUDE.md
 
 - **Steps**:
   1. `definition-driven-execution.md`: S1b-α as built, the residues left for S1b-β, S4's remaining scope.
-  2. CLAUDE.md, only these sections: Status Model (Events serves the projections; Core interprets them and decides legality; no reducer; services only; record order by `event_id`; the "one reducer orders by wall clock" paragraph becomes history); the Events services section (both pins, the `v13.0.0` line, the clients; the read service is launched); Shared Package Boundary (no `spec-kitty-events` dependency; the generated clients from the release index; the drift check covers them); the coordination status-write guard paragraph (retired); the 9-lane machine description (the recorded lifecycle). Keep each statement true to the code as merged.
+  2. CLAUDE.md, only these sections: Status Model (Events serves the projections; Core interprets them and decides legality; no reducer; services only; record order by `event_id`; the "one reducer orders by wall clock" paragraph becomes history); the Events services section (both pins, the `v13.0.0` line, the clients; the read service is launched); Shared Package Boundary (no `spec-kitty-events` dependency; the generated clients from the release index; the drift check covers them); the coordination status-write guard paragraph (retired); the 9-lane machine description (the recorded lifecycle; "`canceled` reachable from all; force required to leave" becomes "a terminal is left only by an authored edge; force bridges guards only"); the Consolidation sections on mixed lanes (#5046, line attribution #6309), the approval bound (#5668, #5721), work-package windows (#7403) and owned-file evidence (#6715), rewritten to the one acceptance-coverage invariant and the two interim checks, with the retired flags and codes removed. Keep each statement true to the code as merged.
 
 ### Subtask T066 – Retire D-6 wording; carries; issue dispositions
 
@@ -164,7 +191,7 @@ Close-and-keep stands, and Core builds no reader or seeder of old ledgers (C-007
   1. Check the docs this WP touches for remaining D-6 wording, and align them.
   2. **Carry from WP17:** client 0.2.0rc12 and service-v0.1.0-rc.12 in `connect-to-a-charter-service.md`, the upgrade guide and the changelog fragments; a recorded journey on rc.10 is said to be recorded on rc.10.
   3. **Carry from Operation Alexandria (#8579):** repoint AGENTS.md's links to the retired ADR 2026-10-22-1 to `docs/adr/RETIRED.md`, and reword its rows 2026-10-22-1 and 2026-10-27-1 to name "ADR 2026-10-29-1 and its Amendment 2026-12-25" without "pending".
-  4. Issue dispositions for the PR body (don't close anything by hand before the PR merges): #6195 closed by S1b-α (WP06); #6608 and #3893 commented and retargeted; #6609 and #6676 are already closed.
+  4. Issue dispositions for the PR body (don't close anything by hand before the PR merges): #6195 closed by S1b-α (WP06); #6608 and #3893 commented and retargeted; #6609 and #6676 are already closed; Charter #897 and Open Packs #531 open, carrying the interim checks' retirement (follow-up).
 
 ### Subtask T102 – Reconcile WP14's amendment with the full cut (new)
 

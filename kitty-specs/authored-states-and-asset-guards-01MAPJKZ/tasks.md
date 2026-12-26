@@ -13,6 +13,14 @@ description: "Work packages for S1b-α: authored states and asset guards"
 
 **Re-plan, 26 Dec 2026: the Events 13.0.0 full cut (Option C).** The Operator ruled that Core consumes Events only through the OpenAPI contracts and their generated clients, keeps no reducer of its own, reads the projections Events serves and interprets them, and builds no compatibility machinery (Decision Moment 01MASP5FVGR4QYDJE07CQVRAE1). The interface is spec-kitty-events `kitty-specs/events-13-full-cut-01MASNQX/research/interface-proposal.md`, revision 2 (`f1ce85ae`); its §9 Core items are applied as the Core owner decided (plan, "Core-owner positions"). WP05–WP10, WP12, WP13 and WP15 are re-planned; WP and lane ids are kept. Two Core-owner decisions are, confirmed by the Core owner 26 Dec 2026: the row-set guards (§9 item 10, WP07 T097/T036) and the launch client (§9 item 16, WP05 T092).
 
+**Guarantee review, 26 Dec 2026.** The Operator clarified that Events dropping a methodological rule does not commission Core to reproduce it (Decision Moment 01MASSAXYSRYH01CRHPMT1Q9T5), and ruled on each incumbent mechanism (plan, "Guarantee review"):
+- keep one generic Core invariant, only content covered by a recorded acceptance lands, re-keyed onto the authored accepting edge and the execution grant (01MASSBTG68SMCEZDNRXAV42TP; canceled content reduced to it, 01MASSD87T65KYFAC7CHP35E02);
+- keep review independence and owned-file evidence as interim checks until a definition declares the guard (01MASSCCSRCQKT99VHETGTQFJZ, 01MASSCKJV0A08JZZH0FJP28R1; Charter #897, Open Packs #531, 01MASSDN0Q7VZ1BD3S90NTC0B6);
+- retire the rest as incumbent methodology;
+- force bridges guards only, on declared edges (01MASSDEFA844XX33R5JWQA7AR).
+
+WP06 gains T104 to T106 and rewrites T032. WP07 T097, WP09 T047, WP12, WP13 and WP15 T072 follow. WP18's approved force test is corrected in WP06 T104, not on its lane. WP and lane ids are unchanged.
+
 **External gates** (spec C-001; plan, Technical Context). A work package that depends on a gate must not be claimed until the gate holds:
 - **Open Packs 0.5.0 released** (with open-packs#511): WP01. Holds since 26 Dec (v0.5.0, 1db6950a43).
 - **An Events `v13.0.0-rc.N` with the complete interface**: the two services, the three contract bundles (`mission-write`, `mission-status`, `service-launch`) and the generated client wheels `openkitty-events-mission-write-client` and `openkitty-events-mission-status-client`, all at the rc, carrying #429 (the authority record), #432 (the contract side), #434 (the read-service launcher) and the launch split. Gates WP05 and every WP after it. Open on 26 Dec: Events' full-cut Mission (#436) is planned, nothing is released; contracts are `-SNAPSHOT`.
@@ -57,7 +65,7 @@ WP02, WP03, WP04, WP11, WP14, WP16, WP17 and WP18 need no Events gate (all are a
 | T029 | The write and read client seams and their refusal map (moved from WP06) | WP05 | |
 | T030 | Snapshots from the served projections; Core's reducer deleted | WP06 | |
 | T031 | `resolve_status_read` and `lane_reader` through the seam | WP06 | |
-| T032 | History walks over the served history; review independence | WP06 | |
+| T032 | History walks over the served history, by guarantee-review disposition; review independence (interim, hand-off gap closed) | WP06 | |
 | T033 | Read-path tests | WP06 | |
 | T034 | Every remaining reader of the work-package log (moved from WP07) | WP06 | |
 | T035 | The single `MISSION_LEDGER_NOT_FOUND` refusal at every status door | WP07 | |
@@ -119,13 +127,16 @@ WP02, WP03, WP04, WP11, WP14, WP16, WP17 and WP18 need no Events gate (all are a
 | T092 | The launch client (Core-owner decision on §9 item 16, pending) | WP05 | |
 | T093 | Claims, implementer and annotation deltas in the Events 13 form | WP06 | |
 | T095 | Retrospective rows on the Mission route | WP15 | |
-| T097 | Retire the row-set guards; re-point the claim commit (§9 item 10, pending) | WP07 | |
+| T097 | Retire the row-set guards; delete the claim-commit lookup (§9 item 10; guarantee review) | WP07 | |
 | T098 | Status-log repair in the doctor | WP07 | |
 | T099 | Remove the remaining `spec_kitty_events` imports | WP08 | |
 | T100 | Delete the dossier emitters | WP08 | [P] |
 | T101 | Drop the `spec-kitty-events` dependency | WP08 | |
 | T102 | Reconcile WP14's amendment with the full cut (ADR, charter draft, AGENTS.md) | WP12 | |
 | T103 | Final pins: Events `v13.0.0`, journeys re-run | WP13 | |
+| T104 | Force bridges guards only, on declared edges; correct the tests that assert otherwise (WP18's included) | WP06 | |
+| T105 | Retire the incumbent methodology (lift, review-state special cases, heuristics, attestations, stamp stripping, canceled-content and line attribution) | WP06 | |
+| T106 | Re-key the acceptance-coverage invariant; review range as presentation; interim evidence over the work window | WP06 | |
 
 Retired ids: T088 (the `meta.json` marker, Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70). T094 and T096 were not used.
 
@@ -250,10 +261,10 @@ Depends on WP14, WP17 and WP18 (all approved). Re-planned 26 Dec (Option C): the
 
 ## Work Package WP06: The work-package ledger through the Events services (Priority: P0)
 
-**Goal**: Core writes and reads work-package rows only through the seams, in the Events 13 forms, and keeps no reducer: the snapshot comes from the served projections, and Core's history walks read the served history.
-**Independent Test**: A `move-task` writes a `TransitionRow` through the service; a claim writes its annotation in the same unit; the snapshot matches the served `WorkPackageState`; the walkers' tests pass on served history; no status door parses a status log.
+**Goal**: Core writes and reads work-package rows only through the seams, in the Events 13 forms, and keeps no reducer: the snapshot comes from the served projections. Core keeps only the history walks the guarantee review kept, reading the served history: the acceptance-coverage invariant (re-keyed), the review range, and the two interim checks. It retires the rest, and force bridges guards only.
+**Independent Test**: A `move-task` writes a `TransitionRow` through the service; a claim writes its annotation in the same unit; the snapshot matches the served `WorkPackageState`; the kept walkers' tests pass on served history, on a lifecycle whose accepting state is not named `approved`; a forced move across an undeclared edge is refused; a hand-off approval is refused; no status door parses a status log.
 **Prompt**: `tasks/WP06-status-reads-through-read-service.md`
-**Requirement Refs**: C-010, FR-001, FR-002, FR-004, FR-019, FR-020, FR-021, FR-022
+**Requirement Refs**: C-010, FR-001, FR-002, FR-004, FR-009, FR-019, FR-020, FR-021, FR-022, FR-024, FR-025
 **External gate**: Events `v13.0.0-rc.N`.
 
 ### Included Subtasks
@@ -266,7 +277,10 @@ T039 Remove Events transition rules and the Events 12 checks (WP06)
 T040 Remove the `doing` alias (WP06)
 T030 Snapshots from the served projections; Core's reducer deleted (WP06)
 T031 `resolve_status_read` and `lane_reader` through the seam (WP06)
-T032 History walks over the served history; review independence (WP06)
+T032 History walks over the served history, by disposition; review independence (WP06)
+T104 Force bridges guards only, on declared edges (WP06)
+T105 Retire the incumbent methodology (WP06)
+T106 Re-key the acceptance-coverage invariant; review range; interim evidence window (WP06)
 T034 Every remaining reader of the work-package log (WP06)
 T042 Retire the raw-row status migrations (WP06)
 T027 The row factory seeds through the seam; test repairs (WP06)
@@ -279,21 +293,21 @@ Depends on WP01, WP04 and WP05. One atomic cut-over (XL): Core keeps no reducer,
 
 ### Risks & Mitigations
 
-About 116 fold call sites and 90 test files. Keep each repair behaviour-preserving; a test of an Events 12 fold rule is deleted with its reason or pointed at Core's own guarantee.
+About 116 fold call sites and 90 test files. Keep each repair behaviour-preserving; a test of an Events 12 fold rule, or of a mechanism the guarantee review retired, is deleted with its reason or pointed at a guarantee Core keeps (FR-024, FR-025). Force no longer bridges a missing edge: report the S1 escape routes Open Packs v0.5.0 does not author.
 
 ---
 
 ## Work Package WP07: The one-code refusal, the row-set guards and status-log repair (Priority: P0)
 
 **Goal**: A Mission the services hold no ledger for is refused by name everywhere, before any write; the guards that protected a git-held status log are retired; the doctor repairs a torn tail through Events.
-**Independent Test**: Every status door refuses `MISSION_LEDGER_NOT_FOUND` with both routes and writes nothing, the old logs' bytes unchanged (SC-002); an unparseable line is refused `STATUS_LEDGER_UNPARSEABLE`; `doctor --fix` repairs a torn tail; review range and the planning evidence window start at the claim's `lane_head`.
+**Independent Test**: Every status door refuses `MISSION_LEDGER_NOT_FOUND` with both routes and writes nothing, the old logs' bytes unchanged (SC-002); an unparseable line is refused `STATUS_LEDGER_UNPARSEABLE`; `doctor --fix` repairs a torn tail; no Core code looks up the commit that introduced a status row.
 **Prompt**: `tasks/WP07-remaining-readers-and-closed-missions.md`
 **Requirement Refs**: C-007, C-008, C-010, FR-004, FR-023, NFR-001, SC-002
 
 ### Included Subtasks
 
 T035 The single `MISSION_LEDGER_NOT_FOUND` refusal at every status door (WP07)
-T097 Retire the row-set guards; re-point the claim commit (§9 item 10, pending) (WP07)
+T097 Retire the row-set guards; delete the claim-commit lookup (§9 item 10; guarantee review) (WP07)
 T036 Retire the status-log merge driver and its registration (WP07)
 T098 Status-log repair in the doctor (WP07)
 T037 Refusal, byte-preservation, guard and repair tests (WP07)
@@ -391,7 +405,7 @@ Depends on WP03 and WP04.
 **Goal**: The release candidate's notes state every break of the Events 13 cut honestly, that every pre-S1b Mission is refused and the route to finish or close one, and governance is reconciled with the full cut.
 **Independent Test**: The docs gates and the terminology guard pass. The upgrade guide names the route, the service requirement and each retired surface; the ADR and charter drafts cite Wayfinder `612f2bf` and Events ADR-0011.
 **Prompt**: `tasks/WP12-release-notes-and-docs.md`
-**Requirement Refs**: C-010, FR-010, FR-020, FR-022, FR-023
+**Requirement Refs**: C-010, FR-009, FR-010, FR-020, FR-021, FR-022, FR-023, FR-024, FR-025
 
 ### Included Subtasks
 
@@ -413,7 +427,7 @@ Depends on WP07, WP08, WP09, WP10, WP11, WP15 and WP17. The charter wording in T
 **Goal**: Demonstrate S1b-α on the real specimen, with negative cases and the software-dev control, against the real Events services; then move to the final Events pins.
 **Independent Test**: The acceptance tests pass on the released Open Packs 0.5.0 specimen, and the matrix shows no refusal before `end`, on the rc and again on `v13.0.0`.
 **Prompt**: `tasks/WP13-research-inquiry-journey.md`
-**Requirement Refs**: C-001, FR-010, FR-011, NFR-001, NFR-003, SC-001
+**Requirement Refs**: C-001, FR-009, FR-010, FR-011, FR-024, FR-025, NFR-001, NFR-003, SC-001
 
 ### Included Subtasks
 

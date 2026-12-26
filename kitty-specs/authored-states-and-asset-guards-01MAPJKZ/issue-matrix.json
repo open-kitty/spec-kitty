@@ -312,6 +312,18 @@
       "verdict": "not-applicable",
       "wp": null
     },
+    "#5046": {
+      "evidence_ref": "Cited for context: canceled-content attribution on mixed lanes, retired and reduced to acceptance coverage (guarantee review, Operator ruling 26 Dec 2026, 'Reduce to acceptance coverage', DM 01MASSD87T65KYFAC7CHP35E02); WP06 T105 deletes it, FR-024 refuses uncovered content",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "mixed-lane canceled-content attribution (#5046)",
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#507": {
       "evidence_ref": "open-packs #507, another repository: the Lab aligns the research-inquiry specimen; Core consumes the released pack (WP01 gate)",
       "fr": null,
@@ -333,6 +345,42 @@
       "scope": null,
       "source_file": null,
       "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#531": {
+      "evidence_ref": "https://github.com/open-kitty/open-packs/issues/531 (another repository, open): implementation-ready and the independence guard on every approving edge of the foundation work-package lifecycle; dependency-ready and review-approved made name-free. Until then Core keeps IMPLEMENTATION_MISSING / OWNERSHIP_UNRESOLVED and REVIEW_NOT_INDEPENDENT as interim checks (FR-025; WP06 T106; DMs 01MASSCKJV0A08JZZH0FJP28R1, 01MASSCCSRCQKT99VHETGTQFJZ, 01MASSDN0Q7VZ1BD3S90NTC0B6). Follow-up: retire the interim checks when a pinned definition declares the guards",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "open-packs #531: guard approving edges; name-free built-in guards",
+      "verdict": "deferred-with-followup",
+      "wp": "WP06"
+    },
+    "#5668": {
+      "evidence_ref": "Cited for context: the approval-stamp bound, kept as the generic acceptance-coverage invariant and re-keyed off state names onto the authored accepting edge and the execution grant (guarantee review, Operator ruling 26 Dec 2026, DM 01MASSBTG68SMCEZDNRXAV42TP); WP06 T106, FR-024",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "approval stamp bounds the approved claim (#5668)",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#5721": {
+      "evidence_ref": "Cited for context: the forced-approval and arbiter-override heuristics and the approved-reviewed attestation, retired as incumbent methodology (guarantee review, Operator ruling 26 Dec 2026, 'Adopt as proposed', DM 01MASSBTG68SMCEZDNRXAV42TP); WP17 authority recorded on the row (WP06 T085) replaces them; WP06 T105",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "forced approvals restamp the bound (#5721)",
       "verdict": "not-applicable",
       "wp": null
     },
@@ -371,6 +419,18 @@
       "title": null,
       "verdict": "in-mission",
       "wp": "WP06"
+    },
+    "#6309": {
+      "evidence_ref": "Cited for context: line attribution (consolidation/line_attribution.py), retired with canceled-content attribution (guarantee review, Operator ruling 26 Dec 2026, DM 01MASSD87T65KYFAC7CHP35E02); WP06 T105",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "canceled line attribution (#6309)",
+      "verdict": "not-applicable",
+      "wp": null
     },
     "#6448": {
       "evidence_ref": "Cited for history: status_lanes.py once mirrored the Events Lane enum; WP18 makes the constants Core-local",
@@ -420,6 +480,18 @@
       "verdict": "not-applicable",
       "wp": null
     },
+    "#6715": {
+      "evidence_ref": "Cited for context: owned-file evidence and review independence (IMPLEMENTATION_MISSING, REVIEW_NOT_INDEPENDENT), kept as interim checks until a definition declares the guards (guarantee review, Operator ruling 26 Dec 2026, DMs 01MASSCCSRCQKT99VHETGTQFJZ, 01MASSCKJV0A08JZZH0FJP28R1); WP06 T032, T106, FR-025",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "owned-file evidence and review independence (#6715)",
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#74": {
       "evidence_ref": "Cited for history: the Zeitgeist email-bound rationale",
       "fr": null,
@@ -429,6 +501,42 @@
       "scope": null,
       "source_file": null,
       "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#7403": {
+      "evidence_ref": "Cited for context: work-package windows, kept within the acceptance-coverage invariant and re-keyed to open at the execution grant (guarantee review, Operator ruling 26 Dec 2026, DM 01MASSBTG68SMCEZDNRXAV42TP); WP06 T106, FR-024",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "work-package windows (#7403)",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#7578": {
+      "evidence_ref": "Cited for context: commit-to-target stamp stripping, retired (guarantee review, Operator ruling 26 Dec 2026, DM 01MASSBTG68SMCEZDNRXAV42TP); WP06 T105; the invariant holds on every topology, WP12 states the verdict change",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "commit-to-target single_branch stamps (#7578)",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#7794": {
+      "evidence_ref": "Cited for context: the later-claim guard of the annotation fold, retired and not re-created in Core (guarantee review, Operator ruling 26 Dec 2026, DM 01MASSBTG68SMCEZDNRXAV42TP); claims are annotations in their transition's unit (WP06 T093)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "later-claim guard (#7794)",
       "verdict": "not-applicable",
       "wp": null
     },
@@ -503,6 +611,18 @@
       "title": null,
       "verdict": "not-applicable",
       "wp": null
+    },
+    "#897": {
+      "evidence_ref": "https://github.com/open-kitty/spec-kitty-charter/issues/897 (another repository, open): a built-in review-independence guard with a configurable separation rule, its input covering every implementer of the review cycle. Until a recorded definition declares it, Core keeps REVIEW_NOT_INDEPENDENT as an interim check (FR-020, FR-025; WP06 T032, T106; DMs 01MASSCCSRCQKT99VHETGTQFJZ, 01MASSDN0Q7VZ1BD3S90NTC0B6). Follow-up: retire the interim check once a definition declares the guard",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "spec-kitty-charter #897: built-in review-independence guard",
+      "verdict": "deferred-with-followup",
+      "wp": "WP06"
     }
   },
   "schema_version": 1

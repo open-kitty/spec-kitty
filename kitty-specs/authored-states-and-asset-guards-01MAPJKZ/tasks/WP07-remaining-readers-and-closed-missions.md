@@ -35,6 +35,9 @@ history:
 - at: '2026-12-26T18:30:00Z'
   actor: claude
   action: 'Re-planned for the Events 13.0.0 full cut (Option C, DM 01MASP5FVGR4QYDJE07CQVRAE1): T034 moved to WP06 (validate.py, board_status.py with it); EVENTS_12_LOG gone, 404 -> MISSION_LEDGER_NOT_FOUND, 409 ledger_unparseable -> STATUS_LEDGER_UNPARSEABLE (Core-owner application, pending); T097 added: item 10 row-set guards retired and commit_introducing_status_event re-pointed to the claim''s lane_head (Core-owner decision, confirmed by the Core owner 26 Dec 2026); T036 retires the merge driver with a supersession plus one registration-removal migration; T098 added: status-log-repairs in the doctor (item 15); no seeding'
+- at: '2026-12-26T19:30:00Z'
+  actor: claude
+  action: 'Guarantee review applied (DMs 01MASSBTG68SMCEZDNRXAV42TP, 01MASSCKJV0A08JZZH0FJP28R1): T097 step 2 narrowed: commit_introducing_status_event is deleted, not re-pointed; review range and the interim evidence window read the work window from the execution grant''s stamp, which WP06 T106 re-keys; no planning-window port beyond the interim check'
 agent_profile: python-pedro
 authoritative_surface: src/specify_cli/status/
 create_intent:
@@ -91,7 +94,7 @@ If this WP was returned from review, the feedback reference is in the status eve
 - **An unparseable ledger is its own refusal.** Events 13 has no `EVENTS_12_LOG`: a line that is not a valid row (an Events 12 row put in the storage by hand included) is answered `409 LEDGER_UNPARSEABLE` / `ledger_unparseable` on every route (proposal §3.3, F0). Core refuses `STATUS_LEDGER_UNPARSEABLE`, naming the line's `seq` and saying it is repaired by hand; it is not "no ledger", so it does not use the 12.x route (Core-owner application of the one-code rule, confirmed by the Core owner 26 Dec 2026; spec FR-004).
 - Core does not tell the causes of a `404` apart: no marker, no discriminator, no file stat, no legacy-file hint. A Mission re-logged by hand has a ledger and reads. Core does not seed (proposal §9 item 13 overridden).
 - Only `agent mission create` starts a ledger (WP15). The read-before-write guard sits in the write seam, so no other write can fork a ledger for an unknown Mission.
-- **The row-set guards (item 10, Core-owner decision, confirmed 26 Dec; plan "Core-owner decisions"):** the status-log-loss guards, the status-log merge driver and the landing union of status logs are retired; `commit_introducing_status_event` is re-pointed to the claim transition's `policy_metadata.lane_head` stamp, then deleted. The store's text parser goes with them.
+- **The row-set guards (item 10, Core-owner decision, confirmed 26 Dec; plan "Core-owner decisions"):** the status-log-loss guards, the status-log merge driver and the landing union of status logs are retired; `commit_introducing_status_event` is deleted: review range and the interim evidence window already read the work window from the execution grant's stamp (WP06 T106). The store's text parser goes with them.
 - **Status-log repair (item 15):** `spec-kitty doctor` reaches `POST /missions/{id}/status-log-repairs` through the write seam under `--fix`, and reports each Mission's ledger state by name.
 
 ## Context & Constraints
@@ -99,7 +102,7 @@ If this WP was returned from review, the feedback reference is in the status eve
 Read the Mission's `spec.md`, `plan.md` ("Core-owner decisions"), `research.md` (R-11), `data-model.md` and `contracts/`, and the proposal §3.3, §3.7, §4.1 (F0, F2) and §4.2 ("Core's row-set guards"), before you start.
 
 - **Why the guards go.** They protected `kitty-specs/<m>/status.events.jsonl` while Core kept it in git. From WP06 on no Core file holds status: the ledger is Events' storage (ADR-0010; C-008), Core knows no ledger path, and the git hazards of `kitty-events/` are Events' (ADR-0010 D-7's standing rule). Record order by `event_id` survives a merge, pull or reset that reorders lines, and a disagreeing duplicate is served as `duplicate_event_id_disagrees` (F2), which WP05's seam reports by name. Re-pointing the guards at `kitty-events/` would make Core read the ledger's storage, which the cut forbids.
-- **Why the commit lookup is re-pointed.** `mission_runtime/claim_commit.py::commit_introducing_status_event` finds the git commit that introduced a status row; review range and the planning evidence window (#7860) use it for planning Work Packages that carry no stamp. From WP06 every transition carries `policy_metadata.lane_head`, planning moves included (item 2), and no commit introduces a status row any more. The claim transition's `lane_head` (the write branch's head when the claim was recorded) replaces "the commit that introduced the claim".
+- **Why the commit lookup goes.** `mission_runtime/claim_commit.py::commit_introducing_status_event` finds the git commit that introduced a status row; review range and the planning evidence window (#7860) used it for planning Work Packages that carried no stamp. From WP06 every transition carries `policy_metadata.lane_head`, planning moves included (item 2), and no commit introduces a status row any more. WP06 T106 already reads both from the execution grant's stamp. Under the guarantee review the planning-window re-pointing is not ported beyond what keeps the interim evidence check working (Operator ruling, "Guard upstream; Core keeps until then", Decision Moment 01MASSCKJV0A08JZZH0FJP28R1). Nothing is left to re-point here.
 - **Doors** (each refuses identically, before any write): `agent tasks status` and the board; `move-task` and `agent status emit`; annotations (`agent tasks add-history`, `mark-status`, notes, every annotation path); `next`, including the first `NextStepIssued` with a null `from_step`; `agent action implement` and `review`; `finalize-tasks` (Work Package seeding and `WPCreated` / `TasksCompleted`); the specify, plan and tasks lifecycle rows, `MissionReopened`, `FollowUpRecorded`, `ReviewerSelfApproval`; `agent decision open`, `resolve`, `defer`, `cancel`; retrospective rows; `accept`, `orchestrator-api` accept and consolidate; `consolidate`, before its claim; `doctor`, which reports the Mission as `MISSION_LEDGER_NOT_FOUND` with the routes, not as a repository failure.
 - **`consolidate --abort`** reads or writes no status: it runs without the read. Confirm that still holds.
 
@@ -117,7 +120,7 @@ Read the Mission's `spec.md`, `plan.md` ("Core-owner decisions"), `research.md` 
 **Out-of-map edits this WP is expected to make** (record a one-line rationale in the WP history when you make them):
 - `src/specify_cli/status/store.py`: delete the text parser and `read_events_lenient` once the guards are gone (T097)
 - `src/specify_cli/git/commit_helpers.py`: retire `_refuse_status_log_loss` (T097)
-- `src/specify_cli/review/wp_range.py`, `src/specify_cli/consolidation/wp_evidence.py`: read the claim's `lane_head` stamp (T097)
+- `src/specify_cli/review/wp_range.py`, `src/specify_cli/consolidation/wp_evidence.py`, `src/mission_runtime/resolution.py`: drop the last callers of `commit_introducing_status_event` if WP06 left any (T097)
 - CLI command modules for the doors in T035: call the guard first and render its refusal
 - WP05's write seam: the read-before-write guard (T035 step 1)
 - `src/specify_cli/upgrade/supersession.py`, `src/specify_cli/upgrade/migrations/order_manifest.txt` and one new migration module: retire the merge-driver registration (T036)
@@ -148,7 +151,7 @@ spec-kitty agent action implement WP07 --agent <name> --mission authored-states-
 
 - **Steps**:
   1. Retire `coordination/status_surface_guard.py`'s status-log checks (`committed_events_missing_from_worktree`, `refuse_status_log_loss`, `COORD_STATUS_SURFACE_DIVERGED`, `COORD_STATUS_SURFACE_UNREADABLE`, `STATUS_LOG_DROPS_COMMITTED_EVENTS`), the commit door's lost-events check (`git/commit_helpers.py::_refuse_status_log_loss`), `finalize-tasks`' early call of the same predicate, and `consolidation/bookkeeping_projection.py`'s union of status logs (`_union_event_logs`, `_status_event_ids_missing_from_target`). Keep their checks for other files.
-  2. Re-point review range (`review/wp_range.py`) and the planning evidence window (`consolidation/wp_evidence.py::_planning_window_start`) from `commit_introducing_status_event` to the claim transition's `policy_metadata.lane_head`; the rules of both stay. Then delete `commit_introducing_status_event` and its export.
+  2. Delete `commit_introducing_status_event`, its export and `_last_claim_event_id`. Do not re-point them: WP06 T106 already reads review range and the interim evidence window from the execution grant's stamp, and no planning-specific window is kept (Operator ruling, "Guard upstream; Core keeps until then"). If a caller remains, move it to T106's window; do not port the planning-window rule.
   3. Delete `status/event_log_merge.py` and the store's remaining text parsing (`read_events_lenient`, the `_from_text` variants) once nothing calls them.
   4. If the Core owner does not confirm the decision, stop and report before deleting anything.
 
@@ -174,7 +177,7 @@ spec-kitty agent action implement WP07 --agent <name> --mission authored-states-
   - a storage line planted by hand that is not a valid row gives `STATUS_LEDGER_UNPARSEABLE` naming its `seq`, with nothing written;
   - a freshly created Mission is not refused (WP15's test; don't duplicate it);
   - in `tests/status/test_status_log_repair_doctor.py`: `doctor --fix` on a ledger with a torn tail reports `quarantined` or `completed` and the Mission then reads; an unparseable line is reported, not repaired;
-  - review range and the planning evidence window of a planning Work Package start at its claim's `lane_head` stamp (keep the existing range and evidence tests green, re-sourced).
+  - a planning Work Package's review range and interim evidence window start at its execution grant's `lane_head` stamp, with no git lookup of a status row (WP06 T106's tests cover the rule; add only the planning-lane case if they do not).
 
 ## Test Strategy
 
