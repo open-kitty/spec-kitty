@@ -14,15 +14,18 @@ from pathlib import Path
 import pytest
 
 from specify_cli.session_presence.content import SessionPresenceContent
-from specify_cli.session_presence.invocation import LEGACY_SPECIFY_INVOCATION, orientation_invocation
+from specify_cli.session_presence.invocation import orientation_invocation
 from specify_cli.session_presence.writers.markdown_rules import MarkdownRulesWriter
 from specify_cli.session_presence.writers.registry import get_writer
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
+#: The only form the orientation block carried before #6475 (every harness), frozen.
+_LEGACY_SPECIFY_INVOCATION = "`/spec-kitty.specify`"
+
 _ALL_FORMS = (
     "`/spec-kitty.specify` (slash-command agents), `$spec-kitty-specify` (codex), "
-    "`/skill:spec-kitty-specify` (pi) or `/spec-kitty-specify` (antigravity, letta, vibe)"
+    "`/skill:spec-kitty-specify` (pi) or `/spec-kitty-specify` (antigravity, devin, letta, vibe)"
 )
 
 
@@ -49,7 +52,7 @@ def test_agents_md_writers_render_identical_bytes(tmp_path: Path, first: str, se
 @pytest.mark.parametrize("version", ["4.0.0", "3.2.0"])
 def test_a_pre_6475_block_is_refreshed(tmp_path: Path, version: str) -> None:
     """Same version or older: a block with the old slash-only line is Spec Kitty's and is rewritten."""
-    legacy = SessionPresenceContent(version, "demo", "healthy", None, LEGACY_SPECIFY_INVOCATION).render()
+    legacy = SessionPresenceContent(version, "demo", "healthy", None, _LEGACY_SPECIFY_INVOCATION).render()
     (tmp_path / "AGENTS.md").write_text(f"# Notes\n\n{legacy}", encoding="utf-8")
 
     get_writer("antigravity").write(tmp_path, _content())
@@ -77,6 +80,54 @@ def test_a_pre_5757_glyph_block_is_refreshed(tmp_path: Path, version: str) -> No
     assert _content().render().rstrip("\n") in text
     assert "→" not in text and "—" not in text and "⚠" not in text
     assert text.count("<!-- spec-kitty:orientation -->") == 1
+
+
+#: The invocation line ``main`` rendered before ``devin`` joined the roster (#2551),
+#: frozen: the roster the 4.0.0rc9 release shipped.
+_FORMS_BEFORE_DEVIN = (
+    "`/spec-kitty.specify` (slash-command agents), `$spec-kitty-specify` (codex), "
+    "`/skill:spec-kitty-specify` (pi) or `/spec-kitty-specify` (antigravity, letta, vibe)"
+)
+
+
+@pytest.mark.parametrize("version", ["4.0.0", "4.0.0rc9"])
+def test_a_block_written_before_devin_joined_is_refreshed(tmp_path: Path, version: str) -> None:
+    """#2551: adding an agent changes the invocation line. A block that names the
+    roster without it is still Spec Kitty's and is rewritten, not preserved as edited."""
+    before = SessionPresenceContent(version, "demo", "healthy", None, _FORMS_BEFORE_DEVIN).render()
+    (tmp_path / "AGENTS.md").write_text(f"# Notes\n\n{before}", encoding="utf-8")
+
+    get_writer("codex").write(tmp_path, _content())
+
+    text = (tmp_path / "AGENTS.md").read_text(encoding="utf-8")
+    assert text.startswith("# Notes\n\n")
+    assert _content().render().rstrip("\n") in text
+    assert text.count("<!-- spec-kitty:orientation -->") == 1
+
+
+def test_a_block_naming_another_roster_is_refreshed(tmp_path: Path) -> None:
+    """Any roster the renderer could have produced is Spec Kitty's, so the next
+    agent added or removed needs no new frozen form."""
+    other = "`/spec-kitty.specify` (slash-command agents), `$spec-kitty-specify` (codex) or `/spec-kitty-specify` (vibe, zed)"
+    (tmp_path / "AGENTS.md").write_text(SessionPresenceContent("4.0.0", "demo", "healthy", None, other).render(), encoding="utf-8")
+
+    assert get_writer("codex").prepare(tmp_path, _content()).disposition != "preserve"
+
+
+@pytest.mark.parametrize(
+    "edited",
+    [
+        "`/spec-kitty.specify` (my agents)",
+        "`/spec-kitty.specify` (slash-command agents) or `/spec-kitty-specify` (vibe, codex)",
+        "`/spec-kitty.specify` (slash-command agents) or `$spec-kitty-specify` (vibe)",
+    ],
+)
+def test_an_edited_invocation_line_is_preserved(tmp_path: Path, edited: str) -> None:
+    """A line the renderer would not produce for any roster (free text, unsorted
+    agents, a wrong sigil) was edited by hand and is preserved."""
+    (tmp_path / "AGENTS.md").write_text(SessionPresenceContent("4.0.0", "demo", "healthy", None, edited).render(), encoding="utf-8")
+
+    assert get_writer("codex").prepare(tmp_path, _content()).disposition == "preserve"
 
 
 def test_an_edited_block_is_still_preserved(tmp_path: Path) -> None:

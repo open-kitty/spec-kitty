@@ -30,7 +30,7 @@ from specify_cli.core.no_follow import chmod_fd, fd_relative_dir_ops_supported
 from specify_cli.tool_surface.operations import FileState, InputObservation
 
 from ..content import SECTION_CLOSE, SECTION_OPEN, SessionPresenceContent
-from ..invocation import LEGACY_SPECIFY_INVOCATION
+from ..invocation import PAST_SPECIFY_INVOCATIONS, roster_invocation
 
 __all__ = ["MarkdownRulesWriter", "block_version", "is_tool_written_block", "managed_block"]
 
@@ -404,13 +404,18 @@ def is_tool_written_block(block: str, content: SessionPresenceContent) -> bool:
 def _canonical_section(block: str, content: SessionPresenceContent) -> bool:
     """Prove the entire old block using the canonical renderer, not a suffix.
 
-    The block may carry today's invocation line or the pre-#6475 slash-only form
-    every harness used to render, so an older block is still refreshed.
+    The block may carry today's invocation line, a line rendered for another
+    command-skill roster (#2551: an agent was added or removed since), or a
+    frozen past form such as the pre-#6475 slash-only line, so an older block is
+    still refreshed.
     """
-    return any(
-        _canonical_for(block, replace(content, specify_invocation=invocation))
-        for invocation in dict.fromkeys((content.specify_invocation, LEGACY_SPECIFY_INVOCATION))
-    )
+    line = _INVOCATION_LINE.search(_normalize_legacy_glyphs(block.replace("\r\n", "\n")))
+    from_roster = roster_invocation(line.group(1)) if line else None
+    candidates = (content.specify_invocation, *PAST_SPECIFY_INVOCATIONS, *((from_roster,) if from_roster else ()))
+    return any(_canonical_for(block, replace(content, specify_invocation=invocation)) for invocation in dict.fromkeys(candidates))
+
+
+_INVOCATION_LINE = re.compile(r"^  -> run (.+)$", re.MULTILINE)
 
 
 _HEADER_PREFIX = "**Spec Kitty v"
