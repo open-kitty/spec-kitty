@@ -15,7 +15,7 @@ description: "Work packages for S1b-α: authored states and asset guards"
 
 **Guarantee review, 26 Dec 2026.** The Operator clarified that Events dropping a methodological rule does not commission Core to reproduce it (Decision Moment 01MASSAXYSRYH01CRHPMT1Q9T5), and ruled on each incumbent mechanism (plan, "Guarantee review"):
 - keep one generic Core invariant, only content covered by a recorded acceptance lands, re-keyed onto the authored accepting edge and the execution grant (01MASSBTG68SMCEZDNRXAV42TP);
-- keep the canceled refusals even inside an accepted tip, through a fully canceled dependency lane and on a shared lane, with the per-WP and line attribution re-keyed off state names (01MASTTDMKW2N6WMJKJYDT6YP7; "Both, keep attribution", 01MASV9YAKVJ52D6WBXNSCMFQV, superseding 01MASSD87T65KYFAC7CHP35E02); the canceled-superseded attestation is an open question;
+- keep the canceled refusals even inside an accepted tip, through a fully canceled dependency lane and on a shared lane, with the per-WP and line attribution re-keyed off state names (01MASTTDMKW2N6WMJKJYDT6YP7; "Both, keep attribution", 01MASV9YAKVJ52D6WBXNSCMFQV, superseding 01MASSD87T65KYFAC7CHP35E02); the canceled-superseded attestation is kept as an authorised annotation on the canceled Work Package ("Keep as an authorised annotation", 01MASX80TY8X3N49VD3BSHH2XX; it needs room on Events 13's annotations, C-001);
 - keep review independence and owned-file evidence as interim checks until a definition declares the guard (01MASSCCSRCQKT99VHETGTQFJZ, 01MASSCKJV0A08JZZH0FJP28R1; Charter #897, Open Packs #531, 01MASSDN0Q7VZ1BD3S90NTC0B6);
 - retire the rest as incumbent methodology;
 - force bridges guards only, on declared edges (01MASSDEFA844XX33R5JWQA7AR);
@@ -137,7 +137,7 @@ WP02, WP03, WP04, WP11, WP14, WP16, WP17 and WP18 need no Events gate (all are a
 | T102 | Reconcile WP14's amendment with the full cut (ADR, charter draft, AGENTS.md) | WP12 | |
 | T103 | Final pins: Events `v13.0.0`, journeys re-run | WP13 | |
 | T104 | Force bridges guards only, on declared edges; terminal means terminal; correct the tests that assert otherwise (WP18's included) | WP06 | |
-| T105 | Retire the incumbent methodology (lift, review-state special cases, heuristics, attestations, stamp stripping); keep canceled-content and line attribution; the canceled-superseded attestation an open question | WP06 | |
+| T105 | Retire the incumbent methodology (lift, review-state special cases, heuristics, attestations, stamp stripping); keep canceled-content and line attribution; re-record the canceled-superseded attestation as an authorised annotation (DM 01MASX80TY8X3N49VD3BSHH2XX) | WP06 | |
 | T106 | Re-key the acceptance-coverage invariant and the canceled-content attribution; review range as presentation; interim evidence over the work window | WP06 | |
 
 Retired ids: T088 (the `meta.json` marker, Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70). T094 and T096 were not used.
@@ -295,7 +295,7 @@ Depends on WP01, WP04 and WP05. One atomic cut-over (XL): Core keeps no reducer,
 
 ### Risks & Mitigations
 
-About 116 fold call sites and 90 test files. Keep each repair behaviour-preserving; a test of an Events 12 fold rule, or of a mechanism the guarantee review retired, is deleted with its reason or pointed at a guarantee Core keeps (FR-024, FR-025). Force no longer bridges a missing edge, and no move leaves `done` or `canceled` (DM 01MASVE6ABTG14NRCDNFDK1V94): the two S1 escape routes (withdrawal, and the reopen `approved -> planned` on operator authority) are refused until a pinned definition carries Open Packs #531's edges (DM 01MASTTMMYDYFRQFSMWGHN0QE3). `CANCELED_REACHABLE_VIA_DEPENDENCY` and the shared-lane canceled-content attribution are kept, re-keyed off state names (DMs 01MASTTDMKW2N6WMJKJYDT6YP7, 01MASV9YAKVJ52D6WBXNSCMFQV); the canceled-superseded attestation is an open question; a definition without `land` refuses `ACCEPTANCE_NOT_DECLARED` (DM 01MASTTH4ZTWK1D8WMW98P6M1H). Every service write carries one `Idempotency-Key` per logical write.
+About 116 fold call sites and 90 test files. Keep each repair behaviour-preserving; a test of an Events 12 fold rule, or of a mechanism the guarantee review retired, is deleted with its reason or pointed at a guarantee Core keeps (FR-024, FR-025). Force no longer bridges a missing edge, and no move leaves `done` or `canceled` (DM 01MASVE6ABTG14NRCDNFDK1V94): the two S1 escape routes (withdrawal, and the reopen `approved -> planned` on operator authority) are refused until a pinned definition carries Open Packs #531's edges (DM 01MASTTMMYDYFRQFSMWGHN0QE3). `CANCELED_REACHABLE_VIA_DEPENDENCY` and the shared-lane canceled-content attribution are kept, re-keyed off state names (DMs 01MASTTDMKW2N6WMJKJYDT6YP7, 01MASV9YAKVJ52D6WBXNSCMFQV); the canceled-superseded attestation is kept as an authorised annotation on the canceled Work Package ("Keep as an authorised annotation", 01MASX80TY8X3N49VD3BSHH2XX; it needs room on Events 13's annotations, C-001); a definition without `land` refuses `ACCEPTANCE_NOT_DECLARED` (DM 01MASTTH4ZTWK1D8WMW98P6M1H). Every service write carries one `Idempotency-Key` per logical write.
 
 ---
 
