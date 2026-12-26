@@ -159,7 +159,7 @@ State plainly that this is a manual operator act, that history before it is not 
      - #6608 and #3893 (epics): comment on what S1b-α delivered, and retarget what remains;
      - #6609 and #6676 are already closed as overtaken (Operator, 25 Dec); don't list them.
 
-- **Coordination with Operation Alexandria (Curator).** AGENTS.md's "Events services (ADR 2026-10-29-1)" bullet (main e1ff192f, L741) links ADR 2026-10-22-1, and maybe 2026-10-27-1. Alexandria retires both. Repoint those links to `docs/adr/RETIRED.md`, which Alexandria creates. Alexandria edits AGENTS.md L328, L330–331 and L432 itself; rebase over its PR.
+- **Carry from Operation Alexandria (Operator-accepted; #8579, merged as d6be4e70).** Alexandria retired 62 ADRs into `docs/adr/RETIRED.md`, among them 2026-10-22-1 and 2026-10-27-1. AGENTS.md's "Events services (ADR 2026-10-29-1)" bullet (main d6be4e70, L741) still links the deleted ADR 2026-10-22-1 (twice). This WP repoints those links to `docs/adr/RETIRED.md`. `RETIRED.md` rows 2026-10-22-1 and 2026-10-27-1 cite ADR 2026-10-29-1's Amendment 2026-12-25 as pending (S1b-α). WP14's amendment makes that true when this Mission lands; check the wording still matches and drop "pending" if `RETIRED.md` is in this WP's reach, else note it in the PR. Rebase over main first.
 
 ### Subtask T061 – Gates
 
