@@ -90,10 +90,10 @@ subcommand — plus the regen command for generated agent copies:
   → independent aggregate-diff review → local consolidation → compact history →
   rebase onto upstream → draft PR + pre-merge squad → hand off. Canonical
   source: the
-  [`mission-wrap-up-sequence` procedure](https://github.com/open-kitty/open-packs/blob/main/packs/built-in/procedures/mission-wrap-up-sequence.procedure.yaml).
+  [`mission-wrap-up-sequence` procedure](https://github.com/open-kitty/open-packs/blob/main/packs/spec-kitty-internal/procedures/mission-wrap-up-sequence.procedure.yaml).
   Its three binding quality pillars — linear history, complete scope,
   independent review — are
-  [DIRECTIVE_046](https://github.com/open-kitty/open-packs/blob/main/packs/built-in/directives/046-readable-consistent-prs.directive.yaml)
+  [DIRECTIVE_046](https://github.com/open-kitty/open-packs/blob/main/packs/foundation/directives/046-readable-consistent-prs.directive.yaml)
   ("Readable and Consistent Pull Requests"). Referenced from the
   [onboarding-run cadence](getting-started/onboarding-run.md), step 12.
 

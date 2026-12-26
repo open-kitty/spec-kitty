@@ -70,7 +70,7 @@ closed — so the "known reds" below are already a different set than a month ag
   and the docs tests (`tests-docs` job). On the **rebased** tip, run the
   terminology guard, the specific `tests/architectural/` gate files your diff
   implicates (not the whole directory — see
-  [`NO_FULL_HEAVY_SUITES_IN_MISSION`](https://github.com/open-kitty/open-packs/blob/main/packs/internal/directives/no-full-heavy-suites-in-mission.directive.yaml);
+  [`NO_FULL_HEAVY_SUITES_IN_MISSION`](https://github.com/open-kitty/open-packs/blob/main/packs/spec-kitty-internal/directives/no-full-heavy-suites-in-mission.directive.yaml);
   CI owns the full sweep), and
   `PYTHONPATH=. python scripts/docs/check_docs_freshness.py --ci` for docs
   changes before declaring a branch green (`errors=0`; its inventory and

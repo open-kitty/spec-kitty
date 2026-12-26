@@ -165,7 +165,7 @@ unset GITHUB_TOKEN
 gh run list --repo open-kitty/spec-kitty --branch main --limit 5 \
   --json databaseId,name,conclusion,headSha
 # then, per failing job, pull the logs and diff the failing-test sets:
-gh api --allow-escape-sequences "/repos/spec-kitty/spec-kitty/actions/jobs/<job-id>/logs" \
+gh api --allow-escape-sequences "/repos/open-kitty/spec-kitty/actions/jobs/<job-id>/logs" \
   | sed 's/\x1b\[[0-9;]*m//g' | grep -E "^FAILED|short test summary| failed,"
 ```
 

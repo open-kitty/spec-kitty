@@ -175,6 +175,6 @@ operator before proceeding.
 - [Landing contributor PRs](../how-to/pr-landing.md) — the maintainer landing runbook the
   cadence hands off into.
 - [Quality & tech-debt standing orders](../reference/quality-and-tech-debt-standing-orders.md).
-- [`mission-wrap-up-sequence` procedure](https://github.com/open-kitty/open-packs/blob/main/packs/built-in/procedures/mission-wrap-up-sequence.procedure.yaml)
-  and [DIRECTIVE_046](https://github.com/open-kitty/open-packs/blob/main/packs/built-in/directives/046-readable-consistent-prs.directive.yaml) — the
+- [`mission-wrap-up-sequence` procedure](https://github.com/open-kitty/open-packs/blob/main/packs/spec-kitty-internal/procedures/mission-wrap-up-sequence.procedure.yaml)
+  and [DIRECTIVE_046](https://github.com/open-kitty/open-packs/blob/main/packs/foundation/directives/046-readable-consistent-prs.directive.yaml) — the
   canonical close-out sequence and readable/consistent-PR standard step 12 of the cadence follows.

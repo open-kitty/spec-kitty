@@ -161,9 +161,9 @@ us split a minor cycle into as many patches as the work needs without re-litigat
   title. To attach issues to a **closed** (retroactive) milestone, use the API by **number**:
   ```bash
   unset GITHUB_TOKEN
-  gh api repos/spec-kitty/spec-kitty/milestones -X POST -f title="3.2.x" -f state="open" -f description="<one-line goal + link to docs/changelog/3.2.x.md>"
+  gh api repos/open-kitty/spec-kitty/milestones -X POST -f title="3.2.x" -f state="open" -f description="<one-line goal + link to docs/changelog/3.2.x.md>"
   gh issue edit <num> --repo open-kitty/spec-kitty --milestone "3.2.x"        # open milestone, by title
-  gh api repos/spec-kitty/spec-kitty/issues/<num> -X PATCH -F milestone=<N>   # any/closed milestone, by number
+  gh api repos/open-kitty/spec-kitty/issues/<num> -X PATCH -F milestone=<N>   # any/closed milestone, by number
   ```
 
 ### 5b. Declarations of intent (the canonical goal home)

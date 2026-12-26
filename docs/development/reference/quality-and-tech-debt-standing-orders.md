@@ -152,7 +152,7 @@ and make recurring tool/process gaps visible instead of re-discovered.
   mission-diff-scoped assertion to the main branch.
 - **Post-consolidation arch-gate adjudication.** On the consolidated branch,
   before opening the PR, run the specific `tests/architectural/` gate files the
-  change implicates — not the whole directory ([`NO_FULL_HEAVY_SUITES_IN_MISSION`](https://github.com/open-kitty/open-packs/blob/main/packs/internal/directives/no-full-heavy-suites-in-mission.directive.yaml); CI's cross-cutting lane
+  change implicates — not the whole directory ([`NO_FULL_HEAVY_SUITES_IN_MISSION`](https://github.com/open-kitty/open-packs/blob/main/packs/spec-kitty-internal/directives/no-full-heavy-suites-in-mission.directive.yaml); CI's cross-cutting lane
   runs the full sweep). Verify any "pre-existing" failure via a **cross-base
   diff** (the lane base is not the mission base).
 - **Keep the new code clean.** Lint/type checks pass on new and boy-scout-touched

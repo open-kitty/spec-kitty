@@ -57,7 +57,7 @@ Use this checklist for releases from `main`.
     `main`, which also refreshes the weekly performance verdict; expect HTTP 204):
     ```bash
     GH_TOKEN=<the token> gh api -X POST \
-      repos/spec-kitty/spec-kitty/actions/workflows/ci-nightly.yml/dispatches \
+      repos/open-kitty/spec-kitty/actions/workflows/ci-nightly.yml/dispatches \
       -f ref=main -f 'inputs[mode]=full' -i | head -1
     ```
     A 403 here prints GitHub's reason; the gate now prints it too.
