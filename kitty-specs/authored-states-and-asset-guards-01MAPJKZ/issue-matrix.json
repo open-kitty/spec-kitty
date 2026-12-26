@@ -1,5 +1,17 @@
 {
   "rows": {
+    "#136": {
+      "evidence_ref": "Events-repo issue cited in WP15 as the source of the RACI sentinel values Core writes; no Core change tracked under it",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "spec-kitty-events #136: RACI actor_id sentinels",
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#382": {
       "evidence_ref": "spec-kitty-events #382, another repository: S1b-alpha consumes its released 13.0.0 contract (spec C-001); no Core work owed",
       "fr": null,
@@ -192,6 +204,18 @@
       "verdict": "in-mission",
       "wp": "WP15"
     },
+    "#428": {
+      "evidence_ref": "WP15 moves Core's Mission-level writers to the .v2 route (29 types, decision rows one form, DM 01MAS5YB); gated on the Events 13.0.0 release",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "spec-kitty-events #428: Mission-level types to .v2",
+      "verdict": "in-mission",
+      "wp": "WP15"
+    },
     "#429": {
       "evidence_ref": "spec-kitty-events #429, in Events 13.0.0 (Operator, 26 Dec 2026): WP05 writes the authority record on rows when Core adopts 13.0.0 (FR-019); WP15 on Mission-level step rows",
       "fr": null,
@@ -335,6 +359,30 @@
       "title": "<fill at WP-implementation time>",
       "verdict": "deferred-with-followup",
       "wp": null
+    },
+    "#8579": {
+      "evidence_ref": "WP12 carry: repoint AGENTS.md L741 ADR 2026-10-22-1 links to docs/adr/RETIRED.md and reword RETIRED.md amendment rows (Operator-accepted at #8579 merge)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Operation Alexandria: retire ADRs (AGENTS.md L741 link carry)",
+      "verdict": "in-mission",
+      "wp": "WP12"
+    },
+    "#8581": {
+      "evidence_ref": "Break 1 WP15 (zeitgeist bound retired), break 2 WP05 (consumer contract test), break 3 WP15 + WP06/WP07 (closed-Mission refusal) + WP12 (notes)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Events 13.0.0 adoption: three Core breaks",
+      "verdict": "in-mission",
+      "wp": "WP15"
     },
     "#882": {
       "evidence_ref": "spec-kitty-charter #882, cited for context (reviewer independence for research), another repository",
