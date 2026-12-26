@@ -610,6 +610,29 @@
       "status": "resolved",
       "step_id": null,
       "summary_json": null
+    },
+    {
+      "created_at": "2026-12-26T16:03:50.648551Z",
+      "decision_id": "01MASHG67RP3Y482Z5EJ4J2HHD",
+      "final_answer": "role + profile / tool",
+      "input_key": "served-actor-role-separation",
+      "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
+      "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
+      "opened_by": "claude",
+      "options": [
+        "tool+profile; role never alone",
+        "Any of tool, role, profile"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "Reading through the Events service (tool, role, profile; no model), what separates a reviewer from the implementer?",
+      "rationale": "Operator, first-hand via AskUserQuestion, 26 Dec 2026: 'role + profile / tool. That combination mostly satisfies the other profile / subagent / session in regular usage. Locking it down is disproportionate for the intended usage.' Read as: independent when the roles differ AND the profile or the tool differs.",
+      "resolved_at": "2026-12-26T16:03:56.292656Z",
+      "resolved_by": null,
+      "slot_key": "served-actor-role-separation",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
     }
   ],
   "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
