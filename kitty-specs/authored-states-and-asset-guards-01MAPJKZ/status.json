@@ -1,7 +1,7 @@
 {
-  "event_count": 73,
-  "last_event_id": "01MAS0E0NQJ7849GY7K597DC3V",
-  "materialized_at": "2026-12-26T11:05:33.623223+00:00",
+  "event_count": 74,
+  "last_event_id": "01MAS0EZR2JGD7FNVHQTD61XQ3",
+  "materialized_at": "2026-12-26T11:06:05.442054+00:00",
   "mission_number": "",
   "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
   "mission_type": "software-dev",
@@ -12,9 +12,9 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 2,
+    "for_review": 1,
     "in_progress": 0,
-    "in_review": 0,
+    "in_review": 1,
     "planned": 9
   },
   "work_packages": {
@@ -322,13 +322,13 @@
     "WP17": {
       "actor": "claude",
       "agent": "claude",
-      "agent_profile": "python-pedro",
+      "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 1,
       "implementer_of_record": "claude",
-      "lane": "for_review",
-      "last_event_id": "01MAS0E0NQJ7849GY7K597DC3V",
-      "last_transition_at": "2026-12-26T11:05:33.623223+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MAS0EZR2JGD7FNVHQTD61XQ3",
+      "last_transition_at": "2026-12-26T11:06:05.442054+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-26T09:52:34Z – claude – shell_pid=18787 – WP17 implemented (commit a17fc41b24). Sequence: pins first, then lifecycle reader, authority module, doors, outputs, step role; acceptance tests written alongside the doors, not strictly before. TESTS (.venv, -n 8 --dist loadfile): [1] tests/next tests/status tests/core + governance/charter/supply files + orchestrator_api/test_contract_version + arch shared_package_boundary, pyproject_shape, no_dead_symbols, layer_rules + tests/ci service pins: 4644 passed, 14 skipped, 2 failed (both test_no_dead_symbols on new resolver_registered; fixed by allowlist entry, then test_no_dead_symbols.py 37 passed). [2] tests/specify_cli/cli/commands/agent tests/agent: 3897 passed, 5 skipped, 3 xfailed. [3] tests/runtime tests/specify_cli/orchestrator_api: 2136 passed, 2 skipped. [4] make test-fast: 3114 passed, 9 skipped. New: tests/status/test_authority_on_edges.py 10, tests/next/test_step_role_authority.py 2. ruff, ruff format --check --force-exclude clean; mypy: no new errors in src (6 pre-existing no-any-return in emit.py, status_transition.py, tasks_move_task.py). PINS: service vendor charter-service service-v0.1.0-rc.12 -> commit 96419b48, jar sha256 55365a55...44d9 equals release SHA256SUMS; vendor --check sound. Client 0.2.0rc12 wheel sha256 5074e12b...d293 equals the release .sha256 and the index #sha256; uv lock could not run (uv HEADs the redirect, GitHub answers 401 from S3 for HEAD via the proxy), so the three lock lines were applied by hand and uv lock --check confirmed; check_shared_package_drift passed (it does not cover the charter client, so shared-package-compatibility.json was not changed: adding the client there is refused by the drift check). ROW RECORD not written: waits for Events 13.0.0 (WP05); authority is shown in move-task / agent status emit / next output only. OUT-OF-MAP EDITS: pyproject.toml, uv.lock (client bump); pins/README.md, docs/development/how-to/service-pins.md (rc.12; README read-service tag corrected rc.1->rc.5); tests/_support/fixtures/charter_contract_packs/** (rc.7 + lifecycle.schema.json); src/runtime/next/lifecycle_definition.py (authority); charter_provider.py, governance_provider.py (served authority, authoritySource, served_action fix); status/emit.py, coordination/status_transition.py, tasks_move_task.py, agent/status.py (doors + output); runtime_bridge.py, runtime_bridge_engine.py, decision.py, agent/workflow.py, workflow_executor.py (step role); orchestrator_api/envelope.py 3.3.0->3.4.0 + its test (next data gains authority); tests/architectural/dead_symbol_allowlist.yaml (resolver_registered, port with no src caller by ruling); WP16 test models replaced in tests/next/test_transition_actions_recorded.py and tests/core/test_charter_provider.py. NOT DONE: specimen matrix (tests/_support/specimen_matrix absent in this lane, WP01 not landed); user docs connect-to-a-charter-service.md, upgrade-to-4-0.md and changelog fragments still name rc.10 (WP12).",
@@ -344,9 +344,9 @@
         "reviewer": "claude::reviewer-renata",
         "verdict": "changes_requested"
       },
-      "role": "implementer",
-      "shell_pid": 28508,
-      "shell_pid_created_at": "1798281292.01",
+      "role": "reviewer",
+      "shell_pid": 7125,
+      "shell_pid_created_at": "1798283156.01",
       "subtasks": {
         "T015": "done",
         "T078": "done",
