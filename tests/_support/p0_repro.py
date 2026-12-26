@@ -51,7 +51,7 @@ P0_REPRO_MARKER = "p0_repro"
 #: (emitted as a ``<property>`` in the JUnit XML the nightly summary reads).
 ISSUE_PROPERTY = "p0_issue"
 
-ISSUE_URL = "https://github.com/spec-kitty/spec-kitty/issues/{issue}"
+ISSUE_URL = "https://github.com/open-kitty/spec-kitty/issues/{issue}"
 
 
 def p0_repro_opted_in(environ: Mapping[str, str]) -> bool:

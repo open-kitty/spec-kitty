@@ -24,10 +24,10 @@ This guard pins the enforcement so neither regression can recur:
 3. The production ``src/**`` tree has no file-level TID251 exemptions, so Gap-5
    ``click.exceptions.*`` usage is enforced even in raw-SHA owner files.
 
-Retired (planning#57): point (1) of the original four-point list — "the sole
+Retired: point (1) of the original four-point list — "the sole
 CI ruff step must run ``--select TID251`` and not be ``continue-on-error``" —
 was verified LIVE against ``.github/workflows/ci-quality.yml``, the leftover
-pre-programme GitHub Actions YAML deleted per PROGRAM.md §2. GitHub Actions'
+pre-programme GitHub Actions YAML, since deleted. GitHub Actions'
 ``continue-on-error: true`` was the only mechanism that could ever make this
 rule advisory-only; a local ``make lint`` / ``uv run ruff check`` has no
 equivalent knob, so with no workflow YAML left to parse, that check (and its

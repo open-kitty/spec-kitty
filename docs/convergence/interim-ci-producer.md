@@ -3,7 +3,7 @@ doc_status: active
 updated: '2026-12-17'
 ---
 
-The reinstated CI on this repository is the **primary/sole** CI producer. The pre-fork factory `.github/workflows/ci.yml` was a Blacksmith producer fenced to the `spec-kitty/EXPERIMENTAL-spec-kitty` repository; that repository is now **archived** and runs no Actions, so the fenced producer is **inert**. It is therefore **retired** (`never-restore`) rather than promoted — there is no second live producer to coexist with, and no surviving public job carries the private `blacksmith` runner or `SK_CI_TOKEN`. The restored public gates below resolve the released PyPI dependencies without private-repository credentials, and the nightly/full mode carries the whole-tree architectural + terminology + coverage signal Blacksmith formerly produced.
+The reinstated CI on this repository is the **primary/sole** CI producer. The pre-fork factory `.github/workflows/ci.yml` was a Blacksmith producer fenced to the private pre-fork repository; that repository is **archived** and runs no Actions, so the fenced producer is **inert**. It is therefore **retired** (`never-restore`) rather than promoted — there is no second live producer to coexist with, and no surviving public job carries the private `blacksmith` runner or `SK_CI_TOKEN`. The restored public gates below resolve the released PyPI dependencies without private-repository credentials, and the nightly/full mode carries the whole-tree architectural + terminology + coverage signal Blacksmith formerly produced.
 
 ## Dispositions
 
@@ -30,7 +30,7 @@ The `introduced` set is **frozen** at exactly the seven net-new workflow names t
 
 | path | disposition | reason |
 |---|---|---|
-| `.github/workflows/ci.yml` | never-restore | Dead EXPERIMENTAL-fenced Blacksmith producer: fenced to the archived `spec-kitty/EXPERIMENTAL-spec-kitty` repo (runs no Actions), so it is inert. Retired in lockstep with its enforcing seam; the reinstated CI on this repo is the primary/sole producer (FR-017 / C-010). |
+| `.github/workflows/ci.yml` | never-restore | Dead Blacksmith producer: fenced to the archived private pre-fork repository (runs no Actions), so it is inert. Retired in lockstep with its enforcing seam; the reinstated CI on this repo is the primary/sole producer (FR-017 / C-010). |
 | `.github/workflows/ci-quality.yml` | restore | Restored as the reduced five-job interim producer on stock runners: `lint`, `build-wheel`, `clean-install-verification`, `uv-lock-check`, and `quality-gate`. It **runs no test suite**: a sixth job, the per-PR `sonarcloud` reporter (spec-kitty#3993), ran the fast tier under `pytest --cov` between 2026-09-06 and 2026-09-14 and was retired by spec-kitty#4334 — it re-measured what the `ci-modules` shards had already measured for the same commit, and the per-change Sonar report now reads that measurement from `ci-aggregate.yml`'s `sonar-pr` job. While it existed, this row said five and the file had six; the count is now pinned by `tests/release/test_release_ci_ownership.py::test_reduced_ci_quality_has_exact_jobs`, and the no-suite property by `tests/architectural/test_no_duplicate_suite_execution.py`. |
 | `.github/workflows/protect-main.yml` | restore | Restored on `ubuntu-latest` so the promoted tree has the Phase-1 exit check-run; rebase-merge association checking is retained. |
 | `.github/workflows/ci-windows.yml` | restore | Restored on stock runners with the obsolete `tests/sync/*` path filters removed. |

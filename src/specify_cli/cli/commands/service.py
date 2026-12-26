@@ -322,7 +322,7 @@ def _protocol_versions(raw: str) -> tuple[int, ...]:
     return versions
 
 
-_VENDOR_REMEDY = "run `spec-kitty service vendor` from inside a spec-kitty/spec-kitty clone whose editable install this CLI is (`uv run spec-kitty ...` there)"
+_VENDOR_REMEDY = "run `spec-kitty service vendor` from inside an open-kitty/spec-kitty clone whose editable install this CLI is (`uv run spec-kitty ...` there)"
 
 
 def _vendor_usage(why: str) -> typer.Exit:

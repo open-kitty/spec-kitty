@@ -24,7 +24,7 @@ spec-kitty agent tasks status
 spec-kitty agent tasks status --json > status-report.json
 ```
 
-The bundled local web dashboard has been removed. A read-only Mission Status Read API ([#5528](https://github.com/spec-kitty/spec-kitty/issues/5528)) is planned as the contract for a replacement UI, which will live in its own repository. Until then, share status output and spec artifacts directly.
+The bundled local web dashboard has been removed. A read-only Mission Status Read API ([#5528](https://github.com/open-kitty/spec-kitty/issues/5528)) is planned as the contract for a replacement UI, which will live in its own repository. Until then, share status output and spec artifacts directly.
 
 ### 2. What Client Sees
 - **Lane board** - Tasks grouped by lane

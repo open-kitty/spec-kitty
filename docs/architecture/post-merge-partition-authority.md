@@ -12,9 +12,9 @@ related:
 - architecture/status-model
 - context/orchestration
 external_references:
-- url: https://github.com/spec-kitty/spec-kitty/blob/main/kitty-specs/post-merge-partition-integrity-01M2FQ80/spec.md
+- url: https://github.com/open-kitty/spec-kitty/blob/main/kitty-specs/post-merge-partition-integrity-01M2FQ80/spec.md
   title: kitty-specs/post-merge-partition-integrity-01M2FQ80/spec.md
-- url: https://github.com/spec-kitty/spec-kitty/blob/main/kitty-specs/post-merge-partition-integrity-01M2FQ80/plan.md
+- url: https://github.com/open-kitty/spec-kitty/blob/main/kitty-specs/post-merge-partition-integrity-01M2FQ80/plan.md
   title: kitty-specs/post-merge-partition-integrity-01M2FQ80/plan.md
 ---
 # Post-Merge Partition Authority

@@ -46,4 +46,4 @@ Use this recipe when multiple agents implement a roadmap in parallel and leaders
 - Use `/spec-kitty.accept --mode checklist` to generate readiness report
 - Use `/spec-kitty.consolidate --dry-run` to produce merge preview for executives
 
-The bundled local web dashboard has been removed. A read-only Mission Status Read API ([#5528](https://github.com/spec-kitty/spec-kitty/issues/5528)) is planned as the contract for a replacement UI, which will live in its own repository.
+The bundled local web dashboard has been removed. A read-only Mission Status Read API ([#5528](https://github.com/open-kitty/spec-kitty/issues/5528)) is planned as the contract for a replacement UI, which will live in its own repository.

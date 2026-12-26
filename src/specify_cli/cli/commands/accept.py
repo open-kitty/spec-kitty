@@ -1107,7 +1107,7 @@ def _refuse_after_closed_consolidation(mission_slug: str, mission_dir: Path, jso
         "its lanes still exist, then consolidate it. If the Mission landed through a pull request merge "
         f"commit, record acceptance against that commit instead: `spec-kitty accept --mission {mission_slug} "
         "--mode pr --merge-commit <sha>`. Recording acceptance for a Mission whose consolidation "
-        "has closed is not supported yet (https://github.com/spec-kitty/spec-kitty/issues/8219)."
+        "has closed is not supported yet (https://github.com/open-kitty/spec-kitty/issues/8219)."
     )
     _fail(
         json_output,

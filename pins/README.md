@@ -20,10 +20,10 @@ digests.
 | `charter-service` | `open-kitty/spec-kitty-charter` | `spec-kitty-charter-service` |
 
 The repositories moved from the `spec-kitty` organization to `open-kitty` on 2026-12-15. A pin
-written before the move keeps the repository it was attested under (`read-service.source.yaml`
-names `spec-kitty/spec-kitty-events` for `service-v0.1.0-rc.4`); the next bump passes
-`--repository https://github.com/open-kitty/spec-kitty-events`, because an existing pin's
-repository wins over the default.
+keeps the repository it was attested under, because an existing pin's repository wins over the
+default; both current pins name the `open-kitty` repositories. A pin written before the move
+named the old organization; bump it with
+`--repository https://github.com/open-kitty/<repository>`.
 
 The events services release on spec-kitty-events' `service-v*` line
 (ADR 2026-10-29-1); the charter service releases on its own `service-v*` line

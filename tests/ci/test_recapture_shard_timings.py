@@ -47,8 +47,8 @@ pytestmark = pytest.mark.fast
 
 FAKE_TOKEN = "fake-recapture-token-not-a-real-secret"  # noqa: S105 (obviously-fake test value)
 FAKE_GITHUB_TOKEN = "fake-ambient-github-token-not-a-real-secret"  # noqa: S105 (obviously-fake test value)
-REPOSITORY = "spec-kitty/spec-kitty"
-RUN_URL = "https://github.com/spec-kitty/spec-kitty/actions/runs/123"
+REPOSITORY = "open-kitty/spec-kitty"
+RUN_URL = "https://github.com/open-kitty/spec-kitty/actions/runs/123"
 TIMINGS_GIT_PATH = ".github/ci-shard-timings.json"
 WORKFLOW_PATH = recapture.REPO_ROOT / ".github" / "workflows" / "ci-shard-recapture.yml"
 
@@ -162,9 +162,9 @@ def test_require_recapture_token_ignores_github_token_fallback(
 
 def test_run_url_composes_from_default_actions_env_vars(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GITHUB_SERVER_URL", "https://github.com")
-    monkeypatch.setenv("GITHUB_REPOSITORY", "spec-kitty/spec-kitty")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "open-kitty/spec-kitty")
     monkeypatch.setenv("GITHUB_RUN_ID", "42")
-    assert recapture._run_url() == "https://github.com/spec-kitty/spec-kitty/actions/runs/42"
+    assert recapture._run_url() == "https://github.com/open-kitty/spec-kitty/actions/runs/42"
 
 
 def test_write_job_summary_appends_to_step_summary_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
@@ -194,7 +194,7 @@ def test_list_open_recapture_prs_invokes_gh_with_token_and_parses_json(monkeypat
 
     monkeypatch.setattr(subprocess, "run", _fake_run)
 
-    result = recapture._list_open_recapture_prs("spec-kitty/spec-kitty", FAKE_TOKEN)
+    result = recapture._list_open_recapture_prs("open-kitty/spec-kitty", FAKE_TOKEN)
 
     assert result == [{"number": 1, "headRefName": RECAPTURE_BRANCH}]
     assert captured["cmd"][:3] == ["gh", "pr", "list"]
@@ -214,7 +214,7 @@ def test_list_open_recapture_prs_raises_loudly_for_non_list_payload(monkeypatch:
     monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: _FakeCompletedProcess())
 
     with pytest.raises(SystemExit) as exc_info:
-        recapture._list_open_recapture_prs("spec-kitty/spec-kitty", FAKE_TOKEN)
+        recapture._list_open_recapture_prs("open-kitty/spec-kitty", FAKE_TOKEN)
     assert exc_info.value.code != 0
     assert "::error::" in capsys.readouterr().err
 
@@ -229,7 +229,7 @@ def test_list_open_recapture_prs_fails_loudly_on_non_json_output(monkeypatch: py
     monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: fake)
 
     with pytest.raises(SystemExit) as exc_info:
-        recapture._list_open_recapture_prs("spec-kitty/spec-kitty", FAKE_TOKEN)
+        recapture._list_open_recapture_prs("open-kitty/spec-kitty", FAKE_TOKEN)
     assert exc_info.value.code == 1
     err = capsys.readouterr().err
     assert "::error::" in err
@@ -248,7 +248,7 @@ def test_list_open_recapture_prs_fails_loudly_on_subprocess_error(monkeypatch: p
     monkeypatch.setattr(subprocess, "run", _fake_run)
 
     with pytest.raises(SystemExit) as exc_info:
-        recapture._list_open_recapture_prs("spec-kitty/spec-kitty", FAKE_TOKEN)
+        recapture._list_open_recapture_prs("open-kitty/spec-kitty", FAKE_TOKEN)
     assert exc_info.value.code != 0
     err = capsys.readouterr().err
     assert "::error::" in err
@@ -917,7 +917,7 @@ def test_proposal_body_and_commit_message_list_captured_failed_and_deferred() ->
     ("stderr", "forced", "needles"),
     [
         (
-            "remote: Permission to spec-kitty/spec-kitty.git denied to bot.\nfatal: unable to access: The requested URL returned error: 403",
+            "remote: Permission to open-kitty/spec-kitty.git denied to bot.\nfatal: unable to access: The requested URL returned error: 403",
             True,
             [SECRET_NAME, "write access"],
         ),
@@ -1648,7 +1648,7 @@ def test_a_rejected_push_names_the_missing_permission_and_the_secret(
     """FR-021 (#5536): HTTP 403 / Permission denied exits non-zero in words the operator can act on."""
     _publish_env(world, monkeypatch)
     world.open_prs = open_prs
-    world.push_stderr = "remote: Permission to spec-kitty/spec-kitty.git denied to ci-bot.\nfatal: unable to access: The requested URL returned error: 403"
+    world.push_stderr = "remote: Permission to open-kitty/spec-kitty.git denied to ci-bot.\nfatal: unable to access: The requested URL returned error: 403"
 
     with pytest.raises(SystemExit) as exc_info:
         recapture.main([PHASE_PUBLISH])

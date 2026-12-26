@@ -121,9 +121,7 @@ Operating constraints
 
 * stdlib only (`ast`, `tokenize`, `pathlib`, `re`, `argparse`, `sys`).
   No new pip deps. The script must run on every CI runner unchanged.
-* The rule lives here, in spec-kitty. spec-kitty-saas and
-  spec-kitty-end-to-end-testing CI clone spec-kitty at a pinned SHA and
-  invoke this script. There is exactly one source of truth.
+* The rule lives here, in spec-kitty. There is exactly one source of truth.
 """
 
 from __future__ import annotations

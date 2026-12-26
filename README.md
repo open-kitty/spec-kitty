@@ -191,8 +191,8 @@ Deeper topics:
 - [Git Worktrees](docs/architecture/git-worktrees.md)
 - [Multi-Agent Orchestration](docs/architecture/multi-agent-orchestration.md)
 
-Hosted auth, sync, and tracker flows were removed from open-core (#6164; the code is
-preserved in `spec-kitty/event-router`). For background, see
+Hosted auth, sync, and tracker flows were removed from open-core (#6164; the removed code
+remains in Git history). For background, see
 [Launch-Readiness Behavior](docs/architecture/launch-readiness-future.md).
 
 ## FAQ
@@ -216,7 +216,7 @@ No. Spec Kitty is local-first and stores its core artifacts in your repo; it shi
 ## Development
 
 ```bash
-git clone https://github.com/spec-kitty/spec-kitty.git
+git clone https://github.com/open-kitty/spec-kitty.git
 cd spec-kitty
 pip install -e ".[test]"
 ```
@@ -232,9 +232,9 @@ See the [Contributing guide](docs/development/contributing.md) for contribution 
 
 ## Support
 
-- Open a [GitHub issue](https://github.com/spec-kitty/spec-kitty/issues/new) for bugs, feature requests, or questions.
+- Open a [GitHub issue](https://github.com/open-kitty/spec-kitty/issues/new) for bugs, feature requests, or questions.
 - See the [changelog](docs/changelog/CHANGELOG.md) for release notes.
-- See [CONTRIBUTORS.md](CONTRIBUTORS.md) and the [GitHub contributors graph](https://github.com/spec-kitty/spec-kitty/graphs/contributors) for contributor credits.
+- See [CONTRIBUTORS.md](CONTRIBUTORS.md) and the [GitHub contributors graph](https://github.com/open-kitty/spec-kitty/graphs/contributors) for contributor credits.
 
 ## License
 

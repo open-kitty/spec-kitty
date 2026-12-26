@@ -31,7 +31,7 @@ Spec Kitty. Each page is scoped to one job you can pick up and finish.
 - [Consumer census: keep CI fan-out honest](consumer-census.md) — what the committed consumer census is, when its CI gates go red, and how to regenerate it and fix an unrouted consumer.
 - [Add an exemption to an architectural gate](add-architectural-gate-exemption.md) — exempt a site by content (descriptor or `CensusKey`), never by line number.
 - [Compress mission history](compress-mission-history.md) — the path-bucket recipe for compressing a noisy mission branch into a clean, reviewable history (not a default landing step).
-- [Run Spec Kitty's own release gates in a mission review](mission-review-release-gates.md) — the contract, architectural and cross-repository end-to-end gates a mission review of this repository runs, the Gate 3 exception path, and how to record them.
+- [Run Spec Kitty's own release gates in a mission review](mission-review-release-gates.md) — the contract and architectural gates a mission review of this repository runs, and how to record them.
 
 ## See also
 

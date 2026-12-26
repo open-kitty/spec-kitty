@@ -1191,10 +1191,10 @@ def test_full_sequence_ratchet_catches_divergence(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 # T006 — CI gate registration assertion (FR-024)
 #
-# Retired (planning#57): ``test_execution_context_parity_gate_registered_in_ci``
+# Retired: ``test_execution_context_parity_gate_registered_in_ci``
 # asserted this section's invariant LIVE against the real
 # ``.github/workflows/ci-quality.yml`` — the leftover pre-programme GitHub
-# Actions YAML deleted per PROGRAM.md §2. With no workflow YAML left to parse,
+# Actions YAML, since deleted. With no workflow YAML left to parse,
 # this check (and its ``_CI_WORKFLOW`` / ``_REQUIRED_EXECUTION_CONTEXT_PATHS``
 # constants) has no remaining subject matter and was removed. Every other
 # parity test in this module is self-contained (drives real CLI/status/runtime

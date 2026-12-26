@@ -14,7 +14,7 @@ audience:
 **Owner:** Architect Alphonso  
 **Last updated:** 2026-06-07  
 **Related ADR:** `adr/2026-06-07-1-session-presence-multi-harness-architecture.md`  
-**Related issue:** https://github.com/spec-kitty/spec-kitty/issues/1760
+**Related issue:** https://github.com/open-kitty/spec-kitty/issues/1760
 
 ---
 

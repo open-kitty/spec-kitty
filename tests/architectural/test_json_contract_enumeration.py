@@ -212,7 +212,7 @@ TOTAL_RESULT_EVIDENCE: dict[str, str] = {
 
 
 # Baseline domain failures, not exemptions generated from today's failures.
-# All entries tracked by https://github.com/spec-kitty/spec-kitty/issues/4664.
+# All entries tracked by https://github.com/open-kitty/spec-kitty/issues/4664.
 # Evidence names actual production boundary + observed stream/exception.
 DEFERRED: dict[str, tuple[tuple[str, ...], str, str]] = {
     "agent decision cancel": (

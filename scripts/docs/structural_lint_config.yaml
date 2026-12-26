@@ -142,7 +142,7 @@ structural_lint_config:
     - development
     - reports
     # Convergence analyses (epic #399): curated documentation pages, not
-    # scaffolding — belongs here, not in non_content_dirs (planning#583).
+    # scaffolding — belongs here, not in non_content_dirs.
     - convergence
     # Frozen historical program evidence (docs/archive/**): curated,
     # point-in-time documentation pages kept as an immutable record — content,

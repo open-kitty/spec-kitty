@@ -12,11 +12,14 @@ fetched ``packs/`` trees) for any host whose name carries ``spec-kitty`` and
 fails on every one: first-party addresses live on the organization's Pages host
 (``kernel.site_urls.PAGES_HOST``) or under ``github.com/open-kitty``, and schema
 ``$id``\\ s are URNs. Third-party hosts (``github.com``, harness vendors) are
-out of scope.
+out of scope as hosts, but a ``github.com`` (or ``raw.githubusercontent.com``)
+path under the former ``spec-kitty`` organization is flagged too: that
+organization closes, so such a link would break or could be served by whoever
+takes the name next. Repositories it held now live under ``open-kitty``.
 
 Because the scan covers the fetched ``packs/`` tree, an unowned host that arrives
 through an open-packs pin bump cannot be fixed here: fix it upstream in
-``spec-kitty-open-packs`` and re-pin (``spec-kitty charter pack vendor``).
+``open-kitty/open-packs`` and re-pin (``spec-kitty charter pack vendor``).
 """
 
 from __future__ import annotations
@@ -43,6 +46,14 @@ _UNOWNED_DOMAIN = "spec-kitty" + ".dev"
 _FORMER_DOMAIN = "spec-kitty" + ".ai"
 #: The Pages host of the former ``spec-kitty`` org, no longer first-party after the move to ``open-kitty``.
 _FORMER_PAGES_HOST = "spec-kitty" + ".github.io"
+
+#: The former GitHub organization, as the first path segment on GitHub's hosts
+#: (``github.com/<org>/``, ``git@github.com:<org>/``, ``raw.githubusercontent.com/<org>/``).
+_FORMER_ORG = "spec" + "-kitty"
+_FORMER_ORG_PATH = re.compile(
+    r"(?<![\w.-])((?:raw\.githubusercontent\.com|github\.com)[/:]" + _FORMER_ORG + r"/[\w.-]*)",
+    re.IGNORECASE,
+)
 
 #: A dotted host name that carries the brand, e.g. ``docs.spec-kitty.dev``.
 _BRANDED_HOST = re.compile(r"(?<![\w.-])((?:[a-z0-9-]+\.)*spec-kitty(?:\.[a-z0-9-]+)+)", re.IGNORECASE)
@@ -81,6 +92,11 @@ def _looks_like_host(text: str, match: re.Match[str]) -> bool:
     # cannot continue an identifier (end of sentence, quote, port, path, ...).
     following = text[match.end(1) : match.end(1) + 1]
     return not (following.isalnum() or following in {"_", "-"}) and match.group(1).lower().rsplit(".", 1)[-1] in _HOST_TLDS
+
+
+def former_org_github_paths(text: str) -> list[str]:
+    """Every GitHub path under the former organization in ``text``, in order."""
+    return [match.group(1) for match in _FORMER_ORG_PATH.finditer(text)]
 
 
 def _scanned_files() -> list[Path]:
@@ -132,6 +148,34 @@ def test_scan_is_not_vacuous() -> None:
 def test_detector_self_mutation(text: str, expected: list[str]) -> None:
     """Self-mutation: the detector flags unowned branded hosts and nothing else."""
     assert unowned_branded_hosts(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("https://github.com/" + _FORMER_ORG + "/spec-kitty/issues/1", ["github.com/" + _FORMER_ORG + "/spec-kitty"]),
+        ("git@github.com:" + _FORMER_ORG + "/spec-kitty-events.git", ["github.com:" + _FORMER_ORG + "/spec-kitty-events.git"]),
+        ("https://raw.githubusercontent.com/" + _FORMER_ORG + "/doc-kitty/main/x", ["raw.githubusercontent.com/" + _FORMER_ORG + "/doc-kitty"]),
+        ("https://github.com/open-kitty/spec-kitty/issues/1", []),
+        ("https://github.com/someone/" + _FORMER_ORG + "/pull/2", []),
+        ("https://open-kitty.github.io/spec-kitty/simple/", []),
+        ("/home/runner/work/spec-kitty/spec-kitty/src/", []),
+        ("see " + _FORMER_ORG + "/spec-kitty#588", []),
+    ],
+)
+def test_former_org_path_detector_self_mutation(text: str, expected: list[str]) -> None:
+    """Self-mutation: only GitHub paths whose owner is the former organization are flagged."""
+    assert former_org_github_paths(text) == expected
+
+
+def test_no_former_org_github_path_is_shipped() -> None:
+    """Nothing we ship links into the former ``spec-kitty`` GitHub organization (2026-12-26)."""
+    found: dict[str, list[str]] = {}
+    for path in _scanned_files():
+        paths = former_org_github_paths(path.read_text(encoding="utf-8", errors="replace"))
+        if paths:
+            found[path.relative_to(REPO_ROOT).as_posix()] = sorted(set(paths))
+    assert found == {}, f"The former GitHub organization closes; link the open-kitty repository instead: {found}"
 
 
 def test_no_unowned_branded_host_is_shipped() -> None:

@@ -26,9 +26,9 @@ Charter provider, and every Mission records the definition it was created from u
 
 > **Known gaps: `research` and `documentation`.** You can create Missions of either type, but a
 > Mission of either type may not reach the end of its workflow today. These are the gaps: `spec-kitty accept` can refuse a correctly driven
-> Mission of either type ([#4906](https://github.com/spec-kitty/spec-kitty/issues/4906)); a `documentation` Mission in `gap_filling` mode
-> cannot pass its `generate` step without a workaround ([#4034](https://github.com/spec-kitty/spec-kitty/issues/4034)); and the `research` step guards do not
-> match the evidence its templates write ([#4221](https://github.com/spec-kitty/spec-kitty/issues/4221)). These workflows are defined in Open Packs,
+> Mission of either type ([#4906](https://github.com/open-kitty/spec-kitty/issues/4906)); a `documentation` Mission in `gap_filling` mode
+> cannot pass its `generate` step without a workaround ([#4034](https://github.com/open-kitty/spec-kitty/issues/4034)); and the `research` step guards do not
+> match the evidence its templates write ([#4221](https://github.com/open-kitty/spec-kitty/issues/4221)). These workflows are defined in Open Packs,
 > where their fixes belong.
 
 ## How to choose

@@ -298,7 +298,7 @@ def test_the_committed_header_is_well_formed_and_complete() -> None:
 
 def test_the_clean_header_control_passes() -> None:
     assert helper.ratchet_header_problems(GOOD_HEADER) == []
-    assert helper.ratchet_header_problems({**GOOD_HEADER, "owner": "@spec-kitty/maintainers", "issue": "5579"}) == []
+    assert helper.ratchet_header_problems({**GOOD_HEADER, "owner": "@example/maintainers", "issue": "5579"}) == []
 
 
 @pytest.mark.parametrize("issue", ["TBD", "", "#", "issue 5579", "#55x9", None, 5579])

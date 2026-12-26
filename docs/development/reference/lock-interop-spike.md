@@ -14,7 +14,7 @@ related:
 # Lock-interop spike (#6193)
 
 This report moved to `spec-kitty-events`, which owns the events-domain services and the
-`lock-interop` CI job: [Lock-interop spike](https://github.com/spec-kitty/spec-kitty-events/blob/main/docs/architecture/services/lock-interop-spike.md).
+`lock-interop` CI job: [Lock-interop spike](https://github.com/open-kitty/spec-kitty-events/blob/main/docs/architecture/services/lock-interop-spike.md).
 
 Its last version in core is in this page's git history. Core still owns the Python peer,
 `scripts/ci/lock_interop_peer.py`.

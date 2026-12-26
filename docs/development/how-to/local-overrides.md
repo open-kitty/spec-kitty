@@ -17,7 +17,7 @@ publishing intermediate releases.
 
 > **Do NOT commit `[tool.uv.sources]` editable / path entries for these
 > packages in `pyproject.toml`.** That committed override is exactly what
-> got [PR #779](https://github.com/spec-kitty/spec-kitty/pull/779)
+> got [PR #779](https://github.com/open-kitty/spec-kitty/pull/779)
 > rejected: it masked a missing dependency in CI's clean-install
 > environment and re-imposed cross-package release lockstep.
 

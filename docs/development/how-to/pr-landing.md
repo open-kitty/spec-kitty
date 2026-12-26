@@ -20,7 +20,7 @@ related:
 
 **Audience**: Maintainers taking contributor PRs from "open with red CI" to
 "merge-ready, evidence posted, operator merges".
-**Issue**: [#2341](https://github.com/spec-kitty/spec-kitty/issues/2341)
+**Issue**: [#2341](https://github.com/open-kitty/spec-kitty/issues/2341)
 **Origin**: The 2026-07-04 landing pass (#2332, #2336, #2338, #2239, #2238),
 where this workflow was run end-to-end and its friction points were logged.
 
@@ -55,7 +55,7 @@ Start with two read-only checks.
 **Is it handed off?** A new PR is opened as a draft, followed, fixed to green, and
 then flipped to "ready for review". The flip is the hand-off to the maintainers: it
 signals that a landing pass is safe to start. A draft PR is not handed off. Run
-`gh pr view <N> --repo spec-kitty/spec-kitty --json isDraft,author,statusCheckRollup`;
+`gh pr view <N> --repo open-kitty/spec-kitty --json isDraft,author,statusCheckRollup`;
 if `isDraft` is true, stop before you touch the branch. The first thing in your reply
 to the operator is a prominent warning that the PR is STILL A DRAFT AND NOT HANDED
 OFF FOR LANDING, with its author and CI state, and the question whether to land it
@@ -104,7 +104,7 @@ PR in the pass, posted first.
 
 ```bash
 unset GITHUB_TOKEN   # keyring auth has full repo scope; a limited env token may not
-gh pr comment <N> --repo spec-kitty/spec-kitty \
+gh pr comment <N> --repo open-kitty/spec-kitty \
   --body "Claiming this PR for today's landing pass: rebase onto upstream/main, adjudicate red checks, fold fixes as needed. Evidence to follow."
 ```
 
@@ -138,7 +138,7 @@ git rebase upstream/main
 ```
 
 A PR adds its changelog entry as a fragment in `docs/changelog/unreleased/`
-(`<id>.<section>.md`, see [`docs/changelog/unreleased/README.md`](https://github.com/spec-kitty/spec-kitty/blob/main/docs/changelog/unreleased/README.md)),
+(`<id>.<section>.md`, see [`docs/changelog/unreleased/README.md`](https://github.com/open-kitty/spec-kitty/blob/main/docs/changelog/unreleased/README.md)),
 so the changelog no longer conflicts on rebase. If an older PR still edits
 `docs/changelog/CHANGELOG.md` and conflicts there, move its entry into a fragment
 instead of resolving the conflict by keeping both sides; keeping both sides is how
@@ -162,7 +162,7 @@ commit your branch is based on, so the comparison is a fetch, not a test run:
 
 ```bash
 unset GITHUB_TOKEN
-gh run list --repo spec-kitty/spec-kitty --branch main --limit 5 \
+gh run list --repo open-kitty/spec-kitty --branch main --limit 5 \
   --json databaseId,name,conclusion,headSha
 # then, per failing job, pull the logs and diff the failing-test sets:
 gh api --allow-escape-sequences "/repos/spec-kitty/spec-kitty/actions/jobs/<job-id>/logs" \
@@ -1010,7 +1010,7 @@ been fixed, the end-state is stated instead of the trap.
 
 Spec Kitty PRs use a fixed body shape; an ad-hoc body (Summary/Changes/Why/…) draws a
 squad **MAJOR** and blocks merge even when the diff is perfect. The shape is the one in
-[`.github/PULL_REQUEST_TEMPLATE.md`](https://github.com/spec-kitty/spec-kitty/blob/main/.github/PULL_REQUEST_TEMPLATE.md); start from
+[`.github/PULL_REQUEST_TEMPLATE.md`](https://github.com/open-kitty/spec-kitty/blob/main/.github/PULL_REQUEST_TEMPLATE.md); start from
 that template. Exactly five sections, in order:
 
 - `## Issue` — must carry a `closes #<n>` link. If no tracking issue exists, **file/claim

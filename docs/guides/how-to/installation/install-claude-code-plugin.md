@@ -37,7 +37,7 @@ pipx install --backend pip --pip-args="--pre --extra-index-url https://open-kitt
 
 ```bash
 # Add the Spec Kitty plugin from the git-based marketplace:
-claude plugin marketplace add https://github.com/spec-kitty/spec-kitty
+claude plugin marketplace add https://github.com/open-kitty/spec-kitty
 
 # Verify the plugin is listed:
 claude plugin list

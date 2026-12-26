@@ -52,7 +52,7 @@ AGENT_TOOL_REQUIREMENTS: dict[str, tuple[str, str]] = {
 
 SCRIPT_TYPE_CHOICES = {"sh": "POSIX Shell (bash/zsh)", "ps": "PowerShell"}
 
-DEFAULT_TEMPLATE_REPO = "spec-kitty/spec-kitty"
+DEFAULT_TEMPLATE_REPO = "open-kitty/spec-kitty"
 
 # IDE-integrated agents that don't require CLI installation
 IDE_AGENTS = {"cursor", "windsurf", "copilot", "kilocode", "antigravity"}

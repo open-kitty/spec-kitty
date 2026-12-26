@@ -1,6 +1,6 @@
 """Single authority in core for doc-kitty's frontmatter rules (#6929, ADR 2026-10-31-1 D-7/D-8).
 
-doc-kitty (``spec-kitty/doc-kitty``) builds ``docs/`` into the docsite. The shape
+doc-kitty (``open-kitty/doc-kitty``) builds ``docs/`` into the docsite. The shape
 rules (``frontmatter_shape.py``), the ported readers (``audience_resolver.py``,
 ``touched_set_gates.py``) and their tests all need the same answers to the same
 questions:

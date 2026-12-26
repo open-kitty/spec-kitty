@@ -368,7 +368,7 @@ def test_no_retired_org_in_user_facing_urls() -> None:
     assert "Priivacy-ai" not in urls_block, f"[project.urls] still names the retired org:\n{urls_block}"
 
     issue_matrix = (_REPO_ROOT / "src" / "specify_cli" / "tasks" / "issue_matrix.py").read_text(encoding="utf-8")
-    assert '_CANONICAL_REPO_SLUG = "spec-kitty/spec-kitty"' in issue_matrix
+    assert '_CANONICAL_REPO_SLUG = "open-kitty/spec-kitty"' in issue_matrix
 
 
 @pytest.mark.distribution

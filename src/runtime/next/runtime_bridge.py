@@ -65,7 +65,7 @@ A tracked-mission-to-run compatibility index currently lives at
 #   * ``__all__`` (below) covers the 8 public names only (governs
 #     ``import *``).
 #
-# De-godding effort: https://github.com/spec-kitty/spec-kitty/issues/2531
+# De-godding effort: https://github.com/open-kitty/spec-kitty/issues/2531
 # ─────────────────────────────────────────────────────────────────────────────
 
 from __future__ import annotations

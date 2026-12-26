@@ -65,8 +65,10 @@ pytestmark = [pytest.mark.architectural, pytest.mark.git_repo]
 # own CI at every sha that issue named). Candidate order: the remote(s) whose
 # configured URL names this repository, ``origin`` first among them; the legacy
 # ``origin/main`` stays last so a fork-only clone with no canonical remote
-# keeps its previous behaviour.
-_CANONICAL_REPO_SLUG = "spec-kitty/spec-kitty"
+# keeps its previous behaviour. This repository's current name comes first; its
+# name from 2026-09-07 to the 2026-12-15 transfer stays canonical, so a clone
+# whose remotes still name it keeps the right port base.
+_CANONICAL_REPO_SLUGS = frozenset({"open-kitty/spec-kitty", "spec-kitty/spec-kitty"})
 _LEGACY_PORT_BASE_REF = "origin/main"
 # Recorded in-place rewrites of already-archived dossiers in main history —
 # #4365's "what mutates archived artifacts". The one genuine event is
@@ -808,7 +810,7 @@ def _select_port_base_refs(remotes: dict[str, str]) -> list[str]:
     exactly as before. Only a clone whose ``origin`` is a fork re-homes to the
     remote that actually names this repository.
     """
-    canonical = [name for name, url in remotes.items() if _remote_repo_slug(url) == _CANONICAL_REPO_SLUG]
+    canonical = [name for name, url in remotes.items() if _remote_repo_slug(url) in _CANONICAL_REPO_SLUGS]
     ordered = sorted(canonical, key=lambda name: (name != "origin", name))
     candidates = [f"{name}/main" for name in ordered]
     if _LEGACY_PORT_BASE_REF not in candidates:
@@ -1696,10 +1698,13 @@ def test_remote_repo_slug_matches_every_checkout_shape() -> None:
         "https://user:token@github.com/spec-kitty/spec-kitty.git",
         "ssh://git@github.com:22/spec-kitty/spec-kitty.git",
         "git@github.com:spec-kitty/spec-kitty.git",
+        "https://github.com/open-kitty/spec-kitty.git",
+        "git@github.com:open-kitty/spec-kitty.git",
     ):
-        assert _remote_repo_slug(url) == _CANONICAL_REPO_SLUG, url
+        assert _remote_repo_slug(url) in _CANONICAL_REPO_SLUGS, url
     assert _remote_repo_slug("git@github.com:Priivacy-ai/spec-kitty.git") == "Priivacy-ai/spec-kitty"
-    assert _remote_repo_slug("https://github.com/spec-kitty/spec-kitty-saas.git") == "spec-kitty/spec-kitty-saas"
+    assert _remote_repo_slug("https://github.com/open-kitty/spec-kitty-events.git") == "open-kitty/spec-kitty-events"
+    assert _remote_repo_slug("https://github.com/open-kitty/spec-kitty-events.git") not in _CANONICAL_REPO_SLUGS
     assert _remote_repo_slug("") == ""
     assert _remote_repo_slug("https://github.com") == ""
 
@@ -1728,6 +1733,15 @@ def test_port_base_candidates_put_origin_first_when_origin_is_canonical() -> Non
     assert _select_port_base_refs(remotes) == ["origin/main", "upstream/main"]
 
 
+def test_port_base_candidates_recognise_the_open_kitty_remote() -> None:
+    """A clone whose ``upstream`` names this repository's current home re-homes to it."""
+    remotes = {
+        "origin": "git@github.com:someone/spec-kitty.git",
+        "upstream": "https://github.com/open-kitty/spec-kitty.git",
+    }
+    assert _select_port_base_refs(remotes) == ["upstream/main", "origin/main"]
+
+
 def test_port_base_candidates_keep_the_legacy_ref_in_a_fork_only_clone() -> None:
     """No configured remote names this repository: the fork's main stands."""
     assert _select_port_base_refs({"origin": "git@github.com:someone/spec-kitty.git"}) == ["origin/main"]
@@ -1736,7 +1750,7 @@ def test_port_base_candidates_keep_the_legacy_ref_in_a_fork_only_clone() -> None
 
 def test_live_port_base_resolves_when_a_canonical_remote_is_configured() -> None:
     """In a checkout that names this repository, the port base is reachable."""
-    canonical = [name for name, url in _live_remote_urls().items() if _remote_repo_slug(url) == _CANONICAL_REPO_SLUG]
+    canonical = [name for name, url in _live_remote_urls().items() if _remote_repo_slug(url) in _CANONICAL_REPO_SLUGS]
     if not canonical:
         pytest.skip("no configured remote points at this repository (fork-only clone)")
     assert _port_base_rev() is not None

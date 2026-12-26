@@ -361,7 +361,7 @@ a Mission whose landing `accept --mode pr --merge-commit` recorded, still fails
 later instead. A Mission that landed through a pull request merge commit can
 still record acceptance with `spec-kitty accept --mission <handle> --mode pr
 --merge-commit <sha>`, which the refusal names. Recording acceptance after the close is not
-supported yet ([#8219](https://github.com/spec-kitty/spec-kitty/issues/8219)).
+supported yet ([#8219](https://github.com/open-kitty/spec-kitty/issues/8219)).
 
 ## After Consolidation
 

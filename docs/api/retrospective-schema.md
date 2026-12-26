@@ -78,7 +78,7 @@ does, `synthesize` translates the proposal into a nested proposal (a derived ULI
 `auto_applicable` is a hand-editable flag, not an accept decision). Select it with
 `--proposal-id`; it is never part of the default batch. A proposal without a payload is not plannable; `retrospect create` writes
 none of its own, and grading findings into payloads is tracked in
-[#3947](https://github.com/spec-kitty/spec-kitty/issues/3947).
+[#3947](https://github.com/open-kitty/spec-kitty/issues/3947).
 
 Every `synthesize` run on a generator-shape record adds a top-level `diagnostics` object to the
 JSON envelope (and a matching warning on the Rich surface):

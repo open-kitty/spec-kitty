@@ -1,4 +1,4 @@
-"""Makefile test-tier topology drift guard (planning#22).
+"""Makefile test-tier topology drift guard.
 
 ``test_serial_port_preservation.py`` used to pin the CI workflow split
 against the (now-deleted, issue #5) ``tests/_real_port_suites.py`` registry,

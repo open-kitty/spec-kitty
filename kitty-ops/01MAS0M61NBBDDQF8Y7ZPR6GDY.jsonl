@@ -1,0 +1,2 @@
+{"event": "started", "invocation_id": "01MAS0M61NBBDDQF8Y7ZPR6GDY", "profile_id": "python-pedro", "action": "generate", "request_text": "Remove live references to the spec-kitty GitHub org (Operator commission, 26 Dec)", "actor": "claude", "mode_of_work": "task_execution", "governance_context_hash": "512f0dfba3d46194", "governance_context_available": true, "started_at": "2026-12-26T11:08:59.511722+00:00"}
+{"event": "completed", "invocation_id": "01MAS0M61NBBDDQF8Y7ZPR6GDY", "completed_at": "2026-12-26T11:30:11.201399+00:00", "outcome": "done", "closed_by": "agent"}

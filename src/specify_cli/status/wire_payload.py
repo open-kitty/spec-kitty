@@ -44,7 +44,7 @@ __all__ = ["build_status_event_payload"]
 _KEEP_NONE_FIELDS: tuple[str, ...] = ("reason", "review_ref", "evidence")
 
 #: Contract fields a local transition cannot supply; the producer fills them.
-#: ``summary`` is the display-only gist (spec-kitty/spec-kitty#4327) — a local
+#: ``summary`` is the display-only gist (open-kitty/spec-kitty#4327) — a local
 #: lane transition never carries one, and inventing one would be fabrication.
 _PRODUCER_SUPPLIED_FIELDS: frozenset[str] = frozenset({"summary"})
 

@@ -1027,7 +1027,7 @@ DJANGO_TEST_DATABASE_NAME=test_<project>_lane_<letter> <project-test-command> --
 ```
 Include this pattern in your dispatch prompts for Django-backed WPs so each
 implementer knows to use a lane-scoped DB up front. Tracked upstream as
-https://github.com/spec-kitty/spec-kitty/issues/770 for built-in support.
+https://github.com/open-kitty/spec-kitty/issues/770 for built-in support.
 
 **Lane staleness during consolidation**: After `spec-kitty consolidate`
 consolidates lane A, lane B can become stale against the updated mission

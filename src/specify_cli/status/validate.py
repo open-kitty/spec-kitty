@@ -217,7 +217,7 @@ def validate_timestamp_continuity(events: list[dict]) -> list[str]:
     wall-clock order the reducer and the union merge driver sort by -- tracking
     each WP's running lane. A transition whose ``from_lane`` does not equal the
     lane in force is the signature of a clock-skew ordering anomaly
-    (spec-kitty/spec-kitty#4941), or of a missing event (#8096): the two are
+    (open-kitty/spec-kitty#4941), or of a missing event (#8096): the two are
     indistinguishable from the log alone, so the finding names both: an event minted on a correct clock that a
     future-stamped predecessor sorts ahead of, e.g. an ``approved -> in_progress``
     rejection recorded after an approval whose ``at`` ran ahead.

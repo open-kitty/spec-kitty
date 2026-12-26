@@ -10,7 +10,7 @@ audience:
 related:
 - development/reference
 external_references:
-- url: https://github.com/spec-kitty/spec-kitty/blob/main/docs/development/page-inventory.yaml
+- url: https://github.com/open-kitty/spec-kitty/blob/main/docs/development/page-inventory.yaml
   title: docs/development/page-inventory.yaml
 ---
 # Version taxonomy

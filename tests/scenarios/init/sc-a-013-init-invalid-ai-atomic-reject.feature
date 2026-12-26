@@ -1,5 +1,5 @@
-# Converted from spec-kitty-qa scenarios/spec-kitty/a-cli/SC-A-013-init-invalid-ai-atomic-reject.md (SC-A-013) by scripts/scenario_md_to_feature.py.
-# The steps are the QA page's: bind them in acceptance-jvm, then drop the @wip tags.
+# Draft installation scenario SC-A-013 (see tests/scenarios/S7-MIGRATION.md).
+# Bind the steps in acceptance-jvm, then drop the @wip tags.
 # A @promise tag is added by a person, and only for a ratified promise.
 # Precondition: The runner's isolated invocation: a fresh throwaway project directory with no ancestor .git or .kittify, an isolated SPEC_KITTY_HOME/HOME, and SPEC_KITTY_* variables scrubbed from the process environment.
 # Precondition: Each check runs init in its own empty subdirectory of the throwaway project.

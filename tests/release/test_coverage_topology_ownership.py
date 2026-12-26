@@ -14,7 +14,7 @@ red — an invisible coverage hole exactly of the kind mission
 
 This is a *distinct* silent-drop vector from WP02's C-005 needs-list membership
 guard (formerly ``tests/architectural/test_coverage_consumer_needs.py``, retired
-per planning#57 alongside the deleted ``ci-quality.yml`` it asserted against).
+alongside the deleted ``ci-quality.yml`` it asserted against).
 That guard asked "is the emitter in the aggregator's ``needs:`` list so the
 aggregator waits for it?"; this guard asks "does the aggregator's
 download/``find`` wildcard actually pick up the emitter's uploaded report
@@ -31,13 +31,13 @@ job. The step-level artifact detail the model deliberately does not carry
 download ``pattern`` and ``find`` glob) was read through the model's own
 ``load_spliced_workflow`` reader of the same workflow file.
 
-Retired (planning#57): the LIVE half of this guard (``load_coverage_topology``
+Retired: the LIVE half of this guard (``load_coverage_topology``
 and its ``_steps``/``_step_run_text``/``_emitter_upload_names``/
 ``_emitted_report_filenames``/``_discover_download_name_globs``/
 ``_discover_report_file_globs``/``_normalize_gha`` parse helpers, plus the six
 ``test_*`` functions that consumed the module-scoped ``topology`` fixture)
 asserted FR-006 against the real ``.github/workflows/ci-quality.yml`` — the
-leftover pre-programme GitHub Actions YAML deleted per PROGRAM.md §2. With no
+leftover pre-programme GitHub Actions YAML, since deleted. With no
 workflow YAML left to parse, that half has no remaining subject matter and was
 removed with the file. ``unconsumed_emitters`` — the pure emit/consume relation
 — never read a real workflow; it stays, exercised only by the two RED-negative

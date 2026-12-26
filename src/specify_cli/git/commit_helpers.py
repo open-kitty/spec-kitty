@@ -367,7 +367,7 @@ class ProtectedBranchRefused(SafeCommitError):
         commit_message: str,
     ) -> None:
         message = (
-            # planning#261 (squad MINOR on #258): safe_commit takes no
+            # Squad MINOR on #258: safe_commit takes no
             # mission_slug and is called from mission-agnostic sites
             # (core/mission_creation.py, git/bookkeeping_commit.py,
             # invocation/executor.py, cli/commands/next_cmd.py,

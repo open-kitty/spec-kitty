@@ -13,7 +13,7 @@ audience:
 > **Status**: stable
 >
 > **Authority**:
-> - [`kitty-specs/runtime-state-birth-cutover-all-paths-01KYH654/contracts/pre-merge-guard.md`](https://github.com/spec-kitty/spec-kitty/blob/main/kitty-specs/runtime-state-birth-cutover-all-paths-01KYH654/contracts/pre-merge-guard.md)
+> - [`kitty-specs/runtime-state-birth-cutover-all-paths-01KYH654/contracts/pre-merge-guard.md`](https://github.com/open-kitty/spec-kitty/blob/main/kitty-specs/runtime-state-birth-cutover-all-paths-01KYH654/contracts/pre-merge-guard.md)
 >   (IC-03 / IC-04; FR-002, FR-003, FR-008, FR-009, NFR-002, NFR-003)
 > - Mission `runtime-state-birth-cutover-all-paths-01KYH654`, WP03 (guard CLI)
 >   and WP04 (CI wiring, this document)
@@ -101,7 +101,7 @@ The exemption fails closed. Each of these makes the Mission fail, never pass:
 | Reason | Remedy |
 |---|---|
 | Accepted or merged, but no stamp; or legacy WP frontmatter | `spec-kitty migrate backfill-runtime-state --mission <slug>` |
-| Legacy Mission whose `meta.json` `mission_id` is its own slug (a ULID was never minted), and the cutover refuses with `claim mismatch (deterministic seed payload diverged)` | `spec-kitty migrate backfill-runtime-state --mission <slug>` ([#6689](https://github.com/spec-kitty/spec-kitty/issues/6689)). |
+| Legacy Mission whose `meta.json` `mission_id` is its own slug (a ULID was never minted), and the cutover refuses with `claim mismatch (deterministic seed payload diverged)` | `spec-kitty migrate backfill-runtime-state --mission <slug>` ([#6689](https://github.com/open-kitty/spec-kitty/issues/6689)). |
 | `status_phase` malformed | remove the malformed `status_phase` from `kitty-specs/<slug>/meta.json` (accept and consolidate stamp it), or, for an accepted Mission, run `spec-kitty migrate backfill-runtime-state --mission <slug>` |
 | `accepted_at` or `merged_at` is not a non-empty string | set it to an ISO-8601 string (or remove the key) in `kitty-specs/<slug>/meta.json`, then rerun |
 | A top-level key repeats in `meta.json` | remove the repeated key from `kitty-specs/<slug>/meta.json`, then rerun |
@@ -111,9 +111,9 @@ The exemption fails closed. Each of these makes the Mission fail, never pass:
 ### Known limits
 
 - A Mission merged to `main` without accept, and with no legacy runtime state,
-  stays exempt: nothing marks it terminal ([#5850](https://github.com/spec-kitty/spec-kitty/issues/5850)).
+  stays exempt: nothing marks it terminal ([#5850](https://github.com/open-kitty/spec-kitty/issues/5850)).
   `spec-kitty consolidate` refuses such a Mission (`ACCEPTANCE_NOT_RECORDED`,
-  [#8241](https://github.com/spec-kitty/spec-kitty/issues/8241)), so this case now arises only from a
+  [#8241](https://github.com/open-kitty/spec-kitty/issues/8241)), so this case now arises only from a
   merge made outside the CLI, such as a pull request merged on the forge.
 - A coordination-topology Mission's event log may be absent from a PR head.
   This is pre-existing; a follow-up tracks it.

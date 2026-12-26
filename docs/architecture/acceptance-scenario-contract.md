@@ -12,9 +12,9 @@ related:
 - adr/4.x/2026-10-11-3-acceptance-testing-and-bdd-support
 - development/testing/acceptance-scenarios
 external_references:
-- url: https://github.com/spec-kitty/spec-kitty/blob/main/tests/scenarios/README.md
+- url: https://github.com/open-kitty/spec-kitty/blob/main/tests/scenarios/README.md
   title: tests/scenarios/README.md
-- url: https://github.com/spec-kitty/spec-kitty/blob/main/acceptance-jvm/README.md
+- url: https://github.com/open-kitty/spec-kitty/blob/main/acceptance-jvm/README.md
   title: acceptance-jvm/README.md
 ---
 # The acceptance scenario contract
