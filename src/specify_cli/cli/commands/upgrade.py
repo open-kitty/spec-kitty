@@ -137,7 +137,7 @@ _ARCHIVED_PREFIX = "Archived "
 _ANTIGRAVITY_WORKFLOWS_PREFIX = ".agent/workflows/"
 #: FR-006: the one line naming the new command-skill invocation after the #6475 rename.
 _COMMAND_SKILL_RENAME_NOTICE = (
-    "Command skills are now named spec-kitty-<command> (for example `{codex}` in Codex, `{slash}` in Vibe, Letta and Antigravity, `{pi}` in Pi)."
+    "Command skills are now named spec-kitty-<command> (for example `{codex}` in Codex, `{slash}` in Vibe, Letta, Antigravity and Devin, `{pi}` in Pi)."
 )
 _LEGACY_COMMAND_REPORT_KINDS = frozenset({"legacy_removed", "legacy_kept"})
 _WORKTREES_SKIPPED_LINE = "Worktrees: skipped (--no-worktrees)"

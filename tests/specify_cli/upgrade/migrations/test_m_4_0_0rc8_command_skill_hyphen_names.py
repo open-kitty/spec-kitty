@@ -608,7 +608,7 @@ def test_second_clone_pulling_a_migrated_manifest_ends_without_duplicates(tmp_pa
 def test_rename_notice_names_each_harness_token() -> None:
     assert command_skill_rename_notice() == (
         "Command skills are now named spec-kitty-<command> (for example `$spec-kitty-specify` in Codex, "
-        "`/spec-kitty-specify` in Vibe, Letta and Antigravity, `/skill:spec-kitty-specify` in Pi)."
+        "`/spec-kitty-specify` in Vibe, Letta, Antigravity and Devin, `/skill:spec-kitty-specify` in Pi)."
     )
 
 

@@ -491,7 +491,7 @@
      "deprecated": false
     },
     "skills": {
-     "help": "Check command-skill manifest drift for Codex, Vibe, Pi, Letta, and Antigravity.",
+     "help": "Check command-skill manifest drift for Codex, Vibe, Pi, Letta, Antigravity, and Devin.",
      "hidden": false,
      "deprecated": false
     },

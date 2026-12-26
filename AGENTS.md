@@ -165,7 +165,7 @@ The Convergence is complete. These rules record how commits from the pre-fork li
 
 ## Supported AI Agents
 
-17 agents total: 12 slash-command, 5 Agent Skills. Update all command-layer agents when changing slash commands, migrations, or templates.
+18 agents total: 12 slash-command, 6 Agent Skills. Update all command-layer agents when changing slash commands, migrations, or templates.
 
 ### Slash-Command Agents (12)
 
@@ -186,7 +186,7 @@ The Convergence is complete. These rules record how commits from the pre-fork li
 
 **Argument placeholders:** Markdown agents use `$ARGUMENTS`; TOML agents use `{{args}}`; `{SCRIPT}` is replaced with the actual script path; `__AGENT__` is replaced with the agent name.
 
-### Agent Skills Agents (5)
+### Agent Skills Agents (6)
 
 | Agent | Skills Root | Command Surface | Key |
 |-------|-------------|-----------------|-----|
@@ -195,8 +195,9 @@ The Convergence is complete. These rules record how commits from the pre-fork li
 | Pi | `.agents/skills/` | `/skill:spec-kitty-<command>` | `pi` |
 | Letta Code | `.agents/skills/` | `/spec-kitty-<command>` | `letta` |
 | Google Antigravity | `.agents/skills/` | `/spec-kitty-<command>` | `antigravity` |
+| Devin CLI / Devin Local | `.agents/skills/` (also reads `.devin/skills/`) | `/spec-kitty-<command>` | `devin` |
 
-Codex, Vibe, Pi, Letta and Antigravity share `.agents/skills/spec-kitty-<command>/SKILL.md` (the Agent Skills name grammar allows only `[a-z0-9-]`; the 12 slash-command agents keep their `spec-kitty.<command>` command files and `/spec-kitty.<command>` invocations). Manifest: `.kittify/command-skills-manifest.json`. Older projects are migrated per clone on `spec-kitty upgrade`; Antigravity's old `.agent/workflows/` files are archived to `.kittify/backups/antigravity-workflows/`. ADR: [`docs/adr/4.x/2026-10-20-1-command-skills-use-spec-conformant-names.md`](docs/adr/4.x/2026-10-20-1-command-skills-use-spec-conformant-names.md).
+Codex, Vibe, Pi, Letta, Antigravity and Devin share `.agents/skills/spec-kitty-<command>/SKILL.md` (the Agent Skills name grammar allows only `[a-z0-9-]`; the 12 slash-command agents keep their `spec-kitty.<command>` command files and `/spec-kitty.<command>` invocations). Manifest: `.kittify/command-skills-manifest.json`. Older projects are migrated per clone on `spec-kitty upgrade`; Antigravity's old `.agent/workflows/` files are archived to `.kittify/backups/antigravity-workflows/`. ADR: [`docs/adr/4.x/2026-10-20-1-command-skills-use-spec-conformant-names.md`](docs/adr/4.x/2026-10-20-1-command-skills-use-spec-conformant-names.md).
 
 **Agent key mappings** (key differs from directory for some): `copilot` → `.github/prompts`, `auggie` → `.augment/commands`, `q` → `.amazonq/prompts`. Use `AGENT_DIR_TO_KEY` in [`src/specify_cli/agent_utils/directories.py`](src/specify_cli/agent_utils/directories.py) for conversions.
 

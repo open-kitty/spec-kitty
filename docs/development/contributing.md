@@ -82,11 +82,11 @@ Supported contribution types are listed in the [emoji key](https://allcontributo
 
 ## Supported AI Agents
 
-Spec Kitty supports **17 AI coding agents**: 12 slash-command agents (Claude Code,
+Spec Kitty supports **18 AI coding agents**: 12 slash-command agents (Claude Code,
 GitHub Copilot, Gemini, Cursor, Qwen Code, OpenCode, Windsurf, Kilocode, Augment
-Code, Amazon Q, Kiro, LLxprt Code) and 5 Agent Skills agents (Codex CLI, Mistral
-Vibe, Pi, Letta Code, Google Antigravity) that share `.agents/skills/spec-kitty-<command>/`. When a
-change affects slash commands, migrations, or templates, make sure it applies to
+Code, Amazon Q, Kiro, LLxprt Code) and 6 Agent Skills agents (Codex CLI, Mistral
+Vibe, Pi, Letta Code, Google Antigravity, Devin CLI / Devin Local) that share
+`.agents/skills/spec-kitty-<command>/`. When a change affects slash commands, migrations, or templates, make sure it applies to
 every configured agent.
 
 The directory table lives in the "Supported AI Agents" section of

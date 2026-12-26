@@ -17,11 +17,11 @@ Learn how to add, remove, and manage AI agents in your spec-kitty project after 
 
 ## Overview
 
-Spec-kitty supports slash-command agents such as Claude Code, Gemini CLI, LLxprt Code, Cursor, Qwen Code, OpenCode, Windsurf, GitHub Copilot, Kilo Code, Auggie CLI, Kiro CLI, and legacy Amazon Q. It also supports command-skill agents such as Codex CLI, Mistral Vibe, Pi, Letta Code, and Google Antigravity. (Roo Code shut down on 2026-05-15 and is no longer supported.)
+Spec-kitty supports slash-command agents such as Claude Code, Gemini CLI, LLxprt Code, Cursor, Qwen Code, OpenCode, Windsurf, GitHub Copilot, Kilo Code, Auggie CLI, Kiro CLI, and legacy Amazon Q. It also supports command-skill agents such as Codex CLI, Mistral Vibe, Pi, Letta Code, Google Antigravity, and Devin CLI / Devin Local. (Roo Code shut down on 2026-05-15 and is no longer supported.)
 
 This guide applies after you've run `spec-kitty init` and want to change which agents are active in your project. For initial setup, see the [Getting Started](../../tutorials/getting-started.md) guide.
 
-Agent configuration is managed through `.kittify/config.yaml` and the `spec-kitty agent config` command family. The config file acts as the single source of truth for which agents are active in the project. Slash-command agents use user-global command roots such as `~/.opencode/command/`; Codex, Vibe, Pi, Letta, and Antigravity use project-local command skills under `.agents/skills/`.
+Agent configuration is managed through `.kittify/config.yaml` and the `spec-kitty agent config` command family. The config file acts as the single source of truth for which agents are active in the project. Slash-command agents use user-global command roots such as `~/.opencode/command/`; Codex, Vibe, Pi, Letta, Antigravity, and Devin use project-local command skills under `.agents/skills/`.
 
 This guide shows you how to add agents to enable multi-agent workflows, remove agents you don't use, list configured agents, check sync status, and synchronize your filesystem with the config file.
 
@@ -60,7 +60,7 @@ Before using agent config commands, ensure:
 
 `.kittify/config.yaml` is the single source of truth for agent configuration. All agent management commands read from and write to this file, and the filesystem is automatically synchronized to match it.
 
-This means the config records active agents, while the command surface depends on the agent class. For slash-command agents such as Claude, Gemini, OpenCode, and Kiro, global slash-command files are written for the slash-command agents configured in the current project: `agent config add` writes them for the added agent at once, `agent config sync --create-missing` writes them for every configured agent, and normal CLI startup only refreshes files already installed (it never writes an agent's home folder for the first time). For Codex, Vibe, Pi, Letta, and Antigravity, Spec Kitty writes project-local command skills under `.agents/skills/`.
+This means the config records active agents, while the command surface depends on the agent class. For slash-command agents such as Claude, Gemini, OpenCode, and Kiro, global slash-command files are written for the slash-command agents configured in the current project: `agent config add` writes them for the added agent at once, `agent config sync --create-missing` writes them for every configured agent, and normal CLI startup only refreshes files already installed (it never writes an agent's home folder for the first time). For Codex, Vibe, Pi, Letta, Antigravity, and Devin, Spec Kitty writes project-local command skills under `.agents/skills/`.
 
 Do not manually edit agent directories or config.yaml directly - use the `spec-kitty agent config` commands instead. This ensures consistency and prevents sync issues.
 
@@ -81,7 +81,7 @@ The `available` field contains a list of active agent keys. Each key corresponds
 - `codex` → `.agents/skills/spec-kitty-<command>/` (project-local agent skills)
 - `opencode` → `~/.opencode/command/` (global)
 
-When you run `spec-kitty agent config add` or `remove`, this list is automatically updated. Global slash-command files are written for the slash-command agents configured in the current project: `agent config add` writes them for the added agent at once, `agent config sync --create-missing` writes them for every configured agent, and normal CLI startup only refreshes files already installed (it never writes an agent's home folder for the first time). Codex, Vibe, Pi, Letta, and Antigravity command skills are managed inside the project.
+When you run `spec-kitty agent config add` or `remove`, this list is automatically updated. Global slash-command files are written for the slash-command agents configured in the current project: `agent config add` writes them for the added agent at once, `agent config sync --create-missing` writes them for every configured agent, and normal CLI startup only refreshes files already installed (it never writes an agent's home folder for the first time). Codex, Vibe, Pi, Letta, Antigravity, and Devin command skills are managed inside the project.
 
 Managed command surfaces are created and refreshed by CLI commands. You should never need to manually create or delete them.
 
@@ -155,7 +155,7 @@ spec-kitty agent config add codex gemini cursor
 
 When you add an agent, spec-kitty:
 1. Registers slash-command agents against their global command root
-2. Installs project-local command skills for Codex, Vibe, Pi, Letta, and Antigravity
+2. Installs project-local command skills for Codex, Vibe, Pi, Letta, Antigravity, and Devin
 3. Adds the agent key to `.kittify/config.yaml` under `agents.available`
 4. Displays success message for each agent added
 
@@ -183,7 +183,7 @@ Error: Invalid agent keys: cluade
 Valid agent keys:
   claude, codex, gemini, cursor, qwen, opencode,
   windsurf, kilocode, copilot, auggie, q, kiro,
-  antigravity, vibe, pi, letta, llxprt
+  antigravity, vibe, pi, letta, llxprt, devin
 ```
 
 **Already configured**: If an agent is already configured, it's skipped with a message:
@@ -551,7 +551,7 @@ environment you intentionally manage.
 # Valid agent keys:
 #   claude, codex, gemini, cursor, qwen, opencode,
 #   windsurf, kilocode, copilot, auggie, q, kiro,
-#   antigravity, vibe, pi, letta, llxprt
+#   antigravity, vibe, pi, letta, llxprt, devin
 
 # Fix typo and retry
 spec-kitty agent config add claude  # Not "cluade"
