@@ -373,7 +373,7 @@
       "wp": "WP06"
     },
     "#5613": {
-      "evidence_ref": "The carried canceled-dependency refusal and its fail-closed unreadable-branch check, kept and re-keyed with #5569 (DM 01MASTTDMKW2N6WMJKJYDT6YP7; WP06 T105 step 7, T106 step 3); its canceled-superseded attestation lift retires with the attestation (DM 01MASSD87T65KYFAC7CHP35E02)",
+      "evidence_ref": "The carried canceled-dependency refusal and its fail-closed unreadable-branch check, kept and re-keyed with #5569 (DMs 01MASTTDMKW2N6WMJKJYDT6YP7, 01MASV9YAKVJ52D6WBXNSCMFQV; WP06 T105 step 7, T106 step 3). Its canceled-superseded attestation lift is an open question: the attestation's forced canceled -> canceled record is ruled out (terminal means terminal, DM 01MASVE6ABTG14NRCDNFDK1V94) and the plan has no non-transition record (plan, Guarantee review)",
       "fr": "FR-024",
       "nfr": null,
       "repo": null,
