@@ -1,11 +1,17 @@
 ---
 title: Cross-Repo E2E Gate — Operator Migration Guide
 description: 'Operator migration guide for the cross-repo E2E gate, active since the stability-and-hygiene-hardening mission (2026-04-26): how the gate works and what operators do.'
-doc_status: active
+doc_status: deprecated
 kind: How-To
-updated: '2026-10-08T00:00:00Z'
+updated: '2026-12-26T00:00:00Z'
 ---
 > Migration note: This page documents a migration path or historical transition. It is not the current 3.2 happy path.
+
+> **Retired (2026-12-26):** the cross-repo end-to-end gate is retired (Operator ruling): its
+> scenarios lived in a repository Open Kitty does not hold, and a mission review of Spec Kitty
+> now runs only Core's own suites (see
+> [Run Spec Kitty's own release gates in a mission review](../development/how-to/mission-review-release-gates.md)).
+> This page is kept as a record of the gate; do not run it.
 
 # Cross-Repo E2E Gate — Operator Migration Guide
 

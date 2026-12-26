@@ -67,7 +67,7 @@ These pages are preserved for older cutovers, closeouts, and engineering context
 - [Historical 2.1 cutover](2-1-main-cutover-checklist.md)
 - [Historical upgrade to 0.12.0](upgrade-to-0-12-0.md)
 - [Charter ownership consolidation](charter-ownership-consolidation.md)
-- [Cross-repo E2E gate](cross-repo-e2e-gate.md)
+- [Cross-repo E2E gate](cross-repo-e2e-gate.md) (retired)
 - [Retrospective events upstream](retrospective-events-upstream.md)
 - [Shared package boundary cutover](shared-package-boundary-cutover.md)
 - [Doctrine local overlay to org layer](doctrine-local-overlay-to-org-layer.md) — superseded by the charter pack cutover.
