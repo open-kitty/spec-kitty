@@ -105,3 +105,72 @@ def test_a_module_planted_in_the_package_node_modules_fails(setup: tuple[Path, s
     (installed / "node_modules" / "astro" / "index.js").write_text("// shadows the real astro\n")
     with pytest.raises(verify_mod.VerifyError, match=r"not in the commit: node_modules/astro/index\.js"):
         verify_mod.verify(site, repo_url=url)
+
+
+# The Open Kitty theme package (ADR 2026-10-31-1, Amendment 2026-12-26): pinned at the repository root.
+
+DESIGN = "@open-kitty/design"
+
+
+@pytest.fixture
+def design(setup: tuple[Path, str, Path], tmp_path: Path) -> tuple[Path, str, str, Path]:
+    """``(site_dir, toolkit_url, design_url, installed_design_dir)`` with the theme declared and faithfully installed."""
+    site, toolkit_url, _ = setup
+    upstream = tmp_path / "open-kitty-design"
+    (upstream / "doc-kitty").mkdir(parents=True)
+    (upstream / "package.json").write_text('{"name": "@open-kitty/design", "files": ["doc-kitty"]}\n')
+    (upstream / "doc-kitty" / "index.ts").write_text("export const openKittyTheme = {};\n")
+    (upstream / "scripts").mkdir()
+    (upstream / "scripts" / "build.mjs").write_text("// not published\n")
+    _git(upstream, "init", "-q", "-b", "main")
+    _git(upstream, "-c", "user.name=t", "-c", "user.email=t@e", "-c", "commit.gpgsign=false", "add", "-A")
+    _git(upstream, "-c", "user.name=t", "-c", "user.email=t@e", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "design")
+    _git(upstream, "config", "uploadpack.allowAnySHA1InWant", "true")
+    commit = _git(upstream, "rev-parse", "HEAD")
+
+    manifest = json.loads((site / "package.json").read_text())
+    manifest["dependencies"][DESIGN] = f"github:open-kitty/open-kitty-design#{commit}"
+    (site / "package.json").write_text(json.dumps(manifest))
+    installed = site / "node_modules" / "@open-kitty" / "design"
+    for name in ("package.json", "doc-kitty/index.ts"):
+        (installed / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(upstream / name, installed / name)
+    return site, toolkit_url, f"file://{upstream}", installed
+
+
+def test_a_faithful_theme_install_passes_at_the_repository_root(design: tuple[Path, str, str, Path]) -> None:
+    site, _, design_url, _ = design
+    assert verify_mod.verify(site, repo_url=design_url, pin=verify_mod.DESIGN) == 2
+
+
+def test_a_changed_theme_file_fails_and_is_named(design: tuple[Path, str, str, Path]) -> None:
+    site, _, design_url, installed = design
+    (installed / "doc-kitty" / "index.ts").write_text("export const openKittyTheme = { swapped: true };\n")
+    with pytest.raises(verify_mod.VerifyError, match=r"@open-kitty/design does not match .*\n\s+content differs:\s+doc-kitty/index\.ts"):
+        verify_mod.verify(site, repo_url=design_url, pin=verify_mod.DESIGN)
+
+
+def test_a_declared_theme_must_be_a_commit_pin(design: tuple[Path, str, str, Path]) -> None:
+    site, _, design_url, _ = design
+    manifest = json.loads((site / "package.json").read_text())
+    manifest["dependencies"][DESIGN] = "github:open-kitty/open-kitty-design#v0.1.1"
+    (site / "package.json").write_text(json.dumps(manifest))
+    with pytest.raises(verify_mod.VerifyError, match="not a 40-character commit pin"):
+        verify_mod.verify(site, repo_url=design_url, pin=verify_mod.DESIGN)
+
+
+def test_the_cli_checks_the_theme_when_declared_and_skips_it_otherwise(design: tuple[Path, str, str, Path], capsys: pytest.CaptureFixture[str]) -> None:
+    site, toolkit_url, design_url, installed = design
+    args = ["--site-dir", str(site), "--repo-url", toolkit_url, "--design-repo-url", design_url]
+    assert verify_mod.main(args) == 0
+    out = capsys.readouterr().out
+    assert "files of @open-kitty/doc-toolkit match" in out
+    assert "2 installed files of @open-kitty/design match" in out
+    (installed / "injected.js").write_text("// injected\n")
+    assert verify_mod.main(args) == 1
+    assert "not in the commit: injected.js" in capsys.readouterr().err
+    manifest = json.loads((site / "package.json").read_text())
+    del manifest["dependencies"][DESIGN]
+    (site / "package.json").write_text(json.dumps(manifest))
+    assert verify_mod.main(args) == 0
+    assert "@open-kitty/design" not in capsys.readouterr().out

@@ -40,7 +40,10 @@ add advisories): the charter overrides (core's ``docs/_meta/charter.yaml`` decla
 generated-page exemptions (core has no generated pages), the shape errors of optional fields
 core does not use (``tom_classification`` entries, ``sidebar_child_cap``, ``hub_page_size``), the
 ``tom_classification`` key-spelling advisory and the ``required_fields.when_status`` rule (its
-charter declares no such rule), the OKF advisories (``okf_version``, actor shapes), and the written-out
+charter declares no such rule), the OKF advisories (``okf_version``, actor shapes), the fix-naming
+hints of doc-kitty 0.9.1 (#480: the quoting hint on unparseable frontmatter, and the advisory for a
+value that starts with ``#`` and so parses as an empty key, which a required field then reports
+here as absent), and the written-out
 date forms upstream still accepts for old pages (``October 1, 2026``), which this
 copy reports as not a date.
 
@@ -334,7 +337,7 @@ def is_immutable(rel_under_docs: str) -> bool:
 # ---------------------------------------------------------------------------
 
 #: The doc-kitty commit the rules below are copied from; ``site/package.json`` pins the same one.
-DOCKITTY_PIN: Final[str] = "1b6d915121d918aff30043fe0d6b0f1bbf50f96e"
+DOCKITTY_PIN: Final[str] = "e51c06016897ebf15ee08e9781abe5a0f6bcb985"
 
 #: ``CANONICAL_REQUIRED``: an absent (or empty) member is an error.
 REQUIRED_FIELDS: Final[tuple[str, ...]] = ("title", "description", "doc_status", "updated", "kind")

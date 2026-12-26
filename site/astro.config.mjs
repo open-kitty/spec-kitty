@@ -40,9 +40,16 @@
 // toolkit default; today adr/3.x and adr/4.x) shows one "N pages" sidebar entry instead of every page.
 // Its prev/next follow the hub's listing order, which for ADRs is the id order the `adr.id` axis of
 // ../docs/_meta/charter.yaml defines (date, then sequence).
+//
+// Theme (ADR 2026-10-31-1, Amendment 2026-12-26): the Open Kitty look from open-kitty-design, consumed
+// like the toolkit as a pnpm git dependency pinned by commit and verified against it
+// (scripts/docs/site_toolkit_verify.py). It sets the toolkit's --dk-* tokens, loads the self-hosted
+// typefaces, and uses the Open Kitty shield as logo and favicon. Run the build from site/: the theme
+// finds the toolkit from there to set the favicon.
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'astro/config';
 import { defineDocKittyIntegrations } from '@open-kitty/doc-toolkit/config';
+import { openKittyTheme } from '@open-kitty/design/doc-kitty';
 
 const contract = JSON.parse(readFileSync(new URL('./dockitty-contract.json', import.meta.url), 'utf8'));
 const legacyHtmlRedirects = JSON.parse(readFileSync(new URL('./legacy-redirects.json', import.meta.url), 'utf8'));
@@ -67,6 +74,7 @@ export default defineConfig({
     indexBasename: contract.indexBasename,
     exclude: contract.exclude,
     legacyHtmlRedirects,
+    theme: openKittyTheme,
     diagrams: true,
     githubAlerts: true,
     print: true,

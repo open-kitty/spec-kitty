@@ -1,16 +1,21 @@
-"""Verify the installed doc-kitty toolkit against its pinned commit (ADR 2026-10-31-1, Amendment 2026-12-13).
+"""Verify the installed git-pinned site dependencies against their pinned commits (ADR 2026-10-31-1, Amendments 2026-12-13 and 2026-12-26).
 
-pnpm 10 fetches the ``github:`` pin of ``site/package.json`` as a codeload tarball,
+The doc-kitty toolkit is always checked. The Open Kitty theme package
+(``@open-kitty/design``, Amendment 2026-12-26) is checked the same way whenever
+``site/package.json`` declares it; declared, it must be a commit pin too.
+
+pnpm 10 fetches each ``github:`` pin of ``site/package.json`` as a codeload tarball,
 which carries no integrity hash, so nothing at install time checks the bytes against
 the pinned commit. This check restores that: it fetches the pinned commit with git
 (git verifies every object it receives against its hash, so the commit's tree is
 content-addressed) and requires every file pnpm installed to have exactly the git
-blob id the commit records for it under ``src/``. A file the commit does not hold, or
+blob id the commit records for it (under ``src/`` for the toolkit, at the repository
+root for the theme package). A file the commit does not hold, or
 holds with other content, fails the check. A published file that is missing is not
 detected (an import of it then fails).
 
-pnpm installs only the files the toolkit's ``package.json`` publishes, so files of
-``src/`` that are not installed are not an error. pnpm's bin links,
+pnpm installs only the files a package's ``package.json`` publishes, so files of the
+commit that are not installed are not an error. pnpm's bin links,
 ``node_modules/.bin/``, are skipped; anything else under the package's
 ``node_modules/`` must match the commit like any other file.
 
@@ -28,29 +33,56 @@ import re
 import subprocess
 import sys
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
-__all__ = ["VerifyError", "main", "pinned_commit", "verify"]
+__all__ = ["DESIGN", "TOOLKIT", "Pin", "VerifyError", "main", "pinned_commit", "verify"]
 
 _SITE_DIR: Final[Path] = Path(__file__).resolve().parents[2] / "site"
-_TOOLKIT: Final[str] = "@open-kitty/doc-toolkit"
-_REPO_URL: Final[str] = "https://github.com/open-kitty/doc-kitty.git"
-_PIN: Final[re.Pattern[str]] = re.compile(r"^github:open-kitty/doc-kitty#(?P<sha>[0-9a-f]{40})&path:/(?P<path>[A-Za-z0-9._/-]+)$")
+
+
+@dataclass(frozen=True)
+class Pin:
+    """A git-pinned site dependency: its package name, the specifier shape and where to fetch it."""
+
+    package: str
+    spec: re.Pattern[str]
+    repo_url: str
+
+
+TOOLKIT: Final[Pin] = Pin(
+    "@open-kitty/doc-toolkit",
+    re.compile(r"^github:open-kitty/doc-kitty#(?P<sha>[0-9a-f]{40})&path:/(?P<path>[A-Za-z0-9._/-]+)$"),
+    "https://github.com/open-kitty/doc-kitty.git",
+)
+DESIGN: Final[Pin] = Pin(
+    "@open-kitty/design",
+    re.compile(r"^github:open-kitty/open-kitty-design#(?P<sha>[0-9a-f]{40})$"),
+    "https://github.com/open-kitty/open-kitty-design.git",
+)
+# Kept for the toolkit-only callers and messages.
+_TOOLKIT: Final[str] = TOOLKIT.package
+_REPO_URL: Final[str] = TOOLKIT.repo_url
 
 
 class VerifyError(Exception):
     """The installed toolkit could not be shown to match its pinned commit."""
 
 
-def pinned_commit(site_dir: Path) -> tuple[str, str]:
-    """``(commit, subpath)`` of the toolkit pin in ``<site_dir>/package.json``."""
+def _declared(site_dir: Path, pin: Pin) -> str | None:
     manifest = json.loads((site_dir / "package.json").read_text(encoding="utf-8"))
-    spec = manifest.get("dependencies", {}).get(_TOOLKIT, "")
-    match = _PIN.match(spec)
+    spec = manifest.get("dependencies", {}).get(pin.package)
+    return spec if isinstance(spec, str) else None
+
+
+def pinned_commit(site_dir: Path, pin: Pin = TOOLKIT) -> tuple[str, str]:
+    """``(commit, subpath)`` of *pin* in ``<site_dir>/package.json`` (subpath ``""`` is the repository root)."""
+    spec = _declared(site_dir, pin) or ""
+    match = pin.spec.match(spec)
     if match is None:
-        raise VerifyError(f"{_TOOLKIT} in {site_dir / 'package.json'} is not a 40-character commit pin: {spec!r}")
-    return match["sha"], match["path"].strip("/")
+        raise VerifyError(f"{pin.package} in {site_dir / 'package.json'} is not a 40-character commit pin: {spec!r}")
+    return match["sha"], (match.groupdict().get("path") or "").strip("/")
 
 
 def _git(args: list[str], cwd: Path, *, stdin: str | None = None) -> str:
@@ -100,21 +132,22 @@ def _installed_blobs(package_dir: Path, files: list[str], scratch: Path) -> dict
     return blobs
 
 
-def verify(site_dir: Path = _SITE_DIR, *, repo_url: str = _REPO_URL) -> int:
-    """Return the number of installed files verified; raise :class:`VerifyError` on any mismatch."""
-    commit, subpath = pinned_commit(site_dir)
-    package_dir = (site_dir / "node_modules" / _TOOLKIT).resolve()
+def verify(site_dir: Path = _SITE_DIR, *, repo_url: str | None = None, pin: Pin = TOOLKIT) -> int:
+    """Return the number of installed files of *pin* verified; raise :class:`VerifyError` on any mismatch."""
+    commit, subpath = pinned_commit(site_dir, pin)
+    package = pin.package
+    package_dir = (site_dir / "node_modules" / package).resolve()
     if not (package_dir / "package.json").is_file():
-        raise VerifyError(f"{_TOOLKIT} is not installed under {site_dir / 'node_modules'}; run pnpm install --frozen-lockfile first")
+        raise VerifyError(f"{package} is not installed under {site_dir / 'node_modules'}; run pnpm install --frozen-lockfile first")
     files = _installed_files(package_dir)
     with tempfile.TemporaryDirectory(prefix="dockitty-verify-") as tmp:
         scratch = Path(tmp)
-        expected = _commit_blobs(repo_url, commit, subpath, scratch)
+        expected = _commit_blobs(repo_url or pin.repo_url, commit, subpath, scratch)
         actual = _installed_blobs(package_dir, files, scratch)
     extra = [name for name in files if name not in expected]
     changed = [name for name in files if name in expected and actual[name] != expected[name]]
     if extra or changed:
-        lines = [f"the installed {_TOOLKIT} does not match {commit}:{subpath}:"]
+        lines = [f"the installed {package} does not match {commit}:{subpath}:"]
         lines += [f"  not in the commit: {name}" for name in extra]
         lines += [f"  content differs:   {name}" for name in changed]
         raise VerifyError("\n".join(lines))
@@ -124,15 +157,22 @@ def verify(site_dir: Path = _SITE_DIR, *, repo_url: str = _REPO_URL) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--site-dir", type=Path, default=_SITE_DIR, help="the site project (default: site/)")
-    parser.add_argument("--repo-url", default=_REPO_URL, help="where to fetch the pinned commit (default: the doc-kitty repository)")
+    parser.add_argument("--repo-url", default=_REPO_URL, help="where to fetch the toolkit's pinned commit (default: the doc-kitty repository)")
+    parser.add_argument(
+        "--design-repo-url", default=DESIGN.repo_url, help="where to fetch the theme package's pinned commit (default: the open-kitty-design repository)"
+    )
     args = parser.parse_args(argv)
-    try:
-        count = verify(args.site_dir, repo_url=args.repo_url)
-    except VerifyError as error:
-        print(f"site-toolkit-verify: {error}", file=sys.stderr)
-        return 1
-    commit, _ = pinned_commit(args.site_dir)
-    print(f"site-toolkit-verify: {count} installed files of {_TOOLKIT} match {commit}.")
+    checks = [(TOOLKIT, args.repo_url)]
+    if _declared(args.site_dir, DESIGN) is not None:
+        checks.append((DESIGN, args.design_repo_url))
+    for pin, url in checks:
+        try:
+            count = verify(args.site_dir, repo_url=url, pin=pin)
+        except VerifyError as error:
+            print(f"site-toolkit-verify: {error}", file=sys.stderr)
+            return 1
+        commit, _ = pinned_commit(args.site_dir, pin)
+        print(f"site-toolkit-verify: {count} installed files of {pin.package} match {commit}.")
     return 0
 
 
