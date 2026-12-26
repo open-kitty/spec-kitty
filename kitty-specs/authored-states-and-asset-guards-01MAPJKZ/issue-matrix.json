@@ -433,7 +433,7 @@
       "wp": "WP12"
     },
     "#8581": {
-      "evidence_ref": "Break 1 WP15 (zeitgeist bound retired), break 2 WP05 (consumer contract test), break 3 WP15 + WP06/WP07 (closed-Mission refusal) + WP12 (notes)",
+      "evidence_ref": "Break 1 WP18 (zeitgeist bound retired, T086, ahead of the pin bump), break 2 WP05 (consumer contract test), break 3 WP07 (meta.json marker discriminator, DM 01MASGBXV8RNGBYRT2MYCZR486) + WP05 (marker at create) + WP15 + WP12 (notes)",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -442,7 +442,7 @@
       "source_file": null,
       "title": "Events 13.0.0 adoption: three Core breaks",
       "verdict": "in-mission",
-      "wp": "WP15"
+      "wp": "WP18"
     },
     "#882": {
       "evidence_ref": "spec-kitty-charter #882, cited for context (reviewer independence for research), another repository",
