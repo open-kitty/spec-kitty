@@ -86,18 +86,6 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/adr/2.x/2026-01-27-11-dual-repository-pattern.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/2.x/2026-01-27-12-two-branch-strategy-for-saas-transformation.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/adr/2.x/2026-01-29-13-target-branch-routing-for-status-commits.md
   tag: current
   divio_type: none
@@ -170,31 +158,13 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/adr/2.x/2026-02-11-1-docker-sandboxed-agent-execution.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/adr/2.x/2026-02-11-2-fresh-context-execution-mode.md
   tag: current
   divio_type: none
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/adr/2.x/2026-02-11-3-entire-checkpoint-import-interoperability.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/adr/2.x/2026-02-11-4-agent-attribution-tracking.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/2.x/2026-02-11-5-task-tracker-agnostic-connector-architecture.md
   tag: current
   divio_type: none
   owning_workstream: none
@@ -230,24 +200,6 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/adr/2.x/2026-02-23-1-doctrine-artifact-governance-model.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/2.x/2026-02-23-2-living-glossary-context-and-curation-model.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/2.x/2026-02-23-3-versioned-1x-2x-docs-site-without-hosted-platform-scope.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/adr/2.x/2026-02-25-1-repurpose-verify-and-doctor-command-taxonomy.md
   tag: current
   divio_type: none
@@ -266,24 +218,6 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/adr/2.x/2026-02-27-1-cli-tracker-surface-gated-by-saas-sync-flag.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/2.x/2026-02-27-2-host-owned-tracker-persistence-boundary.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/2.x/2026-02-27-3-saas-tracker-integration-via-existing-connectors-journey.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/adr/2.x/2026-03-15-1-vertical-slice-test-organisation.md
   tag: current
   divio_type: none
@@ -291,12 +225,6 @@
   current_target: true
   notes: null
 - path: docs/adr/2.x/2026-03-20-1-remove-clarify-slash-command.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/2.x/2026-03-25-1-glossary-type-ownership.md
   tag: current
   divio_type: none
   owning_workstream: none
@@ -338,12 +266,6 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/adr/3.x/2026-04-04-1-tracker-binding-context-is-discovered-not-user-supplied.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/adr/3.x/2026-04-04-2-mission-type-mission-and-mission-run-terminology-boundary.md
   tag: current
   divio_type: none
@@ -351,18 +273,6 @@
   current_target: true
   notes: null
 - path: docs/adr/3.x/2026-04-06-1-wp-state-pattern-for-lane-behavior.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/3.x/2026-04-06-2-connector-auth-binding-separation.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/3.x/2026-04-06-3-github-app-installation-authority.md
   tag: current
   divio_type: none
   owning_workstream: none
@@ -392,12 +302,6 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/adr/3.x/2026-04-08-4-charter-doctrine-not-init-time.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/adr/3.x/2026-04-08-5-shim-generation-supersedes-script-dispatch.md
   tag: current
   divio_type: none
@@ -422,18 +326,6 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/adr/3.x/2026-04-09-2-cli-saas-auth-is-browser-mediated-oauth-not-password.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/3.x/2026-04-11-1-saas-rollout-and-readiness.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/adr/3.x/2026-04-14-1-bulk-edit-occurrence-classification-guardrail.md
   tag: current
   divio_type: none
@@ -441,30 +333,6 @@
   current_target: true
   notes: null
 - path: docs/adr/3.x/2026-04-14-2-agent-skills-renderer-for-codex-and-vibe.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/3.x/2026-04-15-2-explicit-empty-charter-selections-remain-empty.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/3.x/2026-04-17-1-charter-synthesizer-adapter-seam.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/3.x/2026-04-17-2-charter-synthesizer-atomicity.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/3.x/2026-04-19-1-cli-auth-uses-encrypted-file-only-session-storage.md
   tag: current
   divio_type: none
   owning_workstream: none
@@ -488,18 +356,6 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/adr/3.x/2026-04-21-1-private-teamspace-and-repository-sharing-boundary.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/3.x/2026-04-22-5-glossary-chokepoint-p95-measurement.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/adr/3.x/2026-04-25-1-shared-package-boundary.md
   tag: current
   divio_type: none
@@ -507,12 +363,6 @@
   current_target: true
   notes: null
 - path: docs/adr/3.x/2026-04-26-1-contract-pinning-resolved-version.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/3.x/2026-04-26-2-auth-transport-boundary.md
   tag: current
   divio_type: none
   owning_workstream: none
@@ -554,55 +404,13 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/adr/3.x/2026-05-12-2-wp06-charter-encoding-chokepoint-PROPOSED.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/adr/3.x/2026-05-14-1-stale-lane-auto-rebase-classifier-policy.md
   tag: current
   divio_type: none
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/adr/3.x/2026-05-16-1-doctrine-layer-merge-semantics.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/3.x/2026-05-18-1-monorepo-charter-scope.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/3.x/2026-05-18-2-delete-specify-cli-auth-transport.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/adr/3.x/2026-05-19-1-retrospective-default-policy-architecture.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/3.x/2026-05-24-1-charter-freshness-ux-contract.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/3.x/2026-05-24-2-pack-augmentation-vocabulary.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/3.x/2026-05-24-3-shipped-to-built-in-cutover.md
   tag: current
   divio_type: none
   owning_workstream: none
@@ -740,12 +548,6 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/adr/3.x/2026-06-30-1-sync-daemon-identity-and-cleanup-classification.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/adr/3.x/2026-07-01-1-no-legacy-compat-branches-in-resolvers.md
   tag: current
   divio_type: none
@@ -776,12 +578,6 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/adr/3.x/2026-07-15-1-doctrine-offers-charter-activates-runtime-consumes.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/adr/3.x/2026-07-16-1-wp-runtime-state-authority-event-log-eviction.md
   tag: current
   divio_type: none
@@ -800,12 +596,6 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/adr/3.x/2026-07-18-1-charter-yaml-authoring-authority-and-extractor-retirement.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/adr/3.x/2026-07-19-1-wp-runtime-state-event-log-eviction-via-innerstatechanged.md
   tag: current
   divio_type: none
@@ -813,24 +603,6 @@
   current_target: true
   notes: null
 - path: docs/adr/3.x/2026-07-19-2-skill-projection-copies-not-symlinks.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/3.x/2026-07-21-1-in-tension-with-drg-edge.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/3.x/2026-07-21-2-glossary-first-order-doctrine-artefact.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/3.x/2026-07-22-1-gate-binding-content-vs-relationship.md
   tag: current
   divio_type: none
   owning_workstream: none
@@ -848,30 +620,6 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/adr/3.x/2026-07-26-1-drg-edges-are-the-canonical-relationship-authority.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/3.x/2026-07-26-2-doctrine-artefact-pack-layout-convention.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/3.x/2026-07-26-3-impacts-edge-subsumes-in-tension-with.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/3.x/2026-07-28-1-progressive-disclosure-of-doctrine-context.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/adr/3.x/2026-07-29-1-lane-base-recorded-planning-commit.md
   tag: current
   divio_type: none
@@ -879,12 +627,6 @@
   current_target: true
   notes: null
 - path: docs/adr/3.x/2026-07-30-1-consolidated-write-surface-and-consolidate-terminology.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/3.x/2026-08-02-1-charter-wheel-assessment.md
   tag: current
   divio_type: none
   owning_workstream: none
@@ -909,12 +651,6 @@
   current_target: true
   notes: null
 - path: docs/adr/3.x/2026-08-07-1-a-mission-halting-instrument-is-worth-its-cost.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/3.x/2026-08-09-1-project-sync-store-boundary.md
   tag: current
   divio_type: none
   owning_workstream: none
@@ -980,24 +716,6 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/adr/3.x/2026-08-16-1-pack-metadata-manifest-unification.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/3.x/2026-08-16-2-open-packs-is-source-of-truth-for-built-in-doctrine.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/3.x/2026-08-16-3-spec-kitty-internal-is-a-public-org-pack-not-force-shipped.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/adr/3.x/2026-08-16-4-rc-release-channel.md
   tag: current
   divio_type: none
@@ -1029,12 +747,6 @@
   current_target: true
   notes: null
 - path: docs/adr/3.x/2026-09-03-1-explicit-owned-checkout-single-branch-lifecycle.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/3.x/2026-09-06-1-convergence-retirement-and-client-repo-inversion.md
   tag: current
   divio_type: none
   owning_workstream: none
@@ -1076,12 +788,6 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/adr/3.x/2026-09-21-1-kebab-canonical-doctrine-artifact-slug.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/adr/3.x/2026-09-23-1-auto-merge-required-checks-gate.md
   tag: current
   divio_type: none
@@ -1107,24 +813,6 @@
   current_target: true
   notes: null
 - path: docs/adr/3.x/2026-09-26-2-lane-naming-keyed-on-creation-input.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/3.x/2026-09-26-3-hosted-interaction-opt-in.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/3.x/2026-09-27-1-pack-skills-share-commands-through-charter-packs.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/3.x/2026-09-29-1-catalog-languages-states-and-reserved-unknown.md
   tag: current
   divio_type: none
   owning_workstream: none
@@ -1172,12 +860,6 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/adr/4.x/2026-10-03-1-charter-read-write-service-strangler.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/adr/4.x/2026-10-04-1-mission-contracts-waiver-in-meta-json.md
   tag: current
   divio_type: none
@@ -1220,19 +902,7 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/adr/4.x/2026-10-05-3-org-packs-ship-their-builtin-override-sanction.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/adr/4.x/2026-10-06-1-team-kitty-surfaces-are-hidden-unless-drain-is-on.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/4.x/2026-10-06-2-charter-offering-active-charter-and-activation-presets.md
   tag: current
   divio_type: none
   owning_workstream: none
@@ -1280,12 +950,6 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/adr/4.x/2026-10-11-2-a-pack-declares-its-level-in-pack-yaml.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/adr/4.x/2026-10-11-3-acceptance-testing-and-bdd-support.md
   tag: current
   divio_type: none
@@ -1293,12 +957,6 @@
   current_target: true
   notes: null
 - path: docs/adr/4.x/2026-10-12-1-baseline-captured-at-for-review-not-claim.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/4.x/2026-10-12-2-charter-extraction-to-its-own-repository.md
   tag: current
   divio_type: none
   owning_workstream: none
@@ -1328,19 +986,7 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/adr/4.x/2026-10-16-1-extract-charter-offering-first-activation-rework-post-ga.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/adr/4.x/2026-10-17-1-explicit-migration-ledger.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/4.x/2026-10-19-1-activation-ledger-persists-deactivation.md
   tag: current
   divio_type: none
   owning_workstream: none
@@ -1352,19 +998,7 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/adr/4.x/2026-10-22-1-the-java-write-service-is-the-canonical-event-writer.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/adr/4.x/2026-10-26-1-done-judges-every-issue-matrix-row.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/4.x/2026-10-27-1-the-write-service-protocol-is-loopback-http-with-a-bearer-token.md
   tag: current
   divio_type: none
   owning_workstream: none
@@ -1377,12 +1011,6 @@
   current_target: true
   notes: null
 - path: docs/adr/4.x/2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/adr/4.x/2026-10-31-1-charter-write-budget-for-repository-scale-projects.md
   tag: current
   divio_type: none
   owning_workstream: none
@@ -1472,6 +1100,12 @@
   owning_workstream: none
   current_target: true
   notes: null
+- path: docs/adr/4.x/2026-12-25-1-the-orchestrator-api-interface-is-withdrawn.md
+  tag: current
+  divio_type: none
+  owning_workstream: none
+  current_target: true
+  notes: null
 - path: docs/adr/4.x/README.md
   tag: current
   divio_type: none
@@ -1481,6 +1115,12 @@
 - path: docs/adr/README.md
   tag: current
   divio_type: none
+  owning_workstream: none
+  current_target: true
+  notes: null
+- path: docs/adr/RETIRED.md
+  tag: current
+  divio_type: reference
   owning_workstream: none
   current_target: true
   notes: null
@@ -1622,12 +1262,6 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/api/charter-commands.md
-  tag: current
-  divio_type: reference
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/api/cli-commands.md
   tag: current
   divio_type: reference
@@ -1641,12 +1275,6 @@
   current_target: true
   notes: null
 - path: docs/api/environment-variables.md
-  tag: current
-  divio_type: reference
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/api/event-envelope.md
   tag: current
   divio_type: reference
   owning_workstream: none
@@ -1677,12 +1305,6 @@
   current_target: true
   notes: null
 - path: docs/api/missions.md
-  tag: current
-  divio_type: reference
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/api/orchestrator-api.md
   tag: current
   divio_type: reference
   owning_workstream: none
@@ -1786,7 +1408,7 @@
   notes: null
 - path: docs/architecture/00_landscape/README.md
   tag: current
-  divio_type: none
+  divio_type: reference
   owning_workstream: none
   current_target: true
   notes: null
@@ -1802,18 +1424,6 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/architecture/05_ownership_map.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/architecture/06_unified_charter_bundle.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/architecture/README.md
   tag: current
   divio_type: none
@@ -1821,12 +1431,6 @@
   current_target: true
   notes: null
 - path: docs/architecture/acceptance-scenario-contract.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/architecture/activation-ledger-and-charter-contract.md
   tag: current
   divio_type: explanation
   owning_workstream: none
@@ -1862,73 +1466,7 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/architecture/calibration/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/architecture/calibration/documentation.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/architecture/calibration/erp-custom.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/architecture/calibration/research.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/architecture/calibration/software-dev.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/architecture/charter-backend-service-future.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/architecture/charter-pack-usage-journey.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/architecture/charter-synthesis-drg.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/architecture/definition-driven-execution.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/architecture/diagrams/01_context/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/architecture/diagrams/02_containers/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/architecture/diagrams/02_containers/runtime-execution-domain.md
   tag: current
   divio_type: explanation
   owning_workstream: none
@@ -1947,18 +1485,6 @@
   current_target: true
   notes: null
 - path: docs/architecture/divio-documentation.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/architecture/doctrine-kinds.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/architecture/doctrine-relationships.md
   tag: current
   divio_type: explanation
   owning_workstream: none
@@ -2000,12 +1526,6 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/architecture/governed-profile-invocation.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/architecture/host-surface-parity.md
   tag: current
   divio_type: explanation
@@ -2036,19 +1556,7 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/architecture/mission-type-resolution.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/architecture/multi-agent-orchestration.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/architecture/org-doctrine-layer.md
   tag: current
   divio_type: explanation
   owning_workstream: none
@@ -2066,25 +1574,7 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/architecture/profile-load-reliability.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/architecture/retrospective-learning-loop.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/architecture/runtime-loop.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/architecture/spdd-reasons.md
   tag: current
   divio_type: explanation
   owning_workstream: none
@@ -2114,1387 +1604,13 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/architecture/vision/README-1.x.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/architecture/vision/README-2.x.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/architecture/vision/README-3.x.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/architecture/vision/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/architecture/wp-runtime-state-eviction.md
   tag: current
   divio_type: explanation
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/archive/api/batch-api-contract.md
-  tag: current
-  divio_type: reference
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/architecture/01_context/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/architecture/02_containers/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/architecture/02_containers/runtime-execution-domain-2x.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/architecture/03_components/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/architecture/ARCHITECTURE_DOCS_GUIDE.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/architecture/NAVIGATION_GUIDE.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/architecture/feature-detection.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/architecture/gap-analysis-connector-installation-model.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/architecture/launch-readiness-future.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/architecture/team-kitty-saas.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/architecture/zeitgeist-session-identity.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/archive/development/agent-memory-migration-manifest.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/development/agent-memory-workflow-migration-manifest.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/development/reference/process-global-inventory-3115.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/guides/how-to/collaboration/sync-workspaces.md
-  tag: current
-  divio_type: how-to
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/guides/project-sync-consent.md
-  tag: current
-  divio_type: how-to
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/migrations/teamspace-mission-state-920-closeout.md
-  tag: current
-  divio_type: how-to
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/migrations/teamspace-mission-state-repair.md
-  tag: current
-  divio_type: how-to
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/migrations/tracker-egress-refusal.md
-  tag: current
-  divio_type: how-to
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/operations/internal-hosted-readiness.md
-  tag: current
-  divio_type: how-to
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/operations/logged-out-teamspace.md
-  tag: current
-  divio_type: how-to
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/operations/manual-test-plan.md
-  tag: current
-  divio_type: reference
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/operations/sync-daemon-orphan-cleanup.md
-  tag: current
-  divio_type: how-to
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/3-2-doc-publication/3-2-archive-migration-plan.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/3-2-doc-publication/3-2-cli-reference-audit-meta-issues.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/3-2-doc-publication/3-2-cli-reference-methodology.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/3-2-doc-publication/3-2-coord-merge-issue-hygiene-log.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/3-2-doc-publication/3-2-harness-research-method.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/3-2-doc-publication/3-2-information-architecture.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/3-2-doc-publication/3-2-navigation-plan.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/3-2-doc-publication/3-2-publication-checklist.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/3-2-doc-publication/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/3-2-x-approach.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/3-2-x-executive-overview.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/3-2-x-open-core-delivery-plan.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/doctrine/3179-public-api-surface-scoping.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/doctrine/391-doctrine-usage-test.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/doctrine/built-in-doctrine-repo-coupling-audit.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/doctrine/charter-activation-reachability-assessment.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/doctrine/charter-path-resolution-gaps.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/doctrine/creed-and-values-design-as-proposed.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/doctrine/creed-and-values-design-hardened.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/doctrine/doctrine-artifact-selection-preflight.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/doctrine/doctrine-inclusion-assessment.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/doctrine/doctrine-migration-architecture-review.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/doctrine/manifesto-tier-primary-drivers.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/doctrine/manifesto-tier-verdict-and-handover.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/doctrine/mission-b-proposed-scope.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/doctrine/missions-reader-inventory-01KZ6G6H.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/doctrine/next-slice-wheel-mission-types-public-api-research.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/doctrine/runtime-charter-doctrine-boundary.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/doctrine/squad-reports/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/doctrine/squad-reports/architect.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/doctrine/squad-reports/connascence-matrix-measurement.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/doctrine/squad-reports/doctrine-curator.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/doctrine/squad-reports/implementer.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/doctrine/squad-reports/reviewer.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/doctrine/wp-prompt-governance-atdd-findings.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/01KSMG8Y-closeout/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/01KSMG8Y-closeout/baseline.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/01KSMG8Y-closeout/retro.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/01KYW895-verification-evidence.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/2026-06-12-coordination-topology-stabilization.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/2342-retro-summary-nfr/evidence/oracle-proof.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/2342-retro-summary-nfr/report.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/2841-residual-2917-mission-scope.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/2917-runtime-state-birth-cutover-research.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/3-2-0-training-bugs-2007/SYNTHESIS-2007.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/3-2-0-training-bugs-2007/alphonso-systemic.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/3-2-0-training-bugs-2007/debbie-missed-path-reinvestigation.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/3-2-0-training-bugs-2007/debbie-repro-triage.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/3-2-0-training-bugs-2007/pedro-command-drift.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/3-2-0-training-bugs-2007/priti-ticket-mapping.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/3-2-0-training-bugs-2007/priti-tracker-hygiene-log.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/3-2-3-surface-resolution-cluster/00-SYNTHESIS.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/3-2-3-surface-resolution-cluster/alphonso-ssot-verdict.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/3-2-3-surface-resolution-cluster/debbie-live-confirmation.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/3-2-3-surface-resolution-cluster/paula-cluster-consolidation.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/3-2-x-goal-corroboration/DIALECTIC-SYNTHESIS.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/3-2-x-goal-corroboration/SCORING-SYNTHESIS.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/3-2-x-goal-corroboration/caacs-delta-robbie.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/3-2-x-goal-corroboration/corroboration-alphonso-architecture.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/3-2-x-goal-corroboration/corroboration-paula-patterns.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/3-2-x-goal-corroboration/corroboration-priti-planning.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/3-2-x-goal-corroboration/redteam-alphonso-architecture.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/3-2-x-goal-corroboration/redteam-debbie-benefits.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/3-2-x-goal-corroboration/redteam-priti-strategy.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/3-2-x-goal-corroboration/redteam-randy-evidence.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/3-2-x-goal-corroboration/scoring-alphonso-architecture.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/3-2-x-goal-corroboration/scoring-debbie-severity.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/3-2-x-goal-corroboration/scoring-priti-tracker.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/3.2.6-maintenance-brief.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/7114-7115-7656-shard-timings-grounding.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/7588-move-task-agent-rebind-grounding.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/883-mission-type-authority-brief.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/883-research-synthesis.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/architecture-audits/2026-05-11-findings-vs-issues-update.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/architecture-audits/2026-05-11-issue-992-984-audit-comments.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/architecture-audits/2026-05-822-crosscheck.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/architecture-audits/2026-05-caacs-meta-assessment.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/architecture-audits/2026-05-phase3-f1-knowledge-capture-plan.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/architecture-audits/2026-05-phase3-issue-drafts-and-triage.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/architecture-audits/2026-05-spec-kitty-caacs.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/context-factory-readwrite-symmetry/00-SYNTHESIS.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/coord-splitbrain-rootcause.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/coord-trust-mission-scope.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/mission-notes/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/mission-notes/mission-type-completion-arc-research.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/mission-notes/runtime-bridge-delegate-classification.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/naming-identity-ssot-strangler/00-OVERVIEW.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/naming-identity-ssot-strangler/architect-alphonso-intended-design.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/naming-identity-ssot-strangler/caacs-alphonso-forensic-synthesis.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/naming-identity-ssot-strangler/caacs-paula-recurring-defects.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/naming-identity-ssot-strangler/caacs-randy-forensic-split-brain.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/naming-identity-ssot-strangler/caacs-robbie-forensic-dataset.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/naming-identity-ssot-strangler/context-threading-alphonso-design-verdict.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/naming-identity-ssot-strangler/context-threading-pedro-feasibility.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/naming-identity-ssot-strangler/context-threading-randy-adoption-audit.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/naming-identity-ssot-strangler/context-threading-robbie-archaeology.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/naming-identity-ssot-strangler/paula-patterns-duplication-shapes.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/naming-identity-ssot-strangler/planner-priti-related-tickets-sweep.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/naming-identity-ssot-strangler/planner-priti-tracker-landscape.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/naming-identity-ssot-strangler/python-pedro-implementation-feasibility.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/naming-identity-ssot-strangler/randy-reducer-split-brain-map.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/research-notes-csf-2670.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/runtime_and_state_overhaul/01-ticket-capture.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/runtime_and_state_overhaul/02-current-state-map.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/runtime_and_state_overhaul/03-architecture-context.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/runtime_and_state_overhaul/04-doctrine-constraints.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/runtime_and_state_overhaul/05-architectural-synthesis.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/runtime_and_state_overhaul/06-proposed-domains-and-splits.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/runtime_and_state_overhaul/07-existing-pattern-and-domain-extraction.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/runtime_and_state_overhaul/08-architecture-phase-1-summary.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/runtime_and_state_overhaul/09-context-decomposition-model.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/runtime_and_state_overhaul/10-context-needs-capture.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/runtime_and_state_overhaul/11-dialectic-and-revised-claims.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/runtime_and_state_overhaul/12-actor-mental-model.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/runtime_and_state_overhaul/13-dialectic-mission-vs-missionrun.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/runtime_and_state_overhaul/14-model-diagrams.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/runtime_and_state_overhaul/15-dialectic-on-the-domain-model.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/runtime_and_state_overhaul/16-codebase-reassessment-fanout.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/runtime_and_state_overhaul/17-consolidated-domain-model.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/runtime_and_state_overhaul/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/runtime_and_state_overhaul/SESSION-RECAP.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/terminology-sweep-report.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/testing-parallel-ci-topology-status.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/triage/2026-05-25-01KSF9HJ-dir013-sub-issues.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/triage/2026-05-25-01KSF9HJ-test-failure-triage.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/triage/2026-05-26-01KSF9HJ-post-mission-summary.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/triage/2026-05-29-schema-versioning-operator-closure.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/engineering-notes/triage/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/initiatives/2026-02-architecture-discovery-and-restructure/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/initiatives/2026-02-architecture-discovery-and-restructure/brainstorm_index.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/initiatives/2026-02-architecture-discovery-and-restructure/dialectics/dialectic-structured-vs-adhoc.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/initiatives/2026-02-architecture-discovery-and-restructure/lineage/session_start.dump.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/initiatives/2026-02-architecture-discovery-and-restructure/lineage/session_step1.dump.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/initiatives/2026-02-architecture-discovery-and-restructure/proposals/repo_coaching.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/initiatives/2026-02-architecture-discovery-and-restructure/proposals/spec-kitty-doctrine-integration.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/initiatives/2026-02-architecture-discovery-and-restructure/proposals/suggested_architecture_structure.dump.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/initiatives/2026-02-architecture-discovery-and-restructure/user_journey/uj-adhoc-specialist-session.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/initiatives/2026-02-architecture-discovery-and-restructure/user_journey/uj-formalization-session-end.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/initiatives/2026-02-architecture-discovery-and-restructure/user_journey/uj-formalized-approach-to-mission.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/initiatives/2026-03-054-postmortem/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/initiatives/2026-03-doctrine-execution-integration/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/initiatives/2026-04-mission-nomenclature-reconciliation/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/initiatives/2026-04-tracker-binding-context-discovery/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/initiatives/2026-04-tracker-binding-context-discovery/spec-kitty-saas-team-prompt.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/initiatives/2026-04-tracker-binding-context-discovery/spec-kitty-team-prompt.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/initiatives/2026-04-tracker-binding-context-discovery/spec-kitty-tracker-team-prompt.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/initiatives/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/initiatives/test_improvement/IMPLEMENTATION_COMPLETE.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/initiatives/test_improvement/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/initiatives/test_improvement/TESTING_PROGRESS.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/initiatives/test_improvement/TESTING_REQUIREMENTS_ENCODING_AND_PLAN_VALIDATION.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/initiatives/test_improvement/doctrine-alignment.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/investigations/2026-04-14-windows-compatibility-hardening-mission-review.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/investigations/2026-08-declared-but-inert-doctrine-seams.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/investigations/2497-external-observability-endpoints-assessment.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/investigations/2684-task-move-cluster-spec.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/investigations/issue-1111-analysis.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/investigations/issue-797-events-tracker-fork-census.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/investigations/loop-friction-fastfollow-spec.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/investigations/mission-next-compatibility.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/investigations/model-first-schema-generation.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/investigations/review-artifact-write-integrity-3044.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/investigations/wp-op-schema-research/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/investigations/wp-op-schema-research/code-as-is.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/investigations/wp-op-schema-research/feasibility.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/investigations/wp-op-schema-research/roadmap-adr.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/investigations/write-path-topology-root-cause.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/next-mission-mappings/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/next-mission-mappings/issue-documentation-mission-next-mapping.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/next-mission-mappings/issue-plan-mission-next-mapping.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/refactor/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/refactor/degod-unshim-inventory.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/refactor/degod-unshim-roadmap.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/refactor/epic-1111-slice-landing-plan.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/refactor/slice-f-gap-analysis.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/refactor/tasks-py-degod-followup-mission-debrief.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/refactor/wp04-resection-classification-audit.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/research/2026-06-25-event-sync-retention-delivery-synthesis.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/research/README-1.x.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/research/README-2.x.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/reviews/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/reviews/code-review-2026-03-25.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/reviews/pr305-review-resolution-plan.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/reviews/test-execution-report-pr305.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/reviews/test-plan-pr305.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/testing/ci-coverage-gate-tuning.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/testing/ci-coverage-union-audit.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/testing/ci-job-timings.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/testing/friction-burn-down-sequencing.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/testing/mutation-testing-findings.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/testing/qa-tidy-first-sequencing.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/testing/quality_check_structure.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/testing/test-change-coupling-caacs.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/testing/test-suite-acceleration-plan.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/testing/test-suite-friction-audit.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/user_journey/001-project-onboarding-bootstrap.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/user_journey/002-system-architecture-design.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/user_journey/003-system-design-and-shared-understanding.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/user_journey/004-curating-external-practice-into-governance.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/user_journey/005-governance-mission-charter-operations.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/user_journey/evaluation.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/archive/plans/zeitgeist-client-wp01-remaining.md
   tag: current
   divio_type: none
   owning_workstream: none
@@ -3770,12 +1886,6 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/context/charter-overview.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/context/charter.md
   tag: current
   divio_type: explanation
@@ -3788,12 +1898,6 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/context/contextive-glossaries.md
-  tag: current
-  divio_type: how-to
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/context/dossier.md
   tag: current
   divio_type: explanation
@@ -3801,18 +1905,6 @@
   current_target: true
   notes: null
 - path: docs/context/execution.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/context/glossary-conventions.md
-  tag: current
-  divio_type: reference
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/context/governance-files.md
   tag: current
   divio_type: explanation
   owning_workstream: none
@@ -3878,18 +1970,6 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/context/practices-principles.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/context/product-lines.md
-  tag: current
-  divio_type: reference
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/context/spec-driven.md
   tag: current
   divio_type: explanation
@@ -3938,25 +2018,7 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/convergence/charter-fetch.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/convergence/doctrine-drg.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/convergence/interim-ci-producer.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/convergence/landing.md
   tag: current
   divio_type: none
   owning_workstream: none
@@ -4046,25 +2108,7 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/development/how-to/create-a-doctrine-artifact.md
-  tag: current
-  divio_type: how-to
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/development/how-to/create-a-pack-skill.md
-  tag: current
-  divio_type: how-to
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/development/how-to/cutover-guard.md
-  tag: current
-  divio_type: how-to
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/development/how-to/enable-the-internal-pack.md
   tag: current
   divio_type: how-to
   owning_workstream: none
@@ -4107,12 +2151,6 @@
   current_target: true
   notes: null
 - path: docs/development/how-to/service-pins.md
-  tag: current
-  divio_type: how-to
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/development/how-to/sync-packs.md
   tag: current
   divio_type: how-to
   owning_workstream: none
@@ -4316,12 +2354,6 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/guides/how-to/collaboration/build-custom-orchestrator.md
-  tag: current
-  divio_type: how-to
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/guides/how-to/collaboration/manage-agents.md
   tag: current
   divio_type: how-to
@@ -4340,12 +2372,6 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/guides/how-to/collaboration/run-external-orchestrator.md
-  tag: current
-  divio_type: how-to
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/guides/how-to/collaboration/worktrees-with-mcp-agents.md
   tag: current
   divio_type: how-to
@@ -4359,60 +2385,6 @@
   current_target: true
   notes: null
 - path: docs/guides/how-to/governance/connect-to-a-charter-service.md
-  tag: current
-  divio_type: how-to
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/guides/how-to/governance/create-an-org-doctrine-pack.md
-  tag: current
-  divio_type: how-to
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/guides/how-to/governance/extend-charter-for-unsupported-language.md
-  tag: current
-  divio_type: how-to
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/guides/how-to/governance/init-and-project-charter.md
-  tag: current
-  divio_type: how-to
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/guides/how-to/governance/manage-glossary.md
-  tag: current
-  divio_type: how-to
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/guides/how-to/governance/run-governed-mission.md
-  tag: current
-  divio_type: how-to
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/guides/how-to/governance/setup-governance.md
-  tag: current
-  divio_type: how-to
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/guides/how-to/governance/synthesize-doctrine.md
-  tag: current
-  divio_type: how-to
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/guides/how-to/governance/troubleshoot-charter.md
-  tag: current
-  divio_type: how-to
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/guides/how-to/governance/use-retrospective-learning.md
   tag: current
   divio_type: how-to
   owning_workstream: none
@@ -4718,12 +2690,6 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/guides/how-to/monitoring/use-dashboard.md
-  tag: current
-  divio_type: how-to
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/guides/how-to/monitoring/use-operation-history.md
   tag: current
   divio_type: how-to
@@ -4814,12 +2780,6 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/guides/tutorials/charter-governed-workflow.md
-  tag: current
-  divio_type: tutorial
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/guides/tutorials/claude-code-integration.md
   tag: current
   divio_type: tutorial
@@ -4845,12 +2805,6 @@
   current_target: true
   notes: null
 - path: docs/guides/tutorials/multi-agent-workflow.md
-  tag: current
-  divio_type: tutorial
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/guides/tutorials/orchestrator-quickstart.md
   tag: current
   divio_type: tutorial
   owning_workstream: none
@@ -5078,67 +3032,7 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/plans/3-2-x-milestone-roadmap.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/4-0-0-milestone-roadmap.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/4-x-executive-overview.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/plans/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/agent-moment-delivery-4216.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/charter-resolution/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/charter-resolution/program-brief.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/charter-resolution/seeds/seed-m3-operating-procedures.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/charter-resolution/seeds/seed-m4-doctrine-delivery.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/charter-resolution/seeds/seed-m5-kind-complete-cascade.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/charter-resolution/seeds/seed-m6-project-tier-nodes.md
   tag: current
   divio_type: none
   owning_workstream: none
@@ -5156,159 +3050,9 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/plans/doctrine/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/doctrine/charter-sole-door-deferred-issues.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/doctrine/delivery-reachability-wiring-table.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/doctrine/foundational-values-and-creed.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/doctrine/layered-doctrine-resolution-design.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/doctrine/manifesto-program-delivery-sequence.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/doctrine/org-doctrine-layer-architecture-review.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/doctrine/squad-reports/review-round-2026-07-26.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/doctrine/test_quality/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/doctrine/test_quality/doctrine-artefact-series-proposal.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/doctrine/test_quality/mocking-boundary-and-test-slicing-research.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/domains/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/domains/api-dashboard-domain-plan.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/domains/doctrine-charter-domain-plan.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/domains/packs-extraction-domain-plan.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/engineering-notes/2026-07-18-doctrine-driven-p0-remediation-field-report.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/engineering-notes/2026-07-19-migration-contract-step-ownership-field-report.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/engineering-notes/2026-09-21-full-mission-driving-tactical-workarounds-field-report.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/engineering-notes/2026-10-28-review-test-budget.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/engineering-notes/2026-10-30-owned-analysis-currency.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/engineering-notes/2026-10-30-owned-charter-context.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/engineering-notes/2026-10-30-owned-startup-project-gates.md
-  tag: current
-  divio_type: reference
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/engineering-notes/2026-10-31-approved-reopen-feedback.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/engineering-notes/2026-10-31-migration-project-admission.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/plans/engineering-notes/2026-11-06-lane-worktree-friction-research.md
   tag: current
   divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/engineering-notes/2026-11-13-7589-7632-lanes-claim-and-protected-create.md
-  tag: current
-  divio_type: reference
   owning_workstream: none
   current_target: true
   notes: null
@@ -5318,145 +3062,7 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/plans/engineering-notes/2173-infra-logic-separation/00-SYNTHESIS.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/engineering-notes/651-docs-consolidation/02-common-docs-standard.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/engineering-notes/651-docs-consolidation/03-target-structure-mapping.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/engineering-notes/651-docs-consolidation/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/plans/engineering-notes/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/engineering-notes/agent-knowledge-canonical-homes.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/engineering-notes/architectural-review/2026-05-25-deep-dive-architectural-review.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/engineering-notes/architectural-review/2026-09-27-kitty-shared-architecture-alignment.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/engineering-notes/architectural-review/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/engineering-notes/common-docs-section-audit.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/engineering-notes/doctrine-drg-missing-links-analysis.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/engineering-notes/drg-completeness-2843-research.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/engineering-notes/finding/2026-05-24-mission-01KSAF14-orchestration-findings.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/engineering-notes/finding/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/engineering-notes/reflections/2026-05-24-drg-profile-routing-missed-first-pass.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/engineering-notes/reflections/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/engineering-notes/runtime_and_state_overhaul/06-proposed-domains-and-splits.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/events-domain-move/companion-wheel-research.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/events-domain-move/plan.md
-  tag: current
-  divio_type: explanation
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/glossary-doctrine-overhaul-program.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/investigations/2026-08-consumer-repo-layout-portability.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/investigations/2026-08-pack-level-metadata-manifest.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/investigations/2026-08-retrospective-surface-disposition.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/investigations/2684-task-move-cluster-scoping.md
   tag: current
   divio_type: none
   owning_workstream: none
@@ -5468,43 +3074,7 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/plans/investigations/issue-1040-scope-assessment.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/investigations/mission-type-step-model-unification.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/investigations/wp-op-schema-model.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/plans/investigations/wp-op-schema-proposal.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/investigations/wp-op-schema-related-tickets.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/investigations/wp-runtime-state-eviction-scope.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/refactor/slice-f-mission-debrief.md
   tag: current
   divio_type: none
   owning_workstream: none
@@ -5519,1044 +3089,6 @@
 - path: docs/plans/research/session-presence-harness-gaps.md
   tag: current
   divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/testing/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/plans/user_journey/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/00-mandate-and-rulings.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/01-capability-and-responsibility-map.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/02-essential-vs-accidental-complexity.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/03-duplication-and-competing-mechanisms.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/04-candidate-architecture.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/05-obstruction-map.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/06-capability-dispositions.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/07-remediation-roadmap.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/08-constraints-and-acceptance-scenarios.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/09-open-decisions.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/10-test-suite-obstruction-map.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/11-test-suite-recovery-strategy.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/12-control-surface-consolidation.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/13-event-sourced-mission-state.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/14-revisions.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/15-revised-plan.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/16-tracker-triage.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/17-direction-reconciliation.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/18-planning-reset.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/19-dialectic-record.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/20-closure.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/21-consolidated-writeup.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/candidates/CA.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/candidates/CB.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/challenge/candidate-challenge.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/challenge/extension-challenge.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/challenge/steelman.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/dialectic/1A-position.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/dialectic/1A-rebuttal.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/dialectic/1B-position.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/dialectic/1B-rebuttal.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/dialectic/2A-position.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/dialectic/2A-rebuttal.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/dialectic/2B-position.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/dialectic/2B-rebuttal.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/dialectic/3A-position.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/dialectic/3A-rebuttal.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/dialectic/3B-position.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/dialectic/3B-rebuttal.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/direction/direction-2026-11-29.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/direction/reset/AUT.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/direction/reset/CHA.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/direction/reset/CYC.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/direction/reset/EVN.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/direction/rulings-2026-11-29e.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/direction/steer-2026-11-29.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/direction/steer-2026-11-29b.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/direction/steer-2026-11-29c.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/direction/steer-2026-11-29d.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/duplication/catalogue.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/mechanisms/M1.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/mechanisms/M2.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/mechanisms/M3.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/mechanisms/M4.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/mechanisms/M5.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/mechanisms/M6.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/mechanisms/M7.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/mechanisms/M8.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/needs/needs-and-journeys.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/report/wtf-did-we-learn-about-spec-kitty.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/report/wtf-now-for-spec-kitty.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/report/wtf-should-spec-kitty-4-keep-second-edition.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/report/wtf-should-spec-kitty-4-keep.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/squad/ARCH.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/squad/PLAN.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/squad/RES.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/state/E1-state-inventory.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/state/E2-event-sourced-design.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/surfaces/control-surfaces.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/tests/TA-anatomy.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/tests/TB-impact-workspaces-landing.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/tests/TC-impact-lifecycle-types-charter-upgrade.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/tests/TD-architectural-gates.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/tracker/TR-charter-summary.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/tracker/TR-core-charter-summary.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/tracker/TR-core-ci-summary.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/tracker/TR-core-cli-summary.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/tracker/TR-core-landing-deepening.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/tracker/TR-core-landing-summary.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/tracker/TR-core-lifecycle-deepening.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/tracker/TR-core-lifecycle-summary.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/tracker/TR-core-other-1-summary.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/tracker/TR-core-other-2-summary.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/tracker/TR-events-summary.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/tracker/TR-packs-docs-summary.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/writeup/part-1-direction-and-boundaries.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/writeup/part-2-system-as-found.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/architecture-recovery-assessment/2026-11-28/writeup/part-3-tracks-and-decisions.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/dead-code-review/2026-09-30/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/dead-code-review/2026-09-30/first-pass/domain-a-charter-runtime.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/dead-code-review/2026-09-30/first-pass/domain-b-cli-surface.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/dead-code-review/2026-09-30/first-pass/domain-c-workflow-core.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/dead-code-review/2026-09-30/first-pass/domain-d-integrations-rest.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/dead-code-review/2026-09-30/test-only-deep-dive/domain-a-charter-runtime.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/dead-code-review/2026-09-30/test-only-deep-dive/domain-b-cli-surface.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/dead-code-review/2026-09-30/test-only-deep-dive/domain-c-workflow-core.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/dead-code-review/2026-09-30/test-only-deep-dive/domain-d-integrations-rest.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/test-sanitation/assertive-test-suite-sanitation-01KZME3P/final-report.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/test-sanitation/assertive-test-suite-sanitation-01KZME3P/issue-matrix.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/test-sanitation/assertive-test-suite-sanitation-01KZME3P/workflow-evidence.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/tracer-friction-recon/2026-09-26/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/tracer-friction-recon/2026-09-26/coverage-matrix.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/tracer-friction-recon/2026-09-26/findings/slice-1.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/tracer-friction-recon/2026-09-26/findings/slice-2.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/tracer-friction-recon/2026-09-26/findings/slice-3.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/tracer-friction-recon/2026-09-26/findings/slice-4.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/tracer-friction-recon/2026-09-26/issue-coverage/group-A.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/tracer-friction-recon/2026-09-26/issue-coverage/group-B.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/tracer-friction-recon/2026-09-26/issue-coverage/group-C.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/tracer-friction-recon/2026-09-26/issue-coverage/group-D.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/tracer-friction-recon/2026-09-26/issue-coverage/group-E.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/tracer-friction-recon/2026-09-26/issue-coverage/second-opinion.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/00-rulings-and-deviations.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/01-pre-registration.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/02-prediction-packet.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/03-access-requirements.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/04-approval-and-dispatch.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/05-status.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/README.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/dialectic/dialectic-record.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/dialectic/position-A.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/dialectic/position-B.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/dialectic/rebuttal-A.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/dialectic/rebuttal-B.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/evaluation/process-evaluation.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/evaluation/validity-evaluation.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/report/wtf-is-up-with-the-spec-kitty-architecture.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/review/repro-R1.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/review/repro-R2.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/review/repro-R3.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/review/synthesis-challenge.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/review/verdict-challenge.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/review/wording-review.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/synthesis/S-A-differences.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/synthesis/S-A-phase1.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/synthesis/S-B-differences.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/synthesis/S-B-phase1.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/synthesis/S-C-differences.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/synthesis/S-C-phase1.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/synthesis/assurance-gaps.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/synthesis/component-catalogue.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/synthesis/coupling-and-deterioration.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/synthesis/decision-timeline.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/synthesis/dependency-models.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/synthesis/deviation-catalogue.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/synthesis/execution-capability-matrix.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/synthesis/hypothesis-assessment.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/synthesis/independence-and-contracts.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/synthesis/knowledge-model.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/synthesis/open-human-decisions.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/synthesis/quality-attributes-invariants-scenarios.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/workstream-reports/A1.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/workstream-reports/A2.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/workstream-reports/B1.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/workstream-reports/B2.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/workstream-reports/B3.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/workstream-reports/C.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/workstream-reports/C2.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/workstream-reports/CX.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/workstream-reports/D1.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/workstream-reports/D2.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/workstream-reports/E1.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/workstream-reports/E2.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/workstream-reports/E3.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/workstream-reports/F.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/workstream-reports/G1.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/workstream-reports/G2.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/workstream-reports/H06a.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/reports/wayfinder-reconnaissance/2026-11-28/workstream-reports/H06b.md
-  tag: current
-  divio_type: none
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/retrospective-learning-loop.md
-  tag: current
-  divio_type: explanation
   owning_workstream: none
   current_target: true
   notes: null
