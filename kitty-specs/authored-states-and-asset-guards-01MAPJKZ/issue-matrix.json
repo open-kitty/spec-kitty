@@ -12,6 +12,18 @@
       "verdict": "not-applicable",
       "wp": null
     },
+    "#352": {
+      "evidence_ref": "spec-kitty-events #352, another repository: macOS natives dropped; cited by WP12 (macOS needs Java 25)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#382": {
       "evidence_ref": "spec-kitty-events #382, another repository: S1b-alpha consumes its released 13.0.0 contract (spec C-001); no Core work owed",
       "fr": null,
