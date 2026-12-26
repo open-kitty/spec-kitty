@@ -659,6 +659,27 @@ def test_the_path_waiver_beside_a_missing_mission_artifact_states_its_limit(tmp_
     assert output.index("--waive-path-conventions") < output.index("not the missing Mission artifacts: contracts.") < output.index("--lenient")
 
 
+def _missing(paths: list[str], artifact_tokens: list[str]) -> PathValidationResult:
+    notes = [f"expects {path}" for path in paths]
+    return PathValidationResult(mission_name="Software Dev Kitty", required_paths={}, missing_paths=paths, missing_artifact_tokens=artifact_tokens, warnings=notes)
+
+
+@pytest.mark.parametrize(
+    ("paths", "artifact_tokens", "layout_missing"),
+    [([], [], False), (["src/"], [], True), (["contracts/"], ["contracts"], False), (["src/", "contracts/"], ["contracts"], True)],
+    ids=["nothing", "layout", "artifact", "both"],
+)
+def test_layout_missing_is_true_only_for_a_missing_layout_path(paths: list[str], artifact_tokens: list[str], layout_missing: bool) -> None:
+    """#7791: the one answer both the guidance and the accept seam use."""
+    assert _missing(paths, artifact_tokens).layout_missing is layout_missing
+
+
+def test_the_waiver_limit_names_each_missing_artifact_once() -> None:
+    """#7791: two declared paths routed to one artifact name it once."""
+    output = _missing(["src/", "a/contracts/", "b/contracts/"], ["contracts", "contracts"]).format_errors()
+    assert "not the missing Mission artifacts: contracts." in output
+
+
 def test_advisory_text_carries_the_per_type_remap_but_no_waiver_lines(tmp_path: Path) -> None:
     repo_root = _go_style_repo(tmp_path)
     result = validate_mission_paths(_software_dev_stub(), repo_root, feature_dir=repo_root / "kitty-specs" / "010-mission", mission_type="software-dev")

@@ -84,6 +84,15 @@ class PathValidationResult:
         """True when every required path exists."""
         return not self.missing_paths
 
+    @property
+    def layout_missing(self) -> bool:
+        """True when a missing path is a layout path, not a Mission artifact (#7791).
+
+        Only a layout path is cleared by a path-convention waiver; ``missing_artifact_tokens``
+        holds one token per missing artifact path, so any surplus miss is layout.
+        """
+        return len(self.missing_paths) > len(self.missing_artifact_tokens)
+
     def format_warnings(self) -> str:
         """Return human-readable warning text (the advisory form: ``--lenient`` or a waiver).
 
@@ -137,9 +146,9 @@ class PathValidationResult:
             return ["", _LENIENT_GUIDANCE_LINE]
         if not self.missing_artifact_tokens:
             return [*_WAIVER_GUIDANCE_LINES, _LENIENT_GUIDANCE_LINE]
-        if len(self.missing_paths) == len(self.missing_artifact_tokens):
+        if not self.layout_missing:
             return ["", _LENIENT_GUIDANCE_LINE]
-        artifacts = ", ".join(self.missing_artifact_tokens)
+        artifacts = ", ".join(dict.fromkeys(self.missing_artifact_tokens))
         return [*_WAIVER_GUIDANCE_LINES, f"These two cover layout paths only, not the missing Mission artifacts: {artifacts}.", _LENIENT_GUIDANCE_LINE]
 
     def _mission_type_label(self) -> str:

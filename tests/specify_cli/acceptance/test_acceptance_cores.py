@@ -362,6 +362,7 @@ class TestEvaluatePathConventions:
             lambda *_a, **_k: SimpleNamespace(
                 missing_paths=["src/"],
                 missing_artifact_tokens=["contracts", "src"],
+                layout_missing=False,
                 format_errors=lambda **_k: "missing src/",
             ),
         )
@@ -379,6 +380,7 @@ class TestEvaluatePathConventions:
             lambda *_a, **_k: SimpleNamespace(
                 missing_paths=["src/"],
                 missing_artifact_tokens=[],
+                layout_missing=True,
                 format_warnings=lambda: "missing src/ (advisory)",
             ),
         )
@@ -443,6 +445,7 @@ class TestEvaluatePathConventions:
             lambda *_a, **_k: SimpleNamespace(
                 missing_paths=["src/"],
                 missing_artifact_tokens=[],
+                layout_missing=True,
                 format_errors=lambda **_k: "",
             ),
         )
