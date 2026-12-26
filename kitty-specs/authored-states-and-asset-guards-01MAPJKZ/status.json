@@ -1,7 +1,7 @@
 {
-  "event_count": 74,
-  "last_event_id": "01MAS0EZR2JGD7FNVHQTD61XQ3",
-  "materialized_at": "2026-12-26T11:06:05.442054+00:00",
+  "event_count": 75,
+  "last_event_id": "01MAS0GJR7G2V0GD30CMW5J9H5",
+  "materialized_at": "2026-12-26T11:06:57.671157+00:00",
   "mission_number": "",
   "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
   "mission_type": "software-dev",
@@ -12,22 +12,22 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 1,
+    "for_review": 0,
     "in_progress": 0,
-    "in_review": 1,
+    "in_review": 2,
     "planned": 9
   },
   "work_packages": {
     "WP01": {
       "actor": "claude",
       "agent": "claude",
-      "agent_profile": "python-pedro",
+      "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 0,
       "implementer_of_record": "claude",
-      "lane": "for_review",
-      "last_event_id": "01MAS0CQ48TW9C8XC91MWJXYDM",
-      "last_transition_at": "2026-12-26T11:04:51.080249+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MAS0GJR7G2V0GD30CMW5J9H5",
+      "last_transition_at": "2026-12-26T11:06:57.671157+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-26T02:52:47Z – claude – shell_pid=2666 – Blocked before any edit: Open Packs v0.5.0 (tag object ee07bc34, commit 1db6950a43) foundation lifecycles/work-package.lifecycle.yaml carries 'on_transition: [executor_action: land]' on approved->done. This Core (lane-a, and lanes b/c/d/k/n: LIFECYCLE_TRANSITION_FIELDS = from,to,event,guard) refuses it: read_supply(packs/foundation, mission_type=software-dev) -> MISSION_DEFINITION_UNSUPPORTED_FIELD ('on_transition' is not a field this Core executes). Without that key the definition loads with the 9-state lifecycle. Re-pinning would make software-dev unloadable for every fixture. Needs an Operator/coordinator decision (WP04 accepting on_transition as recorded-not-executed, an overlay, or another tag). Also: at v0.5.0 'research' lives in packs/planning-analysis and 'qa' in packs/quality-assurance, not foundation. plan/research/documentation/qa/cave-dev load; research-inquiry stops at LIFECYCLE_NOT_RECORDABLE as expected. Nothing committed.",
@@ -35,9 +35,9 @@
         "Ready for review"
       ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 15241,
-      "shell_pid_created_at": "1798274835.71",
+      "role": "reviewer",
+      "shell_pid": 10955,
+      "shell_pid_created_at": "1798283208.13",
       "subtasks": {
         "T001": "done",
         "T002": "done",
