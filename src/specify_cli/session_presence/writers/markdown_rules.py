@@ -473,8 +473,30 @@ def _normalize_legacy_glyphs(text: str) -> str:
     return text
 
 
+# The dispatch paragraph released builds wrote before it named recording the Op
+# (4.0.0rc9 and earlier). Rewriting it to today's wording keeps such a block
+# provably ours. Frozen: append a pair when the paragraph changes again.
+_LEGACY_LINES = (
+    (
+        "\n  If you know the right profile, pass it to skip routing:\n",
+        "\n  If you work under a named profile, record it:\n",
+    ),
+    (
+        "\n  Reason: `spec-kitty dispatch` loads governance context, routes the request,\n"
+        "  and opens the Op. Skipping it produces ungoverned, untracked responses.\n",
+        "\n  Reason: `spec-kitty dispatch` opens and records the Op (a stated profile is\n  recorded unverified). Skipping it leaves the work untracked.\n",
+    ),
+)
+
+
+def _normalize_legacy_lines(text: str) -> str:
+    for old_lines, current_lines in _LEGACY_LINES:
+        text = text.replace(old_lines, current_lines)
+    return text
+
+
 def _canonical_for(block: str, content: SessionPresenceContent) -> bool:
-    normalized = _normalize_legacy_glyphs(block.replace("\r\n", "\n"))
+    normalized = _normalize_legacy_lines(_normalize_legacy_glyphs(block.replace("\r\n", "\n")))
     header = _parse_header(normalized)
     if header is None:
         return False

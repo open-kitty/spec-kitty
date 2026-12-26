@@ -105,6 +105,49 @@ def test_a_block_written_before_devin_joined_is_refreshed(tmp_path: Path, versio
     assert text.count("<!-- spec-kitty:orientation -->") == 1
 
 
+#: A block exactly as the released 4.0.0rc9 wrote it: its invocation line names
+#: the roster before devin joined, and its dispatch paragraph predates the
+#: record-the-Op wording (c31d2fa3a).
+_RC9_BLOCK = (
+    "<!-- spec-kitty:orientation -->\n"
+    "**Spec Kitty v4.0.0rc9** - project: demo (healthy)\n"
+    "\n"
+    "Two usage patterns:\n"
+    "- **Full mission** (spec -> plan -> tasks -> implement -> review -> merge):\n"
+    '  trigger: "spec out", "create a mission", "write a spec", "plan this"\n'
+    f"  -> run {_FORMS_BEFORE_DEVIN}\n"
+    "- **Lightweight dispatch** (ad-hoc fix, question, or advice - no mission created):\n"
+    '  trigger: "hey spec kitty", "use spec kitty to", "spec kitty <anything>"\n'
+    '  -> **ALWAYS run `spec-kitty dispatch "<request verbatim>"` - do NOT answer directly.**\n'
+    "  If you know the right profile, pass it to skip routing:\n"
+    '  `spec-kitty dispatch "<request verbatim>" --profile <profile-id>`\n'
+    "  Reason: `spec-kitty dispatch` loads governance context, routes the request,\n"
+    "  and opens the Op. Skipping it produces ungoverned, untracked responses.\n"
+    "  After finishing the work, close the Op with the command printed in the capsule\n"
+    "  (`spec-kitty profile-invocation complete --invocation-id <id> --outcome <done|failed|abandoned>`).\n"
+    "<!-- /spec-kitty:orientation -->\n"
+)
+
+
+def test_a_block_written_by_rc9_is_refreshed(tmp_path: Path) -> None:
+    """The released 4.0.0rc9 block, byte for byte, is Spec Kitty's and is rewritten."""
+    (tmp_path / "AGENTS.md").write_text(f"# Notes\n\n{_RC9_BLOCK}", encoding="utf-8")
+
+    get_writer("codex").write(tmp_path, _content())
+
+    text = (tmp_path / "AGENTS.md").read_text(encoding="utf-8")
+    assert text == f"# Notes\n\n{_content().render()}"
+
+
+def test_legacy_dispatch_lines_map_onto_the_current_render() -> None:
+    """Each frozen rewrite lands on text today's block still carries; a paragraph
+    change that forgets to append its old form fails here, not in the field."""
+    from specify_cli.session_presence.writers.markdown_rules import _LEGACY_LINES
+
+    for _old, current in _LEGACY_LINES:
+        assert current in _content().render()
+
+
 def test_a_block_naming_another_roster_is_refreshed(tmp_path: Path) -> None:
     """Any roster the renderer could have produced is Spec Kitty's, so the next
     agent added or removed needs no new frozen form."""
