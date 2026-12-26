@@ -2,9 +2,8 @@
 
 Core holds no requirement kind of its own: a Mission's kinds come only from the
 ``requirement_kinds`` its recorded definition declares. These are the
-declarations of Open Packs v0.3.0's six Mission Types, read from the vendored
-definitions (``tests/_support/mission_definition.py`` names the overlay that
-carries them), plus one unfamiliar definition with prefixes no Open Packs type
+declarations of the six pinned Mission Types, read from the staged definitions
+of the vendored Open Packs release (``tests/_support/mission_definition.py``), plus one unfamiliar definition with prefixes no Open Packs type
 uses, so a test can pass the kinds a real Mission would have.
 """
 
@@ -39,7 +38,7 @@ def declare(*kinds: tuple[str, str]) -> RequirementKinds:
 
 
 def _declared_by(mission_type: str) -> RequirementKinds:
-    """The kinds the vendored definition of ``mission_type`` declares (Open Packs v0.3.0's list, verbatim)."""
+    """The kinds the pinned definition of ``mission_type`` declares, verbatim."""
     from tests._support.mission_definition import PINNED_DEFINITIONS
 
     data = yaml.safe_load((PINNED_DEFINITIONS / mission_type / f"{mission_type}.mission-type.yaml").read_text(encoding="utf-8"))

@@ -19,7 +19,6 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
-import tarfile
 import types
 from pathlib import Path
 from typing import Any
@@ -42,6 +41,7 @@ from specify_cli.core import charter_provider as cp
 from specify_cli.core import governance_provider as gp
 from specify_cli.status import Lane
 from specify_cli.status.store import read_events
+from tests._support.mission_definition import PINNED_PACKS
 from tests.core.test_charter_provider import _install, _Service, _served_foundation
 from tests.next.test_asset_carriage import FOUNDATION, build_pack
 from tests.specify_cli.cli.commands.agent.test_tasks_move_task_cli_4899 import _FEEDBACK_BODY, _PARITY_MISSION_SLUG, _build_in_review_repo
@@ -50,9 +50,8 @@ from tests.specify_cli.cli.commands.agent.test_tasks_move_task_cli_4899 import _
 TRANSITION_ACTION_RECORDED = "TRANSITION_ACTION_RECORDED"
 MALFORMED = "MISSION_DEFINITION_MALFORMED"
 
-#: The released Open Packs whose foundation lifecycle first carries an action (research R-9).
-_OPEN_PACKS = Path("/home/user/open-kitty/open-packs")
-_OPEN_PACKS_V050 = "1db6950a43"
+#: The released Open Packs whose foundation lifecycle first carries an action (research R-9), vendored unmodified.
+_FOUNDATION_PACK = PINNED_PACKS / "foundation"
 
 _ASSET_ID = "mark-ran"
 _ENTRY = "mark_ran.py"
@@ -104,21 +103,11 @@ def _actions_of(definition: Any, edge: tuple[str, str]) -> list[tuple[str, str, 
 
 @pytest.mark.integration
 def test_open_packs_v050_software_dev_stages_through_the_supply_route(tmp_path: Path) -> None:
-    # The acceptance proof: the release is supplied as released, from a `git archive` export, never edited.
-    if not (_OPEN_PACKS / ".git").exists():
-        pytest.skip(f"no Open Packs clone at {_OPEN_PACKS}")
-    archive = tmp_path / "open-packs.tar"
-    exported = subprocess.run(
-        ["git", "-C", str(_OPEN_PACKS), "archive", "--format=tar", "-o", str(archive), _OPEN_PACKS_V050, "packs/foundation"], capture_output=True, text=True
-    )
-    if exported.returncode != 0:
-        pytest.skip(f"Open Packs {_OPEN_PACKS_V050} is not in the clone: {exported.stderr.strip()}")
-    with tarfile.open(archive) as members:
-        members.extractall(tmp_path / "export", filter="data")
+    # The acceptance proof: the release is supplied as released, from the vendored `git archive` export, never edited.
     staging = tmp_path / "staging"
     staging.mkdir()
 
-    (definition,) = read_supply(tmp_path / "export" / "packs" / "foundation", staging, mission_type="software-dev")
+    (definition,) = read_supply(_FOUNDATION_PACK, staging, mission_type="software-dev")
 
     assert definition.lifecycle is not None
     assert len(definition.lifecycle.states) == 9

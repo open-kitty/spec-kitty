@@ -120,6 +120,10 @@ def _create_mission(repo: Path, run_cli: RunCli) -> str:
     )
     slug = str(json.loads(created.stdout)["mission_slug"])
     feature_dir = repo / "kitty-specs" / slug
+    # The released software-dev declares the ``contracts/`` deliverable (open-kitty/open-packs#436); this Mission defines none.
+    meta = json.loads((feature_dir / "meta.json").read_text(encoding="utf-8"))
+    meta.update(contracts="none", contracts_rationale="The reproduction's modules expose no interface.")
+    (feature_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     (feature_dir / "spec.md").write_text("# Spec\n\n## Requirements\n\n" + "".join(f"- **FR-00{n}**: module {n} works.\n" for n in (1, 2, 3)), encoding="utf-8")
     (feature_dir / "plan.md").write_text("# Plan\n\nThree modules.\n", encoding="utf-8")
     (feature_dir / "tasks").mkdir(exist_ok=True)

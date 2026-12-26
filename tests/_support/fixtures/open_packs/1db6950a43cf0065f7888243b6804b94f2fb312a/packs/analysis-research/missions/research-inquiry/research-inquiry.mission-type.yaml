@@ -1,0 +1,120 @@
+schema_version: '1.0'
+id: research-inquiry
+title: Research inquiry
+description: Frame a question into lines of inquiry, investigate each, have an opposed reviewer challenge each finding, and publish what held and what did not.
+content: |-
+  A research inquiry answers one framed question through lines of inquiry. Each line is a Work Package on the
+  research-inquiry lifecycle: proposed, investigating, challenged, then accepted or rejected.
+
+  - The question states the objective and the evidential standard an answer must meet. The route and the
+    conclusion are the researcher's.
+  - Every finding cites its sources in its evidence note, and keeps evidence apart from interpretation.
+  - An opposed reviewer attacks each finding before it is accepted or rejected, and may send it back for more
+    evidence.
+  - A refuted line is a finding too: publish what was rejected, and why, beside what was accepted.
+  - Every inquiry frames at least one line: a question with no sub-questions is framed as a single line.
+    Every line may turn out to be out of scope: the inquiry still completes, and publishes what it found.
+work_package_lifecycle:
+  lifecycle: research-inquiry
+expected_output_artifacts:
+- artifact_key: output.findings.published
+  artifact_class: output
+  path_pattern: findings.md
+  blocking: true
+steps:
+- id: frame-question
+  title: Frame the question
+  description: State the question, the evidential standard an answer must meet, and the lines of inquiry to open.
+  role: researcher
+  prompt_path: steps/frame-question.prompt.md
+  expected_output_artifacts:
+  - artifact_key: input.question.framed
+    artifact_class: input
+    path_pattern: question.md
+    blocking: true
+  - artifact_key: output.inquiries.per_line
+    artifact_class: output
+    path_pattern: inquiries/*.md
+    blocking: true
+- id: investigate
+  title: Investigate
+  description: Gather evidence for each open line of inquiry, record what it shows with its sources, and submit it.
+  role: researcher
+  prompt_path: steps/investigate.prompt.md
+  expected_input_artifacts:
+  - artifact_key: input.question.framed
+    path_pattern: question.md
+    blocking: true
+  expected_output_artifacts:
+  - artifact_key: evidence.inquiry.notes
+    artifact_class: evidence
+    path_pattern: evidence/*.md
+  work_package_moves:
+  - transition:
+      from: proposed
+      to: investigating
+  - transition:
+      from: proposed
+      to: rejected
+  - transition:
+      from: investigating
+      to: challenged
+  completes_when:
+    work_packages_in:
+    - challenged
+    - accepted
+    - rejected
+- id: challenge-findings
+  title: Challenge the findings
+  description: An opposed reviewer attacks each finding; each line is sent back for more evidence, accepted or rejected.
+  role: reviewer
+  prompt_path: steps/challenge-findings.prompt.md
+  expected_input_artifacts:
+  - artifact_key: evidence.inquiry.notes
+    path_pattern: evidence/*.md
+  expected_output_artifacts:
+  - artifact_key: evidence.challenge.reviews
+    artifact_class: evidence
+    path_pattern: challenges/*/*.review.md
+  transitions:
+  - to: investigate
+    event: reinvestigate
+  - to: publish-findings
+    event: all_decided
+  work_package_moves:
+  - transition:
+      from: challenged
+      to: investigating
+  - transition:
+      from: challenged
+      to: accepted
+  - transition:
+      from: challenged
+      to: rejected
+  completes_when:
+    work_packages_in:
+    - investigating
+    - accepted
+    - rejected
+- id: publish-findings
+  title: Publish the findings
+  description: Write up what held and what did not, with the uncertainty that remains.
+  role: researcher
+  prompt_path: steps/publish-findings.prompt.md
+  expected_input_artifacts:
+  - artifact_key: evidence.challenge.reviews
+    path_pattern: challenges/*/*.review.md
+  expected_output_artifacts:
+  - artifact_key: output.findings.published
+    artifact_class: output
+    path_pattern: findings.md
+    blocking: true
+  transitions:
+  - to: end
+    event: published
+  - to: investigate
+    event: reinvestigate
+  completes_when:
+    work_packages_in:
+    - accepted
+    - rejected

@@ -8,13 +8,15 @@ No quarantined ``spec_kitty_runtime`` references are needed.
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 
-from tests._support.mission_definition import record_mission_type
+from tests._support.mission_definition import record_mission_type, record_without_lifecycle
 from runtime.next._internal_runtime.schema import NextDecision
+from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME
 from runtime.next.decision import (
     Decision,
     DecisionKind,
@@ -553,7 +555,17 @@ class TestLegacyImplementHandout:
     The incumbent ``implement`` handed out a claimable ``planned`` Work Package, then an
     ``in_progress`` one, and never a ``claimed`` one: a claim is agent A's, and agent B
     must not be handed it.
+
+    A ratchet of the legacy reading: the Mission records the pinned software-dev with its
+    lifecycle removed (the released definition authors one, under which its implement step
+    declares ``claimed -> in_progress``). WP09 deletes the reading and this class with it.
     """
+
+    @pytest.fixture
+    def feature_dir(self, feature_dir: Path) -> Path:
+        shutil.rmtree(feature_dir / FROZEN_DEFINITION_DIRNAME)
+        record_without_lifecycle(feature_dir)
+        return feature_dir
 
     @staticmethod
     def _board(feature_dir: Path, lanes: dict[str, str]) -> Path:

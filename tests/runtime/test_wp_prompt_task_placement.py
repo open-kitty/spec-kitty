@@ -91,16 +91,18 @@ def _assert_task_prompt(decision: Decision, *, action: str, repo_root: Path, mis
     # Afterimage R4: Core does not offer its own repository's docs/ layout as authority to every project.
     assert "docs/adr/" not in prompt and "Authority references" not in prompt
 
+    # The Mission records the pinned software-dev, which authors its work-package lifecycle: the prompt
+    # closes with the moves the step declares from where WP01 stands (the recorded lifecycle decides).
+    when_done = prompt.partition("WHEN DONE:")[2]
+    verb = f"spec-kitty agent action {action} WP01 --agent {decision.agent} --mission {mission_slug}"
+    assert f"step '{action}' declares these moves from it:" in when_done
+    assert verb in when_done
     if action == "implement":
-        assert f"mark-status WP01.1 WP01.2 --wp WP01 --status done --mission {mission_slug}" in prompt
         # #8525: next claims nothing, so its prompt opens with the claim, before the work and the commit step.
-        claim = f"spec-kitty agent action implement WP01 --agent {decision.agent} --mission {mission_slug}"
-        assert claim in prompt
-        assert prompt.index(claim) < prompt.index(_WP_PROMPT_START) < prompt.index("WHEN DONE:")
+        assert prompt.index(verb) < prompt.index(_WP_PROMPT_START) < prompt.index("WHEN DONE:")
     else:
-        assert "agent action implement" not in prompt
+        assert "agent action implement WP01" not in prompt
         assert "REVIEW COMMANDS:" in prompt
-        assert "APPROVE:" in prompt
     return prompt
 
 

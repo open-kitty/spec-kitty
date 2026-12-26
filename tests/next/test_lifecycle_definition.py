@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 import yaml
 
-from runtime.next.lifecycle_definition import legacy_interpretation
+from runtime.next.lifecycle_definition import legacy_interpretation, work_package_lifecycle
 from runtime.next.mission_definition import (
     SUPPLIED_DEFINITIONS_DIR,
     MissionDefinitionAlteredError,
@@ -31,7 +31,7 @@ from runtime.next.mission_definition import (
 )
 from specify_cli.status.models import Lane
 from specify_cli.status.wp_state import wp_state_for
-from tests._support.mission_definition import PINNED_DEFINITIONS
+from tests._support.mission_definition import PINNED_DEFINITIONS, strip_lifecycle
 
 pytestmark = pytest.mark.unit
 
@@ -355,8 +355,20 @@ def test_the_research_inquiry_specimen_is_not_recordable(tmp_path: Path) -> None
 # -- the legacy seam (US4, NFR-002) --------------------------------------------
 
 
-def test_a_definition_recorded_without_a_lifecycle_runs_under_the_incumbent_machine() -> None:
-    legacy = legacy_interpretation(load_mission_definition(PINNED_DEFINITIONS / "software-dev"))
+def test_the_pinned_software_dev_runs_under_its_recorded_lifecycle() -> None:
+    """The released software-dev authors the foundation ``work-package`` lifecycle: that decides, not the legacy reading."""
+    definition = load_mission_definition(PINNED_DEFINITIONS / "software-dev")
+
+    assert definition.lifecycle is not None
+    assert definition.lifecycle.id == "work-package"
+    assert legacy_interpretation(definition) is None
+    assert work_package_lifecycle(definition) is definition.lifecycle
+
+
+def test_a_definition_recorded_without_a_lifecycle_runs_under_the_incumbent_machine(tmp_path: Path) -> None:
+    """The legacy seam's ratchet (WP09 deletes the reading): the pinned software-dev with its lifecycle removed."""
+    directory = strip_lifecycle(Path(shutil.copytree(PINNED_DEFINITIONS / "software-dev", tmp_path / "software-dev")))
+    legacy = legacy_interpretation(load_mission_definition(directory))
 
     assert legacy is not None
     assert legacy.initial == Lane.PLANNED.value

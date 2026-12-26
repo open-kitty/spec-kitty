@@ -6,7 +6,13 @@ extend = "pyproject.toml"
 # there for the audit trail are not runtime or test code and were never held
 # to repo lint or format conventions. One rule that follows the archive
 # freeze, not a per-file list (#8399).
-extend-exclude = ["kitty-specs/**"]
+extend-exclude = [
+    "kitty-specs/**",
+    # Open Packs releases vendored unmodified (``git archive``) as test fixtures
+    # (tests/_support/mission_definition.py): they are upstream's bytes, held to
+    # upstream's conventions, and editing one would break the pin.
+    "tests/_support/fixtures/open_packs/**",
+]
 
 # Generated Ruff baseline for the legacy lint debt present on origin/main as of 2026-05-01.
 # Keep new files under the existing Ruff rule set while allowing cleanup to happen file-by-file.

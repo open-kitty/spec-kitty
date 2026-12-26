@@ -1,0 +1,10 @@
+schema_version: '1.0'
+id: evidence-cited
+title: The evidence note cites a source
+description: A line of inquiry goes to challenge only when its evidence note names at least one source. It checks that a citation is present, not that the evidence is adequate; adequacy is the opposed reviewer's judgement in challenge. It reads the guard/1 input (Charter ADR-0054 decision 4, as amended on 2026-12-25) and, of its parameters, exactly parameters.repository_root, parameters.work_package_id and parameters.mission_directory; until the executor supplies them, every move this guard protects blocks (it fails closed).
+interface: guard/1
+implemented_by: asset:evidence-cited-guard
+limits:
+  timeout_seconds: 30
+  network: false
+on_indeterminate: block

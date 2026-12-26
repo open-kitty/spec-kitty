@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from tests._support.mission_definition import record_mission_type
+from tests._support.mission_definition import record_without_lifecycle
 from runtime.next.decision import DecisionKind
 from specify_cli.status.models import Lane, StatusEvent
 from tests._support.status_seed import seed_status_event
@@ -37,7 +37,8 @@ def _scaffold(
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text(json.dumps(direct_on_main_meta("software-dev")), encoding="utf-8")
-    record_mission_type(feature_dir)
+    # A legacy-reading ratchet (test_definition_driven_steps.py): recorded without a lifecycle; WP09 deletes the reading.
+    record_without_lifecycle(feature_dir)
     (feature_dir / "spec.md").write_text("# Spec\n", encoding="utf-8")
     (feature_dir / "plan.md").write_text("# Plan\n", encoding="utf-8")
     (feature_dir / "tasks.md").write_text("# Tasks\n", encoding="utf-8")

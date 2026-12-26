@@ -33,7 +33,7 @@ from runtime.next.mission_definition import (
     render_step_prompt,
     supplied_definition,
 )
-from tests._support.mission_definition import ALL_PINNED_MISSION_TYPES, OPEN_PACKS_SHA, PINNED_DEFINITIONS
+from tests._support.mission_definition import ALL_PINNED_MISSION_TYPES, OPEN_PACKS_SHA, PINNED_DEFINITIONS, PINNED_PACKS, strip_lifecycle
 
 pytestmark = pytest.mark.unit
 
@@ -280,7 +280,7 @@ def _edit_pinned(directory: Path, change) -> None:
 def test_the_fixture_holds_every_mission_type_of_the_pinned_revision() -> None:
     """The positive control below covers every type Open Packs carries at the pin, not a chosen few."""
     assert sorted(entry.name for entry in PINNED_DEFINITIONS.iterdir() if entry.is_dir()) == sorted(ALL_PINNED_MISSION_TYPES)
-    assert OPEN_PACKS_SHA in PINNED_DEFINITIONS.parts
+    assert OPEN_PACKS_SHA in PINNED_PACKS.parts
 
 
 @pytest.mark.parametrize("mission_type", ALL_PINNED_MISSION_TYPES)
@@ -399,8 +399,11 @@ def test_a_new_id_declaring_the_same_steps_has_the_same_capabilities(tmp_path: P
 
 
 def test_a_software_dev_id_without_work_package_steps_is_not_code_producing(tmp_path: Path) -> None:
-    """The inverse case: the id grants nothing (on the base, ``software-dev`` was code-producing whatever it declared)."""
-    directory = _pinned(tmp_path, "software-dev")
+    """The inverse case: the id grants nothing (on the base, ``software-dev`` was code-producing whatever it declared).
+
+    The lifecycle declaration goes too: a declared lifecycle is what makes a definition code-producing.
+    """
+    directory = strip_lifecycle(_pinned(tmp_path, "software-dev"))
     _edit_pinned(directory, lambda data: data.update(steps=[step for step in data["steps"] if step["id"] not in {"implement", "review"}]))
 
     definition = load_mission_definition(directory)
