@@ -422,7 +422,7 @@ def evaluate_path_conventions(
     paths_waived, paths_notice = _path_conventions_waiver_effect(
         planning_read_dir,
         path_conventions_waiver_reason,
-        layout_missing=len(path_result.missing_paths) > len(path_result.missing_artifact_tokens),
+        layout_missing=path_result.layout_missing,
         missing_artifacts=unwaived_artifacts,
     )
     waiver_notice = _joined_notice(waiver_notice, paths_notice)
