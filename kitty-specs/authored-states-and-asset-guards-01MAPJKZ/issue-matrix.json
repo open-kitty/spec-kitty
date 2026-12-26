@@ -181,7 +181,7 @@
       "wp": null
     },
     "#421": {
-      "evidence_ref": "spec-kitty-events #421: Events retires zeitgeist_attrs; WP15 drops Core's import",
+      "evidence_ref": "spec-kitty-events #421: Events retires zeitgeist_attrs; WP18 (T086) drops Core's import ahead of the pin bump (DM 01MASGBG66E2PQ8TDJQJJKMH5D)",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -190,7 +190,7 @@
       "source_file": null,
       "title": null,
       "verdict": "in-mission",
-      "wp": "WP15"
+      "wp": "WP18"
     },
     "#426": {
       "evidence_ref": "spec-kitty-events #426 (Ghost Town), another repository; Core consumes 13.0.0",
