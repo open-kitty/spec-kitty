@@ -1723,7 +1723,7 @@ def emit_status_transition_transactional(
     # Asset guards run before the transaction's lock (FR-006, research R-5); the pipeline
     # re-checks the held state in-lock and refuses a move whose state moved meanwhile.
     # FR-017: before the lock and before any guard runs; the held state is read from this door's own surface.
-    _emit._decide_authority([request], owned=identity.owned, held=_held_lane(request))
+    _emit._decide_authority([request], read_dir=identity.feature_dir, owned=identity.owned, held=_held_lane(request), repo_root=identity.repo_root)
     asset_verdicts = _emit._asset_guard_verdicts([request], owned=identity.owned)
     with _acquire_status_transaction(
         identity,
@@ -2024,7 +2024,7 @@ def emit_status_transition_batch_transactional(
         )
 
     # FR-017: before the lock and before any guard runs; the held state is read from this door's own surface.
-    _emit._decide_authority(requests, owned=identity.owned, held=_held_lane(first))
+    _emit._decide_authority(requests, read_dir=identity.feature_dir, owned=identity.owned, held=_held_lane(first), repo_root=identity.repo_root)
     asset_verdicts = _emit._asset_guard_verdicts(requests, owned=identity.owned)  # before the lock (FR-006, research R-5)
     with _acquire_status_transaction(
         identity,
