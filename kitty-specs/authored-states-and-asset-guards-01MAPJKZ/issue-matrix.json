@@ -445,7 +445,7 @@
       "wp": "WP06"
     },
     "#6309": {
-      "evidence_ref": "Cited for context: line attribution (consolidation/line_attribution.py), retired with canceled-content attribution (guarantee review, Operator ruling 26 Dec 2026, DM 01MASSD87T65KYFAC7CHP35E02); WP06 T105",
+      "evidence_ref": "Kept and re-keyed: line attribution (consolidation/line_attribution.py) judges whether accepted work superseded a canceled change on a shared lane and in the canceled dependency lane subtraction (Operator ruling 'Both, keep attribution', 26 Dec 2026, DM 01MASV9YAKVJ52D6WBXNSCMFQV, superseding DM 01MASSD87T65KYFAC7CHP35E02; FR-024; WP06 T105 step 7, T106 step 3)",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -453,8 +453,8 @@
       "scope": null,
       "source_file": null,
       "title": "canceled line attribution (#6309)",
-      "verdict": "not-applicable",
-      "wp": null
+      "verdict": "in-mission",
+      "wp": "WP06"
     },
     "#6448": {
       "evidence_ref": "Cited for history: status_lanes.py once mirrored the Events Lane enum; WP18 makes the constants Core-local",
