@@ -447,6 +447,30 @@
       "status": "resolved",
       "step_id": null,
       "summary_json": null
+    },
+    {
+      "created_at": "2026-12-26T12:41:51.599779Z",
+      "decision_id": "01MAS5YB7F51P5FPMCF4NTT22A",
+      "final_answer": "One form: own rows",
+      "input_key": "decision-rows-one-form",
+      "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
+      "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
+      "opened_by": "claude",
+      "options": [
+        "One form: own rows",
+        "Both forms valid",
+        "Types only, Core keeps Resolved"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "Should Core S1b emit DecisionPointDeferred/Canceled as their own rows and narrow Resolved.v2 to resolved only, or keep both forms?",
+      "rationale": "Operator, first-hand via AskUserQuestion, 26 Dec 2026: one representation per fact; WP15 emits Deferred/Canceled rows, Resolved.v2 is resolved-only.",
+      "resolved_at": "2026-12-26T12:41:56.269040Z",
+      "resolved_by": null,
+      "slot_key": "decision-rows-one-form",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
     }
   ],
   "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
