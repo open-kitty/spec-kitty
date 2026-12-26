@@ -228,6 +228,18 @@
       "verdict": "in-mission",
       "wp": "WP05"
     },
+    "#434": {
+      "evidence_ref": "https://github.com/open-kitty/spec-kitty-events/issues/434 (Operator ruling 'Ask Events for 13.0.0', DM 01MASGBMSBMAQ1QH8EZ0ZQ6K70): external gate item; WP05 launches and WP06 reaches the read service under it (state dir, endpoint.json, lock, token, idle timeout, stop)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "spec-kitty-events #434: a launcher contract for the read service",
+      "verdict": "in-mission",
+      "wp": "WP05"
+    },
     "#4941": {
       "evidence_ref": "Cited for context in research R-3 (the stale-approval ordering class the write service's stale_from_lane refusal covers); no work owed",
       "fr": null,
