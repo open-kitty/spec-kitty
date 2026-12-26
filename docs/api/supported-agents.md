@@ -254,7 +254,17 @@ spec-kitty init my-project --ai windsurf
 
 Devin CLI and Devin Local discover shared Agent Skills under `.agents/skills/spec-kitty-<command>/` and automatically load root `AGENTS.md` at session start. Unlike Cascade's `.windsurf/rules/spec-kitty.md` (which Devin CLI classifies as manual), root `AGENTS.md` ensures Spec Kitty orientation is active without manual invocation.
 
-> **Devin Cloud** is a separate remote/API surface and is not covered by the local `devin` or `windsurf` harness adapters; it would require a dedicated API/MCP provider.
+What each Devin surface gets from `--ai devin`:
+
+| Surface | Status | What Spec Kitty does |
+|---------|--------|----------------------|
+| Commands and skills | Supported | Installs the `spec-kitty-<command>` command skills in the shared `.agents/skills/` root, plus the `spk-*` operating skills. That Devin CLI and Devin Local discover them there, and the `/spec-kitty-<command>` invocation, are from Devin's documentation and not yet verified against a running Devin. |
+| `AGENTS.md` orientation | Supported | Writes the orientation block into root `AGENTS.md`, as for Codex. That Devin loads it at session start is not yet verified. |
+| Hooks | Not supported | Spec Kitty installs no Devin hooks. |
+| Non-interactive execution | Not yet verified | Spec Kitty has no recipe for running Devin headless, for example to implement or review a work package. |
+| Devin Cloud (API or MCP) | Not supported | Devin Cloud is a separate remote surface, not covered by the local `devin` or `windsurf` adapters; it would need a dedicated API or MCP provider. |
+
+`.devin/` is gitignored whole, as `.pi/` and `.letta/` are: Spec Kitty never writes to it. To commit a file of your own there, add it with `git add -f`.
 
 **Usage**:
 ```bash
