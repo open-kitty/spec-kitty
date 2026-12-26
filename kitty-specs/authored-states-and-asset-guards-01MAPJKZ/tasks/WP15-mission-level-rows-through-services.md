@@ -150,6 +150,7 @@ Move every writer to the route. `decisions/index_fold.py` rebuilds the index fro
 - `decisions/index_fold.py` reads the three terminal types. Events enforces no ordering or finality: Core keeps deferred → resolved allowed (`is_allowed_terminal_reopen`) and canceled final.
 
 **#428 scope (Operator, 26 Dec, relayed by the Root Dispatcher).** #428 moves 29 Mission-level types to `.v2`. That adds `run.significance.evaluated`, `run.decision.timeoutexpired`, `run.decision.denied`, `mission.started`, `mission.closed`, `mission.completed`, `mission.cancelled` and `mission.phase.entered`. Move any Core writer of these to the route too; check which ones Core writes on the 13.0.0 tag. A foreign row in either ledger makes the Mission unknown on every route; map it to a named refusal, rendered by WP07's helper.
+  - Details from #402/#428 (26 Dec): none of the eight moves the position. The five `mission.*` types had no persisted form before; their `.v2` uses the lifecycle envelope, like `MissionCreated`. `run.significance.evaluated` and `run.decision.timeoutexpired` require every RACI `actor_id` (model rule R2): write the sentinels per spec-kitty-events #136. Exact shapes: `src/spec_kitty_events/producer_contract/composed/legacy/*.v2.legacy.schema.json` on the 13.0.0 tag.
 
 **Lifecycle rows** (#402 branch `issue-402-mission-level-rows`, COMPATIBILITY.md 13.0.0 section; schemas in `src/spec_kitty_events/producer_contract/composed/legacy/*.v2.legacy.schema.json`):
 - (1) `payload.mission_id` (ULID) and `payload.definition` are required on all ten.
