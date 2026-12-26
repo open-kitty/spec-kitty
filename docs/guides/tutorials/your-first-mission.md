@@ -273,8 +273,8 @@ Before you move on, complete the three post-merge steps:
    spec-kitty retrospect summary                              # cross-mission aggregation (read-only)
    ```
 
-For the full retrospective workflow, see
-[How to Use Retrospective Learning](../how-to/governance/use-retrospective-learning.md).
+For the retrospective record's fields, see the
+[Retrospective Schema Reference](../../api/retrospective-schema.md).
 
 ## Troubleshooting
 

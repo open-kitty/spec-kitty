@@ -127,7 +127,7 @@ Mission topology terms (the four topologies, write checkout, repo-root lane, cod
 | **Context** | Orchestration |
 | **Status** | canonical |
 | **Applicable to** | `1.x`, `2.x` |
-| **Related terms** | [Mission Type](#mission-type), [step contract](#step-contract), [Procedure](./charter.md#procedure) |
+| **Related terms** | [Mission Type](#mission-type), [step contract](#step-contract), Procedure (an Open Packs doctrine artifact) |
 
 ---
 
@@ -139,7 +139,7 @@ Mission topology terms (the four topologies, write checkout, repo-root lane, cod
 | **Context** | Orchestration |
 | **Status** | canonical |
 | **Applicable to** | `1.x`, `2.x` |
-| **Related terms** | [Mission Action](#mission-action), [Mission-Runtime YAML](#mission-runtime-yaml), [Procedure](./charter.md#procedure) |
+| **Related terms** | [Mission Action](#mission-action), [Mission-Runtime YAML](#mission-runtime-yaml), Procedure (an Open Packs doctrine artifact) |
 
 ---
 
@@ -151,7 +151,7 @@ Mission topology terms (the four topologies, write checkout, repo-root lane, cod
 | **Context** | Orchestration |
 | **Status** | canonical (generic prose only) |
 | **Applicable to** | `1.x`, `2.x` |
-| **Rule** | Use [Mission Type](#mission-type), [Mission Action](#mission-action), [step contract](#step-contract), or [Procedure](./charter.md#procedure) when precision matters. |
+| **Rule** | Use [Mission Type](#mission-type), [Mission Action](#mission-action), [step contract](#step-contract), or Procedure (an Open Packs doctrine artifact) when precision matters. |
 
 ---
 

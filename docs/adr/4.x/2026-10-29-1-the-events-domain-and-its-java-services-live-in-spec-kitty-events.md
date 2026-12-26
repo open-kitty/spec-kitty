@@ -36,10 +36,10 @@ updated: '2026-12-19T00:00:00Z'
 - This record amends:
   - [ADR 2026-10-01-2](2026-10-01-2-mission-status-read-api-and-dashboard-extraction.md) (D-7, D-9 to D-12);
   - [ADR 2026-10-14-1](2026-10-14-1-event-native-core-one-canonical-event-writer.md) (where the writer lives);
-  - [ADR 2026-10-22-1](2026-10-22-1-the-java-write-service-is-the-canonical-event-writer.md) (D-1, D-5);
-  - [ADR 2026-10-27-1](2026-10-27-1-the-write-service-protocol-is-loopback-http-with-a-bearer-token.md) (the launcher's binary source);
+  - [ADR 2026-10-22-1](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/4.x/2026-10-22-1-the-java-write-service-is-the-canonical-event-writer.md) (D-1, D-5);
+  - [ADR 2026-10-27-1](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/4.x/2026-10-27-1-the-write-service-protocol-is-loopback-http-with-a-bearer-token.md) (the launcher's binary source);
   - [ADR 2026-04-25-1](../3.x/2026-04-25-1-shared-package-boundary.md) (what `spec-kitty-events` is to core).
-- It follows the charter precedent: [ADR 2026-10-12-2](2026-10-12-2-charter-extraction-to-its-own-repository.md) (Superseded), [ADR 2026-10-16-1](2026-10-16-1-extract-charter-offering-first-activation-rework-post-ga.md) (Amendment 2026-10-19) and [ADR 2026-10-03-1](2026-10-03-1-charter-read-write-service-strangler.md). It differs from that precedent: here the service code does move, while the Python client side stays in core.
+- It follows the charter precedent: [ADR 2026-10-12-2](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/4.x/2026-10-12-2-charter-extraction-to-its-own-repository.md) (Superseded), [ADR 2026-10-16-1](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/4.x/2026-10-16-1-extract-charter-offering-first-activation-rework-post-ga.md) (Amendment 2026-10-19) and [ADR 2026-10-03-1](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/4.x/2026-10-03-1-charter-read-write-service-strangler.md). It differs from that precedent: here the service code does move, while the Python client side stays in core.
 
 **Reader:** a maintainer changing how core builds, pins, fetches or launches an events service, or deciding where a piece of events-domain work belongs.
 
@@ -202,8 +202,8 @@ spec-kitty-events CI checks out core at a pinned SHA to run them.
 
 ## More Information
 
-- Core-side plan, inventory and cut-over runbook: [`docs/plans/events-domain-move/plan.md`](../../plans/events-domain-move/plan.md).
-- Precedent for the pin and fetch: [`docs/development/how-to/sync-packs.md`](../../development/how-to/sync-packs.md).
+- Core-side plan, inventory and cut-over runbook: [`docs/plans/events-domain-move/plan.md`](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/plans/events-domain-move/plan.md).
+- Precedent for the pin and fetch: [`docs/development/how-to/sync-packs.md`](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/development/how-to/sync-packs.md).
 
 ## Amendment 2026-10-30 (Accepted): refusal codes and pin location
 
@@ -218,7 +218,7 @@ The pre-PR review of the implementation (#6590) settled four points this record 
 
 ## Amendment 2026-10-31 (Accepted): the optional companion services wheel
 
-Operator ruling 2 of 2026-10-31 (#6117) fills the install-provided slot that D-4 reserved. Tracked by #6904; the research and the twelve recommendations the operator accepted are in [`docs/plans/events-domain-move/companion-wheel-research.md`](../../plans/events-domain-move/companion-wheel-research.md). The body above is unchanged; D-4's first-run fetch stays the default for every install.
+Operator ruling 2 of 2026-10-31 (#6117) fills the install-provided slot that D-4 reserved. Tracked by #6904; the research and the twelve recommendations the operator accepted are in [`docs/plans/events-domain-move/companion-wheel-research.md`](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/plans/events-domain-move/companion-wheel-research.md). The body above is unchanged; D-4's first-run fetch stays the default for every install.
 
 - **Name.** The companion is the distribution `spec-kitty-services` (import package `spec_kitty_services`). Its source lives in `packages/spec-kitty-services/`, outside `src/`, and is excluded from the CLI sdist.
 - **Install.** `spec-kitty-cli` gains the extra `services`, which requires `spec-kitty-services==<cli version>`. `pip install "spec-kitty-cli[services]"` is the one-command offline-ready install; `pip install spec-kitty-services==<cli version>` also works.
@@ -240,7 +240,7 @@ Operator ruling 2 of 2026-10-31 (#6117) fills the install-provided slot that D-4
 
 ## Amendment 2026-12-18: native builds are optional; the jar is always there
 
-**Status of this amendment.** Written on the Operator's ruling of 2026-12-18 that the remaining "native first" wording outside [ADR 2026-10-22-1](2026-10-22-1-the-java-write-service-is-the-canonical-event-writer.md) is updated in a follow-up (#8351). It takes effect when the Operator merges it. It applies that record's Amendment 2026-12-18 to this one, and changes no decision of its own. The body and the earlier amendments above are unchanged; where they read "native first", this amendment governs.
+**Status of this amendment.** Written on the Operator's ruling of 2026-12-18 that the remaining "native first" wording outside [ADR 2026-10-22-1](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/4.x/2026-10-22-1-the-java-write-service-is-the-canonical-event-writer.md) is updated in a follow-up (#8351). It takes effect when the Operator merges it. It applies that record's Amendment 2026-12-18 to this one, and changes no decision of its own. The body and the earlier amendments above are unchanged; where they read "native first", this amendment governs.
 
 **What it rests on.** ADR 2026-10-22-1 Amendment 2026-12-18 cites Wayfinder [ADR-0010](https://github.com/open-kitty/wayfinder/blob/11b2a02/docs/adr/0010-a-qualified-jvm-journey-on-every-supported-os-native-distribution-optional.md), which is **proposed**, not accepted (draft pull request open-kitty/wayfinder#86, at `11b2a02` on 2026-12-18): every Java service offers a qualified JVM journey on every supported OS, and native compilation is optional, decided per platform by the service's owner. The owners have decided, both Accepted and merged on 2026-12-18: Charter [ADR-0090](https://github.com/open-kitty/spec-kitty-charter/blob/64aed44/docs/adr/0090-the-service-is-distributed-as-a-jar-native-image-retired.md) (open-kitty/spec-kitty-charter#805, merge `64aed44`) ships the charter service as a jar only, and Events [ADR-0009](https://github.com/open-kitty/spec-kitty-events/blob/aa456ca/docs/adr/0009-macos-runs-the-service-jars.md) (open-kitty/spec-kitty-events#353, merge `aa456ca`) drops the macOS native builds of the events services.
 

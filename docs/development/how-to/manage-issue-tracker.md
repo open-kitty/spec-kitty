@@ -460,7 +460,7 @@ below.
 ### Legacy labels — history only
 
 `legacy:sync` (the local sync transport, deleted in The Convergence, ADR
-[`2026-09-06-1-convergence-retirement-and-client-repo-inversion`](../../adr/3.x/2026-09-06-1-convergence-retirement-and-client-repo-inversion.md))
+[`2026-09-06-1-convergence-retirement-and-client-repo-inversion`](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/3.x/2026-09-06-1-convergence-retirement-and-client-repo-inversion.md))
 `legacy:hosted` (the hosted Team Kitty client packages and the auth
 package, removed in #6164; formerly `domain:hosted`) and `legacy:tracker` (the
 tracker integration, retired by ADR 2026-12-17-1; formerly `domain:tracker`) mark

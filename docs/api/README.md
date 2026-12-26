@@ -10,7 +10,6 @@ audience:
 related:
 - api/agent-subcommands
 - api/agent_profiles
-- api/charter-commands
 - api/cli-commands
 - api/configuration
 - api/environment-variables
@@ -36,7 +35,6 @@ conceptual background see [Explanation](../architecture/README.md).
 - [CLI commands](cli-commands.md) — the full `spec-kitty` CLI surface.
 - [Agent subcommands](agent-subcommands.md) — the `spec-kitty agent` group.
 - [Slash commands](slash-commands.md) — agent-facing `/spec-kitty.*` commands.
-- [Charter commands](charter-commands.md) — the `charter` subcommands.
 
 ## Configuration and schemas
 

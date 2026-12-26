@@ -45,7 +45,7 @@ runs it today; ``tests/docs/test_dockitty_frontmatter_shape.py`` holds the
 shape over the whole tree. With ``--strict`` it exits ``1`` on any dangling or
 malformed entry.
 
-Output shape (parallels the ``related_validator`` rulers contract)::
+Output shape::
 
     { "checked_count": int,
       "dangling_references": [ {"from": path, "to": profile} ],

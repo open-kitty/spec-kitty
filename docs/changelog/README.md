@@ -14,7 +14,6 @@ related:
 - changelog/3.3.x
 - changelog/1x
 - changelog/2x
-- plans/3-2-x-milestone-roadmap
 ---
 # Changelog
 
@@ -34,7 +33,7 @@ Where the project is going next — the declared intent of each release line:
 - [3.2.x goals](3.2.x.md) — focus for the 3.2.x line; closed (3.2.7, 2026-09-10, was the last 3.x release); historical.
 - [3.3.x goals](3.3.x.md) — retired 2026-08-23 (work re-triaged into 4.0.0 / Product backlog); historical.
 - [4.0.0 goals](4.0.0.md) — hosted collaboration + the open-core structural finish.
-- [3.2.x milestone roadmap](../plans/3-2-x-milestone-roadmap.md) — operator-facing
+- [3.2.x milestone roadmap](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/plans/3-2-x-milestone-roadmap.md) — operator-facing
   execution roadmap (a plans/ working document under the distil-then-retire lifecycle).
 
 ## Historical archive

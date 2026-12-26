@@ -8,7 +8,6 @@ audience:
 - profile: internal/maintainer
   guidance_text: Written for the Maintainer reader.
 related:
-- adr/4.x/2026-10-22-1-the-java-write-service-is-the-canonical-event-writer
 - development/reference/events-in-core
 ---
 

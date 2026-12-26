@@ -6,5 +6,4 @@ and can be deleted.
 
 Mission Type definitions come from Open Packs (`open-kitty/open-packs`) or a project's Charter
 provider; see
-[`docs/guides/how-to/installation/upgrade-to-4-0.md`](../docs/guides/how-to/installation/upgrade-to-4-0.md)
-and [`docs/development/how-to/sync-packs.md`](../docs/development/how-to/sync-packs.md).
+[`docs/guides/how-to/installation/upgrade-to-4-0.md`](../docs/guides/how-to/installation/upgrade-to-4-0.md).

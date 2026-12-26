@@ -152,31 +152,8 @@ _ALLOWED_DEAD_LITERALS: dict[str, dict[str, str]] = {
     "docs/architecture/execution-lanes.md": {
         "src/foo.py": "illustrative example path in a lane-layout snippet",
     },
-    "docs/archive/architecture/feature-detection.md": {
-        "src/specify_cli/core/feature_detection.py": "prior-design record: the References section states this module was removed in #347",
-    },
-    "docs/archive/architecture/gap-analysis-connector-installation-model.md": {
-        # Point-in-time draft gap analysis (2026-03-10) whose "Relevant code"
-        # bullets cite the pre-Convergence sync tree the gap was measured
-        # against; the sync transport has since been retired outright.
-        "src/specify_cli/sync/git_metadata.py": "draft gap analysis citing the pre-Convergence sync tree",
-        "src/specify_cli/sync/emitter.py": "draft gap analysis citing the pre-Convergence sync tree",
-    },
     "docs/architecture/git-workflow.md": {
         "src/new-feature.py": "illustrative example path in a git-workflow snippet",
-    },
-    "docs/architecture/profile-load-reliability.md": {
-        # Dated investigation record (2026-09-30): its findings quote the preset
-        # file as it stood, a 16-entry allowlist at line 187. The #3732 cutover
-        # retired that registry; the successor packs/built-in/presets/default.yaml
-        # carries no agent-profile allowlist, so repointing would misstate the finding.
-        "src/charter/activation/packs/default.yaml": "investigation record of the retired preset registry (#3732)",
-    },
-    "docs/architecture/spdd-reasons.md": {
-        "src/foo/api.py": "illustrative example path in a structure sketch",
-    },
-    "docs/context/contextive-glossaries.md": {
-        "src/specify_cli/my_new_package": "hypothetical path in an add-a-scope YAML example",
     },
     "docs/development/reference/known-friction-points.md": {
         "src/specify_cli/next/": "shim-removal history: 'src/specify_cli/next/ is a shim removed in 3.3.0'",

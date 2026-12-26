@@ -1,0 +1,190 @@
+{
+  "event_count": 49,
+  "last_event_id": "01MAQTPF3AQRMJ1JYFDZGCCC35",
+  "materialized_at": "2026-12-26T00:06:04.650750+00:00",
+  "mission_number": "273",
+  "mission_slug": "core-docs-alexandria-01MAQJEF",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 5,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "claude::reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01MAQTNGE1DHHMWX95HPMFHGTT",
+      "last_transition_at": "2026-12-26T00:05:33.249125+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Ready for review: tests/docs 2030 passed; redirect check clean",
+        "Approved after subagent review"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "kitty-specs/core-docs-alexandria-01MAQJEF/tasks/WP01-docs-checks/review-cycle-1.md",
+        "reference": "review-cycle://core-docs-alexandria-01MAQJEF/WP01-docs-checks/review-cycle-1.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 18926,
+      "shell_pid_created_at": "1798236257.46",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done"
+      }
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "claude::reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude::curator-carla",
+      "lane": "done",
+      "last_event_id": "01MAQTNRJ3DPMZ5RA41EWJ35KV",
+      "last_transition_at": "2026-12-26T00:05:41.571988+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "62 ADRs retired with RETIRED.md, 1b51d763",
+        "Review fix: recorded successors and full titles",
+        "Review passed (delegated model review)"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/core-docs-alexandria-01MAQJEF/tasks/WP02-retire-adrs/review-cycle-2.md",
+        "reference": "review-cycle://core-docs-alexandria-01MAQJEF/WP02-retire-adrs/review-cycle-2.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 13555,
+      "shell_pid_created_at": "1798239073.6",
+      "subtasks": {
+        "T006": "done",
+        "T007": "done",
+        "T008": "done",
+        "T009": "done",
+        "T010": "done"
+      }
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "claude::reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 2,
+      "implementer_of_record": "claude::curator-carla",
+      "lane": "done",
+      "last_event_id": "01MAQTP0M4A33BBWWFWA0DG74C",
+      "last_transition_at": "2026-12-26T00:05:49.828600+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Retirement committed 18c0ac16; tests/docs 2185 passed; out-of-map edits listed in commit",
+        "Review fix: kept wp-op-schema-proposal.md (#2685)",
+        "Review passed (delegated model review)",
+        "Incorporated lane-b (7aabc42b): modify/delete resolved as deletions",
+        "Incorporate merge reviewed"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/core-docs-alexandria-01MAQJEF/tasks/WP03-retire-history/review-cycle-4.md",
+        "reference": "review-cycle://core-docs-alexandria-01MAQJEF/WP03-retire-history/review-cycle-4.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 8525,
+      "shell_pid_created_at": "1798243367.23",
+      "subtasks": {
+        "T011": "done",
+        "T012": "done",
+        "T013": "done",
+        "T014": "done"
+      }
+    },
+    "WP04": {
+      "actor": "merge",
+      "agent": "claude::reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "claude::curator-carla",
+      "lane": "done",
+      "last_event_id": "01MAQTP7SJXY98QZJ8EJN49R3A",
+      "last_transition_at": "2026-12-26T00:05:57.170377+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "WP04 at 21b475c4 + 059562ed",
+        "Review passed after fix (delegated model review)"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "kitty-specs/core-docs-alexandria-01MAQJEF/tasks/WP04-retire-direction-and-governance/review-cycle-1.md",
+        "reference": "review-cycle://core-docs-alexandria-01MAQJEF/WP04-retire-direction-and-governance/review-cycle-1.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 20849,
+      "shell_pid_created_at": "1798241153.91",
+      "subtasks": {
+        "T015": "done",
+        "T016": "done",
+        "T017": "done",
+        "T018": "done",
+        "T019": "done",
+        "T020": "done"
+      }
+    },
+    "WP05": {
+      "actor": "merge",
+      "agent": "claude::reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "claude::curator-carla",
+      "lane": "done",
+      "last_event_id": "01MAQTPF3AQRMJ1JYFDZGCCC35",
+      "last_transition_at": "2026-12-26T00:06:04.650750+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "offers.md with posted issue links",
+        "Review passed (delegated model review)"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "kitty-specs/core-docs-alexandria-01MAQJEF/tasks/WP05-offers-and-coordination/review-cycle-1.md",
+        "reference": "review-cycle://core-docs-alexandria-01MAQJEF/WP05-offers-and-coordination/review-cycle-1.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 11482,
+      "shell_pid_created_at": "1798242558.69",
+      "subtasks": {
+        "T021": "done",
+        "T022": "done"
+      }
+    }
+  }
+}

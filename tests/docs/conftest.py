@@ -53,8 +53,7 @@ def missing_workspace(tmp_path: Path) -> Iterator[Path]:
 # --------------------------------------------------------------------------- #
 # Diff-scope test git helpers (#3147, B-WP02).
 #
-# Shared by test_guards.py, test_relative_link_fixer.py, test_related_validator.py,
-# and test_rulers_blocking.py: each exercises a ``--changed-from BASE_REF`` /
+# Shared by test_guards.py, test_relative_link_fixer.py and test_rulers_blocking.py: each exercises a ``--changed-from BASE_REF`` /
 # :func:`scripts.docs._guards.resolve_changed_files` diff-scope path, which needs
 # a real (throwaway, tmp_path-scoped) git repo with a distinguishable "base"
 # commit and a later "head" state to diff against. Centralised here so the

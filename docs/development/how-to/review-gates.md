@@ -571,9 +571,8 @@ toolguide, or glossary pack, reject any of these:
 - **Consumer-facing logic (a lint, gate script, or other executable) that is
   not shipped as part of the pack.** The canonical way to ship executable logic
   or any blob to downstream repos is the **`asset` doctrine kind** (a sidecar
-  `*.asset.yaml` manifest + the blob under the pack's `assets/` tree — see
-  [`create-a-doctrine-artifact.md`](create-a-doctrine-artifact.md)
-  and [`doctrine-kinds.md`](../../architecture/doctrine-kinds.md)). Do **not** force
+  `*.asset.yaml` manifest + the blob under the pack's `assets/` tree; doctrine kinds are
+  defined in [Open Packs](https://github.com/open-kitty/open-packs)). Do **not** force
   downstream customers to add executable scripts or CI to their own repos to
   satisfy our doctrine.
 
@@ -600,7 +599,7 @@ first pattern returned **84 hits across 23 files of which 52 were real** — the
 rest were permitted prose or a regex false positive. The worked classification,
 the relocation order, and the gate that currently *requires* one of these
 references live in
-[`built-in-doctrine-repo-coupling-audit.md`](https://github.com/spec-kitty/spec-kitty/blob/main/docs/archive/plans/doctrine/built-in-doctrine-repo-coupling-audit.md).
+[`built-in-doctrine-repo-coupling-audit.md`](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/archive/plans/doctrine/built-in-doctrine-repo-coupling-audit.md).
 
 ## See also
 

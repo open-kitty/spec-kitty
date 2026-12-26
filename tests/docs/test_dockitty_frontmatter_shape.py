@@ -19,8 +19,8 @@ Rules (ADR ``2026-10-31-1`` D-7/D-8, spec FR-006 as amended):
 
 Pages in the excluded folders (never read by doc-kitty, immutable history) and the
 four files #6928 resolves (the dual-index ``README.md`` stubs and the architecture
-landing page, which leave the tree there) are skipped by the migration and here,
-through the migration's own skip predicate.
+landing page, which leave the tree there) are skipped here,
+through the shared skip predicate (``scripts.docs.frontmatter_shape.is_skipped``).
 """
 
 from __future__ import annotations
@@ -34,19 +34,15 @@ import pytest
 from scripts.docs._dockitty_contract import is_dated_adr, is_excluded, is_published, page_for_slug
 from scripts.docs._inventory import parse_frontmatter
 from scripts.docs._page_scope import iter_docs_pages
-from scripts.docs.dockitty_frontmatter_migration import ADR_DOC_STATUS, ADR_KIND, is_skipped, validate_tree
+from scripts.docs.frontmatter_shape import ADR_DOC_STATUS, ADR_KIND, is_skipped, validate_tree
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 _DOCS_ROOT: Final[Path] = Path(__file__).resolve().parents[2] / "docs"
 
-#: Non-vacuity floors, below today's counts outside the excluded folders
-#: (278 audience pages, 334 related pages, 228 ADRs).
-_MIN_AUDIENCE_PAGES: Final[int] = 240
-_MIN_ADRS: Final[int] = 200
-_MIN_RELATED_PAGES: Final[int] = 280
-#: Below today's 689 pages doc-kitty validates.
-_MIN_VALIDATED_PAGES: Final[int] = 600
+#: Non-vacuity is shown by the planted controls below (each rule names an old-shape
+#: page) and by each corpus check examining at least one page. No absolute page-count
+#: floor: retiring history must not fail a shape check (Operation Alexandria).
 
 Page = tuple[str, Mapping[str, Any]]
 
@@ -134,26 +130,26 @@ def _collect(check: Callable[[str, Mapping[str, Any]], list[str]], key: str) -> 
 
 def test_every_audience_is_a_profile_list() -> None:
     examined, problems = _collect(audience_problems, "audience")
-    assert examined >= _MIN_AUDIENCE_PAGES, f"non-vacuity: only {examined} pages carry audience"
+    assert examined > 0, "non-vacuity: no page carries audience"
     assert problems == [], "\n".join(problems)
 
 
 def test_every_related_entry_is_a_slug_doc_kitty_resolves() -> None:
     examined, problems = _collect(lambda rel, data: related_problems(_DOCS_ROOT, rel, data), "related")
-    assert examined >= _MIN_RELATED_PAGES, f"non-vacuity: only {examined} pages carry related"
+    assert examined > 0, "non-vacuity: no page carries related"
     assert problems == [], "\n".join(problems)
 
 
 def test_every_external_reference_has_url_and_title() -> None:
     """Checked on every page, ``related`` or not: doc-kitty's schema requires both fields."""
     examined, problems = _collect(_external_problems, "external_references")
-    assert examined >= 30, f"non-vacuity: only {examined} pages carry external_references"
+    assert examined > 0, "non-vacuity: no page carries external_references"
     assert problems == [], "\n".join(problems)
 
 
 def test_every_adr_carries_doc_status_and_kind() -> None:
     adrs = [(rel, data) for rel, data in _pages(_DOCS_ROOT) if is_dated_adr(rel)]
-    assert len(adrs) >= _MIN_ADRS, f"non-vacuity: only {len(adrs)} ADRs found"
+    assert adrs, "non-vacuity: no ADR found"
     problems = [problem for rel, data in adrs for problem in adr_problems(rel, data)]
     assert problems == [], "\n".join(problems)
 
@@ -161,7 +157,7 @@ def test_every_adr_carries_doc_status_and_kind() -> None:
 def test_every_page_passes_doc_kittys_frontmatter_gate() -> None:
     """Zero errors over doc-kitty's page set (drafts included); a new page without ``kind`` fails here."""
     verdicts = validate_tree(_DOCS_ROOT)
-    assert len(verdicts) >= _MIN_VALIDATED_PAGES, f"non-vacuity: only {len(verdicts)} pages validated"
+    assert verdicts, "non-vacuity: no page validated"
     errors = [f"{page}: {error}" for page, findings in verdicts.items() for error in findings.errors]
     assert errors == [], "\n".join(errors)
 

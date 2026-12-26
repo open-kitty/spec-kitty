@@ -35,7 +35,7 @@ kept honest.
 
 Kept as a record; not current reference.
 
-- [`tests/sync/` process-global and thread-seam inventory (#3115)](https://github.com/spec-kitty/spec-kitty/blob/main/docs/archive/development/reference/process-global-inventory-3115.md) — deprecated; maps the `tests/sync/` cone, which was deleted with the sync transport.
+- [`tests/sync/` process-global and thread-seam inventory (#3115)](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/archive/development/reference/process-global-inventory-3115.md) — deprecated; maps the `tests/sync/` cone, which was deleted with the sync transport.
 
 ## See also
 

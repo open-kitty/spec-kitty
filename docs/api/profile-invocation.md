@@ -5,14 +5,13 @@ doc_status: active
 kind: Reference
 updated: '2026-11-01T00:00:00Z'
 related:
-- context/charter-overview
+- context/charter
 ---
 # Profile Invocation Reference
 
 Profile invocation is the local audit-trail mechanism used by standalone
 `spec-kitty dispatch` calls. Each dispatch loads Charter context, opens an Op,
-and writes an append-only JSONL record. For an explanation of the model, see
-[Understanding Governed Profile Invocation](../architecture/governed-profile-invocation.md).
+and writes an append-only JSONL record.
 
 `spec-kitty next` is the canonical mission loop. In the current 3.2.x CLI it
 issues governed prompt files and separate mission-step lifecycle records; it
@@ -193,6 +192,5 @@ still stored as the inline text you passed.
 
 ## See Also
 
-- [Understanding Governed Profile Invocation](../architecture/governed-profile-invocation.md)
-- [How to Run a Governed Mission](../guides/how-to/governance/run-governed-mission.md)
-- [How Charter Works](../context/charter-overview.md)
+- [How to Connect a Project to a Charter Service](../guides/how-to/governance/connect-to-a-charter-service.md)
+- [Context: Charter](../context/charter.md)

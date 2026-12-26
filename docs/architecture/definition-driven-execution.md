@@ -11,7 +11,6 @@ related:
 - architecture/runtime-loop
 - architecture/status-model
 - architecture/mission-gates
-- architecture/mission-type-resolution
 ---
 # Definition-Driven Execution
 

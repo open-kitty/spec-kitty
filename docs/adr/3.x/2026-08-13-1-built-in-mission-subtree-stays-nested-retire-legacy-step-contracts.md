@@ -7,10 +7,7 @@ kind: ADR
 date: '2026-08-13'
 updated: '2026-08-13T00:00:00Z'
 related:
-- architecture/mission-type-resolution
-- architecture/doctrine-kinds
 - adr/3.x/2026-08-05-1-mission-type-availability-before-kind-promotion
-- adr/3.x/2026-07-26-2-doctrine-artefact-pack-layout-convention
 ---
 # The built-in mission subtree stays nested and self-contained; retire the legacy step-contract surface
 
@@ -51,7 +48,7 @@ A restructure was proposed to **flatten** the subtree into two top-level dirs
 is expensive and fights existing invariants: it does not account for the unified
 `mission-steps/` surface or the per-type runtime bundles (the two-dir target names neither);
 it would red the Accepted layout gate in
-[ADR 2026-07-26-2](2026-07-26-2-doctrine-artefact-pack-layout-convention.md) that pins step-contracts
+[ADR 2026-07-26-2](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/3.x/2026-07-26-2-doctrine-artefact-pack-layout-convention.md) that pins step-contracts
 at `missions/built_in_step_contracts/`; it collides with kernel-floor path constants; and it
 pulls built-in toward a DRG layout that still conflicts with the org-pack `drg/fragment.yaml`
 convention (so "one canonical structure" would not actually be achieved). Meanwhile the
@@ -159,7 +156,7 @@ healthy.
 ## More Information
 
 - Grounding research: `work/doctrine-pack-restructure-research/` (`01`–`05`, `99-SYNTHESIS.md`).
-- Supersedes point 5 of [ADR 2026-07-26-2](2026-07-26-2-doctrine-artefact-pack-layout-convention.md)
+- Supersedes point 5 of [ADR 2026-07-26-2](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/3.x/2026-07-26-2-doctrine-artefact-pack-layout-convention.md)
   (which pins step-contracts at `missions/built_in_step_contracts/`) — that path is removed.
-- Does not contradict [ADR 2026-05-16-1](2026-05-16-1-doctrine-layer-merge-semantics.md)
+- Does not contradict [ADR 2026-05-16-1](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/3.x/2026-05-16-1-doctrine-layer-merge-semantics.md)
   (merge semantics) or the shared-package-boundary ADR (packaging).

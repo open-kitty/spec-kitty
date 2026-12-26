@@ -13,25 +13,17 @@ pages:
   api/skills/spk-gate-mission-review.md: {"spec-kitty merge": 1}
   architecture/00_landscape/README.md: {"Zeitgeist": 1, "saas_client": 1, "spec-kitty dashboard": 1, "src/doctrine": 3, "src/specify_cli/dashboard": 1}
   architecture/04_implementation_mapping/README.md: {"Zeitgeist": 2, "saas_client": 1, "src/specify_cli/dashboard": 1, "src/specify_cli/saas": 1}
-  architecture/05_ownership_map.md: {"Zeitgeist": 1, "saas_client": 1, "src/doctrine": 3, "src/specify_cli/saas": 1, "src/specify_cli/sync": 1}
   architecture/README.md: {"Zeitgeist": 3}
-  architecture/diagrams/01_context/README.md: {"Zeitgeist": 4, "saas_client": 1}
-  architecture/diagrams/02_containers/README.md: {"Zeitgeist": 1}
-  architecture/diagrams/02_containers/runtime-execution-domain.md: {"Zeitgeist": 1}
   architecture/documentation-mission.md: {"/spec-kitty.merge": 1}
-  architecture/mission-type-resolution.md: {"src/doctrine": 2}
-  architecture/vision/README.md: {"Zeitgeist": 2, "saas_client": 1}
   context/README.md: {"Zeitgeist": 2}
   context/identity.md: {"saas_client": 1, "src/specify_cli/egress.py": 1, "src/specify_cli/tracker/saas_client.py": 1}
   context/orchestration.md: {"Zeitgeist": 1, "spec-kitty merge": 1, "src/specify_cli/auth": 1, "src/specify_cli/delivery": 1, "src/specify_cli/sync": 2}
-  context/product-lines.md: {"Zeitgeist": 2}
   context/team-kitty.md: {"Zeitgeist": 8, "saas_client": 1, "spec-kitty sync": 1, "src/specify_cli/sync": 1}
   development/agent-fleet.md: {"Zeitgeist": 2}
   development/how-to/manage-issue-tracker.md: {"Zeitgeist": 1, "saas_client": 1}
   development/how-to/review-gates.md: {"src/doctrine": 1}
   development/testing/testing-parallel.md: {"src/specify_cli/cli/commands/sync.py": 2}
   guides/how-to/collaboration/run-an-autonomous-mission.md: {"spec-kitty merge": 2}
-  guides/how-to/governance/use-retrospective-learning.md: {"spec-kitty merge": 3}
   guides/how-to/harnesses/amazon-q.md: {"/spec-kitty.merge": 1}
   guides/how-to/harnesses/augment.md: {"/spec-kitty.merge": 1}
   guides/how-to/harnesses/claude-code.md: {"/spec-kitty.merge": 1}
@@ -47,7 +39,6 @@ pages:
   guides/how-to/missions/accept-and-merge.md: {"/spec-kitty.merge": 1}
   guides/how-to/missions/keep-main-clean.md: {"spec-kitty merge": 2}
   guides/how-to/missions/merge-mission.md: {"spec-kitty merge": 1}
-  guides/how-to/monitoring/use-dashboard.md: {"/spec-kitty.dashboard": 1, "spec-kitty dashboard": 2}
   guides/how-to/recovery/recover-from-implementation-crash.md: {"spec-kitty merge": 1}
   guides/how-to/scenarios/agency-client-demo.md: {"/spec-kitty.merge": 1}
   guides/how-to/scenarios/claude-cursor-collaboration.md: {"/spec-kitty.merge": 1}

@@ -29,8 +29,12 @@ The rules, applied to each baseline route:
    (#6943), so a ``moves.yaml`` row may now carry the rule instead.
 5. A route backed by a file under ``docs/`` that is not a page (a standalone HTML resource
    the legacy site copied, such as ``assets/spec-kitty-backlog.html``) redirects to its nearest
-   published ancestor (operator ruling 2026-11-10). Any other route with no page and no
-   move is refused.
+   published ancestor (operator ruling 2026-11-10). So does a route whose page was retired
+   (no page, no move): retired history is preserved by Git and indexed in
+   ``docs/adr/RETIRED.md``, and its old URL lands on the surviving section instead of
+   needing one ledger row per page (Operation Alexandria); an index rename of a retired
+   folder counts as no move. Any other move whose final route is no page and no resource
+   is refused: the ledger names a target that does not exist.
 
 Also refused: a moves-ledger cycle, a key whose file would overwrite a live page or a
 ``site/public`` file (doc-kitty fails the build on both), and a route with no published
@@ -106,13 +110,13 @@ def _is_resource(docs: Path, legacy: str) -> bool:
     return path.is_file() and path.suffix != _MD_SUFFIX
 
 
-def _resolve(route: str, final: str, docs: Path, pages: frozenset[str], live: frozenset[str]) -> str:
+def _resolve(route: str, final: str, docs: Path, pages: frozenset[str], live: frozenset[str], *, moved: bool) -> str:
     """The live target of the baseline *route*, whose collapsed chain ends at *final*."""
     target = _dir_route(final)
     if target in live:
         return target
-    if target not in pages and not _is_resource(docs, final):
-        raise RedirectMapError(f"{route}: no page, no move and no resource under docs/ (it would 404)")
+    if moved and target not in pages and not _is_resource(docs, final):
+        raise RedirectMapError(f"{route}: its move ends at {final}, which is no page and no resource under docs/")
     hub = next((ancestor for ancestor in _ancestors(target) if ancestor in live), None)
     if hub is None:
         raise RedirectMapError(f"{route}: no published ancestor of {target}")
@@ -121,7 +125,10 @@ def _resolve(route: str, final: str, docs: Path, pages: frozenset[str], live: fr
 
 def _entry(route: str, moved: Mapping[str, str], docs: Path, public: Path, pages: frozenset[str], live: frozenset[str]) -> str | None:
     """The map value for *route*, or ``None`` when the route needs no key (rule 3)."""
-    target = _resolve(route, moved.get(route, route), docs, pages, live)
+    # An index rename (``dir/index.html`` <-> ``dir/README.html``) names the same folder, not a new page, so a
+    # retired folder's renamed index falls back like an unmoved retired route (rule 5).
+    real_move = route in moved and not is_index_rename(route, moved[route])
+    target = _resolve(route, moved.get(route, route), docs, pages, live, moved=real_move)
     if route.endswith(f"/{_INDEX_HTML}") and route.removesuffix(_INDEX_HTML) in live:
         folder = route.removesuffix(_INDEX_HTML)
         if target == folder and (route not in moved or is_index_rename(route, moved[route])):

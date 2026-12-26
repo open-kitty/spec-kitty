@@ -150,9 +150,9 @@ availability thread first.**
 - Landed relocation: [PR #3204](https://github.com/Priivacy-ai/spec-kitty/pull/3204),
   [#3091](https://github.com/Priivacy-ai/spec-kitty/issues/3091)
 - Coherence ADR this refines:
-  [2026-07-15-1-doctrine-offers-charter-activates-runtime-consumes.md](./2026-07-15-1-doctrine-offers-charter-activates-runtime-consumes.md)
+  [2026-07-15-1-doctrine-offers-charter-activates-runtime-consumes.md](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/3.x/2026-07-15-1-doctrine-offers-charter-activates-runtime-consumes.md)
 - Wheel-cutover assessment (downstream consumer of a settled mission home):
-  [2026-08-02-1-charter-wheel-assessment.md](./2026-08-02-1-charter-wheel-assessment.md)
+  [2026-08-02-1-charter-wheel-assessment.md](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/3.x/2026-08-02-1-charter-wheel-assessment.md)
 
 ## Addendum (2026-08-05) — #3210 resolver shape sharpened after the post-plan review
 

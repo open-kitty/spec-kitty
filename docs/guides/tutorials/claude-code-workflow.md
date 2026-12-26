@@ -138,4 +138,3 @@ Once Claude (and any partner agents) finish the mission:
 
 - [Your First Mission](your-first-mission.md) — the full specify-to-merge lifecycle narrative
 - [Understanding Spec Kitty Missions](missions-overview.md)
-- [Doctrine documentation](../../architecture/doctrine-kinds.md)

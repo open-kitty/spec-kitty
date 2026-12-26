@@ -8,16 +8,15 @@ audience:
 - profile: internal/system-architect
   guidance_text: Written for the System Architect reader.
 related:
-- plans/investigations/wp-op-schema-model
-- plans/investigations/wp-op-schema-related-tickets
+- plans/investigations
 ---
 # WP Prompt & Ops Debrief — Model / Schema Proposal
 
-> **Status update (2026-09-30).** Parked idea, written against the 3.2.x milestone. The 3.x line has closed and 3.3.x was retired, so any "deferred to 3.3.x" routing below needs re-triage. The active cycle is 4.0.0 — see the [4.0.0 roadmap](../4-0-0-milestone-roadmap.md).
+> **Status update (2026-09-30).** Parked idea, written against the 3.2.x milestone. The 3.x line has closed and 3.3.x was retired, so any "deferred to 3.3.x" routing below needs re-triage. The active cycle is 4.0.0 — see the [4.0.0 roadmap](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/plans/4-0-0-milestone-roadmap.md).
 
 First-cut concrete schema suggestion, following the grounded idea note
-([wp-op-schema-model.md](wp-op-schema-model.md)) and the ticket map
-([wp-op-schema-related-tickets.md](wp-op-schema-related-tickets.md)). Pydantic v2,
+([wp-op-schema-model.md](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/plans/investigations/wp-op-schema-model.md)) and the ticket map
+([wp-op-schema-related-tickets.md](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/plans/investigations/wp-op-schema-related-tickets.md)). Pydantic v2,
 model-first (registers into `scripts/generate_schemas.py` like the 10 doctrine
 schemas).
 

@@ -12,7 +12,6 @@ related:
 - development/how-to/review-gates
 - development/how-to/pr-landing
 - development/how-to/manage-issue-tracker
-- development/how-to/create-a-doctrine-artifact
 - development/testing/testing-parallel
 - guides/how-to/installation/diagnose-installation
 ---
@@ -419,10 +418,6 @@ issue, assign yourself to it. The label taxonomy is documented in
 - [Managing the issue tracker](how-to/manage-issue-tracker.md) — functional milestones,
   native sub-issue parents, and triage conventions, including how issue kind (`Task` /
   `Bug` / `Feature`, which are GitHub's native issue types) is set and tracked.
-- [Create a doctrine artifact](how-to/create-a-doctrine-artifact.md) — includes how to model
-  relationships between doctrine artifacts, including
-  [design-opposing tension](how-to/create-a-doctrine-artifact.md#modeling-relationships-between-artifacts-including-tension)
-  (`in_tension_with` / `reconciles_tension`; the legacy `opposed_by` field is retired).
 
 ## Development workflow
 
@@ -446,7 +441,7 @@ Spec Kitty's active release line is:
 
 The active cycle is **4.0.0**, currently at the release-candidate stage on `main`
 (rc1–rc9 shipped). Scope and the path to stable are tracked in
-the [4.0.0 milestone roadmap](../plans/4-0-0-milestone-roadmap.md). Release timing
+the [4.0.0 milestone roadmap](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/plans/4-0-0-milestone-roadmap.md). Release timing
 is planned in GitHub Projects or on the docsite's planning pages; GitHub milestones
 are functional, following Core's functional model (M1–M13; see
 [Milestones are functional](how-to/manage-issue-tracker.md#milestones-are-functional)).

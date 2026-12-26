@@ -226,4 +226,4 @@ tranche's acceptance does not require the upstream release to land (AD-004).
 - Events contract: [`kitty-specs/mission-retrospective-learning-loop-01KQ6YEG/contracts/retrospective_events_v1.md`](https://github.com/spec-kitty/spec-kitty/blob/main/kitty-specs/mission-retrospective-learning-loop-01KQ6YEG/contracts/retrospective_events_v1.md)
 - Shared package boundary ADR: [`docs/adr/3.x/2026-04-25-1-shared-package-boundary.md`](https://github.com/spec-kitty/spec-kitty/blob/main/docs/adr/3.x/2026-04-25-1-shared-package-boundary.md)
 - Boundary test: `tests/architectural/test_retrospective_events_boundary.py`
-- Operator overview: [`docs/architecture/retrospective-learning-loop.md`](../architecture/retrospective-learning-loop.md)
+- Operator overview: [`docs/architecture/retrospective-learning-loop.md`](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/architecture/retrospective-learning-loop.md)

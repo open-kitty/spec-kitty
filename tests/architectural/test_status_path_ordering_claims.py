@@ -58,10 +58,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 #: guard drains itself by attrition.
 COVERED_PATHS: tuple[str, ...] = (
     "AGENTS.md",
-    "docs/architecture/diagrams/01_context/README.md",
-    "docs/architecture/diagrams/02_containers/README.md",
     "docs/architecture/status-model.md",
-    "docs/plans/domains/api-dashboard-domain-plan.md",
     "src/specify_cli/consolidation/preflight.py",
 )
 
@@ -187,7 +184,9 @@ def test_detector_handles_line_wrapped_sentences() -> None:
 
 
 def test_covered_corpus_is_not_empty() -> None:
-    assert len(COVERED_PATHS) >= 5, "the guard must cover the living surfaces #6604 lists"
+    # No count floor: the C4 context and container views #6604 also listed were retired
+    # (Operation Alexandria); every remaining covered surface must still exist.
+    assert COVERED_PATHS, "the guard must cover the living surfaces that describe the read path"
     for relative in COVERED_PATHS:  # every one must exist (assert inside _read)
         _read(relative)
 

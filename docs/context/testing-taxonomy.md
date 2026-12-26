@@ -368,3 +368,45 @@ The categories below are listed by the question they answer.
 | **Status** | canonical |
 | **Applicable to** | `2.x` |
 | **Related terms** | — |
+
+---
+
+## Architectural gate vocabulary
+
+Terms the architectural gates use. They moved here from the Charter context page when it was cut down to the provider terms (Operation Alexandria).
+
+### Ratchet Baseline
+
+| | |
+|---|---|
+| **Definition** | A committed snapshot (a count or a set of entries) that one architectural gate compares the live tree against. Each gate keeps its own baseline next to its allowlist; the central file `tests/architectural/_baselines.yaml` and its meta-test were retired on 2026-12-13 (charter Allowlist Policy). A new site outside a baseline fails CI, and a gate that checks for stale entries fails on an entry that no longer applies; nothing compares a baseline's size. |
+| **Context** | Testing Taxonomy |
+| **Status** | canonical |
+| **Applicable to** | `2.x` |
+| **Related terms** | [Architectural](#architectural), [Symbol-level Dead Code](#symbol-level-dead-code) |
+
+---
+
+### Symbol-level Dead Code
+
+| | |
+|---|---|
+| **Definition** | A public symbol (function, class, constant) exported by a module but not referenced by any other module or test in the codebase, as detected by `tests/architectural/test_no_dead_symbols.py`. Distinguished from module-level dead code (an entire module with no importers). Symbol-level findings are reported per file. |
+| **Context** | Testing Taxonomy |
+| **Status** | canonical |
+| **Applicable to** | `2.x` |
+| **Related terms** | [Ratchet Baseline](#ratchet-baseline), [`__all__` Declaration Convention](#__all__-declaration-convention) |
+
+---
+
+### `__all__` Declaration Convention
+
+| | |
+|---|---|
+| **Definition** | The project convention that every Python module with a public API declares an `__all__` list enumerating its exported symbols. The `test_no_dead_symbols.py` architectural gate scans the union of a module's `__all__` members and every public (non-underscore) module-level `def`, `class` and assignment (#470). A public name outside `__all__` that is used inside its own module is not dead; an `__all__` member used only inside its own module still is, because `__all__` claims a cross-module export. |
+| **Context** | Testing Taxonomy |
+| **Status** | canonical |
+| **Applicable to** | `2.x` |
+| **Related terms** | [Symbol-level Dead Code](#symbol-level-dead-code), [Ratchet Baseline](#ratchet-baseline) |
+
+---

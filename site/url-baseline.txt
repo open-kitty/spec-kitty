@@ -947,6 +947,7 @@
 /plans/research/session-presence-harness-gaps.html
 /plans/saas-hosted-sync-domain-plan.html
 /plans/test-change-coupling-caacs.html
+/plans/testing/README.html
 /plans/testing/index.html
 /plans/testing/test-change-coupling-caacs.html
 /plans/user_journey/README.html

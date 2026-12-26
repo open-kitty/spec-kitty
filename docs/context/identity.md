@@ -11,7 +11,6 @@ audience:
   guidance_text: Check the authored-intent versus resolved-binding split here before reporting who ran a work package.
 related:
 - context/execution
-- context/practices-principles
 - adr/3.x/2026-07-19-1-wp-runtime-state-event-log-eviction-via-innerstatechanged
 - adr/3.x/2026-08-04-1-egress-consent-boundary
 ---
@@ -160,7 +159,7 @@ See the [Agent Profiles reference](../api/agent_profiles/README.md) for the full
 | **Context** | Identity |
 | **Status** | canonical |
 | **Applicable to** | `1.x`, `2.x` |
-| **Related terms** | [Mission Owner](#mission-owner), [Collaboration Mode](./execution.md#collaboration-mode), [HiC cross-reference](./practices-principles.md#human-in-charge-cross-reference) |
+| **Related terms** | [Mission Owner](#mission-owner), [Collaboration Mode](./execution.md#collaboration-mode) |
 
 ---
 

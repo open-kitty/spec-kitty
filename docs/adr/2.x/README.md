@@ -65,3 +65,7 @@ new `docs/adr/` paths.
 - `Accepted` means the decision remains current policy.
 - `Superseded` means a newer ADR replaced the decision; keep the file for history, but do not implement from it.
 - `Deprecated` means the direction is in active retirement and should not receive new work.
+
+## Retired ADRs
+
+ADRs for responsibilities Core no longer has were retired to Git history; [`RETIRED.md`](../RETIRED.md) lists each one, where it last lived and what succeeds it.

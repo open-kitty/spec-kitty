@@ -5,8 +5,6 @@ doc_status: deprecated
 kind: Reference
 updated: '2026-12-21T00:00:00Z'
 related:
-- adr/4.x/2026-10-11-2-a-pack-declares-its-level-in-pack-yaml
-- guides/how-to/governance/create-an-org-doctrine-pack
 - configuration
 ---
 # `pack.yaml` reference

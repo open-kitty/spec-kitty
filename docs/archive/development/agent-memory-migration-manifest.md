@@ -9,13 +9,12 @@ related:
 - docs/development/index.md
 - docs/development/reference/known-friction-points.md
 - docs/development/how-to/manage-issue-tracker.md
-- docs/development/how-to/create-a-doctrine-artifact.md
 - docs/operations/coord-off-main-addadd.md
 ---
 
 # Agent-Memory Migration Manifest
 
-> **Historical record (2026-08 memory-migration audit).** Kept as a record of a one-off audit; not current guidance. The active cycle is 4.0.0 — see the [4.0.0 roadmap](../../plans/4-0-0-milestone-roadmap.md).
+> **Historical record (2026-08 memory-migration audit).** Kept as a record of a one-off audit; not current guidance. The active cycle is 4.0.0 — see the [4.0.0 roadmap](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/plans/4-0-0-milestone-roadmap.md).
 
 Mission `self-documenting-repo-01M0287X` audited the operator's local
 agent-memory file (`~/.claude/projects/.../memory/MEMORY.md`) — a personal,
@@ -107,7 +106,7 @@ Each row below carries exactly one resolution token:
 | `reference_pyenv_editable_reappears` | **home:** [`docs/development/reference/known-friction-points.md`](../../development/reference/known-friction-points.md) |
 | `project_commit_hook_pins_interpreter` | **home:** [`docs/development/reference/known-friction-points.md`](../../development/reference/known-friction-points.md) |
 | `reference_bug_label_retired_native_type` | **home:** [`docs/development/how-to/manage-issue-tracker.md`](../../development/how-to/manage-issue-tracker.md) |
-| `reference_at_tension_with_ticket` | **home:** [`docs/development/how-to/create-a-doctrine-artifact.md`](../../development/how-to/create-a-doctrine-artifact.md) — **corrected** this run: `opposed_by` is itself **retired** (legacy-pack-only, migrated via `spec-kitty migrate rewrite-opposed-by`); the canonical relation pair is `in_tension_with` / `reconciles_tension`. The original memory entry's ticket numbers (#2537/#2538) predate that migration. |
+| `reference_at_tension_with_ticket` | **retired** — its home, `docs/development/how-to/create-a-doctrine-artifact.md`, was retired from Core in Operation Alexandria (Mission core-docs-alexandria-01MAQJEF; last revision at `e1ff192f`), because doctrine artifacts and their relations are authored in Open Packs, not Core. That page had **corrected** the memory: `opposed_by` is itself retired (legacy-pack-only); the canonical relation pair is `in_tension_with` / `reconciles_tension`. The original memory entry's ticket numbers (#2537/#2538) predate that migration. |
 
 ## Corrections surfaced this run
 

@@ -8,8 +8,7 @@ updated: '2026-10-31T00:00:00Z'
 # Retrospective Schema and Events Reference
 
 This reference documents the `retrospective.yaml` schema, proposal types, retrospective status
-events, and synthesizer exit codes. For how to use the retrospective loop, see
-[How to Use the Retrospective Learning Loop](../guides/how-to/governance/use-retrospective-learning.md).
+events, and synthesizer exit codes.
 
 ---
 
@@ -213,10 +212,3 @@ both required. Neither alone is sufficient to record a valid skip.
 ## Synthesizer exit codes (retired)
 
 `spec-kitty agent retrospect synthesize` was removed in 4.0.0; there are no synthesizer exit codes.
-
----
-
-## See Also
-
-- [How to Use the Retrospective Learning Loop](../guides/how-to/governance/use-retrospective-learning.md)
-- [Understanding the Retrospective Learning Loop](../architecture/retrospective-learning-loop.md)

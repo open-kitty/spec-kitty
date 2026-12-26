@@ -427,7 +427,7 @@ discipline that lets each reader migration be independently verified.
   drifted expected-artifacts trees, and the `plan` empty-grain policy — are folded
   into the decisions above.
 - Governing layer-merge contract reused:
-  [2026-05-16-1 — Doctrine-Layer Merge Semantics](2026-05-16-1-doctrine-layer-merge-semantics.md).
+  [2026-05-16-1 — Doctrine-Layer Merge Semantics](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/3.x/2026-05-16-1-doctrine-layer-merge-semantics.md).
 - Adjacent resolution-seam precedent:
   [2026-07-08-1 — MissionResolver Port](2026-07-08-1-mission-resolver-port.md),
   [2026-06-26-1 — Single-Authority Seam + Call-Site Gate](2026-06-26-1-single-authority-seam-and-call-site-gate.md).

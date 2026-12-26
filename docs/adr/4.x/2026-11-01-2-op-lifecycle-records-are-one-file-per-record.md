@@ -22,7 +22,7 @@ updated: '2026-11-11T00:00:00Z'
   time on 2026-11-01).
 - Extends [ADR 2026-11-01-1](2026-11-01-1-pull-requests-touch-no-shared-generated-files-and-land-through-a-merge-queue.md)
   (pull requests touch no shared generated file) to the Op lifecycle log.
-- Keeps the interim locked append of [ADR 2026-10-22-1](2026-10-22-1-the-java-write-service-is-the-canonical-event-writer.md)
+- Keeps the interim locked append of [ADR 2026-10-22-1](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/4.x/2026-10-22-1-the-java-write-service-is-the-canonical-event-writer.md)
   (#6606) for every write.
 
 ## Context and Problem Statement

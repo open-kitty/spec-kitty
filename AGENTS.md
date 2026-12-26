@@ -325,10 +325,10 @@ not any prose map:
   step holds only up to those two allowlists: both packages import `specify_cli`, and the
   allowlists bound which first-level subpackages they reach, not how many imports do.
 
-**Charter is a service Core consumes, not a layer.** The Python governance package (`src/charter`) was deleted in 4.0.0 (Mission `core-consumes-only-01MA3P9W`); Core reaches the `spec-kitty-charter` service only through its provider seam (`specify_cli.core.governance_provider`, `specify_cli.core.charter_provider`) and the `openkitty-charter-client` package. Earlier direction notes in ADRs `2026-10-16-1` and `2026-10-03-1` are history.
+**Charter is a service Core consumes, not a layer.** The Python governance package (`src/charter`) was deleted in 4.0.0 (Mission `core-consumes-only-01MA3P9W`); Core reaches the `spec-kitty-charter` service only through its provider seam (`specify_cli.core.governance_provider`, `specify_cli.core.charter_provider`) and the `openkitty-charter-client` package. Earlier direction notes in ADRs `2026-10-16-1` and `2026-10-03-1` are retired to Git history ([`docs/adr/RETIRED.md`](docs/adr/RETIRED.md)).
 
-Every other module map (this file, `docs/architecture/00_landscape`, `04_implementation_mapping`,
-the demoted `05_ownership_map.md`) is a **derived view**; on conflict the enforced pair wins. The
+Every other module map (this file, the package map in `docs/architecture/00_landscape`,
+`04_implementation_mapping`) is a **derived view**; on conflict the enforced pair wins. The
 former self-declared authority `docs/architecture/05_ownership_manifest.yaml` was deleted (mission
 `post-convergence-governance-01M1TMPH`).
 
@@ -429,7 +429,7 @@ Python 3.11+. Follow standard conventions. Any changes to `__init__.py` require 
 
 **Formatting is a separate gate from linting (#3952).** `ruff check .` passing says nothing about format: CI (the always-on `ruff (lint + format)` job of `ci-router.yml`) runs `ruff format --check .` over the whole repo, so an unformatted file goes red regardless of whether anyone ran the check locally. Run `make format-check` (or `uv run --frozen ruff format --check .`) before pushing; `uv run --frozen ruff format <files>` fixes what it flags. The whole tree is formatted: the #473 formatter-debt exclude list was retired with one reformat commit (#8399), recorded in `.git-blame-ignore-revs` (`git config blame.ignoreRevsFile .git-blame-ignore-revs` keeps `git blame` useful). Check your diff with `make format-check-files FILES=<paths>` or `uv run --frozen ruff format --check --force-exclude <files>` (`--force-exclude` keeps ruff's configured excludes for explicit paths, #5301).
 
-**Pre-push: run the terminology guard when touching user-facing prose.** The heavyweight GitHub-hosted test matrix was retired in The Convergence (PR #3881; see [`docs/adr/3.x/2026-09-06-1-convergence-retirement-and-client-repo-inversion.md`](docs/adr/3.x/2026-09-06-1-convergence-retirement-and-client-repo-inversion.md)) and the lean modular GitHub CI was reinstated in `#3995`; a forbidden-term regression can still pass a local prose run and only surface at CI. Before pushing such changes, run `pytest tests/architectural/test_no_legacy_terminology.py` (≈0.1 s); it gates exactly two retired terms — canonical `status commit`, never `ceremony` or `status-writing`. It does **not** check `Mission` vs `feature` — that half of the Terminology Canon is review-enforced, not gated. The full `tests/architectural/` suite is the complete safety net.
+**Pre-push: run the terminology guard when touching user-facing prose.** The heavyweight GitHub-hosted test matrix was retired in The Convergence (PR #3881; see ADR `2026-09-06-1`, retired to Git history and listed in [`docs/adr/RETIRED.md`](docs/adr/RETIRED.md)) and the lean modular GitHub CI was reinstated in `#3995`; a forbidden-term regression can still pass a local prose run and only surface at CI. Before pushing such changes, run `pytest tests/architectural/test_no_legacy_terminology.py` (≈0.1 s); it gates exactly two retired terms — canonical `status commit`, never `ceremony` or `status-writing`. It does **not** check `Mission` vs `feature` — that half of the Terminology Canon is review-enforced, not gated. The full `tests/architectural/` suite is the complete safety net.
 
 ## Sonar Expectations (SonarCloud reinstated)
 

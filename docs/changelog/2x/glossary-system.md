@@ -109,6 +109,6 @@ Doctrine artifacts for glossary curation:
 
 ## Learn More
 
-- **Step-by-step management**: [How to Manage the Glossary](../../guides/how-to/governance/manage-glossary.md) -- listing terms, resolving conflicts, editing seed files, configuring strictness
+- **Step-by-step management**: [How to Manage the Glossary](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/guides/how-to/governance/manage-glossary.md) -- listing terms, resolving conflicts, editing seed files, configuring strictness
 - **Spec-driven development**: [Spec-Driven Development Explained](../../architecture/spec-driven-development.md) -- how the glossary fits into the broader specification workflow
 - **CLI reference**: [CLI Commands Reference](../../api/cli-commands.md) -- complete `glossary` subcommand details

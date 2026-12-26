@@ -12,7 +12,6 @@ related:
 - development/how-to
 - development/reference
 - development/testing
-- development/how-to/create-a-doctrine-artifact
 - guides
 ---
 # Development
@@ -23,13 +22,13 @@ documents *using* Spec Kitty in your own project. The split is strict: no
 contributor-only page is reachable from end-user navigation.
 
 The active release cycle is **4.0.0** (release candidates on `main`); see the
-[4.0.0 milestone roadmap](../plans/4-0-0-milestone-roadmap.md). The 3.x line is
+[4.0.0 milestone roadmap](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/plans/4-0-0-milestone-roadmap.md). The 3.x line is
 closed.
 
 This zone is subdivided by concern:
 
 - **[Getting started](getting-started/README.md)** — [onboarding a co-maintainer](getting-started/onboarding-run.md) and [isolated dev environments](getting-started/isolated-dev-environments.md).
-- **[How-to](how-to/README.md)** — task runbooks: [landing PRs](how-to/pr-landing.md), [review gates](how-to/review-gates.md), [local overrides](how-to/local-overrides.md), [the issue tracker](how-to/manage-issue-tracker.md), [contract pinning](how-to/contract-pinning.md), [the cut-over guard](how-to/cutover-guard.md), [creating a doctrine artifact](how-to/create-a-doctrine-artifact.md), [architectural-gate exemptions](how-to/add-architectural-gate-exemption.md), and [compressing mission history](how-to/compress-mission-history.md).
+- **[How-to](how-to/README.md)** — task runbooks: [landing PRs](how-to/pr-landing.md), [review gates](how-to/review-gates.md), [local overrides](how-to/local-overrides.md), [the issue tracker](how-to/manage-issue-tracker.md), [contract pinning](how-to/contract-pinning.md), [the cut-over guard](how-to/cutover-guard.md), [architectural-gate exemptions](how-to/add-architectural-gate-exemption.md), and [compressing mission history](how-to/compress-mission-history.md).
 - **[Reference](reference/README.md)** — policy and ledgers: [friction points](reference/known-friction-points.md), [coverage signals](reference/coverage-signals.md), [CI and architectural gate mechanics](reference/ci-gate-mechanics.md), [issue-matrix verdicts](reference/issue-matrix-verdicts.md), [standing orders](reference/quality-and-tech-debt-standing-orders.md), [the read-side seam ledger](reference/read-side-seam-classification.md), [red-main policy](reference/red-main-and-release-readiness.md), [terminology exemptions](reference/terminology-exemptions.md), and the [version taxonomy](reference/version-taxonomy.md).
 - **[Testing](testing/README.md)** — [CLI acceptance scenarios](testing/acceptance-scenarios.md), [flakiness policy](testing/testing-flakiness.md), [parallel runs](testing/testing-parallel.md), [mutation tests](testing/run-mutation-tests.md), [UI e2e](testing/ui-e2e.md), and [time-dependent tests](testing/write-time-dependent-tests.md).
 - **Reporting** — the [executive debrief styleguide](reporting/debrief-styleguide.md).
@@ -39,8 +38,8 @@ This zone is subdivided by concern:
 
 These pages moved to `docs/archive/`, which is not published. They are kept as records, not current guidance.
 
-- [`tests/sync/` process-global and thread-seam inventory (#3115)](https://github.com/spec-kitty/spec-kitty/blob/main/docs/archive/development/reference/process-global-inventory-3115.md) — deprecated; the `tests/sync/` cone it maps was deleted with the sync transport.
-- [Agent-memory migration manifest](https://github.com/spec-kitty/spec-kitty/blob/main/docs/archive/development/agent-memory-migration-manifest.md) and [agent-memory workflow migration manifest](https://github.com/spec-kitty/spec-kitty/blob/main/docs/archive/development/agent-memory-workflow-migration-manifest.md) — one-off audit records of a migration of operator memory into doctrine.
+- [`tests/sync/` process-global and thread-seam inventory (#3115)](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/archive/development/reference/process-global-inventory-3115.md) — deprecated; the `tests/sync/` cone it maps was deleted with the sync transport.
+- [Agent-memory migration manifest](https://github.com/spec-kitty/spec-kitty/blob/main/docs/archive/development/agent-memory-migration-manifest.md) and [agent-memory workflow migration manifest](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/archive/development/agent-memory-workflow-migration-manifest.md) — one-off audit records of a migration of operator memory into doctrine.
 
 ## Start here
 

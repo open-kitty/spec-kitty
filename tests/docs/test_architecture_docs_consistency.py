@@ -26,12 +26,12 @@ pytestmark = [pytest.mark.unit]
 REPO_ROOT = Path(__file__).resolve().parents[2]
 # Common Docs structural fold (Mission B): the architecture corpus moved under
 # ``docs/`` — living design to ``docs/architecture/``, ADRs to ``docs/adr/<era>/``,
-# audience personas to ``docs/context/audience/``, user journeys to
-# ``docs/plans/user_journey/``.
+# audience personas to ``docs/context/audience/``. The user journeys that
+# lived under ``docs/plans/user_journey/`` were retired to Git history
+# (Alexandria WP03).
 ARCH_DIR = REPO_ROOT / "docs" / "architecture"
 ADR_DIR = REPO_ROOT / "docs" / "adr"
 AUDIENCE_DIR = REPO_ROOT / "docs" / "context" / "audience"
-USER_JOURNEY_DIR = REPO_ROOT / "docs" / "plans" / "user_journey"
 
 ADR_TRACKS = {
     "1.x": ADR_DIR / "1.x",
@@ -49,7 +49,6 @@ REQUIRED_ARCH_PATHS: list[Path] = [
     AUDIENCE_DIR / "external",
     ADR_DIR / "1.x",
     ADR_DIR / "2.x",
-    USER_JOURNEY_DIR,
 ]
 
 # Each entry is a tuple of (human-readable label, compiled pattern).

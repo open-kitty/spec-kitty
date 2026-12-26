@@ -1,22 +1,18 @@
 ---
-title: Governance & Doctrine
-description: "Set up a project charter, synthesize doctrine, manage the glossary, and run governed missions."
+title: Governance
+description: "Connect a project to a Charter service, so its Missions run on the governance a Charter activation establishes."
 doc_status: active
 kind: Hub
-updated: '2026-10-08T00:00:00Z'
+updated: '2026-12-25T00:00:00Z'
 ---
 
-# Governance & Doctrine
+# Governance
 
-Set up a project charter, synthesize doctrine, manage the glossary, and run governed missions.
+Core 4.0.0 consumes governance from a Charter service; it does not author or resolve it.
+Running the service, registering packs and establishing an activation are Charter's tasks,
+documented in [`spec-kitty-charter`](https://github.com/open-kitty/spec-kitty-charter).
 
-- [How to Set Up Project Governance](setup-governance.md) — The complete interview-to-generation flow for creating, validating, and activating your Spec Kitty project charter.
-- [How to Initialize a Project and Author Its Charter](init-and-project-charter.md) — What `spec-kitty init` sets up, and how you author your project charter afterward with the charter commands.
-- [How to Synthesize and Maintain Doctrine](synthesize-doctrine.md) — Run charter synthesize and charter resynthesize, validate the bundle, check provenance, and recover from stale state.
-- [How to Create an Org Charter Pack](create-an-org-doctrine-pack.md) — Author, validate, assemble, publish, and consume a spec-kitty org Charter Pack.
 - [How to Connect a Project to a Charter Service](connect-to-a-charter-service.md) — Install the Charter client, point a project at a running Charter service, and know what each command does when Charter answers, refuses or cannot be reached.
-- [How to Run a Governed Mission](run-governed-mission.md) — Run spec-kitty next with Charter context injection, read JSON output, handle composed steps and blocked decisions.
-- [How to Manage the Glossary](manage-glossary.md) — Curate canonical terminology, resolve conflicts, and configure strictness enforcement.
-- [Troubleshooting Charter Failures](troubleshoot-charter.md) — Diagnose and fix stale bundle, missing doctrine, compact-context, retrospective gate, and synthesizer rejection failures.
-- [Extend your charter for an unsupported language](extend-charter-for-unsupported-language.md) — Add tech-specific guidelines to your local charter when Spec Kitty has no specialist guidance for your project's language.
-- [How to Use Retrospective Learning](use-retrospective-learning.md) — Understand the four retrospective commands, configure policy, author records on demand, backfill historical missions, and apply proposals to governance.
+
+The provider terms (the `charter-service.json` pointer, the three situations and the
+`CHARTER_*` codes) are defined in [Context: Charter](../../../context/charter.md).

@@ -1,0 +1,151 @@
+{
+  "version": 1,
+  "mission_slug": "core-docs-alexandria-01MAQJEF",
+  "mission_id": "01MAQJEF8NMTSZ296S5N9FYQX8",
+  "mission_branch": "kitty/mission-core-docs-alexandria-01MAQJEF",
+  "target_branch": "main",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "scripts/docs/_dockitty_contract.py",
+        "scripts/docs/_guards.py",
+        "scripts/docs/audience_resolver.py",
+        "scripts/docs/dockitty_frontmatter_migration.py",
+        "scripts/docs/frontmatter_shape.py",
+        "scripts/docs/related_validator.py",
+        "scripts/docs/relative_link_fixer.py",
+        "scripts/docs/site_redirects.py",
+        "tests/docs/conftest.py",
+        "tests/docs/test_dockitty_frontmatter_migration.py",
+        "tests/docs/test_dockitty_frontmatter_shape.py",
+        "tests/docs/test_guards.py",
+        "tests/docs/test_immutable_bodies.py",
+        "tests/docs/test_related_validator.py",
+        "tests/docs/test_rulers_blocking.py",
+        "tests/docs/test_site_redirects.py"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "docs/adr/**",
+        "tests/architectural/test_adr_hygiene_convergence_retirement.py",
+        "tests/docs/fixtures/changelog_unreleased_*.md",
+        "tests/docs/test_adr_content_invariance.py",
+        "tests/docs/test_adr_converter.py",
+        "tests/docs/test_adr_readme_prose.py",
+        "tests/docs/test_bulk_ref_rewrite.py",
+        "tests/docs/test_context_glossary_contract_scenario_and_pack_level.py",
+        "tests/docs/test_freshen_adr_inventory.py",
+        "tests/docs/test_relative_link_fixer.py"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup",
+        "tracker-integration",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "docs/archive/**",
+        "docs/convergence/**",
+        "docs/plans/**",
+        "docs/reports/**",
+        "tests/release/test_release_ci_ownership.py"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-d",
+      "wp_ids": [
+        "WP04"
+      ],
+      "write_scope": [
+        ".kittify/glossaries/spec_kitty_core.yaml",
+        "docs/README.md",
+        "docs/api/**",
+        "docs/architecture/**",
+        "docs/context/**",
+        "docs/development/how-to/**",
+        "docs/guides/**",
+        "docs/retrospective-learning-loop.md",
+        "scripts/docs/retired_surface_landing.yaml",
+        "site/legacy-redirects.json",
+        "site/link-debt.json",
+        "tests/architectural/test_layer_rules.py",
+        "tests/architectural/test_no_dead_doctrine_paths.py",
+        "tests/architectural/test_status_path_ordering_claims.py",
+        "tests/docs/test_dockitty_contract.py",
+        "tests/docs/test_docs_spelling_live.py",
+        "tests/docs/test_site_link_gates.py"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "dashboard",
+        "legacy-cleanup",
+        "tracker-integration"
+      ],
+      "depends_on_lanes": [
+        "lane-b",
+        "lane-c"
+      ],
+      "parallel_group": 2
+    },
+    {
+      "lane_id": "lane-planning",
+      "wp_ids": [
+        "WP05"
+      ],
+      "write_scope": [
+        "kitty-specs/core-docs-alexandria-01MAQJEF/offers.md"
+      ],
+      "predicted_surfaces": [
+        "planning"
+      ],
+      "depends_on_lanes": [
+        "lane-b",
+        "lane-c",
+        "lane-d"
+      ],
+      "parallel_group": 3
+    }
+  ],
+  "computed_at": "2026-12-25T21:50:06.783135+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [
+    "WP05"
+  ],
+  "planning_commit_sha": "e1ff192fa07e67ff972a08590b149716cbac3e97"
+}

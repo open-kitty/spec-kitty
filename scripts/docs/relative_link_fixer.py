@@ -8,8 +8,8 @@ reference (``docs/…`` / ``architecture/…``) through the ``occurrence_map.yam
 ``moves:`` spine.  It deliberately did **not** own the *bare-relative* body
 links (``](../00_landscape/README.md)``, ``](../../3.x/adr/foo.md)``): those
 carry no anchor and resolve from each file's own location, so the move silently
-broke hundreds of them and no existing gate catches them (``related_validator``
-only checks frontmatter ``related:`` edges, never body links).
+broke hundreds of them and no gate that checks frontmatter ``related:`` edges catches them: those never
+look at body links.
 
 This tool is the relative-link complement.  For every ``docs/**/*.md`` body
 markdown link that does **not** resolve on disk from the file's current

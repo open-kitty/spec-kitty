@@ -10,8 +10,6 @@ related:
 - architecture/mission-gates
 - adr/3.x/2026-08-13-2-gates-are-declarative-asset-backed-doctrine-artefacts
 - adr/3.x/2026-08-13-6-gate-outcomes-carry-severity-operator-strategy-decides-effect
-- adr/3.x/2026-08-16-1-pack-metadata-manifest-unification
-- adr/3.x/2026-08-16-3-spec-kitty-internal-is-a-public-org-pack-not-force-shipped
 ---
 # Executable doctrine runs only from trusted publishers
 
@@ -41,7 +39,7 @@ text:
 - "Skip + warn, transition proceeds" is gone. Untrusted, hash-mismatch and tamper outcomes are
   **BLOCKING** could-not-run outcomes (fixed by the dispatcher, ADR -6).
 - Trust is no longer keyed on `pack-meta.yaml`, which does not exist: packs carry `pack.yaml` and
-  `pack-manifest.yaml` ([ADR 2026-08-16-1](2026-08-16-1-pack-metadata-manifest-unification.md)).
+  `pack-manifest.yaml` ([ADR 2026-08-16-1](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/3.x/2026-08-16-1-pack-metadata-manifest-unification.md)).
   Trust keys on the operator-config coordinate plus a **locally computed** hash of the
   executable surface.
 - The consent store lives in the **user home**. Repo-committed files may only **pin** an expected
