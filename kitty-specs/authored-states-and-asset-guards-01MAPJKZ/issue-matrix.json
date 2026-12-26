@@ -1,5 +1,17 @@
 {
   "rows": {
+    "#136": {
+      "evidence_ref": "Events-repo issue cited in WP15 as the source of the RACI sentinel values Core writes; no Core change tracked under it",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "spec-kitty-events #136: RACI actor_id sentinels",
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#382": {
       "evidence_ref": "spec-kitty-events #382, another repository: S1b-alpha consumes its released 13.0.0 contract (spec C-001); no Core work owed",
       "fr": null,
