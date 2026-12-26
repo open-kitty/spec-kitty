@@ -1,7 +1,7 @@
 {
-  "event_count": 93,
-  "last_event_id": "01MASJ2XGGA3A628HK11A8932S",
-  "materialized_at": "2026-12-26T16:14:04.304065+00:00",
+  "event_count": 94,
+  "last_event_id": "01MASJ441MP5QX4CJ0RM6J8R2X",
+  "materialized_at": "2026-12-26T16:14:43.764431+00:00",
   "mission_number": "",
   "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
   "mission_type": "software-dev",
@@ -12,9 +12,9 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 1,
+    "for_review": 0,
     "in_progress": 0,
-    "in_review": 0,
+    "in_review": 1,
     "planned": 9
   },
   "work_packages": {
@@ -375,22 +375,22 @@
     "WP18": {
       "actor": "claude",
       "agent": "claude",
-      "agent_profile": "python-pedro",
+      "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 0,
       "implementer_of_record": "claude",
-      "lane": "for_review",
-      "last_event_id": "01MASJ2XGGA3A628HK11A8932S",
-      "last_transition_at": "2026-12-26T16:14:04.304065+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MASJ441MP5QX4CJ0RM6J8R2X",
+      "last_transition_at": "2026-12-26T16:14:43.764431+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-26T16:10:08Z – claude – shell_pid=23035 – Implemented in fa0b188931 (lane-r), on Events 12, no pin change. Sequence: code edits first, then tests; mutation check: adding (canceled,resolved) to TERMINAL_REOPEN fails 1 of 11 new tests. Tests (lane-r .venv): touched files (test_reopen_pair_in_core, test_status_lanes_derivation, test_lifecycle_events, test_index_fold_duplicate_open) 76 passed; pytest tests/status tests/decisions tests/next tests/specify_cli/decisions tests/consolidation/test_stale_fold_conflict.py -n auto --dist loadfile: 3548 passed, 10 skipped; arch gates test_cold_import_status_boundary, test_layer_rules, test_no_retired_subsystems, test_shared_package_boundary: 86 passed; make test-fast: 3112 passed, 9 skipped. ruff check, ruff format --check --force-exclude clean on 7 files; mypy clean on 6 (tests/status/test_lifecycle_events.py keeps 4 pre-existing untyped-def/type-arg errors in untouched tests). Out-of-map edits: src/specify_cli/status/lifecycle_events.py (T086 zeitgeist bound retired; WP15 owns file); tests/status/test_status_lanes_derivation.py (dropped Events-enum mirror test and the no-hand-typed-lane-list gate, which forbade the now-intended literals; added PACKAGE_LANES literal ratchet); tests/status/test_lifecycle_events.py (the two ZEITGEIST_ATTRS_MAX_BYTES tests replaced by one: a long email is kept); tests/specify_cli/decisions/test_index_fold_duplicate_open.py (dropped test_reopen_rule_comes_from_events_package, which asserted the Events import; truth table now in test_reopen_pair_in_core). service.py and consolidation/drivers.py unchanged: both already delegate to index_fold.is_allowed_terminal_reopen. Not done: python -m tests._support.specimen_matrix --json -> No module named tests._support.specimen_matrix (WP01 commit 0c672bd338 is on lane-a only, not in lane-r). Remaining Events-12-only imports left for WP05 as planned: tasks_transition_core.py:902 status.Lane, lifecycle_definition diary.Lane/validate_transition.",
         "Ready for review: Core-local lane constants (T038), reopen pair in Core + force-rule test (T041), zeitgeist bound retired (T086); behaviour-preserving on Events 12. specimen_matrix unavailable in lane-r (see history)."
       ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 23035,
-      "shell_pid_created_at": "1798300576.83",
+      "role": "reviewer",
+      "shell_pid": 30850,
+      "shell_pid_created_at": "1798301672.26",
       "subtasks": {
         "T038": "done",
         "T041": "done",
