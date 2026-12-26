@@ -202,6 +202,22 @@ def test_a_waiver_in_force_is_not_offered_again(tmp_path: Path, reason: str | No
     assert '"contracts": "none"' in violations[0]
 
 
+@pytest.mark.parametrize(
+    ("reason", "meta_extra", "given"),
+    [
+        ("layout migration", None, "for this run: layout migration"),
+        (None, {"path_conventions": "waived", "path_conventions_rationale": "content repository"}, "in meta.json: content repository"),
+    ],
+    ids=["per-run", "meta-json"],
+)
+def test_a_waiver_that_clears_nothing_still_prints_its_rationale(tmp_path: Path, reason: str | None, meta_extra: dict[str, object] | None, given: str) -> None:
+    """With only contracts/ missing nothing is waived, yet the rationale stays in the output (accept-and-merge.md)."""
+    violations, _w, _t = _evaluate(_open_packs_repo(tmp_path), "software-dev", meta_extra=meta_extra, reason=reason)
+    assert len(violations) == 1
+    assert "path conventions waived" not in violations[0]
+    assert f"{_WAIVER_LIMIT} The waiver was given ({given})." in violations[0]
+
+
 def test_a_malformed_meta_json_waiver_still_warns_beside_a_missing_artifact(tmp_path: Path) -> None:
     violations, _w, _t = _evaluate(_open_packs_repo(tmp_path), "software-dev", meta_extra={"path_conventions": "waived"})
     assert len(violations) == 1
