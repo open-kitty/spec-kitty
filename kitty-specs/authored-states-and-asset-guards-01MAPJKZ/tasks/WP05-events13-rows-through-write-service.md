@@ -151,6 +151,13 @@ Python client diff: `docs/guides/python-client.md` on that branch.
   - `MissionOverview` has no meta.json fields; Core reads those from its own `meta.json`.
 - Status written under `kitty-specs/` before #418 is not read (close-and-keep, FR-004).
 
+### Ghost Town (spec-kitty-events PR #426): what 13.0.0 removes
+
+- **Removed modules:** `zeitgeist_attrs` (WP15 retires Core's import), `strict`, `build_lifecycle`, `collaboration`, and the hosted modules. Core imports no other removed module (checked against main 05e5bdcb).
+- **Removed event types:** `WPAssigned`, `HistoryAdded`, `ErrorLogged`, `DependencyResolved`, `MissionOriginBound`, `BuildRegistered`, `BuildHeartbeat` and `DecisionPointWidened`. Drop `DecisionPointWidened` from `status/lifecycle_events.py`'s preservation registry; WP10 removes the dead `ErrorLogged` call.
+- **Tests:** fix `tests/contract/spec_kitty_events_consumer/test_consumer_contract.py`, namely `test_validate_strict_envelope_is_callable` (`strict` is removed) and the `ConflictResolution` pin, already broken by #397.
+- **Decision Moment rows** (`DecisionPoint{Opened,Resolved,Deferred,Canceled}`, `decisions/emit.py`) are written to the Mission's `status.events.jsonl` today, and `decisions/index_fold.py` rebuilds the index from them. Under services-only they need a service route. Whether 13.0.0 carries one was asked of Events on 26 Dec. If it does, move them here. If not, raise the gap with the Operator through AskUserQuestion, and don't keep a direct writer silently.
+
 ### Subtask T023 – Dependency pins
 
 - **Steps**:
