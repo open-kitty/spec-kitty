@@ -97,6 +97,7 @@
     "json_shape": {
       "auto_commit": "bool",
       "by_lane": "<map>",
+      "dependency_readiness": "<map>",
       "done_count": "int",
       "done_percentage": "float",
       "mission_number": "int",

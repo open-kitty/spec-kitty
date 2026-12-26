@@ -82,6 +82,12 @@ whose subject, the external design lifecycle, no longer exists.
   ([`2026-10-01-2`](2026-10-01-2-mission-status-read-api-and-dashboard-extraction.md)); Core pins
   it for CI conformance only and the CLI does not launch it, so it is not a runnable
   alternative yet.
+- **The ready set `list-ready` returned is in `agent tasks status --json`.** Its
+  `dependency_readiness` map gives each work package's `dependencies`,
+  `dependencies_satisfied` and `blocked_by`, under the dependency gate's own rule (FR-009:
+  `approved`, `done` and an operator-canceled dependency satisfy it); a planned work package
+  whose `dependencies_satisfied` holds is ready. This field was added with the withdrawal, by
+  Operator ruling at review, so the capability survives the interface.
 - **Scripts that drove `orchestrator-api` move to the ordinary commands**: `agent action
   implement`, `agent action review`, `agent tasks move-task`, `agent status emit`, `accept`,
   `consolidate`, `agent decision` and `next`.
