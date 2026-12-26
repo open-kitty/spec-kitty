@@ -138,7 +138,7 @@ The Mission-level route also carries:
 - the four DecisionPoint types, written by `decisions/emit.py` today in the envelope `event_id, at, event_type, payload`; drop the Core-minted id;
 - the Mission lifecycle rows: `SpecifyStarted/Completed`, `PlanStarted/Completed`, `TasksStarted/Completed`, `ReviewerSelfApproval`, `MissionReopened`, `FollowUpRecorded`, plus `MissionCreated` (T071).
 
-Move every writer to the route. `decisions/index_fold.py` rebuilds the index from the history route instead of the file.
+Move every writer to the route. `decisions/index_fold.py` rebuilds the index from the history route instead of the file. Per the #402 Operator ruling of 26 Dec (about 00:30 UTC), each of the 14 types becomes `.v2`, with v1 removed. `definition` is required (a reference, or the `ungoverned`/`user-defined` marker), `mission_id` is a ULID, the `Idempotency-Key` is scoped per ledger, and the service keeps them in its Mission ledger. Exact field shapes come from #402.
 
 ### Subtask T071 – Mission creation through the client
 
