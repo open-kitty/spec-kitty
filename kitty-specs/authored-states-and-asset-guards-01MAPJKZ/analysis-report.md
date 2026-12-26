@@ -4,7 +4,7 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: authored-states-and-asset-guards-01MAPJKZ
 mission_id: 01MAPJKZB214Z9QNQND5MAZMGB
-generated_at: '2026-12-26T18:30:30.467433+00:00'
+generated_at: '2026-12-26T18:30:41.569353+00:00'
 analyzer_agent: claude
 input_artifacts:
   spec.md:
@@ -21,10 +21,10 @@ input_artifacts:
     sha256: d58f748015232674f41d64801e4e0f05f4b91771ac76b50a608eab48d6a42996
 verdict: ready
 issue_counts:
-  high: 0
-  critical: 0
   medium: 2
   low: 8
+  critical: 0
+  high: 0
   info: 0
 findings:
 - id: C1
@@ -50,7 +50,7 @@ findings:
 - id: D1
   severity: low
   category: pending-decision
-  summary: "Two Core-owner decisions, confirmed 26 Dec: section 9 item 10 (retire the row-set guards, re-point commit_introducing_status_event to the claim's lane_head; one registration-removal migration) and item 16 (keep the hand-written stdlib launch client). Plus one application of the one-code ruling: LEDGER_UNPARSEABLE -> STATUS_LEDGER_UNPARSEABLE. WP07 T097 stops before deleting a guard if item 10 is not confirmed."
+  summary: 'Two Core-owner decisions, confirmed 26 Dec: section 9 item 10 (retire the row-set guards; one registration-removal migration; commit_introducing_status_event is now deleted rather than re-pointed, after the guarantee review) and item 16 (keep the hand-written stdlib launch client). Plus one application of the one-code ruling: LEDGER_UNPARSEABLE -> STATUS_LEDGER_UNPARSEABLE. WP07 T097 stops before deleting a guard if item 10 is not confirmed.'
 - id: X1
   severity: medium
   category: size
