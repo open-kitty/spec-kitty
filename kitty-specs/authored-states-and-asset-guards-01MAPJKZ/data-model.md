@@ -33,8 +33,8 @@ A `"*"` or list `from` carries `on_transition` and `authority` onto every edge i
 ## Authority source
 
 - `ActivationConfig.authoritySource {uri}`, read from the Charter activation through the provider seam (FR-018). Absent means no source.
-- Resolved only through a resolver registered for the URI's scheme. Core registers none, so a named source is unavailable.
-- Decision per move: `asserted` (no source), `verified` (the source says the actor holds the kind), `AUTHORITY_NOT_HELD` (it says the actor does not), `AUTHORITY_SOURCE_UNAVAILABLE` (named, but no resolver or no answer).
+- Resolved only through a resolver registered for the URI's scheme. Core registers none, so a named source is unavailable, which for now is reported and does not block.
+- Decision per move: `asserted` (no source; or a named source with no resolver or no answer, reported with the notice `AUTHORITY_SOURCE_UNAVAILABLE`), `verified` (the source says the actor holds the kind), `AUTHORITY_NOT_HELD` (refused: it says the actor does not; only a resolver produces it, so today only a test-registered one). The basis stays `asserted` / `verified`; that a named source could not be queried lives in the notice, not in a row field (the row shape is Events #429's). Not blocking is transitional, retired with the first real resolver (Decision Moment 01MARP9T6N420K2ANDKEMJ41ED).
 
 ## Recorded definition (`kitty-specs/<mission>/mission-type/`)
 

@@ -400,6 +400,53 @@
       "status": "resolved",
       "step_id": null,
       "summary_json": null
+    },
+    {
+      "created_at": "2026-12-26T08:08:30.165521Z",
+      "decision_id": "01MARP9T6N420K2ANDKEMJ41ED",
+      "final_answer": "Never block for now: with no resolver in Core, nothing about authority blocks yet. Every authority move goes through as asserted, and Core reports when a source is named but can't be queried (AUTHORITY_SOURCE_UNAVAILABLE, a reported notice), or when the provider is down. AUTHORITY_NOT_HELD stays the refusal a resolver produces; refusals arrive with the first real resolver.",
+      "input_key": "authority_unavailable_source",
+      "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
+      "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
+      "opened_by": "claude",
+      "options": [
+        "Never block for now",
+        "Other"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "Apart from Charter governance, authority retrieval and checks don't exist yet, so they may not need to block now. Which of these does that mean for WP17?",
+      "rationale": "Operator ruling, 26 Dec 2026, in the Operator's question dialog (relayed by the coordinator session). Apart from Charter governance, authority retrieval and checks are not implemented yet. A transitional departure from ADR-0097 d5 and Keystone D7, retired with the first real resolver.",
+      "resolved_at": "2026-12-26T08:08:41.591005Z",
+      "resolved_by": "operator",
+      "slot_key": "plan.authority.unavailable-source",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-26T08:08:33.646055Z",
+      "decision_id": "01MARP9XKE14B02Z3YSTZFY29G",
+      "final_answer": "Force doesn't bypass (Recommended): force bridges guards, not the decision's authority (ADR-0097 decision 5).",
+      "input_key": "authority_force_bypass",
+      "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
+      "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
+      "opened_by": "claude",
+      "options": [
+        "Force doesn't bypass (Recommended)",
+        "Force bypasses authority",
+        "Other"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "A forced move (--force, or a Core-forced rollback) crosses an edge that requires authority. Should force bypass the authority check?",
+      "rationale": "Operator ruling, 26 Dec 2026, in the Operator's question dialog (relayed by the coordinator session). Under the 'Never block for now' ruling it bites only where a resolver answers, today a test-registered one.",
+      "resolved_at": "2026-12-26T08:08:44.950061Z",
+      "resolved_by": "operator",
+      "slot_key": "plan.authority.force",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
     }
   ],
   "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",

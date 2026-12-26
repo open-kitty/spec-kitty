@@ -30,6 +30,8 @@ Planning rulings (Operator, 25 Dec 2026), each recorded as a Decision Moment:
 | Transition actions (26 Dec) | Record, don't execute: `on_transition` accepted and recorded; execution is S4 (WP16) | 01MARNKGS9YAJR4JMPRTN23ZGD |
 | Charter rc.12 (26 Dec) | Take rc.12 now: client 0.2.0rc12, packs contract rc.7, service rc.12; authority applied per ADR-0097 d5 (WP17) | 01MARNKS01TWY42JTRY1GEGD1V |
 | Authority source (26 Dec) | Port, no resolver: a named source with no resolver for its URI scheme is unavailable | 01MARNKWJJGMX9DCW8A5HH0S5V |
+| Unavailable authority (26 Dec) | Never block for now: an unqueryable source or a down provider is reported, the move goes through as asserted; `AUTHORITY_NOT_HELD` only from a resolver, live with the first real one (transitional departure from ADR-0097 d5 / Keystone D7) | 01MARP9T6N420K2ANDKEMJ41ED |
+| Force and authority (26 Dec) | Force doesn't bypass authority (WP17 T082) | 01MARP9XKE14B02Z3YSTZFY29G |
 | Authority record (26 Dec) | Ask Events for a field (spec-kitty-events #429, in 13.0.0); enforced by WP17, recorded by WP05 when it adopts 13.0.0 | 01MARNM05GCCZFW2KV7F85Q561 |
 
 ## Technical Context
@@ -317,14 +319,15 @@ The coordination branch keeps its other lifecycle surfaces (notes, trace, issue 
   - The vendored packs fixtures move to rc.7 and add `lifecycle.schema.json`.
   - `lifecycle_definition`: `authority` on a transition, a role token (the step `role` pattern; `generic` refused), carried onto every expanded edge.
   - The provider seam (`charter_provider`, `governance_provider`): read `authoritySource` from the activation within the operation's one consultation.
-  - A new `specify_cli/core/authority.py`: the resolver port (`AuthorityResolver`, keyed by URI scheme), an empty registry, and one decision function with three answers: asserted, verified, refused (`AUTHORITY_NOT_HELD` or `AUTHORITY_SOURCE_UNAVAILABLE`).
+  - A new `specify_cli/core/authority.py`: the resolver port (`AuthorityResolver`, keyed by URI scheme), an empty registry, and one decision function with three answers: asserted (possibly with the reported notice `AUTHORITY_SOURCE_UNAVAILABLE` when a named source cannot be queried), verified, refused (`AUTHORITY_NOT_HELD`, produced only by a resolver that answers "does not hold").
   - The four status doors WP04 built (flat single, flat batch, transactional single, transactional batch), which serve `move-task`, `agent status emit` and the `agent action` moves: decide authority next to `_asset_guard_verdicts`, before any lock.
   - Step `role`: where Core performs a step, at `next`'s step transitions (`runtime_bridge_engine`) and at the moves `agent action implement/review` make for a step's `work_package_moves`. `move-task` and `agent status emit` are not step acts, so only the edge's authority applies there.
   - Output: the move's human and JSON output names the kind and basis, because the row cannot carry it yet.
 - **Sequencing/depends-on**: IC-10 (both edit the transition reader and the served path). No Events gate. WP05 depends on it, because both edit `pyproject.toml` and `uv.lock`.
 - **Risks**:
-  - Every named source is unavailable until someone writes a resolver, so a project that names one loses every authority-requiring decision. That is the ruling, and the refusal says why.
-  - A provider that is unavailable is not a named source that is unavailable. It keeps the seam's existing `on_unavailable` handling; the refusal names which case applies.
+  - Every named source is unavailable until someone writes a resolver. Under the "Never block for now" ruling (Decision Moment 01MARP9T6N420K2ANDKEMJ41ED) the move goes through as asserted and the notice says the source could not be queried; refusals become live with the first real resolver, outside S1b-α. This departs from ADR-0097 d5 and Keystone D7 transitionally, like the provider's `report`.
+  - A provider that is unavailable is not a named source that is unavailable. It keeps the seam's existing `on_unavailable` handling, and an authority move goes through as asserted with the gap stated; Core adds no new refusal. The notice names which case applies.
+  - Force does not bypass authority (Decision Moment 01MARP9XKE14B02Z3YSTZFY29G); today that bites only under a test-registered resolver.
   - The actor passed to a resolver is the move's actor as stated. Core never treats that label as authority (ADR-0097 context).
 
 ### IC-12: Authority recorded on rows
