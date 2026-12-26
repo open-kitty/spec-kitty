@@ -15,7 +15,7 @@ Operation Alexandria (Mission `core-docs-alexandria-01MAQJEF`) retired these ADR
 
 A retained ADR that links to one of these keeps the link as a permalink at that commit.
 
-| ADR | Path (under `docs/adr/`) | Last commit | Successor |
+| ADR | Path (under `docs/adr/`) | Recoverable at | Successor |
 |---|---|---|---|
 | 2026-01-27-11 Dual-Repository Pattern for Private spec-kitty-events Dependency | `2.x/2026-01-27-11-dual-repository-pattern.md` | `e1ff192f` | ADR [2026-02-11-6](2.x/2026-02-11-6-pypi-exact-pinning-for-spec-kitty-events.md) |
 | 2026-01-27-12 Two-Branch Strategy for SaaS Transformation | `2.x/2026-01-27-12-two-branch-strategy-for-saas-transformation.md` | `e1ff192f` | ADR [2026-10-06-1](4.x/2026-10-06-1-team-kitty-surfaces-are-hidden-unless-drain-is-on.md) |
@@ -75,8 +75,8 @@ A retained ADR that links to one of these keeps the link as a permalink at that 
 | 2026-10-16-1 ADR: extract the charter offering layer first as the GA gate leg; the activation rework rides the post-GA stable line | `4.x/2026-10-16-1-extract-charter-offering-first-activation-rework-post-ga.md` | `e1ff192f` | Owner: Charter (`open-kitty/spec-kitty-charter`); Wayfinder ADR-0007 |
 | 2026-10-19-1 ADR: one activation ledger persists deactivation, and nothing silently reinstalls it | `4.x/2026-10-19-1-activation-ledger-persists-deactivation.md` | `e1ff192f` | Owner: Charter (`open-kitty/spec-kitty-charter`); Wayfinder ADR-0007 |
 | 2026-10-31-1 ADR: a charter-write budget for repository-scale projects, and why 2 s is not it | `4.x/2026-10-31-1-charter-write-budget-for-repository-scale-projects.md` | `e1ff192f` | Owner: Charter (`open-kitty/spec-kitty-charter`); Wayfinder ADR-0007 |
-| 2026-10-22-1 ADR: the Java write service is the canonical event writer, one resident service per repository | `4.x/2026-10-22-1-the-java-write-service-is-the-canonical-event-writer.md` | `e1ff192f` | Owner: `open-kitty/spec-kitty-events`; ADR [2026-10-29-1](4.x/2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md) Amendment 2026-12-25 and spec C-008 of Mission `authored-states-and-asset-guards-01MAPJKZ` |
-| 2026-10-27-1 ADR: the write-service protocol is loopback HTTP with a bearer token from the git common dir | `4.x/2026-10-27-1-the-write-service-protocol-is-loopback-http-with-a-bearer-token.md` | `e1ff192f` | Owner: `open-kitty/spec-kitty-events`; ADR [2026-10-29-1](4.x/2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md) Amendment 2026-12-25 and spec C-008 of Mission `authored-states-and-asset-guards-01MAPJKZ` |
+| 2026-10-22-1 ADR: the Java write service is the canonical event writer, one resident service per repository | `4.x/2026-10-22-1-the-java-write-service-is-the-canonical-event-writer.md` | `e1ff192f` | Owner: `open-kitty/spec-kitty-events`; ADR [2026-10-29-1](4.x/2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md). Its Amendment 2026-12-25 is pending (S1b-α, Mission `authored-states-and-asset-guards-01MAPJKZ`) |
+| 2026-10-27-1 ADR: the write-service protocol is loopback HTTP with a bearer token from the git common dir | `4.x/2026-10-27-1-the-write-service-protocol-is-loopback-http-with-a-bearer-token.md` | `e1ff192f` | Owner: `open-kitty/spec-kitty-events`; ADR [2026-10-29-1](4.x/2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md). Its Amendment 2026-12-25 is pending (S1b-α, Mission `authored-states-and-asset-guards-01MAPJKZ`) |
 | 2026-09-06-1 ADR: Convergence Retirement and Client-Repo Inversion | `3.x/2026-09-06-1-convergence-retirement-and-client-repo-inversion.md` | `e1ff192f` | — (the Convergence is complete) |
 | 2026-02-23-3 Versioned 1.x/2.x Documentation Site Without Hosted-Platform Scope | `2.x/2026-02-23-3-versioned-1x-2x-docs-site-without-hosted-platform-scope.md` | `e1ff192f` | ADR [2026-10-31-1, docsite](4.x/2026-10-31-1-the-docsite-is-built-with-doc-kitty.md) |
 

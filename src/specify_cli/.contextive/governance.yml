@@ -5,7 +5,7 @@
 
 contexts:
   - name: "Governance"
-    domainVisionStatement: "Terms describing where the rules a project runs on come from. Core 4.0.0 consumes"
+    domainVisionStatement: "Terms describing where the rules a project runs on come from. Core 4.0.0 consumes governance; it does not carry it. Charter establishes governance, Open Packs and other authors write the doctrine Charter offers, and Core delivers what an established provider answers. The provider terms (the pointer, the three situations, the `CHARTER_*` codes) are"
     terms:
       - name: "ADR (Architectural Decision Record)"
         definition: "Immutable record of a significant technical/domain decision, with context and consequences."

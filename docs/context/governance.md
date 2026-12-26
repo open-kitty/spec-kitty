@@ -16,10 +16,7 @@ related:
 ---
 ## Context: Governance
 
-Terms describing where the rules a project runs on come from. Core 4.0.0 consumes
-governance; it does not carry it. Charter establishes governance, Open Packs and other
-authors write the doctrine Charter offers, and Core delivers what an established provider
-answers. The provider terms (the pointer, the three situations, the `CHARTER_*` codes) are
+Terms describing where the rules a project runs on come from. Core 4.0.0 consumes governance; it does not carry it. Charter establishes governance, Open Packs and other authors write the doctrine Charter offers, and Core delivers what an established provider answers. The provider terms (the pointer, the three situations, the `CHARTER_*` codes) are
 in [Context: Charter](./charter.md).
 
 ### Charter

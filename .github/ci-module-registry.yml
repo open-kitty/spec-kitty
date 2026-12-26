@@ -1232,7 +1232,6 @@ special_tiers:
     # tests/architectural/test_workflow_coherence.py): test_retired_charter_vocabulary also reads the
     # generated agent command directories when present, but none is tracked in this repository.
     scan_scopes:
-      - {gate: tests/architectural/test_adr_hygiene_convergence_retirement.py, globs: ['docs/adr/**']}
       - {gate: tests/architectural/test_archive_root_byte_identical.py, globs: ['docs/archive/program-evidence/**', 'kitty-specs/**']}
       - {gate: tests/architectural/test_bare_prose_corpus_ratchet.py, globs: ['kitty-specs/**', 'tests/fixtures/bare_prose_corpus_baseline.json']}
       - {gate: tests/architectural/test_battery_scan_scope_routing.py, globs: ['scripts/**', 'tests/**']}
