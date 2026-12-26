@@ -279,7 +279,7 @@
     },
     "WP16": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": "claude::reviewer-renata",
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 0,
@@ -290,7 +290,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-26T08:31:46Z – claude – shell_pid=29585 – Implemented in 611c2dad5a. Sequence: reproduced the refusal first (read_supply of a git-archive export of open-packs v0.5.0 packs/foundation, --mission-type software-dev, refused MISSION_DEFINITION_UNSUPPORTED_FIELD on transitions[6] on_transition), then built transition_actions.py, wired the reader/edge, notice and served path, then wrote tests. Out-of-map edits (expected by the prompt): lifecycle_definition.py (on_transition in LIFECYCLE_TRANSITION_FIELDS; Edge/AuthoredTransition carry actions; expand_transitions carries them over * and from lists; merge_add_guards uses dataclasses.replace so added guards keep actions); definition_notices.py (TRANSITION_ACTION_RECORDED, one per edge and action kind); charter_provider.py (served MissionLifecycleTransition.actions -> on_transition; read via getattr since the pinned rc10 client has no member; shape checked with transition_actions.action_problem -> CONTRACT_MISMATCH). Shape rules follow packs lifecycle.schema.json at contract-packs-v0.1.0-rc.7 (not vendored in this lane, WP02 vendored only guard/action-1 schemas); every action fault is MISSION_DEFINITION_MALFORMED. Tests: .venv/bin/python -m pytest tests/next/test_transition_actions_recorded.py -> 17 passed; blast radius pytest tests/next tests/status/guards tests/core/test_charter_provider.py tests/specify_cli/cli/commands/test_mission_type_supply.py tests/specify_cli/cli/commands/test_mission_type_execution_grant.py tests/integration/test_explicit_supply_journey.py tests/architectural/test_no_dead_symbols.py tests/architectural/test_layer_rules.py -n 8 --dist loadfile -> 1027 passed, 3 skipped, 1 failed (dead-symbol gate on three public constants of transition_actions; made private); rerun tests/architectural/test_no_dead_symbols.py tests/architectural/test_layer_rules.py -> 106 passed; make test-fast -> 3114 passed, 9 skipped. ruff check, ruff format --check --force-exclude, mypy clean on all touched files. specimen_matrix not run (WP01 not landed in this lane).",
-        "Ready for review"
+        "Ready for review",
+        "Review passed: on_transition read to the packs rc.7 Action/RunAction/EventReference shape exactly, kept through * / list-from expansion, add_guards merge and the frozen copy, never read on a move path; served path re-emits actions with CONTRACT_MISMATCH on reader-refused shapes; TRANSITION_ACTION_RECORDED human+JSON. Non-blocking: (1) no test covers actions surviving merge_add_guards (reverting replace() to Edge(event,guards) leaves tests/next green); (2) the v0.5.0 acceptance test hard-codes /home/user/open-kitty/open-packs and skips in CI until WP01's vendored fixture replaces it; (3) _served_action ignores a member of another kind (e.g. executor_action carrying asset) instead of CONTRACT_MISMATCH."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
