@@ -25,6 +25,7 @@ The planner checked first-hand the findings marked ✔.
 | D-10 | A resolver port, with no resolver shipped (26 Dec). | Nothing defines how a source is consulted (R-10). Operator ruling (DM 01MARNKWJJGMX9DCW8A5HH0S5V). | A `file:` resolver with a Core-invented format. |
 | D-11 | The authority record goes on the row through an Events field (spec-kitty-events #429, in 13.0.0), written by WP06 since the Option C re-plan (26 Dec). | The row schema is Events'. Operator ruling (DM 01MARNM05GCCZFW2KV7F85Q561). | A Core-side annotation row. |
 | D-12 | Authority never blocks for now; force does not bypass authority (26 Dec). | No resolver exists, and apart from Charter governance no authority retrieval exists. Operator rulings (DM 01MARP9T6N420K2ANDKEMJ41ED, "Never block for now"; DM 01MARP9XKE14B02Z3YSTZFY29G, "Force doesn't bypass"). Transitional departure from ADR-0097 d5 / Keystone D7, retired with the first real resolver. | Refuse an unavailable source (D7); force bypasses authority. |
+| D-13 | Guarantee review (26 Dec): keep one generic Core invariant (only content covered by a recorded acceptance lands, re-keyed off state names); keep review independence and owned-file evidence as interim checks until a definition declares the guard; retire the rest as incumbent methodology, canceled-content and line attribution included; force bridges guards only, on declared edges (R-12). | Events dropping a rule does not commission Core to reproduce it (the Operator's clarification, DM 01MASSAXYSRYH01CRHPMT1Q9T5). Operator rulings (DMs 01MASSBTG68SMCEZDNRXAV42TP, 01MASSCCSRCQKT99VHETGTQFJZ, 01MASSCKJV0A08JZZH0FJP28R1, 01MASSD87T65KYFAC7CHP35E02, 01MASSDEFA844XX33R5JWQA7AR, 01MASSDN0Q7VZ1BD3S90NTC0B6). | Keep every per-event walk with its rules unchanged (the earlier re-plan); keep canceled-content attribution until S4 (the opposed lens). |
 
 ## R-1: Guard parameters (settled: generic names; Operator ruling 25 Dec, Decision Moment 01MAQAGA9YH0R5RM8AV8S597AN)
 
@@ -155,9 +156,30 @@ Sources ✔: `docs/adr/0097-a-definition-declares-the-authority-a-decision-requi
 - **The interface Core plans against.** Same ref: `research/interface-proposal.md` (revision 2; §2 wire semantics, §3 write forms and refusals, §4 the one fold F0–F14 and the projections, §5 launching, §9 the 16 Core items) and `research/mission-plan.md` (Events WP01–WP07; one `v13.0.0` line; rc then final). Read them there; this file does not restate them.
 - **Core's inventories it was built from.** `research/core-projection-needs.md` and `research/core-events-consumption-map.md` (this Mission, lane-q `8367022c05`, `spec-kitty-events==12.0.0`).
 - **What changes for this Mission's research.**
-  - R-3: Events 13's one fold already drops the #4941 lift, the claim sidecar and the verdict clear on a forced exit (proposal §0). Where a Core walker relied on one, the guarantee is Core's over served history (WP06 T032).
+  - R-3: Events 13's one fold already drops the #4941 lift, the claim sidecar and the verdict clear on a forced exit (proposal §0). Core does not re-create them: the guarantee review (R-12) retired each as incumbent methodology, and kept only the acceptance-coverage invariant and two interim checks (WP06 T104 to T106).
   - R-4: still superseded; under the cut Core also retires the guards that protected a git-held status log (plan, "Core-owner decisions": §9 item 10, confirmed by the Core owner 26 Dec 2026).
   - R-6: the supply-chain review covers the two generated client wheels and the service pins; `spec-kitty-events` leaves the dependency set (WP08).
 - **Core-owner positions on §9** are tabled in plan.md; item 13 (seeding) is overridden: Core does not seed.
 - **Verified first-hand by the planner (26 Dec):** the ref and its five files exist at `f1ce85ae`; `services/client.py` is a stdlib launch client (item 16); `build_simple_index.py` `EXTERNAL_SOURCES` serves `spec-kitty-events` today, and earlier Core releases still resolve it from that index (so WP05 adds the clients and keeps it); `commit_introducing_status_event` is used by `review/wp_range.py` and `consolidation/wp_evidence.py` (item 10); `events/sanitizer.py` holds the session-timestamp rewrite (item 8).
 
+## R-12: Guarantee review (Operator rulings, 26 Dec 2026)
+
+- **Clarification.** Events dropping a methodological rule does not commission Core to reproduce it. Each incumbent mechanism is kept only for a legitimate guarantee, through a definition-driven capability or a generic Core invariant, and retired otherwise. Relayed from the Events implementer through the Root Dispatcher, confirmed first-hand (Decision Moment 01MASSAXYSRYH01CRHPMT1Q9T5).
+- **Method.** A profile-loaded squad reviewed the mechanisms in `research/core-projection-needs.md` §0 and §4. The lenses were architect-alphonso, analyst-annie, and reviewer-renata as the opposed lens. The squad was read-only, with no prototyping. The lenses agreed on the retire list and on the one invariant. The opposed lens dissented on canceled-content attribution (it preferred to keep it until S4) and found the hand-off gap in review independence.
+- **Rulings** (each first-hand, Decision Moments in plan.md):
+  - "Adopt as proposed" (01MASSBTG68SMCEZDNRXAV42TP);
+  - "Guard upstream; Core keeps until then", twice (01MASSCCSRCQKT99VHETGTQFJZ, 01MASSCKJV0A08JZZH0FJP28R1);
+  - "Reduce to acceptance coverage" (01MASSD87T65KYFAC7CHP35E02);
+  - "No: force bridges guards only" (01MASSDEFA844XX33R5JWQA7AR);
+  - "File upstream issues" (01MASSDN0Q7VZ1BD3S90NTC0B6): Charter #897, Open Packs #531.
+- **Verified first-hand by the planner (26 Dec):**
+  - Open Packs v0.5.0 `packs/foundation/lifecycles/work-package.lifecycle.yaml` guards `in_progress -> approved` and `in_review -> approved` with `review-approved` only, declares no `done -> planned`, `for_review -> in_progress` or edge out of `canceled`, and carries `executor_action: land` on `approved -> done`.
+  - On lane-r (`c9a289c4c4`), `status/transitions.py::_check_recorded_move` returns early on `force`, before the edge lookup, so force bridges a missing edge today.
+  - `consolidation/no_implementation_attestation.py` records a forced self-transition.
+  - Both upstream issues exist and are open.
+- **Consequences recorded in the plan** ("Planner applications"):
+  - how Core reads which edges accept;
+  - what the execution grant is;
+  - where the no-implementation attestation moves;
+  - that an acceptance covers a canceled Work Package's content it reached.
+- **Upstream gap, not filed here.** Under "force bridges guards only", a forced operator withdrawal from review (`for_review -> in_progress`) or a reopen from `done` needs an authored edge. Open Packs v0.5.0 declares neither. WP06 T104 reports which S1 escape routes lose their path. Whether Open Packs should author them is a question for the Operator, beside Open Packs #531.

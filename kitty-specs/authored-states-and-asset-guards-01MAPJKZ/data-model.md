@@ -15,9 +15,9 @@ Events 13 is a full cut (Operator ruling, Option C; Decision Moment 01MASP5FVGR4
 | `definition` | `{lifecycle_id, definition_ref, revision}` | the recorded lifecycle id; the Mission Type id; `sha256:<digest>` of the recorded definition (research R-2) |
 | `at` | `YYYY-MM-DDTHH:MM:SS[.f]+00:00` | not earlier than the Work Package's last applied transition (`at_regressed`); at most 5 minutes ahead of the service clock |
 | `actor` | handle string, or `{role, profile, tool, model, profile_source?}` | all four record members present (nullable); `profile_source` invariants are Core's |
-| `force` | bool | `force` requires `actor` and `reason` (FR-009) |
+| `force` | bool | `force` requires `actor` and `reason`; it bridges the guards of a declared edge only, never a missing edge and never authority (FR-009) |
 | `reason`, `reason_source`, `review_ref`, `execution_mode` | string or null | Core's vocabulary |
-| `review_result`, `evidence`, `policy_metadata` | open objects | Core's vocabulary; `policy_metadata.lane_head` on every transition, planning moves included; `wp_window`, `attestation`, `pre_review_gate`, the approver, `merge_phase`, `target_branch` as today |
+| `review_result`, `evidence`, `policy_metadata` | open objects | Core's vocabulary; `policy_metadata.lane_head` on every transition, planning moves included; `attestation` only as `no_implementation` on an accepting transition (the `approved_reviewed` and `canceled_superseded` attestations retire, and no attestation is a forced self-transition); `wp_window`, `pre_review_gate`, the approver, `merge_phase`, `target_branch` as today |
 | `authority` | `{kind, basis, source}` | closed; `basis` `asserted` or `verified`; `source` (a URI) exactly when verified; absent when no authority is required (FR-019) |
 
 Not sent: `event_id` and `idempotency_key` (the service mints the id and takes the key as a header), `mission_slug`, `feature_slug`, session timestamps.
@@ -48,6 +48,22 @@ Invariants:
 - Only `agent mission create` starts a Mission's ledger (its `MissionCreated` row). No other write reaches a Mission the service holds no ledger for: every status door reads first (FR-004). Core does not seed.
 - A Mission the read service answers `404` for is refused `MISSION_LEDGER_NOT_FOUND`, one code, nothing written (FR-004; Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70). A `404` never reads as an empty Mission. A ledger with a line that is not a valid row is refused `STATUS_LEDGER_UNPARSEABLE`.
 - A served `discontinuous` anomaly refuses the read (`STATUS_LOG_DISCONTINUOUS`); other anomalies are reported by name.
+
+## Acceptance coverage (FR-024) and the interim checks (FR-025)
+
+Core reads these facts from the served history. It reads no state name for them.
+
+| Term | What Core reads |
+|---|---|
+| Accepting edge | An edge of the recorded lifecycle into the state that the `land`-carrying edge leaves (Open Packs v0.5.0: the edges into `approved`). With no `land` action authored, no acceptance is declared, and code-lane content is refused `ACCEPTANCE_NOT_DECLARED` (plan, "Planner applications") |
+| Acceptance | A recorded transition along an accepting edge, forced or not. It covers what its `lane_head` reaches. Its authority, when one is required, is on the row (FR-019) |
+| Execution grant | The claim unit: a transition plus the annotation that records `implementer`. Its `lane_head` opens the work window |
+| Work window | From an execution grant's `lane_head` to the newest acceptance's `lane_head`. The next execution grant opens a new window |
+| Review cycle | The rows since the latest execution grant. A recorded `review_result` speaks for the cycle only when its `eventId` falls inside it |
+| Review range (presentation) | From the execution grant's `lane_head` to the latest `lane_head` of the Work Package: the whole window, without the owned-path filter |
+| Implementer actors (interim independence) | Every actor recorded on the Work Package's transitions and claims in the review cycle before its review began, plus each `implementer` slot value in that cycle |
+
+Refusals at landing: `LANE_MOVED_AFTER_APPROVAL` (a commit no acceptance stamp reaches, or outside every work window), `APPROVAL_STAMP_MISSING` (an accepted Work Package with no stamp), and `RESOLUTION_MERGE_UNREVIEWED`. Interim, until a definition declares the guard: `REVIEW_NOT_INDEPENDENT`, `IMPLEMENTATION_MISSING` and `OWNERSHIP_UNRESOLVED`.
 
 ## Mission rows (Events 13, one envelope)
 

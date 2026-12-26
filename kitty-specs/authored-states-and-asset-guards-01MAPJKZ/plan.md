@@ -42,6 +42,13 @@ Planning rulings (Operator, 25 Dec 2026), each recorded as a Decision Moment:
 | `MissionNextInvoked` (26 Dec) | Retire it (WP15) | 01MASGC2E0CR4T75DPBNMESCCK |
 | `ProjectInitialized` (26 Dec) | Retire it, with its `.kittify/canonical-events.jsonl` write and that file's readers (WP15) | 01MASGC7MC7G20RYWWD1AMAYW4 |
 | **Events 13 full cut, Option C (26 Dec)** | Yes, re-plan around clients. Core consumes Events only through the OpenAPI contracts with the generated clients (custom clients permitted); no Python `spec-kitty-events` dependency; Core does not re-fold the ledger: Events serves the factual projections and Core interprets them, its per-event walks included; no compatibility adapters, fallbacks, duplicate writers or migration machinery; launching kept apart from the ledger; breaks documented honestly; reconcile with Wayfinder, the Events charter and ADR-0011. First given in the Events implementer's session, relayed verbatim, confirmed first-hand in S1b-α. Re-plans WP05–WP10, WP12, WP13, WP15 | 01MASP5FVGR4QYDJE07CQVRAE1 |
+| Guarantee review (26 Dec) | Yes: guarantee review first. Removing a methodological rule from Events does not commission it in Core; keep a mechanism only for a legitimate guarantee, realised through a definition-driven capability; retire what merely preserves incumbent methodology; port nothing mechanically. Relayed from the Events implementer, confirmed first-hand | 01MASSAXYSRYH01CRHPMT1Q9T5 |
+| Retire and keep (26 Dec) | Adopt as proposed: retire the incumbent methodology listed under "Guarantee review"; keep one generic Core invariant, only content covered by a recorded acceptance lands, re-keyed onto the authored accepting edge and the execution grant, a Core check until S4 executes `land` (FR-021, FR-024; WP06 T105, T106) | 01MASSBTG68SMCEZDNRXAV42TP |
+| Review independence (26 Dec) | Guard upstream; Core keeps until then: `REVIEW_NOT_INDEPENDENT` stays as an interim check (DM 01MASHG67's rule), reading every implementer actor of the review cycle (hand-off gap closed); retired once a definition declares the guard (Charter #897, Open Packs #531; FR-020, FR-025) | 01MASSCCSRCQKT99VHETGTQFJZ |
+| Implementation evidence (26 Dec) | Guard upstream; Core keeps until then: `IMPLEMENTATION_MISSING` / `OWNERSHIP_UNRESOLVED` stay as an interim check until a definition guards accepting edges with `implementation-ready` (Open Packs #531); no planning-window port beyond what the interim check needs (FR-025; WP07 T097) | 01MASSCKJV0A08JZZH0FJP28R1 |
+| Canceled content (26 Dec) | Reduce to acceptance coverage: `wp_attribution`'s canceled-content and line attribution (#5046, #6309) and the canceled-superseded attestation retire; uncovered content, a canceled Work Package's included, refuses through FR-024 (WP06 T105) | 01MASSD87T65KYFAC7CHP35E02 |
+| Force (26 Dec) | No: force bridges guards only. Force (actor and reason recorded, never bypassing authority) overrides the guards of a declared edge; a forced move across an undeclared edge is refused; an escape route is an authored edge (FR-009; WP06 T104) | 01MASSDEFA844XX33R5JWQA7AR |
+| Upstream guards (26 Dec) | File upstream issues: Charter #897 (built-in independence guard) and Open Packs #531 (`implementation-ready` and independence on approving edges; `dependency-ready` and `review-approved` made name-free); issue matrix `deferred-with-followup` | 01MASSDN0Q7VZ1BD3S90NTC0B6 |
 
 ### Core-owner positions on the Events proposal's §9 (applied)
 
@@ -50,7 +57,7 @@ The interface is spec-kitty-events `kitty-specs/events-13-full-cut-01MASNQX/rese
 | §9 item | Position | Where |
 |---|---|---|
 | 1 Claims as annotations, released with `null` | Accepted | WP06 T093 |
-| 2 `lane_head` on every transition | Accepted (planning moves included) | WP06 T026; WP07 T097 uses it |
+| 2 `lane_head` on every transition | Accepted (planning moves included) | WP06 T026; WP06 T106 keys the acceptance-coverage invariant, the review range and the interim evidence window on it |
 | 3 `implementer` recorded at claim | Accepted; replaces the `implementer_of_record` seed-rule fold | WP06 T093, T030 |
 | 4 `kind` on every row; no `mission_slug`; `shell_pid` an int | Accepted | WP06 T025, T093 |
 | 5 Retrospective rows on the Mission route; no `lamport`, no `retrospective.*` block | Accepted | WP15 T095; WP06 T030 |
@@ -70,9 +77,9 @@ Also applied: `ProjectInitialized` retired (Core S1b's decision, 01MASGC7MC7G20R
 
 ### Core-owner decisions (confirmed by the Core owner, 26 Dec 2026)
 
-**§9 item 10, the row-set guards: retire them, and re-point the one that carries a fact Core still needs.**
+**§9 item 10, the row-set guards: retire them, and delete the claim-commit lookup (the guarantee review removed the need to re-point it).**
 - *Retire* the status-log-loss guards (`status_surface_guard`'s committed-log check, the commit door's `_refuse_status_log_loss`), the status-log merge driver (`spec-kitty-event-log` for `status.events.jsonl` and `decisions.events.jsonl`) and the landing union of status logs (`bookkeeping_projection._union_event_logs`). Each protected `kitty-specs/<m>/status.events.jsonl` while Core kept it in git. Under services-only that file is never written: the ledger is Events' storage (ADR-0010), Core knows no ledger path, and the git hazards of `kitty-events/` are Events' (ADR-0010 D-7's standing rule). Record order by `event_id` survives a merge, pull or reset that reorders lines, and a disagreeing duplicate is served as an anomaly Core reports by name. Re-pointing the guards at `kitty-events/` would make Core read the ledger's storage and the row format, which the cut forbids (a duplicate reader in all but name).
-- *Re-point* `commit_introducing_status_event`. Review range and the planning evidence window (#7860) need where a planning Work Package's claim began; they found it as the git commit that introduced the claim row. With `lane_head` stamped on every transition (item 2), the claim transition's stamp gives the same boundary without git; the lookup is then deleted.
+- *Delete* `commit_introducing_status_event`. Review range and the planning evidence window (#7860) found a planning Work Package's start as the git commit that introduced its claim row. With `lane_head` stamped on every transition (item 2), both read the work window from the execution grant's stamp (FR-024). No planning-specific window is ported beyond what the interim evidence check needs (Decision Moment 01MASSCKJV0A08JZZH0FJP28R1).
 - Installed registrations: supersede the installing migration and add one migration that removes Core's own `spec-kitty-event-log` lines from `.gitattributes` and unsets the clone-local driver config. This is ordinary upgrade hygiene for a driver Core stops shipping, not migration of ledgers; if the Core owner reads it as migration machinery under Option C, the alternative is to leave the registrations and document that git then merges the kept old logs as text (WP12).
 - Trade-off stated: nothing in Core then detects a ledger line lost by a git operation on `kitty-events/`; that hazard is Events' D-7 standing rule, and Events' anomalies surface a broken continuity.
 
@@ -84,6 +91,43 @@ Also applied: `ProjectInitialized` retired (Core S1b's decision, 01MASGC7MC7G20R
 - Cost of the alternative: a third hash-locked wheel and its index entry for three routes. If the Core owner prefers the generated `openkitty-events-service-launch-client` (the ruling's default), WP05 T092 swaps it in and T023 pins it; nothing else changes.
 
 **Consequence of the one-code ruling under Events 13 (an application, confirmed by the Core owner, 26 Dec 2026).** Events 13 has no `EVENTS_12_LOG`; a ledger line that is not a valid row is `LEDGER_UNPARSEABLE` on every route. Core keeps `MISSION_LEDGER_NOT_FOUND` for "no ledger" (`404`) and refuses an unparseable ledger with its own code, `STATUS_LEDGER_UNPARSEABLE`, naming the line and the repair by hand: the 12.x route would be wrong advice for a corrupted ledger of a Mission made on this Core.
+
+## Guarantee review (Operator rulings, 26 Dec 2026)
+
+The Operator clarified that Events dropping a methodological rule does not commission Core to reproduce it (Decision Moment 01MASSAXYSRYH01CRHPMT1Q9T5). Charter provides authored definitions, governance and authorisation semantics; Core executes definitions, evaluates declared guards and interprets recorded facts; Events records and serves facts and factual projections. A guarantee-review squad (architect-alphonso, analyst-annie, reviewer-renata as the opposed lens) reviewed each incumbent mechanism Core's inventory lists (`research/core-projection-needs.md` §0, §4), and the Operator ruled on each, first-hand. The rows below replace the earlier instruction to keep every per-event walk with its rules unchanged.
+
+| Mechanism | Legitimate guarantee | Disposition | Realisation | Where |
+|---|---|---|---|---|
+| #4941 approved-departure lift | None beyond record order: the write service refuses a stale `from_lane` (R-3) | Retire | Events' record order | WP06 T105 |
+| "An unforced `in_review -> done` counts as approval" | None: incumbent methodology | Retire | An acceptance is an authored accepting edge (FR-024) | WP06 T105, T106 |
+| Forced-exit verdict clear (`review_result` cleared on a forced exit from `in_review`) | A verdict speaks only for its own review cycle | Retire the clear | A reader compares the verdict's `eventId` with the start of the current cycle (the latest execution grant) | WP06 T105 |
+| Forced-rewind sentinel (`force-override` review_ref) | None | Retire | The authored `review-ref` guard, which force bridges on a declared edge (FR-009) | WP06 T105; WP09 T047 |
+| Hollow-review and force-count warning | None: incumbent methodology | Retire | Force is recorded with actor, reason and authority (FR-019) | WP06 T105; WP15 T072 |
+| Arbiter-override classification; forced-approval heuristics (#5721, `_is_forced_review_approval`); approved-reviewed attestation | Who may take an accepting decision | Retire | Authority on the edge (WP17), recorded on the row (T085) | WP06 T105 |
+| Keying of the history walkers on incumbent state names | None | Retire in the walkers | The authored accepting edge and the execution grant. Move-time checks stay S1b-β's; the membership checks that decide which Work Packages a landing claims stay S4's (C-005) | WP06 T106 |
+| Later-claim guard (#7794) | None in Core: it was an Events fold rule | Retire, not re-created | A claim is an annotation in its transition's unit (§9 item 1) | WP06 T093 |
+| Claim sidecar (`planned -> claimed` `policy_metadata`) | None | Retire | The claim annotation | WP06 T093 |
+| #6093 implementer seed rule | The implementer of record is known | Retire the rule, keep the fact | `implementer` recorded at the execution grant | WP06 T093 |
+| `doing` alias | None | Retire | — | WP06 T040 |
+| `ALLOWED_TRANSITIONS` | Legality | Retire the table | The recorded lifecycle's edges | WP06 T039 |
+| Commit-to-target stamp stripping (#7578) | None | Retire | Stamps are read as recorded; the invariant holds on every topology | WP06 T105 |
+| Approval bound (`LANE_MOVED_AFTER_APPROVAL`, fail-closed `APPROVAL_STAMP_MISSING`) | Only content covered by a recorded acceptance lands | Keep as a generic Core invariant, re-keyed | Acceptance coverage (FR-024), sourced from the served history, until S4 executes `land` | WP06 T106 |
+| `RESOLUTION_MERGE_UNREVIEWED` | The same | Keep, re-keyed | The same | WP06 T106 |
+| Work windows (#7403) | The same | Keep, re-keyed | From the execution grant's stamp to the newest acceptance's stamp | WP06 T106 |
+| Review range | A reviewer sees what they accept | Keep as presentation | From the execution grant's stamp to the latest stamp: the whole window, without the owned-path filter | WP06 T106; WP07 T097 |
+| Review independence (`REVIEW_NOT_INDEPENDENT`, DM 01MASHG67's rule) | The acceptance is independent of the implementation (governance) | Interim in Core; guard upstream | A built-in guard (Charter #897) on every accepting edge (Open Packs #531). Interim: every implementer actor of the review cycle (hand-off gap closed) | WP06 T032, T106 |
+| Owned-file evidence (`IMPLEMENTATION_MISSING`, `OWNERSHIP_UNRESOLVED`) | Accepted work exists | Interim in Core; guard upstream | `implementation-ready` on every accepting edge (Open Packs #531). Interim: over the work window; no planning-window port | WP06 T106; WP07 T097 |
+| Canceled-content and line attribution (#5046, #6309); canceled-superseded attestation | Canceled work does not land | Retire: reduced to acceptance coverage | FR-024 | WP06 T105 |
+| Cancellation provenance | Whether an ending is acceptable | Keep as a served fact | `lastTransition.reason` / `.reasonSource` (T030); operator cancellation is S1b-β's | WP06 T030 |
+| "Canceled is terminal; force to leave"; force across any edge | A terminal is left only deliberately | Force bridges guards only | Lifecycle edges, usually with authority (FR-009) | WP06 T104 |
+| No-implementation attestation (a forced self-transition) | A recorded override of the interim evidence check | Moved onto the accepting transition | See "Planner applications" below | WP06 T104 |
+| Dependency gating ("`approved` satisfies") | Dependency readiness | Unchanged in this slice | The `dependency-ready` built-in is name-keyed upstream (Open Packs #531, item 3) | none |
+
+**Planner applications of the rulings** (WP06 records each in its history; an implementer who finds one does not hold escalates with AskUserQuestion):
+- **Which edges accept.** The definition says it, not a state name: an accepting edge is an edge into the state that the edge carrying the `land` action leaves. In Open Packs v0.5.0, `approved -> done` carries `executor_action: land`, so the edges into `approved` accept. A definition that authors no `land` declares no acceptance; Core then lands none of its code-lane content and refuses by name (`ACCEPTANCE_NOT_DECLARED`). It does not infer an acceptance from a state name. If Charter's declared outcomes (Open Packs #531, item 3) give a better declaration before WP06 runs, WP06 reads that instead.
+- **The execution grant** is the claim unit of §9 item 1: the transition plus the annotation that records `implementer`. It is not FR-007's pack execution grant. A Work Package's work window opens at that transition's `lane_head`. The next execution grant opens a new window.
+- **The no-implementation attestation.** It was recorded as a forced self-transition, which ruling 5 refuses as an undeclared edge. It moves onto the accepting move itself, as `policy_metadata.attestation: no_implementation` with actor and reason (`move-task ... --attest-no-implementation --reason ...`). The `accept` / `consolidate --attest-no-implementation` flag retires. For an already accepted Work Package, the route is an authored reopen edge, then an accepting move with the attestation.
+- **Canceled content carried by an accepted lane.** An acceptance stamp that reaches a canceled Work Package's commit covers it: the commit was in the tip the acceptance reviewed. It lands. `CANCELED_REACHABLE_VIA_DEPENDENCY` retires. WP12 states this as a break.
 
 ## Technical Context
 
@@ -223,16 +267,17 @@ None. The Charter Check has no violations.
 ### IC-08: The work-package ledger through the services
 
 - **Purpose**: Core writes and reads work-package rows only through the seams, in Events 13's forms, and keeps no reducer (FR-021): the snapshot is the served `WorkPackageState` / `MissionOverview`; the per-event walks read the served history.
-- **Relevant requirements**: FR-001, FR-002, FR-004, FR-019, FR-020, FR-021, FR-022, research R-3, R-11.
+- **Relevant requirements**: FR-001, FR-002, FR-004, FR-009, FR-019, FR-020, FR-021, FR-022, FR-024, FR-025, research R-3, R-11.
 - **Affected surfaces**:
   - Writers: `StatusEvent` and `build_status_event` (`definition`, `kind`, open names, `from_lane: null`, `reason_source`, no `mission_slug`, `lane_head` on every transition, `authority`); claims as annotations in the transition's unit with `implementer`, released with `null`; `tracker_refs` and `release_runtime_claim` dropped; the session-timestamp rewrite removed; appends and `_unsafe` primitives deleted; `BookkeepingTransaction` stops committing the status log; the EventBridge bound to the write seam (#6195).
-  - Readers: `status/reducer.py`'s fold deleted (with the implementer, cancellation-provenance and retrospective projections); `materialize*`, `read_surface.resolve_status_read`, `lane_reader`, the board, `validate.py` (form and continuity are Events'; legality and done-evidence stay), and every walker in the inventory (`research/core-projection-needs.md` §1(b), §4) re-sourced. Rules unchanged (S4 owns them).
+  - Readers: `status/reducer.py`'s fold deleted (with the implementer, cancellation-provenance and retrospective projections); `materialize*`, `read_surface.resolve_status_read`, `lane_reader`, the board, `validate.py` (form and continuity are Events'; legality and done-evidence stay). Each walker in the inventory (`research/core-projection-needs.md` §1(b), §4) takes its guarantee-review disposition ("Guarantee review"): retired walkers are deleted, not re-sourced; the acceptance-coverage invariant is re-keyed (FR-024); the interim checks read the served history (FR-025).
+  - Force bridges guards only, on declared edges (FR-009); the approved tests that asserted otherwise are corrected (WP06 T104).
   - The Events 12 checks and the `doing` alias; the raw-row migrations.
   - Review independence: the served actor under the Operator's separation rule (FR-020).
 - **Sequencing/depends-on**: IC-02 and IC-01. One atomic cut-over (WP06): with no reducer in Core, writes and reads move together.
 - **Risks**:
   - The largest blast radius in the Mission (about 116 fold sites, 90 test files).
-  - Walkers that leaned on an Events 12 fold rule (the approval lift, the verdict clear on a forced exit, the claim sidecar): each keeps its guarantee in Core or records why it no longer applies.
+  - Walkers that leaned on an Events 12 fold rule (the approval lift, the verdict clear on a forced exit, the claim sidecar): the guarantee review decided each ("Guarantee review"); none is re-created in Core.
   - Latency on hot paths: one read per operation.
 
 ### IC-09: Mission-level rows through the services
@@ -249,7 +294,7 @@ None. The Charter Check has no violations.
 - **Relevant requirements**: FR-003, FR-004, FR-023, C-007, C-008, C-010, SC-002, SC-004.
 - **Affected surfaces**:
   - `status/ledger_guard.py` at every status door and in the write seam: `404` → `MISSION_LEDGER_NOT_FOUND` (both routes); `ledger_unparseable` → `STATUS_LEDGER_UNPARSEABLE`. No marker, no file stat.
-  - Retired: `status_surface_guard`'s status checks, the commit door's lost-events check, `event_log_merge`, the status-log merge driver and its registration, `bookkeeping_projection`'s union, the store's text parser. Re-pointed then deleted: `commit_introducing_status_event` (review range and the planning evidence window read the claim's `lane_head`).
+  - Retired: `status_surface_guard`'s status checks, the commit door's lost-events check, `event_log_merge`, the status-log merge driver and its registration, `bookkeeping_projection`'s union, the store's text parser. Deleted: `commit_introducing_status_event` (review range and the evidence window read the work window from the execution grant's stamp, FR-024).
   - `status/doctor.py`: each Mission's ledger reported by name; `--fix` calls `status-log-repairs`.
   - The remaining `spec_kitty_events` imports; `dossier/events.py`; the dependency and its shared-package entries; an architectural gate.
 - **Sequencing/depends-on**: IC-08, IC-09 (WP07 after WP15); then the package removal (WP08).
@@ -348,7 +393,7 @@ The coordination branch keeps its other lifecycle surfaces (notes, trace, issue 
 - **Affected surfaces**:
   - The supply output of `mission-type add` and `init` gains a `notices` list (human and JSON): WP-edge events, terminal outcomes, `limits.network`, and read-only repository access not enforced.
   - The `move-task` forced-rollback output names the skipped guards.
-  - `upgrade-to-4-0.md`, the changelog fragment and `definition-driven-execution.md`.
+  - `upgrade-to-4-0.md`, the changelog fragment and `definition-driven-execution.md`, including each retirement of the guarantee review stated as a break (WP12).
 - **Sequencing/depends-on**: IC-03, IC-06.
 - **Risks**: none beyond keeping the wording true.
 

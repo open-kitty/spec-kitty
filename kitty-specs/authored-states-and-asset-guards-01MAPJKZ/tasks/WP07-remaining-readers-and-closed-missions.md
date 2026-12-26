@@ -147,7 +147,7 @@ spec-kitty agent action implement WP07 --agent <name> --mission authored-states-
   2. Call it at each door listed above. Any later writer (operational facts, S4) goes through the seam and inherits it.
   3. Don't catch it and continue anywhere.
 
-### Subtask T097 – Retire the row-set guards; re-point the claim commit (item 10, confirmed)
+### Subtask T097 – Retire the row-set guards; delete the claim-commit lookup (item 10, confirmed; guarantee review)
 
 - **Steps**:
   1. Retire `coordination/status_surface_guard.py`'s status-log checks (`committed_events_missing_from_worktree`, `refuse_status_log_loss`, `COORD_STATUS_SURFACE_DIVERGED`, `COORD_STATUS_SURFACE_UNREADABLE`, `STATUS_LOG_DROPS_COMMITTED_EVENTS`), the commit door's lost-events check (`git/commit_helpers.py::_refuse_status_log_loss`), `finalize-tasks`' early call of the same predicate, and `consolidation/bookkeeping_projection.py`'s union of status logs (`_union_event_logs`, `_status_event_ids_missing_from_target`). Keep their checks for other files.

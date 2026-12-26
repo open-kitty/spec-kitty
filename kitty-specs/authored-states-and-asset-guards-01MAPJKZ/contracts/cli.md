@@ -38,6 +38,10 @@
 | `GUARD_UNAUTHORISED`, `GUARD_UNAVAILABLE`, `GUARD_FAILED` | an asset guard's outcome refuses a move | names the guard, edge and cause |
 | `AUTHORITY_NOT_HELD` | the named authority source answers that the actor does not hold the kind an edge or step requires (only a resolver produces it; none ships, so live with the first real resolver) | names the kind, the edge or step, the actor and the source |
 | `AUTHORITY_SOURCE_UNAVAILABLE` | a reported notice, not a refusal: an authority source is named but has no resolver for its URI scheme, or does not answer; the move goes through as asserted (transitional, Decision Moment 01MARP9T6N420K2ANDKEMJ41ED) | names the source and the kind |
+| `Illegal transition` (existing refusal, no new code) | a forced move across an edge the recorded lifecycle does not declare (leaving a terminal state, `done -> planned`, a self-transition): force bridges guards only (FR-009). Nothing is written | names the edge and the lifecycle |
+| `LANE_MOVED_AFTER_APPROVAL`, `APPROVAL_STAMP_MISSING`, `RESOLUTION_MERGE_UNREVIEWED` | landing content no recorded acceptance covers (FR-024), keyed on the authored accepting edge and the execution grant | names the commit or Work Package and the re-acceptance route along an authored edge |
+| `ACCEPTANCE_NOT_DECLARED` | landing code-lane content of a Mission whose recorded definition declares no acceptance (no `land` action authored; plan, "Planner applications") | names the definition |
+| `REVIEW_NOT_INDEPENDENT`, `IMPLEMENTATION_MISSING`, `OWNERSHIP_UNRESOLVED` | interim checks, retired once the recorded definition declares the guard (FR-025; Charter #897, Open Packs #531). Independence compares the approver with every implementer actor of the review cycle | as today |
 
 A move that requires an authority and is admitted reports it, human and `--json` (`authority: {kind, basis, source?}`, plus the `AUTHORITY_SOURCE_UNAVAILABLE` notice when a named source could not be queried), and the transition row records it (WP06); Mission rows carry no authority member (FR-019).
 
@@ -51,3 +55,8 @@ Codes are provisional until tasks, but the four guard outcomes stay distinct.
 ## Retired
 
 - `spec-kitty events tail` loses its `canonical` kind (`ProjectInitialized` retired); asking for it names the retirement.
+- Guarantee review (26 Dec 2026; plan "Guarantee review"):
+  - `consolidate --attest-approved-reviewed` and `consolidate --attest-canceled-superseded` retire with the heuristics and the attribution they served (FR-021).
+  - `accept` / `consolidate --attest-no-implementation` retire. The attestation is given on the accepting move: `move-task ... --attest-no-implementation --reason ...`, recorded as `policy_metadata.attestation` (FR-009, FR-025).
+  - The codes `CANCELED_REACHABLE_VIA_DEPENDENCY`, `Divergence.canceled_content`, the mixed-lane attribution refusals, the hollow-review and force-count warnings, and the forced-approval warning retire.
+  - A forced operator move across an undeclared edge (for example `for_review -> in_progress` on Open Packs v0.5.0) is refused.

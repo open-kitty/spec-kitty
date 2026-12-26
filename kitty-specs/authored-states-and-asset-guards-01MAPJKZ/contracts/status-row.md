@@ -21,4 +21,6 @@
   - an unknown code → a named failure carrying it.
 - Served actor: as written (a handle, or `{role, profile, tool, model, profile_source}`). Review independence applies the Operator's rule: the roles differ and the profile or the tool differs (FR-020; Decision Moment 01MASHG67RP3Y482Z5EJ4J2HHD).
 - Authority record (FR-019): `authority {kind, basis, source}` on transition rows; Mission rows carry none.
+- Force (FR-009): a forced transition is sent only along an edge the recorded lifecycle declares; Core refuses a forced move across an undeclared edge before anything is written. No attestation is sent as a forced self-transition.
+- History walkers (FR-021, FR-024, FR-025): Core reads the served history only for the acceptance-coverage invariant, the review range, the interim independence and evidence checks, the decision index and run replay. No walker keys on an incumbent state name or re-creates an Events 12 fold rule.
 - Status-log repair (FR-023): `doctor --fix` calls `status-log-repairs` through the write seam and reports `none`, `quarantined` or `completed`; an unparseable line is never repaired by it.
