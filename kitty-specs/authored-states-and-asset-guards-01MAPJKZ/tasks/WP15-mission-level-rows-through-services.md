@@ -140,6 +140,12 @@ The Mission-level route also carries:
 
 Move every writer to the route. `decisions/index_fold.py` rebuilds the index from the history route instead of the file. Per the #402 Operator ruling of 26 Dec (about 00:30 UTC), each of the 14 types becomes `.v2`, with v1 removed. `definition` is required (a reference, or the `ungoverned`/`user-defined` marker), `mission_id` is a ULID, the `Idempotency-Key` is scoped per ledger, and the service keeps them in its Mission ledger. Exact field shapes come from #402.
 
+**Lifecycle rows** (#402 branch `issue-402-mission-level-rows`, COMPATIBILITY.md 13.0.0 section; schemas in `src/spec_kitty_events/producer_contract/composed/legacy/*.v2.legacy.schema.json`):
+- (1) `payload.mission_id` (ULID) and `payload.definition` are required on all ten.
+- (2) `aggregate_id` is the Mission's ULID, not its slug, on `MissionCreated`, `Specify/Plan/Tasks` `Started`/`Completed`, `MissionReopened` and `FollowUpRecorded`. A slug is refused, and a mismatch is `MISSION_ID_CONFLICT`. `WPCreated` and `ReviewerSelfApproval` keep the WP as `aggregate_id`.
+- (3) There is no `event_id`; use the `Idempotency-Key` header.
+- (4) Date-time members (`at`, `created_at`, `ReviewerSelfApproval.timestamp`) follow RFC 3339.
+
 ### Subtask T071 – Mission creation through the client
 
 - **Also:** spec-kitty-events #421 retires the hosted Zeitgeist codec before 13.0.0 (Operator ruling). `src/specify_cli/status/lifecycle_events.py:620` imports `spec_kitty_events.zeitgeist_attrs.ZEITGEIST_ATTRS_MAX_BYTES` to bound the actor email on `MissionCreated`. Operation Ghost Town (Operator, 26 Dec) asks whether the bound serves a current requirement. It doesn't. Its only purpose, in `_resolve_local_actor`'s docstring (#74), was to keep a moment from being dropped at Zeitgeist broadcast, a hosted surface removed from open-core in #6164. So **retire the bound and the email-length degrade.** Don't relocate the constant or add an alias.
