@@ -26,8 +26,9 @@ and the module-private helpers of ``status.emit`` (decision Q6, recorded in
 ``tests/architectural/test_status_module_boundary.py`` and the AST pin in
 ``tests/status/test_transition_pipeline.py`` enforce the direction.
 
-Purity (invariant P-1): zero writes, zero locks, zero git, zero fan-out in
-this module. It returns a value; the composition shells (flat/primary in
+Purity (invariant P-1): zero writes, zero locks, zero git, zero fan-out, and no
+guard code run in this module: an asset guard is run by the shell before it
+acquires its lock, and its verdict is passed in (``asset_verdicts``). It returns a value; the composition shells (flat/primary in
 ``status/emit.py``; transactional in ``coordination/status_transition.py``)
 own the lock, the append, the materialize, the frontmatter mirror, and the
 fan-out. In particular the pipeline only *requests* the phase-gated
@@ -68,6 +69,7 @@ if TYPE_CHECKING:
     from mission_runtime import OwnedCheckout
     from runtime.next.lifecycle_definition import RecordedLifecycle
     from specify_cli.core.dependency_graph import DependencyReadiness
+    from .guards.evaluation import AssetGuardVerdicts
     from .lane_head import LaneHeadReader, LaneHeadReading
 
 #: Injected I/O seams (contract §1). ``Callable[..., ...]`` mirrors the shape
@@ -333,6 +335,7 @@ def prepare_transition(
     default_workspace_context: bool = True,
     lane_head_reader: LaneHeadReader | None = None,
     repo_root: Path | None = None,
+    asset_verdicts: AssetGuardVerdicts | None = None,
 ) -> PreparedTransition:
     """Validate *request* against *from_lane* and build its event (pure).
 
@@ -393,6 +396,12 @@ def prepare_transition(
         repo_root: The canonical repository root the shell resolved for the
             lane-head reader (fallback when ``request.repo_root`` is
             ``None``). Unused when ``lane_head_reader`` is ``None``.
+        asset_verdicts: The asset guards the shell ran before acquiring its
+            lock (``guards.asset_verdicts_for_edges``; FR-006, research R-5).
+            The pipeline never runs guard code: it only reads these verdicts,
+            and refuses the move (``GUARD_STATE_MOVED``) when they were taken
+            from another state than ``from_lane``. ``None``: none was run, so
+            an asset-guarded edge is refused as unavailable.
 
     Returns:
         A :class:`PreparedTransition`. ``event is None`` is the alias-collapse
@@ -470,6 +479,8 @@ def prepare_transition(
         ),
         lifecycle=lifecycle,
         readiness=readiness,
+        wp_id=request.wp_id,
+        asset_verdicts=asset_verdicts,
     )
     if not ok:
         raise _emit.TransitionError(error_msg)

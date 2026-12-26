@@ -585,7 +585,8 @@ def test_a_guarded_branch_on_one_event_is_read_with_its_guards(checks: Path) -> 
     [
         ("builtin:dependency-ready", "GUARD_NOT_APPLICABLE_TO_STEP"),
         ("builtin:review-approved", "GUARD_NOT_APPLICABLE_TO_STEP"),
-        ("asset:check", "GUARD_ASSET_UNSUPPORTED"),
+        # An asset guard judges what its guard/1 input gives it, so it may guard a step transition (FR-006).
+        ("asset:check", None),
         ("builtin:transition-context-complete", None),
         ("builtin:review-ref", None),
     ],

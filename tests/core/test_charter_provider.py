@@ -25,12 +25,11 @@ import urllib3
 from openkitty_charter_client import models
 
 from runtime.next.lifecycle_definition import (
-    GuardAssetUnsupportedError,
     GuardNotApplicableToStepError,
     LifecycleNotRecordableError,
     LifecycleReferenceUnresolvedError,
 )
-from runtime.next.mission_definition import DEFINITION_SUFFIX, load_mission_definition
+from runtime.next.mission_definition import DEFINITION_SUFFIX, load_mission_definition, uncarried_assets
 from specify_cli.core import charter_provider as cp
 from specify_cli.core import governance_provider as gp
 
@@ -635,11 +634,6 @@ def _builtin_guard(guard_id: str) -> Any:
         ({"moves": {"plan": [models.MissionWorkPackageMove(var_from="proposed", to="investigating")]}}, LifecycleReferenceUnresolvedError, "'work_package_moves'"),
         ({"completes": {"plan": models.MissionCompletesWhen(work_packages_in=["accepted"])}}, LifecycleReferenceUnresolvedError, "'completes_when'"),
         (
-            {"transitions": {"plan": [_authored("end", guards=(_guard_entry(),))]}, "guards": [_asset_guard("evidence-present")]},
-            GuardAssetUnsupportedError,
-            "'evidence-present'",
-        ),
-        (
             {
                 "transitions": {"plan": [models.MissionStepTransition(to="end", event="next", guards=[_served_entry("dependency-ready", "xbase")], implicit=True)]},
                 "guards": [_builtin_guard("dependency-ready")],
@@ -648,7 +642,7 @@ def _builtin_guard(guard_id: str) -> Any:
             "'dependency-ready'",
         ),
     ],
-    ids=["unrecordable-lifecycle", "moves", "completes-when", "asset-guard", "implicit-transition-guard"],
+    ids=["unrecordable-lifecycle", "moves", "completes-when", "implicit-transition-guard"],
 )
 def test_what_core_cannot_execute_is_refused_by_name_as_local_supply_is(
     established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, served: dict[str, Any], refusal: type[Exception], named: str
@@ -664,6 +658,21 @@ def test_what_core_cannot_execute_is_refused_by_name_as_local_supply_is(
         load_mission_definition(recorded.directory)
     # A governed project cannot supply a definition locally, so no refusal on this route points there.
     assert "mission-type add" not in str(refused.value)
+
+
+def test_a_served_asset_guard_whose_asset_was_not_fetched_is_recorded_not_refused(
+    established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # FR-006: an asset guard loads; an asset the served copy does not carry is reported unavailable at the move
+    # (``status.guards.run_asset_guard_on``), so recording the definition Charter put in force is not refused.
+    _install(monkeypatch, _Service(transitions={"plan": [_authored("end", guards=(_guard_entry(),))]}, guards=[_asset_guard("evidence-present")]))
+
+    recorded = cp.obtain_definition(established, "checks", tmp_path / "def")
+
+    assert isinstance(recorded, cp.RecordedDefinition)
+    definition = load_mission_definition(recorded.directory)
+    assert definition.guards["evidence-present"].asset == "evidence-present.py"
+    assert uncarried_assets(definition), "the served copy carries no asset, which the move reports as unavailable"
 
 
 def test_a_guard_entry_naming_a_guard_the_type_does_not_serve_is_a_contract_mismatch(

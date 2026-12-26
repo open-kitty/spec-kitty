@@ -6,7 +6,8 @@ The top-level ``spec-kitty mission-type`` group exposes:
   the ones the project supplies, or, in a governed project, the ones its Charter
   activation puts in force.
 * ``mission-type show <id> [--json]`` — one such Mission Type's definition.
-* ``mission-type add <path>`` — supply a definition (refused in a governed project).
+* ``mission-type add <path> [--trust-assets]`` — supply a definition (refused in a governed project).
+* ``mission-type grant <pack> --revision <rev>`` — grant a Charter-served pack's code execution in this project.
 * ``mission-type record <mission> [<path>]`` — record a definition into an in-flight Mission.
 
 The older commands in this module (``current``, ``run``, ``close``, ``switch``, and
@@ -48,6 +49,7 @@ from specify_cli.cli.console import console
 from specify_cli.cli.helpers import get_project_root_or_exit
 from specify_cli.cli.json_contract import json_error, json_output_guard
 from specify_cli.cli.commands.mission_type_record import record_mission_type
+from runtime.next.definition_notices import notice_lines, notices_for
 from runtime.next.mission_definition import (
     FROZEN_DEFINITION_DIRNAME,
     MissionDefinition,
@@ -1871,6 +1873,8 @@ def show_mission_type(
             "on_demand_steps": [step.id for step in definition.on_demand_steps],
             "expected_artifacts": sorted(definition.artifact_patterns()),
             "path_conventions": dict(definition.path_conventions),
+            # The revision an execution grant names (`mission-type grant --revision`, `--trust-assets`).
+            "definition_revision": f"sha256:{definition.digest}",
             # A definition Charter served lives in a scratch copy: its location is not a path to name.
             "path": None if source is not None else str(definition.root),
         }
@@ -1879,7 +1883,8 @@ def show_mission_type(
         print(json.dumps(data, indent=2))
         raise typer.Exit(0)
     title = f"Mission Type · {definition.id}" + (f" · Charter activation {source['activation']}" if source is not None else "")
-    console.print(Panel("\n".join(_definition_details_lines(definition)), title=title, border_style="cyan"))
+    lines = [*_definition_details_lines(definition), f"Definition revision: sha256:{definition.digest}"]
+    console.print(Panel("\n".join(lines), title=title, border_style="cyan"))
     raise typer.Exit(0)
 
 
@@ -1899,6 +1904,14 @@ def add_mission_type(
         "--mission-type",
         help="Take this Mission Type from the pack root SOURCE, with the lifecycle and guards it references from the pack's lifecycles/ and guards/.",
     ),
+    trust_assets: bool = typer.Option(
+        False,
+        "--trust-assets",
+        help=(
+            "Grant the supplied pack's assets execution in this project, at the revision supplied. Without it, "
+            "an asset guard is recorded but its move is refused as unauthorised."
+        ),
+    ),
     json_output: bool = typer.Option(False, "--json", help="Output as JSON."),
 ) -> None:
     """Supply Mission Type definitions to this project (copied into ``.kittify/mission-types/<id>/``).
@@ -1914,6 +1927,7 @@ def add_mission_type(
 
     Refused in a governed project (``MISSION_DEFINITION_GOVERNED``): Charter supplies its definitions.
     """
+    from specify_cli.core.execution_grants import supply_record
     from specify_cli.core.governance_provider import GovernanceRefusal, local_definition_refusal
 
     project_root = _resolve_primary_repo_root(get_project_root_or_exit(json_output=json_output))
@@ -1922,19 +1936,75 @@ def add_mission_type(
             governed = local_definition_refusal(project_root, "mission-type add")
             if governed is not None:
                 raise governed
-            placed = supply_definitions(project_root, [source.expanduser()], mission_type=mission_type)
+            record = supply_record(trust_assets=trust_assets, actor=_detect_actor())
+            placed = supply_definitions(project_root, [source.expanduser()], mission_type=mission_type, record=record)
         except (MissionDefinitionError, GovernanceRefusal) as exc:
             if json_output:
                 console.emit_json(json_error(exc.error_code, str(exc)))
             else:
                 console.print(f"[red]Refused ({exc.error_code}):[/red] {escape(str(exc))}")
             raise typer.Exit(1) from exc
-    rows = [{"id": item.id, "title": item.title, "path": f".kittify/mission-types/{item.id}", "digest": item.digest} for item in placed]
     if json_output:
+        rows = [
+            {
+                "id": item.id,
+                "title": item.title,
+                "path": f".kittify/mission-types/{item.id}",
+                "digest": item.digest,
+                "execution_granted": trust_assets,
+                # FR-008: what the definition declares that Core records but does not act on.
+                "notices": list(notices_for(item)),
+            }
+            for item in placed
+        ]
         console.emit_json({"ok": True, "supplied": rows})
         return
-    for row in rows:
-        console.print(f"Supplied Mission Type [cyan]{escape(row['id'])}[/cyan] – {escape(row['title'])} ({row['path']}/)")
+    granted = " – its assets may run in this project" if trust_assets else ""
+    for item in placed:
+        console.print(f"Supplied Mission Type [cyan]{escape(item.id)}[/cyan] – {escape(item.title)} (.kittify/mission-types/{item.id}/){granted}")
+        for line in notice_lines(item):
+            console.print(f"[yellow]{escape(line)}[/yellow]")
+
+
+# ---------------------------------------------------------------------------
+# spec-kitty mission-type grant <pack> --revision <rev>: a project grant (FR-007)
+# ---------------------------------------------------------------------------
+
+
+@app.command("grant")
+def grant_execution(
+    pack: str = typer.Argument(..., help="The Charter pack whose Mission Type definition is granted, as `mission-type show <id>` names it."),
+    revision: str = typer.Option(
+        ...,
+        "--revision",
+        help="The definition revision the grant covers: the sha256:<digest> `mission-type show <id>` prints. A later revision is not covered.",
+    ),
+    reason: str | None = typer.Option(None, "--reason", help="Why the project grants it; recorded with the grant."),
+    json_output: bool = typer.Option(False, "--json", help="Output as JSON."),
+) -> None:
+    """Grant a Charter-served pack's assets execution in THIS project only, at one revision.
+
+    Charter serving a pack, or an activation putting it in force, grants nothing: this
+    command is the project's own recorded act. The grant is kept in
+    ``.kittify/execution-grants.yaml`` (commit it with the project). A Mission created
+    afterwards from a definition this pack serves at this revision records the grant
+    with its copy; a Mission created before it, or from another revision, does not.
+    """
+    from specify_cli.core.execution_grants import GRANTS_FILE, record_project_grant
+
+    project_root = _resolve_primary_repo_root(get_project_root_or_exit(json_output=json_output))
+    try:
+        grant = record_project_grant(project_root, pack, revision, actor=_detect_actor(), reason=reason)
+    except MissionDefinitionError as exc:
+        _refuse_show(exc.error_code, str(exc), json_output)
+        raise typer.Exit(1) from exc
+    if json_output:
+        console.emit_json({"ok": True, "grant": grant.to_record(), "path": GRANTS_FILE.as_posix()})
+        return
+    console.print(
+        f"Granted execution of pack [cyan]{escape(grant.pack)}[/cyan] at {escape(grant.revision)} in this project "
+        f"({GRANTS_FILE.as_posix()}). Missions created from now on from that revision record the grant."
+    )
 
 
 # spec-kitty mission-type record <mission> <path>: salvage an in-flight Mission (FR-010, WP10)
