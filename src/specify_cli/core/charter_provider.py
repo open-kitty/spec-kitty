@@ -37,6 +37,7 @@ from packaging.version import InvalidVersion, Version
 from runtime.next._internal_runtime.schema import DEFAULT_EVENT
 from runtime.next.lifecycle_definition import GUARD_SUFFIX, GUARDS_DIRNAME, LIFECYCLE_SUFFIX, LIFECYCLES_DIRNAME
 from runtime.next.mission_definition import ASSET_SIDECAR_SUFFIX, ASSETS_DIRNAME, DEFINITION_SUFFIX, asset_reference
+from runtime.next.transition_actions import action_problem
 from specify_cli.core.governance_provider import (
     Answered,
     Established,
@@ -713,6 +714,11 @@ def _lifecycle(lifecycle: Any, files: _Files, guards: _ServedGuards) -> str:
             edge["event"] = transition.event
         if transition.guards:
             edge["guard"] = guards.entries(transition.guards, f"the lifecycle edge {transition.var_from} -> {transition.to}")
+        # Charter serves the edge's on_transition actions from contract 0.2.0-rc.11; a client of an earlier
+        # contract has no member and serves none. They are recorded as authored, never executed (FR-016).
+        actions = getattr(transition, "actions", None)
+        if actions:
+            edge["on_transition"] = [_action(action, f"the lifecycle edge {transition.var_from} -> {transition.to}") for action in actions]
         transitions.append(edge)
     document: dict[str, Any] = {"schema_version": _SERVED_DOCUMENT_SCHEMA, "id": lifecycle.id, "title": lifecycle.title}
     if lifecycle.description:
@@ -724,6 +730,37 @@ def _lifecycle(lifecycle: Any, files: _Files, guards: _ServedGuards) -> str:
         f"the lifecycle {lifecycle.id!r} of pack {lifecycle.pack!r}",
     )
     return str(lifecycle.id)
+
+
+def _action(action: Any, where: str) -> dict[str, Any]:
+    """A served ``MissionLifecycleAction`` in its authored ``on_transition`` form; a shape outside the contract is a mismatch.
+
+    ``executor_action`` keeps its config at the entry; a ``run`` names its asset ``<pack>::asset:<id>``
+    with the config inside it; an ``emit`` names its event ``{namespace, type}``. The reader judges the result.
+    """
+    entry = _served_action(action, where)
+    problem = action_problem(entry)
+    if problem is not None:
+        raise _NoAnswer(UnavailableCode.CONTRACT_MISMATCH, f"the service answered an action on {where} the definition reader refuses: {problem}")
+    return entry
+
+
+def _served_action(action: Any, where: str) -> dict[str, Any]:
+    kind = getattr(action, "kind", None)
+    config = _json(action.config, f"the config of an action on {where}") if getattr(action, "config", None) is not None else None
+    if kind == "executor_action" and getattr(action, "executor_action", None):
+        entry: dict[str, Any] = {"executor_action": action.executor_action}
+        if config is not None:
+            entry["config"] = config
+        return entry
+    if kind == "run" and getattr(action, "asset", None) is not None:
+        run: dict[str, Any] = {"asset": f"{action.asset.pack}::asset:{action.asset.id}"}
+        if config is not None:
+            run["config"] = config
+        return {"run": run}
+    if kind == "emit" and getattr(action, "event", None) is not None and config is None:
+        return {"emit": {"namespace": action.event.namespace, "type": action.event.type}}
+    raise _NoAnswer(UnavailableCode.CONTRACT_MISMATCH, f"the service answered an action of kind {kind!r} on {where} without the member its kind requires")
 
 
 def _json(text: str, what: str) -> Any:

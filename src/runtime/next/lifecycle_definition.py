@@ -45,7 +45,9 @@ refuses by name what this Core cannot execute, creating nothing:
   ``LIFECYCLE_EDGE_AMBIGUOUS`` (two transitions on one edge once expanded) and
   ``LIFECYCLE_TERMINAL_HAS_EXIT``.
 
-A key outside the contract stays ``MISSION_DEFINITION_UNSUPPORTED_FIELD``.
+A key outside the contract stays ``MISSION_DEFINITION_UNSUPPORTED_FIELD``. A transition's
+``on_transition`` actions are read by ``transition_actions`` and kept on every edge the
+transition gives, recorded and never executed (FR-016).
 
 :func:`legacy_interpretation` and its companion :func:`legacy_step_work` are the one
 confined reading of a definition recorded without a lifecycle (spec US4, plan "Single
@@ -62,7 +64,7 @@ from __future__ import annotations
 import functools
 import re
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import PurePosixPath, PureWindowsPath
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -70,6 +72,7 @@ from spec_kitty_events.diary import Lane as _EventsLane
 
 from runtime.next._internal_runtime.schema import DEFAULT_EVENT
 from runtime.next.mission_definition import MissionDefinitionError, MissionDefinitionMalformedError
+from runtime.next.transition_actions import ON_TRANSITION, TransitionAction, read_transition_actions
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -98,7 +101,7 @@ GUARD_ENTRY_FIELDS: frozenset[str] = frozenset({"ref", "config", "blocking"})
 #: The keys of a lifecycle file, of one of its states and of one of its transitions (``lifecycle.schema.json``).
 LIFECYCLE_FIELDS: frozenset[str] = frozenset({"schema_version", "id", "title", "description", "initial", "states", "transitions"})
 STATE_FIELDS: frozenset[str] = frozenset({"id", "title", "description", "terminal", "outcome"})
-LIFECYCLE_TRANSITION_FIELDS: frozenset[str] = frozenset({"from", "to", "event", "guard"})
+LIFECYCLE_TRANSITION_FIELDS: frozenset[str] = frozenset({"from", "to", "event", "guard", ON_TRANSITION})
 #: The keys of a guard file (``guard.schema.json``) and of its ``limits``.
 GUARD_FIELDS: frozenset[str] = frozenset(
     {"schema_version", "id", "title", "description", "interface", "implemented_by", "config_schema", "limits", "on_indeterminate"}
@@ -280,10 +283,14 @@ class LifecycleState:
 
 @dataclass(frozen=True)
 class Edge:
-    """One edge of the lifecycle: the event it is taken on (``None`` for ``next``) and its guards, in authored order."""
+    """One edge of the lifecycle: the event it is taken on (``None`` for ``next``), its guards and its actions, in authored order.
+
+    The actions are recorded, never executed by Core (FR-016): no move path reads them.
+    """
 
     event: str | None = None
     guards: tuple[GuardEntry, ...] = ()
+    actions: tuple[TransitionAction, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -294,6 +301,7 @@ class AuthoredTransition:
     to: str
     event: str | None = None
     guards: tuple[GuardEntry, ...] = ()
+    actions: tuple[TransitionAction, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -584,6 +592,7 @@ class DefinitionResolver:
             to=self.reader.text(item, "to", at),
             event=_event(self.reader, item, at),
             guards=tuple(entry for entry, _ in authored),
+            actions=read_transition_actions(self.reader, item[ON_TRANSITION], at) if ON_TRANSITION in item else (),
         )
         return transition, [(entry, reference, f"{at}, guard[{index}]") for index, (entry, reference) in enumerate(authored)]
 
@@ -708,7 +717,7 @@ def expand_transitions(transitions: Sequence[AuthoredTransition], states: Sequen
                 raise LifecycleTerminalExitError(f"{named}: the edge {source} -> {transition.to} leaves {source!r}, which the lifecycle marks terminal")
             if (source, transition.to) in edges:
                 raise LifecycleEdgeAmbiguousError(f"{named}: the edge {source} -> {transition.to} is given by more than one transition")
-            edges[(source, transition.to)] = Edge(event=transition.event, guards=transition.guards)
+            edges[(source, transition.to)] = Edge(event=transition.event, guards=transition.guards, actions=transition.actions)
     return edges
 
 
@@ -720,7 +729,7 @@ def merge_add_guards(
     for edge, guards in added:
         if edge not in merged:
             raise LifecycleEdgeUnknownError(f"{named}: guards are added to the edge {edge[0]} -> {edge[1]}, which the lifecycle does not declare")
-        merged[edge] = Edge(event=merged[edge].event, guards=(*merged[edge].guards, *guards))
+        merged[edge] = replace(merged[edge], guards=(*merged[edge].guards, *guards))
     return merged
 
 

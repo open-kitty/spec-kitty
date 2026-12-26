@@ -6,6 +6,9 @@ without acting on them. Supply reports each one, so it is not silently ignored:
 * ``EDGE_EVENT_NOT_SELECTING``: a Work Package edge's ``event``. A move names its
   target state; the event is recorded, not used to choose the edge.
 * ``TERMINAL_OUTCOME_RECORDED``: a terminal state's ``outcome``, recorded until S4.
+* ``TRANSITION_ACTION_RECORDED``: a Work Package edge's ``on_transition`` actions, one
+  notice per edge and action kind: recorded with the definition, not executed until S4
+  (FR-016). Nothing on a move path reads them.
 * ``GUARD_NETWORK_LIMIT_NOT_ENFORCED``: a guard's ``limits.network``, recorded, not
   enforced.
 * ``GUARD_REPOSITORY_ACCESS_NOT_RESTRICTED``: an asset guard runs with the user's file
@@ -27,6 +30,7 @@ if TYPE_CHECKING:
 
 _EDGE_EVENT_NOT_SELECTING = "EDGE_EVENT_NOT_SELECTING"
 _TERMINAL_OUTCOME_RECORDED = "TERMINAL_OUTCOME_RECORDED"
+_TRANSITION_ACTION_RECORDED = "TRANSITION_ACTION_RECORDED"
 _GUARD_NETWORK_LIMIT_NOT_ENFORCED = "GUARD_NETWORK_LIMIT_NOT_ENFORCED"
 _GUARD_REPOSITORY_ACCESS_NOT_RESTRICTED = "GUARD_REPOSITORY_ACCESS_NOT_RESTRICTED"
 
@@ -54,6 +58,7 @@ def notices_for(definition: MissionDefinition) -> tuple[dict[str, str], ...]:
     if definition.lifecycle is not None:
         notices.extend(_edge_event_notices(definition.lifecycle))
         notices.extend(_terminal_outcome_notices(definition.lifecycle))
+        notices.extend(_transition_action_notices(definition.lifecycle))
     for guard in definition.guards.values():
         notices.extend(_guard_notices(guard))
     return tuple({"code": notice.code, "subject": notice.subject, "message": notice.message} for notice in sorted(notices))
@@ -95,6 +100,27 @@ def _terminal_outcome_notices(lifecycle: RecordedLifecycle) -> list[_Notice]:
         for state in lifecycle.states
         if state.terminal and state.outcome is not None
     ]
+
+
+def _transition_action_notices(lifecycle: RecordedLifecycle) -> list[_Notice]:
+    """One notice per edge and action kind, naming the edge's actions of that kind in authored order."""
+    notices: list[_Notice] = []
+    for (source, target), edge in lifecycle.edges.items():
+        operands_by_kind: dict[str, list[str]] = {}
+        for action in edge.actions:
+            operands_by_kind.setdefault(action.kind, []).append(action.operand)
+        notices.extend(
+            _Notice(
+                code=_TRANSITION_ACTION_RECORDED,
+                subject=f"{source} -> {target}",
+                message=(
+                    f"Edge {source} -> {target} of lifecycle {lifecycle.id!r} declares {kind} {', '.join(operands)}: "
+                    "recorded, not executed until S4; Core runs no transition action."
+                ),
+            )
+            for kind, operands in operands_by_kind.items()
+        )
+    return notices
 
 
 def _guard_notices(guard: GuardDefinition) -> list[_Notice]:
