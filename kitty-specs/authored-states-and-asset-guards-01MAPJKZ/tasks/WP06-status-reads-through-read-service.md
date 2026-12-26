@@ -145,7 +145,7 @@ spec-kitty agent action implement WP06 --agent <name> --mission authored-states-
   1. Provide the history-derived accessors consolidation, review range and approval checks use (latest approval stamp, window opener, review results, evidence) from `wp_history`.
   2. Keep their rules unchanged (S4 owns them); change only the source.
   3. Delete `store.py`'s file parsing once nothing calls it.
-  4. **Review independence on the served actor (FR-020).** `status.actor_identities_independent` and `review_separation` read the served `actor{tool, role, profile}`. The `model` segment is not available: two actors that differ only in model are not separated. Record the change of basis in the history. **Open, ask before deciding:** today `role` is never compared, and an implementer's and a reviewer's roles differ by construction, so letting a role difference alone separate two actors would make every review independent. The spec keeps role from separating on its own until the Operator rules; if the implementation needs that settled, ask with AskUserQuestion.
+  4. **Review independence on the served actor (FR-020).** `status.actor_identities_independent` and `review_separation` read the served `actor{tool, role, profile}`. The `model` segment is not available: two actors that differ only in model are not separated. Record the change of basis in the history. **Separation rule (Operator, DM 01MASHG67RP3Y482Z5EJ4J2HHD):** independent when the roles differ **and** the profile or the tool differs; a role difference alone never separates. Test both negative cases: same role with a different profile, and a different role with the same tool and profile.
 
 ### Subtask T033 – Read-path tests
 
