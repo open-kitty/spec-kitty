@@ -4,15 +4,15 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: authored-states-and-asset-guards-01MAPJKZ
 mission_id: 01MAPJKZB214Z9QNQND5MAZMGB
-generated_at: '2026-12-26T19:32:15.999955+00:00'
-analyzer_agent: claude
+generated_at: '2026-12-26T19:33:49.952545+00:00'
+analyzer_agent: unknown
 input_artifacts:
   spec.md:
     path: .worktrees/authored-states-and-asset-guards-01MAPJKZ-coord/kitty-specs/authored-states-and-asset-guards-01MAPJKZ/spec.md
     sha256: a4afb405df7103655069454ebd248a96cda4f4ee0a319eda66fc8134e7699e9f
   plan.md:
     path: .worktrees/authored-states-and-asset-guards-01MAPJKZ-coord/kitty-specs/authored-states-and-asset-guards-01MAPJKZ/plan.md
-    sha256: 059ce5c0e93ec904527c72a18f6007ddce38a1a05a765e70e21049701a37ca98
+    sha256: aec0fac1297a4fc160ab44607e8a48d79a2d670ee2aa2d131004473063b8b6fa
   tasks.md:
     path: .worktrees/authored-states-and-asset-guards-01MAPJKZ-coord/kitty-specs/authored-states-and-asset-guards-01MAPJKZ/tasks.md
     sha256: 57d0771933b25bba74cb27617bee09c6a5935b71c8935a55fc103c89976bd4fe
@@ -21,9 +21,9 @@ input_artifacts:
     sha256: d58f748015232674f41d64801e4e0f05f4b91771ac76b50a608eab48d6a42996
 verdict: ready
 issue_counts:
-  medium: 2
-  critical: 0
   high: 0
+  critical: 0
+  medium: 2
   low: 7
   info: 0
 findings:
@@ -76,7 +76,7 @@ findings:
 | R1 | Sequencing | LOW | tasks.md; WP05 to WP15 | Re-planned order and the release sequence (rc, integrate, final, final pins). | Start WP05 when an Events rc carries the complete interface. |
 | D1 | Pending decision | LOW | plan "Core-owner decisions"; WP05 T092; WP07 T036, T097; FR-004 | Items 10 and 16 and the unparseable-ledger code await the Core owner's confirmation. | Confirm before WP05 T092 and WP07 T097 run. |
 | X1 | Size | MEDIUM | WP06 (T104 to T106 added) | XL atomic cut-over, now also carrying the guarantee review's retirements and the re-keyed invariant. | Accept; delete retired mechanisms instead of re-sourcing them; the real-service harness (WP05 T091) carries the rest. |
-| E1 | External dependency | MEDIUM | plan C-001 and "Guarantee review"; WP06 external gate and T105 step 7; data-model.md Annotation; contracts/cli.md | The canceled-superseded attestation is now an authorised annotation, but Events 13's proposed annotation form has no open object and no `authority` member to carry it. | Events adds both to annotations in the C-001 rc; until then WP06 refuses the flag by name, offers it in no remedy, records it for WP12 and asks before T105 closes. |
+| E1 | External dependency | MEDIUM | plan C-001 and "Guarantee review"; WP06 external gate and T105 step 7; data-model.md Annotation; contracts/cli.md | Resolved 26 Dec: Events accepted optional `policy_metadata` and `authority` on `AnnotationRow` into 13.0.0 (Events FR-003, WP03 T080). Severity kept for tracking until the rc ships it. | Events adds both to annotations in the C-001 rc; until then WP06 refuses the flag by name, offers it in no remedy, records it for WP12 and asks before T105 closes. |
 | G3 | Approved-work correction | LOW | WP18 (approved, lane-r) `tests/decisions/test_reopen_pair_in_core.py`; S1 legality and withdrawal tests | They assert force bridges a missing edge. | Corrected in WP06 T104, not on the lane. |
 
 Resolved in this run:
