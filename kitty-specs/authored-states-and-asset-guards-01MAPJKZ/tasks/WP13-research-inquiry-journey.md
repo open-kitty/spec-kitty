@@ -46,6 +46,9 @@ history:
 - at: '2026-12-26T21:00:00Z'
   actor: claude
   action: 'Operator rulings applied (26 Dec 2026): S1 escape-route journeys refused until Open Packs authors the edges within #531, then taken along the authored edge (DM 01MASTTMMYDYFRQFSMWGHN0QE3); the kept CANCELED_REACHABLE_VIA_DEPENDENCY in the software-dev journey (DM 01MASTTDMKW2N6WMJKJYDT6YP7); clients and services pinned at the same 13.x version (T103)'
+- at: '2026-12-26T22:30:00Z'
+  actor: claude
+  action: 'Operator rulings applied (26 Dec 2026): Both, keep attribution (DM 01MASV9YAKVJ52D6WBXNSCMFQV): a shared-lane journey added to the software-dev control journey, asserting the canceled Work Package''s content is refused even inside the accepted tip. Terminal means terminal (DM 01MASVE6ABTG14NRCDNFDK1V94, narrowing DM 01MASTTMMYDYFRQFSMWGHN0QE3): leaving done or canceled is always refused, authored edge or not; the escape-route journeys are the withdrawal and the reopen approved -> planned on operator authority.'
 agent_profile: python-pedro
 authoritative_surface: tests/integration/
 create_intent:
@@ -102,12 +105,14 @@ If this WP was returned from review, the feedback reference is in the status eve
   - guard over its limit: `GUARD_UNAVAILABLE`;
   - a Mission the Events services hold no ledger for (one made before S1b): `MISSION_LEDGER_NOT_FOUND`, and the service still holds no ledger for it afterwards (FR-004; Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70). WP07 covers the other cause (storage absent from the checkout) with the same code; do not repeat it here.
 - More negative journeys: a forced move across an edge the lifecycle does not declare (for example `accepted -> proposed` on research-inquiry, or `done -> planned` on software-dev) is refused with nothing written (FR-009).
-- The S1 escape routes on the pinned Open Packs specimen (Operator ruling "Author them in Open Packs", 26 Dec 2026, Decision Moment 01MASTTMMYDYFRQFSMWGHN0QE3): while the pinned foundation lifecycle does not author them, a forced operator withdrawal from review (`for_review -> in_progress`), a forced reopen (`done -> planned`) and a forced move out of `canceled` are each refused with nothing written. When WP01's pin (or T103's) carries the Open Packs release that authors them within #531's scope, the journey takes each along its authored edge instead, and asserts the edge's authority is reported (FR-019); record which case ran in the history. Do not author the edges in a test fixture to make the journey pass.
+- Terminal means terminal (Operator ruling, 26 Dec 2026, Decision Moment 01MASVE6ABTG14NRCDNFDK1V94): on any pin, a forced `done -> planned`, a forced move out of `canceled` and a forced `canceled -> canceled` are each refused with nothing written. These journeys never flip to an authored edge: no edge leaves a terminal state.
+- The S1 escape routes on the pinned Open Packs specimen (Operator rulings "Author them in Open Packs", Decision Moment 01MASTTMMYDYFRQFSMWGHN0QE3, narrowed by 01MASVE6ABTG14NRCDNFDK1V94): the withdrawal from review (`for_review -> in_progress`, event `withdraw`, `authority: operator`, guard `review-ref`) and the reopen from the accepting state (`approved -> planned`, `operator` authority, with a reason). While the pinned foundation lifecycle does not author them, a forced withdrawal and a forced `approved -> planned` are each refused with nothing written. When WP01's pin (or T103's) carries the Open Packs release with #531's two edges, the journey takes each along its authored edge instead, and asserts the edge's authority is reported (FR-019); record which case ran in the history. Do not author the edges in a test fixture to make the journey pass.
 - The software-dev journey passes on the foundation lifecycle (NFR-003). It also shows the guarantee review's outcome:
   - a post-acceptance commit is refused at consolidation (FR-024);
   - a hand-off approval (A claims, B implements, B approves) is refused `REVIEW_NOT_INDEPENDENT` (FR-025);
   - a hollow approval is refused `IMPLEMENTATION_MISSING` (FR-025);
-  - a fully canceled dependency lane's content carried by an approved lane is refused `CANCELED_REACHABLE_VIA_DEPENDENCY` at consolidation (FR-024; Decision Moment 01MASTTDMKW2N6WMJKJYDT6YP7).
+  - a fully canceled dependency lane's content carried by an approved lane is refused `CANCELED_REACHABLE_VIA_DEPENDENCY` at consolidation (FR-024; Decision Moment 01MASTTDMKW2N6WMJKJYDT6YP7);
+  - **shared lane:** two Work Packages on one lane, one approved and one canceled, where the canceled one committed content that the approved one's reviewed tip reaches and no approved work superseded: consolidation refuses (`Divergence.canceled_content`), the target is unchanged, and the refusal names the canceled Work Package and the path (FR-024; Decision Moment 01MASV9YAKVJ52D6WBXNSCMFQV).
   No retired warning or attestation is asserted.
 - The specimen matrix shows no refusal before `end`, and its output is recorded in the WP history (FR-011).
 
@@ -166,7 +171,7 @@ spec-kitty agent action implement WP13 --agent <name> --mission authored-states-
 
 ### Subtask T064 – Software-dev control journey
 
-- **Steps**: in `tests/integration/test_software_dev_control_journey.py`, run software-dev from create through tasks, implement, review and approve on the re-pinned foundation lifecycle. Assert the S1 behaviours still hold, including the guards on approval.
+- **Steps**: in `tests/integration/test_software_dev_control_journey.py`, run software-dev from create through tasks, implement, review and approve on the re-pinned foundation lifecycle. Assert the S1 behaviours still hold, including the guards on approval, and the guarantee-review outcomes listed above (the shared-lane and fully canceled dependency lane refusals included), through public entry points (`move-task`, `consolidate`).
 - **Parallel?**: yes.
 
 ### Subtask T065 – Run the specimen matrix
