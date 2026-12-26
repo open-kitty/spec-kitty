@@ -336,6 +336,18 @@
       "verdict": "deferred-with-followup",
       "wp": null
     },
+    "#8579": {
+      "evidence_ref": "",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Operation Alexandria: retire ADRs (AGENTS.md L741 link carry)",
+      "verdict": "in-mission",
+      "wp": "WP12"
+    },
     "#882": {
       "evidence_ref": "spec-kitty-charter #882, cited for context (reviewer independence for research), another repository",
       "fr": null,
