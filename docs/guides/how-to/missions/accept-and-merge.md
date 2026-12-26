@@ -166,7 +166,8 @@ check without making it true (#7512). The levers in full:
     reason is required and is recorded on the acceptance history entry in `meta.json`.
   - for every run of one Mission: add `"path_conventions": "waived"` and a non-empty
     `"path_conventions_rationale"` to the Mission's `meta.json`. Every accept path honors
-    it, and accept prints the rationale. A malformed
+    it, and accept prints the rationale whenever a path is missing, also when the only one
+    missing is a Mission artifact the waiver does not cover. A malformed
     declaration waives nothing and says what is wrong with it.
 - **No override copy.** Earlier releases offered copying the packaged `mission.yaml` to
   `.kittify/overrides/missions/<mission-type>/mission.yaml` as a last resort. Spec Kitty 4.0.0

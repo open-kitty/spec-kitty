@@ -296,6 +296,8 @@ _NO_CONVENTIONS_NOTICE = "path conventions not checked: the Mission's recorded d
 _META_WAIVER_NOTICE = "path conventions waived by meta.json (path_conventions: waived): {rationale}"
 #: #7791: said when a path-convention waiver is in force but a Mission artifact is missing.
 _WAIVER_LIMIT_NOTICE = "The path-convention waiver covers layout paths only, not the missing Mission artifacts: {artifacts}."
+#: Appended to the limit when the waiver cleared nothing, so its rationale is still printed.
+_WAIVER_GIVEN_NOTICE = " The waiver was given ({given})."
 
 
 def _path_conventions_waiver_effect(
@@ -313,13 +315,17 @@ def _path_conventions_waiver_effect(
     on the blocking text. Metadata validation is never touched (C-006).
 
     #7791: a waiver covers layout paths only. With ``missing_artifacts`` the notice says
-    so, and with no layout path missing (``layout_missing``) nothing is reported as waived.
+    so, and with no layout path missing (``layout_missing``) nothing is reported as waived;
+    the limit line then carries the waiver's rationale, which is printed either way.
     """
     run_notice = _RUN_WAIVER_NOTICE.format(reason=run_reason.strip()) if run_reason and run_reason.strip() else None
     waiver: ContractsWaiver = read_path_conventions_waiver_from_meta(planning_read_dir)
     meta_notice = _META_WAIVER_NOTICE.format(rationale=waiver.rationale) if waiver.waived else None
     waived = bool(run_notice) or waiver.waived
     limit_notice = _WAIVER_LIMIT_NOTICE.format(artifacts=", ".join(sorted(missing_artifacts))) if waived and missing_artifacts else None
+    if limit_notice and not layout_missing:
+        given = [f"for this run: {run_reason.strip()}" if run_notice and run_reason else None, f"in meta.json: {waiver.rationale}" if waiver.waived else None]
+        limit_notice += _WAIVER_GIVEN_NOTICE.format(given="; ".join(item for item in given if item))
     applied = (run_notice, meta_notice) if layout_missing else ()
     return waived, _joined_notice(*applied, waiver.warning, limit_notice)
 
