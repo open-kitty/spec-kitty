@@ -36,7 +36,8 @@ Planning rulings (Operator, 25 Dec 2026), each recorded as a Decision Moment:
 | Events 13 sequencing (26 Dec) | Prep WP now + fold into WP05: WP18 (T038, T041, the zeitgeist bound) lands on Events 12; WP05 takes T039, T040 and the Events 13 payload builders so its pin bump lands green (IC-13) | 01MASGBG66E2PQ8TDJQJJKMH5D |
 | Read-service launcher (26 Dec) | Ask Events for 13.0.0: spec-kitty-events #434, a launcher contract mirroring the write service's; an external gate item | 01MASGBMSBMAQ1QH8EZ0ZQ6K70 |
 | Served actor basis (26 Dec) | Use the one Events offers: `{tool, role, profile}`; review independence read through the service has no model (FR-020) | 01MASGBS5MJAZFXC1VDHY892CD |
-| Closed-Mission discriminator (26 Dec) | `meta.json` marker `status_ledger: "events-13"` written at create (WP05); no marker is `MISSION_CLOSED_EVENTS_12`; marked plus 404 is `MISSION_LEDGER_MISSING` (WP07) | 01MASGBXV8RNGBYRT2MYCZR486 |
+| ~~Closed-Mission discriminator (26 Dec)~~ | **Superseded** by 01MASHVV1J2M2XNFXT3SX6YT70: ~~`meta.json` marker `status_ledger: "events-13"`; `MISSION_CLOSED_EVENTS_12` / `MISSION_LEDGER_MISSING`~~ | 01MASGBXV8RNGBYRT2MYCZR486 |
+| Closed Missions, one code (26 Dec) | Adopt one-code design: before any status read or write, no ledger in the service (`404`), `EVENTS_12_LOG` or `ledger: events_12` → `MISSION_LEDGER_NOT_FOUND`, nothing written, message names both routes; only `agent mission create` starts a ledger; a `404` never reads as empty; the refusal lands with or after WP15's create-time write (WP07 depends on WP15). No marker, no discriminator | 01MASHVV1J2M2XNFXT3SX6YT70 |
 | `MissionNextInvoked` (26 Dec) | Retire it (WP15) | 01MASGC2E0CR4T75DPBNMESCCK |
 | `ProjectInitialized` (26 Dec) | Retire it, with its `.kittify/canonical-events.jsonl` write and that file's readers (WP15) | 01MASGC7MC7G20RYWWD1AMAYW4 |
 
@@ -121,7 +122,7 @@ src/runtime/next/
   decision.py, runtime_bridge*.py, prompt_builder.py   # callers of the deleted legacy reading: refuse by name
 src/specify_cli/status/
   models.py, emit.py, transition_pipeline.py, store.py, reducer.py, wire_payload.py
-                                # definition on rows; write through the client; closed-Mission refusal (meta.json marker)
+                                # definition on rows; write through the client; MISSION_LEDGER_NOT_FOUND refusal
   guards/ (evaluation.py, context.py, builtins.py, asset_runner.py [new])
   status_lanes.py, transitions.py  # drop Events vocabulary imports
 src/specify_cli/services/       # write-service launcher binding (#6195) and client
@@ -211,10 +212,11 @@ The coordination branch keeps its other lifecycle surfaces (notes, trace, issue 
   - review range, approval stamps and windows (`policyMetadata`);
   - consolidation and acceptance reads, which change source but keep their rules until S4;
   - the read-client pin.
-  Mapping (corrected 26 Dec, Decision Moment 01MASGBXV8RNGBYRT2MYCZR486):
-  - the services never read `kitty-specs/`, so a Mission made before S1b never reaches the service as `EVENTS_12_LOG`: it answers `404 not_found`. Core decides first, from `meta.json`: no `status_ledger` marker → `MISSION_CLOSED_EVENTS_12`, without a service call;
-  - a marked Mission answered `404 not_found` → `MISSION_LEDGER_MISSING` (its `kitty-events/` storage is not in this clone);
-  - 422 `EVENTS_12_LOG` on the history routes, or the overview's `ledger: events_12` (answered 200), only from storage edited by hand → `MISSION_CLOSED_EVENTS_12`;
+  Mapping (26 Dec, Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70, superseding 01MASGBXV8RNGBYRT2MYCZR486):
+  - one code. The services never read `kitty-specs/`, so a Mission made before S1b answers `404 not_found`, exactly as a Mission made on this Core whose `kitty-events/` storage is not in this checkout does. Core does not tell them apart: `404 not_found` → `MISSION_LEDGER_NOT_FOUND`, whose message names both routes;
+  - 422 `EVENTS_12_LOG` on the history routes, or the overview's `ledger: events_12` (answered 200), only from storage edited by hand → `MISSION_LEDGER_NOT_FOUND` too;
+  - the seam reports `404` as a typed not-found, never as an empty `MissionOverview` or zero Work Packages (a contract line with a negative test, WP06);
+  - the read happens before any status read or write, so a refused Mission is never written: the write service creates a ledger on its first write (spec-kitty-events `contracts/mission-write/LAUNCHER.md:67`), and this read-before-write guard is what keeps a stray write from forking a new ledger. Only `agent mission create` starts a ledger (WP15's `MissionCreated` write);
   - a served `discontinuous` anomaly → `STATUS_LOG_DISCONTINUOUS`; the other seven anomaly reasons are rendered by name, not as discontinuity.
   - The served actor is `{tool, role, profile}` with no model: review independence read through the service compares on that basis (FR-020, Decision Moment 01MASGBS5MJAZFXC1VDHY892CD).
   - Every route takes `mission_id` alone; there is no `missionDirectory`. Reaching the read service follows the launcher contract Events is asked for (spec-kitty-events #434).
@@ -234,16 +236,16 @@ The coordination branch keeps its other lifecycle surfaces (notes, trace, issue 
 
 ### IC-03: Refusal of closed Missions, and Events vocabulary removed
 
-- **Purpose**: a Mission made before S1b (no `status_ledger` marker in `meta.json`) is refused by name on every status read and write; a marked Mission whose ledger the service does not find is refused `MISSION_LEDGER_MISSING`. Core imports no Events state vocabulary or rule.
+- **Purpose**: a Mission the Events services hold no ledger for (made before S1b, or its `kitty-events/` storage absent from this checkout) is refused by name, `MISSION_LEDGER_NOT_FOUND`, on every status read and write, before anything is written (Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70). Core imports no Events state vocabulary or rule.
 - **Relevant requirements**: FR-003, FR-004, FR-009, C-007, SC-002, SC-004.
 - **Affected surfaces**:
-  - The `meta.json` marker check (FR-004) before any status call, and the seam's `404` / `EVENTS_12_LOG` mapping, rendered by one helper with the route.
+  - One refusal helper (FR-004): every status door reads the Mission through the seam first and maps `404` / `EVENTS_12_LOG` / `ledger: events_12` to `MISSION_LEDGER_NOT_FOUND`, rendered with both routes. No marker, no file stat, no legacy-file hint.
   - The raw readers (`read_events_lenient`, `event_log_merge`, `status/validate.py`, the doctor, `board_status`, `claim_commit`, `bookkeeping_projection`, `status_surface_guard`).
   - `status_lanes.py`, `transitions.ALLOWED_TRANSITIONS`, `tasks_transition_core` (`_wire_contract_allows_force_free`, `_events_records_unforced`) and `lifecycle_definition` (`_RECORDABLE_*`, `LifecycleNotRecordableError`).
   - `decisions/index_fold.py`: the local reopen pair.
   - The status backfill migrations, retired.
   - An architectural gate for SC-004.
-- **Sequencing/depends-on**: IC-02.
+- **Sequencing/depends-on**: IC-02; and IC-09's create-time `MissionCreated` write (WP15). Land together: the refusal must not ship before create writes the first row, or every new Mission would be refused (WP07 depends on WP15).
 - **Risks**:
   - Consolidation and acceptance keep comparing the strings `approved`, `done` and `canceled` until S4. They become Core-local constants, not Events imports.
   - Tests that read this repository's real `kitty-specs/` logs.

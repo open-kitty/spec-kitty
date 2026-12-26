@@ -15,16 +15,9 @@
 
 Invariants:
 - Rows are written only by the Events write service (FR-001).
-- A Mission whose `meta.json` has no `status_ledger` marker was made before S1b: it is closed and refused (FR-004). The services never read its `kitty-specs/` logs; they answer it `404`, never `EVENTS_12_LOG`.
-- A marked Mission the read service answers `404` for has its ledger storage missing from this clone: refused `MISSION_LEDGER_MISSING` (FR-004).
-- A ledger the service answers `EVENTS_12_LOG` for (definition-less rows put in its storage by hand) is refused like a closed Mission.
+- Only `agent mission create` starts a Mission's ledger (its `MissionCreated` row). No other write reaches a Mission the service holds no ledger for: every status door reads first (FR-004).
+- A Mission the read service answers `404` for (made before S1b, since the services never read `kitty-specs/`; or made on this Core with its `kitty-events/` storage absent from this checkout), or answers `EVENTS_12_LOG` / `ledger: events_12` for (definition-less rows put in its storage by hand), is refused `MISSION_LEDGER_NOT_FOUND`, one code, nothing written (FR-004; Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70). A `404` never reads as an empty Mission. Core keeps no marker in `meta.json` to tell the causes apart.
 - A row the fold reports as an anomaly refuses the read (research R-3).
-
-## Mission `meta.json`: the status-ledger marker (FR-004)
-
-| Field | Type | Rule |
-|---|---|---|
-| `status_ledger` | string, `"events-13"` | written once at `agent mission create` by this Core (WP05), beside the other create-time fields; never written into an existing Mission (C-002). Absent: the Mission was made before S1b and is closed. |
 
 ## Lifecycle transition (recorded)
 

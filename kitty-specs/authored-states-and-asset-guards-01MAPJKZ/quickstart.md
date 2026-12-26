@@ -18,4 +18,4 @@ spec-kitty agent tasks status --mission inquiry                           # auth
 Check the negative cases:
 - Supply without `--trust-assets`: the `challenged` move is refused `GUARD_UNAUTHORISED` and the guard does not run.
 - Remove the `source:` line: refused `GUARD_FAILED` with the guard's finding.
-- Run any status command against a Mission created on rc9: refused `MISSION_CLOSED_EVENTS_12` with the 12.x route; the log's bytes are unchanged.
+- Run any status command against a Mission created on rc9: refused `MISSION_LEDGER_NOT_FOUND` with both routes, nothing written; the log's bytes are unchanged. A Mission just created on this Core reads.

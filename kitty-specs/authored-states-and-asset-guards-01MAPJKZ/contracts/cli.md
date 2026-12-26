@@ -28,8 +28,7 @@
 
 | Code | When | Route printed |
 |---|---|---|
-| `MISSION_CLOSED_EVENTS_12` | the Mission's `meta.json` has no `status_ledger` marker (made before S1b); or the service answers `EVENTS_12_LOG` / `ledger: events_12` for storage edited by hand | "finish or close this Mission on a 12.x release" |
-| `MISSION_LEDGER_MISSING` | a marked Mission the read service answers `404 not_found` for: its ledger storage (`kitty-events/`) is not in this clone | names the Mission and the missing storage |
+| `MISSION_LEDGER_NOT_FOUND` | before any status read or write, the read service holds no ledger for the Mission (`404 not_found`), or answers `EVENTS_12_LOG` / `ledger: events_12` (storage edited by hand). Nothing is written. One code for every cause (FR-004; Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70) | names the Mission and both routes: "made by an earlier Core: finish or close it on a 12.x release (or re-log it as Events' guidance describes); made on this Core: its ledger storage (`kitty-events/`) is not in this checkout." |
 | `STATUS_LOG_DISCONTINUOUS` | the read service serves a `discontinuous` anomaly (the other seven anomaly reasons are reported by name, not as discontinuity) | names the row(s) |
 | `MISSION_HAS_NO_WORK_PACKAGES` | a Work Package command on a Mission whose definition authors no lifecycle | — |
 | `GUARD_UNAUTHORISED`, `GUARD_UNAVAILABLE`, `GUARD_FAILED` | an asset guard's outcome refuses a move | names the guard, edge and cause |
