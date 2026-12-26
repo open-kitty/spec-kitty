@@ -1,17 +1,24 @@
-# Status row contract (S1b-α)
+# Status row contract (S1b-α, Events 13 full cut)
 
-- Rows conform to Events 13 `lane.transitioned.v2`.
-- They are written only through the Events write service's released client, addressed by Mission identity. They are read only through the read service's released client (`GET /missions/{id}`, `/missions/{id}/work-packages/{wp}/history`, `/missions/{id}/history`).
-- Core never parses a status ledger and never addresses its file or location (spec FR-001, C-008).
-- See data-model.md for the fields and the `definition` mapping.
-- Missions with no ledger (FR-004; Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70, superseding 01MASGBXV8RNGBYRT2MYCZR486): before any status read or write, Core reads the Mission through the read service. Only `agent mission create` starts a ledger (its `MissionCreated` row); the write service creates a ledger on its first write (`contracts/mission-write/LAUNCHER.md:67`), so no other write may reach a Mission the service holds no ledger for.
-- Read error mapping (every route takes `mission_id` alone; no `missionDirectory`):
-  - `404 not_found` → `MISSION_LEDGER_NOT_FOUND` (a Mission made before S1b, since the services never read `kitty-specs/`, or its `kitty-events/` storage is not in this checkout; Core does not tell them apart);
+- The interface is spec-kitty-events' Events 13: `contracts/mission-write`, `contracts/mission-status` and `contracts/service-launch`, as the interface proposal revision 2 (`f1ce85ae`) specifies and the `v13.0.0-rc.N` / `v13.0.0` release publishes (Operator ruling, Option C; Decision Moment 01MASP5FVGR4QYDJE07CQVRAE1).
+- Core talks to the ledger only through two seams, `status/write_client.py` and `status/read_client.py`, over the generated clients `openkitty-events-mission-write-client` and `openkitty-events-mission-status-client`. Launching is separate (`services/`, the stdlib launch client, `contracts/service-launch`).
+- Rows are the Events 13 forms (`TransitionRow`, `AnnotationRow`, one Mission envelope); see data-model.md. Core never parses a status ledger, never addresses its file or location, and keeps no reducer: it reads the served projections and interprets them (spec FR-001, FR-021, C-008).
+- Missions with no ledger (FR-004; Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70): before any status read or write, Core reads the Mission through the read seam. Only `agent mission create` starts a ledger; the write service creates a ledger on its first write, so no other write may reach a Mission the service holds no ledger for. Core does not seed.
+- Read error mapping (every route takes `mission_id` alone):
+  - `404` → `MISSION_LEDGER_NOT_FOUND` (made before S1b, or its `kitty-events/` storage is not in this checkout; Core does not tell them apart);
   - **a `404` never reads as empty**: never an empty `MissionOverview`, zero Work Packages or an empty history (negative test, WP06);
-  - 422 `EVENTS_12_LOG` (history routes, scoped stream) or `ledger: events_12` on the overview (answered 200), only from storage edited by hand → `MISSION_LEDGER_NOT_FOUND`;
-  - a served `discontinuous` anomaly → `STATUS_LOG_DISCONTINUOUS`; the other anomaly reasons are reported by name;
-  - 500 → a named failure, never an empty Mission.
-- Write refusal mapping (route on `code`, never on status): 409 `TRANSITION_REJECTED` `stale_from_lane` → a named refusal, re-read and decide again; 409 `EVENTS_12_LOG` (→ `MISSION_LEDGER_NOT_FOUND`), `LEDGER_UNPARSEABLE`, `STATUS_LOCK_HELD`; 404 `MISSION_NOT_FOUND` (a foreign row); 422 `IDEMPOTENCY_KEY_REUSED`; 503 `SERVICE_BUSY` / `SERVICE_DRAINING` (re-read `endpoint.json`; a retry under the same key is safe). A replay is recognised only for byte-identical rows, `at` included.
-- Served actor: `{tool, role, profile}`, with no model. Review independence read through the service compares on that basis (FR-020, Decision Moment 01MASGBS5MJAZFXC1VDHY892CD).
-- Reaching the read service follows the launcher contract Events is asked for in 13.0.0 (spec-kitty-events #434); the write service follows `contracts/mission-write/LAUNCHER.md`.
-- Authority record (FR-019): an optional `authority {kind, basis, source?}` member, from Events 13.0.0 (spec-kitty-events #429). Core writes it when it adopts 13.0.0 (WP05); until 13.0.0 is adopted, the move's output carries it and the row does not.
+  - `409 ledger_unparseable` → `STATUS_LEDGER_UNPARSEABLE`, naming the line's `seq`; repaired by hand;
+  - a served `discontinuous` anomaly → `STATUS_LOG_DISCONTINUOUS`; every other anomaly reason (an open enum) is reported by its name;
+  - `500` → a named failure, never an empty Mission.
+- History: record order by `event_id`, every line with its `seq`, unredacted, paged with `after=<event_id>` until `next` is null. The seam yields the first line of each `event_id` (F2) and reports a disagreeing duplicate by its anomaly.
+- Write refusal mapping (route on `code` and `reason`; open enums):
+  - `409 TRANSITION_REJECTED`: `stale_from_lane` → `STATUS_STATE_MOVED`; `at_regressed` → `STATUS_AT_REGRESSED`; `stale_from_step` → `MISSION_STEP_MOVED`; `stale_previous_event` → `MISSION_ROW_MOVED`; each means re-read and decide again;
+  - `409 LEDGER_UNPARSEABLE` → `STATUS_LEDGER_UNPARSEABLE`; `404 MISSION_NOT_FOUND` → the typed not-found (`MISSION_LEDGER_NOT_FOUND`);
+  - `409 STATUS_LOCK_HELD`, `422 IDEMPOTENCY_KEY_REUSED`, `STATUS_EVENT_PERSISTENCE_VERIFICATION_FAILED` → named failures;
+  - `503 SERVICE_BUSY` / `SERVICE_DRAINING`: a retry under the same key with the same rows (compared by JCS, `at` included) is the only retry; `WRITE_TOKEN_INVALID`: re-read `endpoint.json` once;
+  - `REQUEST_MALFORMED`, `REQUEST_REFUSED`, `REQUEST_TOO_LARGE`, `PROTOCOL_VERSION_UNSUPPORTED` → named failures (Core sent what the contract refuses);
+  - `500 SERVICE_FAULT` → `EVENTS_SERVICE_FAULT`, an Events defect, not a verdict on the move;
+  - an unknown code → a named failure carrying it.
+- Served actor: as written (a handle, or `{role, profile, tool, model, profile_source}`). Review independence applies the Operator's rule: the roles differ and the profile or the tool differs (FR-020; Decision Moment 01MASHG67RP3Y482Z5EJ4J2HHD).
+- Authority record (FR-019): `authority {kind, basis, source}` on transition rows; Mission rows carry none.
+- Status-log repair (FR-023): `doctor --fix` calls `status-log-repairs` through the write seam and reports `none`, `quarantined` or `completed`; an unparseable line is never repaired by it.

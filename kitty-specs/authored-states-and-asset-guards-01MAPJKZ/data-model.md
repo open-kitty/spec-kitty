@@ -1,23 +1,57 @@
 # Data model: Authored states and asset guards (S1b-α)
 
-## Work-package status row (Events 13, `lane.transitioned.v2`)
+## Work-package rows (Events 13, written through the write seam)
+
+Events 13 is a full cut (Operator ruling, Option C; Decision Moment 01MASP5FVGR4QYDJE07CQVRAE1). The forms are spec-kitty-events' `contracts/mission-write` (interface proposal revision 2, `f1ce85ae`, §3.2); Core builds them as the generated client's models and never reads or writes a ledger file.
+
+### Transition (`kind: transition`)
 
 | Field | Type | Rule |
 |---|---|---|
-| `event_id` | ULID string | minted by the write service and returned in the ack (#418); Core sends none (a row carrying one is `REQUEST_MALFORMED`) |
-| `wp_id` | string | required |
-| `from_lane` | authored state name, or `null` | `null` only on a Work Package's first row; otherwise the state held when the move was decided |
+| `kind` | `transition` | on every row |
+| `mission_id`, `wp_id` | ULID, string | the path's Mission; the unit's Work Package |
+| `from_lane` | authored state name, or `null` | `null` when the Work Package holds no state; otherwise the state held when the move was decided |
 | `to_lane` | authored state name | a state of the recorded lifecycle |
 | `definition` | `{lifecycle_id, definition_ref, revision}` | the recorded lifecycle id; the Mission Type id; `sha256:<digest>` of the recorded definition (research R-2) |
-| `at`, `actor`, `force`, `execution_mode` | as today | `force` requires `actor` and `reason` (FR-009). `at` is RFC 3339, at most 5 minutes ahead of the service clock. Read back, the actor is served as `{tool, role, profile}`, with no model (FR-020) |
-| `reason`, `review_ref`, `evidence`, `review_result`, `policy_metadata`, `mission_slug`, `mission_id` | optional | as today |
-| `authority` | `{kind, basis, source?}` | optional, from Events 13.0.0 (spec-kitty-events #429; FR-019, written by WP05). `kind`: the role token the edge or step declares; `basis`: `asserted` or `verified`; `source`: the activation's `authoritySource.uri`, only when verified. Absent when no authority is required. Until 13.0.0 is adopted, Core does not write it |
+| `at` | `YYYY-MM-DDTHH:MM:SS[.f]+00:00` | not earlier than the Work Package's last applied transition (`at_regressed`); at most 5 minutes ahead of the service clock |
+| `actor` | handle string, or `{role, profile, tool, model, profile_source?}` | all four record members present (nullable); `profile_source` invariants are Core's |
+| `force` | bool | `force` requires `actor` and `reason` (FR-009) |
+| `reason`, `reason_source`, `review_ref`, `execution_mode` | string or null | Core's vocabulary |
+| `review_result`, `evidence`, `policy_metadata` | open objects | Core's vocabulary; `policy_metadata.lane_head` on every transition, planning moves included; `wp_window`, `attestation`, `pre_review_gate`, the approver, `merge_phase`, `target_branch` as today |
+| `authority` | `{kind, basis, source}` | closed; `basis` `asserted` or `verified`; `source` (a URI) exactly when verified; absent when no authority is required (FR-019) |
+
+Not sent: `event_id` and `idempotency_key` (the service mints the id and takes the key as a header), `mission_slug`, `feature_slug`, session timestamps.
+
+### Annotation (`kind: annotation`)
+
+`{kind, mission_id, wp_id, at, actor, delta}`. In `delta`, an absent member means "no change" and `null` clears the slot: `agent`, `shell_pid` (an integer), `shell_pid_created_at`, `assignee`, `role`, `agent_profile`, `agent_profile_version`, `model`, `provider`, `implementer`, `subtasks` (merged by id), `review` (open object), `note` (recorded, not projected). A claim is the claim triple plus `implementer`, in the same unit as its transition; a release sends the triple as `null`. `tracker_refs`, `tracker_refs_replace` and `release_runtime_claim` are gone.
+
+### What Core reads instead of folding (FR-021)
+
+| Core field | Served field (proposal §4.4) |
+|---|---|
+| `lane` | `state` |
+| `actor` (display) | `lastTransition.actor`, rendered by Core |
+| `last_transition_at`, `last_event_id` | `lastTransition.at`, `lastTransition.eventId` |
+| `force_count` | `forceCount` |
+| runtime slots | `slots`, `subtasks`, `review` |
+| `review_result` | `reviewResult.value` (kept until a later transition carries a new one) |
+| `implementer_of_record` | `slots.implementer` |
+| cancellation provenance | `lastTransition.reason`, `lastTransition.reasonSource`, read when Core interprets `state` as cancelled |
+| `summary`, `event_count` | `stateCounts`, `transitionCount` |
+| `mission_slug`, `mission_number`, `mission_type` | Core's own `meta.json` |
+
+History (§4.2) is served in record order, by `event_id`, every line with its `seq`, unredacted, paged with `after=<event_id>`. The seam yields the first line of each `event_id` (the one Events folds, F2) and reports a disagreeing duplicate by its anomaly.
 
 Invariants:
-- Rows are written only by the Events write service (FR-001).
-- Only `agent mission create` starts a Mission's ledger (its `MissionCreated` row). No other write reaches a Mission the service holds no ledger for: every status door reads first (FR-004).
-- A Mission the read service answers `404` for (made before S1b, since the services never read `kitty-specs/`; or made on this Core with its `kitty-events/` storage absent from this checkout), or answers `EVENTS_12_LOG` / `ledger: events_12` for (definition-less rows put in its storage by hand), is refused `MISSION_LEDGER_NOT_FOUND`, one code, nothing written (FR-004; Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70). A `404` never reads as an empty Mission. Core keeps no marker in `meta.json` to tell the causes apart.
-- A row the fold reports as an anomaly refuses the read (research R-3).
+- Rows are written only through the Events write seam (FR-001); Core keeps no reducer (FR-021).
+- Only `agent mission create` starts a Mission's ledger (its `MissionCreated` row). No other write reaches a Mission the service holds no ledger for: every status door reads first (FR-004). Core does not seed.
+- A Mission the read service answers `404` for is refused `MISSION_LEDGER_NOT_FOUND`, one code, nothing written (FR-004; Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70). A `404` never reads as an empty Mission. A ledger with a line that is not a valid row is refused `STATUS_LEDGER_UNPARSEABLE`.
+- A served `discontinuous` anomaly refuses the read (`STATUS_LOG_DISCONTINUOUS`); other anomalies are reported by name.
+
+## Mission rows (Events 13, one envelope)
+
+`{event_type, at, payload}`, one of 32 typed variants (proposal §3.4). Core writes the lifecycle, decision (one form each), `mission_next` and retrospective variants; every payload carries `mission_id` and `definition` (a reference, or the `ungoverned` / `user-defined` marker). No `aggregate_*`, `project_*`, `schema_version`, `row_version` or `event_id`; Retrospective rows carry no `lamport`. `FollowUpRecorded` is a discriminated `oneOf` (`commit` with `commit_sha`, `pr` with `pr_number`). Mission rows carry no `authority` member. `MissionNextInvoked` and `ProjectInitialized` are not written. Core folds the decision index and run replay over the served Mission history (§4.3).
 
 ## Lifecycle transition (recorded)
 

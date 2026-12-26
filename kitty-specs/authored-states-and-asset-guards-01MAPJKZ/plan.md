@@ -6,7 +6,7 @@
 ## Summary
 
 S1b-α lets Core run a work-package lifecycle it did not know in advance, under the state names its author chose, and the pack guard code the project allowed to run:
-- Status rows move to Events 13 (`lane.transitioned.v2`, with `definition`). They are written through the Events write service, via its released client.
+- Status rows move to Events 13's forms (`TransitionRow` and `AnnotationRow` with `kind` and `definition`; one Mission envelope). They are written and read only through the Events services, via their generated clients; Core keeps no reducer and reads the projections Events serves (Events 13 full cut, Option C).
 - Missions with Events 12 rows are refused by name, closed and kept.
 - Core's built-in incumbent lifecycle is deleted, because a definition without a lifecycle has none.
 - Any authored step can create Work Packages.
@@ -14,7 +14,7 @@ S1b-α lets Core run a work-package lifecycle it did not know in advance, under 
 
 Two releases on 26 Dec widened α (Operator rulings, 26 Dec 2026):
 - `on_transition` actions on a lifecycle edge are recorded, not executed (FR-016); execution is S4's.
-- Charter rc.12: an edge's `authority` and a step's `role` are applied at the move, against the activation's authority source through a resolver port with no resolver shipped (FR-017, FR-018). The record on rows is written when Core adopts Events 13.0.0, which carries spec-kitty-events #429 (FR-019, WP05).
+- Charter rc.12: an edge's `authority` and a step's `role` are applied at the move, against the activation's authority source through a resolver port with no resolver shipped (FR-017, FR-018). The record on transition rows is written by the work-package cut-over, WP06, on Events 13 (spec-kitty-events #429; FR-019).
 
 The demonstration target is research-inquiry (Open Packs `packs/analysis-research`). S1b-β, a second Mission, follows with generic step execution, independent progression and Work Package cancellation (spec, "Moved to S1b-β").
 
@@ -33,33 +33,78 @@ Planning rulings (Operator, 25 Dec 2026), each recorded as a Decision Moment:
 | Unavailable authority (26 Dec) | Never block for now: an unqueryable source or a down provider is reported, the move goes through as asserted; `AUTHORITY_NOT_HELD` only from a resolver, live with the first real one (transitional departure from ADR-0097 d5 / Keystone D7) | 01MARP9T6N420K2ANDKEMJ41ED |
 | Force and authority (26 Dec) | Force doesn't bypass authority (WP17 T082) | 01MARP9XKE14B02Z3YSTZFY29G |
 | Authority record (26 Dec) | Ask Events for a field (spec-kitty-events #429, in 13.0.0); enforced by WP17, recorded by WP05 when it adopts 13.0.0 | 01MARNM05GCCZFW2KV7F85Q561 |
-| Events 13 sequencing (26 Dec) | Prep WP now + fold into WP05: WP18 (T038, T041, the zeitgeist bound) lands on Events 12; WP05 takes T039, T040 and the Events 13 payload builders so its pin bump lands green (IC-13) | 01MASGBG66E2PQ8TDJQJJKMH5D |
+| Events 13 sequencing (26 Dec) | Prep WP now + fold into WP05: WP18 (T038, T041, the zeitgeist bound) lands on Events 12 (done). Under Option C there is no pin bump of a Python package: T039 and T040 go with the cut-over (WP06), the payload builders (T087) with the Mission rows (WP15) | 01MASGBG66E2PQ8TDJQJJKMH5D |
 | Read-service launcher (26 Dec) | Ask Events for 13.0.0: spec-kitty-events #434, a launcher contract mirroring the write service's; an external gate item | 01MASGBMSBMAQ1QH8EZ0ZQ6K70 |
-| Served actor basis (26 Dec) | Use the one Events offers: `{tool, role, profile}`; review independence read through the service has no model (FR-020) | 01MASGBS5MJAZFXC1VDHY892CD |
+| Served actor basis (26 Dec) | Use the one Events offers. Its premise (no model served) is overtaken by the full cut, which serves the actor as written; the separation rule below is unchanged (FR-020, revised) | 01MASGBS5MJAZFXC1VDHY892CD |
+| Served-actor separation (26 Dec) | role + profile / tool: independent when the roles differ and the profile or the tool differs; a role difference alone never separates | 01MASHG67RP3Y482Z5EJ4J2HHD |
 | ~~Closed-Mission discriminator (26 Dec)~~ | **Superseded** by 01MASHVV1J2M2XNFXT3SX6YT70: ~~`meta.json` marker `status_ledger: "events-13"`; `MISSION_CLOSED_EVENTS_12` / `MISSION_LEDGER_MISSING`~~ | 01MASGBXV8RNGBYRT2MYCZR486 |
 | Closed Missions, one code (26 Dec) | Adopt one-code design: before any status read or write, no ledger in the service (`404`), `EVENTS_12_LOG` or `ledger: events_12` → `MISSION_LEDGER_NOT_FOUND`, nothing written, message names both routes; only `agent mission create` starts a ledger; a `404` never reads as empty; the refusal lands with or after WP15's create-time write (WP07 depends on WP15). No marker, no discriminator | 01MASHVV1J2M2XNFXT3SX6YT70 |
 | `MissionNextInvoked` (26 Dec) | Retire it (WP15) | 01MASGC2E0CR4T75DPBNMESCCK |
 | `ProjectInitialized` (26 Dec) | Retire it, with its `.kittify/canonical-events.jsonl` write and that file's readers (WP15) | 01MASGC7MC7G20RYWWD1AMAYW4 |
+| **Events 13 full cut, Option C (26 Dec)** | Yes, re-plan around clients. Core consumes Events only through the OpenAPI contracts with the generated clients (custom clients permitted); no Python `spec-kitty-events` dependency; Core does not re-fold the ledger: Events serves the factual projections and Core interprets them, its per-event walks included; no compatibility adapters, fallbacks, duplicate writers or migration machinery; launching kept apart from the ledger; breaks documented honestly; reconcile with Wayfinder, the Events charter and ADR-0011. First given in the Events implementer's session, relayed verbatim, confirmed first-hand in S1b-α. Re-plans WP05–WP10, WP12, WP13, WP15 | 01MASP5FVGR4QYDJE07CQVRAE1 |
+
+### Core-owner positions on the Events proposal's §9 (applied)
+
+The interface is spec-kitty-events `kitty-specs/events-13-full-cut-01MASNQX/research/interface-proposal.md`, revision 2 (`f1ce85ae`). Its §9 lists 16 items for the Core owner. Positions taken (Core owner, 26 Dec 2026):
+
+| §9 item | Position | Where |
+|---|---|---|
+| 1 Claims as annotations, released with `null` | Accepted | WP06 T093 |
+| 2 `lane_head` on every transition | Accepted (planning moves included) | WP06 T026; WP07 T097 uses it |
+| 3 `implementer` recorded at claim | Accepted; replaces the `implementer_of_record` seed-rule fold | WP06 T093, T030 |
+| 4 `kind` on every row; no `mission_slug`; `shell_pid` an int | Accepted | WP06 T025, T093 |
+| 5 Retrospective rows on the Mission route; no `lamport`, no `retrospective.*` block | Accepted | WP15 T095; WP06 T030 |
+| 6 Drop `tracker_refs` and `release_runtime_claim` | Accepted | WP06 T093 |
+| 7 `MissionNextInvoked` | Stays retired, with its display, audit and merge-union readers; no 33rd variant | WP15 T090 |
+| 8 Session timestamps | No Core writer sends them; the sanitizer's rewrite goes with the direct-write path | WP06 T093 |
+| 9 `profile_source` invariants | Stay Core-side | WP06 T025 |
+| 10 Row-set guards | **Core-owner decision, pending confirmation**: see below | WP07 T097, T036 |
+| 11 History in `event_id` record order, paged `after=` | Accepted | WP05 T029; WP06 T032 |
+| 12 Decision index and run replay fold over §4.3 | Accepted (Core interprets) | WP15 T072 |
+| 13 Seed Missions in flight | **Overridden: Core does not seed.** Only `agent mission create` starts a ledger; a Mission with no ledger is refused `MISSION_LEDGER_NOT_FOUND` (01MASHVV1J2M2XNFXT3SX6YT70); re-logging is consumer guidance only. Events was asked to change item 13 | WP07 T035; WP12 T058b |
+| 14 Delete `dossier/events.py` | Accepted | WP08 T100 |
+| 15 `status-log-repairs` in the doctor | Accepted | WP07 T098 |
+| 16 Launch client | **Core-owner decision, pending confirmation**: see below | WP05 T092 |
+
+Also applied: `ProjectInitialized` retired (Core S1b's decision, 01MASGC7MC7G20RYWWD1AMAYW4); no Python `spec-kitty-events` dependency (WP08); the read-service launcher follows #434 (sibling state dirs, a token per service, the same storage, `endpoint.json` keys `contract` and `storage_dir`; WP05 T024); the generated clients come from core's release index (`EXTERNAL_SOURCES`, WP05 T023). JCS does not affect Core.
+
+### Core-owner decisions, pending confirmation
+
+**§9 item 10, the row-set guards: retire them, and re-point the one that carries a fact Core still needs.**
+- *Retire* the status-log-loss guards (`status_surface_guard`'s committed-log check, the commit door's `_refuse_status_log_loss`), the status-log merge driver (`spec-kitty-event-log` for `status.events.jsonl` and `decisions.events.jsonl`) and the landing union of status logs (`bookkeeping_projection._union_event_logs`). Each protected `kitty-specs/<m>/status.events.jsonl` while Core kept it in git. Under services-only that file is never written: the ledger is Events' storage (ADR-0010), Core knows no ledger path, and the git hazards of `kitty-events/` are Events' (ADR-0010 D-7's standing rule). Record order by `event_id` survives a merge, pull or reset that reorders lines, and a disagreeing duplicate is served as an anomaly Core reports by name. Re-pointing the guards at `kitty-events/` would make Core read the ledger's storage and the row format, which the cut forbids (a duplicate reader in all but name).
+- *Re-point* `commit_introducing_status_event`. Review range and the planning evidence window (#7860) need where a planning Work Package's claim began; they found it as the git commit that introduced the claim row. With `lane_head` stamped on every transition (item 2), the claim transition's stamp gives the same boundary without git; the lookup is then deleted.
+- Installed registrations: supersede the installing migration and add one migration that removes Core's own `spec-kitty-event-log` lines from `.gitattributes` and unsets the clone-local driver config. This is ordinary upgrade hygiene for a driver Core stops shipping, not migration of ledgers; if the Core owner reads it as migration machinery under Option C, the alternative is to leave the registrations and document that git then merges the kept old logs as text (WP12).
+- Trade-off stated: nothing in Core then detects a ledger line lost by a git operation on `kitty-events/`; that hazard is Events' D-7 standing rule, and Events' anomalies surface a broken continuity.
+
+**§9 item 16, the launch client: hand-written (Core's existing stdlib client), tested against `contracts/service-launch`.**
+- Core already has it: `services/client.py` speaks `/handshake`, `/health` and `/shutdown` over loopback HTTP with the standard library, so the launcher's warm path pays no third-party import cost (NFR-001 in that module's rationale).
+- Three routes, a small and stable surface, common to both services; the ruling permits custom clients, and the proposal names exactly this option (§5).
+- It keeps launching apart from the ledger (Option C): the generated ledger clients are used only by the two seams.
+- Drift is caught by testing it against the released contract's examples and the real pinned services (WP05 T091, T092), not by generation.
+- Cost of the alternative: a third hash-locked wheel and its index entry for three routes. If the Core owner prefers the generated `openkitty-events-service-launch-client` (the ruling's default), WP05 T092 swaps it in and T023 pins it; nothing else changes.
+
+**Consequence of the one-code ruling under Events 13 (an application, pending confirmation).** Events 13 has no `EVENTS_12_LOG`; a ledger line that is not a valid row is `LEDGER_UNPARSEABLE` on every route. Core keeps `MISSION_LEDGER_NOT_FOUND` for "no ledger" (`404`) and refuses an unparseable ledger with its own code, `STATUS_LEDGER_UNPARSEABLE`, naming the line and the repair by hand: the 12.x route would be wrong advice for a corrupted ledger of a Mission made on this Core.
 
 ## Technical Context
 
-**Language/Version**: Python 3.11+ (Core). The Events write service runs as its pinned build: a native binary where one exists for the host, otherwise the jar on Java 25 (CLAUDE.md, "Events services").
+**Language/Version**: Python 3.11+ (Core). The Events write and read services run as their pinned builds: a native binary where Events builds one for the host, otherwise the jar on Java 25 (CLAUDE.md, "Events services").
 **Primary Dependencies**:
-- `spec-kitty-events>=13,<14`, from core's release index.
-- The Events write-service client (`openkitty-events-mission-write-client`, Events #405), at the release that ships with `service-v*`.
-- The write-service pin `pins/write-service.source.yaml`.
+- The generated Events clients `openkitty-events-mission-write-client` and `openkitty-events-mission-status-client`, from core's release index (`EXTERNAL_SOURCES`), hash-locked: `>=13.0.0rc1,<14` while integrating on Events `v13.0.0-rc.N`, then `>=13,<14` on `v13.0.0` (WP13 T103).
+- The service pins `pins/write-service.source.yaml` and `pins/read-service.source.yaml`, through `spec-kitty service vendor`, at the same Events tag (one `v*` line; Events ends `service-v*`).
+- **No** `spec-kitty-events` Python dependency: Events retires its Python domain package (Option C). Core keeps its 12.x pin only until WP08 removes it; no new code imports it. Core's index keeps serving `spec-kitty-events` for earlier Core releases.
+- The launch client: Core's hand-written stdlib client, tested against `contracts/service-launch` (Core-owner decision on §9 item 16, pending).
 - `openkitty-charter-client==0.2.0rc12` and `pins/charter-service.source.yaml` at `service-v0.1.0-rc.12` (main pins rc10). Both were released on 26 Dec at 96419b4, and the client wheel is on core's release index. They are pinned in IC-11 (WP17), which needs no Events gate.
 - Charter's released guard/1 interface and the lifecycle schema (`contract-packs-v0.1.0-rc.7`; its interfaces are byte-identical to rc.6), vendored as test fixtures, not as a runtime dependency.
 - typer, rich and ruamel.yaml, as today.
 
 **Storage**:
 - Files.
-- `kitty-specs/<mission>/status.events.jsonl`, written only by the Events write service.
+- Status and Mission ledgers are the Events services' storage, by default `<main working tree>/kitty-events/` (the user commits it; Core never stages, commits or reads it). Core addresses ledgers by `mission_id` only. `kitty-specs/<mission>/status.events.jsonl` and `mission-events.jsonl` are no longer written; old ones keep their bytes.
 - The recorded definition `kitty-specs/<mission>/mission-type/`, which gains `assets/` and the execution grant in `provenance.yaml` under its fingerprint.
 
 **Testing**:
 - pytest, with acceptance-first where it gives feedback, at the public entry points (`move-task`, `mission-type add`, `init`, `finalize-tasks`, `next`).
-- Contract tests against the vendored guard/1 schemas and the Events 13 package.
+- Contract tests against the vendored guard/1 schemas; the Events seams tested against the real pinned services (WP05's harness), with canned client responses only for refusal mapping. No test double folds rows.
 - The research-inquiry specimen matrix (FR-011) re-run at each work package.
 - Blast radius per CLAUDE.md test policy, never the whole suite.
 
@@ -67,7 +112,8 @@ Planning rulings (Operator, 25 Dec 2026), each recorded as a Decision Moment:
 **Project Type**: single. The `src/` packages `runtime`, `mission_runtime`, `specify_cli` and `kernel`.
 **Performance Goals**: an asset guard is stopped within `limits.timeout_seconds + 2 s` (NFR-002); the default limit is 30 s.
 **Constraints**:
-- C-001: implementation is gated on the joint Events 13.0.0 release (#404 launcher, #405 clients, #411 read fields, #434 read-service launcher contract) and on every maintained reader being on 13; the unmaintained SaaS is out of scope. WP18 is the one exception: it lands on Events 12 and is behaviour-preserving (IC-13).
+- C-001: the Events work (WP05 onward) is gated on an Events `v13.0.0-rc.N` carrying the complete full-cut interface (services, three contract bundles, generated clients, #429, #432, #434, the launch split); the final pins on `v13.0.0` (WP13 T103). Sequence: Events rc → Core integrates → Events final → Core's final pins; no circular release dependency.
+- C-010: no compatibility machinery; breaks documented (WP12).
 - C-003: the packs contract is Charter `contract-packs-v0.1.0-rc.7`; the client and service pins are rc.12.
 - C-009: executing `on_transition` actions and the undertaking-cancellation authority rule are S4's.
 - C-004: no Mission-Type-specific rule.
@@ -77,7 +123,8 @@ Planning rulings (Operator, 25 Dec 2026), each recorded as a Decision Moment:
 - Complexity ≤ 15.
 
 **Scale/Scope**: the change cuts across status writing and reading.
-- About 50 Events import lines and about 545 `Lane.X` uses (most stay until S4/S1b-β; see IC-03).
+- About 50 Events import lines (all go: WP06, WP15, WP08) and about 545 `Lane.X` uses (Core-local constants since WP18; most stay until S4/S1b-β).
+- About 116 fold call sites and 90 test files move to the served projections and history (Events plan, risk 6; WP06).
 - About 740 test files touch status logs, and about 265 of them write raw rows (IC-01 handles this through one row factory).
 - All 866 status logs in this repository's `kitty-specs/` are Events 12. This Mission is itself driven by the released rc9 instrument, not by the product under test.
 
@@ -91,7 +138,7 @@ Charter: `.kittify/charter/charter.md`. It is read directly; no Charter provider
 | Architectural alignment / Wayfinder | Pass. ADR-0007, the Architect rulings of 21 Dec (§3 trust) and the 25 Dec direction (§3.2, §3.7) are applied. §3.1, §3.3 and §3.4 are scheduled in S1b-β (spec). |
 | ATDD-first, purpose before proxy (DIRECTIVE_056) | Pass. Acceptance at public entry points; no coverage-only tests; the negative cases listed in NFR-001 are kept. |
 | Terminology (Mission, not feature; name the sense of primary/merge/routing) | Pass. To watch: `feature_slug` fields stay only where the Events schema names them. |
-| Supply-chain (DIRECTIVE_051) | Pending. The dependency changes are `spec-kitty-events` 13, the write-service client, the write-service pin and the Charter client rc.12. Each is resolved from core's release index or a pinned, digest-verified service release. No new third-party package. The checks are recorded in research R-6, and the adversarial pass is deferred to the pin work package, when the artifacts exist. |
+| Supply-chain (DIRECTIVE_051) | Pending. The dependency changes are the two generated Events clients (new wheels; their runtime dependencies are recorded at pin time), both service pins and the Charter client rc.12; `spec-kitty-events` is removed. Each is resolved from core's release index or a pinned, digest-verified release. The checks are recorded in research R-6, and the adversarial pass is deferred to WP05 T023, when the artifacts exist. |
 | NO_FULL_HEAVY_SUITES_IN_MISSION | Pass. The targeted architectural gates are named per concern. |
 | Operator merges; draft PR first | Pass. One PR from `feat/authored-states-and-asset-guards` to `main`. |
 
@@ -121,17 +168,19 @@ src/runtime/next/
   mission_definition.py        # carry assets/ and the execution grant under the fingerprint
   decision.py, runtime_bridge*.py, prompt_builder.py   # callers of the deleted legacy reading: refuse by name
 src/specify_cli/status/
+  write_client.py, read_client.py [new]   # the only callers of the generated Events clients (WP05)
   models.py, emit.py, transition_pipeline.py, store.py, reducer.py, wire_payload.py
-                                # definition on rows; write through the client; MISSION_LEDGER_NOT_FOUND refusal
+                                # Events 13 forms through the seam; the reducer's fold deleted (WP06)
+  ledger_guard.py [new]         # MISSION_LEDGER_NOT_FOUND / STATUS_LEDGER_UNPARSEABLE (WP07)
   guards/ (evaluation.py, context.py, builtins.py, asset_runner.py [new])
   status_lanes.py, transitions.py  # drop Events vocabulary imports
-src/specify_cli/services/       # write-service launcher binding (#6195) and client
+src/specify_cli/services/       # launchers for both services (#434) and the stdlib launch client
 src/specify_cli/cli/commands/
   mission_type.py, init.py     # --trust-assets; grant for Charter-served packs; supply notices
   agent/tasks*.py, mission finalize-tasks   # generic Work Package creation
 src/specify_cli/decisions/index_fold.py      # the reopen pair, local (FR-009)
 src/kernel/ (process helper)   # the process-group timeout helper, hoisted from review/pre_review_gate.py
-pins/write-service.source.yaml, pyproject.toml, uv.lock
+pins/write-service.source.yaml, pins/read-service.source.yaml, pyproject.toml, uv.lock, scripts/release/build_simple_index.py
 docs/guides/how-to/installation/upgrade-to-4-0.md, docs/architecture/definition-driven-execution.md
 docs/changelog/unreleased/
 tests/_support/mission_definition.py + fixtures/open_packs/<new sha>/   # re-pin
@@ -153,36 +202,70 @@ None. The Charter Check has no violations.
   - `tests/_support/mission_definition.py` and `tests/_support/fixtures/open_packs/<sha>`: the released Open Packs 0.5.0 (not released as of 25 Dec; it must carry #511 with the generic parameter names), whose foundation software-dev authors `work-package`, plus `packs/analysis-research`.
   - A shared test factory for definition-bearing rows.
   - Tests that write raw rows move to it.
-- **Sequencing/depends-on**: the Open Packs 0.5.0 release. It can start before C-001 lifts, because it is a test-only change against the 12 package.
+- **Sequencing/depends-on**: the Open Packs 0.5.0 release. It can start before C-001 lifts, because it is a test-only change against the 12 package. Under the full cut the factory is rewritten by WP06 (T027) to seed through the write seam against the real services; WP01's Events 12 switch point goes.
 - **Risks**:
   - The size of the raw-row rewrite.
   - The pinned research-inquiry guards don't speak guard/1 until #507. The matrix then records them as unavailable, not as a pass.
 
-### IC-02: Events 13 rows, written through the service
+### IC-02: Events 13 clients, launchers and the seams
 
-- **Purpose**: every work-package row carries `definition` and authored names, and is written by the Events write service.
-- **Relevant requirements**: FR-001, FR-002, FR-010.
+- **Purpose**: Core reaches both Events services and talks to the ledger only through two seams over the generated clients; launching stays apart (Option C).
+- **Relevant requirements**: FR-001, FR-010, C-001, C-010.
 - **Affected surfaces**:
-  - `status/models.py` (`StatusEvent.definition`, open state names, `from_lane: null` for a first row).
-  - `emit.build_status_event` and the `definition` mapping `(lifecycle.id, mission type id, sha256 digest)` (R-2).
-  - `transition_pipeline`; `coordination/status_transition.py`.
-  - `store.append_events*`, replaced by the client call.
-  - The launcher binding of the EventBridge (#6195).
-  - `pins/write-service.source.yaml`, `pyproject.toml` and `uv.lock`.
-  - The CLAUDE.md note on the write-service pin.
-- **Sequencing/depends-on**: IC-01; C-001.
+  - Pins: the two generated clients (release index, `EXTERNAL_SOURCES`, hash-locked), both service pins through `spec-kitty service vendor`; no `spec-kitty-events` 13.
+  - `services/` launchers for both services under #434 (sibling state dirs, a token per service, the same storage, `endpoint.json` `contract` and `storage_dir`); the stdlib launch client re-pointed to `contracts/service-launch` (§9 item 16, pending).
+  - `status/write_client.py` and `status/read_client.py`: the refusal map of proposal §3.5 (open enums; `stale_from_lane`, `at_regressed`, `stale_from_step`, `stale_previous_event`, `LEDGER_UNPARSEABLE`, `SERVICE_FAULT`), read errors (a `404` is a typed not-found, never empty), the anomaly map (`discontinuous` → `STATUS_LOG_DISCONTINUOUS`; the others by name), F2 duplicates, history paging by `after=<event_id>`.
+  - The `kitty-events/` storage in Core's dirty, evidence and sparse guards (T089).
+  - The service test harness: real pinned services; no folding double.
+- **Sequencing/depends-on**: C-001 (an Events rc); WP14, WP17, WP18. WP05.
+- **Risks**: the generated `oneOf` models (Events' WP01 spike settles them); Java 25 or a native build on user machines.
+
+### IC-08: The work-package ledger through the services
+
+- **Purpose**: Core writes and reads work-package rows only through the seams, in Events 13's forms, and keeps no reducer (FR-021): the snapshot is the served `WorkPackageState` / `MissionOverview`; the per-event walks read the served history.
+- **Relevant requirements**: FR-001, FR-002, FR-004, FR-019, FR-020, FR-021, FR-022, research R-3, R-11.
+- **Affected surfaces**:
+  - Writers: `StatusEvent` and `build_status_event` (`definition`, `kind`, open names, `from_lane: null`, `reason_source`, no `mission_slug`, `lane_head` on every transition, `authority`); claims as annotations in the transition's unit with `implementer`, released with `null`; `tracker_refs` and `release_runtime_claim` dropped; the session-timestamp rewrite removed; appends and `_unsafe` primitives deleted; `BookkeepingTransaction` stops committing the status log; the EventBridge bound to the write seam (#6195).
+  - Readers: `status/reducer.py`'s fold deleted (with the implementer, cancellation-provenance and retrospective projections); `materialize*`, `read_surface.resolve_status_read`, `lane_reader`, the board, `validate.py` (form and continuity are Events'; legality and done-evidence stay), and every walker in the inventory (`research/core-projection-needs.md` §1(b), §4) re-sourced. Rules unchanged (S4 owns them).
+  - The Events 12 checks and the `doing` alias; the raw-row migrations.
+  - Review independence: the served actor under the Operator's separation rule (FR-020).
+- **Sequencing/depends-on**: IC-02 and IC-01. One atomic cut-over (WP06): with no reducer in Core, writes and reads move together.
 - **Risks**:
-  - The write launcher contract is settled (`contracts/mission-write/LAUNCHER.md`: `serve --root <main working tree> --state-dir <gcd>/spec-kitty-write-service`; `RequestContext` is `{actor}` only, closed; the Mission is the path id). The read service has no launcher contract yet: Events is asked for one in 13.0.0 (spec-kitty-events #434, Decision Moment 01MASGBMSBMAQ1QH8EZ0ZQ6K70).
-  - Java 25 or a native build on user machines.
-  - Core does no git work for status (spec C-008): no commit, placement or merge of status ledgers.
+  - The largest blast radius in the Mission (about 116 fold sites, 90 test files).
+  - Walkers that leaned on an Events 12 fold rule (the approval lift, the verdict clear on a forced exit, the claim sidecar): each keeps its guarantee in Core or records why it no longer applies.
+  - Latency on hot paths: one read per operation.
+
+### IC-09: Mission-level rows through the services
+
+- **Purpose**: a Mission's own rows (creation, lifecycle, decisions, `mission_next`, retrospective) go through the seams in Events 13's one envelope; Core folds the decision index and run replay over the served Mission history (§9 item 12).
+- **Relevant requirements**: FR-001, FR-004, FR-019, FR-021, FR-022, C-008.
+- **Affected surfaces**: `progression_record.py`, `lifecycle_events.py`, `decisions/emit.py`, `core/mission_payload.py`, the Mission-created writer, `retrospective/lifecycle_events.py` and `summary.py`, the replay source, `decisions/index_fold.py` and its tools, every Mission-row reader (inventory §1(c)); `MissionNextInvoked` and `ProjectInitialized` retired with their readers.
+- **Sequencing/depends-on**: IC-02 and IC-08 (WP15). WP07's refusal lands with or after its create-time write.
+- **Risks**: keeping record-before-journal under every seam outcome; 32 generated variants.
+
+### IC-03: The one-code refusal, the row-set guards, status-log repair, and no Events package
+
+- **Purpose**: a Mission the services hold no ledger for is refused by name before anything is written (FR-004); the guards that protected a git-held status log are retired (§9 item 10, pending); the doctor repairs a torn tail through Events (FR-023); Core imports nothing from `spec_kitty_events` and drops the dependency (FR-003, SC-004).
+- **Relevant requirements**: FR-003, FR-004, FR-023, C-007, C-008, C-010, SC-002, SC-004.
+- **Affected surfaces**:
+  - `status/ledger_guard.py` at every status door and in the write seam: `404` → `MISSION_LEDGER_NOT_FOUND` (both routes); `ledger_unparseable` → `STATUS_LEDGER_UNPARSEABLE`. No marker, no file stat.
+  - Retired: `status_surface_guard`'s status checks, the commit door's lost-events check, `event_log_merge`, the status-log merge driver and its registration, `bookkeeping_projection`'s union, the store's text parser. Re-pointed then deleted: `commit_introducing_status_event` (review range and the planning evidence window read the claim's `lane_head`).
+  - `status/doctor.py`: each Mission's ledger reported by name; `--fix` calls `status-log-repairs`.
+  - The remaining `spec_kitty_events` imports; `dossier/events.py`; the dependency and its shared-package entries; an architectural gate.
+- **Sequencing/depends-on**: IC-08, IC-09 (WP07 after WP15); then the package removal (WP08).
+- **Risks**:
+  - Consolidation and acceptance keep comparing the strings `approved`, `done` and `canceled` until S4, as Core-local constants.
+  - Tests that read this repository's real `kitty-specs/`.
+  - Nothing in Core detects a ledger line lost by a git operation on `kitty-events/` once the guards go; that is Events' D-7 standing rule (item 10's stated trade-off).
 
 ### Note: Events owns persistence (spec C-008)
 
-The service owns where ledgers live and how history persists, including to a fresh clone. Core retires its git handling of status:
+The service owns where ledgers live and how history persists, including to a fresh clone. Core retires its git handling of status (WP06, WP07; §9 item 10, pending confirmation):
 - the commit of `status.events.jsonl` after each move;
 - the committed-log guard (`status_surface_guard`, the commit door's lost-events check);
-- the status-log merge driver;
-- placement on the coordination branch.
+- the status-log merge driver and the landing union;
+- placement on the coordination branch;
+- the git lookup of the commit that introduced a status row (replaced by the transition's `lane_head` stamp).
 
 Core identifies a ledger by `mission_id`. The Events 13.0.0 follow-up to #416 addresses both contracts by `mission_id` (write `RequestContext {actor}`, Mission in the path; reads with no location parameter), and `--storage-dir` defaults to a service-owned folder under the root. Owned checkouts anywhere then need nothing special. Continuity is required. A separate ledger worktree is opt-in and documented by Events (#419); Core neither selects nor requires it. Portability depends on the arrangement: the 13.0.0 default keeps the ledgers in the repository, and the user's own commits may carry them. That is a property of the arrangement: Core never stages or commits them, and S6 claims no portability from it. Owned checkouts write through the clients by `mission_id`, independent of any location check. Demonstrated in S6: recovery through the clients from a fresh clone against the same history, including an independently located owned checkout.
 
@@ -192,64 +275,11 @@ The coordination branch keeps its other lifecycle surfaces (notes, trace, issue 
 
 `services/policies.py` scopes both services to the git common dir and refuses to launch the read service. The charter (about line 427) and AGENTS.md say the same. The 25 Dec rulings supersede this: a configured root, no git, and services-only reads.
 - WP05 changes the launch policies.
-- WP12 changes the wording; the charter edit is confirmed by the Operator.
+- WP14 (approved) amended the charter, AGENTS.md and ADR 2026-10-29-1 for services-only status. The full cut needs a further reconciliation (one `v*` release line, no Python package, generated clients, launching apart from the ledger) with Wayfinder `612f2bf`, the Events charter and Events ADR-0011: WP12 T102 drafts it; the charter wording is confirmed by the Operator.
 - Issue dispositions:
-  - #6195: closed by S1b-α;
+  - #6195: closed by S1b-α (WP06);
   - #6608 and #3893: commented on and retargeted;
   - #6609 and #6676: already closed as overtaken (Operator, 25 Dec).
-
-### IC-08: Status reads through the read service
-
-- **Purpose**: every status read goes through the Events mission-status read service and its client:
-  - current state per Work Package: `GET /missions/{id}`;
-  - history and anomalies: `/missions/{id}/work-packages/{wp}/history`;
-  - Mission history.
-  Core parses no status log.
-- **Relevant requirements**: FR-001 (read half), FR-004, research R-3.
-- **Affected surfaces**:
-  - `status/store.py` reads, `reducer`/`materialize`, `read_surface.resolve_status_read`, `lane_reader`;
-  - the raw readers listed under IC-03;
-  - review range, approval stamps and windows (`policyMetadata`);
-  - consolidation and acceptance reads, which change source but keep their rules until S4;
-  - the read-client pin.
-  Mapping (26 Dec, Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70, superseding 01MASGBXV8RNGBYRT2MYCZR486):
-  - one code. The services never read `kitty-specs/`, so a Mission made before S1b answers `404 not_found`, exactly as a Mission made on this Core whose `kitty-events/` storage is not in this checkout does. Core does not tell them apart: `404 not_found` → `MISSION_LEDGER_NOT_FOUND`, whose message names both routes;
-  - 422 `EVENTS_12_LOG` on the history routes, or the overview's `ledger: events_12` (answered 200), only from storage edited by hand → `MISSION_LEDGER_NOT_FOUND` too;
-  - the seam reports `404` as a typed not-found, never as an empty `MissionOverview` or zero Work Packages (a contract line with a negative test, WP06);
-  - the read happens before any status read or write, so a refused Mission is never written: the write service creates a ledger on its first write (spec-kitty-events `contracts/mission-write/LAUNCHER.md:67`), and this read-before-write guard is what keeps a stray write from forking a new ledger. Only `agent mission create` starts a ledger (WP15's `MissionCreated` write);
-  - a served `discontinuous` anomaly → `STATUS_LOG_DISCONTINUOUS`; the other seven anomaly reasons are rendered by name, not as discontinuity.
-  - The served actor is `{tool, role, profile}` with no model: review independence read through the service compares on that basis (FR-020, Decision Moment 01MASGBS5MJAZFXC1VDHY892CD).
-  - Every route takes `mission_id` alone; there is no `missionDirectory`. Reaching the read service follows the launcher contract Events is asked for (spec-kitty-events #434).
-- **Sequencing/depends-on**: IC-02. Gated on the read API serving `evidence`, `review_ref`, the full `review_result` and `execution_mode` (spec-kitty-events #411, filed 25 Dec).
-- **Risks**:
-  - The largest read-side blast radius in the Mission.
-  - Latency of a service round trip on hot paths (`next`, the board): read the Mission once per operation.
-  - Fresh-clone reads need the service running over the checkout.
-
-### IC-09: Mission-level rows through the services
-
-- **Purpose**: a Mission's own progression rows (creation, run, step, decision) go through the Events clients under #402. Core keeps no direct history writer (Decision Moment 01MAQGSNWJHDT4FST18ME3T1TM).
-- **Relevant requirements**: FR-001, C-008.
-- **Affected surfaces**: `runtime/next/progression_record.py`, `next_invocation_lifecycle.py`, the Mission-created writer, and the replay source.
-- **Sequencing/depends-on**: IC-02 and IC-08. Gated on #402 in 13.0.0.
-- **Risks**: keeping the record-before-journal guarantee under client failures.
-
-### IC-03: Refusal of closed Missions, and Events vocabulary removed
-
-- **Purpose**: a Mission the Events services hold no ledger for (made before S1b, or its `kitty-events/` storage absent from this checkout) is refused by name, `MISSION_LEDGER_NOT_FOUND`, on every status read and write, before anything is written (Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70). Core imports no Events state vocabulary or rule.
-- **Relevant requirements**: FR-003, FR-004, FR-009, C-007, SC-002, SC-004.
-- **Affected surfaces**:
-  - One refusal helper (FR-004): every status door reads the Mission through the seam first and maps `404` / `EVENTS_12_LOG` / `ledger: events_12` to `MISSION_LEDGER_NOT_FOUND`, rendered with both routes. No marker, no file stat, no legacy-file hint.
-  - The raw readers (`read_events_lenient`, `event_log_merge`, `status/validate.py`, the doctor, `board_status`, `claim_commit`, `bookkeeping_projection`, `status_surface_guard`).
-  - `status_lanes.py`, `transitions.ALLOWED_TRANSITIONS`, `tasks_transition_core` (`_wire_contract_allows_force_free`, `_events_records_unforced`) and `lifecycle_definition` (`_RECORDABLE_*`, `LifecycleNotRecordableError`).
-  - `decisions/index_fold.py`: the local reopen pair.
-  - The status backfill migrations, retired.
-  - An architectural gate for SC-004.
-- **Sequencing/depends-on**: IC-02; and IC-09's create-time `MissionCreated` write (WP15). Land together: the refusal must not ship before create writes the first row, or every new Mission would be refused (WP07 depends on WP15).
-- **Risks**:
-  - Consolidation and acceptance keep comparing the strings `approved`, `done` and `canceled` until S4. They become Core-local constants, not Events imports.
-  - Tests that read this repository's real `kitty-specs/` logs.
-- **Split (26 Dec, Decision Moment 01MASGBG66E2PQ8TDJQJJKMH5D):** the parts Events 13 breaks at import move ahead of the pin bump. `status_lanes.py`'s constants and the local reopen pair go to IC-13 (WP18); `transitions.ALLOWED_TRANSITIONS`, `tasks_transition_core`'s Events checks, `lifecycle_definition`'s Events 12 recordability (`diary.Lane` at `:73`, `validate_transition` at `:152`) and the `doing` alias go with the pin bump (WP05). WP08 keeps the retired migrations and the SC-004 gate.
 
 ### IC-13: Events 12 vocabulary prep, ahead of the pin bump
 
@@ -260,7 +290,7 @@ The coordination branch keeps its other lifecycle surfaces (notes, trace, issue 
   - `decisions/index_fold.py`: a Core-local reopen pair replaces `DECISION_POINT_TERMINAL_REOPEN` (T041), with `decisions/service.py` and the merge driver pointed at it;
   - `status/lifecycle_events.py`: the zeitgeist byte bound and the email-length degrade are retired (#8581 item 1; T086).
 - **Sequencing/depends-on**: none beyond approved work (WP18 depends on WP17, whose lane carries every approved lane). No external gate. IC-02 (WP05) depends on it.
-- **Folded into IC-02 instead** (not behaviour-preserving on Events 12, so they go with the bump): `validate_transition` and the Events 12 recordability (T039), the `doing` alias (T040), and the Events 13 payload builders: `mission_id` and `definition` on `MissionCreated`, `WPCreated`, `MissionReopened`, `FollowUpRecorded` and `ReviewerSelfApproval`, and `DecisionPointResolved` written for `resolved` only, with deferral and cancellation as their own rows.
+- **Moved under Option C**: `validate_transition` and the Events 12 recordability (T039) and the `doing` alias (T040) go with the work-package cut-over (IC-08, WP06); the Mission-row builders (T087: `mission_id` and `definition` on every payload, decision rows one form) with the Mission rows (IC-09, WP15). There is no Python pin bump any more.
 
 ### IC-04: Absence means none
 
@@ -305,7 +335,7 @@ The coordination branch keeps its other lifecycle surfaces (notes, trace, issue 
   - `status/guards/asset_runner.py`: input built to `guard-1.input`, output read against `guard-1.output`, exit 0/1/2, caps, minimal env, `cwd` the recorded `assets/`.
   - `kernel` process-group timeout helper.
   - `GuardInputs` gains the generic execution facts.
-- **Sequencing/depends-on**: IC-02 (moves recorded); independent of IC-04 and IC-05.
+- **Sequencing/depends-on**: built and approved (WP02–WP04) before the Events cut; the work-package cut-over (IC-08, WP06) depends on it, because both touch the four status doors. Independent of IC-04 and IC-05.
 - **Risks**:
   - Running pack code with the user's privileges. There is no read-only or network sandbox; the grant is the barrier, and the fingerprinted assets are the integrity.
   - A subprocess inside the transition path while the write is pending: evaluate before the write, outside any lock (R-5).
@@ -356,33 +386,40 @@ The coordination branch keeps its other lifecycle surfaces (notes, trace, issue 
 
 ### IC-12: Authority recorded on rows
 
-- **Purpose**: record `{kind, basis, source}` on transition rows through the optional field Events 13.0.0 carries (spec-kitty-events #429; FR-019; Decision Moment 01MARNM05GCCZFW2KV7F85Q561).
+- **Purpose**: record `{kind, basis, source}` on transition rows through Events 13's `authority` member (spec-kitty-events #429; proposal §3.6; FR-019; Decision Moment 01MARNM05GCCZFW2KV7F85Q561).
 - **Relevant requirements**: FR-019.
-- **Affected surfaces**: the row builder and the write-client call (`emit.py`, `models.py`, `wire_payload.py`, `coordination/status_transition.py`); Mission-level step rows where #402's route carries the field (WP15).
-- **Sequencing/depends-on**: folded into IC-02 (WP05), which already writes every row through the 13.0.0 client, depends on IC-11 (WP17) and sits behind the same gate (C-001). A separate work package would only edit WP05's files from outside them.
-- **Risks**: none beyond IC-02's. Until 13.0.0 is adopted, the authority is enforced and shown in output, not recorded.
+- **Affected surfaces**: the row builder and the write seam (WP06 T085). Events 13's Mission rows carry no authority member: a step's `role` authority stays enforced and shown, not recorded (the DM's fallback; WP15, WP12).
+- **Sequencing/depends-on**: within IC-08 (WP06), after IC-11 (WP17).
+- **Risks**: none beyond IC-08's.
 
 ### Sequencing
 
 ```mermaid
 flowchart LR
-  IC01[IC-01 fixtures + row factory] --> IC02[IC-02 rows via service]
-  IC02 --> IC08[IC-08 reads via read service]
-  IC08 --> IC03[IC-03 closed Missions, vocabulary]
+  EVrc[Events v13.0.0-rc.N] -.gate.-> IC02
+  IC01[IC-01 fixtures + row factory] --> IC08
+  IC02[IC-02 clients, launchers, seams] --> IC08[IC-08 WP ledger cut-over]
+  IC08 --> IC09[IC-09 Mission rows]
+  IC09 --> IC03[IC-03 refusal, guards, repair, no package]
+  IC08 --> IC03
   IC01 --> IC04[IC-04 absence means none]
   IC03 --> IC04
   IC04 --> IC05[IC-05 WPs from any step]
-  IC02 --> IC06[IC-06 asset guards + grant]
+  IC09 --> IC05
+  IC06[IC-06 asset guards + grant] --> IC08
   IC03 --> IC07[IC-07 notices + release notes]
   IC06 --> IC07
   IC06 --> IC10[IC-10 transition actions recorded]
   IC10 --> IC01
   IC10 --> IC11[IC-11 authority, Charter rc.12]
   IC11 --> IC02
-  IC02 --- IC12[IC-12 authority on rows, within IC-02]
-  IC11 --> IC13[IC-13 Events 12 vocabulary prep]
+  IC08 --- IC12[IC-12 authority on rows, within IC-08]
+  IC11 --> IC13[IC-13 Events 12 vocabulary prep, done]
   IC13 --> IC02
+  EVfinal[Events v13.0.0] -.gate.-> FINAL[final pins, WP13 T103]
 ```
+
+**Release sequence (no circular dependency).** Events tags `v13.0.0-rc.N` → Core integrates on it (WP05 → WP06 → WP15 → WP07 → WP08 → WP09 → WP10 → WP12, WP13) → Core's rc feedback reaches Events → Events tags `v13.0.0` → Core's final pins (WP13 T103). Events never depends on a Core release; Core depends only on published Events artefacts. A late Core finding delays Events' final tag, a schedule dependency, not a cycle.
 
 IC-10 needs IC-07's supply notices (WP11), which follow IC-06; it does not wait for IC-07's release notes.
 
