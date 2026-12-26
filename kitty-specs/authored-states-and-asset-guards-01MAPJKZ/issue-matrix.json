@@ -217,7 +217,7 @@
       "wp": "WP15"
     },
     "#428": {
-      "evidence_ref": "WP15 moves Core's Mission-level writers to the .v2 route (29 types, decision rows one form, DM 01MAS5YB); gated on the Events 13.0.0 release",
+      "evidence_ref": "WP15 moves Core's Mission-level writers to the .v2 route (29 types, decision rows one form, DM 01MAS5YB); WP05 builds the 13 payloads (T087); OPEN on 26 Dec: not merged; gated on the Events 13.0.0 release",
       "fr": null,
       "nfr": null,
       "repo": null,
