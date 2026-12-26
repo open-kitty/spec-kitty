@@ -124,4 +124,4 @@ vocabulary. Until then this subset lives as a seed file
 (`.kittify/glossaries/planning-and-tracking.yaml`) and this human-readable page,
 deliberately outside the runtime scope hierarchy.
 
-[#1418]: https://github.com/spec-kitty/spec-kitty/issues/1418
+[#1418]: https://github.com/open-kitty/spec-kitty/issues/1418

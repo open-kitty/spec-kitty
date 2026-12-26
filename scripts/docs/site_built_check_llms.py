@@ -11,7 +11,7 @@ checks what the built files must hold, beyond the unpublished routes the ``llms`
   out ``llms`` (``plans``: sitemap only); an absent ``feeds`` feeds every surface, as
   doc-kitty's ``feedsSurface`` reads it;
 * the agent index ``api/index.json`` exists, so the machine-index line doc-kitty always
-  prints in ``llms.txt`` resolves (spec-kitty/doc-kitty#312).
+  prints in ``llms.txt`` resolves (open-kitty/doc-kitty#312).
 
 Standard library only, like ``site_built_check.py``: a narrow reader of the section
 registry, not a YAML parser.

@@ -8,10 +8,9 @@ twin to prove refactor-stability (the FR-010/FR-012 red-negatives).
 Centralising the builders here keeps the fault construction named, reusable,
 and out of the assertion bodies.
 
-Retired (planning#57): ``test_src_filter_coverage.py`` — formerly a third
+Retired: ``test_src_filter_coverage.py`` — formerly a third
 consumer of these builders — was retired and deleted alongside the leftover
-pre-programme ``.github/workflows/ci-quality.yml`` it asserted against (see
-PROGRAM.md §2). The two consumers listed above never read a real workflow
+pre-programme ``.github/workflows/ci-quality.yml`` it asserted against. The two consumers listed above never read a real workflow
 file, so they and these builders stay.
 
 These builders emit the *minimum* workflow shape ``_gate_coverage``'s parser

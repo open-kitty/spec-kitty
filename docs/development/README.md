@@ -39,7 +39,7 @@ This zone is subdivided by concern:
 These pages moved to `docs/archive/`, which is not published. They are kept as records, not current guidance.
 
 - [`tests/sync/` process-global and thread-seam inventory (#3115)](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/archive/development/reference/process-global-inventory-3115.md) — deprecated; the `tests/sync/` cone it maps was deleted with the sync transport.
-- [Agent-memory migration manifest](https://github.com/spec-kitty/spec-kitty/blob/main/docs/archive/development/agent-memory-migration-manifest.md) and [agent-memory workflow migration manifest](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/archive/development/agent-memory-workflow-migration-manifest.md) — one-off audit records of a migration of operator memory into doctrine.
+- [Agent-memory migration manifest](https://github.com/open-kitty/spec-kitty/blob/main/docs/archive/development/agent-memory-migration-manifest.md) and [agent-memory workflow migration manifest](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/archive/development/agent-memory-workflow-migration-manifest.md) — one-off audit records of a migration of operator memory into doctrine.
 
 ## Start here
 
@@ -90,15 +90,15 @@ subcommand — plus the regen command for generated agent copies:
   → independent aggregate-diff review → local consolidation → compact history →
   rebase onto upstream → draft PR + pre-merge squad → hand off. Canonical
   source: the
-  [`mission-wrap-up-sequence` procedure](https://github.com/spec-kitty/spec-kitty-open-packs/blob/main/packs/built-in/procedures/mission-wrap-up-sequence.procedure.yaml).
+  [`mission-wrap-up-sequence` procedure](https://github.com/open-kitty/open-packs/blob/main/packs/built-in/procedures/mission-wrap-up-sequence.procedure.yaml).
   Its three binding quality pillars — linear history, complete scope,
   independent review — are
-  [DIRECTIVE_046](https://github.com/spec-kitty/spec-kitty-open-packs/blob/main/packs/built-in/directives/046-readable-consistent-prs.directive.yaml)
+  [DIRECTIVE_046](https://github.com/open-kitty/open-packs/blob/main/packs/built-in/directives/046-readable-consistent-prs.directive.yaml)
   ("Readable and Consistent Pull Requests"). Referenced from the
   [onboarding-run cadence](getting-started/onboarding-run.md), step 12.
 
 - **Regenerating generated agent-command copies / skill fixtures.** `spec-kitty regen`
-  (added under [#3447](https://github.com/spec-kitty/spec-kitty/issues/3447)) was removed in
+  (added under [#3447](https://github.com/open-kitty/spec-kitty/issues/3447)) was removed in
   4.0.0: it rendered fixtures from the built-in pack's prompt templates, which Core no longer
   pins. Core's command shells and skills live in `src/specify_cli/assets/`.
 

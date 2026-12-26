@@ -1,7 +1,7 @@
 """Issue #610 regression: implement()'s WP-claim auto-commit must not
 silently swallow a genuine branch-name mismatch.
 
-Root cause (confirmed by a dialectic squad against thesis planning#854,
+Root cause (confirmed by a dialectic squad,
 reproduced 7/7 outside pytest entirely): ``_commit_wp_claim_status``
 (``implement.py``) caught every non-``SafeCommitPathPolicyError`` exception
 from ``safe_commit`` -- including ``SafeCommitHeadMismatch`` -- as a soft

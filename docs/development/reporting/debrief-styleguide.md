@@ -1,9 +1,9 @@
 ---
 title: 'Executive Debrief House Style'
-description: 'House style for Spec Kitty executive debriefs (what-happened reports): the long-form and one-pager layouts, readers and voice, brand palette, and print treatment.'
+description: 'House style for Spec Kitty executive debriefs (what-happened reports): the long-form and one-pager layouts, readers and voice, and print treatment.'
 doc_status: active
 kind: Reference
-updated: '2026-10-08T00:00:00Z'
+updated: '2026-12-26T00:00:00Z'
 audience:
 - profile: internal/maintainer
   guidance_text: Written for the Maintainer reader.
@@ -13,15 +13,14 @@ related:
 ---
 # Debrief house style — executive debriefs ("what happened")
 
-**Status:** the design system's house style, now shipped as the internal
-doctrine styleguide
-[`packs/internal/styleguides/executive-debrief.styleguide.yaml`](https://github.com/spec-kitty/spec-kitty-open-packs/blob/main/packs/internal/styleguides/executive-debrief.styleguide.yaml).
-This page is that artifact's detailed layout, palette and print-treatment reference.
-Core no longer fetches the internal pack: the `packs/internal/...` paths below are paths in
-a `spec-kitty-open-packs` checkout.
+**Status:** the house style, shipped as the internal doctrine styleguide
+[`packs/spec-kitty-internal/styleguides/executive-debrief.styleguide.yaml`](https://github.com/open-kitty/open-packs/blob/main/packs/spec-kitty-internal/styleguides/executive-debrief.styleguide.yaml).
+This page is that artifact's detailed layout reference.
+Core does not fetch the internal pack: the `packs/spec-kitty-internal/...` paths below are
+paths in an `open-kitty/open-packs` checkout.
 **Applies to:** the reports produced by the `kitty-report-debrief` pack skill — the
 time-window "what landed since <T>" debrief and the milestone/label open-issue
-snapshot. One-pager examples: [`examples/`](https://github.com/spec-kitty/spec-kitty/tree/main/docs/development/reporting/examples).
+snapshot.
 
 ## Two layouts
 
@@ -30,7 +29,7 @@ snapshot. One-pager examples: [`examples/`](https://github.com/spec-kitty/spec-k
 | Use when | counts and a few labelled clusters answer the question | readers need a mechanism explained, a trend shown, or a decision prepared |
 | Length | 1 to 2 pages | about 5 to 12 pages |
 | Source | a slot object (JSON) | one Markdown file |
-| Renderer | `packs/internal/assets/debrief/render-debrief.py` + `debrief-template.html`, printed with a headless browser | `packs/internal/assets/spec-kitty-branded-pdf.py` (pandoc + WeasyPrint) |
+| Renderer | `packs/spec-kitty-internal/assets/debrief/render-debrief.py` + `debrief-template.html`, printed with a headless browser | `packs/spec-kitty-internal/assets/open-kitty-branded-pdf.py` (pandoc + WeasyPrint) |
 | Status shown by | pills and tiles | words and tables |
 | Reference check | the renderer fails closed on a `#ref` outside `valid_refs` | the writer checks every `#ref` against the collector output and the saved supplemental files |
 
@@ -44,7 +43,7 @@ colours and type from the branded generator and needs no styling of its own.
 A long-form debrief is one Markdown file rendered by the branded PDF generator.
 Do not build a cover, a footer or a stylesheet by hand: the generator draws
 them from the design tokens. Its look is documented in
-[`BRANDED_DOCUMENT_GENERATION.md`](https://github.com/spec-kitty/spec-kitty-open-packs/blob/main/packs/internal/toolguides/BRANDED_DOCUMENT_GENERATION.md).
+[`branded-document-generation.guide.md`](https://github.com/open-kitty/open-packs/blob/main/packs/spec-kitty-internal/toolguides/branded-document-generation.guide.md).
 
 ### Order (fixed)
 
@@ -88,19 +87,19 @@ Add a chart only for a trend or a comparison the reader would otherwise rebuild
 from a table. One measure and one axis per chart. Title it with the measure and
 the unit, label values directly when there are few marks, and draw it from a
 collected file. Save it as SVG beside the Markdown and include it as an image.
-A white chart card on the cream page is fine.
+A white chart card on the page is fine.
 
 ### Render
 
 ```bash
-python packs/internal/assets/spec-kitty-branded-pdf.py \
+python packs/spec-kitty-internal/assets/open-kitty-branded-pdf.py \
   --input body.md --output debrief.pdf \
   --eyebrow "Spec Kitty · Executive Debrief" \
   --title "WTF happened<br>since 4.0.0rc5" \
   --subtitle "Four days on main after the fifth release candidate" \
   --lede "Two or three sentences." \
   --footer-center "SINCE 4.0.0RC5 · 2026-10-06" \
-  --meta "AS OF=2026-10-06" --meta "SCOPE=spec-kitty/spec-kitty" \
+  --meta "AS OF=2026-10-06" --meta "SCOPE=open-kitty/spec-kitty" \
   --meta "FOR=CTO · CEO · CPO · Head of QA · maintainers"
 ```
 
@@ -117,75 +116,23 @@ beside the collector output, and list those files in the appendix. Every number
 and every `#ref` in the report must be in the collector output or one of those
 files. A fact that was not saved does not go in.
 
-## Provenance — this is the design system's style, not ad-hoc
+## Look — taken from Open Kitty Design
 
-The look is taken from **`@spec-kitty/tokens`** in the sibling
-**`spec-kitty-design`** repo (the `packages/tokens` package, ADR-003
-`--sk-<category>-<name>` naming). The debrief template
-(`packs/internal/assets/debrief/debrief-template.html`) inlines a **curated light-theme
-subset** of those tokens; when a value here and a token there ever disagree,
-the token package wins — re-sync the subset, don't fork it.
+The colours, typefaces and mark of both layouts come from
+[Open Kitty Design](https://github.com/open-kitty/open-kitty-design) (its `--ok-*`
+tokens, DINish and JetBrains Mono, and the Open Kitty shield), through the
+generator and the one-pager template in the `spec-kitty-internal` pack. This page
+no longer restates a palette or a type scale: when you need a value, read it from
+the tokens. The one-pager template's move to those tokens is open-packs#520; until
+it lands, the template in the pack is the reference for its look.
 
-## Palette (light theme — these are printed documents)
+Two print rules hold whatever the tokens are:
 
-| Role | Token | Value |
-|------|-------|-------|
-| Signature primary | `--sk-color-yellow` | `#F5C518` |
-| Link / accent (light) | `--sk-color-sage` | `#4F8F4F` |
-| Success · **SHIPPED** | `--sk-color-green` | `#8FCB8F` on `--sk-surface-tint-mint` `#E8F4E8` |
-| Alert · **WATCH / P0** | `--sk-color-red` | `#E97373` on `--sk-surface-tint-sky` `#E4EDF8` |
-| Page | `--sk-surface-page` | `#FCFAF4` (light warm cream — the design system's "hero" tone; lighter than the `#F8F5EC` page surface so print reads easier) |
-| Warm-gold accent | `--sk-color-haygold` | `#D9B36A` (card left-edge accent) |
-| Card | `--sk-surface-card` | `#FFFFFF` |
-| Chip rail | `--sk-surface-pill` | `#ECE7D8` |
-| Ink / body / muted / label | `--sk-fg-default/body/muted/subtle` | `#1A1A14` / `#2A2A22` / `#5C5C52` / `#8A8A7E` |
-| Hairline / card border | `--sk-border-default/strong` | `#EAE4D2` / `#D6CFB9` |
-
-Yellow is the brand signature — use it sparingly, as an **accent**, never for
-status: the title carries a short yellow "bow" underline (echoing the logo), and
-the metric-tile card has a yellow top-accent bar. Section cards take a warm-gold
-(`--sk-color-haygold`) left edge. Status colour stays green (good) / red
-(attention) only.
-
-**Full-bleed print, with an in-flow continuation-page top inset.** The
-warm-cream page colour reaches every edge — no white printer margin anywhere —
-via `@page { margin: 0 }`, the cream on both `html` and `body`, and
-`print-color-adjust: exact`. Content on pages 2+ is shifted down **in flow**, not
-with a page margin. Two rules make that work and survive a page break:
-
-1. **Never split a top-level block across a page** — `break-inside: avoid` on
-   `.tiles`, `.highlights`, `.section` and `table`, and `break-after: avoid` on
-   `h2` — so every continuation page begins with a whole block, not a torn one.
-2. **Reserve the top space with a transparent top *border*, not a margin.**
-   Chromium *drops* a block's top margin when it starts a continuation page but
-   *keeps* its border, so `h2` and `.section` carry a `~1.6–1.9rem` transparent
-   top border. With `background-clip: padding-box` on the cards, that border
-   shows the cream page through it — the content sits lower, the background does
-   not turn white. (This is why the earlier `@page { margin-top }` attempt failed:
-   Chromium paints the page-margin box white and does **not** propagate the root
-   background into it.) The card's warm-gold left accent is drawn by a `::before`
-   bar from the content top, so it never stubs into the cream gap.
-
-Trade-off: `break-inside: avoid` can push a whole card to the next page, leaving
-cream whitespace at a page bottom. That is intended — cream is easy on the eyes,
-and a clean top edge matters more than dense packing.
-
-These are **light-chromed on purpose**: print/PDF is far easier to read light,
-so the dark-theme tokens are never used here.
-
-## Typography
-
-- **Display** (`h1`, `h2`, tile numbers): **Falling Sky**, weight 800
-  (`--sk-font-display`). The OTFs live in
-  `spec-kitty-design/packages/tokens/fonts`; embed them via `@font-face` for a
-  fully-branded PDF. Without them the stack degrades to system sans.
-- **Mono** (`--sk-font-mono`): **JetBrains Mono** — the eyebrow, the meta line,
-  section titles, table headers, `code`, and status pills' cousins. Loaded from
-  the same Google Fonts CDN the token package uses.
-- **Body**: system sans (`--sk-font-sans`). **Swansea** is the design system's
-  secondary reference face — reserve it for long-form, not these one-pagers.
-- Scale: title 40px, section heading 24px, tile number 34px, body 15px, lede
-  17px, eyebrow/label 12px.
+1. **Never split a top-level block across a page** (`break-inside: avoid` on the
+   tile row, the highlights, each section card and each table; `break-after: avoid`
+   on `h2`), so every continuation page begins with a whole block.
+2. **Status colour carries status only**: good and attention, never the brand
+   accent.
 
 ## One-pager slot contract
 
@@ -225,10 +172,8 @@ one when the value is non-empty.
 
 ## One-pager layout grammar (fixed order)
 
-0. **Brand mark** — the Spec Kitty logo (`packs/internal/assets/debrief/logo.png`, mirrored from
-   `@spec-kitty/tokens`) top-left, ~52px. The PNG carries a light baked
-   background; `mix-blend-mode: multiply` dissolves it into the cream so only
-   the line-art shows.
+0. **Brand mark** — the logo the template ships
+   (`packs/spec-kitty-internal/assets/debrief/logo.png`), top-left, ~52px.
 1. **Eyebrow** — mono, uppercase, tracked: `SPEC KITTY · EXECUTIVE OVERVIEW`.
 2. **Title** — the question answered: *What landed since Friday morning* /
    *Milestone 19 — "M3 Missions land honestly": open issues*.
@@ -246,13 +191,13 @@ one when the value is non-empty.
 9. **Footer** — "Who shipped it" (author attribution) + the generated **Method**
    line.
 
-## Pill vocabulary (the design system's `.sk-tag`)
+## Pill vocabulary
 
-| Pill | Class | Meaning |
-|------|-------|---------|
-| `SHIPPED` | `.sk-tag--shipped` (green tint) | landed in this window |
-| `WATCH` | `.sk-tag--watch` (red on sky) | open risk / still catching up |
-| `P0` | `.sk-tag--p0` (red on sky) | release-blocking item |
+| Pill | Status colour | Meaning |
+|------|---------------|---------|
+| `SHIPPED` | good | landed in this window |
+| `WATCH` | attention | open risk / still catching up |
+| `P0` | attention | release-blocking item |
 
 Status uses `STATUS`-style words in the decision table
 (`ON MAIN, UNTAGGED`, `PR OPEN`, `AWAITING CALL`, `FILED`), mono, muted.
@@ -301,11 +246,10 @@ and is not repeated here.
 ## Promotion (done)
 
 This house style is now shipped as an activatable styleguide artifact in the
-internal Charter Pack: `packs/internal/styleguides/executive-debrief.styleguide.yaml`
+internal Charter Pack: `packs/spec-kitty-internal/styleguides/executive-debrief.styleguide.yaml`
 (it *refines* `report-writing` and is *suggested* by the
 `executive-debrief-generation` procedure, which is in `org-charter.yaml`'s
 `required_procedures`). Internal doctrine never ships to consumers, it governs how
 *we* report. That YAML is the durable, activatable doctrine; this page is the
-detailed layout, palette and print-treatment reference it links to. Converging the
-one-pager renderer's brand assets (fonts/logo/palette) with the canonical
-`spec-kitty-branded-pdf` generator is tracked as follow-up #5273.
+detailed layout reference it links to. Both renderers take their brand assets
+from Open Kitty Design (see "Look" above).

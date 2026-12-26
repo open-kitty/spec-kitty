@@ -64,9 +64,9 @@ exists at `kitty-specs/<slug>/mission-exception.md` and matches the
 required schema (see below).
 
 The three floor scenarios are the current supported cross-repo floor
-(`EXPERIMENTAL-spec-kitty-end-to-end-testing`, `scenarios/`). The retired
+(maintained outside this repository). The retired
 fourth scenario (FR-040) was deleted with the sync transport and is not part
-of the floor — see spec-kitty#4949:
+of the floor — see open-kitty/spec-kitty#4949:
 
 - `dependent_wp_planning_lane.py` — FR-001, FR-005, FR-038
 - `uninitialized_repo_fail_loud.py` — FR-032, FR-039

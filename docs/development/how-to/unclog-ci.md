@@ -14,7 +14,7 @@ related:
 
 ## When to use this
 
-Use this guide when GitHub Actions runs on `spec-kitty/spec-kitty` stay queued for a long time
+Use this guide when GitHub Actions runs on `open-kitty/spec-kitty` stay queued for a long time
 and the PRs you are landing cannot get a green signal. On 2026-11-01 about 480 runs were queued
 or in progress at the worst point: 391 `pull_request`, 78 `workflow_run`, and a few `push` and
 `schedule` runs.
@@ -23,7 +23,7 @@ Check the shape of the queue first:
 
 ```bash
 unset GITHUB_TOKEN   # if gh reports missing scopes
-R=spec-kitty/spec-kitty
+R=open-kitty/spec-kitty
 gh run list --repo $R --status queued --limit 500 \
   --json databaseId,workflowName,event,headBranch \
   | jq -r 'group_by(.workflowName)[] | "\(length)\t\(.[0].workflowName)"' | sort -rn

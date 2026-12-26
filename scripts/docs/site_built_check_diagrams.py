@@ -5,7 +5,7 @@ The site renders every Mermaid and PlantUML diagram at build time to a static SV
 built output, one rule each:
 
 * doc-kitty's ``dockitty-assert-diagrams dist`` (doc-kitty 1042a40,
-  spec-kitty/doc-kitty#314), run by the docsite build before this check, owns the
+  open-kitty/doc-kitty#314), run by the docsite build before this check, owns the
   built-markup rules: every ``<figure class="dk-diagram">`` holds an ``<svg>``, and
   no raw diagram code block, client-rendered ``<pre class="mermaid">``,
   ``plantuml-error`` block or plantuml.com URL the page would load remains. This

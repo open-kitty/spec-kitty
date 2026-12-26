@@ -17,7 +17,7 @@ related:
 
 > **Retired in Spec Kitty 4.0.0.** This page describes governance machinery that Core 4.0.0 removed (Mission `core-consumes-only-01MA3P9W`): governance is now established by the Charter service and consumed through its provider, and Mission Types are supplied explicitly. The page is kept as a historical record so that links resolve; it does not describe the current CLI, and commands it names may no longer exist. See [Upgrade a project to Spec Kitty 4.0](../guides/how-to/installation/upgrade-to-4-0.md).
 
-**Issue**: [#3732](https://github.com/spec-kitty/spec-kitty/issues/3732)
+**Issue**: [#3732](https://github.com/open-kitty/spec-kitty/issues/3732)
 **Ships in**: spec-kitty-cli 4.0.0rc6
 **Audience**: operators who run `spec-kitty` in a project, authors of org Charter Packs, and anyone with saved scripts or CI jobs that call `spec-kitty`.
 

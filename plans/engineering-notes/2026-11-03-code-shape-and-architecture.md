@@ -13,7 +13,7 @@ related:
 ---
 # Engineering notes: code shape and architecture survey (2026-11-03)
 
-Survey tracker: [#7155](https://github.com/spec-kitty/spec-kitty/issues/7155) remains open.
+Survey tracker: [#7155](https://github.com/open-kitty/spec-kitty/issues/7155) remains open.
 The static-gate and hosted-doc slices are delivered by #7156 / #7170; they do not
 adopt the wider remediation programme below.
 Base: `main@dcdacbd2e5`. Three independent lenses (architecture, code shape, tests/gates)

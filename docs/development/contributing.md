@@ -18,17 +18,17 @@ related:
 
 # Contributing to Spec Kitty
 
-Hi there! We're thrilled that you'd like to contribute to Spec Kitty. Contributions to this project are [released](https://help.github.com/articles/github-terms-of-service/#6-contributions-under-repository-license) to the public under the [project's open source license](https://github.com/spec-kitty/spec-kitty/blob/main/LICENSE).
+Hi there! We're thrilled that you'd like to contribute to Spec Kitty. Contributions to this project are [released](https://help.github.com/articles/github-terms-of-service/#6-contributions-under-repository-license) to the public under the [project's open source license](https://github.com/open-kitty/spec-kitty/blob/main/LICENSE).
 
 Spec Kitty is inspired by GitHub's [Spec Kit](https://github.com/github/spec-kit). Please preserve upstream attribution when referencing historical work or documentation.
 
-Please note that this project is released with a [Contributor Code of Conduct](https://github.com/spec-kitty/spec-kitty/blob/main/CODE_OF_CONDUCT.md). By participating in this project you agree to abide by its terms.
+Please note that this project is released with a [Contributor Code of Conduct](https://github.com/open-kitty/spec-kitty/blob/main/CODE_OF_CONDUCT.md). By participating in this project you agree to abide by its terms.
 
 ## Ways to contribute (no code required)
 
 You don't need to write code to help shape Spec Kitty. **Ideas, use-cases, and objections are genuinely wanted** — especially on design decisions still in flight.
 
-- **Look for the [`feedback-welcome`](https://github.com/spec-kitty/spec-kitty/labels/feedback-welcome) label.** Issues carrying it are open for community input; many contain an **Open decision** block calling out exactly where we'd like your perspective. Comment freely — a rough thought is more useful than silence.
+- **Look for the [`feedback-welcome`](https://github.com/open-kitty/spec-kitty/labels/feedback-welcome) label.** Issues carrying it are open for community input; many contain an **Open decision** block calling out exactly where we'd like your perspective. Comment freely — a rough thought is more useful than silence.
 - **Filing something new?** Use the **💡 Idea / brainstorm / feedback** issue template (it auto-applies `feedback-welcome`), or the bug / enhancement templates for concrete reports. A partial sketch is fine — a maintainer will triage it and, if it's actionable, turn it into a tracked mission.
 - **No pressure to formalize.** You don't have to write a full proposal; tell us the problem you hit or the outcome you want, and we'll take it from there.
 
@@ -90,7 +90,7 @@ change affects slash commands, migrations, or templates, make sure it applies to
 every configured agent.
 
 The directory table lives in the "Supported AI Agents" section of
-[`AGENTS.md`](https://github.com/spec-kitty/spec-kitty/blob/main/AGENTS.md); the code source of truth is `AGENT_DIRS` /
+[`AGENTS.md`](https://github.com/open-kitty/spec-kitty/blob/main/AGENTS.md); the code source of truth is `AGENT_DIRS` /
 `AGENT_DIR_TO_KEY` in `src/specify_cli/agent_utils/directories.py`. Migrations
 should call `get_agent_dirs_for_project()` so they only touch agents configured
 in `.kittify/config.yaml`.
@@ -102,7 +102,7 @@ These are one time installations required to be able to test your changes locall
 1. Install [Python 3.11+](https://www.python.org/downloads/)
 1. Install [uv](https://docs.astral.sh/uv/) for package management
 1. Install [Git](https://git-scm.com/downloads)
-1. Have an [AI coding agent available](https://github.com/spec-kitty/spec-kitty/blob/main/README.md#which-ai-coding-agents-does-spec-kitty-support)
+1. Have an [AI coding agent available](https://github.com/open-kitty/spec-kitty/blob/main/README.md#which-ai-coding-agents-does-spec-kitty-support)
 
 ### Global CLI Install on macOS
 
@@ -115,7 +115,7 @@ two `spec-kitty` binaries on your `PATH`.
 To install the latest `main` branch from GitHub with `uv`:
 
 ```bash
-uv tool install "spec-kitty-cli @ git+https://github.com/spec-kitty/spec-kitty.git@main"
+uv tool install "spec-kitty-cli @ git+https://github.com/open-kitty/spec-kitty.git@main"
 uv tool update-shell
 # Open a new shell if uv changed your PATH, then verify:
 spec-kitty --version
@@ -124,7 +124,7 @@ spec-kitty --version
 To install the latest `main` branch from GitHub with `pipx`:
 
 ```bash
-pipx install "git+https://github.com/spec-kitty/spec-kitty.git@main"
+pipx install "git+https://github.com/open-kitty/spec-kitty.git@main"
 pipx ensurepath
 # Open a new shell if pipx changed your PATH, then verify:
 spec-kitty --version
@@ -134,11 +134,11 @@ To update an existing GitHub-based global install to the latest `main` branch,
 force a reinstall through the same tool manager:
 
 ```bash
-uv tool install --force --upgrade "spec-kitty-cli @ git+https://github.com/spec-kitty/spec-kitty.git@main"
+uv tool install --force --upgrade "spec-kitty-cli @ git+https://github.com/open-kitty/spec-kitty.git@main"
 ```
 
 ```bash
-pipx install --force "git+https://github.com/spec-kitty/spec-kitty.git@main"
+pipx install --force "git+https://github.com/open-kitty/spec-kitty.git@main"
 ```
 
 For the latest release instead of GitHub `main`, install or upgrade through the
@@ -198,7 +198,7 @@ Do not run the whole suite (`pytest` with no path, `pytest tests/`, or
 `make test-full`) for an ordinary change — CI owns the full run. Run
 `make test-fast`, the tests of every module your diff touches, and the specific
 architectural gate files your change implicates. The blast-radius rule is spelled
-out under "Test policy" in [`AGENTS.md`](https://github.com/spec-kitty/spec-kitty/blob/main/AGENTS.md); how the parallel run
+out under "Test policy" in [`AGENTS.md`](https://github.com/open-kitty/spec-kitty/blob/main/AGENTS.md); how the parallel run
 works is in [Running the test suite in parallel](testing/testing-parallel.md).
 
 ### When you delete or rename a file a gate exempts
@@ -219,7 +219,7 @@ not suppress the gate or widen it.
 
 A test under `tests/architectural/`, `tests/ci/` or `tests/docs/` that checks the repository's
 own structure is a gate. It has to earn its place, under the binding *Purpose before proxy*
-directive in [`AGENTS.md`](https://github.com/spec-kitty/spec-kitty/blob/main/AGENTS.md):
+directive in [`AGENTS.md`](https://github.com/open-kitty/spec-kitty/blob/main/AGENTS.md):
 
 - **State the guarantee.** Its docstring says what defect it prevents and for whom, in one
   or two sentences. "Keeps the list in sync" is not a guarantee.
@@ -257,7 +257,7 @@ before it is released, avoid replacing your normal global
 For normal contributor work, run from a source checkout:
 
 ```bash
-git clone https://github.com/spec-kitty/spec-kitty.git
+git clone https://github.com/open-kitty/spec-kitty.git
 cd spec-kitty
 
 # Latest main:
@@ -279,12 +279,12 @@ For a one-shot smoke test without cloning or installing a persistent tool, use
 ```bash
 # Latest main:
 SPEC_KITTY_NO_UPGRADE_CHECK=1 SPEC_KITTY_NO_NAG=1 \
-  uvx --isolated --from "git+https://github.com/spec-kitty/spec-kitty.git@main" \
+  uvx --isolated --from "git+https://github.com/open-kitty/spec-kitty.git@main" \
   spec-kitty --version
 
 # Specific pull request:
 SPEC_KITTY_NO_UPGRADE_CHECK=1 SPEC_KITTY_NO_NAG=1 \
-  uvx --isolated --from "git+https://github.com/spec-kitty/spec-kitty.git@refs/pull/<PR_NUMBER>/head" \
+  uvx --isolated --from "git+https://github.com/open-kitty/spec-kitty.git@refs/pull/<PR_NUMBER>/head" \
   spec-kitty --version
 ```
 
@@ -296,7 +296,7 @@ tmp="$(mktemp -d)"
 
 UV_TOOL_DIR="$tmp/tools" UV_TOOL_BIN_DIR="$tmp/bin" \
   uv tool install --force \
-  "spec-kitty-cli @ git+https://github.com/spec-kitty/spec-kitty.git@refs/pull/<PR_NUMBER>/head"
+  "spec-kitty-cli @ git+https://github.com/open-kitty/spec-kitty.git@refs/pull/<PR_NUMBER>/head"
 
 SPEC_KITTY_NO_UPGRADE_CHECK=1 SPEC_KITTY_NO_NAG=1 \
   "$tmp/bin/spec-kitty" --version
@@ -430,7 +430,7 @@ When working on spec-kitty:
 
 ## Release Process
 
-The repository-root [Release Checklist](https://github.com/spec-kitty/spec-kitty/blob/main/RELEASE_CHECKLIST.md) is the canonical release runbook. The summary below is intentionally subordinate to that checklist and must remain consistent with branch protection.
+The repository-root [Release Checklist](https://github.com/open-kitty/spec-kitty/blob/main/RELEASE_CHECKLIST.md) is the canonical release runbook. The summary below is intentionally subordinate to that checklist and must remain consistent with branch protection.
 
 ### Branch Strategy
 
@@ -452,7 +452,7 @@ The 3.x line is closed: its last release was 3.2.7.
 ### Release candidates (X.Y.ZrcN)
 
 A release candidate follows the same steps as a patch release, with three
-differences. The [Release Checklist](https://github.com/spec-kitty/spec-kitty/blob/main/RELEASE_CHECKLIST.md) has the full
+differences. The [Release Checklist](https://github.com/open-kitty/spec-kitty/blob/main/RELEASE_CHECKLIST.md) has the full
 detail, including the release-candidate hygiene runs that must be recorded
 before the tag.
 
@@ -573,7 +573,7 @@ For larger releases with multiple changes:
 
 9. **Open the next development cycle**
    - Right after the tag, open a pull request that moves `main` to the next development or candidate version: `pyproject.toml`, the project entry in `uv.lock`, `.kittify/metadata.yaml`, and a new `## [Unreleased] - <next version>` heading in `CHANGELOG.md`.
-   - Until it merges, branch-mode release validation on `main` fails with "Version does not advance beyond latest tag". The canonical step is step 8 of the [Release Checklist](https://github.com/spec-kitty/spec-kitty/blob/main/RELEASE_CHECKLIST.md).
+   - Until it merges, branch-mode release validation on `main` fails with "Version does not advance beyond latest tag". The canonical step is step 8 of the [Release Checklist](https://github.com/open-kitty/spec-kitty/blob/main/RELEASE_CHECKLIST.md).
 
 10. **Clean up**
     ```bash
@@ -603,7 +603,7 @@ Before tagging a release, ensure:
 - [ ] You are on the `main` branch
 - [ ] Version number follows semantic versioning
 - [ ] Every `docs/changelog/unreleased/` fragment is assembled into CHANGELOG.md under the enforced category headings (see [Changelog update and style](how-to/review-gates.md#changelog-update-and-style))
-- [ ] The release-candidate hygiene runs in the [Release Checklist](https://github.com/spec-kitty/spec-kitty/blob/main/RELEASE_CHECKLIST.md) are recorded
+- [ ] The release-candidate hygiene runs in the [Release Checklist](https://github.com/open-kitty/spec-kitty/blob/main/RELEASE_CHECKLIST.md) are recorded
 - [ ] Broad CI, release readiness, and shared-package drift checks are green
 
 After tagging, open the next development cycle on `main` (Full Release step 9).

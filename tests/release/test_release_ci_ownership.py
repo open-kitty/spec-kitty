@@ -43,7 +43,7 @@ INTRODUCED_WORKFLOWS = {
     "packs.yml",
 }
 
-# The pre-fork EXPERIMENTAL producer, registered `never-restore` in the convergence map.
+# The pre-fork Blacksmith producer, registered `never-restore` in the convergence map.
 RETIRED_EXPERIMENTAL_WORKFLOW = ".github/workflows/ci.yml"
 
 UPSTREAM_WORKFLOW_PATHS = {
@@ -684,7 +684,7 @@ def test_release_readiness_cutover_guard_uses_public_lock_dependencies() -> None
 
 
 def _legacy_expected_paths() -> set[str]:
-    # The retired EXPERIMENTAL producer is registered `never-restore` in lockstep
+    # The retired pre-fork producer is registered `never-restore` in lockstep
     # with its file retirement (FR-017 / C-010), so it joins the legacy cover set.
     return (
         {f".github/workflows/{name}" for name in UPSTREAM_WORKFLOW_PATHS}

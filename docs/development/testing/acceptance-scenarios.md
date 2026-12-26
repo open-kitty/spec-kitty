@@ -87,12 +87,12 @@ restamps a work package's `approved` row to a fixed ten minutes into the future 
 it, so the reducer sees a clock that ran ahead of the rejecting reviewer's. The row keeps
 exactly the shape the CLI writes (no `lamport_clock` on lane transitions), and everything
 after it goes through the CLI. `tests/scenarios/status/event-traceability.feature` is the
-only user, added for [#6260](https://github.com/spec-kitty/spec-kitty/issues/6260); do not
+only user, added for [#6260](https://github.com/open-kitty/spec-kitty/issues/6260); do not
 copy the pattern for a behaviour a real CLI call can arrange.
 
 ### Builders name the topology they mean
 
-Since [#7282](https://github.com/spec-kitty/spec-kitty/pull/7282) (ADR 2026-11-06-3),
+Since [#7282](https://github.com/open-kitty/spec-kitty/pull/7282) (ADR 2026-11-06-3),
 `agent mission create` without `--topology` records an unsettled `single_branch` Mission: it
 switches the checkout onto a Mission topic branch and makes no coordination branch and no lane
 worktree. A builder that means a coordination Mission therefore asks for one:
@@ -105,7 +105,7 @@ with `WRITE_CHECKOUT_DIRTY`, by design, so one Mission's untracked scaffold neve
 checkout onto another Mission's branch. A Python acceptance helper
 that pins `SPEC_KITTY_HOME` puts the home beside the project checkout, never inside it: cache
 files written there would dirty the write checkout, and the Mission-branch switch refuses a
-dirty one ([#7342](https://github.com/spec-kitty/spec-kitty/issues/7342)).
+dirty one ([#7342](https://github.com/open-kitty/spec-kitty/issues/7342)).
 
 ## Tags
 

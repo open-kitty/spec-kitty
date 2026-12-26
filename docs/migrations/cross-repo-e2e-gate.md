@@ -11,7 +11,7 @@ updated: '2026-10-08T00:00:00Z'
 
 **Status**: Active as of mission
 `stability-and-hygiene-hardening-2026-04-01KQ4ARB` (2026-04-26).
-**ADR**: [`docs/adr/3.x/2026-04-26-3-e2e-hard-gate.md`](https://github.com/spec-kitty/spec-kitty/blob/main/docs/adr/3.x/2026-04-26-3-e2e-hard-gate.md)
+**ADR**: [`docs/adr/3.x/2026-04-26-3-e2e-hard-gate.md`](https://github.com/open-kitty/spec-kitty/blob/main/docs/adr/3.x/2026-04-26-3-e2e-hard-gate.md)
 **Gates**: [Run Spec Kitty's own release gates in a mission review](../development/how-to/mission-review-release-gates.md)
 
 This guide tells operators how to run the cross-repo end-to-end gate
@@ -120,7 +120,7 @@ pytest spec-kitty-end-to-end-testing/scenarios/<scenario_module>.py -v
 ## Follow-up
 
 [Either a follow-up issue link, e.g. "Tracked as
-spec-kitty/spec-kitty#NNN" OR a written commitment to retry once the
+open-kitty/spec-kitty#NNN" OR a written commitment to retry once the
 environment gap is resolved.]
 ```
 
@@ -183,12 +183,12 @@ blockers*, not for deferred bugs.
 ## Cross-references
 
 - ADR (the gate rationale, full alternatives table):
-  [`docs/adr/3.x/2026-04-26-3-e2e-hard-gate.md`](https://github.com/spec-kitty/spec-kitty/blob/main/docs/adr/3.x/2026-04-26-3-e2e-hard-gate.md)
+  [`docs/adr/3.x/2026-04-26-3-e2e-hard-gate.md`](https://github.com/open-kitty/spec-kitty/blob/main/docs/adr/3.x/2026-04-26-3-e2e-hard-gate.md)
 - The gates and their report template:
   [Run Spec Kitty's own release gates in a mission review](../development/how-to/mission-review-release-gates.md)
 - Mission spec (FR-038, FR-039, FR-040 *(retired, #4949)*, FR-041, NFR-006, C-010):
-  [`kitty-specs/stability-and-hygiene-hardening-2026-04-01KQ4ARB/spec.md`](https://github.com/spec-kitty/spec-kitty/blob/main/kitty-specs/stability-and-hygiene-hardening-2026-04-01KQ4ARB/spec.md)
+  [`kitty-specs/stability-and-hygiene-hardening-2026-04-01KQ4ARB/spec.md`](https://github.com/open-kitty/spec-kitty/blob/main/kitty-specs/stability-and-hygiene-hardening-2026-04-01KQ4ARB/spec.md)
 - Issue matrix (the row-coverage gate input):
-  [`kitty-specs/stability-and-hygiene-hardening-2026-04-01KQ4ARB/issue-matrix.md`](https://github.com/spec-kitty/spec-kitty/blob/main/kitty-specs/stability-and-hygiene-hardening-2026-04-01KQ4ARB/issue-matrix.md)
+  [`kitty-specs/stability-and-hygiene-hardening-2026-04-01KQ4ARB/issue-matrix.md`](https://github.com/open-kitty/spec-kitty/blob/main/kitty-specs/stability-and-hygiene-hardening-2026-04-01KQ4ARB/issue-matrix.md)
 - Research D1 (the matrix shape decision that this gate reads):
-  [`kitty-specs/stability-and-hygiene-hardening-2026-04-01KQ4ARB/research.md`](https://github.com/spec-kitty/spec-kitty/blob/main/kitty-specs/stability-and-hygiene-hardening-2026-04-01KQ4ARB/research.md)
+  [`kitty-specs/stability-and-hygiene-hardening-2026-04-01KQ4ARB/research.md`](https://github.com/open-kitty/spec-kitty/blob/main/kitty-specs/stability-and-hygiene-hardening-2026-04-01KQ4ARB/research.md)

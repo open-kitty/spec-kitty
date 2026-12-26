@@ -16,14 +16,14 @@ related:
 # UI End-to-End Tests (Playwright)
 
 > **Status (2026-10-01):** the bundled local web dashboard was removed from the
-> CLI ([#5530](https://github.com/spec-kitty/spec-kitty/issues/5530)), together
+> CLI ([#5530](https://github.com/open-kitty/spec-kitty/issues/5530)), together
 > with the `tests/ui/` Playwright suite, its fixtures and the `pytest-playwright`
 > test dependency. The CLI has no web UI to test. A replacement UI built on the
 > planned Mission Status Read API
-> ([#5528](https://github.com/spec-kitty/spec-kitty/issues/5528)) will live in its
+> ([#5528](https://github.com/open-kitty/spec-kitty/issues/5528)) will live in its
 > own repository and carry its own browser-driven suite. Restore the old suite
 > from git history (mission `playwright-ui-e2e-bootstrap-01KWX72W`, issue
-> [#1008](https://github.com/spec-kitty/spec-kitty/issues/1008)) if it is useful there.
+> [#1008](https://github.com/open-kitty/spec-kitty/issues/1008)) if it is useful there.
 
 ## Why browser-driven tests
 

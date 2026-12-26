@@ -18,7 +18,7 @@ related:
 You ran `spec-kitty upgrade` on 4.0.0rc5 or earlier while a Mission had live lanes or a
 coordination worktree. Now `consolidate`, a review start or an implement resume refuses on
 `.kittify/metadata.yaml` (or `.gitattributes`), a file you never edited. This page gets the
-Mission moving again. It is tracked as [#5457](https://github.com/spec-kitty/spec-kitty/issues/5457).
+Mission moving again. It is tracked as [#5457](https://github.com/open-kitty/spec-kitty/issues/5457).
 
 ## Symptoms
 
@@ -60,7 +60,7 @@ earlier run. The fixed CLI resolves them at the next integration without your he
 Going forward, `spec-kitty upgrade` run from the repository root checkout skips lane, Mission
 and coordination worktrees. Run it from the repository root checkout, not from inside a lane
 worktree: from inside one it still commits on the lane branch
-([#5747](https://github.com/spec-kitty/spec-kitty/issues/5747)). A lane keeps its pre-upgrade
+([#5747](https://github.com/open-kitty/spec-kitty/issues/5747)). A lane keeps its pre-upgrade
 `.gitignore` and `.gitattributes` until it integrates.
 
 ## What not to do
@@ -95,7 +95,7 @@ upgrade appended on the target and on each lane no longer merges cleanly, and `c
 refuses with `TARGET_BRANCH_CONTENT_CONFLICT` on `.gitattributes`. `.gitattributes` is yours
 to edit, so Spec Kitty does not pick a side. Resolve it by hand on the Mission branch: keep
 the target's version of the file and make sure the upgrade's line appears once. Follow-up
-[#5711](https://github.com/spec-kitty/spec-kitty/issues/5711) tracks the remedy wording.
+[#5711](https://github.com/open-kitty/spec-kitty/issues/5711) tracks the remedy wording.
 
 ## See also
 

@@ -988,7 +988,7 @@ def absent_lane_window_cause(repo_root: Path, lanes_manifest: LanesManifest, bra
         "verified copy of that lane's history in the pull request's head, then re-run. "
         "If the lane never existed, there is no lane window to restore; stop retrying that window. "
         "Without a verified PR landing commit, ask the Mission's maintainer for an evidence-policy decision "
-        "(limitation tracked at https://github.com/spec-kitty/spec-kitty/issues/7120), naming the Mission, "
+        "(limitation tracked at https://github.com/open-kitty/spec-kitty/issues/7120), naming the Mission, "
         "this refusal and the implementation commit. Do not point a new lane branch at target-branch work to "
         "satisfy this gate: that fabricates the evidence it checks"
     )

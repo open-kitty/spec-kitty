@@ -78,7 +78,7 @@ Example use cases:
 
 ## Try It: Create a Research Mission
 
-Treat this as a look at a research Mission's first steps: a research Mission may not pass `spec-kitty accept` ([#4906](https://github.com/spec-kitty/spec-kitty/issues/4906)).
+Treat this as a look at a research Mission's first steps: a research Mission may not pass `spec-kitty accept` ([#4906](https://github.com/open-kitty/spec-kitty/issues/4906)).
 
 Create a project, then start the research mission:
 

@@ -1,11 +1,11 @@
 // /llms.txt: doc-kitty's `llmsTxtRoute` plus the version stance (ADR 2026-10-31-1 D-9, #6934).
 //
 // A thin wrapper, not a fork. doc-kitty v0.8.0 still has no preamble option on `llmsTxtRoute`
-// (spec-kitty/doc-kitty#265), so this inserts `llmsStance` from dockitty-contract.json (projected
+// (open-kitty/doc-kitty#265), so this inserts `llmsStance` from dockitty-contract.json (projected
 // from LLMS_STANCE in scripts/docs/_dockitty_contract.py, the single authority) after the title
 // and description header. Everything else is doc-kitty's: only sections whose `feeds` include
 // `llms` are listed. Delete this wrapper, and mount `llmsTxtRoute` with its preamble option, when
-// #265 ships. The route always prints its machine-index line (spec-kitty/doc-kitty#312), so
+// #265 ships. The route always prints its machine-index line (open-kitty/doc-kitty#312), so
 // src/pages/api/index.json.ts mounts the agent index it names.
 import type { APIRoute } from 'astro';
 import { llmsTxtRoute } from '@open-kitty/doc-toolkit/routes';

@@ -47,11 +47,11 @@ Two habits defuse most of this class:
   when you name it directly.
 - Before declaring a branch green, run the architectural gate files your change
   implicates over the **rebased tip**. Do not sweep the whole
-  `tests/architectural/` directory in mission work ([`NO_FULL_HEAVY_SUITES_IN_MISSION`](https://github.com/spec-kitty/spec-kitty-open-packs/blob/main/packs/internal/directives/no-full-heavy-suites-in-mission.directive.yaml)); CI runs
+  `tests/architectural/` directory in mission work ([`NO_FULL_HEAVY_SUITES_IN_MISSION`](https://github.com/open-kitty/open-packs/blob/main/packs/internal/directives/no-full-heavy-suites-in-mission.directive.yaml)); CI runs
   the whole battery for you: the always-on `architectural-fast` job plus the two
   `architectural-heavy` legs on code and CI-config PRs.
 
-Since mission `ci-runtime-stabilisation` ([#5510](https://github.com/spec-kitty/spec-kitty/issues/5510)),
+Since mission `ci-runtime-stabilisation` ([#5510](https://github.com/open-kitty/spec-kitty/issues/5510)),
 these things about that pipeline are worth knowing before you read a red check:
 
 - **The battery has three parts.** `architectural-fast` is always on (docs-only PRs
@@ -65,7 +65,7 @@ these things about that pipeline are worth knowing before you read a red check:
   `ci_config` (workflows, composite actions, `scripts/ci/**`, `pytest.ini`,
   `pyproject.toml`, `Makefile`, the registry and the shard timings file) gates the
   heavy battery and no other job.
-- **A change to a path a gate reads selects that gate ([#6994](https://github.com/spec-kitty/spec-kitty/issues/6994)).**
+- **A change to a path a gate reads selects that gate ([#6994](https://github.com/open-kitty/spec-kitty/issues/6994)).**
   Many heavy gates also read paths outside their code scope. The clock bans, for
   example, scan `scripts/**` and `tests/**`. Each such gate declares those paths
   once, under `special_tiers.architectural.scan_scopes` in the registry.
@@ -80,7 +80,7 @@ these things about that pipeline are worth knowing before you read a red check:
   outside its code scope, add its row to `scan_scopes`.
   `tests/architectural/test_battery_scan_scope_routing.py` proves the property
   for every declared gate and glob.
-- **A declaration must be complete, and CI checks it ([#7000](https://github.com/spec-kitty/spec-kitty/issues/7000)).**
+- **A declaration must be complete, and CI checks it ([#7000](https://github.com/open-kitty/spec-kitty/issues/7000)).**
   A row is only as good as the read it describes: when a gate starts reading a new
   root, a stale row lets routing miss it again. `tests/architectural/test_gate_scan_scope_completeness.py`
   extracts, statically, every repository-rooted read a gate makes --
@@ -108,7 +108,7 @@ these things about that pipeline are worth knowing before you read a red check:
   `tests (status)`, `tests (consolidation)` and `tests (corpus)` no longer exist;
   the `cli`, `status` and `consolidation` module rows in `ci-modules.yml` are now
   their only homes.
-- **That advisory lane's budget is derived, not picked** ([#7206](https://github.com/spec-kitty/spec-kitty/issues/7206)).
+- **That advisory lane's budget is derived, not picked** ([#7206](https://github.com/open-kitty/spec-kitty/issues/7206)).
   Over 55 advisory-job runs the job's p95 was 20.3 min against the retired 20-minute cap —
   102 % of it — and four runs were killed at the budget with no failing test, so an unrelated
   PR read red. A PR run is mostly fixed cost: the whole `tests/` tree is collected
@@ -125,7 +125,7 @@ these things about that pipeline are worth knowing before you read a red check:
   `tests/ci/test_corpus_suite_budget.py` holds that and the expiry behaviour: the suite step has
   its own budget below the job cap, so a killed run still reaches a notice saying the run is
   INCOMPLETE and advisory rather than reading as a failing test
-  ([#4437](https://github.com/spec-kitty/spec-kitty/issues/4437)). Selection semantics — the
+  ([#4437](https://github.com/open-kitty/spec-kitty/issues/4437)). Selection semantics — the
   marker, the deselects, the `continue-on-error` and the trigger — are unchanged.
 - **A nightly backstop runs the whole battery.** `ci-nightly.yml` job
   `architectural-backstop` executes the full base selection with no partition
@@ -549,7 +549,7 @@ root checkout:
 | `key [--with-commit]` | Prints the collection key. With `--with-commit` it prints `<key>-<commit>`, which is the CI cache key. | 0; 2 when the checkout is dirty or git cannot describe it |
 | `collect` | Calls `collect_universe()` once and prints the report line. | 0 only when the line is `reused`, `collected` with the record stored, or an unsupported-platform bypass without a `detail`; 1 for anything else, including a record that could not be stored |
 | `check` | Reads the report file and writes a table to the job summary. | 1 when the pre-test line is not acceptable, when a later request in the job collected or was bypassed (other than `root-override`) after the pre-test step stored or reused a record, or when a report line is malformed; 0 otherwise |
-| `consumers --battery-part <part> [--gates-file <path>]` | Prints `true` when the battery partition holds a test file that calls `collect_universe()` (found by scanning `tests/architectural/test_*.py`), `false` otherwise. `--gates-file` (default `$SK_BATTERY_GATES_FILE`, the variable the battery plug-in reads) intersects the question with the gates the diff selected for this leg ([#7001](https://github.com/spec-kitty/spec-kitty/issues/7001)), so a scope-only leg whose selected gates hold no consumer skips the pre-step instead of collecting a universe it never reads; no file means the whole partition. | 0 with an answer; 1 and no answer for an unknown part, an unreadable gates file, or any other failure |
+| `consumers --battery-part <part> [--gates-file <path>]` | Prints `true` when the battery partition holds a test file that calls `collect_universe()` (found by scanning `tests/architectural/test_*.py`), `false` otherwise. `--gates-file` (default `$SK_BATTERY_GATES_FILE`, the variable the battery plug-in reads) intersects the question with the gates the diff selected for this leg ([#7001](https://github.com/open-kitty/spec-kitty/issues/7001)), so a scope-only leg whose selected gates hold no consumer skips the pre-step instead of collecting a universe it never reads; no file means the whole partition. | 0 with an answer; 1 and no answer for an unknown part, an unreadable gates file, or any other failure |
 | `compare` | Collects once with the store bypassed and diffs the result against the stored record. | 1 on any difference or when no usable record exists |
 
 `collect` and `check` fail when the pre-test step could not store a collection.
@@ -564,7 +564,7 @@ itself, `check` prints a fallback note and exits 0.
   a failed answer fails the job). Steps in order: compute the key, restore the store,
   `collect`, save the store, run the battery (the pytest command line is unchanged),
   `check` with `if: always()`.
-  The decision is intersected with the leg's own selected-gates file ([#7001](https://github.com/spec-kitty/spec-kitty/issues/7001)):
+  The decision is intersected with the leg's own selected-gates file ([#7001](https://github.com/open-kitty/spec-kitty/issues/7001)):
   `consumers` is asked with `--gates-file` bound to the same
   `steps.scope.outputs.gates_file` the battery step reads as `SK_BATTERY_GATES_FILE`.
   A scoped leg (#6994) runs a handful of gates, so it needs the universe only when one

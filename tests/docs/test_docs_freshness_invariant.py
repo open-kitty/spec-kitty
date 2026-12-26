@@ -41,11 +41,11 @@ otherwise UNCHANGED by WP02 — the PR ``paths:`` allowlist and the unfiltered
 ``push: main`` backstop are exactly what they were before diff-scoping; WP02
 narrows *which files are examined*, never *whether the gate triggers*.
 
-Retired (planning#57): the 7 LIVE property tests above (allowlist
+Retired: the 7 LIVE property tests above (allowlist
 presence/scope, push backstop presence, invariant-comment cross-reference,
 diff-scope checkout/flag/gate-wiring) asserted these properties against the
 real ``.github/workflows/docs-freshness.yml`` — the leftover pre-programme
-GitHub Actions YAML deleted per PROGRAM.md §2. With no workflow YAML left to
+GitHub Actions YAML, since deleted. With no workflow YAML left to
 parse, that half (and its now-unused ``_WORKFLOW`` constant,
 ``_FORBIDDEN_ALLOWLIST_ENTRIES``, ``_INVARIANT_COMMENT_MARKERS``, and
 ``_step_run_contains`` helper) has no remaining subject matter and was

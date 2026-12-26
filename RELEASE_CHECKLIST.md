@@ -46,8 +46,8 @@ Use this checklist for releases from `main`.
     .../actions/workflows/ci-nightly.yml/dispatches`; a read-only token passes
     the reads and gets HTTP 403 there. That is why no 4.0 tag push ever passed
     the gate. What the token needs:
-    - fine-grained PAT: resource owner `spec-kitty`, repository access limited to
-      `spec-kitty/spec-kitty`, repository permission **Actions: Read and write**
+    - fine-grained PAT: resource owner `open-kitty`, repository access limited to
+      `open-kitty/spec-kitty`, repository permission **Actions: Read and write**
       (Metadata: Read is implied), approved by the organization if it requires
       approval of fine-grained tokens (a pending token gets the same 403);
     - or a classic PAT: `repo` scope, issued by an account with write access to

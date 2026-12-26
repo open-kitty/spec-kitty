@@ -244,7 +244,7 @@ public final class MissionLifecycle {
      * future and committed, and nothing else about it changes.
      *
      * <p>This is a <strong>narrow, documented exception</strong> to decision 6 of ADR 2026-10-15-1
-     * (a builder never writes the status log), authorised by spec-kitty/spec-kitty#6260. The promise
+     * (a builder never writes the status log), authorised by open-kitty/spec-kitty#6260. The promise
      * the event-traceability scenario checks is that the reducer and the consolidation claim honour a
      * rejection recorded after an approval whose clock ran ahead; the JVM runner cannot move the
      * emitter's clock and the CLI reads no clock environment variable, so the only black-box

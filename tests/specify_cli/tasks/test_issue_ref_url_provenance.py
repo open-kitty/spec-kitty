@@ -3,7 +3,7 @@
 Covers FR-012/FR-013/C-011/SC-008 of ``post-merge-write-authoring-finish-01KYRRM5``:
 
 - **T026**: the SINGLE ``_GH_ISSUE_PATTERN`` recognises a same-repo GitHub
-  issue URL (``https://github.com/spec-kitty/spec-kitty/issues/<n>``) in
+  issue URL (``https://github.com/open-kitty/spec-kitty/issues/<n>``) in
   addition to the existing ``#NNNN`` form -- match-then-filter, discrimination
   in Python, never a second matcher. A ``/pull/`` URL is never matched (a PR
   is not an issue); a cross-repo URL is matched by the regex but filtered out
@@ -402,9 +402,28 @@ class TestSC008EndToEnd:
         assert refs == []
 
 
-def test_current_canonical_slug_url_is_discovered(tmp_path: Path) -> None:
-    """Current and legacy repository names must both remain same-repo references."""
+@pytest.mark.parametrize(
+    "owner_repo",
+    [
+        "open-kitty/spec-kitty",  # current home since the 2026-12-15 transfer
+        "spec-kitty/spec-kitty",  # legacy: the 2026-09-07 to 2026-12-15 home
+        "Priivacy-ai/spec-kitty",  # legacy: the pre-2026-09-07 home
+    ],
+)
+def test_current_and_legacy_slug_urls_are_same_repo(tmp_path: Path, owner_repo: str) -> None:
+    """Current and legacy repository names must all remain same-repo references.
+
+    Historical Missions cite the repository under every name it has had, so
+    each must keep gating; the current ``open-kitty`` name must gate too.
+    """
     spec = tmp_path / "spec.md"
-    spec.write_text("See https://github.com/spec-kitty/spec-kitty/issues/320 for details.\n", encoding="utf-8")
+    spec.write_text(f"See https://github.com/{owner_repo}/issues/320 for details.\n", encoding="utf-8")
     refs = detect_issue_references(spec)
     assert [ref.number for ref in refs] == [320]
+
+
+def test_other_repository_in_the_open_kitty_org_stays_cross_repo(tmp_path: Path) -> None:
+    """Only this repository is same-repo: a sibling repository's issue is not owed a row."""
+    spec = tmp_path / "spec.md"
+    spec.write_text("See https://github.com/open-kitty/spec-kitty-events/issues/320.\n", encoding="utf-8")
+    assert detect_issue_references(spec) == []

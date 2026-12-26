@@ -3,13 +3,13 @@
 Audience: QA and core reviewers binding the converted scenarios. This is a migration handoff,
 not a promise ledger or a coverage claim. Updated: 2026-10-18.
 
-Refs: [spec-kitty-qa#783](https://github.com/spec-kitty/spec-kitty-qa/issues/783), with the broader
-promise-discovery work in [spec-kitty-qa#801](https://github.com/spec-kitty/spec-kitty-qa/issues/801).
+Refs: spec-kitty-qa#783, with the broader promise-discovery work in spec-kitty-qa#801 (the QA
+repository is private and not reachable from Open Kitty; the numbers are kept as provenance only).
 
 ## Source and destination
 
 Converted with QA's existing `scripts/scenario_md_to_feature.py` from QA commit
-[`dfd99c0e07a7dfd4d06580daf2a41efeaa706b8f`](https://github.com/spec-kitty/spec-kitty-qa/tree/dfd99c0e07a7dfd4d06580daf2a41efeaa706b8f/scenarios/spec-kitty/a-cli).
+`dfd99c0e07a7dfd4d06580daf2a41efeaa706b8f` (`scenarios/spec-kitty/a-cli/`).
 The source pages and their Python executors remain in QA until the later retirement step. All three drafts retain their
 original `@qa` identity and carry `@wip`, owner and date. No promise ID is generated.
 

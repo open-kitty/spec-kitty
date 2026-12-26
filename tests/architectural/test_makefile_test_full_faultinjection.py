@@ -1,6 +1,6 @@
 """Regression guard for ``test-full``'s fail-fast->aggregate control flow (#340).
 
-``test_makefile_tier_topology.py`` (planning#22) statically parses the
+``test_makefile_tier_topology.py`` statically parses the
 ``test-full`` recipe but never *executes* it, so #337's change — three passes
 each ``|| touch $(TEST_FULL_STATUS)`` instead of stopping on the first
 failure, with the final recipe line aggregating the marker into the target's

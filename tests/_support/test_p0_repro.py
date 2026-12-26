@@ -107,7 +107,7 @@ def test_nightly_lane_names_the_open_issue_and_reports_the_fixed_and_skipped_one
     assert proc.returncode == 1, proc.stdout + proc.stderr
     assert "1 failed, 1 passed, 2 skipped" in proc.stdout
     assert "[OPEN P0 #4242]" in proc.stdout
-    assert "https://github.com/spec-kitty/spec-kitty/issues/4242" in proc.stdout
+    assert "https://github.com/open-kitty/spec-kitty/issues/4242" in proc.stdout
     # The passing / skipped notices come from the controller's terminal summary,
     # which under xdist only sees what the workers' reports carry.
     assert "[P0 #4243 REPRO PASSES]" in proc.stdout

@@ -1750,7 +1750,7 @@ def _consolidate_bare_slug_mission(tmp_path: Path, *strategy_args: str) -> None:
 def test_bare_slug_coord_mission_consolidates_onto_a_protected_target(tmp_path: Path) -> None:
     """A bare-slug coordination Mission consolidates onto a protected target and ends with ONE directory (#5651).
 
-    Pins the fix of https://github.com/spec-kitty/spec-kitty/issues/5651 (tracked
+    Pins the fix of https://github.com/open-kitty/spec-kitty/issues/5651 (tracked
     by #5611). A coordination Mission whose primary directory is the BARE slug
     (``kitty-specs/<slug>``) while its coordination branch and coordination
     directory carry the composed ``<slug>-<mid8>`` name could not consolidate

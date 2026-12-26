@@ -12,7 +12,7 @@ related:
 # Migration: Mission ID as Canonical Identity
 
 **Status**: Shipped with mission `083-mission-id-canonical-identity-migration`.
-**ADR**: [2026-04-09-1](https://github.com/spec-kitty/spec-kitty/blob/main/docs/adr/3.x/2026-04-09-1-mission-identity-uses-ulid-not-sequential-prefix.md)
+**ADR**: [2026-04-09-1](https://github.com/open-kitty/spec-kitty/blob/main/docs/adr/3.x/2026-04-09-1-mission-identity-uses-ulid-not-sequential-prefix.md)
 **Issue**: [Priivacy-ai/spec-kitty#557](https://github.com/Priivacy-ai/spec-kitty/issues/557)
 **Audience**: Operators upgrading existing Spec Kitty projects to the 3.x line
 that ships the `mission_id` identity model.
@@ -431,7 +431,7 @@ any event log entries keyed off the original ULID will become orphaned.
 
 ## Related Documentation
 
-- [Mission Identity Model in `CLAUDE.md`](https://github.com/spec-kitty/spec-kitty/blob/main/CLAUDE.md#mission-identity-model-083) — developer-facing contract summary.
+- [Mission Identity Model in `CLAUDE.md`](https://github.com/open-kitty/spec-kitty/blob/main/CLAUDE.md#mission-identity-model-083) — developer-facing contract summary.
 - [Execution Lanes](../architecture/execution-lanes.md) — lane branch and worktree naming.
 - [Feature Detection architecture note](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/archive/architecture/feature-detection.md) — historical context for the pre-083 selector.
 - [Feature Flag Deprecation](feature-flag-deprecation.md) — the earlier `--feature` → `--mission` migration.

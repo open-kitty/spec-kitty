@@ -29,7 +29,7 @@ overwritten, so operator edits survive re-runs.
 post-merge-write-authoring-finish-01KYRRM5 WP06 (#1738 FR-012/FR-013)
 ------------------------------------------------------------------------
 :func:`detect_issue_references` also recognises a **same-repo** GitHub
-issue URL (``https://github.com/spec-kitty/spec-kitty/issues/<n>``), not
+issue URL (``https://github.com/open-kitty/spec-kitty/issues/<n>``), not
 only ``#NNNN`` -- one regex, match-then-filter in Python (see
 ``_CANONICAL_REPO_SLUG``); a cross-repo URL is matched but filtered before
 it can ever become an :class:`IssueReference`, so it cannot newly require a
@@ -186,9 +186,10 @@ _GH_ISSUE_PATTERN = re.compile(
 # No canonical repo-slug constant existed elsewhere in the codebase to
 # reuse (D7 research finding); this is the single Python-side
 # discrimination point (match-then-filter), not a second regex.
-_CANONICAL_REPO_SLUG = "spec-kitty/spec-kitty"
-# Historical mission references remain same-repo after the repository rename.
-_LEGACY_REPO_SLUGS = frozenset({"priivacy-ai/spec-kitty"})
+_CANONICAL_REPO_SLUG = "open-kitty/spec-kitty"
+# Historical mission references remain same-repo after each repository move:
+# ``Priivacy-ai`` until 2026-09-07, then ``spec-kitty`` until 2026-12-15.
+_LEGACY_REPO_SLUGS = frozenset({"priivacy-ai/spec-kitty", "spec-kitty/spec-kitty"})
 _SAME_REPO_SLUGS = frozenset({_CANONICAL_REPO_SLUG.casefold()}) | _LEGACY_REPO_SLUGS
 
 

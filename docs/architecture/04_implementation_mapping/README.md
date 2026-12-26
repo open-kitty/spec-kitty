@@ -33,11 +33,11 @@ explains the charter offering stack layer model, and identifies where the curren
 implementation aligns with or diverges from the target architecture.
 
 > **Current package boundaries** — Package inventory is defined by
-> [`pyproject.toml`](https://github.com/spec-kitty/spec-kitty/blob/main/pyproject.toml) `[tool.hatch.build.targets.wheel].packages`,
-> enforced by [`test_pyproject_shape.py`](https://github.com/spec-kitty/spec-kitty/blob/main/tests/architectural/test_pyproject_shape.py).
+> [`pyproject.toml`](https://github.com/open-kitty/spec-kitty/blob/main/pyproject.toml) `[tool.hatch.build.targets.wheel].packages`,
+> enforced by [`test_pyproject_shape.py`](https://github.com/open-kitty/spec-kitty/blob/main/tests/architectural/test_pyproject_shape.py).
 > Import direction is defined and enforced by the `landscape` fixture in
-> [`conftest.py`](https://github.com/spec-kitty/spec-kitty/blob/main/tests/architectural/conftest.py) and
-> [`test_layer_rules.py`](https://github.com/spec-kitty/spec-kitty/blob/main/tests/architectural/test_layer_rules.py).
+> [`conftest.py`](https://github.com/open-kitty/spec-kitty/blob/main/tests/architectural/conftest.py) and
+> [`test_layer_rules.py`](https://github.com/open-kitty/spec-kitty/blob/main/tests/architectural/test_layer_rules.py).
 > This implementation mapping is a derived view of those sources.
 
 ---
@@ -94,7 +94,7 @@ The convergence retired the local `sync/` transport (daemon, offline queue,
 body outbox, transport-attempts) and the SaaS package beside it. The
 hosted client packages that followed, the auth package, the drain posture and its
 configuration reader, the runtime-moment, live-work and decision-widen surfaces, the
-status bridge to the relay and the SaaS tracker providers were removed from open-core (#6164; the code is preserved in `spec-kitty/event-router`). Nothing in this map describes
+status bridge to the relay and the SaaS tracker providers were removed from open-core (#6164; the removed code remains in Git history). Nothing in this map describes
 them as live.
 
 ---

@@ -43,7 +43,7 @@ make test-full    # everything, parallel + serial passes — CI's target, not PR
 
 `make test-full` runs the bulk of the suite across worker processes, then gives
 each of the two parallel-unsafe families (`stress` and `timing`) its own
-dedicated serial pass — see [AGENTS.md](https://github.com/spec-kitty/spec-kitty/blob/main/AGENTS.md#commands) for the
+dedicated serial pass — see [AGENTS.md](https://github.com/open-kitty/spec-kitty/blob/main/AGENTS.md#commands) for the
 exact pass breakdown and the PR-validation test policy.
 
 ## One environment per checkout
@@ -389,7 +389,7 @@ ls -la ~/.spec-kitty 2>/dev/null
 
 This section is for maintainers and CI operators who read a battery job log or edit a
 battery command. It records what mission `ci-runtime-stabilisation`
-([#5510](https://github.com/spec-kitty/spec-kitty/issues/5510)) changed; the local recipes
+([#5510](https://github.com/open-kitty/spec-kitty/issues/5510)) changed; the local recipes
 above are unchanged.
 
 - **CI passes a literal `-n 4`.** On the 4-vCPU hosted runner `-n auto` resolved to the

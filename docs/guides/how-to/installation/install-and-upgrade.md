@@ -13,7 +13,7 @@ related:
 ---
 # How to Install and Upgrade Spec Kitty
 
-> **Formal requirements**: [`kitty-specs/cli-upgrade-nag-lazy-project-migrations-01KQ6YDN/spec.md`](https://github.com/spec-kitty/spec-kitty/blob/main/kitty-specs/cli-upgrade-nag-lazy-project-migrations-01KQ6YDN/spec.md)
+> **Formal requirements**: [`kitty-specs/cli-upgrade-nag-lazy-project-migrations-01KQ6YDN/spec.md`](https://github.com/open-kitty/spec-kitty/blob/main/kitty-specs/cli-upgrade-nag-lazy-project-migrations-01KQ6YDN/spec.md)
 
 ---
 
@@ -294,7 +294,7 @@ than on the process exit alone.
 See [the upgrade floor](../../../migrations/upgrade-floor.md) for the route through 3.2.7.
 
 Schema (stable across patch releases; `schema_version` 2 since this refusal was added, #8143):
-[`src/specify_cli/compat/compat-planner.json`](https://github.com/spec-kitty/spec-kitty/blob/main/src/specify_cli/compat/compat-planner.json).
+[`src/specify_cli/compat/compat-planner.json`](https://github.com/open-kitty/spec-kitty/blob/main/src/specify_cli/compat/compat-planner.json).
 Version 1 stays, unchanged, as the archived record of the Mission that introduced it, and as the `compatibility`
 envelope of `spec-kitty upgrade --plan-json`.
 

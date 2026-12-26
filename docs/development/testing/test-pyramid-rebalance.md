@@ -16,7 +16,7 @@ related:
 
 # Test-pyramid rebalance plan
 
-**Status:** proposed with [ADR 2026-10-15-1](../../adr/4.x/2026-10-15-1-qa-and-core-share-the-acceptance-scenarios-and-absorb-engineering-tests-through-a-ledger.md); QA and core agree it there. Epic [#6101](https://github.com/spec-kitty/spec-kitty/issues/6101).
+**Status:** proposed with [ADR 2026-10-15-1](../../adr/4.x/2026-10-15-1-qa-and-core-share-the-acceptance-scenarios-and-absorb-engineering-tests-through-a-ledger.md); QA and core agree it there. Epic [#6101](https://github.com/open-kitty/spec-kitty/issues/6101).
 
 **Reader:** anyone adding, moving or deleting a test, who needs to know which layer it belongs in and what has to happen before an end-to-end test may be deleted.
 
@@ -101,7 +101,7 @@ Each wave has an exit target, measured with the same counts.
 | 1c | Charter synthesize and status on a fresh project, the charter quickstart checks | charter interview, generate and synthesize steps | done; the custom Mission error envelopes and the archive API refusals stay pytest (recorded in the inventory) | 11 ledger rows, 8 gating scenarios |
 | 2 | Mission lifecycle: setup-plan and its commit gate, the hand-off to review, coordination status placement, rejection and review cycles, the `single_branch` write-checkout gates, discarding a single-branch Mission, consolidating with stray untracked files, re-finalize keeping started lanes | authored-content Arrange (ADR 2026-10-15-1, decision 6) and the `MissionLifecycle` builder | done | 22 ledger rows, 24 gating scenarios |
 | 2b | The remaining lifecycle candidates: owned checkouts, the full coordination workflow, the frozen-lane refusal matrix, the no-op upgrade, a styleguide in the implement prompt, the allocation-failure lane conflict, research placement | – | decided: all stay pytest, each with its reason in the inventory (internals, crafted legacy state, or a cost that a black-box scenario multiplies) | – |
-| 3 | Org charter packs in lint, status and context | a CLI command that registers an org pack ([#6267](https://github.com/spec-kitty/spec-kitty/issues/6267)) | blocked on #6267, outside this epic | 3 integration files can move once it lands |
+| 3 | Org charter packs in lint, status and context | a CLI command that registers an org pack ([#6267](https://github.com/open-kitty/spec-kitty/issues/6267)) | blocked on #6267, outside this epic | 3 integration files can move once it lands |
 | D | Unit tests misplaced in `tests/integration` and `tests/e2e` moved to their module's tree | none | done | 19 files moved; one test that could not fail deleted |
 | R | Duplicate claims verified; unique assertions folded into the surviving tests, then the duplicate retired | none | done | 6 files |
 

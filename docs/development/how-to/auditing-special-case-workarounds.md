@@ -23,7 +23,7 @@ A special-case workaround is a branch that tolerates something the code should
 have fixed or refused. It buys a green test and costs a second authority: the
 tolerated case behaves differently from the canonical path, the two drift, and
 the next change has to keep both working. Issue
-[#6745](https://github.com/spec-kitty/spec-kitty/issues/6745) is the standing
+[#6745](https://github.com/open-kitty/spec-kitty/issues/6745) is the standing
 ticket for finding them; this page is the method it uses and the ledger it
 produced, so the next audit starts from a table instead of a keyword grep.
 
@@ -79,15 +79,15 @@ Then classify each finding — exactly one of:
 
 | Id | Site | Classification | Disposition |
 | --- | --- | --- | --- |
-| S1 | `charter.activation.resolver:216-224` (`_gated`) | workaround for bad data | **Left.** An unknown activation token is logged and kept best-effort, then silently dropped by the filter. Refusing it is reachable from real org-pack content, so it needs an operator decision: [#6527](https://github.com/spec-kitty/spec-kitty/issues/6527) (open, claimed). (removed in 4.0.0) |
+| S1 | `charter.activation.resolver:216-224` (`_gated`) | workaround for bad data | **Left.** An unknown activation token is logged and kept best-effort, then silently dropped by the filter. Refusing it is reachable from real org-pack content, so it needs an operator decision: [#6527](https://github.com/open-kitty/spec-kitty/issues/6527) (open, claimed). (removed in 4.0.0) |
 | S2 | `charter.activation.org_charter:333-341` (`_best_effort_offering_root`) | genuine constraint (weak) | **Left.** `resolve_offering_root()` owns its own fallback chain and returns a `Path`; the wrapper's swallow is the documented best-effort contract of three writers. Tightening it is a refusal change, tracked with S1. (removed in 4.0.0) |
 | S3 | `src/specify_cli/lanes/worktree_allocator.py:1135-1142` | genuine constraint (stale comment) | **Left.** Legacy missions without `coordination_branch` still exist in user repositories and need the `mission_branch` fallback; only the "WP08 will harden it" comment is stale. |
 | S4 | `charter.offering.drg.org_pack_config:649-651` (`ensure_pack_identity`) | workaround for missing data | **Left.** The planned pack_id backfill owns it; the docstring at `:196-206` says loading without a `pack_id` raises only once the pack_id-keyed readers land. (removed in 4.0.0) |
-| S5 | `src/specify_cli/lanes/implement_support.py:602` (`reenter_lane_self_heal`) | workaround for a missing seam | **Left here** (needs an allocator refactor, not a P0-audit PR): [#6898](https://github.com/spec-kitty/spec-kitty/issues/6898). |
+| S5 | `src/specify_cli/lanes/implement_support.py:602` (`reenter_lane_self_heal`) | workaround for a missing seam | **Left here** (needs an allocator refactor, not a P0-audit PR): [#6898](https://github.com/open-kitty/spec-kitty/issues/6898). |
 | S6 | 327 `except Exception  # noqa: BLE001` in `src/` | mixed — **sampled, not reviewed** | **Sampled.** The nine in `charter.activation.context_renderers` are genuine constraints: doctrine rendering degrades to a diagnostic instead of crashing a prompt build. The rest of the 327 are **unreviewed** and this audit does not claim them. (removed in 4.0.0) |
 | S7 | `src/specify_cli/mission_loader/command.py:206-235` | workaround for a missing seam | **Removed in this PR.** The loader kept a byte-identical copy of the runtime's `DiscoveryContext` builder because it was private (its own docstring said so), and mission `up-org-template-fsm-01M06F9K` then had to wire the org tier into both copies. One public builder now: `runtime.next.runtime_bridge_io.build_discovery_context`; a patch-point test proves `mission run` observes it. |
 | S8 | `runtime.next.runtime_bridge_composition:615-645` (module removed by #8496) | production shaped by a test double | **Removed in this PR.** `getattr(result, "invocation_ids", ())`, a `len()` `except TypeError` and `getattr(result, "steps", ())` existed "so test mocks (MagicMock) and real instances both flow through cleanly"; the executor's result type always carries both. The read is direct, the tolerance-pinning test became a contract test, and a non-sized value now raises instead of logging `emitted 0 invocation(s)`. |
-| S9 | `src/specify_cli/ownership/validation.py:150` | workaround for bad data (phantom authority) | **Left.** `continue  # defensive: ignore cycles (validated elsewhere)` names a validator that does not exist; the guard bounds the recursion, so the clean fix is to refuse a cyclic `depends-on` graph where it enters: [#6899](https://github.com/spec-kitty/spec-kitty/issues/6899). |
+| S9 | `src/specify_cli/ownership/validation.py:150` | workaround for bad data (phantom authority) | **Left.** `continue  # defensive: ignore cycles (validated elsewhere)` names a validator that does not exist; the guard bounds the recursion, so the clean fix is to refuse a cyclic `depends-on` graph where it enters: [#6899](https://github.com/open-kitty/spec-kitty/issues/6899). |
 | S10 | `src/specify_cli/upgrade/autocommit.py:221-245` | not a second authority | **Left.** `should_auto_commit_for_worktree` is a documented twin (D-10) of `should_auto_commit`; both are two-line wrappers over one `get_auto_commit_default` decision. Collapsing them is taste, not debt. |
 
 The issue's worked example (the activation "keep the id as given, with a
@@ -105,16 +105,16 @@ hand-rolled variants. Do not re-litigate it.
   They are child issues, not this PR.
 - **The process guard.** The proposal — a reviewer checklist line, a "workaround"
   lens for the adversarial squad, and a naming rule for tolerated paths — is
-  [#6900](https://github.com/spec-kitty/spec-kitty/issues/6900), filed for the
+  [#6900](https://github.com/open-kitty/spec-kitty/issues/6900), filed for the
   operator to accept or reject. It is deliberately **not** in `packs/built-in/`:
   that pack ships to every consumer, and this is in-house review practice.
 
 ## Related
 
-- Issue: [#6745](https://github.com/spec-kitty/spec-kitty/issues/6745)
-- Child issues: [#6527](https://github.com/spec-kitty/spec-kitty/issues/6527),
-  [#6898](https://github.com/spec-kitty/spec-kitty/issues/6898),
-  [#6899](https://github.com/spec-kitty/spec-kitty/issues/6899),
-  [#6900](https://github.com/spec-kitty/spec-kitty/issues/6900)
+- Issue: [#6745](https://github.com/open-kitty/spec-kitty/issues/6745)
+- Child issues: [#6527](https://github.com/open-kitty/spec-kitty/issues/6527),
+  [#6898](https://github.com/open-kitty/spec-kitty/issues/6898),
+  [#6899](https://github.com/open-kitty/spec-kitty/issues/6899),
+  [#6900](https://github.com/open-kitty/spec-kitty/issues/6900)
 - [Review gates: pre-PR / pre-review checklist](review-gates.md)
 - [Quality & Tech-Debt Standing Orders](../reference/quality-and-tech-debt-standing-orders.md)

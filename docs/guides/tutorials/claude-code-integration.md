@@ -348,7 +348,7 @@ spec-kitty agent tasks status          # human-readable lane board
 spec-kitty agent tasks status --json   # machine-readable
 ```
 
-A read-only Mission Status Read API ([#5528](https://github.com/spec-kitty/spec-kitty/issues/5528)) is planned as the contract for a replacement UI, which will live in its own repository.
+A read-only Mission Status Read API ([#5528](https://github.com/open-kitty/spec-kitty/issues/5528)) is planned as the contract for a replacement UI, which will live in its own repository.
 
 ### What You See
 
@@ -630,7 +630,7 @@ Claude Code, Cursor, Windsurf all support slash commands natively. The commands 
 
 ## Getting Help
 
-**Issues**: https://github.com/spec-kitty/spec-kitty/issues
+**Issues**: https://github.com/open-kitty/spec-kitty/issues
 
 **Common Issues**:
 - Template bundling bug → Upgrade to v0.10.9+

@@ -29,7 +29,7 @@ with one function and one line. Standard library only, like ``site_contract.py``
 
 doc-kitty exports no built-artifact check for unpublished routes (its own
 ``assert-build-artifacts`` is not a bin), so core carries this one until
-``spec-kitty/doc-kitty#312`` lands.
+``open-kitty/doc-kitty#312`` lands.
 
 Usage (from the repository root, after ``pnpm run build`` in ``site/``)::
 

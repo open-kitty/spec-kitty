@@ -59,7 +59,7 @@ origin/main — you never do.
 - Terminology canon: it's a **Mission**, never a "feature". Run the terminology
   guard before pushing any prose/doctrine:
   `pytest tests/architectural/test_no_legacy_terminology.py`.
-- Git law: `origin` = your fork, `upstream` = `spec-kitty/spec-kitty`. NEVER push
+- Git law: `origin` = your fork, `upstream` = `open-kitty/spec-kitty`. NEVER push
   to `main`. All shared changes go through a draft PR. `spec-kitty consolidate`
   consolidates lanes into your LOCAL main only; the operator merges to upstream main.
 
@@ -175,6 +175,6 @@ operator before proceeding.
 - [Landing contributor PRs](../how-to/pr-landing.md) — the maintainer landing runbook the
   cadence hands off into.
 - [Quality & tech-debt standing orders](../reference/quality-and-tech-debt-standing-orders.md).
-- [`mission-wrap-up-sequence` procedure](https://github.com/spec-kitty/spec-kitty-open-packs/blob/main/packs/built-in/procedures/mission-wrap-up-sequence.procedure.yaml)
-  and [DIRECTIVE_046](https://github.com/spec-kitty/spec-kitty-open-packs/blob/main/packs/built-in/directives/046-readable-consistent-prs.directive.yaml) — the
+- [`mission-wrap-up-sequence` procedure](https://github.com/open-kitty/open-packs/blob/main/packs/built-in/procedures/mission-wrap-up-sequence.procedure.yaml)
+  and [DIRECTIVE_046](https://github.com/open-kitty/open-packs/blob/main/packs/built-in/directives/046-readable-consistent-prs.directive.yaml) — the
   canonical close-out sequence and readable/consistent-PR standard step 12 of the cadence follows.

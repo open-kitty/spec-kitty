@@ -15,9 +15,9 @@ rot:
 
 See ``docs/development/testing/testing-flakiness.md``.
 
-Retired (planning#57): point 3 above (``test_ci_runs_quarantine_in_a_nonblocking_visible_job``)
+Retired: point 3 above (``test_ci_runs_quarantine_in_a_nonblocking_visible_job``)
 was verified LIVE against the real ``.github/workflows/ci-quality.yml`` — the
-leftover pre-programme GitHub Actions YAML deleted per PROGRAM.md §2. With no
+leftover pre-programme GitHub Actions YAML, since deleted. With no
 workflow YAML left to parse, that check has no remaining subject matter and was
 removed with the file. Points 1-2 (the marker registry and the opt-in gate's
 fail-closed-to-skip semantics) never read a workflow file and stay.

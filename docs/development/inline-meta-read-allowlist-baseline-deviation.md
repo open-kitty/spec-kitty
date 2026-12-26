@@ -14,7 +14,7 @@ related:
 # Deviation: inline-meta-read allow-list governed without a `_baselines.yaml` count baseline
 
 **Status:** Accepted deviation (operator-confirmed).
-**Tracker:** [#3240](https://github.com/spec-kitty/spec-kitty/issues/3240).
+**Tracker:** [#3240](https://github.com/open-kitty/spec-kitty/issues/3240).
 **Governing constraint:** C-006 (ratchet-baseline governance).
 **Recorded by:** mission `meta-json-fail-closed-routing-01KZPJ1F`, WP05 / T025.
 **Governed surface:** `tests/architectural/inline_meta_read_allowlist.yaml`

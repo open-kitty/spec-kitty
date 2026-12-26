@@ -278,7 +278,7 @@ def test_safe_commit_protected_branch(tmp_path: Path) -> None:
     assert err.worktree_root == repo
     assert err.commit_message == "WP01: add alpha"
     message = str(err)
-    # planning#261: safe_commit is mission-agnostic (no mission_slug in
+    # safe_commit is mission-agnostic (no mission_slug in
     # scope), so the message states only what it knows -- the destination is
     # protected -- and leaves the mission-lifecycle remedy (finalize-tasks /
     # mission create) to the mission-aware caller (commit_router.py).
