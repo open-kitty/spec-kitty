@@ -23,9 +23,6 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DOCS_DIR = REPO_ROOT / "docs"
 SITE_PUBLIC = REPO_ROOT / "site" / "public"
 
-#: Non-vacuity floor: 631 pages were published when the set moved to the contract (#6943).
-MINIMUM_PUBLISHED_PAGES = 500
-
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 
@@ -62,7 +59,12 @@ def metadata_problem(metadata: dict[str, str]) -> str | None:
 
 
 def test_the_published_set_is_not_vacuous() -> None:
-    assert len(_published_markdown_files()) >= MINIMUM_PUBLISHED_PAGES
+    # Non-vacuity, not a count floor: retiring pages to Git history (Operation Alexandria) must
+    # not trip this check. The README is always published, so an empty set means the contract
+    # excluded everything.
+    published = _published_markdown_files()
+    assert published, "no published page found"
+    assert REPO_ROOT / "docs" / "README.md" in published
 
 
 @pytest.mark.parametrize("path", _published_markdown_files(), ids=lambda p: str(p.relative_to(REPO_ROOT)))
