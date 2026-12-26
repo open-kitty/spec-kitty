@@ -3,14 +3,18 @@ work_package_id: WP12
 title: Release notes, upgrade guide and docs
 dependencies:
 - WP07
+- WP08
 - WP09
 - WP10
 - WP11
 - WP15
 - WP17
 requirement_refs:
+- C-010
 - FR-010
 - FR-020
+- FR-022
+- FR-023
 planning_base_branch: feat/authored-states-and-asset-guards
 merge_target_branch: feat/authored-states-and-asset-guards
 branch_strategy: Planning artifacts for this mission were generated on feat/authored-states-and-asset-guards. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/authored-states-and-asset-guards unless the human explicitly redirects the landing branch.
@@ -20,6 +24,7 @@ subtasks:
 - T060
 - T061
 - T066
+- T102
 phase: Phase 5 - Release
 history:
 - at: '2026-12-25T19:40:00Z'
@@ -31,6 +36,9 @@ history:
 - at: '2026-12-26T16:30:00Z'
   actor: claude
   action: 'One-code amendment (DM 01MASHVV1J2M2XNFXT3SX6YT70): release notes state MISSION_LEDGER_NOT_FOUND with both routes, no marker; marker caveat on the manual route removed (a re-logged Mission has a ledger and reads; Core offers no route of its own); link Events LAUNCHER.md rewording (Core does not seed)'
+- at: '2026-12-26T18:30:00Z'
+  actor: claude
+  action: 'Re-planned for the Events 13.0.0 full cut (Option C, DM 01MASP5FVGR4QYDJE07CQVRAE1): breaks documented honestly (generated clients, no Python package, no reducer, event_id record order, retired rows and guards, STATUS_LEDGER_UNPARSEABLE and doctor --fix, storage unredacted and not to be published); Core does not seed (item 13 overridden; consumer guidance only, linked); FR-020 revised (full actor served, DM 01MASHG67 rule); T102 added: reconcile WP14''s ADR 2026-10-29-1 amendment, the charter and AGENTS.md with Wayfinder 612f2bf and Events ADR-0011 (charter wording needs the Operator''s confirmation); depends on WP08 too'
 agent_profile: scribe-sally
 authoritative_surface: docs/
 create_intent:
@@ -70,50 +78,50 @@ If this WP was returned from review, the feedback reference is in the status eve
 
 ---
 
-> **External gate.** The joint Events 13.0.0 release (spec C-001), inherited through this WP's dependencies. Do not claim this WP until it holds; if it does not, stop and report.
+
+> **Re-planned 26 Dec 2026 for the Events 13.0.0 full cut** (Operator ruling, Option C; Decision Moment 01MASP5FVGR4QYDJE07CQVRAE1): "breaking changes are documented honestly", and the governance documents are reconciled with Wayfinder, the Events charter and Events ADR-0011. "The proposal" is spec-kitty-events `kitty-specs/events-13-full-cut-01MASNQX/research/interface-proposal.md`, revision 2 (`f1ce85ae`); Events' own break list is its `COMPATIBILITY.md` (Events WP06). Link Events' text; don't restate it.
 
 ## Objectives & Success Criteria
 
-- The upgrade guide and the changelog state the following (FR-010):
-  - the move to Events 13;
-  - status reads and writes go through the Events services, with the runtime they need (native build or Java 25);
-  - close-and-keep: **every Mission made by any released Core before this one, rc9 included, is refused on this Core** (`MISSION_LEDGER_NOT_FOUND`), and the route is to finish or close it on a 12.x release (FR-004; Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70). Say how Core tells, in one line: it asks the Events read service; when the service holds no ledger for the Mission, every status command refuses with that one code and writes nothing. The same code covers a Mission made on this Core whose ledger storage (`kitty-events/`) is not in the checkout: give both routes as the message does. Only `agent mission create` starts a ledger;
-  - Core does not seed: Events' `LAUNCHER.md` ("Missions in progress at the upgrade") is being reworded at the Operator's request to say Core does not seed Missions in progress. Link Events' text rather than restating it;
-  - **a recorded change of basis for review independence (FR-020; Operator ruling, 26 Dec 2026, Decision Moment 01MASGBS5MJAZFXC1VDHY892CD):** reads through the Events read service give the actor as `{tool, role, profile}`, with no model, so the independence check no longer tells apart two actors that differ only in model. State it plainly, as a deliberate change, in the changelog and the upgrade guide;
-  - the storage and the runtime: the default ledger storage is `<main working tree>/kitty-events/`, which the user commits (an opt-in ledger worktree is Events' to document: link `LAUNCHER.md` "The storage folder in git"); the services run as a native build or on Java 25, and macOS natives were dropped (#352), so macOS needs Java 25; the read service is reached through its launcher contract (spec-kitty-events #434);
-  - retired rows: `MissionNextInvoked` is no longer written, and `ProjectInitialized` and `.kittify/canonical-events.jsonl` are no longer written or read (the `canonical` kind of `events tail` is gone); a file already written is left as it is;
-  - lead with the default (Operator ruling on #428, 26 Dec): **finish your open Missions before upgrading to the Events 13 line**. A "log them again" path may be described as consumer guidance only, never automated or offered by Core (#428's guidance: the first move starts with `from_step: null` at the Mission's current step, and its definition is the frozen ref or a `user-defined` marker labelled as re-logged; link Events' text rather than restating it). Say the same on #8581 when the PR lands (comment only with the Operator's go-ahead);
-  - `--trust-assets` and project execution grants;
-  - Missions without Work Packages, and the insufficient-definition refusal;
-  - Work Packages from any step.
-- `docs/architecture/definition-driven-execution.md` describes S1b-α as built and corrects its S4 migration line (`:249`, C-013 dropped).
-- CLAUDE.md:
-  - the Status Model section (the Events 13 continuity fold; Core decides legality; services only);
-  - the Events services section (write-service pin, clients; correct the stale charter pin version);
-  - the 9-lane machine description becomes the recorded lifecycle.
-  The SaaS and Team Kitty sections are another Op's (coordinate; don't edit them).
-- These notes are for the release candidate the Operator cuts after S1b-α and S1b-β land.
+- The upgrade guide and the changelog state, plainly and as breaks where they are breaks (FR-010):
+  - **Events 13 is a full cut.** Core consumes Events only through the generated clients `openkitty-events-mission-write-client` and `openkitty-events-mission-status-client`; the Python `spec-kitty-events` package is no longer a dependency. Both services run as a native build or on Java 25 (macOS natives were dropped, #352, so macOS needs Java 25), started by Core under the launcher contract (#434);
+  - **close-and-keep:** every Mission made by any released Core before this one, rc9 included, is refused on this Core (`MISSION_LEDGER_NOT_FOUND`); the route is to finish or close it on a 12.x release. How Core tells, in one line: it asks the read service; when the service holds no ledger for the Mission, every status command refuses with that one code and writes nothing. The same code covers a Mission made on this Core whose ledger storage (`kitty-events/`) is not in the checkout: give both routes as the message does. Only `agent mission create` starts a ledger;
+  - **Core does not seed.** Finishing open Missions before upgrading is the default. Re-logging a Mission by hand is consumer guidance only, Events' to document (proposal §9 item 13 was overridden by the Core owner; Events was asked to reword it). Link Events' text, and say Core offers no route of its own;
+  - an unparseable ledger line is refused `STATUS_LEDGER_UNPARSEABLE` and repaired by hand; `spec-kitty doctor --fix` repairs a torn tail through Events' repair route (FR-023);
+  - **what Core now reads:** the projections Events serves; Core keeps no reducer of its own. Records are ordered by `event_id` (the same as append order in a ledger only the service wrote); `reviewResult` stays until a later transition carries a new one; cancellation provenance is the last applied transition's;
+  - **review independence (FR-020, revised):** the served actor is the full actor as written; the rule is the Operator's: independent when the roles differ and the profile or the tool differs; a role difference alone never separates. Remove the earlier "the model is not served" statement if any draft carries it;
+  - **storage and publication:** the default ledger storage is `<main working tree>/kitty-events/`, which the user commits; Events serves ledgers unredacted and says ledgers are not to be published. Core writes into them what it already committed in `status.events.jsonl` before (actors, SHAs, review references) and no host or developer value of its own; say so, and link Events' warning;
+  - **retired:** `MissionNextInvoked`, `ProjectInitialized` and `.kittify/canonical-events.jsonl` (the `canonical` kind of `events tail` is gone), `mission-events.jsonl` and `decisions.events.jsonl` writes, the dossier emitters, the status-log merge driver and the status-log-loss guards (FR-004, C-008, Core-owner decision on item 10), the `doing` alias; files already written are left as they are;
+  - the writer-side changes a reader of a ledger may notice (FR-022): claims as annotations, `implementer` recorded at claim, `lane_head` on every transition, no `mission_slug` on rows, Retrospective rows on the Mission ledger;
+  - authority (FR-017 to FR-019): recorded on transition rows (`authority {kind, basis, source}`); a step's `role` authority is enforced and shown but not recorded on Mission rows, which carry no such member (DM 01MARNM05GCCZFW2KV7F85Q561 fallback);
+  - `--trust-assets` and project execution grants; Missions without Work Packages and the insufficient-definition refusal; Work Packages from any step; `on_transition` actions recorded, not executed.
+- `docs/architecture/definition-driven-execution.md` describes S1b-α as built and corrects its S4 migration line (C-013 dropped).
+- CLAUDE.md's Status Model, Events services and Shared Package Boundary sections, and the 9-lane machine description, match the code as merged (T060). The SaaS and Team Kitty sections are another Op's.
+- The governance follow-ups from the approved WP14 are drafted (T102).
+- These notes are for the release candidate the Operator cuts after S1b-α and S1b-β land, on Events `v13.0.0`.
 
 ## Context & Constraints
 
-Read the Mission's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/` and `quickstart.md` before you start. The Operator's planning rulings are in `decisions/` (Decision Moments 01MAQ8GM7J4SYNS2RZWYRC04YZ, 01MAQ8GQ5DNTMH7QM6CN9CBEGG, 01MAQ8GS5EB8686Q97H7MN4SK3, 01MAQ8GV65419AA7GFK3SQ01Q4, 01MAQ93ANZXV38N132XNQ5M67K and 01MAQAGA9YH0R5RM8AV8S597AN).
+Read the Mission's `spec.md`, `plan.md`, `research.md` (R-11), `data-model.md` and `contracts/` before you start.
 
 - **Changelog fragments** follow `docs/changelog/unreleased/README.md` (`<id>.<section>.md`, length limits). Never edit `CHANGELOG.md`.
 - **Gates:** `pytest tests/architectural/test_no_legacy_terminology.py`, the docs tests (`grep -rl "docs/" tests/docs | head`), and Mission-not-feature wording.
 - **Coordination.** The SaaS-residue cleanup Op edits CLAUDE.md's SaaS sections. Rebase onto it first if it has landed.
+- **Charter wording** is confirmed by the Operator before it lands, as WP14's was; draft it, put it in the PR body and the history, and do not merge an unconfirmed charter change.
 
 **Working rules (all WPs)**
 - Purpose before proxy (CLAUDE.md, DIRECTIVE_056). Verify behaviour at public entry points (`move-task`, `mission-type add`, `init`, `finalize-tasks`, `next`), and assert no private structure. Write no coverage-only tests. Keep the negative cases.
 - Use acceptance-first where it gives feedback, and report the real sequence of what you did.
 - No Mission-Type-specific rule (C-004): never branch on `research-inquiry`, `software-dev` or a state or step name.
+- **No compatibility machinery** (spec C-010; Operator ruling, Option C, Decision Moment 01MASP5FVGR4QYDJE07CQVRAE1): no adapter, fallback reader, duplicate writer, Events 12 reading or migration of old ledgers. Core consumes Events only through the generated clients and does not re-fold the ledger: it reads the projections Events serves and interprets them. A break is documented (WP12), not bridged.
 - Run the tests you write or change, your blast radius, and `make test-fast`. Never run the whole suite (`NO_FULL_HEAVY_SUITES_IN_MISSION`). Record the commands and pass/fail counts in the WP history.
 - `ruff check`, `ruff format --check --force-exclude <files>` and `mypy` must be clean on every file you touch, with no new suppressions. Keep complexity ≤ 15.
 - Run `uv sync --frozen --all-extras` in your lane checkout and test with its own `.venv`.
-- Before moving this WP to `for_review`, run `python -m tests._support.specimen_matrix --json` (once WP01 has landed), and record its table and first refusal with `add-history` (spec FR-011).
 - If you need an Operator decision, permission or guidance, ask with AskUserQuestion, never only in prose. Merge and release authority stays with the Operator.
 
 **Out-of-map edits this WP is expected to make** (record a one-line rationale in the WP history when you make them):
-- None expected.
+- `docs/adr/4.x/2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md`, `.kittify/charter/charter.md`, `AGENTS.md` (WP14's): the reconciliation amendment (T102)
+- `docs/adr/RETIRED.md`, `docs/guides/how-to/governance/connect-to-a-charter-service.md`: the carries in T066
 
 ## Branch Strategy
 
@@ -132,48 +140,40 @@ spec-kitty agent action implement WP12 --agent <name> --mission authored-states-
 ### Subtask T058 – Upgrade guide
 
 - **Steps**:
-  1. Add a section to `upgrade-to-4-0.md` covering:
-     - what changed;
-     - which Missions are refused, and how to finish or close them on 12.x (name the last 12.x release);
-     - installing the service runtime;
-     - granting execution to a pack;
-     - what a Mission Type without a lifecycle now means;
-     - `on_transition` actions: recorded, not executed until S4 (FR-016);
-     - authority (FR-017 to FR-019): an edge's `authority` and a step's `role` under the activation's authority source; no source means asserted; a named source is unavailable because Core ships no resolver, which for now is reported and does not block (moves go through as asserted; refusals arrive with the first real resolver); rows record the authority from Events 13.0.0 (hold this claim until spec-kitty-events #429 has landed in the release; if 13.0.0 ships without it, say the authority is enforced and shown in output but not recorded on rows, DM 01MARNM05GCCZFW2KV7F85Q561); cancelling the undertaking needs `operator` authority, built in S4.
-  2. Remove statements made false by this Mission, such as the transitional limitations S1 listed.
+  1. Add a section to `upgrade-to-4-0.md` covering every item above: what changed, which Missions are refused and how to finish or close them on 12.x (name the last 12.x release), installing the service runtime, granting execution to a pack, what a Mission Type without a lifecycle means, transition actions, authority.
+  2. Remove statements made false by this Mission (the transitional limitations S1 listed; any "Events validates transitions" or Python-package wording).
 
-### Subtask T058b – Documenting the manual migration route (Operator ruling, 25 Dec 2026, DM 01MAQSHQMJ7TT3W42471YFXB33)
+### Subtask T058b – The manual route for a Mission in flight (consumer guidance only)
 
-Close-and-keep stands, and Core builds no reader of old logs. The upgrade guide documents, for operators and users who want to carry a Mission forward rather than finish it on 12.x, how to do it by hand with **null-source transitions**:
-1. Note each Work Package's held state on 12.x (`spec-kitty agent tasks status`).
-2. On this Core, record the Mission Type with a `work_package_lifecycle`.
-3. Write each Work Package's position as its first row, `from_lane: null` to the held state, through the service, following Events' re-log guidance. Core offers no CLI route for this: every Core status door refuses a Mission the service holds no ledger for (`MISSION_LEDGER_NOT_FOUND`), by design, so the re-log is made with Events' client, as Events documents.
-
-State plainly that this is a manual operator act, that history before it is not carried, and that the old log stays as it is. Once re-logged, the Mission has a ledger and reads on this Core like any other; nothing else is needed. Link #428's re-log text for Mission-level rows (`NextStepIssued from_step: null` plus a `user-defined` marker) rather than restating it, and note the limit Events states: a storage `status.events.jsonl` holding Events 12 rows still gives `EVENTS_12_LOG`.
+Close-and-keep stands, and Core builds no reader or seeder of old ledgers (C-007, C-010). For users who want to carry a Mission forward rather than finish it on 12.x, point at Events' re-log guidance (the first row of each Work Package `from_lane: null` to its held state, the first Mission row `from_step: null`, written with Events' client). State plainly: it is a manual act outside Core; history before it is not carried; the old log stays as it is; once re-logged, the Mission has a ledger and reads on this Core like any other. Core's status doors refuse a Mission with no ledger by design, so Core offers no CLI route.
 
 ### Subtask T059 – Changelog fragments
 
-- **Steps**: write two fragments, `changed` (Events 13, services, close-and-keep) and `added` (asset guards, grants, finalize from any step, notices, recorded transition actions, authority on edges and steps, Charter rc.12), each within the README's limits.
+- **Steps**: two fragments, `changed` (Events 13 full cut, generated clients, services, close-and-keep, the retired rows and guards, the independence rule) and `added` (asset guards, grants, finalize from any step, notices, recorded transition actions, authority on edges and steps, Charter rc.12, `doctor --fix` status-log repair), each within the README's limits.
 - **Parallel?**: yes.
 
 ### Subtask T060 – Architecture doc and CLAUDE.md
 
 - **Steps**:
-  1. Update `definition-driven-execution.md`: S1b-α as built, the residues left for S1b-β, and S4's remaining scope.
-  2. Update the CLAUDE.md sections named above, editing only those sections. Keep each statement true to the code as merged.
+  1. `definition-driven-execution.md`: S1b-α as built, the residues left for S1b-β, S4's remaining scope.
+  2. CLAUDE.md, only these sections: Status Model (Events serves the projections; Core interprets them and decides legality; no reducer; services only; record order by `event_id`; the "one reducer orders by wall clock" paragraph becomes history); the Events services section (both pins, the `v13.0.0` line, the clients; the read service is launched); Shared Package Boundary (no `spec-kitty-events` dependency; the generated clients from the release index; the drift check covers them); the coordination status-write guard paragraph (retired); the 9-lane machine description (the recorded lifecycle). Keep each statement true to the code as merged.
 
-### Subtask T066 – Retire D-6 wording; issue dispositions
+### Subtask T066 – Retire D-6 wording; carries; issue dispositions
 
 - **Steps**:
-  1. WP14 amended the charter, AGENTS.md's External Contract Packages text and ADR 2026-10-29-1. Check the docs this WP touches for any remaining D-6 wording, and align them.
-  4. Issue dispositions, for the PR body. Don't close anything by hand before the PR merges:
-     - #6195 (lane-transition cut-over): closed by S1b-α (WP05/WP06);
-     - #6608 and #3893 (epics): comment on what S1b-α delivered, and retarget what remains;
-     - #6609 and #6676 are already closed as overtaken (Operator, 25 Dec); don't list them.
+  1. Check the docs this WP touches for remaining D-6 wording, and align them.
+  2. **Carry from WP17:** client 0.2.0rc12 and service-v0.1.0-rc.12 in `connect-to-a-charter-service.md`, the upgrade guide and the changelog fragments; a recorded journey on rc.10 is said to be recorded on rc.10.
+  3. **Carry from Operation Alexandria (#8579):** repoint AGENTS.md's links to the retired ADR 2026-10-22-1 to `docs/adr/RETIRED.md`, and reword its rows 2026-10-22-1 and 2026-10-27-1 to name "ADR 2026-10-29-1 and its Amendment 2026-12-25" without "pending".
+  4. Issue dispositions for the PR body (don't close anything by hand before the PR merges): #6195 closed by S1b-α (WP06); #6608 and #3893 commented and retargeted; #6609 and #6676 are already closed.
 
-- **Carry from WP17 (Charter rc.12).** After WP17, Core refuses an rc.10 Charter service. `docs/guides/how-to/governance/connect-to-a-charter-service.md`, `docs/guides/how-to/installation/upgrade-to-4-0.md` and the existing changelog fragments still name client and service rc.10. Update them to client 0.2.0rc12 and service-v0.1.0-rc.12. Where a recorded journey run names rc.10, say it was recorded on rc.10 rather than re-recording it, unless you can re-run it. `.kittify/release/shared-package-compatibility.json` does not record the Charter client, because the drift check covers only spec-kitty-events. Leave that file as it is, and note the gap in the PR.
+### Subtask T102 – Reconcile WP14's amendment with the full cut (new)
 
-- **Carry from Operation Alexandria (Operator-accepted; #8579, merged as d6be4e70).** Alexandria retired 62 ADRs into `docs/adr/RETIRED.md`, among them 2026-10-22-1 and 2026-10-27-1. AGENTS.md's "Events services (ADR 2026-10-29-1)" bullet (main d6be4e70, L741) still links the deleted ADR 2026-10-22-1 (twice). This WP repoints those links to `docs/adr/RETIRED.md`. `RETIRED.md` rows 2026-10-22-1 and 2026-10-27-1 cite ADR 2026-10-29-1's Amendment 2026-12-25 as pending (S1b-α). Neither retired ADR has an amendment of its own: "its" means ADR 2026-10-29-1 (Curator, 26 Dec). Reword both rows to name "ADR 2026-10-29-1 and its Amendment 2026-12-25" without "pending", since WP14's amendment lands with this Mission. `docs/adr/RETIRED.md` is in this WP's reach (out-of-map edit; note it). Rebase over main first.
+- **Why**: WP14 (approved) amended ADR 2026-10-29-1 and the charter for "services own status ledgers" before the full-cut ruling. The ruling asks Core to reconcile with Wayfinder (`docs/context/architect-ruling-2026-12-26-events-full-cut.md` at wayfinder `612f2bf`, "Projections, not judgement"), the Events charter and Events ADR-0011.
+- **Steps**:
+  1. ADR 2026-10-29-1: add an amendment that records, citing the Wayfinder record and Events ADR-0011: Events releases on one `v*` line (`service-v*` ends; Events ADR-0004 superseded), covering the services, the three contract bundles and the generated client wheels; Events has no Python domain package, so Core consumes only the generated clients and pins the services through `spec-kitty service vendor`; launching is kept apart from the ledger (`contracts/service-launch`); Core does not re-fold the ledger. Name the earlier clauses it overrides (the body's Python-package and `service-vX.Y.Z` wording, the D-9 history), each left as written.
+  2. Charter, External Contract Packages: replace the `spec-kitty-events` package consumption (bounded SemVer range of the Python package, hash-locked) with the generated clients; check the "client side that stays in core" list (the EventBridge port, the launcher, the pinned clients) against what WP06 decided about the EventBridge. Draft only; the Operator confirms the wording.
+  3. AGENTS.md: the same alignment.
+  4. Wayfinder: if Core's ADR now records something Wayfinder does not, draft a note for Wayfinder's lander following Wayfinder's practice; don't push to Wayfinder from this WP.
 
 ### Subtask T061 – Gates
 
@@ -185,19 +185,18 @@ State plainly that this is a manual operator act, that history before it is not 
 
 ## Risks & Mitigations
 
-- **Overclaiming.** State what is not done (S1b-β, S4), and what is not enforced (`limits.network`, read-only repository access).
+- **Overclaiming.** State what is not done (S1b-β, S4), and what is not enforced (`limits.network`, read-only repository access, authority on Mission rows).
+- **Restating Events.** Link Events' `COMPATIBILITY.md` and guides; Core's notes say what changes for a Core user.
 
 ## Review Guidance
 
-- The route for refused Missions is concrete.
-- No claim outruns the code.
-- Only the named CLAUDE.md sections changed.
-
-- Confirm that the implementer ran `ruff`, `ruff format --check` and `mypy` on the touched files, and that the recorded test counts match.
+- Every break is stated as a break; the route for refused Missions is concrete; Core offers no seeding.
+- No claim outruns the code; the independence rule is the Operator's.
+- Only the named CLAUDE.md sections changed; the charter change waits for the Operator's confirmation.
 
 ## Progress & Status
 
-Progress and status live in `status.events.jsonl`, never in this file.
+Progress and status live in the Mission's status log, never in this file.
 
 - Record a note: `spec-kitty agent tasks add-history WP12 --note "<what you did>"`
 - Mark subtasks: `spec-kitty agent tasks mark-status <Txxx> --status done`

@@ -217,7 +217,7 @@
       "wp": "WP15"
     },
     "#428": {
-      "evidence_ref": "WP15 moves Core's Mission-level writers to the .v2 route (29 types, decision rows one form, DM 01MAS5YB); WP05 builds the 13 payloads (T087); OPEN on 26 Dec: not merged; gated on the Events 13.0.0 release",
+      "evidence_ref": "WP15 moves Core's Mission-level writers and readers to Events 13's one Mission envelope (the #428 line, reshaped by the full cut: 32 variants, retrospective rows added)",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -229,7 +229,7 @@
       "wp": "WP15"
     },
     "#429": {
-      "evidence_ref": "spec-kitty-events #429, in Events 13.0.0 (Operator, 26 Dec 2026): WP05 writes the authority record on rows when Core adopts 13.0.0 (FR-019); WP15 on Mission-level step rows. OPEN on 26 Dec: no branch and no PR; if 13.0.0 ships without it, DM 01MARNM05 fallback (enforced, not recorded)",
+      "evidence_ref": "spec-kitty-events #429, in Events 13.0.0 (proposal 3.6): WP06 T085 writes authority {kind, basis, source} on transition rows; Mission rows carry none (DM 01MARNM05 fallback, WP15/WP12)",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -238,10 +238,10 @@
       "source_file": null,
       "title": "Transition rows: an optional authority record (Charter ADR-0097 d5)",
       "verdict": "in-mission",
-      "wp": "WP05"
+      "wp": "WP06"
     },
     "#431": {
-      "evidence_ref": "spec-kitty-events #431, another repository, open: decides 409 LEDGER_UNPARSEABLE vs 500 on the WP route; WP05 maps whichever the 13.0.0 release answers; no Core work owed to it",
+      "evidence_ref": "spec-kitty-events #431, another repository: landed via #439; an unparseable line is 409 LEDGER_UNPARSEABLE on every route, which Core maps to STATUS_LEDGER_UNPARSEABLE (WP05 T029, WP07 T035)",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -253,7 +253,7 @@
       "wp": null
     },
     "#432": {
-      "evidence_ref": "spec-kitty-events #432, another repository, open: lands before 13.0.0 in its own PR; Core's shapes do not change",
+      "evidence_ref": "spec-kitty-events #432, another repository: FollowUpRecorded as a discriminated oneOf in Events 13 (proposal 3.4); WP15 T087 builds the variant",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -275,6 +275,30 @@
       "title": "spec-kitty-events #434: a launcher contract for the read service",
       "verdict": "in-mission",
       "wp": "WP05"
+    },
+    "#436": {
+      "evidence_ref": "spec-kitty-events #436, another repository: the Events 13.0.0 full-cut Mission whose interface proposal (f1ce85ae) S1b-alpha is re-planned around (DM 01MASP5FVGR4QYDJE07CQVRAE1); Core consumes its released rc and final (C-001)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "spec-kitty-events #436: Events 13.0.0 full cut",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#440": {
+      "evidence_ref": "spec-kitty-events #440, another repository: defects answered 500 SERVICE_FAULT, not 409; Core's write seam maps SERVICE_FAULT to EVENTS_SERVICE_FAULT (WP05 T029), no Core work owed on Events' side",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "spec-kitty-events #440: defects are not refusals",
+      "verdict": "not-applicable",
+      "wp": null
     },
     "#4941": {
       "evidence_ref": "Cited for context in research R-3 (the stale-approval ordering class the write service's stale_from_lane refusal covers); no work owed",
@@ -312,6 +336,18 @@
       "verdict": "not-applicable",
       "wp": null
     },
+    "#6093": {
+      "evidence_ref": "Cited for context: the implementer-of-record cases the reducer's seed rule handled; WP06 T093 records implementer at claim time instead (proposal item 3)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "implementer of record (#6093)",
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#6164": {
       "evidence_ref": "Cited for history: hosted surfaces removed from open-core",
       "fr": null,
@@ -325,7 +361,7 @@
       "wp": null
     },
     "#6195": {
-      "evidence_ref": "Lane-transition cut-over to the write service: closed by WP05/WP06",
+      "evidence_ref": "Lane-transition cut-over to the services: closed by WP06 (writes and reads through the seams; EventBridge bound to the write seam)",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -334,7 +370,7 @@
       "source_file": null,
       "title": null,
       "verdict": "in-mission",
-      "wp": "WP05"
+      "wp": "WP06"
     },
     "#6448": {
       "evidence_ref": "Cited for history: status_lanes.py once mirrored the Events Lane enum; WP18 makes the constants Core-local",
@@ -396,6 +432,18 @@
       "verdict": "not-applicable",
       "wp": null
     },
+    "#7860": {
+      "evidence_ref": "Cited for context: the planning evidence window; WP07 T097 re-points its start from the claim commit to the claim transition's lane_head stamp (item 10, pending), rule unchanged",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "planning-lane write branch (#7860)",
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#8454": {
       "evidence_ref": "Cited for context: the zero-WP hold rule stays an authored completes_when",
       "fr": null,
@@ -433,7 +481,7 @@
       "wp": "WP12"
     },
     "#8581": {
-      "evidence_ref": "Break 1 WP18 (zeitgeist bound retired, T086, ahead of the pin bump), break 2 WP05 (consumer contract test), break 3 WP07 (meta.json marker discriminator, DM 01MASGBXV8RNGBYRT2MYCZR486) + WP05 (marker at create) + WP15 + WP12 (notes)",
+      "evidence_ref": "Break 1 WP18 (zeitgeist bound retired, T086, ahead of the cut), break 2 WP06/WP15 (consume Events 13 through the clients); under Option C no Python spec-kitty-events remains (WP08)",
       "fr": null,
       "nfr": null,
       "repo": null,

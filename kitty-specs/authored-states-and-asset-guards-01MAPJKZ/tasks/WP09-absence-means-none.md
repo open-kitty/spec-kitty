@@ -22,6 +22,9 @@ history:
 - at: '2026-12-25T19:40:00Z'
   actor: claude
   action: Prompt generated via /spec-kitty.tasks
+- at: '2026-12-26T18:30:00Z'
+  actor: claude
+  action: 'Events 13 full cut (Option C, DM 01MASP5FVGR4QYDJE07CQVRAE1): scope unchanged; context notes that WP06 removed the Events 12 recordability and the doing alias and WP08 the Events package'
 agent_profile: python-pedro
 authoritative_surface: src/runtime/next/
 create_intent:
@@ -90,6 +93,7 @@ If this WP was returned from review, the feedback reference is in the status eve
 
 Read the Mission's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/` and `quickstart.md` before you start. The Operator's planning rulings are in `decisions/` (Decision Moments 01MAQ8GM7J4SYNS2RZWYRC04YZ, 01MAQ8GQ5DNTMH7QM6CN9CBEGG, 01MAQ8GS5EB8686Q97H7MN4SK3, 01MAQ8GV65419AA7GFK3SQ01Q4, 01MAQ93ANZXV38N132XNQ5M67K and 01MAQAGA9YH0R5RM8AV8S597AN).
 
+- **After the Events 13 cut** (Option C, Decision Moment 01MASP5FVGR4QYDJE07CQVRAE1): WP06 has already removed `lifecycle_definition.py`'s Events 12 recordability (T039) and the `doing` alias (T040), and WP08 has removed the `spec-kitty-events` package. A Mission without Work Packages writes no work-package row through the write seam; its Mission-level rows still go through WP15's route.
 - **Call sites that assume a lifecycle** (steps lens, Q4):
   - `transitions.validate_transition(lifecycle=)`, `emit._resolve_work_package_lifecycle`, `transition_pipeline:352`;
   - `tasks_transition_core._decided_by:835`, `lanes/recovery.py:77`;

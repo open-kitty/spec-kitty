@@ -8,6 +8,8 @@ dependencies:
 - WP11
 - WP15
 requirement_refs:
+- C-001
+- FR-010
 - FR-011
 - NFR-001
 - NFR-003
@@ -20,6 +22,7 @@ subtasks:
 - T063
 - T064
 - T065
+- T103
 phase: Phase 5 - Release
 history:
 - at: '2026-12-25T19:40:00Z'
@@ -31,6 +34,9 @@ history:
 - at: '2026-12-26T16:30:00Z'
   actor: claude
   action: 'One-code amendment (DM 01MASHVV1J2M2XNFXT3SX6YT70): marker-keyed branch removed; one negative journey, a Mission the service holds no ledger for, refused MISSION_LEDGER_NOT_FOUND with nothing written'
+- at: '2026-12-26T18:30:00Z'
+  actor: claude
+  action: 'Events 13 full cut (Option C, DM 01MASP5FVGR4QYDJE07CQVRAE1): T103 added, the final v13.0.0 pins and a re-run of the journeys on them (gate: the v13.0.0 tag); ''nothing written'' read from the served history or transitionCount; journeys run against the real pinned services'
 agent_profile: python-pedro
 authoritative_surface: tests/integration/
 create_intent:
@@ -114,7 +120,7 @@ Read the Mission's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contra
 - If you need an Operator decision, permission or guidance, ask with AskUserQuestion, never only in prose. Merge and release authority stays with the Operator.
 
 **Out-of-map edits this WP is expected to make** (record a one-line rationale in the WP history when you make them):
-- None expected.
+- `pyproject.toml`, `uv.lock`, `.kittify/release/shared-package-compatibility.json`, `pins/write-service.source.yaml`, `pins/read-service.source.yaml` (WP05's): the final pins (T103)
 
 ## Branch Strategy
 
@@ -133,13 +139,13 @@ spec-kitty agent action implement WP13 --agent <name> --mission authored-states-
 ### Subtask T062 – Research-inquiry acceptance journey
 
 - **Steps**:
-  1. In `tests/integration/test_research_inquiry_journey.py`, drive the journey above with the CLI runner in a temp repository, with the Events services available as the suite's integration tests provide them.
+  1. In `tests/integration/test_research_inquiry_journey.py`, drive the journey above with the CLI runner in a temp repository, with the real pinned Events services from WP05's harness (`tests/_support/events_services.py`).
   2. Assert after each step: the state read through the read service, `definition` on the rows, and the authored names.
   3. Assert that the Mission's `next` reaches `end`.
 
 ### Subtask T063 – Negative journeys
 
-- **Steps**: in the same file, one test per refusal listed above. Assert the code, the guard or Mission named, and that nothing was written (the WP's history length is unchanged: read `WorkPackageHistory.records` length, or `transitionCount`, which counts lane rows only).
+- **Steps**: in the same file, one test per refusal listed above. Assert the code, the guard or Mission named, and that nothing was written (the WP's history length is unchanged: read the served history (`wp_history`) length, or `transitionCount`, which counts transition ids only).
 - **Parallel?**: yes.
 
 ### Subtask T064 – Software-dev control journey
@@ -153,6 +159,15 @@ spec-kitty agent action implement WP13 --agent <name> --mission authored-states-
   1. Run `python -m tests._support.specimen_matrix --json`.
   2. Record the table in the WP history with `add-history`, and paste it into the PR's Tests run section.
   3. If any step is refused before `end`, report it as a deficiency, naming the code. Do not paper over it.
+
+### Subtask T103 – Final pins: Events `v13.0.0` (new; re-plan, 26 Dec 2026)
+
+- **Gate**: Events tags `v13.0.0` (the Operator's act, after Core's rc integration). This is the last step of the sequence `v13.0.0-rc.N` → Core integrates (WP05–WP15) → `v13.0.0` → this subtask. Events never waits on a Core release, so there is no circular dependency: Core's rc feedback can only delay Events' final tag.
+- **Steps**:
+  1. Move both clients to `>=13,<14` resolving `13.0.0` from core's release index, hash-locked against the release's checksums; update `shared-package-compatibility.json`.
+  2. `spec-kitty service vendor --service write-service --tag v13.0.0` and the same for `read-service`.
+  3. Re-run this WP's journeys (T062–T064) and the specimen matrix (T065) on the final pins, and record the results.
+  4. If anything in the final differs from the rc in a way Core sees, stop and report; do not adapt silently.
 
 ## Test Strategy
 

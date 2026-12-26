@@ -203,12 +203,8 @@
         "pins/write-service.source.yaml",
         "pyproject.toml",
         "scripts/release/build_simple_index.py",
-        "src/runtime/next/_internal_runtime/events.py",
-        "src/specify_cli/cli/commands/agent/tasks_transition_core.py",
         "src/specify_cli/consolidation/entry_preflight.py",
         "src/specify_cli/consolidation/preflight.py",
-        "src/specify_cli/coordination/status_transition.py",
-        "src/specify_cli/core/mission_payload.py",
         "src/specify_cli/lanes/for_review_gate.py",
         "src/specify_cli/lanes/implement_support.py",
         "src/specify_cli/lanes/lane_checkout.py",
@@ -216,24 +212,19 @@
         "src/specify_cli/services/host.py",
         "src/specify_cli/services/launcher.py",
         "src/specify_cli/services/policies.py",
-        "src/specify_cli/status/emit.py",
-        "src/specify_cli/status/models.py",
-        "src/specify_cli/status/transition_pipeline.py",
-        "src/specify_cli/status/wire_payload.py",
-        "src/specify_cli/status/write_service_protocol.py",
-        "tests/status/test_events13_write.py",
+        "src/specify_cli/status/read_client.py",
+        "src/specify_cli/status/write_client.py",
+        "tests/_support/events_services.py",
+        "tests/status/test_events_client_seams.py",
         "uv.lock"
       ],
       "predicted_surfaces": [
         "api",
         "artifact-rendering",
         "legacy-cleanup",
-        "tests",
         "tracker-integration"
       ],
       "depends_on_lanes": [
-        "lane-a",
-        "lane-d",
         "lane-n",
         "lane-q",
         "lane-r"
@@ -246,19 +237,36 @@
         "WP06"
       ],
       "write_scope": [
+        "src/runtime/next/_internal_runtime/events.py",
+        "src/runtime/next/board_status.py",
+        "src/specify_cli/cli/commands/agent/tasks_transition_core.py",
+        "src/specify_cli/coordination/status_transition.py",
+        "src/specify_cli/migration/backfill_runtime_state.py",
+        "src/specify_cli/migration/verdict_provenance_backfill.py",
+        "src/specify_cli/migration/wp_status_backfill.py",
+        "src/specify_cli/status/_unsafe.py",
+        "src/specify_cli/status/emit.py",
         "src/specify_cli/status/lane_reader.py",
-        "src/specify_cli/status/read_client.py",
+        "src/specify_cli/status/models.py",
         "src/specify_cli/status/read_surface.py",
         "src/specify_cli/status/reducer.py",
         "src/specify_cli/status/store.py",
+        "src/specify_cli/status/transition_pipeline.py",
+        "src/specify_cli/status/validate.py",
+        "src/specify_cli/status/wire_payload.py",
+        "src/specify_cli/status/write_service_protocol.py",
+        "tests/status/test_events13_write.py",
         "tests/status/test_read_service_reads.py"
       ],
       "predicted_surfaces": [
         "api",
+        "artifact-rendering",
         "legacy-cleanup",
         "tracker-integration"
       ],
       "depends_on_lanes": [
+        "lane-a",
+        "lane-d",
         "lane-e"
       ],
       "parallel_group": 7
@@ -271,13 +279,15 @@
       "write_scope": [
         "src/runtime/next/next_invocation_lifecycle.py",
         "src/runtime/next/progression_record.py",
+        "src/specify_cli/core/mission_payload.py",
         "src/specify_cli/decisions/emit.py",
+        "src/specify_cli/retrospective/lifecycle_events.py",
+        "src/specify_cli/retrospective/summary.py",
         "src/specify_cli/status/lifecycle_events.py",
         "tests/next/test_mission_rows_through_services.py"
       ],
       "predicted_surfaces": [
         "api",
-        "artifact-rendering",
         "legacy-cleanup",
         "tracker-integration"
       ],
@@ -295,15 +305,14 @@
       "write_scope": [
         ".gitattributes",
         "src/mission_runtime/claim_commit.py",
-        "src/runtime/next/board_status.py",
         "src/specify_cli/consolidation/bookkeeping_projection.py",
         "src/specify_cli/consolidation/drivers.py",
         "src/specify_cli/coordination/status_surface_guard.py",
         "src/specify_cli/status/doctor.py",
         "src/specify_cli/status/event_log_merge.py",
         "src/specify_cli/status/ledger_guard.py",
-        "src/specify_cli/status/validate.py",
-        "tests/status/test_closed_mission_refusal.py"
+        "tests/status/test_closed_mission_refusal.py",
+        "tests/status/test_status_log_repair_doctor.py"
       ],
       "predicted_surfaces": [
         "api",
@@ -323,10 +332,11 @@
         "WP08"
       ],
       "write_scope": [
-        "src/specify_cli/migration/backfill_runtime_state.py",
-        "src/specify_cli/migration/verdict_provenance_backfill.py",
-        "src/specify_cli/migration/wp_status_backfill.py",
-        "tests/architectural/test_no_events_state_vocabulary.py"
+        "scripts/release/check_shared_package_drift.py",
+        "src/specify_cli/dossier/__init__.py",
+        "src/specify_cli/dossier/events.py",
+        "tests/architectural/test_no_events_package.py",
+        "tests/architectural/test_shared_package_boundary.py"
       ],
       "predicted_surfaces": [
         "api",
@@ -390,7 +400,7 @@
         "workspace"
       ],
       "depends_on_lanes": [
-        "lane-e",
+        "lane-f",
         "lane-i",
         "lane-o"
       ],
@@ -415,6 +425,7 @@
       ],
       "depends_on_lanes": [
         "lane-g",
+        "lane-h",
         "lane-i",
         "lane-j",
         "lane-k",
@@ -434,7 +445,6 @@
       ],
       "predicted_surfaces": [
         "api",
-        "tests",
         "tracker-integration"
       ],
       "depends_on_lanes": [
@@ -447,7 +457,7 @@
       "parallel_group": 13
     }
   ],
-  "computed_at": "2026-12-26T16:15:25.043578+00:00",
+  "computed_at": "2026-12-26T17:39:19.340528+00:00",
   "computed_from": "dependency_graph+ownership",
   "planning_artifact_wps": [],
   "planning_commit_sha": "5b203a2eece1803edf4a657dd0458393d7a746c6"

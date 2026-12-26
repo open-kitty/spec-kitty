@@ -1,17 +1,21 @@
 ---
 work_package_id: WP08
-title: Events vocabulary out of Core
+title: No Events package in Core
 dependencies:
-- WP07
 - WP04
+- WP07
 requirement_refs:
+- C-010
 - FR-003
+- FR-010
 - SC-004
 planning_base_branch: feat/authored-states-and-asset-guards
 merge_target_branch: feat/authored-states-and-asset-guards
 branch_strategy: Planning artifacts for this mission were generated on feat/authored-states-and-asset-guards. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/authored-states-and-asset-guards unless the human explicitly redirects the landing branch.
 subtasks:
-- T042
+- T099
+- T100
+- T101
 - T043
 phase: Phase 3 - Core owns its rules
 history:
@@ -21,24 +25,28 @@ history:
 - at: '2026-12-26T16:00:00Z'
   actor: claude
   action: 'Events 13 readiness amendment (Decision Moment 01MASGBG66E2PQ8TDJQJJKMH5D): T038 and T041 moved to WP18; T039 and T040 moved to WP05; T042 path corrected'
+- at: '2026-12-26T18:30:00Z'
+  actor: claude
+  action: 'Re-planned for the Events 13.0.0 full cut (Option C, DM 01MASP5FVGR4QYDJE07CQVRAE1): retitled ''No Events package in Core''; T042 moved to WP06; T099 (remaining spec_kitty_events imports), T100 (dossier/events.py deleted, item 14) and T101 (the spec-kitty-events dependency dropped from pyproject, uv.lock and the shared-package boundary; the clients'' entries kept; the index keeps serving spec-kitty-events for earlier Core releases) added; T043''s gate widened to no spec_kitty_events import at all'
 agent_profile: python-pedro
-authoritative_surface: tests/architectural/test_no_events_state_vocabulary.py
+authoritative_surface: tests/architectural/test_no_events_package.py
 create_intent:
-- tests/architectural/test_no_events_state_vocabulary.py
+- tests/architectural/test_no_events_package.py
 execution_mode: code_change
 model: ''
 owned_files:
-- src/specify_cli/migration/wp_status_backfill.py
-- src/specify_cli/migration/verdict_provenance_backfill.py
-- src/specify_cli/migration/backfill_runtime_state.py
-- tests/architectural/test_no_events_state_vocabulary.py
+- src/specify_cli/dossier/events.py
+- src/specify_cli/dossier/__init__.py
+- scripts/release/check_shared_package_drift.py
+- tests/architectural/test_shared_package_boundary.py
+- tests/architectural/test_no_events_package.py
 role: implementer
 tags: []
 task_type: implement
 tracker_refs: []
 ---
 
-# Work Package Prompt: WP08 – Events vocabulary out of Core
+# Work Package Prompt: WP08 – No Events package in Core
 
 ## ⚡ Do This First: Load Agent Profile
 
@@ -58,24 +66,30 @@ If this WP was returned from review, the feedback reference is in the status eve
 
 ---
 
-> **External gate.** The joint Events 13.0.0 release: spec-kitty-events 13.0.0 tagged and on core's release index, the write and read service clients (#405) published, the launcher contract (#404) and the read fields (#411) included, and every maintained reader on 13 (spec C-001). Do not claim this WP until it holds; if it does not, stop and report.
+
+> **Re-planned 26 Dec 2026 for the Events 13.0.0 full cut** (Operator ruling, Option C; Decision Moment 01MASP5FVGR4QYDJE07CQVRAE1). Events retires its Python domain package; Core consumes Events only through the generated clients. This WP removes what is left of the Python `spec-kitty-events` from Core, keeps it out with a gate, and drops the dependency. The raw-row migrations (T042) moved to WP06, because WP06 deletes the appends they used.
 
 ## Objectives & Success Criteria
 
-- Core imports no Events state vocabulary or transition rule: no `Lane`, `validate_transition` or `_ALLOWED_TRANSITIONS`, from either `spec_kitty_events.status` or `.diary` (FR-003, SC-004). An architectural gate enforces this and fails when an import is planted. WP18 and WP05 remove the imports; this WP proves none is left and keeps it so.
-- Status migrations that write raw rows are retired.
+- Core's source imports nothing from `spec_kitty_events`, in any form (FR-003, SC-004, revised). An architectural gate enforces it and fails when an import is planted.
+- The `spec-kitty-events` dependency is gone from `pyproject.toml` and `uv.lock`, and its entries from the shared-package boundary (the manifest, the drift check, the two architectural gates). The two generated clients keep their entries (WP05).
+- Core's release index still serves `spec-kitty-events` for earlier Core releases (`EXTERNAL_SOURCES` unchanged here).
+- The dossier emitters are deleted (`dossier/events.py`; proposal §9 item 14).
 
 ## Context & Constraints
 
-Read the Mission's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/` and `quickstart.md` before you start. The Operator's planning rulings are in `decisions/` (Decision Moments 01MAQ8GM7J4SYNS2RZWYRC04YZ, 01MAQ8GQ5DNTMH7QM6CN9CBEGG, 01MAQ8GS5EB8686Q97H7MN4SK3, 01MAQ8GV65419AA7GFK3SQ01Q4, 01MAQ93ANZXV38N132XNQ5M67K and 01MAQAGA9YH0R5RM8AV8S597AN).
+Read the Mission's `spec.md`, `plan.md`, `research.md` (R-11) and Core's inventory `research/core-events-consumption-map.md` before you start.
 
-- **Imports already removed before this WP** (readiness audit B1): `status_lanes.py:17` and `decisions/index_fold.py:52` by WP18; `tasks_transition_core.py:283-284, 900-902`, `lifecycle_definition.py:73, 152` and `status/transitions.py` `ALLOWED_TRANSITIONS` by WP05 with the pin bump. If the gate finds one left, remove it here and record the rationale.
-- **Migration rules.** CLAUDE.md "Migration Ledger Model": never edit a shipped migration. Supersede it through `SUPERSEDED_MIGRATIONS`, or retire a non-migration command with a named refusal.
+- **Imports left after WP06 and WP15** (check with `git grep -n "spec_kitty_events" src`; the map lists them at lane-q): the `mission_next` constants and payload models (`engine.py`, `events.py`, `state/retention.py`, `consolidation/undertaking_landing.py`, `mission_v1/events.py`), the `decisionpoint` / `decision_moment` names (`_decisions_doctor.py`, `fork.py`, `service.py`, `index_fold.py`), `MISSION_CREATED`, `normalize_event_id` and `validate_event` (`mission_check_prerequisites.py`, `status/validate.py`), `SpecKittyEventsError` (`migration/mission_state.py`), the dossier payload models (`dossier/events.py`), and any module-level or function-level import WP06 and WP15 did not reach. WP06 and WP15 remove those in files they move; this WP sweeps the rest.
+- **What replaces them.** An event type's name is the generated client's discriminator value (its variant's `event_type` const); where Core names a type for its own use, a Core-local constant. A payload is the generated model. An Events 12 helper with no Events 13 meaning (`normalize_event_id`; the service mints ids) goes.
+- **The boundary files.** `.kittify/release/shared-package-compatibility.json`, `scripts/release/check_shared_package_drift.py`, `.github/workflows/check-spec-kitty-events-alignment.yml` (the drift monitor: it keeps running over the clients' entries), `tests/architectural/test_shared_package_boundary.py`, `tests/architectural/test_pyproject_shape.py`, and the consumer contract tests `tests/contract/spec_kitty_events_consumer/` (they test the Python package, which Core no longer consumes).
+- **Migration rules.** CLAUDE.md "Migration Ledger Model": never edit a shipped migration; supersede it.
 
 **Working rules (all WPs)**
 - Purpose before proxy (CLAUDE.md, DIRECTIVE_056). Verify behaviour at public entry points (`move-task`, `mission-type add`, `init`, `finalize-tasks`, `next`), and assert no private structure. Write no coverage-only tests. Keep the negative cases.
 - Use acceptance-first where it gives feedback, and report the real sequence of what you did.
 - No Mission-Type-specific rule (C-004): never branch on `research-inquiry`, `software-dev` or a state or step name.
+- **No compatibility machinery** (spec C-010; Operator ruling, Option C, Decision Moment 01MASP5FVGR4QYDJE07CQVRAE1): no adapter, fallback reader, duplicate writer, Events 12 reading or migration of old ledgers. Core consumes Events only through the generated clients and does not re-fold the ledger: it reads the projections Events serves and interprets them. A break is documented (WP12), not bridged.
 - Run the tests you write or change, your blast radius, and `make test-fast`. Never run the whole suite (`NO_FULL_HEAVY_SUITES_IN_MISSION`). Record the commands and pass/fail counts in the WP history.
 - `ruff check`, `ruff format --check --force-exclude <files>` and `mypy` must be clean on every file you touch, with no new suppressions. Keep complexity ≤ 15.
 - Run `uv sync --frozen --all-extras` in your lane checkout and test with its own `.venv`.
@@ -83,8 +97,10 @@ Read the Mission's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contra
 - If you need an Operator decision, permission or guidance, ask with AskUserQuestion, never only in prose. Merge and release authority stays with the Operator.
 
 **Out-of-map edits this WP is expected to make** (record a one-line rationale in the WP history when you make them):
-- `src/specify_cli/upgrade/supersession.py`: supersede the raw-row migrations, if they are registered migrations (T042)
-- Any `src/` module where the gate finds an Events vocabulary import left behind (T043)
+- `pyproject.toml`, `uv.lock`, `.kittify/release/shared-package-compatibility.json` (WP05's): drop `spec-kitty-events` (T101)
+- `tests/architectural/test_pyproject_shape.py`: drop the `spec-kitty-events` expectations (T101)
+- `.github/workflows/check-spec-kitty-events-alignment.yml`: keep it checking the clients; rename only if the Core owner asks (T101)
+- any `src/` module where an `spec_kitty_events` import is left (T099)
 
 ## Branch Strategy
 
@@ -100,44 +116,54 @@ spec-kitty agent action implement WP08 --agent <name> --mission authored-states-
 
 ## Subtasks & Detailed Guidance
 
-### Moved out of this WP (26 Dec 2026, Decision Moment 01MASGBG66E2PQ8TDJQJJKMH5D)
+### Moved or retired (re-plan, 26 Dec 2026)
 
-Events 13 removes names Core imports at module level, so WP05's pin bump could not import Core while these fixes waited here (readiness audit B1). The Operator ruled "Prep WP now + fold into WP05":
-- **T038** (Core-local state constants) and **T041** (the reopen pair in Core, with its force-rule test) moved to **WP18**, which lands on Events 12 ahead of WP05.
-- **T039** (Events transition rules and the Events 12 checks) and **T040** (the `doing` alias) moved to **WP05**: they are Events 12's own rules, not behaviour-preserving there, so they go with the pin bump.
+- **T042** (retire the raw-row migrations) moved to **WP06**: WP06 deletes the appends they call.
+- T038 and T041 went to WP18 and T039 and T040 to WP05 earlier (Decision Moment 01MASGBG66E2PQ8TDJQJJKMH5D); T039 and T040 are now WP06's.
 
-What remains here is the retirement of the raw-row migrations and the gate that keeps the vocabulary out.
-
-### Subtask T042 – Retire raw-row status migrations
+### Subtask T099 – Remove the remaining `spec_kitty_events` imports
 
 - **Steps**:
-  1. For `migration/wp_status_backfill.py`, `migration/verdict_provenance_backfill.py` and `migration/backfill_runtime_state.py` (the step text said `services/`; corrected 26 Dec): if they are registered migrations, supersede them (`SUPERSEDED_MIGRATIONS`, CLAUDE.md).
-  2. If they are commands, make them refuse with a named code pointing at close-and-keep.
-  3. Never let them write a row without `definition`.
+  1. List every import left (`git grep -n "spec_kitty_events" src`, plus dynamic imports: `importlib`, string module names).
+  2. Replace each as above. Keep behaviour: a name that only fed a deleted path goes with it.
+  3. Record each replacement in the history.
 
-### Subtask T043 – Architectural gate
+### Subtask T100 – Delete the dossier emitters (item 14)
 
-- **Steps**: `tests/architectural/test_no_events_state_vocabulary.py` scans `src/` imports with an AST, and fails on any import of `Lane`, `validate_transition`, `_ALLOWED_TRANSITIONS`, `SyncLane`, `LANE_ALIASES` or `DECISION_POINT_TERMINAL_REOPEN` from `spec_kitty_events`. Prove it fails with a planted import in a temp file, as the negative control.
+- **Steps**: delete `dossier/events.py` and its re-export in `dossier/__init__.py`. Nothing calls them and nothing reads their rows (inventory §3). `dossier/models.py` and `dossier/snapshot.py` are a local file snapshot and stay.
+
+### Subtask T101 – Drop the dependency
+
+- **Steps**:
+  1. Remove `spec-kitty-events` from `pyproject.toml`; `uv lock`; confirm `uv.lock` holds no `spec-kitty-events`.
+  2. Remove its entry from `shared-package-compatibility.json`; the drift check and its tests check the two clients.
+  3. Update `test_pyproject_shape.py` and `test_shared_package_boundary.py` so they assert the generated clients' boundary and no `spec-kitty-events`.
+  4. Delete `tests/contract/spec_kitty_events_consumer/`.
+  5. Leave `build_simple_index.py`'s `spec-kitty-events` entry: earlier Core releases resolve it from the same index.
+  6. Run `scripts/release/check_shared_package_drift.py`, both gates and `uv sync --frozen --all-extras --check`.
+
+### Subtask T043 – Architectural gate: no Events package (SC-004, revised)
+
+- **Steps**: `tests/architectural/test_no_events_package.py` scans `src/` with an AST and fails on any `import spec_kitty_events…` or `from spec_kitty_events…`, and on a `spec-kitty-events` requirement in `pyproject.toml`. It subsumes the planned vocabulary gate (`Lane`, `validate_transition`, `_ALLOWED_TRANSITIONS`, `SyncLane`, `LANE_ALIASES`, `DECISION_POINT_TERMINAL_REOPEN` can no longer come from Events at all). Prove it fails with a planted import in a temporary file, as the negative control.
 
 ## Test Strategy
 
-- `python -m pytest tests/architectural/test_no_events_state_vocabulary.py tests/decisions tests/status tests/next -q`, the touched migration tests, plus `make test-fast`.
+- `python -m pytest tests/architectural/test_no_events_package.py tests/architectural/test_pyproject_shape.py tests/architectural/test_shared_package_boundary.py tests/release tests/decisions tests/next tests/dossier -q` (the touched modules' tests; `grep -rl check_shared_package_drift tests/` for the drift check's), plus `make test-fast`.
 
 ## Risks & Mitigations
 
-- **About 545 `Lane.X` uses.** Most stay as Core-local constants until S4 and S1b-β. Do not rename them wholesale (a bulk edit); change only the import source.
+- **About 545 `Lane.X` uses** are Core-local constants since WP18; this WP changes no name wholesale (no bulk edit).
+- **A hidden dynamic import** passes the AST gate; grep for the module name as a string too.
 
 ## Review Guidance
 
-- The gate exists and has a negative control.
-- No Events 12 check remains.
-- No migration writes a row without `definition`.
-
+- No `spec_kitty_events` import and no `spec-kitty-events` dependency remain; the gate has a negative control.
+- The clients' boundary entries are intact; the index still serves `spec-kitty-events` for earlier releases.
 - Confirm that the implementer ran `ruff`, `ruff format --check` and `mypy` on the touched files, and that the recorded test counts match.
 
 ## Progress & Status
 
-Progress and status live in `status.events.jsonl`, never in this file.
+Progress and status live in the Mission's status log, never in this file.
 
 - Record a note: `spec-kitty agent tasks add-history WP08 --note "<what you did>"`
 - Mark subtasks: `spec-kitty agent tasks mark-status <Txxx> --status done`

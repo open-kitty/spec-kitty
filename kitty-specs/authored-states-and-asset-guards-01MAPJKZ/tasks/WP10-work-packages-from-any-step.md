@@ -2,7 +2,7 @@
 work_package_id: WP10
 title: Work Packages from any authored step
 dependencies:
-- WP05
+- WP06
 - WP09
 - WP15
 requirement_refs:
@@ -24,6 +24,9 @@ history:
 - at: '2026-12-26T16:00:00Z'
   actor: claude
   action: 'Events 13 readiness amendment: owns mission_finalize_bootstrap.py; its WPCreated and TasksCompleted leg goes through the Mission-level route, so WP10 depends on WP15'
+- at: '2026-12-26T18:30:00Z'
+  actor: claude
+  action: 'Events 13 full cut (Option C, DM 01MASP5FVGR4QYDJE07CQVRAE1): depends on WP06 (the work-package write seam) instead of WP05; T050 seeds the first row as a TransitionRow (kind transition, from_lane null) through WP06''s path and writes WPCreated and TasksCompleted as Mission-row variants through WP15''s writer (one envelope, no aggregate_id)'
 agent_profile: python-pedro
 authoritative_surface: src/specify_cli/cli/commands/agent/
 create_intent:
@@ -122,10 +125,10 @@ spec-kitty agent action implement WP10 --agent <name> --mission authored-states-
 ### Subtask T050 – Seed Work Packages in the initial state
 
 - **Steps**:
-  1. Seed each WP's first row at the recorded lifecycle's `initial` (not `planned`), through the WP05 write path.
+  1. Seed each WP's first row at the recorded lifecycle's `initial` (not `planned`), through WP06's write path (a `TransitionRow`, `kind: transition`, `from_lane: null`, `to_lane` the lifecycle's `initial`, `definition` set).
   2. A re-run of finalize seeds only new WPs.
-  3. The finalize leg also writes `WPCreated` and `TasksCompleted` (`mission_finalize_bootstrap.py:955-1027`). On Events 13 they are Mission-level `.v2` rows: route them through `record_mission_rows` (WP15's route) with `definition` and the Mission ULID as `mission_id`. `WPCreated` keeps the WP id as `aggregate_id`; its payload is `{mission_id, mission_slug, definition, wp_id, wp_title, actor}` (`legacy/wp.created.v2.legacy.schema.json`, #428, not merged: recheck on the 13.0.0 tag).
-  4. The first WP row is `from_lane: null` at the lifecycle's `initial`, written through `record_work_package_transition`; the service accepts a first move from null for a WP with no rows.
+  3. The finalize leg also writes `WPCreated` and `TasksCompleted` (`mission_finalize_bootstrap.py:955-1027`). On Events 13 they are Mission-level `.v2` rows: write them with WP15's Mission-row builders and writer (Events 13's one envelope `{event_type, at, payload}`, no `aggregate_*`; the payload carries `mission_id` and `definition`; read the `WPCreated` payload from the released `contracts/mission-write` bundle, not from memory).
+  4. The first WP row is `from_lane: null` at the lifecycle's `initial`, written through WP06's write path; the service accepts a first move from `null` for a WP that holds no state (continuity, proposal §3.3).
 
 ### Subtask T051 – Lanes for Work Packages that own no code
 

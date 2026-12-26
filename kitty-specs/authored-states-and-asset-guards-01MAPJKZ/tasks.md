@@ -7,15 +7,20 @@ description: "Work packages for S1b-α: authored states and asset guards"
 **Inputs**: `kitty-specs/authored-states-and-asset-guards-01MAPJKZ/` (spec.md, plan.md, research.md, data-model.md, contracts/, quickstart.md, decisions/)
 **Prerequisites**: plan.md, spec.md, research.md
 
-**Tests**: The spec requires acceptance evidence at public entry points (SC-001 to SC-005, NFR-001). Each work package verifies the behaviour it adds, as CLAUDE.md's test policy and DIRECTIVE_056 require. No coverage-only tests.
+**Tests**: The spec requires acceptance evidence at public entry points (SC-001 to SC-006, NFR-001). Each work package verifies the behaviour it adds, as CLAUDE.md's test policy and DIRECTIVE_056 require. No coverage-only tests.
 
 **Organization**: Subtasks (`Txxx`) roll up into work packages (`WPxx`). Record subtask completion with `spec-kitty agent tasks mark-status <Txxx> --status done`. The event log is the authority, so there are no boxes to tick here.
 
-**External gates** (spec C-001; plan, Technical Context). A work package that depends on a gate must not be claimed until the gate holds. The two gates:
-- **Open Packs 0.5.0 released** (with open-packs#511 renaming the guards' parameter to `mission_directory`): WP01. Holds since 26 Dec (v0.5.0, 1db6950a43); WP01 also waits for WP16.
-- **The joint Events 13.0.0 release** (#404 launcher, #405 write and read clients, #411 read fields, spec-kitty-events #429, the authority record, and spec-kitty-events #434, the read-service launcher contract), with every maintained reader on 13: WP05 and everything after it. Open on 26 Dec: #428 unmerged, #429 with no PR, #431, #432, #434, no `v13.0.0` tag or `service-v*` release after rc.5, contracts still `-SNAPSHOT`.
+**Re-plan, 26 Dec 2026: the Events 13.0.0 full cut (Option C).** The Operator ruled that Core consumes Events only through the OpenAPI contracts and their generated clients, keeps no reducer of its own, reads the projections Events serves and interprets them, and builds no compatibility machinery (Decision Moment 01MASP5FVGR4QYDJE07CQVRAE1). The interface is spec-kitty-events `kitty-specs/events-13-full-cut-01MASNQX/research/interface-proposal.md`, revision 2 (`f1ce85ae`); its §9 Core items are applied as the Core owner decided (plan, "Core-owner positions"). WP05–WP10, WP12, WP13 and WP15 are re-planned; WP and lane ids are kept. Two Core-owner decisions are pending confirmation: the row-set guards (§9 item 10, WP07 T097/T036) and the launch client (§9 item 16, WP05 T092).
 
-WP02, WP03, WP04, WP11, WP16, WP17 and WP18 need no external gate. WP18 lands on Events 12 and is behaviour-preserving; WP05's pin bump depends on it (Decision Moment 01MASGBG66E2PQ8TDJQJJKMH5D). WP17 needs only the Charter rc.12 releases, which are out (26 Dec). They can proceed now against Events 12, because their tests don't depend on the row shape.
+**External gates** (spec C-001; plan, Technical Context). A work package that depends on a gate must not be claimed until the gate holds:
+- **Open Packs 0.5.0 released** (with open-packs#511): WP01. Holds since 26 Dec (v0.5.0, 1db6950a43).
+- **An Events `v13.0.0-rc.N` with the complete interface**: the two services, the three contract bundles (`mission-write`, `mission-status`, `service-launch`) and the generated client wheels `openkitty-events-mission-write-client` and `openkitty-events-mission-status-client`, all at the rc, carrying #429 (the authority record), #432 (the contract side), #434 (the read-service launcher) and the launch split. Gates WP05 and every WP after it. Open on 26 Dec: Events' full-cut Mission (#436) is planned, nothing is released; contracts are `-SNAPSHOT`.
+- **Events `v13.0.0` tagged**: WP13 T103 only (the final pins).
+
+**Release sequence, no circular dependency.** Events `v13.0.0-rc.N` → Core integrates on the rc (WP05 → WP06 → WP15 → WP07 → WP08 → WP09 → WP10 → WP12, WP13) → Events `v13.0.0` → Core's final pins (WP13 T103). Events never depends on a Core release; Core depends only on published Events artefacts. Core's rc feedback can delay Events' final tag, which is a schedule dependency, not a cycle.
+
+WP02, WP03, WP04, WP11, WP14, WP16, WP17 and WP18 need no Events gate (all are approved). There is no Python `spec-kitty-events` 13: Core keeps its 12.x pin only until WP08 removes the dependency, and no new code imports it.
 
 ## Subtask Index
 
@@ -43,27 +48,27 @@ WP02, WP03, WP04, WP11, WP16, WP17 and WP18 need no external gate. WP18 lands on
 | T020 | Evaluate guards before the write, outside any lock | WP04 | |
 | T021 | Name the outcome in every refusal (move-task, next, step transitions) | WP04 | |
 | T022 | Move-level tests for all four outcomes | WP04 | |
-| T023 | Dependency pins: Events 13 and both service clients | WP05 | |
-| T024 | Launch or reach the write service under the #404 contract | WP05 | |
-| T025 | `StatusEvent` with `definition`, open names, `from_lane: null` | WP05 | |
-| T026 | Write rows through the client; stale `from_lane` is re-decided | WP05 | |
-| T027 | Switch the row factory and repair the tests it breaks | WP05 | |
-| T028 | Write-path contract and end-to-end tests | WP05 | |
-| T029 | The read-client seam and its error mapping | WP06 | |
-| T030 | Snapshots from the read service | WP06 | |
+| T023 | Pins: the two generated clients and both services, at the rc (no `spec-kitty-events` 13) | WP05 | |
+| T024 | Launch or reach both services under #434 | WP05 | |
+| T025 | Core's row model is the Events 13 request form (moved from WP05) | WP06 | |
+| T026 | Write work-package rows through the seam; appends deleted (moved from WP05) | WP06 | |
+| T027 | The row factory seeds through the seam; test repairs (moved from WP05) | WP06 | |
+| T028 | Write-path tests (moved from WP05) | WP06 | |
+| T029 | The write and read client seams and their refusal map (moved from WP06) | WP05 | |
+| T030 | Snapshots from the served projections; Core's reducer deleted | WP06 | |
 | T031 | `resolve_status_read` and `lane_reader` through the seam | WP06 | |
-| T032 | History reads (approval stamps, windows, review fields) through the seam | WP06 | |
+| T032 | History walks over the served history; review independence | WP06 | |
 | T033 | Read-path tests | WP06 | |
-| T034 | Move the remaining raw readers to the read seam | WP07 | |
+| T034 | Every remaining reader of the work-package log (moved from WP07) | WP06 | |
 | T035 | The single `MISSION_LEDGER_NOT_FOUND` refusal at every status door | WP07 | |
-| T036 | The status-log merge driver under continuity folding | WP07 | |
-| T037 | Refusal and byte-preservation tests (SC-002) | WP07 | |
+| T036 | Retire the status-log merge driver and its registration | WP07 | |
+| T037 | Refusal, byte-preservation, guard and repair tests (SC-002) | WP07 | |
 | T038 | Core-local state constants replace Events `Lane` (moved from WP08) | WP18 | |
-| T039 | Remove Events transition rules and the Events 12 checks (moved from WP08) | WP05 | |
-| T040 | Remove the `doing` alias for recorded lifecycles (moved from WP08) | WP05 | |
+| T039 | Remove Events transition rules and the Events 12 checks (moved from WP08, then WP05) | WP06 | |
+| T040 | Remove the `doing` alias (moved from WP08, then WP05) | WP06 | |
 | T041 | The decision-point reopen pair defined in Core; force-rule test (moved from WP08) | WP18 | [P] |
-| T042 | Retire status migrations that write raw rows | WP08 | |
-| T043 | Architectural gate: no Events state vocabulary or rules (SC-004) | WP08 | |
+| T042 | Retire the raw-row status migrations (moved from WP08) | WP06 | |
+| T043 | Architectural gate: no Events package (SC-004) | WP08 | |
 | T044 | Delete Core's incumbent lifecycle and its readers | WP09 | |
 | T045 | Refuse a definition that moves Work Packages without a lifecycle | WP09 | |
 | T046 | A named refusal wherever a lifecycle was assumed | WP09 | |
@@ -78,7 +83,7 @@ WP02, WP03, WP04, WP11, WP16, WP17 and WP18 need no external gate. WP18 lands on
 | T055 | Print notices from `mission-type add` and `init` | WP11 | |
 | T056 | Name the guards a forced rollback skipped | WP11 | |
 | T057 | Notice tests (SC-003) | WP11 | |
-| T058 | Upgrade guide: Events 13, close-and-keep, services, grants | WP12 | |
+| T058 | Upgrade guide: the Events 13 cut, close-and-keep, services, grants | WP12 | |
 | T059 | Changelog fragments | WP12 | [P] |
 | T060 | Architecture doc and CLAUDE.md sections | WP12 | |
 | T061 | Terminology and docs gates | WP12 | |
@@ -86,13 +91,13 @@ WP02, WP03, WP04, WP11, WP16, WP17 and WP18 need no external gate. WP18 lands on
 | T063 | Negative journeys (NFR-001) | WP13 | [P] |
 | T064 | Software-dev control journey (NFR-003) | WP13 | [P] |
 | T065 | Run the specimen matrix and record the result | WP13 | |
-| T066 | Align remaining D-6 wording in docs; issue dispositions | WP12 | |
+| T066 | Align remaining D-6 wording in docs; carries; issue dispositions | WP12 | |
 | T067 | Charter amendment (approved wording) | WP14 | |
 | T068 | ADR 2026-10-29-1 amendment superseding D-6 | WP14 | |
 | T069 | AGENTS.md alignment and gates | WP14 | |
-| T070 | Mission-level rows through the write client | WP15 | |
-| T071 | Mission creation through the client | WP15 | |
-| T072 | Mission-level reads and replay through the read client | WP15 | |
+| T070 | Mission-level rows through the write seam | WP15 | |
+| T071 | Mission creation through the seam | WP15 | |
+| T072 | Mission-level reads, replay and the decision index over the Mission history | WP15 | |
 | T073 | Mission-level row tests | WP15 | |
 | T074 | Read and record `on_transition` | WP16 | |
 | T075 | The served path keeps the actions | WP16 | |
@@ -105,11 +110,24 @@ WP02, WP03, WP04, WP11, WP16, WP17 and WP18 need no external gate. WP18 lands on
 | T082 | Enforce authority at the four status doors | WP17 | |
 | T083 | Step `role` where Core performs a step | WP17 | |
 | T084 | Authority tests | WP17 | |
-| T085 | Record the authority on rows (spec-kitty-events #429) | WP05 | |
+| T085 | Record the authority on transition rows (moved from WP05) | WP06 | |
 | T086 | Retire the zeitgeist bound (#8581 item 1; moved from WP15 T071) | WP18 | |
-| T087 | Events 13 payload builders (`mission_id`, `definition`; decision rows one form) | WP05 | |
+| T087 | Mission rows built as the write client's typed variants (moved from WP05) | WP15 | |
 | T089 | Core's guards know the service storage (`kitty-events/`) | WP05 | |
-| T090 | Retire `MissionNextInvoked` and `ProjectInitialized` | WP15 | |
+| T090 | Retire `MissionNextInvoked` and `ProjectInitialized`, with their readers | WP15 | |
+| T091 | The service test harness (real pinned services; no folding double) | WP05 | |
+| T092 | The launch client (Core-owner decision on §9 item 16, pending) | WP05 | |
+| T093 | Claims, implementer and annotation deltas in the Events 13 form | WP06 | |
+| T095 | Retrospective rows on the Mission route | WP15 | |
+| T097 | Retire the row-set guards; re-point the claim commit (§9 item 10, pending) | WP07 | |
+| T098 | Status-log repair in the doctor | WP07 | |
+| T099 | Remove the remaining `spec_kitty_events` imports | WP08 | |
+| T100 | Delete the dossier emitters | WP08 | [P] |
+| T101 | Drop the `spec-kitty-events` dependency | WP08 | |
+| T102 | Reconcile WP14's amendment with the full cut (ADR, charter draft, AGENTS.md) | WP12 | |
+| T103 | Final pins: Events `v13.0.0`, journeys re-run | WP13 | |
+
+Retired ids: T088 (the `meta.json` marker, Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70). T094 and T096 were not used.
 
 ---
 
@@ -207,91 +225,102 @@ Depends on WP02 and WP03.
 
 ---
 
-## Work Package WP05: Events 13 rows written through the write service (Priority: P0)
+## Work Package WP05: Events 13 clients, service launchers and the client seams (Priority: P0)
 
-**Goal**: Every work-package row carries `definition` and authored state names, and is written by the Events write service through its client.
-**Independent Test**: A `move-task` writes a row through the service. The row carries `definition`, and a Work Package's first row has `from_lane: null`. Core holds no direct append path.
+**Goal**: Core can reach both Events services and talk to them only through two seams over the generated clients, with every refusal named; nothing in Core reads or writes status through them yet.
+**Independent Test**: Both services launch under #434 and answer through the seams; every refusal code and anomaly maps to a named outcome; a `404` never reads as empty; `make test-fast` passes.
 **Prompt**: `tasks/WP05-events13-rows-through-write-service.md`
-**Requirement Refs**: FR-001, FR-002, FR-003, FR-004, FR-010, FR-019, C-001
-**External gate**: the joint Events 13.0.0 release (C-001), which carries spec-kitty-events #429 and #434.
+**Requirement Refs**: C-001, C-010, FR-001, FR-010
+**External gate**: Events `v13.0.0-rc.N` with the complete interface.
 
 ### Included Subtasks
 
-T023 Dependency pins: Events 13 and both service clients (WP05)
-T024 Launch or reach the write service under the #404 contract (WP05)
-T025 `StatusEvent` with `definition`, open names, `from_lane: null` (WP05)
-T026 Write rows through the client; stale `from_lane` is re-decided (WP05)
-T027 Switch the row factory and repair the tests it breaks (WP05)
-T028 Write-path contract and end-to-end tests (WP05)
-T085 Record the authority on rows (spec-kitty-events #429) (WP05)
-T039 Remove Events transition rules and the Events 12 checks (WP05)
-T040 Remove the `doing` alias for recorded lifecycles (WP05)
-T087 Events 13 payload builders (WP05)
+T023 Pins: the two generated clients and both services, at the rc (WP05)
+T024 Launch or reach both services under #434 (WP05)
+T092 The launch client (§9 item 16, pending) (WP05)
+T029 The write and read client seams and their refusal map (WP05)
+T091 The service test harness (WP05)
 T089 Core's guards know the service storage (`kitty-events/`) (WP05)
 
 ### Dependencies
 
-Depends on WP01, WP04, WP14, WP17 and WP18. The authority record (FR-019) is folded in here: this WP builds every row and adopts 13.0.0, which carries #429, so a separate WP would only edit these files from outside. T039, T040 and the Events 13 payload builders (T087) are folded in so the pin bump lands green (Operator ruling "Prep WP now + fold into WP05", 26 Dec 2026, Decision Moment 01MASGBG66E2PQ8TDJQJJKMH5D). It teaches Core's guards the service storage (T089). (T088, the `meta.json` marker, was retired with Decision Moment 01MASGBXV8RNGBYRT2MYCZR486, superseded by 01MASHVV1J2M2XNFXT3SX6YT70.)
+Depends on WP14, WP17 and WP18 (all approved). Re-planned 26 Dec (Option C): the `spec-kitty-events>=13` pin is removed; the write cut-over (T025–T028, T085, T039, T040) moved to WP06 and the payload builders (T087) to WP15.
 
 ---
 
-## Work Package WP06: Status reads through the read service (Priority: P0)
+## Work Package WP06: The work-package ledger through the Events services (Priority: P0)
 
-**Goal**: Core's status read door reads through the Events read service, and Core parses no status log.
-**Independent Test**: Snapshots, `resolve_status_read`, history-derived stamps and windows come from the read service, keyed by `mission_id`. A `404`, 422 `EVENTS_12_LOG` and `ledger: events_12` give the typed ledger-not-found that WP07 refuses as `MISSION_LEDGER_NOT_FOUND`; a `404` never reads as an empty overview or zero Work Packages (negative test); and a `discontinuous` anomaly to `STATUS_LOG_DISCONTINUOUS`. Review independence compares the served actor `{tool, role, profile}` (FR-020).
+**Goal**: Core writes and reads work-package rows only through the seams, in the Events 13 forms, and keeps no reducer: the snapshot comes from the served projections, and Core's history walks read the served history.
+**Independent Test**: A `move-task` writes a `TransitionRow` through the service; a claim writes its annotation in the same unit; the snapshot matches the served `WorkPackageState`; the walkers' tests pass on served history; no status door parses a status log.
 **Prompt**: `tasks/WP06-status-reads-through-read-service.md`
-**Requirement Refs**: FR-001, FR-004, FR-020
-**External gate**: the joint Events 13.0.0 release.
+**Requirement Refs**: C-010, FR-001, FR-002, FR-004, FR-019, FR-020, FR-021, FR-022
+**External gate**: Events `v13.0.0-rc.N`.
 
 ### Included Subtasks
 
-T029 The read-client seam and its error mapping (WP06)
-T030 Snapshots from the read service (WP06)
+T025 Core's row model is the Events 13 request form (WP06)
+T026 Write work-package rows through the seam; appends deleted (WP06)
+T093 Claims, implementer and annotation deltas in the Events 13 form (WP06)
+T085 Record the authority on transition rows (WP06)
+T039 Remove Events transition rules and the Events 12 checks (WP06)
+T040 Remove the `doing` alias (WP06)
+T030 Snapshots from the served projections; Core's reducer deleted (WP06)
 T031 `resolve_status_read` and `lane_reader` through the seam (WP06)
-T032 History reads (approval stamps, windows, review fields) through the seam (WP06)
+T032 History walks over the served history; review independence (WP06)
+T034 Every remaining reader of the work-package log (WP06)
+T042 Retire the raw-row status migrations (WP06)
+T027 The row factory seeds through the seam; test repairs (WP06)
+T028 Write-path tests (WP06)
 T033 Read-path tests (WP06)
 
 ### Dependencies
 
-Depends on WP05.
+Depends on WP01, WP04 and WP05. One atomic cut-over (XL): Core keeps no reducer, so the write path and the read path move together.
+
+### Risks & Mitigations
+
+About 116 fold call sites and 90 test files. Keep each repair behaviour-preserving; a test of an Events 12 fold rule is deleted with its reason or pointed at Core's own guarantee.
 
 ---
 
-## Work Package WP07: Remaining readers and the closed-Mission refusal (Priority: P0)
+## Work Package WP07: The one-code refusal, the row-set guards and status-log repair (Priority: P0)
 
-**Goal**: No status reader is left outside the seam, and a Mission the Events services hold no ledger for is refused by name everywhere, before any write, with its log unchanged.
-**Independent Test**: Every status door refuses a Mission the service holds no ledger for (made before S1b, or its `kitty-events/` storage absent from the checkout) with one code, `MISSION_LEDGER_NOT_FOUND`, naming both routes, and writes nothing: no door starts a ledger. The old logs' bytes are unchanged (SC-002; Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70).
+**Goal**: A Mission the services hold no ledger for is refused by name everywhere, before any write; the guards that protected a git-held status log are retired; the doctor repairs a torn tail through Events.
+**Independent Test**: Every status door refuses `MISSION_LEDGER_NOT_FOUND` with both routes and writes nothing, the old logs' bytes unchanged (SC-002); an unparseable line is refused `STATUS_LEDGER_UNPARSEABLE`; `doctor --fix` repairs a torn tail; review range and the planning evidence window start at the claim's `lane_head`.
 **Prompt**: `tasks/WP07-remaining-readers-and-closed-missions.md`
-**Requirement Refs**: FR-004, NFR-001, C-007, SC-002
+**Requirement Refs**: C-007, C-008, C-010, FR-004, FR-023, NFR-001, SC-002
 
 ### Included Subtasks
 
-T034 Move the remaining raw readers to the read seam (WP07)
 T035 The single `MISSION_LEDGER_NOT_FOUND` refusal at every status door (WP07)
-T036 The status-log merge driver under continuity folding (WP07)
-T037 Refusal and byte-preservation tests (SC-002) (WP07)
+T097 Retire the row-set guards; re-point the claim commit (§9 item 10, pending) (WP07)
+T036 Retire the status-log merge driver and its registration (WP07)
+T098 Status-log repair in the doctor (WP07)
+T037 Refusal, byte-preservation, guard and repair tests (WP07)
 
 ### Dependencies
 
-Depends on WP06 and WP15. Land together: the refusal must not land before `agent mission create` writes the first row (WP15 T071), or every new Mission would be refused.
+Depends on WP06 and WP15. Land together: the refusal must not land before `agent mission create` writes the first row (WP15 T071). T034 moved to WP06.
 
 ---
 
-## Work Package WP08: Events vocabulary out of Core (Priority: P1)
+## Work Package WP08: No Events package in Core (Priority: P1)
 
-**Goal**: Core imports no Events state vocabulary or transition rule, kept so by a gate, and no migration writes a raw row.
-**Independent Test**: The architectural gate passes, and fails when an Events `Lane` import is planted. The retired migrations write nothing.
+**Goal**: Core imports nothing from `spec_kitty_events` and no longer depends on it, kept so by a gate.
+**Independent Test**: The gate passes, and fails when an import is planted; `uv.lock` holds no `spec-kitty-events`; the clients' boundary entries pass the drift check.
 **Prompt**: `tasks/WP08-events-vocabulary-out-of-core.md`
-**Requirement Refs**: FR-003, SC-004
+**Requirement Refs**: C-010, FR-003, FR-010, SC-004
 
 ### Included Subtasks
 
-T042 Retire status migrations that write raw rows (WP08)
-T043 Architectural gate: no Events state vocabulary or rules (SC-004) (WP08)
+T099 Remove the remaining `spec_kitty_events` imports (WP08)
+T100 Delete the dossier emitters (WP08)
+T101 Drop the `spec-kitty-events` dependency (WP08)
+T043 Architectural gate: no Events package (SC-004) (WP08)
 
 ### Dependencies
 
-Depends on WP07 and WP04. T038 and T041 moved to WP18, T039 and T040 to WP05 (Decision Moment 01MASGBG66E2PQ8TDJQJJKMH5D).
+Depends on WP07 and WP04. T042 moved to WP06 (it used the appends WP06 deletes).
 
 ---
 
@@ -333,7 +362,7 @@ T053 Finalization tests from any step (WP10)
 
 ### Dependencies
 
-Depends on WP05, WP09 and WP15 (the finalize leg's `WPCreated` and `TasksCompleted` go through WP15's Mission-level route).
+Depends on WP06 (the work-package write path), WP09 and WP15 (the finalize leg's `WPCreated` and `TasksCompleted` go through WP15's Mission-row writer).
 
 ---
 
@@ -359,31 +388,32 @@ Depends on WP03 and WP04.
 
 ## Work Package WP12: Release notes, upgrade guide and docs (Priority: P1)
 
-**Goal**: The release candidate's notes say plainly what changed, that every pre-S1b Mission is refused, and the route to finish or close one.
-**Independent Test**: The docs gates and the terminology guard pass. The upgrade guide names the route and the service requirement.
+**Goal**: The release candidate's notes state every break of the Events 13 cut honestly, that every pre-S1b Mission is refused and the route to finish or close one, and governance is reconciled with the full cut.
+**Independent Test**: The docs gates and the terminology guard pass. The upgrade guide names the route, the service requirement and each retired surface; the ADR and charter drafts cite Wayfinder `612f2bf` and Events ADR-0011.
 **Prompt**: `tasks/WP12-release-notes-and-docs.md`
-**Requirement Refs**: FR-010
+**Requirement Refs**: C-010, FR-010, FR-020, FR-022, FR-023
 
 ### Included Subtasks
 
-T058 Upgrade guide: Events 13, close-and-keep, services, grants (WP12)
+T058 Upgrade guide: the Events 13 cut, close-and-keep, services, grants (WP12)
 T059 Changelog fragments (WP12)
 T060 Architecture doc and CLAUDE.md sections (WP12)
 T061 Terminology and docs gates (WP12)
-T066 Align remaining D-6 wording in docs; issue dispositions (WP12)
+T066 Align remaining D-6 wording in docs; carries; issue dispositions (WP12)
+T102 Reconcile WP14's amendment with the full cut (WP12)
 
 ### Dependencies
 
-Depends on WP07, WP09, WP10, WP11, WP15 and WP17.
+Depends on WP07, WP08, WP09, WP10, WP11, WP15 and WP17. The charter wording in T102 needs the Operator's confirmation before it lands.
 
 ---
 
 ## Work Package WP13: Research-inquiry journey and specimen matrix (Priority: P0)
 
-**Goal**: Demonstrate S1b-α on the real specimen, with negative cases and the software-dev control.
-**Independent Test**: The acceptance tests pass on the released Open Packs 0.5.0 specimen, and the matrix shows no refusal before `end`.
+**Goal**: Demonstrate S1b-α on the real specimen, with negative cases and the software-dev control, against the real Events services; then move to the final Events pins.
+**Independent Test**: The acceptance tests pass on the released Open Packs 0.5.0 specimen, and the matrix shows no refusal before `end`, on the rc and again on `v13.0.0`.
 **Prompt**: `tasks/WP13-research-inquiry-journey.md`
-**Requirement Refs**: FR-011, NFR-001, NFR-003, SC-001
+**Requirement Refs**: C-001, FR-010, FR-011, NFR-001, NFR-003, SC-001
 
 ### Included Subtasks
 
@@ -391,10 +421,11 @@ T062 Research-inquiry acceptance journey (SC-001) (WP13)
 T063 Negative journeys (NFR-001) (WP13)
 T064 Software-dev control journey (NFR-003) (WP13)
 T065 Run the specimen matrix and record the result (WP13)
+T103 Final pins: Events `v13.0.0`, journeys re-run (WP13)
 
 ### Dependencies
 
-Depends on WP04, WP07, WP10 and WP11.
+Depends on WP04, WP07, WP10, WP11 and WP15. T103 waits for the `v13.0.0` tag, the last step of the release sequence.
 
 ---
 
@@ -419,23 +450,25 @@ None. WP05 depends on it.
 
 ## Work Package WP15: Mission-level rows through the Events services (Priority: P0)
 
-**Goal**: A Mission's own progression rows are written and read only through the Events clients (#402), and the progression guarantees are kept.
-**Independent Test**: `next` rows arrive through the client with the frozen definition, and a fresh checkout replays the run through the read client.
+**Goal**: A Mission's own rows are written and read only through the seams, in Events 13's one Mission envelope, and Core folds the decision index and run replay over the served Mission history.
+**Independent Test**: `next` rows arrive through the seam with `definition` and `mission_id`; a fresh checkout replays the run; the decision index rebuilds from the Mission history; Retrospective rows are on the Mission route; no Mission-level file is written or read.
 **Prompt**: `tasks/WP15-mission-level-rows-through-services.md`
-**Requirement Refs**: FR-001, C-008
-**External gate**: the joint Events 13.0.0 release, including #402.
+**Requirement Refs**: C-008, C-010, FR-001, FR-004, FR-019, FR-021, FR-022
+**External gate**: Events `v13.0.0-rc.N`.
 
 ### Included Subtasks
 
-T070 Mission-level rows through the write client (WP15)
-T071 Mission creation through the client (WP15)
-T072 Mission-level reads and replay through the read client (WP15)
+T087 Mission rows built as the write client's typed variants (WP15)
+T070 Mission-level rows through the write seam (WP15)
+T071 Mission creation through the seam (WP15)
+T072 Mission-level reads, replay and the decision index over the Mission history (WP15)
+T095 Retrospective rows on the Mission route (WP15)
+T090 Retire `MissionNextInvoked` and `ProjectInitialized`, with their readers (WP15)
 T073 Mission-level row tests (WP15)
-T090 Retire `MissionNextInvoked` and `ProjectInitialized` (WP15)
 
 ### Dependencies
 
-Depends on WP05 and WP06. WP07 depends on this WP: its `MissionCreated` write at create is the only write that starts a ledger, so it lands before WP07's `MISSION_LEDGER_NOT_FOUND` refusal (Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70).
+Depends on WP05 and WP06. WP07 depends on this WP: its `MissionCreated` write at create is the only write that starts a ledger (Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70).
 
 ---
 
@@ -507,12 +540,13 @@ Depends on WP17 (approved; its lane carries every approved lane). No external ga
 ```mermaid
 flowchart LR
   WP14 --> WP05
-  WP04 --> WP05
   WP11 --> WP16 --> WP01
   WP16 --> WP17 --> WP05
   WP17 --> WP18 --> WP05
   WP17 --> WP12
-  WP01 --> WP05 --> WP06 --> WP15 --> WP07 --> WP08 --> WP09 --> WP10
+  WP05 --> WP06 --> WP15 --> WP07 --> WP08 --> WP09 --> WP10
+  WP01 --> WP06
+  WP04 --> WP06
   WP02 --> WP04
   WP03 --> WP04 --> WP08
   WP03 --> WP09
@@ -520,9 +554,12 @@ flowchart LR
   WP03 --> WP11
   WP04 --> WP11
   WP05 --> WP15
+  WP06 --> WP10
   WP15 --> WP10
-  WP07 & WP09 & WP10 & WP11 & WP15 --> WP12
+  WP07 & WP08 & WP09 & WP10 & WP11 & WP15 --> WP12
   WP04 & WP07 & WP10 & WP11 & WP15 --> WP13
+  EVrc[Events v13.0.0-rc.N] -.gate.-> WP05
+  EVfinal[Events v13.0.0] -.gate.-> T103[WP13 T103]
 ```
 
-MVP: WP02, WP03 and WP04 (asset guards under a grant) can land before the Events gate lifts. The research-inquiry run (WP13) needs everything else.
+The Events cut is serial in Core: WP05 (seams) → WP06 (work-package ledger) → WP15 (Mission rows) → WP07 (refusal, guards, repair) → WP08 (no package). WP15 could run beside WP06 once WP05 lands, at the cost of a wider test merge; the plan keeps them serial. The final pins (WP13 T103) are the only Core step after Events' final tag.
