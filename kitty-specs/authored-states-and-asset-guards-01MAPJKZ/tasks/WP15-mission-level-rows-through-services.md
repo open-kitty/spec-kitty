@@ -7,6 +7,7 @@ dependencies:
 requirement_refs:
 - FR-001
 - C-008
+- FR-019
 planning_base_branch: feat/authored-states-and-asset-guards
 merge_target_branch: feat/authored-states-and-asset-guards
 branch_strategy: Planning artifacts for this mission were generated on feat/authored-states-and-asset-guards. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/authored-states-and-asset-guards unless the human explicitly redirects the landing branch.
@@ -132,7 +133,38 @@ spec-kitty agent action implement WP15 --agent <name> --mission authored-states-
   2. Keep the record-before-journal ordering, and `ProgressionRecordUnwritable` on failure.
   3. Map a previous-row refusal to a named refusal, if the contract has one.
 
+- **Authority (FR-019).** Where #402's route carries the optional authority record (spec-kitty-events #429, in 13.0.0), write it on a step row from WP17's decision for a step with a `role`; leave it absent otherwise.
+
+### Also in scope (Operator, 26 Dec; spec-kitty-events #427)
+
+The Mission-level route also carries:
+- the four DecisionPoint types, written by `decisions/emit.py` today in the envelope `event_id, at, event_type, payload`; drop the Core-minted id;
+- the Mission lifecycle rows: `SpecifyStarted/Completed`, `PlanStarted/Completed`, `TasksStarted/Completed`, `ReviewerSelfApproval`, `MissionReopened`, `FollowUpRecorded`, plus `MissionCreated` (T071).
+
+Move every writer to the route. `decisions/index_fold.py` rebuilds the index from the history route instead of the file. Per the #402 Operator ruling of 26 Dec (about 00:30 UTC), each of the 14 types becomes `.v2`, with v1 removed. `definition` is required (a reference, or the `ungoverned`/`user-defined` marker), `mission_id` is a ULID, the `Idempotency-Key` is scoped per ledger, and the service keeps them in its Mission ledger. Exact field shapes come from #402.
+
+**Decision rows: one form (Operator, first-hand, 26 Dec, Decision Moment 01MAS5YB7F51P5FPMCF4NTT22A; Core's shapes sent to #402, built on #428 at cf96e30).**
+- Deferral and cancellation are written as their own rows: `event_type` `DecisionPointDeferred` / `DecisionPointCanceled` (CloudEvents names `decision.deferred.v2` / `decision.canceled.v2`; the route refuses those as `event_type`). Add `emit_decision_deferred` / `emit_decision_canceled` and call them where `decision defer` / `decision cancel` reach `emit_decision_resolved` today.
+- `decision.resolved.v2`'s `terminal_outcome` is the constant `resolved`. Never write a deferral or cancellation as Resolved.
+- Deferred/Canceled payload: `decision_point_id`, `origin_surface`, `run_id`, `mission_slug`, `mission_type`, `rationale` (required, non-empty), `deferred_by` / `canceled_by`, `state_entered_at`, `recorded_at`, plus `definition` and ULID `mission_id`. No `deferred_until`.
+- `decisions/index_fold.py` reads the three terminal types. Events enforces no ordering or finality: Core keeps deferred → resolved allowed (`is_allowed_terminal_reopen`) and canceled final.
+
+**#428 scope (Operator, 26 Dec, relayed by the Root Dispatcher).** #428 moves 29 Mission-level types to `.v2`. That adds `run.significance.evaluated`, `run.decision.timeoutexpired`, `run.decision.denied`, `mission.started`, `mission.closed`, `mission.completed`, `mission.cancelled` and `mission.phase.entered`. Move any Core writer of these to the route too; check which ones Core writes on the 13.0.0 tag. A foreign row in either ledger makes the Mission unknown on every route; map it to a named refusal, rendered by WP07's helper.
+
+**Lifecycle rows** (#402 branch `issue-402-mission-level-rows`, COMPATIBILITY.md 13.0.0 section; schemas in `src/spec_kitty_events/producer_contract/composed/legacy/*.v2.legacy.schema.json`):
+- (1) `payload.mission_id` (ULID) and `payload.definition` are required on all ten.
+- (2) `aggregate_id` is the Mission's ULID, not its slug, on `MissionCreated`, `Specify/Plan/Tasks` `Started`/`Completed`, `MissionReopened` and `FollowUpRecorded`. A slug is refused, and a mismatch is `MISSION_ID_CONFLICT`. `WPCreated` and `ReviewerSelfApproval` keep the WP as `aggregate_id`.
+- (3) There is no `event_id`; use the `Idempotency-Key` header.
+- (4) Date-time members (`at`, `created_at`, `ReviewerSelfApproval.timestamp`) follow RFC 3339.
+
 ### Subtask T071 – Mission creation through the client
+
+- **Also:** spec-kitty-events #421 retires the hosted Zeitgeist codec before 13.0.0 (Operator ruling). `src/specify_cli/status/lifecycle_events.py:620` imports `spec_kitty_events.zeitgeist_attrs.ZEITGEIST_ATTRS_MAX_BYTES` to bound the actor email on `MissionCreated`. Operation Ghost Town (Operator, 26 Dec) asks whether the bound serves a current requirement. It doesn't. Its only purpose, in `_resolve_local_actor`'s docstring (#74), was to keep a moment from being dropped at Zeitgeist broadcast, a hosted surface removed from open-core in #6164. So **retire the bound and the email-length degrade.** Don't relocate the constant or add an alias.
+
+If the `mission.created` v2 shape itself constrains `actor`, Events owns that validation, and Core surfaces its refusal by name.
+
+**Order:** this Core change must land before Events removes the module. Coordinate the timing with the Events implementer. If 13.0.0 removes the module first, this change has to ship in the same S1b-α release that adopts 13.0.0, which it does, because WP15 is gated on that release.
+
 
 - **Steps**: write the Mission-created row through the client at `agent mission create`. That first write creates the Mission's ledger in the service. Out-of-map in the creation module; record it.
 

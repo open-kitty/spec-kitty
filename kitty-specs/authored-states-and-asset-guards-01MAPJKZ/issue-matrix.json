@@ -48,6 +48,18 @@
       "verdict": "not-applicable",
       "wp": null
     },
+    "#397": {
+      "evidence_ref": "spec-kitty-events #397, another repository: cited for the ConflictResolution pin it broke; WP05 repairs the consumer test, no Core work owed for the issue",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#402": {
       "evidence_ref": "spec-kitty-events #402, another repository: Mission-level rows ship in Events 13.0.0; Core consumes them (WP15)",
       "fr": null,
@@ -132,6 +144,78 @@
       "verdict": "not-applicable",
       "wp": null
     },
+    "#419": {
+      "evidence_ref": "spec-kitty-events #419, another repository: the #418 contract Core consumes",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#421": {
+      "evidence_ref": "spec-kitty-events #421: Events retires zeitgeist_attrs; WP15 drops Core's import",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "in-mission",
+      "wp": "WP15"
+    },
+    "#426": {
+      "evidence_ref": "spec-kitty-events #426 (Ghost Town), another repository; Core consumes 13.0.0",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#427": {
+      "evidence_ref": "Decision and lifecycle rows go through #402's route in 13.0.0; WP15 moves Core's writers",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "in-mission",
+      "wp": "WP15"
+    },
+    "#429": {
+      "evidence_ref": "spec-kitty-events #429, in Events 13.0.0 (Operator, 26 Dec 2026): WP05 writes the authority record on rows when Core adopts 13.0.0 (FR-019); WP15 on Mission-level step rows",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Transition rows: an optional authority record (Charter ADR-0097 d5)",
+      "verdict": "in-mission",
+      "wp": "WP05"
+    },
+    "#4941": {
+      "evidence_ref": "Cited for context in research R-3 (the stale-approval ordering class the write service's stale_from_lane refusal covers); no work owed",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#507": {
       "evidence_ref": "open-packs #507, another repository: the Lab aligns the research-inquiry specimen; Core consumes the released pack (WP01 gate)",
       "fr": null,
@@ -146,6 +230,18 @@
     },
     "#511": {
       "evidence_ref": "open-packs #511, another repository: guard parameter names; Core consumes the release",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#6164": {
+      "evidence_ref": "Cited for history: hosted surfaces removed from open-core",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -204,6 +300,18 @@
       "verdict": "not-applicable",
       "wp": null
     },
+    "#74": {
+      "evidence_ref": "Cited for history: the Zeitgeist email-bound rationale",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#8454": {
       "evidence_ref": "Cited for context: the zero-WP hold rule stays an authored completes_when",
       "fr": null,
@@ -227,6 +335,18 @@
       "title": "<fill at WP-implementation time>",
       "verdict": "deferred-with-followup",
       "wp": null
+    },
+    "#8579": {
+      "evidence_ref": "WP12 carry: repoint AGENTS.md L741 ADR 2026-10-22-1 links to docs/adr/RETIRED.md and reword RETIRED.md amendment rows (Operator-accepted at #8579 merge)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Operation Alexandria: retire ADRs (AGENTS.md L741 link carry)",
+      "verdict": "in-mission",
+      "wp": "WP12"
     },
     "#882": {
       "evidence_ref": "spec-kitty-charter #882, cited for context (reviewer independence for research), another repository",

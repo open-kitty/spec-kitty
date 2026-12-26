@@ -7,6 +7,7 @@ dependencies:
 - WP10
 - WP11
 - WP15
+- WP17
 requirement_refs:
 - FR-010
 planning_base_branch: feat/authored-states-and-asset-guards
@@ -70,6 +71,7 @@ If this WP was returned from review, the feedback reference is in the status eve
   - the move to Events 13;
   - status reads and writes go through the Events services, with the runtime they need (native build or Java 25);
   - close-and-keep: **every Mission made by any released Core before this one, rc9 included, is refused on this Core**, and the route is to finish or close it on a 12.x release;
+  - lead with the default (Operator ruling on #428, 26 Dec): **finish your open Missions before upgrading to the Events 13 line**. A "log them again" path may be described as consumer guidance only, never automated or offered by Core. Say the same on #8581 when the PR lands (comment only with the Operator's go-ahead);
   - `--trust-assets` and project execution grants;
   - Missions without Work Packages, and the insufficient-definition refusal;
   - Work Packages from any step.
@@ -124,12 +126,23 @@ spec-kitty agent action implement WP12 --agent <name> --mission authored-states-
      - which Missions are refused, and how to finish or close them on 12.x (name the last 12.x release);
      - installing the service runtime;
      - granting execution to a pack;
-     - what a Mission Type without a lifecycle now means.
+     - what a Mission Type without a lifecycle now means;
+     - `on_transition` actions: recorded, not executed until S4 (FR-016);
+     - authority (FR-017 to FR-019): an edge's `authority` and a step's `role` under the activation's authority source; no source means asserted; a named source is unavailable because Core ships no resolver, which for now is reported and does not block (moves go through as asserted; refusals arrive with the first real resolver); rows record the authority from Events 13.0.0; cancelling the undertaking needs `operator` authority, built in S4.
   2. Remove statements made false by this Mission, such as the transitional limitations S1 listed.
+
+### Subtask T058b – Documenting the manual migration route (Operator ruling, 25 Dec 2026, DM 01MAQSHQMJ7TT3W42471YFXB33)
+
+Close-and-keep stands, and Core builds no reader of old logs. The upgrade guide documents, for operators and users who want to carry a Mission forward rather than finish it on 12.x, how to do it by hand with **null-source transitions**:
+1. Note each Work Package's held state on 12.x (`spec-kitty agent tasks status`).
+2. On this Core, record the Mission Type with a `work_package_lifecycle`.
+3. Write each Work Package's position as its first row, `from_lane: null` to the held state, through the service. Name the CLI route the implementation offers (for example a first `move-task` from no state). If none exists, document the client call.
+
+State plainly that this is a manual operator act, that history before it is not carried, and that the old log stays as it is.
 
 ### Subtask T059 – Changelog fragments
 
-- **Steps**: write two fragments, `changed` (Events 13, services, close-and-keep) and `added` (asset guards, grants, finalize from any step, notices), each within the README's limits.
+- **Steps**: write two fragments, `changed` (Events 13, services, close-and-keep) and `added` (asset guards, grants, finalize from any step, notices, recorded transition actions, authority on edges and steps, Charter rc.12), each within the README's limits.
 - **Parallel?**: yes.
 
 ### Subtask T060 – Architecture doc and CLAUDE.md
@@ -147,7 +160,9 @@ spec-kitty agent action implement WP12 --agent <name> --mission authored-states-
      - #6608 and #3893 (epics): comment on what S1b-α delivered, and retarget what remains;
      - #6609 and #6676 are already closed as overtaken (Operator, 25 Dec); don't list them.
 
-- **Coordination with Operation Alexandria (Curator).** AGENTS.md's "Events services (ADR 2026-10-29-1)" bullet (main e1ff192f, L741) links ADR 2026-10-22-1, and maybe 2026-10-27-1. Alexandria retires both. Repoint those links to `docs/adr/RETIRED.md`, which Alexandria creates. Alexandria edits AGENTS.md L328, L330–331 and L432 itself; rebase over its PR.
+- **Carry from WP17 (Charter rc.12).** After WP17, Core refuses an rc.10 Charter service. `docs/guides/how-to/governance/connect-to-a-charter-service.md`, `docs/guides/how-to/installation/upgrade-to-4-0.md` and the existing changelog fragments still name client and service rc.10. Update them to client 0.2.0rc12 and service-v0.1.0-rc.12. Where a recorded journey run names rc.10, say it was recorded on rc.10 rather than re-recording it, unless you can re-run it. `.kittify/release/shared-package-compatibility.json` does not record the Charter client, because the drift check covers only spec-kitty-events. Leave that file as it is, and note the gap in the PR.
+
+- **Carry from Operation Alexandria (Operator-accepted; #8579, merged as d6be4e70).** Alexandria retired 62 ADRs into `docs/adr/RETIRED.md`, among them 2026-10-22-1 and 2026-10-27-1. AGENTS.md's "Events services (ADR 2026-10-29-1)" bullet (main d6be4e70, L741) still links the deleted ADR 2026-10-22-1 (twice). This WP repoints those links to `docs/adr/RETIRED.md`. `RETIRED.md` rows 2026-10-22-1 and 2026-10-27-1 cite ADR 2026-10-29-1's Amendment 2026-12-25 as pending (S1b-α). Neither retired ADR has an amendment of its own: "its" means ADR 2026-10-29-1 (Curator, 26 Dec). Reword both rows to name "ADR 2026-10-29-1 and its Amendment 2026-12-25" without "pending", since WP14's amendment lands with this Mission. `docs/adr/RETIRED.md` is in this WP's reach (out-of-map edit; note it). Rebase over main first.
 
 ### Subtask T061 – Gates
 
