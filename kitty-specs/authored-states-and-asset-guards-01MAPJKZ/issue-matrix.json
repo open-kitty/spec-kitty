@@ -337,7 +337,7 @@
       "wp": null
     },
     "#8579": {
-      "evidence_ref": "",
+      "evidence_ref": "WP12 carry: repoint AGENTS.md L741 ADR 2026-10-22-1 links to docs/adr/RETIRED.md and reword RETIRED.md amendment rows (Operator-accepted at #8579 merge)",
       "fr": null,
       "nfr": null,
       "repo": null,
