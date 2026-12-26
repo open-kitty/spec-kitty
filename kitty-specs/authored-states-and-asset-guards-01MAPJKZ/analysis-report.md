@@ -4,27 +4,27 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: authored-states-and-asset-guards-01MAPJKZ
 mission_id: 01MAPJKZB214Z9QNQND5MAZMGB
-generated_at: '2026-12-26T18:52:31.550059+00:00'
-analyzer_agent: unknown
+generated_at: '2026-12-26T19:03:14.715127+00:00'
+analyzer_agent: claude
 input_artifacts:
   spec.md:
     path: .worktrees/authored-states-and-asset-guards-01MAPJKZ-coord/kitty-specs/authored-states-and-asset-guards-01MAPJKZ/spec.md
-    sha256: 0445b385c6d60e23a48f76f1d696d4864e6f65bdb8283f44ac2c9a75708110d2
+    sha256: 84bd34848965d54f95ab74d44794e65e689e6cb640058f83c625c2c974e94710
   plan.md:
     path: .worktrees/authored-states-and-asset-guards-01MAPJKZ-coord/kitty-specs/authored-states-and-asset-guards-01MAPJKZ/plan.md
-    sha256: 6d0acefede9ada0eec2f52628a524a1328a855c8bca89b2004e279d904e209f9
+    sha256: 699c35da217bc060b58093c82448be57dc90b40a78a089a48f2a63bcc5f0bdec
   tasks.md:
     path: .worktrees/authored-states-and-asset-guards-01MAPJKZ-coord/kitty-specs/authored-states-and-asset-guards-01MAPJKZ/tasks.md
-    sha256: c6e7929565c113a6da5998451ec9f785be964645e6569adb3b9be9cad6f32c77
+    sha256: 64388c5da58662ba10f9409d211824c64ac90e0ad12f7a325cd19200fb398cb4
   charter:
     path: .kittify/charter/charter.yaml
     sha256: d58f748015232674f41d64801e4e0f05f4b91771ac76b50a608eab48d6a42996
 verdict: ready
 issue_counts:
+  low: 8
   critical: 0
-  low: 7
-  medium: 1
   high: 0
+  medium: 1
   info: 0
 findings:
 - id: C1
@@ -59,9 +59,13 @@ findings:
   severity: low
   category: approved-work-correction
   summary: Approved WP18's tests/decisions/test_reopen_pair_in_core.py asserts force bridges the missing done -> planned edge; corrected in WP06 T104 (not on lane-r), with two S1 tests. WP17's 'force does not bypass authority' and WP04's guard bridging on declared edges stay valid; WP11's forced-rollback notice applies only to declared edges, as built.
+- id: Q1
+  severity: low
+  category: pending-decision
+  summary: 'Open question for the Operator: the canceled-superseded attestation (consolidate --attest-canceled-superseded) lifted the kept attribution-evidence refusals but was recorded as a forced canceled -> canceled self-transition, ruled out because a terminal state has no leaving edge, self-edges included (DM 01MASVE6ABTG14NRCDNFDK1V94). The plan has no non-transition record for it and invents none. WP06 T105 step 7 asks the Operator with AskUserQuestion before T105 closes; until answered its record is refused and those refusals have no attestation route.'
 ---
 
-## Specification Analysis Report (re-run after the Operator's rulings on G1 and G2, 26 Dec 2026, DMs 01MASTTDMKW2N6WMJKJYDT6YP7, 01MASTTH4ZTWK1D8WMW98P6M1H, 01MASTTMMYDYFRQFSMWGHN0QE3, and the Core owner's confirmation of planner applications (b) and (c) and the idempotency rule; earlier: re-run after the guarantee review, Operator rulings 26 Dec 2026, DMs 01MASSAXYSRYH01CRHPMT1Q9T5, 01MASSBTG68SMCEZDNRXAV42TP, 01MASSCCSRCQKT99VHETGTQFJZ, 01MASSCKJV0A08JZZH0FJP28R1, 01MASSD87T65KYFAC7CHP35E02, 01MASSDEFA844XX33R5JWQA7AR, 01MASSDN0Q7VZ1BD3S90NTC0B6; earlier runs: after the Events 13 full-cut re-plan, Option C, DM 01MASP5FVGR4QYDJE07CQVRAE1; re-recorded after the 26 Dec amendments: WP16, WP17, FR-016 to FR-019, the authority record folded into WP05; then the rulings "Never block for now" and "Force doesn't bypass"; then the Events 13 readiness amendment: WP18, FR-020, the meta.json marker, #434; then the separation rule (DM 01MASHG67RP3Y482Z5EJ4J2HHD) and the one-code design that retires the marker (DM 01MASHVV1J2M2XNFXT3SX6YT70))
+## Specification Analysis Report (re-run after the Operator's rulings "Both, keep attribution", DM 01MASV9YAKVJ52D6WBXNSCMFQV, and "terminal means terminal", DM 01MASVE6ABTG14NRCDNFDK1V94, 26 Dec 2026; earlier: re-run after the Operator's rulings on G1 and G2, 26 Dec 2026, DMs 01MASTTDMKW2N6WMJKJYDT6YP7, 01MASTTH4ZTWK1D8WMW98P6M1H, 01MASTTMMYDYFRQFSMWGHN0QE3, and the Core owner's confirmation of planner applications (b) and (c) and the idempotency rule; earlier: re-run after the guarantee review, Operator rulings 26 Dec 2026, DMs 01MASSAXYSRYH01CRHPMT1Q9T5, 01MASSBTG68SMCEZDNRXAV42TP, 01MASSCCSRCQKT99VHETGTQFJZ, 01MASSCKJV0A08JZZH0FJP28R1, 01MASSD87T65KYFAC7CHP35E02, 01MASSDEFA844XX33R5JWQA7AR, 01MASSDN0Q7VZ1BD3S90NTC0B6; earlier runs: after the Events 13 full-cut re-plan, Option C, DM 01MASP5FVGR4QYDJE07CQVRAE1; re-recorded after the 26 Dec amendments: WP16, WP17, FR-016 to FR-019, the authority record folded into WP05; then the rulings "Never block for now" and "Force doesn't bypass"; then the Events 13 readiness amendment: WP18, FR-020, the meta.json marker, #434; then the separation rule (DM 01MASHG67RP3Y482Z5EJ4J2HHD) and the one-code design that retires the marker (DM 01MASHVV1J2M2XNFXT3SX6YT70))
 
 | ID | Category | Severity | Location(s) | Summary | Recommendation |
 |----|----------|----------|-------------|---------|----------------|
@@ -72,11 +76,16 @@ findings:
 | R1 | Sequencing | LOW | tasks.md; WP05 to WP15 | Re-planned order and the release sequence (rc, integrate, final, final pins). | Start WP05 when an Events rc carries the complete interface. |
 | D1 | Pending decision | LOW | plan "Core-owner decisions"; WP05 T092; WP07 T036, T097; FR-004 | Items 10 and 16 and the unparseable-ledger code await the Core owner's confirmation. | Confirm before WP05 T092 and WP07 T097 run. |
 | X1 | Size | MEDIUM | WP06 (T104 to T106 added) | XL atomic cut-over, now also carrying the guarantee review's retirements and the re-keyed invariant. | Accept; delete retired mechanisms instead of re-sourcing them; the real-service harness (WP05 T091) carries the rest. |
+| Q1 | Pending decision | LOW | plan "Guarantee review" (open question); WP06 T105 step 7; contracts/cli.md Retired; data-model.md | The canceled-superseded attestation has no record route: its forced `canceled -> canceled` self-transition is ruled out (terminal means terminal), and the plan has no non-transition record. | The Operator rules (keep as a non-transition record, or retire); WP06 asks with AskUserQuestion before T105 closes. |
 | G3 | Approved-work correction | LOW | WP18 (approved, lane-r) `tests/decisions/test_reopen_pair_in_core.py`; S1 legality and withdrawal tests | They assert force bridges a missing edge. | Corrected in WP06 T104, not on the lane. |
 
 Resolved in this run:
-- **G1 (planner applications of the guarantee review):** (a) confirmed by the Operator, "Yes, refuse by name" (DM 01MASTTH4ZTWK1D8WMW98P6M1H): accepting edges are the edges into the state the `land`-carrying edge leaves, and a lifecycle without `land` refuses `ACCEPTANCE_NOT_DECLARED`; (b) the execution grant as the claim unit and (c) the no-implementation attestation on the accepting move confirmed by the Core owner; (d) reversed by the Operator, "Keep the canceled refusal" (DM 01MASTTDMKW2N6WMJKJYDT6YP7): `CANCELED_REACHABLE_VIA_DEPENDENCY` is kept narrowly, re-keyed onto the definition's canceled outcome, without porting line attribution (WP06 T105 step 7, T106 step 3); canceled-content and line attribution and the canceled-superseded attestation still retire (DM 01MASSD87T65KYFAC7CHP35E02, superseded for this one refusal only); WP12's break statement for it is removed. Issue matrix: #5569 and #5613 in-mission (WP06).
-- **G2 (S1 escape routes):** the Operator ruled "Author them in Open Packs" (DM 01MASTTMMYDYFRQFSMWGHN0QE3): `for_review -> in_progress`, `done -> planned` and an exit from `canceled` are authored as foundation lifecycle edges within Open Packs #531's scope, with authority where they are overrides; until they ship these moves are refused (FR-009; WP06 T104, WP12 T058, WP13 T063). The #531 matrix row records it.
+- **Canceled refusal scope** (Operator, "Both, keep attribution", DM 01MASV9YAKVJ52D6WBXNSCMFQV): the conflict between "Reduce to acceptance coverage" (DM 01MASSD87T65KYFAC7CHP35E02, now superseded entirely) and "Keep the canceled refusal" (DM 01MASTTDMKW2N6WMJKJYDT6YP7, widened to shared lanes) is settled. A canceled Work Package's content is refused even inside an accepted tip, through a fully canceled dependency lane and on a shared lane; `wp_attribution`, `line_attribution`, `Divergence.canceled_content`, the mixed-lane refusals and the closed world for mixed lanes are kept, re-keyed off state names, reading the served history (FR-021, FR-024; plan; research R-12; contracts; data-model; WP06 T105 step 7, T106 step 3 with tests on a canceled state not named `canceled` and on a shared lane; WP12 break statement removed; WP13 shared-lane journey). Issue matrix: #5046, #6309, #5569, #5613 in-mission (WP06). The canceled-superseded attestation is left open (Q1).
+- **Terminal reopen** (Operator, "terminal means terminal, a reopen can go from "accepted" to planned if there is good reason to, and on operator authority", DM 01MASVE6ABTG14NRCDNFDK1V94, narrowing DM 01MASTTMMYDYFRQFSMWGHN0QE3): `done` and `canceled` are terminal, no move leaves them; the only reopen is an authored `approved -> planned` on operator authority with a reason. Open Packs #531 carries it beside the withdrawal edge (184c4c2c). Applied to FR-009, the edge cases, plan, research, contracts, data-model, WP06 T104, WP12 T058, WP13 T063 and the #531 matrix row.
+
+Resolved in the previous run:
+- **G1 (planner applications of the guarantee review):** (a) confirmed by the Operator, "Yes, refuse by name" (DM 01MASTTH4ZTWK1D8WMW98P6M1H): accepting edges are the edges into the state the `land`-carrying edge leaves, and a lifecycle without `land` refuses `ACCEPTANCE_NOT_DECLARED`; (b) the execution grant as the claim unit and (c) the no-implementation attestation on the accepting move confirmed by the Core owner; (d) reversed by the Operator, "Keep the canceled refusal" (DM 01MASTTDMKW2N6WMJKJYDT6YP7): `CANCELED_REACHABLE_VIA_DEPENDENCY` is kept narrowly, re-keyed onto the definition's canceled outcome, without porting line attribution (WP06 T105 step 7, T106 step 3); (since widened to shared lanes, with the attribution kept: DM 01MASV9YAKVJ52D6WBXNSCMFQV); WP12's break statement for it is removed. Issue matrix: #5569 and #5613 in-mission (WP06).
+- **G2 (S1 escape routes):** the Operator ruled "Author them in Open Packs" (DM 01MASTTMMYDYFRQFSMWGHN0QE3, since narrowed by DM 01MASVE6ABTG14NRCDNFDK1V94 to the withdrawal and the reopen from `approved`): edges authored within Open Packs #531's scope, with authority where they are overrides; until they ship these moves are refused (FR-009; WP06 T104, WP12 T058, WP13 T063). The #531 matrix row records it.
 - **Idempotency (Core owner, after the Events spike):** one `Idempotency-Key` per logical write on every generated-client write call, with a retry test covering a lost response and a prefix append (WP05 T029, T091; WP06 T026); the clients and services are pinned at the same 13.x version (WP05 T023, WP13 T103).
 
 Resolved in earlier runs (the Option C re-plan supersedes the Events-13-specific parts of R1, A3 and I1: EVENTS_12_LOG no longer exists, the pin bump is no longer a Python package bump):
@@ -96,10 +105,10 @@ Resolved in earlier runs (the Option C re-plan supersedes the Events-13-specific
 - Total requirements: 25
 - Total tasks: 103
 - Coverage: 100%
-- Ambiguity count: 0 (G1 resolved: the planner applications are confirmed or reversed by the Operator and the Core owner)
+- Ambiguity count: 1 (Q1, the canceled-superseded attestation, open for the Operator; G1 resolved)
 - Duplication count: 0
 - Critical issues: 0
 
 ### Next Actions
 
-WP01, WP02, WP03, WP04, WP11, WP14, WP16, WP17 and WP18 are approved. G1 and G2 are resolved; the S1 escape routes wait on Open Packs #531 and are refused until a pinned definition carries them. The Core owner confirms D1 (items 10, 16 and the unparseable code). WP05 starts when Events publishes a v13.0.0-rc.N with the complete interface; WP13 T103 follows Events' v13.0.0 tag.
+WP01, WP02, WP03, WP04, WP11, WP14, WP16, WP17 and WP18 are approved. G1 and G2 are resolved; the two S1 escape routes (withdrawal, reopen `approved -> planned`) wait on Open Packs #531 and are refused until a pinned definition carries them; `done` and `canceled` are never left. Q1 (the canceled-superseded attestation) waits on the Operator; WP06 asks before T105 closes. The Core owner confirms D1 (items 10, 16 and the unparseable code). WP05 starts when Events publishes a v13.0.0-rc.N with the complete interface; WP13 T103 follows Events' v13.0.0 tag.
