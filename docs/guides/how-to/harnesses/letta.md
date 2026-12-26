@@ -43,7 +43,7 @@ Per the [supported-harnesses matrix](../../../api/supported-harnesses.md), Letta
 - **Manifest:** `.kittify/command-skills-manifest.json` records that Letta references each command-skill package.
 - **Runtime ignore entry:** `.letta/` is added to `.gitignore` when Letta is configured.
 
-The shared `.agents/skills/` tree can be co-owned by Codex, Vibe, Pi, Letta, and Antigravity. Do not copy or edit the generated `SKILL.md` files manually; use `spec-kitty agent config sync` or `spec-kitty upgrade` to refresh them.
+The shared `.agents/skills/` tree can be co-owned by Codex, Vibe, Pi, Letta, Antigravity, and Devin. Do not copy or edit the generated `SKILL.md` files manually; use `spec-kitty agent config sync` or `spec-kitty upgrade` to refresh them.
 
 Before the 4.0.0rc8 release these folders were named `spec-kitty.<command>`. The Agent Skills specification does not allow a dot in a skill name, so `spec-kitty upgrade` renames them; see [Command skills renamed for the Agent Skills specification](../../../migrations/command-skill-hyphen-names.md).
 

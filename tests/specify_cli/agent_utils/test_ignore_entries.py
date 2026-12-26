@@ -116,6 +116,17 @@ class TestAgentIgnoreEntries:
         assert ".agents/skills/spec-kitty-*/" in entries
         assert ".agents/skills/" not in entries
 
+    def test_devin_state_folder_is_ignored_like_pi_and_letta(self, tmp_path: Path) -> None:
+        """#2551: ``.devin/`` is ignored whole, configured or not, as ``.pi/`` and
+        ``.letta/`` are. Spec Kitty writes Devin's command skills to the shared
+        ``.agents/skills/`` root, never ``.devin/skills/``, so no narrower row is due."""
+        assert ".devin/" in agent_ignore_entries(tmp_path, ())
+
+        entries = agent_ignore_entries(tmp_path, ("devin",))
+        assert entries.count(".devin/") == 1
+        assert ".agents/skills/spec-kitty-*/" in entries
+        assert not any(entry.startswith(".devin/") and entry != ".devin/" for entry in entries)
+
     def test_unconfigured_agent_contributes_nothing(self, tmp_path: Path) -> None:
         entries = agent_ignore_entries(tmp_path, ("claude",))
         generated = set(entries) - set(SECRET_ENTRIES) - set(STATE_DIR_ENTRIES)

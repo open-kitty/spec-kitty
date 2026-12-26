@@ -2,8 +2,8 @@
 
 Pattern C: orientation injected into ``AGENTS.md`` at the project root.
 
-Used by Codex, OpenCode, and Google Antigravity — all three resolve context
-from ``AGENTS.md`` alongside their own config directories.
+Used by Codex, OpenCode, Google Antigravity and Devin CLI / Devin Local — all
+four resolve context from ``AGENTS.md`` alongside their own config directories.
 """
 
 from __future__ import annotations
@@ -20,8 +20,8 @@ __all__ = ["AgentsMdWriter"]
 class AgentsMdWriter(MarkdownRulesWriter):
     """Pattern C: orientation injected into AGENTS.md at project root.
 
-    Used by Codex, OpenCode, and Google Antigravity — all three resolve context
-    from AGENTS.md alongside their own config directories.
+    Used by Codex, OpenCode, Google Antigravity and Devin CLI / Devin Local —
+    all four resolve context from AGENTS.md alongside their own config directories.
 
     ``can_write()`` always returns ``True`` because ``AGENTS.md`` lives at the
     project root, which is guaranteed to exist.  ``append_mode=True`` ensures

@@ -14,7 +14,7 @@ related:
 ---
 # AI Agent Architecture Explained
 
-Spec Kitty supports 17 AI agents (13 slash-command agents and 4 Agent Skills agents), allowing teams to use their preferred tools. This document explains how the multi-agent system works and why it's designed this way.
+Spec Kitty supports 18 AI agents (12 slash-command agents and 6 Agent Skills agents), allowing teams to use their preferred tools. This document explains how the multi-agent system works and why it's designed this way.
 
 ## How Slash Commands Work
 

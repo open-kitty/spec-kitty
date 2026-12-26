@@ -61,6 +61,7 @@ TOOL_LABELS = [
     ("code-insiders", "Visual Studio Code Insiders"),
     ("cursor-agent", "Cursor IDE agent"),
     ("windsurf", "Windsurf IDE"),
+    ("devin", "Devin CLI / Devin Local"),
     ("kilocode", "Kilo Code IDE"),
     ("opencode", "opencode"),
     ("codex", "Codex CLI"),

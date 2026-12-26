@@ -165,7 +165,7 @@ EXPECTED_HELP: dict[str, list[str]] = {
     ],
     "skills": [
         "Usage: doctor skills [OPTIONS]",
-        "Check command-skill manifest drift for Codex, Vibe, Pi, Letta, and Antigravity.",
+        "Check command-skill manifest drift for Codex, Vibe, Pi, Letta, Antigravity, and Devin.",
         "Options",
         "--fix Repair missing command-skill files",
         "--json Machine-readable JSON output",

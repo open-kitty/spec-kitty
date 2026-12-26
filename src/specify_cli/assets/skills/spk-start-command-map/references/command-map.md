@@ -16,4 +16,4 @@ Generated slash-command files and generated Agent Skills are separate command
 surfaces. Slash-command files use `/spec-kitty.<command>`; command skills are
 named `spec-kitty-<command>` under `.agents/skills/` (`$spec-kitty-<command>` in
 Codex, `/skill:spec-kitty-<command>` in Pi, `/spec-kitty-<command>` in Vibe,
-Letta and Antigravity). Operating skills are named `spk-*` for user discovery.
+Letta, Antigravity and Devin). Operating skills are named `spk-*` for user discovery.

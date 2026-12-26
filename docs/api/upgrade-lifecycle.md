@@ -68,7 +68,7 @@ Migrations are idempotent: re-running `spec-kitty upgrade` is a no-op when the s
 ### Generated, git-ignored command skills (`.agents/skills/`)
 
 The shared command-skill projection `.agents/skills/spec-kitty-<command>/SKILL.md` — consumed
-by Codex, Mistral Vibe, Pi, Letta, and Google Antigravity — is **generated, local-only state**. It is declared
+by Codex, Mistral Vibe, Pi, Letta, Google Antigravity, and Devin — is **generated, local-only state**. It is declared
 `DERIVED` / git-`IGNORED` by the state contract (`shared_skills_projection`), so it is never
 committed. Do **not** stage or commit the `.agents/skills/` tree as normal project content;
 its ownership record is `.kittify/command-skills-manifest.json`, which a project may commit.

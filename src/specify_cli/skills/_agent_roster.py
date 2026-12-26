@@ -31,6 +31,8 @@ from __future__ import annotations
 #: ``.agent/workflows`` slash-command files on 2026-10-19 and reads command
 #: skills from the shared ``.agents/skills/`` root, so it is a command-skill agent
 #: and no longer has an ``AGENT_COMMAND_CONFIG`` row.
-SUPPORTED_AGENTS: tuple[str, ...] = ("codex", "vibe", "pi", "letta", "antigravity")
+#: ``devin`` joined in #2551: Devin CLI / Devin Local reads command skills from
+#: the shared ``.agents/skills/`` root and auto-loads root ``AGENTS.md``.
+SUPPORTED_AGENTS: tuple[str, ...] = ("codex", "vibe", "pi", "letta", "antigravity", "devin")
 
 __all__ = ["SUPPORTED_AGENTS"]

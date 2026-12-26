@@ -39,7 +39,7 @@ from the shared `.agents/skills/` root. Spec Kitty installs:
 - **Manifest:** `.kittify/command-skills-manifest.json` records that Antigravity references each
   command-skill package.
 
-The shared `.agents/skills/` tree can be co-owned by Codex, Vibe, Pi, Letta, and Antigravity.
+The shared `.agents/skills/` tree can be co-owned by Codex, Vibe, Pi, Letta, Antigravity, and Devin.
 Do not copy or edit the generated `SKILL.md` files manually; use `spec-kitty agent config sync`
 or `spec-kitty upgrade` to refresh them.
 

@@ -15,8 +15,8 @@ harness.
 - Agent-harness users invoke installed command surfaces:
   `/spec-kitty.<command>` in slash-command hosts, or the `spec-kitty-<command>`
   command skill in skill hosts (`$spec-kitty-<command>` in Codex,
-  `/skill:spec-kitty-<command>` in Pi, `/spec-kitty-<command>` in Vibe, Letta
-  and Antigravity).
+  `/skill:spec-kitty-<command>` in Pi, `/spec-kitty-<command>` in Vibe, Letta,
+  Antigravity and Devin).
 - Public `spk-*` skills are agent operating guides. Use them by name in a
   skill-aware harness or let natural-language intent trigger them.
 - If commands or skills are missing, route to `spk-admin-setup-doctor`.

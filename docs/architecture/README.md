@@ -124,7 +124,7 @@ Every page in `docs/architecture/`. These pages capture design rationale and mod
 - [Mission transition gates](mission-gates.md) — the declarative, asset-backed, trust-gated model for the checks that guard lane transitions.
 - [The acceptance scenario contract](acceptance-scenario-contract.md) — how scenarios link to product promises by identifier only, the per-PR scenario check, and the nightly evidence bundle.
 - [The runtime loop](runtime-loop.md) — how `spec-kitty next` inverts control.
-- [AI agent architecture](ai-agent-architecture.md) — how Spec Kitty stays agent-agnostic across the 17 supported agents.
+- [AI agent architecture](ai-agent-architecture.md) — how Spec Kitty stays agent-agnostic across the 18 supported agents.
 - [Why the Divio documentation system?](divio-documentation.md) — tutorials/how-to/reference/explanation mapping.
 - [Documentation Mission Guide](documentation-mission.md) — the Documentation Kitty mission.
 - [The Artifact Placement Seam](artifact-placement-seam.md) — the layer model deciding which physical tree a mission artifact resolves to, and where callers bypass it.

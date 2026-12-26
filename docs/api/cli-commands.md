@@ -1176,7 +1176,7 @@ _Project health diagnostics; a bare invocation runs the default check set_
 │                         break on copy/move (#5390).                          │
 │ command-files           Check all agent command files for correctness.       │
 │ skills                  Check command-skill manifest drift for Codex, Vibe,  │
-│                         Pi, Letta, and Antigravity.                          │
+│                         Pi, Letta, Antigravity, and Devin.                   │
 │ tool-surfaces           Audit (and optionally repair) every configured tool  │
 │                         surface.                                             │
 │ state-roots             Show state roots, surface classification, and safety │
@@ -1705,8 +1705,8 @@ _Project health diagnostics; a bare invocation runs the default check set_
 ```
  Usage: spec-kitty doctor skills [OPTIONS]
 
- Check command-skill manifest drift for Codex, Vibe, Pi, Letta, and
- Antigravity.
+ Check command-skill manifest drift for Codex, Vibe, Pi, Letta, Antigravity,
+ and Devin.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ --fix             Repair missing command-skill files                         │
@@ -2031,7 +2031,7 @@ _Event log tailing commands_
  missing per-agent skill roots (e.g. .claude/skills/) through the canonical
  installer, and exits 1 with the recovery command
  `spec-kitty agent config sync --create-missing --keep-orphaned` when shared
- command skills (codex/vibe/pi/letta) are missing or empty. An existing
+ command skills (codex/vibe/pi/letta/antigravity/devin) are missing or empty. An existing
  per-agent skill file that is empty, a directory, or a symlink exits 1 naming
  its path and is preserved untouched — rename or remove it and re-run init.
 
@@ -2055,7 +2055,7 @@ _Event log tailing commands_
  Specifying AI Assistants (--ai flag):
  Use comma-separated agent keys (no spaces). Valid keys include:
  codex, claude, gemini, cursor, qwen, opencode, windsurf, kilocode,
- auggie, copilot, q, kiro, antigravity, vibe, pi, letta, llxprt.
+ auggie, copilot, q, kiro, antigravity, vibe, pi, letta, llxprt, devin.
 
  Template Discovery (Development Mode):
  Set SPEC_KITTY_TEMPLATE_ROOT to override bundled templates for local

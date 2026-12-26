@@ -11,9 +11,9 @@ related:
 ---
 # Supported AI Agents Reference
 
-Spec Kitty currently exposes **17 agent surfaces**: 12 slash-command or prompt-file hosts and 5 project-local command-skill hosts.
+Spec Kitty currently exposes **18 agent surfaces**: 12 slash-command or prompt-file hosts and 6 project-local command-skill hosts.
 
-Slash-command agents get user-global command directories such as `~/.claude/commands/` or `~/.opencode/command/`, written for the slash-command agents configured in the current project. Codex CLI, Vibe, Pi, Letta Code, and Google Antigravity use shared project-local agent skills under `.agents/skills/spec-kitty-<command>/`.
+Slash-command agents get user-global command directories such as `~/.claude/commands/` or `~/.opencode/command/`, written for the slash-command agents configured in the current project. Codex CLI, Vibe, Pi, Letta Code, Google Antigravity, and Devin CLI / Devin Local use shared project-local agent skills under `.agents/skills/spec-kitty-<command>/`.
 
 ---
 
@@ -30,7 +30,7 @@ Slash-command agents get user-global command directories such as `~/.claude/comm
 | Cursor | `~/.cursor/` | `commands/` | `/spec-kitty.*` |
 | Qwen Code | `~/.qwen/` | `commands/` | `/spec-kitty.*` |
 | OpenCode | `~/.opencode/` | `command/` | `/spec-kitty.*` |
-| Windsurf | `~/.windsurf/` | `workflows/` | `/spec-kitty.*` |
+| Windsurf (Devin Desktop / Cascade) | `~/.windsurf/` | `workflows/` | `/spec-kitty.*` |
 | Kilocode | `~/.kilocode/` | `workflows/` | `/spec-kitty.*` |
 | Augment Code | `~/.augment/` | `commands/` | `/spec-kitty.*` |
 | Amazon Q (legacy) | `~/.amazonq/` | `prompts/` | `/spec-kitty.*` |
@@ -45,6 +45,7 @@ Slash-command agents get user-global command directories such as `~/.claude/comm
 | Pi | `pi` | `.agents/skills/spec-kitty-<command>/` | `/skill:spec-kitty-<command>` |
 | Letta Code | `letta` | `.agents/skills/spec-kitty-<command>/` | `/spec-kitty-<command>` |
 | Google Antigravity | `antigravity` | `.agents/skills/spec-kitty-<command>/` | `/spec-kitty-<command>` |
+| Devin CLI / Devin Local | `devin` | `.agents/skills/spec-kitty-<command>/` | `/spec-kitty-<command>` |
 
 Command-skill packages share the same `SKILL.md` files. Before 4.0.0rc8 they were named `spec-kitty.<command>`; see [Command skills renamed for the Agent Skills specification](../migrations/command-skill-hyphen-names.md). `.kittify/command-skills-manifest.json` records which configured agents own each package so removing one agent does not delete skills still used by another agent.
 
@@ -223,20 +224,51 @@ spec-kitty init my-project --ai opencode
 
 ---
 
-### Windsurf
+### Windsurf (Devin Desktop / Cascade)
 
 | Property | Value |
 |----------|-------|
 | Directory | `.windsurf/` |
 | Commands subdirectory | `workflows/` |
 | CLI flag | `--ai windsurf` |
-| Status | Supported |
+| Status | Supported (legacy Cascade workflow surface) |
 
-**Note**: Windsurf uses `workflows/` instead of `commands/`.
+**Note**: Windsurf uses `workflows/` instead of `commands/`. Retained for backward compatibility with Devin Desktop / Cascade workflows; for Devin CLI and Devin Local (which do not support Cascade workflows), use `--ai devin`.
 
 **Usage**:
 ```bash
 spec-kitty init my-project --ai windsurf
+```
+
+---
+
+### Devin CLI / Devin Local
+
+| Property | Value |
+|----------|-------|
+| Directory | `.agents/skills/` (shared root) |
+| Commands subdirectory | `spec-kitty-<command>/SKILL.md` |
+| Orientation file | `AGENTS.md` (auto-loaded at session start) |
+| CLI flag | `--ai devin` |
+| Status | Partial (shared command-skill surface + root `AGENTS.md`) |
+
+Devin CLI and Devin Local are expected, from Devin's documentation, to discover shared Agent Skills under `.agents/skills/spec-kitty-<command>/` and to load root `AGENTS.md` at session start; neither is yet verified against a running Devin (see the table below). Unlike Cascade's `.windsurf/rules/spec-kitty.md` (which Devin CLI classifies as manual), root `AGENTS.md` is meant to make Spec Kitty orientation active without manual invocation.
+
+What each Devin surface gets from `--ai devin`:
+
+| Surface | Status | What Spec Kitty does |
+|---------|--------|----------------------|
+| Commands and skills | Supported | Installs the `spec-kitty-<command>` command skills in the shared `.agents/skills/` root, plus the `spk-*` operating skills. That Devin CLI and Devin Local discover them there, and the `/spec-kitty-<command>` invocation, are from Devin's documentation and not yet verified against a running Devin. |
+| `AGENTS.md` orientation | Supported | Writes the orientation block into root `AGENTS.md`, as for Codex. That Devin loads it at session start is not yet verified. |
+| Hooks | Not supported | Spec Kitty installs no Devin hooks. |
+| Non-interactive execution | Not yet verified | Spec Kitty has no recipe for running Devin headless, for example to implement or review a work package. |
+| Devin Cloud (API or MCP) | Not supported | Devin Cloud is a separate remote surface, not covered by the local `devin` or `windsurf` adapters; it would need a dedicated API or MCP provider. |
+
+`.devin/` is gitignored whole, as `.pi/` and `.letta/` are: Spec Kitty never writes to it. To commit a file of your own there, add it with `git add -f`.
+
+**Usage**:
+```bash
+spec-kitty init my-project --ai devin
 ```
 
 ---
@@ -361,10 +393,10 @@ You can initialize a project with multiple agents:
 spec-kitty init my-project --ai claude,pi
 
 # Initialize with all agents
-spec-kitty init my-project --ai claude,copilot,gemini,cursor,qwen,opencode,windsurf,codex,kilocode,auggie,q,kiro,antigravity,vibe,pi,letta,llxprt
+spec-kitty init my-project --ai claude,copilot,gemini,cursor,qwen,opencode,windsurf,codex,kilocode,auggie,q,kiro,antigravity,vibe,pi,letta,llxprt,devin
 ```
 
-This registers all specified agents, allowing team members to use their preferred tool. Slash-command files are installed in user-global agent roots by `init`, `agent config add` and `agent config sync --create-missing` (ordinary commands only refresh what is installed); Codex, Vibe, Pi, Letta, and Antigravity command skills are installed project-locally under `.agents/skills/`.
+This registers all specified agents, allowing team members to use their preferred tool. Slash-command files are installed in user-global agent roots by `init`, `agent config add` and `agent config sync --create-missing` (ordinary commands only refresh what is installed); Codex, Vibe, Pi, Letta, Antigravity, and Devin command skills are installed project-locally under `.agents/skills/`.
 
 ---
 

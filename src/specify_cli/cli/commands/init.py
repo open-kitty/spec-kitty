@@ -1618,6 +1618,7 @@ def init(  # noqa: C901
         "kiro": ".kiro/",
         "pi": ".agents/skills/",
         "letta": ".agents/skills/",
+        "devin": ".agents/skills/",
         "llxprt": ".llxprt/",
     }
 
@@ -1715,6 +1716,17 @@ def init(  # noqa: C901
             ("Letta Code", "letta"),
             "Ask Letta Code to use the Spec Kitty specify skill",
             "letta",
+        )
+    if "devin" in selected_agents:
+        _print_skill_agent_panel(
+            "Next Steps for Devin CLI / Devin Local",
+            ["1. Install Devin CLI if you haven't already (see [cyan]https://docs.devin.ai/cli[/cyan])."],
+            ("Devin CLI / Devin Local", "devin"),
+            (
+                "If your Devin version supports it, check discovery with [cyan]devin skills list[/cyan] "
+                "(otherwise see [cyan]https://docs.devin.ai/cli[/cyan]), then ask Devin to use the Spec Kitty specify skill"
+            ),
+            "devin",
         )
     if _COMMAND_SKILL_AGENTS.intersection(selected_agents):
         _console.print()
