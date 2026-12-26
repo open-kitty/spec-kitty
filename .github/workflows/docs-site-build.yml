@@ -112,10 +112,10 @@ jobs:
       - name: Install the site with the frozen lockfile (no token, no scripts)
         working-directory: site
         run: pnpm install --frozen-lockfile --ignore-scripts
-      # pnpm fetches the doc-kitty pin as a codeload tarball with no integrity hash; check
-      # every installed file against the pinned commit's git tree before any toolkit code
-      # runs. Standard library plus git.
-      - name: Verify the installed doc-kitty toolkit against its pinned commit
+      # pnpm fetches each git pin (the doc-kitty toolkit and the Open Kitty theme) as a codeload
+      # tarball with no integrity hash; check every installed file against its pinned commit's
+      # git tree before any toolkit code runs. Standard library plus git.
+      - name: Verify the installed doc-kitty toolkit and Open Kitty theme against their pinned commits
         env:
           PYTHONPATH: .:src
         run: python3 -m scripts.docs.site_toolkit_verify

@@ -67,13 +67,10 @@ DESIGN: Final[Pin] = Pin(
     re.compile(r"^github:open-kitty/open-kitty-design#(?P<sha>[0-9a-f]{40})$"),
     "https://github.com/open-kitty/open-kitty-design.git",
 )
-# Kept for the toolkit-only callers and messages.
-_TOOLKIT: Final[str] = TOOLKIT.package
-_REPO_URL: Final[str] = TOOLKIT.repo_url
 
 
 class VerifyError(Exception):
-    """The installed toolkit could not be shown to match its pinned commit."""
+    """An installed git-pinned site dependency could not be shown to match its pinned commit."""
 
 
 _ABSENT: Final = object()
@@ -182,7 +179,7 @@ def verify(site_dir: Path = _SITE_DIR, *, repo_url: str | None = None, pin: Pin 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--site-dir", type=Path, default=_SITE_DIR, help="the site project (default: site/)")
-    parser.add_argument("--repo-url", default=_REPO_URL, help="where to fetch the toolkit's pinned commit (default: the doc-kitty repository)")
+    parser.add_argument("--repo-url", default=TOOLKIT.repo_url, help="where to fetch the toolkit's pinned commit (default: the doc-kitty repository)")
     parser.add_argument(
         "--design-repo-url", default=DESIGN.repo_url, help="where to fetch the theme package's pinned commit (default: the open-kitty-design repository)"
     )
