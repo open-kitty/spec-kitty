@@ -34,6 +34,9 @@ history:
 - at: '2026-12-26T18:30:00Z'
   actor: claude
   action: 'Re-planned for the Events 13.0.0 full cut (Option C, DM 01MASP5FVGR4QYDJE07CQVRAE1): the spec-kitty-events>=13 pin removed (no Python 13 package); pins are the two generated clients from the release index (EXTERNAL_SOURCES, spec-kitty-events kept for earlier Core releases) and both services via service vendor at v13.0.0-rc.N; launcher per #434 for both services; T029 (the seams and refusal map, open enums, SERVICE_FAULT, at_regressed, LEDGER_UNPARSEABLE, F2 duplicates) moved in from WP06; T091 test harness and T092 launch client (item 16, Core-owner decision pending) added; T025-T028, T085, T039, T040 moved to WP06 and T087 to WP15; depends on WP14, WP17, WP18 (WP01 and WP04 moved to WP06)'
+- at: '2026-12-26T21:00:00Z'
+  actor: claude
+  action: 'Idempotency (Core owner, 26 Dec 2026, after the Events spike: the Idempotency-Key is optional and generated clients are strict within a major): one Idempotency-Key per logical write on every generated-client write call, retried with the same rows after a lost response (T029); retry test covering a lost response and a prefix append (T091); clients and services pinned at the same 13.x version (T023)'
 agent_profile: python-pedro
 authoritative_surface: src/specify_cli/status/
 create_intent:
@@ -157,6 +160,7 @@ spec-kitty agent action implement WP05 --agent <name> --mission authored-states-
   3. `uv lock` against the release index; record both clients in `shared-package-compatibility.json`.
   4. `spec-kitty service vendor --service write-service --tag v13.0.0-rc.N` and the same for `read-service`.
   5. Run the drift check and the two architectural gates.
+  6. Core pins the two generated clients and both services at the **same** Events 13.x version (the clients are strict within a major, Events idempotency spike, 26 Dec 2026): the client pins in `pyproject.toml` / `uv.lock` and the service tags in `pins/*.source.yaml` name one release. Say so in `shared-package-compatibility.json`'s note, and make the drift check or a test refuse a mismatch if it does not already.
 - **Notes**: if the wheels are not on core's index, stop and report. Record the supply-chain review (DIRECTIVE_051, research R-6) for the two new wheels in the history.
 
 ### Subtask T024 – Launch or reach both services (#434)
@@ -180,13 +184,13 @@ spec-kitty agent action implement WP05 --agent <name> --mission authored-states-
 ### Subtask T029 – The client seams and their refusal map (moved from WP06)
 
 - **Steps**:
-  1. `status/write_client.py`, the only caller of the write client: `record_transition_unit(mission_id, wp_id, rows, actor, idempotency_key)` (and the batch), `record_annotations`, `record_mission_rows(mission_id, rows, actor, idempotency_key, expected_previous_event_id=None)`, `repair_status_log(mission_id)`. Rows are the generated request models (WP06 and WP15 build them). The seam sends an `Idempotency-Key` on every write and returns the ack's minted `event_id`s.
+  1. `status/write_client.py`, the only caller of the write client: `record_transition_unit(mission_id, wp_id, rows, actor, idempotency_key)` (and the batch), `record_annotations`, `record_mission_rows(mission_id, rows, actor, idempotency_key, expected_previous_event_id=None)`, `repair_status_log(mission_id)`. Rows are the generated request models (WP06 and WP15 build them). The seam sends an `Idempotency-Key` on every write and returns the ack's minted `event_id`s. Idempotency (Core owner, 26 Dec 2026, after the Events idempotency spike: the key is optional on Events' routes, and the generated clients are strict within a major): the caller mints **one** key per logical write and the seam requires it (a write call without a key is a Core defect, refused before sending); every generated-client write call goes through the seam, so every one carries the key; the same key and the same rows are resent on every retry of that logical write.
   2. Write refusals (proposal §3.5; route on `code` and `reason`):
      - `409 TRANSITION_REJECTED`: `stale_from_lane` → `STATUS_STATE_MOVED`; `at_regressed` → `STATUS_AT_REGRESSED` (the move's `at` precedes the Work Package's last applied transition); `stale_from_step` → `MISSION_STEP_MOVED`; `stale_previous_event` → `MISSION_ROW_MOVED`. Each tells the caller to re-read and decide again; never a blind retry;
      - `409 LEDGER_UNPARSEABLE` → `STATUS_LEDGER_UNPARSEABLE` (a line needs repair by hand; see spec FR-004);
      - `404 MISSION_NOT_FOUND` → the typed ledger-not-found WP07 renders as `MISSION_LEDGER_NOT_FOUND`;
      - `409 STATUS_LOCK_HELD`, `422 IDEMPOTENCY_KEY_REUSED`, `STATUS_EVENT_PERSISTENCE_VERIFICATION_FAILED` → named failures;
-     - `503 SERVICE_BUSY` (honour `Retry-After`) and `SERVICE_DRAINING` (re-read `endpoint.json`): a retry under the same key with the same rows is safe and is the only retry there is;
+     - `503 SERVICE_BUSY` (honour `Retry-After`) and `SERVICE_DRAINING` (re-read `endpoint.json`), and a lost response (the connection fails after the request was sent): a retry under the same key with the same rows is safe and is the only retry there is;
      - `WRITE_TOKEN_INVALID`: re-read `endpoint.json` once;
      - `REQUEST_MALFORMED`, `REQUEST_REFUSED`, `REQUEST_TOO_LARGE`, `PROTOCOL_VERSION_UNSUPPORTED` → named failures that say Core sent something the contract refuses (a Core defect, never retried);
      - `500 SERVICE_FAULT` → `EVENTS_SERVICE_FAULT`: an Events defect, not a verdict on the move (#440);
@@ -207,7 +211,8 @@ spec-kitty agent action implement WP05 --agent <name> --mission authored-states-
 - **Steps**:
   1. `tests/_support/events_services.py`: a session-scoped fixture that starts the pinned real services (from `make sync-services`) over a temporary repository root, and yields the two seams bound to them; it skips with a named reason only where CI cannot run them, and CI's module lanes provide them (the composite action `.github/actions/sync-services`).
   2. Seam unit tests use canned responses of the generated client (each refusal code, each anomaly, a `404`, a `409 ledger_unparseable`, a `500`, an unknown code).
-  3. No test double folds rows or computes a projection: tests that need state go through the real service.
+  3. A retry test against the real services: a write whose response is lost after the service recorded it, then the retry under the same key; and a prefix append (the ledger already holds the first rows of the logical write under that key), then the retry. In both, every row is recorded exactly once and the retry's ack names the same `event_id`s. Assert on the served history.
+  4. No test double folds rows or computes a projection: tests that need state go through the real service.
 
 ### Subtask T089 – Core's guards know the service storage (`kitty-events/`)
 

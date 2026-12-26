@@ -293,7 +293,7 @@ Depends on WP01, WP04 and WP05. One atomic cut-over (XL): Core keeps no reducer,
 
 ### Risks & Mitigations
 
-About 116 fold call sites and 90 test files. Keep each repair behaviour-preserving; a test of an Events 12 fold rule, or of a mechanism the guarantee review retired, is deleted with its reason or pointed at a guarantee Core keeps (FR-024, FR-025). Force no longer bridges a missing edge: report the S1 escape routes Open Packs v0.5.0 does not author.
+About 116 fold call sites and 90 test files. Keep each repair behaviour-preserving; a test of an Events 12 fold rule, or of a mechanism the guarantee review retired, is deleted with its reason or pointed at a guarantee Core keeps (FR-024, FR-025). Force no longer bridges a missing edge: the S1 escape routes Open Packs v0.5.0 does not author are refused until Open Packs authors them within #531 (DM 01MASTTMMYDYFRQFSMWGHN0QE3). `CANCELED_REACHABLE_VIA_DEPENDENCY` is kept, re-keyed off state names (DM 01MASTTDMKW2N6WMJKJYDT6YP7); a definition without `land` refuses `ACCEPTANCE_NOT_DECLARED` (DM 01MASTTH4ZTWK1D8WMW98P6M1H). Every service write carries one `Idempotency-Key` per logical write.
 
 ---
 

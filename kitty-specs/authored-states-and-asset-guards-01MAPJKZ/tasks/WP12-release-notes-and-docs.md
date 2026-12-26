@@ -46,6 +46,9 @@ history:
 - at: '2026-12-26T19:30:00Z'
   actor: claude
   action: 'Guarantee review applied (DMs 01MASSAXYSRYH01CRHPMT1Q9T5, 01MASSBTG68SMCEZDNRXAV42TP, 01MASSCCSRCQKT99VHETGTQFJZ, 01MASSCKJV0A08JZZH0FJP28R1, 01MASSD87T65KYFAC7CHP35E02, 01MASSDEFA844XX33R5JWQA7AR, 01MASSDN0Q7VZ1BD3S90NTC0B6): T058 step 3 and T059 state each retirement as a break, honestly; T060 rewrites the CLAUDE.md consolidation sections to the one acceptance-coverage invariant and the two interim checks; issue dispositions add Charter #897 and Open Packs #531'
+- at: '2026-12-26T21:00:00Z'
+  actor: claude
+  action: 'Operator rulings applied (26 Dec 2026): the CANCELED_REACHABLE_VIA_DEPENDENCY break statement removed, the refusal stated as kept and re-keyed (DM 01MASTTDMKW2N6WMJKJYDT6YP7); ACCEPTANCE_NOT_DECLARED stated as ruled (DM 01MASTTH4ZTWK1D8WMW98P6M1H); the S1 escape routes stated as refused until Open Packs authors them within #531 (DM 01MASTTMMYDYFRQFSMWGHN0QE3)'
 agent_profile: scribe-sally
 authoritative_surface: docs/
 create_intent:
@@ -150,7 +153,7 @@ spec-kitty agent action implement WP12 --agent <name> --mission authored-states-
   1. Add a section to `upgrade-to-4-0.md` covering every item above: what changed, which Missions are refused and how to finish or close them on 12.x (name the last 12.x release), installing the service runtime, granting execution to a pack, what a Mission Type without a lifecycle means, transition actions, authority.
   2. Remove statements made false by this Mission (the transitional limitations S1 listed; any "Events validates transitions" or Python-package wording).
   3. **Breaking changes from the guarantee review** (Operator rulings, 26 Dec 2026; plan "Guarantee review"). State each one plainly: what stops, what replaces it, and what a user does instead. Do not call a retirement a simplification without saying what it no longer catches.
-     - **Force bridges guards only.** A forced move across an edge the lifecycle does not declare is refused: leaving `done` or `canceled`, `done -> planned`, or an operator's forced withdrawal from review where the lifecycle has no such edge. The route is an authored edge, usually with authority. Name which escape routes Open Packs v0.5.0 does not author (WP06 T104's report).
+     - **Force bridges guards only.** A forced move across an edge the lifecycle does not declare is refused: leaving `done` or `canceled`, `done -> planned`, or an operator's forced withdrawal from review where the lifecycle has no such edge. The route is an authored edge, usually with authority. State plainly that on Open Packs v0.5.0 an operator's withdrawal from review (`for_review -> in_progress`), a reopen of `done` (`done -> planned`) and leaving `canceled` are refused until Open Packs authors those edges: the Operator ruled that they are authored as foundation lifecycle edges within Open Packs #531's scope, with authority where they are overrides ("Author them in Open Packs", 26 Dec 2026, Decision Moment 01MASTTMMYDYFRQFSMWGHN0QE3). Name the Open Packs release that carries them if it has shipped when you write; otherwise say what a user does meanwhile (finish the Work Package along its declared edges, or cancel along a declared edge) and use WP06 T104's report for any other forced path whose outcome changed.
      - **Retired, with no replacement check:**
        - the approval lift;
        - "an unforced `in_review -> done` counts as approval";
@@ -161,12 +164,14 @@ spec-kitty agent action implement WP12 --agent <name> --mission authored-states-
        - `consolidate --attest-approved-reviewed` (a forced acceptance now counts, with its authority recorded);
        - `consolidate --attest-canceled-superseded`;
        - `accept` / `consolidate --attest-no-implementation`, moved onto the accepting move as `move-task --attest-no-implementation --reason`.
-     - **Canceled content.** Line and canceled-content attribution (#5046, #6309) and `CANCELED_REACHABLE_VIA_DEPENDENCY` are gone. State what is caught now and what is not:
+     - **Canceled content.** Line and canceled-content attribution (#5046, #6309) are gone. State what is caught now and what is not:
        - a canceled Work Package's commit that no acceptance covers is refused;
-       - one that an accepted Work Package's reviewed tip reached lands. The reviewer saw it in the range, which now shows the whole window.
+       - on a lane it shared with an accepted Work Package, one that the accepted Work Package's reviewed tip reached lands. The reviewer saw it in the range, which now shows the whole window.
+       - `CANCELED_REACHABLE_VIA_DEPENDENCY` is **kept**, not a break: a fully canceled dependency lane's content that an accepted lane carries is still refused, even inside the reviewed tip (Operator ruling "Keep the canceled refusal", Decision Moment 01MASTTDMKW2N6WMJKJYDT6YP7). Its one change: "fully canceled" is read from the definition's canceled outcome, not from the state name. Its attestation lift (`--attest-canceled-superseded`) is gone with the attestation.
      - **Kept, re-keyed:**
        - only content covered by a recorded acceptance lands (`LANE_MOVED_AFTER_APPROVAL`, `APPROVAL_STAMP_MISSING`, `RESOLUTION_MERGE_UNREVIEWED`), keyed on the authored accepting edge and the execution grant;
-       - a definition without `land` refuses `ACCEPTANCE_NOT_DECLARED`;
+       - a definition without `land` declares no acceptance, so consolidate refuses its code-lane content `ACCEPTANCE_NOT_DECLARED` (Operator ruling "Yes, refuse by name", Decision Moment 01MASTTH4ZTWK1D8WMW98P6M1H);
+       - `CANCELED_REACHABLE_VIA_DEPENDENCY`, re-keyed as above;
        - the review range shows the whole window, without the owned-path filter.
      - **Interim:** `REVIEW_NOT_INDEPENDENT` (now also refusing a hand-off: A claims, B implements, B approves), `IMPLEMENTATION_MISSING` and `OWNERSHIP_UNRESOLVED`. Each is retired once a definition declares the guard (Charter #897, Open Packs #531).
 

@@ -43,6 +43,9 @@ history:
 - at: '2026-12-26T19:30:00Z'
   actor: claude
   action: 'Guarantee review applied (DMs 01MASSAXYSRYH01CRHPMT1Q9T5, 01MASSBTG68SMCEZDNRXAV42TP, 01MASSCCSRCQKT99VHETGTQFJZ, 01MASSCKJV0A08JZZH0FJP28R1, 01MASSD87T65KYFAC7CHP35E02, 01MASSDEFA844XX33R5JWQA7AR, 01MASSDN0Q7VZ1BD3S90NTC0B6): negative journeys add a forced move across an undeclared edge (FR-009); the software-dev control asserts the acceptance-coverage invariant and the interim checks (hand-off refused) instead of the retired heuristics'
+- at: '2026-12-26T21:00:00Z'
+  actor: claude
+  action: 'Operator rulings applied (26 Dec 2026): S1 escape-route journeys refused until Open Packs authors the edges within #531, then taken along the authored edge (DM 01MASTTMMYDYFRQFSMWGHN0QE3); the kept CANCELED_REACHABLE_VIA_DEPENDENCY in the software-dev journey (DM 01MASTTDMKW2N6WMJKJYDT6YP7); clients and services pinned at the same 13.x version (T103)'
 agent_profile: python-pedro
 authoritative_surface: tests/integration/
 create_intent:
@@ -99,10 +102,12 @@ If this WP was returned from review, the feedback reference is in the status eve
   - guard over its limit: `GUARD_UNAVAILABLE`;
   - a Mission the Events services hold no ledger for (one made before S1b): `MISSION_LEDGER_NOT_FOUND`, and the service still holds no ledger for it afterwards (FR-004; Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70). WP07 covers the other cause (storage absent from the checkout) with the same code; do not repeat it here.
 - More negative journeys: a forced move across an edge the lifecycle does not declare (for example `accepted -> proposed` on research-inquiry, or `done -> planned` on software-dev) is refused with nothing written (FR-009).
+- The S1 escape routes on the pinned Open Packs specimen (Operator ruling "Author them in Open Packs", 26 Dec 2026, Decision Moment 01MASTTMMYDYFRQFSMWGHN0QE3): while the pinned foundation lifecycle does not author them, a forced operator withdrawal from review (`for_review -> in_progress`), a forced reopen (`done -> planned`) and a forced move out of `canceled` are each refused with nothing written. When WP01's pin (or T103's) carries the Open Packs release that authors them within #531's scope, the journey takes each along its authored edge instead, and asserts the edge's authority is reported (FR-019); record which case ran in the history. Do not author the edges in a test fixture to make the journey pass.
 - The software-dev journey passes on the foundation lifecycle (NFR-003). It also shows the guarantee review's outcome:
   - a post-acceptance commit is refused at consolidation (FR-024);
   - a hand-off approval (A claims, B implements, B approves) is refused `REVIEW_NOT_INDEPENDENT` (FR-025);
-  - a hollow approval is refused `IMPLEMENTATION_MISSING` (FR-025).
+  - a hollow approval is refused `IMPLEMENTATION_MISSING` (FR-025);
+  - a fully canceled dependency lane's content carried by an approved lane is refused `CANCELED_REACHABLE_VIA_DEPENDENCY` at consolidation (FR-024; Decision Moment 01MASTTDMKW2N6WMJKJYDT6YP7).
   No retired warning or attestation is asserted.
 - The specimen matrix shows no refusal before `end`, and its output is recorded in the WP history (FR-011).
 
@@ -175,7 +180,7 @@ spec-kitty agent action implement WP13 --agent <name> --mission authored-states-
 
 - **Gate**: Events tags `v13.0.0` (the Operator's act, after Core's rc integration). This is the last step of the sequence `v13.0.0-rc.N` → Core integrates (WP05–WP15) → `v13.0.0` → this subtask. Events never waits on a Core release, so there is no circular dependency: Core's rc feedback can only delay Events' final tag.
 - **Steps**:
-  1. Move both clients to `>=13,<14` resolving `13.0.0` from core's release index, hash-locked against the release's checksums; update `shared-package-compatibility.json`.
+  1. Move both clients to `>=13,<14` resolving `13.0.0` from core's release index, hash-locked against the release's checksums; update `shared-package-compatibility.json`. The clients and both services stay pinned at the same 13.x version (WP05 T023 step 6).
   2. `spec-kitty service vendor --service write-service --tag v13.0.0` and the same for `read-service`.
   3. Re-run this WP's journeys (T062–T064) and the specimen matrix (T065) on the final pins, and record the results.
   4. If anything in the final differs from the rc in a way Core sees, stop and report; do not adapt silently.

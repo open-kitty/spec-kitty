@@ -349,7 +349,7 @@
       "wp": null
     },
     "#531": {
-      "evidence_ref": "https://github.com/open-kitty/open-packs/issues/531 (another repository, open): implementation-ready and the independence guard on every approving edge of the foundation work-package lifecycle; dependency-ready and review-approved made name-free. Until then Core keeps IMPLEMENTATION_MISSING / OWNERSHIP_UNRESOLVED and REVIEW_NOT_INDEPENDENT as interim checks (FR-025; WP06 T106; DMs 01MASSCKJV0A08JZZH0FJP28R1, 01MASSCCSRCQKT99VHETGTQFJZ, 01MASSDN0Q7VZ1BD3S90NTC0B6). Follow-up: retire the interim checks when a pinned definition declares the guards",
+      "evidence_ref": "https://github.com/open-kitty/open-packs/issues/531 (another repository, open): implementation-ready and the independence guard on every approving edge of the foundation work-package lifecycle; dependency-ready and review-approved made name-free. Until then Core keeps IMPLEMENTATION_MISSING / OWNERSHIP_UNRESOLVED and REVIEW_NOT_INDEPENDENT as interim checks (FR-025; WP06 T106; DMs 01MASSCKJV0A08JZZH0FJP28R1, 01MASSCCSRCQKT99VHETGTQFJZ, 01MASSDN0Q7VZ1BD3S90NTC0B6). Follow-up: retire the interim checks when a pinned definition declares the guards. Also carries the S1 escape routes as authored foundation lifecycle edges (for_review -> in_progress, done -> planned, an exit from canceled, with authority where they are overrides; Operator ruling 'Author them in Open Packs', 26 Dec 2026, DM 01MASTTMMYDYFRQFSMWGHN0QE3); Core refuses those moves until a pinned definition carries them (WP06 T104, WP12 T058, WP13 T063)",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -358,6 +358,30 @@
       "source_file": "spec.md",
       "title": "open-packs #531: guard approving edges; name-free built-in guards",
       "verdict": "deferred-with-followup",
+      "wp": "WP06"
+    },
+    "#5569": {
+      "evidence_ref": "CANCELED_REACHABLE_VIA_DEPENDENCY (fully canceled dependency lane content carried by an approved lane) is kept, narrowly, re-keyed off state names onto the definition's canceled outcome, without porting line attribution (Operator ruling 'Keep the canceled refusal', 26 Dec 2026, DM 01MASTTDMKW2N6WMJKJYDT6YP7; WP06 T105 step 7, T106 step 3)",
+      "fr": "FR-024",
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "plan.md",
+      "title": "fully canceled dependency lane reachable from an approved lane (#5569)",
+      "verdict": "in-mission",
+      "wp": "WP06"
+    },
+    "#5613": {
+      "evidence_ref": "The carried canceled-dependency refusal and its fail-closed unreadable-branch check, kept and re-keyed with #5569 (DM 01MASTTDMKW2N6WMJKJYDT6YP7; WP06 T105 step 7, T106 step 3); its canceled-superseded attestation lift retires with the attestation (DM 01MASSD87T65KYFAC7CHP35E02)",
+      "fr": "FR-024",
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "plan.md",
+      "title": "canceled dependency lane refusal follow-ups (#5613)",
+      "verdict": "in-mission",
       "wp": "WP06"
     },
     "#5668": {
