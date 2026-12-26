@@ -228,6 +228,18 @@
       "verdict": "in-mission",
       "wp": "WP05"
     },
+    "#431": {
+      "evidence_ref": "spec-kitty-events #431, another repository, open: decides 409 LEDGER_UNPARSEABLE vs 500 on the WP route; WP05 maps whichever the 13.0.0 release answers; no Core work owed to it",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "spec-kitty-events #431: LEDGER_UNPARSEABLE on the WP route",
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#434": {
       "evidence_ref": "https://github.com/open-kitty/spec-kitty-events/issues/434 (Operator ruling 'Ask Events for 13.0.0', DM 01MASGBMSBMAQ1QH8EZ0ZQ6K70): external gate item; WP05 launches and WP06 reaches the read service under it (state dir, endpoint.json, lock, token, idle timeout, stop)",
       "fr": null,
