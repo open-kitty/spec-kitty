@@ -1145,6 +1145,7 @@ pages:
     - {slug: "consequences", text: "Consequences", level: 2}
     - {slug: "alternatives-considered", text: "Alternatives Considered", level: 2}
     - {slug: "references", text: "References", level: 2}
+    - {slug: "amendment-2026-12-26-the-cross-repo-end-to-end-gate-is-retired", text: "Amendment 2026-12-26: the cross-repo end-to-end gate is retired", level: 2}
   - path: "docs/adr/3.x/2026-04-27-1-retrospective-gate-shared-module.md"
     title: "ADR: Retrospective Gate as Shared Module"
     divio_type: "none"
@@ -4071,7 +4072,8 @@ pages:
     - {slug: "cursor", text: "Cursor", level: 3}
     - {slug: "qwen-code", text: "Qwen Code", level: 3}
     - {slug: "opencode", text: "OpenCode", level: 3}
-    - {slug: "windsurf", text: "Windsurf", level: 3}
+    - {slug: "windsurf-devin-desktop-cascade", text: "Windsurf (Devin Desktop / Cascade)", level: 3}
+    - {slug: "devin-cli-devin-local", text: "Devin CLI / Devin Local", level: 3}
     - {slug: "github-codex", text: "GitHub Codex", level: 3}
     - {slug: "kilocode", text: "Kilocode", level: 3}
     - {slug: "augment-code", text: "Augment Code", level: 3}
@@ -6390,7 +6392,7 @@ pages:
   - path: "docs/convergence/interim-ci-producer.md"
     title: "interim-ci-producer"
     divio_type: "none"
-    abstract: "The reinstated CI on this repository is the **primary/sole** CI producer. The pre-fork factory `.github/workflows/ci.yml` was a Blacksmith producer fenced to the `spec-kitty/EXPERIMENTAL-spec-kitty` repository; that repository is now **archived** and runs no Actions, so the fenced producer is **inert**. It is therefore **retired** (`never-restore`) rather than promoted — there is no second live producer to coexist with, and no surviving public job carries the private `blacksmith` runner or `SK_CI_TOKEN`. The restored public gates below resolve the released PyPI dependencies without private-repository credentials, and the nightly/full mode carries the whole-tree architectural + terminology + coverage signal Blacksmith formerly produced."
+    abstract: "The reinstated CI on this repository is the **primary/sole** CI producer. The pre-fork factory `.github/workflows/ci.yml` was a Blacksmith producer fenced to the private pre-fork repository; that repository is **archived** and runs no Actions, so the fenced producer is **inert**. It is therefore **retired** (`never-restore`) rather than promoted — there is no second live producer to coexist with, and no surviving public job carries the private `blacksmith` runner or `SK_CI_TOKEN`. The restored public gates below resolve the released PyPI dependencies without private-repository credentials, and the nightly/full mode carries the whole-tree architectural + terminology + coverage signal Blacksmith formerly produced."
     anchors:
     - {slug: "dispositions", text: "Dispositions", level: 2}
     - {slug: "invariants", text: "Invariants", level: 3}
@@ -6628,13 +6630,11 @@ pages:
   - path: "docs/development/how-to/mission-review-release-gates.md"
     title: "Run Spec Kitty's own release gates in a mission review"
     divio_type: "how-to"
-    abstract: "The contract, architectural and cross-repository end-to-end gates a mission review of this repository runs, the Gate 3 exception path, and how to record the results."
+    abstract: "The contract and architectural gates a mission review of this repository runs, and how to record the results."
     anchors:
     - {slug: "the-gates", text: "The gates", level: 2}
     - {slug: "gate-1-contract-tests-fr-023", text: "Gate 1: Contract tests (FR-023)", level: 3}
     - {slug: "gate-2-architectural-tests", text: "Gate 2: Architectural tests", level: 3}
-    - {slug: "gate-3-cross-repo-e2e-fr-038-fr-039-fr-041-c-010", text: "Gate 3: Cross-repo E2E (FR-038, FR-039, FR-041, C-010)", level: 3}
-    - {slug: "operator-exception-path-gate-3-only", text: "Operator exception path (Gate 3 only)", level: 3}
     - {slug: "recording-the-gate-results", text: "Recording the gate results", level: 3}
     - {slug: "report-template-for-these-gates", text: "Report template for these gates", level: 2}
   - path: "docs/development/how-to/pr-landing.md"
@@ -6965,7 +6965,7 @@ pages:
   - path: "docs/development/reporting/debrief-styleguide.md"
     title: "Executive Debrief House Style"
     divio_type: "reference"
-    abstract: "House style for Spec Kitty executive debriefs (what-happened reports): the long-form and one-pager layouts, readers and voice, brand palette, and print treatment."
+    abstract: "House style for Spec Kitty executive debriefs (what-happened reports): the long-form and one-pager layouts, readers and voice, and print treatment."
     anchors:
     - {slug: "two-layouts", text: "Two layouts", level: 2}
     - {slug: "long-form-debrief", text: "Long-form debrief", level: 2}
@@ -6974,12 +6974,10 @@ pages:
     - {slug: "charts", text: "Charts", level: 3}
     - {slug: "render", text: "Render", level: 3}
     - {slug: "supplemental-facts", text: "Supplemental facts", level: 3}
-    - {slug: "provenance-this-is-the-design-system-s-style-not-ad-hoc", text: "Provenance — this is the design system's style, not ad-hoc", level: 2}
-    - {slug: "palette-light-theme-these-are-printed-documents", text: "Palette (light theme — these are printed documents)", level: 2}
-    - {slug: "typography", text: "Typography", level: 2}
+    - {slug: "look-taken-from-open-kitty-design", text: "Look — taken from Open Kitty Design", level: 2}
     - {slug: "one-pager-slot-contract", text: "One-pager slot contract", level: 2}
     - {slug: "one-pager-layout-grammar-fixed-order", text: "One-pager layout grammar (fixed order)", level: 2}
-    - {slug: "pill-vocabulary-the-design-system-s-sk-tag", text: "Pill vocabulary (the design system's `.sk-tag`)", level: 2}
+    - {slug: "pill-vocabulary", text: "Pill vocabulary", level: 2}
     - {slug: "voice-content-conventions", text: "Voice & content conventions", level: 2}
     - {slug: "promotion-done", text: "Promotion (done)", level: 2}
   - path: "docs/development/testing/README.md"
