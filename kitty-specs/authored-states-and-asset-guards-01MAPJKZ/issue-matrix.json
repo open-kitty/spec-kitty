@@ -313,7 +313,7 @@
       "wp": null
     },
     "#5046": {
-      "evidence_ref": "Cited for context: canceled-content attribution on mixed lanes, retired and reduced to acceptance coverage (guarantee review, Operator ruling 26 Dec 2026, 'Reduce to acceptance coverage', DM 01MASSD87T65KYFAC7CHP35E02); WP06 T105 deletes it, FR-024 refuses uncovered content",
+      "evidence_ref": "Kept and re-keyed: per-WP canceled-content attribution on a lane an accepted and a canceled Work Package share (wp_attribution, Divergence.canceled_content, the mixed-lane attribution refusals, the closed world for mixed lanes); canceled read from the definition's canceled outcome, read from the served history, a Core check until S4 executes land (Operator ruling 'Both, keep attribution', 26 Dec 2026, DM 01MASV9YAKVJ52D6WBXNSCMFQV, superseding DM 01MASSD87T65KYFAC7CHP35E02; FR-024; WP06 T105 step 7, T106 step 3)",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -321,8 +321,8 @@
       "scope": null,
       "source_file": null,
       "title": "mixed-lane canceled-content attribution (#5046)",
-      "verdict": "not-applicable",
-      "wp": null
+      "verdict": "in-mission",
+      "wp": "WP06"
     },
     "#507": {
       "evidence_ref": "open-packs #507, another repository: the Lab aligns the research-inquiry specimen; Core consumes the released pack (WP01 gate)",
