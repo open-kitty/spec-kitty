@@ -126,7 +126,7 @@
     },
     "WP04": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": "claude::reviewer-renata",
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 2,
@@ -142,7 +142,8 @@
         "Cycle 2: feedback addressed",
         "Review passed, cycle 2 (reviewer-renata), fix 01019281f4. (1) test_mission_type_execution_grant.py: the stand-in import, __all__ line and usefixtures markers are removed; 13/13 pass against the real load-time check; the type: ignore[attr-defined] now carries a rationale. (2) move-task --json: code is invalid_transition for every pipeline refusal, built-in and MISSION_DEFINITION_* included; codes is additive and present only when the message leads with a code. The [GUARD_*] prefix appears only on asset-guard refusals, in transitions._guards_verdict and in runtime_bridge_engine._named for next. Two new tests: an asset guard gives code invalid_transition with codes [GUARD_FAILED]; a built-in implementation-ready refusal gives invalid_transition, no codes and no GUARD_ in the human output. (3) Residuals (a)-(d) recorded in the history: forced bypass (WP11 names the skipped guard), the next no-plan fallback under the run-cursor lock, grant-pack refs, and ABA. Tests: grant file 13 passed; tests/status + test_asset_carriage + tests/runtime + next step-guard tests + move-task tests + test_status_cli + review durability matrix 4840 passed, 14 skipped; ruff and format clean on 21 files; mypy shows only the 6 errors that predate this Mission.",
         "- 2026-12-26T13:00:46Z – claude – shell_pid=5374 – Reopen fixes (aad4febe02). (1) Census: _asset_guard_verdicts now takes read_dir from the door (flat: canonical_feature_dir/feature_dir; transactional: identity.feature_dir) and no longer calls canonicalize_feature_dir; test_armed_get_main_repo_root_pin_owned_finalize reproduced red, now green (file 21 passed). (2) Held state: transactional doors pass held=_held_lane(request|first) wrapping read_current_wp_state_transactional (body identical to lane-q's WP17 helper); 2 new coordination-topology tests in tests/status/guards/test_asset_guard_moves.py, mutation (ignore held) makes both fail with GUARD_STATE_MOVED evaluated from genesis. (3) Also fixed WP04's own SR-2 red: runtime_bridge_engine imported status.guards directly; AssetVerdict/run_asset_guard_on re-exported via the status facade. Tests: status/guards + census + execution-grant 124 passed 2 skipped; tests/status tests/next 3103 passed 10 skipped; touched architectural gates + tests/coordination 1270 passed (+the SR-2 one now green, boundary+layer 80 passed); facade/coordination tests 748 passed 12 skipped; make test-fast 3114 passed 9 skipped. ruff, ruff format --check clean; mypy: no new errors (5 pre-existing no-any-return in emit.py/status_transition.py).",
-        "Reopen fixes"
+        "Reopen fixes",
+        "Reopen fix aad4febe02 verified. Census test fails at 35ec0a0550 and d30dc99d3b, passes at 35ec^ and after the fix, no census entry added. read_dir per door matches the old canonicalized dir for flat doors and is identity.feature_dir for transactional doors. _held_lane byte-identical to lane-q's; dropping held= fails both new coordination tests (GUARD_STATE_MOVED). Status facade re-export clears SR-2. tests/status+tests/next 3103/10 skipped; guards+census 111/2; boundary+layer 80; make test-fast 3114/9; ruff clean; mypy unchanged. Follow-ups: guard's _repo_root_for_lane_head when repo_root is None (latent); lane-q _decide_authority fails the same census test."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
