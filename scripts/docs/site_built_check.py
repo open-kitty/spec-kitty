@@ -16,6 +16,11 @@ names one of those routes:
 * ``llms`` -- a URL in ``llms.txt`` (when the site builds one);
 * ``agent-index`` -- a URL in ``api/index.json`` (when the site builds one).
 
+Not every surface is about unpublished routes: ``render`` checks each page's head tags
+(``site_built_check_render.py``), and ``favicon`` that the built favicon is the Open Kitty
+theme's shield when the site declares the theme (``site_built_check_favicon.py``; it reads the
+installed theme from the site project beside ``dist``).
+
 The command also runs the :data:`SOURCE_SURFACES`, which compare the built site with the
 docs tree it was built from (``diagrams``: each published page has as many rendered figures as
 its source has diagram fences, ``site_built_check_diagrams.py``; the built diagram markup itself
@@ -57,7 +62,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 # Runnable bare (`python3 scripts/docs/site_built_check.py`): resolve `scripts.*` from the script, not the cwd.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.docs._dockitty_contract import SECTION_INDEX_FILE, redirect_stub_target, route_of, unpublished_routes  # noqa: E402  (after the path bootstrap above)
-from scripts.docs import site_built_check_diagrams, site_built_check_llms, site_built_check_render  # noqa: E402  (surfaces kept in their own modules)
+from scripts.docs import site_built_check_diagrams, site_built_check_favicon, site_built_check_llms, site_built_check_render  # noqa: E402  (surfaces kept in their own modules)
 
 __all__ = ["SITE_BASE", "SITE_ORIGIN", "SITE_URL", "SOURCE_SURFACES", "SURFACES", "Finding", "check", "main", "normalise_url", "unpublished_routes"]
 
@@ -240,6 +245,7 @@ SURFACES: Final[dict[str, Callable[[Path, frozenset[str]], Iterator[Finding]]]] 
     "agent-index": _agent_index,
     site_built_check_llms.SURFACE: site_built_check_llms.surface,
     site_built_check_render.SURFACE: site_built_check_render.surface,
+    site_built_check_favicon.SURFACE: site_built_check_favicon.surface,
 }
 
 #: Every surface that compares the built site with the docs tree it was built from: name -> checker(dist, docs).

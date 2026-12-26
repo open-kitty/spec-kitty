@@ -97,6 +97,7 @@ def _run_text(job: dict[str, Any]) -> str:
         "scripts/docs/site_built_check.py",
         "scripts/docs/site_built_check_llms.py",
         "scripts/docs/site_built_check_render.py",
+        "scripts/docs/site_built_check_favicon.py",
         "scripts/docs/site_link_gates.py",
         "scripts/docs/site_live_probe.py",
     ],
