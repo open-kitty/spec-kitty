@@ -244,3 +244,28 @@ def test_the_stamp_records_the_summarys_waiver_reason(tmp_path: Path) -> None:
 
     assert record.call_args.kwargs["path_conventions_waiver_reason"] == "content repository"
     assert record.call_args.kwargs["lenient"] is False
+
+
+def test_cli_waiver_beside_only_a_missing_artifact_is_not_offered_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#7791 end to end: with src/ present and only contracts/ missing, the waiver clears nothing.
+
+    The refusal does not offer the waiver again, says "waived" nowhere, and names the
+    waiver's limit once, with the reason it was given.
+    """
+    repo_root = _content_repo(tmp_path, drop_meta=("contracts", "contracts_rationale"))
+    (repo_root / "src").mkdir()
+    (repo_root / "src" / ".gitkeep").write_text("")
+    _git(repo_root, "add", "-A")
+    _git(repo_root, "commit", "-qm", "src")
+    monkeypatch.chdir(repo_root)
+
+    result = _invoke("--mission", _SLUG, "--json", "--waive-path-conventions", "--waive-reason", "content repository")
+
+    assert result.exit_code == 1, result.output
+    payload = json.loads(result.output[result.output.index("{") :])
+    [detail] = [check["detail"] for check in payload["failed_checks"] if check["check"] == "path_violations"]
+    assert "contracts/ (not found)" in detail
+    assert "accept --waive-path-conventions" not in detail
+    assert "path conventions waived" not in detail
+    assert detail.count("layout paths only") == 1
+    assert "The waiver was given (for this run: content repository)." in detail
