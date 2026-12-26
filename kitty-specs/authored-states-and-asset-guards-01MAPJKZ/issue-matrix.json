@@ -144,6 +144,18 @@
       "verdict": "in-mission",
       "wp": "WP15"
     },
+    "#427": {
+      "evidence_ref": "Decision and lifecycle row route deferred past 13.0.0 by the Operator; dated exception in C-008. Follow-up: spec-kitty-events #427",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "deferred-with-followup",
+      "wp": "WP05"
+    },
     "#507": {
       "evidence_ref": "open-packs #507, another repository: the Lab aligns the research-inquiry specimen; Core consumes the released pack (WP01 gate)",
       "fr": null,
