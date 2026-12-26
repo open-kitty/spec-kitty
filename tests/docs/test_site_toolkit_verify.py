@@ -159,7 +159,7 @@ def test_a_declared_theme_must_be_a_commit_pin(design: tuple[Path, str, str, Pat
         verify_mod.verify(site, repo_url=design_url, pin=verify_mod.DESIGN)
 
 
-def test_the_cli_checks_the_theme_when_declared_and_skips_it_otherwise(design: tuple[Path, str, str, Path], capsys: pytest.CaptureFixture[str]) -> None:
+def test_the_cli_checks_a_declared_theme_and_skips_an_absent_one(design: tuple[Path, str, str, Path], capsys: pytest.CaptureFixture[str]) -> None:
     site, toolkit_url, design_url, installed = design
     args = ["--site-dir", str(site), "--repo-url", toolkit_url, "--design-repo-url", design_url]
     assert verify_mod.main(args) == 0
@@ -172,5 +172,64 @@ def test_the_cli_checks_the_theme_when_declared_and_skips_it_otherwise(design: t
     manifest = json.loads((site / "package.json").read_text())
     del manifest["dependencies"][DESIGN]
     (site / "package.json").write_text(json.dumps(manifest))
+    shutil.rmtree(installed)
     assert verify_mod.main(args) == 0
     assert "@open-kitty/design" not in capsys.readouterr().out
+
+
+# Fail closed (Amendment 2026-12-26 fold): the theme is checked in whichever dependency section declares it,
+# and an installed theme that no section declares is refused, not skipped.
+
+
+def _move_design(site: Path, section: str) -> None:
+    manifest = json.loads((site / "package.json").read_text())
+    manifest.setdefault(section, {})[DESIGN] = manifest["dependencies"].pop(DESIGN)
+    (site / "package.json").write_text(json.dumps(manifest))
+
+
+@pytest.mark.parametrize("section", ["devDependencies", "optionalDependencies", "peerDependencies"])
+def test_the_cli_checks_the_theme_in_any_dependency_section(design: tuple[Path, str, str, Path], section: str, capsys: pytest.CaptureFixture[str]) -> None:
+    site, toolkit_url, design_url, installed = design
+    _move_design(site, section)
+    args = ["--site-dir", str(site), "--repo-url", toolkit_url, "--design-repo-url", design_url]
+    assert verify_mod.main(args) == 0
+    assert "2 installed files of @open-kitty/design match" in capsys.readouterr().out
+    (installed / "injected.js").write_text("// injected\n")
+    assert verify_mod.main(args) == 1
+    assert "not in the commit: injected.js" in capsys.readouterr().err
+
+
+def test_an_installed_theme_that_no_section_declares_is_refused(design: tuple[Path, str, str, Path], capsys: pytest.CaptureFixture[str]) -> None:
+    site, toolkit_url, design_url, _ = design
+    manifest = json.loads((site / "package.json").read_text())
+    del manifest["dependencies"][DESIGN]
+    (site / "package.json").write_text(json.dumps(manifest))
+    assert verify_mod.main(["--site-dir", str(site), "--repo-url", toolkit_url, "--design-repo-url", design_url]) == 1
+    assert "@open-kitty/design is installed" in capsys.readouterr().err
+
+
+def test_a_theme_declared_with_two_different_specs_is_refused(design: tuple[Path, str, str, Path]) -> None:
+    site, _, design_url, _ = design
+    manifest = json.loads((site / "package.json").read_text())
+    manifest["devDependencies"] = {DESIGN: "github:open-kitty/open-kitty-design#" + "1" * 40}
+    (site / "package.json").write_text(json.dumps(manifest))
+    with pytest.raises(verify_mod.VerifyError, match="declared more than once"):
+        verify_mod.verify(site, repo_url=design_url, pin=verify_mod.DESIGN)
+
+
+def test_a_theme_declared_with_a_non_string_spec_is_not_skipped(design: tuple[Path, str, str, Path], capsys: pytest.CaptureFixture[str]) -> None:
+    site, toolkit_url, design_url, installed = design
+    shutil.rmtree(installed)
+    manifest = json.loads((site / "package.json").read_text())
+    manifest["dependencies"][DESIGN] = {"version": "0.1.1"}
+    (site / "package.json").write_text(json.dumps(manifest))
+    assert verify_mod.main(["--site-dir", str(site), "--repo-url", toolkit_url, "--design-repo-url", design_url]) == 1
+    assert "not a 40-character commit pin" in capsys.readouterr().err
+
+
+def test_the_toolkit_pin_is_read_from_any_dependency_section(setup: tuple[Path, str, Path]) -> None:
+    site, url, _ = setup
+    manifest = json.loads((site / "package.json").read_text())
+    manifest["devDependencies"] = manifest.pop("dependencies")
+    (site / "package.json").write_text(json.dumps(manifest))
+    assert verify_mod.verify(site, repo_url=url) == 3

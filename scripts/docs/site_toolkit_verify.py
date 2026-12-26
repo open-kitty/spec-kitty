@@ -2,7 +2,11 @@
 
 The doc-kitty toolkit is always checked. The Open Kitty theme package
 (``@open-kitty/design``, Amendment 2026-12-26) is checked the same way whenever
-``site/package.json`` declares it; declared, it must be a commit pin too.
+``site/package.json`` names it in any dependency section (:data:`DEPENDENCY_SECTIONS`)
+or it is installed under ``site/node_modules``; it then must be a commit pin too. It
+fails closed: an installed theme that no section declares is refused, as is a package
+declared in two sections with different specifiers, or with a specifier that is not a
+string.
 
 pnpm 10 fetches each ``github:`` pin of ``site/package.json`` as a codeload tarball,
 which carries no integrity hash, so nothing at install time checks the bytes against
@@ -37,9 +41,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
-__all__ = ["DESIGN", "TOOLKIT", "Pin", "VerifyError", "main", "pinned_commit", "verify"]
+__all__ = ["DEPENDENCY_SECTIONS", "DESIGN", "TOOLKIT", "Pin", "VerifyError", "main", "pinned_commit", "verify"]
 
 _SITE_DIR: Final[Path] = Path(__file__).resolve().parents[2] / "site"
+#: The ``package.json`` sections a dependency can be declared in; pnpm installs from each of them.
+DEPENDENCY_SECTIONS: Final[tuple[str, ...]] = ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies")
 
 
 @dataclass(frozen=True)
@@ -70,18 +76,37 @@ class VerifyError(Exception):
     """The installed toolkit could not be shown to match its pinned commit."""
 
 
-def _declared(site_dir: Path, pin: Pin) -> str | None:
+_ABSENT: Final = object()
+
+
+def _declared(site_dir: Path, pin: Pin) -> object:
+    """The specifier *pin* is declared with in any of the :data:`DEPENDENCY_SECTIONS`, or ``_ABSENT``.
+
+    The value is returned as declared, so a non-string specifier fails the pin match rather than
+    reading as undeclared. Two sections declaring it with different specifiers are refused.
+    """
     manifest = json.loads((site_dir / "package.json").read_text(encoding="utf-8"))
-    spec = manifest.get("dependencies", {}).get(pin.package)
-    return spec if isinstance(spec, str) else None
+    specs = []
+    for section in DEPENDENCY_SECTIONS:
+        entries = manifest.get(section)
+        if isinstance(entries, dict) and pin.package in entries and entries[pin.package] not in specs:
+            specs.append(entries[pin.package])
+    if len(specs) > 1:
+        raise VerifyError(f"{pin.package} is declared more than once in {site_dir / 'package.json'}, with different specifiers: {specs!r}")
+    return specs[0] if specs else _ABSENT
+
+
+def _installed(site_dir: Path, pin: Pin) -> bool:
+    return (site_dir / "node_modules" / pin.package).exists()
 
 
 def pinned_commit(site_dir: Path, pin: Pin = TOOLKIT) -> tuple[str, str]:
     """``(commit, subpath)`` of *pin* in ``<site_dir>/package.json`` (subpath ``""`` is the repository root)."""
-    spec = _declared(site_dir, pin) or ""
+    declared = _declared(site_dir, pin)
+    spec = declared if isinstance(declared, str) else ""
     match = pin.spec.match(spec)
     if match is None:
-        raise VerifyError(f"{pin.package} in {site_dir / 'package.json'} is not a 40-character commit pin: {spec!r}")
+        raise VerifyError(f"{pin.package} in {site_dir / 'package.json'} is not a 40-character commit pin: {None if declared is _ABSENT else declared!r}")
     return match["sha"], (match.groupdict().get("path") or "").strip("/")
 
 
@@ -162,11 +187,15 @@ def main(argv: list[str] | None = None) -> int:
         "--design-repo-url", default=DESIGN.repo_url, help="where to fetch the theme package's pinned commit (default: the open-kitty-design repository)"
     )
     args = parser.parse_args(argv)
-    checks = [(TOOLKIT, args.repo_url)]
-    if _declared(args.site_dir, DESIGN) is not None:
-        checks.append((DESIGN, args.design_repo_url))
-    for pin, url in checks:
+    for pin, url in ((TOOLKIT, args.repo_url), (DESIGN, args.design_repo_url)):
         try:
+            if pin is DESIGN and _declared(args.site_dir, pin) is _ABSENT:
+                if not _installed(args.site_dir, pin):
+                    continue  # the site does not use the theme: nothing to verify
+                raise VerifyError(
+                    f"{pin.package} is installed under {args.site_dir / 'node_modules'} but no dependency section of "
+                    f"{args.site_dir / 'package.json'} declares it, so its pinned commit is unknown and it cannot be verified"
+                )
             count = verify(args.site_dir, repo_url=url, pin=pin)
         except VerifyError as error:
             print(f"site-toolkit-verify: {error}", file=sys.stderr)
