@@ -331,7 +331,7 @@
     },
     "WP17": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": "claude::reviewer-renata",
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 2,
@@ -347,7 +347,8 @@
         "Ready for review: cycle 1 findings addressed",
         "Cycle 2 approved (reviewer-renata): all four cycle-1 findings fixed and checked by mutation; tests green; non-blocking: implement step-role path untested, batch-door held-state source not distinguished by its test, a refused fresh implement leaves its lane worktree.",
         "- 2026-12-26T13:27:38Z – claude – shell_pid=23290 – Reopen (cycle 3) fix, commit 5505a07345: _decide_authority takes read_dir (flat single canonical_feature_dir, flat batch the _batch_request_identity directory, transactional identity.feature_dir) and repo_root (transactional identity.repo_root) from the door, shaped like lane-d's _asset_guard_verdicts(..., read_dir=..., held=...); it no longer calls canonicalize_feature_dir and resolves a repository root only when a requirement applies. No census entry added. Census test test_armed_get_main_repo_root_pin_owned_finalize in lane-q now reports only WP04's pre-fix chain (emit_status_transition_transactional > _asset_guard_verdicts > canonicalize_feature_dir > resolve_canonical_root, twice), no _decide_authority chain. Throwaway merge with lane-d (detached worktree, conflicts only on the four adjacent door lines, resolved by keeping both calls; not committed, removed): census file + test_authority_on_edges + test_asset_guard_moves 46 passed. Lane-q: tests/status tests/next tests/integration/test_owned_lifecycle_acceptance_finalize.py tests/specify_cli/coordination/test_status_transition.py: 3214 passed, 10 skipped, 1 failed (the census test, WP04 chain only, as expected until lane-d lands); make test-fast 3114 passed, 9 skipped. ruff and ruff format clean.",
-        "Ready for review: census regression fixed"
+        "Ready for review: census regression fixed",
+        "Reopen fix 5505a07345 verified. _decide_authority takes read_dir and repo_root from each door; flat doors keep their old directory (single canonical_feature_dir; batch _batch_request_identity's canonicalized dir); the root is looked up only when a requirement applies; no census entry added. The census on lane-q shows only WP04's pre-fix _asset_guard_verdicts chain. On a throwaway lane-d+lane-q merge (4 door-line conflicts only), census, authority, asset-guard and SR-2 tests: 59 passed. Mutation restoring canonicalize_feature_dir in _decide_authority is caught by the census on the merge. Tests: tests/status+tests/next 3155 passed/10 skipped; make test-fast 3114/9 skipped; authority+layer+boundary 94 passed/1 failed (the SR-2 failure is WP04's inherited runtime_bridge_engine import, fixed on lane-d, green on the merge); ruff/format clean; mypy 5 pre-existing. Note: owned Missions on the transactional doors now read the Charter pointer from the owned checkout root (identity.repo_root) instead of R."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
