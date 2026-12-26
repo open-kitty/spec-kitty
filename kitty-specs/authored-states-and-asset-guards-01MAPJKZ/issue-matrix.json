@@ -132,6 +132,18 @@
       "verdict": "not-applicable",
       "wp": null
     },
+    "#419": {
+      "evidence_ref": "spec-kitty-events #419, another repository: the #418 contract Core consumes",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#421": {
       "evidence_ref": "spec-kitty-events #421: Events retires zeitgeist_attrs; WP15 drops Core's import",
       "fr": null,
