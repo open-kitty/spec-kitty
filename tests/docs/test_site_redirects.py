@@ -131,10 +131,32 @@ def _refusal(tree: dict[str, Path]) -> str:
     return str(raised.value)
 
 
-def test_a_baseline_route_with_no_page_no_move_and_no_resource_is_refused(tree: dict[str, Path]) -> None:
-    tree["baseline"].write_text("\n".join([*BASELINE, "/guides/ghost.html"]) + "\n", encoding="utf-8")
+def test_a_retired_page_falls_back_to_its_section_hub_without_a_ledger_row(tree: dict[str, Path]) -> None:
+    """A published route whose page was retired (no page, no move) lands on its nearest published ancestor."""
+    tree["baseline"].write_text("\n".join([*BASELINE, "/guides/ghost.html", "/plans/gone/deep.html"]) + "\n", encoding="utf-8")
 
-    assert "/guides/ghost.html" in _refusal(tree)
+    built = _build(tree)
+
+    assert built["/guides/ghost.html"] == "/guides/"
+    assert built["/plans/gone/deep.html"] == "/plans/"
+    assert {key: built[key] for key in EXPECTED} == EXPECTED
+
+
+def test_a_retired_folders_index_rename_falls_back_to_its_hub(tree: dict[str, Path]) -> None:
+    """An index rename names the same folder; when the folder was retired, rule 5 applies, not the refusal."""
+    tree["baseline"].write_text("\n".join([*BASELINE, "/plans/gone/index.html"]) + "\n", encoding="utf-8")
+    tree["moves"].write_text(_moves_yaml([*MOVES, ("/plans/gone/index.html", "/plans/gone/README.html")]), encoding="utf-8")
+
+    built = _build(tree)
+
+    assert built["/plans/gone/index.html"] == "/plans/"
+
+
+def test_a_move_to_a_route_with_no_page_is_still_refused(tree: dict[str, Path]) -> None:
+    """The fallback covers retired pages only: a ledger row naming a target that does not exist is still an error."""
+    tree["moves"].write_text(_moves_yaml([*MOVES, ("/guides/live.html", "/guides/nowhere.html")]), encoding="utf-8")
+
+    assert "/guides/live.html" in _refusal(tree)
 
 
 def test_a_cycle_in_the_moves_ledger_is_refused(tree: dict[str, Path]) -> None:
@@ -224,11 +246,10 @@ def test_check_fails_when_the_map_is_missing(tree: dict[str, Path]) -> None:
 @pytest.mark.parametrize(
     ("baseline", "reported"),
     [
-        ("/guides/ghost.html\n", "/guides/ghost.html"),
         ("guides/no-slash.html\n", "must start with '/'"),
         ("# comments only\n", "lists no route"),
     ],
-    ids=["unknown-route", "malformed-line", "empty-baseline"],
+    ids=["malformed-line", "empty-baseline"],
 )
 def test_check_reports_a_refusal_instead_of_a_traceback(tree: dict[str, Path], capsys: pytest.CaptureFixture[str], baseline: str, reported: str) -> None:
     tree["baseline"].write_text(baseline, encoding="utf-8")

@@ -14,7 +14,6 @@ related:
 - guides/how-to/missions/review-work-package
 - guides/how-to/collaboration/run-an-autonomous-mission
 - guides/how-to/recovery/troubleshoot-merge
-- guides/how-to/governance/use-retrospective-learning
 ---
 # How to Accept and Consolidate a Mission
 
@@ -407,8 +406,8 @@ spec-kitty retrospect summary
 The record's proposals are not applied by Spec Kitty 4.0.0 (`agent retrospect synthesize` was
 removed); take the ones you want to keep to Open Packs or the project's Charter material.
 
-For full details on each command, see
-[How to Use Retrospective Learning](../governance/use-retrospective-learning.md).
+For the record's fields, see the
+[Retrospective Schema Reference](../../../api/retrospective-schema.md).
 
 ## Consolidation Strategies
 

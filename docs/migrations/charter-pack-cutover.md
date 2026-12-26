@@ -8,7 +8,6 @@ audience:
   guidance_text: Written for the Project Owner reader.
 updated: '2026-12-21T00:00:00Z'
 related:
-- adr/4.x/2026-10-06-2-charter-offering-active-charter-and-activation-presets
 - context/charter
 - changelog/CHANGELOG
 - migrations/doctrine-local-overlay-to-org-layer
@@ -24,7 +23,7 @@ related:
 
 ## What changed
 
-Spec Kitty now uses one name for each idea ([ADR 2026-10-06-1](../adr/4.x/2026-10-06-2-charter-offering-active-charter-and-activation-presets.md)).
+Spec Kitty now uses one name for each idea ([ADR 2026-10-06-1](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/4.x/2026-10-06-2-charter-offering-active-charter-and-activation-presets.md)).
 A **Charter Pack** is a bundle of charter components that a project can draw from; the packs plus the project's own layer form the **charter offering**.
 An **activation preset** is a named set of activations that a pack ships, applied with `spec-kitty charter activate --preset <name>`.
 The **active charter** is what your project has activated (`activated_<kind>` keys, `activated_kinds`, `mission_type_activations`).
@@ -81,7 +80,7 @@ Reset lines are there because older releases wrote lists that silently hid every
 
 ### The activation ledger move (4.0.0rc8)
 
-From 4.0.0rc8 the activation keys (`activated_<kind>`, `activated_kinds`, `mission_type_activations`) live in one file, the activation ledger `.kittify/charter/activation.yaml`, beside the `deactivated_<kind>` exclusions that `charter deactivate` records ([ADR 2026-10-19-1](../adr/4.x/2026-10-19-1-activation-ledger-persists-deactivation.md)).
+From 4.0.0rc8 the activation keys (`activated_<kind>`, `activated_kinds`, `mission_type_activations`) live in one file, the activation ledger `.kittify/charter/activation.yaml`, beside the `deactivated_<kind>` exclusions that `charter deactivate` records ([ADR 2026-10-19-1](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/4.x/2026-10-19-1-activation-ledger-persists-deactivation.md)).
 `spec-kitty upgrade` moves them in its `4.0.0rc8_activation_ledger` step; `spec-kitty migrate activation-ledger` runs only that step:
 
 ```bash

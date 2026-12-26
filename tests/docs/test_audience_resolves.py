@@ -163,7 +163,7 @@ def test_profile_escaping_the_catalog_is_dangling(tmp_path: Path) -> None:
 def test_zero_examined_walk_raises(tmp_path: Path) -> None:
     """A walk that examines no ``audience:`` values reds instead of passing vacuously.
 
-    Mirrors the ``related_validator`` floor (FR-008): a scope-narrowing
+    The examined-count floor (FR-008): a scope-narrowing
     regression — an ``audience:``-free or markdown-free tree — must go RED, not
     report "0 dangling" over 0 checked.
     """

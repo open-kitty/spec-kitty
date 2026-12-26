@@ -10,7 +10,6 @@ audience:
 related:
 - architecture/divio-documentation
 - architecture/kanban-workflow
-- architecture/mission-type-resolution
 - architecture/spec-driven-development
 ---
 # The Mission System Explained
@@ -127,8 +126,7 @@ other three, with no `software-dev-default` special-casing. `software-dev` remai
 the fallback mission type when `meta.json` omits the `mission` field, but that
 fallback governs only template-file selection — it no longer leaks software-dev
 *governance* onto non-software missions. See
-[Mission-Type Resolution](mission-type-resolution.md) for the seam that makes this
-so, and [ADR 2026-07-14-2](../adr/3.x/2026-07-14-2-doctrine-to-core-mission-type-resolution-unification.md)
+[ADR 2026-07-14-2](../adr/3.x/2026-07-14-2-doctrine-to-core-mission-type-resolution-unification.md)
 for the decision.
 
 ### The dual missions tree and its retirement trajectory
@@ -466,7 +464,6 @@ These instructions guide AI agents to behave appropriately for the domain.
 ## See Also
 
 - [Spec-Driven Development](spec-driven-development.md) - The methodology missions implement
-- [Mission-Type Resolution](mission-type-resolution.md) - How per-mission-type behaviour resolves through the doctrine → charter → core seam
 - [Divio Documentation](divio-documentation.md) - The documentation system used by Documentation Kitty
 - [Kanban Workflow](kanban-workflow.md) - How work moves through lanes (applies to all missions)
 

@@ -9,7 +9,6 @@ audience:
   guidance_text: Written for the Maintainer reader.
 related:
 - adr/4.x/2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events
-- development/how-to/sync-packs
 ---
 # How to fetch, verify and bump the pinned service binaries
 
@@ -20,7 +19,7 @@ events services (write and read) in `spec-kitty-events`
 the charter service in `spec-kitty-charter` (its ADR-0046). A release carries a portable jar,
 native binaries for the targets the service's owner chooses to build, and - for the events
 services - the contract bundles and conformance fixtures, each with a SHA-256 digest. Native builds
-are optional ([ADR 2026-10-22-1](../../adr/4.x/2026-10-22-1-the-java-write-service-is-the-canonical-event-writer.md),
+are optional ([ADR 2026-10-22-1](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/4.x/2026-10-22-1-the-java-write-service-is-the-canonical-event-writer.md),
 Amendment 2026-12-18). Where a release has no native build for the host, the service runs as the jar
 on a Java 25 runtime. The owners have decided to ship the charter service as a jar only (Charter
 ADR-0090) and to drop the events services' macOS builds (Events ADR-0009).

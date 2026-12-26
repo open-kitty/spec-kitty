@@ -8,10 +8,10 @@ wiring never calls is the gate-silent-death failure mode (WP14 DoD).
 
 The non-uniform flip:
 
-* **R2 related-validator** flips via its wired ``--strict`` flag (the workflow
-  passes it) and reds on its own seeded dangling-edge violation. (The R1
-  anti-sprawl structure ratchet was retired — #2851 follow-up — so its
-  per-class RED proofs are gone; the structure policy is now curated in bulk.)
+* **R2 related-validator** was retired (Operation Alexandria): it was wired into no
+  workflow, and ``tests/docs/test_dockitty_frontmatter_shape.py`` checks every
+  ``related:`` entry the way doc-kitty resolves it. (The R1 anti-sprawl structure
+  ratchet was retired earlier — #2851 follow-up.)
 * **R3 lockfile drift** is reported but no longer blocks: the
   ``INVENTORY-LOCKFILE-DRIFT`` finding runs default-on at ``warning`` severity,
   because the page inventory is regenerated on ``main`` after merge by the
@@ -25,8 +25,7 @@ Each clean-tree counterpart asserts the gate is **green** on a correct tree, so
 the RED is attributable to the seeded violation and not a perpetually-red gate.
 
 **Diff-scope proof (#3147, WP02 T012).** The bottom section preserves the
-original diff-scoped ``--changed-from`` proof for R2 (related-validator) and
-the body-link gate through the SAME CLI path ``docs-freshness.yml`` invokes on
+original diff-scoped ``--changed-from`` proof for the body-link gate through the SAME CLI path ``docs-freshness.yml`` invokes on
 ``pull_request``, over real (throwaway) git repos. The sibling audience gate
 added to that wiring by #3316 carries the same four-case proof in
 ``test_audience_resolves.py``.
@@ -53,7 +52,6 @@ from typing import Final
 import pytest
 
 from scripts.docs import check_docs_freshness as orchestrator
-from scripts.docs import related_validator
 from scripts.docs import relative_link_fixer
 from tests.docs.conftest import (
     commit_all_changes,
@@ -68,32 +66,6 @@ pytestmark = pytest.mark.architectural
 def _write(path: Path, text: str = "# stub\n") -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
-
-
-# --------------------------------------------------------------------------- #
-# R2 — related-validator: a dangling related: edge reds under --strict
-# --------------------------------------------------------------------------- #
-
-
-def test_r2_clean_tree_is_green_under_strict(tmp_path: Path) -> None:
-    root = tmp_path / "repo"
-    _write(root / "docs" / "index.md")
-    _write(root / "docs" / "target.md")
-    _write(
-        root / "docs" / "a.md",
-        "---\nrelated:\n- target\n---\n# A\n",
-    )
-    assert related_validator.main(["--docs-root", str(root / "docs"), "--repo-root", str(root), "--strict"]) == 0
-
-
-def test_r2_dangling_related_edge_reds(tmp_path: Path) -> None:
-    root = tmp_path / "repo"
-    _write(root / "docs" / "index.md")
-    _write(
-        root / "docs" / "a.md",
-        "---\nrelated:\n- does-not-exist\n---\n# A\n",
-    )
-    assert related_validator.main(["--docs-root", str(root / "docs"), "--repo-root", str(root), "--strict"]) == 1
 
 
 # --------------------------------------------------------------------------- #
@@ -280,93 +252,4 @@ class TestBodyLinkGateDiffScope:
         commit_all_changes(root, "non-docs change")
 
         rc = relative_link_fixer.main(["--check", "--repo-root", str(root), "--changed-from", base_sha])
-        assert rc == 0
-
-
-class TestRelatedValidatorDiffScope:
-    """``related_validator.py --strict --changed-from`` — the R2 related-edge gate."""
-
-    def test_in_scope_dangling_edge_reds(self, tmp_path: Path) -> None:
-        root = tmp_path / "repo"
-        _write(root / "docs" / "index.md")
-        base_sha = init_git_repo_with_base(root)
-        _write(
-            root / "docs" / "a.md",
-            "---\nrelated:\n- does-not-exist\n---\n# A\n",
-        )
-        commit_all_changes(root, "add dangling related edge")
-
-        rc = related_validator.main(
-            [
-                "--docs-root",
-                str(root / "docs"),
-                "--repo-root",
-                str(root),
-                "--strict",
-                "--changed-from",
-                base_sha,
-            ]
-        )
-        assert rc == 1
-
-    def test_out_of_scope_preexisting_dangling_edge_passes(self, tmp_path: Path) -> None:
-        root = tmp_path / "repo"
-        # Pre-existing dangling edge, part of the base commit.
-        _write(
-            root / "docs" / "a.md",
-            "---\nrelated:\n- does-not-exist\n---\n# A\n",
-        )
-        base_sha = init_git_repo_with_base(root)
-        _write(root / "docs" / "other.md")
-        commit_all_changes(root, "add unrelated doc")
-
-        rc = related_validator.main(
-            [
-                "--docs-root",
-                str(root / "docs"),
-                "--repo-root",
-                str(root),
-                "--strict",
-                "--changed-from",
-                base_sha,
-            ]
-        )
-        assert rc == 0
-
-    def test_base_unresolvable_errors(self, tmp_path: Path) -> None:
-        root = tmp_path / "repo"
-        _write(root / "docs" / "index.md")
-        init_git_repo_with_base(root)
-
-        rc = related_validator.main(
-            [
-                "--docs-root",
-                str(root / "docs"),
-                "--repo-root",
-                str(root),
-                "--strict",
-                "--changed-from",
-                _UNRESOLVABLE_BASE_REF,
-            ]
-        )
-        assert rc not in (0, 1)
-
-    def test_resolved_zero_docs_passes(self, tmp_path: Path) -> None:
-        root = tmp_path / "repo"
-        _write(root / "docs" / "index.md")
-        base_sha = init_git_repo_with_base(root)
-        (root / "README.md").write_text("# readme change\n", encoding="utf-8")
-        commit_all_changes(root, "non-docs change")
-
-        rc = related_validator.main(
-            [
-                "--docs-root",
-                str(root / "docs"),
-                "--repo-root",
-                str(root),
-                "--strict",
-                "--changed-from",
-                base_sha,
-            ]
-        )
         assert rc == 0

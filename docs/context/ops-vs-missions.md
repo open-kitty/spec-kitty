@@ -12,7 +12,6 @@ audience:
 related:
 - context/mission-types
 - api/profile-invocation
-- architecture/governed-profile-invocation
 ---
 # Ops vs. Missions
 
@@ -149,7 +148,5 @@ spec-kitty consolidate   # lane consolidation into the Mission branch, then bran
 
 For the mechanism behind governed dispatch in more depth, see
 [Profile Invocation Reference](../api/profile-invocation.md) (CLI flags and
-trail fields) and
-[Understanding Governed Profile Invocation](../architecture/governed-profile-invocation.md)
-(the `(profile, action, governance-context)` model). To choose which Mission
+trail fields). To choose which Mission
 type to start, see [Mission Types](mission-types.md).

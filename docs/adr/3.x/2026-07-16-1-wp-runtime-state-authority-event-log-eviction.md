@@ -40,7 +40,7 @@ This blocks two shipped-intent goals at once:
    the render would overwrite.
 
 An architecture-and-roadmap review squad (2026-07-16, recorded in
-[`docs/plans/investigations/wp-runtime-state-eviction-scope.md`](../../plans/investigations/wp-runtime-state-eviction-scope.md)
+[`docs/plans/investigations/wp-runtime-state-eviction-scope.md`](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/plans/investigations/wp-runtime-state-eviction-scope.md)
 §"Squad review corrections") pressure-tested the eviction scope. Verdict:
 **direction correct and correctly homed under #2093 / #2400, but one
 load-bearing architectural decision was unaddressed and the writer/reader
@@ -366,9 +366,9 @@ identically to today from the reduced snapshot. Acceptance criteria:
 
 ## Related
 
-- Scope: [`docs/plans/investigations/wp-runtime-state-eviction-scope.md`](../../plans/investigations/wp-runtime-state-eviction-scope.md) (§"Squad review corrections (2026-07-16)" is authoritative)
-- Proposal: [`docs/plans/investigations/wp-op-schema-proposal.md`](../../plans/investigations/wp-op-schema-proposal.md) Part 4 (the corrected 4-step arc; **B3** is this mission)
-- Tickets: [`docs/plans/investigations/wp-op-schema-related-tickets.md`](../../plans/investigations/wp-op-schema-related-tickets.md)
+- Scope: [`docs/plans/investigations/wp-runtime-state-eviction-scope.md`](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/plans/investigations/wp-runtime-state-eviction-scope.md) (§"Squad review corrections (2026-07-16)" is authoritative)
+- Proposal: [`docs/plans/investigations/wp-op-schema-proposal.md`](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/plans/investigations/wp-op-schema-proposal.md) Part 4 (the corrected 4-step arc; **B3** is this mission)
+- Tickets: [`docs/plans/investigations/wp-op-schema-related-tickets.md`](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/plans/investigations/wp-op-schema-related-tickets.md)
 - Design: [`docs/architecture/wp-runtime-state-eviction.md`](../../architecture/wp-runtime-state-eviction.md)
 - [ADR 2026-07-01-1 — No legacy-compat branches in resolvers](2026-07-01-1-no-legacy-compat-branches-in-resolvers.md)
 - [ADR 2026-06-11-1 — Op as a first-class execution artifact](2026-06-11-1-op-as-first-class-execution-artifact.md)

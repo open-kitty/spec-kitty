@@ -1,13 +1,12 @@
 """Self-test for the shared non-vacuity examined-floor guard (#3273) and the
 diff-scope git resolver (#3147, B-WP02).
 
-``related_validator.validate_related`` and
-``relative_link_fixer.check_dead_body_links`` both route their "examined
+``relative_link_fixer.check_dead_body_links`` routes its "examined
 count fell below the floor" ``RuntimeError`` through
 ``scripts.docs._guards.assert_examined_floor``. These tests exercise the
 helper directly so its branches — below-floor raise, at/above-floor no-raise,
 and the ``gate``/``noun``/``fr_id``/``extra`` parameterization surfacing in
-the message — are covered independently of either caller.
+the message — are covered independently of its caller.
 
 The second half exercises :func:`scripts.docs._guards.resolve_changed_files`,
 the shared diff-scope resolver used by all four blocking per-page gates'

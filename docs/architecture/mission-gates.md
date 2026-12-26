@@ -8,9 +8,7 @@ audience:
 - profile: internal/lead-developer
   guidance_text: Written for the Lead Developer reader.
 related:
-- architecture/mission-type-resolution
 - architecture/artifact-placement-seam
-- architecture/doctrine-kinds
 - adr/3.x/2026-08-13-2-gates-are-declarative-asset-backed-doctrine-artefacts
 - adr/3.x/2026-08-13-3-gate-execution-targets-through-kernel-surface-selector
 - adr/3.x/2026-08-13-4-executable-doctrine-runs-only-from-trusted-publishers

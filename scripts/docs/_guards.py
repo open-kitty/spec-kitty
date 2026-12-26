@@ -1,22 +1,20 @@
 """Shared non-vacuity examined-floor guard (#3273) + diff-scope resolution (#3147).
 
-``related_validator.validate_related`` and
-``relative_link_fixer.check_dead_body_links`` each implement the same
+``relative_link_fixer.check_dead_body_links`` (and, until its retirement in
+Operation Alexandria, ``related_validator.validate_related``) implement the same
 "examined-count floor" shape: walk a tree, count how many things were
 examined, and raise :class:`RuntimeError` when that count falls short of a
 caller-supplied minimum — a scope-narrowing regression (a missing tree, an
 empty tree, or a parsing change that stops matching entries) must go **red**
 immediately rather than silently reporting "0 findings" over 0 examined.
-``related_validator.py`` even carried a comment self-acknowledging the two
-call sites were mirrors of one another. This module is the single source for
-that guard so the two modules stop drifting independently.
+This module is the single source for that guard.
 
 This is a distinct contract from the published-set floors of the docsite tests
 (``tests/docs/test_docs_seo.py``), which are plain assertions, not a raising
 guard.
 
 This module also carries :func:`resolve_changed_files`, the shared diff-scope
-resolver used by the related-edge, relative-link, audience, and description
+resolver used by the relative-link and audience
 blocking gates for their ``--changed-from`` mode (#3147, #3316). **B-WP02
 (BLOCKER, see
 ``kitty-specs/ci-scoping-gate-reliability-01KZP80D/investigate-squad-findings.md``):
@@ -107,11 +105,10 @@ def assert_examined_floor(
         The non-vacuity floor: the walk must examine at least this many items.
     gate:
         Name of the calling gate/function, prefixed to the message (e.g.
-        ``"related_validator"`` or ``"check_dead_body_links"``).
+        ``"check_dead_body_links"``).
     noun:
         Description of what was counted, including any scope context (e.g.
-        ``"related edge(s) examined under {docs_root}"`` or ``"doc file(s)
-        found under docs/"``).
+        ``"doc file(s) found under docs/"``).
     fr_id:
         The functional-requirement id this floor traces to (e.g. ``"FR-004"``
         or ``"FR-008"``), used to compose the trailing ``"(<fr_id>

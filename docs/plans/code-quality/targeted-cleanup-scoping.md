@@ -10,7 +10,7 @@ audience:
 related:
 - plans/code-quality
 external_references:
-- url: https://github.com/spec-kitty/spec-kitty/blob/main/docs/archive/plans/refactor/degod-unshim-roadmap.md
+- url: https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/archive/plans/refactor/degod-unshim-roadmap.md
   title: Degod / Unshim Program — Roadmap
 ---
 # Targeted Cleanup Scoping — `sync.py` and `walker.py`
@@ -20,7 +20,7 @@ external_references:
 > Convergence, #3881). The `walker.py` half still applies (`src/specify_cli/calibration/walker.py`
 > exists). `merge/bookkeeping_projection.py` is now
 > `consolidation/bookkeeping_projection.py`. Current Sonar priorities are the 4.0.0 series in
-> the [4.0.0 Milestone Roadmap](../4-0-0-milestone-roadmap.md).
+> the [4.0.0 Milestone Roadmap](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/plans/4-0-0-milestone-roadmap.md).
 
 Line-level scoping of the two highest-signal cleanup targets surfaced by the
 2026-08-12 SonarCloud snapshot (see [Code Quality index](README.md) for the full
@@ -71,7 +71,7 @@ suite. Good first pickup / campsite PR. Clears all 14 smells.
 
 6,261 LOC — a **god-module** of `spec-kitty sync` subcommands. **26 smells**, ~4h
 Sonar effort. This file is the worst single source file in the project and sits in the
-**Wave 4 sync-adapter cluster** of the [degod roadmap](https://github.com/spec-kitty/spec-kitty/blob/main/docs/archive/plans/refactor/degod-unshim-roadmap.md).
+**Wave 4 sync-adapter cluster** of the [degod roadmap](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/archive/plans/refactor/degod-unshim-roadmap.md).
 Do **not** treat it as one cosmetic pass — separate the mechanical wins from the two
 complexity monsters.
 

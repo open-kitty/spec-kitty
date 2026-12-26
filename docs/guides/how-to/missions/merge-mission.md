@@ -12,7 +12,6 @@ related:
 - guides/how-to/missions/keep-main-clean
 - guides/how-to/missions/review-work-package
 - guides/how-to/collaboration/run-an-autonomous-mission
-- guides/how-to/governance/use-retrospective-learning
 ---
 # How to Merge a Mission
 

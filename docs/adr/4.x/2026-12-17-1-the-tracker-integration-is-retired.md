@@ -68,7 +68,7 @@ open-kitty/wayfinder#66) established, as evidence:
    MIT licence and sha256) are kept in the Wayfinder research record above. Core keeps no copy.
 
 This record supersedes
-[`2026-02-27-2` host-owned tracker persistence boundary](../2.x/2026-02-27-2-host-owned-tracker-persistence-boundary.md),
+[`2026-02-27-2` host-owned tracker persistence boundary](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/2.x/2026-02-27-2-host-owned-tracker-persistence-boundary.md),
 whose subject no longer exists.
 
 ## Consequences

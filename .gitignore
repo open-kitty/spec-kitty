@@ -181,8 +181,6 @@ kitty-specs/*-123-test-feature
 .kittify/glossaries/audience_domain.yaml
 .kittify/glossaries/mission_local.yaml
 
-# Keep spec_kitty_core.yaml tracked (canonical terms)
-!.kittify/glossaries/spec_kitty_core.yaml
 doctrine_ref
 /work/
 

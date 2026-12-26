@@ -19,8 +19,8 @@ updated: '2026-11-06T00:00:00Z'
 **Technical Story:**
 
 - [#7284](https://github.com/spec-kitty/spec-kitty/issues/7284) (S9): the worktree-free coordination write is decided before it is built. Epic [#7276](https://github.com/spec-kitty/spec-kitty/issues/7276). Implementation follows write-service migration step 4 ([#6117](https://github.com/spec-kitty/spec-kitty/issues/6117)); this record builds nothing.
-- **Discharges** part of the obligation of [ADR 2026-10-22-1](2026-10-22-1-the-java-write-service-is-the-canonical-event-writer.md) D-6 ("each of those needs its own ADR before such an adapter is built"); the mapping is in that record's Amendment 2026-11-06. This record supplies the step that amendment names **4a**.
-- **Amends** [ADR 2026-10-27-1](2026-10-27-1-the-write-service-protocol-is-loopback-http-with-a-bearer-token.md) D-3: `destinationRef` is required for the coordination surface (D-7 below).
+- **Discharges** part of the obligation of [ADR 2026-10-22-1](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/4.x/2026-10-22-1-the-java-write-service-is-the-canonical-event-writer.md) D-6 ("each of those needs its own ADR before such an adapter is built"); the mapping is in that record's Amendment 2026-11-06. This record supplies the step that amendment names **4a**.
+- **Amends** [ADR 2026-10-27-1](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/4.x/2026-10-27-1-the-write-service-protocol-is-loopback-http-with-a-bearer-token.md) D-3: `destinationRef` is required for the coordination surface (D-7 below).
 - **Amends** ADR 2026-10-22-1 open question 2: write-location resolution for coordination Missions moves into the service at step 4 (its default), and the location it resolves is a ref, not a worktree.
 - **Related records of the same set** (all Proposed, accepted together):
   - **C-2** [ADR 2026-11-06-5](2026-11-06-5-gates-over-worktree-less-coordination.md): consolidation gates over a worktree-less coordination branch, and the write fence;

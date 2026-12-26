@@ -433,5 +433,5 @@ any event log entries keyed off the original ULID will become orphaned.
 
 - [Mission Identity Model in `CLAUDE.md`](https://github.com/spec-kitty/spec-kitty/blob/main/CLAUDE.md#mission-identity-model-083) — developer-facing contract summary.
 - [Execution Lanes](../architecture/execution-lanes.md) — lane branch and worktree naming.
-- [Feature Detection architecture note](https://github.com/spec-kitty/spec-kitty/blob/main/docs/archive/architecture/feature-detection.md) — historical context for the pre-083 selector.
+- [Feature Detection architecture note](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/archive/architecture/feature-detection.md) — historical context for the pre-083 selector.
 - [Feature Flag Deprecation](feature-flag-deprecation.md) — the earlier `--feature` → `--mission` migration.

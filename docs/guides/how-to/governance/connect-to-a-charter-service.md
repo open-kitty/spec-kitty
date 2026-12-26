@@ -7,8 +7,6 @@ updated: '2026-12-24T00:00:00Z'
 audience:
 - profile: external/tech-lead-evaluator
   guidance_text: Written for the External Tech Lead Evaluator reader.
-related:
-- guides/how-to/governance/run-governed-mission
 ---
 # How to Connect a Project to a Charter Service
 

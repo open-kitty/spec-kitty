@@ -8,7 +8,7 @@ related:
 - operations/recovery-index
 - operations/coord-off-main-addadd
 external_references:
-- url: https://github.com/spec-kitty/spec-kitty/blob/main/docs/archive/plans/engineering-notes/coord-splitbrain-rootcause.md
+- url: https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/archive/plans/engineering-notes/coord-splitbrain-rootcause.md
   title: 'Coord-branch bookkeeping: read/write split-brain root-cause'
 ---
 
@@ -29,7 +29,7 @@ embeds the SHA) on every claim. Re-finalizing does not converge: the
 allocator regenerates coord's snapshot on each claim, and re-finalize
 re-captures `planning_commit_sha` against the tip *before* its own commit —
 a self-inconsistent loop. Root cause: [Coord-branch bookkeeping split-brain
-root-cause](https://github.com/spec-kitty/spec-kitty/blob/main/docs/archive/plans/engineering-notes/coord-splitbrain-rootcause.md).
+root-cause](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/archive/plans/engineering-notes/coord-splitbrain-rootcause.md).
 
 **Contributing footgun:** never `git add` `status.json` /
 `status.events.jsonl` on the primary branch of a coord-topology mission —
@@ -73,5 +73,5 @@ SPEC_KITTY_SYNC_DISABLE=1 spec-kitty agent action implement WP## --mission <hand
 ## Related
 
 - [Coordination branch created off main (add/add)](coord-off-main-addadd.md)
-- [Coord-branch bookkeeping root-cause](https://github.com/spec-kitty/spec-kitty/blob/main/docs/archive/plans/engineering-notes/coord-splitbrain-rootcause.md)
+- [Coord-branch bookkeeping root-cause](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/archive/plans/engineering-notes/coord-splitbrain-rootcause.md)
 - [Recovery & Troubleshooting (agent-facing)](../guides/how-to/recovery/README.md) — implementation-crash and merge recovery

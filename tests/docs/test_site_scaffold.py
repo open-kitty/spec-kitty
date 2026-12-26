@@ -170,11 +170,11 @@ def test_maintainer_sections_leave_llms_and_agent_feeds(section_id: str, feeds: 
     assert not {"llms", "agent"} & set(sections[section_id]["feeds"])
 
 
-#: Pages the site no longer publishes (#7681): the ADR template, the moved-stub at the docs
-#: root and the hubs of the drafts-only placeholder and asset folders.
+#: Pages the site no longer publishes (#7681): the ADR template and the hubs of the drafts-only
+#: placeholder and asset folders. (The moved-stub at the docs root was retired with its target,
+#: Operation Alexandria; its URLs land on the architecture hub.)
 _UNPUBLISHED = (
     "architecture/adr-template.md",
-    "retrospective-learning-loop.md",
     "security/README.md",
     "integrations/README.md",
     "assets/README.md",
@@ -201,7 +201,7 @@ def test_previously_published_routes_still_redirect() -> None:
     assert redirects["/architecture/adr-template.html"] == "/architecture/"
     assert redirects["/security/index.html"] == "/"
     assert redirects["/integrations/index.html"] == "/"
-    assert redirects["/retrospective-learning-loop.html"] == "/architecture/retrospective-learning-loop/"
+    assert redirects["/retrospective-learning-loop.html"] == "/architecture/"
 
 
 _ASTRO_REDIRECTS_RE = re.compile(r"^\s*redirects:\s*\{(?P<body>.*?)^\s*\},", re.MULTILINE | re.DOTALL)
@@ -222,7 +222,7 @@ def test_unpublished_directory_urls_redirect() -> None:
     """
     assert _astro_redirects() == {
         "/architecture/adr-template/": "/spec-kitty/architecture/",
-        "/retrospective-learning-loop/": "/spec-kitty/architecture/retrospective-learning-loop/",
+        "/retrospective-learning-loop/": "/spec-kitty/architecture/",
         "/assets/": "/spec-kitty/",
     }
 

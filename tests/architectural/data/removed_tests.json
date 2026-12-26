@@ -14714,6 +14714,64 @@
       "work_package": "WP06"
     },
     {
+      "file": "tests/docs/test_immutable_bodies.py",
+      "kind": "retired",
+      "subject": "scripts/docs/dockitty_frontmatter_migration.py (the one-shot #6929 frontmatter migration) never changes an immutable body; with a floor of 400 immutable files",
+      "reason": "Operation Alexandria (Operator commission, 25 Dec 2026): the migration ran once and no workflow, Makefile target or script runs it, so it was retired and this test, whose only subject it was, goes with it. Its absolute file-count floor would also have blocked the Operator's ruling D2 (retire history to Git). The live frontmatter shape stays checked by tests/docs/test_dockitty_frontmatter_shape.py.",
+      "work_package": "Alexandria WP01 (core-docs-alexandria-01MAQJEF)"
+    },
+    {
+      "file": "tests/docs/test_dockitty_frontmatter_migration.py",
+      "kind": "subject_deleted",
+      "subject": "scripts.docs.dockitty_frontmatter_migration",
+      "reason": "tests of the retired one-shot migration; its shared shape names (ADR_DOC_STATUS, ADR_KIND, is_skipped, validate_tree) moved unchanged to scripts/docs/frontmatter_shape.py and stay covered by tests/docs/test_dockitty_frontmatter_shape.py",
+      "work_package": "Alexandria WP01 (core-docs-alexandria-01MAQJEF)"
+    },
+    {
+      "file": "tests/docs/test_related_validator.py",
+      "kind": "subject_deleted",
+      "subject": "scripts.docs.related_validator",
+      "reason": "the validator was wired into no workflow or Makefile target and is retired; related: resolution as doc-kitty applies it (slug form, existing page, published-to-published, draft-to-excluded, malformed entries) is checked over the whole tree, with planted controls, by tests/docs/test_dockitty_frontmatter_shape.py::test_every_related_entry_is_a_slug_doc_kitty_resolves and ::test_controls_name_each_old_shape",
+      "work_package": "Alexandria WP01 (core-docs-alexandria-01MAQJEF)"
+    },
+    {
+      "file": "tests/docs/test_rulers_blocking.py",
+      "test": "test_r2_clean_tree_is_green_under_strict, test_r2_dangling_related_edge_reds, TestRelatedValidatorDiffScope",
+      "kind": "subject_deleted",
+      "subject": "scripts.docs.related_validator (R2)",
+      "reason": "the R2 related-validator cases go with the retired validator; surviving coverage as for tests/docs/test_related_validator.py",
+      "work_package": "Alexandria WP01 (core-docs-alexandria-01MAQJEF)"
+    },
+    {
+      "file": "tests/docs/test_dockitty_frontmatter_shape.py",
+      "test": "absolute non-vacuity floors (_MIN_AUDIENCE_PAGES 240, _MIN_RELATED_PAGES 280, _MIN_ADRS 200, _MIN_VALIDATED_PAGES 600, external_references >= 30)",
+      "kind": "retired",
+      "subject": "the docs corpus does not shrink below historical page counts",
+      "reason": "not a reader guarantee, and it would block retiring superseded docs (Alexandria). Non-vacuity is kept by test_controls_name_each_old_shape and by each corpus check requiring at least one examined page; no replacement count (DIRECTIVE_056)",
+      "work_package": "Alexandria WP01 (core-docs-alexandria-01MAQJEF)"
+    },
+    {
+      "file": "tests/architectural/test_adr_hygiene_convergence_retirement.py",
+      "kind": "retired",
+      "subject": "the status and supersession links between ADR 2026-09-06-1 (Convergence retirement) and the four sync/SaaS ADRs it superseded",
+      "reason": "Operation Alexandria (Operator commission, 25 Dec 2026): all five ADRs it checked were retired to Git history and are listed in docs/adr/RETIRED.md with their last commit and successor, so the decision record it kept honest is no longer in the tree. The shared-package-boundary ADR it also checked stays Accepted and is unchanged.",
+      "work_package": "Alexandria WP02 (core-docs-alexandria-01MAQJEF)"
+    },
+    {
+      "file": "tests/docs/test_charter_selection_key_teaching.py",
+      "kind": "subject_deleted",
+      "subject": "docs/context/charter-overview.md, docs/context/governance-files.md and docs/guides/how-to/governance/setup-governance.md do not offer the retired governance.doctrine.* selection keys",
+      "reason": "Operation Alexandria (Operator commission, 25 Dec 2026): all three pages taught charter selection, which Core removed in 4.0.0, and were retired to Git history; no live page teaches charter selection any more, so the guard has no subject.",
+      "work_package": "Alexandria WP04 (core-docs-alexandria-01MAQJEF)"
+    },
+    {
+      "file": "tests/docs/test_context_glossary_contract_scenario_and_pack_level.py",
+      "kind": "subject_deleted",
+      "subject": "the Pack Level, Charter Pack and Contract Scenario glossary entries of docs/context/governance.md and docs/context/charter.md (#6439)",
+      "reason": "Operation Alexandria (Operator commission, 25 Dec 2026; debrief part D): context/charter.md and context/governance.md were cut down to the provider terms Core uses. Pack levels, Charter packs and the Charter contract's scenarios are Charter's and Open Packs' vocabulary, defined in those repositories, so the entries and the guard over their wording left Core together.",
+      "work_package": "Alexandria WP04 (core-docs-alexandria-01MAQJEF)"
+    },
+    {
       "file": "tests/agent/test_envelope_unit.py",
       "kind": "retired",
       "subject": "specify_cli.orchestrator_api.envelope",

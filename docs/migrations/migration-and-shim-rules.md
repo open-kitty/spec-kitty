@@ -9,7 +9,7 @@ updated: '2026-12-11T00:00:00Z'
 
 *`docs/migrations/migration-and-shim-rules.md`*
 *Mission: migration-shim-ownership-rules-01KPDYDW (#615)*
-*See also: [05_ownership_map.md](../architecture/05_ownership_map.md) (slice inventory)*
+*See also: [05_ownership_map.md](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/architecture/05_ownership_map.md) (slice inventory)*
 
 ---
 

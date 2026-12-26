@@ -1,0 +1,159 @@
+{
+  "mission_slug": "core-docs-alexandria-01MAQJEF",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "inspection",
+      "evidence": "WP04 21b475c4 (lane-d)",
+      "pass_fail": "pass",
+      "verified_by": "claude::curator-carla",
+      "verified_at": "2026-12-25T23:51:42.616700+00:00",
+      "notes": "product-lines.md retired; team-kitty.md cut to the sync-residue guard; reviewed WP04 cycle 1"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "inspection",
+      "evidence": "WP03 18c0ac16, WP04 21b475c4",
+      "pass_fail": "pass",
+      "verified_by": "claude::curator-carla",
+      "verified_at": "2026-12-25T23:51:51.762820+00:00",
+      "notes": "visions, roadmaps, landscape level, diagrams 01/02, 05_ownership_map and retired-banner pages retired"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP03 18c0ac16, 763c65fd; tests/docs 2202 passed",
+      "pass_fail": "pass",
+      "verified_by": "claude::curator-carla",
+      "verified_at": "2026-12-25T23:52:00.075146+00:00",
+      "notes": "reports, archive, convergence and closed plans retired; kept what gates, src and open issues read"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "inspection",
+      "evidence": "WP02 1b51d763; RETIRED.md",
+      "pass_fail": "pass",
+      "verified_by": "claude::curator-carla",
+      "verified_at": "2026-12-25T23:52:08.410622+00:00",
+      "notes": "62 ADRs retired after per-ADR verification; 11 retained with reasons"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "docs/adr/RETIRED.md; 62/62 rows resolve with git cat-file at e1ff192f",
+      "pass_fail": "pass",
+      "verified_by": "claude::curator-carla",
+      "verified_at": "2026-12-25T23:52:16.723752+00:00",
+      "notes": "single index with id, path, last commit, successor"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "inspection",
+      "evidence": "WP04 21b475c4",
+      "pass_fail": "pass",
+      "verified_by": "claude::curator-carla",
+      "verified_at": "2026-12-25T23:52:25.921499+00:00",
+      "notes": "governance, glossary and methodology pages retired; charter.md and governance.md cut to provider terms; spec_kitty_core.yaml retired (no reader)"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "inspection",
+      "evidence": "docs/context/spec-driven.md (WP04)",
+      "pass_fail": "pass",
+      "verified_by": "claude::curator-carla",
+      "verified_at": "2026-12-25T23:52:35.341204+00:00",
+      "notes": "Core executes a supplied Mission Type definition; method in Open Packs; code is current state, not authority"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01 5e1e456a; tests/docs 2030 passed",
+      "pass_fail": "pass",
+      "verified_by": "claude::curator-carla",
+      "verified_at": "2026-12-25T23:52:44.113102+00:00",
+      "notes": "immutable-bodies floor and one-shot migration retired; removed_tests.json entries"
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Verify FR-009 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/docs/test_dockitty_frontmatter_shape.py (WP01)",
+      "pass_fail": "pass",
+      "verified_by": "claude::curator-carla",
+      "verified_at": "2026-12-25T23:52:52.869819+00:00",
+      "notes": "count floors replaced with non-vacuous checks; planted controls kept"
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Verify FR-010 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01 5e1e456a",
+      "pass_fail": "pass",
+      "verified_by": "claude::curator-carla",
+      "verified_at": "2026-12-25T23:53:01.442107+00:00",
+      "notes": "related_validator.py and its tests retired; shape check enforces related: resolution"
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Verify FR-011 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP02 1b51d763; removed_tests.json",
+      "pass_fail": "pass",
+      "verified_by": "claude::curator-carla",
+      "verified_at": "2026-12-25T23:53:10.863367+00:00",
+      "notes": "test_adr_hygiene_convergence_retirement.py retired with the ADRs it checked"
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Verify FR-012 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "scripts/docs/site_redirects.py rule 5 + tests/docs/test_site_redirects.py; site_redirects --check exit 0; 972/972 baselined URLs covered",
+      "pass_fail": "pass",
+      "verified_by": "claude::curator-carla",
+      "verified_at": "2026-12-25T23:53:19.205103+00:00",
+      "notes": "retired routes fall back to the nearest live hub"
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "Verify FR-013 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "relative-link and dead-path gates green; 40 blob/main links pinned (695a9308)",
+      "pass_fail": "pass",
+      "verified_by": "claude::curator-carla",
+      "verified_at": "2026-12-25T23:53:27.387452+00:00",
+      "notes": "live pages repointed; dead links to retired pages pinned at e1ff192f"
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "Verify FR-014 is satisfied",
+      "proof_type": "inspection",
+      "evidence": "spec-kitty-charter#892, open-packs#515, spec-kitty-events#424; offers.md",
+      "pass_fail": "pass",
+      "verified_by": "claude::curator-carla",
+      "verified_at": "2026-12-25T23:53:35.106263+00:00",
+      "notes": "one offer per owner at a pinned commit"
+    },
+    {
+      "criterion_id": "FR-015",
+      "description": "Verify FR-015 is satisfied",
+      "proof_type": "inspection",
+      "evidence": "open-kitty/wayfinder#161 (draft)",
+      "pass_fail": "pass",
+      "verified_by": "claude::curator-carla",
+      "verified_at": "2026-12-25T23:53:43.828665+00:00",
+      "notes": "system-context view, product lines removed, outstanding objectives only, reconnaissance pinned; ADR-0011 not ratified"
+    }
+  ],
+  "negative_invariants": []
+}

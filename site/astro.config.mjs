@@ -56,7 +56,7 @@ export default defineConfig({
   // carries the base itself (doc-kitty's legacyHtmlRedirects, below, adds it to its own stubs).
   redirects: {
     '/architecture/adr-template/': '/spec-kitty/architecture/',
-    '/retrospective-learning-loop/': '/spec-kitty/architecture/retrospective-learning-loop/',
+    '/retrospective-learning-loop/': '/spec-kitty/architecture/',
     '/assets/': '/spec-kitty/',
   },
   integrations: defineDocKittyIntegrations({

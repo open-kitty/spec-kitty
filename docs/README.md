@@ -42,22 +42,17 @@ Already using Spec Kitty? Head to [Migrations](migrations/README.md) if you're u
   <a class="sk-doc-card" href="context">
     <span class="sk-card-kicker">Context</span>
     <strong>Context</strong>
-    <span>Glossary narrative, audiences, and the Charter-era governance model.</span>
+    <span>Glossary contexts, audiences, and how Core consumes governance from Charter.</span>
   </a>
   <a class="sk-doc-card" href="context">
     <span class="sk-card-kicker">Core Concepts</span>
     <strong>Core Concepts</strong>
     <span>Context, terminology, and the charter that governs your agent.</span>
   </a>
-  <a class="sk-doc-card" href="architecture/doctrine-kinds">
-    <span class="sk-card-kicker">Doctrine</span>
-    <strong>Doctrine</strong>
-    <span>The layered artifacts — directives, tactics, profiles — that shape agent behavior.</span>
-  </a>
   <a class="sk-doc-card" href="architecture">
     <span class="sk-card-kicker">Architecture</span>
     <strong>Architecture</strong>
-    <span>Unified, unversioned living design for the system.</span>
+    <span>How Core is built: packages, components and decision records.</span>
   </a>
   <a class="sk-doc-card" href="adr">
     <span class="sk-card-kicker">ADRs</span>
@@ -122,7 +117,6 @@ Already using Spec Kitty? Head to [Migrations](migrations/README.md) if you're u
 |---|---|
 | Context | [context/index.md](context/README.md) |
 | Core Concepts | [core-concepts/index.md](context/README.md) |
-| Doctrine | [doctrine/index.md](architecture/doctrine-kinds.md) |
 | Architecture | [architecture/index.md](architecture/README.md) |
 | ADRs | [adr/index.md](adr/README.md) |
 | Plans | [plans/index.md](plans/README.md) |

@@ -19,7 +19,7 @@ updated: '2026-11-06T00:00:00Z'
 **Technical Story:**
 
 - [#7284](https://github.com/spec-kitty/spec-kitty/issues/7284) (S9), epic [#7276](https://github.com/spec-kitty/spec-kitty/issues/7276). ADRs only; the implementation follows migration step 4 ([#6117](https://github.com/spec-kitty/spec-kitty/issues/6117)).
-- **Discharges** the D-6 bullets of [ADR 2026-10-22-1](2026-10-22-1-the-java-write-service-is-the-canonical-event-writer.md) on merge semantics and on the consolidation gates (mapping in that record's Amendment 2026-11-06).
+- **Discharges** the D-6 bullets of [ADR 2026-10-22-1](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/4.x/2026-10-22-1-the-java-write-service-is-the-canonical-event-writer.md) on merge semantics and on the consolidation gates (mapping in that record's Amendment 2026-11-06).
 - **Cites, does not re-decide:** the S10 late-window pass, [#7265](https://github.com/spec-kitty/spec-kitty/issues/7265), recorded as Amendment 2026-11-06 of [ADR 2026-09-19-1](../3.x/2026-09-19-1-terminus-safety-invariant.md) on PR [#7274](https://github.com/spec-kitty/spec-kitty/pull/7274) (branch `issue-7198-late-window-one-pass`). Mission constraint C-005.
 - **Related records of the same set:** **C-1** [ADR 2026-11-06-4](2026-11-06-4-coordination-branch-written-by-commit.md) (the coordination branch is written by commit), **C-3** [ADR 2026-11-06-6](2026-11-06-6-committed-ledger-is-the-coordination-blob.md) (the committed ledger is the coordination blob), **events ADR-0007** `docs/adr/0007-write-service-commits-coordination-status-by-ref.md` and **events ADR-0008** `docs/adr/0008-read-service-reads-coordination-ledger-from-git-objects.md` in [`spec-kitty/spec-kitty-events`](https://github.com/spec-kitty/spec-kitty-events), branch `main` (merged from `issue-7284-coordination-ref-write-adrs`), PR [spec-kitty/spec-kitty-events#215](https://github.com/spec-kitty/spec-kitty-events/pull/215).
 - Builds on [ADR 2026-10-04-5](2026-10-04-5-approval-stamp-bounds-the-approved-claim.md) (approval stamp bounds the claim) and [ADR 2026-02-09-3](../2.x/2026-02-09-3-event-log-merge-semantics.md) (event log merge semantics), both unchanged.
@@ -64,7 +64,7 @@ The approval bound, the claim build, the attribution axes, owned-file evidence a
 
 ### D-2: the `lane_head` stamp keeps its meaning *(derived)*
 
-At step 4 the service stamps `policy_metadata.lane_head` from `refs/heads/<lane>` in the command form ([ADR 2026-10-27-1](2026-10-27-1-the-write-service-protocol-is-loopback-http-with-a-bearer-token.md) D-3; events ADR-0007 D-4). The stamp still means "the lane branch head when the transition was recorded". ADR 2026-10-04-5's bound and the S8 approval windows read it unchanged.
+At step 4 the service stamps `policy_metadata.lane_head` from `refs/heads/<lane>` in the command form ([ADR 2026-10-27-1](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/4.x/2026-10-27-1-the-write-service-protocol-is-loopback-http-with-a-bearer-token.md) D-3; events ADR-0007 D-4). The stamp still means "the lane branch head when the transition was recorded". ADR 2026-10-04-5's bound and the S8 approval windows read it unchanged.
 
 ### D-3: the late window reads a pinned ref *(derived; cites S10)*
 

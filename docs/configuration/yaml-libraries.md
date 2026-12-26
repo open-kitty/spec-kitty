@@ -123,4 +123,4 @@ Unsure?
 
 ---
 
-*See also:* [`docs/development/3-2-information-architecture.md`](https://github.com/spec-kitty/spec-kitty/blob/main/docs/archive/plans/3-2-doc-publication/3-2-information-architecture.md) — documentation IA index for the `docs/development/` tree.
+*See also:* [`docs/development/3-2-information-architecture.md`](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/archive/plans/3-2-doc-publication/3-2-information-architecture.md) — documentation IA index for the `docs/development/` tree.

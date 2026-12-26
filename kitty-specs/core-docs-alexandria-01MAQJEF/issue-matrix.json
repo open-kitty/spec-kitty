@@ -1,0 +1,65 @@
+{
+  "rows": {
+    "#1928": {
+      "evidence_ref": "plan.md: open quality-debt issue cited only to keep docs/plans/code-quality/ (retained)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#4304": {
+      "evidence_ref": "plan.md: open quality-debt issue cited only to keep docs/plans/code-quality/ (retained)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#8538": {
+      "evidence_ref": "plan.md: owned by another workstream (S1b-\u03b1/#8538, Ghost Protocol/#8569, docs-index bot/#8574); cited for coordination only",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#8569": {
+      "evidence_ref": "plan.md: owned by another workstream (S1b-\u03b1/#8538, Ghost Protocol/#8569, docs-index bot/#8574); cited for coordination only",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#8574": {
+      "evidence_ref": "plan.md: owned by another workstream (S1b-\u03b1/#8538, Ghost Protocol/#8569, docs-index bot/#8574); cited for coordination only",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "not-applicable",
+      "wp": null
+    }
+  },
+  "schema_version": 1
+}

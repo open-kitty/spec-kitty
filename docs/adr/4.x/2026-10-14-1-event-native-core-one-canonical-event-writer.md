@@ -10,7 +10,7 @@ updated: '2026-10-29T00:00:00Z'
 
 # An event-native core with one canonical event writer behind a domain port
 
-**Status:** Accepted (2026-10-14). Decided by the operator on 2026-10-14; this record writes the decision down. Amended 2026-10-22 by [ADR 2026-10-22-1](2026-10-22-1-the-java-write-service-is-the-canonical-event-writer.md) (D-1, D-2, D-5 and the Confirmation; see Amendments at the end). Amended by [ADR 2026-10-29-1](2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md) (the events services live in spec-kitty-events); see Amendment 2026-10-29.
+**Status:** Accepted (2026-10-14). Decided by the operator on 2026-10-14; this record writes the decision down. Amended 2026-10-22 by [ADR 2026-10-22-1](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/4.x/2026-10-22-1-the-java-write-service-is-the-canonical-event-writer.md) (D-1, D-2, D-5 and the Confirmation; see Amendments at the end). Amended by [ADR 2026-10-29-1](2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md) (the events services live in spec-kitty-events); see Amendment 2026-10-29.
 
 **Date:** 2026-10-14
 
@@ -213,7 +213,7 @@ This follows Martin Fowler's [Event Sourcing](https://martinfowler.com/eaaDev/Ev
   - **Hosted builder deleted.** `build_saas_lifecycle_queue_event`, which the context section calls a thirteenth row shape and Option 3 cites as today's outbound-edge canonicalization, was dead code and is deleted, with `_canonical_lifecycle_payload_for_saas`, `_validate_lifecycle_payload` and the public `repo_root_for_lifecycle_log`.
   - **Seam renamed.** `fire_saas_fanout` and `fire_lifecycle_saas_fanout` are now `fire_status_fanout` and `fire_lifecycle_fanout`, with no alias. The claim that the seam "gates on hosted drain" is stale: the drain posture was removed in #6164, and the seam registers no default handler, so producing an event never depends on a drain.
   - The gap table in [Event ledger writers and readers](../../architecture/event-ledger-writers-and-readers.md) records G-11, G-16 and G-18 as closed.
-- **2026-10-22, by [ADR 2026-10-22-1](2026-10-22-1-the-java-write-service-is-the-canonical-event-writer.md)** (operator ruling 2026-10-22): the canonical writer is the Java write service.
+- **2026-10-22, by [ADR 2026-10-22-1](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/4.x/2026-10-22-1-the-java-write-service-is-the-canonical-event-writer.md)** (operator ruling 2026-10-22): the canonical writer is the Java write service.
   - **D-1.** The one module that persists events is the Java write service's `event-log` module: the command side of the Mission Write API (#6117), one resident service per repository, keyed on the git common dir *(derived; ADR 2026-10-22-1 D-2)*. It is no longer a module inside the CLI. "No other module appends to an event log" still holds, now across both languages.
   - **D-2.** The domain still depends only on the EventBridge port, which stays in Python. The adapter in `specify_cli` is a client of the write service, not the writer. The CLI decides when and what to write; the service decides how and where.
   - **D-5.** The synchronous consumers move inside the service's unit of work: the append, the status commit and the cut on failure. The asynchronous consumers, including the produce seam `status/adapters.py`, stay in the CLI or read the committed ledger by cursor.

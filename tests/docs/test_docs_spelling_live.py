@@ -105,7 +105,6 @@ def test_production_entry_point_exits_zero() -> None:
 
 # (page, legacy anchor id, new US heading line)
 RENAMED_HEADINGS: Final[tuple[tuple[str, str, str], ...]] = (
-    ("docs/context/charter.md", "organisation-tier", "### Organization Tier"),
     ("docs/context/execution.md", "communication-artefact", "### communication artifact"),
     ("docs/guides/gstack-glossary-observations.md", "trail-behaviour", "## Trail Behavior"),
 )

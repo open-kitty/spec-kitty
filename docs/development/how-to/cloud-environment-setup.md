@@ -621,5 +621,4 @@ does not rerun it in sessions that already exist. To check a change:
 - [Standing orientation for cloud sessions, December 2026](https://github.com/open-kitty/wayfinder/blob/main/docs/research/standing-orientation-2026-12/README.md) (Wayfinder research): the rationale behind the standing way of working.
 - [Run a multi-session orchestration](run-a-multi-session-orchestration.md): how coordinating sessions commission others.
 - [Multi-session orchestration](../multi-session-orchestration.md): the sessions that share this environment.
-- [How to sync and bump the built-in pack](sync-packs.md)
 - [How-to index](README.md)

@@ -41,7 +41,7 @@ unless the operator asks. The original decision below (hidden hosted CLI surface
 
 Team Kitty is the hosted collaboration product: the SaaS authenticates a team member and mints a capability, and the CLI publishes each status moment to the team's Zeitgeist relay. Since 2026-10-01 nothing hosted gates 4.0.0 GA. This record ends active support.
 
-Hosted interaction is already off by default ([ADR 2026-09-26-3](../3.x/2026-09-26-3-hosted-interaction-opt-in.md)), behind two gates. Moments, Live Work and the relay commands need the drain posture (`specify_cli.core.hosted_posture`): `hosted.drain` in the repository's `.kittify/config.yaml` and `[hosted] drain` in the personal `config.toml` must both be true, and no environment variable can turn it on. Authentication and the SaaS-backed tracker calls need a configured endpoint (`SPEC_KITTY_SAAS_URL` or `config.toml [sync].server_url`, `specify_cli.auth.server_target`). Neither ships configured.
+Hosted interaction is already off by default ([ADR 2026-09-26-3](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/3.x/2026-09-26-3-hosted-interaction-opt-in.md)), behind two gates. Moments, Live Work and the relay commands need the drain posture (`specify_cli.core.hosted_posture`): `hosted.drain` in the repository's `.kittify/config.yaml` and `[hosted] drain` in the personal `config.toml` must both be true, and no environment variable can turn it on. Authentication and the SaaS-backed tracker calls need a configured endpoint (`SPEC_KITTY_SAAS_URL` or `config.toml [sync].server_url`, `specify_cli.auth.server_target`). Neither ships configured.
 
 What still pointed at Team Kitty was the guidance:
 

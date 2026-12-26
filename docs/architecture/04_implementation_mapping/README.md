@@ -10,7 +10,6 @@ audience:
 related:
 - architecture/00_landscape
 - architecture/04_implementation_mapping/code-patterns
-- architecture/05_ownership_map
 ---
 # Implementation Mapping (living)
 
@@ -40,9 +39,6 @@ implementation aligns with or diverges from the target architecture.
 > [`conftest.py`](https://github.com/spec-kitty/spec-kitty/blob/main/tests/architectural/conftest.py) and
 > [`test_layer_rules.py`](https://github.com/spec-kitty/spec-kitty/blob/main/tests/architectural/test_layer_rules.py).
 > This implementation mapping is a derived view of those sources.
-> [05_ownership_map.md](../05_ownership_map.md) is historical narrative only;
-> its former slice assignments and extraction roadmap are not authoritative for
-> current package ownership or boundaries.
 
 ---
 
@@ -470,11 +466,7 @@ expected shapes.
 
 ## Traceability
 
-- System Landscape: `../00_landscape/README.md`
-- Architectural Principles: `../00_landscape/README.md#architectural-principles`
-- System Context (living): [`../diagrams/01_context/README.md`](../diagrams/01_context/README.md)
-- Container View (living): [`../diagrams/02_containers/README.md`](../diagrams/02_containers/README.md)
+- Core package and layer map: [`../00_landscape/README.md`](../00_landscape/README.md)
 - Component View (living): [`../diagrams/03_components/README.md`](../diagrams/03_components/README.md)
-- Frozen 2.x C4 snapshot: `../01_context/`, `../02_containers/`, `../03_components/`
 - Code Patterns Catalog: [code-patterns.md](code-patterns.md)
-- Doctrine governance ADR: [`docs/adr/2.x/2026-02-23-1-doctrine-artifact-governance-model.md`](../../adr/2.x/2026-02-23-1-doctrine-artifact-governance-model.md)
+- Doctrine governance ADR: [`docs/adr/2.x/2026-02-23-1-doctrine-artifact-governance-model.md`](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/2.x/2026-02-23-1-doctrine-artifact-governance-model.md)

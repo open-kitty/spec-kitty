@@ -7,7 +7,8 @@ from :mod:`mission_runtime` only (see ADR 2026-06-07-1 and
 
 WP03 grows the hardened context value object into the **doc-09 fragment /
 op-composite** model
-(``docs/archive/plans/engineering-notes/runtime_and_state_overhaul/09-context-decomposition-model.md``).
+(the runtime-and-state overhaul's note 09, "context decomposition model", retired
+to Git history; read it at ``open-kitty/spec-kitty@e1ff192f``).
 ``MissionExecutionContext`` is NOT a flat field bag: it is a deep module whose
 hidden structure is a set of cohesive, domain-owned **value-object fragments**
 (Identity, BranchRef, Workspace, StatusSurface, ArtifactPlacement, PromptSource).

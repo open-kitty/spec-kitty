@@ -7,9 +7,6 @@ updated: '2026-10-08T00:00:00Z'
 audience:
 - profile: internal/system-architect
   guidance_text: Written for the System Architect reader.
-related:
-- architecture/diagrams/01_context
-- architecture/diagrams/02_containers
 ---
 # Components (living)
 
@@ -117,7 +114,7 @@ flowchart TB
 The planned service uses separate read and later write application modules over
 one pure domain. Every infrastructure dependency points inward through a port.
 The Python charter API seam, planned under #645, stays outside this hexagon. See
-[ADR 2026-10-03-1](../../../adr/4.x/2026-10-03-1-charter-read-write-service-strangler.md).
+[ADR 2026-10-03-1](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/4.x/2026-10-03-1-charter-read-write-service-strangler.md).
 
 ```mermaid
 flowchart TB
@@ -367,7 +364,6 @@ Guard summary:
 - ExecutionContext owner + CommitTarget ADR (incl. 2026-06-10 addendum): [`docs/adr/3.x/2026-06-03-2-executioncontext-owner-and-committarget.md`](../../../adr/3.x/2026-06-03-2-executioncontext-owner-and-committarget.md)
 - Effector/Actor model ADR: [`docs/adr/3.x/2026-06-03-3-effector-actor-model.md`](../../../adr/3.x/2026-06-03-3-effector-actor-model.md)
 - WP State pattern ADR: [`docs/adr/3.x/2026-04-06-1-wp-state-pattern-for-lane-behavior.md`](../../../adr/3.x/2026-04-06-1-wp-state-pattern-for-lane-behavior.md)
-- Doctrine-layer merge semantics ADR: [`docs/adr/3.x/2026-05-16-1-doctrine-layer-merge-semantics.md`](../../../adr/3.x/2026-05-16-1-doctrine-layer-merge-semantics.md)
-- Context view: [`../01_context/README.md`](../01_context/README.md)
-- Container view: [`../02_containers/README.md`](../02_containers/README.md)
-- Charter service strangler ADR: [`2026-10-03-1`](../../../adr/4.x/2026-10-03-1-charter-read-write-service-strangler.md)
+- Doctrine-layer merge semantics ADR: [`docs/adr/3.x/2026-05-16-1-doctrine-layer-merge-semantics.md`](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/3.x/2026-05-16-1-doctrine-layer-merge-semantics.md)
+- Core package and layer map: [`../../00_landscape/README.md`](../../00_landscape/README.md)
+- Charter service strangler ADR: [`2026-10-03-1`](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/4.x/2026-10-03-1-charter-read-write-service-strangler.md)

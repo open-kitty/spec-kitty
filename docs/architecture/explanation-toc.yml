@@ -4,8 +4,6 @@
   href: divio-documentation.md
 - name: Mission System
   href: mission-system.md
-- name: Mission-Type Resolution
-  href: mission-type-resolution.md
 - name: Spec Kitty Mission Workflow
   href: spec-kitty-mission-workflow.md
 - name: Execution Lanes
@@ -20,8 +18,6 @@
   href: artifact-placement-seam.md
 - name: Post-Merge Partition Authority
   href: post-merge-partition-authority.md
-- name: The Activation Ledger and the Charter Contract
-  href: activation-ledger-and-charter-contract.md
 - name: Kanban Workflow
   href: kanban-workflow.md
 - name: Status Model
@@ -44,19 +40,5 @@
   href: multi-agent-orchestration.md
 - name: Pip vs pipx vs uv
   href: pip-vs-pipx-vs-uv.md
-- name: "Understanding Charter: Synthesis, DRG, and Governed Context"
-  href: charter-synthesis-drg.md
-- name: Understanding the Org Layer of the Charter Offering
-  href: org-doctrine-layer.md
-- name: Understanding Governed Profile Invocation
-  href: governed-profile-invocation.md
 - name: Trail Model
   href: trail-model.md
-- name: Doctrine Artifact Kinds
-  href: doctrine-kinds.md
-- name: Doctrine Relationships
-  href: doctrine-relationships.md
-- name: SPDD and the REASONS Canvas
-  href: spdd-reasons.md
-- name: Understanding the Retrospective Learning Loop
-  href: retrospective-learning-loop.md

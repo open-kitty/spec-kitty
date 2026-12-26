@@ -7,8 +7,6 @@ updated: '2026-11-29T00:00:00Z'
 audience:
 - profile: external/project-owner
   guidance_text: Written for the Project Owner reader.
-related:
-- architecture/governed-profile-invocation
 ---
 # Documentation Mission Guide
 
@@ -902,8 +900,8 @@ doctrine as part of their context.
 publish) is assigned to a specific agent profile (`researcher-robbie`, `architect-alphonso`,
 `implementer-ivan`, `reviewer-renata`). Mission execution through `spec-kitty next` returns a
 governed prompt file for that profile and action. Standalone commands such as `ask`, `advise`, and
-`do` additionally create profile-invocation audit records; see
-[Understanding Governed Profile Invocation](governed-profile-invocation.md) for that model.
+`do` additionally create profile-invocation audit records; see the
+[Profile Invocation Reference](../api/profile-invocation.md).
 
 **Retrospective learning**: When a documentation mission completes, the retrospective gate
 activates. The facilitator captures findings and proposals for doctrine improvements based on
@@ -930,13 +928,12 @@ for step ordering and profile assignments.
 
 ## Try It
 
-- [Tutorial: Governed Charter Workflow End-to-End](../guides/tutorials/charter-governed-workflow.md)
 - [Claude Code Workflow](../guides/tutorials/claude-code-workflow.md)
 
 ## How-To Guides
 
 - [Install Spec Kitty](../guides/how-to/installation/install-spec-kitty.md)
-- [How to Run a Governed Mission](../guides/how-to/governance/run-governed-mission.md)
+- [How to Connect a Project to a Charter Service](../guides/how-to/governance/connect-to-a-charter-service.md)
 - [Upgrade to 0.11.0](../guides/how-to/installation/install-and-upgrade.md)
 
 ## Reference

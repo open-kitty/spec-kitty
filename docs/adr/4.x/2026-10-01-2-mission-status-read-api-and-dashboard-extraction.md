@@ -37,7 +37,7 @@ The inline '(Proposed)' labels on D-3..D-7 are historical; all are Accepted as o
 (Stable Application API Surface), its children #956 (registry and cache), #957 (mission and
 WP resources, `WorkPackageAssignment`), #2789 (`--since` cursor reads) and #460 (transport);
 dashboard defects #4520, #4767, #4768 and #4769; roadmap
-[direction update 2026-10-01](../../plans/4-0-0-milestone-roadmap.md).
+[direction update 2026-10-01](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/plans/4-0-0-milestone-roadmap.md).
 
 ---
 
@@ -339,7 +339,7 @@ repository).
 - **D-12 (Accepted): this surface is on the GA gate.** As the producer side of the open-core
   line, the mission-status API backend is part of the 4.0.0 GA gate (with charter modular
   extraction), alongside local integrity — see the
-  [4.0.0 milestone roadmap](../../plans/4-0-0-milestone-roadmap.md). This does not change any
+  [4.0.0 milestone roadmap](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/plans/4-0-0-milestone-roadmap.md). This does not change any
   code, reducer or gate; it records the direction and the ownership.
 
 **Consequences.** The read API has a settled identity: open-core producer, in-repo today,
@@ -390,11 +390,11 @@ it.
 
 ## More Information
 
-- [API & Dashboard domain plan](../../plans/domains/api-dashboard-domain-plan.md): the
+- [API & Dashboard domain plan](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/plans/domains/api-dashboard-domain-plan.md): the
   durable plan for #645 and #650, updated to point here.
-- [4.0.0 milestone roadmap](../../plans/4-0-0-milestone-roadmap.md): Strangler prep lane.
+- [4.0.0 milestone roadmap](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/plans/4-0-0-milestone-roadmap.md): Strangler prep lane.
 - [Status model](../../architecture/status-model.md): the event log and reducers.
-- [ADR 2026-09-26-3](../3.x/2026-09-26-3-hosted-interaction-opt-in.md): drain posture. The
+- [ADR 2026-09-26-3](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/3.x/2026-09-26-3-hosted-interaction-opt-in.md): drain posture. The
   produce/drain amendment is a separate 4.x ADR.
 
 ## Amendment 2026-10-29 (Accepted): the events services live in spec-kitty-events

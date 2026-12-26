@@ -8,7 +8,6 @@ date: '2026-08-13'
 updated: '2026-08-13T00:00:00Z'
 related:
 - architecture/mission-gates
-- architecture/doctrine-kinds
 - adr/3.x/2026-08-13-1-built-in-mission-subtree-stays-nested-retire-legacy-step-contracts
 - adr/3.x/2026-08-13-4-executable-doctrine-runs-only-from-trusted-publishers
 - adr/3.x/2026-08-13-6-gate-outcomes-carry-severity-operator-strategy-decides-effect

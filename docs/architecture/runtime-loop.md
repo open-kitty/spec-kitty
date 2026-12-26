@@ -10,7 +10,6 @@ audience:
 related:
 - architecture/kanban-workflow
 - architecture/mission-system
-- architecture/mission-type-resolution
 - architecture/multi-agent-orchestration
 ---
 # The Runtime Loop Explained
@@ -129,7 +128,6 @@ step contracts are current consumers of this bundle. Template readers select a
 semantic artefact kind from the immutable doctrine-backed `template_set`, then
 apply the existing project/user/package path precedence to its configured
 filename. See
-[Mission-Type Resolution](mission-type-resolution.md) and
 [ADR 2026-07-14-2](../adr/3.x/2026-07-14-2-doctrine-to-core-mission-type-resolution-unification.md).
 
 ## The Four Advancing Decisions
@@ -330,7 +328,6 @@ Certain mission steps (such as `discovery`) do not have command templates. When 
 
 - [Multi-Agent Orchestration](multi-agent-orchestration.md) -- The coordination model for running multiple agents
 - [Mission System](mission-system.md) -- How missions define the workflow that the runtime follows
-- [Mission-Type Resolution](mission-type-resolution.md) -- The doctrine → charter → core seam that resolves the bundle the runtime consumes
 - [Kanban Workflow](kanban-workflow.md) -- The lane-based status model that the runtime reads
 
 ---

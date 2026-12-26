@@ -264,8 +264,7 @@ def test_forbidden_term_does_not_appear(term: str) -> None:
         formatted = "\n  ".join(hits)
         pytest.fail(
             f"Forbidden legacy term {term!r} reappeared in active source.\n"
-            f"Canonical term is 'status commit' (see "
-            f".kittify/glossaries/spec_kitty_core.yaml).\n"
+            f"Canonical term is 'status commit' (AGENTS.md, the terminology guard note).\n"
             f"Hits ({len(hits)}):\n  {formatted}"
         )
 
@@ -339,8 +338,6 @@ _LANE_CONSOLIDATION_PHRASE_BASELINE: frozenset[str] = frozenset(
     {
         "docs/changelog/CHANGELOG.md",
         "docs/development/docs-retrieval-index.yaml",
-        "docs/archive/plans/engineering-notes/naming-identity-ssot-strangler/00-OVERVIEW.md",
-        "docs/archive/plans/engineering-notes/naming-identity-ssot-strangler/randy-reducer-split-brain-map.md",
         # Moved from src/charter/offering/skills/ by core-consumes-only-01MA3P9W WP01.
         "src/specify_cli/assets/skills/spec-kitty-git-workflow/references/git-operations-matrix.md",
         "src/specify_cli/consolidation/git_probes.py",

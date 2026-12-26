@@ -1,9 +1,9 @@
 """Single authority in core for doc-kitty's frontmatter rules (#6929, ADR 2026-10-31-1 D-7/D-8).
 
-doc-kitty (``spec-kitty/doc-kitty``) builds ``docs/`` into the docsite. The
-migration (``dockitty_frontmatter_migration.py``), the ported readers
-(``audience_resolver.py``, ``touched_set_gates.py``, ``related_validator.py``) and
-their tests all need the same answers to the same questions:
+doc-kitty (``spec-kitty/doc-kitty``) builds ``docs/`` into the docsite. The shape
+rules (``frontmatter_shape.py``), the ported readers (``audience_resolver.py``,
+``touched_set_gates.py``) and their tests all need the same answers to the same
+questions:
 
 * which folders the site leaves out (:data:`EXCLUDED_FOLDERS`);
 * what a page's slug is, and which page a slug names (:func:`slug_of`,
@@ -145,7 +145,8 @@ LLMS_STANCE: Final[str] = (
     "- Current docs: https://open-kitty.github.io/spec-kitty/\n"
     "- Current overview: https://open-kitty.github.io/spec-kitty/context/\n"
     "- Current runtime model: Charter-era Spec Kitty\n"
-    "- Current project governance source: `.kittify/charter/charter.md`\n"
+    "- Project governance: the Charter provider that `.kittify/charter/charter-service.json` names;"
+    " a project without one is ungoverned\n"
     "- Current mission loop command: `spec-kitty next --agent <name> --mission <slug>`\n"
     "- Historical 1.x and 2.x pages are archived under `/spec-kitty/changelog/1x/` and `/spec-kitty/changelog/2x/`"
     " and are not the starting point for new projects.\n"

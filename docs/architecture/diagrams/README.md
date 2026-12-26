@@ -1,6 +1,6 @@
 ---
-title: Architecture Diagrams (living C4)
-description: The living C4 model for the current architecture, carried forward from the 2.x snapshot and refreshed in place against the ratified domain model.
+title: Architecture Diagrams
+description: The diagrams kept for Core's own architecture (the C4 component view) and how its domain modules map onto the enforced layer packages.
 doc_status: active
 kind: Hub
 updated: '2026-10-08T00:00:00Z'
@@ -9,23 +9,17 @@ audience:
   guidance_text: Written for the System Architect reader.
 related:
 - architecture
-- architecture/diagrams/01_context
-- architecture/diagrams/02_containers
 - architecture/diagrams/03_components
 ---
-# Architecture Diagrams (living C4)
+# Architecture Diagrams
 
-This directory holds the **living C4 model** for the **current architecture**.
-It is not era-stamped: it was carried forward from the 2.x snapshot and is refreshed
-in place against the ratified domain model. It is one of the living surfaces
-described in [architecture index](../README.md).
-
-The numbered C4 levels are kept stable so navigation and tooling stay predictable:
+This directory holds the diagrams kept for Core's own architecture; see the
+[architecture index](../README.md). The system context and container views of the
+ecosystem (Core, Charter, Events and their actors) were retired from Core: that view
+belongs to Wayfinder ([`open-kitty/wayfinder`](https://github.com/open-kitty/wayfinder)).
 
 | Level | Directory | Scope |
 |---|---|---|
-| C4 L1 — Context | [`01_context/`](01_context/README.md) | System boundary, actors, external interactions |
-| C4 L2 — Containers | [`02_containers/`](02_containers/README.md) | The four bounded modules + the Op execution tier |
 | C4 L3 — Components | [`03_components/`](03_components/README.md) | Component-level behavior sequences |
 
 ## The domain model these diagrams depict
@@ -54,7 +48,7 @@ the modules as the shared Op shape.
 The four modules are *domain* boundaries. The *import* boundaries CI enforces are
 the wheel packages in `pyproject.toml` and the layer chain in
 `tests/architectural/test_layer_rules.py`:
-`kernel <- charter <- {glossary, runtime, mission_runtime} <- specify_cli`.
+`kernel <- {runtime, mission_runtime} <- specify_cli`.
 The two views line up like this:
 
 | Module | Main packages |
@@ -72,9 +66,6 @@ diagram is the thing to fix.
 - **Hand-authored Markdown + Mermaid** (renders on GitHub, no build tooling) — R-04.
 - Each level uses a single canonical `README.md` entrypoint; additional detail
   pages may live beside it.
-- The 2.x snapshot under `docs/architecture/{01_context,02_containers,03_components}/`
-  is frozen as history; this living copy is the one refreshed against the
-  current domain model.
 
 > Deterministic diagram **generation** (Structurizr/PlantUML) is deliberately out
 > of scope here — see upstream `#1839` (deduped vs `#1812`). This living C4 stays

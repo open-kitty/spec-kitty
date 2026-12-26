@@ -17,9 +17,9 @@ updated: '2026-10-22T00:00:00Z'
 **Deciders:** Stijn Dejongh (operator).
 
 **Technical Story:**
-- This is the produce/drain decision that the [4.0.0 milestone roadmap](../../plans/4-0-0-milestone-roadmap.md) lists as a next step. It amends that roadmap's item 3 ("each behind its own toggle"): this record rejects a publication toggle (see Considered Options).
+- This is the produce/drain decision that the [4.0.0 milestone roadmap](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/plans/4-0-0-milestone-roadmap.md) lists as a next step. It amends that roadmap's item 3 ("each behind its own toggle"): this record rejects a publication toggle (see Considered Options).
 - It amends the hosted-posture contract of mission `hosted-opt-in-drain-ledger-01M3FFEV` (`kitty-specs/hosted-opt-in-drain-ledger-01M3FFEV/contracts/hosted-posture.md`), whose drain-off line says "fan-out, producers, live-work, the widen prereq probe return silently". After this record the fan-out and the runtime moment producer no longer return on drain off; only the hosted handlers do.
-- It amends [ADR 2026-09-26-3](../3.x/2026-09-26-3-hosted-interaction-opt-in.md), D-1 and D-2.
+- It amends [ADR 2026-09-26-3](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/3.x/2026-09-26-3-hosted-interaction-opt-in.md), D-1 and D-2.
 - It builds on the 2026-10-12 amendments to [ADR 2026-10-01-2](2026-10-01-2-mission-status-read-api-and-dashboard-extraction.md) and [ADR 2026-10-06-1](2026-10-06-1-team-kitty-surfaces-are-hidden-unless-drain-is-on.md).
 - It retires, as follow-up debt, the `canonical-producer-exempt` markers that still cite the closed issues #1198 and #1248, and the eight `#1200` markers on the local glossary JSONL fallback (`src/glossary/events.py`).
 
@@ -220,7 +220,7 @@ The default numbers above are a proposal for the operator to confirm.
 
 ## More Information
 
-- [ADR 2026-09-26-3](../3.x/2026-09-26-3-hosted-interaction-opt-in.md), hosted interaction opt-in: D-1 unchanged in meaning (the gate moves from the seam to the hosted handlers); D-2 unchanged, now with a `ledger.retention` sibling.
+- [ADR 2026-09-26-3](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/3.x/2026-09-26-3-hosted-interaction-opt-in.md), hosted interaction opt-in: D-1 unchanged in meaning (the gate moves from the seam to the hosted handlers); D-2 unchanged, now with a `ledger.retention` sibling.
 - [ADR 2026-10-01-2](2026-10-01-2-mission-status-read-api-and-dashboard-extraction.md), the producer read surface.
 - [ADR 2026-10-06-1](2026-10-06-1-team-kitty-surfaces-are-hidden-unless-drain-is-on.md), Amendment 2026-10-12, which unblocked the adapter seam.
 - [ADR 2026-10-11-1](2026-10-11-1-archive-freeze-verifies-reducer-outcome-not-byte-identity.md), the archive freeze for the committed tier.
@@ -229,7 +229,7 @@ The default numbers above are a proposal for the operator to confirm.
 ## Amendments
 
 - **2026-10-22, factual (#6607; Mission `event-write-hygiene-01M5HS55`):** the "Follow-up debt" bullet that records the `saas_fanout` slot names is discharged. The produce seam in `status/adapters.py` is renamed with no alias for any old name: `register_saas_fanout_handler` → `register_status_fanout_handler`, `register_lifecycle_saas_fanout_handler` → `register_lifecycle_fanout_handler`, `fire_saas_fanout` → `fire_status_fanout`, `fire_lifecycle_saas_fanout` → `fire_lifecycle_fanout`, `emit._saas_fan_out` → `emit._status_fan_out`, `queue_saas_emission` → `queue_fanout_emission`, `fanout_lifecycle_event_hosted` → `fanout_lifecycle_event`, and the env var `SPEC_KITTY_SAAS_FANOUT_TIMEOUT` → `SPEC_KITTY_STATUS_FANOUT_TIMEOUT` (the old name is ignored, not read as a fallback). Open-core still registers no default handler, so every `fire_*` call is a no-op until a transport owner registers one; `tests/status/test_adapters_contract.py` pins this. The decisions in this ADR are unchanged.
-- **2026-10-22, by [ADR 2026-10-22-1](2026-10-22-1-the-java-write-service-is-the-canonical-event-writer.md):**
+- **2026-10-22, by [ADR 2026-10-22-1](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/4.x/2026-10-22-1-the-java-write-service-is-the-canonical-event-writer.md):**
   - **Writer.** The rows D-1 lists are written by the Java write service (one per repository), not by a module inside the CLI.
   - **Confirmation.** The *shape* of the producer gate (one gate over many writers) is superseded by ADR 2026-10-14-1's single-writer gate, which ADR 2026-10-22-1 extends to two languages. The row-schema validation that gate asked for still applies.
   - **Unchanged.** D-2 (the committed ledger is the publication seam) and D-3 (retention).

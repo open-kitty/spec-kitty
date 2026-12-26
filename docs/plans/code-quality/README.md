@@ -9,12 +9,10 @@ audience:
   guidance_text: Written for the Maintainer reader.
 related:
 - plans
-- plans/4-0-0-milestone-roadmap
-- plans/3-2-x-milestone-roadmap
 - plans/code-quality/targeted-cleanup-scoping
 - adr/3.x/2026-07-17-1-red-main-is-honest-ci-is-release-authority
 external_references:
-- url: https://github.com/spec-kitty/spec-kitty/blob/main/docs/archive/plans/refactor/degod-unshim-roadmap.md
+- url: https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/archive/plans/refactor/degod-unshim-roadmap.md
   title: Degod / Unshim Program — Roadmap
 ---
 # Code Quality — Working Collection
@@ -23,7 +21,7 @@ external_references:
 > snapshot, kept as a record. Two things have changed since. First, the live Sonar backlog is
 > now tracked as the 4.0.0 series under #1928 (the Sonar/quality debt parent): #4299–#4305
 > plus #2969 and #2970; see the "Cross-cutting — Sonar / quality debt" section of the
-> [4.0.0 Milestone Roadmap](../4-0-0-milestone-roadmap.md). Second, several files named
+> [4.0.0 Milestone Roadmap](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/plans/4-0-0-milestone-roadmap.md). Second, several files named
 > below are gone: `cli/commands/sync.py` was removed with the sync transport, and the
 > `merge/` package became `consolidation/`. Those rows are struck through.
 
@@ -31,9 +29,9 @@ The standing code-quality surface for Spec Kitty: what the SonarCloud analysis o
 `main` actually says, how the metrics have moved, where the debt clusters, and how
 that debt lines up with work the roadmap has already scoped. This is a
 **distil-then-retire** working collection (see [Plans](../README.md)) — the durable
-"why" lives in the [degod/unshim roadmap](https://github.com/spec-kitty/spec-kitty/blob/main/docs/archive/plans/refactor/degod-unshim-roadmap.md) and the
-[4.0.0 Milestone Roadmap](../4-0-0-milestone-roadmap.md) (the
-[3.2.x milestone roadmap](../3-2-x-milestone-roadmap.md) is the prior-cycle record); this
+"why" lives in the [degod/unshim roadmap](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/archive/plans/refactor/degod-unshim-roadmap.md) and the
+[4.0.0 Milestone Roadmap](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/plans/4-0-0-milestone-roadmap.md) (the
+[3.2.x milestone roadmap](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/plans/3-2-x-milestone-roadmap.md) is the prior-cycle record); this
 collection holds the measurement and the targeted cleanup scoping.
 
 Analysis source: the 2026-08-12 CI Quality run on `f6b90d34e`, branch `main`, then under
@@ -163,7 +161,7 @@ The "hoist to a constant at >=3x" cluster. One clear standout:
 ## How the debt maps onto the roadmap
 
 The reds are not surprise debt — they map almost 1:1 onto named, sequenced-but-not-yet
--executed [degod/unshim waves](https://github.com/spec-kitty/spec-kitty/blob/main/docs/archive/plans/refactor/degod-unshim-roadmap.md) and the subsystems
+-executed [degod/unshim waves](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/archive/plans/refactor/degod-unshim-roadmap.md) and the subsystems
 the 3.x execution model built out. The vulnerabilities all appeared on 2026-07-07,
 exactly when the lanes/`next` execution-model merge landed.
 
@@ -178,7 +176,7 @@ exactly when the lanes/`next` execution-model merge landed.
 
 *As written on 2026-08-12. Items 2 and 4 are void: `sync.py` was removed with the sync
 transport. For current priorities, use the 4.0.0 Sonar series in the
-[4.0.0 Milestone Roadmap](../4-0-0-milestone-roadmap.md).*
+[4.0.0 Milestone Roadmap](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/plans/4-0-0-milestone-roadmap.md).*
 
 1. **`calibration/walker.py`** dup-literal cleanup — fully safe, ~2h, immediate
    campsite PR. Clears 14 smells and improves URN-constant consistency. See

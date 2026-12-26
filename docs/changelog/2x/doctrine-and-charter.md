@@ -126,7 +126,7 @@ Primary implementation:
 
 ## Learn More
 
-- **Step-by-step setup**: [How to Set Up Project Governance](../../guides/how-to/governance/setup-governance.md) -- full walkthrough of interview, generate, and sync
+- **Step-by-step setup**: [How to Set Up Project Governance](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/guides/how-to/governance/setup-governance.md) -- full walkthrough of interview, generate, and sync
 - **Agent management**: [How to Manage Agents](../../guides/how-to/collaboration/manage-agents.md) -- configure which agents receive governance context
 - **Mission system**: [The Mission System Explained](../../architecture/mission-system.md) -- how governance integrates with mission workflows
 - **CLI reference**: [CLI Commands Reference](../../api/cli-commands.md) -- complete `charter` subcommand details
