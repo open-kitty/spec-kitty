@@ -73,7 +73,9 @@ def test_init_devin_installs_shared_skills_and_agents_md(
     assert "spec-kitty" in agents_md.read_text(encoding="utf-8").lower()
     assert not (project_path / ".windsurf" / "workflows").exists()
 
-    rendered = output.getvalue()
+    # The Next Steps panel wraps at the console width; compare its text with the
+    # panel borders and line breaks collapsed.
+    rendered = " ".join(output.getvalue().replace("│", " ").split())
     assert "https://docs.devin.ai/cli" in rendered
     assert "devin skills list" in rendered
 

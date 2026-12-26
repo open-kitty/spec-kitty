@@ -252,7 +252,7 @@ spec-kitty init my-project --ai windsurf
 | CLI flag | `--ai devin` |
 | Status | Partial (shared command-skill surface + root `AGENTS.md`) |
 
-Devin CLI and Devin Local discover shared Agent Skills under `.agents/skills/spec-kitty-<command>/` and automatically load root `AGENTS.md` at session start. Unlike Cascade's `.windsurf/rules/spec-kitty.md` (which Devin CLI classifies as manual), root `AGENTS.md` ensures Spec Kitty orientation is active without manual invocation.
+Devin CLI and Devin Local are expected, from Devin's documentation, to discover shared Agent Skills under `.agents/skills/spec-kitty-<command>/` and to load root `AGENTS.md` at session start; neither is yet verified against a running Devin (see the table below). Unlike Cascade's `.windsurf/rules/spec-kitty.md` (which Devin CLI classifies as manual), root `AGENTS.md` is meant to make Spec Kitty orientation active without manual invocation.
 
 What each Devin surface gets from `--ai devin`:
 
@@ -393,7 +393,7 @@ You can initialize a project with multiple agents:
 spec-kitty init my-project --ai claude,pi
 
 # Initialize with all agents
-spec-kitty init my-project --ai claude,copilot,gemini,cursor,qwen,opencode,windsurf,codex,kilocode,auggie,q,kiro,antigravity,vibe,pi,letta,llxprt
+spec-kitty init my-project --ai claude,copilot,gemini,cursor,qwen,opencode,windsurf,codex,kilocode,auggie,q,kiro,antigravity,vibe,pi,letta,llxprt,devin
 ```
 
 This registers all specified agents, allowing team members to use their preferred tool. Slash-command files are installed in user-global agent roots by `init`, `agent config add` and `agent config sync --create-missing` (ordinary commands only refresh what is installed); Codex, Vibe, Pi, Letta, Antigravity, and Devin command skills are installed project-locally under `.agents/skills/`.

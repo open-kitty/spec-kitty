@@ -47,7 +47,7 @@ Holds spec-kitty's per-project configuration and runtime state. Key contents:
 | `.kittify/config.yaml` | Single source of truth for configured agents and feature flags. |
 | `.kittify/metadata.yaml` | Project schema version, used by the upgrade gate. |
 | `.kittify/memory/` | Long-lived memory used by the runtime. |
-| `.kittify/command-skills-manifest.json` | Tracks which agents reference each command-skill package (Codex/Vibe/Pi/Letta). |
+| `.kittify/command-skills-manifest.json` | Tracks which agents reference each command-skill package (Codex/Vibe/Pi/Letta/Antigravity/Devin). |
 
 ### `kitty-specs/` — mission artifacts
 
