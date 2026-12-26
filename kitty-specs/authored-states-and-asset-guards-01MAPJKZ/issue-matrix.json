@@ -361,7 +361,7 @@
       "wp": "WP06"
     },
     "#5569": {
-      "evidence_ref": "CANCELED_REACHABLE_VIA_DEPENDENCY (fully canceled dependency lane content carried by an approved lane) is kept, narrowly, re-keyed off state names onto the definition's canceled outcome, without porting line attribution (Operator ruling 'Keep the canceled refusal', 26 Dec 2026, DM 01MASTTDMKW2N6WMJKJYDT6YP7; WP06 T105 step 7, T106 step 3)",
+      "evidence_ref": "CANCELED_REACHABLE_VIA_DEPENDENCY (fully canceled dependency lane content carried by an approved lane) is kept, re-keyed off state names onto the definition's canceled outcome, with the line attribution its subtraction leans on (Operator rulings 'Keep the canceled refusal', DM 01MASTTDMKW2N6WMJKJYDT6YP7, and 'Both, keep attribution', DM 01MASV9YAKVJ52D6WBXNSCMFQV, 26 Dec 2026; FR-024; WP06 T105 step 7, T106 step 3)",
       "fr": "FR-024",
       "nfr": null,
       "repo": null,
