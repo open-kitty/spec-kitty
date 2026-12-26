@@ -60,15 +60,21 @@ class _Resolver:
         return self.answer
 
 
-def _authority_definition(root: Path) -> Path:
-    """The foundation software-dev with ``authority: operator`` on its ``[...] -> blocked`` transition."""
+def _authority_definition(root: Path, edge: tuple[str, str] | None = None) -> Path:
+    """The foundation software-dev with ``authority: operator`` on the transition that gives ``edge`` (default: ``[...] -> blocked``)."""
     definition = root / "supply" / "software-dev"
     shutil.copytree(_FOUNDATION / "missions" / "software-dev", definition)
     shutil.copytree(_FOUNDATION / "lifecycles", definition / "lifecycles")
     shutil.copytree(_FOUNDATION / "guards", definition / "guards")
     lifecycle = definition / "lifecycles" / "work-package.lifecycle.yaml"
     data = yaml.safe_load(lifecycle.read_text(encoding="utf-8"))
-    next(item for item in data["transitions"] if item["to"] == "blocked")["authority"] = "operator"
+    source, target = edge if edge is not None else (None, "blocked")
+    transition = next(
+        item
+        for item in data["transitions"]
+        if item["to"] == target and (source is None or source in ([item["from"]] if isinstance(item["from"], str) else item["from"]))
+    )
+    transition["authority"] = "operator"
     lifecycle.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
     return definition
 
@@ -223,10 +229,12 @@ def test_an_unavailable_provider_admits_the_move_as_asserted_with_its_gap_stated
     assert (decision["basis"], decision["notice"]["code"]) == ("asserted", "CHARTER_NO_ANSWER")
 
 
-@pytest.mark.parametrize("door", ["flat", "transactional"])
-def test_a_batch_with_one_refused_edge_writes_nothing(mission: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, door: str) -> None:
-    """``in_progress -> planned`` declares no authority; ``planned -> blocked`` is refused, so neither is written."""
-    from specify_cli.coordination.status_transition import emit_status_transition_batch_transactional
+def test_a_batch_with_one_refused_edge_writes_nothing_at_the_flat_door(mission: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    """``in_progress -> planned`` declares no authority; ``planned -> blocked`` is refused, so neither is written.
+
+    The #4899 Mission has no coordination topology, so this is the flat batch door; the
+    transactional doors are driven by the coordination-topology tests below.
+    """
     from specify_cli.status.emit import emit_status_transition_batch
 
     repo, feature_dir = mission
@@ -236,20 +244,141 @@ def test_a_batch_with_one_refused_edge_writes_nothing(mission: tuple[Path, Path]
         TransitionRequest(feature_dir=feature_dir, mission_slug=_PARITY_MISSION_SLUG, wp_id="WP01", to_lane=lane, actor="claude", repo_root=repo, reason="batch")
         for lane in ("planned", "blocked")
     ]
-    emit = emit_status_transition_batch if door == "flat" else emit_status_transition_batch_transactional
 
     with authority.resolver_registered(_SCHEME, _Resolver(authority.Holding.DOES_NOT_HOLD)), pytest.raises(TransitionError) as refused:
-        emit(requests)
+        emit_status_transition_batch(requests)
 
     assert str(refused.value).startswith(f"[{authority.AUTHORITY_NOT_HELD}]") and "planned -> blocked" in str(refused.value)
     assert read_events(feature_dir) == before
 
 
-def test_agent_action_review_decides_the_review_steps_role_before_it_claims(mission: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
-    """``agent action review`` makes the moves the ``review`` step declares, so that step's ``role`` (reviewer) applies first."""
-    from specify_cli.cli.commands.agent import workflow
+# -- the transactional doors: a Mission whose status surface is its coordination branch ----
 
-    repo, feature_dir = mission
+_COORD_SLUG = "authority-coord"
+_COORD_MID8 = "01KT1357"
+_COORD_DIRNAME = f"{_COORD_SLUG}-{_COORD_MID8}"
+_COORD_BRANCH = f"kitty/mission-{_COORD_DIRNAME}"
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True).stdout
+
+
+@pytest.fixture
+def coord_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A Mission with a coordination branch (its status surface), recording the foundation software-dev whose
+    ``claimed -> in_progress`` edge declares ``authority: operator``; WP01 stands in ``planned`` on the coordination branch.
+    """
+    from specify_cli.coordination.status_service import EventLogWriteContract, append_event_stream_log
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    for key, value in (("user.email", "t@example.invalid"), ("user.name", "Test"), ("commit.gpgsign", "false")):
+        _git(repo, "config", key, value)
+    (repo / ".kittify").mkdir()
+    feature_dir = repo / "kitty-specs" / _COORD_DIRNAME
+    feature_dir.mkdir(parents=True)
+    meta = {"mission_slug": _COORD_SLUG, "mission_id": f"{_COORD_MID8}000000000000000000", "mid8": _COORD_MID8, "coordination_branch": _COORD_BRANCH}
+    (feature_dir / "meta.json").write_text(json.dumps(meta) + "\n", encoding="utf-8")
+    definition = _authority_definition(tmp_path, edge=("claimed", "in_progress"))
+    supply_definitions(repo, [definition], record=supply_record(trust_assets=False, actor="qa"))
+    supplied = supplied_definition(repo, "software-dev")
+    assert supplied is not None
+    freeze_definition(supplied, feature_dir, {"source": "project", "location": ".kittify/mission-types/software-dev"})
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "seed mission")
+    _git(repo, "branch", _COORD_BRANCH)
+    seed = StatusEvent(
+        event_id="01SEEDGENESIS0000000000017",
+        mission_slug=_COORD_SLUG,
+        mission_id=meta["mission_id"],
+        wp_id="WP01",
+        from_lane=Lane.GENESIS,
+        to_lane=Lane.PLANNED,
+        at="2026-05-31T00:00:00+00:00",
+        actor="seed",
+        force=False,
+        reason="seed",
+        execution_mode="worktree",
+    )
+    worktree = repo / ".worktrees" / "seed-genesis"
+    _git(repo, "worktree", "add", "-q", str(worktree), _COORD_BRANCH)
+    append_event_stream_log(EventLogWriteContract.coordination_transaction_append(worktree / "kitty-specs" / _COORD_DIRNAME), [seed])
+    _git(worktree, "add", "kitty-specs")
+    _git(worktree, "commit", "-q", "-m", "seed genesis->planned")
+    _git(repo, "worktree", "remove", "-f", str(worktree))
+    _govern(repo, monkeypatch, _SOURCE)
+    return repo
+
+
+def _coord_request(repo: Path, to_lane: str) -> TransitionRequest:
+    return TransitionRequest(
+        feature_dir=repo / "kitty-specs" / _COORD_DIRNAME, mission_slug=_COORD_SLUG, wp_id="WP01", to_lane=to_lane, actor="claude", repo_root=repo
+    )
+
+
+def _coord_log(repo: Path) -> str:
+    """The status log the coordination branch holds (the status surface of this Mission)."""
+    return _git(repo, "show", f"{_COORD_BRANCH}:kitty-specs/{_COORD_DIRNAME}/status.events.jsonl")
+
+
+def _route_to_flat_door(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fail loudly if a transactional door falls back to the flat shell: these tests are about the doors themselves."""
+    from specify_cli.coordination import status_transition as st
+
+    def refuse(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("the move fell back to the flat door")
+
+    monkeypatch.setattr(st, "_fallback_emit_single", refuse)
+    monkeypatch.setattr(st, "_fallback_emit_batch", refuse)
+
+
+def test_the_transactional_single_door_refuses_an_edge_whose_authority_the_actor_does_not_hold(coord_mission: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from specify_cli.coordination.status_transition import emit_status_transition_transactional
+
+    repo = coord_mission
+    _route_to_flat_door(monkeypatch)
+    claimed = emit_status_transition_transactional(_coord_request(repo, "claimed"))  # planned -> claimed declares none
+    assert claimed.to_lane == Lane.CLAIMED
+    before = _coord_log(repo)
+
+    with authority.resolver_registered(_SCHEME, _Resolver(authority.Holding.DOES_NOT_HOLD)), pytest.raises(TransitionError) as refused:
+        emit_status_transition_transactional(_coord_request(repo, "in_progress"))
+
+    assert str(refused.value).startswith(f"[{authority.AUTHORITY_NOT_HELD}]") and "claimed -> in_progress" in str(refused.value)
+    assert _coord_log(repo) == before
+
+
+def test_the_transactional_batch_door_refuses_a_batch_with_one_refused_edge_and_writes_nothing(coord_mission: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from specify_cli.coordination.status_transition import emit_status_transition_batch_transactional
+
+    repo = coord_mission
+    _route_to_flat_door(monkeypatch)
+    before = _coord_log(repo)
+
+    with authority.resolver_registered(_SCHEME, _Resolver(authority.Holding.DOES_NOT_HOLD)), pytest.raises(TransitionError) as refused:
+        emit_status_transition_batch_transactional([_coord_request(repo, "claimed"), _coord_request(repo, "in_progress")])
+
+    assert str(refused.value).startswith(f"[{authority.AUTHORITY_NOT_HELD}]") and "claimed -> in_progress" in str(refused.value)
+    assert _coord_log(repo) == before
+
+
+def test_the_transactional_batch_door_admits_a_held_authority_and_writes_both_edges(coord_mission: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from specify_cli.coordination.status_transition import emit_status_transition_batch_transactional
+
+    repo = coord_mission
+    _route_to_flat_door(monkeypatch)
+
+    with authority.resolver_registered(_SCHEME, _Resolver(authority.Holding.HOLDS)), authority.collect_decisions() as decided:
+        events = emit_status_transition_batch_transactional([_coord_request(repo, "claimed"), _coord_request(repo, "in_progress")])
+
+    assert [event.to_lane for event in events] == [Lane.CLAIMED, Lane.IN_PROGRESS]
+    assert [decision.record for decision in decided] == [{"kind": "operator", "basis": "verified", "source": _SOURCE}]
+
+
+def _hand_in(repo: Path, feature_dir: Path) -> None:
+    """Move the in-progress WP to ``for_review`` (seeded), committed, so ``agent action review`` can claim it."""
     seed_status_event(
         feature_dir,
         StatusEvent(
@@ -266,15 +395,63 @@ def test_agent_action_review_decides_the_review_steps_role_before_it_claims(miss
         ),
     )
     subprocess.run(["git", "commit", "-qam", "hand in"], cwd=repo, check=True, capture_output=True)
+
+
+def _review(agent: str = "codex") -> Any:
+    from specify_cli.cli.commands.agent import workflow
+
+    return CliRunner().invoke(workflow.app, ["review", "WP01", "--agent", agent, "--mission", _PARITY_MISSION_SLUG])
+
+
+def test_agent_action_review_decides_the_review_steps_role_with_its_claim(mission: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    """``agent action review`` makes the move the ``review`` step declares, so that step's ``role`` (reviewer) decides it."""
+    repo, feature_dir = mission
+    _hand_in(repo, feature_dir)
     _govern(repo, monkeypatch, _SOURCE, on_unavailable="report")
     resolver = _Resolver(authority.Holding.DOES_NOT_HOLD)
     before = read_events(feature_dir)
 
     with authority.resolver_registered(_SCHEME, resolver):
-        refused = CliRunner().invoke(workflow.app, ["review", "WP01", "--agent", "codex", "--mission", _PARITY_MISSION_SLUG])
+        refused = _review()
 
     assert refused.exit_code == 1, refused.stdout
     output = " ".join(refused.stdout.split())
     assert f"[{authority.AUTHORITY_NOT_HELD}]" in output and "step 'review'" in output and "'reviewer'" in output
-    assert [(kind, actor, uri) for kind, actor, uri in resolver.asked] == [("reviewer", "codex", _SOURCE)]
-    assert read_events(feature_dir) == before, "refused before the review claim"
+    # The role is asked about once, for the claim's actor as stated (the reviewing tool), before the edge.
+    assert [(kind, uri) for kind, _actor, uri in resolver.asked] == [("reviewer", _SOURCE)]
+    assert dict(resolver.asked[0][1])["tool"] == "codex"
+    assert read_events(feature_dir) == before, "the review claim was refused, nothing written"
+
+
+def test_a_resume_that_makes_no_move_decides_no_step_role(mission: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    """A step's role is decided by the step's move; re-entering a review the agent already holds moves nothing, so nothing is decided."""
+    repo, feature_dir = mission
+    _hand_in(repo, feature_dir)
+    seed_status_event(
+        feature_dir,
+        StatusEvent(
+            event_id="01HCLAIMED0000000000000001",
+            mission_slug=_PARITY_MISSION_SLUG,
+            wp_id="WP01",
+            from_lane=Lane.FOR_REVIEW,
+            to_lane=Lane.IN_REVIEW,
+            at="2026-09-27T12:03:00Z",
+            actor="codex",
+            force=False,
+            execution_mode="worktree",
+        ),
+    )
+    subprocess.run(["git", "commit", "-qam", "review claimed"], cwd=repo, check=True, capture_output=True)
+    _govern(repo, monkeypatch, _SOURCE, on_unavailable="report")
+    # The #4899 repository works on ``main``: the re-entry commits its claim annotation there.
+    monkeypatch.setenv("SPEC_KITTY_ALLOW_PROTECTED_BRANCH_COMMITS", "1")
+    before = read_events(feature_dir)
+    resolver = _Resolver(authority.Holding.DOES_NOT_HOLD)
+
+    with authority.resolver_registered(_SCHEME, resolver):
+        resumed = _review()
+
+    assert resumed.exit_code == 0, resumed.stdout
+    assert authority.AUTHORITY_NOT_HELD not in resumed.stdout and "Authority 'reviewer'" not in resumed.stdout, resumed.stdout
+    assert resolver.asked == [], "no move was made, so no authority was decided"
+    assert read_events(feature_dir) == before

@@ -45,7 +45,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any, cast
 
 import ulid as _ulid_mod
@@ -558,43 +558,59 @@ def _asset_guard_verdicts(requests: Sequence[TransitionRequest], *, owned: Owned
     return asset_verdicts_for_edges(edges, inputs)
 
 
-def _decide_authority(requests: Sequence[TransitionRequest], *, owned: OwnedCheckout | None = None) -> None:
-    """Decide the authority each requested edge declares, BEFORE the shell acquires its lock (FR-017).
+def _decide_authority(requests: Sequence[TransitionRequest], *, owned: OwnedCheckout | None = None, held: Callable[[], str] | None = None) -> None:
+    """Decide the authority the requested moves require, BEFORE the shell acquires its lock (FR-017).
 
-    The edges chain from the state the Work Package holds now, as :func:`_asset_guard_verdicts`
-    reads it. Forced members are decided too: ``force`` bridges guards, not authority
-    (ADR-0097 decision 5). Only an edge of the Mission's recorded lifecycle that declares
-    ``authority`` is decided; every other edge is untouched, whatever the source's state. A
-    refusal (``AUTHORITY_NOT_HELD``) raises ``TransitionError`` and nothing is written; an
-    admitted decision is noted for the command's output (``authority.collect_decisions``).
+    Two kinds apply (ADR-0097 decisions 1 and 2): the role of the step the operation acts
+    for (``authority.acting_for_step``), decided once, with its first move, and the
+    ``authority`` each requested edge of the Mission's recorded lifecycle declares. Forced
+    members are decided too: ``force`` bridges guards, not authority (decision 5). Edges
+    that declare none are untouched, whatever the source's state. A refusal
+    (``AUTHORITY_NOT_HELD``) raises ``TransitionError`` and nothing is written; an admitted
+    decision is noted for the command's output (``authority.collect_decisions``).
+
+    ``held`` reads the state the Work Package holds now from the door's own status surface (a
+    transactional door's coordination branch); without it the request's directory is read.
     """
     first = requests[0] if requests else None
     raw_dir = (first.feature_dir or first.mission_dir) if first is not None else None
     if first is None or raw_dir is None or first.wp_id is None or first.actor is None:
         return
     read_dir = canonicalize_feature_dir(raw_dir)
+    step = authority.pending_step_requirement()
+    wp_id = first.wp_id
+    held_now = held if held is not None else lambda: str(_derive_from_lane(read_dir, wp_id))
+    requirements = ([step] if step is not None else []) + _edge_authority_requirements(requests, read_dir, held_now, owned)
+    if not requirements:
+        return
+    repo_root = _repo_root_for_lane_head(read_dir, first.repo_root) or read_dir
+    try:
+        authority.decide_all(requirements, first.actor, repo_root)
+    except authority.AuthorityNotHeld as refusal:
+        raise TransitionError(str(refusal)) from refusal
+
+
+def _edge_authority_requirements(
+    requests: Sequence[TransitionRequest], read_dir: Path, held: Callable[[], str], owned: OwnedCheckout | None
+) -> list[authority.AuthorityRequirement]:
+    """The ``authority`` each requested edge declares, the edges chained from the state ``held`` reads."""
     lifecycle = _recorded_lifecycle_or_none(_primary_planning_dir(read_dir, owned=owned))
     if lifecycle is None or not any(edge.authority for edge in lifecycle.edges.values()):
-        return
+        return []
     try:
-        held = str(_derive_from_lane(read_dir, first.wp_id))
+        source = held()
     except _store.StoreError:
-        return
+        return []
     from .transitions import resolve_lane_alias  # noqa: PLC0415
 
     requirements: list[authority.AuthorityRequirement] = []
-    source = held
     for request in requests:
         target = resolve_lane_alias(str(request.to_lane))
         edge = lifecycle.edges.get((source, target))
         if edge is not None and edge.authority:
             requirements.append(authority.AuthorityRequirement(edge.authority, "edge", f"{source} -> {target}"))
         source = target
-    repo_root = _repo_root_for_lane_head(read_dir, first.repo_root) or read_dir
-    try:
-        authority.decide_all(requirements, first.actor, repo_root)
-    except authority.AuthorityNotHeld as refusal:
-        raise TransitionError(str(refusal)) from refusal
+    return requirements
 
 
 def _recorded_lifecycle_or_none(mission_dir: Path) -> RecordedLifecycle | None:

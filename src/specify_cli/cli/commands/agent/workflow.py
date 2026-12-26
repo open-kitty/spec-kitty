@@ -1819,7 +1819,8 @@ def implement(
         # The work is handed to a performer under the established provider's guidance:
         # consult it before the workspace or the claim, so a refusal changes nothing.
         _executor.refuse_without_governance(main_repo_root, mission_slug, action="implement", wp_id=normalized_wp_id)
-        _executor.refuse_without_step_authority(main_repo_root, mission_slug, action="implement", agent=agent)
+        # FR-017: the moves this command makes below are the implement step's: its role is decided with them, at the door.
+        claim_stack.enter_context(_executor.step_authority(main_repo_root, mission_slug, action="implement"))
 
         # FR-008/#1832 (C-IC05): SINGLE resolution path. Resolve the workspace
         # exactly once here, then *consume* that resolved context for the rest
@@ -2701,21 +2702,22 @@ def review(
         )
 
         _executor.refuse_without_governance(main_repo_root, mission_slug, action="review", wp_id=normalized_wp_id)
-        _executor.refuse_without_step_authority(main_repo_root, mission_slug, action="review", agent=agent)
 
-        wp = _executor.review_claim_transition(
-            wp=wp,
-            feature_dir=feature_dir,
-            current_lane=current_lane,
-            agent=agent,
-            main_repo_root=main_repo_root,
-            mission_slug=mission_slug,
-            normalized_wp_id=normalized_wp_id,
-            target_branch=target_branch,
-            status_execution_mode=status_execution_mode,
-            repo_root=repo_root,
-            resolved_binding=resolved_binding,
-        )
+        # FR-017: the review claim is the review step's move: its role is decided with it, at the door.
+        with _executor.step_authority(main_repo_root, mission_slug, action="review"):
+            wp = _executor.review_claim_transition(
+                wp=wp,
+                feature_dir=feature_dir,
+                current_lane=current_lane,
+                agent=agent,
+                main_repo_root=main_repo_root,
+                mission_slug=mission_slug,
+                normalized_wp_id=normalized_wp_id,
+                target_branch=target_branch,
+                status_execution_mode=status_execution_mode,
+                repo_root=repo_root,
+                resolved_binding=resolved_binding,
+            )
 
         workspace = resolve_workspace_for_wp(main_repo_root, mission_slug, normalized_wp_id)
         workspace = _prepare_review_workspace(workspace, main_repo_root, normalized_wp_id, agent, create_from=review_create_from)

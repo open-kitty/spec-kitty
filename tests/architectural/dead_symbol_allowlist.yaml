@@ -95,6 +95,15 @@ categories:
       the lane-transition cut-over (#6195) binds the client adapter. Burns down at #6195 (operator ruling
       dead_gate_handling, 2026-10-27).'
     requires_issue: true
+  category_c_authority_resolver_port_fr018:
+    rationale: 'C. Authority resolver port with no resolver bound (FR-018, Charter ADR-0097 decision 3;
+      research D-10). ``specify_cli.core.authority`` resolves who holds an authority kind only through a
+      resolver registered for the source''s URI scheme, and Core ships none by Operator ruling ("Port, no
+      resolver", Decision Moment 01MARNKWJJGMX9DCW8A5HH0S5V, 26 Dec 2026), so ``resolver_registered`` has
+      no src/ caller; tests stand in for the first resolver through it. Owner: Mission
+      authored-states-and-asset-guards-01MAPJKZ (WP17), handing over to the follow-up that ships the first
+      real resolver. Burns down with the first real resolver, which registers itself through this port.'
+    requires_issue: false
   category_c_branch_naming_failover_seam:
     rationale: C. Branch-naming legacy-failover seam. Both symbols are LIVE -- the gate only counts cross-file
       src/ ``__all__`` importers, so a test-only hook and an intra-module env read are invisible to it
@@ -510,6 +519,9 @@ entries:
 - module: specify_cli.lanes.branch_naming
   name: reset_legacy_failover_warning
   category: category_c_branch_naming_failover_seam
+- module: specify_cli.core.authority
+  name: resolver_registered
+  category: category_c_authority_resolver_port_fr018
 - module: runtime.next._internal_runtime.events
   name: bind_event_bridge
   category: category_c_write_service_client_6675
@@ -671,11 +683,6 @@ widened_grandfathered_470:
     name: resolve_identity
   - module: specify_cli.mission_metadata
     name: set_origin_ticket
-  - module: specify_cli.core.authority
-    name: resolver_registered
-    note: the authority resolver port's registration (FR-018, research D-10). Core ships no resolver by
-      Operator ruling (Decision Moment 01MARNKWJJGMX9DCW8A5HH0S5V), so nothing in src/ registers one; tests
-      stand in for the first real resolver through it. Gains its src/ caller with that resolver.
   - module: runtime.next._internal_runtime.events
     name: reset_runtime_emitter_factory
     note: test-reset hook for the emitter-factory registry (used by tests/specify_cli/events + tests/next).

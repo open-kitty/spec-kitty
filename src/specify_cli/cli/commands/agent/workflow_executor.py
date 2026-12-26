@@ -33,10 +33,11 @@ load time (``workflow.py`` imports this module for its re-export shims).
 """
 
 from __future__ import annotations
+import contextlib
 
 import logging
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
@@ -657,30 +658,28 @@ def verb_step_role(repo_root: Path, mission_slug: str, verb: str) -> tuple[str, 
     return declared.id, declared.role
 
 
-def refuse_without_step_authority(main_repo_root: Path, mission_slug: str, *, action: str, agent: str | None) -> None:
-    """Decide the authority the performed step's ``role`` requires, before the step moves a Work Package (FR-017).
+@contextlib.contextmanager
+def step_authority(main_repo_root: Path, mission_slug: str, *, action: str) -> Iterator[None]:
+    """Within, the moves ``agent action <action>`` makes are the performed step's own (FR-017; ADR-0097 decisions 1, 2).
 
     ``agent action implement/review`` makes the moves the step declares in its
-    ``work_package_moves``, so it acts for the step: the step's role is decided here,
-    for the agent as stated, and each move's edge ``authority`` at the status door after
-    it, so a refusal names which of the two failed (ADR-0097 decision 2). A refusal
-    (``AUTHORITY_NOT_HELD``) exits before any workspace, claim or write; an admitted decision
-    is printed. The role is never matched against a profile or role pin (decision 1).
+    ``work_package_moves`` (the claim). The step's ``role`` is decided at the status door with
+    the first such move, for the move's actor, before the edge's own ``authority``, so a
+    refusal (``AUTHORITY_NOT_HELD``, nothing written) names which of the two failed. A resume
+    makes no move and decides nothing. An admitted role decision is printed once the block
+    ends. The role is never matched against a profile or role pin (decision 1).
     """
     from specify_cli.core import authority  # noqa: PLC0415
 
     declared = verb_step_role(main_repo_root, mission_slug, action)
     if declared is None:
+        yield
         return
     step_id, role = declared
-    requirement = authority.AuthorityRequirement(role, "step", step_id)
-    try:
-        decisions = authority.decide_all([requirement], agent or "unknown", main_repo_root)
-    except authority.AuthorityNotHeld as refusal:
-        print(f"Error: {refusal}")
-        raise typer.Exit(1) from refusal
-    for decision in decisions:
-        print(decision.line())
+    with authority.acting_for_step(authority.AuthorityRequirement(role, "step", step_id)) as acting:
+        yield
+    if acting.decision is not None:
+        print(acting.decision.line())
 
 
 def render_governance_text(repo_root: Path, action: str, *, mission_type: str | None = None) -> list[str]:

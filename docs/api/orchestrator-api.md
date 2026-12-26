@@ -31,7 +31,7 @@ It is intentionally stricter than the human-facing CLI:
 
 ## Contract Version
 
-- `CONTRACT_VERSION`: `3.3.0`
+- `CONTRACT_VERSION`: `3.4.0`
 - `MIN_PROVIDER_VERSION`: `0.1.0`
 - Startup probe: `spec-kitty orchestrator-api contract-version`
 - A `--provider-version` below `MIN_PROVIDER_VERSION`, or one that does not
@@ -423,6 +423,11 @@ constant in `src/specify_cli/orchestrator_api/envelope.py`):
   definition the Charter activation supplies and lists in `mission_types` the Mission Types it puts
   in force, not the local store; when Charter refuses or cannot answer it fails with Charter's
   `CHARTER_*` code. Ungoverned projects and existing Missions are unchanged.
+- `3.4.0` — FR-017 (Charter rc.12, ADR-0097): the `next` verb's `data` gains `authority`
+  (`[{kind, basis, required_by, source?, notice?}]`) when leaving the issued step required the
+  authority its `role` names, and a refusal of that step carries `data.error_code:
+  AUTHORITY_NOT_HELD` (see [next](#next)). Emitted only when it applies, so purely additive; no
+  envelope `error_code` is added.
 
 ## Experimental verbs
 
@@ -455,7 +460,7 @@ Every command returns exactly one JSON object with these 7 top-level keys:
 
 ```json
 {
-  "contract_version": "3.3.0",
+  "contract_version": "3.4.0",
   "command": "orchestrator-api.mission-state",
   "timestamp": "2026-04-08T12:00:00+00:00",
   "correlation_id": "corr-0123456789abcdef",
@@ -1694,7 +1699,16 @@ activation no longer puts the Mission's type in force (the Mission continues und
 the definition recorded at its creation), or `CHARTER_NO_ANSWER` /
 `CHARTER_CONTRACT_MISMATCH` when Charter is unavailable under
 `"on_unavailable": "report"`. It is absent when no gap applies; the same gap is
-also warned on stderr. Native errors return `RUNTIME_NEXT_FAILED`;
+also warned on stderr. When the issued step declares a `role`, leaving it requires that
+authority (contract `3.4.0`, Charter ADR-0097 decision 1): `data.authority` lists the decision as
+`{kind, basis, required_by}`, with `basis` `asserted` or `verified`, `source` (the activation's
+`authoritySource`) only when verified, and a `notice` (`AUTHORITY_SOURCE_UNAVAILABLE`, or the
+provider's `CHARTER_*` code) when a named source or the provider could not be queried; for now
+such a step goes on as asserted (Operator ruling, 26 Dec 2026). When a resolver answers that the
+agent does not hold the authority, the step is refused with nothing advanced, the outcome is
+`blocked`, and its `data.error_code` is `AUTHORITY_NOT_HELD`. Core ships no resolver, so that
+refusal comes only from a registered one. `authority` is absent when the step declares no
+role. Native errors return `RUNTIME_NEXT_FAILED`;
 blocked outcomes return `RUNTIME_BLOCKED`, both with nonzero exit. A
 decision-required state is a successful typed response requiring client action.
 

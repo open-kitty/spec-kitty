@@ -45,6 +45,20 @@ from typing import Literal, Protocol
 
 from specify_cli.core.errors import StructuredError
 
+#: What other modules use; the rest are module-level parts of the one decision. ``resolver_registered``
+#: is how a resolver joins the port (none ships, FR-018), allow-listed until the first real one.
+__all__ = [
+    "AuthorityDecision",
+    "AuthorityNotHeld",
+    "AuthorityRequirement",
+    "acting_for_step",
+    "collect_decisions",
+    "decide_all",
+    "decided",
+    "pending_step_requirement",
+    "resolver_registered",
+]
+
 #: The refusal: the named source says the actor does not hold the kind (contracts/cli.md).
 AUTHORITY_NOT_HELD = "AUTHORITY_NOT_HELD"
 #: The reported notice, never a refusal: a source is named but could not be queried (contracts/cli.md).
@@ -268,7 +282,44 @@ def decide_all(requirements: Sequence[AuthorityRequirement], actor: Actor, proje
     noted = _DECIDED.get()
     if noted is not None:
         noted.extend(decisions)
+    acting = _ACTING.get()
+    if acting is not None and acting.decision is None:
+        acting.decision = next((decision for decision in decisions if decision.requirement == acting.requirement), None)
     return decisions
+
+
+@dataclass
+class ActingStep:
+    """The step an operation acts for, and its role's decision once a move of the step was decided."""
+
+    requirement: AuthorityRequirement
+    decision: AuthorityDecision | None = None
+
+
+_ACTING: ContextVar[ActingStep | None] = ContextVar("authority_acting_step", default=None)
+
+
+@contextlib.contextmanager
+def acting_for_step(requirement: AuthorityRequirement) -> Iterator[ActingStep]:
+    """Within, the moves made are the step's own: its role is decided with the first move's edges, at the status door.
+
+    A step's role is the authority its decisions require (ADR-0097 decision 1), and the step
+    decides when it moves a Work Package (decision 2). An operation that makes no move (a
+    resume) therefore decides nothing; the first move decides the role once, before the
+    edge's own authority, so a refusal names which of the two failed.
+    """
+    acting = ActingStep(requirement)
+    token = _ACTING.set(acting)
+    try:
+        yield acting
+    finally:
+        _ACTING.reset(token)
+
+
+def pending_step_requirement() -> AuthorityRequirement | None:
+    """The role of the step the open operation acts for, until a move of it has been decided; ``None`` otherwise."""
+    acting = _ACTING.get()
+    return acting.requirement if acting is not None and acting.decision is None else None
 
 
 _DECIDED: ContextVar[list[AuthorityDecision] | None] = ContextVar("authority_decisions", default=None)
