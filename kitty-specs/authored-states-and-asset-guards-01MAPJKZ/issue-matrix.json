@@ -180,6 +180,18 @@
       "verdict": "in-mission",
       "wp": "WP15"
     },
+    "#429": {
+      "evidence_ref": "spec-kitty-events #429, in Events 13.0.0 (Operator, 26 Dec 2026): WP05 writes the authority record on rows when Core adopts 13.0.0 (FR-019); WP15 on Mission-level step rows",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Transition rows: an optional authority record (Charter ADR-0097 d5)",
+      "verdict": "in-mission",
+      "wp": "WP05"
+    },
     "#507": {
       "evidence_ref": "open-packs #507, another repository: the Lab aligns the research-inquiry specimen; Core consumes the released pack (WP01 gate)",
       "fr": null,
