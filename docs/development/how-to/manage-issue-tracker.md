@@ -3,7 +3,7 @@ title: Managing the Issue Tracker
 description: 'Conventions for the Spec Kitty issue tracker: sub-issue parenting, dependencies, triage, functional milestones, and the label taxonomy.'
 doc_status: active
 kind: How-To
-updated: '2026-12-22T00:00:00Z'
+updated: '2026-12-27T00:00:00Z'
 audience:
 - profile: internal/maintainer
   guidance_text: Written for the Maintainer reader.
@@ -97,6 +97,20 @@ gh api --method POST repos/OWNER/REPO/issues/<BLOCKED>/dependencies/blocked_by -
 For a strangler sequence of children, wire each step `blocked_by` its
 predecessor so the ready-to-start item is always unambiguous.
 
+### Each relationship says one true thing
+
+- **`blocked_by`** records a genuine dependency: this issue cannot proceed until that
+  one lands. When the blocker is a pull request, a release or something outside the
+  trackers, use `status:blocked` and a `**Depends on:**` line at the top of the body.
+- **A sub-issue** records genuine decomposition: the child is part of the parent's work.
+  An issue is not a sub-issue merely because another issue makes it obsolete.
+- **Supersession** is recorded with references and closure evidence: the superseding
+  issue links the superseded one, and the superseded one is closed with a comment that
+  names what replaced it. An issue that will be superseded once another lands carries
+  a `**Supersede when:**` line naming it, until then.
+- **A claim** on in-flight work is the assignee, or a comment when the owner is an agent
+  session or an Op. There is no claim label.
+
 ## Epic bodies describe work, not children
 
 An epic body is a functional description, not a child enumeration. Every epic
@@ -134,7 +148,7 @@ When you decompose an epic into issues:
 
 ## File an issue in the repository that owns the concern
 
-Three concerns no longer live in this repository. File an issue about any of them
+Four concerns do not live in this repository. File an issue about any of them
 in the repository that owns it, not here:
 
 | Concern | Repository |
@@ -142,6 +156,7 @@ in the repository that owns it, not here:
 | Doctrine content: directives, tactics, styleguides, toolguides, procedures, paradigms, agent profiles as content, mission-step prompts and templates, pack manifests and DRG fragments | `open-kitty/open-packs` |
 | The charter service: pack registration and composition, the DRG model and its relations, artifact kinds and schemas, profile resolution and the mission-type API | `open-kitty/spec-kitty-charter` |
 | The events domain: the envelope and payload schemas, the `spec_kitty_events` reducers and conformance fixtures, the `mission-status` and `mission-write` contracts and the Java read and write services | `open-kitty/spec-kitty-events` |
+| The documentation toolkit: the doc-kitty Astro/Starlight integration, its themes, diagrams, validators, generated reference and agent surfaces | `open-kitty/doc-kitty` |
 
 File it here when the change lands in this repository. That covers the CLI and
 runtime, migrations, `charter.activation`, the in-core Python charter code until it is
@@ -162,7 +177,7 @@ header, its full body and a summary of its comments. Then close the original as
 `not_planned` with a link forward. (Recreate because GitHub's native transfer is
 GraphQL-only, which agent sessions cannot use.) While a
 move is pending, mark the issue with the `home:*` label of its right home
-(`home:core`, `home:charter`, `home:open-packs`, `home:events` or `home:wayfinder`),
+(`home:core`, `home:charter`, `home:open-packs`, `home:events`, `home:wayfinder` or `home:doc-kitty`),
 and remove the label once it has moved. `home:core` means the right home is
 `open-kitty/spec-kitty`; this tracker carries it too. If only half of it belongs elsewhere, split it: open
 the other half there, and put a "Scope narrowed" note at the top of the original. The
@@ -190,6 +205,17 @@ carrier; the old `bug` label was retired repo-wide and must not be reintroduced.
 A capability request wearing a bug title is a `Feature` (retype it, don't leave
 it as a `Bug`). The `enhancement` label and the whole `type:*` label family are
 retired for the same reason; the issue templates set the native type directly.
+
+Choose the type by what the issue asks for:
+
+- **`Bug`**: the product is wrong against a stated contract (its documentation, an ADR,
+  a spec, or behaviour it has promised).
+- **`Feature`**: a new capability.
+- **`Task`**: any other work. A pending decision is a `Task` with `triage:needs-decision`.
+
+An epic that only groups defects or tasks is not a `Feature` merely because it is a
+parent; type it by what it delivers. When you replace a kind label, set the type first,
+then remove the label, so the issue never has neither.
 
 ### Priority, and what makes a P0
 
@@ -354,14 +380,51 @@ The release-numbered and non-delivery milestones (`4.0.0 release scope`,
 reuse them; an issue whose text points at one needs re-homing to a functional
 milestone.
 
+### Milestones in the other trackers
+
+The same conventions hold in every tracker: a milestone names an outcome and carries a
+"Done when" description, and no milestone is release-based. Milestone identifiers (such
+as Core's `M1` … `M13`) are optional per repository; a repository that uses them uses them
+on every milestone. Charter keeps its own milestone model. Wayfinder has no mandatory
+milestones. Each tracker proposes and maintains its own milestones.
+
 ## Label taxonomy
 
-Core, Charter, Open Packs, Events and Wayfinder share one label taxonomy; `from:*` labels are Core-only
-(Operator ruling of 22 December 2026, recorded on
-[#8404](https://github.com/open-kitty/spec-kitty/pull/8404#issuecomment-7958630500)).
-The taxonomy covers labels only: Charter keeps its own milestone model, and the parenting
-rule above still names the three trackers it was set for.
-This guide states Core's convention for each label (Op record `01MACX3X`).
+Six trackers share one label vocabulary: Core (`open-kitty/spec-kitty`), Charter
+(`spec-kitty-charter`), Open Packs (`open-packs`), Events (`spec-kitty-events`),
+Wayfinder (`wayfinder`) and Doc Kitty (`doc-kitty`). The Operator ruled the first five on
+22 December 2026 (recorded on
+[#8404](https://github.com/open-kitty/spec-kitty/pull/8404#issuecomment-7958630500)) and
+added Doc Kitty on 27 December 2026. This guide is the one definition of the shared set.
+The other trackers' docs point here and describe only their own labels. No manifest or
+sync mechanism copies the set between repositories.
+
+**The shared set**, with the same name, meaning, colour and description in every tracker:
+
+- the native type (`Bug` / `Feature` / `Task`);
+- `priority:P0` … `priority:P3`;
+- `status:triage`, `status:ready`, `status:blocked`, `status:deferred`;
+- the `triage:*` labels (Wayfinder omits `triage:repro-needed` and
+  `triage:needs-investigation`, which concern code defects);
+- `home:core`, `home:charter`, `home:open-packs`, `home:events`, `home:wayfinder`,
+  `home:doc-kitty`;
+- `follow-up`, `duplicate` (Wayfinder closes duplicates with the native close reason
+  only), `pr:pause-ci` and `pr:p0-repro` where CI reads them, and optionally
+  `good first issue`, `feedback-welcome` and `design-spike`.
+
+**Priority.** Every open issue carries exactly one priority in the delivery trackers
+(Core, Charter, Open Packs, Events, Doc Kitty). In Wayfinder a priority reflects
+architectural triage, and Wayfinder's governance page qualifies the shared wording.
+
+**Each tracker's own families** are its routing and automation labels: Core's `domain:*`,
+`from:*` (Core-only), `legacy:*`, concern and classification labels below; Charter's
+`domain:*` and `slice:*`; Open Packs' `domain:*` and the `charter:*` labels its CI reads;
+Wayfinder's `area:*`, `impact:*` and `needs:*`; and the labels a tracker's own workflows
+read. A `domain:*` value means a routing family of that repository only. Retired process
+labels are deleted, including from closed issues. A `legacy:*` label survives only for a
+retired code area, as context for its closed issues.
+
+The rest of this guide states Core's convention for each label (Op record `01MACX3X`).
 
 Two orthogonal axes carry the load and are documented above: the **native type**
 (`Bug` / `Feature` / `Task` — the sole kind carrier) and **priority**
@@ -395,8 +458,9 @@ orthogonal to native type (a `catfooding` issue is still a Bug, Feature, or Task
   `cleanup`.
 - `tech-debt` — Accumulated lint, type-checking, static-analysis, and
   code-quality debt.
-- `design-spike` — Foundational design work.
-- `research` — Research / experiment validation work.
+- `design-spike` — Design or research needed before implementation (it absorbed the
+  former `research` label). Optional in the other trackers. A decision still pending is
+  marked `triage:needs-decision`, not with a design label.
 
 ### Domain labels — *which code domain* the work routes to
 
@@ -410,7 +474,8 @@ not this prose:
 - **Import direction** — the `landscape` fixture in
   `tests/architectural/conftest.py` + `tests/architectural/test_layer_rules.py`,
   whose enforced chain is
-  `kernel <- charter <- {glossary, runtime, mission_runtime} <- specify_cli`.
+  `kernel <- {runtime, mission_runtime} <- specify_cli` (the `charter` and `glossary`
+  layers left with their packages in 4.0.0).
 
 Every prose module map — this section,
 [`docs/architecture/00_landscape/README.md`](../../architecture/00_landscape/README.md),
@@ -428,8 +493,7 @@ below.
 | Label | Code domain (SSOT module / sub-package) |
 |-------|------------------------------------------|
 | `domain:kernel` | `src/kernel/` — zero-dependency foundation primitives (root layer) |
-| `domain:charter` | `charter` — governance authority; **includes the former doctrine system** now absorbed at `charter.offering` (removed in 4.0.0) |
-| `domain:glossary` | `glossary` — terminology / semantic-integrity pipeline + DRG glossary bridge (removed in 4.0.0) |
+| `domain:governance-provider` | `src/specify_cli/core/governance_provider.py` + `core/charter_provider.py` and the Charter client pin — how Core consumes governance from its Charter provider |
 | `domain:runtime` | `src/runtime/next/_internal_runtime/` — canonical mission control loop |
 | `domain:mission-runtime` | `src/mission_runtime/` — artifact-placement seam (PlacementSeam, resolver port, identity, lifecycle_phase) |
 | `domain:cli` | `src/specify_cli/cli/` — control-plane / CLI command surface |
@@ -441,13 +505,11 @@ below.
 | `domain:upgrade` | `src/specify_cli/upgrade/` (incl. `upgrade/migrations/`) + `cli/commands/upgrade.py` — `spec-kitty upgrade`: version detection, migration registry/runner, redeploying generated commands and skills |
 | `domain:review` | `src/specify_cli/review/` + `cli/commands/review/` — WP review cycle, verdicts, arbiter, the pre-review transition gate (`gate_registry`, `pre_review_gate`), and the `spec-kitty review` mission-review gates |
 | `domain:acceptance` | `src/specify_cli/acceptance/` — the `accept` gate: acceptance matrix, verify, `summary_core` path conventions |
-| `domain:orchestrator` | Historical: the `orchestrator-api` external machine contract, withdrawn in 4.0.0 (#8569, ADR `2026-12-25-1`). No live source; use it only for issues about the withdrawal itself. |
 | `domain:contracts` | `src/specify_cli/contracts/` + `docs/contracts/` — payload / handoff-packet contract registry |
 | `domain:docs` | `docs/` + `scripts/docs/` + `src/specify_cli/docs/` + `cli/commands/docs.py` — documentation content, docs build/freshness tooling, and the `docs query` retrieval index |
 | `domain:ci` | GitHub Actions workflows (`.github/workflows/`) + `scripts/ci/` — pipeline, gate selection, coverage aggregation |
 | `domain:onboarding` | first-run setup spanning modules (init, charter, remote, first mission) |
 | `domain:git` | `src/specify_cli/git/` + `src/kernel/git/` — git operations, worktree / topology helpers |
-| `domain:agent-profiles` | `charter.offering.agent_profiles` + profile loading in `specify_cli` (removed in 4.0.0) |
 | `domain:schema-versioning` | `src/specify_cli/schemas/` — event / payload schema versioning and `spec-kitty-events` consumption |
 | `domain:status-api` | the Mission Status Read/Write API service (in spec-kitty-events `service/` since #6915; core pins it in `pins/read-service.source.yaml`), its contract and its consumers (successor of the removed dashboard, #5530; formerly `domain:dashboard`) |
 
@@ -463,7 +525,12 @@ below.
 [`2026-09-06-1-convergence-retirement-and-client-repo-inversion`](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/3.x/2026-09-06-1-convergence-retirement-and-client-repo-inversion.md))
 `legacy:hosted` (the hosted Team Kitty client packages and the auth
 package, removed in #6164; formerly `domain:hosted`) and `legacy:tracker` (the
-tracker integration, retired by ADR 2026-12-17-1; formerly `domain:tracker`) mark
+tracker integration, retired by ADR 2026-12-17-1; formerly `domain:tracker`),
+`legacy:charter` (the in-core governance package, deleted in 4.0.0;
+formerly `domain:charter`), `legacy:glossary` (the glossary pipeline, deleted in 4.0.0;
+formerly `domain:glossary`), `legacy:agent-profiles` (in-core profile loading, deleted
+in 4.0.0; formerly `domain:agent-profiles`) and `legacy:orchestrator` (the
+`orchestrator-api` contract, withdrawn in 4.0.0, #8569; formerly `domain:orchestrator`) mark
 closed issues for history. Never apply them; re-home any live issue to the
 `domain:*` label whose code the fix edits. Do not use the non-namespaced labels
 `dashboard`, `saas`, `agent-profiles`, `schema-versioning` or `git`. A `legacy:*`
@@ -495,7 +562,9 @@ working state, not a permanent property.
 
 - `triage:maybe-duplicate` — Suspected duplicate pending confirmation (as opposed
   to the confirmed `duplicate`).
-- `triage:needs-revision` — Scope/spec needs rework before action.
+- `triage:needs-revision` — Scope/spec needs rework before action. It does not mark a
+  guessed priority: an issue whose priority is still a guess is untriaged
+  (`status:triage`).
 - `triage:stale` — Reproduce and close if no longer valid.
 - `triage:repro-needed` — Reported against behavior that may already be fixed;
   needs live re-reproduction before implementing.
@@ -553,15 +622,15 @@ These live on pull requests, not issues.
   docsite's planning pages, not in labels or milestones.
 - `follow-up` — Filed by a Mission, an Op or a squad as follow-up to landed work.
   Each one is assessed on its own merits; there is no automatic close.
-- `home:core`, `home:charter`, `home:open-packs`, `home:events`, `home:wayfinder` —
+- `home:core`, `home:charter`, `home:open-packs`, `home:events`, `home:wayfinder`, `home:doc-kitty` —
   the issue's right home is that repository and a move is pending (see
   [File an issue in the repository that owns the concern](#file-an-issue-in-the-repository-that-owns-the-concern)).
   Remove it once the issue has moved.
 - `duplicate` — A confirmed duplicate; pair it with the native "Close as
   duplicate". `invalid`, `wontfix`, `question` and `help wanted` are retired:
   use the native close reason "not planned", or a `triage:*` label.
-- Route docs work with `domain:docs`, not a `documentation` label; route doctrine
-  prose with `domain:charter`.
+- Route docs work with `domain:docs`, not a `documentation` label. Doctrine prose
+  belongs in `open-kitty/open-packs`.
 
 ### Legacy grouping labels
 
@@ -571,13 +640,12 @@ Do not apply them to new issues.
 
 ## Issue workflow-state labels
 
-The issue-side `status:*` labels are workflow state set by a person. The Charter, Open Packs,
-Events and Wayfinder trackers share them (Open Packs also keeps `status:claimed`); the meanings
-below are Core's:
+The issue-side `status:*` labels are workflow state. All six trackers share them, with
+the meanings below:
 
 | Label | Meaning |
 | --- | --- |
-| `status:triage` | New, untriaged work |
+| `status:triage` | New, untriaged work. The filer or the issue form sets it; triage removes it |
 | `status:ready` | Triaged, de-duplicated, and resolvable without a pending decision; ready to pick up |
 | `status:blocked` | Blocked on something a native `blocked_by` link cannot name (external or non-issue); prefer `blocked_by` |
 | `status:deferred` | Open but not scheduled; the body's **Reopen when:** line names the trigger (formerly `deferred`) |
@@ -590,8 +658,19 @@ the top of the issue body, above the original text.** Deferred means chosen not 
 now; blocked (`status:blocked` or `blocked_by`) means it cannot proceed until something
 else lands.
 
+**Defer or close.** Keep an issue open with `status:deferred` when the work is still
+wanted but not now. Close it as `not_planned` when it is not wanted; a closed issue
+carries no reopen trigger. Close an issue whose need has gone on the evidence that it
+has gone, not because related work is still in progress.
+
+**A defect that remains only in an older release** is closed as `completed` once it is
+repaired on `main`. The closing comment names the fix and says whether a release
+carries it yet: "Repaired on main in #N; first released in vX.Y.Z", or "Repaired on
+main in #N; not yet released". Close it as `not_planned` only when no repair is wanted.
+
 Who is working an issue is recorded by its GitHub assignee, not by a label. Assign
-yourself when you start, and unassign yourself when you stop.
+yourself when you start, and unassign yourself when you stop. An agent session or an Op
+records its claim in a comment instead.
 
 ## See also
 
