@@ -824,7 +824,9 @@ def _run_merge_and_commit(
         except OSError:
             from specify_cli.missions._read_path_resolver import CoordState, probe_coord_state
 
-            re_probed = probe_coord_state(request.repo_root, request.mission_slug, request.mid8, coordination_branch=request.coordination_branch)
+            re_probed = probe_coord_state(
+                _coord_root(request.repo_root, request.owned), request.mission_slug, request.mid8, coordination_branch=request.coordination_branch
+            )
             if re_probed is CoordState.MATERIALIZED:
                 # L3: another cooperating holder of this same lock already
                 # materialized it first (re-entrant call); nothing lost.
@@ -836,7 +838,7 @@ def _run_merge_and_commit(
 def _seed_coord_surface_locked(request: _SeedRequest) -> SeedReport:
     from specify_cli.missions._read_path_resolver import CoordState, probe_coord_state
 
-    state = probe_coord_state(request.repo_root, request.mission_slug, request.mid8, coordination_branch=request.coordination_branch)
+    state = probe_coord_state(_coord_root(request.repo_root, request.owned), request.mission_slug, request.mid8, coordination_branch=request.coordination_branch)
     if state is CoordState.MATERIALIZED:
         if not _seed_pending(request):
             return SeedReport()
@@ -900,11 +902,20 @@ def _primary_write_location(repo_root: Path, mission_slug: str, kind: MissionArt
     )
 
 
+def _coord_root(repo_root: Path, owned: OwnedCheckout | None) -> Path:
+    """The root a Mission's coordination worktree lives under: ``owned.repository_root`` for an owned checkout.
+
+    #8600: every probe of the coordination state must use this root too. Probing ``repo_root`` for an
+    owned checkout read a workspace that had just been made as UNMATERIALIZED, so ``next`` refused, and
+    the locked seed re-seeded over a Mission directory a concurrent call had already written.
+    """
+    return owned.repository_root if owned is not None else repo_root
+
+
 def _resolve_coord_worktree_root(repo_root: Path, mission_slug: str, mid8: str, owned: OwnedCheckout | None) -> Path:
     from specify_cli.coordination.workspace import CoordinationWorkspace
 
-    root = owned.repository_root if owned is not None else repo_root
-    worktree: Path = CoordinationWorkspace.worktree_path(root, mission_slug, mid8)
+    worktree: Path = CoordinationWorkspace.worktree_path(_coord_root(repo_root, owned), mission_slug, mid8)
     return worktree
 
 
@@ -943,7 +954,7 @@ def _materialize_for_write(
         # coordination-routed Mission whose branch is merely undeclared,
         # silently leaving the worktree UNMATERIALIZED.
         materialize_coord_surface_for_write(repo_root, mission_slug, coordination_branch=coordination_branch, mid8=mid8)
-    return probe_coord_state(repo_root, mission_slug, mid8, coordination_branch=coordination_branch)
+    return probe_coord_state(_coord_root(repo_root, owned), mission_slug, mid8, coordination_branch=coordination_branch)
 
 
 def _raise_coord_branch_deleted(
@@ -1252,7 +1263,7 @@ def establish_coord_write_location(
     mission_id = str(meta.get("mission_id") or "")
     mission_dir_name = coord_feature_dir(repo_root, mission_slug, mid8).name
 
-    state = probe_coord_state(repo_root, mission_slug, mid8, coordination_branch=coordination_branch)
+    state = probe_coord_state(_coord_root(repo_root, owned), mission_slug, mid8, coordination_branch=coordination_branch)
     coord_worktree = _resolve_coord_worktree_root(repo_root, mission_slug, mid8, owned)
     ctx = _EstablishContext(
         repo_root=repo_root,

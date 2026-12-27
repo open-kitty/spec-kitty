@@ -1382,3 +1382,31 @@ def test_owned_topology_clause_refuses_when_meta_topology_and_derived_branch_are
     with pytest.raises(CoordBranchUndeclaredAndAbsent) as excinfo:
         establish_coord_write_location(coord.repo_root, coord.mission_dir_name, MissionArtifactKind.STATUS_STATE, owned=owned)
     assert excinfo.value.code == "COORD_BRANCH_UNDECLARED_AND_ABSENT"
+
+
+def test_owned_write_location_finds_the_workspace_it_materialized(tmp_path: Path) -> None:
+    """#8600: an owned checkout's coordination workspace lives under ``owned.repository_root``.
+
+    ``next`` run from the owned checkout passes that checkout as ``repo_root``. The resolver then
+    materialized the workspace under the repository root but probed under ``repo_root``, read it as
+    UNMATERIALIZED and raised ``unexpected coord state after materialization``, which ``next``
+    reported as blocked.
+    """
+    coord = make_prefix_coord_mission(tmp_path, MissionTopology.COORD, worktree="absent")
+    owned_root = tmp_path / "owned-checkout"
+    subprocess.run(["git", "-C", str(coord.repo_root), "worktree", "add", "-q", "-b", "owned-8600", str(owned_root)], check=True, capture_output=True)
+    owned_mission_dir = owned_root / "kitty-specs" / coord.mission_dir_name
+    owned_mission_dir.mkdir(parents=True, exist_ok=True)
+    owned = mint_test_fact(
+        repository_root=coord.repo_root,
+        owned_root=owned_root,
+        mission_dir=owned_mission_dir,
+        mission_slug=coord.mission_dir_name,
+        write_branch="owned-8600",
+        topology=MissionTopology.COORD,
+    )
+
+    location = establish_coord_write_location(owned_root, coord.mission_dir_name, MissionArtifactKind.STATUS_STATE, owned=owned)
+
+    assert location.surface_root.resolve().is_relative_to(coord.repo_root.resolve()), location
+    assert location.path.is_dir(), location
