@@ -1,0 +1,1 @@
+https://github.com/open-kitty/spec-kitty/pull/8612

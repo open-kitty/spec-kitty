@@ -1,0 +1,8 @@
+{
+  "event": "completed",
+  "invocation_id": "01MAW26T2074MXA8N2A7ARJK9F",
+  "completed_at": "2026-12-27T15:51:23.629843+00:00",
+  "outcome": "done",
+  "closed_by": "agent",
+  "evidence_ref": "https://github.com/open-kitty/spec-kitty/pull/8612"
+}
