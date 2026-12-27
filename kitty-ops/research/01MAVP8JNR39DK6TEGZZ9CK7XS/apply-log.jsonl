@@ -1,0 +1,290 @@
+{"n": 135, "applied": "close-not-planned", "ch": {}}
+{"n": 425, "applied": "supersede", "ch": {}}
+{"n": 637, "applied": "fields", "ch": {"prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 644, "applied": "fields", "ch": {"type": "Feature", "prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 648, "applied": "close-completed", "ch": {}}
+{"n": 752, "applied": "narrow", "ch": {"type": "Task"}}
+{"n": 901, "applied": "close-not-planned", "ch": {}}
+{"n": 1059, "applied": "close-not-planned", "ch": {}}
+{"n": 1149, "applied": "close-completed", "ch": {"prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 1185, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 1238, "applied": "narrow", "ch": {"type": "Task"}}
+{"n": 1638, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 1646, "applied": "narrow", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 1707, "applied": "fields", "ch": {"prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 1711, "applied": "fields", "ch": {"type": "Feature", "prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 1746, "applied": "fields", "ch": {"prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 1801, "applied": "narrow", "ch": {"prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 1838, "applied": "narrow", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 1868, "applied": "fields", "ch": {"prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 1928, "applied": "supersede", "ch": {}}
+{"n": 2017, "applied": "fields", "ch": {"prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 2112, "applied": "fields", "ch": {"prio": "P2", "prio_remove": ["priority:P1"], "ms": "M5"}}
+{"n": 2229, "applied": "fields", "ch": {"type": "Bug"}}
+{"n": 2315, "applied": "narrow", "ch": {}}
+{"n": 2451, "applied": "narrow", "ch": {}}
+{"n": 2463, "applied": "fields", "ch": {"prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 2617, "applied": "close-completed", "ch": {}}
+{"n": 2626, "applied": "fields", "ch": {"prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 2634, "applied": "fields", "ch": {"type": "Task", "prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 2685, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 2690, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 2720, "applied": "narrow", "ch": {}}
+{"n": 2730, "applied": "close-not-planned", "ch": {}}
+{"n": 2742, "applied": "fields", "ch": {"ms": "M11"}}
+{"n": 2743, "applied": "narrow", "ch": {}}
+{"n": 2746, "applied": "narrow", "ch": {}}
+{"n": 2762, "applied": "fields", "ch": {"ms": "M8"}}
+{"n": 2771, "applied": "fields", "ch": {"prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 2788, "applied": "close-not-planned", "ch": {}}
+{"n": 2839, "applied": "narrow", "ch": {"prio": "P3", "prio_remove": ["priority:P2"], "ms": "M11"}}
+{"n": 2840, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"], "ms": "M11"}}
+{"n": 2872, "applied": "narrow", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 2883, "applied": "narrow", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 2907, "applied": "narrow", "ch": {}}
+{"n": 2929, "applied": "fields", "ch": {"ms": "M8"}}
+{"n": 2961, "applied": "supersede", "ch": {}}
+{"n": 2964, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 2973, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 3020, "applied": "narrow", "ch": {"prio": "P3", "prio_remove": ["priority:P2"], "ms": "M12"}}
+{"n": 3024, "applied": "close-completed", "ch": {}}
+{"n": 3041, "applied": "fields", "ch": {"prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 3042, "applied": "fields", "ch": {"prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 3047, "applied": "close-not-planned", "ch": {}}
+{"n": 3048, "applied": "close-completed", "ch": {}}
+{"n": 3056, "applied": "move", "to": "https://github.com/open-kitty/spec-kitty-charter/issues/906", "ch": {}}
+{"n": 3065, "applied": "fields", "ch": {"ms": "M12"}}
+{"n": 3071, "applied": "close-not-planned", "ch": {}}
+{"n": 3132, "applied": "fields", "ch": {"prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 3133, "applied": "narrow", "ch": {"prio": "P3", "prio_remove": ["priority:P1"], "ms": "M11"}}
+{"n": 3154, "applied": "close-not-planned", "ch": {}}
+{"n": 3260, "applied": "fields", "ch": {"ms": "M8"}}
+{"n": 3440, "applied": "narrow", "ch": {"prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 3445, "applied": "supersede", "ch": {}}
+{"n": 3446, "applied": "close-not-planned", "ch": {}}
+{"n": 3468, "applied": "fields", "ch": {"ms": "M4"}}
+{"n": 3508, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 3535, "applied": "narrow", "ch": {"prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 3583, "applied": "fields", "ch": {"ms": "M8"}}
+{"n": 3586, "applied": "fields", "ch": {"ms": "M12"}}
+{"n": 3652, "applied": "supersede", "ch": {}}
+{"n": 3895, "applied": "fields", "ch": {"prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 3897, "applied": "fields", "ch": {"prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 3943, "applied": "supersede", "ch": {}}
+{"n": 3944, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 3945, "applied": "narrow", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 3947, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 3956, "applied": "fields", "ch": {"type": "Feature", "prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 3959, "applied": "close-not-planned", "ch": {}}
+{"n": 3968, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 3987, "applied": "narrow", "ch": {"prio": "P3", "prio_remove": ["priority:P1"]}}
+{"n": 4015, "applied": "narrow", "ch": {}}
+{"n": 4044, "applied": "narrow", "ch": {"type": "Task"}}
+{"n": 4169, "applied": "narrow", "ch": {"prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 4182, "applied": "narrow", "ch": {}}
+{"n": 4227, "applied": "fields", "ch": {"type": "Feature", "prio": "P2", "prio_remove": ["priority:P1"], "ms": "M11"}}
+{"n": 4230, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 4232, "applied": "narrow", "ch": {}}
+{"n": 4277, "applied": "narrow", "ch": {"prio": "P2", "prio_remove": ["priority:P3"]}}
+{"n": 4279, "applied": "fields", "ch": {"ms": "M11"}}
+{"n": 4304, "applied": "narrow", "ch": {"prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 4363, "applied": "close-not-planned", "ch": {}}
+{"n": 4414, "applied": "narrow", "ch": {"prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 4419, "applied": "narrow", "ch": {}}
+{"n": 4494, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 4516, "applied": "narrow", "ch": {"type": "Task"}}
+{"n": 4517, "applied": "narrow", "ch": {"type": "Task"}}
+{"n": 4525, "applied": "narrow", "ch": {}}
+{"n": 4527, "applied": "fields", "ch": {"ms": "M11"}}
+{"n": 4563, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 4625, "applied": "close-completed", "ch": {}}
+{"n": 4680, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 4732, "applied": "narrow", "ch": {}}
+{"n": 4745, "applied": "narrow", "ch": {}}
+{"n": 4793, "applied": "close-not-planned", "ch": {}}
+{"n": 4802, "applied": "close-not-planned", "ch": {}}
+{"n": 4824, "applied": "close-not-planned", "ch": {}}
+{"n": 4851, "applied": "fields", "ch": {"ms": "M12"}}
+{"n": 4883, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 4885, "applied": "fields", "ch": {"ms": "M12"}}
+{"n": 4902, "applied": "close-not-planned", "ch": {}}
+{"n": 4915, "applied": "narrow", "ch": {}}
+{"n": 5025, "applied": "fields", "ch": {"ms": "M11"}}
+{"n": 5041, "applied": "close-completed", "ch": {}}
+{"n": 5048, "applied": "narrow", "ch": {}}
+{"n": 5052, "applied": "close-completed (no longer reproduces)", "ch": {}}
+{"n": 5053, "applied": "close-completed", "ch": {}}
+{"n": 5064, "applied": "close-completed", "ch": {}}
+{"n": 5069, "applied": "narrow", "ch": {"type": "Task"}}
+{"n": 5074, "applied": "fields", "ch": {"ms": "M11"}}
+{"n": 5075, "applied": "move", "to": "https://github.com/open-kitty/spec-kitty/issues/8613", "ch": {}}
+{"n": 5076, "applied": "narrow", "ch": {"type": "Task", "prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 5084, "applied": "close-not-planned", "ch": {}}
+{"n": 5093, "applied": "move", "to": "https://github.com/open-kitty/open-packs/issues/535", "ch": {}}
+{"n": 5095, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 5098, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 5099, "applied": "narrow", "ch": {"type": "Feature", "prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 5101, "applied": "close-not-planned", "ch": {}}
+{"n": 5109, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 5122, "applied": "close-not-planned", "ch": {}}
+{"n": 5125, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 5142, "applied": "narrow", "ch": {}}
+{"n": 5145, "applied": "narrow", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 5149, "applied": "narrow", "ch": {}}
+{"n": 5150, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 5159, "applied": "narrow", "ch": {}}
+{"n": 5162, "applied": "close-not-planned", "ch": {}}
+{"n": 5193, "applied": "move", "to": "https://github.com/open-kitty/open-packs/issues/536", "ch": {}}
+{"n": 5200, "applied": "narrow", "ch": {}}
+{"n": 5213, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 5225, "applied": "close-completed", "ch": {}}
+{"n": 5251, "applied": "fields", "ch": {"prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 5260, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 5264, "applied": "narrow", "ch": {}}
+{"n": 5319, "applied": "narrow", "ch": {}}
+{"n": 5327, "applied": "fields", "ch": {"ms": "M5"}}
+{"n": 5330, "applied": "narrow", "ch": {}}
+{"n": 5331, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 5334, "applied": "narrow", "ch": {"prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 5337, "applied": "fields", "ch": {"ms": "M12"}}
+{"n": 5339, "applied": "fields", "ch": {"ms": "M12"}}
+{"n": 5343, "applied": "fields", "ch": {"ms": "M12"}}
+{"n": 5347, "applied": "narrow", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 5348, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"], "ms": "M12"}}
+{"n": 5351, "applied": "close-not-planned", "ch": {}}
+{"n": 5370, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 5379, "applied": "narrow", "ch": {"type": "Bug"}}
+{"n": 5380, "applied": "narrow", "ch": {}}
+{"n": 5475, "applied": "fields", "ch": {"prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 5542, "applied": "fields", "ch": {"ms": "M11"}}
+{"n": 5553, "applied": "close-completed", "ch": {}}
+{"n": 5556, "applied": "fields", "ch": {"type": "Task"}}
+{"n": 5623, "applied": "fields", "ch": {"prio": "P2", "prio_remove": ["priority:P3"]}}
+{"n": 5675, "applied": "narrow", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 5692, "applied": "fields", "ch": {"prio": "P1", "prio_remove": ["priority:P2"]}}
+{"n": 5702, "applied": "fields", "ch": {"ms": "M12"}}
+{"n": 5706, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 5719, "applied": "narrow", "ch": {}}
+{"n": 5721, "applied": "narrow", "ch": {}}
+{"n": 5731, "applied": "fields", "ch": {"prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 5745, "applied": "fields", "ch": {"prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 5748, "applied": "narrow", "ch": {}}
+{"n": 5750, "applied": "narrow", "ch": {}}
+{"n": 5753, "applied": "narrow", "ch": {"ms": "M13"}}
+{"n": 5763, "applied": "fields", "ch": {"prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 5797, "applied": "close-completed", "ch": {}}
+{"n": 5815, "applied": "narrow", "ch": {}}
+{"n": 5850, "applied": "fields", "ch": {"ms": "M8"}}
+{"n": 5860, "applied": "narrow", "ch": {}}
+{"n": 5904, "applied": "fields", "ch": {"ms": "M12"}}
+{"n": 5985, "applied": "fields", "ch": {"ms": "M8"}}
+{"n": 5995, "applied": "narrow", "ch": {}}
+{"n": 5999, "applied": "fields", "ch": {"ms": "M13"}}
+{"n": 6001, "applied": "fields", "ch": {"ms": "M12"}}
+{"n": 6032, "applied": "fields", "ch": {"ms": "M5"}}
+{"n": 6100, "applied": "narrow", "ch": {"type": "Task"}}
+{"n": 6166, "applied": "supersede", "ch": {"type": "Task"}}
+{"n": 6298, "applied": "narrow", "ch": {}}
+{"n": 6299, "applied": "narrow", "ch": {}}
+{"n": 6411, "applied": "close-completed", "ch": {"type": "Task"}}
+{"n": 6446, "applied": "close-not-planned", "ch": {}}
+{"n": 6469, "applied": "narrow", "ch": {"prio": "P3", "prio_remove": ["priority:P1"]}}
+{"n": 6479, "applied": "narrow", "ch": {"prio": "P2", "prio_remove": ["priority:P1"], "type": "Task"}}
+{"n": 6721, "applied": "fields", "ch": {"ms": "M4"}}
+{"n": 6851, "applied": "fields", "ch": {"ms": "M8"}}
+{"n": 6899, "applied": "fields", "ch": {"type": "Task", "prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 6940, "applied": "narrow", "ch": {}}
+{"n": 6942, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 6959, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 6989, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P1"]}}
+{"n": 7015, "applied": "narrow", "ch": {"type": "Task", "prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 7113, "applied": "close-completed", "ch": {}}
+{"n": 7120, "applied": "narrow", "ch": {"type": "Task"}}
+{"n": 7155, "applied": "narrow", "ch": {}}
+{"n": 7185, "applied": "close-not-planned", "ch": {}}
+{"n": 7187, "applied": "fields", "ch": {"ms": "M4"}}
+{"n": 7195, "applied": "fields", "ch": {"ms": "M12"}}
+{"n": 7197, "applied": "fields", "ch": {"ms": "M11"}}
+{"n": 7216, "applied": "fields", "ch": {"prio": "P2", "prio_remove": ["priority:P3"]}}
+{"n": 7219, "applied": "fields", "ch": {"prio": "P2", "prio_remove": ["priority:P3"], "ms": "M5"}}
+{"n": 7256, "applied": "close-not-planned", "ch": {}}
+{"n": 7259, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 7290, "applied": "fields", "ch": {"ms": "M11"}}
+{"n": 7302, "applied": "narrow", "ch": {"prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 7310, "applied": "narrow", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 7337, "applied": "fields", "ch": {"type": "Task"}}
+{"n": 7355, "applied": "fields", "ch": {"ms": "M11"}}
+{"n": 7361, "applied": "narrow", "ch": {}}
+{"n": 7406, "applied": "narrow", "ch": {}}
+{"n": 7411, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 7468, "applied": "narrow", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 7496, "applied": "close-not-planned", "ch": {}}
+{"n": 7524, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 7525, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 7527, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 7528, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 7532, "applied": "narrow", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 7543, "applied": "narrow", "ch": {}}
+{"n": 7675, "applied": "narrow", "ch": {"prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 7679, "applied": "fields", "ch": {"prio": "P2", "prio_remove": ["priority:P1"]}}
+{"n": 7684, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 7698, "applied": "fields", "ch": {"ms": "M13"}}
+{"n": 7699, "applied": "fields", "ch": {"ms": "M12"}}
+{"n": 7731, "applied": "close-completed", "ch": {}}
+{"n": 7745, "applied": "fields", "ch": {"ms": "M11"}}
+{"n": 7751, "applied": "fields", "ch": {"ms": "M11"}}
+{"n": 7811, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 7824, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 7825, "applied": "fields", "ch": {"ms": "M12"}}
+{"n": 7831, "applied": "narrow", "ch": {}}
+{"n": 7858, "applied": "close-not-planned", "ch": {}}
+{"n": 7880, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 7883, "applied": "fields", "ch": {"ms": "M8"}}
+{"n": 7884, "applied": "supersede", "ch": {}}
+{"n": 7892, "applied": "fields", "ch": {"ms": "M5"}}
+{"n": 7907, "applied": "narrow", "ch": {"ms": "M5"}}
+{"n": 7912, "applied": "close-not-planned", "ch": {}}
+{"n": 7917, "applied": "fields", "ch": {"ms": "M11"}}
+{"n": 7918, "applied": "fields", "ch": {"ms": "M11"}}
+{"n": 7935, "applied": "close-not-planned", "ch": {}}
+{"n": 7944, "applied": "narrow", "ch": {}}
+{"n": 7946, "applied": "fields", "ch": {"ms": "M12"}}
+{"n": 7957, "applied": "fields", "ch": {"ms": "M3"}}
+{"n": 7958, "applied": "supersede", "ch": {}}
+{"n": 7991, "applied": "fields", "ch": {"ms": "M11"}}
+{"n": 8060, "applied": "close-completed", "ch": {}}
+{"n": 8087, "applied": "close-not-planned", "ch": {}}
+{"n": 8125, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 8174, "applied": "fields", "ch": {"ms": "M11"}}
+{"n": 8179, "applied": "close-completed", "ch": {}}
+{"n": 8200, "applied": "close-completed", "ch": {}}
+{"n": 8201, "applied": "narrow", "ch": {"type": "Task"}}
+{"n": 8242, "applied": "fields", "ch": {"prio": "P2", "prio_remove": ["priority:P3"]}}
+{"n": 8397, "applied": "narrow", "ch": {"prio": "P2", "prio_remove": ["priority:P1"], "type": "Task"}}
+{"n": 8399, "applied": "fields", "ch": {"ms": "M12"}}
+{"n": 8402, "applied": "close-completed", "ch": {}}
+{"n": 8407, "applied": "narrow", "ch": {}}
+{"n": 8428, "applied": "fields", "ch": {"type": "Task", "prio": "P3", "prio_remove": [], "ms": "M12"}}
+{"n": 8442, "applied": "fields", "ch": {"prio": "P2", "prio_remove": [], "ms": "M3"}}
+{"n": 8451, "applied": "fields", "ch": {"prio": "P3", "prio_remove": ["priority:P2"]}}
+{"n": 8461, "applied": "fields", "ch": {"prio": "P2", "prio_remove": []}}
+{"n": 8475, "applied": "fields", "ch": {"ms": "M6"}}
+{"n": 8479, "applied": "fields", "ch": {"type": "Bug", "prio": "P2", "prio_remove": [], "ms": "M3"}}
+{"n": 8480, "applied": "fields", "ch": {"type": "Bug", "prio": "P2", "prio_remove": [], "ms": "M3"}}
+{"n": 8481, "applied": "fields", "ch": {"type": "Feature", "prio": "P3", "prio_remove": [], "ms": "M3"}}
+{"n": 8495, "applied": "fields", "ch": {"type": "Bug", "prio": "P2", "prio_remove": [], "ms": "M3"}}
+{"n": 8508, "applied": "fields", "ch": {"type": "Bug", "prio": "P2", "prio_remove": [], "ms": "M3"}}
+{"n": 8511, "applied": "fields", "ch": {"type": "Bug", "prio": "P2", "prio_remove": [], "ms": "M3"}}
+{"n": 8512, "applied": "close-completed", "ch": {"type": "Bug"}}
+{"n": 8513, "applied": "fields", "ch": {"type": "Bug", "prio": "P2", "prio_remove": [], "ms": "M4"}}
+{"n": 8570, "applied": "fields", "ch": {"type": "Feature", "prio": "P3", "prio_remove": [], "ms": "M3"}}
+{"n": 8575, "applied": "close-completed", "ch": {"type": "Task"}}
+{"n": 8587, "applied": "fields", "ch": {"type": "Task", "prio": "P3", "prio_remove": [], "ms": "M11"}}
+{"n": 8588, "applied": "fields", "ch": {"type": "Bug", "prio": "P2", "prio_remove": [], "ms": "M3"}}
+{"n": 8589, "applied": "close-completed", "ch": {"type": "Bug"}}
+{"n": 8590, "applied": "fields", "ch": {"type": "Bug", "prio": "P2", "prio_remove": [], "ms": "M4"}}
+{"n": 8591, "applied": "close-completed", "ch": {"type": "Task"}}
+{"n": 8592, "applied": "close-completed", "ch": {"type": "Bug"}}
+{"n": 8593, "applied": "fields", "ch": {"type": "Bug", "prio": "P2", "prio_remove": [], "ms": "M3"}}
+{"n": 8594, "applied": "fields", "ch": {"type": "Bug", "prio": "P3", "prio_remove": [], "ms": "M11"}}
+{"n": 8598, "applied": "fields", "ch": {"type": "Bug", "prio": "P2", "prio_remove": [], "ms": "M4"}}

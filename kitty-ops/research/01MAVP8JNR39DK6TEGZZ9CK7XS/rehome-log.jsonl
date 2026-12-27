@@ -1,0 +1,37 @@
+{"n": 8462, "ok": {"number": 8462, "remove": "domain:charter", "add": ["domain:governance-provider"], "skip": null, "reason": "Refusal text lives in core/governance_provider.py _unavailable_refusal.", "flag": null}}
+{"n": 8087, "skip": "closed"}
+{"n": 5917, "ok": {"number": 5917, "remove": "domain:charter", "add": [], "skip": null, "reason": "Remaining diagnostics in runtime/status, already labelled; src/charter ones gone with package.", "flag": null}}
+{"n": 5344, "ok": {"number": 5344, "remove": "domain:charter", "add": [], "skip": null, "reason": "Vacuous-oracle fixes land in consolidation tests, already labelled.", "flag": null}}
+{"n": 5099, "ok": {"number": 5099, "remove": "domain:charter", "add": ["domain:git"], "skip": null, "reason": "Per-writer worktree allocation and shared-checkout git guards.", "flag": null}}
+{"n": 5095, "ok": {"number": 5095, "remove": "domain:charter", "add": [], "skip": null, "reason": "analyze helper is CLI surface, already domain:cli.", "flag": null}}
+{"n": 5093, "skip": "closed"}
+{"n": 5072, "ok": {"number": 5072, "remove": "domain:charter", "add": [], "skip": null, "reason": "WpsManifest/finalize-tasks already schema-versioning and cli.", "flag": null}}
+{"n": 5065, "ok": {"number": 5065, "remove": "domain:charter", "add": [], "skip": null, "reason": "Already labelled schema-versioning, cli, runtime.", "flag": null}}
+{"n": 4182, "ok": {"number": 4182, "remove": "domain:charter", "add": ["domain:kernel"], "skip": null, "reason": "Remaining os.open sites in skills installer and kernel primitives.", "flag": null}}
+{"n": 3987, "ok": {"number": 3987, "remove": "domain:charter", "add": ["domain:onboarding"], "skip": null, "reason": "Core keeps init hint/onboarding; interview-to-governance landing is Charter's.", "flag": "home:charter"}}
+{"n": 3925, "ok": {"number": 3925, "remove": "domain:charter", "add": ["domain:skills", "domain:review"], "skip": null, "reason": "implement-review skill and review prompt wording.", "flag": null}}
+{"n": 3445, "skip": "closed"}
+{"n": 3421, "ok": {"number": 3421, "remove": "domain:charter", "add": [], "skip": null, "reason": "Placement-seam verb in mission_runtime, already labelled.", "flag": null}}
+{"n": 3419, "ok": {"number": 3419, "remove": "domain:charter", "add": [], "skip": null, "reason": "Gate dispatcher under review gates, already domain:review.", "flag": null}}
+{"n": 3417, "ok": {"number": 3417, "remove": "domain:charter", "add": ["domain:cli"], "skip": null, "reason": "Fail-open gate in cli/commands/agent/tasks_move_task.", "flag": null}}
+{"n": 3416, "ok": {"number": 3416, "remove": "domain:charter", "add": [], "skip": null, "reason": "Severity ladder in src/kernel, already domain:kernel.", "flag": null}}
+{"n": 3042, "ok": {"number": 3042, "remove": "domain:charter", "add": ["domain:runtime"], "skip": null, "reason": "feature_slug/feature_binding in runtime _internal_runtime schema.", "flag": null}}
+{"n": 3024, "skip": "closed"}
+{"n": 2961, "skip": "closed"}
+{"n": 2744, "ok": {"number": 2744, "remove": "domain:charter", "add": ["domain:acceptance"], "skip": null, "reason": "Remaining scope is mission-type-aware accept for research.", "flag": null}}
+{"n": 2703, "ok": {"number": 2703, "remove": "domain:charter", "add": ["domain:skills"], "skip": null, "reason": "Recipe is in assets/skills/spec-kitty-implement-review.", "flag": null}}
+{"n": 1676, "ok": {"number": 1676, "remove": "domain:charter", "add": [], "skip": null, "reason": "Structured authoring via CLI, already domain:cli.", "flag": null}}
+{"n": 901, "skip": "closed"}
+{"n": 6411, "skip": "closed"}
+{"n": 7965, "ok": {"number": 7965, "remove": "domain:agent-profiles", "add": [], "skip": null, "reason": "Review prompt identity block in workflow_cores; already domain:review.", "flag": null}}
+{"n": 5677, "ok": {"number": 5677, "remove": "domain:agent-profiles", "add": ["domain:skills"], "skip": null, "reason": "tool-surface repair of managed skills/profile projections.", "flag": null}}
+{"n": 2746, "ok": {"number": 2746, "remove": "domain:agent-profiles", "add": ["domain:skills"], "skip": null, "reason": "Skill and hook surfaces in assets/skills and agent config.", "flag": null}}
+{"n": 1707, "ok": {"number": 1707, "remove": "domain:agent-profiles", "add": ["domain:skills"], "skip": null, "reason": "implement-review skill fallback guidance.", "flag": null}}
+{"n": 7361, "ok": {"number": 7361, "remove": "domain:orchestrator", "add": [], "skip": null, "reason": "orchestrator-api leg withdrawn; merge-driver/self-hosting remain, consolidation.", "flag": null}}
+{"n": 6299, "ok": {"number": 6299, "remove": "domain:orchestrator", "add": [], "skip": null, "reason": "Only orchestrator-api verbs affected; group withdrawn in 4.0.0.", "flag": "close-candidate"}}
+{"n": 6298, "ok": {"number": 6298, "remove": "domain:orchestrator", "add": [], "skip": null, "reason": "Host agent decision verbs remain, already domain:decisions.", "flag": null}}
+{"n": 6117, "ok": {"number": 6117, "remove": "domain:orchestrator", "add": ["domain:status-api"], "skip": null, "reason": "Write core sits beside the Status Read/Write API.", "flag": null}}
+{"n": 5995, "ok": {"number": 5995, "remove": "domain:orchestrator", "add": [], "skip": null, "reason": "add-history writer remains in status/cli; second writer withdrawn.", "flag": null}}
+{"n": 5815, "ok": {"number": 5815, "remove": "domain:orchestrator", "add": [], "skip": null, "reason": "Route was orchestrator-api transition, now withdrawn; verify host repro first.", "flag": "close-candidate"}}
+{"n": 5750, "ok": {"number": 5750, "remove": "domain:orchestrator", "add": [], "skip": null, "reason": "Items 2-3 remain in consolidation; item 1 withdrawn.", "flag": null}}
+{"n": 5735, "ok": {"number": 5735, "remove": "domain:orchestrator", "add": [], "skip": null, "reason": "Two entry points remain; status/cli already labelled.", "flag": null}}
