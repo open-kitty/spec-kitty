@@ -344,30 +344,6 @@ def test_every_registry_module_agrees_with_live_collection(
         )
 
 
-@pytest.mark.slow
-@_LIVE_ONLY_WHEN_STRICT
-def test_charter_agrees_with_live_collection(
-    _live_timings_state: dict[str, Any],
-    _collected_counts: dict[str, int],
-) -> None:
-    """Pins spec-kitty#4865's actual deliverable on its own, as well as in the every-module check.
-
-    `charter` is spec-kitty#4865's subject: WP04 recaptured its timings. This
-    assertion is the honest replacement for the withdrawn skew-sensitivity
-    claim -- charter's committed list length now genuinely equals what
-    `module-tests.yml` collects, so its shards are weighted by measured time,
-    never the silent uniform-weight fallback.
-    """
-    committed = _committed_length(_live_timings_state, "charter")
-    collected = _collected_counts["charter"]
-    if committed != collected:
-        _report_drift(
-            f"charter drifted: committed={committed} collected={collected} (was 6156==6156 at WP04/WP05 recapture); "
-            f"this test runs only with {_STRICT_ENV_VAR}=1 (#7288); the scheduled recapture owns the fix.",
-            strict=_strict_mode(),
-        )
-
-
 @pytest.mark.fast
 def test_consolidation_registry_row_is_split(_live_registry_state: dict[str, Any]) -> None:
     """#5510 FR-012 (partial #5086): the consolidation row is split.
@@ -467,43 +443,12 @@ def test_strict_mode_reads_env_var(monkeypatch: pytest.MonkeyPatch) -> None:
 
 # ---------------------------------------------------------------------------
 # spec-kitty#5189 amendment (WP01): #5240's own 3 unit tests above exercise
-# only the _report_drift/_strict_mode helpers in isolation -- never either
-# production gate function. These tests close that gap by calling the two
-# gate functions directly with constructed fixture-shaped arguments, proving
+# only the _report_drift/_strict_mode helpers in isolation -- never the
+# production gate function. These tests close that gap by calling the
+# gate function directly with constructed fixture-shaped arguments, proving
 # the demotion mechanism actually fires from inside the real gate bodies, not
 # just from the helper it delegates to.
 # ---------------------------------------------------------------------------
-@pytest.mark.fast
-def test_charter_disagreement_emits_shard_timings_drift_warning(monkeypatch: pytest.MonkeyPatch) -> None:
-    """spec-kitty#5189 amendment: catches a revert of test_charter_agrees_with_live_collection's
-    mismatch branch back to a bare hard assert -- #5240's own 3 unit tests exercise only the
-    _report_drift/_strict_mode helpers in isolation, never this production function.
-
-    Isolated from the ambient SPEC_KITTY_STRICT_SHARD_TIMINGS (pr-boundary-002): without this,
-    the new strict-shard-timings-check job's SPEC_KITTY_STRICT_SHARD_TIMINGS=1 invocation makes
-    _report_drift take the pytest.fail branch instead of warning, so pytest.warns() itself fails
-    with an unhandled Failed exception -- deterministically red on every run, drift or not."""
-    monkeypatch.delenv(_STRICT_ENV_VAR, raising=False)
-    fake_timings = {"module_test_durations": {"charter": [0.0] * 10}}
-    fake_collected = {"charter": 11}
-    with pytest.warns(ShardTimingsDriftWarning, match="charter drifted"):
-        test_charter_agrees_with_live_collection(fake_timings, fake_collected)
-
-
-@pytest.mark.fast
-def test_charter_agreement_emits_no_shard_timings_drift_warning(recwarn: pytest.WarningsRecorder) -> None:
-    """spec-kitty#5189 amendment fix round 2 (AMENDMENT-FRESH-002): FR-004's mandatory
-    agreeing-case fixture and User Story 3 Acceptance Scenario 2 -- dropped when the
-    pre-amendment _charter_disposition design was replaced. Proves the AGREEING case emits no
-    ShardTimingsDriftWarning and the production gate function returns normally."""
-    fake_timings = {"module_test_durations": {"charter": [0.0] * 10}}
-    fake_collected = {"charter": 10}
-    result = test_charter_agrees_with_live_collection(fake_timings, fake_collected)
-    assert result is None
-    drift_warnings = [w for w in recwarn.list if issubclass(w.category, ShardTimingsDriftWarning)]
-    assert drift_warnings == [], f"expected no ShardTimingsDriftWarning on agreement, got: {drift_warnings}"
-
-
 @pytest.mark.fast
 def test_registry_module_disagreement_emits_shard_timings_drift_warning(monkeypatch: pytest.MonkeyPatch) -> None:
     """spec-kitty#5189 amendment: the second live-collection gate #5240 also demoted. Uses a
@@ -532,17 +477,6 @@ def test_registry_module_agreement_emits_no_shard_timings_drift_warning(recwarn:
     assert result is None
     drift_warnings = [w for w in recwarn.list if issubclass(w.category, ShardTimingsDriftWarning)]
     assert drift_warnings == [], f"expected no ShardTimingsDriftWarning on agreement, got: {drift_warnings}"
-
-
-@pytest.mark.fast
-def test_charter_disagreement_fails_in_strict_mode(monkeypatch: pytest.MonkeyPatch) -> None:
-    """spec-kitty#5189 amendment: strict mode restores the hard failure at the integration
-    level (the disagreeing fixture above), not just at the already-tested _report_drift helper."""
-    monkeypatch.setenv(_STRICT_ENV_VAR, "1")
-    fake_timings = {"module_test_durations": {"charter": [0.0] * 10}}
-    fake_collected = {"charter": 11}
-    with pytest.raises(pytest.fail.Exception, match="charter drifted"):
-        test_charter_agrees_with_live_collection(fake_timings, fake_collected)
 
 
 @pytest.mark.fast
@@ -679,7 +613,7 @@ def test_the_single_collection_still_fails_loudly(monkeypatch: pytest.MonkeyPatc
 @pytest.mark.fast
 @pytest.mark.parametrize(
     "live_test",
-    ["test_every_registry_module_agrees_with_live_collection", "test_charter_agrees_with_live_collection"],
+    ["test_every_registry_module_agrees_with_live_collection"],
 )
 def test_live_collection_runs_only_in_strict_mode(live_test: str) -> None:
     """#7288 (operator ruling 2026-11-06): the live collection runs only where it can fail.
@@ -687,7 +621,7 @@ def test_live_collection_runs_only_in_strict_mode(live_test: str) -> None:
     Per PR the gate can only warn (#5189) and the module-tests select step already annotates
     every missing and stale node id, so the ~160 s collection in the per-PR battery bought a
     duplicate warning. Under ``SPEC_KITTY_STRICT_SHARD_TIMINGS=1`` (the scheduled strict lane)
-    both live tests run and hard-fail on drift; otherwise they are skipped before their
+    the live test runs and hard-fails on drift; otherwise it is skipped before its
     session fixture is set up.
     """
     import tests.architectural.test_module_length_agreement as this_module

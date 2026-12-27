@@ -16721,6 +16721,42 @@
       "subject": "a symbol location is a plain frozen record",
       "reason": "Retired by the Operator's ruling of 27 December 2026 (#5497): remove the dead-symbol gate, its allowlist and helpers, and amend charter C-007. The gate failed on a public src/ name with no src/ importer; no record shows a catch that review did not make, and its 182-entry allowlist was edited in every deletion of code. Kept: a Mission's review step still scans the public Python symbols that Mission added for unreferenced ones (specify_cli.cli.commands.review._dead_code.scan_dead_code), and ruff F still reports unused imports and locals.",
       "work_package": "Core #5497 (dead-symbol gate retirement)"
+    },
+    {
+      "file": "tests/architectural/test_module_length_agreement.py",
+      "test": "test_charter_agrees_with_live_collection",
+      "subject": "the charter registry module's shard-timing length (spec-kitty#4865)",
+      "reason": "its subject is gone: src/charter and its test module were deleted in 4.0.0 (core-consumes-only-01MA3P9W), so the scheduled strict run raised KeyError 'charter' (CI Shard-Timings Recapture, run 52101529157); test_every_registry_module_agrees_with_live_collection keeps the length agreement for every module that exists. Retired by the Operator's ruling of 27 Dec 2026 ('Retire stale test only')",
+      "kind": "retired",
+      "mission": "op-01MAVPD4ST50S619AZT79G0362",
+      "work_package": null
+    },
+    {
+      "file": "tests/architectural/test_module_length_agreement.py",
+      "test": "test_charter_disagreement_emits_shard_timings_drift_warning",
+      "subject": "test_charter_agrees_with_live_collection (retired with it)",
+      "reason": "it only exercised test_charter_agrees_with_live_collection, retired because src/charter was deleted in 4.0.0; the test_registry_module_* siblings keep the same warn, no-warn and strict-fail evidence for test_every_registry_module_agrees_with_live_collection. Retired by the Operator's ruling of 27 Dec 2026 ('Retire stale test only')",
+      "kind": "retired",
+      "mission": "op-01MAVPD4ST50S619AZT79G0362",
+      "work_package": null
+    },
+    {
+      "file": "tests/architectural/test_module_length_agreement.py",
+      "test": "test_charter_agreement_emits_no_shard_timings_drift_warning",
+      "subject": "test_charter_agrees_with_live_collection (retired with it)",
+      "reason": "it only exercised test_charter_agrees_with_live_collection, retired because src/charter was deleted in 4.0.0; the test_registry_module_* siblings keep the same warn, no-warn and strict-fail evidence for test_every_registry_module_agrees_with_live_collection. Retired by the Operator's ruling of 27 Dec 2026 ('Retire stale test only')",
+      "kind": "retired",
+      "mission": "op-01MAVPD4ST50S619AZT79G0362",
+      "work_package": null
+    },
+    {
+      "file": "tests/architectural/test_module_length_agreement.py",
+      "test": "test_charter_disagreement_fails_in_strict_mode",
+      "subject": "test_charter_agrees_with_live_collection (retired with it)",
+      "reason": "it only exercised test_charter_agrees_with_live_collection, retired because src/charter was deleted in 4.0.0; the test_registry_module_* siblings keep the same warn, no-warn and strict-fail evidence for test_every_registry_module_agrees_with_live_collection. Retired by the Operator's ruling of 27 Dec 2026 ('Retire stale test only')",
+      "kind": "retired",
+      "mission": "op-01MAVPD4ST50S619AZT79G0362",
+      "work_package": null
     }
   ]
 }
