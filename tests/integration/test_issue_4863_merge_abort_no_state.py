@@ -167,7 +167,7 @@ def test_real_abort_tears_down_without_completion_provenance(
     cli_created_coord_mission: tuple[Path, str, str, str],
 ) -> None:
     """A real abort keeps cleanup semantics but skips the completion terminus."""
-    repo, mission_slug, mission_id, _mid8 = cli_created_coord_mission
+    repo, mission_slug, mission_id, mid8 = cli_created_coord_mission
     mission_dir = repo / "kitty-specs" / mission_slug
     head_before = _git(repo, "rev-parse", "HEAD").stdout.strip()
     ledger_before = _read_coord_ledger_via_git_show(repo, mission_slug)
@@ -195,3 +195,4 @@ def test_real_abort_tears_down_without_completion_provenance(
     assert not (mission_dir / "retrospective.yaml").exists()
     # The coordination worktree is kept while its branch survives (Operator ruling 2026-12-25, #8566);
     # tests/terminus/test_dependency_ref_target_and_abort.py witnesses that.
+    assert CoordinationWorkspace.is_present(repo, mission_slug, mid8)
