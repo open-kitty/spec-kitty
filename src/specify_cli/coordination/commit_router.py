@@ -763,12 +763,20 @@ def _commit_partition_group(
             owned=owned,
             primary_ref_override=primary_ref_override,
         )
+    # #8617: an owned checkout of a coordination Mission routes its coordination-kind
+    # artifact through the coordination worktree too (``use_coord`` is False on the owned
+    # path, so this is decided here). ``routes_coord`` is the one flag every step below
+    # reads for the surface name, the coordination status lock and the no-op
+    # classification; ``use_coord`` alone still selects the non-owned staging arm.
+    owned_coord = owned is not None and _owned_routes_through_coordination(owned, placement)
+    routes_coord = use_coord or owned_coord
     # FR-007 (contract rule 1): every return site below names this group's
     # surface -- "coordination" iff this group routes through coordination,
     # else "primary". ``refusal`` can only occur in the ``not use_coord`` arm
-    # of ``_resolve_group_placement`` (a protected-PRIMARY refusal), so it is
-    # always "primary" there.
-    surface_name: Literal["primary", "coordination"] = "coordination" if use_coord else "primary"
+    # of ``_resolve_group_placement`` (the protected-target refusal): "primary"
+    # for a non-owned commit, "coordination" for an owned coordination-kind one,
+    # whose placement is the coordination branch.
+    surface_name: Literal["primary", "coordination"] = "coordination" if routes_coord else "primary"
     if refusal is not None:
         refused = tuple(PathFate(path=_relpath(repo_root, f), reason=commit_outcome.PROTECTED_BRANCH_REFUSED) for f in files)
         refused_surface = SurfaceOutcome(
@@ -785,22 +793,13 @@ def _commit_partition_group(
     try:
         if use_coord:
             # NOTE (reviewer ruling L1, WP05 cycle 1): ``owned`` is NOT
-            # threaded into this call. The real guarantee this arm can never
-            # see ``owned is not None`` is ``use_coord = owned is None and
-            # routes_through_coordination(topology)`` in
-            # ``_resolve_group_placement`` ABOVE -- a gate owned entirely by
-            # THIS module, true regardless of which owned topologies a
-            # caller is later allowed to request. (``core.owned_mission.
-            # LIFECYCLE_OWNED_TOPOLOGIES`` happens to be ``{SINGLE_BRANCH}``
-            # today, but that fact lives upstream and already has a wider
-            # sibling, ``NEXT_OWNED_TOPOLOGIES`` — including
-            # ``LANES_WITH_COORD`` — staged for a future command; citing it
-            # here would go stale the day that fact changes, while this
-            # module's own gate would not.) Several existing unit fixtures
-            # (outside this WP's ownership) stub
+            # threaded into this call: ``use_coord = owned is None and ...``
+            # in ``_resolve_group_placement`` ABOVE guarantees this arm never
+            # sees an owned checkout. An owned checkout's coordination-kind
+            # commit takes the next arm instead (#8617), which threads
+            # ``owned`` and its own mid8. Several existing unit fixtures stub
             # ``_materialise_coord_worktree`` without an ``owned`` kwarg, so
-            # omitting it here (its default stays ``None``) keeps them green
-            # — a convenience this gate also happens to provide.
+            # omitting it here (its default stays ``None``) keeps them green.
             worktree_root, commit_paths = _materialise_coord_worktree(
                 repo_root,
                 mission_slug,
@@ -809,10 +808,12 @@ def _commit_partition_group(
                 kind=kind,
                 primary_paths_created_this_invocation=primary_paths_created_this_invocation,
             )
-        elif owned is not None and _owned_routes_through_coordination(owned, placement):
+        elif owned is not None and owned_coord:
             # #8617: an owned coordination Mission's coordination-kind artifact lands on the
             # coordination branch, checked out in the coordination worktree under
             # ``owned.repository_root``; committing it in the owned checkout was always refused.
+            # The mid8 comes from the owned checkout's own ``meta.json``: the repository-root
+            # checkout need not carry the Mission at all.
             worktree_root, commit_paths = _materialise_coord_worktree(
                 owned.repository_root,
                 mission_slug,
@@ -841,7 +842,7 @@ def _commit_partition_group(
         return _owning_surface_refusal(exc, surface_name=surface_name, placement=placement)
 
     if not commit_paths:
-        return _classify_no_commit_paths(repo_root, files, use_coord=use_coord, placement=placement)
+        return _classify_no_commit_paths(repo_root, files, use_coord=routes_coord, placement=placement)
 
     # FR-006 / D-5: detect no-op against the wrong surface.
     if _any_path_absent(commit_paths):
@@ -863,14 +864,14 @@ def _commit_partition_group(
         placement,
         message,
         commit_paths,
-        use_coord=use_coord,
+        use_coord=routes_coord,
         owned=owned,
         expected_parent_sha=expected_parent_sha,
         expected_path_bytes=expected_path_bytes,
         is_holder_checkout=is_holder_checkout,
     )
     if isinstance(commit_result, CommitRouterResult):
-        return _refine_unchanged_for_root_checkout_dirt(commit_result, repo_root, files, use_coord=use_coord, surface_name=surface_name, placement=placement)
+        return _refine_unchanged_for_root_checkout_dirt(commit_result, repo_root, files, use_coord=routes_coord, surface_name=surface_name, placement=placement)
 
     commit_hash: str | None = None
     if commit_result is not None and hasattr(commit_result, "sha"):
@@ -962,12 +963,19 @@ def _coord_status_locks(
     so both sides hold the identical lock; it is re-entrant, so a caller that
     already holds it is not deadlocked.
 
-    The lock engages for a commit on the coordination partition's own branch (``use_coord``) and for a
+    The lock engages for a commit on the coordination partition's own branch (``use_coord``,
+    which here includes an owned checkout's coordination-kind commit, #8617) and for a
     commit in a holder checkout away from the repository root checkout
     (``is_holder_checkout``, #7607): a settled default Mission's coordination branch
     IS its topic branch, so ``use_coord`` is False for every kind while its status
     log still lives in, and is committed from, the coordination worktree. A
-    commit in the repository root checkout or in an owned checkout never takes it.
+    commit in the repository root checkout, or an owned checkout's commit on its own
+    write branch, never takes it.
+
+    The owned seed already holds this lock: ``coord_seed._seed_coord_surface`` takes
+    ``feature_status_lock`` on the Mission's lock key, and the coordination directory is
+    named by that same key, so this acquire resolves the same lock file and re-enters it
+    on the same thread rather than waiting on it.
     """
     if not (use_coord or is_holder_checkout):
         yield
@@ -1516,7 +1524,7 @@ def _materialise_coord_worktree(
     Reuses the canonical ``CoordinationWorkspace.resolve()`` path (C-001).
     FAILS LOUD on any resolution failure (DD-3 / FR-002 / INV-3, coord-commit-
     surface-authority WP04): this helper is reached ONLY for a coordination-routed
-    mission (``use_coord`` in :func:`_commit_partition_group`), so an unresolvable
+    mission (``routes_coord`` in :func:`_commit_partition_group`), so an unresolvable
     ``mission_id`` or a coordination-worktree resolution error is a CORRUPT coord
     state — silently returning the primary checkout would misroute a coordination-
     kind artifact onto the primary tree (the exact INV-3 defect). Both failure sites
@@ -1539,22 +1547,18 @@ def _materialise_coord_worktree(
                       WP02/WP03 removed the planning→coord route. Reaching here with
                       a primary kind raises :class:`PrimaryKindReachedCoordStagingError`.
         primary_paths_created_this_invocation: Eligible residue paths (R6).
-        owned: WP05 forward guard (brownfield scout round 3 CORRECTION;
-            reviewer ruling L1, WP05 cycle 1): this helper is reached only
-            when ``use_coord`` is ``True`` in :func:`_commit_partition_group`,
-            and ``use_coord = owned is None and
-            routes_through_coordination(topology)`` there — a gate owned
-            entirely by THIS module — so it is never actually reached with
-            ``owned is not None`` in practice, regardless of which owned
-            topologies a caller is allowed to request upstream (see the
-            longer note at the ``_materialise_coord_worktree`` call site in
-            :func:`_commit_partition_group` for why this cites that gate
-            rather than ``core.owned_mission.LIFECYCLE_OWNED_TOPOLOGIES`` —
-            that fact already has a wider sibling, ``NEXT_OWNED_TOPOLOGIES``,
-            staged for a future command). Accepted and threaded through to
-            :func:`_stage_artifacts_in_coord_worktree`'s own ``owned`` purely
-            for interface symmetry / forward-compat, never exercised by a
-            live caller.
+        owned: The owned checkout whose coordination-kind artifact is being
+            committed (#8617): :func:`_commit_partition_group` passes it, with
+            ``repo_root`` set to ``owned.repository_root``, when an owned
+            checkout of a coordination Mission commits a coordination-kind
+            artifact. Threaded through to
+            :func:`_stage_artifacts_in_coord_worktree`, so a path it translates
+            to its owning surface is resolved against the owned checkout.
+            ``None`` for the non-owned coordination route.
+        mid8: The Mission's mid8 when the caller already holds it; ``None``
+            reads it from ``repo_root``'s ``meta.json``. The owned route passes
+            the mid8 of the owned checkout's ``meta.json`` (#8617), since the
+            repository-root checkout need not carry the Mission.
 
     Returns:
         ``(coord_worktree, coord_paths)`` on success.
@@ -1650,6 +1654,10 @@ def _owned_routes_through_coordination(owned: OwnedCheckout, placement: CommitTa
 
     True for a coordination-topology Mission (``lanes_with_coord``, ``coord``) whose kind-aware
     placement is not the owned checkout's own write branch, i.e. a coordination-kind artifact.
+    The placement test is the one that decides: a primary kind is placed on the write branch
+    for every topology, so it stays in the owned checkout. The topology test is a backstop and
+    no test can make it decide: the owned placement names a ref other than the write branch
+    only for a coordination topology (``_owned_commit_target_for_kind``).
     """
     return bool(routes_through_coordination(owned.topology)) and placement.ref != owned.write_branch
 
@@ -2032,6 +2040,18 @@ def _cleanup_staging_residue(
             )
 
 
+def _staging_relpath(src: Path, repo_root: Path, owned: OwnedCheckout | None) -> Path:
+    """*src* relative to the checkout it was written in: the owned checkout's, else *repo_root*'s.
+
+    #8617: an owned checkout is never under the repository root, so an artifact an owned
+    checkout names in its own tree is relative to ``owned.owned_root``; a path in the
+    coordination worktree (under the repository root) stays relative to *repo_root*.
+    """
+    if owned is not None and src.is_relative_to(owned.owned_root):
+        return src.relative_to(owned.owned_root)
+    return src.relative_to(repo_root)
+
+
 def _stage_artifacts_in_coord_worktree(
     files: list[Path],
     coord_worktree: Path,
@@ -2088,7 +2108,7 @@ def _stage_artifacts_in_coord_worktree(
     named_files = frozenset(files)
 
     for src in files:
-        rel = src.relative_to(repo_root)
+        rel = _staging_relpath(src, repo_root, owned)
         plan = _classify_stage_path(src, rel, coord_worktree)
         coord_file, staged_pair = _act_on_stage_plan(
             plan, src, rel, coord_worktree, repo_root, mission_slug=mission_slug, owned=owned, write_dirs=write_dirs, named_files=named_files

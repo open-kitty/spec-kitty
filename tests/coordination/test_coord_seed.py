@@ -16,8 +16,9 @@ from pathlib import Path
 
 import pytest
 
-from mission_runtime import ActionContextError, Establishment, MissionArtifactKind, MissionTopology, SeedReport, TopologySurface, placement_seam
+from mission_runtime import ActionContextError, Establishment, MissionArtifactKind, MissionTopology, OwnedCheckout, SeedReport, TopologySurface, placement_seam
 from specify_cli.coordination.coherence import is_coordination_kind_file
+from specify_cli.coordination.commit_router import CommitRouterResult, commit_for_mission
 from specify_cli.coordination.coord_seed import (
     COORD_SEED_TRAILER,
     CoordBranchUndeclaredAndAbsent,
@@ -28,6 +29,7 @@ from specify_cli.coordination.coord_seed import (
 )
 from specify_cli.coordination.surface_resolver import CoordinationBranchDeleted, CoordinationWorktreeUnmaterialized
 from specify_cli.coordination.workspace import CoordinationWorkspace
+from specify_cli.git.protection_policy import ProtectionPolicy
 from specify_cli.missions._read_path_resolver import CoordState, probe_coord_state
 from specify_cli.status.locking import FeatureStatusLockTimeoutError, feature_status_lock
 from tests._factories.coord_mission import (
@@ -963,10 +965,9 @@ def test_owned_empty_pre_fix_seed_restores_against_owned_root_not_repository_roo
     soon as a pre-fix EMPTY seed actually carries a root record (this test's
     shape), instead of silently no-op'ing -- still a defect, just a loud one.
 
-    Forward guard (owned+coordination is not yet reachable through a real CLI
-    flow, T019 note in ``test_placement_seam_write_dir.py``): it becomes
-    reachable as soon as an owned-capable writer migrates onto a coordination
-    topology, so the seam's unconditional ``owned`` threading is pinned now.
+    An owned checkout of a coordination Mission is a live route (#8617): the
+    seed's own commit runs in the coordination worktree, so this test also pins
+    that the carried records land on the coordination branch.
 
     ``owned_root`` is a REAL second git worktree of the SAME repository
     (sharing one ``.git``, the production shape the owned-checkout docs
@@ -1021,6 +1022,7 @@ def test_owned_empty_pre_fix_seed_restores_against_owned_root_not_repository_roo
         text=True,
     )
     assert committed_log.returncode == 0, committed_log.stderr
+    assert committed_log.stdout == (owned.mission_dir / _STATUS_LOG).read_text(encoding="utf-8")
     # the owned checkout's committed root copy is untouched (clean -> C-004 no-op),
     # and git never ran against the bare repository-root checkout for this path.
     owned_status = subprocess.run(
@@ -1039,6 +1041,195 @@ def test_owned_empty_pre_fix_seed_restores_against_owned_root_not_repository_roo
     assert repo_root_status_after == repo_root_status_before
 
 
+# ---------------------------------------------------------------------------
+# #8617: an owned checkout of a coordination Mission commits through the router.
+# ---------------------------------------------------------------------------
+
+
+def _owned_coord_checkout(tmp_path: Path, topology: MissionTopology = MissionTopology.COORD) -> tuple[CoordMission, Path, OwnedCheckout]:
+    """A pre-fix coordination Mission with an owned checkout: a real second worktree on the target branch."""
+    coord = make_prefix_coord_mission(tmp_path, topology, worktree="empty")
+    owned_root = tmp_path / "owned-checkout"
+    subprocess.run(["git", "-C", str(coord.repo_root), "checkout", "--detach", "-q"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(coord.repo_root), "worktree", "add", "-q", str(owned_root), coord.target_branch], check=True, capture_output=True)
+    owned = mint_test_fact(
+        repository_root=coord.repo_root,
+        owned_root=owned_root,
+        mission_dir=owned_root / "kitty-specs" / coord.mission_dir_name,
+        mission_slug=coord.mission_dir_name,
+        write_branch=coord.target_branch,
+        topology=topology,
+    )
+    return coord, owned_root, owned
+
+
+def _rev(repo: Path, ref: str) -> str:
+    return subprocess.run(["git", "-C", str(repo), "rev-parse", ref], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def _show(repo: Path, ref: str, relpath: str) -> str:
+    return subprocess.run(["git", "-C", str(repo), "show", f"{ref}:{relpath}"], capture_output=True, text=True, check=True).stdout
+
+
+def _move_repository_root_before_the_mission(coord: CoordMission, owned: OwnedCheckout) -> None:
+    """Put the repository-root checkout on a commit before the Mission, so only the owned checkout carries its ``meta.json``."""
+    subprocess.run(["git", "-C", str(coord.repo_root), "clean", "-fdq", "--", "kitty-specs"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(coord.repo_root), "checkout", "--detach", "-q", "--force", coord.creation_base_sha], check=True, capture_output=True)
+    assert not (coord.repo_root / "kitty-specs" / coord.mission_dir_name / "meta.json").exists()
+    assert (owned.mission_dir / "meta.json").exists()
+
+
+def _owned_commit(coord: CoordMission, owned: OwnedCheckout, path: Path, kind: MissionArtifactKind) -> CommitRouterResult:
+    return commit_for_mission(
+        coord.repo_root,
+        coord.mission_dir_name,
+        (path,),
+        f"test({coord.mission_dir_name}): {kind.value}",
+        ProtectionPolicy.resolve_for_owned(owned, coord.mission_dir_name),
+        kind=kind,
+        owned=owned,
+    )
+
+
+@pytest.mark.parametrize(("kind", "filename"), [(MissionArtifactKind.SPEC, "spec.md"), (MissionArtifactKind.FINALIZED_EXECUTION_PLAN, "plan.md")])
+@pytest.mark.parametrize("topology", _TOPOLOGIES)
+def test_owned_primary_kind_of_a_coordination_mission_commits_on_the_owned_write_branch(
+    tmp_path: Path, topology: MissionTopology, kind: MissionArtifactKind, filename: str
+) -> None:
+    """#8617: only a coordination-kind artifact leaves the owned checkout.
+
+    A planning artifact of an owned coordination Mission stays on the owned write
+    branch, committed in the owned checkout. Without the
+    ``placement.ref != owned.write_branch`` half of
+    ``_owned_routes_through_coordination`` it would reach coordination staging and
+    raise ``PrimaryKindReachedCoordStagingError``.
+    """
+    coord, owned_root, owned = _owned_coord_checkout(tmp_path, topology)
+    coordination_tip = _rev(coord.repo_root, coord.coordination_branch)
+    artifact = owned.mission_dir / filename
+    artifact.write_text(f"# owned {kind.value}\n", encoding="utf-8")
+
+    result = _owned_commit(coord, owned, artifact, kind)
+
+    assert result.status == "committed", result.diagnostic
+    assert [(s.surface, s.branch, s.status) for s in result.surfaces] == [("primary", owned.write_branch, "committed")]
+    assert result.commit_hash == _rev(owned_root, "HEAD") == _rev(coord.repo_root, owned.write_branch)
+    assert _show(owned_root, owned.write_branch, f"kitty-specs/{coord.mission_dir_name}/{filename}") == f"# owned {kind.value}\n"
+    assert _rev(coord.repo_root, coord.coordination_branch) == coordination_tip
+
+
+def test_owned_coordination_kind_commit_reports_the_coordination_surface(tmp_path: Path) -> None:
+    """#8617 / FR-007: an owned coordination-kind commit lands on the coordination branch and says so."""
+    coord, owned_root, owned = _owned_coord_checkout(tmp_path)
+    location = establish_coord_write_location(coord.repo_root, coord.mission_dir_name, MissionArtifactKind.STATUS_STATE, owned=owned)
+    assert location.seed is not None and location.seed.coord_commit is not None, location.seed
+    write_branch_tip = _rev(owned_root, "HEAD")
+    coord_log = location.path / _STATUS_LOG
+    with coord_log.open("a", encoding="utf-8") as handle:
+        handle.write('{"event_id": "01OWNEDCOORDWRITE00000000"}\n')
+
+    result = _owned_commit(coord, owned, coord_log, MissionArtifactKind.STATUS_STATE)
+
+    assert result.status == "committed", result.diagnostic
+    assert [(s.surface, s.branch, s.status) for s in result.surfaces] == [("coordination", coord.coordination_branch, "committed")]
+    assert result.commit_hash == _rev(coord.repo_root, coord.coordination_branch)
+    assert _show(coord.repo_root, coord.coordination_branch, f"kitty-specs/{coord.mission_dir_name}/{_STATUS_LOG}") == coord_log.read_text(encoding="utf-8")
+    assert _rev(owned_root, "HEAD") == write_branch_tip
+
+
+def test_owned_coordination_kind_commit_holds_the_coordination_status_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#8617 / #5353: an owned commit of the coordination status log waits on the status lock (L1).
+
+    A concurrent status transition holds L1 across its append and its commit; a commit
+    that skipped the lock could sweep the appended row. Another process holds L1 here, so
+    the owned commit must time out with ``STATUS_LOCK_HELD`` and commit nothing.
+    """
+    coord, _owned_root, owned = _owned_coord_checkout(tmp_path)
+    location = establish_coord_write_location(coord.repo_root, coord.mission_dir_name, MissionArtifactKind.STATUS_STATE, owned=owned)
+    coord_log = location.path / _STATUS_LOG
+    with coord_log.open("a", encoding="utf-8") as handle:
+        handle.write('{"event_id": "01OWNEDLOCKEDWRITE0000000"}\n')
+    coordination_tip = _rev(coord.repo_root, coord.coordination_branch)
+    monkeypatch.setattr("specify_cli.coordination.status_transition.BOUNDED_STATUS_LOCK_TIMEOUT_SECONDS", 1.0)
+    flag = tmp_path / "held"
+    code = (
+        "import time\nfrom pathlib import Path\nfrom specify_cli.status.locking import feature_status_lock\n"
+        f"with feature_status_lock(Path({str(coord.repo_root)!r}), {coord.mission_dir_name!r}, timeout=20):\n"
+        f"    Path({str(flag)!r}).write_text('x')\n"
+        "    time.sleep(20)\n"
+    )
+    proc = subprocess.Popen([sys.executable, "-c", code], env=os.environ.copy())
+    try:
+        for _ in range(100):
+            if flag.exists():
+                break
+            time.sleep(0.1)
+        assert flag.exists(), "the holder subprocess never acquired the lock"
+
+        result = _owned_commit(coord, owned, coord_log, MissionArtifactKind.STATUS_STATE)
+    finally:
+        proc.kill()
+        proc.wait(timeout=5)
+
+    assert result.status == "error", result
+    assert [(s.surface, s.status) for s in result.surfaces] == [("coordination", "error")]
+    assert {fate.reason for fate in result.surfaces[0].refused} == {"STATUS_LOCK_HELD"}
+    assert _rev(coord.repo_root, coord.coordination_branch) == coordination_tip
+
+
+def test_owned_seed_reads_the_mid8_from_the_owned_checkout_alone(tmp_path: Path) -> None:
+    """#8617: the repository-root checkout need not carry the Mission for an owned seed to commit.
+
+    The repository-root checkout sits on a commit before the Mission existed (as it does on
+    ``main`` while the Mission's work is on its topic branch), so only the owned checkout
+    carries the Mission's ``meta.json``. The router reads the mid8 from the owned checkout;
+    reading it from the repository root resolves none and the commit fails loud.
+    """
+    coord, _owned_root, owned = _owned_coord_checkout(tmp_path)
+    _move_repository_root_before_the_mission(coord, owned)
+
+    location = establish_coord_write_location(coord.repo_root, coord.mission_dir_name, MissionArtifactKind.STATUS_STATE, owned=owned)
+
+    assert location.seed is not None
+    assert location.seed.commit_refused is None, location.seed.warnings
+    assert location.seed.coord_commit is not None
+    assert _show(coord.repo_root, coord.coordination_branch, f"kitty-specs/{coord.mission_dir_name}/{_STATUS_LOG}") == (owned.mission_dir / _STATUS_LOG).read_text(
+        encoding="utf-8"
+    )
+
+
+def test_owned_checkout_commits_coordination_records_it_names_in_its_own_tree(tmp_path: Path) -> None:
+    """#8617: a coordination-kind path named in the owned checkout commits on the coordination branch.
+
+    The owned checkout is never under the repository root, so its paths are staged relative
+    to the owned checkout. Its status log resolves to the owning coordination copy through
+    the owned checkout (the repository-root checkout does not carry the Mission here, so a
+    resolution that ignored the owned checkout is refused); an issue matrix is copied into
+    the coordination worktree, as the non-owned route does.
+    """
+    coord, _owned_root, owned = _owned_coord_checkout(tmp_path)
+    _move_repository_root_before_the_mission(coord, owned)
+    location = establish_coord_write_location(coord.repo_root, coord.mission_dir_name, MissionArtifactKind.STATUS_STATE, owned=owned)
+    coord_log = location.path / _STATUS_LOG
+    with coord_log.open("a", encoding="utf-8") as handle:
+        handle.write('{"event_id": "01OWNEDTRANSLATED00000000"}\n')
+
+    status_result = _owned_commit(coord, owned, owned.mission_dir / _STATUS_LOG, MissionArtifactKind.STATUS_STATE)
+
+    assert status_result.status == "committed", status_result.surfaces
+    assert [(s.surface, s.branch) for s in status_result.surfaces] == [("coordination", coord.coordination_branch)]
+    assert _show(coord.repo_root, coord.coordination_branch, f"kitty-specs/{coord.mission_dir_name}/{_STATUS_LOG}") == coord_log.read_text(encoding="utf-8")
+
+    matrix = owned.mission_dir / "issue-matrix.md"
+    matrix.write_text("| issue | verdict |\n", encoding="utf-8")
+
+    matrix_result = _owned_commit(coord, owned, matrix, MissionArtifactKind.ISSUE_MATRIX)
+
+    assert matrix_result.status == "committed", matrix_result.surfaces
+    assert [(s.surface, s.branch) for s in matrix_result.surfaces] == [("coordination", coord.coordination_branch)]
+    assert _show(coord.repo_root, coord.coordination_branch, f"kitty-specs/{coord.mission_dir_name}/issue-matrix.md") == "| issue | verdict |\n"
+
+
 class _CommittedSeedCommit:
     status = "committed"
     reason = None
@@ -1055,10 +1246,11 @@ def test_owned_empty_pre_fix_seed_restores_dirty_root_copy_against_owned_root(tm
     against ``owned_root`` -- never against ``coord.repo_root`` (same B4
     anchor-on-owned-root fix, now proven against the genuinely-dirty arm).
 
-    The seed commit is stubbed as committed: the root restore only runs once the
-    coordination copy is durable, and this fixture's real owned commit is
-    refused (which would otherwise keep the root copy, see
-    ``test_refused_seed_commit_keeps_the_root_copy``).
+    The seed commit is stubbed as committed, so this test pins the restore arm
+    alone: the root restore only runs once the coordination copy is durable (a
+    refused commit keeps the root copy, see
+    ``test_refused_seed_commit_keeps_the_root_copy``). The real owned seed
+    commit is pinned by the clean-root sibling above (#8617).
     """
     from specify_cli.coordination import coord_seed as cs
 
