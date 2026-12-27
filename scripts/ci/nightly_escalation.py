@@ -20,10 +20,13 @@ Contract (research.md D6):
   ``success``: a job that did not succeed is red whatever ``--conclusion`` says.
 - **Triage on file (#5517)**: every issue a red files (or bumps) is triaged the
   way a maintainer would by hand: native issue type ``Bug``, labels
-  ``priority:P0`` + ``from:ci``, milestone :data:`MILESTONE_TITLE` (resolved to
-  its number by title through the API), and a native sub-issue link under
-  :data:`PARENT_ISSUE_NUMBER`. A bumped issue is back-filled with whichever of
-  these it lacks; a field a human already set is never overridden. Each step
+  ``priority:P0`` + ``from:ci`` + ``status:triage``, and a native sub-issue link
+  under :data:`PARENT_ISSUE_NUMBER`. No milestone is set: triage assigns one
+  (#8614). A bumped issue is back-filled with whichever of these it lacks; a
+  field a human already set is never overridden. A ``priority:*`` label of any
+  value is a human's priority, so ``priority:P0`` is only added to an issue with
+  no priority, and ``status:triage`` (set by the filer, removed by triage) is
+  only set at filing, never put back on a bump. Each step
   degrades on its own: a failed (or silently dropped) step never blocks filing
   or the other steps, and is reported as a ``::warning::`` annotation.
 - **Mainline-only (#5169/#5172/#5265)**: only a run on ``refs/heads/main``
@@ -123,8 +126,10 @@ MAINLINE_REF = "refs/heads/main"
 BUG_ISSUE_TYPE = "Bug"
 FROM_CI_LABEL = "from:ci"
 ESCALATION_LABELS: tuple[str, ...] = (_P0_LABEL, FROM_CI_LABEL)
-# Resolved to a milestone number by title at run time, never hard-coded as a number.
-MILESTONE_TITLE = "4.0.0 release scope"
+# Set by the filer, removed by triage: on a new issue only, never back-filled (#8614).
+TRIAGE_STATUS_LABEL = "status:triage"
+FILING_LABELS: tuple[str, ...] = (*ESCALATION_LABELS, TRIAGE_STATUS_LABEL)
+_PRIORITY_LABEL_PREFIX = "priority:"
 # "Test suite friction: red-on-main & stale tests" -- the parent of every nightly red.
 PARENT_ISSUE_NUMBER = 5106
 
@@ -271,10 +276,6 @@ class IssueClient(Protocol):
 
     def set_issue_type(self, number: int, type_name: str) -> dict[str, Any]: ...
 
-    def find_milestone_number(self, title: str) -> int | None: ...
-
-    def set_milestone(self, number: int, milestone_number: int) -> dict[str, Any]: ...
-
     def add_sub_issue(self, parent_number: int, sub_issue_id: int) -> dict[str, Any]: ...
 
     def update_issue_body(self, number: int, body: str) -> dict[str, Any]: ...
@@ -282,8 +283,8 @@ class IssueClient(Protocol):
 
 # ---------------------------------------------------------------------------
 # Triage (#5517): each step fills one missing field, verifies GitHub kept it,
-# and raises EscalationError otherwise. GitHub silently DROPS labels, type and
-# milestone it will not let the caller set, so a 2xx alone is not proof.
+# and raises EscalationError otherwise. GitHub silently DROPS labels and a type
+# it will not let the caller set, so a 2xx alone is not proof.
 # ---------------------------------------------------------------------------
 def _emit_warning(message: str) -> None:
     """Report a degraded step loudly: a ``::warning::`` annotation on the run."""
@@ -302,8 +303,16 @@ def _field_name(issue: Any, field: str, attribute: str) -> str | None:
     return value.get(attribute) if isinstance(value, dict) else None
 
 
+def _missing_labels(present: set[str]) -> list[str]:
+    """The escalation labels to add: ``from:ci`` always, ``priority:P0`` only with no priority set."""
+    missing = [] if FROM_CI_LABEL in present else [FROM_CI_LABEL]
+    if not any(label.startswith(_PRIORITY_LABEL_PREFIX) for label in present):
+        missing.insert(0, _P0_LABEL)  # a human's priority:* of any value stands (#8614)
+    return missing
+
+
 def _ensure_labels(client: IssueClient, number: int, issue: dict[str, Any]) -> None:
-    missing = [label for label in ESCALATION_LABELS if label not in _label_names(issue.get("labels"))]
+    missing = _missing_labels(_label_names(issue.get("labels")))
     if not missing:
         return
     applied = _label_names(client.add_labels(number, missing))
@@ -320,17 +329,6 @@ def _ensure_issue_type(client: IssueClient, number: int, issue: dict[str, Any]) 
         raise EscalationError(f"GitHub accepted the request but did not set type {BUG_ISSUE_TYPE!r} ({_PUSH_ACCESS_HINT})")
 
 
-def _ensure_milestone(client: IssueClient, number: int, issue: dict[str, Any]) -> None:
-    if issue.get("milestone"):
-        return  # a milestone is already set; never override a human's triage
-    milestone_number = client.find_milestone_number(MILESTONE_TITLE)
-    if milestone_number is None:
-        raise EscalationError(f"no open milestone titled {MILESTONE_TITLE!r}")
-    updated = client.set_milestone(number, milestone_number)
-    if _field_name(updated, "milestone", "title") != MILESTONE_TITLE:
-        raise EscalationError(f"GitHub accepted the request but did not set milestone {MILESTONE_TITLE!r} ({_PUSH_ACCESS_HINT})")
-
-
 def _ensure_parent(client: IssueClient, number: int, issue: dict[str, Any]) -> None:
     if issue.get("parent_issue_url"):
         return  # already a sub-issue of some parent; never re-parent it
@@ -345,7 +343,6 @@ _TriageStep = Callable[[IssueClient, int, dict[str, Any]], None]
 _TRIAGE_STEPS: tuple[tuple[str, _TriageStep], ...] = (
     ("labels", _ensure_labels),
     ("issue type", _ensure_issue_type),
-    ("milestone", _ensure_milestone),
     (f"parent #{PARENT_ISSUE_NUMBER}", _ensure_parent),
 )
 # A malformed API response surfaces as one of these; it degrades one step, never the filing.
@@ -429,7 +426,7 @@ def run_escalation(
         created = client.create_issue(
             title=issue_title(suite_key),
             body=issue_body(suite_key, run_url, report=report, job_result=job_result, truncated=truncated),
-            labels=list(ESCALATION_LABELS),
+            labels=list(FILING_LABELS),
         )
         failed = triage_issue(client, created, warn=warn)
         return f"created escalation issue #{int(created['number'])} for {suite_key!r}{_triage_note(failed)}"
@@ -520,18 +517,6 @@ class GitHubIssueClient:
 
     def set_issue_type(self, number: int, type_name: str) -> dict[str, Any]:
         return cast("dict[str, Any]", self._request("PATCH", self._issue_url(number), {"type": type_name}))
-
-    def find_milestone_number(self, title: str) -> int | None:
-        # One page of open milestones: a repository keeps far fewer than 100 open.
-        result = self._request("GET", f"{self._repo_url}/milestones?state=open&per_page=100")
-        milestones = result if isinstance(result, list) else []
-        for milestone in milestones:
-            if isinstance(milestone, dict) and milestone.get("title") == title:
-                return int(milestone["number"])
-        return None
-
-    def set_milestone(self, number: int, milestone_number: int) -> dict[str, Any]:
-        return cast("dict[str, Any]", self._request("PATCH", self._issue_url(number), {"milestone": milestone_number}))
 
     def add_sub_issue(self, parent_number: int, sub_issue_id: int) -> dict[str, Any]:
         url = f"{self._issue_url(parent_number)}/sub_issues"

@@ -61,7 +61,7 @@ mod = _load_module()
 
 
 _CREATED_ID = 900_042  # the new issue's database id -- deliberately NOT its number
-_TRIAGE_CALLS = ["set_type", "find_milestone", "set_milestone", "add_sub_issue"]
+_TRIAGE_CALLS = ["set_type", "add_sub_issue"]
 
 
 def _triaged_issue(number: int, key: str = "integration") -> dict[str, Any]:
@@ -72,7 +72,7 @@ def _triaged_issue(number: int, key: str = "integration") -> dict[str, Any]:
         "body": mod.escalation_marker(key),
         "labels": [{"name": label} for label in mod.ESCALATION_LABELS],
         "type": {"name": mod.BUG_ISSUE_TYPE},
-        "milestone": {"title": mod.MILESTONE_TITLE, "number": 11},
+        "milestone": None,
         "parent_issue_url": f"https://api.github.com/repos/spec-kitty/spec-kitty/issues/{mod.PARENT_ISSUE_NUMBER}",
     }
 
@@ -91,13 +91,11 @@ class FakeClient:
         *,
         fail: frozenset[str] = frozenset(),
         drop: frozenset[str] = frozenset(),
-        milestone_number: int | None = 11,
         created: dict[str, Any] | None = None,
     ) -> None:
         self._existing = existing
         self._fail = fail
         self._drop = drop
-        self._milestone_number = milestone_number
         self._created = created
         self.calls: list[tuple[str, tuple[Any, ...]]] = []
         self._next_number = 4242
@@ -140,14 +138,6 @@ class FakeClient:
         self._record("set_type", number, type_name)
         return {"number": number, "type": None if "set_type" in self._drop else {"name": type_name}}
 
-    def find_milestone_number(self, title: str) -> int | None:
-        self._record("find_milestone", title)
-        return self._milestone_number
-
-    def set_milestone(self, number: int, milestone_number: int) -> dict[str, Any]:
-        self._record("set_milestone", number, milestone_number)
-        return {"number": number, "milestone": None if "set_milestone" in self._drop else {"title": mod.MILESTONE_TITLE}}
-
     def add_sub_issue(self, parent_number: int, sub_issue_id: int) -> dict[str, Any]:
         self._record("add_sub_issue", parent_number, sub_issue_id)
         return {"number": parent_number}
@@ -178,7 +168,7 @@ def test_failure_with_no_open_issue_creates_a_p0_issue_with_marker() -> None:
     assert _call_names(client) == ["find", "create", *_TRIAGE_CALLS]
     assert warnings == []
     (_, (title, body, labels)) = client.calls[1]
-    assert labels == ("priority:P0", "from:ci")
+    assert labels == ("priority:P0", "from:ci", "status:triage")
     assert mod.escalation_marker("integration") in body
     assert "https://run/1" in body
     assert "integration" in title
@@ -471,7 +461,7 @@ def test_main_happy_path_routes_through_run_escalation(monkeypatch: pytest.Monke
     rc = mod.main([*_MAIN_ARGS, "--suite-key", "integration", "--conclusion", "failure", "--repo", "spec-kitty/spec-kitty", "--run-url", "https://run/7"])
     assert rc == 0
     assert captured_client["find"] == mod.escalation_marker("integration")
-    assert captured_client["create"][1] == ["priority:P0", "from:ci"]
+    assert captured_client["create"][1] == ["priority:P0", "from:ci", "status:triage"]
     assert "#5" in capsys.readouterr().out
 
 
@@ -754,28 +744,29 @@ def test_ungated_escalation_step_is_caught_by_the_gate_check() -> None:
 
 
 # ---------------------------------------------------------------------------
-# triage (#5517): type Bug, priority:P0 + from:ci, milestone, #5106 parent.
+# triage (#5517, #8614): type Bug, priority:P0 + from:ci (+ status:triage on
+# filing), #5106 parent, no milestone; a field a human set is never overridden.
 # First at the IssueClient seam (FakeClient), then at the HTTP boundary
 # (urlopen stub) to pin the exact REST payloads the real client sends.
 # ---------------------------------------------------------------------------
 def test_triage_policy_constants_match_the_hand_triage_convention() -> None:
     assert mod.BUG_ISSUE_TYPE == "Bug"
     assert mod.ESCALATION_LABELS == ("priority:P0", "from:ci")
-    assert mod.MILESTONE_TITLE == "4.0.0 release scope"
+    assert mod.FILING_LABELS == ("priority:P0", "from:ci", "status:triage")
     assert mod.PARENT_ISSUE_NUMBER == 5106
 
 
-def test_created_issue_is_typed_milestoned_and_linked_by_database_id() -> None:
+def test_created_issue_is_typed_and_linked_by_database_id_without_a_milestone() -> None:
     client = FakeClient(existing=None)
     warnings: list[str] = []
     summary = mod.run_escalation(client, ref=_MAIN, suite_key="e2e", conclusion="failure", warn=warnings.append)
 
     assert _call_args(client, "set_type") == (4242, "Bug")
-    assert _call_args(client, "find_milestone") == ("4.0.0 release scope",)
-    assert _call_args(client, "set_milestone") == (4242, 11)
+    # No milestone: triage assigns one (#8614); a closed milestone can no longer break filing.
+    assert not any("milestone" in name for name in _call_names(client))
     # The sub-issue link takes the database id, never the issue number.
     assert _call_args(client, "add_sub_issue") == (5106, _CREATED_ID)
-    assert "add_labels" not in _call_names(client)  # both labels landed at create time
+    assert "add_labels" not in _call_names(client)  # every label landed at create time
     assert warnings == []
     assert "triage incomplete" not in summary
 
@@ -784,8 +775,6 @@ def test_created_issue_is_typed_milestoned_and_linked_by_database_id() -> None:
     ("failing", "step_name"),
     [
         ("set_type", "issue type"),
-        ("find_milestone", "milestone"),
-        ("set_milestone", "milestone"),
         ("add_sub_issue", "parent #5106"),
     ],
 )
@@ -800,49 +789,32 @@ def test_a_failed_triage_step_still_files_and_runs_the_other_steps(failing: str,
     assert len(warnings) == 1
     assert f"setting its {step_name} failed" in warnings[0]
     assert "#4242 is filed" in warnings[0]
-    # Every independent step still ran; only the milestone PATCH depends on its lookup.
+    # Every independent step still ran.
     assert "add_sub_issue" in _call_names(client)
     assert "set_type" in _call_names(client)
 
 
 def test_every_triage_step_failing_never_aborts_filing() -> None:
     created = {"number": 4242, "id": _CREATED_ID, "labels": [{"name": "priority:P0"}], "type": None, "milestone": None, "parent_issue_url": None}
-    everything = frozenset({"add_labels", "set_type", "find_milestone", "add_sub_issue"})
+    everything = frozenset({"add_labels", "set_type", "add_sub_issue"})
     client = FakeClient(existing=None, fail=everything, created=created)
     warnings: list[str] = []
     summary = mod.run_escalation(client, ref=_MAIN, suite_key="integration", conclusion="failure", warn=warnings.append)
 
     assert "created escalation issue #4242" in summary
-    assert "triage incomplete: labels, issue type, milestone, parent #5106" in summary
-    assert len(warnings) == 4
+    assert "triage incomplete: labels, issue type, parent #5106" in summary
+    assert len(warnings) == 3
 
 
-@pytest.mark.parametrize(
-    ("dropped", "step_name", "reason"),
-    [
-        ("set_type", "issue type", "did not set type 'Bug'"),
-        ("set_milestone", "milestone", "did not set milestone '4.0.0 release scope'"),
-    ],
-)
-def test_a_silently_dropped_field_is_reported_not_trusted(dropped: str, step_name: str, reason: str) -> None:
-    """GitHub answers 2xx but drops type/milestone it will not let the caller set."""
-    client = FakeClient(existing=None, drop=frozenset({dropped}))
+def test_a_silently_dropped_type_is_reported_not_trusted() -> None:
+    """GitHub answers 2xx but drops a type it will not let the caller set."""
+    client = FakeClient(existing=None, drop=frozenset({"set_type"}))
     warnings: list[str] = []
     summary = mod.run_escalation(client, ref=_MAIN, suite_key="integration", conclusion="failure", warn=warnings.append)
 
-    assert f"triage incomplete: {step_name}" in summary
+    assert "triage incomplete: issue type" in summary
     assert len(warnings) == 1
-    assert reason in warnings[0]
-
-
-def test_missing_milestone_is_reported_and_never_patched() -> None:
-    client = FakeClient(existing=None, milestone_number=None)
-    warnings: list[str] = []
-    mod.run_escalation(client, ref=_MAIN, suite_key="integration", conclusion="failure", warn=warnings.append)
-
-    assert "set_milestone" not in _call_names(client)
-    assert len(warnings) == 1
-    assert "no open milestone titled '4.0.0 release scope'" in warnings[0]
+    assert "did not set type 'Bug'" in warnings[0]
 
 
 @pytest.mark.parametrize("drop", [frozenset(), frozenset({"add_labels"})])
@@ -873,14 +845,17 @@ def test_issue_without_a_numeric_database_id_cannot_be_linked(bad_id: Any) -> No
 
 
 def test_bumped_issue_is_back_filled_with_only_what_it_lacks() -> None:
-    """#5258 shape: P0 label + milestone set by hand, but no type, from:ci or parent."""
+    """#5258 shape: P0 label + milestone set by hand, but no type, from:ci or parent.
+
+    ``status:triage`` is never back-filled: it is the filer's flag, and triage removes it.
+    """
     existing = {
         "number": 5258,
         "id": 4_242_000,
         "body": mod.escalation_marker("specify-cli-out-of-matrix"),
         "labels": [{"name": "priority:P0"}],
         "type": None,
-        "milestone": {"title": "4.0.0 release scope", "number": 11},
+        "milestone": {"title": "M8 CI and verification tell the truth", "number": 24},
         "parent_issue_url": None,
     }
     client = FakeClient(existing=existing)
@@ -909,6 +884,32 @@ def test_back_fill_never_overrides_a_human_triage_decision() -> None:
     assert _call_names(client) == ["find", "comment"]
 
 
+@pytest.mark.parametrize("human_priority", ["priority:P1", "priority:P2", "priority:P0"])
+def test_a_red_bump_keeps_the_priority_a_human_set(human_priority: str) -> None:
+    """#8614: a person re-prioritised the open issue; the next red bump must not add P0 beside it."""
+    existing = {
+        **_triaged_issue(8572, key="interpreter-3.13-shard-3"),
+        "labels": [{"name": human_priority}, {"name": "from:ci"}],
+        "type": {"name": "Task"},
+    }
+    client = FakeClient(existing=existing)
+    warnings: list[str] = []
+    summary = mod.run_escalation(client, ref=_MAIN, suite_key="interpreter-3.13-shard-3", conclusion="failure", warn=warnings.append)
+
+    assert _call_names(client) == ["find", "comment"]  # recurrence recorded, no label touched
+    assert "updated existing escalation issue #8572" in summary
+    assert warnings == []
+
+
+def test_a_red_bump_adds_p0_only_to_an_issue_with_no_priority() -> None:
+    existing = {**_triaged_issue(8573), "labels": [{"name": "domain:ci"}]}
+    client = FakeClient(existing=existing)
+    mod.run_escalation(client, ref=_MAIN, suite_key="integration", conclusion="failure", warn=lambda _msg: None)
+
+    # Back-filled with P0 + from:ci; never status:triage, which triage owns once the issue exists.
+    assert _call_args(client, "add_labels") == (8573, ("priority:P0", "from:ci"))
+
+
 def test_recovery_close_path_does_not_triage() -> None:
     client = FakeClient(existing={"number": 9, "body": mod.escalation_marker("e2e")})
     mod.run_escalation(client, ref=_MAIN, suite_key="e2e", conclusion="success", warn=lambda _msg: None)
@@ -916,7 +917,7 @@ def test_recovery_close_path_does_not_triage() -> None:
 
 
 def test_default_warning_is_a_github_actions_annotation_on_stderr(capsys: pytest.CaptureFixture[str]) -> None:
-    mod._emit_warning("issue #1 is filed, but setting its milestone failed")
+    mod._emit_warning("issue #1 is filed, but setting its issue type failed")
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err.startswith("::warning title=Nightly escalation triage::issue #1 is filed")
@@ -939,7 +940,6 @@ _REPO = "spec-kitty/spec-kitty"
 _REPO_PATH = f"/repos/{_REPO}"
 _NEW_NUMBER = 6001
 _NEW_ID = 777_001
-_MILESTONES = [{"number": 4, "title": "Product backlog"}, {"number": 11, "title": "4.0.0 release scope"}]
 
 
 def _http_error(code: int) -> urllib.error.HTTPError:
@@ -947,10 +947,8 @@ def _http_error(code: int) -> urllib.error.HTTPError:
 
 
 def _patch_response(payload: dict[str, Any]) -> dict[str, Any]:
-    """What PATCH /issues/N answers: the issue with the requested field applied."""
-    if "type" in payload:
-        return {"number": _NEW_NUMBER, "type": {"name": payload["type"]}}
-    return {"number": _NEW_NUMBER, "milestone": {"title": "4.0.0 release scope", "number": payload["milestone"]}}
+    """What PATCH /issues/N answers: the issue with the requested type applied."""
+    return {"number": _NEW_NUMBER, "type": {"name": payload["type"]}}
 
 
 def _default_routes() -> dict[tuple[str, str], Any]:
@@ -959,13 +957,12 @@ def _default_routes() -> dict[tuple[str, str], Any]:
         ("POST", f"{_REPO_PATH}/issues"): {
             "number": _NEW_NUMBER,
             "id": _NEW_ID,
-            "labels": [{"name": "priority:P0"}, {"name": "from:ci"}],
+            "labels": [{"name": "priority:P0"}, {"name": "from:ci"}, {"name": "status:triage"}],
             "type": None,
             "milestone": None,
             "parent_issue_url": None,
         },
         ("PATCH", f"{_REPO_PATH}/issues/{_NEW_NUMBER}"): _patch_response,
-        ("GET", f"{_REPO_PATH}/milestones"): _MILESTONES,
         ("POST", f"{_REPO_PATH}/issues/5106/sub_issues"): {"number": 5106},
     }
 
@@ -1010,40 +1007,22 @@ def test_http_create_then_triage_sends_the_exact_rest_payloads(monkeypatch: pyte
         ("GET", "/search/issues"),
         ("POST", f"{_REPO_PATH}/issues"),
         ("PATCH", f"{_REPO_PATH}/issues/{_NEW_NUMBER}"),
-        ("GET", f"{_REPO_PATH}/milestones"),
-        ("PATCH", f"{_REPO_PATH}/issues/{_NEW_NUMBER}"),
         ("POST", f"{_REPO_PATH}/issues/5106/sub_issues"),
     ]
     payloads = [payload for _, _, payload in fake.calls()]
-    assert payloads[1]["labels"] == ["priority:P0", "from:ci"]
+    assert payloads[1]["labels"] == ["priority:P0", "from:ci", "status:triage"]
+    assert "milestone" not in payloads[1]  # triage assigns the milestone (#8614)
     assert payloads[2] == {"type": "Bug"}
-    assert payloads[4] == {"milestone": 11}  # resolved by title, not hard-coded
-    assert payloads[5] == {"sub_issue_id": _NEW_ID}  # database id, not the number
+    assert payloads[3] == {"sub_issue_id": _NEW_ID}  # database id, not the number
     captured = capsys.readouterr()
     assert f"created escalation issue #{_NEW_NUMBER} for 'integration'" in captured.out
     assert "::warning" not in captured.err
-
-
-def test_http_milestone_lookup_only_reads_open_milestones(monkeypatch: pytest.MonkeyPatch) -> None:
-    seen: list[str] = []
-    real = FakeGitHub(_default_routes())
-
-    def _spy(request: urllib.request.Request, timeout: float | None = None) -> io.BytesIO:
-        seen.append(request.full_url)
-        return real(request, timeout)
-
-    monkeypatch.setattr(mod.urllib.request, "urlopen", _spy)
-    client = mod.GitHubIssueClient(_REPO, _FAKE_TOKEN)
-    assert client.find_milestone_number("4.0.0 release scope") == 11
-    assert client.find_milestone_number("no such milestone") is None
-    assert "state=open" in seen[0]
 
 
 @pytest.mark.parametrize(
     ("route", "error", "step_name"),
     [
         (("PATCH", f"{_REPO_PATH}/issues/{_NEW_NUMBER}"), _http_error(422), "issue type"),
-        (("GET", f"{_REPO_PATH}/milestones"), _http_error(500), "milestone"),
         (("POST", f"{_REPO_PATH}/issues/5106/sub_issues"), _http_error(422), "parent #5106"),
     ],
 )
@@ -1055,11 +1034,7 @@ def test_http_triage_failure_is_loud_and_never_blocks_filing(
     step_name: str,
 ) -> None:
     routes = _default_routes()
-    if route[0] == "PATCH":
-        # Reject only the type PATCH; the milestone PATCH on the same URL still succeeds.
-        routes[route] = lambda payload: error if "type" in payload else _patch_response(payload)
-    else:
-        routes[route] = error
+    routes[route] = error
     fake = FakeGitHub(routes)
     assert _run_main(monkeypatch, fake) == 0
 
@@ -1069,22 +1044,6 @@ def test_http_triage_failure_is_loud_and_never_blocks_filing(
     assert f"::warning title=Nightly escalation triage::issue #{_NEW_NUMBER} is filed, but setting its {step_name} failed" in captured.err
     assert "GitHub API HTTP" in captured.err
     assert _FAKE_TOKEN not in captured.out + captured.err
-
-
-def test_http_malformed_milestone_listing_degrades_one_step(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    routes = _default_routes()
-    routes[("GET", f"{_REPO_PATH}/milestones")] = [{"title": "4.0.0 release scope"}]  # no "number"
-    assert _run_main(monkeypatch, FakeGitHub(routes)) == 0
-    captured = capsys.readouterr()
-    assert "(triage incomplete: milestone)" in captured.out
-    assert "setting its milestone failed" in captured.err
-
-
-def test_http_non_list_milestone_response_is_treated_as_absent(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    routes = _default_routes()
-    routes[("GET", f"{_REPO_PATH}/milestones")] = {"message": "unexpected"}
-    assert _run_main(monkeypatch, FakeGitHub(routes)) == 0
-    assert "no open milestone titled '4.0.0 release scope'" in capsys.readouterr().err
 
 
 def test_http_bumped_issue_back_fill_payloads(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
@@ -1102,7 +1061,7 @@ def test_http_bumped_issue_back_fill_payloads(monkeypatch: pytest.MonkeyPatch, c
     patches = [payload for method, _, payload in fake.calls() if method == "PATCH"]
     assert ("POST", f"{_REPO_PATH}/issues") not in by_route  # dedupe: never a second issue
     assert by_route[("POST", f"{_REPO_PATH}/issues/5258/labels")] == {"labels": ["from:ci"]}
-    assert patches == [{"type": "Bug"}, {"milestone": 11}]
+    assert patches == [{"type": "Bug"}]
     assert by_route[("POST", f"{_REPO_PATH}/issues/5106/sub_issues")] == {"sub_issue_id": 4_242_000}
     captured = capsys.readouterr()
     assert "updated existing escalation issue #5258" in captured.out

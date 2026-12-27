@@ -175,3 +175,19 @@ the shrink-only coverage-honesty guard … This is covered by Sonar."
   `integration-next` lane with P0 escalation, and the release gate on a green nightly), and the
   2026-10-01 amendment. The last Consequences bullet, the shrink-only `in-matrix-dark` ledger,
   no longer holds: nightly-only debt is no longer recorded in a baseline.
+
+## Amendment 2026-12-27 — escalation triage keeps a human's priority and sets no milestone
+
+**Operator rulings, 2026-12-27** (#8614). The escalation of Decision part 3 still files a red
+mainline nightly suite as a `priority:P0` issue of type Bug; that severity policy stands. Two
+parts of its triage on file (#5517) change:
+
+- **A human's priority stands.** A bump of an open issue adds `priority:P0` only when the
+  issue carries no `priority:*` label. Before, it re-added `priority:P0` beside a priority a
+  person had set, unlike the type and parent, which it already left alone.
+- **No milestone.** The script set the milestone `4.0.0 release scope`, closed since
+  2026-12-21, so every filing since then only warned. It now sets no milestone and labels a
+  new issue `status:triage` instead, which triage removes and the script never puts back; the
+  triage pass assigns the milestone, as
+  [`manage-issue-tracker.md`](../../development/how-to/manage-issue-tracker.md) already says
+  for auto-filed issues.
