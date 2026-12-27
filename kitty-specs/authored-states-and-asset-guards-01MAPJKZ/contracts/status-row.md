@@ -7,10 +7,10 @@
 - Read error mapping (every route takes `mission_id` alone):
   - `404` → `MISSION_LEDGER_NOT_FOUND` (made before S1b, or its `kitty-events/` storage is not in this checkout; Core does not tell them apart);
   - **a `404` never reads as empty**: never an empty `MissionOverview`, zero Work Packages or an empty history (negative test, WP06);
-  - `409 ledger_unparseable` → `STATUS_LEDGER_UNPARSEABLE`, naming the line's `seq`; repaired by hand;
+  - `409 ledger_unparseable` → `STATUS_LEDGER_UNPARSEABLE`, reporting the unparseable-line count (Events reports only a count); repaired by hand;
   - a served `discontinuous` anomaly → `STATUS_LOG_DISCONTINUOUS`; every other anomaly reason (an open enum) is reported by its name;
   - `500` → a named failure, never an empty Mission.
-- History: record order by `event_id`, every line with its `seq`, unredacted, paged with `after=<event_id>` until `next` is null. The seam yields the first line of each `event_id` (F2) and reports a disagreeing duplicate by its anomaly.
+- History: record order by `event_id`, every line once (duplicates sharing an `event_id` are one record), unredacted, paged with `after=<event_id>` until `next` is null. The seam yields the first line of each `event_id` (F2) and reports a disagreeing duplicate by its anomaly.
 - Write refusal mapping (route on `code` and `reason`; open enums):
   - `409 TRANSITION_REJECTED`: `stale_from_lane` → `STATUS_STATE_MOVED`; `at_regressed` → `STATUS_AT_REGRESSED`; `stale_from_step` → `MISSION_STEP_MOVED`; `stale_previous_event` → `MISSION_ROW_MOVED`; each means re-read and decide again;
   - `409 LEDGER_UNPARSEABLE` → `STATUS_LEDGER_UNPARSEABLE`; `404 MISSION_NOT_FOUND` → the typed not-found (`MISSION_LEDGER_NOT_FOUND`);

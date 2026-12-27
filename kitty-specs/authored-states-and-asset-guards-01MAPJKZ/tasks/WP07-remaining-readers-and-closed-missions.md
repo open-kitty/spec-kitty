@@ -91,7 +91,7 @@ If this WP was returned from review, the feedback reference is in the status eve
 ## Objectives & Success Criteria
 
 - **One refusal, one code (FR-004; Decision Moment 01MASHVV1J2M2XNFXT3SX6YT70).** Before any status read or write, every status door reads the Mission through WP05's read seam. When the service holds no ledger for the `mission_id` (the seam's typed not-found, from `404`), the door refuses `MISSION_LEDGER_NOT_FOUND` and writes nothing. The message names both routes: "made by an earlier Core: finish or close it on a 12.x release (or re-log it as Events' guidance describes); made on this Core: its ledger storage (`kitty-events/`) is not in this checkout." Old logs keep their bytes (SC-002).
-- **An unparseable ledger is its own refusal.** Events 13 has no `EVENTS_12_LOG`: a line that is not a valid row (an Events 12 row put in the storage by hand included) is answered `409 LEDGER_UNPARSEABLE` / `ledger_unparseable` on every route (proposal §3.3, F0). Core refuses `STATUS_LEDGER_UNPARSEABLE`, naming the line's `seq` and saying it is repaired by hand; it is not "no ledger", so it does not use the 12.x route (Core-owner application of the one-code rule, confirmed by the Core owner 26 Dec 2026; spec FR-004).
+- **An unparseable ledger is its own refusal.** Events 13 has no `EVENTS_12_LOG`: a line that is not a valid row (an Events 12 row put in the storage by hand included) is answered `409 LEDGER_UNPARSEABLE` / `ledger_unparseable` on every route (proposal §3.3, F0). Core refuses `STATUS_LEDGER_UNPARSEABLE`, reporting the unparseable-line count and saying it is repaired by hand; it is not "no ledger", so it does not use the 12.x route (Core-owner application of the one-code rule, confirmed by the Core owner 26 Dec 2026; spec FR-004).
 - Core does not tell the causes of a `404` apart: no marker, no discriminator, no file stat, no legacy-file hint. A Mission re-logged by hand has a ledger and reads. Core does not seed (proposal §9 item 13 overridden).
 - Only `agent mission create` starts a ledger (WP15). The read-before-write guard sits in the write seam, so no other write can fork a ledger for an unknown Mission.
 - **The row-set guards (item 10, Core-owner decision, confirmed 26 Dec; plan "Core-owner decisions"):** the status-log-loss guards, the status-log merge driver and the landing union of status logs are retired; `commit_introducing_status_event` is deleted: review range and the interim evidence window already read the work window from the execution grant's stamp (WP06 T106). The store's text parser goes with them.
@@ -165,7 +165,7 @@ spec-kitty agent action implement WP07 --agent <name> --mission authored-states-
 ### Subtask T098 – Status-log repair in the doctor (item 15)
 
 - **Steps**:
-  1. `status/doctor.py`: for each Mission it checks, read the Mission through the seam and report by name: a ledger (with the served anomalies, by name), `MISSION_LEDGER_NOT_FOUND` with the routes, or `STATUS_LEDGER_UNPARSEABLE` with the `seq` and "repair by hand".
+  1. `status/doctor.py`: for each Mission it checks, read the Mission through the seam and report by name: a ledger (with the served anomalies, by name), `MISSION_LEDGER_NOT_FOUND` with the routes, or `STATUS_LEDGER_UNPARSEABLE` with the unparseable-line count and "repair by hand".
   2. Under `--fix`, call `repair_status_log(mission_id)` (WP05's write seam) and report the ack (`none`, `quarantined`, `completed`). A repair only cuts a torn tail into `<ledger>.torn`; it never fixes an unparseable line (proposal §3.7), and the report says so. Core reads no ledger file to decide.
   3. Without `--fix`, a torn tail is invisible to reads (it counts as not yet written); if the released contract offers no non-mutating check, the doctor says that `--fix` is how to reach the repair.
 
@@ -174,7 +174,7 @@ spec-kitty agent action implement WP07 --agent <name> --mission authored-states-
 - **Steps**: in `tests/status/test_closed_mission_refusal.py`, against the real services:
   - copy a real Events 12 Mission (`meta.json`, `kitty-specs/<m>/status.events.jsonl`, `mission-events.jsonl`); run each door; assert `MISSION_LEDGER_NOT_FOUND`, both routes in the message, each old log's sha256 unchanged, and that the service still holds no ledger for the `mission_id` afterwards (`next` and `finalize-tasks` included);
   - the same code for a Mission created on this Core whose `kitty-events/` storage is then removed from the checkout;
-  - a storage line planted by hand that is not a valid row gives `STATUS_LEDGER_UNPARSEABLE` naming its `seq`, with nothing written;
+  - a storage line planted by hand that is not a valid row gives `STATUS_LEDGER_UNPARSEABLE` reporting the unparseable-line count, with nothing written;
   - a freshly created Mission is not refused (WP15's test; don't duplicate it);
   - in `tests/status/test_status_log_repair_doctor.py`: `doctor --fix` on a ledger with a torn tail reports `quarantined` or `completed` and the Mission then reads; an unparseable line is reported, not repaired;
   - a planning Work Package's review range and interim evidence window start at its execution grant's `lane_head` stamp, with no git lookup of a status row (WP06 T106's tests cover the rule; add only the planning-lane case if they do not).
