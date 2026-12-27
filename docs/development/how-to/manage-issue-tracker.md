@@ -109,7 +109,8 @@ predecessor so the ready-to-start item is always unambiguous.
   names what replaced it. An issue that will be superseded once another lands carries
   a `**Supersede when:**` line naming it, until then.
 - **A claim** on in-flight work is the assignee, or a comment when the owner is an agent
-  session or an Op. There is no claim label.
+  session or an Op. There is no claim label. Pending (#8604): Open Packs still has
+  `status:claimed` until its labels are next updated; do not apply it.
 
 ## Epic bodies describe work, not children
 
@@ -209,7 +210,8 @@ retired for the same reason; the issue templates set the native type directly.
 Choose the type by what the issue asks for:
 
 - **`Bug`**: the product is wrong against a stated contract (its documentation, an ADR,
-  a spec, or behaviour it has promised).
+  a spec, or behaviour it has promised). In Wayfinder, a deviation from approved
+  architecture is a `Task`; see its governance page.
 - **`Feature`**: a new capability.
 - **`Task`**: any other work. A pending decision is a `Task` with `triage:needs-decision`.
 
@@ -395,11 +397,12 @@ Six trackers share one label vocabulary: Core (`open-kitty/spec-kitty`), Charter
 Wayfinder (`wayfinder`) and Doc Kitty (`doc-kitty`). The Operator ruled the first five on
 22 December 2026 (recorded on
 [#8404](https://github.com/open-kitty/spec-kitty/pull/8404#issuecomment-7958630500)) and
-added Doc Kitty on 27 December 2026. This guide is the one definition of the shared set.
-The other trackers' docs point here and describe only their own labels. No manifest or
-sync mechanism copies the set between repositories.
+added Doc Kitty on 27 December 2026 (Op record `01MAVP8S`). This guide is the one
+definition of the shared set. The other trackers' docs point here and describe only their
+own labels. No manifest or sync mechanism copies the set between repositories.
 
-**The shared set**, with the same name, meaning, colour and description in every tracker:
+**The shared set**, with the same name and meaning in every tracker; colour and description
+are aligned as each tracker's labels are next updated (#8604):
 
 - the native type (`Bug` / `Feature` / `Task`);
 - `priority:P0` … `priority:P3`;
@@ -414,15 +417,19 @@ sync mechanism copies the set between repositories.
 
 **Priority.** Every open issue carries exactly one priority in the delivery trackers
 (Core, Charter, Open Packs, Events, Doc Kitty). In Wayfinder a priority reflects
-architectural triage, and Wayfinder's governance page qualifies the shared wording.
+architectural triage; Wayfinder's governance page qualifies only P0, since Wayfinder
+releases nothing.
 
 **Each tracker's own families** are its routing and automation labels: Core's `domain:*`,
 `from:*` (Core-only), `legacy:*`, concern and classification labels below; Charter's
 `domain:*` and `slice:*`; Open Packs' `domain:*` and the `charter:*` labels its CI reads;
-Wayfinder's `area:*`, `impact:*` and `needs:*`; and the labels a tracker's own workflows
-read. A `domain:*` value means a routing family of that repository only. Retired process
+Events' `squad:*` and `status:frozen-event-horizon`; Wayfinder's `area:*`, `impact:*` and
+`needs:*`; Doc Kitty's `domain:*`; and the labels a tracker's own workflows read. A
+`domain:*` value means a routing family of that repository only. Retired process
 labels are deleted, including from closed issues. A `legacy:*` label survives only for a
-retired code area, as context for its closed issues.
+retired code area, as context for its closed issues. Pending (#8604): Open Packs still has
+the retired `status:claimed`, `help wanted`, `invalid` and `wontfix`, and the legacy
+`epic`, until its labels are next updated; apply none of them to new issues.
 
 The rest of this guide states Core's convention for each label (Op record `01MACX3X`).
 
@@ -531,7 +538,13 @@ formerly `domain:charter`), `legacy:glossary` (the glossary pipeline, deleted in
 formerly `domain:glossary`), `legacy:agent-profiles` (in-core profile loading, deleted
 in 4.0.0; formerly `domain:agent-profiles`) and `legacy:orchestrator` (the
 `orchestrator-api` contract, withdrawn in 4.0.0, #8569; formerly `domain:orchestrator`) mark
-closed issues for history. Never apply them; re-home any live issue to the
+closed issues for history.
+
+> Pending (#8604): `domain:charter`, `domain:glossary`, `domain:agent-profiles` and
+> `domain:orchestrator` keep their names until Core triage re-homes their open issues
+> (Op `01MAVP8S`); until then, apply none of them to new issues.
+
+Never apply the `legacy:*` labels; re-home any live issue to the
 `domain:*` label whose code the fix edits. Do not use the non-namespaced labels
 `dashboard`, `saas`, `agent-profiles`, `schema-versioning` or `git`. A `legacy:*`
 label exists only for a retired *code area*; retired *process* labels are deleted
@@ -641,7 +654,8 @@ Do not apply them to new issues.
 ## Issue workflow-state labels
 
 The issue-side `status:*` labels are workflow state. All six trackers share them, with
-the meanings below:
+the meanings below. Events also has its own `status:frozen-event-horizon`, and Open Packs
+still has the retired `status:claimed` (pending, #8604):
 
 | Label | Meaning |
 | --- | --- |
