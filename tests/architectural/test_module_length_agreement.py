@@ -451,12 +451,15 @@ def test_strict_mode_reads_env_var(monkeypatch: pytest.MonkeyPatch) -> None:
 # ---------------------------------------------------------------------------
 @pytest.mark.fast
 def test_registry_module_disagreement_emits_shard_timings_drift_warning(monkeypatch: pytest.MonkeyPatch) -> None:
-    """spec-kitty#5189 amendment: the second live-collection gate #5240 also demoted. Uses a
+    """spec-kitty#5189 amendment: catches a revert of test_every_registry_module_agrees_with_live_collection's
+    mismatch branch back to a bare hard assert -- #5240's own 3 unit tests exercise only the
+    _report_drift/_strict_mode helpers in isolation, never this production function. Uses a
     synthetic module name -- never a real SK-247 module -- so this stays in scope (C-001).
 
-    Isolated from the ambient SPEC_KITTY_STRICT_SHARD_TIMINGS (pr-boundary-002); see the sibling
-    charter warning test above for why an un-isolated ambient strict mode makes this test
-    deterministically red under the strict-shard-timings-check job."""
+    Isolated from the ambient SPEC_KITTY_STRICT_SHARD_TIMINGS (pr-boundary-002): without this,
+    the strict-shard-timings-check job's SPEC_KITTY_STRICT_SHARD_TIMINGS=1 invocation makes
+    _report_drift take the pytest.fail branch instead of warning, so pytest.warns() itself fails
+    with an unhandled Failed exception -- deterministically red on every run, drift or not."""
     monkeypatch.delenv(_STRICT_ENV_VAR, raising=False)
     fake_registry = {"modules": [{"module": "synthetic_test_module"}]}
     fake_timings = {"module_test_durations": {"synthetic_test_module": [0.0] * 5}}
@@ -467,9 +470,10 @@ def test_registry_module_disagreement_emits_shard_timings_drift_warning(monkeypa
 
 @pytest.mark.fast
 def test_registry_module_agreement_emits_no_shard_timings_drift_warning(recwarn: pytest.WarningsRecorder) -> None:
-    """spec-kitty#5189 amendment fix round 2 (AMENDMENT-FRESH-002): the cross-module gate's own
-    agreeing-case proof, mirroring the charter test above. Uses a synthetic module name --
-    never a real SK-247 module -- so this stays in scope (C-001)."""
+    """spec-kitty#5189 amendment fix round 2 (AMENDMENT-FRESH-002): FR-004's mandatory
+    agreeing-case fixture for the cross-module gate. Proves the AGREEING case emits no
+    ShardTimingsDriftWarning and the gate function returns normally. Uses a synthetic module
+    name -- never a real SK-247 module -- so this stays in scope (C-001)."""
     fake_registry = {"modules": [{"module": "synthetic_test_module"}]}
     fake_timings = {"module_test_durations": {"synthetic_test_module": [0.0] * 5}}
     fake_collected = {"synthetic_test_module": 5}
@@ -481,7 +485,8 @@ def test_registry_module_agreement_emits_no_shard_timings_drift_warning(recwarn:
 
 @pytest.mark.fast
 def test_registry_module_disagreement_fails_in_strict_mode(monkeypatch: pytest.MonkeyPatch) -> None:
-    """spec-kitty#5189 amendment: same proof for the cross-module gate."""
+    """spec-kitty#5189 amendment: strict mode restores the hard failure at the integration
+    level (the disagreeing fixture above), not just at the already-tested _report_drift helper."""
     monkeypatch.setenv(_STRICT_ENV_VAR, "1")
     fake_registry = {"modules": [{"module": "synthetic_test_module"}]}
     fake_timings = {"module_test_durations": {"synthetic_test_module": [0.0] * 5}}
