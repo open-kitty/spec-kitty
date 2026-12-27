@@ -689,9 +689,8 @@ are met.
 ## `__all__` Declaration Convention (binding per C-007)
 
 Every module under `src/kernel/` MUST declare `__all__`, naming the symbols it
-offers the layers above it. No gate enforces this: review does. The symbol-level
-dead-code gate that once walked `__all__` was retired by the Operator's ruling of
-27 December 2026 (#5497).
+offers the layers above it. Reviewers check it: every `src/kernel/**/*.py` module
+contains an `__all__` assignment.
 
 Future expansion to other subpackages is a per-mission scope decision.
 

@@ -383,8 +383,7 @@ UNROUTED_SRC_ALLOWLIST: dict[str, str] = {
         "no in-matrix test imports it, so no module row owns it as a root; reached only through skills/, runtime/ and template/ code"
     ),
     "src/specify_cli/ast_analysis/**": (
-        "no in-matrix test imports it, so no module row owns it as a root; "
-        "used by post_merge/stale_assertions.py and the architectural gates (tests/ast_analysis is out of matrix)"
+        "no in-matrix test imports it, so no module row owns it as a root; used by post_merge/stale_assertions.py (tests/ast_analysis is out of matrix)"
     ),
     "src/specify_cli/bytecode_heal.py": (
         "no in-matrix test imports it, so no module row owns it as a root; used by the upgrade and doctor commands and compat/planner.py"
