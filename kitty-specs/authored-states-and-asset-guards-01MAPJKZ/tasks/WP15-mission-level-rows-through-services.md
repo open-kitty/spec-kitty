@@ -159,6 +159,14 @@ spec-kitty agent action implement WP15 --agent <name> --mission authored-states-
 > - **Retrospective:** `record_path` is kept (Operator ruling in the Events session). Core keeps writing it.
 > Re-read the shapes from the released rc, not this note.
 
+> **Events cut WP09 details (Operator rulings, 27 Dec; final shapes on #443):**
+> - **New Mission row `StepTransitionRefused`:** `{run_id, from_step, event, actor, guard_outcomes (≥1), authority?, agent?, model?}`. It moves no position. Core writes one when `next` refuses a step transition with `STEP_TRANSITION_NO_GUARD_PASSES`, carrying the evaluated guard outcomes. The row set is now 33 variants.
+> - **`agent`/`model`:** optional on all 13 rows that carry `actor`, `MissionCreated` and `MissionClosed` included.
+> - **`guard_outcomes`:** optional on `NextStepIssued` and `MissionRunCompleted`, not on `NextStepAutoCompleted`.
+> - **`authority`:** optional on `NextStepIssued`, `NextStepAutoCompleted` and `MissionRunCompleted`.
+> - **`StateName`:** at most 64 code points. Names compare by code point, with no normalisation. Core's supply check uses the same rule.
+> - **Patterns:** every pattern is anchored at the end, so a trailing newline is refused everywhere. Core strips no values and sends exactly what it authors.
+
 > **Events #429 ruled "Into 13.0.0" (Operator, 27 Dec; lands in Events cut WP09 on #443).**
 > - **Step authority:** `NextStepIssued`, `NextStepAutoCompleted` and `MissionRunCompleted` carry the optional `AuthorityRecord` `{kind, basis, source iff verified}`, stored and served as written. Write it from WP17's decision for a step whose definition declares a `role` (FR-019); leave it absent otherwise. This removes the "enforced and shown, not recorded" fallback (DM 01MARNM05).
 > - **Lifecycle rows:** the 12 lifecycle rows gain optional `agent` and `model` (#261). Write them when known.
