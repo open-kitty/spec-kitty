@@ -36,7 +36,8 @@ def _planted(tmp_path: Path) -> Path:
 
 
 def test_the_live_tree_does_not_publish_reports() -> None:
-    assert len(list((DOCS_ROOT / "reports").rglob("*.md"))) >= 5  # non-vacuous: the guard sees real reports
+    # No count floor: the report pages left docs/ (core-docs-alexandria), and the planted-tree tests
+    # below are the evidence that the guard detects a published report.
     assert_reports_unpublished(DOCS_ROOT)
 
 
