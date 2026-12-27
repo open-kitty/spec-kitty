@@ -120,7 +120,13 @@ create wayfinder home:doc-kitty
 - strip+delete wontfix  (0 open / 0 closed / 0 PRs)
 - strip+delete help wanted  (0 open / 0 closed / 0 PRs)
 - strip+delete epic  (0 open / 3 closed / 0 PRs)
-- HELD Q18: create the routing family once the doc-kitty session confirms it
+- create the routing family (Q18, confirmed by the doc-kitty session 27 Dec), colour 1D76DB:
+  - `domain:rendering`: layouts, components, styles, themes, diagrams, navigation, print/PDF
+  - `domain:content-pipeline`: loaders, remark/rehype plugins, generated reference, validators, scaffold
+  - `domain:agent-surfaces`: llms.txt, agent API, OKF export, mcp/
+  - `domain:ci`: workflows, deploy, release
+  - `domain:own-docs`: doc-kitty's own site/, docs/ and doctrine/
+- KEEP `status:ready` (shared), `nightly-smoke`, `pr:pause-ci`
 
 ### spec-kitty-events
 - from:squad → follow-up on its carriers, then delete from:squad  (4/4/0)
@@ -154,7 +160,7 @@ create wayfinder home:doc-kitty
 - give pr:pause-ci a description
 - KEEP squad:passed, squad:exhausted (Q11)
 - HELD Q6: delete status:frozen-event-horizon after the Events session dispositions its issues
-- HELD Q20: routing proposal sent
+- Q20 (agreed 27 Dec): no Events routing family
 
 ### open-packs
 - HELD Q14: delete status:claimed, invalid, wontfix, help wanted, epic after Cloud Kitty Open Packs owner confirms
