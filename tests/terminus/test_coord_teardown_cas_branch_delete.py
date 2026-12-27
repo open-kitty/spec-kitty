@@ -30,6 +30,7 @@ import pytest
 
 from specify_cli.consolidation import executor as ex
 from specify_cli.consolidation.state import ConsolidationState
+from specify_cli.coordination.workspace import CoordinationWorkspace
 
 from tests.terminus.conftest import CoordMission, build_coord_mission, run_terminus
 from tests.terminus.conftest import _cli_env as cli_env
@@ -411,14 +412,27 @@ def test_fresh_run_without_an_anchor_builds_no_window(tmp_path: Path) -> None:
 
 
 def test_fresh_run_without_an_anchor_keeps_the_coordination_branch(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """#7121: with no recorded anchor, cleanup keeps the coordination branch and its late commit, exit 0, and says so."""
+    """#7121: with no recorded anchor, cleanup keeps the coordination triple and its late commit, exit 0, and says so.
+
+    Branch, worktree and the meta.json marker are kept together (INV-2): keeping only the branch
+    would strand a husk the way #3086 did.
+    """
     run = _windowless_resume_run(tmp_path, is_resume=False)
+    mid8 = run.canonical_id[:8]
+    coord_worktree = CoordinationWorkspace.worktree_path(run.main_repo, _WINDOW_SLUG, mid8)
+    assert CoordinationWorkspace.branch_name(_WINDOW_SLUG, mid8) == _WINDOW_BRANCH
+    subprocess.run(["git", "-C", str(run.main_repo), "worktree", "add", "-q", str(coord_worktree), _WINDOW_BRANCH], check=True, capture_output=True, text=True)
     run.target_feature_dir.mkdir(parents=True)
-    (run.target_feature_dir / "meta.json").write_text(json.dumps({"coordination_branch": _WINDOW_BRANCH}), encoding="utf-8")
+    meta_path = run.target_feature_dir / "meta.json"
+    meta_path.write_text(json.dumps({"coordination_branch": _WINDOW_BRANCH, "mid8": mid8}), encoding="utf-8")
     late_tip = git_out(run.main_repo, "rev-parse", f"refs/heads/{_WINDOW_BRANCH}")
 
     phase_teardown._cleanup_mission_branch_and_coordination(run)
 
     assert git_out(run.main_repo, "rev-parse", f"refs/heads/{_WINDOW_BRANCH}") == late_tip, "the late coordination commit was deleted with the branch"
+    assert CoordinationWorkspace.is_present(run.main_repo, _WINDOW_SLUG, mid8), "the coordination worktree was removed while its branch was kept"
+    assert json.loads(meta_path.read_text(encoding="utf-8")).get("coordination_branch") == _WINDOW_BRANCH, (
+        "the coordination record was flattened while its branch was kept"
+    )
     printed = " ".join(capsys.readouterr().out.split())
     assert "Kept coordination branch" in printed and _WINDOW_BRANCH in printed and "#7121" in printed
