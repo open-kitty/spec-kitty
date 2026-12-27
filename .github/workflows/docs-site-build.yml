@@ -124,12 +124,12 @@ jobs:
         run: pnpm rebuild
       - name: Frontmatter gate (doc-kitty, published and draft pages)
         working-directory: site
-        run: pnpm exec dockitty-validate-frontmatter ../docs --astro-config astro.config.mjs
+        run: pnpm exec dockitty-validate-frontmatter ../docs --astro-config astro.config.mjs --root ..
       - name: Source link gate (strict; immutable-body debt priced in site/link-debt.json, #7489)
         working-directory: site
         env:
           PYTHONPATH: ..:../src
-        run: python3 -m scripts.docs.site_link_gates check-links -- pnpm exec dockitty-check-links ../docs --strict --astro-config astro.config.mjs
+        run: python3 -m scripts.docs.site_link_gates check-links -- pnpm exec dockitty-check-links ../docs --strict --astro-config astro.config.mjs --root ..
       - name: Wait for the PlantUML server
         run: |
           for i in $(seq 1 30); do
@@ -203,7 +203,7 @@ jobs:
         run: python3 -m scripts.docs.site_built_check site/dist --docs docs
       - name: Redirect coverage, drafts excused only through the declared map (#6933)
         working-directory: site
-        run: pnpm exec dockitty-check-redirect-coverage url-baseline.txt dist --docs ../docs --declared-redirects legacy-redirects.json --astro-config astro.config.mjs
+        run: pnpm exec dockitty-check-redirect-coverage url-baseline.txt dist --docs ../docs --declared-redirects legacy-redirects.json --astro-config astro.config.mjs --root ..
       - name: Redirect coverage, nothing excused (#6933; ADR D-5 "No silent excuse")
         working-directory: site
         run: pnpm exec dockitty-check-redirect-coverage url-baseline.txt dist --astro-config astro.config.mjs
@@ -215,7 +215,7 @@ jobs:
         working-directory: site
         env:
           PYTHONPATH: ..:../src
-        run: python3 -m scripts.docs.site_link_gates built-links -- pnpm exec dockitty-assert-no-broken-links dist --base /spec-kitty/ --site https://open-kitty.github.io --docs ../docs --astro-config astro.config.mjs
+        run: python3 -m scripts.docs.site_link_gates built-links -- pnpm exec dockitty-assert-no-broken-links dist --base /spec-kitty/ --site https://open-kitty.github.io --docs ../docs --astro-config astro.config.mjs --root ..
       - name: Probe the built site over local HTTP, the post-deploy smoketest's live-site probe (#6938, #2361)
         # The URL classes of ADR D-13, derived from the ledgers, against site/dist served on
         # loopback: a ledger change that drops a class, or a build that stops answering one, fails

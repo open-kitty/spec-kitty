@@ -75,7 +75,10 @@ def _run_pnpm_gate(args: Sequence[str]) -> int:
     # The mutants' FAILED reports are expected, so the gate's output is captured, not echoed into
     # the job log; a mismatch is reported by mutant and exit codes, and rerunning the gate by hand
     # on the named mutant shows the detail.
-    return subprocess.run([*_GATE, *args], cwd=_SITE, check=False, capture_output=True).returncode  # noqa: S603  (fixed argv, no shell)
+    # doc-kitty 0.10.0 confines every path argument to the project root (doc-kitty #457): the gate
+    # runs in site/ but reads ../docs, so it is told the repository is its root.
+    gate_args = [*args, "--root", str(REPO_ROOT)]
+    return subprocess.run([*_GATE, *gate_args], cwd=_SITE, check=False, capture_output=True).returncode  # noqa: S603  (fixed argv, no shell)
 
 
 def _link_copy(dist: Path, into: Path) -> Path:
@@ -136,7 +139,9 @@ def selftest(*, dist: Path, docs: Path, declared: Path, baseline: Path, gate: Ga
     """
     run = gate if gate is not None else _run_pnpm_gate
     problems: list[str] = []
-    with tempfile.TemporaryDirectory(prefix="redirect-selftest-") as tmp:
+    # Beside the built site, not in the system temp folder: the gate refuses a path outside the
+    # project root (doc-kitty 0.10.0), and the hard-linked copies stay on dist's filesystem.
+    with tempfile.TemporaryDirectory(prefix="redirect-selftest-", dir=dist.parent) as tmp:
         for name, expected in EXPECTED.items():
             mutant = plant(name, dist=dist, docs=docs, declared=declared, work=Path(tmp))
             actual = _verdicts(mutant, baseline, docs, run)

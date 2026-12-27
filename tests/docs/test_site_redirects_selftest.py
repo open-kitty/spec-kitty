@@ -110,3 +110,34 @@ def test_main_exits_one_and_names_the_mutant_on_a_mismatch(site: dict[str, Path]
 
     assert module.main([str(site["dist"]), *paths]) == 1
     assert "dead-target" in capsys.readouterr().err
+
+
+def test_the_real_gate_runs_in_site_with_the_repository_as_its_root(monkeypatch: pytest.MonkeyPatch) -> None:
+    # doc-kitty 0.10.0 refuses a path outside the project root: the gate runs in site/ on ../docs.
+    module = _selftest()
+    calls: list[tuple[list[str], Path]] = []
+
+    class _Done:
+        returncode = 0
+
+    def _fake_run(argv: list[str], *, cwd: Path, **_: object) -> _Done:
+        calls.append((argv, cwd))
+        return _Done()
+
+    monkeypatch.setattr(module.subprocess, "run", _fake_run)
+
+    assert module._run_pnpm_gate(["url-baseline.txt", "dist"]) == 0
+    ((argv, cwd),) = calls
+    assert cwd == module.REPO_ROOT / "site"
+    assert argv[argv.index("--root") + 1] == str(module.REPO_ROOT)
+
+
+def test_the_mutants_are_planted_beside_the_built_site(site: dict[str, Path]) -> None:
+    seen: set[Path] = set()
+
+    def _gate(args: Sequence[str]) -> int:
+        seen.add(Path(args[1]).resolve().parents[1])
+        return _model_gate(args)
+
+    assert _run(site, _gate) == []
+    assert all(work.parent == site["dist"].resolve().parent for work in seen)

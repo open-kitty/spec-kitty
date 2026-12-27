@@ -59,8 +59,8 @@ docs-site: ## Build the doc-kitty docsite (site/) as CI does: contract check, fr
 	cd site && pnpm install --frozen-lockfile --ignore-scripts
 	uv run --frozen python -m scripts.docs.site_toolkit_verify
 	cd site && pnpm rebuild
-	cd site && pnpm exec dockitty-validate-frontmatter ../docs --astro-config astro.config.mjs
-	uv run --frozen python -m scripts.docs.site_link_gates check-links -- pnpm --dir site exec dockitty-check-links ../docs --strict --astro-config astro.config.mjs
+	cd site && pnpm exec dockitty-validate-frontmatter ../docs --astro-config astro.config.mjs --root ..
+	uv run --frozen python -m scripts.docs.site_link_gates check-links -- pnpm --dir site exec dockitty-check-links ../docs --strict --astro-config astro.config.mjs --root ..
 	@curl -sf -o /dev/null --max-time 5 http://localhost:$(DOCS_SITE_PLANTUML_PORT)/ || { \
 	  echo "docs-site: no PlantUML server answers on localhost:$(DOCS_SITE_PLANTUML_PORT); diagrams render at build time against it." >&2; \
 	  echo "Start the pinned SANDBOX server with 'make docs-site-plantuml', which runs:" >&2; \
@@ -74,10 +74,10 @@ docs-site: ## Build the doc-kitty docsite (site/) as CI does: contract check, fr
 	cd site && SOURCE_DATE_EPOCH="$$(git log -1 --format=%ct)" pnpm exec dockitty-pdf --dist dist --base /spec-kitty/
 	cd site && pnpm exec dockitty-assert-pdf dist
 	uv run --frozen python -m scripts.docs.site_built_check site/dist --docs docs
-	cd site && pnpm exec dockitty-check-redirect-coverage url-baseline.txt dist --docs ../docs --declared-redirects legacy-redirects.json --astro-config astro.config.mjs
+	cd site && pnpm exec dockitty-check-redirect-coverage url-baseline.txt dist --docs ../docs --declared-redirects legacy-redirects.json --astro-config astro.config.mjs --root ..
 	cd site && pnpm exec dockitty-check-redirect-coverage url-baseline.txt dist --astro-config astro.config.mjs
 	uv run --frozen python -m scripts.docs.site_redirects_selftest site/dist
-	uv run --frozen python -m scripts.docs.site_link_gates built-links -- pnpm --dir site exec dockitty-assert-no-broken-links dist --base /spec-kitty/ --site https://open-kitty.github.io --docs ../docs --astro-config astro.config.mjs
+	uv run --frozen python -m scripts.docs.site_link_gates built-links -- pnpm --dir site exec dockitty-assert-no-broken-links dist --base /spec-kitty/ --site https://open-kitty.github.io --docs ../docs --astro-config astro.config.mjs --root ..
 
 # Build-mode diagram rendering for every docs-site step (the canary reads the server URL too).
 docs-site: export DK_DIAGRAM_BUILD_RENDER := build
