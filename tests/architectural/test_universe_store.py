@@ -178,7 +178,7 @@ def test_key_changes_when_the_committed_tree_changes(repo: Path) -> None:
         pytest.param({"interpreter": ("pypy", 3, 12, 1)}, id="interpreter-implementation"),
         pytest.param({"platform": "darwin"}, id="platform"),
         pytest.param({"dependencies": "deps-digest-1"}, id="installed-distributions"),
-        pytest.param({"environ": {"SPEC_KITTY_RUN_QUARANTINE": "1"}}, id="spec-kitty-switch"),
+        pytest.param({"environ": {"SPEC_KITTY_RUN_PERFORMANCE": "1"}}, id="spec-kitty-switch"),
         pytest.param({"environ": {"SPEC_KITTY_A_FUTURE_SWITCH": "on"}}, id="new-spec-kitty-switch"),
         pytest.param({"environ": {"PYTEST_ADDOPTS": "-m slow"}}, id="pytest-addopts"),
     ],
@@ -191,7 +191,7 @@ def test_key_changes_with_the_collecting_environment(repo: Path, change: dict[st
 
 
 def test_key_changes_with_the_value_of_a_switch(repo: Path) -> None:
-    assert _key(repo, environ={"SPEC_KITTY_RUN_QUARANTINE": "1"}) != _key(repo, environ={"SPEC_KITTY_RUN_QUARANTINE": "0"})
+    assert _key(repo, environ={"SPEC_KITTY_RUN_PERFORMANCE": "1"}) != _key(repo, environ={"SPEC_KITTY_RUN_PERFORMANCE": "0"})
 
 
 @pytest.mark.parametrize(
@@ -212,7 +212,7 @@ def test_key_ignores_per_process_and_session_variables(repo: Path, name: str) ->
     baseline = _key(repo)
 
     assert _key(repo, environ={name: "worker-specific-value"}) == baseline
-    assert _key(repo, environ={"SPEC_KITTY_RUN_QUARANTINE": "1", name: "x"}) == _key(repo, environ={"SPEC_KITTY_RUN_QUARANTINE": "1"}), (
+    assert _key(repo, environ={"SPEC_KITTY_RUN_PERFORMANCE": "1", name: "x"}) == _key(repo, environ={"SPEC_KITTY_RUN_PERFORMANCE": "1"}), (
         "control: a real switch next to the ignored name still counts"
     )
 
@@ -609,7 +609,7 @@ def test_writing_a_record_evicts_every_other_key(repo: Path, report: Path) -> No
     collector = Collector()
     _request(repo, collector, report)
     (first,) = _store_files(repo)
-    _request(repo, collector, report, environ={us.REPORT_ENV_VAR: str(report), "SPEC_KITTY_RUN_QUARANTINE": "1"})
+    _request(repo, collector, report, environ={us.REPORT_ENV_VAR: str(report), "SPEC_KITTY_RUN_PERFORMANCE": "1"})
     assert len(_store_files(repo)) == 1, "a second key replaced the first"
     assert first not in _store_files(repo)
 

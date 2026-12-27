@@ -1747,7 +1747,7 @@ jobs:
             else
               echo "::notice::integration slice files=${#files[@]}"
               uv run --frozen pytest "${files[@]}" \
-                -m "integration and not e2e and not fast and not live_adapter and not performance and not quarantine and not stress and not timing and not unit and not windows_ci" \
+                -m "integration and not e2e and not fast and not live_adapter and not performance and not stress and not timing and not unit and not windows_ci" \
                 -q -n auto --dist loadfile \
                 --junitxml=out/reports/xunit-nightly-integration-slice.xml
               code=$?

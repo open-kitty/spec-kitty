@@ -18,9 +18,9 @@ Already-run markers stay off the slice on purpose:
   union of ``-m "fast or unit"``).
 - ``performance`` / ``stress`` / ``e2e`` — the nightly jobs of those names.
 - ``windows_ci`` — ``ci-windows.yml``.
-- ``timing`` / ``quarantine`` / ``live_adapter`` — their own contracts
-  (no live CI job, env-gated, or a real network call). They are not
-  silently treated as covered by this slice.
+- ``timing`` / ``live_adapter`` — their own contracts (no live CI job, or a
+  real network call). They are not silently treated as covered by this
+  slice.
 """
 
 from __future__ import annotations
@@ -34,9 +34,7 @@ from pathlib import Path
 
 import yaml
 
-SLICE_MARKER_EXPR = (
-    "integration and not e2e and not fast and not live_adapter and not performance and not quarantine and not stress and not timing and not unit and not windows_ci"
-)
+SLICE_MARKER_EXPR = "integration and not e2e and not fast and not live_adapter and not performance and not stress and not timing and not unit and not windows_ci"
 DIRECTORY_LANE_ROOTS: tuple[str, ...] = (
     "tests/architectural",
     "tests/integration",
@@ -49,7 +47,6 @@ ALREADY_RUN_MARKERS: frozenset[str] = frozenset(
         "fast",
         "live_adapter",
         "performance",
-        "quarantine",
         "stress",
         "timing",
         "unit",

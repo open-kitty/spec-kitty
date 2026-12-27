@@ -1,7 +1,7 @@
 """Static model of the CI test-selection matrix (Issue #2034 / #1933).
 
 CI selects tests **by marker** (``fast`` / ``integration`` / ``git_repo`` /
-``slow`` / ``architectural`` / ``windows_ci`` / ``quarantine`` / ``timing`` /
+``slow`` / ``architectural`` / ``windows_ci`` / ``timing`` /
 ``distribution``) combined with **path** arguments, sharded across many jobs.
 The authoring taxonomy (``pytest.ini`` documents ``unit`` as "the category
 default for module-scoped tests"; ``contract`` for contract tests) diverges

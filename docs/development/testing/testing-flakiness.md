@@ -3,7 +3,7 @@ title: Test-flakiness handling policy
 description: "Spec Kitty's suite-wide flaky-test policy: how to detect a flake, what is and isn't allowed (never retry-to-green), and the disposition of each known flake surface."
 doc_status: active
 kind: Explanation
-updated: '2026-12-23T00:00:00Z'
+updated: '2026-12-27T00:00:00Z'
 audience:
 - profile: internal/lead-developer
   guidance_text: Written for the Lead Developer reader.
@@ -37,9 +37,9 @@ This repo already registers a `flaky` pytest marker, and it means something
 non-deterministic **under `mutmut` / forking pipelines**"* — it is a deselection
 bucket for the mutation-testing sandbox, **not** a CI-quarantine mechanism.
 
-Do not reach for the `flaky` marker to deal with a CI flake. If a genuine
-quarantine mechanism is ever needed, it must use a **different** name
-(`quarantine`, see below) so the two never get conflated.
+Do not reach for the `flaky` marker to deal with a CI flake. If a hold-out
+mechanism is ever needed again, it must use a **different** name so the two
+never get conflated (as the retired `quarantine` marker below did).
 
 ## The three tiers
 
@@ -50,7 +50,7 @@ single sanctioned response.
 |---|---|---|---|
 | **1. Threshold / budget gate** | A test that asserts a measurement stays under a wall-clock / size budget. CI runners are shared and noisy, so a generous gate occasionally trips with no real regression. | Timing-budget tests, the `-m timing` gate. | **Tune the budget — never retry.** Tune a budget only with evidence: a real regression adds time **consistently** and still trips a calibrated gate; a retry would mask exactly that. A test that pays interpreter cold start (a fresh `python -m specify_cli` per run) does not take an absolute number of seconds at all: it asserts a **runner-relative measure**, the ratio of its median to a start-up floor median sampled interleaved in the same run, with the limit in `tests/_perf_helpers.py` and calibrated from recorded data (see the audit row and [the decision record](../../adr/4.x/2026-10-05-2-runner-relative-performance-budgets.md)). Widening an absolute budget to absorb a slow runner is not accepted for these tests. |
 | **2. Correctness test** | A test of logical behaviour that should be 100% deterministic. If it flakes, the test (or the code) has a hidden nondeterminism — shared global state, ordering assumptions, fixture-teardown races, monkeypatch leakage, import-time side effects. | `tests/specify_cli/shims/test_registry.py` (parallel-collection nondeterminism). | **Fix the root cause — never retry.** A correctness test that needs a retry is lying. Find the nondeterminism and remove it. |
-| **3. Genuinely environmental** | A test that depends on an OS-global resource — real TCP ports, singleton daemons, the real filesystem — that cannot be fully isolated per worker. | Historical real-port / daemon suites, deleted with the sync transport (issue #5). | **Surgical handling only.** First serialise (`-n0`) and isolate (per-worker HOME) — see [testing-parallel.md](testing-parallel.md). Only if a residual, irreducible environmental flake remains do we **quarantine** (below) — never a blanket retry. |
+| **3. Genuinely environmental** | A test that depends on an OS-global resource — real TCP ports, singleton daemons, the real filesystem — that cannot be fully isolated per worker. | Historical real-port / daemon suites, deleted with the sync transport (issue #5). | **Surgical handling only.** First serialise (`-n0`) and isolate (per-worker HOME) — see [testing-parallel.md](testing-parallel.md). Only if a residual, irreducible environmental flake remains, escalate it to the Operator with the evidence — never a blanket retry, and never a skip that no lane runs (see the retired `quarantine` marker below). |
 
 ## Detection: confirm a flake before you treat it
 
@@ -78,8 +78,8 @@ flaky — do not annotate it.
 
 **No retry tooling — ever.** `pytest-rerunfailures` / PyPI `flaky` are
 deliberately not in the dependency set (see the rule at the top). Detection and
-isolation reuse what the repo already has; the only thing built specifically for
-this policy is the `quarantine` marker.
+isolation reuse what the repo already has; nothing is built specifically for
+this policy.
 
 - **No retry plugin.** See the rule at the top.
 - **Detection** uses the existing stability ratchet
@@ -88,37 +88,20 @@ this policy is the `quarantine` marker.
   per-worker HOME isolation + serial `-n0` pass documented in
   [testing-parallel.md](testing-parallel.md).
 
-### `quarantine` — built, env-gated, non-blocking
+### `quarantine` — retired (27 December 2026)
 
-The sanctioned mechanism for an irreducible Tier-3 flake is a dedicated
-`quarantine` marker — **not** a retry, and **not** the existing `flaky` marker.
-It is implemented as a single, un-bypassable chokepoint:
-
-1. **Registered** canonically in `pytest.ini`'s `markers` block — the single
-   source of truth for the marker registry (#2034) — sufficient for
-   `--strict-markers`.
-2. **Held out of every normal run.** `tests/conftest.py`'s
-   `pytest_collection_modifyitems` skips any `@pytest.mark.quarantine` test
-   **unless `SPEC_KITTY_RUN_QUARANTINE=1`**. Because this is collection-time and
-   global, no `-m` selector in any CI job (present or future) can accidentally
-   run a quarantined test — the gate cannot be forgotten. The opt-in is strict
-   (only the literal `"1"`); the pure decision lives in
-   `tests/_support/quarantine.py` and is unit-tested.
-3. **Visible only by explicit opt-in; not currently scheduled in CI.** Setting
-   `SPEC_KITTY_RUN_QUARANTINE=1` and selecting `-m quarantine` runs a
-   quarantined test for real locally. The current hosted CI topology has one
-   `suite` job and no `quarantine-visibility` lane, so quarantine visibility is
-   **not enforced there**. A PR that adds the first quarantined test must also
-   add a non-blocking visibility lane (or explicitly change this policy); it
-   must not rely on the normal suite, which skips quarantined tests.
-
-**To quarantine a test:** mark it `@pytest.mark.quarantine` with a one-line
-reason **and a tracking-issue link** — every quarantined test is tech debt with
-an owner. The wiring above (`test_quarantine_marker.py`) is enforced.
-
-As of this writing **no test is quarantined** (see the disposition table — every
-known surface is fixed, correctly handled, or retired). The mechanism exists so the first
-irreducible flake has a sanctioned home instead of a retry.
+A `quarantine` marker used to skip a test in every run unless
+`SPEC_KITTY_RUN_QUARANTINE=1` was set. No CI lane has set it since its
+`ci-quality.yml` lane was removed on 27 Aug 2026 (`e8cc2f444f`), so a
+quarantined test ran nowhere:
+the three tests it held (since 31 Aug and 1 Sep 2026) were neither fixed nor
+deleted for four months, and the weekly `performance` job skipped the
+`performance` one as well. On the Operator's ruling the three were resolved
+(see the disposition table) and the marker, its collection hook,
+`tests/_support/quarantine.py` and its wiring test were removed
+(`tests/architectural/data/removed_tests.json`). A flake is now fixed at root
+cause, tuned with evidence (Tier 1), moved to a lane that runs it, deleted with
+a recorded reason, or escalated; it is not held out of every run.
 
 ## Audit + disposition of known flake surfaces
 
@@ -133,6 +116,8 @@ irreducible flake has a sanctioned home instead of a retry.
 | Nightly `acceptance-bdd` scenario "Consolidating lands the approved work and leaves my untracked files alone" (`tests/scenarios/consolidate/consolidate.feature`, `CliTimeoutException` after the driver's 2-minute `DEFAULT_TIMEOUT` on `windows-latest`, run 44009807449), #7689 | 1 | **Root cause partly fixed, then the budget tuned with evidence.** Not a hang: the `consolidate` process itself was still running at 120 s (the `waitFor` branch, not the pipe drain), no stdin prompt is reachable with `--yes`, and no commit in the green-to-red window changed its work (671 `git` processes at both SHAs, 15-21 s on Linux). The red run's own `cucumber.json` shows that Windows runner 7-9x slower than Linux on every CLI step, which puts `consolidate` at about 105-165 s. Part one is fixed: a run-scoped git read cache (`kernel.git.read_cache`, entered only by `consolidate`) answers repeated reads without a process while the files they depend on are unchanged, taking the same run from 671 to 470 `git` processes. The test that held that count at a ceiling was retired by operator ruling (2026-12-24): the count stood in for this scenario's time, and the scenario's own ceiling now guards it. That alone gives no safe margin on a slow Windows runner, so `CliProcessDriver.CONSOLIDATE_TIMEOUT` (4 minutes, about 1.5x the worst estimate) replaces the shared 2-minute ceiling for `spec-kitty consolidate` only; every other command keeps `DEFAULT_TIMEOUT`. `tests/ci/test_acceptance_cli_ceilings.py` fails if the default moves, if a named ceiling is not above it or exceeds `MAX_COMMAND_TIMEOUT` (at most 5 minutes), if another command gains a named ceiling, or if a ceiling's comment or this row stops naming its issue. No retry was added. |
 | `performance` suite (nightly at the time; weekly since this fix): `tests/agent/glossary/test_pipeline_integration.py::TestPipelinePerformance::test_pipeline_performance_100_terms` (4.295 s against 0.2 s) and `tests/specify_cli/invocation/test_doctor_ops.py::test_sweep_nfr_002_10k_files_under_5s` (5.088 s against 5.0 s), run 44230080019, #7704 | 1 | **No code regression; a latent order dependence fixed, then the statistic tuned with evidence.** Nothing on either path changed between the green run 44009807449 and the red one (the only `src/kernel` change, `kernel/git/read_cache.py`, is entered only by `consolidate`), and the runner image was the same. Eight green nightly runs put the glossary step at 0.059-0.103 s and the 10k sweep at 0.731-1.625 s; the red run took 1.76x longer overall (2008 s against 1143 s) with rmtree teardowns 12x slower, and the identical-workload `test_hundred_watch_terms_under_200ms` passed under 0.2 s minutes earlier in the same process, so one step stalled. Investigating it found a real defect: each glossary pipeline performance test timed the process's first glossary event, which imports `jsonschema` lazily inside `spec_kitty_events`; in the dev environment that import costs about 1 s (0.9 s of it `rfc3987_syntax` building a Lark grammar, pulled in by the `lint` extra's `cyclonedx-bom[validation]`; 0.11 s without it, so consumers are unaffected), and all five tests failed when run alone. By operator ruling the cost is now removed rather than budgeted: `cyclonedx-bom` moved to the non-default `sbom` dependency group that only `release.yml` installs. The dev `--all-extras` cold first step fell from 1.10-1.26 s to 0.11-0.16 s, the same as a consumer install (0.11-0.14 s), and `tests/ci/test_dev_env_skips_rfc3987_syntax.py` walks `uv.lock` to keep it out. They now take the median of `IN_PROCESS_SAMPLE_RUNS` (5) steps after one untimed warm-up, each on a fresh repository (`median_in_process_seconds` in `tests/_perf_helpers.py`), with the 0.2 s budget unchanged. The NFR-002 sweep keeps 5.0 s, the requirement itself (spec `do-dispatch-open-op-lifecycle-01KTSJ2H`; 3.1x the slowest clean figure), because absorbing the stall would put the number above the requirement; it takes the median of five sweeps over the same files instead. Every sample counts, so this is a fixed sampling design, not a retry; the operator accepted median-of-5 as tuning the gate, not a retry (ruling on #7710). Unit tests: with an injected clock they show one stalled call cannot decide the median and a uniformly slower call still moves it. The same ruling moved the `performance` job from nightly to weekly (Sunday cron in `ci-nightly.yml`, or a manual `workflow_dispatch`); its P0 escalation is unchanged, and `tests/ci/test_performance_weekly_cadence.py` pins the cadence. The release gate (`scripts/ci/release_nightly_gate.py`) now also requires a green run from the last 7 days in which the `performance` job executed, on the release commit or a `main` ancestor of it. No retry was added. |
 | `tests/specify_cli/decisions/test_service_terminal_concurrency.py`'s coexistence ratchet (`test_terminal_calls_do_not_deadlock_with_other_decision_lock_holders`), #6773 | 2 | **Fixed at root cause.** A correctness ratchet leaned on a wall clock it did not own: the product's fixed 10 s decisions-lock acquire bound (then in `decisions/service.py`, mirrored in `_decisions_doctor.py`; since #6763 one constant, `decisions/lock.py`'s `ACQUIRE_TIMEOUT_S`). A holder that was merely slow surfaced as a `DecisionError(LOCK_TIMEOUT)` — a *retryable refusal by design* (`#4848`) — and the harness reported it as a failed worker, with no deadlock present. There is no lock-order cycle among the four participants (each takes the decisions lock before the status lock, or only one of the two), the two short joins the report blamed are followed by `assert is_alive()` (load can only make those pass), and the surface did not reproduce on demand (7 broad runs / 2,107 executions, 14 file runs under `-n 4`, 40 in-process iterations, one run pinned to a single core — all green), and 30 consecutive `-n 4 --dist loadfile` runs of the fixed file were green while the shared host's load average moved between 24 and 130 (individual runs took 8–269 s of wall clock). The scenario now pins that one acquire bound for every participant, one harness-owned `_DEADLOCK_BUDGET_S` decides "stuck", and a timed-out join fails with a thread dump plus the decisions-lock holder record. No retry, nothing skipped or quarantined; the product's refusal contract keeps its own coverage in `test_decisions_lock_waiter_times_out_and_writes_nothing`. Evidence: `test_coexistence_ratchet_is_indifferent_to_the_ambient_acquire_bound` goes red with `DecisionError(LOCK_TIMEOUT)` when the pin is removed, and `test_deadlock_backstop_reports_a_participant_that_never_finishes` proves a stuck participant still fails. |
+| `tests/characterization/test_trio_transitions.py::TestCollectSnapshotWpsAcrossTheDecisionLoop::test_corrupted_events_file_raises_acceptance_error` and `tests/specify_cli/acceptance/test_accept_gate_read_surface.py::test_planning_read_dir_raises_when_kind_leaves_primary` (red under the full `-n auto` suite on 1 Sep 2026, green on the serial re-run; quarantined that day) | 2 | **Un-quarantined; no reproduction left.** Both assert that the accept gate raises `AcceptanceError` (a corrupted status log; a planning kind that leaves the PRIMARY partition) and are the only tests of those two refusals. Neither reads a clock, a port or a shared file; a class-identity mismatch from cross-test module or global-state leakage fits the symptom (#5118 later moved the suite to scoped restores), but the original failure logs were not available, so the cause is unconfirmed. On 27 Dec 2026 they passed 10/10 alone, 3/3 with their owning directories under `-n 4 --dist loadfile` (657 tests) and once in a 3,873-test `-n 4` run beside `make test-fast`'s directories; the whole-suite `-n auto` run they first failed in was not repeated locally. A recurrence gets an issue and a Tier 2 root-cause fix. The tracking references (`#901`, `#1021`) predate the 7 Sep 2026 repository move; this tracker's issues with those numbers are unrelated and closed. |
+| `tests/review/test_verdict_save_performance.py::test_uncontended_real_verdict_save_median_is_below_two_seconds` (SC-006 median below 2 s; red under shared-runner xdist load, quarantined 31 Aug 2026) | 1 | **Un-quarantined; it runs in the weekly serial `performance` job.** It also carries `performance`, so the later performance chokepoint already holds it out of per-PR runs, and that job (`pytest -m performance`, no `-n`) measures it without xdist load; the quarantine only stopped that job from running it. Serial medians on 27 Dec 2026 were 0.79-0.90 s in 10 runs, on a host loaded by a parallel suite, against the unchanged 2 s budget. Under xdist pytest-benchmark disables itself (one call, no teardown, no statistics), so the test now skips there with that reason instead of failing on its own round count. No retry was added. |
 | `tests/specify_cli/shims/test_registry.py` (parallel-collection nondeterminism) | 2 | **Fixed at root cause.** Parametrising over `list(<frozenset>)` produced a `PYTHONHASHSEED`-dependent case order, so xdist workers collected different orders ("Different tests were collected between gw0 and gwN"). Changed to `sorted(<frozenset>)`, making collection order deterministic across workers. Verified: identical node-id order under different hash seeds. |
 | `tests/sync/tracker/test_egress_single_authority.py`, `tests/sync/test_transport_revocation_matrix.py`, `tests/sync/tracker/test_saas_client*.py` and siblings (module-level accumulator / thread-identity state under bare `-n <N>`) | 2 | **Retired — this surface no longer exists.** The sync transport that owned it was deleted (issue #5): `tests/sync/` is gone from the repo, so there is nothing left here to fix or re-flake. The root-cause fix this row used to describe (`tests/conftest.py`'s default `--dist loadfile` promotion for xdist) is unaffected — it applies to any file, not specifically to the deleted `tests/sync/` tree. |
 | Historical `tests/sync/test_daemon_self_retirement.py` daemon-self-retirement reports | 2 | **Retired — this surface no longer exists.** The sync transport that owned it was deleted (issue #5); `tests/sync/test_daemon_self_retirement.py` and its old integration receipt are gone from the repo. |

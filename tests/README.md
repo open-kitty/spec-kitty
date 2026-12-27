@@ -273,9 +273,6 @@ automatically. Do not delete the cache merely because another worker is building
   per-PR job runs them. They are never retried, skipped, xfailed, or quarantined.
   `pytest.mark.regression` is a different thing: an issue-pinned guard of a bug
   that is already fixed, run per PR.
-- Quarantine is a Tier-3, visibility-only environmental mechanism. Its owner
-  manifest is currently empty. Deterministic correctness failures and timing
-  thresholds are never moved there to obtain green CI.
 - Stable nonempty narrow classes use explicit owned paths. Empty or genuinely
   dynamic marker sets may use generic marker discovery only with an explicit
   empty-set contract. Architectural route guards verify every required suite is

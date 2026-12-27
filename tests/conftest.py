@@ -32,11 +32,6 @@ from kernel.locks import LockAcquireTimeout, machine_file_lock
 from runtime.next._tmp_namespace import prompt_tmp_dir
 from tests._support.mission_definition import PINNED_MISSION_TYPES, supply_mission_types
 from tests._support.fixture_pollution import scrub_repo_mission_overrides
-from tests._support.quarantine import (
-    QUARANTINE_MARKER,
-    quarantine_opted_in,
-    quarantine_skip_mark,
-)
 from tests._support.repo_root_status_guard import register_repo_root_status_guard
 from tests._support.git_ceiling import drop_inherited_git_redirects, harness_git_ceilings, install_git_ceilings
 from tests._support.run_basetemp import install_run_basetemp, mark_session_outcome
@@ -326,23 +321,13 @@ def pytest_configure(config: pytest.Config) -> None:
         "markers",
         "windows_ci: Tests that require a native win32 environment — auto-skipped on non-Windows",
     )
-    # NOTE: the ``quarantine`` marker is registered canonically in pytest.ini
-    # (the single marker source of truth, #2034), which is sufficient for
-    # ``--strict-markers``. The collection chokepoint below is the enforcement
-    # mechanism (env-gated skip); it does not require a second registration here.
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     skip_windows = pytest.mark.skip(reason="windows_ci: requires sys.platform == 'win32'")
-    # Quarantine chokepoint (single, un-bypassable). Per the flakiness policy a
-    # quarantined test is held out of every normal/blocking run so it can never
-    # turn main red or block an unrelated PR; visibility requires the explicit
-    # SPEC_KITTY_RUN_QUARANTINE=1 opt-in (no hosted CI lane schedules it today).
-    apply_quarantine_skip = not quarantine_opted_in(os.environ)
-    skip_quarantine = quarantine_skip_mark()
-    # Performance chokepoint (env-gated, mirrors quarantine). A single-shot
-    # wall-clock budget test is cold-start / shared-runner bound, so it is held
-    # out of every normal PR/blocking run — it can never turn main red or block
+    # Performance chokepoint (env-gated). A single-shot wall-clock budget test
+    # is cold-start / shared-runner bound, so it is held out of every normal
+    # PR/blocking run — it can never turn main red or block
     # an unrelated PR. The live out-of-band harness is the weekly performance
     # job (`.github/workflows/ci-nightly.yml`, Sunday cron or a manual
     # workflow_dispatch, #7704), which sets
@@ -358,8 +343,6 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     for item in items:
         if item.get_closest_marker("windows_ci") and sys.platform != "win32":
             item.add_marker(skip_windows)
-        if apply_quarantine_skip and item.get_closest_marker(QUARANTINE_MARKER):
-            item.add_marker(skip_quarantine)
         if apply_performance_skip and item.get_closest_marker("performance"):
             item.add_marker(skip_performance)
 

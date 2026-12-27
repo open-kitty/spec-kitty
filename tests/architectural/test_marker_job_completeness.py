@@ -20,7 +20,8 @@ registered marker — can never be silently CI-invisible (#2034 root cause):
 closes).
 
 Live state (re-derived 2026-10-04 from ``_gate_coverage.registered_markers()``
-and ``routed_marker_names(load_gates())``; 41 registered markers). The three-state
+and ``routed_marker_names(load_gates())``; 41 registered markers; 40 since the
+``quarantine`` marker was retired on 27 Dec 2026). The three-state
 split that earlier revisions of this docstring tabulated (37 markers, 12 routed)
 described the retired multi-marker routing ledger and no longer matches the
 interim topology the live checks below see:
@@ -39,9 +40,9 @@ interim topology the live checks below see:
       routed by marker.)
   CI_INVISIBLE (13): the ``CI_INVISIBLE`` ledger below -- markers with ZERO
       collected carriers (reserved/opt-out markers no gate selects).
-  NEITHER (19): adversarial, agent, architectural, asyncio, contract,
+  NEITHER (18): adversarial, agent, architectural, asyncio, contract,
       distribution, docs_scoped, doctrine, git_repo, no_git_tmp_path,
-      no_readiness_stub, non_sandbox, quarantine, regression,
+      no_readiness_stub, non_sandbox, regression,
       requires_symlinks, slow, timeout, timing, upgrade. No gate's `-m`
       names them and no ledger entry covers them. Their carriers are held to the
       set-level orphan oracle (``test_ci_collection_completeness.py``) instead;

@@ -16847,6 +16847,24 @@
       "kind": "retired",
       "mission": "op-01MAVPD4ST50S619AZT79G0362",
       "work_package": null
+    },
+    {
+      "file": "tests/architectural/test_quarantine_marker.py",
+      "test": "test_quarantine_marker_is_registered",
+      "subject": "tests/_support/quarantine.py and the quarantine marker (tests/conftest.py, pytest.ini)",
+      "reason": "the quarantine marker is retired on the Operator's ruling of 27 Dec 2026 (\"Resolve now ... Consider deletion as a valid option\"): no CI lane has set SPEC_KITTY_RUN_QUARANTINE since the ci-quality.yml lane was removed on 27 Aug 2026 (e8cc2f444f), so its three tests ran nowhere; each was resolved and un-quarantined, leaving the marker with no carrier, and these tests checked only the retired mechanism's own wiring",
+      "kind": "retired",
+      "mission": "op-01MAWM7P4031Y43WAGY8ZSGMYB",
+      "work_package": null
+    },
+    {
+      "file": "tests/architectural/test_quarantine_marker.py",
+      "test": "test_opt_in_is_strict_and_fails_closed_to_skip",
+      "subject": "tests/_support/quarantine.py and the quarantine marker (tests/conftest.py, pytest.ini)",
+      "reason": "the quarantine marker is retired on the Operator's ruling of 27 Dec 2026 (\"Resolve now ... Consider deletion as a valid option\"): no CI lane has set SPEC_KITTY_RUN_QUARANTINE since the ci-quality.yml lane was removed on 27 Aug 2026 (e8cc2f444f), so its three tests ran nowhere; each was resolved and un-quarantined, leaving the marker with no carrier, and these tests checked only the retired mechanism's own wiring",
+      "kind": "retired",
+      "mission": "op-01MAWM7P4031Y43WAGY8ZSGMYB",
+      "work_package": null
     }
   ]
 }

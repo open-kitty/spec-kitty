@@ -85,8 +85,7 @@ here makes them hold even when nobody runs the script.
 Do not set these:
 
 - `SPEC_KITTY_SKIP_PRE_REVIEW_GATE`: it bypasses a governance gate.
-- `SPEC_KITTY_RUN_P0_REPRO` or `SPEC_KITTY_RUN_QUARANTINE`: they add test
-  suites that are expected to fail.
+- `SPEC_KITTY_RUN_P0_REPRO`: it adds test suites that are expected to fail.
 
 #### What `SPEC_KITTY_NON_INTERACTIVE` does
 

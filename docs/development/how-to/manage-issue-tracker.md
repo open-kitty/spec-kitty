@@ -284,7 +284,7 @@ false red corrupts the signal it exists to give.
 `p0_repro` tests run **only** in the nightly `p0-repro` lane. They never run in a PR's CI,
 so PRs land on green while the nightly, and therefore the release, stays blocked until the
 fix lands. The fix PR removes the marker. Do **not** use `regression` (per-PR guards for
-bugs that are already fixed) or `quarantine` (built never to run) for an open P0.
+bugs that are already fixed) for an open P0.
 Expensive QA and manual testing wait for green, and maintainers prioritize red recovery.
 See the [red-main policy](../reference/red-main-and-release-readiness.md#where-the-reproduction-runs-the-nightly-p0-repro-lane).
 

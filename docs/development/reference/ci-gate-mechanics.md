@@ -198,10 +198,10 @@ not line up with the shard that is supposed to run it.
   a test file, run the marker-related tests in `tests/architectural/`, not just
   one of them.
 
-### Moving a slow / stress / quarantine test can red the marker baseline
+### Moving a slow / stress test can red the marker baseline
 
 - **Trips it:** relocating or renaming a test that carries a budget marker
-  (`slow`, `stress`, `quarantine`). Its node-id changes, so the pinned baseline
+  (`slow`, `stress`). Its node-id changes, so the pinned baseline
   set gains a "new" node and loses the old one, and the growth check reads that
   as new slow surface.
 - **Symptom:** the marker-baseline architectural gate reds even though it is the

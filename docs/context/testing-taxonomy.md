@@ -10,7 +10,7 @@ audience:
 ---
 ## Context: Testing Taxonomy
 
-Canonical categories for tests in this project's `tests/` tree. Each category is a pytest marker registered in `pytest.ini` `[pytest] markers`, which registers 41 markers; this page describes the ones a test author chooses most often. The others are `stress`, `timing`, `performance`, `regression`, `p0_repro`, `quarantine`, `corpus`, `agent`, `upgrade`, `docs_scoped` and `no_git_tmp_path`; their meaning is in `pytest.ini`.
+Canonical categories for tests in this project's `tests/` tree. Each category is a pytest marker registered in `pytest.ini` `[pytest] markers`, which registers 40 markers; this page describes the ones a test author chooses most often. The others are `stress`, `timing`, `performance`, `regression`, `p0_repro`, `corpus`, `agent`, `upgrade`, `docs_scoped` and `no_git_tmp_path`; their meaning is in `pytest.ini`.
 
 Two architectural tests guard markers. `tests/architectural/test_fast_tier_marker_completeness.py` requires every test under the `make test-fast` directories to carry a marker that the fast-tier expression (`FAST_TIER_MARKERS` in the `Makefile`) names, so it is not silently deselected. `tests/architectural/test_marker_job_completeness.py` checks that every registered marker has a CI home. No test requires a module-level `pytestmark` in every file.
 
