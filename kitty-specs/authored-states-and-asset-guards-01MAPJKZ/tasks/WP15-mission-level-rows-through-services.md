@@ -152,6 +152,13 @@ spec-kitty agent action implement WP15 --agent <name> --mission authored-states-
   3. Decision rows: `DecisionPointResolved` only for `resolved` (`terminal_outcome` constant); deferral and cancellation are their own rows (`emit_decision_deferred`, `emit_decision_canceled`), wired where `decision defer` / `cancel` reach `emit_decision_resolved` today. The decision-point reopen pair stays Core's (FR-009, WP18).
   4. Delete the Python-package payload classes and `validate_event` calls these builders used.
 
+> **Events full-cut WP08 (Mission rows), draft spec-kitty-events #443 @ 9f1eaab0, 27 Dec.**
+> - **Rows:** `MissionRow` is typed, with 32 variants. The envelope carries `mission_id`, `definition` and `at`. Mission lines are stored in the nested form and follow the same retry rule as the WP ledger: one `Idempotency-Key` per logical write.
+> - **Refused envelope fields:** `row_version`, `timestamp`, `aggregate_*`, `schema_version` and `project_*`. Build every row from the generated client's typed variant only; never from a dict.
+> - **FollowUp:** a commit-kind FollowUp row with `pr_number: null` is refused. Core either sends the PR number or uses a non-commit kind. Check `emit_follow_up_recorded`.
+> - **Retrospective:** `record_path` is kept (Operator ruling in the Events session). Core keeps writing it.
+> Re-read the shapes from the released rc, not this note.
+
 ### Subtask T070 – Write Mission-level rows through the seam
 
 - **Steps**:
