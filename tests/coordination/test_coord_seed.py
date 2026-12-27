@@ -1011,6 +1011,16 @@ def test_owned_empty_pre_fix_seed_restores_against_owned_root_not_repository_roo
     assert location.seed is not None
     assert location.seed.carried  # non-empty: _restore_root_files actually iterates
     assert event_ids(location.path / _STATUS_LOG) == root_ids_before
+    # #8617: the seed is committed on the coordination branch, in the coordination worktree; it used
+    # to be refused (safe_commit ran in the owned checkout) and left untracked, retry after retry.
+    assert location.seed.commit_refused is None, location.seed.warnings
+    assert location.seed.coord_commit is not None
+    committed_log = subprocess.run(
+        ["git", "-C", str(coord.repo_root), "show", f"{coord.coordination_branch}:kitty-specs/{coord.mission_dir_name}/{_STATUS_LOG}"],
+        capture_output=True,
+        text=True,
+    )
+    assert committed_log.returncode == 0, committed_log.stderr
     # the owned checkout's committed root copy is untouched (clean -> C-004 no-op),
     # and git never ran against the bare repository-root checkout for this path.
     owned_status = subprocess.run(

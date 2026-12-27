@@ -809,6 +809,20 @@ def _commit_partition_group(
                 kind=kind,
                 primary_paths_created_this_invocation=primary_paths_created_this_invocation,
             )
+        elif owned is not None and _owned_routes_through_coordination(owned, placement):
+            # #8617: an owned coordination Mission's coordination-kind artifact lands on the
+            # coordination branch, checked out in the coordination worktree under
+            # ``owned.repository_root``; committing it in the owned checkout was always refused.
+            worktree_root, commit_paths = _materialise_coord_worktree(
+                owned.repository_root,
+                mission_slug,
+                placement,
+                files,
+                kind=kind,
+                primary_paths_created_this_invocation=primary_paths_created_this_invocation,
+                owned=owned,
+                mid8=_mid8_from_meta_dir(owned.mission_dir, mission_slug),
+            )
         elif owned is not None:
             worktree_root, commit_paths = owned.owned_root, files
         elif closed is not None:
@@ -1495,6 +1509,7 @@ def _materialise_coord_worktree(
     kind: MissionArtifactKind,
     primary_paths_created_this_invocation: frozenset[Path] | None = None,
     owned: OwnedCheckout | None = None,
+    mid8: str | None = None,
 ) -> tuple[Path, tuple[Path, ...]]:
     """Resolve (materialise on demand) the coordination worktree and stage artifacts.
 
@@ -1566,7 +1581,8 @@ def _materialise_coord_worktree(
 
     # DD-3 / INV-3 site 1 (fail loud, NOT silent primary fallback): a coordination-
     # routed mission with no resolvable mission_id cannot reach its coord surface.
-    mid8 = _resolve_mid8(repo_root, mission_slug)
+    if mid8 is None:
+        mid8 = _resolve_mid8(repo_root, mission_slug)
     if mid8 is None:
         raise CoordWorktreeResolutionError(
             f"Coordination-routed mission {mission_slug!r} has no resolvable "
@@ -1602,22 +1618,40 @@ def _resolve_mid8(repo_root: Path, mission_slug: str) -> str | None:
     """Load meta.json and derive mid8 for worktree resolution."""
     try:
         from mission_runtime import MissionArtifactKind, placement_seam
-        from specify_cli.lanes.branch_naming import resolve_mid8
-        from specify_cli.mission_metadata import load_meta
         from specify_cli.missions._read_path_resolver import MissionSelectorAmbiguous
 
         feature_dir = placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.PRIMARY_METADATA)
+    except MissionSelectorAmbiguous:
+        # C-002: propagate ambiguity — do not swallow it silently.
+        raise
+    except Exception:
+        return None
+    return _mid8_from_meta_dir(feature_dir, mission_slug)
+
+
+def _mid8_from_meta_dir(feature_dir: Path, mission_slug: str) -> str | None:
+    """The mid8 the ``meta.json`` in *feature_dir* records, or ``None`` when it records no usable id."""
+    try:
+        from specify_cli.lanes.branch_naming import resolve_mid8
+        from specify_cli.mission_metadata import load_meta
+
         meta = load_meta(feature_dir, allow_missing=True, on_malformed="none")
         raw_mid = meta.get("mission_id") if meta else None
         if not isinstance(raw_mid, str) or len(raw_mid) < 8:
             return None
         result: str | None = resolve_mid8(mission_slug, mission_id=raw_mid)
         return result
-    except MissionSelectorAmbiguous:
-        # C-002: propagate ambiguity — do not swallow it silently.
-        raise
     except Exception:
         return None
+
+
+def _owned_routes_through_coordination(owned: OwnedCheckout, placement: CommitTarget) -> bool:
+    """#8617: does this owned commit belong on the coordination branch rather than the owned write branch?
+
+    True for a coordination-topology Mission (``lanes_with_coord``, ``coord``) whose kind-aware
+    placement is not the owned checkout's own write branch, i.e. a coordination-kind artifact.
+    """
+    return bool(routes_through_coordination(owned.topology)) and placement.ref != owned.write_branch
 
 
 def _is_directly_in_worktree(path: Path, worktree: Path) -> bool:
