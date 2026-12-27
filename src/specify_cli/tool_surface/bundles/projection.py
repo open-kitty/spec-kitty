@@ -235,7 +235,7 @@ _PLUGIN_NAME = "spec-kitty"
 _PLUGIN_DESCRIPTION = "Spec-Driven Development toolkit: turn agreed intent into a specified, planned, implemented and reviewed result, under a charter you control."
 _PLUGIN_HOMEPAGE = f"{DOCS_BASE_URL}/"
 _PLUGIN_REPOSITORY = PROJECT_URL
-_PLUGIN_LICENSE = "MIT"
+_PLUGIN_LICENSE = "EUPL-1.2+"
 _PLUGIN_AUTHOR: dict[str, str] = {
     "name": "Spec Kitty",
     "url": _PLUGIN_REPOSITORY,

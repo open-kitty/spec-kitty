@@ -16,6 +16,8 @@ Use EXACTLY these five sections, in this order. An ad-hoc body
 
 closes #<n>
 
+- [ ] I agree to the [Developer Certificate of Origin 1.1](https://github.com/open-kitty/spec-kitty/blob/main/DCO), and every commit in this pull request carries a `Signed-off-by:` line (`git commit -s`).
+
 ## Change
 
 <!-- First paragraph: what changes for a user or operator, in plain language.

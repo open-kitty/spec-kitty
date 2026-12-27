@@ -20,7 +20,9 @@ related:
 
 Hi there! We're thrilled that you'd like to contribute to Spec Kitty. Contributions to this project are [released](https://help.github.com/articles/github-terms-of-service/#6-contributions-under-repository-license) to the public under the [project's open source license](https://github.com/open-kitty/spec-kitty/blob/main/LICENSE).
 
-Inbound equals outbound: the project is licensed under the [EUPL-1.2](https://github.com/open-kitty/spec-kitty/blob/main/LICENSE), and by contributing you license your contribution under the EUPL-1.2 and confirm that you have the right to do so. A contribution to a bundled third-party component that [NOTICE](https://github.com/open-kitty/spec-kitty/blob/main/NOTICE) lists is made under that component's license. Keep existing copyright and author lines as they are.
+Inbound equals outbound: the project is licensed under the [EUPL-1.2 or later](https://github.com/open-kitty/spec-kitty/blob/main/LICENSE), and by contributing you license your contribution under the EUPL-1.2 or later and confirm that you have the right to do so. A contribution to a bundled third-party component that [NOTICE](https://github.com/open-kitty/spec-kitty/blob/main/NOTICE) lists is made under that component's license. Keep existing copyright and author lines as they are.
+
+Every commit carries a `Signed-off-by:` line with your real name and email, made with `git commit -s`. By signing off you certify the [Developer Certificate of Origin 1.1](https://github.com/open-kitty/spec-kitty/blob/main/DCO) for that commit; the pull request template asks you to confirm it.
 
 Spec Kitty is inspired by GitHub's [Spec Kit](https://github.com/github/spec-kit). Please preserve upstream attribution when referencing historical work or documentation.
 

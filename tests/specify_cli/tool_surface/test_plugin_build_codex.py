@@ -80,7 +80,7 @@ def _valid_manifest() -> dict[str, object]:
         "author": {"name": "Spec Kitty"},
         "homepage": "https://open-kitty.github.io/spec-kitty/",
         "repository": "https://github.com/open-kitty/spec-kitty",
-        "license": "MIT",
+        "license": "EUPL-1.2+",
         "requires_local_executor": True,
         "interface": {
             "displayName": "Spec Kitty",

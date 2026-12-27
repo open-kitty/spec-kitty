@@ -106,7 +106,7 @@ def test_manifest_identity_and_links(tmp_path: Path, projector: type, label: str
 
     assert payload["homepage"] == "https://open-kitty.github.io/spec-kitty/", label
     assert payload["repository"] == "https://github.com/open-kitty/spec-kitty", label
-    assert payload["license"] == "MIT", label
+    assert payload["license"] == "EUPL-1.2+", label
 
 
 # ---------------------------------------------------------------------------

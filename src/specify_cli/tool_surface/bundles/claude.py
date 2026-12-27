@@ -296,7 +296,7 @@ class ClaudeBundleProjector:
             },
             "homepage": _PROJECT_HOMEPAGE,
             "repository": _PROJECT_URL,
-            "license": "MIT",
+            "license": "EUPL-1.2+",
             "skills": skills,
         }
 

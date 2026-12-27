@@ -94,7 +94,7 @@ _PROJECT_HOMEPAGE = f"{DOCS_BASE_URL}/"
 _PROJECT_DOCS_URL = f"{DOCS_BASE_URL}/"
 _PROJECT_SUPPORT_URL = f"{_PROJECT_URL}/issues"
 _PROJECT_PRIVACY_URL = f"{docs_url('api/privacy')}/"
-_LICENSE = "MIT"
+_LICENSE = "EUPL-1.2+"
 
 # Square brand asset declared as ``./assets/logo.png`` and staged from the
 # package so a wheel install ships it too.

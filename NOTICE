@@ -1,15 +1,40 @@
 Spec Kitty
+Copyright (c) 2026 Open Kitty Community and contributors
 Copyright (c) 2026 Spec Kitty, Inc.
 Copyright (c) 2026 Open Kitty Community
 
-Spec Kitty's own code is licensed under the EUPL-1.2 (European Union Public
-Licence, version 1.2); see LICENSE.
+Spec Kitty's own code is licensed by Open Kitty Community and contributors
+under the EUPL-1.2 or, at your option, any later version of the EUPL
+(SPDX: EUPL-1.2+); see LICENSE.
 
-Earlier grants under the MIT License: every revision of main before the commit
-that added this paragraph, and the releases made from those revisions, remain
-available under the MIT License. Its text and copyright lines, including
-GitHub, Inc.'s, are kept in LICENSE-MIT. The last MIT release is the tag
-v4.0.0rc9.
+Output exception
+----------------
+
+As an additional permission, the Licensor grants everyone the right to use,
+copy, modify and distribute, on any terms they choose and without the
+obligations of the EUPL, the files that the Work generates in, or copies
+into, a user's project. These include templates, command files, skills and
+doctrine, and any other output of running the Work. This permission covers
+only those generated or copied files, as they sit in a user's project. It
+does not cover the Work itself, its source code, or copies of the Work
+distributed as such, which remain under the EUPL.
+
+(Draft wording, identical in Spec Kitty, Spec Kitty Charter, Spec Kitty
+Events and DocKitty. To be checked by a lawyer before it takes effect.)
+
+Earlier grants under the MIT License
+------------------------------------
+
+Every revision of main before the commit that added this paragraph, and the
+releases made from those revisions, remain available under the MIT License.
+Its text and copyright lines are kept in LICENSE-MIT:
+
+  Copyright GitHub, Inc.
+  Copyright (c) 2026 Spec Kitty, Inc.
+  Copyright (c) 2026 Open Kitty Community
+
+Their MIT terms still apply to the code released under them. The last MIT
+release is the tag v4.0.0rc9.
 
 This repository also bundles the third-party components listed below.
 Each remains under its own terms, which apply to that component only.

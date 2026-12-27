@@ -238,6 +238,8 @@ See the [Contributing guide](docs/development/contributing.md) for contribution 
 
 ## License
 
-Spec Kitty is released under the [EUPL-1.2](LICENSE). Releases up to v4.0.0rc9 remain available under the
-[MIT License](LICENSE-MIT), which also keeps GitHub's Spec Kit copyright notice.
-Bundled third-party components keep their own licenses; see [NOTICE](NOTICE).
+Spec Kitty is released under the [EUPL-1.2](LICENSE) or later by Open Kitty Community and contributors. Releases up to
+v4.0.0rc9 remain available under the [MIT License](LICENSE-MIT), which keeps the GitHub, Inc. (Spec Kit) and
+Spec Kitty, Inc. copyright notices. Files Spec Kitty generates or copies into your project (templates, command files,
+skills, doctrine) may be used on any terms, and bundled third-party components keep their own licenses; see
+[NOTICE](NOTICE). Contributions are signed off under the [DCO](DCO).

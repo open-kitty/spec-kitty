@@ -153,7 +153,7 @@ def test_claude_code_bundle_plugin_json_exists(tmp_path: Path) -> None:
     # Claude reads its own manifest format, so the Agent Plugins reduction drops
     # $schema while keeping the identity and link fields every directory needs.
     assert "$schema" not in payload
-    assert payload["license"] == "MIT"
+    assert payload["license"] == "EUPL-1.2+"
     assert "version" in payload
 
 
