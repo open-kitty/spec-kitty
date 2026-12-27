@@ -16,12 +16,13 @@ from pathlib import Path
 
 import pytest
 
-from mission_runtime import ActionContextError, Establishment, MissionArtifactKind, MissionTopology, TopologySurface, placement_seam
+from mission_runtime import ActionContextError, Establishment, MissionArtifactKind, MissionTopology, SeedReport, TopologySurface, placement_seam
 from specify_cli.coordination.coherence import is_coordination_kind_file
 from specify_cli.coordination.coord_seed import (
     COORD_SEED_TRAILER,
     CoordBranchUndeclaredAndAbsent,
     CoordSeedForkRefused,
+    _SeedRequest,
     _walk_root_coord_relpaths,
     establish_coord_write_location,
 )
@@ -1410,3 +1411,99 @@ def test_owned_write_location_finds_the_workspace_it_materialized(tmp_path: Path
 
     assert location.surface_root.resolve().is_relative_to(coord.repo_root.resolve()), location
     assert location.path.is_dir(), location
+
+
+def _owned_request_after_another_writer_seeded(tmp_path: Path) -> tuple[CoordMission, _SeedRequest]:
+    """#8600: an owned request (``repo_root`` is the owned checkout) whose surface another writer already seeded.
+
+    The coordination worktree lives under ``owned.repository_root``, never under the owned checkout, so a
+    probe of ``request.repo_root`` reads it as UNMATERIALIZED even while it holds the seeded Mission dir.
+    """
+    coord = make_prefix_coord_mission(tmp_path, MissionTopology.COORD, worktree="empty")
+    # The other writer: its seed lands first and commits the Mission dir on the coordination branch.
+    first = establish_coord_write_location(coord.repo_root, coord.mission_dir_name, MissionArtifactKind.STATUS_STATE, owned=None)
+    assert first.establishment is Establishment.SEEDED and first.seed is not None and first.seed.coord_commit is not None
+    owned_root = tmp_path / "owned-checkout"
+    subprocess.run(["git", "-C", str(coord.repo_root), "checkout", "--detach", "-q"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(coord.repo_root), "worktree", "add", "-q", str(owned_root), coord.target_branch], check=True, capture_output=True)
+    owned = mint_test_fact(
+        repository_root=coord.repo_root,
+        owned_root=owned_root,
+        mission_dir=owned_root / "kitty-specs" / coord.mission_dir_name,
+        mission_slug=coord.mission_dir_name,
+        write_branch=coord.target_branch,
+        topology=MissionTopology.COORD,
+    )
+    assert probe_coord_state(coord.repo_root, coord.mission_dir_name, coord.mid8, coordination_branch=coord.coordination_branch) is CoordState.MATERIALIZED
+    assert probe_coord_state(owned_root, coord.mission_dir_name, coord.mid8, coordination_branch=coord.coordination_branch) is CoordState.UNMATERIALIZED
+    request = _SeedRequest(
+        repo_root=owned_root,
+        mission_slug=coord.mission_dir_name,
+        mission_dir_name=coord.mission_dir_name,
+        mid8=coord.mid8,
+        mission_id=_read_mission_id_for(coord),
+        coordination_branch=coord.coordination_branch,
+        coord_worktree=coord.coord_worktree_path,
+        root_mission_dir=owned.mission_dir,
+        owned=owned,
+    )
+    return coord, request
+
+
+def test_owned_locked_seed_probes_the_coordination_worktree_where_it_lives(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#8600: the locked seed probe finds an owned checkout's seeded workspace and never re-seeds over it."""
+    from specify_cli.coordination import coord_seed as cs
+
+    coord, request = _owned_request_after_another_writer_seeded(tmp_path)
+    _, branch_before = _refs(coord)
+    ids_before = event_ids(coord.coord_mission_dir / _STATUS_LOG)
+    merges: list[bool] = []
+    real_merge_and_commit = cs._run_merge_and_commit
+
+    def _recording_merge_and_commit(req: _SeedRequest, *, in_place: bool, restored_from_branch: tuple[str, ...] = ()) -> SeedReport:
+        merges.append(True)
+        report: SeedReport = real_merge_and_commit(req, in_place=in_place, restored_from_branch=restored_from_branch)
+        return report
+
+    monkeypatch.setattr(cs, "_run_merge_and_commit", _recording_merge_and_commit)
+
+    report = cs._seed_coord_surface_locked(request)
+
+    assert merges == [], "the locked seed re-seeded over a Mission dir another writer had already seeded"
+    assert report == SeedReport()
+    assert _refs(coord)[1] == branch_before
+    assert event_ids(coord.coord_mission_dir / _STATUS_LOG) == ids_before
+
+
+def test_owned_seed_rename_onto_a_seeded_dir_reprobes_where_it_lives(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#8600: "Directory not empty" from the seed rename is the other writer's win, not a failure.
+
+    The re-probe after the failed rename must look where an owned checkout's coordination worktree
+    lives; probing the owned checkout read UNMATERIALIZED and re-raised the ``OSError``.
+    """
+    import errno
+
+    from specify_cli.coordination import coord_seed as cs
+
+    coord, request = _owned_request_after_another_writer_seeded(tmp_path)
+    _, branch_before = _refs(coord)
+    ids_before = event_ids(coord.coord_mission_dir / _STATUS_LOG)
+    rename_errors: list[int | None] = []
+    real_rename = os.rename
+
+    def _recording_rename(src: str | Path, dst: str | Path) -> None:
+        try:
+            real_rename(src, dst)
+        except OSError as exc:
+            rename_errors.append(exc.errno)
+            raise
+
+    monkeypatch.setattr(os, "rename", _recording_rename)
+
+    report = cs._run_merge_and_commit(request, in_place=False)
+
+    assert rename_errors == [errno.ENOTEMPTY], rename_errors
+    assert report == SeedReport()
+    assert _refs(coord)[1] == branch_before
+    assert event_ids(coord.coord_mission_dir / _STATUS_LOG) == ids_before
+    assert not list((coord.coord_worktree_path / "kitty-specs").glob(f".{coord.mission_dir_name}.seed-*"))

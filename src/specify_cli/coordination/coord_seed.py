@@ -954,6 +954,8 @@ def _materialize_for_write(
         # coordination-routed Mission whose branch is merely undeclared,
         # silently leaving the worktree UNMATERIALIZED.
         materialize_coord_surface_for_write(repo_root, mission_slug, coordination_branch=coordination_branch, mid8=mid8)
+    # ``repo_root`` is the caller's checkout: the non-owned arm materializes under it, while the owned
+    # arm establishes the workspace under ``owned.repository_root``. Probe where it was made (#8600).
     return probe_coord_state(_coord_root(repo_root, owned), mission_slug, mid8, coordination_branch=coordination_branch)
 
 
