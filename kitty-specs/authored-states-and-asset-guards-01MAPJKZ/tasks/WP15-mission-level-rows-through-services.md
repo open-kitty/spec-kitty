@@ -160,10 +160,10 @@ spec-kitty agent action implement WP15 --agent <name> --mission authored-states-
 > Re-read the shapes from the released rc, not this note.
 
 > **Events cut WP09 details (Operator rulings, 27 Dec; final shapes on #443):**
-> - **New Mission row `StepTransitionRefused`:** `{run_id, from_step, event, actor, guard_outcomes (≥1), authority?, agent?, model?}`. It moves no position. Core writes one when `next` refuses a step transition with `STEP_TRANSITION_NO_GUARD_PASSES`, carrying the evaluated guard outcomes. The row set is now 33 variants.
-> - **`agent`/`model`:** optional on all 13 rows that carry `actor`, `MissionCreated` and `MissionClosed` included.
+> - **New Mission row `StepTransitionRefused`:** `{run_id, from_step, event, actor (a RunActor record, as on NextStepIssued, carrying model and tool), guard_outcomes (≥1), authority?}`; it has no `agent`/`model` member (corrected on #443 @ 35b59229). It moves no position. Core writes one when `next` refuses a step transition with `STEP_TRANSITION_NO_GUARD_PASSES`, carrying the evaluated guard outcomes. The row set is now 33 variants.
+> - **`agent`/`model`:** optional on the 13 rows whose `actor` is a text handle, `MissionCreated` and `MissionClosed` included.
 > - **`guard_outcomes`:** optional on `NextStepIssued` and `MissionRunCompleted`, not on `NextStepAutoCompleted`.
-> - **`authority`:** optional on `NextStepIssued`, `NextStepAutoCompleted` and `MissionRunCompleted`.
+> - **`authority`:** optional on `NextStepIssued`, `NextStepAutoCompleted`, `MissionRunCompleted` and `StepTransitionRefused`.
 > - **`StateName`:** at most 64 code points. Names compare by code point, with no normalisation. Core's supply check uses the same rule.
 > - **Patterns:** every pattern is anchored at the end, so a trailing newline is refused everywhere. Core strips no values and sends exactly what it authors.
 
