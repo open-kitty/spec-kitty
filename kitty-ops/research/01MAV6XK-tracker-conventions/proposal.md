@@ -242,6 +242,21 @@ No Core milestone fits Charter-consumption work that comes after 4.0. For exampl
 
 **Q21:** create Core **M14 Governance delivered at every step**. Draft "Done when": every governance input a Mission step needs (directives, tactics, anti-patterns, profiles in force) comes from the Charter provider and is delivered at the step that uses it, with no local fallback, and the transitional limitations M1 recorded are closed or explicitly accepted. Candidates to move there include #8380. The Core session confirms the issue list. Alternative: widen M1's "Done when". I advise against it, because M1 is a release gate.
 
+### Added after the Core triage's label notes (`claude/core-issue-triage-1798357032`, `kitty-ops/research/01MAV6X9H6DYWXWG7DJBYR9NGE/core-issue-triage-2026-12-27.md`)
+
+| Note | Recommendation |
+|---|---|
+| `domain:charter` has no code domain since `src/charter` was deleted (it is on 7 open issues) | **Q22:** rename it to `domain:governance-provider`, covering `core/governance_provider.py`, `core/charter_provider.py` and the client pin. Move `domain:glossary` (1 open) and `domain:agent-profiles` (5 open) to `legacy:*`, and `domain:orchestrator` (8 open, API withdrawn in #8569) to `legacy:orchestrator`. Re-home those open issues to the domain whose code their fix edits (Core triage). |
+| "Owned by an in-flight umbrella", "supersede once N lands" | No label. Use a native sub-issue under the umbrella plus `blocked_by N`, and a `Supersede when: N lands` line at the top of the body. This is the same route as the Events gap ("resolves when X lands"). |
+| Nightly escalation stamps every red as a P0 Bug | Core-local, and a code change rather than a convention: `nightly_escalation.py` is Core's. Until it changes, triage moves a stale-test red to `triage:needs-investigation` and retypes it after diagnosis. Flag for the Core session. |
+| Defect only in an old, unpatched release (#8397, #8461) | **Q23:** close as `completed` when main is fixed, citing the version that carries the fix. Close as `not_planned` only when no fix is wanted. No label. |
+| Deferral: open `status:deferred` against closing `not_planned` with a trigger | **Q24:** `status:deferred` (open, with `Reopen when:`) means "wanted, not now". Closing `not_planned` means "not wanted"; a closed issue carries no trigger. One rule for all six repos. |
+| `design-spike` and `research` used as synonyms | **Q25:** merge `research` (6 open / 16 closed / 1 PR) into `design-spike` and describe it as "design or research needed before implementation". It is offered in the shared set as optional; this also answers doc-kitty's Q19. |
+| Harness adaptation has no marker apart from `domain:skills` | No new Core label: harness adaptation is code in `skills/` and `agent_utils/`. Wayfinder's `area:harness` carries the architectural responsibility. Revisit if Core grows a distinct harness module. |
+| Partly-residue issues carry no `legacy:*` | The rule stands: `legacy:*` only on closed issues. A live part keeps the domain its fix edits. |
+| Missing `domain:*` on 15 open issues; stale `triage:needs-revision` and `status:triage` | Per-issue triage (Core session). |
+| #2771's other half is in the closing org (`spec-kitty/spec-kitty-open-packs#217`) | Re-file it in `open-kitty/open-packs` with a `Moved from` header (the Core guide's move rule). |
+
 ## 6. Inputs still wanted from the per-repo sessions (via the dispatcher)
 
 - Label gaps they meet while triaging, especially Events (Q5, Q6, Q11) and doc-kitty (Q8, Q9).
