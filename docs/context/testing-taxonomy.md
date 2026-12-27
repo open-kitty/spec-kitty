@@ -3,7 +3,7 @@ title: 'Context: Testing Taxonomy'
 description: 'Glossary context for the testing taxonomy: the canonical pytest-marker categories for the tests/ tree and how to choose markers for a new test file.'
 doc_status: active
 kind: Explanation
-updated: '2026-11-13T00:00:00Z'
+updated: '2026-12-27T00:00:00Z'
 audience:
 - profile: internal/lead-developer
   guidance_text: Read this to choose the markers for a new test file and to know which markers CI selects by name.
@@ -391,7 +391,7 @@ Terms the architectural gates use. They moved here from the Charter context page
 
 | | |
 |---|---|
-| **Definition** | A public symbol (function, class, constant) exported by a module but not referenced by any other module or test in the codebase, as detected by `tests/architectural/test_no_dead_symbols.py`. Distinguished from module-level dead code (an entire module with no importers). Symbol-level findings are reported per file. |
+| **Definition** | A public symbol (function, class, constant) exported by a module but not referenced by any other module in the codebase. No standing gate detects it (the `test_no_dead_symbols.py` gate was retired, #5497); a Mission's review step scans the public symbols that Mission added. Distinguished from module-level dead code (an entire module with no importers). Symbol-level findings are reported per file. |
 | **Context** | Testing Taxonomy |
 | **Status** | canonical |
 | **Applicable to** | `2.x` |
@@ -403,7 +403,7 @@ Terms the architectural gates use. They moved here from the Charter context page
 
 | | |
 |---|---|
-| **Definition** | The project convention that every Python module with a public API declares an `__all__` list enumerating its exported symbols. The `test_no_dead_symbols.py` architectural gate scans the union of a module's `__all__` members and every public (non-underscore) module-level `def`, `class` and assignment (#470). A public name outside `__all__` that is used inside its own module is not dead; an `__all__` member used only inside its own module still is, because `__all__` claims a cross-module export. |
+| **Definition** | The project convention that every Python module with a public API declares an `__all__` list enumerating its exported symbols. Binding for `src/kernel/` (charter C-007) and enforced by review; the `test_no_dead_symbols.py` gate that once scanned it was retired (#5497). |
 | **Context** | Testing Taxonomy |
 | **Status** | canonical |
 | **Applicable to** | `2.x` |

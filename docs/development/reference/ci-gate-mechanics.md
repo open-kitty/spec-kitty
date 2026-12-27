@@ -3,7 +3,7 @@ title: 'CI and Architectural Gate Mechanics'
 description: 'What trips each spec-kitty CI gate — marker gates, the architectural battery, docs-freshness registration, and accept-to-consolidate close-out — with symptom and repro.'
 doc_status: active
 kind: Reference
-updated: '2026-12-22T00:00:00Z'
+updated: '2026-12-27T00:00:00Z'
 audience:
 - profile: internal/maintainer
   guidance_text: Written for the Maintainer reader.
@@ -261,10 +261,6 @@ architectural jobs: the always-on `architectural-fast` job and the two legs of
 Pre-run the targeted gate files before pushing. A useful invocation base
 for these is `PYTHONPATH=src -o addopts=""` so collection matches CI.
 
-- **Dead-symbol gate** (`tests/architectural/test_no_dead_symbols.py`): a new
-  public symbol in a module's `__all__` that no other `src/` file imports fails.
-  Fix by trimming `__all__` to genuinely public symbols — test-only helpers stay
-  importable but out of `__all__`.
 - **Clock call-ban** (`tests/architectural/test_clock_call_ban.py`):
   `time.time()` / `.now()` / `.utcnow()` / `.today()` anywhere (including tests)
   outside `src/kernel/clock.py` fails. Import from `kernel.clock` instead.
@@ -355,25 +351,6 @@ runs on a prose-only PR.
 - **CI Aggregate** re-points to the matched CI Modules run after re-verifying it,
   and fails with "re-run CI Modules to execute" if it cannot. Re-run CI Modules,
   not Aggregate.
-
-### Moving or renaming a symbol that is dead-symbol allowlisted
-
-The dead-symbol allowlist lives in `tests/architectural/dead_symbol_allowlist.yaml`
-and is keyed by `(module, name)`: `module` is the module whose `__all__` declares
-the name. No body hash is stored
-([ADR 2026-10-01-1](../../adr/4.x/2026-10-01-1-dead-symbol-allowlist-module-name-identity.md)).
-
-- **Editing the body** of an allowlisted symbol costs nothing: no allowlist edit.
-- **Renaming or moving** one makes the gate report the old entry `GONE` (for a
-  move, with a "probably moved to `X`" hint) and the new location as an
-  offender. Update `module:` or `name:` of that entry in the YAML file.
-- **Adding an entry** needs a declared `category_*`, a rationale (its own or
-  inherited from the category -- see
-  [declaring a new category](../how-to/add-architectural-gate-exemption.md#declaring-a-new-category)),
-  and an `issue` where the category sets `requires_issue: true`. Try wiring the symbol, dropping it from
-  `__all__` or deleting it first.
-
-Never weaken the gate to get past it.
 
 ### A scanner that swallows a parse failure reds the parse fail-closed gate
 

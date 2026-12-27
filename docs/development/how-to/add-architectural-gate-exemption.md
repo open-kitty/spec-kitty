@@ -1,9 +1,9 @@
 ---
 title: Add an exemption to an architectural gate
-description: 'How to exempt a source site from a tests/architectural gate by content, never by line number: hand-curated allowlists, census gates and the dead-symbol YAML.'
+description: 'How to exempt a source site from a tests/architectural gate by content, never by line number: hand-curated allowlists and census gates.'
 doc_status: active
 kind: How-To
-updated: '2026-12-22T00:00:00Z'
+updated: '2026-12-27T00:00:00Z'
 audience:
 - profile: internal/maintainer
   guidance_text: Written for the Maintainer reader.
@@ -28,15 +28,13 @@ anywhere under `tests/architectural/`, and its own exemption set is pinned empty
 A **stale entry** is one whose file was deleted or renamed, or whose site is now clean.
 Under the charter's Allowlist Policy a stale entry should not fail a gate: the gate reports it
 by name, and you remove it in the same change (charter `.kittify/charter/charter.md`, Allowlist Policy). A site that is
-not exempted still fails its gate. Some gates still fail on a stale entry (the hand-curated
-lists, and the dead-symbol gate's `GONE` check); those remaining discrepancies belong to
-Operation Shattered Glass under #8399.
+not exempted still fails its gate. Some hand-curated lists still fail on a stale entry;
+those remaining discrepancies belong to Operation Shattered Glass under #8399.
 
 | Kind | Examples | Entry form | Stale entry |
 |---|---|---|---|
 | Hand-curated | join allowlist, kernel import exemptions, os-detect `_exemptions/os-detect-ban-*.txt`, `_exemptions/root_vacuous_denial.txt` | content descriptor | reported; remove it (some of these gates still fail on one, #8399) |
 | Census | destructive-op, mutation-ownership, overwrite-ownership gates | `CensusKey(...)` | reported (a warning); remove it |
-| Dead-symbol YAML | `test_no_dead_symbols.py` via `tests/architectural/dead_symbol_allowlist.yaml` | `(module, name)` entry with a category and rationale | reported; remove it (the `GONE` check still fails on one, #8399) |
 
 ## 2a. Hand-curated gate: add a content descriptor
 
@@ -72,50 +70,6 @@ CensusKey(rel="src/...", qualname="...", token_line="...", op="...", op_ordinal=
 `op_ordinal` counts identical `(qualname, token_line, op)` sites in source order. A second
 identical operation in the same function therefore becomes a new, unexpected site and fails
 the gate.
-
-## 2c. Dead-symbol gate: add a YAML entry
-
-First try to wire the symbol, drop it from `__all__`, or delete it. If an exemption is
-genuinely warranted, append an entry under `entries:` in
-`tests/architectural/dead_symbol_allowlist.yaml`:
-
-```yaml
-- module: specify_cli.example.module   # the module whose __all__ declares the name
-  name: ExampleSymbol
-  category: category_c_example         # must be declared under categories:
-  rationale: why this public symbol has no src/ caller yet  # optional -- see below
-  issue: '#1234'                       # required where the category sets requires_issue: true
-```
-
-An entry's `rationale:` is optional: if omitted, the gate falls back to its
-category's rationale (loader rule L6 — the *effective* rationale is never
-empty, but an entry does not have to restate its category's reason). Give an
-entry its own `rationale:` only when this specific symbol needs a reason
-beyond the category's.
-
-The loader (`tests/architectural/_dead_symbol_allowlist.py`) refuses unknown keys
-(never add `line:` or `body_hash:`), a present-but-empty rationale, an undeclared category, a
-duplicate `(module, name)`, and a declared category with no entries.
-
-### Declaring a new category
-
-A new `category_*` is declared under `categories:`, with its own required rationale and
-`requires_issue` policy:
-
-```yaml
-categories:
-  category_x_example:
-    rationale: a one-line reason every entry in this category shares
-    requires_issue: false   # true forces every entry (and the widened section) to carry issue:
-```
-
-Rule L9 refuses a category with no entries (no tombstones): declare the category and its
-first entry in the same change, and delete the category once its last entry is removed.
-
-A body edit to an allowlisted symbol needs no allowlist edit. A move or rename is
-reported as a `GONE` entry plus a new offender; update the entry's `module:` or `name:`.
-See [CI and Architectural Gate Mechanics](../reference/ci-gate-mechanics.md#moving-or-renaming-a-symbol-that-is-dead-symbol-allowlisted)
-and the [identity ADR](../../adr/4.x/2026-10-01-1-dead-symbol-allowlist-module-name-identity.md).
 
 ## 3. Verify
 

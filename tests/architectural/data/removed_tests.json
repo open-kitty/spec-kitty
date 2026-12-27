@@ -15969,6 +15969,34 @@
       "kind": "retired",
       "mission": "orchestrator-api-retirement-01MAP9KQ",
       "work_package": "WP06"
+    },
+    {
+      "file": "tests/architectural/test_no_dead_symbols.py",
+      "kind": "retired",
+      "subject": "every public module-level name under src/ has an importer in src/ or a dead-symbol allowlist entry",
+      "reason": "Retired by the Operator's ruling of 27 December 2026 (#5497): remove the dead-symbol gate, its allowlist and helpers, and amend charter C-007. The gate failed on a public src/ name with no src/ importer; no record shows a catch that review did not make, and its 182-entry allowlist was edited in every deletion of code. Kept: a Mission's review step still scans the public Python symbols that Mission added for unreferenced ones (specify_cli.cli.commands.review._dead_code.scan_dead_code), and ruff F still reports unused imports and locals.",
+      "work_package": "Core #5497 (dead-symbol gate retirement)"
+    },
+    {
+      "file": "tests/architectural/test_dead_symbol_allowlist_contract.py",
+      "kind": "retired",
+      "subject": "the dead-symbol allowlist keying contract against the real src/ tree",
+      "reason": "Retired by the Operator's ruling of 27 December 2026 (#5497): remove the dead-symbol gate, its allowlist and helpers, and amend charter C-007. The gate failed on a public src/ name with no src/ importer; no record shows a catch that review did not make, and its 182-entry allowlist was edited in every deletion of code. Kept: a Mission's review step still scans the public Python symbols that Mission added for unreferenced ones (specify_cli.cli.commands.review._dead_code.scan_dead_code), and ruff F still reports unused imports and locals.",
+      "work_package": "Core #5497 (dead-symbol gate retirement)"
+    },
+    {
+      "file": "tests/architectural/test_dead_symbol_allowlist_loader.py",
+      "kind": "retired",
+      "subject": "the schema rules of dead_symbol_allowlist.yaml",
+      "reason": "Retired by the Operator's ruling of 27 December 2026 (#5497): remove the dead-symbol gate, its allowlist and helpers, and amend charter C-007. The gate failed on a public src/ name with no src/ importer; no record shows a catch that review did not make, and its 182-entry allowlist was edited in every deletion of code. Kept: a Mission's review step still scans the public Python symbols that Mission added for unreferenced ones (specify_cli.cli.commands.review._dead_code.scan_dead_code), and ruff F still reports unused imports and locals.",
+      "work_package": "Core #5497 (dead-symbol gate retirement)"
+    },
+    {
+      "file": "tests/unit/test_symbol_key.py",
+      "kind": "retired",
+      "subject": "the symbol identity keys of tests/architectural/_symbol_key.py, used only by the dead-symbol gate",
+      "reason": "Retired by the Operator's ruling of 27 December 2026 (#5497): remove the dead-symbol gate, its allowlist and helpers, and amend charter C-007. The gate failed on a public src/ name with no src/ importer; no record shows a catch that review did not make, and its 182-entry allowlist was edited in every deletion of code. Kept: a Mission's review step still scans the public Python symbols that Mission added for unreferenced ones (specify_cli.cli.commands.review._dead_code.scan_dead_code), and ruff F still reports unused imports and locals.",
+      "work_package": "Core #5497 (dead-symbol gate retirement)"
     }
   ]
 }

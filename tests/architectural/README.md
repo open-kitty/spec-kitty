@@ -19,7 +19,7 @@ one-page architecture description:
 |---|---|---|
 | **1. Layer direction** | `kernel ← doctrine ← charter ← specify_cli`; no upward imports | `test_layer_rules.py`, `test_runtime_charter_doctrine_boundary.py` |
 | **2. Surface completeness** | Schemas/facades match implementation reality; declared surfaces are exhaustive | `test_artifact_selection_completeness.py`, `test_activation_registry_schema.py`, `test_all_declarations_required.py`, `test_charter_facades_reexport_offering.py` |
-| **3. Closed-vocabulary integrity** | Operator-authored vocabularies are closed and SSOT-pinned; no dead symbols in public APIs | `test_no_dead_symbols.py`, `test_template_governance_payload_contract.py`, `test_trigger_registry_coverage.py` |
+| **3. Closed-vocabulary integrity** | Operator-authored vocabularies are closed and SSOT-pinned | `test_template_governance_payload_contract.py`, `test_trigger_registry_coverage.py` |
 | **4. Lifecycle presence** | Every release has a migration | `test_migration_chain_integrity.py` |
 | **5. Dependency hygiene** | Manifests are exact; cross-cutting boundaries mediated; no retired packages; lock drift prevented | `test_compat_shims.py`, `test_shared_package_boundary.py`, `test_pyproject_shape.py`, `test_uv_lock_pin_drift.py`, `test_events_tracker_public_imports.py` |
 
@@ -44,7 +44,6 @@ Gates are ordered alphabetically within each axis group.
 
 ### Axis 3 — Closed-Vocabulary Integrity
 
-- **`test_no_dead_symbols.py`** — Walks every `src/**/*.py` module, over the union of `__all__` and public module-level names (#470); asserts every exported name has at least one external caller (or an auto-exemption). Exemptions are declared by `(module, name)` in `dead_symbol_allowlist.yaml`, enforced by the schema-validating loader (`tests/architectural/_dead_symbol_allowlist.py`). Dead symbols outside both the allowlist and auto-exemptions fail this gate.
 - **`test_no_prompt_filtering_added.py`** — Asserts no new prompt-filtering logic has been added outside the declared filter registry; guards the closed-vocabulary contract for prompt behavior.
 - **`test_trigger_registry_coverage.py`** — Confirms every trigger key used in workflow sequences is registered in the trigger registry.
 

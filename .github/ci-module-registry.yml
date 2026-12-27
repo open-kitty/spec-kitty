@@ -1159,10 +1159,9 @@ special_tiers:
       # Roster admission rule: a deterministic static gate (reads repo/AST/config, no product-CLI
       # round trip), measured file seconds <= budget_seconds <= max_file_budget_seconds, sum of
       # measured <= max_total_measured_seconds worker-seconds; priority to gates that went red in
-      # the census window. Excluded on purpose: test_no_dead_symbols.py (C-007 / #5503),
-      # test_dead_symbol_allowlist_contract.py (its M11 test drives the real _real_tree_inputs()
-      # src/ walk: 30 s single-file, the same cost class as test_no_dead_symbols.py) and
-      # test_interpreter_shard_coverage.py. Moved to the heavy legs to fit the 300 s total (#7115; junit table
+      # the census window. Excluded on purpose: test_interpreter_shard_coverage.py (the
+      # dead-symbol gate and its allowlist contract test, once excluded here too, are retired,
+      # #5497). Moved to the heavy legs to fit the 300 s total (#7115; junit table
       # of 2026-11-13, roster 371.2 -> 267.1 worker-s): test_owned_checkout_single_authority.py (40.2 s),
       # test_status_events_writes_gate.py (24.5 s), test_safe_commit_import_boundary.py (22.0 s) and
       # test_no_dead_modules.py (17.3 s; since retired, #2913). Each reads src/ (owned_checkout also tests/**, in scan_scopes), so
@@ -1194,7 +1193,6 @@ special_tiers:
       - {path: tests/architectural/test_makefile_tier_topology.py, budget_seconds: 10, reason: "CI-config wiring verdict"}
       - {path: tests/architectural/test_workflow_coherence.py, budget_seconds: 22, reason: "CI-config wiring verdict"}
       - {path: tests/architectural/test_scenario_contract.py, budget_seconds: 10, reason: "per-PR scenario contract: .feature parse, tag vocabulary, step binding against the Java step definitions (no JDK), the absorption ledger and the CODEOWNERS ownership rules (ADR 2026-10-15-1); static, measured well under 5 s"}
-      - {path: tests/architectural/test_dead_symbol_allowlist_loader.py, budget_seconds: 10, reason: "schema gate over the committed dead_symbol_allowlist.yaml (L1-L10 + real-file invariants); post-census file, measured 0.7 s / 47 tests single-file on 2026-10-01; never walks src/"}
       - {path: tests/architectural/test_battery_partition_proof.py, budget_seconds: 24, reason: "static three-way partition proof (FR-004); no collection, must gate every battery change"}
       - {path: tests/architectural/test_no_invalid_windows_filenames.py, budget_seconds: 10, reason: "#6994: its scan scope is every tracked path name, so it must run on every PR; measured 0.06 s"}
     shards:
