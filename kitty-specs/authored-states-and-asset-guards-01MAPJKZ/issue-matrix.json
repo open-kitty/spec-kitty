@@ -624,6 +624,18 @@
       "verdict": "in-mission",
       "wp": "WP18"
     },
+    "#8598": {
+      "evidence_ref": "WP06: issue-verdict check moves to accept/consolidate; board reports ledger/tasks.md disagreement (Operator DM 01MAV55HNYEGD9XSX7W1BBVJEH)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Board shows completed WPs as planned: move-task blocked by issue verdicts",
+      "verdict": "in-mission",
+      "wp": "WP06"
+    },
     "#882": {
       "evidence_ref": "spec-kitty-charter #882, cited for context (reviewer independence for research), another repository",
       "fr": null,
