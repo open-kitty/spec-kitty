@@ -297,10 +297,14 @@ def test_agent_check_uv_tool_command_targets_latest_version(tmp_path: Path, monk
 
     assert result.exit_code == 0
     payload = json.loads(result.output)
-    # uv cannot resolve across the release index and PyPI: guidance, not a uv command.
-    assert payload["action"] == "guidance"
-    assert payload["upgrade_command"] is None
-    assert "pipx --backend pip" in payload["upgrade_note"]
+    # #8531 (Operator ruling): a uv-tool upgrade to a known version gets the installation guide's
+    # uv route, an exact pin with ``--index-strategy unsafe-best-match`` over the release index.
+    assert payload["action"] == "prompt"
+    command = payload["upgrade_command"]
+    assert command.startswith("uv tool install --force "), command
+    assert "--index https://open-kitty.github.io/spec-kitty/simple/" in command
+    assert "--index-strategy unsafe-best-match" in command
+    assert command.endswith("spec-kitty-cli==999.0.0"), command
 
 
 def test_agent_choice_not_now_records_snooze(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -490,7 +494,8 @@ def _assert_too_new_project_human_output(output: str) -> None:
     assert "This project uses Spec Kitty project schema 7" in normalized
     assert "supports up to schema" in normalized
     assert "Upgrade your CLI:" in plain
-    assert "pip install --upgrade --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ spec-kitty-cli" in plain
+    # #8547: every release-index hint follows the documented route, so pip gets ``--pre``.
+    assert "pip install --upgrade --pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ spec-kitty-cli" in plain
 
 
 def test_project_too_new_for_cli_command_exit_5(tmp_path: Path) -> None:
