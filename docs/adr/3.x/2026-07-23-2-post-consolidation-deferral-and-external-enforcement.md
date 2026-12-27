@@ -220,8 +220,8 @@ contract: `kitty-specs/acceptance-matrix-merge-fail-closed-01M34HG8/contracts/me
 
 ## Amendment (2026-12-27): negative invariants are judged at landing
 
-**Status: Proposed, for the Architect's acceptance.** The Architect ruled "(A) At landing" on
-27 Dec 2026 (#5464); this text records that ruling and awaits his acceptance of the wording.
+**Status: Accepted** (the Architect, 27 Dec 2026, accepting this text as written). The Architect
+ruled "(A) At landing" on 27 Dec 2026 (#5464); this amendment records that ruling.
 
 **Why the original decision did not hold.** `accept` must run before `consolidate`
 (`ACCEPTANCE_NOT_RECORDED`, #8241), so the pre-consolidation surface never holds the tree that
