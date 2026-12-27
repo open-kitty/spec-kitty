@@ -159,6 +159,13 @@ spec-kitty agent action implement WP15 --agent <name> --mission authored-states-
 > - **Retrospective:** `record_path` is kept (Operator ruling in the Events session). Core keeps writing it.
 > Re-read the shapes from the released rc, not this note.
 
+> **Events #429 ruled "Into 13.0.0" (Operator, 27 Dec; lands in Events cut WP09 on #443).**
+> - **Step authority:** `NextStepIssued`, `NextStepAutoCompleted` and `MissionRunCompleted` carry the optional `AuthorityRecord` `{kind, basis, source iff verified}`, stored and served as written. Write it from WP17's decision for a step whose definition declares a `role` (FR-019); leave it absent otherwise. This removes the "enforced and shown, not recorded" fallback (DM 01MARNM05).
+> - **Lifecycle rows:** the 12 lifecycle rows gain optional `agent` and `model` (#261). Write them when known.
+> - **Guard outcomes:** step rows gain a `GuardOutcome` carrier (#393). Record a step's declared guard outcomes there when Core evaluates them.
+> - **State names:** `StateName` gains a maxLength, proposed as 64. Core refuses an authored state name longer than the released limit at supply (MISSION_DEFINITION_MALFORMED), not at write.
+> Read the exact shapes from the released rc.
+
 ### Subtask T070 – Write Mission-level rows through the seam
 
 - **Steps**:
