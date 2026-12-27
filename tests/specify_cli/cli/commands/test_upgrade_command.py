@@ -298,13 +298,14 @@ def test_agent_check_uv_tool_command_targets_latest_version(tmp_path: Path, monk
     assert result.exit_code == 0
     payload = json.loads(result.output)
     # #8531 (Operator ruling): a uv-tool upgrade to a known version gets the installation guide's
-    # uv route, an exact pin with ``--index-strategy unsafe-best-match`` over the release index.
+    # uv route, an exact pin with ``--prerelease=if-necessary-or-explicit`` and
+    # ``--index-strategy unsafe-best-match`` over the release index. The whole command is pinned.
     assert payload["action"] == "prompt"
-    command = payload["upgrade_command"]
-    assert command.startswith("uv tool install --force "), command
-    assert "--index https://open-kitty.github.io/spec-kitty/simple/" in command
-    assert "--index-strategy unsafe-best-match" in command
-    assert command.endswith("spec-kitty-cli==999.0.0"), command
+    assert payload["upgrade_command"] == (
+        "uv tool install --force --prerelease=if-necessary-or-explicit "
+        "--index https://open-kitty.github.io/spec-kitty/simple/ --index-strategy unsafe-best-match "
+        "spec-kitty-cli==999.0.0"
+    )
 
 
 def test_agent_choice_not_now_records_snooze(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
