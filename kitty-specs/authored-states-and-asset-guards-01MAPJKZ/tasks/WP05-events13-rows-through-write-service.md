@@ -124,6 +124,17 @@ Read the Mission's `spec.md`, `plan.md`, `research.md` (R-11), `data-model.md`, 
   - **`seq` is gone from the contract.** History paging, the cursor and the stream's resume point all use `event_id` only. Duplicates that share an `event_id` are served as one record. Unparseable lines are reported as a count only. Core's history walks order by `event_id` (record order) and page with `after=<event_id>`.
   - **`Sent-At` header on every write:** required, RFC 3339, the same form as `at`. Core sets it to the time of the attempt. It is stored as `sent_at` and is not part of the retry comparison: a keyed retry may carry a fresh value, and the first attempt's value is kept.
   - **`recorded_at` removed** from the four DecisionPoint rows and from FollowUpRecorded, because `sent_at` covers it. WP15's row builders drop it.
+- **Events 13 cut, every work package on #443 @ 0dd6e76f (27 Dec):**
+  - **No `conformance-fixtures` asset** (Operator ruling, "Drop it"). Remove the `("fixtures", "conformance-fixtures")` entry from `src/specify_cli/services/vendor.py` and the asset's pin from `pins/read-service.source.yaml`. Retire `tests/contract/test_mission_status_conformance.py`, `test_mission_status_artifact_goldens.py` and their helpers. The generated clients are now the conformance surface.
+  - **One `v*` release line**, with every asset at one version:
+    - three natives per service (linux-x64, linux-arm64, windows-x64);
+    - both jars;
+    - `contract-bundles` and `contract-tools`;
+    - the three client wheels.
+
+    Each asset has its own `.sha256`, and the release also carries `SHA256SUMS` and provenance. `service-v*` ends. Re-vendor both service pins at `v13.0.0-rc.N`. There is no native for macOS, so it runs the jar on Java 25; WP12 documents this.
+  - **Read listing:** an unreadable Mission folder is listed as `ledger: unreadable` and the rest are served. `GET /missions/{id}` for that Mission is 500 `mission_dir_unreadable`. Core maps it to a named refusal and lists the other Missions.
+  - **rc timing:** no rc before the Operator's settings change and the Lab's licence-metadata PR land.
 - **Events WP04 final read contract (#443 @ 8f43daf1, 27 Dec):**
   - History pages through an opaque base64url cursor. The client passes `next` back unchanged and never builds a cursor from an `event_id`.
   - The stream's SSE `id`, `Last-Event-ID` and the overview's `streamCursor` are `event_id`s. An empty ledger's cursor is the zero ULID. An unknown id begins with `log-truncated` (`unknown_event_id`). Core does not use the stream in S1b-α; noted for later consumers.
