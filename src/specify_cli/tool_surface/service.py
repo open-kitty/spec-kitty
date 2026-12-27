@@ -30,7 +30,7 @@ from .providers.plugin_bundle import PLUGIN_BUNDLE_TOOL_KEY
 from .providers.protocol import ReportingSurfaceProvider
 from .registry import ToolSurfaceRegistry
 from .repair import RepairResult, SurfaceRepairService, explain_skipped
-from .status import SurfaceReport, SurfaceStatusService
+from .status import STATE_DRIFTED, SurfaceReport, SurfaceStatusService, _surface_id
 
 # Operator-facing ``--kind`` tokens are kebab-case; map them to ToolSurfaceKind.
 # Session-presence kinds also accept the underscore wire value so operators can
@@ -77,6 +77,9 @@ class ToolSurfaceOutcome:
     report: SurfaceReport
     repair: RepairResult | None = None
     assessments: tuple[OwnerAssessment, ...] = ()
+    #: #5677: drifted (edited) command-skill projections this ``--fix`` regenerated, one path each,
+    #: so the human summary names the replaced files instead of only counting them.
+    regenerated: tuple[Path, ...] = ()
 
     def to_json(self) -> dict[str, object]:
         payload: dict[str, object] = self.report.to_json()
@@ -173,6 +176,17 @@ def run_tool_surfaces(
     return ToolSurfaceOutcome(
         report=_with_global_skill_findings(refreshed, kind_set, tool_filter),
         repair=explain_skipped(repair, refreshed.surfaces),
+        regenerated=_regenerated_command_skills(report, repair),
+    )
+
+
+def _regenerated_command_skills(before: SurfaceReport, repair: RepairResult) -> tuple[Path, ...]:
+    """The command-skill paths that were drifted before the repair and that it rewrote (#5677)."""
+    repaired = set(repair.repaired)
+    return tuple(
+        status.instance.path
+        for status in before.surfaces
+        if status.state == STATE_DRIFTED and status.instance.definition.kind == ToolSurfaceKind.COMMAND_SKILL and _surface_id(status.instance) in repaired
     )
 
 

@@ -950,6 +950,11 @@ def _print_tool_surface_human(outcome: object, *, stated_agent_list: bool) -> No
     from specify_cli.tool_surface.service import ToolSurfaceOutcome
 
     assert isinstance(outcome, ToolSurfaceOutcome)
+    from specify_cli.tool_surface.repair import render_regenerated_surface_lines
+
+    # #5677: an edited command skill replaced by --fix is named, before any "healthy" summary.
+    for regenerated_line in render_regenerated_surface_lines(outcome.regenerated):
+        console.print(regenerated_line, markup=False, highlight=False)
     report = outcome.report
     repair_failed = outcome.repair is not None and bool(outcome.repair.failed)
     if report.ok and not report.findings and not repair_failed:

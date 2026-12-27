@@ -119,3 +119,25 @@ def test_canonical_bytes_with_an_old_recorded_hash_are_not_reported_as_drift(tmp
     assert _skill_findings(audit) == [], audit
     assert exit_code == 0, audit
     assert skill.read_bytes() == canonical
+
+
+_REGENERATED_LINE = "Regenerated a generated command skill that differed from the current version: "
+
+
+def test_human_fix_names_the_edited_command_skill_it_replaced(tmp_path: Path) -> None:
+    """#5677: the replaced edit is named per path, and not hidden behind "all surfaces healthy"."""
+    project, skill, canonical = _installed_project(tmp_path)
+    skill.write_bytes(canonical + b"\n<!-- local operator edit -->\n")
+
+    with contextlib.chdir(project):
+        fixed = _runner.invoke(doctor_app, ["tool-surfaces", "--kind", "command-skill", "--fix"], catch_exceptions=False)
+
+    assert fixed.exit_code == 0, fixed.output
+    assert skill.read_bytes() == canonical
+    named = [line for line in fixed.output.splitlines() if line.startswith(_REGENERATED_LINE)]
+    assert len(named) == 1 and named[0].endswith(f"spec-kitty-{_COMMAND}/SKILL.md"), fixed.output
+
+    # An unedited skill that a run did not replace is never named.
+    with contextlib.chdir(project):
+        again = _runner.invoke(doctor_app, ["tool-surfaces", "--kind", "command-skill", "--fix"], catch_exceptions=False)
+    assert _REGENERATED_LINE not in again.output, again.output
