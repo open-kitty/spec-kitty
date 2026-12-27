@@ -48,7 +48,6 @@ from specify_cli.core.paths import (
 from specify_cli.mission_metadata import (
     _normalize_change_mode,
     load_meta_or_empty,
-    mission_number_from_slug,
     validate_meta,
     write_meta,
 )
@@ -1606,13 +1605,11 @@ def _canonicalize_meta(
         meta["created_at"] = _first_event_timestamp(raw_rows) or "1970-01-01T00:00:00+00:00"
         actions.append("created_at_defaulted")
 
-    number_raw = meta.get("mission_number")
-    if number_raw is None or number_raw == "":
-        number_raw = meta.get("feature_number")
-    mission_number = _coerce_mission_number(number_raw)
-    if mission_number is None:
-        mission_number = mission_number_from_slug(mission_slug)
-    meta[MISSION_NUMBER_KEY] = mission_number
+    # #5471: ``mission_number`` is consolidation bookkeeping (assigned at landing, ``null`` before),
+    # and readers take an assigned number as evidence that the Mission landed. A repair keeps a
+    # recorded number and never invents one: neither the legacy create-time ``feature_number`` nor
+    # the slug prefix says the Mission was consolidated. Display derives the prefix from the slug.
+    meta[MISSION_NUMBER_KEY] = _coerce_mission_number(meta.get("mission_number"))
 
     existing_id = meta.get("mission_id")
     if not isinstance(existing_id, str) or not ULID_PATTERN.match(existing_id):

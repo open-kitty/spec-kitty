@@ -121,7 +121,9 @@ def test_repair_canonicalizes_historical_meta_and_status_events(tmp_path: Path) 
             sort_keys=True,
         )
     )
-    assert meta["mission_number"] == 42
+    # #5471: a legacy create-time ``feature_number`` (or slug prefix) is not landing evidence, so no
+    # ``mission_number`` is invented; the number is assigned at consolidation.
+    assert meta["mission_number"] is None
     assert meta["mission_slug"] == "042-historical-shape"
     assert meta["mission_type"] == "software-dev"
     assert "feature_slug" not in meta
