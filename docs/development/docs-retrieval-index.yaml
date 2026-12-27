@@ -1863,6 +1863,7 @@ pages:
     - {slug: "neutral", text: "Neutral", level: 3}
     - {slug: "more-information", text: "More Information", level: 2}
     - {slug: "amendment-2026-09-22", text: "Amendment (2026-09-22)", level: 2}
+    - {slug: "amendment-2026-12-27-negative-invariants-are-judged-at-landing", text: "Amendment (2026-12-27): negative invariants are judged at landing", level: 2}
   - path: "docs/adr/3.x/2026-07-29-1-lane-base-recorded-planning-commit.md"
     title: "ADR: Lane Base Merges the Recorded Planning-Artifact Commit (FR-009)"
     divio_type: "none"
@@ -7760,9 +7761,9 @@ pages:
     - {slug: "what-accept-tells-you-next", text: "What Accept Tells You Next", level: 3}
     - {slug: "when-a-mission-defines-no-contracts", text: "When a Mission Defines No Contracts", level: 3}
     - {slug: "when-the-project-layout-differs", text: "When the Project Layout Differs", level: 3}
-    - {slug: "negative-invariants-that-assert-the-consolidated-post-state", text: "Negative Invariants That Assert the Consolidated Post-State", level: 3}
+    - {slug: "negative-invariants-are-judged-at-landing", text: "Negative Invariants Are Judged at Landing", level: 3}
     - {slug: "deferred-criteria", text: "Deferred Criteria", level: 3}
-    - {slug: "deferred-invariants-and-the-post-consolidation-gate", text: "Deferred Invariants and the Post-Consolidation Gate", level: 3}
+    - {slug: "deferred-invariants", text: "Deferred Invariants", level: 3}
     - {slug: "consolidate-into-the-target-branch", text: "Consolidate into the target branch", level: 2}
     - {slug: "when-local-main-is-not-publishable", text: "When Local `main` Is Not Publishable", level: 3}
     - {slug: "recording-a-verdict-after-consolidation", text: "Recording a Verdict After Consolidation", level: 2}
