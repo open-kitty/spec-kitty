@@ -1,0 +1,378 @@
+
+######## spec-kitty: issues 5173 (open 662), PRs 3394
+LABELS name|color|open|allIssues|PRs|desc
+  catfooding|FBCA04|67|437|0|Doctrine Catfooding — dogfooding Spec Kitty's own quality/doctrine practices
+  design-spike|FBCA04|14|59|2|Foundational design work
+  domain:acceptance|1D76DB|10|46|0|src/specify_cli/acceptance/ — acceptance-matrix, verify, summary_core
+  domain:agent-profiles|1D76DB|5|62|3|Agent-profile system: src/charter/offering/agent_profiles/ + profile loading in specify_cl
+  domain:charter|1D76DB|34|662|6|Charter / governance system (formerly the doctrine label)
+  domain:ci|1D76DB|57|242|1|CI pipeline: GitHub Actions workflows, gate selection, shard/coverage aggregation (scripts
+  domain:cli|1D76DB|124|507|0|Control-plane / CLI command surface (src/specify_cli/cli/)
+  domain:consolidation|1D76DB|80|275|1|Lane consolidation, retention, preflight (src/specify_cli/consolidation/)
+  domain:contracts|1D76DB|2|23|0|src/specify_cli/contracts/ + docs/contracts/ — payload/handoff-packet contract registry
+  domain:decisions|1D76DB|7|25|0|src/specify_cli/decisions/ + cli/commands/decision.py — Decision Moment flow, models, emit
+  domain:docs|1D76DB|30|138|0|docs/ + scripts/docs/ + src/specify_cli/docs/ + cli docs command: docs content, tooling, q
+  domain:git|1D76DB|64|317|0|src/specify_cli/git/ + src/kernel/git/ + worktree/topology helpers
+  domain:glossary|1D76DB|1|26|0|Glossary terminology / semantic-integrity pipeline + DRG bridge (src/glossary/)
+  domain:invocation|1D76DB|8|22|0|src/specify_cli/invocation/ — dispatch & profile-invocation routing (Op lifecycle)
+  domain:kernel|1D76DB|7|18|0|Kernel foundation primitives (src/kernel/) — root layer of the enforced import chain
+  domain:mission-runtime|1D76DB|24|64|0|Artifact-placement seam (src/mission_runtime/): PlacementSeam, resolver port, identity
+  domain:onboarding|1D76DB|7|36|0|First-run setup / onboarding experience (init, charter, remote, first mission)
+  domain:orchestrator|1D76DB|8|39|0|src/specify_cli/orchestrator_api/ — external orchestration API surface (host-boundary adap
+  domain:review|1D76DB|31|78|0|src/specify_cli/review/ — pre-review gate, review-cycle artifacts, verdict capture
+  domain:runtime|1D76DB|28|103|0|Canonical mission control loop (src/runtime/next/_internal_runtime/)
+  domain:schema-versioning|1D76DB|7|27|1|Event/payload schema versioning: src/specify_cli/schemas/ + spec-kitty-events consumption
+  domain:skills|1D76DB|30|93|0|Command/skill rendering, install and the command-skills manifest (src/specify_cli/skills/)
+  domain:status|1D76DB|106|372|0|Status event-log & lane state machine (src/specify_cli/status, lanes, coordination)
+  domain:status-api|1D76DB|7|64|2|Mission Status Read/Write API (services/mission-status-api/) and its consumers
+  domain:upgrade|1D76DB|28|143|0|Upgrade/migration surface: src/specify_cli/upgrade/ + runtime/migrate + migration ordering
+  duplicate|cfd3d7|0|12|0|This issue or pull request already exists
+  epic|3E4B9E|63|171|0|Legacy: parents are native sub-issues. Do not apply to new issues.
+  feedback-welcome|C2E0C6|5|20|0|Community feedback & brainstorming welcome — comment ideas/objections; no code needed.
+  follow-up|ededed|13|25|0|Filed by a mission or squad as follow-up to landed work; assessed individually, no auto-cl
+  from:ci|006B75|4|204|1|Filed by CI automation (scripts/ci/nightly_escalation.py); code reads it, never remove by 
+  from:dev|006B75|48|269|0|Found during development
+  from:qa|006B75|48|308|0|Filed by a human QA tester
+  from:squad|006B75|31|224|1|Finding from an adversarial squad (adversarial-squad skill)
+  good first issue|7057ff|3|119|0|A good entry point into the codebase; low customer/blast-radius impact — not a difficulty 
+  home:charter|5319E7|0|0|0|Right home is open-kitty/spec-kitty-charter; transfer pending. Remove once moved.
+  home:core|5319E7|0|0|0|Right home is open-kitty/spec-kitty; transfer pending. Remove once moved.
+  home:events|5319E7|0|0|0|Right home is open-kitty/spec-kitty-events; transfer pending. Remove once moved.
+  home:open-packs|5319E7|0|0|0|Right home is open-kitty/open-packs; transfer pending. Remove once moved.
+  home:wayfinder|5319E7|0|0|0|Right home is open-kitty/wayfinder; transfer pending. Remove once moved.
+  legacy:hosted|555555|0|90|0|RETIRED: hosted clients removed (#6164). Do not apply; kept for closed-issue history.
+  legacy:sync|555555|0|71|0|RETIRED: dead sync transport (Convergence). Do not apply; kept for closed-issue history.
+  legacy:tracker|555555|0|7|0|RETIRED: tracker integration removed (ADR 2026-12-17-1). Do not apply; history only.
+  meta-tracker|d4c5f9|1|22|0|Legacy: parents are native sub-issues. Do not apply to new issues.
+  pr:deferred|D4C5F9|0|0|12|Held under a declared freeze; label-gated CI (ci-windows, events-alignment, release-readin
+  pr:kept-for-reference|C5DEF5|0|0|4|Kept open for reference/history; not intended to merge as-is
+  pr:needs-refresh|D93F0B|0|0|14|PR branch drifted from main; rebase/refresh before review or merge
+  pr:needs-revision|FBCA04|0|0|14|PR has unresolved review findings that must be addressed before it can merge
+  pr:p0-repro|B60205|0|0|23|Red-first P0 reproduction test; input for a remediation mission
+  pr:pause-ci|B60205|0|0|40|Pauses CI on this PR and blocks merging; remove to resume
+  pr:skip-ci|EDEDED|0|0|1|Intentionally skip CI for this PR (docs/manual review only)
+  priority:P0|B60205|6|466|2|Bug: release-blocking defect (operator escalates only). Feature/Task: top-priority planned
+  priority:P1|D93F0B|129|1036|3|High: next-up stabilization / release-confidence work
+  priority:P2|FBCA04|320|1486|1|Planned work; the provisional default (pair with triage:needs-revision when guessed)
+  priority:P3|6E7781|177|917|0|Backlog / needs reconfirmation
+  release|0e8a16|4|62|3|Release engineering: tagging, publishing, release-pipeline integrity (scope lives in miles
+  reliability|1D76DB|190|1322|5|Runtime reliability, resiliency, observability, or incident prevention
+  research|D4C5F9|6|22|1|Research / experiment validation work
+  status:blocked|000000|0|28|0|Blocked on something a native blocked_by link cannot name (external or non-issue); prefer 
+  status:deferred|C2E0C6|12|44|2|Open, not scheduled; the body's 'Reopen when:' line names the trigger
+  status:ready|0E8A16|11|75|0|Triaged, de-duplicated, no pending decision; ready to pick up
+  status:triage|FBCA04|5|192|0|New, untriaged work (human workflow state)
+  tech-debt|E4E669|119|757|0|Accumulated lint, type-checking, static-analysis, and code-quality debt
+  tidy-up|c5def5|19|119|0|Campsite/declutter/degodding cleanup surfaced during other work
+  triage:maybe-duplicate|FBCA04|0|13|0|Suspected duplicate pending confirmation (vs confirmed 'duplicate')
+  triage:needs-decision|FBCA04|9|36|0|A human must make a call before anyone implements; the body states the options
+  triage:needs-investigation|FBCA04|12|56|0|Root cause not yet adjudicated; needs an investigation pass before it can be homed
+  triage:needs-revision|FBCA04|28|113|0|Scope/spec needs rework before action
+  triage:repro-needed|FBCA04|8|45|0|Reported against behavior that may already be fixed; needs live re-reproduction before imp
+  triage:stale|FBCA04|0|32|0|Reproduce and close if no longer valid
+  usability|1D76DB|55|231|1|Ergonomics of any operator-facing surface: messages, flags, output, defaults
+  windows|0075ca|10|43|0|Windows-specific issues
+  workflow|bfd4f2|79|495|1|The mission loop itself (specify to consolidate) behaves wrongly or awkwardly
+TYPES open: {None: 25, 'Bug': 268, 'Task': 223, 'Feature': 146}
+MILESTONES title|state|open|closed|due|desc
+  2.1 release|closed|0|2||
+  3.2.0|closed|0|7||Released 2026-06-15 (spec-kitty-cli 3.2.0). Baseline for the naming-SSOT strangl
+  Backlog|closed|0|816||Not a delivery target: validated work and ideas not yet committed to a capabilit
+  3.3.x|closed|0|12||Retired after release-queue reconciliation on 2026-08-23. Open work was re-triag
+  3.2.1|closed|0|17||Usability & reliability fixes (patch of the 3.2.x cycle). Anchored on epic #2007
+  4.x Work|closed|0|214||Hosted collaboration and next-generation product capabilities planned beyond the
+  3.2.7|closed|0|34||Post-convergence cleanup and evolution — pay down the documentation/governance/e
+  3.2.6.3|closed|0|10||Hotfix release: Windows platform bugs (confined coordination write #3173, dashbo
+  4.0.0 release scope|closed|0|538||Issues that need to be resolved before a `4.0.0` non-draft/non-RC release versio
+  CLI 4.x stable|closed|0|331||Stable spec-kitty-cli 4.x after the 4.0.0 launch walkthroughs pass (planning#199
+  Live Work NOW (post-launch)|closed|0|10||Zeitgeist carries NOW, Git carries DONE (planning#2269 record, 2026-09-14): rela
+  Operations hardening|closed|0|1||Production deploy, monitoring and incident follow-ups on sk-teamkitty: observati
+  Infra & Enablers|closed|0|170||Not a delivery target: CI, test infrastructure, docs tooling, tech debt and hygi
+  5.0 successor architecture|closed|0|19||Successor-architecture work moved off the 4.0.0 (Legacy) gate on 2026-12-10: Cha
+  M1 Core consumes governance (4.0.0rc10)|open|4|63||Done when: #8393 (Saving Grace) is merged, Core runs on the rc.7 Charter client,
+  M2 Governed Charter integration qualified (4.0.0)|open|1|1||Done when: Core 4.0.0 passes the governed Charter integration qualification (Way
+  M3 Missions land honestly|open|205|10||Done when: a Mission plans, implements, reviews, consolidates or PR-lands, and r
+  M4 Review and approval say what happened|open|68|7||Done when: approvals, review independence, guards and attestations record the re
+  M5 Upgrade and project identity|open|37|1||Done when: every project state (uninitialised, historical, damaged, global confi
+  M6 Release and distribution integrity|open|9|1||Done when: release artefacts, tags, checksums and install routes are reproducibl
+  M7 Successor architecture|open|37|5||Done when: Keystone D8 definition-driven execution and Events-service integratio
+  M8 CI and verification tell the truth|open|67|13||Done when: every CI gate and lane runs what it claims, every red is escalated, r
+  M9 Agent harnesses and skills|open|43|1||Done when: each supported agent harness installs, renders and runs the Mission l
+  M10 Cross-platform parity|open|15|0||Done when: the CLI keeps the same guarantees on Windows and macOS as on Linux (p
+  M11 Operator experience and authoring|open|67|3||Done when: CLI messages, remedies, help, docs and Mission-authoring steps lead a
+  M12 Maintainable core|open|67|10||Done when: Core's structural liabilities have been assessed and either retired, 
+  M13 Responsive CLI|open|11|0||Done when: startup imports only what the invoked command needs, next reads and r
+  0.15.0 - 1.x Quality Bugfixes|closed|0|8|2026-02-17|Fix 7 critical bugs for stable 1.x maintenance release. Issues: #95, #120, #117,
+  3.2.6|closed|0|67|2026-09-05|Stabilization release focused on concrete reproducible defects, data integrity, 
+open no-milestone: 31  open unlabeled: 25
+
+######## spec-kitty-charter: issues 482 (open 98), PRs 419
+LABELS name|color|open|allIssues|PRs|desc
+  documentation|0075ca|4|21|0|Improvements or additions to documentation
+  domain:contract|1D76DB|23|77|0|OpenAPI contract, schemas, conformance corpus
+  domain:service|1D76DB|26|135|0|Java charter service
+  domain:testing|1D76DB|5|28|0|Test infrastructure and acceptance tests
+  domain:values|1D76DB|9|9|0|FoundationalValues and creed
+  duplicate|cfd3d7|0|2|0|This issue or pull request already exists
+  follow-up|c5def5|4|27|0|Filed by a mission/squad; closes as not_planned after 21 days without a milestone or assig
+  home:core|5319E7|0|0|0|The right home is open-kitty/spec-kitty; transfer pending
+  home:open-packs|5319E7|0|0|0|The right home is open-kitty/open-packs; transfer pending
+  home:wayfinder|5319E7|0|0|0|The right home is open-kitty/wayfinder; transfer pending
+  mutation-testing|B60205|0|2|0|The scheduled mutation-testing run did not succeed (mutation-testing.yml)
+  pr:p0-repro|B60205|0|0|0|Red-first P0 reproduction test; input for a remediation mission
+  pr:pause-ci|B60205|0|0|0|Maintainers: pause CI on a parked PR (ADR-0047)
+  priority:P0|B60205|0|2|0|Bug: release-blocking defect (operator escalates only). Feature/Task: top-priority planned
+  priority:P1|D93F0B|8|71|0|High: next-up stabilization / release-confidence work
+  priority:P2|FBCA04|39|150|0|Planned work; the provisional default (pair with triage:needs-revision when guessed)
+  priority:P3|6E7781|38|132|0|Backlog / needs reconfirmation
+  slice:A|5319e7|0|14|0|Roadmap slice A (docs/plans/roadmap.md, Toward a service core can use)
+  slice:B|5319e7|0|8|0|Roadmap slice B (docs/plans/roadmap.md, Toward a service core can use)
+  slice:C|5319e7|0|6|0|Roadmap slice C (docs/plans/roadmap.md, Toward a service core can use)
+  slice:D|5319e7|2|12|0|Roadmap slice D (docs/plans/roadmap.md, Toward a service core can use)
+  slice:E|5319e7|2|4|0|Roadmap slice E (docs/plans/roadmap.md, Toward a service core can use)
+  slice:F|5319e7|0|6|0|Roadmap slice F (docs/plans/roadmap.md)
+  slice:G|5319e7|0|5|0|Roadmap slice G (docs/plans/roadmap.md)
+  status:blocked|000000|0|0|0|Blocked; the body names the gating issue with a Depends on: #n line
+  status:deferred|C2E0C6|0|0|0|Work paused pending an activation trigger; a comment names the trigger
+  status:ready|0E8A16|0|0|0|Triaged, de-duplicated, no pending decision; ready to pick up
+  status:triage|fbca04|10|14|0|New, untriaged work (human workflow state)
+  tidy-up|c5def5|0|8|0|Campsite/declutter/degodding cleanup surfaced during other work
+  triage:maybe-duplicate|FBCA04|0|0|0|Suspected duplicate pending confirmation (vs confirmed 'duplicate')
+  triage:needs-decision|FBCA04|0|0|0|A human must make a call before anyone implements; the body states the options
+  triage:needs-investigation|FBCA04|0|0|0|Root cause not yet adjudicated; needs an investigation pass before it can be homed
+  triage:needs-revision|FBCA04|0|0|0|Scope/spec needs rework before action
+  triage:repro-needed|FBCA04|0|0|0|Reported against behavior that may already be fixed; needs live re-reproduction before imp
+  triage:stale|FBCA04|0|0|0|Reproduce and close if no longer valid
+TYPES open: {None: 12, 'Feature': 23, 'Task': 52, 'Bug': 11}
+MILESTONES title|state|open|closed|due|desc
+  4.x cutover|closed|0|78||The charter offering's Python code in core is removed or inactive, and every Cha
+  Charter capability|open|40|56||Open-ended Charter capability and quality work that is not on the integration pa
+  Backlog|open|8|9||Design spikes and ideas not yet committed to a delivery milestone. Plan: docs/pl
+  4.0 GA (contract adopted)|closed|0|76||What core's 4.0 GA needs from this repository (core epic spec-kitty/spec-kitty#6
+  Infra & Enablers|open|23|81||Background work, enablers, automations, and deployment concerns. Only items that
+  Integration (responsibility transfer)|open|10|1||Mandatory scope for transferring governance responsibilities from Core to the Ch
+open no-milestone: 17  open unlabeled: 3
+
+######## open-packs: issues 308 (open 83), PRs 225
+LABELS name|color|open|allIssues|PRs|desc
+  charter:head|ededed|0|0|0|
+  charter:main-red|D93F0B|1|4|0|Charter main fails the packs: nightly, report only (charter-track.yml)
+  domain:charter-contract|1D76DB|0|1|0|Following the charter contract: pins, migrations, alignment
+  domain:ci|1D76DB|0|0|0|CI workflows and gates
+  domain:compound-pack|1D76DB|1|2|0|A pack composed of other packs via depends_on
+  domain:docs|1D76DB|10|24|0|Repository documentation and guides
+  domain:docsite|1D76DB|2|9|0|Docsite generation and publishing
+  domain:doctrine|1D76DB|53|152|1|Doctrine content and packaging
+  domain:pack|1D76DB|27|113|0|A doctrine pack: creation, curation, structure
+  domain:release|1D76DB|2|4|0|Releases, per-pack archives and published packages
+  duplicate|cfd3d7|0|1|0|This issue or pull request already exists
+  epic|3E4B9E|0|3|0|Legacy: use native sub-issues
+  feedback-welcome|C2E0C6|4|5|0|Community feedback & brainstorming welcome
+  follow-up|ededed|7|15|0|Filed by a mission or squad as a follow-up
+  good first issue|7057ff|0|0|0|Good for newcomers
+  help wanted|008672|0|0|0|Extra attention is needed
+  home:charter|5319E7|0|0|0|Right home is open-kitty/spec-kitty-charter; transfer pending
+  home:core|5319E7|0|0|0|Right home is open-kitty/spec-kitty; transfer pending
+  home:events|5319E7|0|0|0|Right home is the Events repository; transfer pending
+  home:open-packs|5319E7|0|0|0|Right home is open-kitty/open-packs (used when filed elsewhere)
+  home:wayfinder|5319E7|0|0|0|Right home is open-kitty/wayfinder; transfer pending
+  invalid|e4e669|0|0|0|This doesn't seem right
+  pr:p0-repro|D93F0B|0|0|0|PR carries a red-first reproduction for a P0 bug (Refs, not Closes)
+  pr:pause-ci|D93F0B|0|0|0|Pause CI on this PR: the gate reads red until the label is removed
+  priority:P0|B60205|0|0|0|Bug: release-blocking defect (operator escalates only). Feature/Task: top-priority planned
+  priority:P1|D93F0B|0|21|0|High: next-up stabilization / release-confidence work
+  priority:P2|FBCA04|23|80|0|Planned work; the provisional default (pair with triage:needs-revision when guessed)
+  priority:P3|6E7781|49|90|0|Backlog / needs reconfirmation
+  status:blocked|000000|0|0|0|Blocked on something a native blocked_by link cannot name (external or non-issue); prefer 
+  status:claimed|1d76db|0|7|0|Someone is working on it (set an assignee)
+  status:deferred|C2E0C6|5|5|0|Open, not scheduled; the body's 'Reopen when:' line names the trigger
+  status:ready|0E8A16|0|0|0|Triaged, de-duplicated, no pending decision; ready to pick up
+  status:triage|FBCA04|6|18|0|New, untriaged work (human workflow state)
+  triage:maybe-duplicate|FBCA04|0|0|0|Suspected duplicate; cross-reference the twin
+  triage:needs-decision|FBCA04|10|12|0|A human call is pending
+  triage:needs-investigation|FBCA04|0|0|0|Root cause not yet adjudicated
+  triage:needs-revision|FBCA04|1|7|0|Provisional triage (e.g. guessed priority); revisit
+  triage:repro-needed|FBCA04|0|0|0|May already be fixed; needs a reproduction
+  triage:stale|FBCA04|0|0|0|May be dead; confirm before closing
+  wontfix|ffffff|0|0|0|This will not be worked on
+TYPES open: {None: 11, 'Feature': 21, 'Task': 47, 'Bug': 4}
+MILESTONES title|state|open|closed|due|desc
+  4.0.0 GA (spec-kitty-cli)|closed|0|4||Open-packs work that must land before spec-kitty-cli 4.0.0 GA (non-rc) ships. Mi
+  Packs follow the Charter contract|open|2|3||Done when: the packs pin a Charter release and validate against it with Charter'
+  Shipped doctrine is accurate and neutral|open|11|1||Done when: consumer pack content states nothing the current tools contradict, ca
+  Mission types are coherent and self-describing|open|12|4||Done when: each shipped mission type's step prompts, templates and graph agree w
+  The doctrine graph is complete and navigable|open|5|2||Done when: every node resolves to a file, edges say when to fetch their target, 
+  Doctrine owned by Open Packs lives in Open Packs|open|5|1||Done when: every doctrine need relocated from Core, or recovered from retired Co
+  Packs compose into curated stacks|open|4|2||Done when: a consumer can adopt a coherent stack (language, architecture style, 
+  Published packs are verifiable|open|2|1||Done when: a consumer can verify what they installed (per-asset checksums, SBOM,
+  Pack reference is documented from source|open|2|1||Done when: the published reference pages are generated from the packs themselves
+  The catalogue covers the practices agents are asked to follow|open|11|2||Done when: each requested practice area (for example refactoring, brownfield inv
+  Open Packs' own operations run on current doctrine and tooling|open|12|3||Done when: the internal pack's procedures, the repository's own docs and house t
+open no-milestone: 17  open unlabeled: 4
+
+######## doc-kitty: issues 353 (open 107), PRs 188
+LABELS name|color|open|allIssues|PRs|desc
+  bug|d73a4a|1|15|0|Something isn't working
+  chore|ededed|2|3|0|
+  ci:green|0E8A16|0|0|0|Latest [ci] comment at head is green
+  ci:red|B60205|0|0|0|Latest [ci] comment at head is red
+  documentation|0075ca|2|6|0|Improvements or additions to documentation
+  duplicate|cfd3d7|0|0|0|This issue or pull request already exists
+  enhancement|a2eeef|12|41|0|New feature or request
+  epic|0E8A16|0|3|0|LEGACY: do not apply. Parents are native sub-issues; kind is the native type
+  from:ci|006B75|0|0|0|Filed by the CI agent
+  from:controller|ededed|0|0|0|
+  from:groom|ededed|0|0|0|
+  from:implementer|ededed|0|1|0|
+  from:merge|006B75|0|0|0|Filed by the merge agent
+  from:qa|5319e7|0|0|0|Filed by a human QA tester
+  from:review|006B75|0|4|0|Filed by the review agent
+  from:squad|006B75|0|3|0|Filed by an adversarial squad
+  good first issue|7057ff|0|0|0|Good for newcomers
+  help wanted|008672|0|0|0|Extra attention is needed
+  invalid|e4e669|0|0|0|This doesn't seem right
+  needs:implementer|D93F0B|0|0|0|Merge agent sent it back
+  needs:merger|ededed|0|0|0|
+  nightly-smoke|B60205|0|1|0|Automated nightly smoke tracking issue
+  pr:pause-ci|FBCA04|0|0|0|Skip CI lanes while a PR is reworked; ci-ok stays red until removed (ci.yml)
+  priority:P0|B60205|0|0|0|Red main / security — drop everything
+  priority:P1|D93F0B|1|15|0|Breaks the demo path / next up
+  priority:P2|E99695|46|85|0|Contained defect / planned work
+  priority:P3|F9D0C4|57|103|0|Hygiene / later
+  qa:hold|b60205|0|0|0|Controller holds the merge for a pending [controller-qa] audit (rare; lifted by the contro
+  question|d876e3|0|0|0|Further information is requested
+  ready-for-squad|5319E7|0|0|0|Implementer says the PR is complete
+  severity:major|B60205|0|1|0|Must be fixed before merge
+  severity:minor|FEF2C0|0|7|0|Backlog
+  squad:exhausted|ededed|0|0|0|
+  squad:majors|B60205|0|0|0|Squad found MAJOR findings
+  squad:passed|0E8A16|0|0|0|Squad found no MAJOR
+  squad:running|5319E7|0|0|0|A squad VM is reviewing this PR
+  status:blocked|000000|1|1|0|Needs a decision or a dependency
+  status:claimed|FBCA04|0|0|0|Claimed — see comment for who
+  status:deferred|C2E0C6|9|9|0|Legitimate but waiting on a named trigger; the issue states "Reopen when: …"
+  status:ready|0E8A16|0|0|0|Unclaimed and unblocked
+  status:triage|fbca04|1|26|0|Awaiting Robert/controller triage; the dispatcher ignores it
+  taken-by-human|ededed|0|0|0|
+  track:convergence|0e8a16|0|0|0|Porting valuable work from the pre-fork Priivacy-ai line
+  wontfix|ffffff|0|0|0|This will not be worked on
+TYPES open: {None: 3, 'Task': 22, 'Bug': 8, 'Feature': 74}
+MILESTONES title|state|open|closed|due|desc
+  0.7.0|closed|0|6||Next toolkit release.
+  0.8.0|closed|0|4||Next minor release scope; carries the open items of 0.7.0 (shipped as 0.7.1 with
+  Consumer sites build safely and quietly|open|7|0||Done when a consumer site on a supported Astro/Starlight range installs, builds 
+  Diagrams are legible everywhere|open|5|0||Done when build-time and client-mode diagrams render readable labels in light an
+  Authors get actionable feedback|open|6|0||Done when every validator, scaffold and gate names the problem and the fix, refu
+  Navigation and listings fit the site|open|15|0||Done when hubs, sidebars, groupings, tags and draft visibility can follow a site
+  Agents retrieve faithfully|open|10|0||Done when llms.txt, the agent API, the OKF export and the MCP server give agents
+  Reference pages generated from source data|open|10|0||Done when schemas, CLIs, configuration, event types, bibliographies and code ref
+  Ways of working and work records rendered|open|14|0||Done when a site can render packs, a repository's active charter, an organisatio
+  Print and PDF|open|6|0||Done when a section prints cleanly from the browser and CI produces a determinis
+  Readers can respond|open|9|0||Done when a page can offer edit links and comments under one opt-in feedback con
+  Compliance documentation|open|7|0||Done when a site can classify, export and reuse technical and organisational mea
+  Migration without shims|open|7|0||Done when a site moving from another generator (such as DocFX) needs no wrapper 
+  Toolkit verification and docs tell the truth|open|8|0||Done when every CI lane, test and deploy job checks what it claims and fails whe
+open no-milestone: 3  open unlabeled: 3
+
+######## spec-kitty-events: issues 260 (open 85), PRs 184
+LABELS name|color|open|allIssues|PRs|desc
+  __groom_probe__|ededed|0|0|0|
+  base:stale|e99695|0|0|3|merge-base predates last proven green main (planning#2427); visible triage, never a gate
+  ci:green|ededed|0|0|7|
+  ci:red|ededed|0|0|1|
+  documentation|0075ca|0|6|0|Improvements or additions to documentation
+  domain:events|1D76DB|32|76|1|
+  duplicate|cfd3d7|0|0|0|This issue or pull request already exists
+  follow-up|ededed|0|0|0|Filed by a Mission, an Op or a squad as follow-up to landed work; assessed on its merits
+  from:groom|ededed|0|5|0|
+  from:squad|ededed|4|8|0|
+  goal:live-work-now|ededed|0|1|0|
+  good first issue|7057ff|0|0|0|Good for newcomers
+  help wanted|008672|0|0|0|Extra attention is needed
+  hold:review|d93f0b|0|0|0|hold-staleness: release predicate met; a human/controller should release or restate (plann
+  home:charter|5319E7|0|0|0|Right home is open-kitty/spec-kitty-charter; transfer pending
+  home:core|5319E7|0|0|0|Right home is open-kitty/spec-kitty; transfer pending
+  home:events|5319E7|0|0|0|Right home is open-kitty/spec-kitty-events; transfer pending
+  home:open-packs|5319E7|0|0|0|Right home is open-kitty/open-packs; transfer pending
+  home:wayfinder|5319E7|0|0|0|Right home is open-kitty/wayfinder; transfer pending
+  invalid|e4e669|0|0|0|This doesn't seem right
+  mvp|0E8A16|0|5|0|Required for the current Private Teamspace MVP
+  needs:implementer|D93F0B|0|0|0|Implementation corrections requested; factory fix queue
+  p1-decision:close-if-stale|BFD4F2|0|0|0|P1 decision: reproduce and close if stale
+  p1-decision:defer|C5DEF5|0|1|0|P1 decision: defer out of current stabilization lane
+  p1-decision:keep|0E8A16|0|4|0|P1 decision: keep as individual implementation issue
+  p1-decision:split|5319E7|0|0|0|P1 decision: split parent/epic into child implementation issues
+  p1:verified|1D76DB|0|5|0|P1 issue has 2026-05-31 verification, TDD, remediation, and plan comment
+  pr:p0-repro|D93F0B|0|0|0|PR lands the red-first reproduction test for a confirmed open P0 Bug (Refs, not Closes)
+  pr:pause-ci|ededed|0|0|0|
+  priority:P0|B60205|0|3|0|Bug: release-blocking defect (operator escalates only). Feature/Task: top-priority planned
+  priority:P1|D93F0B|3|23|0|High: next-up stabilization / release-confidence work
+  priority:P2|FBCA04|13|35|0|Planned work; the provisional default (pair with triage:needs-revision when guessed)
+  priority:P3|6E7781|13|35|0|Backlog / needs reconfirmation
+  question|d876e3|0|0|0|Further information is requested
+  ready-for-squad|0E8A16|0|0|0|Implementation complete; ready for factory squad review
+  squad:exhausted|ededed|0|0|1|
+  squad:majors|ededed|0|0|0|squad review found MAJORs; fix before merge (PROGRAM.md §10)
+  squad:passed|ededed|0|0|6|
+  squad:running|ededed|0|0|0|
+  stage:accepted|0E8A16|0|4|0|Lifecycle stage (automation-set): accepted
+  stage:implemented|0E8A16|0|0|0|Lifecycle stage (automation-set): implemented
+  stage:merged|0E8A16|0|0|0|Lifecycle stage (automation-set): merged
+  stage:verified|0E8A16|0|0|0|Lifecycle stage (automation-set): verified
+  status:blocked|000000|0|2|0|Blocked on something a native blocked_by link cannot name (external or non-issue); prefer 
+  status:deferred|C2E0C6|0|0|0|Open, not scheduled; the body's 'Reopen when:' line names the trigger
+  status:frozen-event-horizon|6e7781|6|8|0|Frozen by Operation Event Horizon: extends operational lifecycle semantics in Events
+  status:ready|0E8A16|2|21|0|Triaged, de-duplicated, no pending decision; ready to pick up
+  status:triage|FBCA04|0|7|0|New, untriaged work (human workflow state)
+  triage:maybe-duplicate|FBCA04|0|0|0|Suspected duplicate pending confirmation
+  triage:needs-decision|FBCA04|0|0|0|A human must make a call before anyone implements; the body states the options
+  triage:needs-investigation|FBCA04|0|0|0|Root cause is not yet adjudicated
+  triage:needs-revision|FBCA04|0|0|0|Scope/spec needs rework before action
+  triage:repro-needed|FBCA04|0|0|0|May already be fixed; needs live re-reproduction before implementing
+  triage:stale|FBCA04|0|0|0|Reproduce and close if no longer valid
+  wontfix|ffffff|0|0|0|This will not be worked on
+TYPES open: {None: 72, 'Bug': 2, 'Task': 6, 'Feature': 5}
+MILESTONES title|state|open|closed|due|desc
+  Live Work NOW (post-launch)|open|0|1||Zeitgeist carries NOW, Git carries DONE (planning#2269 record, 2026-09-14): rela
+  4.0|open|0|9||4.x rework: spec-kitty-events as the event-contract authority (epic #117) toward
+open no-milestone: 85  open unlabeled: 48
+
+######## wayfinder: issues 25 (open 21), PRs 147
+LABELS name|color|open|allIssues|PRs|desc
+  area:charter|1D76DB|3|3|0|Charter: governance, doctrine, mission types, lifecycles, guards, assets
+  area:ecosystem|1D76DB|3|3|0|Cross-cutting concerns of the whole ecosystem
+  area:events|1D76DB|1|1|0|Events: event history, communication contracts, projections, readouts
+  area:execution|1D76DB|1|1|0|Execution Providers: delegated work and its outcomes
+  area:harness|1D76DB|1|1|0|Harness Adaptation: translation into harness-native forms
+  area:mission-engine|1D76DB|0|0|0|Mission Engine: coordination, lifecycle interpretation, progression
+  area:presentation|1D76DB|0|0|0|Presentation: context, progress, decisions and interaction
+  area:wayfinder|1D76DB|6|10|0|Wayfinder itself: its knowledge, lifecycle and conventions
+  area:workspace|1D76DB|2|2|0|Workspace Infrastructure: persistence, isolation, versioning, integration
+  follow-up|ededed|0|0|0|Filed by a mission or squad as follow-up to landed work; assessed individually, no auto-cl
+  home:charter|5319E7|0|0|0|Right home is open-kitty/spec-kitty-charter; transfer pending. Remove once moved.
+  home:core|5319E7|0|0|0|Right home is open-kitty/spec-kitty; transfer pending. Remove once moved.
+  home:events|5319E7|0|0|0|Right home is open-kitty/spec-kitty-events; transfer pending. Remove once moved.
+  home:open-packs|5319E7|0|0|0|Right home is open-kitty/open-packs; transfer pending. Remove once moved.
+  home:wayfinder|5319E7|0|0|0|Right home is open-kitty/wayfinder; transfer pending. Remove once moved.
+  impact:cross-boundary|FEF2C0|5|5|0|Across two or more responsibilities or components
+  impact:local|C2E0C6|0|0|0|Within one responsibility or component
+  impact:systemic|F9D0C4|0|0|0|Affects the architecture as a whole
+  needs:clarification|FBCA04|0|0|0|The concern needs to be stated more clearly
+  needs:dialectic|FBCA04|0|0|0|Opposing positions should be argued before deciding
+  needs:evidence|FBCA04|0|0|0|Evidence would help evaluate the concern
+  needs:reconciliation|D93F0B|2|2|0|Conflicting knowledge or authorities need reconciling
+  priority:P0|B60205|0|0|0|Bug: release-blocking defect (operator escalates only). Feature/Task: top-priority planned
+  priority:P1|D93F0B|0|0|0|High: next-up stabilization / release-confidence work
+  priority:P2|FBCA04|0|0|0|Planned work; the provisional default (pair with triage:needs-revision when guessed)
+  priority:P3|6E7781|0|0|0|Backlog / needs reconfirmation
+  status:blocked|000000|0|0|0|Blocked on something a native blocked_by link cannot name (external or non-issue); prefer 
+  status:deferred|C2E0C6|0|0|0|Open, not scheduled; the body's 'Reopen when:' line names the trigger
+  status:ready|0E8A16|0|0|0|Triaged, de-duplicated, no pending decision; ready to pick up
+  status:triage|FBCA04|4|4|0|New, untriaged work (human workflow state)
+  triage:maybe-duplicate|FBCA04|0|0|0|Suspected duplicate pending confirmation (vs confirmed 'duplicate')
+  triage:needs-decision|FBCA04|7|7|0|A human must make a call before anyone implements; the body states the options
+  triage:needs-revision|FBCA04|0|0|0|Scope/spec needs rework before action
+  triage:stale|FBCA04|0|0|0|Reproduce and close if no longer valid
+TYPES open: {None: 4, 'Task': 15, 'Feature': 2}
+MILESTONES title|state|open|closed|due|desc
+open no-milestone: 21  open unlabeled: 6
