@@ -878,6 +878,9 @@ def cmd_verify(
             }
         )
 
+    diverged = _ledger_divergence_findings(repo_root, mission_slug, mission_dir) if owned is None else []
+    findings_list.extend(diverged)
+
     payload = {
         "status": "drift" if findings_list else "clean",
         "deferred_count": result.deferred_count,
@@ -897,8 +900,52 @@ def cmd_verify(
     # of reporting as a failure).
     if fork_report is not None and fork_report.forked:
         raise typer.Exit(1)
+    # #6300: a decisions index that disagrees with its event log is a corrupted record, like a fork,
+    # not a staleness nit, so it exits 1 whatever --fail-on-stale says.
+    if diverged:
+        raise typer.Exit(1)
     if result.findings and fail_on_stale:
         raise typer.Exit(1)
+
+
+_LEDGER_DIVERGED = "DECISION_LEDGER_DIVERGED"
+
+
+def _ledger_divergence_findings(repo_root: Path, mission_slug: str, ledger_dir: Path) -> list[dict[str, str | None]]:
+    """#6300: one ``DECISION_LEDGER_DIVERGED`` finding per decision whose index and event log disagree.
+
+    Reuses the reconciliation ``spec-kitty doctor decisions`` runs (``_decisions_doctor._diagnose``),
+    so ``verify`` and the doctor judge the same ledger by the same rule. Fork findings are left to
+    the fork check above (no ``repo_root`` is passed, so the diagnosis does not compute them again).
+    """
+    from specify_cli.cli.commands import _decisions_doctor  # noqa: PLC0415 — cold-import discipline
+
+    events_dir = _decisions_doctor._resolve_events_dir_for_doctor(repo_root, mission_slug)
+    if not events_dir.is_dir():
+        # No readable event log here (a fresh clone with no coordination worktree): the doctor's
+        # read degrades to an empty log, which would call every decision orphaned. Nothing is judged.
+        return []
+    report, _grouped = _decisions_doctor._diagnose(events_dir, ledger_dir, mission_slug)
+    repair = f"Run `spec-kitty doctor decisions --mission {mission_slug}` to see the divergence, and `--repair` to rebuild the index from the log."
+    findings: list[dict[str, str | None]] = []
+
+    def add(decision_id: str | None, detail: str) -> None:
+        findings.append({"kind": _LEDGER_DIVERGED, "decision_id_or_ref": decision_id, "location": None, "detail": f"{detail} {repair}"})
+
+    for mismatch in report.status_mismatch:
+        add(
+            mismatch.get("decision_id"),
+            f"The decisions index says {mismatch.get('index_status')!r}, but its event log says {mismatch.get('folded_status')!r}.",
+        )
+    for decision_id in report.missing_from_index:
+        add(decision_id, "The decision is in the event log but missing from the decisions index.")
+    for decision_id in report.orphaned_in_index:
+        add(decision_id, "The decision is in the decisions index but has no event in the log.")
+    for decision_id in report.malformed_folds:
+        add(decision_id, "The decision's events in the log cannot be folded.")
+    for line in report.unreadable_lines:
+        add(None, f"Line {line.get('line_number')} of the event log cannot be read ({line.get('reason')}).")
+    return findings
 
 
 # ---------------------------------------------------------------------------

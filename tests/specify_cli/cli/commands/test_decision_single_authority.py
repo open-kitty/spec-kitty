@@ -380,8 +380,11 @@ def test_verify_and_list_read_ledger_via_primary_on_materialized_status_only_hus
         cwd=tmp_path,
     )
     _assert_no_raw_traceback(verify_result)
-    assert verify_result.exit_code == 0, f"verify failed: {verify_result.output!r}"  # type: ignore[attr-defined]
+    # The patched ``emit_decision_resolved`` wrote no row, so the index says ``deferred`` while the
+    # log stays ``open``: verify reports that divergence and exits 1 whatever --no-fail-on-stale says (#6300).
+    assert verify_result.exit_code == 1, f"verify did not refuse the diverged ledger: {verify_result.output!r}"  # type: ignore[attr-defined]
     verify_payload = _parse_json_lines(verify_result.output)[-1]  # type: ignore[attr-defined]
+    assert any(f["kind"] == "DECISION_LEDGER_DIVERGED" and f["decision_id_or_ref"] == decision_id for f in verify_payload["findings"]), verify_payload
     assert verify_payload["deferred_count"] == 1, (
         f"#4966/FR-003: decision verify read an EMPTY ledger from the coord husk and silently reported no deferred decisions: {verify_payload}"
     )
@@ -389,3 +392,31 @@ def test_verify_and_list_read_ledger_via_primary_on_materialized_status_only_hus
         f"the deferred decision has no inline marker in spec.md -- verify must report DEFERRED_WITHOUT_MARKER, not a false 'clean': {verify_payload}"
     )
     assert any(f["kind"] == "DEFERRED_WITHOUT_MARKER" and f["decision_id_or_ref"] == decision_id for f in verify_payload["findings"]), verify_payload
+
+
+def test_verify_refuses_a_ledger_whose_index_got_ahead_of_its_event_log(tmp_path: Path) -> None:
+    """#6300: the crash shape -- the index records a terminal state the event log never received.
+
+    ``decisions/service.py`` saves the index before it appends the event, so a kill between the two
+    leaves the index ``deferred`` and the log ``open``. Control first: the same ledger written
+    whole through the real service is not reported as diverged.
+    """
+    slug = _husk_materialized_coord_mission(tmp_path)
+    decision_id = _parse_json_lines(_invoke(_open_args(slug), cwd=tmp_path).output)[-1]["decision_id"]  # type: ignore[attr-defined]
+    assert _invoke(_defer_args(decision_id, slug), cwd=tmp_path).exit_code == 0  # type: ignore[attr-defined]
+    verify_args = ["decision", "verify", "--mission", slug, "--no-fail-on-stale", "--json"]
+
+    whole = _invoke(verify_args, cwd=tmp_path)
+    assert whole.exit_code == 0, whole.output  # type: ignore[attr-defined]
+    assert all(f["kind"] != "DECISION_LEDGER_DIVERGED" for f in _parse_json_lines(whole.output)[-1]["findings"])  # type: ignore[attr-defined]
+
+    log = next(p for p in tmp_path.rglob("status.events.jsonl") if slug in str(p) and p.read_text(encoding="utf-8").strip())
+    rows = [line for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
+    assert decision_id in rows[-1], "fixture: the last row is the deferral"
+    log.write_text("\n".join(rows[:-1]) + "\n", encoding="utf-8")
+
+    torn = _invoke(verify_args, cwd=tmp_path)
+    assert torn.exit_code == 1, torn.output  # type: ignore[attr-defined]
+    payload = _parse_json_lines(torn.output)[-1]  # type: ignore[attr-defined]
+    assert payload["status"] == "drift"
+    assert any(f["kind"] == "DECISION_LEDGER_DIVERGED" and f["decision_id_or_ref"] == decision_id for f in payload["findings"]), payload
