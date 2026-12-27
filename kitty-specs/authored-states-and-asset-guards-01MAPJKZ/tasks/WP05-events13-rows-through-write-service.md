@@ -124,6 +124,13 @@ Read the Mission's `spec.md`, `plan.md`, `research.md` (R-11), `data-model.md`, 
   - **`seq` is gone from the contract.** History paging, the cursor and the stream's resume point all use `event_id` only. Duplicates that share an `event_id` are served as one record. Unparseable lines are reported as a count only. Core's history walks order by `event_id` (record order) and page with `after=<event_id>`.
   - **`Sent-At` header on every write:** required, RFC 3339, the same form as `at`. Core sets it to the time of the attempt. It is stored as `sent_at` and is not part of the retry comparison: a keyed retry may carry a fresh value, and the first attempt's value is kept.
   - **`recorded_at` removed** from the four DecisionPoint rows and from FollowUpRecorded, because `sent_at` covers it. WP15's row builders drop it.
+- **Events WP04 final read contract (#443 @ 8f43daf1, 27 Dec):**
+  - History pages through an opaque base64url cursor. The client passes `next` back unchanged and never builds a cursor from an `event_id`.
+  - The stream's SSE `id`, `Last-Event-ID` and the overview's `streamCursor` are `event_id`s. An empty ledger's cursor is the zero ULID. An unknown id begins with `log-truncated` (`unknown_event_id`). Core does not use the stream in S1b-α; noted for later consumers.
+  - Stored lines are `{event_id, idempotency_key?, sent_at, row}`.
+  - Errors:
+    - an unparseable ledger line gives 409 `LEDGER_UNPARSEABLE` (write) or `ledger_unparseable` (WP read), and the overview reports a count;
+    - a defect gives 500 `SERVICE_FAULT`.
 - **Events WP02 changes (26 Dec, in the cut PR):**
   - **Write protocol:** major 2. The write service accepts only `Spec-Kitty-Write-Protocol: 2`, and its `endpoint.json` lists `protocol_versions: [2]`. The read service stays at 1. Bump `SUPPORTED_PROTOCOL_VERSIONS` (`status/__init__.py`, used by `services/resolution.py`) and the header `services/client.py` sends. Test that major 1 is refused against the real service.
   - **Launch routes:** `/handshake`, `/health` and `/shutdown` now live in `contracts/service-launch`, together with `LAUNCHER.md` and the `EndpointFile` schema. Core's hand-written launch client (item 16) is tested against that contract. `POST /shutdown` carries the write protocol header on the write service and no header on the read service. Core does not take the third wheel, `openkitty-events-service-launch-client`.
