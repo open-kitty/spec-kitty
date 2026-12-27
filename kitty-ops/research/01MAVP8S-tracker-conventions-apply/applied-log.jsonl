@@ -469,3 +469,5 @@
 {"t": "2026-12-27T13:14:36.000344", "m": "DELETE", "p": "repos/open-kitty/open-packs/labels/wontfix", "f": null, "rc": 0, "err": ""}
 {"t": "2026-12-27T13:14:36.687886", "m": "DELETE", "p": "repos/open-kitty/open-packs/labels/help%20wanted", "f": null, "rc": 0, "err": ""}
 {"t": "2026-12-27T13:14:37.386058", "m": "DELETE", "p": "repos/open-kitty/open-packs/labels/epic", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T16:05:19.534322", "m": "PATCH", "p": "repos/open-kitty/spec-kitty/labels/domain%3Aglossary", "f": {"new_name": "legacy:glossary", "color": "555555", "description": "RETIRED: glossary pipeline deleted in 4.0.0. Do not apply; kept for closed-issue history."}, "rc": 0, "err": ""}
+{"t": "2026-12-27T16:05:20.673294", "m": "PATCH", "p": "repos/open-kitty/spec-kitty/labels/domain%3Aorchestrator", "f": {"new_name": "legacy:orchestrator", "color": "555555", "description": "RETIRED: orchestrator-api withdrawn in 4.0.0 (#8569). Do not apply; kept for closed-issue history."}, "rc": 0, "err": ""}
