@@ -36,7 +36,9 @@ def _landed_invariant_count(main_repo: Path, landed_sha: str, matrix_rel: str) -
     try:
         data = json.loads(out)
     except json.JSONDecodeError:
-        # An unreadable matrix is judged by the full read below, which refuses it.
+        # Not a refusal: the full read below (``read_acceptance_matrix``) raises ``JSONDecodeError``, which
+        # propagates out of the reconciliation gate, and the executor's rollback door rolls the landing
+        # back on it (without ``LANDING_INVARIANT_VIOLATED``).
         return 1
     invariants = data.get("negative_invariants") if isinstance(data, dict) else None
     return len(invariants) if isinstance(invariants, list) else 0

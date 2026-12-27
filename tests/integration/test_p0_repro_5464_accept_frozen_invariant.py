@@ -1,18 +1,15 @@
-"""Red-first reproduction of OPEN P0 #5464: accept never re-checks a negative invariant that has a result.
+"""Regression guard for P0 #5464 (fixed): accept never re-checked a negative invariant that had a result.
 
 A negative invariant ("this pattern must not appear under ``src/``") is the
-acceptance matrix's machine-checked absence gate. ``spec-kitty accept`` is
-expected to judge it against the tree that will land (or, when that tree is not
-available yet, to defer it to the post-consolidation check), and a result typed
-into ``acceptance-matrix.json`` by hand must not stick
-(``docs/guides/how-to/missions/accept-and-merge.md``).
+acceptance matrix's machine-checked absence gate, and a result typed into
+``acceptance-matrix.json`` by hand must not stick.
 
-On ``main`` the judgement is frozen at its first terminal result
-(``acceptance/matrix.py::enforce_negative_invariants`` keeps any
-``TERMINAL_INVARIANT_RESULTS`` row as it is), and a ``pending`` row whose scoped
-directory already exists is judged against the pre-merge primary checkout, which
-does not yet carry the lane's code. Nothing re-judges the row after
-``consolidate``. So a Mission whose code violates its own invariant is accepted
+Before the fix, the judgement was frozen at its first terminal result
+(``acceptance/matrix.py::enforce_negative_invariants`` kept any
+``TERMINAL_INVARIANT_RESULTS`` row as it was), and a ``pending`` row whose scoped
+directory already existed was judged against the pre-merge primary checkout, which
+does not yet carry the lane's code. Nothing re-judged the row after
+``consolidate``. So a Mission whose code violated its own invariant was accepted
 (exit 0, NI-001 ``confirmed_absent``) and consolidated onto its target branch.
 
 Each scenario drives the real CLI through the only order 4.0.0 allows (accept,
@@ -26,13 +23,14 @@ under ``src/a/``:
 * ``judged_at_planning`` -- NI-001 registered with the default ``--execute``
   before any code exists, so it records ``confirmed_absent`` at once.
 
-The oracle is the outcome, not a mechanism: once the violating code is on the
-target, the Mission must not stand accepted with NI-001 ``confirmed_absent``.
-Either accept refuses, or the invariant is deferred and the landing judges it
-``still_present``; the test does not prescribe which.
+Oracle: consolidate must refuse the landing. The Architect's ruling on #5464 (27 Dec 2026, "(A) At
+landing") is that accept defers every negative invariant to the landing and consolidate judges it on the
+tree that lands. So in every scenario accept passes with NI-001 deferred, then consolidate exits non-zero
+with ``LANDING_INVARIANT_VIOLATED`` naming NI-001, and the target branch does not carry ``FORBIDDEN_EVAL``
+(the landing was rolled back). A landing that succeeds is a failure, whatever the matrix records.
 
-Fixed by #5464's fix PR (negative invariants are judged at landing, Architect ruling 27 Dec
-2026), which removed the ``p0_repro`` marker (ADR 2026-07-17-1): this now runs per PR.
+The red-first reproduction carried ``p0_repro(issue=5464)`` (ADR 2026-07-17-1); the fix removed the marker, so
+it now runs per PR as an ordinary guard.
 """
 
 from __future__ import annotations
@@ -258,22 +256,15 @@ def test_accepted_mission_cannot_land_code_that_violates_its_negative_invariant(
         mission.hand_set_confirmed_absent()
 
     accepted = mission.accept()
-    if accepted.returncode != 0:
-        # The gate held only if it held on the invariant, not on an unrelated setup gap.
-        assert "NI-001" in accepted.stdout + accepted.stderr, (
-            f"[{scenario}] accept refused, but not on NI-001:\n{accepted.stdout[-2000:]}\n{accepted.stderr[-1000:]}"
-        )
-        return
+    assert accepted.returncode == 0, f"[{scenario}] accept must defer NI-001 to the landing and pass:\n{accepted.stdout[-2000:]}\n{accepted.stderr[-1000:]}"
     landed = mission.consolidate()
-    if landed.returncode != 0:
-        assert "NI-001" in landed.stdout + landed.stderr, f"[{scenario}] consolidate refused, but not on NI-001:\n{landed.stdout[-2000:]}\n{landed.stderr[-1000:]}"
-        return
-    assert mission.target_has_pattern(), f"fixture: a successful consolidate lands WP01's {_PATTERN} on {_TARGET!r}"
-
-    row = mission.target_invariant()
-    assert row.get("result") != "confirmed_absent", (
-        f"[{scenario}] P0 #5464: accept exited 0 and consolidate landed {_PATTERN} under src/ on {_TARGET!r}, "
-        f"yet the Mission's acceptance matrix records NI-001 as {row.get('result')!r} "
-        f"(evidence {row.get('evidence')!r}, surface {row.get('verified_surface_kind')!r}). "
-        "A negative invariant must be judged against the tree that lands, not frozen at an earlier or hand-set result."
+    output = landed.stdout + landed.stderr
+    assert landed.returncode != 0, (
+        f"[{scenario}] P0 #5464: consolidate landed {_PATTERN} under src/ on {_TARGET!r} although NI-001 forbids it "
+        f"(matrix on the target records {mission.target_invariant().get('result')!r}). "
+        f"A negative invariant must be judged on the tree that lands, and a violation must refuse the landing.\n{output[-2000:]}"
     )
+    assert "LANDING_INVARIANT_VIOLATED" in output and "NI-001" in output, (
+        f"[{scenario}] consolidate refused, but not with LANDING_INVARIANT_VIOLATED on NI-001:\n{landed.stdout[-2000:]}\n{landed.stderr[-1000:]}"
+    )
+    assert not mission.target_has_pattern(), f"[{scenario}] the refused landing must be rolled back: {_PATTERN} is still on {_TARGET!r}"

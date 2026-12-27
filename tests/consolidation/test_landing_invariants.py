@@ -25,7 +25,7 @@ def _git(repo: Path, *args: str) -> str:
     return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True).stdout.strip()
 
 
-def _landed(tmp_path: Path, *, code: str, invariants: list[dict[str, object]]) -> tuple[SimpleNamespace, str]:
+def _landed(tmp_path: Path, *, code: str, invariants: list[dict[str, object]], matrix_text: str | None = None) -> tuple[SimpleNamespace, str]:
     repo = tmp_path / "repo"
     (repo / "src" / "a").mkdir(parents=True)
     _git(repo.parent, "init", "-q", "-b", "main", str(repo))
@@ -34,7 +34,9 @@ def _landed(tmp_path: Path, *, code: str, invariants: list[dict[str, object]]) -
     (repo / "src" / "a" / "mod.py").write_text(code, encoding="utf-8")
     mission = repo / "kitty-specs" / _SLUG
     mission.mkdir(parents=True)
-    (mission / "acceptance-matrix.json").write_text(json.dumps({"mission_slug": _SLUG, "criteria": [], "negative_invariants": invariants}), encoding="utf-8")
+    if matrix_text is None:
+        matrix_text = json.dumps({"mission_slug": _SLUG, "criteria": [], "negative_invariants": invariants})
+    (mission / "acceptance-matrix.json").write_text(matrix_text, encoding="utf-8")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "landed")
     run = SimpleNamespace(main_repo=repo, target_feature_dir=mission, mission_slug=_SLUG)
@@ -89,3 +91,12 @@ def test_a_mission_with_no_negative_invariants_is_not_checked_out(tmp_path: Path
 
     assert judge_negative_invariants_at_landing(run, sha) == LandingJudgement()  # type: ignore[arg-type]
     assert len(_git(run.main_repo, "worktree", "list").splitlines()) == 1
+
+
+def test_a_malformed_landed_matrix_raises_into_the_rollback_door(tmp_path: Path) -> None:
+    # Not a LANDING_INVARIANT_VIOLATED refusal: the read raises, and the executor rolls the landing back on it.
+    run, sha = _landed(tmp_path, code="x = 1\n", invariants=[], matrix_text='{"negative_invariants": [')
+
+    with pytest.raises(json.JSONDecodeError):
+        judge_negative_invariants_at_landing(run, sha)  # type: ignore[arg-type]
+    assert "spec-kitty-landing-" not in _git(run.main_repo, "worktree", "list"), "the scratch worktree is removed"

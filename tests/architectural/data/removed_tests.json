@@ -16771,7 +16771,7 @@
       "file": "tests/specify_cli/acceptance/test_deferral_enforcement_and_disclosure.py",
       "test": "TestFindDanglingDeferrals::test_no_matrices_yields_no_findings",
       "subject": "scripts/ci/check_dangling_deferrals.py (FR-016)",
-      "reason": "the script is retired by the Operator's ruling of 27 Dec 2026 (\"Retire it\"): since #5464 every negative invariant is deferred at accept and judged by consolidate on the landed tree, so a deferral left in a matrix is expected and the PR check has nothing to enforce; it was never wired into CI (#8427)",
+      "reason": "the script is retired by the Operator's ruling of 27 Dec 2026 (\"Retire it\"): since #5464 every negative invariant is deferred at accept and judged by consolidate on the landed tree, so a deferral left in a matrix is expected and the PR check has nothing to enforce; its CI job was removed in e8cc2f444f (27 Aug 2026), so it had been unwired since (#8427)",
       "kind": "retired",
       "mission": "op-01MAVPD4ST50S619AZT79G0362",
       "work_package": null
@@ -16780,7 +16780,7 @@
       "file": "tests/specify_cli/acceptance/test_deferral_enforcement_and_disclosure.py",
       "test": "TestFindDanglingDeferrals::test_absent_root_yields_no_findings",
       "subject": "scripts/ci/check_dangling_deferrals.py (FR-016)",
-      "reason": "the script is retired by the Operator's ruling of 27 Dec 2026 (\"Retire it\"): since #5464 every negative invariant is deferred at accept and judged by consolidate on the landed tree, so a deferral left in a matrix is expected and the PR check has nothing to enforce; it was never wired into CI (#8427)",
+      "reason": "the script is retired by the Operator's ruling of 27 Dec 2026 (\"Retire it\"): since #5464 every negative invariant is deferred at accept and judged by consolidate on the landed tree, so a deferral left in a matrix is expected and the PR check has nothing to enforce; its CI job was removed in e8cc2f444f (27 Aug 2026), so it had been unwired since (#8427)",
       "kind": "retired",
       "mission": "op-01MAVPD4ST50S619AZT79G0362",
       "work_package": null
@@ -16789,7 +16789,7 @@
       "file": "tests/specify_cli/acceptance/test_deferral_enforcement_and_disclosure.py",
       "test": "TestFindDanglingDeferrals::test_all_terminal_invariants_is_clean",
       "subject": "scripts/ci/check_dangling_deferrals.py (FR-016)",
-      "reason": "the script is retired by the Operator's ruling of 27 Dec 2026 (\"Retire it\"): since #5464 every negative invariant is deferred at accept and judged by consolidate on the landed tree, so a deferral left in a matrix is expected and the PR check has nothing to enforce; it was never wired into CI (#8427)",
+      "reason": "the script is retired by the Operator's ruling of 27 Dec 2026 (\"Retire it\"): since #5464 every negative invariant is deferred at accept and judged by consolidate on the landed tree, so a deferral left in a matrix is expected and the PR check has nothing to enforce; its CI job was removed in e8cc2f444f (27 Aug 2026), so it had been unwired since (#8427)",
       "kind": "retired",
       "mission": "op-01MAVPD4ST50S619AZT79G0362",
       "work_package": null
@@ -16798,7 +16798,7 @@
       "file": "tests/specify_cli/acceptance/test_deferral_enforcement_and_disclosure.py",
       "test": "TestFindDanglingDeferrals::test_dangling_deferral_is_found_and_named",
       "subject": "scripts/ci/check_dangling_deferrals.py (FR-016)",
-      "reason": "the script is retired by the Operator's ruling of 27 Dec 2026 (\"Retire it\"): since #5464 every negative invariant is deferred at accept and judged by consolidate on the landed tree, so a deferral left in a matrix is expected and the PR check has nothing to enforce; it was never wired into CI (#8427)",
+      "reason": "the script is retired by the Operator's ruling of 27 Dec 2026 (\"Retire it\"): since #5464 every negative invariant is deferred at accept and judged by consolidate on the landed tree, so a deferral left in a matrix is expected and the PR check has nothing to enforce; its CI job was removed in e8cc2f444f (27 Aug 2026), so it had been unwired since (#8427)",
       "kind": "retired",
       "mission": "op-01MAVPD4ST50S619AZT79G0362",
       "work_package": null
@@ -16807,7 +16807,7 @@
       "file": "tests/specify_cli/acceptance/test_deferral_enforcement_and_disclosure.py",
       "test": "TestFindDanglingDeferrals::test_multiple_missions_each_contribute_their_own_finding",
       "subject": "scripts/ci/check_dangling_deferrals.py (FR-016)",
-      "reason": "the script is retired by the Operator's ruling of 27 Dec 2026 (\"Retire it\"): since #5464 every negative invariant is deferred at accept and judged by consolidate on the landed tree, so a deferral left in a matrix is expected and the PR check has nothing to enforce; it was never wired into CI (#8427)",
+      "reason": "the script is retired by the Operator's ruling of 27 Dec 2026 (\"Retire it\"): since #5464 every negative invariant is deferred at accept and judged by consolidate on the landed tree, so a deferral left in a matrix is expected and the PR check has nothing to enforce; its CI job was removed in e8cc2f444f (27 Aug 2026), so it had been unwired since (#8427)",
       "kind": "retired",
       "mission": "op-01MAVPD4ST50S619AZT79G0362",
       "work_package": null
@@ -16816,7 +16816,7 @@
       "file": "tests/specify_cli/acceptance/test_deferral_enforcement_and_disclosure.py",
       "test": "TestFindDanglingDeferrals::test_malformed_matrix_is_skipped_not_a_finding",
       "subject": "scripts/ci/check_dangling_deferrals.py (FR-016)",
-      "reason": "the script is retired by the Operator's ruling of 27 Dec 2026 (\"Retire it\"): since #5464 every negative invariant is deferred at accept and judged by consolidate on the landed tree, so a deferral left in a matrix is expected and the PR check has nothing to enforce; it was never wired into CI (#8427)",
+      "reason": "the script is retired by the Operator's ruling of 27 Dec 2026 (\"Retire it\"): since #5464 every negative invariant is deferred at accept and judged by consolidate on the landed tree, so a deferral left in a matrix is expected and the PR check has nothing to enforce; its CI job was removed in e8cc2f444f (27 Aug 2026), so it had been unwired since (#8427)",
       "kind": "retired",
       "mission": "op-01MAVPD4ST50S619AZT79G0362",
       "work_package": null
@@ -16825,7 +16825,7 @@
       "file": "tests/specify_cli/acceptance/test_deferral_enforcement_and_disclosure.py",
       "test": "TestMainExitCodes::test_clean_tree_exits_pass",
       "subject": "scripts/ci/check_dangling_deferrals.py (FR-016)",
-      "reason": "the script is retired by the Operator's ruling of 27 Dec 2026 (\"Retire it\"): since #5464 every negative invariant is deferred at accept and judged by consolidate on the landed tree, so a deferral left in a matrix is expected and the PR check has nothing to enforce; it was never wired into CI (#8427)",
+      "reason": "the script is retired by the Operator's ruling of 27 Dec 2026 (\"Retire it\"): since #5464 every negative invariant is deferred at accept and judged by consolidate on the landed tree, so a deferral left in a matrix is expected and the PR check has nothing to enforce; its CI job was removed in e8cc2f444f (27 Aug 2026), so it had been unwired since (#8427)",
       "kind": "retired",
       "mission": "op-01MAVPD4ST50S619AZT79G0362",
       "work_package": null
@@ -16834,7 +16834,7 @@
       "file": "tests/specify_cli/acceptance/test_deferral_enforcement_and_disclosure.py",
       "test": "TestMainExitCodes::test_dangling_deferral_exits_fail",
       "subject": "scripts/ci/check_dangling_deferrals.py (FR-016)",
-      "reason": "the script is retired by the Operator's ruling of 27 Dec 2026 (\"Retire it\"): since #5464 every negative invariant is deferred at accept and judged by consolidate on the landed tree, so a deferral left in a matrix is expected and the PR check has nothing to enforce; it was never wired into CI (#8427)",
+      "reason": "the script is retired by the Operator's ruling of 27 Dec 2026 (\"Retire it\"): since #5464 every negative invariant is deferred at accept and judged by consolidate on the landed tree, so a deferral left in a matrix is expected and the PR check has nothing to enforce; its CI job was removed in e8cc2f444f (27 Aug 2026), so it had been unwired since (#8427)",
       "kind": "retired",
       "mission": "op-01MAVPD4ST50S619AZT79G0362",
       "work_package": null
@@ -16843,7 +16843,7 @@
       "file": "tests/specify_cli/acceptance/test_deferral_enforcement_and_disclosure.py",
       "test": "TestMainExitCodes::test_default_root_is_kitty_specs",
       "subject": "scripts/ci/check_dangling_deferrals.py (FR-016)",
-      "reason": "the script is retired by the Operator's ruling of 27 Dec 2026 (\"Retire it\"): since #5464 every negative invariant is deferred at accept and judged by consolidate on the landed tree, so a deferral left in a matrix is expected and the PR check has nothing to enforce; it was never wired into CI (#8427)",
+      "reason": "the script is retired by the Operator's ruling of 27 Dec 2026 (\"Retire it\"): since #5464 every negative invariant is deferred at accept and judged by consolidate on the landed tree, so a deferral left in a matrix is expected and the PR check has nothing to enforce; its CI job was removed in e8cc2f444f (27 Aug 2026), so it had been unwired since (#8427)",
       "kind": "retired",
       "mission": "op-01MAVPD4ST50S619AZT79G0362",
       "work_package": null

@@ -220,15 +220,17 @@ contract: `kitty-specs/acceptance-matrix-merge-fail-closed-01M34HG8/contracts/me
 
 ## Amendment (2026-12-27): negative invariants are judged at landing
 
-**Status: Accepted** (the Architect, 27 Dec 2026, accepting this text as written). The Architect
+**Status: Accepted** (the Architect, first-hand in the Custodian Lab lander's session
+(session_01E5wJU8tSDcj5XFeug4UgvZ), on 27 December 2026, accepting this text as written). The Architect
 ruled "(A) At landing" on 27 Dec 2026 (#5464); this amendment records that ruling.
 
 **Why the original decision did not hold.** `accept` must run before `consolidate`
 (`ACCEPTANCE_NOT_RECORDED`, #8241), so the pre-consolidation surface never holds the tree that
 lands. Core Decision 2 deferred only a scoped invariant whose directory was missing; any other
 invariant was judged on that surface, and NI-2's "a recorded judgement is never overwritten"
-kept a result recorded at planning time or by hand. Decision 5's post-consolidation Op and
-Decision 6's CI check were never wired (#8427). Together they let `accept` exit 0 and
+kept a result recorded at planning time or by hand. Decision 5's post-consolidation Op was never
+wired, and Decision 6's CI check had been unwired since `e8cc2f444f` (27 Aug 2026) removed its
+job (#8427). Together they let `accept` exit 0 and
 `consolidate` land code that violated the Mission's own invariant (#5464, P0).
 
 **Amended decisions:**
@@ -245,7 +247,7 @@ Decision 6's CI check were never wired (#8427). Together they let `accept` exit 
    invariant it cannot judge, exits 1 with `LANDING_INVARIANT_VIOLATED`, names each invariant, and
    rolls the landing back through the single rollback authority (ADR 2026-09-19-1, #5385). The
    dispatched post-consolidation Op and the external CI check are no longer the enforcement. The
-   CI script `check_dangling_deferrals.py`, never wired, is retired with its tests (Operator,
+   CI script `check_dangling_deferrals.py`, unwired since `e8cc2f444f`, is retired with its tests (Operator,
    27 Dec 2026): a deferral left in a matrix is now expected, so it has nothing to enforce.
 3. **Decision Driver "do not add abort paths to consolidation" → qualified for this refusal.** Its
    premise was the then-unfinished consolidation of the executor's compensating transactions; that
