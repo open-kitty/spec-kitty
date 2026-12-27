@@ -225,7 +225,10 @@ def test_the_evidence_gate_does_not_run(lanes_mission: _Facts, target_lane: Lane
     assert lanes_mission.windows == []
 
 
-def test_an_owned_checkout_keeps_its_own_gate(lanes_mission: _Facts) -> None:
+def test_an_owned_checkout_keeps_its_own_gate(lanes_mission: _Facts, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An owned move is judged by the owned gate (OWNED_IMPLEMENTATION_MISSING), never the lane window (#5458)."""
+    owned_gate: list[object] = []
+    monkeypatch.setattr(move_task_module, "_mt_require_owned_crossing_evidence", owned_gate.append)
     lanes_mission.paths = {_lane_b_window(): set()}
     st = _state(Lane.APPROVED)
     st.owned = cast(OwnedCheckout, object())
@@ -233,6 +236,7 @@ def test_an_owned_checkout_keeps_its_own_gate(lanes_mission: _Facts) -> None:
     move_task_module._mt_require_implementation_evidence(st)
 
     assert lanes_mission.windows == []
+    assert owned_gate == [st]
 
 
 def test_a_missing_lanes_manifest_keeps_todays_behaviour(lanes_mission: _Facts) -> None:

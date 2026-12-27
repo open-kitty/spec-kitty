@@ -22,10 +22,8 @@ The oracle is the outcome the guard exists for: a WP whose owned scope holds no
 committed change must not end ``approved``. Either the ``in_review`` move or the
 approval may refuse; the test does not prescribe which.
 
-Marked ``p0_repro`` (ADR 2026-07-17-1): held out of every per-PR lane and run only
-in the nightly ``p0-repro`` job. Run it locally with
-``SPEC_KITTY_RUN_P0_REPRO=1 uv run --frozen pytest tests/integration/test_p0_repro_5458_owned_in_review_hollow_wp.py -q``.
-The fix PR removes the marker.
+Fixed by #5458's fix PR, which removed the ``p0_repro`` marker (ADR 2026-07-17-1), so this
+reproduction now runs as an ordinary per-PR guard.
 """
 
 from __future__ import annotations
@@ -75,7 +73,6 @@ def _latest_lane(events: Path, wp_id: str) -> str | None:
     return lane
 
 
-@pytest.mark.p0_repro(issue=5458)
 def test_owned_wp_without_implementation_cannot_reach_approved_through_in_review(tmp_path: Path, run_cli: RunCli) -> None:
     repo = tmp_path / "repo"
     owned = tmp_path / "owned"

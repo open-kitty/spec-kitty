@@ -1240,8 +1240,8 @@ def _mt_require_implementation_evidence(st: _MoveTaskState) -> None:
     bookkeeping commits, and any non-owned commit defeats a count (#6715).
 
     Fires only when the move crosses into review territory from below, never under ``--force``
-    (ruling 3) and never for an owned checkout, which keeps
-    :func:`_mt_require_owned_implementation`. A missing or corrupt ``lanes.json`` keeps today's
+    (ruling 3). An owned checkout keeps :func:`_mt_require_owned_implementation` and its
+    ``OWNED_IMPLEMENTATION_MISSING`` code, on every crossing (#5458). A missing or corrupt ``lanes.json`` keeps today's
     behaviour. single_branch keeps its ``SINGLE_BRANCH_*`` codes and wording; every other
     topology refuses with ``IMPLEMENTATION_MISSING`` / ``IMPLEMENTATION_UNREADABLE`` /
     ``EVIDENCE_WINDOW_UNCOMPUTABLE``, the code leading the message (the non-owned ``--json``
@@ -1249,7 +1249,10 @@ def _mt_require_implementation_evidence(st: _MoveTaskState) -> None:
     window's tip is a lane branch that is truly absent, the refusal says which shape that is and
     which next step exists (#7120), instead of asking for a branch that may never have existed.
     """
-    if st.force or st.owned is not None or st.target_lane not in _REVIEW_WARD_LANES or st.old_lane in _REVIEW_WARD_LANES:
+    if st.force or st.target_lane not in _REVIEW_WARD_LANES or st.old_lane in _REVIEW_WARD_LANES:
+        return
+    if st.owned is not None:
+        _mt_require_owned_crossing_evidence(st)
         return
     manifest = _mt_lanes_manifest(st)
     if manifest is None:
@@ -1260,6 +1263,21 @@ def _mt_require_implementation_evidence(st: _MoveTaskState) -> None:
         _mt_require_single_branch_evidence(st, manifest)
     else:
         _mt_require_lane_evidence(st, manifest)
+
+
+def _mt_require_owned_crossing_evidence(st: _MoveTaskState) -> None:
+    """#5458: an owned move into review territory from below needs its owned-file change, whatever its target.
+
+    ``--to for_review`` is judged by :func:`_mt_require_owned_implementation` right after its
+    deliverables auto-commit (owned moves always auto-commit), so it is left to that path. Any
+    other crossing (``--to in_review``, which passes through ``for_review``; ``approved``; ``done``)
+    used to skip the check, so a work package with no committed change reached ``approved``.
+    """
+    if st.target_lane == Lane.FOR_REVIEW:
+        return
+    if st.review_base_ref is None:
+        st.review_base_ref = _mt_resolve_owned_review_base(st)
+    _mt_require_owned_implementation(st)
 
 
 def _mt_require_single_branch_evidence(st: _MoveTaskState, manifest: LanesManifest) -> None:
