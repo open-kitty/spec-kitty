@@ -14,7 +14,7 @@ Use it to build a governed software factory around Claude Code, Codex, Cursor, G
 
 [![Latest release](https://img.shields.io/github/v/release/open-kitty/spec-kitty?style=flat-square&logo=github)](https://github.com/open-kitty/spec-kitty/releases/latest)
 [![Latest prerelease](https://img.shields.io/github/v/release/open-kitty/spec-kitty?include_prereleases&label=prerelease&style=flat-square&logo=github&color=orange)](https://github.com/open-kitty/spec-kitty/releases)
-[![License: MIT](https://img.shields.io/badge/license-MIT-yellow?style=flat-square)](LICENSE)
+[![License: EUPL-1.2+](https://img.shields.io/badge/license-EUPL--1.2%2B-blue?style=flat-square)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue?style=flat-square)](https://www.python.org/downloads/)
 
 ## Latest release candidate: 4.0.0rc9
