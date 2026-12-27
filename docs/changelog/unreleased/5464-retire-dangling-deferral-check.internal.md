@@ -1,0 +1,1 @@
+- **The dangling-deferral CI check is retired** (#5464, #8427). `scripts/ci/check_dangling_deferrals.py` and its tests are removed (Operator, 27 Dec 2026). No workflow ever ran it, and since `consolidate` judges every negative invariant on the landed tree, a `deferred_to_consolidation` row left in a matrix is expected.

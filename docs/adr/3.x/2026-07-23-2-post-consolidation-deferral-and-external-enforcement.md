@@ -244,9 +244,9 @@ Decision 6's CI check were never wired (#8427). Together they let `accept` exit 
    reconciliation and before its PASS is recorded or anything is torn down. A violation, or an
    invariant it cannot judge, exits 1 with `LANDING_INVARIANT_VIOLATED`, names each invariant, and
    rolls the landing back through the single rollback authority (ADR 2026-09-19-1, #5385). The
-   dispatched post-consolidation Op and the external CI check are no longer the enforcement; the
-   CI script `check_dangling_deferrals.py` is not wired, and with this amendment it has nothing to
-   enforce.
+   dispatched post-consolidation Op and the external CI check are no longer the enforcement. The
+   CI script `check_dangling_deferrals.py`, never wired, is retired with its tests (Operator,
+   27 Dec 2026): a deferral left in a matrix is now expected, so it has nothing to enforce.
 3. **Decision Driver "do not add abort paths to consolidation" → qualified for this refusal.** Its
    premise was the then-unfinished consolidation of the executor's compensating transactions; that
    work is done, and every refusal between the first mutation and the gate now leaves through one
