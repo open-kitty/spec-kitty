@@ -999,6 +999,31 @@
       "status": "resolved",
       "step_id": null,
       "summary_json": null
+    },
+    {
+      "created_at": "2026-12-27T08:43:42.639473Z",
+      "decision_id": "01MAVAQ05FVZTF92BXMWVY8KN1",
+      "final_answer": "profile: human / operator",
+      "input_key": "human-reviewer-identity",
+      "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
+      "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
+      "opened_by": "claude",
+      "options": [
+        "Core records tool human",
+        "Guard treats missing as indeterminate",
+        "Require --agent/--profile",
+        "profile human/operator"
+      ],
+      "origin_flow": "plan",
+      "other_answer": true,
+      "question": "How is a human reviewer recorded so the review-independent guard can judge them?",
+      "rationale": "Operator, first-hand via AskUserQuestion, 27 Dec 2026: 'profile: human / operator would remediate the situation, no?'. Applied: when a person acts with no agent profile, Core records the actor profile as 'human' (or 'operator' when acting on operator authority), so role differs AND profile differs holds against an agent implementer; a human reviewing a human's work with the same profile and tool is not separated.",
+      "resolved_at": "2026-12-27T08:43:47.125384Z",
+      "resolved_by": null,
+      "slot_key": "human-reviewer-identity",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
     }
   ],
   "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
