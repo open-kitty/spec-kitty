@@ -234,6 +234,14 @@ Also for the Core triage session: `domain:orchestrator` is still on 8 open issue
 
 Their `E<n>` prefix bears on Q13. **Revised Q13 recommendation:** numbering is optional per repo, with a repo letter so that numbers never collide across trackers (Core `M<n>`, Events `E<n>`). A repo either numbers all its milestones or none of them.
 
+### Added after the Core session's milestone gap (27 Dec)
+
+No Core milestone fits Charter-consumption work that comes after 4.0. For example, #8380 ("Render the anti-patterns in force in review prompts, from the governance Charter returns") currently sits in M7 Successor architecture, whose "Done when" names Keystone D8 and the Events-service integration, not Charter consumption.
+
+**Convention 4.8 (new):** a release-qualification milestone holds only the issues its "Done when" names. When the same outcome continues after that release, it gets its own functional sibling milestone. It is not parked in the qualification milestone, nor in an unrelated one.
+
+**Q21:** create Core **M14 Governance delivered at every step**. Draft "Done when": every governance input a Mission step needs (directives, tactics, anti-patterns, profiles in force) comes from the Charter provider and is delivered at the step that uses it, with no local fallback, and the transitional limitations M1 recorded are closed or explicitly accepted. Candidates to move there include #8380. The Core session confirms the issue list. Alternative: widen M1's "Done when". I advise against it, because M1 is a release gate.
+
 ## 6. Inputs still wanted from the per-repo sessions (via the dispatcher)
 
 - Label gaps they meet while triaging, especially Events (Q5, Q6, Q11) and doc-kitty (Q8, Q9).
