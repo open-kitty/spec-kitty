@@ -3019,6 +3019,7 @@ pages:
     - {slug: "amendment-2026-11-12-docfx-retired", text: "Amendment 2026-11-12 (DocFX retired)", level: 2}
     - {slug: "amendment-2026-11-12-section-indexes-renamed", text: "Amendment 2026-11-12 (section indexes renamed)", level: 2}
     - {slug: "amendment-2026-12-13-d-2-the-installed-toolkit-is-verified-against-its-pinned-commit", text: "Amendment 2026-12-13 (D-2: the installed toolkit is verified against its pinned commit)", level: 2}
+    - {slug: "amendment-2026-12-26-d-2-the-open-kitty-theme-is-a-second-pinned-git-dependency-verified-the-same-way", text: "Amendment 2026-12-26 (D-2: the Open Kitty theme is a second pinned git dependency, verified the same way)", level: 2}
   - path: "docs/adr/4.x/2026-11-01-1-pull-requests-touch-no-shared-generated-files-and-land-through-a-merge-queue.md"
     title: "ADR: pull requests touch no shared generated file and land through a merge queue"
     divio_type: "none"
@@ -6492,13 +6493,11 @@ pages:
   - path: "docs/development/how-to/add-architectural-gate-exemption.md"
     title: "Add an exemption to an architectural gate"
     divio_type: "how-to"
-    abstract: "How to exempt a source site from a tests/architectural gate by content, never by line number: hand-curated allowlists, census gates and the dead-symbol YAML."
+    abstract: "How to exempt a source site from a tests/architectural gate by content, never by line number: hand-curated allowlists and census gates."
     anchors:
     - {slug: "1-identify-which-kind-of-allowlist-the-gate-uses", text: "1. Identify which kind of allowlist the gate uses", level: 2}
     - {slug: "2a-hand-curated-gate-add-a-content-descriptor", text: "2a. Hand-curated gate: add a content descriptor", level: 2}
     - {slug: "2b-census-gate-add-a-censuskey", text: "2b. Census gate: add a `CensusKey`", level: 2}
-    - {slug: "2c-dead-symbol-gate-add-a-yaml-entry", text: "2c. Dead-symbol gate: add a YAML entry", level: 2}
-    - {slug: "declaring-a-new-category", text: "Declaring a new category", level: 3}
     - {slug: "3-verify", text: "3. Verify", level: 2}
     - {slug: "see-also", text: "See also", level: 2}
   - path: "docs/development/how-to/auditing-special-case-workarounds.md"
@@ -6604,6 +6603,7 @@ pages:
     - {slug: "functional-epics-versus-meta-trackers", text: "Functional epics versus meta-trackers", level: 2}
     - {slug: "parent-and-child-are-native-sub-issue-links", text: "Parent and child are native sub-issue links", level: 2}
     - {slug: "execution-order-is-blocked-by-not-prose", text: "Execution order is blocked_by, not prose", level: 2}
+    - {slug: "each-relationship-says-one-true-thing", text: "Each relationship says one true thing", level: 3}
     - {slug: "epic-bodies-describe-work-not-children", text: "Epic bodies describe work, not children", level: 2}
     - {slug: "meta-tracker-lifecycle", text: "Meta-tracker lifecycle", level: 2}
     - {slug: "filing-children-from-an-epic", text: "Filing children from an epic", level: 2}
@@ -6615,6 +6615,7 @@ pages:
     - {slug: "what-good-first-issue-means-here", text: "What \"good first issue\" means here", level: 3}
     - {slug: "running-a-triage-pass-over-a-batch-of-issues", text: "Running a triage pass over a batch of issues", level: 3}
     - {slug: "milestones-are-functional", text: "Milestones are functional", level: 2}
+    - {slug: "milestones-in-the-other-trackers", text: "Milestones in the other trackers", level: 3}
     - {slug: "label-taxonomy", text: "Label taxonomy", level: 2}
     - {slug: "classification-labels-what-kind-of-work-it-is", text: "Classification labels — what *kind of work* it is", level: 3}
     - {slug: "domain-labels-which-code-domain-the-work-routes-to", text: "Domain labels — *which code domain* the work routes to", level: 3}
@@ -6777,7 +6778,6 @@ pages:
     - {slug: "the-architectural-gate-battery", text: "The architectural gate battery", level: 2}
     - {slug: "fast-roster-shard-legs-and-the-partition-proof", text: "Fast roster, shard legs, and the partition proof", level: 3}
     - {slug: "skip-if-green-on-ready-for-review", text: "Skip-if-green on ready-for-review", level: 3}
-    - {slug: "moving-or-renaming-a-symbol-that-is-dead-symbol-allowlisted", text: "Moving or renaming a symbol that is dead-symbol allowlisted", level: 3}
     - {slug: "a-scanner-that-swallows-a-parse-failure-reds-the-parse-fail-closed-gate", text: "A scanner that swallows a parse failure reds the parse fail-closed gate", level: 3}
     - {slug: "router-path-filters-are-the-tail-of-a-guarded-ssot-chain", text: "Router path filters are the tail of a guarded SSOT chain", level: 3}
     - {slug: "an-extra-narrow-lane-for-an-out-of-matrix-test", text: "An extra narrow lane for an out-of-matrix test", level: 3}
