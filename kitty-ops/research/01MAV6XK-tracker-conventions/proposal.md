@@ -209,6 +209,14 @@ That comparison agrees with sections 1–3 on every count I checked. It adds:
 
 Also for the Core triage session: `domain:orchestrator` is still on 8 open issues although its API was withdrawn (#8569). For the Wayfinder session: `triage:needs-decision` is unevenly applied (#10, #24, #132).
 
+### Added after the doc-kitty session's gaps (27 Dec)
+
+- It reports `bug`/`enhancement` on "about 25 issues". Live counts on 27 Dec: `bug` is on 1 open and 14 closed issues, `enhancement` on 12 open and 29 closed. All 13 open carriers are already typed. The plan in section 3 (strip, then delete) stands.
+- **Q18: doc-kitty has no routing family.** Recommendation: the doc-kitty session proposes a small repo-local `domain:*` set (for example renderer, diagrams, validators, agent-retrieval, ci), as Charter and Open Packs did. It stays repo-local, and nothing should be borrowed from Core's values.
+- **Q19: no "needs design or ADR" marker.** Recommendation: add no new shared label. A pending call uses `triage:needs-decision`. Design work that is not yet decided uses Core's `design-spike`, if the Operator wants it in the shared set; otherwise a repo-local label.
+- The fleet-era labels are covered by section 3 (28 deletions).
+- Milestones: doc-kitty's 12 functional milestones already meet section 4, and none is proposed. Its rejection of an "Open Kitty theme" milestone (neutrality) is consistent with section 4. Wayfinder's triage recommends no milestones (its D-1), which is Q12 under section 4.3.
+
 ## 6. Inputs still wanted from the per-repo sessions (via the dispatcher)
 
 - Label gaps they meet while triaging, especially Events (Q5, Q6, Q11) and doc-kitty (Q8, Q9).
