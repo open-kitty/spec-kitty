@@ -124,6 +124,17 @@ Read the Mission's `spec.md`, `plan.md`, `research.md` (R-11), `data-model.md`, 
   - **`seq` is gone from the contract.** History paging, the cursor and the stream's resume point all use `event_id` only. Duplicates that share an `event_id` are served as one record. Unparseable lines are reported as a count only. Core's history walks order by `event_id` (record order) and page with `after=<event_id>`.
   - **`Sent-At` header on every write:** required, RFC 3339, the same form as `at`. Core sets it to the time of the attempt. It is stored as `sent_at` and is not part of the retry comparison: a keyed retry may carry a fresh value, and the first attempt's value is kept.
   - **`recorded_at` removed** from the four DecisionPoint rows and from FollowUpRecorded, because `sent_at` covers it. WP15's row builders drop it.
+- **Events 13 cut, squad-review fixes on #443 @ bf50ac68 (27 Dec).** The authoritative list is #443's spec, "Dependencies on Core S1b-α", and COMPATIBILITY.md §13.0.0.
+  - **Pinning:**
+    - `kernel/service_pin.py` accepts only `service-v*` tags. It must also accept `v13.0.0-rc.N` and `v13.0.0` (the single `v*` line), and still refuse anything else.
+    - `services/vendor.py` and both pin files must stop expecting `conformance-fixtures` and a `macos-arm64` binary. The natives are linux-x64, linux-arm64 and windows-x64; elsewhere the service runs as the jar on Java 25.
+    - Verify each asset's `.sha256`, `SHA256SUMS`, and the provenance attestation, signer `open-kitty/spec-kitty-events`.
+  - **Wire:**
+    - A non-integer number with 2^53−1 < |n| < 1e21 is refused `400 REQUEST_MALFORMED`. Core never sends one. Test the refusal mapping.
+    - `event_id`, `expectedPreviousEventId` and stream cursors are canonical ULIDs (`^[0-7]…`). Core takes the service's ids as given and never mints them.
+    - `StreamRefusal`, `WorkPackageHistoryRefusal` and `PageCursorRefusal` use the open `ReadRefusalCode`. Core maps unknown codes to a named fallback.
+    - A keyed retry is recognised before continuity and expected-tail checks, so Core's lost-response retry gets the original acknowledgement.
+    - A Mission folder that can't be searched is listed `unreadable`. The other Missions are still served.
 - **Events 13 cut, every work package on #443 @ 0dd6e76f (27 Dec):**
   - **No `conformance-fixtures` asset** (Operator ruling, "Drop it"). Remove the `("fixtures", "conformance-fixtures")` entry from `src/specify_cli/services/vendor.py` and the asset's pin from `pins/read-service.source.yaml`. Retire `tests/contract/test_mission_status_conformance.py`, `test_mission_status_artifact_goldens.py` and their helpers. The generated clients are now the conformance surface.
   - **One `v*` release line**, with every asset at one version:
