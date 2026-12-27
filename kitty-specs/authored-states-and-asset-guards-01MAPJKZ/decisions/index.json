@@ -976,6 +976,29 @@
       "status": "resolved",
       "step_id": null,
       "summary_json": null
+    },
+    {
+      "created_at": "2026-12-27T07:06:47.870148Z",
+      "decision_id": "01MAV55HNYEGD9XSX7W1BBVJEH",
+      "final_answer": "Fold into S1b-alpha",
+      "input_key": "issue-verdict-gate",
+      "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
+      "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
+      "opened_by": "claude",
+      "options": [
+        "Fold into S1b-alpha",
+        "Separate follow-up"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "Should S1b-alpha move the issue-verdict check off move-task (#8598) to accept/consolidate?",
+      "rationale": "Operator, first-hand via AskUserQuestion, 27 Dec 2026: the guarantee is 'every cited issue has a verdict before the Mission lands', checked at accept/consolidate, not on lane moves (#8598).",
+      "resolved_at": "2026-12-27T07:06:52.801972Z",
+      "resolved_by": null,
+      "slot_key": "issue-verdict-gate",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
     }
   ],
   "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
