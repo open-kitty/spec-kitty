@@ -1,4 +1,4 @@
-# Charter: milestone proposal for the 17 open issues without one (read-only; nothing applied)
+# Charter milestone proposal — APPLIED 27 Dec 2026 ~13:05 UTC (Operator: "Apply; #883 to Integration", "(b) Schedule them now"; confirmed directly in this session)
 
 Op `01MAVP8S`, 27 Dec 2026, 12:55 UTC. Charter's own model (`docs/plans/milestones.md`):
 - **Integration (responsibility transfer)**: mandatory transfer of governance responsibilities from Core, in increments, and nothing else.
