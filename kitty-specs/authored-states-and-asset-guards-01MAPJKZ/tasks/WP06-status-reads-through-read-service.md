@@ -123,6 +123,21 @@ If this WP was returned from review, the feedback reference is in the status eve
 >
 > **Open Packs #531 is PR open-kitty/open-packs#532 (head 2c7a4bc9; Operator-confirmed in its session).** Withdraw: `for_review → in_progress`, event `withdraw`, `authority: operator`, guard `review-ref`. Reopen: the existing `approved → planned` edge, event `reset`, guard `review-ref`, now with `authority: operator` (one entry per edge, so the event keeps its name). `done` and `canceled` stay terminal. T104's and WP13's journeys use these event names once a pin carries them.
 
+> **Open Packs #534 landed on main (22166060, closes #531, 27 Dec).** Every approving edge of the foundation lifecycle (`in_review→approved approve` and `approved→done complete`) now requires `implementation-ready`, `review-approved` and `review-independent`.
+>
+> Other changes in the lifecycle:
+> - approval is allowed only from `in_review`;
+> - `blocked→in_progress` is the event `unblock`;
+> - `withdraw` and every `reset` require operator authority;
+> - `cancel` requires operator authority.
+>
+> Once an Open Packs release carrying #534 is tagged:
+> 1. Re-vendor the fixtures with the same method as WP01, unmodified.
+> 2. Retire **both** interim checks, `REVIEW_NOT_INDEPENDENT` and `IMPLEMENTATION_MISSING` (FR-025). Their guarantee is now declared by the definition.
+> 3. Re-run the specimen matrix and the WP13 journeys against the new pin.
+>
+> Until that release exists, keep both interim checks: Core consumes only released definitions.
+
 > **Charter rc.13 / contract-packs rc.8 (27 Dec): published as GitHub pre-releases; they carry the review-independence guard. Open Packs #531 is declaring it.** Re-pin Core's Charter client, service and packs fixtures only once `service-v0.1.0-rc.13` exists, through `spec-kitty service vendor` and the client bump, as WP17 did. Hold until then; the standing hold on charter regenerations also applies. After the re-pin, and once a pinned Open Packs release declares the guard on approving edges, retire Core's interim `REVIEW_NOT_INDEPENDENT` check (FR-025). Do the same for `IMPLEMENTATION_MISSING` once `implementation-ready` is declared. Add Charter's built-in guard id to Core's guard runner.
 
 > **#8598, the issue-verdict gate (Operator, DM 01MAV55HNYEGD9XSX7W1BBVJEH, 27 Dec): fold into S1b-α.** The guarantee is that every issue the Mission cites has a verdict before the Mission lands. `move-task` and `agent status emit` no longer refuse a lane move over `unknown` issue-matrix verdicts; the check stays at `accept` and `consolidate`, and the orchestrator-api accept and consolidate verbs, where it already applies. The board shows the work package's served state. Where the status ledger and `tasks.md` disagree, it reports the disagreement instead of hiding it (a notice, not a second source of truth). Tests:
