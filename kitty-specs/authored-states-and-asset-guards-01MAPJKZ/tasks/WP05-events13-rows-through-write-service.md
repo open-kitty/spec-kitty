@@ -208,11 +208,11 @@ spec-kitty agent action implement WP05 --agent <name> --mission authored-states-
   3. `status/read_client.py`, the only caller of the read client:
      - `mission_overview(mission_id)` → `MissionOverview` (F14 plus `workPackages[]`);
      - `work_package(mission_id, wp_id)` → `WorkPackageState`;
-     - `wp_history(mission_id, wp_id=None)` → every served row of §4.2 in record order (`event_id`, then `seq`), paged with `after=<event_id>` until `next` is null, with the anomalies;
+     - `wp_history(mission_id, wp_id=None)` → every served row of §4.2 in record order (`event_id`), paged with `after=<event_id>` until `next` is null, with the anomalies;
      - `mission_history(mission_id, event_types=(), order="asc", limit=None)` → §4.3 rows.
-  4. Read errors: `404` → the typed ledger-not-found (**never** an empty overview, zero Work Packages or an empty history, on any accessor); `409 ledger_unparseable` → `STATUS_LEDGER_UNPARSEABLE`, naming the `seq`; `500` → a named failure; an unreachable service → a named failure.
-  5. Anomalies (open enum): `discontinuous` → `STATUS_LOG_DISCONTINUOUS`, naming `eventId`, `seq` and the state held; every other reason (`duplicate_event_id_disagrees`, `lane_event_id_unknown`, `taken_without_lane_event_id`, `refused_with_lane_event_id`, `event_id_shared_with_lane_row`, `fact_type_unknown`, `value_unknown`, or one Core does not know) is reported by its own name.
-  6. Duplicates (F2): history serves every line, and a duplicate follows the line it duplicates. The seam yields the first line per `event_id` (lowest `seq`, the one Events folded) and reports a disagreeing duplicate through its anomaly. This applies the contract's stated rule; it is not a fold.
+  4. Read errors: `404` → the typed ledger-not-found (**never** an empty overview, zero Work Packages or an empty history, on any accessor); `409 ledger_unparseable` → `STATUS_LEDGER_UNPARSEABLE`, reporting the unparseable-line count; `500` → a named failure; an unreachable service → a named failure.
+  5. Anomalies (open enum): `discontinuous` → `STATUS_LOG_DISCONTINUOUS`, naming `eventId` and the state held; every other reason (`duplicate_event_id_disagrees`, `lane_event_id_unknown`, `taken_without_lane_event_id`, `refused_with_lane_event_id`, `event_id_shared_with_lane_row`, `fact_type_unknown`, `value_unknown`, or one Core does not know) is reported by its own name.
+  6. Duplicates (F2): history serves every line, and a duplicate follows the line it duplicates. The seam yields one record per `event_id` (Events serves duplicates as one) and reports a disagreeing duplicate through its anomaly. This applies the contract's stated rule; it is not a fold.
   7. Cache one read per CLI invocation, keyed by `mission_id` and `lastSeq`.
 - **Notes**: both seams are addressed by `mission_id` only. Core knows no ledger path.
 
