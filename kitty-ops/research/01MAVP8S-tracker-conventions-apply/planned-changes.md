@@ -126,6 +126,7 @@ create wayfinder home:doc-kitty
   - `domain:agent-surfaces`: llms.txt, agent API, OKF export, mcp/
   - `domain:ci`: workflows, deploy, release
   - `domain:own-docs`: doc-kitty's own site/, docs/ and doctrine/
+- create the optional shared `design-spike` (colour FBCA04, "Design or research needed before implementation"); the doc-kitty session applies it to #350, #409, #463 and #478
 - KEEP `status:ready` (shared), `nightly-smoke`, `pr:pause-ci`
 
 ### spec-kitty-events
