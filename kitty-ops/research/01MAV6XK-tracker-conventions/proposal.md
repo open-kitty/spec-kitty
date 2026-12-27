@@ -193,7 +193,7 @@ Proposed conventions, for the per-repo sessions to propose milestones against:
 | Q10 | Events `from:squad` (4 open) → `follow-up` | Yes |
 | Q11 | Events `squad:passed`/`squad:exhausted` gate `ci.yml` | Keep them for now as repo-local labels; retiring them is a CI change for the Events session |
 | Q12 | Do milestones apply to Wayfinder? | The Wayfinder session proposes; architecture knowledge may not need delivery milestones |
-| Q13 | `M<n>` numbering everywhere, or Core only | Core only |
+| Q13 | Milestone numbering | Optional per repo, with a repo letter (Core `M`, Events `E`), all or none (revised after the Events proposal) |
 | Q14 | Open Packs `status:claimed` (0/7/0): keep it (as Core's guide records) or retire it under the assignee rule | Retire it, for one convention. This reverses an earlier note, so the Operator should confirm |
 
 ### Added after the Wayfinder session's comparison (`open-kitty/wayfinder` `ops/triage-first-pass-2026-12-27`, `kitty-ops/research/triage-first-pass-2026-12-27/labels.md`)
@@ -216,6 +216,23 @@ Also for the Core triage session: `domain:orchestrator` is still on 8 open issue
 - **Q19: no "needs design or ADR" marker.** Recommendation: add no new shared label. A pending call uses `triage:needs-decision`. Design work that is not yet decided uses Core's `design-spike`, if the Operator wants it in the shared set; otherwise a repo-local label.
 - The fleet-era labels are covered by section 3 (28 deletions).
 - Milestones: doc-kitty's 12 functional milestones already meet section 4, and none is proposed. Its rejection of an "Open Kitty theme" milestone (neutrality) is consistent with section 4. Wayfinder's triage recommends no milestones (its D-1), which is Q12 under section 4.3.
+
+### Added after the Events session's gaps and milestones (27 Dec)
+
+| Gap | Recommendation (no new shared label) |
+|---|---|
+| "Resolves when PR/release X lands" (19 issues) | When X is an issue, use a native `blocked_by` link. When it is a PR or a release, use `status:blocked` with a `Depends on:` line in the body (Charter's wording). Make that wording shared. |
+| In-flight work owned by another session | Record it with the assignee when the owner is a person. For a session, put a `Claimed by: <session/Op>` comment and no label. This is consistent with retiring `status:claimed` (Q14). |
+| Release line (`v*` library vs `service-v*`) | **Q20:** give Events a two-value repo-local routing family, for example `domain:library` and `domain:service` (or split by contract, client and service). This also settles Q5: replace the single-value `domain:events` with these values. |
+| `home:doc-kitty` | Q1 |
+| Stale `status:ready` on #43 and #72 | Per-repo triage; no convention change |
+
+**Events milestones E1–E6** (each with a "Done when" line) meet section 4:
+- E1 is a release-qualification milestone ("13.0.0 released"), which section 4.2 allows.
+- Parking E7 (#417) as `status:deferred` instead of a bucket follows 4.4.
+- Closing "4.0" and "Live Work NOW" follows 4.6.
+
+Their `E<n>` prefix bears on Q13. **Revised Q13 recommendation:** numbering is optional per repo, with a repo letter so that numbers never collide across trackers (Core `M<n>`, Events `E<n>`). A repo either numbers all its milestones or none of them.
 
 ## 6. Inputs still wanted from the per-repo sessions (via the dispatcher)
 
