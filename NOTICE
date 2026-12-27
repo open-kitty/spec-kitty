@@ -2,7 +2,14 @@ Spec Kitty
 Copyright (c) 2026 Spec Kitty, Inc.
 Copyright (c) 2026 Open Kitty Community
 
-Spec Kitty's own code is licensed under the MIT License; see LICENSE.
+Spec Kitty's own code is licensed under the EUPL-1.2 (European Union Public
+Licence, version 1.2); see LICENSE.
+
+Earlier grants under the MIT License: every revision of main before the commit
+that added this paragraph, and the releases made from those revisions, remain
+available under the MIT License. Its text and copyright lines, including
+GitHub, Inc.'s, are kept in LICENSE-MIT. The last MIT release is the tag
+v4.0.0rc9.
 
 This repository also bundles the third-party components listed below.
 Each remains under its own terms, which apply to that component only.
@@ -13,16 +20,16 @@ Copyright GitHub, Inc.
 Licensed under the MIT License.
 
 Spec Kitty derives from GitHub's Spec Kit (https://github.com/github/spec-kit).
-As that license requires, the upstream copyright notice is retained in LICENSE
-and ships with every copy, including the wheel.
+As that license requires, the upstream copyright notice is retained in
+LICENSE-MIT and ships with every copy, including the wheel.
 
 -------------------------------------------------------------------------------
 HumanLayer "show-me" skill
 Copyright (c) 2026 HumanLayer
 Licensed under the MIT License.
 
-Files: src/charter/offering/skills/spk-practice-show-me/
+Files: src/specify_cli/assets/skills/spk-practice-show-me/
 
 Provenance and the full license text are recorded alongside the skill, in
-src/charter/offering/skills/spk-practice-show-me/references/
+src/specify_cli/assets/skills/spk-practice-show-me/references/
 humanlayer-origin-and-license.md

@@ -3,7 +3,7 @@ title: Contributing to Spec Kitty
 description: The full contributor guide for Spec Kitty — developer setup, running tests, submitting pull requests, AI-assistance disclosure, and the release process.
 doc_status: active
 kind: How-To
-updated: '2026-12-22T00:00:00Z'
+updated: '2026-12-27T00:00:00Z'
 audience:
 - profile: internal/lead-developer
   guidance_text: Written for the Lead Developer reader.
@@ -19,6 +19,8 @@ related:
 # Contributing to Spec Kitty
 
 Hi there! We're thrilled that you'd like to contribute to Spec Kitty. Contributions to this project are [released](https://help.github.com/articles/github-terms-of-service/#6-contributions-under-repository-license) to the public under the [project's open source license](https://github.com/open-kitty/spec-kitty/blob/main/LICENSE).
+
+Inbound equals outbound: the project is licensed under the [EUPL-1.2](https://github.com/open-kitty/spec-kitty/blob/main/LICENSE), and by contributing you license your contribution under the EUPL-1.2 and confirm that you have the right to do so. A contribution to a bundled third-party component that [NOTICE](https://github.com/open-kitty/spec-kitty/blob/main/NOTICE) lists is made under that component's license. Keep existing copyright and author lines as they are.
 
 Spec Kitty is inspired by GitHub's [Spec Kit](https://github.com/github/spec-kit). Please preserve upstream attribution when referencing historical work or documentation.
 

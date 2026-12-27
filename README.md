@@ -238,4 +238,6 @@ See the [Contributing guide](docs/development/contributing.md) for contribution 
 
 ## License
 
-Spec Kitty is released under the [MIT License](LICENSE).
+Spec Kitty is released under the [EUPL-1.2](LICENSE). Releases up to v4.0.0rc9 remain available under the
+[MIT License](LICENSE-MIT), which also keeps GitHub's Spec Kit copyright notice.
+Bundled third-party components keep their own licenses; see [NOTICE](NOTICE).
