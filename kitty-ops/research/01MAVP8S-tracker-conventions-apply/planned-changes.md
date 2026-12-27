@@ -1,4 +1,4 @@
-# Planned tracker changes (Op 01MAVP8S5S0WT8VCB8JYHDANXY) — NOT APPLIED
+# Tracker changes (Op 01MAVP8S5S0WT8VCB8JYHDANXY) — APPLIED 27 Dec 2026 12:16–12:24 UTC on the Operator's direct confirmation in this session; holds below remain
 
 Auto mode blocked the first write: the Operator's approval reached this session only as a relayed message, which this session may not act on alone. Nothing below has run. Counts are from 27 Dec 12:07 UTC.
 

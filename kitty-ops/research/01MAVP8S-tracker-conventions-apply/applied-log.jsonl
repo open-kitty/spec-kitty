@@ -1,0 +1,430 @@
+{"t": "2026-12-27T12:15:59.389227", "m": "PATCH", "p": "repos/open-kitty/spec-kitty/labels/status%3Atriage", "f": {"description": "New, untriaged work; set by the filer or the issue form, removed by triage"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:15:59.818465", "m": "PATCH", "p": "repos/open-kitty/spec-kitty/labels/priority%3AP2", "f": {"description": "Planned work; the provisional default"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:00.155755", "m": "POST", "p": "repos/open-kitty/spec-kitty/labels", "f": {"name": "home:doc-kitty", "color": "5319E7", "description": "Right home is open-kitty/doc-kitty; transfer pending. Remove once moved."}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:00.858487", "m": "PATCH", "p": "repos/open-kitty/spec-kitty-charter/labels/status%3Atriage", "f": {"description": "New, untriaged work; set by the filer or the issue form, removed by triage"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:01.204300", "m": "PATCH", "p": "repos/open-kitty/spec-kitty-charter/labels/status%3Ablocked", "f": {"description": "Blocked on something a native blocked_by link cannot name (external or non-issue); prefer blocked_by"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:01.546364", "m": "PATCH", "p": "repos/open-kitty/spec-kitty-charter/labels/status%3Adeferred", "f": {"description": "Open, not scheduled; the body's 'Reopen when:' line names the trigger"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:01.908660", "m": "PATCH", "p": "repos/open-kitty/spec-kitty-charter/labels/priority%3AP2", "f": {"description": "Planned work; the provisional default"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:02.264210", "m": "PATCH", "p": "repos/open-kitty/spec-kitty-charter/labels/follow-up", "f": {"color": "EDEDED"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:02.623159", "m": "PATCH", "p": "repos/open-kitty/spec-kitty-charter/labels/home%3Acore", "f": {"description": "Right home is open-kitty/spec-kitty; transfer pending. Remove once moved."}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:02.953127", "m": "POST", "p": "repos/open-kitty/spec-kitty-charter/labels", "f": {"name": "home:charter", "color": "5319E7", "description": "Right home is open-kitty/spec-kitty-charter; transfer pending. Remove once moved."}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:03.338650", "m": "PATCH", "p": "repos/open-kitty/spec-kitty-charter/labels/home%3Aopen-packs", "f": {"description": "Right home is open-kitty/open-packs; transfer pending. Remove once moved."}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:03.660353", "m": "POST", "p": "repos/open-kitty/spec-kitty-charter/labels", "f": {"name": "home:events", "color": "5319E7", "description": "Right home is open-kitty/spec-kitty-events; transfer pending. Remove once moved."}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:04.016549", "m": "PATCH", "p": "repos/open-kitty/spec-kitty-charter/labels/home%3Awayfinder", "f": {"description": "Right home is open-kitty/wayfinder; transfer pending. Remove once moved."}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:04.349819", "m": "POST", "p": "repos/open-kitty/spec-kitty-charter/labels", "f": {"name": "home:doc-kitty", "color": "5319E7", "description": "Right home is open-kitty/doc-kitty; transfer pending. Remove once moved."}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:05.112069", "m": "PATCH", "p": "repos/open-kitty/open-packs/labels/status%3Atriage", "f": {"description": "New, untriaged work; set by the filer or the issue form, removed by triage"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:05.443555", "m": "PATCH", "p": "repos/open-kitty/open-packs/labels/priority%3AP2", "f": {"description": "Planned work; the provisional default"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:05.799601", "m": "PATCH", "p": "repos/open-kitty/open-packs/labels/triage%3Amaybe-duplicate", "f": {"description": "Suspected duplicate pending confirmation (vs confirmed 'duplicate')"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:06.137465", "m": "PATCH", "p": "repos/open-kitty/open-packs/labels/triage%3Aneeds-revision", "f": {"description": "Scope/spec needs rework before action"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:06.453290", "m": "PATCH", "p": "repos/open-kitty/open-packs/labels/triage%3Astale", "f": {"description": "Reproduce and close if no longer valid"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:06.850968", "m": "PATCH", "p": "repos/open-kitty/open-packs/labels/triage%3Arepro-needed", "f": {"description": "Reported against behavior that may already be fixed; needs live re-reproduction before implementing"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:07.179337", "m": "PATCH", "p": "repos/open-kitty/open-packs/labels/triage%3Aneeds-investigation", "f": {"description": "Root cause not yet adjudicated; needs an investigation pass before it can be homed"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:07.534545", "m": "PATCH", "p": "repos/open-kitty/open-packs/labels/triage%3Aneeds-decision", "f": {"description": "A human must make a call before anyone implements; the body states the options"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:07.889155", "m": "PATCH", "p": "repos/open-kitty/open-packs/labels/follow-up", "f": {"description": "Filed by a mission or squad as follow-up to landed work; assessed individually, no auto-close"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:08.235891", "m": "PATCH", "p": "repos/open-kitty/open-packs/labels/good%20first%20issue", "f": {"description": "A good entry point into the codebase; low customer/blast-radius impact \u2014 not a difficulty signal."}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:08.561956", "m": "PATCH", "p": "repos/open-kitty/open-packs/labels/home%3Acore", "f": {"description": "Right home is open-kitty/spec-kitty; transfer pending. Remove once moved."}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:08.904640", "m": "PATCH", "p": "repos/open-kitty/open-packs/labels/home%3Acharter", "f": {"description": "Right home is open-kitty/spec-kitty-charter; transfer pending. Remove once moved."}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:09.240370", "m": "PATCH", "p": "repos/open-kitty/open-packs/labels/home%3Aopen-packs", "f": {"description": "Right home is open-kitty/open-packs; transfer pending. Remove once moved."}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:09.614929", "m": "PATCH", "p": "repos/open-kitty/open-packs/labels/home%3Aevents", "f": {"description": "Right home is open-kitty/spec-kitty-events; transfer pending. Remove once moved."}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:09.961888", "m": "PATCH", "p": "repos/open-kitty/open-packs/labels/home%3Awayfinder", "f": {"description": "Right home is open-kitty/wayfinder; transfer pending. Remove once moved."}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:10.373203", "m": "POST", "p": "repos/open-kitty/open-packs/labels", "f": {"name": "home:doc-kitty", "color": "5319E7", "description": "Right home is open-kitty/doc-kitty; transfer pending. Remove once moved."}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:10.691178", "m": "PATCH", "p": "repos/open-kitty/open-packs/labels/pr%3Apause-ci", "f": {"color": "B60205"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:11.031856", "m": "PATCH", "p": "repos/open-kitty/open-packs/labels/pr%3Ap0-repro", "f": {"color": "B60205"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:11.679928", "m": "PATCH", "p": "repos/open-kitty/doc-kitty/labels/status%3Atriage", "f": {"description": "New, untriaged work; set by the filer or the issue form, removed by triage"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:11.967065", "m": "PATCH", "p": "repos/open-kitty/doc-kitty/labels/status%3Aready", "f": {"description": "Triaged, de-duplicated, no pending decision; ready to pick up"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:12.300787", "m": "PATCH", "p": "repos/open-kitty/doc-kitty/labels/status%3Ablocked", "f": {"description": "Blocked on something a native blocked_by link cannot name (external or non-issue); prefer blocked_by"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:12.689487", "m": "PATCH", "p": "repos/open-kitty/doc-kitty/labels/status%3Adeferred", "f": {"description": "Open, not scheduled; the body's 'Reopen when:' line names the trigger"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:13.040228", "m": "PATCH", "p": "repos/open-kitty/doc-kitty/labels/priority%3AP0", "f": {"description": "Bug: release-blocking defect (operator escalates only). Feature/Task: top-priority planned work"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:13.374813", "m": "PATCH", "p": "repos/open-kitty/doc-kitty/labels/priority%3AP1", "f": {"description": "High: next-up stabilization / release-confidence work"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:13.750208", "m": "PATCH", "p": "repos/open-kitty/doc-kitty/labels/priority%3AP2", "f": {"color": "FBCA04", "description": "Planned work; the provisional default"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:14.076490", "m": "PATCH", "p": "repos/open-kitty/doc-kitty/labels/priority%3AP3", "f": {"color": "6E7781", "description": "Backlog / needs reconfirmation"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:14.468398", "m": "POST", "p": "repos/open-kitty/doc-kitty/labels", "f": {"name": "triage:maybe-duplicate", "color": "FBCA04", "description": "Suspected duplicate pending confirmation (vs confirmed 'duplicate')"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:14.813793", "m": "POST", "p": "repos/open-kitty/doc-kitty/labels", "f": {"name": "triage:needs-revision", "color": "FBCA04", "description": "Scope/spec needs rework before action"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:15.148778", "m": "POST", "p": "repos/open-kitty/doc-kitty/labels", "f": {"name": "triage:stale", "color": "FBCA04", "description": "Reproduce and close if no longer valid"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:15.479287", "m": "POST", "p": "repos/open-kitty/doc-kitty/labels", "f": {"name": "triage:repro-needed", "color": "FBCA04", "description": "Reported against behavior that may already be fixed; needs live re-reproduction before implementing"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:15.800156", "m": "POST", "p": "repos/open-kitty/doc-kitty/labels", "f": {"name": "triage:needs-investigation", "color": "FBCA04", "description": "Root cause not yet adjudicated; needs an investigation pass before it can be homed"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:16.121792", "m": "POST", "p": "repos/open-kitty/doc-kitty/labels", "f": {"name": "triage:needs-decision", "color": "FBCA04", "description": "A human must make a call before anyone implements; the body states the options"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:16.464877", "m": "POST", "p": "repos/open-kitty/doc-kitty/labels", "f": {"name": "follow-up", "color": "EDEDED", "description": "Filed by a mission or squad as follow-up to landed work; assessed individually, no auto-close"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:16.882368", "m": "PATCH", "p": "repos/open-kitty/doc-kitty/labels/good%20first%20issue", "f": {"description": "A good entry point into the codebase; low customer/blast-radius impact \u2014 not a difficulty signal."}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:17.244690", "m": "POST", "p": "repos/open-kitty/doc-kitty/labels", "f": {"name": "home:core", "color": "5319E7", "description": "Right home is open-kitty/spec-kitty; transfer pending. Remove once moved."}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:17.580583", "m": "POST", "p": "repos/open-kitty/doc-kitty/labels", "f": {"name": "home:charter", "color": "5319E7", "description": "Right home is open-kitty/spec-kitty-charter; transfer pending. Remove once moved."}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:17.942299", "m": "POST", "p": "repos/open-kitty/doc-kitty/labels", "f": {"name": "home:open-packs", "color": "5319E7", "description": "Right home is open-kitty/open-packs; transfer pending. Remove once moved."}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:18.268098", "m": "POST", "p": "repos/open-kitty/doc-kitty/labels", "f": {"name": "home:events", "color": "5319E7", "description": "Right home is open-kitty/spec-kitty-events; transfer pending. Remove once moved."}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:18.629427", "m": "POST", "p": "repos/open-kitty/doc-kitty/labels", "f": {"name": "home:wayfinder", "color": "5319E7", "description": "Right home is open-kitty/wayfinder; transfer pending. Remove once moved."}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:18.956326", "m": "POST", "p": "repos/open-kitty/doc-kitty/labels", "f": {"name": "home:doc-kitty", "color": "5319E7", "description": "Right home is open-kitty/doc-kitty; transfer pending. Remove once moved."}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:19.306176", "m": "PATCH", "p": "repos/open-kitty/doc-kitty/labels/pr%3Apause-ci", "f": {"color": "B60205"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:20.068958", "m": "PATCH", "p": "repos/open-kitty/spec-kitty-events/labels/status%3Atriage", "f": {"description": "New, untriaged work; set by the filer or the issue form, removed by triage"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:20.416589", "m": "PATCH", "p": "repos/open-kitty/spec-kitty-events/labels/priority%3AP2", "f": {"description": "Planned work; the provisional default"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:20.770080", "m": "PATCH", "p": "repos/open-kitty/spec-kitty-events/labels/triage%3Amaybe-duplicate", "f": {"description": "Suspected duplicate pending confirmation (vs confirmed 'duplicate')"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:21.114363", "m": "PATCH", "p": "repos/open-kitty/spec-kitty-events/labels/triage%3Arepro-needed", "f": {"description": "Reported against behavior that may already be fixed; needs live re-reproduction before implementing"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:21.441541", "m": "PATCH", "p": "repos/open-kitty/spec-kitty-events/labels/triage%3Aneeds-investigation", "f": {"description": "Root cause not yet adjudicated; needs an investigation pass before it can be homed"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:21.804117", "m": "PATCH", "p": "repos/open-kitty/spec-kitty-events/labels/follow-up", "f": {"description": "Filed by a mission or squad as follow-up to landed work; assessed individually, no auto-close"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:22.147666", "m": "PATCH", "p": "repos/open-kitty/spec-kitty-events/labels/good%20first%20issue", "f": {"description": "A good entry point into the codebase; low customer/blast-radius impact \u2014 not a difficulty signal."}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:22.532973", "m": "PATCH", "p": "repos/open-kitty/spec-kitty-events/labels/home%3Acore", "f": {"description": "Right home is open-kitty/spec-kitty; transfer pending. Remove once moved."}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:22.874619", "m": "PATCH", "p": "repos/open-kitty/spec-kitty-events/labels/home%3Acharter", "f": {"description": "Right home is open-kitty/spec-kitty-charter; transfer pending. Remove once moved."}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:23.200223", "m": "PATCH", "p": "repos/open-kitty/spec-kitty-events/labels/home%3Aopen-packs", "f": {"description": "Right home is open-kitty/open-packs; transfer pending. Remove once moved."}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:23.515930", "m": "PATCH", "p": "repos/open-kitty/spec-kitty-events/labels/home%3Aevents", "f": {"description": "Right home is open-kitty/spec-kitty-events; transfer pending. Remove once moved."}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:23.836330", "m": "PATCH", "p": "repos/open-kitty/spec-kitty-events/labels/home%3Awayfinder", "f": {"description": "Right home is open-kitty/wayfinder; transfer pending. Remove once moved."}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:24.172622", "m": "POST", "p": "repos/open-kitty/spec-kitty-events/labels", "f": {"name": "home:doc-kitty", "color": "5319E7", "description": "Right home is open-kitty/doc-kitty; transfer pending. Remove once moved."}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:24.495750", "m": "PATCH", "p": "repos/open-kitty/spec-kitty-events/labels/pr%3Apause-ci", "f": {"color": "B60205"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:24.840100", "m": "PATCH", "p": "repos/open-kitty/spec-kitty-events/labels/pr%3Ap0-repro", "f": {"color": "B60205"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:25.526011", "m": "PATCH", "p": "repos/open-kitty/wayfinder/labels/status%3Atriage", "f": {"description": "New, untriaged work; set by the filer or the issue form, removed by triage"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:25.848650", "m": "PATCH", "p": "repos/open-kitty/wayfinder/labels/priority%3AP2", "f": {"description": "Planned work; the provisional default"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:26.177849", "m": "POST", "p": "repos/open-kitty/wayfinder/labels", "f": {"name": "home:doc-kitty", "color": "5319E7", "description": "Right home is open-kitty/doc-kitty; transfer pending. Remove once moved."}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:51.239916", "m": "POST", "p": "repos/open-kitty/spec-kitty/labels", "f": {"name": "domain:governance-provider", "color": "1D76DB", "description": "Governance provider seam: core/governance_provider.py, core/charter_provider.py and the Charter client pin"}, "rc": 1, "err": "gh: Validation Failed (HTTP 422)"}
+{"t": "2026-12-27T12:16:51.541653", "m": "PATCH", "p": "repos/open-kitty/spec-kitty/labels/design-spike", "f": {"description": "Design or research needed before implementation (absorbed research)"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:53.103880", "m": "POST", "p": "repos/open-kitty/spec-kitty/issues/8390/labels", "f": {"labels[]": "design-spike"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:53.829151", "m": "POST", "p": "repos/open-kitty/spec-kitty/issues/5632/labels", "f": {"labels[]": "design-spike"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:54.616121", "m": "POST", "p": "repos/open-kitty/spec-kitty/issues/5625/labels", "f": {"labels[]": "design-spike"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:55.440794", "m": "POST", "p": "repos/open-kitty/spec-kitty/issues/5508/labels", "f": {"labels[]": "design-spike"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:55.976716", "m": "POST", "p": "repos/open-kitty/spec-kitty/issues/4903/labels", "f": {"labels[]": "design-spike"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:56.722753", "m": "POST", "p": "repos/open-kitty/spec-kitty/issues/4122/labels", "f": {"labels[]": "design-spike"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:57.441858", "m": "POST", "p": "repos/open-kitty/spec-kitty/issues/2827/labels", "f": {"labels[]": "design-spike"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:58.174394", "m": "POST", "p": "repos/open-kitty/spec-kitty/issues/2538/labels", "f": {"labels[]": "design-spike"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:16:59.143644", "m": "POST", "p": "repos/open-kitty/spec-kitty/issues/2537/labels", "f": {"labels[]": "design-spike"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:00.078527", "m": "POST", "p": "repos/open-kitty/spec-kitty/issues/2484/labels", "f": {"labels[]": "design-spike"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:00.853968", "m": "POST", "p": "repos/open-kitty/spec-kitty/issues/2483/labels", "f": {"labels[]": "design-spike"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:01.478766", "m": "POST", "p": "repos/open-kitty/spec-kitty/issues/2473/labels", "f": {"labels[]": "design-spike"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:02.222043", "m": "POST", "p": "repos/open-kitty/spec-kitty/issues/2344/labels", "f": {"labels[]": "design-spike"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:03.109082", "m": "POST", "p": "repos/open-kitty/spec-kitty/issues/2315/labels", "f": {"labels[]": "design-spike"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:03.862811", "m": "POST", "p": "repos/open-kitty/spec-kitty/issues/2203/labels", "f": {"labels[]": "design-spike"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:04.654934", "m": "POST", "p": "repos/open-kitty/spec-kitty/issues/2162/labels", "f": {"labels[]": "design-spike"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:05.513407", "m": "POST", "p": "repos/open-kitty/spec-kitty/issues/2095/labels", "f": {"labels[]": "design-spike"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:06.338576", "m": "POST", "p": "repos/open-kitty/spec-kitty/issues/2094/labels", "f": {"labels[]": "design-spike"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:06.878095", "m": "POST", "p": "repos/open-kitty/spec-kitty/issues/1041/labels", "f": {"labels[]": "design-spike"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:07.494555", "m": "POST", "p": "repos/open-kitty/spec-kitty/issues/1040/labels", "f": {"labels[]": "design-spike"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:08.067683", "m": "POST", "p": "repos/open-kitty/spec-kitty/issues/891/labels", "f": {"labels[]": "design-spike"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:08.592098", "m": "POST", "p": "repos/open-kitty/spec-kitty/issues/752/labels", "f": {"labels[]": "design-spike"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:09.189484", "m": "POST", "p": "repos/open-kitty/spec-kitty/issues/666/labels", "f": {"labels[]": "design-spike"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:09.924139", "m": "DELETE", "p": "repos/open-kitty/spec-kitty/issues/8390/labels/research", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:10.630216", "m": "DELETE", "p": "repos/open-kitty/spec-kitty/issues/5632/labels/research", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:11.408356", "m": "DELETE", "p": "repos/open-kitty/spec-kitty/issues/5625/labels/research", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:12.093977", "m": "DELETE", "p": "repos/open-kitty/spec-kitty/issues/5508/labels/research", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:12.770657", "m": "DELETE", "p": "repos/open-kitty/spec-kitty/issues/4903/labels/research", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:13.470225", "m": "DELETE", "p": "repos/open-kitty/spec-kitty/issues/4122/labels/research", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:14.188602", "m": "DELETE", "p": "repos/open-kitty/spec-kitty/issues/2827/labels/research", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:14.907919", "m": "DELETE", "p": "repos/open-kitty/spec-kitty/issues/2538/labels/research", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:15.633407", "m": "DELETE", "p": "repos/open-kitty/spec-kitty/issues/2537/labels/research", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:16.464415", "m": "DELETE", "p": "repos/open-kitty/spec-kitty/issues/2484/labels/research", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:17.212735", "m": "DELETE", "p": "repos/open-kitty/spec-kitty/issues/2483/labels/research", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:17.932916", "m": "DELETE", "p": "repos/open-kitty/spec-kitty/issues/2473/labels/research", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:18.667485", "m": "DELETE", "p": "repos/open-kitty/spec-kitty/issues/2344/labels/research", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:19.330687", "m": "DELETE", "p": "repos/open-kitty/spec-kitty/issues/2315/labels/research", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:20.043465", "m": "DELETE", "p": "repos/open-kitty/spec-kitty/issues/2203/labels/research", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:20.729995", "m": "DELETE", "p": "repos/open-kitty/spec-kitty/issues/2162/labels/research", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:21.409956", "m": "DELETE", "p": "repos/open-kitty/spec-kitty/issues/2095/labels/research", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:22.123361", "m": "DELETE", "p": "repos/open-kitty/spec-kitty/issues/2094/labels/research", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:22.919631", "m": "DELETE", "p": "repos/open-kitty/spec-kitty/issues/1041/labels/research", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:23.708752", "m": "DELETE", "p": "repos/open-kitty/spec-kitty/issues/1040/labels/research", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:24.597791", "m": "DELETE", "p": "repos/open-kitty/spec-kitty/issues/891/labels/research", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:25.405451", "m": "DELETE", "p": "repos/open-kitty/spec-kitty/issues/752/labels/research", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:26.242356", "m": "DELETE", "p": "repos/open-kitty/spec-kitty/issues/666/labels/research", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:28.278630", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-charter/issues/694/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:29.035646", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-charter/issues/650/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:29.903517", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-charter/issues/612/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:30.622844", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-charter/issues/241/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:31.384342", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-charter/issues/233/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:32.075244", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-charter/issues/230/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:32.841082", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-charter/issues/227/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:33.566624", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-charter/issues/226/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:34.264064", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-charter/issues/224/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:34.989876", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-charter/issues/223/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:35.704546", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-charter/issues/222/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:36.367945", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-charter/issues/217/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:37.050381", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-charter/issues/214/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:37.764945", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-charter/issues/213/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:38.448737", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-charter/issues/211/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:39.196494", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-charter/issues/207/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:40.002153", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-charter/issues/90/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:40.720572", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-charter/issues/53/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:41.472557", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-charter/issues/37/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:42.222192", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-charter/issues/36/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:42.976295", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-charter/issues/33/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:44.167426", "m": "POST", "p": "repos/open-kitty/doc-kitty/labels", "f": {"name": "domain:rendering", "color": "1D76DB", "description": "Layouts, components, styles, themes, diagrams, navigation and print/PDF"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:44.476220", "m": "POST", "p": "repos/open-kitty/doc-kitty/labels", "f": {"name": "domain:content-pipeline", "color": "1D76DB", "description": "Loaders, remark/rehype plugins, generated reference, validators and scaffold"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:44.780111", "m": "POST", "p": "repos/open-kitty/doc-kitty/labels", "f": {"name": "domain:agent-surfaces", "color": "1D76DB", "description": "llms.txt, the agent API, the OKF export and the MCP server (mcp/)"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:45.059523", "m": "POST", "p": "repos/open-kitty/doc-kitty/labels", "f": {"name": "domain:ci", "color": "1D76DB", "description": "Workflows, deploy and release"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:45.366023", "m": "POST", "p": "repos/open-kitty/doc-kitty/labels", "f": {"name": "domain:own-docs", "color": "1D76DB", "description": "Doc Kitty's own site/, docs/ and doctrine/"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:45.697013", "m": "POST", "p": "repos/open-kitty/doc-kitty/labels", "f": {"name": "design-spike", "color": "FBCA04", "description": "Design or research needed before implementation"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:47.016892", "m": "PATCH", "p": "repos/open-kitty/doc-kitty/issues/474", "f": {"type": "Bug"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:47.718782", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/479/labels/bug", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:48.520992", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/474/labels/bug", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:49.333729", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/460/labels/bug", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:50.071295", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/457/labels/bug", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:50.965489", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/450/labels/bug", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:51.660479", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/449/labels/bug", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:52.460185", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/448/labels/bug", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:53.323830", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/68/labels/bug", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:54.006908", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/65/labels/bug", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:54.684707", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/63/labels/bug", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:55.416014", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/62/labels/bug", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:56.158221", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/61/labels/bug", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:56.768792", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/60/labels/bug", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:57.521921", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/59/labels/bug", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:17:58.303634", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/34/labels/bug", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:00.203984", "m": "PATCH", "p": "repos/open-kitty/doc-kitty/issues/480", "f": {"type": "Feature"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:00.880542", "m": "PATCH", "p": "repos/open-kitty/doc-kitty/issues/467", "f": {"type": "Feature"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:01.646063", "m": "PATCH", "p": "repos/open-kitty/doc-kitty/issues/465", "f": {"type": "Feature"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:02.381031", "m": "PATCH", "p": "repos/open-kitty/doc-kitty/issues/464", "f": {"type": "Feature"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:03.233940", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/486/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:04.112007", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/483/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:04.799747", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/482/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:05.671987", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/481/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:06.762752", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/480/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:07.654671", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/478/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:08.426278", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/477/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:09.338760", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/476/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:10.240619", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/475/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:11.088446", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/467/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:11.899042", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/465/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:12.746404", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/464/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:13.521269", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/461/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:14.265650", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/458/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:14.979372", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/451/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:15.829574", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/447/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:16.696924", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/409/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:17.429366", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/120/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:18.196632", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/99/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:18.848014", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/98/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:19.629305", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/67/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:20.297681", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/66/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:20.980479", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/64/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:21.632805", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/57/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:22.523819", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/56/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:23.189854", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/54/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:23.924445", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/53/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:24.682242", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/50/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:25.353023", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/49/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:26.021939", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/48/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:26.865579", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/47/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:27.516944", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/42/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:28.303779", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/41/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:28.908095", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/40/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:29.556105", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/39/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:30.179672", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/38/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:30.807819", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/37/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:31.535406", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/36/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:32.333222", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/35/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:32.987950", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/15/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:33.834385", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/13/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:35.561631", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/466/labels/chore", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:36.399230", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/456/labels/chore", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:37.150619", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/452/labels/chore", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:38.804417", "m": "PATCH", "p": "repos/open-kitty/doc-kitty/issues/44", "f": {"type": "Task"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:39.434937", "m": "PATCH", "p": "repos/open-kitty/doc-kitty/issues/43", "f": {"type": "Task"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:40.148209", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/466/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:40.883427", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/407/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:41.614635", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/391/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:42.444695", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/153/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:43.138104", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/44/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:43.862883", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/43/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:45.446109", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/from%3Aci", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:46.542605", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/from%3Acontroller", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:47.663038", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/from%3Agroom", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:48.745789", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/452/labels/from%3Aimplementer", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:50.295251", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/from%3Amerge", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:51.239520", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/from%3Aqa", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:52.401647", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/451/labels/from%3Areview", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:53.119381", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/450/labels/from%3Areview", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:53.986130", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/449/labels/from%3Areview", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:54.703343", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/448/labels/from%3Areview", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:56.415117", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/174/labels/from%3Asquad", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:57.135022", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/173/labels/from%3Asquad", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:57.856694", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/172/labels/from%3Asquad", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:18:59.374547", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/needs%3Aimplementer", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:00.464565", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/needs%3Amerger", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:01.500020", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/qa%3Ahold", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:02.520438", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/ready-for-squad", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:03.592941", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/squad%3Aexhausted", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:04.578927", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/squad%3Amajors", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:05.709514", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/squad%3Apassed", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:06.811086", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/squad%3Arunning", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:07.877921", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/ci%3Agreen", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:08.870020", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/ci%3Ared", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:09.918185", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/status%3Aclaimed", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:10.945538", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/taken-by-human", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:12.004701", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/track%3Aconvergence", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:13.057791", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/237/labels/severity%3Amajor", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:14.591644", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/238/labels/severity%3Aminor", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:15.305453", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/236/labels/severity%3Aminor", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:16.050010", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/234/labels/severity%3Aminor", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:16.773941", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/227/labels/severity%3Aminor", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:17.450884", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/174/labels/severity%3Aminor", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:18.178824", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/173/labels/severity%3Aminor", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:18.951137", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/172/labels/severity%3Aminor", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:20.455100", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/question", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:21.538780", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/invalid", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:22.567475", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/wontfix", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:23.611023", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/help%20wanted", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:24.831680", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/354/labels/epic", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:25.592728", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/285/labels/epic", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:26.246632", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/issues/149/labels/epic", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:28.056079", "m": "POST", "p": "repos/open-kitty/spec-kitty-events/issues/258/labels", "f": {"labels[]": "follow-up"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:28.917009", "m": "POST", "p": "repos/open-kitty/spec-kitty-events/issues/231/labels", "f": {"labels[]": "follow-up"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:29.688167", "m": "POST", "p": "repos/open-kitty/spec-kitty-events/issues/73/labels", "f": {"labels[]": "follow-up"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:30.465291", "m": "POST", "p": "repos/open-kitty/spec-kitty-events/issues/53/labels", "f": {"labels[]": "follow-up"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:31.245283", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/258/labels/from%3Asquad", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:32.040474", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/231/labels/from%3Asquad", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:32.970131", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/73/labels/from%3Asquad", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:33.742742", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/53/labels/from%3Asquad", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:36.250539", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/321/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:37.036053", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/320/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:37.811099", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/318/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:38.545780", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/317/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:39.391537", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/316/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:40.171873", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/314/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:41.025878", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/313/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:41.803304", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/296/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:42.608451", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/293/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:43.448755", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/274/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:44.149654", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/273/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:44.898655", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/272/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:45.718372", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/271/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:46.412008", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/270/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:47.138398", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/264/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:47.832196", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/263/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:48.626484", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/262/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:49.320552", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/261/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:50.098074", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/260/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:50.846486", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/259/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:51.622760", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/258/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:52.335025", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/256/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:53.054690", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/255/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:53.726228", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/254/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:54.377209", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/253/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:55.134794", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/251/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:55.962000", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/249/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:56.871684", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/243/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:57.596776", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/242/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:58.286946", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/241/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:59.104974", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/240/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:19:59.924156", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/239/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:00.697764", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/238/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:01.487863", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/237/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:02.188931", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/236/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:02.952961", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/231/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:03.732459", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/224/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:04.581701", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/223/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:05.327012", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/222/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:06.115346", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/221/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:07.005113", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/220/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:07.739335", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/219/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:08.433721", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/218/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:09.204172", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/213/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:09.941402", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/196/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:10.790832", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/195/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:11.605220", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/194/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:12.351798", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/193/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:13.017971", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/174/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:13.825381", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/170/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:14.572399", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/169/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:15.437686", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/168/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:16.172406", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/167/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:16.934365", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/166/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:17.613919", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/165/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:18.467679", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/164/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:19.236351", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/163/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:19.919510", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/161/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:20.739070", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/160/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:21.622012", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/159/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:22.442585", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/158/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:23.242769", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/157/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:23.958369", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/156/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:24.710178", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/155/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:25.430445", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/149/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:26.116196", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/145/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:26.877807", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/122/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:27.699813", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/121/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:28.581043", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/120/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:29.272718", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/119/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:29.997666", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/118/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:30.766367", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/117/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:31.470251", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/73/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:32.198969", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/72/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:32.945758", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/64/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:33.911625", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/61/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:34.682772", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/60/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:36.382598", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/labels/__groom_probe__", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:37.836430", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/70/labels/base%3Astale", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:38.714437", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/63/labels/base%3Astale", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:39.430762", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/47/labels/base%3Astale", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:41.453620", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/142/labels/ci%3Agreen", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:42.383745", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/65/labels/ci%3Agreen", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:43.199648", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/63/labels/ci%3Agreen", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:44.097837", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/61/labels/ci%3Agreen", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:45.103109", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/58/labels/ci%3Agreen", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:46.174108", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/56/labels/ci%3Agreen", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:46.972591", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/52/labels/ci%3Agreen", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:48.806399", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/192/labels/ci%3Ared", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:50.878861", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/75/labels/from%3Agroom", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:51.611181", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/74/labels/from%3Agroom", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:52.401174", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/68/labels/from%3Agroom", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:53.152553", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/67/labels/from%3Agroom", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:54.000818", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/66/labels/from%3Agroom", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:55.660348", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/64/labels/goal%3Alive-work-now", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:57.162143", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/labels/hold%3Areview", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:58.389399", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/32/labels/mvp", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:59.095736", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/29/labels/mvp", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:20:59.772434", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/19/labels/mvp", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:00.439618", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/18/labels/mvp", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:01.183682", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/11/labels/mvp", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:02.781008", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/labels/needs%3Aimplementer", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:03.961784", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/labels/p1-decision%3Aclose-if-stale", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:05.071377", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/7/labels/p1-decision%3Adefer", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:06.861627", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/23/labels/p1-decision%3Akeep", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:07.725691", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/16/labels/p1-decision%3Akeep", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:08.425631", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/8/labels/p1-decision%3Akeep", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:09.141172", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/4/labels/p1-decision%3Akeep", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:10.654958", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/labels/p1-decision%3Asplit", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:11.931594", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/23/labels/p1%3Averified", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:12.896366", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/16/labels/p1%3Averified", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:13.578552", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/8/labels/p1%3Averified", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:14.267395", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/7/labels/p1%3Averified", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:14.974692", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/4/labels/p1%3Averified", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:16.558734", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/labels/ready-for-squad", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:17.645796", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/labels/squad%3Amajors", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:18.692163", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/labels/squad%3Arunning", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:20.056869", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/54/labels/stage%3Aaccepted", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:20.870876", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/45/labels/stage%3Aaccepted", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:21.827628", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/13/labels/stage%3Aaccepted", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:22.481867", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/4/labels/stage%3Aaccepted", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:24.025981", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/labels/stage%3Aimplemented", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:25.141217", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/labels/stage%3Amerged", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:26.258180", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/labels/stage%3Averified", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:27.436058", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/196/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:28.176544", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/195/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:28.919298", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/194/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:29.751770", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/193/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:30.550818", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/125/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:31.272431", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/issues/122/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:32.909020", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/labels/invalid", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:33.969970", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/labels/wontfix", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:35.073738", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/labels/question", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:36.130658", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/labels/help%20wanted", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:21:36.706369", "m": "PATCH", "p": "repos/open-kitty/spec-kitty-events/labels/pr%3Apause-ci", "f": {"description": "Pauses CI on this PR (pr-pause-ci.yml); remove the label to resume"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:22:02.776260", "m": "POST", "p": "repos/open-kitty/spec-kitty/labels", "f": {"name": "domain:governance-provider", "color": "1D76DB", "description": "Governance provider seam: core/governance_provider.py, core/charter_provider.py, Charter client pin"}, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:22:04.128037", "m": "DELETE", "p": "repos/open-kitty/spec-kitty/labels/research", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:22:05.487122", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-charter/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:22:06.748815", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/bug", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:22:07.724454", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/enhancement", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:22:08.707574", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/chore", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:22:09.732574", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/documentation", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:22:10.786223", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/from%3Aimplementer", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:22:11.850961", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/from%3Areview", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:22:12.894645", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/from%3Asquad", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:22:13.839728", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/severity%3Amajor", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:22:14.776149", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/severity%3Aminor", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:22:15.780506", "m": "DELETE", "p": "repos/open-kitty/doc-kitty/labels/epic", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:22:17.182107", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/labels/from%3Asquad", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:22:18.166061", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/labels/domain%3Aevents", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:22:19.211827", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/labels/base%3Astale", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:22:20.221950", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/labels/ci%3Agreen", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:22:21.218985", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/labels/ci%3Ared", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:22:22.272183", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/labels/from%3Agroom", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:22:23.285070", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/labels/goal%3Alive-work-now", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:22:24.256761", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/labels/mvp", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:22:25.326152", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/labels/p1-decision%3Adefer", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:22:26.323589", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/labels/p1-decision%3Akeep", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:22:27.280425", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/labels/p1%3Averified", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:22:28.336887", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/labels/stage%3Aaccepted", "f": null, "rc": 0, "err": ""}
+{"t": "2026-12-27T12:22:29.292851", "m": "DELETE", "p": "repos/open-kitty/spec-kitty-events/labels/documentation", "f": null, "rc": 0, "err": ""}
