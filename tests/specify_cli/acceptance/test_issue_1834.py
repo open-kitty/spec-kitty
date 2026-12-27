@@ -111,13 +111,11 @@ def test_accept_does_not_overwrite_recorded_invariant_against_premerge_tree(
     assert persisted is not None
     persisted_result = persisted.negative_invariants[0].result
 
-    # The recorded, non-pending result must survive: accept must NOT overwrite a
-    # verified ``confirmed_absent`` with ``still_present`` merely because the
-    # pre-merge primary tree lacks the mission's changes. On buggy main the
-    # re-run against ``repo_root`` clobbers it to ``still_present`` and the
-    # verdict flips to ``fail`` — this assertion witnesses that overwrite.
-    assert persisted_result == "confirmed_absent", (
-        "accept overwrote the recorded negative-invariant result by re-verifying "
-        f"against the pre-merge primary tree: recorded 'confirmed_absent' -> {persisted_result!r}"
+    # #1834: accept must NOT judge the invariant on the pre-merge primary tree, which lacks the
+    # mission's changes, and so must never record a false ``still_present`` or a ``fail``. Since
+    # #5464 accept judges no negative invariant at all: it defers each one to the landing, where
+    # ``consolidate`` judges it on the tree that lands.
+    assert persisted_result == "deferred_to_consolidation", (
+        f"accept judged the negative invariant against the pre-merge primary tree: recorded 'confirmed_absent' -> {persisted_result!r}"
     )
     assert persisted.overall_verdict != "fail"

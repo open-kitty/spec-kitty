@@ -288,9 +288,9 @@ def test_accept_leaves_clean_tree_with_materialized_matrix(tmp_path: Path, monke
     )
     assert show.returncode == 0, "acceptance-matrix.json is not committed in HEAD"
     matrix = json.loads(show.stdout)
-    # Negative invariant was executed during readiness checks; its result must
-    # be the committed value (no longer 'pending').
-    assert matrix["negative_invariants"][0]["result"] == "confirmed_absent"
+    # The negative invariant was recorded as judged at landing during readiness checks (#5464);
+    # that is the committed value (no longer 'pending').
+    assert matrix["negative_invariants"][0]["result"] == "deferred_to_consolidation"
 
 
 def test_accept_clean_tree_without_negative_invariant(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

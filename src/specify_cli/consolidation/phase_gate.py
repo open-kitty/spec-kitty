@@ -29,6 +29,7 @@ from specify_cli.consolidation.bookkeeping_projection import (
 from specify_cli.consolidation.claim_inputs import ClaimInputContext, ClaimInputs, ClaimInputSource, build_claim, claim_inputs
 from specify_cli.consolidation.config import MergeStrategy
 from specify_cli.consolidation.git_probes import GitProbeError
+from specify_cli.consolidation.landing_invariants import judge_negative_invariants_at_landing
 from specify_cli.consolidation.reconciliation import (
     ApprovedWpCommitSet,
     MergeOutcomeVerifier,
@@ -266,6 +267,14 @@ def _phase_reconcile_before_teardown(run: _MergeRunState) -> None:
         # P3: checked again right before the anchor, so a move during the
         # projection proof is never anchored as verified either.
         _refuse_target_moved_during_verification(run, verified_sha)
+        # #5464 (Architect ruling 27 Dec 2026): the Mission's negative invariants are judged on the
+        # tree that landed, before the PASS anchor, so a violation exits 1 into the rollback door.
+        landing = judge_negative_invariants_at_landing(run, verified_sha)
+        if landing.refusal is not None:
+            console.print(f"\n[red]Error:[/red] {escape(landing.refusal)}", soft_wrap=True)
+            raise typer.Exit(1)
+        if landing.held:
+            console.print(f"  Negative invariants judged on the landed tree {verified_sha[:12]}: {', '.join(landing.held)} hold.")
         # F3: persisted only after the projection proof passed, so a projection
         # refusal never leaves this run's PASS anchor on disk.
         _record_reconciliation_pass(run, verified_sha)

@@ -294,9 +294,40 @@ def verify_deferred_invariants(
     )
 
 
+def judge_invariants_at_landing(
+    landed_tree: Path,
+    feature_dir: Path,
+    *,
+    landing_ref: str,
+    mission_slug: str,
+) -> PostConsolidationResult:
+    """Judge EVERY negative invariant against the tree that landed (#5464, Architect ruling 27 Dec 2026).
+
+    Called by ``consolidate`` inside its reconciliation gate, after the landing and before cleanup
+    (ADR 2026-07-23-2, Amendment 2026-12-27). Every row is judged afresh, whatever it records: a
+    result recorded before the landing (at planning time, by hand, or on a tree that did not hold
+    the Mission's code) is never trusted. A row that cannot be judged here (an unknown method, no
+    command) counts as a violation, because absence was not confirmed. Nothing is written: the
+    caller refuses and rolls the landing back on any violation.
+    """
+    matrix = read_acceptance_matrix(feature_dir)
+    if matrix is None:
+        return PostConsolidationResult(mission_slug, landing_ref)
+    context = _post_consolidation_context(landed_tree, landing_ref, mission_slug)
+    verified: list[str] = []
+    violations: list[InvariantViolation] = []
+    for invariant in matrix.negative_invariants:
+        judged = enforce_negative_invariants(landed_tree, [_reset_to_pending(invariant)], context=context)[0]
+        verified.append(judged.invariant_id)
+        if judged.result in _OP_FAILING_RESULTS or judged.result not in TERMINAL_INVARIANT_RESULTS:
+            violations.append(InvariantViolation(invariant_id=judged.invariant_id, result=judged.result, evidence=judged.evidence or ""))
+    return PostConsolidationResult(mission_slug=mission_slug, consolidation_ref=landing_ref, verified=verified, violations=violations)
+
+
 __all__ = [
     "InvariantViolation",
     "PostConsolidationResult",
     "PostConsolidationViolation",
+    "judge_invariants_at_landing",
     "verify_deferred_invariants",
 ]

@@ -5,7 +5,7 @@ status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-07-23'
-updated: '2026-07-23T00:00:00Z'
+updated: '2026-12-27T00:00:00Z'
 ---
 
 ## Context and Problem Statement
@@ -217,3 +217,52 @@ preserved as history. This amendment (a living governance record) is the authori
 supersession of that "no consolidation abort" reading for gate/verdict artifacts; the new
 behavior and the FR-004 supersession are recorded in the #4880 mission's own living
 contract: `kitty-specs/acceptance-matrix-merge-fail-closed-01M34HG8/contracts/merge-driver-algorithm-amendment.md`.
+
+## Amendment (2026-12-27): negative invariants are judged at landing
+
+**Status: Proposed, for the Architect's acceptance.** The Architect ruled "(A) At landing" on
+27 Dec 2026 (#5464); this text records that ruling and awaits his acceptance of the wording.
+
+**Why the original decision did not hold.** `accept` must run before `consolidate`
+(`ACCEPTANCE_NOT_RECORDED`, #8241), so the pre-consolidation surface never holds the tree that
+lands. Core Decision 2 deferred only a scoped invariant whose directory was missing; any other
+invariant was judged on that surface, and NI-2's "a recorded judgement is never overwritten"
+kept a result recorded at planning time or by hand. Decision 5's post-consolidation Op and
+Decision 6's CI check were never wired (#8427). Together they let `accept` exit 0 and
+`consolidate` land code that violated the Mission's own invariant (#5464, P0).
+
+**Amended decisions:**
+
+1. **Decision 2 → every invariant is judged at landing.** With a pre-landing gate context, `accept`
+   judges no negative invariant and keeps no earlier result: each row becomes
+   `deferred_to_consolidation` ("judged at landing"), and `overall_verdict` reads
+   `pass_pending_consolidation` (Decision 4, unchanged). NI-2's preservation rule no longer applies
+   at `accept`; `acceptance-verdict --execute` still judges immediately, as information nothing
+   trusts.
+2. **Decisions 5 and 6 → the landing judges, and refuses.** `consolidate` judges every negative
+   invariant on the landed tree inside its reconciliation gate, after the landing passed
+   reconciliation and before its PASS is recorded or anything is torn down. A violation, or an
+   invariant it cannot judge, exits 1 with `LANDING_INVARIANT_VIOLATED`, names each invariant, and
+   rolls the landing back through the single rollback authority (ADR 2026-09-19-1, #5385). The
+   dispatched post-consolidation Op and the external CI check are no longer the enforcement; the
+   CI script `check_dangling_deferrals.py` is not wired, and with this amendment it has nothing to
+   enforce.
+3. **Decision Driver "do not add abort paths to consolidation" → qualified for this refusal.** Its
+   premise was the then-unfinished consolidation of the executor's compensating transactions; that
+   work is done, and every refusal between the first mutation and the gate now leaves through one
+   rollback door. This refusal adds no rollback path of its own: it exits into that door, like the
+   reconciliation gate's FAIL.
+4. **Decision 7 (disclosure) → the disclosure names the landing.** `accept`'s
+   `negative_invariants_deferred` entry says that `consolidate` judges each invariant and refuses
+   the landing if one does not hold.
+
+**Unchanged:** Decisions 1, 3 and 4, and the 2026-09-22 amendment for gate/verdict artifacts.
+
+**Accepted trade-offs:**
+- The judgement at landing is printed, not written back into `acceptance-matrix.json`: a write
+  would add a commit to the target after the gate. The matrix keeps the deferral.
+- A `custom_command` invariant runs in a detached temporary worktree of the landed commit. A
+  command that needs the repository root checkout's untracked state does not see it.
+
+Implementation: `consolidation/landing_invariants.py`, `acceptance/post_consolidation.py::judge_invariants_at_landing`,
+`acceptance/matrix.py::enforce_negative_invariants`. Issues: #5464, #8427.

@@ -237,12 +237,11 @@ def test_deferred_is_not_a_terminal_result() -> None:
     }
 
 
-def test_ni2_recorded_terminal_preserved_verbatim(tmp_path: Path) -> None:
-    """C3: a recorded terminal result + its provenance survive a later run verbatim.
+def test_accept_defers_a_recorded_terminal_result_to_landing(tmp_path: Path) -> None:
+    """#5464: accept keeps no result recorded before the landing, provenance included.
 
-    Even when the gate re-runs against a *different* surface/ref (the accept-time
-    pre-merge primary root), the recorded judgement is never overwritten or
-    re-executed — provenance included.
+    A ``confirmed_absent`` recorded on another tree (or typed in by hand) is what let a Mission
+    land code that violated its invariant; at accept it becomes judged at landing.
     """
     recorded = NegativeInvariant(
         invariant_id="NI-added-suite-green",
@@ -257,18 +256,14 @@ def test_ni2_recorded_terminal_preserved_verbatim(tmp_path: Path) -> None:
     )
     context = _context(tmp_path, surface_kind=TopologySurface.PRIMARY, ref=PRIMARY_REF)
     (result,) = enforce_negative_invariants(tmp_path, [recorded], context=context)
-    assert result == recorded  # verbatim — result AND provenance unchanged
-    assert result.verified_ref == CONSOLIDATED_REF
-    assert result.verified_surface_kind == TopologySurface.CONSOLIDATED.value
+    assert result.result == DEFERRED_TO_CONSOLIDATION
+    assert result.deferred_to_phase == "POST_CONSOLIDATION"
+    assert result.verified_ref is None and result.verified_surface_kind is None
+    assert result.provenance_origin == PROVENANCE_LEGACY_UNRECORDED
 
 
 def test_ni2_deferred_not_frozen_stays_intact_at_accept(tmp_path: Path) -> None:
-    """A ``deferred_to_consolidation`` value is not frozen by the terminal guard.
-
-    Pre-consolidation it is left intact (judged later by the post-consolidation
-    op), but it is NOT swept into the terminal-preservation set — that is what
-    keeps NI-4 / C6 re-judgement possible.
-    """
+    """A ``deferred_to_consolidation`` row stays deferred at accept: it is judged at landing (#5464)."""
     deferred = NegativeInvariant(
         invariant_id="NI-deferred",
         description="new package clean",
@@ -282,7 +277,7 @@ def test_ni2_deferred_not_frozen_stays_intact_at_accept(tmp_path: Path) -> None:
     context = _context(tmp_path)
     (result,) = enforce_negative_invariants(tmp_path, [deferred], context=context)
     assert result.result == DEFERRED_TO_CONSOLIDATION
-    assert result == deferred
+    assert result.deferred_to_phase == "POST_CONSOLIDATION"
 
 
 # ---------------------------------------------------------------------------
@@ -309,8 +304,11 @@ def test_ni3_pending_scoped_absent_defers_not_still_present(tmp_path: Path) -> N
     assert result.deferred_to_phase == "POST_CONSOLIDATION"
 
 
-def test_c9_scoped_existing_dir_judged_not_deferred(tmp_path: Path) -> None:
-    """C9: a grep_absence scoped to a dir that already exists is judged pre-consolidation."""
+def test_accept_defers_even_when_the_scoped_dir_exists(tmp_path: Path) -> None:
+    """#5464 (replaces C9): an existing scoped dir before the landing does not hold the code that lands.
+
+    Judging it there recorded ``confirmed_absent`` for a Mission whose lane added the pattern.
+    """
     src = tmp_path / "src" / "specify_cli"
     src.mkdir(parents=True)
     (src / "router.py").write_text("def add_route(path):\n    return path\n", encoding="utf-8")
@@ -324,12 +322,11 @@ def test_c9_scoped_existing_dir_judged_not_deferred(tmp_path: Path) -> None:
     )
     context = _context(tmp_path, phase=LifecyclePhase.ACCEPT)
     (result,) = enforce_negative_invariants(tmp_path, [pending], context=context)
-    assert result.result == "confirmed_absent"  # judged, NOT deferred
-    assert result.provenance_origin == PROVENANCE_RECORDED
+    assert result.result == DEFERRED_TO_CONSOLIDATION  # NOT judged before the landing
 
 
 def test_judged_result_is_stamped_recorded_with_surface_and_ref(tmp_path: Path) -> None:
-    """NI-1: a freshly judged result carries the surface + ref it was established against."""
+    """NI-1: a result judged on the landed tree carries the surface + ref it was established against."""
     src = tmp_path / "src"
     src.mkdir()
     (src / "clean.py").write_text("x = 1\n", encoding="utf-8")
@@ -341,12 +338,12 @@ def test_judged_result_is_stamped_recorded_with_surface_and_ref(tmp_path: Path) 
         scope="src",
         result="pending",
     )
-    context = _context(tmp_path, surface_kind=TopologySurface.PRIMARY, ref=PRIMARY_REF)
+    context = _context(tmp_path, surface_kind=TopologySurface.CONSOLIDATED, ref=CONSOLIDATED_REF, phase=LifecyclePhase.POST_CONSOLIDATION)
     (result,) = enforce_negative_invariants(tmp_path, [pending], context=context)
     assert result.result == "confirmed_absent"
     assert result.provenance_origin == PROVENANCE_RECORDED
-    assert result.verified_ref == PRIMARY_REF
-    assert result.verified_surface_kind == TopologySurface.PRIMARY.value
+    assert result.verified_ref == CONSOLIDATED_REF
+    assert result.verified_surface_kind == TopologySurface.CONSOLIDATED.value
 
 
 def test_enforce_without_context_preserves_legacy_behaviour(tmp_path: Path) -> None:

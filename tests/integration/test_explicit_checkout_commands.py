@@ -738,8 +738,9 @@ def test_accept_no_commit_updates_only_owned_matrix(ready_accept_checkouts):
     assert git(owned, "rev-parse", "HEAD") == head
     assert meta.read_bytes() == meta_before
     matrix = json.loads((meta.parent / "acceptance-matrix.json").read_text(encoding="utf-8"))
-    assert matrix["negative_invariants"][0]["result"] == "confirmed_absent"
-    assert matrix["overall_verdict"] == "pass"
+    # #5464: accept records the invariant as judged at landing.
+    assert matrix["negative_invariants"][0]["result"] == "deferred_to_consolidation"
+    assert matrix["overall_verdict"] == "pass_pending_consolidation"
     assert (snapshot(primary), snapshot(sibling)) == before
 
 
@@ -788,7 +789,7 @@ def test_accept_commits_metadata_matrix_and_cutover_only_in_owned(ready_accept_c
     assert event_path.read_bytes() != events_before
     assert cutovers[0].seeded_count > 0
     matrix = json.loads(git(owned, "show", f"HEAD:kitty-specs/{slug}/acceptance-matrix.json"))
-    assert matrix["negative_invariants"][0]["result"] == "confirmed_absent"
+    assert matrix["negative_invariants"][0]["result"] == "deferred_to_consolidation"  # #5464: judged at landing
     assert (snapshot(primary), snapshot(sibling)) == before
     accepted = snapshot(primary), snapshot(owned), snapshot(sibling)
     repeated = real_stamp(event_path.parent, owned=resolve_owned_mission(primary, owned, slug))

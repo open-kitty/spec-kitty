@@ -623,17 +623,16 @@ def _judge_acceptance_matrix(
         activity_issues.append("Acceptance matrix verdict is 'pending' — criteria or invariants have not been verified")
     elif verdict == VERDICT_PASS_PENDING_CONSOLIDATION:
         # NI-5 (C5): deferral does NOT block acceptance — this is deliberately a
-        # skipped-check (informational), never an activity issue. NI-7: disclose to
-        # the operator that the deferral is not verified. Nothing runs the
-        # post-consolidation step or a CI check for it today (#8427), so the
-        # disclosure promises no later verification.
+        # skipped-check (informational), never an activity issue. NI-7: disclose where
+        # the deferral is judged: ``consolidate`` judges every negative invariant on the
+        # landed tree and refuses the landing on a violation (#5464).
         skipped_checks.append(
             AcceptanceCheckDiagnostic(
                 check="negative_invariants_deferred",
                 detail=(
-                    "One or more negative invariants are deferred because their subject exists "
-                    "only on the post-consolidation tree; acceptance is not blocked, but Spec Kitty "
-                    "does not verify them, before or after consolidation, so they are accepted without proof."
+                    "Negative invariants are judged at landing: accept does not run them, because no checkout "
+                    "holds the tree that lands yet. spec-kitty consolidate judges each one on the landed tree "
+                    "and refuses the landing, rolling it back, if one does not hold."
                 ),
             )
         )

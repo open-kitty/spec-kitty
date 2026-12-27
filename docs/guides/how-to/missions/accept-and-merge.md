@@ -179,44 +179,33 @@ Prefer all of these over `accept --lenient`: lenient mode also skips the per-wor
 `agent`, `assignee` and `shell_pid` metadata checks, so it gives up more than the path
 check.
 
-### Negative Invariants That Assert the Consolidated Post-State
+### Negative Invariants Are Judged at Landing
 
-The accept gate runs a negative invariant's `verification_command` only while
-that invariant's `result` is still `pending`, in the checkout accept runs from.
-An invariant that already carries a result (`confirmed_absent`, `still_present`
-or `verification_error`) is kept as recorded and is **not** run again by accept. `overall_verdict` is derived from the rows each time the matrix is
-read, so a hand-set `overall_verdict` is ignored, but a hand-set or stale
-`result` on a row is trusted (#5464). Two consequences follow:
+`spec-kitty accept` runs before `spec-kitty consolidate`, so no checkout it can
+read holds the code that will land. Accept therefore judges no negative
+invariant: it records each one as `deferred_to_consolidation`, whatever result
+the row held (one recorded at planning time, on another tree, or typed in by
+hand), and the matrix's `overall_verdict` reads `pass_pending_consolidation`,
+which does not block acceptance (#5464).
 
-- **Accept does not correct a recorded result.** Review each negative
-  invariant's `result` before you accept. To judge one again, register it again
-  with `spec-kitty agent acceptance-verdict --negative-invariant <id>`, which
-  resets it to `pending` and runs its command.
-- **Accept before you consolidate, even when an invariant asserts the consolidated
-  post-state.** If an invariant asserts a state that only exists **once the mission is
-  consolidated** (for example, "`shell: bash` is present in `ci-quality.yml`" when that
-  line is added by the consolidation), it cannot pass while the mission still lives on
-  its lane branch. Do not run `spec-kitty consolidate` first to make it pass:
-  `spec-kitty accept` refuses a Mission whose consolidation has already closed, with
-  `CONSOLIDATION_ALREADY_CLOSED`, whether the target branch is protected or not, and
-  writes nothing. Keep the supported order:
+`spec-kitty consolidate` judges every negative invariant on the tree that
+landed, inside its reconciliation gate and before any cleanup. A violated
+invariant, or one it cannot judge (an unknown `verification_method`, no
+command), refuses the landing with `LANDING_INVARIANT_VIOLATED`, names each
+invariant, and rolls the landing back; branches and worktrees are kept. Remove
+the violation on the Mission's lane, have the work package approved again, and
+run `consolidate` again.
 
-  ```bash
-  spec-kitty accept         # first, while the Mission's lanes still exist
-  spec-kitty consolidate    # then land into LOCAL main
-  ```
+Keep the supported order:
 
-  For such an invariant, choose one of these instead:
+```bash
+spec-kitty accept         # first, while the Mission's lanes still exist
+spec-kitty consolidate    # then land into LOCAL main; the invariants are judged here
+```
 
-  - scope it to a path that exists on the lane branch (see `NegativeInvariant.scope`),
-    or express it as a `custom_command` that is meaningful before consolidation;
-  - let accept defer it: a scoped `grep_absence` invariant whose subject does not exist
-    yet is recorded as `deferred_to_consolidation` (see
-    [Deferred Invariants](#deferred-invariants-and-the-post-consolidation-gate));
-  - record what can only be judged afterwards as a later verdict (see
-    [Recording a Verdict After Consolidation](#recording-a-verdict-after-consolidation)).
-
-  Missions whose invariants describe the lane's own diff need none of this.
+`spec-kitty agent acceptance-verdict --negative-invariant <id>` still runs the
+command at once on the checkout you run it from, as an early, informational
+check; neither accept nor the landing trusts that result.
 
 ### Deferred Criteria
 
@@ -240,41 +229,19 @@ To replace the deferral with its real result once the Mission has been
 consolidated, see
 [Recording a Verdict After Consolidation](#recording-a-verdict-after-consolidation).
 
-### Deferred Invariants and the Post-Consolidation Gate
+### Deferred Invariants
 
-A scoped `grep_absence` invariant whose subject does not exist yet — because it
-is added only by consolidating the mission's lane branches — cannot be honestly
-judged at `accept` time. Rather than report a false "still present" or a false
-"pass", accept records that invariant's result as `deferred_to_consolidation`
-and the mission's `overall_verdict` as `pass_pending_consolidation`: acceptance
-is **not blocked**, and nothing stops the Mission reaching `done` while the
-deferral is outstanding.
+A `deferred_to_consolidation` invariant is not unverified: `spec-kitty
+consolidate` judges it on the landed tree and refuses the landing when it does
+not hold (see [Negative Invariants Are Judged at Landing](#negative-invariants-are-judged-at-landing)).
+Accept discloses each deferral in the same run as a `negative_invariants_deferred`
+entry under "Skipped checks", in the console and the JSON summary.
 
-**What this means for you as the operator:**
-
-- **The mission loop does not verify a deferred invariant.** `spec-kitty accept`
-  is the acceptance matrix's only pre-consolidation reader, and it is the gate
-  that *creates* the deferral — it cannot also be the thing that resolves it.
-  When `spec-kitty accept` assigns `deferred_to_consolidation` it discloses this
-  immediately, in the same run, as a `negative_invariants_deferred` entry under
-  "Skipped checks" — look for it in the console output or the JSON summary.
-- **Nothing verifies it after consolidation.** Spec Kitty does not re-judge a
-  `deferred_to_consolidation` invariant once `spec-kitty consolidate` has run:
-  no command runs the post-consolidation step, so the invariant stays deferred
-  (#8427). `spec-kitty archive` on a canceled Mission reports its deferrals as canceled; nothing rewrites the matrix.
-- **Nothing stops a pull request that carries one.**
-  `scripts/ci/check_dangling_deferrals.py` reports any
-  `kitty-specs/*/acceptance-matrix.json` that still carries a
-  `deferred_to_consolidation` invariant, but no workflow in this repository
-  runs it.
-
-So an invariant that could not be judged before consolidation is accepted
-without proof. If that matters for your Mission, prefer the first choice in
-the list above (scope the invariant to a path that exists on the lane branch,
-or use a `custom_command` that is meaningful before consolidation) over a
-deferral. ADR
-[2026-07-23-2](../../../adr/3.x/2026-07-23-2-post-consolidation-deferral-and-external-enforcement.md)
-describes the intended design; #8427 tracks the gap.
+The judgment at landing is reported in the consolidate output and is not
+written back into `acceptance-matrix.json`, which keeps the deferral.
+`spec-kitty archive` on a canceled Mission reports its deferrals as canceled.
+ADR [2026-07-23-2](../../../adr/3.x/2026-07-23-2-post-consolidation-deferral-and-external-enforcement.md)
+(Amendment 2026-12-27) records the design.
 
 ## Consolidate into the target branch
 

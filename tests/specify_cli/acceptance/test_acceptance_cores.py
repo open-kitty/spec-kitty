@@ -753,28 +753,16 @@ class TestEvaluateAcceptanceMatrix:
         assert "spec-kitty agent mission finalize-tasks --mission demo" in blocked[0].detail
         assert "spec-kitty agent mission finalize-tasks --mission demo" in activity_issues[0]
 
-    @pytest.mark.parametrize(
-        ("verification_command", "expected_result", "expected_verdict"),
-        [
-            (f'"{sys.executable}" -c "import sys; sys.exit(0)"', "confirmed_absent", "pass"),
-            (f'"{sys.executable}" -c "import sys; sys.exit(1)"', "still_present", "fail"),
-        ],
-    )
-    def test_negative_invariants_enforced_and_persisted_when_mutate_true(
-        self,
-        tmp_path: Path,
-        verification_command: str,
-        expected_result: str,
-        expected_verdict: str,
-    ) -> None:
-        """``mutate_matrix=True`` really runs the invariant and persists the judgement.
+    def test_negative_invariants_deferred_to_landing_and_persisted_when_mutate_true(self, tmp_path: Path) -> None:
+        """#5464: ``mutate_matrix=True`` persists every negative invariant as judged at landing.
 
-        No seam is stubbed: the real matrix file is read, the real invariant
-        command runs, the result goes through the real
-        ``locked_reread_splice_and_write`` critical section, and the on-disk
-        matrix is the oracle. (Concurrent-writer survival through the same seam
-        is pinned by ``test_issue_4974_accept_concurrent_verdict.py``.)
+        No seam is stubbed: the real matrix is read and the result goes through the real
+        ``locked_reread_splice_and_write`` critical section. The invariant's command is NOT run
+        (the file it would create stays absent): accept never holds the tree that lands.
+        (Concurrent-writer survival through the same seam is pinned by
+        ``test_issue_4974_accept_concurrent_verdict.py``.)
         """
+        ran = tmp_path / "command-ran"
         feature_dir = tmp_path / "kitty-specs" / "demo-mission"
         feature_dir.mkdir(parents=True)
         write_acceptance_matrix(
@@ -786,22 +774,22 @@ class TestEvaluateAcceptanceMatrix:
                         invariant_id="NI-01",
                         description="no-secrets",
                         verification_method="custom_command",
-                        verification_command=verification_command,
+                        verification_command=f"\"{sys.executable}\" -c \"open(r'{ran}', 'w')\"",
+                        result="confirmed_absent",
+                        evidence="recorded before the landing",
                     )
                 ],
             ),
         )
-        before = read_acceptance_matrix(feature_dir)
-        assert before is not None
-        assert before.negative_invariants[0].result == "pending"
 
         matrix_dir = _evaluate_acceptance_matrix(tmp_path, feature_dir, [], [], [], mutate_matrix=True)
 
         persisted = read_acceptance_matrix(feature_dir)
         assert matrix_dir == feature_dir
         assert persisted is not None
-        assert persisted.negative_invariants[0].result == expected_result
-        assert persisted.overall_verdict == expected_verdict
+        assert persisted.negative_invariants[0].result == "deferred_to_consolidation"
+        assert persisted.overall_verdict == "pass_pending_consolidation"
+        assert not ran.exists(), "accept ran the invariant's command on a tree that does not land"
 
     def test_populate_criteria_from_review_evidence_called_when_mutate_true(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """FR-008 (IC-04, T3): ``_evaluate_acceptance_matrix`` threads the

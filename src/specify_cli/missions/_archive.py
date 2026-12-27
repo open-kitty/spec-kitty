@@ -205,7 +205,7 @@ def resolve_deferrals_for_cancellation(
     """AM-5: map outstanding deferrals to a ``canceled`` disposition.
 
     Only cancellation clears deferrals — a ``merged`` mission's deferrals are
-    left untouched (nothing judges them after consolidation, #8427). The
+    left untouched (``consolidate`` judged them on the landed tree, #5464). The
     dispositions are reported, not written to the acceptance matrix. Each
     element of ``invariants`` is an ``(invariant_id, result)`` pair.
     """

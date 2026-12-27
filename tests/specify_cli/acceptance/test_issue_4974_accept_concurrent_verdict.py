@@ -269,7 +269,8 @@ class TestIssue4974AcceptConcurrentVerdict:
         assert "accepted_at" in _meta(feature_dir)
         on_disk = read_acceptance_matrix(feature_dir)
         assert on_disk is not None
-        assert on_disk.overall_verdict == "pass"
+        # #5464: NI-SLOW is judged at landing, so accept records it deferred and the verdict says so.
+        assert on_disk.overall_verdict == "pass_pending_consolidation"
 
     def test_late_verdict_after_splice_before_stamp_refuses(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """A failing verdict commits AFTER the gate's splice but BEFORE the

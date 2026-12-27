@@ -68,8 +68,8 @@ PROVENANCE_LEGACY_UNRECORDED = "legacy_unrecorded"
 PROVENANCE_ORIGINS = frozenset({PROVENANCE_RECORDED, PROVENANCE_LEGACY_UNRECORDED})
 
 # The fourth ``overall_verdict`` value (NI-5): deferral contributes neither a
-# ``fail`` nor a silent ``pass`` — acceptance is not blocked. Nothing gates
-# ``done`` on it, and nothing judges the deferral later (#8427).
+# ``fail`` nor a silent ``pass`` — acceptance is not blocked. ``consolidate`` judges
+# every deferred invariant on the landed tree and refuses a violation (#5464).
 VERDICT_PASS_PENDING_CONSOLIDATION = "pass_pending_consolidation"  # noqa: S105  # verdict name, not a secret
 
 # The phase name a deferred invariant is scheduled to be judged at (NI-4 / C4).
@@ -418,8 +418,8 @@ class AcceptanceMatrix:
             return "pending"
         # NI-5: a deferred invariant is neither a failure nor a silent pass. It
         # yields the fourth verdict — acceptance is NOT blocked (C5), but the
-        # verdict is distinguishable from a clean ``pass`` (nothing gates ``done`` on
-        # it, #8427). Checked AFTER ``pending``
+        # verdict is distinguishable from a clean ``pass`` (``consolidate`` judges it on
+        # the landed tree, #5464). Checked AFTER ``pending``
         # so an unverified criterion still dominates.
         if any(v == DEFERRED_TO_CONSOLIDATION for v in invariant_results):
             return VERDICT_PASS_PENDING_CONSOLIDATION
@@ -754,14 +754,19 @@ def _row_is_owned(
     """The four FR-003 conditions, evaluated for one candidate row."""
     if snapshot_row is None or fresh_row is None:
         return False
+    snapshot_definition = tuple(getattr(snapshot_row, attr) for attr in spec.definition_attrs)
+    fresh_definition = tuple(getattr(fresh_row, attr) for attr in spec.definition_attrs)
+    if getattr(judged_row, spec.result_attr) == DEFERRED_TO_CONSOLIDATION:
+        # #5464: accept defers every negative invariant to the landing, whatever it recorded, so it
+        # owns any row nobody changed while it ran; a concurrent verdict still wins (#4974).
+        unchanged = all(getattr(snapshot_row, attr) == getattr(fresh_row, attr) for attr in spec.judgement_attrs)
+        return unchanged and snapshot_definition == fresh_definition
     if getattr(snapshot_row, spec.result_attr) != spec.pending_value:
         return False
     if getattr(judged_row, spec.result_attr) == spec.pending_value:
         return False
     if getattr(fresh_row, spec.result_attr) != spec.pending_value:
         return False
-    snapshot_definition = tuple(getattr(snapshot_row, attr) for attr in spec.definition_attrs)
-    fresh_definition = tuple(getattr(fresh_row, attr) for attr in spec.definition_attrs)
     return snapshot_definition == fresh_definition
 
 
@@ -1165,43 +1170,36 @@ def enforce_negative_invariants(
     - grep_absence: Run grep for pattern in repo; exit code 1 means absent.
     - custom_command: Run a command, check exit code (0 = absent/pass).
 
-    **NI-2 / C3 (preservation).** A negative invariant that already carries a
-    TERMINAL ``result`` (``confirmed_absent`` / ``still_present`` /
-    ``verification_error``) is NOT re-verified: it is preserved verbatim, provenance
-    included. The guard keys on TERMINAL-SET MEMBERSHIP, not ``result != "pending"``
-    — so the fourth value ``deferred_to_consolidation`` is *not* frozen (it must
-    remain re-judgeable at ``POST_CONSOLIDATION`` per NI-4), while a recorded
-    judgement stays immutable. This matters because the gate runs both during per-WP
-    review (from the integrated lane worktree, where mission-added files exist) and
-    again at ``accept`` (from the pre-merge primary root, where they do not — they
-    land only via ``spec-kitty consolidate``); re-running a recorded invariant against the
-    pre-merge tree would clobber an honest ``confirmed_absent`` with a false
-    ``still_present`` (#1834).
+    **#5464 (Architect ruling 27 Dec 2026): judged at landing.** With a gate ``context`` whose phase
+    is before ``POST_CONSOLIDATION`` (``accept``), no invariant is judged: every row, whatever it
+    records, becomes ``deferred_to_consolidation`` (:func:`_defer_invariant`). That surface never
+    holds the tree that lands (``accept`` must run before ``consolidate``), so judging there, or
+    keeping a result recorded earlier, let a Mission land code that violated its own invariant.
+    ``consolidate`` judges every row on the landed tree and refuses the landing on a violation
+    (``post_consolidation.judge_invariants_at_landing``, ADR 2026-07-23-2 Amendment 2026-12-27).
 
-    **NI-3 / C4 / C9 (deferral).** When a ``context`` is supplied and a ``pending``
-    invariant's subject cannot exist on the current surface (a ``grep_absence``
-    scoped to a source dir that is absent pre-consolidation), it transitions to
-    ``deferred_to_consolidation`` with a ``deferred_reason`` and
-    ``deferred_to_phase = POST_CONSOLIDATION`` — never to a false ``still_present``.
-    An unscoped grep, or a scoped grep whose dir already exists (C9), is judged
-    normally. A freshly judged terminal result is stamped ``recorded`` with the
-    context's surface + ref (NI-1 provenance). Without a ``context`` the legacy
-    behaviour is preserved (judge ``pending``, no provenance stamp, no deferral).
+    With a ``POST_CONSOLIDATION`` context the rows the caller passes are judged and stamped with
+    that context's surface and ref (NI-1 provenance). Without a ``context`` (``acceptance-verdict
+    --execute``) a ``pending`` row is judged on ``repo_root`` as an informational result, and a
+    terminal row is kept as it is (NI-2); neither is trusted at landing.
     """
     results: list[NegativeInvariant] = []
     for ni in invariants:
+        if context is not None and context.phase.name != POST_CONSOLIDATION_PHASE_NAME:
+            # #5464 (Architect ruling 27 Dec 2026, "at landing"): before the landing no surface holds
+            # the tree that lands, so nothing is judged here, whatever the row records. ``consolidate``
+            # judges every row on the landed tree (``post_consolidation.judge_invariants_at_landing``).
+            results.append(_defer_invariant(ni, context))
+            continue
         if ni.result in TERMINAL_INVARIANT_RESULTS:
             results.append(ni)  # NI-2 / C3: a recorded judgement is never overwritten.
             continue
         if ni.result == DEFERRED_TO_CONSOLIDATION:
-            # NI-4: not terminal and not re-judged here pre-consolidation. Left intact.
-            # The post-consolidation step meant to judge it (C6) has no caller (#8427).
+            # NI-4: not terminal and not judged here (no context). Left intact; the landing
+            # judges it (#5464).
             results.append(ni)
             continue
-        # ``pending`` — the scaffolded default, so this is the common path.
-        if context is not None and _should_defer(repo_root, ni, context):
-            results.append(_defer_invariant(ni, context))
-            continue
+        # ``pending`` — judged on this tree (no context, or the landed tree).
         updated = _check_invariant(repo_root, ni)
         results.append(_stamp_provenance(updated, context))
     return results
@@ -1325,37 +1323,25 @@ def populate_criteria_from_review_evidence(status_feature_dir: Path, criteria: l
     ]
 
 
-def _should_defer(repo_root: Path, ni: NegativeInvariant, context: GateExecutionContext) -> bool:
-    """NI-3 / C9: does this ``pending`` invariant's subject exist on the surface?
-
-    Only a ``grep_absence`` SCOPED to a source directory can defer: if any of its
-    scoped roots is absent under ``repo_root`` (the tree the grep runs against),
-    the subject cannot yet exist, so the invariant defers rather than reporting a
-    false ``still_present`` (FR-003). A scoped root that already exists (C9) or an
-    unscoped whole-repo grep is judgeable now. Deferral only applies before
-    ``POST_CONSOLIDATION`` — at/after that phase the consolidated tree holds the
-    subject and it is judged (C6).
-    """
-    if context.phase.name == POST_CONSOLIDATION_PHASE_NAME:
-        return False
-    if ni.verification_method != "grep_absence" or not ni.scope:
-        return False
-    return any(not (repo_root / root).exists() for root in ni.scope.split())
-
-
 def _defer_invariant(ni: NegativeInvariant, context: GateExecutionContext) -> NegativeInvariant:
-    """Transition a ``pending`` invariant to ``deferred_to_consolidation`` (C4)."""
+    """Record an invariant as judged at landing (#5464): ``deferred_to_consolidation``, no result kept.
+
+    Any earlier result and its provenance are dropped: they were established on a tree that is not
+    the one that lands, so keeping them would let a stale or hand-set ``confirmed_absent`` pass.
+    """
     surface = context.surface_kind.value
     return replace(
         ni,
         result=DEFERRED_TO_CONSOLIDATION,
-        evidence=(f"Scoped subject {ni.scope!r} is absent on the {surface} surface pre-consolidation; deferred to post-consolidation verification."),
+        evidence="Judged at landing: spec-kitty consolidate judges this invariant on the tree that lands, and refuses the landing if it is violated.",
         deferred_reason=(
-            f"Scoped path(s) {ni.scope!r} do not exist on the {surface} surface at "
-            f"ref {context.ref!r}; judging here would report a false still_present "
-            "(FR-003). Deferred to post-consolidation verification, which nothing runs yet (#8427)."
+            f"Accept ran on the {surface} surface at ref {context.ref!r}, which does not hold the tree that lands; "
+            "every negative invariant is judged on the landed tree by spec-kitty consolidate (#5464)."
         ),
         deferred_to_phase=POST_CONSOLIDATION_PHASE_NAME,
+        verified_ref=None,
+        verified_surface_kind=None,
+        provenance_origin=PROVENANCE_LEGACY_UNRECORDED,
     )
 
 

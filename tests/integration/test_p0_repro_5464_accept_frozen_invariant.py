@@ -31,10 +31,8 @@ target, the Mission must not stand accepted with NI-001 ``confirmed_absent``.
 Either accept refuses, or the invariant is deferred and the landing judges it
 ``still_present``; the test does not prescribe which.
 
-Marked ``p0_repro`` (ADR 2026-07-17-1): held out of every per-PR lane and run only
-in the nightly ``p0-repro`` job. Run it locally with
-``SPEC_KITTY_RUN_P0_REPRO=1 uv run --frozen pytest tests/integration/test_p0_repro_5464_accept_frozen_invariant.py -q``.
-The fix PR removes the marker.
+Fixed by #5464's fix PR (negative invariants are judged at landing, Architect ruling 27 Dec
+2026), which removed the ``p0_repro`` marker (ADR 2026-07-17-1): this now runs per PR.
 """
 
 from __future__ import annotations
@@ -245,7 +243,6 @@ class _Mission:
         return row
 
 
-@pytest.mark.p0_repro(issue=5464)
 @pytest.mark.parametrize("scenario", ["pending_judged_pre_merge", "hand_set_verdict", "judged_at_planning"])
 def test_accepted_mission_cannot_land_code_that_violates_its_negative_invariant(scenario: str, tmp_path: Path, run_cli: RunCli) -> None:
     mission = _Mission(tmp_path / "repo", run_cli)
