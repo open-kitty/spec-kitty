@@ -400,12 +400,25 @@ def test_resume_without_a_window_and_without_a_branch_has_nothing_to_protect(tmp
 
 
 def test_fresh_run_without_an_anchor_builds_no_window(tmp_path: Path) -> None:
-    """A first run with no anchor cannot build a window: the step returns and the delete CAS owns the tip.
+    """A first run with no anchor cannot build a window: the step returns without refusing.
 
-    No projection teardown gate exists in this shape either (one is built only from a checkpoint), so a
-    late commit can still be lost here -- filed as #7121, out of #6871's scope because a refusal would be
-    unclearable (no `--resume` can build the window this run could not).
+    A refusal would be unclearable (no `--resume` can build the window this run could not); the
+    cleanup keeps the triple instead (below, #7121).
     """
     run = _windowless_resume_run(tmp_path, is_resume=False)
 
-    phase_teardown._land_late_coordination_commits(run)  # no-refusal guard only: the late commit is still lost here (#7121)
+    phase_teardown._land_late_coordination_commits(run)
+
+
+def test_fresh_run_without_an_anchor_keeps_the_coordination_branch(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """#7121: with no recorded anchor, cleanup keeps the coordination branch and its late commit, exit 0, and says so."""
+    run = _windowless_resume_run(tmp_path, is_resume=False)
+    run.target_feature_dir.mkdir(parents=True)
+    (run.target_feature_dir / "meta.json").write_text(json.dumps({"coordination_branch": _WINDOW_BRANCH}), encoding="utf-8")
+    late_tip = git_out(run.main_repo, "rev-parse", f"refs/heads/{_WINDOW_BRANCH}")
+
+    phase_teardown._cleanup_mission_branch_and_coordination(run)
+
+    assert git_out(run.main_repo, "rev-parse", f"refs/heads/{_WINDOW_BRANCH}") == late_tip, "the late coordination commit was deleted with the branch"
+    printed = " ".join(capsys.readouterr().out.split())
+    assert "Kept coordination branch" in printed and _WINDOW_BRANCH in printed and "#7121" in printed

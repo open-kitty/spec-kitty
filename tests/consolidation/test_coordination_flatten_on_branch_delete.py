@@ -37,7 +37,7 @@ import pytest
 from specify_cli.consolidation import executor as ex
 from specify_cli.consolidation.state import ConsolidationState
 from specify_cli.mission_metadata import load_meta
-from specify_cli.consolidation import phase_teardown
+from specify_cli.consolidation import phase_teardown, run_state
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -152,6 +152,9 @@ def test_issue_3086_merge_delete_branch_flattens_coordination_metadata(
     # Fixture sanity: the coordination branch must exist before cleanup, else a
     # false-red (the fix is gated on the branch actually being deleted).
     assert _branch_exists(repo, _MISSION_BRANCH), "fixture invalid: coordination branch must exist before cleanup"
+    # A supported first run captured the coordination checkpoint at claim; without one the
+    # triple is kept instead (#7121), and the flatten this test pins never runs.
+    run.coord_checkpoint = run_state._CoordCheckpoint(ref=_MISSION_BRANCH, sha=_git(repo, "rev-parse", _MISSION_BRANCH).stdout.strip())
 
     ex._phase_cleanup_worktrees_and_branches(run)
 

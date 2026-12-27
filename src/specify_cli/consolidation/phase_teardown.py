@@ -1356,6 +1356,33 @@ def _clear_landed_single_branch_mission_branch(run: _MergeRunState) -> None:
         logger.warning("mission_branch clear commit failed for %s (%s); meta.json is cleared on disk but may be uncommitted", run.mission_slug, exc)
 
 
+def _keep_anchorless_coordination_triple(run: _MergeRunState) -> bool:
+    """#7121: keep the coordination triple when a first run recorded no coordination anchor.
+
+    With no checkpoint or no window base, :func:`_land_late_coordination_commits` cannot tell a
+    commit made after the merge's last coordination write from one the merge projected, so the
+    delete would compare-and-swap at a tip read inside teardown and drop such a commit at exit 0,
+    with its reflog. A refusal cannot be cleared (no ``--resume`` builds the window either), so the
+    branch, worktree and marker are kept together (INV-2), as a retained triple is, and the run
+    says so. The landing itself is untouched. A resume never reaches here without a window: it
+    refuses in :func:`_land_late_coordination_commits`.
+    """
+    if run.is_resume or (run.coord_checkpoint is not None and _late_window_base(run)):
+        return False
+    branch = run.lanes_manifest.mission_branch
+    tip = _mission_branch_tip(run)
+    if tip is None:
+        return False  # nothing to delete, so nothing to lose
+    target = run.lanes_manifest.target_branch
+    console.print(
+        f"  Kept coordination branch {escape(branch)!r} at {tip[:12]} with its worktree: this run recorded no "
+        "coordination anchor, so a commit made on it after the landing could not be told apart and would have "
+        f"been deleted with it (#7121). Check `git log {escape(target)}..{escape(branch)}`; land anything that "
+        f"belongs on {escape(target)!r}, then remove the branch and its worktree yourself."
+    )
+    return True
+
+
 def _cleanup_mission_branch_and_coordination(run: _MergeRunState) -> None:
     """Topology-aware mission/coordination cleanup (#3131 T008).
 
@@ -1370,6 +1397,8 @@ def _cleanup_mission_branch_and_coordination(run: _MergeRunState) -> None:
     calls stay wired to their original standalone gates too.
     """
     if _is_coord_topology_mission(run):
+        if run.teardown_coordination and _keep_anchorless_coordination_triple(run):
+            return
         if run.teardown_coordination:
             _teardown_coordination_triple(run)
             console.print("  Cleaned up mission/coordination branch + worktree")

@@ -164,6 +164,7 @@ def test_a_retained_coordination_mission_runs_the_proof_and_a_torn_down_one_does
     monkeypatch.setattr(phase_teardown, "_is_coord_topology_mission", lambda _run: True)
     monkeypatch.setattr(phase_teardown, "_prove_retained_coordination_window", proved.append)
     monkeypatch.setattr(phase_teardown, "_teardown_coordination_triple", torn.append)
+    monkeypatch.setattr(phase_teardown, "_keep_anchorless_coordination_triple", lambda _run: False)  # #7121 has its own test
 
     retained, removed = SimpleNamespace(teardown_coordination=False), SimpleNamespace(teardown_coordination=True)
     # A SimpleNamespace stands in for _MergeRunState: the dispatch reads only ``teardown_coordination``.
