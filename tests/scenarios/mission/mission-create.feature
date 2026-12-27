@@ -14,7 +14,7 @@ Feature: Create a Mission
 
   Scenario: A new Mission gets a folder with a spec and a tasks folder, and no work package worktree
     Given a project set up with Spec Kitty whose files are committed
-    When I run "spec-kitty agent mission create smoke-test --json"
+    When I run "spec-kitty agent mission create smoke-test --mission-type software-dev --json"
     Then the command succeeds
     And the JSON field "result" of the output is "success"
     And the mission "smoke-test" is listed

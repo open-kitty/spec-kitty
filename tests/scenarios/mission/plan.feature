@@ -15,7 +15,7 @@ Feature: Start planning only from a real, committed spec
 
   Scenario: Creating a Mission scaffolds its spec without committing it
     Given a project set up with Spec Kitty on the topic branch "work"
-    When I run "spec-kitty agent mission create demo --json"
+    When I run "spec-kitty agent mission create demo --mission-type software-dev --json"
     Then the command succeeds
     And the new mission's folder has a "spec.md" file
     And the new mission's folder has a "meta.json" file

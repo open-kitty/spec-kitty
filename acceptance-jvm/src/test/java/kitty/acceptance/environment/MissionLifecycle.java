@@ -101,6 +101,7 @@ public final class MissionLifecycle {
         missions.ensureProject();
         List<String> create = new ArrayList<>(List.of("spec-kitty", "agent", "mission", "create", name,
                 "--topology", "single_branch", "--json"));
+        create.addAll(MissionFixture.MISSION_TYPE);
         if (targetPrimary) {
             create.addAll(List.of("--target-branch", PRIMARY_BRANCH));
         } else {
@@ -181,6 +182,7 @@ public final class MissionLifecycle {
         missions.ensureProject();
         onTopicBranch();
         List<String> create = new ArrayList<>(List.of("spec-kitty", "agent", "mission", "create", name, "--json"));
+        create.addAll(MissionFixture.MISSION_TYPE);
         create.addAll(createOptions);
         CliResult created = succeed(create);
         String slug = mission(created);

@@ -35,10 +35,16 @@ public final class MissionFixture {
     private static final Pattern MISSION_SLUG = Pattern.compile("\"mission_slug\"\\s*:\\s*\"([^\"]+)\"");
 
     /**
-     * The Mission Types a scenario project is supplied with: {@code software-dev}, which
-     * {@code mission create} uses when none is named, and {@code documentation}, which a scenario names.
+     * The Mission Types a scenario project is supplied with: {@code software-dev}, which every
+     * fixture create names ({@link #MISSION_TYPE}), and {@code documentation}.
      */
     static final List<String> SUPPLIED_MISSION_TYPES = List.of("software-dev", "documentation");
+
+    /**
+     * The Mission Type each fixture create names. {@code mission create} refuses a create that names
+     * none ({@code MISSION_TYPE_NOT_CHOSEN}): Core chooses no Mission Type for the user.
+     */
+    static final List<String> MISSION_TYPE = List.of("--mission-type", "software-dev");
 
     /** Where the Python tests' pin of the Open Packs definitions is recorded (its one authority). */
     private static final String PIN_MODULE = "tests/_support/mission_definition.py";
@@ -104,8 +110,10 @@ public final class MissionFixture {
      */
     public String createMission(String slug) {
         ensureProject();
-        CliResult result = succeed(List.of("spec-kitty", "agent", "mission", "create", slug, "--json",
+        List<String> create = new ArrayList<>(List.of("spec-kitty", "agent", "mission", "create", slug, "--json",
                 "--topology", "lanes_with_coord"));
+        create.addAll(MISSION_TYPE);
+        CliResult result = succeed(create);
         Matcher matcher = MISSION_SLUG.matcher(result.stdout());
         if (!matcher.find()) {
             throw new IllegalStateException("No mission_slug in the output of 'mission create':\n" + result);
