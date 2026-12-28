@@ -5,7 +5,7 @@ status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-09-26'
-updated: '2026-12-25T00:00:00Z'
+updated: '2026-12-28T00:00:00Z'
 ---
 
 ## Context and Problem Statement
@@ -178,8 +178,11 @@ the shrink-only coverage-honesty guard … This is covered by Sonar."
 
 ## Amendment 2026-12-27 — escalation triage keeps a human's priority and sets no milestone
 
-**Operator rulings, 2026-12-27** (#8614). The escalation of Decision part 3 still files a red
-mainline nightly suite as a `priority:P0` issue of type Bug; that severity policy stands. Two
+**Operator rulings, 2026-12-27** (#8614), given in the authoring session and relayed to the
+lander as: "drop the milestone step, label new filings status:triage", with P0 Bug filing kept.
+**Accepted** by the Architect first-hand in the Custodian Lab lander's session
+(session_01E5wJU8tSDcj5XFeug4UgvZ) on 2026-12-28 ("Accept, fold, merge"). The escalation of
+Decision part 3 still files a red mainline nightly suite as a `priority:P0` issue of type Bug; that severity policy stands. Two
 parts of its triage on file (#5517) change:
 
 - **A human's priority stands.** A bump of an open issue adds `priority:P0` only when the
@@ -190,4 +193,5 @@ parts of its triage on file (#5517) change:
   new issue `status:triage` instead, which triage removes and the script never puts back; the
   triage pass assigns the milestone, as
   [`manage-issue-tracker.md`](../../development/how-to/manage-issue-tracker.md) already says
-  for auto-filed issues.
+  for auto-filed issues. If GitHub files the issue without `status:triage`, the script warns
+  and leaves the label to be added by hand; it never back-fills it.

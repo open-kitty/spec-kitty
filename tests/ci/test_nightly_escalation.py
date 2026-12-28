@@ -250,7 +250,7 @@ def test_main_passes_the_job_result_into_the_issue(monkeypatch: pytest.MonkeyPat
 
     def _fake_create(self: Any, *, title: str, body: str, labels: list[str]) -> dict[str, Any]:
         created["body"] = body
-        return _triaged_issue(5)
+        return {**_triaged_issue(5), "labels": [{"name": label} for label in labels]}
 
     monkeypatch.setattr(mod.GitHubIssueClient, "find_open_issue_by_marker", lambda self, marker: None)
     monkeypatch.setattr(mod.GitHubIssueClient, "create_issue", _fake_create)
@@ -266,7 +266,7 @@ def test_main_escalates_a_job_result_it_does_not_know(monkeypatch: pytest.Monkey
 
     def _fake_create(self: Any, *, title: str, body: str, labels: list[str]) -> dict[str, Any]:
         created["body"] = body
-        return _triaged_issue(5)
+        return {**_triaged_issue(5), "labels": [{"name": label} for label in labels]}
 
     monkeypatch.setattr(mod.GitHubIssueClient, "find_open_issue_by_marker", lambda self, marker: None)
     monkeypatch.setattr(mod.GitHubIssueClient, "create_issue", _fake_create)
@@ -311,7 +311,7 @@ def test_main_lists_the_failures_when_only_the_job_result_is_red(monkeypatch: py
 
     def _fake_create(self: Any, *, title: str, body: str, labels: list[str]) -> dict[str, Any]:
         created["body"] = body
-        return _triaged_issue(5)
+        return {**_triaged_issue(5), "labels": [{"name": label} for label in labels]}
 
     monkeypatch.setattr(mod.GitHubIssueClient, "find_open_issue_by_marker", lambda self, marker: None)
     monkeypatch.setattr(mod.GitHubIssueClient, "create_issue", _fake_create)
@@ -479,7 +479,7 @@ def test_main_reads_every_repeated_xunit_into_one_deduped_report(monkeypatch: py
 
     def _fake_create(self: Any, *, title: str, body: str, labels: list[str]) -> dict[str, Any]:
         created["body"] = body
-        return _triaged_issue(5)
+        return {**_triaged_issue(5), "labels": [{"name": label} for label in labels]}
 
     monkeypatch.setattr(mod.GitHubIssueClient, "find_open_issue_by_marker", lambda self, marker: None)
     monkeypatch.setattr(mod.GitHubIssueClient, "create_issue", _fake_create)
@@ -795,7 +795,14 @@ def test_a_failed_triage_step_still_files_and_runs_the_other_steps(failing: str,
 
 
 def test_every_triage_step_failing_never_aborts_filing() -> None:
-    created = {"number": 4242, "id": _CREATED_ID, "labels": [{"name": "priority:P0"}], "type": None, "milestone": None, "parent_issue_url": None}
+    created = {
+        "number": 4242,
+        "id": _CREATED_ID,
+        "labels": [{"name": "priority:P0"}, {"name": "status:triage"}],
+        "type": None,
+        "milestone": None,
+        "parent_issue_url": None,
+    }
     everything = frozenset({"add_labels", "set_type", "add_sub_issue"})
     client = FakeClient(existing=None, fail=everything, created=created)
     warnings: list[str] = []
@@ -819,7 +826,14 @@ def test_a_silently_dropped_type_is_reported_not_trusted() -> None:
 
 @pytest.mark.parametrize("drop", [frozenset(), frozenset({"add_labels"})])
 def test_labels_dropped_at_create_are_re_applied_and_verified(drop: frozenset[str]) -> None:
-    created = {"number": 4242, "id": _CREATED_ID, "labels": [{"name": "priority:P0"}], "type": None, "milestone": None, "parent_issue_url": None}
+    created = {
+        "number": 4242,
+        "id": _CREATED_ID,
+        "labels": [{"name": "priority:P0"}, {"name": "status:triage"}],
+        "type": None,
+        "milestone": None,
+        "parent_issue_url": None,
+    }
     client = FakeClient(existing=None, created=created, drop=drop)
     warnings: list[str] = []
     mod.run_escalation(client, ref=_MAIN, suite_key="integration", conclusion="failure", warn=warnings.append)
@@ -832,9 +846,35 @@ def test_labels_dropped_at_create_are_re_applied_and_verified(drop: frozenset[st
         assert warnings == []
 
 
+def test_a_triage_status_dropped_at_create_is_reported_and_never_back_filled() -> None:
+    created = {
+        "number": 4242,
+        "id": _CREATED_ID,
+        "labels": [{"name": "priority:P0"}, {"name": "from:ci"}],
+        "type": None,
+        "milestone": None,
+        "parent_issue_url": None,
+    }
+    client = FakeClient(existing=None, created=created)
+    warnings: list[str] = []
+    summary = mod.run_escalation(client, ref=_MAIN, suite_key="integration", conclusion="failure", warn=warnings.append)
+
+    assert "add_labels" not in _call_names(client)
+    assert len(warnings) == 1
+    assert "did not apply 'status:triage'" in warnings[0]
+    assert "created escalation issue #4242" in summary
+
+
 @pytest.mark.parametrize("bad_id", [None, "900042", True])
 def test_issue_without_a_numeric_database_id_cannot_be_linked(bad_id: Any) -> None:
-    created = {**_triaged_issue(4242), "id": bad_id, "type": None, "milestone": None, "parent_issue_url": None}
+    created = {
+        **_triaged_issue(4242),
+        "labels": [{"name": label} for label in mod.FILING_LABELS],
+        "id": bad_id,
+        "type": None,
+        "milestone": None,
+        "parent_issue_url": None,
+    }
     client = FakeClient(existing=None, created=created)
     warnings: list[str] = []
     mod.run_escalation(client, ref=_MAIN, suite_key="integration", conclusion="failure", warn=warnings.append)
@@ -1190,7 +1230,7 @@ def test_main_passes_truncated_into_the_issue(monkeypatch: pytest.MonkeyPatch) -
 
     def _fake_create(self: Any, *, title: str, body: str, labels: list[str]) -> dict[str, Any]:
         created["body"] = body
-        return _triaged_issue(5)
+        return {**_triaged_issue(5), "labels": [{"name": label} for label in labels]}
 
     monkeypatch.setattr(mod.GitHubIssueClient, "find_open_issue_by_marker", lambda self, marker: None)
     monkeypatch.setattr(mod.GitHubIssueClient, "create_issue", _fake_create)

@@ -428,6 +428,12 @@ def run_escalation(
             body=issue_body(suite_key, run_url, report=report, job_result=job_result, truncated=truncated),
             labels=list(FILING_LABELS),
         )
+        if TRIAGE_STATUS_LABEL not in _label_names(created.get("labels")):
+            # Never back-filled (triage removes it), so a silent drop at create is only reported.
+            warn(
+                f"issue #{int(created['number'])} is filed, but GitHub did not apply {TRIAGE_STATUS_LABEL!r} "
+                f"({_PUSH_ACCESS_HINT}). Add it by hand so triage sees the issue."
+            )
         failed = triage_issue(client, created, warn=warn)
         return f"created escalation issue #{int(created['number'])} for {suite_key!r}{_triage_note(failed)}"
 
