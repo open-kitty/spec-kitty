@@ -137,7 +137,7 @@ def test_remediation_hint_branches() -> None:
     from specify_cli.retrospective.writer import RecordExistsError
 
     assert retro._remediation_hint(RecordExistsError("x"), {}) == "Re-run with --overwrite to replace the existing record."
-    assert "normalize-lifecycle" in (retro._remediation_hint(FileNotFoundError("missing"), {}) or "")
+    assert "Mission directory" in (retro._remediation_hint(FileNotFoundError("missing"), {}) or "")
     hint = retro._remediation_hint(RuntimeError("oops"), {"enabled": "charter.yaml", "timing": "config.yaml"})
     assert hint == "Check policy configuration at: charter.yaml, config.yaml"
     assert retro._remediation_hint(RuntimeError("oops"), {}) == "Check policy configuration at: unknown"
@@ -166,7 +166,7 @@ def test_classify_and_emit_failure_calls_emit_capture_failed_with_classified_fie
 
     assert captured["mission_id"] == "mission-1"
     assert captured["failure_category"] == "missing_artifacts"
-    assert captured["remediation_hint"] == "Run `spec-kitty migrate normalize-lifecycle` to repair missing artifacts."
+    assert captured["remediation_hint"] == "Check that the Mission directory exists under kitty-specs/ and that the handle names it."
     assert captured["policy_source"] == {"enabled": "charter.yaml"}
 
 

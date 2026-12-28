@@ -87,12 +87,6 @@ ALLOWED_OUT_OF_STORE_WRITE_SITES: frozenset[tuple[str, str, str, str, str]] = fr
         # worktree for materialize() to read. Exclusive create: a concurrent
         # writer's log is never clobbered.
         ("specify_cli.lanes.auto_rebase", "_hydrate_status_events_from_index", "open", "events_path", "x"),
-        # Legacy whole-log rebuild migration (writer census family 9, WP07):
-        # read -> reconcile -> rewrite under ONE acquisition of the Mission
-        # status lock, landed atomically (tmp + ``os.replace``), so a concurrent
-        # locked append waits and lands after the rewrite. The function runs only
-        # inside that lock (``test_mission_write_discipline`` rule 2 locked sink).
-        ("specify_cli.migration.rebuild_state", "_rebuild_event_log_locked", "os.replace", "str(events_file)", "replace"),
     }
 )
 
@@ -289,12 +283,6 @@ _NAMED_SHAPES: tuple[tuple[str, str, str, tuple[str, str, str, str, str]], ...] 
         'def {fn}(d):\n    events_path = d / "status.events.jsonl"\n    with open(events_path, "{mode}", encoding="utf-8") as handle:\n        handle.write("")\n',
         "a",
         ("specify_cli.lanes.auto_rebase", "_hydrate_status_events_from_index", "open", "events_path", "x"),
-    ),
-    (
-        "os-replace-rewrite",
-        'import os\ndef {fn}(d, tmp):\n    events_file = d / "status.events.jsonl"\n    os.{mode}(str(tmp), str(events_file))\n',
-        "rename",
-        ("specify_cli.migration.rebuild_state", "_rebuild_event_log_locked", "os.replace", "str(events_file)", "replace"),
     ),
 )
 

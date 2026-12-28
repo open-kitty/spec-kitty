@@ -129,13 +129,6 @@ def _drive_lifecycle_append(repo: Path, primary: Path, coord: Path, _mp: pytest.
     )
 
 
-def _drive_rebuild(repo: Path, primary: Path, coord: Path, mp: pytest.MonkeyPatch) -> None:
-    import specify_cli.migration.rebuild_state as module
-
-    mp.setattr(module, "_rebuild_event_log_locked", lambda *a, **k: None)
-    module.rebuild_event_log(primary, SLUG, {})
-
-
 def _drive_verdict_backfill(repo: Path, primary: Path, coord: Path, mp: pytest.MonkeyPatch) -> None:
     import specify_cli.migration.verdict_provenance_backfill as module
 
@@ -177,7 +170,6 @@ _DRIVERS: dict[str, Driver] = {
     "retro_status_lock": _drive_retro_lock,
     "decisions append": _drive_decision_append,
     "lifecycle append": _drive_lifecycle_append,
-    "rebuild_event_log": _drive_rebuild,
     "verdict provenance backfill": _drive_verdict_backfill,
     "start_implementation_status": _drive_lifecycle_start,
     "start_review_status": _drive_review_start,
@@ -406,40 +398,6 @@ def test_an_owned_checkout_transaction_hold_is_found_from_the_main_repo_root(mis
     with _transaction_hold(owned_root, COORD_NAME, SLUG, 5.0, main_root=repo):
         flatten_coordination_metadata(primary)
         assert mission_lock_key(primary, repo_root=repo) == COORD_NAME
-
-
-# ---------------------------------------------------------------------------
-# T054 -- the whole-file rewrites run under the Mission lock (A7)
-# ---------------------------------------------------------------------------
-
-
-def _holds_transaction_lock(repo: Path) -> bool:
-    from specify_cli.status.locking import holds_status_lock
-
-    held: bool = holds_status_lock(feature_status_lock_path(repo, _mission_specs_dir_name(SLUG, MID8)))
-    return held
-
-
-def test_rebuild_state_replaces_the_event_log_under_the_transaction_lock(mission: Mission, monkeypatch: pytest.MonkeyPatch) -> None:
-    import os
-
-    import specify_cli.migration.rebuild_state as module
-
-    repo, primary, _coord = mission
-    tasks = primary / "tasks"
-    tasks.mkdir()
-    (tasks / "WP01-demo.md").write_text("---\nwp_code: 'WP01'\ntitle: t\nlane: 'in_progress'\ndependencies: []\n---\n\n# WP01\n", encoding="utf-8")
-    held_at_replace: list[bool] = []
-    real_replace = os.replace
-
-    def _replace(src: str | os.PathLike[str], dst: str | os.PathLike[str]) -> None:
-        held_at_replace.append(_holds_transaction_lock(repo))
-        real_replace(src, dst)
-
-    monkeypatch.setattr(os, "replace", _replace)
-    result = module.rebuild_event_log(primary, SLUG, {})
-    assert not result.errors
-    assert held_at_replace == [True]
 
 
 def test_the_key_of_a_primary_checkout_root_never_resolves_a_main_repo_root(mission: Mission, monkeypatch: pytest.MonkeyPatch) -> None:

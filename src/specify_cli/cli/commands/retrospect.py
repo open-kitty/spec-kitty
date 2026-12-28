@@ -1062,7 +1062,7 @@ def backfill_cmd(  # noqa: C901
                 }
             )
         except FileNotFoundError as exc:
-            remediation = f"Mission lacks required artifacts; rebuild via `spec-kitty migrate normalize-lifecycle --mission {mslug}`."
+            remediation = f"Mission directory for {mslug!r} not found under kitty-specs/; check the Mission handle (slug, mission_id or directory name)."
             failed_entry: dict[str, object] = {
                 "mission_id": mid,
                 "mission_slug": mslug,

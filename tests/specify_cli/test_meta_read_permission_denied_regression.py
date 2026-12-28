@@ -98,26 +98,3 @@ class TestMetaReadPermissionDeniedRegression:
         from specify_cli.coordination.planning_commit import load_fallback_mission_meta
 
         assert load_fallback_mission_meta(unreadable_mission_dir) is None
-
-    def test_normalize_mission_lifecycle_records_error_without_raising(self, unreadable_mission_dir: Path) -> None:
-        """``normalize_mission_lifecycle.py::_load_meta_for_normalization``.
-
-        Previous comment: "keep one broken mission from aborting the run" --
-        the whole point of the try/except is that ONE unreadable mission must
-        not blow up the batch. Confirms the function returns ``None`` and
-        records a per-mission error rather than letting the caller's loop
-        crash.
-        """
-        from specify_cli.migration.normalize_mission_lifecycle import (
-            NormalizeMissionLifecycleResult,
-            _load_meta_for_normalization,
-        )
-
-        result = NormalizeMissionLifecycleResult(slug=unreadable_mission_dir.name, status="ok")
-
-        meta = _load_meta_for_normalization(unreadable_mission_dir, result, unreadable_mission_dir.parent, dry_run=False)
-
-        assert meta is None
-        assert result.status == "error"
-        assert result.error is not None
-        assert "meta.json" in result.error

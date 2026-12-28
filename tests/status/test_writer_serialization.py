@@ -35,7 +35,6 @@ from specify_cli.coordination.transaction import (
 )
 from specify_cli.decisions.emit import emit_decision_opened
 from specify_cli.decisions.models import DecisionStatus, IndexEntry, OriginFlow
-from specify_cli.migration.rebuild_state import rebuild_event_log
 from specify_cli.retrospective.lifecycle_events import Actor, _append_retro_lifecycle_event, emit_capture_failed
 from specify_cli.review.artifacts import ReviewCycleArtifact
 from specify_cli.status import (
@@ -208,14 +207,13 @@ def test_retro_append_waits_for_rollback_and_lands_after_truncate(
 # run-terminus, (5) retrospective lifecycle, (6) verdict-provenance backfill,
 # (7) runtime-state backfill -- plus the batch door (FR-018, WP02) -- and the
 # WP07 addendum found by WP03's writes gate: (8) decision-point rows
-# (``decisions/emit.py``), (9) the legacy whole-log rebuild
-# (``migration/rebuild_state.py``).
+# (``decisions/emit.py``). Family (9), the legacy whole-log rebuild
+# (``migration/rebuild_state.py``), was retired with its module.
 #
 # Every store write funnels through ``store.append_raw_rows_atomic`` ->
 # ``_fsync_directory(path.parent)``; the recorder snapshots this thread's held
 # locks at that moment and requires ``<feature_dir.name>.status.lock`` among
-# them. Family 9 is a whole-log rewrite, not a store append: its durable step
-# is ``os.replace(tmp, <feature_dir>/status.events.jsonl)``, so the recorder
+# them. A whole-log rewrite is not a store append: its durable step would be ``os.replace(tmp, <feature_dir>/status.events.jsonl)``, so the recorder
 # also snapshots every ``os.replace`` whose destination is the event log.
 # Families 1-3 were already locked: those cases are pins.
 
@@ -358,17 +356,6 @@ def _family_8_decision_point(tmp_path: Path) -> Path:
     return fd
 
 
-def _family_9_rebuild_state(tmp_path: Path) -> Path:
-    fd = _git_sandbox(tmp_path) / "kitty-specs" / "family-pin-01AAAAAA"
-    (fd / "tasks").mkdir(parents=True)
-    (fd / "tasks" / "WP01-pin.md").write_text(
-        "---\nwp_code: 'WP01'\ntitle: Pin\nlane: 'in_progress'\ndependencies: []\n---\n\n# WP01\n",
-        encoding="utf-8",
-    )
-    assert not rebuild_event_log(fd, fd.name, {}).skipped
-    return fd
-
-
 @pytest.mark.parametrize(
     "family",
     [
@@ -378,7 +365,6 @@ def _family_9_rebuild_state(tmp_path: Path) -> Path:
         pytest.param(_family_5_retro_lifecycle, id="5-retro-lifecycle"),
         pytest.param(_family_6_verdict_backfill, id="6-verdict-backfill"),
         pytest.param(_family_8_decision_point, id="8-decision-point"),
-        pytest.param(_family_9_rebuild_state, id="9-rebuild-state"),
     ],
 )
 def test_family_writes_only_while_holding_its_mission_lock(

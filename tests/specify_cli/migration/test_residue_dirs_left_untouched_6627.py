@@ -16,9 +16,8 @@ from pathlib import Path
 import pytest
 
 from kernel.git import GitCommandError
-from specify_cli.context.mission_resolver import is_kitty_specs_residue, residue_notice, residue_notice_path, tracked_mission_paths
+from specify_cli.context.mission_resolver import is_kitty_specs_residue
 from specify_cli.migration.backfill_runtime_state import residue_mission_dirs
-from specify_cli.migration.normalize_mission_lifecycle import _repo_relative, normalize_repo
 
 pytestmark = [pytest.mark.git_repo]
 
@@ -115,38 +114,6 @@ def test_residue_rule_degrades_to_the_existence_rule_without_git(tmp_path: Path,
     assert not is_kitty_specs_residue(mission)
 
 
-def test_normalize_repo_reports_residue_and_writes_nothing(repo: Path) -> None:
-    residue = _residue(repo)
-
-    results = normalize_repo(repo)
-
-    assert [(r.slug, r.status, r.warnings) for r in results] == [(_RESIDUE, "skipped", [residue_notice(f"kitty-specs/{_RESIDUE}")])]
-    assert _files(residue) == _LEFTOVERS
-
-
-def test_normalize_repo_still_processes_an_untracked_legacy_mission(repo: Path) -> None:
-    mission = _untracked_legacy_mission(repo)
-    (mission / "meta.json").write_text(json.dumps({"mission_slug": mission.name}), encoding="utf-8")
-
-    results = normalize_repo(repo, dry_run=True)
-
-    assert [r.slug for r in results] == [mission.name]
-    assert not any(residue_notice_path(w) for w in results[0].warnings)
-
-
-def test_normalize_repo_degrades_to_file_presence_mode_on_a_corrupt_git_index(repo: Path) -> None:
-    """The write seam probes through ``probe_tracked_mission_paths``: a broken index degrades, it does not crash (#6669)."""
-    residue = _residue(repo)
-    (repo / ".git" / "index").write_bytes(b"not an index")
-    with pytest.raises(GitCommandError):
-        tracked_mission_paths(repo)  # the raw call this seam used to make
-
-    results = normalize_repo(repo, dry_run=True)
-
-    assert [(r.slug, r.warnings) for r in results] == [(_RESIDUE, [residue_notice(f"kitty-specs/{_RESIDUE}")])]
-    assert _files(residue) == _LEFTOVERS
-
-
 def test_residue_mission_dirs_is_empty_without_kitty_specs(repo: Path) -> None:
     assert residue_mission_dirs(repo, None) == []
 
@@ -163,14 +130,8 @@ def test_residue_mission_dirs_names_the_residue_folder(repo: Path) -> None:
     assert residue_mission_dirs(repo, None) == [residue]
 
 
-def test_repo_relative_falls_back_to_the_absolute_path_outside_the_repo(tmp_path: Path) -> None:
-    assert _repo_relative(tmp_path / "a" / "kitty-specs" / "x", tmp_path / "a") == "kitty-specs/x"
-    assert _repo_relative(tmp_path / "elsewhere" / "x", tmp_path / "a") == (tmp_path / "elsewhere" / "x").as_posix()
-
-
 def test_residue_rule_propagates_a_git_timeout(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Only an unrunnable git degrades to the existence rule; a timeout is a real failure."""
-    from kernel.git import GitCommandError
     from specify_cli.context import mission_resolver
 
     def timed_out(cwd: Path, *args: str, **_: object) -> None:

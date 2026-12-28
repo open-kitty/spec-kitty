@@ -28,8 +28,8 @@ other's data:
    * the tmp-then-``os.replace`` publish of a freshly built file — when the
      ``os.replace`` / ``shutil.move`` source is a name opened ``"w"``/``"x"`` in
      the same function, the replace publishes fresh content and clobbers nothing
-     the function re-read from the target (the engine's ``_write_snapshot``,
-     ``migration/rebuild_state.py``). A replace whose source was NOT freshly
+     the function re-read from the target (the engine's ``_write_snapshot``).
+     A replace whose source was NOT freshly
      written is still a sink;
    * a rewrite inside a lexical Mission-lock region (``with mission_write_lock``
      / ``feature_status_lock`` / ``coord_status_lock``) — a serialised rewrite is
@@ -111,7 +111,6 @@ _PRIMITIVE = "src/specify_cli/status/mission_write.py"
 _TASKS = "src/specify_cli/cli/commands/agent/tasks.py"
 _TRACER = "src/specify_cli/retrospective/tracer_writer.py"
 _MISSION_STATE = "src/specify_cli/migration/mission_state.py"
-_REBUILD_STATE = "src/specify_cli/migration/rebuild_state.py"
 _BOOKKEEPING = "src/specify_cli/consolidation/bookkeeping_projection.py"
 _AUTO_REBASE = "src/specify_cli/lanes/auto_rebase.py"
 
@@ -173,9 +172,6 @@ class SinkPair:
     read: str
     path: str
     rationale: str
-    #: The read is made inside the sink's own body (not beside its call), so it
-    #: shares whatever locked region the sink is called in.
-    read_inside_sink: bool = False
 
 
 #: Extendable registry. Each sink is called at exactly one site, under a lock.
@@ -195,16 +191,6 @@ SINK_PAIRS: tuple[SinkPair, ...] = (
         read="_read_jsonl_rows",
         path=_MISSION_STATE,
         rationale="mission-state repair (#5974): the event-log read and the canonicalize/replace phases share one mission_write_lock hold in _repair_mission",
-    ),
-    SinkPair(
-        sink="_rebuild_event_log_locked",
-        read="_read_existing_events",
-        path=_REBUILD_STATE,
-        rationale=(
-            "legacy event-log rebuild (#8399): read -> reconcile -> os.replace of status.events.jsonl, the one out-of-store "
-            "replace the status-events writes gate names by this function; it is called only under feature_status_lock in rebuild_event_log"
-        ),
-        read_inside_sink=True,
     ),
 )
 
@@ -1136,12 +1122,6 @@ def test_rule2_floor_every_registered_read_is_called_beside_its_sink() -> None:
         parents = _parents(tree)
         sink_calls = [ref for ref in _references(tree, pair.sink) if _is_call_func(ref, parents)]
         assert sink_calls, f"{pair.sink} is not called in {pair.path}"
-        if pair.read_inside_sink:
-            sink_defs = [f for f in _functions(tree) if getattr(f, "name", "") == pair.sink]
-            assert sink_defs, f"{pair.sink} is not defined in {pair.path}"
-            reads = [r for d in sink_defs for r in _references(d, pair.read) if _is_call_func(r, parents)]
-            assert reads, f"{pair.read} is not called inside {pair.sink}"
-            continue
         for ref in sink_calls:
             outer = _outermost_function(ref, parents)
             assert outer is not None, f"{pair.sink} is called outside a function in {pair.path}"
