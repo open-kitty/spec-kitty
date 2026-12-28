@@ -1376,6 +1376,52 @@
       "status": "resolved",
       "step_id": null,
       "summary_json": null
+    },
+    {
+      "created_at": "2026-12-28T18:00:03.777758Z",
+      "decision_id": "01MAYWYDY1ZD0P5N29M4E381SF",
+      "final_answer": "Accept the residual",
+      "input_key": "pr3-attested-canceled-planning-residual",
+      "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
+      "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
+      "opened_by": "stijn",
+      "options": [
+        "Accept the residual",
+        "Narrower: refuse that case"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "Accept the residual that the canceled-superseded attestation lifts the planning-lane credit rule (an attested canceled WP's commits into an approved WP's owned path inside its window are credited)?",
+      "rationale": "Operator ruling 2026-12-28 via AskUserQuestion: the attestation is a recorded operator act and trusts less than the retired forced route; ADR 2026-10-04-5 Amendment 2026-12-28 records it.",
+      "resolved_at": "2026-12-28T18:00:25.336902Z",
+      "resolved_by": "stijn",
+      "slot_key": "pr3-attested-canceled-planning-residual",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-28T18:00:08.052012Z",
+      "decision_id": "01MAYWYJ3KQVEMASBN08EG625V",
+      "final_answer": "Retire two, keep one #7566 rule test",
+      "input_key": "pr3-waive-path-contracts-tests",
+      "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
+      "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
+      "opened_by": "stijn",
+      "options": [
+        "Retire two, keep one #7566 rule test",
+        "Retire all three"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "Retire the 3 test_accept_waive_path_conventions.py tests that assume contracts/ is a declared deliverable?",
+      "rationale": "Operator ruling 2026-12-28 via AskUserQuestion: retire the two contracts-only checks; keep one small test that a path waiver never clears a missing declared deliverable (#7566), on the recorded-deliverable fixture.",
+      "resolved_at": "2026-12-28T18:00:29.464352Z",
+      "resolved_by": "stijn",
+      "slot_key": "pr3-waive-path-contracts-tests",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
     }
   ],
   "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
