@@ -27,8 +27,7 @@ Preserve the isolated runtime, no-project controls and both sides of SC-A-013 wh
 3. Reviewers check the binding and positive controls before removing WIP. Only a person adds
    `@promise` tags after the corresponding promise/claim review.
 
-No existing core scenario or engineering test is retired here. No absorption-ledger row is needed
-because no test is deleted.
+No existing core scenario or engineering test is retired here.
 
 Later (Mission `core-consumes-only-01MA3P9W`, FR-001): the charter consumer-outcome and
 charter-activation scenario suites were retired with Core's local governance; their promises belong to the Charter offering.

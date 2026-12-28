@@ -9,7 +9,7 @@ to hand-edit the YAML.
 
 The end-to-end promise (a fresh project runs ``next`` without hand-editing)
 moved to ``tests/scenarios/init/init.feature``, which runs the built CLI after a
-real ``init`` (ADR 2026-10-15-1; row in ``tests/scenarios/absorption-ledger.json``).
+real ``init`` (ADR 2026-10-15-1).
 What stays here re-invokes the private stamp helper to pin that it is additive.
 """
 

@@ -4,8 +4,7 @@ The detection-only cases that a user can reach with plain git (a clean
 project, sparse-checkout in the primary checkout, and in the primary plus
 two linked worktrees) moved to the acceptance scenarios in
 ``tests/scenarios/doctor/sparse-checkout.feature``, which run the built CLI
-on Linux, macOS and Windows (ADR 2026-10-15-1; rows in
-``tests/scenarios/absorption-ledger.json``).
+on Linux, macOS and Windows (ADR 2026-10-15-1).
 
 What stays here needs Spec Kitty's own lane registration
 (``lanes.lane_checkout.exclude_lane_status_files``), which no CLI command exposes: a managed

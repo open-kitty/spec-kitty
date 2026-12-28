@@ -3,7 +3,7 @@ title: CLI Acceptance Scenarios (Cucumber-JVM nightly)
 description: How to write, run and read the Gherkin acceptance scenarios that check the built spec-kitty CLI every night on Linux and Windows.
 doc_status: active
 kind: How-To
-updated: '2026-11-02T00:00:00Z'
+updated: '2026-12-28T00:00:00Z'
 audience:
 - profile: internal/lead-developer
   guidance_text: Written for the Lead Developer reader.
@@ -28,13 +28,13 @@ nightly red on every supported operating system.
 | Runner, step definitions, driver | `acceptance-jvm/` (Gradle, Cucumber-JVM 7, Java 25) |
 | Nightly job | `acceptance-bdd` in `.github/workflows/ci-nightly.yml` |
 | Decision records | ADR `2026-10-11-3` (acceptance testing and BDD support), ADR `2026-10-13-1` (promise links, per-PR check, evidence), ADR `2026-10-15-1` (ownership and absorption) |
-| Absorbed engineering tests | `tests/scenarios/absorption-ledger.json` |
+| Absorbed engineering tests | the `Absorbs` line in each feature file's header comment |
 
 ## Who owns what
 
 | Part | Owners | Review |
 |------|--------|--------|
-| Scenarios, the absorption ledger, this guide | QA (spec-kitty-qa) and core | a scenario change asks a QA owner and a core owner (`.github/CODEOWNERS`) |
+| Scenarios, this guide | QA (spec-kitty-qa) and core | a scenario change asks a QA owner and a core owner (`.github/CODEOWNERS`) |
 | Runner, step definitions, driver, fixture builders (`acceptance-jvm/`) | core | core |
 | Promise pages, promise index, trace lint, Allure report | spec-kitty-qa | spec-kitty-qa |
 
@@ -167,12 +167,12 @@ built CLI can move into a scenario. The rules are in the
 1. Write an untagged scenario with at least the test's assertions, on an equal or stronger arrange.
 2. Run it, then put the defect the test guards back in the source and watch the scenario go red.
    Restore the source.
-3. Delete the test in the same pull request, and add a row to
-   `tests/scenarios/absorption-ledger.json` naming the retired test, the scenario that replaces it,
-   the issue and a note on any difference.
+3. Delete the test in the same pull request. Name the retired test in the feature file's header
+   comment (`Absorbs ...`), and say in the pull request which scenario replaces it and what
+   differs.
 
-The per-PR check fails when a retired test still exists, a replacement scenario is missing or is
-`@wip`/`@manual`, or a file the ledger's baseline lists was deleted without a row. A red gating
+Reviewers compare the retired test with its scenario; no per-PR check does (ADR `2026-10-15-1`,
+Amendment 2026-12-28). A red gating
 night on `main` files one P0 issue through the `acceptance-bdd-escalation` job, as a red
 `integration-next` night does.
 

@@ -1187,7 +1187,7 @@ special_tiers:
       - {path: tests/architectural/test_pytest_ini_timeout_default.py, budget_seconds: 10, reason: "CI-config wiring verdict"}
       - {path: tests/architectural/test_makefile_tier_topology.py, budget_seconds: 10, reason: "CI-config wiring verdict"}
       - {path: tests/architectural/test_workflow_coherence.py, budget_seconds: 22, reason: "CI-config wiring verdict"}
-      - {path: tests/architectural/test_scenario_contract.py, budget_seconds: 10, reason: "per-PR scenario contract: .feature parse, tag vocabulary, step binding against the Java step definitions (no JDK), the absorption ledger and the CODEOWNERS ownership rules (ADR 2026-10-15-1); static, measured well under 5 s"}
+      - {path: tests/architectural/test_scenario_contract.py, budget_seconds: 10, reason: "per-PR scenario contract: .feature parse, tag vocabulary, step binding against the Java step definitions (no JDK) and the CODEOWNERS ownership rules (ADR 2026-10-15-1); static, measured well under 5 s"}
       - {path: tests/architectural/test_battery_partition_proof.py, budget_seconds: 24, reason: "static three-way partition proof (FR-004); no collection, must gate every battery change"}
       - {path: tests/architectural/test_no_invalid_windows_filenames.py, budget_seconds: 10, reason: "#6994: its scan scope is every tracked path name, so it must run on every PR; measured 0.06 s"}
     shards:

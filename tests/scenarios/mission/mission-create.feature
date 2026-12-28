@@ -3,7 +3,7 @@
 #   and `agent tasks status` when they are given no usable Mission.
 # - Mission state is built only through the CLI (`spec-kitty init`, `spec-kitty agent mission create`).
 # - Absorbs tests/e2e/test_cli_smoke.py (create, documentation create, bad slug, setup-plan and
-#   implement without a Mission) and tests/e2e/test_feature_alias_smoke.py; see tests/scenarios/absorption-ledger.json.
+#   implement without a Mission) and tests/e2e/test_feature_alias_smoke.py.
 # - The last scenario is new coverage (no Python test checked the refusal through the CLI).
 # - Untagged, so every scenario runs in the gating nightly.
 

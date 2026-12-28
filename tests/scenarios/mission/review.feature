@@ -7,7 +7,7 @@
 #   assertions read it there with git.
 # - Absorbs tests/integration/review/test_reject_from_in_review.py (the canonical rejection, the empty
 #   feedback refusal, the declared reviewer) and tests/integration/test_review_cycle_rejection_only.py
-#   (the counter and the two-rejection cases); see tests/scenarios/absorption-ledger.json.
+#   (the counter and the two-rejection cases).
 # - The approval rule restates the evidence check of #6715 (ADR 2026-10-04-5, Amendment 2026-10-29):
 #   an unforced move into review or approved refuses IMPLEMENTATION_MISSING when no commit in the work
 #   package's evidence window touches its owned files. Ticked subtasks are not committed work.

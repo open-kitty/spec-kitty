@@ -5,7 +5,7 @@
 #   tasks, work package prompts) and the work package's own code (ADR 2026-10-15-1, decision 6).
 #   Planning happens on the topic branch "work", the Mission's target branch.
 # - Absorbs tests/e2e/test_cli_smoke.py (test_setup_plan, test_full_workflow_sequence) and
-#   tests/e2e/test_coord_status_off_target_lifecycle.py; see tests/scenarios/absorption-ledger.json.
+#   tests/e2e/test_coord_status_off_target_lifecycle.py.
 # - Untagged apart from @lifecycle (a selection tag), so every scenario runs in the gating nightly.
 
 @lifecycle

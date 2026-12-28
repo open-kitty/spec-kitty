@@ -10,7 +10,7 @@ The end-to-end case (stdin is not a terminal: a one-line pointer, a
 non-zero exit, ``core.sparseCheckout`` and the pattern file untouched) moved
 to ``tests/scenarios/doctor/sparse-checkout.feature``, where the built CLI
 runs with a real non-terminal stdin instead of a patched probe (ADR
-2026-10-15-1; row in ``tests/scenarios/absorption-ledger.json``).
+2026-10-15-1).
 
 What stays here needs the interactivity probe or ``input`` patched: the
 probe's own CI / ``GITHUB_ACTIONS`` / non-TTY rules, and the interactive

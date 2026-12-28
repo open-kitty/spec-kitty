@@ -5,7 +5,7 @@ status: Proposed
 doc_status: active
 kind: ADR
 date: '2026-10-15'
-updated: '2026-10-15T00:00:00Z'
+updated: '2026-12-28T00:00:00Z'
 ---
 
 **Status:** Proposed, 2026-10-15. Needs the owner's acceptance. Decision 5 also needs the agreement of the spec-kitty-qa lead, because it settles open item 3 of spec-kitty-qa ADR-0001.
@@ -121,6 +121,24 @@ The audit behind this ADR classified all 184 files (the [inventory](../../develo
 * `tests/ci/test_acceptance_bdd_job.py` pins one escalation job with one key, fail-closed, mainline-only, aggregated by `nightly-summary`.
 * For every absorbing scenario, putting the guarded defect back turned it red and left the others green: the #4754 abort, sparse-checkout detection, the sparse-checkout preflight of `implement` and `consolidate`, the #4863 no-state abort, the #3716 discard provenance, the #840 schema stamp, the not-initialised gate, the single-branch review commit gate, the empty-feedback refusal (both layers), the declared reviewer, the occupied and dirty write checkout, the kept ref of a discarded Mission branch, the setup-plan spec gate, the frozen lane membership, the synthesize dry run, the missing-bundle remedy, the synthesize remediation and the no-charter detail.
 * `acceptance-jvm/build.gradle` declares the test task never up to date, because the wheel under test is built at run time from a checkout Gradle does not track; without that, a re-run after a source change reported the previous results.
+
+## Amendment 2026-12-28: the absorption ledger and its check are retired
+
+By the Operator's ruling of 28 December 2026, `tests/scenarios/absorption-ledger.json`, `scripts/ci/absorption_ledger.py` and their tests are deleted. This amends decision 3 and the first Confirmation item; decisions 1, 2, 4, 5 and 6 stand.
+
+**What stays of decision 3.** An engineering test from `tests/integration` or `tests/e2e` is retired only in the pull request that adds its replacement. The feature file's header comment names the tests its scenarios absorb, and the pull request says what replaces the test and what differs. Reviewers check that the assertions carried over, as before: a scenario change asks a QA owner and a core owner (decision 1), and that rule is still checked.
+
+**What goes.** The rows, the frozen baseline of 184 files, the row for every deleted baseline file, and the per-PR findings.
+
+**Why.**
+
+- The move the ledger tracked is no longer under way: the rebalance plan lists each wave as done or as waiting on a product change. The ledger was a record of that work, and this ADR already counted "the ledger only grows; it is the history of the move" as a cost.
+- The check never judged what matters. It proved a named replacement exists and is not `@wip` or `@manual`, not that it asserts as much; this ADR left that to reviewers from the start.
+- No record shows it preventing a loss of coverage. The one recorded finding (`REPLACEMENT_MISSING`, pull request #8075) refused the removal of a test file a reviewer had already shown to repeat another; the removal waited for a second pull request (#8108) because two open pull requests needed the one ledger file.
+- 39 of its 103 rows recorded tests whose subject was deleted from Core. Those rows carried no coverage; they needed their own row kind, a table of Operator rulings and a pointer into a second ledger of removed tests, which the same ruling retired.
+- It protected an arbitrary set: the 42 scenarios and 34 pytest tests that once replaced something could not be tagged `@wip` or removed without a ledger edit, while every other gating scenario and test could.
+
+**What is no longer checked.** Tagging an absorbing scenario `@wip` or `@manual`, or deleting it, no longer fails a pull request. Such a change is in `tests/scenarios/`, so it asks both owners for review, and a `@wip` tag must name its owner and date (ADR 2026-10-13-1).
 
 ## More Information
 

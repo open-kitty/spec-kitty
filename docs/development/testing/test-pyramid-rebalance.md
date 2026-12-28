@@ -3,7 +3,7 @@ title: Test-pyramid rebalance plan
 description: Which layer a Spec Kitty test belongs in, and the measured, wave-by-wave plan for moving end-to-end coverage from tests/integration and tests/e2e into the acceptance scenarios.
 doc_status: active
 kind: Explanation
-updated: '2026-10-15T00:00:00Z'
+updated: '2026-12-28T00:00:00Z'
 audience:
 - profile: internal/lead-developer
   guidance_text: Written for the Lead Developer reader.
@@ -54,10 +54,10 @@ Two rules from the ADRs bound step 4:
 2. Run it: `gradle -p acceptance-jvm test --no-daemon -Pacceptance.pass=gating` (see [CLI acceptance scenarios](acceptance-scenarios.md)).
 3. Prove it can fail: put the defect the test guards back in the source, run the scenario, and see it go red, and only it. Then restore the source. The runner's test task never resolves UP-TO-DATE, so a re-run after a change under `src/` really runs against a freshly built wheel.
 4. Delete the test, or the test function, in the same pull request.
-5. Add a row to `tests/scenarios/absorption-ledger.json`: `retired` (file, or `file::Class::test`), `replaced_by` (the `feature::scenario name`, or a surviving pytest node id), `issue`, and a `note` that says what changed in the arrange and what is not covered.
+5. Name the retired test in the feature file's header comment (`Absorbs ...`), and say in the pull request which scenario (or surviving pytest test) replaces it, what changed in the arrange and what is not covered.
 6. Remove what pointed at the deleted file: `ruff.toml` per-file ignores.
 
-`tests/architectural/test_scenario_contract.py` fails the pull request if a retired test still exists, a replacement is missing or not gating, or a file of the 2026-10-15 baseline disappeared without a whole-file row.
+Reviewers compare the retired test with its replacement. The absorption ledger that recorded each move, and its per-PR check, were retired on 28 December 2026 (ADR 2026-10-15-1, Amendment 2026-12-28).
 
 Only tests whose feedback already arrives nightly may move: all of `tests/integration`, and `tests/e2e`. A test that runs on every pull request keeps running there.
 
@@ -74,8 +74,7 @@ Measured with the files' own text: files named `test_*.py`, all `.py` lines in t
 Of the 29 baseline files that left the two trees, 4 were absorbed whole into scenarios, 6 were
 duplicates retired after their unique assertions were folded into the surviving tests, and 19 were
 unit tests moved to their module's tree (where they now run on every pull request). A further 46
-test functions moved into scenarios from files that stay. `tests/scenarios/absorption-ledger.json`
-holds one row for each (75 rows). The scenarios run four at a time.
+test functions moved into scenarios from files that stay. The scenarios run four at a time.
 
 The [inventory](integration-e2e-inventory.md) classifies every baseline file:
 
@@ -110,8 +109,8 @@ The two P0 reproductions (`test_p0_repro_5932_*`, `test_p0_repro_5939_*`) alread
 ## Risks
 
 * **Windows.** A scenario proven on Linux gates two operating systems (Linux and Windows; macOS was dropped from the nightly on 2026-12-28). Run the nightly by `workflow_dispatch` on the branch before merging a wave that adds path or git-state assertions.
-* **Assertions lost in translation.** The ledger proves a replacement exists, not that it asserts as much. The reviewer compares the retired test with its scenario; the row's `note` must name any difference.
-* **Function-level deletions.** Removing a test function from a kept file without a row is not detected; reviewers check it.
+* **Assertions lost in translation.** Nothing mechanical proves a replacement asserts as much. The reviewer compares the retired test with its scenario; the pull request must name any difference.
+* **Function-level deletions.** Removing a test function from a kept file is not detected; reviewers check it.
 * **Feedback timing.** Absorbed coverage runs nightly, as it did before. A red night files one P0 through `acceptance-bdd-escalation`.
 
 ## Related

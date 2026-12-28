@@ -5,7 +5,7 @@
 # - Builders run the CLI and plain git only, plus the authored spec and plan (ADR 2026-10-15-1,
 #   decision 6). The Mission targets the topic branch "work".
 # - Absorbs tests/integration/test_specify_plan_commit_boundary.py (the create and setup-plan gate
-#   cases); see tests/scenarios/absorption-ledger.json.
+#   cases).
 
 @lifecycle
 Feature: Start planning only from a real, committed spec

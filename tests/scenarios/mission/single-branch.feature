@@ -5,8 +5,7 @@
 # - Builders run the CLI and plain git only, plus the authored planning files and the work package's
 #   code (ADR 2026-10-15-1, decision 6). The Mission is planned on the topic branch "work".
 # - Absorbs tests/integration/test_single_branch_write_checkout_e2e.py (the for_review commit gate,
-#   the claim commit that is not work, stray files, the occupied and the dirty checkout); see
-#   tests/scenarios/absorption-ledger.json.
+#   the claim commit that is not work, stray files, the occupied and the dirty checkout).
 
 @lifecycle
 Feature: Work on a single-branch Mission in its write checkout

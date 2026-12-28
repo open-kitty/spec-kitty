@@ -151,10 +151,10 @@ core's. See [ADR 2026-10-15-1](../../docs/adr/4.x/2026-10-15-1-qa-and-core-share
 
 ## Absorbed engineering tests
 
-`absorption-ledger.json` records every test retired from `tests/integration` or `tests/e2e`
-because a scenario here (or a surviving pytest test) now checks the same thing. Add a row in
-the pull request that retires the test; the per-PR check fails otherwise. How to move a test:
-[test-pyramid rebalance plan](../../docs/development/testing/test-pyramid-rebalance.md).
+A scenario that took over the coverage of a test retired from `tests/integration` or
+`tests/e2e` says so in its feature file's header comment (`Absorbs ...`). Retire the test in
+the pull request that adds the scenario, and name both there; reviewers compare them. How to
+move a test: [test-pyramid rebalance plan](../../docs/development/testing/test-pyramid-rebalance.md).
 
 ## Tags
 
@@ -176,4 +176,4 @@ scenarios run without failing it. Tags on a `Feature` or `Rule` apply to all sce
 under it; tags on an `Examples:` block apply to the rows of that table.
 
 The per-PR check in `tests/architectural/test_scenario_contract.py` enforces this
-vocabulary, the absorption ledger and the ownership rules.
+vocabulary and the ownership rules.

@@ -3,7 +3,7 @@
 #   (src/specify_cli/cli/commands/init_help.py, INIT_COMMAND_DOC).
 # - Steps follow Arrange / Assume / Act / Assert; see tests/scenarios/README.md.
 # - The third scenario absorbs tests/integration/test_init_fresh_project_chain.py
-#   (test_init_then_next_no_missing_schema_error, #840); see tests/scenarios/absorption-ledger.json.
+#   (test_init_then_next_no_missing_schema_error, #840).
 #   Every non-exempt command passes the project schema gate first, so `next` succeeding is the check.
 # - Untagged, so every scenario runs in the gating nightly.
 

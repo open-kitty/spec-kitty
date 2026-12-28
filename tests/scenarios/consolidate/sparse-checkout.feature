@@ -4,8 +4,7 @@
 # - Mission state is built only through the CLI; sparse-checkout state only through plain git.
 # - The refusal scenario arranges a Mission ready to land (approved and accepted): consolidate
 #   refuses an unaccepted Mission first (#8241), before this preflight.
-# - Absorbs tests/integration/sparse_checkout/test_merge_preflight_blocks.py; see
-#   tests/scenarios/absorption-ledger.json.
+# - Absorbs tests/integration/sparse_checkout/test_merge_preflight_blocks.py.
 # - Untagged, so every scenario runs in the gating nightly.
 
 Feature: Refuse to consolidate while legacy sparse-checkout is on

@@ -5,9 +5,9 @@
 # - Mission state is built only through the CLI; the user's own files are committed with plain git.
 # - Absorbs tests/integration/test_issue_3716_discard_transactional_close_guard.py (the clean-tree and
 #   provenance cases) and tests/integration/test_mission_close_discard_single_branch.py (the discard from
-#   the minted mission branch, #5100, and the dirty-checkout refusal); see
-#   tests/scenarios/absorption-ledger.json. The single-branch Missions are planned with the authored
-#   planning files ADR 2026-10-15-1 decision 6 allows.
+#   the minted mission branch, #5100, and the dirty-checkout refusal).
+#   The single-branch Missions are planned with the authored planning files ADR 2026-10-15-1
+#   decision 6 allows.
 # - Untagged, so the scenario runs in the gating nightly.
 
 Feature: Discard a Mission

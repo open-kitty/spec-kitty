@@ -2,8 +2,7 @@
 # - Restates the sparse-checkout preflight of `spec-kitty agent action implement` (#588, FR-007/FR-009):
 #   legacy sparse-checkout can break lane worktrees, so implement refuses before it creates any.
 # - Mission state is built only through the CLI; sparse-checkout state only through plain git.
-# - Absorbs tests/integration/sparse_checkout/test_implement_preflight_blocks.py; see
-#   tests/scenarios/absorption-ledger.json.
+# - Absorbs tests/integration/sparse_checkout/test_implement_preflight_blocks.py.
 # - Untagged, so every scenario runs in the gating nightly.
 
 Feature: Refuse to start work while legacy sparse-checkout is on

@@ -1839,8 +1839,8 @@ jobs:
   # any pull_request workflow. A red gating pass fails this job, and so the
   # whole ci-nightly run, which is what the release gate reads
   # (scripts/ci/release_nightly_gate.py). Since ADR 2026-10-15-1 the gating
-  # scenarios also carry coverage absorbed from tests/integration and tests/e2e
-  # (tests/scenarios/absorption-ledger.json), so their red is escalated like
+  # scenarios also carry coverage absorbed from tests/integration and tests/e2e,
+  # so their red is escalated like
   # the suites it replaced: the `acceptance-bdd-escalation` job below files one
   # deduped P0 for all three legs, and both jobs are in nightly-summary.needs.
   # spec-kitty-qa still consumes the uploaded artifacts cross-repo (US-3).

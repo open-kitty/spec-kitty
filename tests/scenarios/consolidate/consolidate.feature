@@ -4,7 +4,7 @@
 # - Builders run the CLI and plain git only, plus the authored planning files and the work package's
 #   code (ADR 2026-10-15-1, decision 6). The Mission targets the topic branch "work".
 # - Absorbs tests/integration/test_post_merge_unrelated_untracked.py
-#   (test_merge_succeeds_with_untracked_worktrees_and_tmp); see tests/scenarios/absorption-ledger.json.
+#   (test_merge_succeeds_with_untracked_worktrees_and_tmp).
 
 @lifecycle
 Feature: Consolidate an accepted Mission

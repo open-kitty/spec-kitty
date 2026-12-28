@@ -5,7 +5,7 @@
 # - Builders run the CLI and plain git only, plus the authored planning files and the work package's
 #   code (ADR 2026-10-15-1, decision 6). The amendment edits the authored prompt and tasks.md.
 # - Absorbs tests/integration/test_refinalize_keeps_started_lanes.py (the started-lane cases in both
-#   lane orders); see tests/scenarios/absorption-ledger.json.
+#   lane orders).
 
 @lifecycle
 Feature: Re-plan a Mission without moving started work

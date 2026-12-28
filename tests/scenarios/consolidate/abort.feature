@@ -4,8 +4,7 @@
 # - The user's merge is built with plain git: two branches change one file, then one is merged.
 # - Absorbs tests/integration/test_merge_abort_scope.py
 #   (test_abort_preserves_users_in_progress_merge_when_no_spec_kitty_state) and
-#   tests/integration/test_issue_4863_merge_abort_no_state.py (the no-state no-op); see
-#   tests/scenarios/absorption-ledger.json.
+#   tests/integration/test_issue_4863_merge_abort_no_state.py (the no-state no-op).
 # - Untagged, so the scenario runs in the gating nightly.
 
 Feature: Abandon a consolidation without touching my own git work

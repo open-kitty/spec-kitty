@@ -4,29 +4,20 @@ Runs ``scripts/ci/scenario_contract.py`` over the real ``tests/scenarios`` tree 
 real Java step definitions, and over broken fixtures (one rule each) to prove every rule can
 fail. The step vocabulary is read from the Java sources; nothing here duplicates it.
 
-Also checks, per ADR 2026-10-15-1:
-
-* the absorption ledger (``scripts/ci/absorption_ledger.py`` over
-  ``tests/scenarios/absorption-ledger.json``): every engineering test retired from
-  ``tests/integration`` or ``tests/e2e`` is gone and is carried by a gating scenario or a
-  surviving pytest test, and no baseline file disappears without a row. Each rule has a planted
-  tree built under ``tmp_path`` that must fail it;
-* the ownership rules: ``.github/CODEOWNERS`` gives the scenarios to QA and core together and the
-  runner to core, resolved with the last-matching-rule semantics of
-  ``codeowners_check.py`` of the pinned ``contract-tools`` extra (reused, not re-implemented;
-  ``make sync-services`` fetches it, #6915).
+Also checks, per ADR 2026-10-15-1, the ownership rules: ``.github/CODEOWNERS`` gives the
+scenarios to QA and core together and the runner to core, resolved with the last-matching-rule
+semantics of ``codeowners_check.py`` of the pinned ``contract-tools`` extra (reused, not
+re-implemented; ``make sync-services`` fetches it, #6915).
 """
 
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 
 import pytest
 
 from runtime.next._tmp_namespace import SPEC_KITTY_PROMPT_NAMESPACE
-from scripts.ci import absorption_ledger as ledger
 from scripts.ci import scenario_contract as contract
 from specify_cli.review.pre_review_gate import GATE_LOCK_DIRECTORY
 from tests.contract._loader import load_tool
@@ -124,181 +115,6 @@ def test_cli_exit_codes(capsys):
     assert good == 0
 
 
-# --- absorption ledger (ADR 2026-10-15-1, decision 3) ------------------------------------------
-
-REAL_LEDGER = REPO_ROOT / "tests" / "scenarios" / "absorption-ledger.json"
-GATING_FEATURE = """Feature: F
-  Scenario: Gating
-    Given a step
-  @wip @wip-owner:qa @wip-since:2026-10-15
-  Scenario: Drafted
-    Given a step
-"""
-
-
-def _write(root: Path, relative: str, text: str) -> None:
-    path = root / relative
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-
-
-def _ledger_doc(rows: list[dict], baseline: list[str]) -> dict:
-    return {"schema_version": 1, "baseline": {"files": baseline}, "retired": rows}
-
-
-def _row(retired: str, *replaced_by: str) -> dict:
-    return {"retired": retired, "replaced_by": list(replaced_by), "issue": 6101, "note": "planted"}
-
-
-def _planted_tree(root: Path) -> list[str]:
-    """A tree with one kept integration file, one surviving pytest test and one feature file."""
-    _write(root, "tests/integration/test_kept.py", "class TestKept:\n    def test_stays(self):\n        pass\n")
-    _write(root, "tests/unit/test_survivor.py", "def test_survivor():\n    pass\n")
-    _write(root, "tests/scenarios/area/area.feature", GATING_FEATURE)
-    return ["tests/e2e/test_gone.py", "tests/integration/test_kept.py"]
-
-
-def _check(root: Path, doc: object) -> list[str]:
-    path = root / "ledger.json"
-    path.write_text(doc if isinstance(doc, str) else json.dumps(doc), encoding="utf-8")
-    return sorted(p.code for p in ledger.check(root, path))
-
-
-CLEAN_ROWS = [
-    _row("tests/e2e/test_gone.py", "tests/scenarios/area/area.feature::Gating"),
-    _row("tests/integration/test_kept.py::TestKept::test_moved", "tests/unit/test_survivor.py::test_survivor"),
-]
-
-PLANTED_LEDGERS = {
-    "LEDGER_UNREADABLE": "{not json",
-    "LEDGER_SCHEMA": {"schema_version": 2, "baseline": {"files": []}, "retired": []},
-    "EMPTY_BASELINE": _ledger_doc([], []),
-    "DUPLICATE_RETIRED": None,  # built in the test from CLEAN_ROWS
-    "RETIRED_NOT_IN_BASELINE": _ledger_doc(
-        [*CLEAN_ROWS, _row("tests/integration/test_other.py", "tests/unit/test_survivor.py")], ["tests/e2e/test_gone.py", "tests/integration/test_kept.py"]
-    ),
-    "RETIRED_STILL_PRESENT": _ledger_doc(
-        [*CLEAN_ROWS, _row("tests/integration/test_kept.py::TestKept::test_stays", "tests/unit/test_survivor.py")],
-        ["tests/e2e/test_gone.py", "tests/integration/test_kept.py"],
-    ),
-    "REPLACEMENT_MISSING": _ledger_doc(
-        [CLEAN_ROWS[0], _row("tests/integration/test_kept.py::TestKept::test_moved", "tests/scenarios/area/area.feature::No such scenario")],
-        ["tests/e2e/test_gone.py", "tests/integration/test_kept.py"],
-    ),
-    "REPLACEMENT_NOT_GATING": _ledger_doc(
-        [CLEAN_ROWS[0], _row("tests/integration/test_kept.py::TestKept::test_moved", "tests/scenarios/area/area.feature::Drafted")],
-        ["tests/e2e/test_gone.py", "tests/integration/test_kept.py"],
-    ),
-    "UNLEDGERED_REMOVAL": _ledger_doc([CLEAN_ROWS[1]], ["tests/e2e/test_gone.py", "tests/integration/test_kept.py"]),
-}
-
-
-def test_planted_clean_ledger_passes(tmp_path):
-    baseline = _planted_tree(tmp_path)
-    assert _check(tmp_path, _ledger_doc(CLEAN_ROWS, baseline)) == []
-
-
-@pytest.mark.parametrize("code", sorted(PLANTED_LEDGERS))
-def test_each_planted_ledger_fails_its_rule(tmp_path, code):
-    baseline = _planted_tree(tmp_path)
-    doc = PLANTED_LEDGERS[code] if code != "DUPLICATE_RETIRED" else _ledger_doc([*CLEAN_ROWS, CLEAN_ROWS[0]], baseline)
-    assert _check(tmp_path, doc) == [code]
-
-
-def test_a_malformed_row_is_a_schema_problem(tmp_path):
-    baseline = _planted_tree(tmp_path)
-    rows = [*CLEAN_ROWS, {"retired": "src/not_a_test.py", "replaced_by": [], "issue": "6101"}]
-    assert _check(tmp_path, _ledger_doc(rows, baseline)) == ["LEDGER_SCHEMA"] * 3
-
-
-def test_node_ids_resolve_nested_and_parametrized_names(tmp_path):
-    _planted_tree(tmp_path)
-    assert ledger.node_exists(tmp_path, "tests/integration/test_kept.py::TestKept::test_stays[case-1]")
-    assert not ledger.node_exists(tmp_path, "tests/integration/test_kept.py::test_stays")
-    assert not ledger.node_exists(tmp_path, "tests/integration/test_missing.py")
-
-
-def test_real_ledger_is_clean_and_covers_both_trees():
-    problems = ledger.check(REPO_ROOT)
-    assert problems == [], "\n".join(p.render() for p in problems)
-    loaded, _ = ledger.load_ledger(REAL_LEDGER)
-    assert loaded is not None
-    roots = {path.split("/", 2)[1] for path in loaded.baseline}
-    assert roots == {"integration", "e2e"}
-    assert len(loaded.baseline) >= 180, "the baseline froze 184 files on 2026-10-15; it never shrinks"
-    assert loaded.rows, "the ledger records at least the first absorption tranche"
-
-
-# A subject-retired row: nothing carries the test, because its subject was deliberately retired.
-
-
-def _retired_row(**overrides: object) -> dict:
-    row = {
-        "retired": "tests/e2e/test_gone.py",
-        "kind": "subject_retired",
-        "replaced_by": [],
-        "retired_by": "FR-001",
-        "note": "planted",
-    }
-    row.update(overrides)
-    return {key: value for key, value in row.items() if value is not None}
-
-
-def _retired_ledger(tmp_path: Path, row: dict) -> list[str]:
-    baseline = _planted_tree(tmp_path)
-    return _check(tmp_path, _ledger_doc([row, CLEAN_ROWS[1]], baseline))
-
-
-def test_a_subject_retired_row_with_its_reference_passes(tmp_path):
-    assert _retired_ledger(tmp_path, _retired_row()) == []
-    assert _retired_ledger(tmp_path, _retired_row(retired_by="Operator ruling round 7")) == []
-    assert _retired_ledger(tmp_path, _retired_row(retired_by="Operator ruling (a)")) == []
-
-
-@pytest.mark.parametrize(
-    "retired_by",
-    [
-        None,
-        "",
-        "the cut",
-        "see FR-001",
-        "FR-001 and more",
-        "NFR-001",
-        "Operator ruling",
-        "Operator ruling round 13",
-        "Operator ruling (d)",
-        "Operator ruling, whatever",
-    ],
-    ids=["absent", "empty", "no-reference", "not-leading", "trailing-text", "not-an-fr", "unnamed-ruling", "unknown-round", "unknown-letter", "free-text-ruling"],
-)
-def test_a_subject_retired_row_without_an_fr_or_ruling_fails(tmp_path, retired_by):
-    assert _retired_ledger(tmp_path, _retired_row(retired_by=retired_by)) == ["SUBJECT_RETIRED_UNREFERENCED"]
-
-
-def test_a_last_carrier_still_on_disk_is_a_replacement_not_a_retirement(tmp_path):
-    assert _retired_ledger(tmp_path, _retired_row(last_carried_by="tests/unit/test_gone_too.py")) == []
-    assert _retired_ledger(tmp_path, _retired_row(last_carried_by="tests/unit/test_survivor.py")) == ["RETIRED_STILL_PRESENT"]
-
-
-def test_a_subject_retired_row_names_no_replacement(tmp_path):
-    assert _retired_ledger(tmp_path, _retired_row(replaced_by=["tests/unit/test_survivor.py"])) == ["LEDGER_SCHEMA", "UNLEDGERED_REMOVAL"]
-
-
-def test_an_unledgered_removal_still_fails_beside_subject_retired_rows(tmp_path):
-    """The new row kind retires only the file it names; every other removal still needs a row."""
-    baseline = [*_planted_tree(tmp_path), "tests/e2e/test_also_gone.py"]
-    assert _check(tmp_path, _ledger_doc([_retired_row(), CLEAN_ROWS[1]], baseline)) == ["UNLEDGERED_REMOVAL"]
-
-
-def test_ledger_cli_exit_codes(tmp_path, capsys):
-    assert ledger.main(["--root", str(REPO_ROOT)]) == 0
-    _planted_tree(tmp_path)
-    bad = tmp_path / "ledger.json"
-    bad.write_text(json.dumps(PLANTED_LEDGERS["UNLEDGERED_REMOVAL"]), encoding="utf-8")
-    assert ledger.main(["--root", str(tmp_path), "--ledger", str(bad)]) == 1
-    assert "UNLEDGERED_REMOVAL" in capsys.readouterr().out
-
-
 # --- ownership (ADR 2026-10-15-1, decision 1) ----------------------------------------------------
 
 CODEOWNERS = REPO_ROOT / ".github" / "CODEOWNERS"
@@ -306,7 +122,6 @@ SHARED_OWNERS = ("@stijn-dejongh", "@kentonium3", "@Ivan-Melck")
 ENGINEERING_OWNERS = ("@stijn-dejongh",)
 EXPECTED_OWNERS = {
     "tests/scenarios/init/init.feature": SHARED_OWNERS,
-    "tests/scenarios/absorption-ledger.json": SHARED_OWNERS,
     "docs/development/testing/acceptance-scenarios.md": SHARED_OWNERS,
     "docs/development/testing/test-pyramid-rebalance.md": SHARED_OWNERS,
     "acceptance-jvm/src/test/java/kitty/acceptance/steps/ArrangeSteps.java": ENGINEERING_OWNERS,
@@ -340,7 +155,7 @@ def test_codeowners_shares_the_scenarios_and_gives_the_runner_to_core(owners_too
 def test_ownership_check_fails_when_a_later_rule_overrides_the_scenarios(owners_tool):
     planted = CODEOWNERS.read_text(encoding="utf-8") + "\n/tests/ @stijn-dejongh\n"
     mismatches = ownership_mismatches(owners_tool, planted)
-    assert set(mismatches) == {"tests/scenarios/init/init.feature", "tests/scenarios/absorption-ledger.json"}
+    assert set(mismatches) == {"tests/scenarios/init/init.feature"}
 
 
 def test_real_home_fingerprint_constants_match_java_literals() -> None:

@@ -15,7 +15,7 @@ state exists, scoped to that mission's own merge workspace -- never
 The red-first #4754 case (no spec-kitty state: the operator's own merge
 survives ``consolidate --abort``) moved to
 ``tests/scenarios/consolidate/abort.feature``, which drives the built CLI
-(ADR 2026-10-15-1; row in ``tests/scenarios/absorption-ledger.json``). The
+(ADR 2026-10-15-1). The
 parity cases below need fabricated merge state (``save_state``) and stay here.
 """
 

@@ -3,7 +3,7 @@ title: Integration and e2e test inventory (2026-10-15)
 description: The per-file audit of tests/integration and tests/e2e behind the test-pyramid rebalance plan, with each file's layer verdict and what an acceptance scenario would need.
 doc_status: active
 kind: Reference
-updated: '2026-10-15T00:00:00Z'
+updated: '2026-12-28T00:00:00Z'
 audience:
 - profile: internal/lead-developer
   guidance_text: Written for the Lead Developer reader.
@@ -14,7 +14,7 @@ related:
 
 # Integration and e2e test inventory (2026-10-15)
 
-A dated snapshot of the 184 test files under `tests/integration` (177) and `tests/e2e` (7) at commit `f87ecb8a21`, made for the [test-pyramid rebalance plan](test-pyramid-rebalance.md). The same file list is frozen as the `baseline` of `tests/scenarios/absorption-ledger.json`, which is the checked record. This page is the reasoning behind it and is not updated as files move; the ledger is.
+A dated snapshot of the 184 test files under `tests/integration` (177) and `tests/e2e` (7) at commit `f87ecb8a21`, made for the [test-pyramid rebalance plan](test-pyramid-rebalance.md). This page is a snapshot and is not updated as files move.
 
 **Verdicts** (the decision rules are in the plan):
 

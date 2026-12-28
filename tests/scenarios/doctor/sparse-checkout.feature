@@ -3,7 +3,7 @@
 # - Sparse-checkout state is built with plain git only: the `core.sparseCheckout` setting and git's
 #   own pattern file, the state Spec Kitty 2.x left behind. Nothing under .kittify/ is written.
 # - Absorbs tests/integration/sparse_checkout/test_doctor_finding.py (clean, primary, worktrees) and
-#   test_doctor_non_interactive.py (stdin is not a terminal); see tests/scenarios/absorption-ledger.json.
+#   test_doctor_non_interactive.py (stdin is not a terminal).
 # - Untagged, so every scenario runs in the gating nightly.
 
 Feature: Find and report legacy sparse-checkout state
