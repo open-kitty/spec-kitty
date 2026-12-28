@@ -1306,6 +1306,30 @@
       "status": "resolved",
       "step_id": null,
       "summary_json": null
+    },
+    {
+      "created_at": "2026-12-28T15:32:42.676647Z",
+      "decision_id": "01MAYMGM1MSZRC8R27NCENRARE",
+      "final_answer": "Retire the per-PR check in #8626",
+      "input_key": "integration_next_tolerance",
+      "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
+      "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
+      "opened_by": "claude",
+      "options": [
+        "Adopt producer output + follow-up",
+        "Allow the artifact host",
+        "Retire the per-PR check in #8626"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "How does #8626 get past the per-PR integration_next timings-coverage tolerance?",
+      "rationale": "Operator ruling 28 Dec (first-hand). Guarantee established first: untimed files still run (median weight), and every-file-runs-once is guaranteed by tests/architectural/test_integration_next_shard_coverage.py; only shard balance remained, owned by the scheduled recapture. Landed as the third commit of #8626.",
+      "resolved_at": "2026-12-28T15:32:47.434920Z",
+      "resolved_by": null,
+      "slot_key": "integration_next_tolerance",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
     }
   ],
   "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
