@@ -28,7 +28,7 @@ from specify_cli.core import authority
 from specify_cli.core import charter_provider as cp
 from tests.core.test_charter_provider import _install, _Service
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.slow, pytest.mark.timeout(600)]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.slow, pytest.mark.timeout(600), pytest.mark.usefixtures("stubbed_events")]
 
 _CLI = [sys.executable, "-m", "specify_cli"]
 _TYPE = "settlement"

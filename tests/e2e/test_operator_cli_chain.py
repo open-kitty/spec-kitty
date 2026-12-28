@@ -58,7 +58,7 @@ from tests.e2e.conftest import (
 )
 
 
-pytestmark = [pytest.mark.e2e, pytest.mark.slow, pytest.mark.git_repo]
+pytestmark = [pytest.mark.e2e, pytest.mark.slow, pytest.mark.git_repo, pytest.mark.usefixtures("stubbed_events")]
 
 # Type alias for the run_cli fixture's callable shape (see tests/conftest.py:344).
 RunCli = Callable[..., subprocess.CompletedProcess[str]]

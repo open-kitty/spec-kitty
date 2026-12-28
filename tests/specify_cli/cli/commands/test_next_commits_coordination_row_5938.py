@@ -18,7 +18,7 @@ import pytest
 
 from tests.integration.cli_mission_fixture_7545 import create_mission, dirty, flat, git, init_repo
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(900)]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(900), pytest.mark.usefixtures("stubbed_events")]
 
 
 @pytest.fixture()

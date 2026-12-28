@@ -35,7 +35,7 @@ from specify_cli.lanes.single_branch_landing import (
 from specify_cli.status.lane_head import LANE_HEAD_KEY, read_lane_head
 from tests._support.mission_definition import supply_mission_types
 
-pytestmark = [pytest.mark.git_repo]
+pytestmark = [pytest.mark.git_repo, pytest.mark.usefixtures("stubbed_events")]
 
 _TARGET = "main"
 _SB_SLUG = "sb-fixture-01SBFIXT"

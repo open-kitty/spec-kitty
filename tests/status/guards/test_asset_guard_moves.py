@@ -49,7 +49,7 @@ from specify_cli.status.store import read_events
 from tests._support.status_seed import seed_status_event
 from tests.specify_cli.cli.commands.agent.test_tasks_move_task_cli_4899 import _PARITY_MISSION_SLUG, _build_in_review_repo
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.usefixtures("stubbed_events")]
 
 _FOUNDATION = Path(__file__).resolve().parents[2] / "next" / "fixtures" / "lifecycles" / "foundation"
 _GUARD_ID = "evidence-present"

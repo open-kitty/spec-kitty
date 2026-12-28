@@ -29,7 +29,7 @@ from pathlib import Path
 import pytest
 from tests._support.mission_definition import supply_mission_types
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1200)]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1200), pytest.mark.usefixtures("stubbed_events")]
 
 _CLI = [sys.executable, "-m", "specify_cli"]
 

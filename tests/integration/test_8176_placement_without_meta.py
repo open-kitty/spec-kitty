@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 from tests._support.mission_definition import supply_mission_types
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(600)]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(600), pytest.mark.usefixtures("stubbed_events")]
 
 RunCli = Callable[..., subprocess.CompletedProcess[str]]
 

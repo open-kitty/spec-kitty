@@ -40,7 +40,7 @@ from specify_cli.skills.command_installer import RENDERED_COMMANDS, _render_comm
 from tests._support.mission_definition import PINNED_DEFINITIONS, write_definition
 from tests.architectural.test_governance_package_absent import removed_command_references
 
-pytestmark = [pytest.mark.integration]
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("stubbed_events")]
 
 _VERSION = "9.9.9"
 #: Placeholders the shells use, and a value that parses for each.

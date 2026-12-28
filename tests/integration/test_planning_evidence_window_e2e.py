@@ -44,7 +44,7 @@ from tests._support.mission_definition import supply_mission_types
 
 # Each case drives a dozen real CLI calls on a fresh repository; the default budget is too tight
 # on a loaded runner, so the cases carry their own (pytest.ini: mark, never raise the default).
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(900)]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(900), pytest.mark.usefixtures("stubbed_events")]
 
 _CLI = [sys.executable, "-m", "specify_cli"]
 _PLANNING_OWNED = "kitty-specs/{slug}/research/notes.md"

@@ -29,7 +29,7 @@ from specify_cli.status.models import Lane, StatusEvent
 from tests._support.status_seed import seed_status_event
 from tests.terminus.conftest import CoordMission, _init_fixture_repo, build_coord_mission, run_terminus
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.usefixtures("stubbed_events")]
 
 _DONE_CHAIN: tuple[tuple[Lane, Lane], ...] = (
     (Lane.PLANNED, Lane.CLAIMED),

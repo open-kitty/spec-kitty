@@ -49,7 +49,7 @@ from tests.integration.single_branch_window_support import (
     tip,
 )
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.usefixtures("stubbed_events")]
 
 _MOVED = "LANE_MOVED_AFTER_APPROVAL"
 _MISSING = "APPROVAL_STAMP_MISSING"

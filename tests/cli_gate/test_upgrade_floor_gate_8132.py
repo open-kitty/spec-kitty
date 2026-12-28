@@ -28,7 +28,7 @@ import pytest
 
 from tests._support.mission_definition import PINNED_DEFINITIONS
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(600)]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(600), pytest.mark.usefixtures("stubbed_events")]
 
 _CLI = [sys.executable, "-m", "specify_cli"]
 _BELOW_FLOOR = "3.2.6"

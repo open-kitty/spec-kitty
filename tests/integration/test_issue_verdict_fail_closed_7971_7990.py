@@ -31,7 +31,7 @@ from tests.integration.test_6715_consolidate_lane_evidence import _Mission, _com
 from tests.integration.test_accept_consolidate_canceled_lane_7881 import _wp_file
 from tests._support.mission_definition import supply_mission_types
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1200)]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1200), pytest.mark.usefixtures("stubbed_events")]
 
 _ISSUE = "#108"
 

@@ -34,7 +34,7 @@ import yaml
 
 from tests._support.default_mission_journey import Journey, git, start_default_mission
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox, pytest.mark.timeout(900)]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox, pytest.mark.timeout(900), pytest.mark.usefixtures("stubbed_events")]
 
 _SCRATCH = ".wp-scratch/notes.txt"
 _SHARED = "src/shared.py"

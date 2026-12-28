@@ -31,7 +31,7 @@ import pytest
 from tests._support.git_env import remove_inherited_git_config_env
 from tests._support.mission_definition import PINNED_DEFINITIONS
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox, pytest.mark.slow]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox, pytest.mark.slow, pytest.mark.usefixtures("stubbed_events")]
 
 _SRC = str(Path(__file__).resolve().parents[2] / "src")
 _TOPIC = "work"

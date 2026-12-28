@@ -37,7 +37,7 @@ import yaml
 from tests._meta_write_support import record_fixture_acceptance
 from tests._support.mission_definition import supply_mission_types
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.usefixtures("stubbed_events")]
 
 _SRC = Path(__file__).resolve().parents[3] / "src"
 _GATE_BLOCKED = 4

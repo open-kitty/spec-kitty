@@ -35,7 +35,7 @@ from typing import Any
 
 import pytest
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.slow, pytest.mark.timeout(900)]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.slow, pytest.mark.timeout(900), pytest.mark.usefixtures("stubbed_events")]
 
 _CLI = [sys.executable, "-m", "specify_cli"]
 _TYPE = "evidence-review"

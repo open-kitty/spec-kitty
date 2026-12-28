@@ -308,6 +308,7 @@ def _twin(source: Path, target: Path, slug: str) -> CliMission:
 @pytest.mark.git_repo
 @pytest.mark.slow
 @pytest.mark.timeout(900)
+@pytest.mark.usefixtures("stubbed_events")
 def test_incumbent_governance_material_changes_nothing_an_agent_sees(tmp_path: Path) -> None:
     source = tmp_path / "source"
     repo, env = init_repo(source)

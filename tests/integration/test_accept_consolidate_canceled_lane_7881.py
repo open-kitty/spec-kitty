@@ -44,7 +44,7 @@ from tests.integration.test_6715_consolidate_lane_evidence import (
 )
 from tests._support.mission_definition import pinned_with_outputs
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1200)]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1200), pytest.mark.usefixtures("stubbed_events")]
 
 _LANE_TIP_PREFIX = "refs/spec-kitty/lane-tip/"
 
