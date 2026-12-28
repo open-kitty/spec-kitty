@@ -85,6 +85,29 @@ class EventsStub:
         """Supply what a read of *path* (under ``/api/v1``, query included as sent) answers, as the contract's wire JSON."""
         self.served[path if path.startswith(API_PREFIX) else f"{API_PREFIX}{path}"] = wire_body
 
+    def serve_ledger(self, mission_id: str) -> None:
+        """Serve the overview of a Mission whose ledger exists, in the shape the pinned read service gives a fresh one."""
+        self.serve(
+            f"/missions/{mission_id}",
+            {
+                "conflicts": [],
+                "lastTransition": None,
+                "ledger": "read",
+                "mid8": mission_id[:8],
+                "missionId": mission_id,
+                "missionLedger": "read",
+                "missionLedgerUnparseableLines": None,
+                "missionPosition": None,
+                "missionPositionConflicts": [],
+                "stateCounts": {},
+                "streamCursor": "0" * 26,
+                "transitionCount": 0,
+                "unparseableLines": None,
+                "workPackages": [],
+                "wpTotal": 0,
+            },
+        )
+
     def refuse(self, route: str, status: int, code: str, *, reason: str | None = None) -> None:
         """Answer every write to *route* with the contract's refusal *code* (preset by the test; checked by the fidelity test)."""
         _, body = _problem(status, code, f"preset refusal of {route}")
@@ -207,8 +230,11 @@ def stubbed_events(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[
     """Start a write and a read stub and point the CLI at them (os.environ, so a CLI child inherits the address)."""
     stubs = StubbedEvents(write=EventsStub(WRITE_SERVICE), read=EventsStub(READ_SERVICE))
     # The stub is reached through the production address, so any stand-in seams bound for the test (the root
-    # ``predetermined_ledger`` default) must step aside, or in-process CLI calls would never reach the stub.
-    monkeypatch.setattr(ledger_services, "_seams", None)
+    # ``predetermined_ledger`` default) must step aside, or in-process CLI calls would never reach the stub. Saved and
+    # restored here, not with monkeypatch: an autouse fixture may create monkeypatch first, and its late undo would
+    # put the stand-ins back after their own fixture has unbound them, leaking them into later tests.
+    stepped_aside = ledger_services._seams
+    ledger_services._seams = None
     stops: list[Callable[[], None]] = []
     try:
         for stub in (stubs.write, stubs.read):
@@ -223,3 +249,4 @@ def stubbed_events(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[
     finally:
         for stop in stops:
             stop()
+        ledger_services._seams = stepped_aside

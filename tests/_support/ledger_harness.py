@@ -116,6 +116,10 @@ class PredeterminedLedger:
         """Supply what *accessor* (``mission_overview``, ``work_package``, ``wp_history``, ``mission_history``) answers."""
         self.served[(accessor, mission_id, *(() if wp_id is None else (wp_id,)))] = value
 
+    def started(self, mission_id: str) -> None:
+        """Say the Mission's ledger exists (its overview is served), as it does once MissionCreated was recorded."""
+        self.serve("mission_overview", mission_id, {"missionId": mission_id, "ledger": "read", "missionLedger": "read"})
+
     def write_seam(self, _repo_root: Path) -> _StandInWrite:
         return _StandInWrite(self)
 
