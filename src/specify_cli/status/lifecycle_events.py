@@ -1,37 +1,18 @@
-"""Local-first canonical lifecycle event persistence.
+"""Lifecycle rows: the Mission-level lifecycle writers, and the filters for old local rows.
 
-This module is the durable, local-first writer for the canonical event
-stream that records project initialization, mission creation,
-spec/plan/tasks artifact lifecycle, and work-package creation. Lifecycle
-events land on disk synchronously *before* any best-effort outbox
-fan-out, so local readers always have a complete history even when a
-fan-out handler is unavailable.
+A Mission's lifecycle rows (``MissionCreated``, the Specify/Plan/Tasks phases, ``WPCreated``,
+``ReviewerSelfApproval``, ``MissionReopened`` and ``FollowUpRecorded``) are written through the
+Events services by :func:`specify_cli.status.mission_rows.record_mission_event`, as the generated
+client's payload models; each writer returns the minted ``event_id``. Nothing here writes them to a
+local file. ``MissionCreated`` is the one write that starts a Mission's ledger (FR-004).
 
-Two log targets exist:
+What stays local:
 
-* **Project-level log** (``<repo_root>/.kittify/canonical-events.jsonl``)
-  carries project-wide events such as ``ProjectInitialized``.
-
-* **Mission-level log** (``<feature_dir>/status.events.jsonl``) is
-  shared with the existing ``WPStatusChanged`` reducer; lifecycle events
-  carry a top-level ``event_type`` field and are intentionally skipped
-  by :mod:`specify_cli.status.store`'s ``StatusEvent`` reader.
-
-Idempotency
------------
-
-Each appender is keyed by ``(event_type, deduplication tuple)`` so
-re-running the producer (e.g. ``finalize-tasks`` on an existing
-mission) is a no-op for already-recorded events. This makes the
-canonical stream a safe target for repair / replay tooling.
-
-The schema mirrors the contracts defined in ``spec_kitty_events``:
-``project_lifecycle`` owns the project/artifact/WP events and ``lifecycle``
-owns the mission events (sibling repo). The twelve event-type names are
-imported from that package rather than re-declared here (#6447), so the
-vocabulary has one owning source and cannot drift; payloads are constructed
-through the package's typed models, so they stay forward-compatible with
-those contracts.
+* ``ProjectInitialized`` is a project-level event in ``<repo_root>/.kittify/canonical-events.jsonl``
+  (:func:`emit_project_initialized` and the appender behind it); it is not a Mission row.
+* The event-type registry (:data:`LIFECYCLE_EVENT_TYPES`, :data:`AUTHORITATIVE_NON_LANE_EVENT_TYPES`)
+  lets the readers and repairs of ``status.events.jsonl`` skip the lifecycle rows earlier releases
+  wrote there. Those files stay as they are; nothing reads their lifecycle rows.
 """
 
 from __future__ import annotations
@@ -40,30 +21,21 @@ import json
 import logging
 from contextlib import AbstractContextManager, nullcontext
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any
 from collections.abc import Iterable, Mapping
 
 from kernel.clock import datetime, now_utc, now_utc_iso, parse_iso
-from spec_kitty_events import (
-    FOLLOW_UP_RECORDED,
-    MISSION_CREATED,
-    MISSION_REOPENED,
-    PLAN_COMPLETED,
-    PLAN_STARTED,
-    PROJECT_INITIALIZED,
-    REVIEWER_SELF_APPROVAL,
-    SPECIFY_COMPLETED,
-    SPECIFY_STARTED,
-    TASKS_COMPLETED,
-    TASKS_STARTED,
-    WP_CREATED,
-)
+from spec_kitty_events import PROJECT_INITIALIZED
 from specify_cli.workspace.root_resolver import WorkspaceRootNotFound, resolve_canonical_root
 
 from .locking import feature_status_lock, project_event_log_lock
 from .mission_write import mission_lock_key
 from .models import Lane as _Lane
+from .mission_rows import MissionRowType
 from .store import append_raw_rows_atomic
+
+if TYPE_CHECKING:
+    from openkitty_events_mission_write_client import MissionCreatedPayload
 
 logger = logging.getLogger(__name__)
 
@@ -85,22 +57,27 @@ class MissionNotCompletedError(RuntimeError):
 
 
 # ---------------------------------------------------------------------------
-# Event type constants — imported from ``spec_kitty_events``, the package that
-# owns the lifecycle vocabulary (#6447). Never re-declare them here: a local
-# copy is a second authority that silently drifts from the package, and
-# ``tests/status/test_lifecycle_events_package_parity.py`` fails when one grows
-# back.
+# Event type constants: the Mission-level rows are named by Core's own
+# :class:`~specify_cli.status.mission_rows.MissionRowType` (checked against the
+# Events contract); ``ProjectInitialized`` is not a Mission row.
 # ---------------------------------------------------------------------------
 
+MISSION_CREATED: str = MissionRowType.MISSION_CREATED.value
+SPECIFY_STARTED: str = MissionRowType.SPECIFY_STARTED.value
+SPECIFY_COMPLETED: str = MissionRowType.SPECIFY_COMPLETED.value
+PLAN_STARTED: str = MissionRowType.PLAN_STARTED.value
+PLAN_COMPLETED: str = MissionRowType.PLAN_COMPLETED.value
+TASKS_STARTED: str = MissionRowType.TASKS_STARTED.value
+TASKS_COMPLETED: str = MissionRowType.TASKS_COMPLETED.value
+WP_CREATED: str = MissionRowType.WP_CREATED.value
+REVIEWER_SELF_APPROVAL: str = MissionRowType.REVIEWER_SELF_APPROVAL.value
+MISSION_REOPENED: str = MissionRowType.MISSION_REOPENED.value
+FOLLOW_UP_RECORDED: str = MissionRowType.FOLLOW_UP_RECORDED.value
+
 # The post-mission lifecycle event types (WP01 / FR-001): the SINGLE public
-# owner of this membership (#2884), consumed by the post-mission ordering in
-# ``status/lifecycle.py``. They record facts about a mission *after* it merged or
-# closed: a re-open returning it to an actionable state, and a follow-up
-# commit/PR attributed to it. Both are canonical ``spec_kitty_events`` types
-# (committed schemas since 10.7.0), so they take the same strict-validation path
-# as every other lifecycle event (#6399). This is not a transport policy. It replaces the retired
-# ``LOCAL_ONLY_LIFECYCLE_EVENT_TYPES`` (#6399): the local-only concept was retired
-# in ``spec_kitty_events`` 11.0.0.
+# owner of this membership (#2884), read by ``status/lifecycle.py``. They record
+# facts about a mission *after* it merged or closed: a re-open returning it to an
+# actionable state, and a follow-up commit/PR attributed to it.
 POST_MISSION_LIFECYCLE_EVENT_TYPES = frozenset({MISSION_REOPENED, FOLLOW_UP_RECORDED})
 
 LIFECYCLE_EVENT_TYPES = frozenset(
@@ -264,16 +241,11 @@ def _read_lifecycle_lines(path: Path) -> list[dict[str, Any]]:
     except OSError as exc:
         logger.debug("Could not read lifecycle log %s: %s", path, exc)
         return []
-    return lifecycle_events_from_text(text)
+    return _lifecycle_events_from_text(text)
 
 
-def lifecycle_events_from_text(text: str) -> list[dict[str, Any]]:
-    """Lifecycle event dicts from raw ``status.events.jsonl`` text (same rules as the file reader).
-
-    For a reader that already holds the log text from the status read door (ADR
-    ``2026-11-06-2``) and must not re-open a path. Blank and non-JSON lines are skipped;
-    only entries with a top-level string ``event_type`` are returned.
-    """
+def _lifecycle_events_from_text(text: str) -> list[dict[str, Any]]:
+    """Lifecycle event dicts from raw JSONL text: blank and non-JSON lines skipped, only rows with a string ``event_type``."""
     out: list[dict[str, Any]] = []
     for raw in text.splitlines():
         line = raw.strip()
@@ -600,11 +572,10 @@ def emit_project_initialized(
 def _resolve_local_actor() -> str:
     """Resolve the opaque actor identifier for locally emitted mission moments.
 
-    Same convention as the interview/charter ``_resolve_actor`` helpers and the
-    sync emitter's ``_resolve_runtime_actor`` (git ``user.email``, else
-    ``"cli"``): an identifier, never free text, recorded verbatim, whatever its
-    length. Never raises: an unresolvable identity degrades to ``"cli"``,
-    matching the emit path's never-raises contract.
+    Same convention as the interview/charter ``_resolve_actor`` helpers (git
+    ``user.email``, else ``"cli"``): an identifier, never free text, recorded
+    verbatim, whatever its length. Never raises: an unresolvable identity
+    degrades to ``"cli"``.
     """
     import subprocess
 
@@ -623,117 +594,36 @@ def _resolve_local_actor() -> str:
     return "cli"
 
 
-def emit_mission_created_local(
+def _record(feature_dir: Path, repo_root: Path, event_type: MissionRowType, payload: Any, *, actor: str, at: str | None = None) -> str:
+    """Write one lifecycle row through the Mission-level writers' one door; its minted ``event_id``."""
+    from specify_cli.status.mission_rows import record_mission_event
+
+    event_id: str = record_mission_event(feature_dir, repo_root, event_type, payload.to_dict(), actor=actor, at=at)
+    return event_id
+
+
+def emit_mission_created(
     feature_dir: Path,
+    repo_root: Path,
+    payload: MissionCreatedPayload,
     *,
-    mission_slug: str,
-    mission_id: str | None,
-    mission_number: int | None,
-    mission_type: str,
-    target_branch: str,
-    wp_count: int = 0,
-    project_uuid: str | None = None,
-    project_slug: str | None = None,
-    friendly_name: str | None = None,
-    purpose_tldr: str | None = None,
-    purpose_context: str | None = None,
-    created_at: str | None = None,
-    actor: str | None = None,
-    fanout: bool = True,
-    repo_root: Path | None = None,
-) -> dict[str, Any] | None:
-    """Record a local ``MissionCreated`` event for *feature_dir*.
+    actor: str,
+) -> str:
+    """Write the Mission's ``MissionCreated`` row: the one write that starts its ledger (FR-004). Returns its ``event_id``.
 
-    ``repo_root``: see :func:`persist_lifecycle_event_local` -- passed
-    straight through (owned-checkout-lifecycle-authority WP13, out-of-map
-    declared edit).
-
-    Idempotent on ``mission_slug``. The mission's
-    ``status.events.jsonl`` is created on first call. Set ``fanout=False``
-    when a transaction must finish before the returned event can be published.
-
-    ``mission_type`` and ``wp_count`` are required by the canonical
-    ``mission_created_payload`` schema (events 5.1.0). The payload schema also
-    declares an optional opaque ``actor`` (events 8.0.0): when *actor* is left
-    ``None`` it is resolved at emit time (git ``user.email``, else ``"cli"``,
-    via :func:`_resolve_local_actor`), so mission-level moments carry WHO from
-    the only emit path that remains after the sync transport was deleted
-    (issue #5). Pass an explicit *actor* to pin the identity instead.
-    See Priivacy-ai/spec-kitty#1199 for the full required-field surface.
-
-    The payload is constructed via the canonical
-    :func:`specify_cli.core.mission_payload.build_mission_created_payload`
-    (#2270), shared with the wire emitter so the local + wire paths cannot
-    drift. Producer-time validation still rejects extras / missing required
-    fields (issues Priivacy-ai/spec-kitty#1198 / #1200).
+    *feature_dir* is the Mission directory holding ``meta.json`` (its ``mission_id`` addresses the ledger)
+    and the recorded definition. *payload* comes from
+    :func:`specify_cli.core.mission_payload.build_mission_created_payload`.
     """
-    from specify_cli.core.mission_payload import build_mission_created_payload
-
-    log_path = mission_event_log_path(feature_dir)
-
-    payload = build_mission_created_payload(
-        mission_slug=mission_slug,
-        target_branch=target_branch,
-        mission_type=mission_type,
-        wp_count=wp_count,
-        mission_id=mission_id,
-        mission_number=mission_number,
-        friendly_name=friendly_name,
-        purpose_tldr=purpose_tldr,
-        purpose_context=purpose_context,
-        created_at=created_at,
-        actor=actor if actor else _resolve_local_actor(),
-    )
-
-    persist = append_lifecycle_event if fanout else persist_lifecycle_event_local
-    return persist(
-        log_path,
-        MISSION_CREATED,
-        payload,
-        aggregate_id=mission_id or mission_slug,
-        aggregate_type="Mission",
-        project_uuid=project_uuid,
-        project_slug=project_slug,
-        dedup_keys={"mission_slug": mission_slug},
-        mission_slug=mission_slug,
-        repo_root=repo_root,
-    )
+    return _record(feature_dir, repo_root, MissionRowType.MISSION_CREATED, payload, actor=actor)
 
 
-def emit_artifact_phase_local(
-    feature_dir: Path,
-    *,
-    event_type: str,
-    mission_slug: str,
-    mission_number: int | None = None,
-    actor: str = "cli",
-    artifact_path: str | None = None,
-    summary: str | None = None,
-    wp_count: int | None = None,
-    project_uuid: str | None = None,
-    project_slug: str | None = None,
-    at: str | None = None,
-    repo_root: Path | None = None,
-) -> dict[str, Any] | None:
-    """Persist a Specify/Plan/Tasks phase locally without fan-out.
+#: The phase rows :func:`emit_artifact_phase` writes, by ``event_type``.
+_PHASE_TYPES: frozenset[str] = frozenset({SPECIFY_STARTED, SPECIFY_COMPLETED, PLAN_STARTED, PLAN_COMPLETED, TASKS_STARTED, TASKS_COMPLETED})
 
-    ``repo_root``: see :func:`persist_lifecycle_event_local` -- passed
-    straight through (owned-checkout-lifecycle-authority WP09).
 
-    Started and completed events dedupe on
-    ``(event_type, mission_slug, artifact_path)`` when an artifact path is
-    known, falling back to ``(event_type, mission_slug)`` for legacy callers.
-    The local log keeps ``artifact_path`` on Started events so dashboards and
-    mission-creation replay know which artifact was opened.
-
-    Started/Completed split (issues Priivacy-ai/spec-kitty#1198 / #1203
-    "dormant mask"): the canonical pydantic payload models in
-    ``spec_kitty_events.project_lifecycle`` declare ``extra="forbid"``,
-    so ``summary`` / ``wp_count`` remain Completed-only. ``artifact_path`` is
-    local lifecycle metadata for Started events and is persisted in the local
-    log only; the canonical Started payload models do not declare it.
-    """
-    from spec_kitty_events.project_lifecycle import (
+def _phase_payload(event_type: str, fields: dict[str, Any]) -> Any:
+    from openkitty_events_mission_write_client import (
         PlanCompletedPayload,
         PlanStartedPayload,
         SpecifyCompletedPayload,
@@ -742,7 +632,7 @@ def emit_artifact_phase_local(
         TasksStartedPayload,
     )
 
-    _PAYLOAD_MODEL_FOR_EVENT_TYPE: dict[str, type] = {
+    models: dict[str, Any] = {
         SPECIFY_STARTED: SpecifyStartedPayload,
         SPECIFY_COMPLETED: SpecifyCompletedPayload,
         PLAN_STARTED: PlanStartedPayload,
@@ -750,54 +640,12 @@ def emit_artifact_phase_local(
         TASKS_STARTED: TasksStartedPayload,
         TASKS_COMPLETED: TasksCompletedPayload,
     }
-
-    payload_model_cls = _PAYLOAD_MODEL_FOR_EVENT_TYPE.get(event_type)
-    if payload_model_cls is None:
-        raise ValueError(f"Unsupported artifact phase event_type: {event_type!r}")
-
-    # Common fields all six payloads share.
-    fields: dict[str, Any] = {
-        "mission_slug": mission_slug,
-        "mission_number": mission_number,
-        "actor": actor,
-        "at": at or now_utc_iso(),
-    }
-    # Completed-only fields. Passing these on Started variants is
-    # rejected by ``extra="forbid"`` on the typed model — the dormant
-    # mask is now closed.
-    if event_type.endswith("Completed"):
-        if artifact_path is not None:
-            fields["artifact_path"] = artifact_path
-        if summary is not None:
-            fields["summary"] = summary
-        if event_type == TASKS_COMPLETED and wp_count is not None:
-            fields["wp_count"] = wp_count
-
-    payload: dict[str, Any] = payload_model_cls(**fields).model_dump(mode="json", exclude_none=False)
-    if event_type.endswith("Started") and artifact_path is not None:
-        payload["artifact_path"] = artifact_path
-
-    dedup: dict[str, Any] = {"mission_slug": mission_slug}
-    if artifact_path is not None:
-        dedup["artifact_path"] = artifact_path
-
-    log_path = mission_event_log_path(feature_dir)
-    return persist_lifecycle_event_local(
-        log_path,
-        event_type,
-        payload,
-        aggregate_id=mission_slug,
-        aggregate_type="Mission",
-        project_uuid=project_uuid,
-        project_slug=project_slug,
-        dedup_keys=dedup,
-        mission_slug=mission_slug,
-        repo_root=repo_root,
-    )
+    return models[event_type](**fields)
 
 
 def emit_artifact_phase(
     feature_dir: Path,
+    repo_root: Path,
     *,
     event_type: str,
     mission_slug: str,
@@ -806,45 +654,30 @@ def emit_artifact_phase(
     artifact_path: str | None = None,
     summary: str | None = None,
     wp_count: int | None = None,
-    project_uuid: str | None = None,
-    project_slug: str | None = None,
     at: str | None = None,
-    repo_root: Path | None = None,
-) -> dict[str, Any] | None:
-    """Persist and fan out a Specify/Plan/Tasks lifecycle event.
+) -> str:
+    """Write a Specify/Plan/Tasks phase row for the Mission in *feature_dir*; its ``event_id``.
 
-    Existing callers retain their composed local-write-plus-fan-out
-    behavior. Callers that decide fan-out separately should use
-    :func:`emit_artifact_phase_local` and later submit the returned envelope
-    to :func:`fanout_lifecycle_event` with the mission log path.
-
-    ``repo_root``: see :func:`persist_lifecycle_event_local` -- passed
-    straight through (owned-checkout-lifecycle-authority WP09).
+    The payload is the generated client's model for *event_type*: ``artifact_path`` is optional on a
+    Started row and required on a Completed one, ``summary`` is Completed-only and ``wp_count`` is
+    ``TasksCompleted``-only (a field the contract does not carry is not sent). Each call is one write:
+    a re-run of the producing command records the phase again, as a fact of that run.
     """
-    envelope = emit_artifact_phase_local(
-        feature_dir,
-        event_type=event_type,
-        mission_slug=mission_slug,
-        mission_number=mission_number,
-        actor=actor,
-        artifact_path=artifact_path,
-        summary=summary,
-        wp_count=wp_count,
-        project_uuid=project_uuid,
-        project_slug=project_slug,
-        at=at,
-        repo_root=repo_root,
-    )
-    if envelope is not None:
-        fanout_lifecycle_event(
-            envelope,
-            log_path=mission_event_log_path(feature_dir),
-        )
-    return envelope
+    if event_type not in _PHASE_TYPES:
+        raise ValueError(f"Unsupported artifact phase event_type: {event_type!r}")
+    fields: dict[str, Any] = {"mission_slug": mission_slug, "mission_number": mission_number, "actor": actor, "at": at or now_utc_iso()}
+    if artifact_path is not None:
+        fields["artifact_path"] = artifact_path
+    if event_type.endswith("Completed") and summary is not None:
+        fields["summary"] = summary
+    if event_type == TASKS_COMPLETED:
+        fields["wp_count"] = wp_count
+    return _record(feature_dir, repo_root, MissionRowType(event_type), _phase_payload(event_type, fields), actor=actor, at=at)
 
 
-def emit_wp_created_local(
+def emit_wp_created(
     feature_dir: Path,
+    repo_root: Path,
     *,
     mission_slug: str,
     wp_id: str,
@@ -854,24 +687,11 @@ def emit_wp_created_local(
     actor: str = "cli",
     mission_number: int | None = None,
     created_at: str | None = None,
-    project_uuid: str | None = None,
-    project_slug: str | None = None,
-    repo_root: Path | None = None,
-) -> dict[str, Any] | None:
-    """Record a local ``WPCreated`` event keyed by ``(mission_slug, wp_id)``.
+) -> str:
+    """Write a ``WPCreated`` row for *wp_id*; its ``event_id`` (a re-run of finalize-tasks records it again)."""
+    from openkitty_events_mission_write_client import WPCreatedPayload
 
-    ``repo_root``: see :func:`persist_lifecycle_event_local` -- passed
-    straight through (owned-checkout-lifecycle-authority WP13, out-of-map
-    declared edit).
-
-    Payload is constructed via the canonical
-    :class:`spec_kitty_events.project_lifecycle.WPCreatedPayload` so
-    schema drift is rejected at the producer boundary
-    (issues Priivacy-ai/spec-kitty#1198 / #1200).
-    """
-    from spec_kitty_events.project_lifecycle import WPCreatedPayload
-
-    payload_model = WPCreatedPayload(
+    payload = WPCreatedPayload(
         mission_slug=mission_slug,
         mission_number=mission_number,
         wp_id=wp_id,
@@ -879,27 +699,14 @@ def emit_wp_created_local(
         wp_path=wp_path,
         depends_on=list(depends_on or []),
         actor=actor,
-        created_at=_iso_str_to_datetime(created_at) or now_utc(),
+        created_at=created_at or now_utc_iso(),
     )
-    payload: dict[str, Any] = payload_model.model_dump(mode="json", exclude_none=False)
-
-    log_path = mission_event_log_path(feature_dir)
-    return append_lifecycle_event(
-        log_path,
-        WP_CREATED,
-        payload,
-        aggregate_id=wp_id,
-        aggregate_type="WorkPackage",
-        project_uuid=project_uuid,
-        project_slug=project_slug,
-        dedup_keys={"mission_slug": mission_slug, "wp_id": wp_id},
-        mission_slug=mission_slug,
-        repo_root=repo_root,
-    )
+    return _record(feature_dir, repo_root, MissionRowType.WP_CREATED, payload, actor=actor)
 
 
 def emit_reviewer_self_approval(
     feature_dir: Path,
+    repo_root: Path,
     *,
     mission_slug: str,
     wp_id: str,
@@ -907,21 +714,16 @@ def emit_reviewer_self_approval(
     intended_reviewer: str,
     failure_reason: str,
     fallback_approved: bool = True,
-    project_uuid: str | None = None,
-    project_slug: str | None = None,
     at: str | None = None,
-) -> dict[str, Any] | None:
-    """Record that a WP was approved by its implementing actor after reviewer failure.
+) -> str:
+    """Write that a WP was approved by its implementing actor after reviewer failure; its ``event_id``.
 
-    The payload is constructed via the canonical
-    :class:`spec_kitty_events.project_lifecycle.ReviewerSelfApprovalPayload`
-    (``extra="forbid"``) so a payload the published contract rejects — an empty
-    ``failure_reason``, say — raises at emit time, before anything is appended,
-    instead of being written and only detected by a later consumer (#6438).
+    The payload is the generated client's ``ReviewerSelfApprovalPayload``, so one the contract rejects
+    (an empty ``failure_reason``, say) raises before anything is sent (#6438).
     """
-    from spec_kitty_events.project_lifecycle import ReviewerSelfApprovalPayload
+    from openkitty_events_mission_write_client import ReviewerSelfApprovalPayload
 
-    payload: dict[str, Any] = ReviewerSelfApprovalPayload(
+    payload = ReviewerSelfApprovalPayload(
         mission_slug=mission_slug,
         wp_id=wp_id,
         implementing_actor=implementing_actor,
@@ -929,25 +731,8 @@ def emit_reviewer_self_approval(
         failure_reason=failure_reason,
         fallback_approved=fallback_approved,
         timestamp=at or now_utc_iso(),
-    ).model_dump(mode="json", exclude_none=False)
-    log_path = mission_event_log_path(feature_dir)
-    return append_lifecycle_event(
-        log_path,
-        REVIEWER_SELF_APPROVAL,
-        payload,
-        aggregate_id=wp_id,
-        aggregate_type="WorkPackage",
-        project_uuid=project_uuid,
-        project_slug=project_slug,
-        dedup_keys={
-            "mission_slug": mission_slug,
-            "wp_id": wp_id,
-            "implementing_actor": implementing_actor,
-            "intended_reviewer": intended_reviewer,
-            "failure_reason": failure_reason,
-        },
-        mission_slug=mission_slug,
     )
+    return _record(feature_dir, repo_root, MissionRowType.REVIEWER_SELF_APPROVAL, payload, actor=implementing_actor, at=at)
 
 
 def _require_mission_completed(feature_dir: Path, *, action: str, mission_slug: str) -> None:
@@ -964,166 +749,99 @@ def _require_mission_completed(feature_dir: Path, *, action: str, mission_slug: 
 
 def emit_mission_reopened(
     feature_dir: Path,
+    repo_root: Path,
     *,
-    mission_id: str,
     mission_slug: str,
     reason: str,
     reopened_by: str,
     cleared_merge: Mapping[str, Any] | None = None,
     reopened_at: str | None = None,
-    project_uuid: str | None = None,
-    project_slug: str | None = None,
-) -> dict[str, Any] | None:
-    """Record that a merged/closed mission was returned to an actionable state.
+) -> str:
+    """Write that a merged/closed Mission was returned to an actionable state; its ``event_id``.
 
-    Appended *each* time (every re-open is a distinct fact — NOT deduped, per
-    research.md R-A2). ``derive_mission_lifecycle`` treats a ``MissionReopened``
-    that postdates the last merge/completion marker as the authority that makes
-    the mission actionable again (FR-002). Attribution is via ``mission_id``
-    (ULID, NFR-004) — never a slug-derived guess.
+    Written *each* time (every re-open is a distinct fact). ``derive_mission_lifecycle`` treats a
+    ``MissionReopened`` that postdates the last merge marker as the authority that makes the Mission
+    actionable again (FR-002). ``cleared_merge`` is the snapshot of the ``merged_*`` fields the re-open
+    command clears from ``meta.json`` afterwards, kept for audit.
 
-    ``cleared_merge`` is an optional snapshot of the ``merged_*`` fields selected
-    for removal from ``meta.json`` by the IC-02 re-open command, retained for
-    audit / reversibility. The command persists this replacement audit fact
-    before clearing those fields, so marker-only completion remains provable
-    while this canonical producer enforces its completion guard (#4870). This
-    function does not itself perform or guarantee the trailing clear: if that
-    later step fails, the command surfaces a structured, retryable error
-    rather than this event's ``cleared_merge`` payload being an unconditional
-    record of what is now on disk.
-
-    This is a LOCAL-ONLY event (see ``MISSION_REOPENED`` registration note):
-    core persists it to the local lifecycle log and runs no handler
-    validation or queueing for it.
-
-    Fail-closed (#1926): a mission can only be re-opened once it has *reached
-    completion* (merged, or all WPs terminal). Re-opening a mission that never
-    completed is rejected with :class:`MissionNotCompletedError` before any
-    metadata or event is written. The completion check happens here — the
-    canonical producer — so no emit path can bypass it.
-
-    The payload is constructed via the canonical
-    :class:`spec_kitty_events.lifecycle.MissionReopenedPayload`
-    (``extra="forbid"``, ``reason`` non-empty), so a payload the published
-    contract rejects fails here, after the completion guard and before the
-    append, rather than being written and detected by a consumer (#6438).
+    Fail-closed (#1926): a Mission can only be re-opened once it has reached completion; otherwise
+    :class:`MissionNotCompletedError` is raised before anything is written. The payload is the generated
+    client's ``MissionReopenedPayload`` (``reason`` non-empty), so a payload the contract rejects fails
+    after the completion guard and before the write.
     """
     _require_mission_completed(feature_dir, action="re-open", mission_slug=mission_slug)
-    from spec_kitty_events.lifecycle import MissionReopenedPayload
+    from openkitty_events_mission_write_client import MissionReopenedPayload
 
-    payload: dict[str, Any] = MissionReopenedPayload(
-        mission_id=mission_id,
+    at = reopened_at or now_utc_iso()
+    payload = MissionReopenedPayload(
         mission_slug=mission_slug,
         reason=reason,
         reopened_by=reopened_by,
-        reopened_at=reopened_at or now_utc_iso(),
+        reopened_at=at,
         cleared_merge=dict(cleared_merge) if cleared_merge is not None else None,
-    ).model_dump(mode="json", exclude_none=False)
-    log_path = mission_event_log_path(feature_dir)
-    return append_lifecycle_event(
-        log_path,
-        MISSION_REOPENED,
-        payload,
-        aggregate_id=mission_id,
-        aggregate_type="Mission",
-        project_uuid=project_uuid,
-        project_slug=project_slug,
-        # No dedup_keys: append-each.
-        mission_slug=mission_slug,
     )
+    return _record(feature_dir, repo_root, MissionRowType.MISSION_REOPENED, payload, actor=reopened_by, at=at)
+
+
+def _follow_up_payload(follow_up_type: str, *, mission_slug: str, commit_sha: str | None, pr_number: int | None, recorded_by: str) -> Any:
+    from openkitty_events_mission_write_client import FollowUpCommit, FollowUpPullRequest, FollowUpRecordedPayload
+
+    if follow_up_type == "commit":
+        if not commit_sha:
+            raise ValueError("commit_sha is required when follow_up_type == 'commit'")
+        return FollowUpRecordedPayload(FollowUpCommit(follow_up_type="commit", commit_sha=commit_sha, mission_slug=mission_slug, recorded_by=recorded_by))
+    if follow_up_type == "pr":
+        if pr_number is None:
+            raise ValueError("pr_number is required when follow_up_type == 'pr'")
+        return FollowUpRecordedPayload(FollowUpPullRequest(follow_up_type="pr", pr_number=pr_number, mission_slug=mission_slug, recorded_by=recorded_by))
+    raise ValueError(f"follow_up_type must be 'commit' or 'pr', got {follow_up_type!r}")
+
+
+def _follow_up_reference(payload: Any) -> tuple[str, object] | None:
+    """``("commit", sha)`` or ``("pr", number)`` of a served or built ``FollowUpRecorded`` payload."""
+    instance = getattr(payload, "actual_instance", payload)
+    sha = getattr(instance, "commit_sha", None)
+    if sha is not None:
+        return ("commit", sha)
+    number = getattr(instance, "pr_number", None)
+    return ("pr", number) if number is not None else None
 
 
 def emit_follow_up_recorded(
     feature_dir: Path,
+    repo_root: Path,
     *,
-    mission_id: str,
     mission_slug: str,
     follow_up_type: str,
     commit_sha: str | None = None,
     pr_number: int | None = None,
     recorded_by: str,
     recorded_at: str | None = None,
-    project_uuid: str | None = None,
-    project_slug: str | None = None,
-) -> dict[str, Any] | None:
-    """Record a follow-up commit or PR against an already-completed mission.
+) -> str | None:
+    """Record a follow-up commit or PR against an already-completed Mission; its ``event_id``, or ``None`` when already recorded.
 
-    Fail-closed (#1926): a follow-up is a *post-mission* fact and is only valid
-    once the mission has reached completion (merged, or all WPs terminal).
-    Recording a follow-up against a mission that never completed is rejected with
-    :class:`MissionNotCompletedError` before any event is written. The check
-    lives here — the canonical producer — so no emit path can bypass it.
+    ``follow_up_type`` is ``"commit"`` (requires ``commit_sha``) or ``"pr"`` (requires ``pr_number``).
+    Fail-closed (#1926): a follow-up is a post-mission fact; recording one against a Mission that never
+    completed raises :class:`MissionNotCompletedError` before anything is written.
 
-    **Idempotent** on its dedup key ``(mission_id, commit_sha | pr_number)`` —
-    re-recording the identical ``--commit``/``--pr`` reference is a no-op,
-    consistent with the existing ``has_lifecycle_event()`` dedup pattern. A
-    commit and the PR that contains it are recorded as distinct facts (no
-    resolved-commit-of-PR lookup — research.md / data-model.md).
-
-    ``follow_up_type`` is ``"commit"`` (requires ``commit_sha``) or ``"pr"``
-    (requires ``pr_number``). Attribution is via ``mission_id`` (NFR-004).
-
-    The payload is constructed via the canonical
-    :class:`spec_kitty_events.lifecycle.FollowUpRecordedPayload`
-    (``extra="forbid"``) after the emitter's own guards have passed, so a field
-    the published contract rejects fails before the append instead of being
-    written and detected by a consumer (#6438).
-
-    This is a LOCAL-ONLY event (see ``FOLLOW_UP_RECORDED`` registration note).
+    Idempotent on the reference: when the Mission's history already holds a ``FollowUpRecorded`` row
+    naming the same commit (or the same PR), nothing is written and ``None`` is returned. A commit and
+    the PR that contains it are distinct facts.
     """
-    if follow_up_type == "commit":
-        if not commit_sha:
-            raise ValueError("commit_sha is required when follow_up_type == 'commit'")
-        dedup_keys: dict[str, Any] = {"mission_id": mission_id, "commit_sha": commit_sha}
-        discriminated_type: Literal["commit", "pr"] = "commit"
-    elif follow_up_type == "pr":
-        if pr_number is None:
-            raise ValueError("pr_number is required when follow_up_type == 'pr'")
-        dedup_keys = {"mission_id": mission_id, "pr_number": pr_number}
-        discriminated_type = "pr"
-    else:
-        raise ValueError(f"follow_up_type must be 'commit' or 'pr', got {follow_up_type!r}")
-
-    # The signature keeps ``str`` — this guard is the runtime contract and its
-    # ValueError message is behaviour callers rely on — and it has proven the
-    # narrow set by here, so ``discriminated_type`` only tells the type checker
-    # what the runtime already guarantees.
-
+    payload = _follow_up_payload(follow_up_type, mission_slug=mission_slug, commit_sha=commit_sha, pr_number=pr_number, recorded_by=recorded_by)
     _require_mission_completed(feature_dir, action="record follow-up", mission_slug=mission_slug)
+    from specify_cli.status.lifecycle import post_mission_rows  # noqa: PLC0415 -- lifecycle imports this module
 
-    from spec_kitty_events.lifecycle import FollowUpRecordedPayload
-
-    payload: dict[str, Any] = FollowUpRecordedPayload(
-        mission_id=mission_id,
-        mission_slug=mission_slug,
-        follow_up_type=discriminated_type,
-        commit_sha=commit_sha,
-        pr_number=pr_number,
-        recorded_by=recorded_by,
-        recorded_at=recorded_at or now_utc_iso(),
-    ).model_dump(mode="json", exclude_none=False)
-    log_path = mission_event_log_path(feature_dir)
-    return append_lifecycle_event(
-        log_path,
-        FOLLOW_UP_RECORDED,
-        payload,
-        aggregate_id=mission_id,
-        aggregate_type="Mission",
-        project_uuid=project_uuid,
-        project_slug=project_slug,
-        dedup_keys=dedup_keys,
-        mission_slug=mission_slug,
-    )
+    reference = _follow_up_reference(payload)
+    for row in post_mission_rows(feature_dir, repo_root):
+        if row.event_type == FOLLOW_UP_RECORDED and _follow_up_reference(row.payload) == reference:
+            return None
+    return _record(feature_dir, repo_root, MissionRowType.FOLLOW_UP_RECORDED, payload, actor=recorded_by, at=recorded_at)
 
 
 # ---------------------------------------------------------------------------
 # Diagnostics / merge guard helpers
 # ---------------------------------------------------------------------------
-
-
-def read_lifecycle_events(log_path: Path) -> list[dict[str, Any]]:
-    """Public read-only accessor for the lifecycle log (skips malformed lines)."""
-    return _read_lifecycle_lines(log_path)
 
 
 def _iter_status_event_objects(text: str) -> Iterable[dict[str, Any]]:
@@ -1214,14 +932,11 @@ __all__ = [
     "append_lifecycle_event",
     "has_lifecycle_event",
     "emit_project_initialized",
-    "emit_mission_created_local",
-    "emit_artifact_phase_local",
+    "emit_mission_created",
     "emit_artifact_phase",
-    "emit_wp_created_local",
+    "emit_wp_created",
     "emit_reviewer_self_approval",
     "emit_mission_reopened",
     "emit_follow_up_recorded",
-    "read_lifecycle_events",
-    "lifecycle_events_from_text",
     "has_non_bootstrap_status_history",
 ]

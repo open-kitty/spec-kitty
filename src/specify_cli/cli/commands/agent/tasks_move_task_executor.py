@@ -693,6 +693,28 @@ def _mt_release_review_lock(st: _MoveTaskState) -> None:
         )
 
 
+def _mt_record_self_approval(st: _MoveTaskState) -> None:
+    """Record the self-review fallback (``ReviewerSelfApproval``) on the Mission's ledger, after the move persisted.
+
+    Addressed through the Mission's PRIMARY directory (``meta.json`` and the recorded definition),
+    never the coordination status directory the transition was written to. A refusal propagates by name.
+    """
+    from specify_cli.core.constants import KITTY_SPECS_DIR
+    from specify_cli.status import emit_reviewer_self_approval
+
+    mission_dir = st.owned.mission_dir if st.owned is not None else st.main_repo_root / KITTY_SPECS_DIR / st.mission_slug
+    emit_reviewer_self_approval(
+        mission_dir,
+        st.owned.repository_root if st.owned is not None else st.main_repo_root,
+        mission_slug=st.mission_slug,
+        wp_id=st.task_id,
+        implementing_actor=st.final_hop_actor or "",
+        intended_reviewer=(st.intended_reviewer or "").strip(),
+        failure_reason=(st.reviewer_failure_reason or "").strip(),
+        fallback_approved=True,
+    )
+
+
 def _mt_execute(st: _MoveTaskState, ports: TasksPorts) -> None:
     """Emit the transition(s) + persist the WP file under the status lock."""
     from specify_cli.cli.commands.agent import tasks as _tasks
@@ -700,19 +722,9 @@ def _mt_execute(st: _MoveTaskState, ports: TasksPorts) -> None:
     status_lock_root = st.owned.owned_root if st.owned is not None else st.main_repo_root
     with _tasks.feature_status_lock(status_lock_root, mission_lock_key(st.feature_dir, repo_root=status_lock_root)):
         _mt_emit_transitions(st, ports)
-        if st.self_review_fallback:
-            from specify_cli.status import emit_reviewer_self_approval
-
-            emit_reviewer_self_approval(
-                st.feature_dir,
-                mission_slug=st.mission_slug,
-                wp_id=st.task_id,
-                implementing_actor=st.final_hop_actor or "",
-                intended_reviewer=(st.intended_reviewer or "").strip(),
-                failure_reason=(st.reviewer_failure_reason or "").strip(),
-                fallback_approved=True,
-            )
         _mt_persist_wp_file(st, ports)
+        if st.self_review_fallback:
+            _mt_record_self_approval(st)
     # The rollback-to-``planned`` reset is now the ``subtasks`` reset delta emitted
     # inside ``_mt_persist_wp_file`` (#2513-via-snapshot) — the out-of-lock uncheck
     # seam is gone. The review-lock release still runs last on the rollback path

@@ -711,7 +711,6 @@ def _warn_missing_meta(planning_dir: Path, meta: dict[str, object] | None, *, js
 
 def _emit_tasks_started(
     mission_slug: str,
-    state: _BootstrapState,
     *,
     validate_only: bool,
     repo_root: Path,
@@ -719,26 +718,15 @@ def _emit_tasks_started(
     status_surface: StatusSurfaceGuard | None = None,
     planning_dir: Path | None = None,
 ) -> None:
-    """Phase: local canonical TasksStarted (idempotent; skipped in validate-only).
+    """Phase: record TasksStarted on the Mission's ledger (skipped in validate-only).
 
-    ``owned`` (item 6): passes ``owned.repository_root`` so the event is written
-    against the fact's repository root, never re-derived via ``get_main_repo_root``.
+    The row is addressed through *planning_dir* (the PRIMARY directory: ``meta.json`` and the
+    recorded definition); an owned run reaches the services for ``owned.repository_root``. The
+    write is non-blocking, as before.
 
-    WP15/T080 (FR-003, finalize bootstrap writer family): writes through
-    ``PlacementSeam.write_dir(STATUS_STATE)`` — the SAME single write-location
-    authority :func:`_emit_local_canonical_events` uses — rather than
-    ``planning_dir`` directly. Without this, ``TasksStarted`` forked into a
-    SECOND copy of the lifecycle log on the repository-root checkout even
-    after the ``WPCreated``/``TasksCompleted`` leg was fixed.
-
-    WP15 cycle 2 (B3, HIGH, FR-003a): ``write_dir`` is resolved OUTSIDE the
-    best-effort ``try`` below (see :func:`_emit_local_canonical_events`'s
-    identical cycle-2 fix for the full rationale) -- a named write-location
-    refusal must fail finalize closed, never degrade to a silent
-    ``logger.debug`` line while the event is written nowhere.
-
-    ``status_surface`` (#5641): this is the run's first status write, so the
-    guard is captured here, against the directory just resolved.
+    ``write_dir(STATUS_STATE)`` is still resolved first, OUTSIDE the best-effort ``try``: a named
+    write-location refusal fails finalize closed (FR-003a), and ``status_surface`` (#5641) is
+    captured against the directory it resolves, since the run's status writes follow.
     """
     if validate_only:
         return
@@ -751,12 +739,11 @@ def _emit_tasks_started(
         from specify_cli.status import TASKS_STARTED, emit_artifact_phase
 
         emit_artifact_phase(
-            status_write_dir,
+            planning_dir if planning_dir is not None else status_write_dir,
+            owned.repository_root if owned else repo_root,
             event_type=TASKS_STARTED,
             mission_slug=mission_slug,
             actor=FINALIZE_TASKS_COMMAND_NAME,
-            wp_count=len(state.work_packages),
-            repo_root=owned.repository_root if owned else None,
         )
     except Exception as tasks_started_exc:  # noqa: BLE001 — non-blocking emission call (not the write-location resolution above)
         logger.debug("TasksStarted emission skipped: %s", tasks_started_exc)

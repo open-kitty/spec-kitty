@@ -314,7 +314,6 @@ def test_commit_plan_scaffold_only_when_pristine(monkeypatch: pytest.MonkeyPatch
 
     commit_result, blocked_reason, scaffold_only = seam._commit_plan_if_substantive(
         plan_file,
-        tmp_path,
         "001-demo",
         tmp_path,
         target_branch="main",
@@ -335,7 +334,6 @@ def test_commit_plan_blocked_when_populated_but_insufficient(monkeypatch: pytest
 
     commit_result, blocked_reason, scaffold_only = seam._commit_plan_if_substantive(
         plan_file,
-        tmp_path,
         "001-demo",
         tmp_path,
         target_branch="main",
@@ -362,7 +360,6 @@ def test_commit_plan_substantive_commits_with_no_scaffold_flag(monkeypatch: pyte
 
     commit_result, blocked_reason, scaffold_only = seam._commit_plan_if_substantive(
         plan_file,
-        tmp_path,
         "001-demo",
         tmp_path,
         target_branch="main",

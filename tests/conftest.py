@@ -49,7 +49,7 @@ from tests.utils import REPO_ROOT, run, write_wp
 
 # Red-first reproductions of open P0 bugs (``p0_repro``) are deselected from
 # every run except the nightly p0-repro lane; see tests/_support/p0_repro.py.
-pytest_plugins = ["tests._support.p0_repro"]
+pytest_plugins = ["tests._support.p0_repro", "tests._support.ledger_harness", "tests._support.events_stub"]
 
 # ---------------------------------------------------------------------------
 # WP04 — Per-worker HOME and state isolation (master enabler, FR-002)
@@ -315,6 +315,10 @@ def pytest_configure(config: pytest.Config) -> None:
     )
     config.addinivalue_line(
         "markers",
+        "own_events_ledger: opt out of the default ledger (no bound seams, no dead Events address)",
+    )
+    config.addinivalue_line(
+        "markers",
         "architectural: Architectural enforcement tests (layer rules, import-graph invariants)",
     )
     config.addinivalue_line(
@@ -424,6 +428,19 @@ def _isolated_worker_home(
                 os.environ.pop(key, None)
         for key, value in before_spec_kitty_env.items():
             os.environ[key] = value
+
+
+@pytest.fixture(scope="session")
+def _default_events_token_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return tmp_path_factory.mktemp("default-events")
+
+
+@pytest.fixture(autouse=True)
+def _default_events_ledger(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, _default_events_token_dir: Path) -> Iterator[None]:
+    """The default ledger: predetermined in process, a dead address for a CLI child (``tests/_support/default_ledger.py``)."""
+    from tests._support.default_ledger import default_events_ledger
+
+    yield from default_events_ledger(request, monkeypatch, _default_events_token_dir, _TESTS_ROOT)
 
 
 @pytest.fixture

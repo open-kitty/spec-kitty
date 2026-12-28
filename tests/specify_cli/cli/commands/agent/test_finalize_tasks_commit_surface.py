@@ -1296,13 +1296,13 @@ def test_emit_tasks_started_propagates_a_write_dir_refusal(tmp_path: Path) -> No
     refusal -- in isolation, never relying on ``_emit_local_canonical_events``
     having already failed closed first.
     """
-    from specify_cli.cli.commands.agent.mission_finalize import _BootstrapState, _emit_tasks_started
+    from specify_cli.cli.commands.agent.mission_finalize import _emit_tasks_started
 
     mock_seam = MagicMock()
     mock_seam.write_dir.side_effect = RuntimeError("COORDINATION_WORKTREE_UNMATERIALIZED (fixture)")
 
     with patch("mission_runtime.placement_seam", return_value=mock_seam), pytest.raises(RuntimeError, match="COORDINATION_WORKTREE_UNMATERIALIZED"):
-        _emit_tasks_started("fixture", _BootstrapState(), validate_only=False, repo_root=tmp_path, owned=None)
+        _emit_tasks_started("fixture", validate_only=False, repo_root=tmp_path, owned=None)
 
 
 # ---------------------------------------------------------------------------

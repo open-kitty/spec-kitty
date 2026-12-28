@@ -1732,7 +1732,6 @@ def finalize_tasks(
         if not refresh_planning_commit:
             _emit_tasks_started(
                 ctx.mission_slug,
-                validated.own_gates.state,
                 validate_only=validate_only,
                 repo_root=ctx.repo_root,
                 owned=owned,

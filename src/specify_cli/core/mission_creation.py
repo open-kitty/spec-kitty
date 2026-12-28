@@ -798,7 +798,7 @@ def _create_mission_core_impl(
         rollback_journal=_rollback_journal,
     )
 
-    created_event, phase_event = _emit_create_events(
+    _emit_create_events(
         feature_dir=scaffold.feature_dir,
         mission_slug_formatted=mission_slug_formatted,
         meta=meta_build.meta,
@@ -808,8 +808,6 @@ def _create_mission_core_impl(
         purpose=purpose,
         normalized_friendly_name=normalized_friendly_name,
         spec_file=scaffold.spec_file,
-        lifecycle_root=roots.owned.repository_root if roots.owned is not None else None,
-        status_dir=coord_seed.status_dir,
     )
 
     if coord_seed.status_dir is not None:
@@ -838,8 +836,6 @@ def _create_mission_core_impl(
         coordination_branch_created=meta_build.coordination_branch_created,
         resolved_root=resolved_root,
         owned_create_root=roots.owned,
-        created_event=created_event,
-        phase_event=phase_event,
         status_log_path=(coord_seed.status_dir / "status.events.jsonl") if coord_seed.status_dir is not None else None,
     )
     result.target_replacement = target_replacement
