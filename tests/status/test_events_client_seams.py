@@ -159,6 +159,17 @@ def test_draining_or_a_refused_token_reads_the_endpoint_file_again(scripted: Any
 
 
 @pytest.mark.fast
+def test_a_refused_token_is_answered_by_one_reread_of_the_endpoint_file(scripted: Any) -> None:
+    token = _api_exception(write_client_pkg, 401, {"code": "WRITE_TOKEN_INVALID", "status": 401, "title": "t"})
+    seam, api, _, endpoint_reads = scripted([token, token, _ack("01AAAAAAAAAAAAAAAAAAAAAAAA")])
+    with pytest.raises(StatusWriteRefused) as excinfo:
+        seam.record_transition_unit(_MISSION, _UNIT, idempotency_key=_KEY)
+    assert excinfo.value.code is CoreWriteCode.SERVICE_UNAVAILABLE
+    assert "endpoint.json was read again" in str(excinfo.value)
+    assert len(api.calls) == 2 and len(endpoint_reads) == 2
+
+
+@pytest.mark.fast
 def test_a_lost_response_is_retried_with_the_same_key_and_a_fresh_sent_at(scripted: Any) -> None:
     seam, api, _, _ = scripted([urllib3.exceptions.ProtocolError("connection reset"), _ack("01AAAAAAAAAAAAAAAAAAAAAAAA")])
     assert seam.record_transition_unit(_MISSION, object(), idempotency_key=_KEY) == ("01AAAAAAAAAAAAAAAAAAAAAAAA",)  # type: ignore[arg-type]
@@ -272,11 +283,59 @@ def _anomaly(reason: str, **fields: Any) -> dict[str, Any]:
     ],
 )
 def test_a_404_is_ledger_not_found_on_every_accessor_never_emptiness(read_scripted: Any, accessor: Callable[[EventsReadClient], Any], route: str) -> None:
-    seam, _ = read_scripted({route: [_api_exception(status_client, 404, {"code": "not_found", "status": 404, "title": "t"})]})
+    """No ledger: every route answers 404, the overview included, so a work-package route's 404 stays the ledger outcome."""
+    script = {route: [_not_found()]}
+    if route != "get_mission":
+        script["get_mission"] = [_not_found()]
+    seam, _ = read_scripted(script)
     with pytest.raises(StatusReadRefused) as excinfo:
         accessor(seam)
     assert excinfo.value.code is CoreReadCode.LEDGER_NOT_FOUND
     assert excinfo.value.error_code == "MISSION_LEDGER_NOT_FOUND"
+
+
+def _not_found() -> Any:
+    return _api_exception(status_client, 404, {"code": "not_found", "status": 404, "title": "t"})
+
+
+@pytest.mark.fast
+@pytest.mark.parametrize(
+    ("accessor", "route"),
+    [
+        (lambda seam: seam.work_package(_MISSION, "WP02"), "get_work_package"),
+        (lambda seam: seam.wp_history(_MISSION, "WP02"), "get_work_package_history"),
+    ],
+)
+def test_a_work_package_with_no_line_in_an_existing_ledger_is_its_own_outcome(read_scripted: Any, accessor: Callable[[EventsReadClient], Any], route: str) -> None:
+    """``WorkPackageNotFound`` is the same 404 as a missing ledger; the overview tells them apart, and it is never emptiness."""
+    seam, api = read_scripted({route: [_not_found()], "get_mission": [_overview()]})
+    with pytest.raises(StatusReadRefused) as excinfo:
+        accessor(seam)
+    assert excinfo.value.code is CoreReadCode.WP_NOT_RECORDED
+    assert excinfo.value.error_code == "STATUS_WP_NOT_RECORDED"
+    assert "work package WP02" in str(excinfo.value) and "no ledger" not in str(excinfo.value)
+    assert [name for name, _ in api.calls] == [route, "get_mission"]
+
+
+@pytest.mark.fast
+def test_a_work_package_404_whose_overview_is_refused_otherwise_raises_that_refusal(read_scripted: Any) -> None:
+    unreadable = _api_exception(status_client, 500, {"code": "ledger_unreadable", "status": 500, "title": "t"})
+    seam, _ = read_scripted({"get_work_package": [_not_found()], "get_mission": [unreadable]})
+    with pytest.raises(StatusReadRefused) as excinfo:
+        seam.work_package(_MISSION, "WP02")
+    assert excinfo.value.code is CoreReadCode.LEDGER_UNREADABLE
+
+
+@pytest.mark.fast
+def test_an_unparseable_overview_is_named_without_a_count_and_never_reads_itself_again(read_scripted: Any) -> None:
+    """The count comes from the overview; when the overview itself answers 409 it is unknown, and the seam reads it once."""
+    unparseable = _api_exception(status_client, 409, {"code": "ledger_unparseable", "status": 409, "title": "t"})
+    seam, api = read_scripted({"get_mission": [unparseable]})
+    with pytest.raises(StatusReadRefused) as excinfo:
+        seam.mission_overview(_MISSION)
+    assert excinfo.value.code is CoreReadCode.LEDGER_UNPARSEABLE
+    assert excinfo.value.unparseable_lines is None
+    assert len(api.calls) == 1
 
 
 @pytest.mark.fast
@@ -467,10 +526,32 @@ def test_write_protocol_major_1_is_refused_by_the_real_service(services: EventsS
 @pytest.mark.integration
 def test_a_mission_the_storage_holds_no_ledger_of_is_never_read_as_empty(services: EventsServices) -> None:
     read = services.read_seam()
-    for accessor in (read.mission_overview, read.wp_history):
+    absent = new_mission_id()
+    accessors: list[Callable[[], Any]] = [
+        lambda: read.mission_overview(absent),
+        lambda: read.wp_history(absent),
+        lambda: read.work_package(absent, "WP01"),
+        lambda: read.wp_history(absent, "WP01"),
+        lambda: read.mission_history(absent),
+    ]
+    for accessor in accessors:
         with pytest.raises(StatusReadRefused) as excinfo:
-            accessor(new_mission_id())
+            accessor()
         assert excinfo.value.code is CoreReadCode.LEDGER_NOT_FOUND
+
+
+@pytest.mark.integration
+def test_a_work_package_with_no_line_in_a_real_ledger_is_not_a_missing_ledger(services: EventsServices) -> None:
+    """The reviewer's reproduction: write WP01 of a new Mission, then read WP02."""
+    mission = new_mission_id()
+    services.write_seam().record_transition_unit(mission, transition_unit(mission, "WP01", None, "planned"), idempotency_key=f"{mission}:1")
+    read = services.read_seam()
+    assert [wp.wp_id for wp in read.mission_overview(mission).work_packages or []] == ["WP01"]
+    for accessor in (lambda: read.work_package(mission, "WP02"), lambda: read.wp_history(mission, "WP02")):
+        with pytest.raises(StatusReadRefused) as excinfo:
+            accessor()
+        assert excinfo.value.code is CoreReadCode.WP_NOT_RECORDED
+        assert "WP02" in str(excinfo.value)
 
 
 @pytest.mark.integration

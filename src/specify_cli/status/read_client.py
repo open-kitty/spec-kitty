@@ -15,9 +15,15 @@ unchanged until it is null; Core never builds a cursor from an ``event_id``. Eve
 given. Records that share an ``event_id`` are served as one record (JCS-equal duplicates) or as none
 (a conflicting identity, reported as an anomaly): this applies the contract's stated rule, it is no fold.
 
-A refusal is never read as emptiness: a ``404`` is ``MISSION_LEDGER_NOT_FOUND`` on every accessor,
-never an empty overview, zero work packages or an empty history. ``409 ledger_unparseable`` is
-``STATUS_LEDGER_UNPARSEABLE`` with the count of unparseable lines the overview reports. Codes and
+A refusal is never read as emptiness: a ``404`` is never an empty overview, zero work packages or an
+empty history. Where the Mission has no ledger it is ``MISSION_LEDGER_NOT_FOUND`` on every accessor.
+The two work-package routes (:meth:`EventsReadClient.work_package`, :meth:`EventsReadClient.wp_history`
+with a ``wp_id``) answer the same ``404 not_found`` when the ledger exists but holds no line of that
+work package; the seam tells the cases apart by the overview (``getMission`` answers 404 only when there
+is no ledger) and raises ``STATUS_WP_NOT_RECORDED`` for the second: a refusal (:class:`StatusReadRefused`),
+not a typed empty value, so a caller that asks for a work package's state always gets one or a named
+refusal. ``409 ledger_unparseable`` is ``STATUS_LEDGER_UNPARSEABLE`` with the count of unparseable lines
+the overview reports, or no count (unknown) when the refused read was the overview itself. Codes and
 anomaly reasons are open enums: one Core does not know is carried by its own name.
 
 One overview is read per Mission per seam instance (the seam lives for one CLI invocation);
@@ -63,8 +69,10 @@ EndpointProvider = Callable[[], ServiceEndpoint]
 class CoreReadCode(enum.StrEnum):
     """The named Core outcome of each read refusal (the contract's ``ReadRefusalCode``)."""
 
-    #: ``not_found`` (404): no ledger of the Mission (or, on a work-package route, no line of the work package).
+    #: ``not_found`` (404) where the Mission has no ledger (the overview answers 404 too).
     LEDGER_NOT_FOUND = "MISSION_LEDGER_NOT_FOUND"
+    #: ``not_found`` (404) on a work-package route while the Mission's ledger exists: no line of that work package.
+    WP_NOT_RECORDED = "STATUS_WP_NOT_RECORDED"
     #: ``ledger_unparseable`` (409): a ledger line needs repair by hand; the count comes with it.
     LEDGER_UNPARSEABLE = "STATUS_LEDGER_UNPARSEABLE"
     #: ``ledger_unreadable`` (500): the ledger exists and could not be read.
@@ -97,6 +105,14 @@ _CODE: dict[str, CoreReadCode] = {
     "token_invalid": CoreReadCode.SERVICE_UNAVAILABLE,
 }
 _TOKEN_INVALID = "token_invalid"  # noqa: S105 -- a refusal code name, not a credential
+
+
+class _Route(enum.Enum):
+    """Which kind of route a read used: it decides what a 404 or a 409 means."""
+
+    OVERVIEW = "overview"
+    WORK_PACKAGE = "work_package"
+    MISSION = "mission"
 
 
 class StatusReadRefused(StructuredError):
@@ -188,7 +204,10 @@ class EventsReadClient:
         """The Mission's overview with each work package's state (read once per seam instance)."""
         if mission_id not in self._overviews:
             self._overviews[mission_id] = self._read(
-                mission_id, f"the overview of Mission {mission_id}", lambda api: api.get_mission(mission_id, _request_timeout=REQUEST_TIMEOUT_S)
+                mission_id,
+                f"the overview of Mission {mission_id}",
+                lambda api: api.get_mission(mission_id, _request_timeout=REQUEST_TIMEOUT_S),
+                route=_Route.OVERVIEW,
             )
         return self._overviews[mission_id]
 
@@ -197,13 +216,21 @@ class EventsReadClient:
         self._overviews.pop(mission_id, None)
 
     def work_package(self, mission_id: str, wp_id: str) -> WorkPackageState:
+        """One work package's state; ``STATUS_WP_NOT_RECORDED`` when the Mission's ledger holds no line of it."""
         state: WorkPackageState = self._read(
-            mission_id, f"work package {wp_id} of Mission {mission_id}", lambda api: api.get_work_package(mission_id, wp_id, _request_timeout=REQUEST_TIMEOUT_S)
+            mission_id,
+            f"work package {wp_id} of Mission {mission_id}",
+            lambda api: api.get_work_package(mission_id, wp_id, _request_timeout=REQUEST_TIMEOUT_S),
+            route=_Route.WORK_PACKAGE,
+            wp_id=wp_id,
         )
         return state
 
     def wp_history(self, mission_id: str, wp_id: str | None = None) -> History:
-        """Every served work-package record of the Mission (or of *wp_id*), in record order, paged to the end."""
+        """Every served work-package record of the Mission (or of *wp_id*), in record order, paged to the end.
+
+        With *wp_id*, a ledger that holds no line of it is ``STATUS_WP_NOT_RECORDED``, never an empty history.
+        """
         what = f"the work-package history of Mission {mission_id}" + (f" ({wp_id})" if wp_id else "")
 
         def page(api: Any, after: str | None) -> Any:
@@ -211,7 +238,7 @@ class EventsReadClient:
                 return api.get_work_packages_history(mission_id, after=after, limit=HISTORY_PAGE_LIMIT, _request_timeout=REQUEST_TIMEOUT_S)
             return api.get_work_package_history(mission_id, wp_id, after=after, limit=HISTORY_PAGE_LIMIT, _request_timeout=REQUEST_TIMEOUT_S)
 
-        return self._history(mission_id, what, page)
+        return self._history(mission_id, what, page, route=_Route.WORK_PACKAGE if wp_id else _Route.MISSION, wp_id=wp_id)
 
     def mission_history(self, mission_id: str, event_types: Sequence[str] = (), order: str = "asc", limit: int | None = None) -> History:
         """The Mission-level rows, optionally filtered by event type; *limit* bounds the rows returned (``None``: every row)."""
@@ -227,24 +254,24 @@ class EventsReadClient:
 
     # -- paging and refusals ------------------------------------------------------------------------
 
-    def _history(self, mission_id: str, what: str, page: Callable[[Any, str | None], Any]) -> History:
+    def _history(self, mission_id: str, what: str, page: Callable[[Any, str | None], Any], *, route: _Route = _Route.MISSION, wp_id: str | None = None) -> History:
         rows: list[WorkPackageHistoryItem | MissionHistoryItem] = []
         anomalies: list[Anomaly] = []
-        for served in self._pages(mission_id, what, page):
+        for served in self._pages(mission_id, what, page, route=route, wp_id=wp_id):
             rows.extend(served.rows)
             anomalies.extend(_anomaly(raw) for raw in served.anomalies)
         return History(tuple(rows), tuple(anomalies))
 
-    def _pages(self, mission_id: str, what: str, page: Callable[[Any, str | None], Any]) -> Iterator[Any]:
+    def _pages(self, mission_id: str, what: str, page: Callable[[Any, str | None], Any], *, route: _Route, wp_id: str | None) -> Iterator[Any]:
         after: str | None = None
         while True:
-            served = self._read(mission_id, what, functools.partial(_call_page, page, after))
+            served = self._read(mission_id, what, functools.partial(_call_page, page, after), route=route, wp_id=wp_id)
             yield served
             after = served.next
             if after is None:
                 return
 
-    def _read(self, mission_id: str, what: str, call: Callable[[Any], T]) -> T:
+    def _read(self, mission_id: str, what: str, call: Callable[[Any], T], *, route: _Route = _Route.MISSION, wp_id: str | None = None) -> T:
         import openkitty_events_mission_status_client as client
 
         for attempt in (1, 2):
@@ -255,24 +282,41 @@ class EventsReadClient:
                 if problem.code == _TOKEN_INVALID and attempt == 1:
                     self._api = None  # read endpoint.json again
                     continue
-                raise self._refusal(mission_id, what, problem) from None
+                raise self._refusal(mission_id, what, problem, route=route, wp_id=wp_id) from None
             except urllib3.exceptions.HTTPError as exc:
                 raise StatusReadRefused(
                     CoreReadCode.SERVICE_UNREACHABLE, f"{what} could not be read: the read service did not answer ({type(exc).__name__})"
                 ) from None
         raise AssertionError("unreachable: the second attempt returns or raises")  # pragma: no cover
 
-    def _refusal(self, mission_id: str, what: str, problem: _Problem) -> StatusReadRefused:
+    def _refusal(self, mission_id: str, what: str, problem: _Problem, *, route: _Route, wp_id: str | None) -> StatusReadRefused:
         code = _CODE.get(problem.code or "", CoreReadCode.UNKNOWN_REFUSAL)
         message = f"{what} was refused with {problem.code!r} (HTTP {problem.status})"
-        if code is CoreReadCode.LEDGER_NOT_FOUND:
+        if code is CoreReadCode.LEDGER_NOT_FOUND and route is _Route.WORK_PACKAGE and self._ledger_exists(mission_id):
+            code = CoreReadCode.WP_NOT_RECORDED
+            message = f"{what}: the Mission's ledger holds no line of work package {wp_id}"
+        elif code is CoreReadCode.LEDGER_NOT_FOUND:
             message = f"{what}: the Events storage holds no ledger of Mission {mission_id}"
         if problem.detail:
             message = f"{message}: {problem.detail}"
-        count = self._unparseable_lines(mission_id) if code is CoreReadCode.LEDGER_UNPARSEABLE else None
+        # The count comes from the overview; when the overview itself was refused, it is unknown (never a second read).
+        count = self._unparseable_lines(mission_id) if code is CoreReadCode.LEDGER_UNPARSEABLE and route is not _Route.OVERVIEW else None
         if count is not None:
             message = f"{message} ({count} unparseable line(s); repair them by hand)"
         return StatusReadRefused(code, message, events_code=problem.code, status=problem.status, unparseable_lines=count)
+
+    def _ledger_exists(self, mission_id: str) -> bool:
+        """Whether the Mission has a ledger: the overview answers 404 only when it has none.
+
+        Any other refusal of the overview is raised as itself: the seam cannot tell the two 404s apart then.
+        """
+        try:
+            self.mission_overview(mission_id)
+        except StatusReadRefused as refusal:
+            if refusal.code is CoreReadCode.LEDGER_NOT_FOUND:
+                return False
+            raise
+        return True
 
     def _unparseable_lines(self, mission_id: str) -> int | None:
         """How many unparseable lines the Mission's ledgers hold, as the overview reports them (the 409 body names none)."""
