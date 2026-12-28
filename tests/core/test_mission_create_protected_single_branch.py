@@ -33,7 +33,7 @@ from specify_cli.core import mission_creation
 from specify_cli.core.mission_creation import MissionCreationError, MissionCreationResult, _create_mission_core_failure_atomic
 
 from tests._factories import make_mission, provision_test_charter
-from tests.core._mission_create_golden import branch_tips, build_repo, observe_state
+from tests.core._mission_create_repo import branch_tips, build_repo, observe_state
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 

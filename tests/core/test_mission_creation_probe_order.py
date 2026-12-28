@@ -36,7 +36,7 @@ import pytest
 from mission_runtime import MissionTopology
 from specify_cli.core.mission_creation import _create_mission_core_failure_atomic, create_mission_core
 from specify_cli.lanes.branch_naming import resolve_mid8
-from tests.core._mission_create_golden import PRIMARY_BRANCH, build_repo, git
+from tests.core._mission_create_repo import PRIMARY_BRANCH, build_repo, git
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 

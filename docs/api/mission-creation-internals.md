@@ -97,6 +97,6 @@ The public signature of `create_mission_core` does not carry them.
    in. Keep the order in which facts are probed, so an error still raises at the
    same point.
 
-Behaviour of the whole create path is pinned by the golden matrix in
-`tests/core/test_mission_creation_golden_*.py` and the CLI golden in
+Behaviour of the create path is verified by behavioural tests of each guarantee
+(`tests/core/test_mission_creat*.py`, `tests/core/test_mission_create_*.py`) and the CLI golden in
 `tests/specify_cli/cli/commands/agent/test_mission_create_golden_cli.py`.

@@ -23,7 +23,7 @@ from mission_runtime import MissionTopology
 from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, PROVENANCE_FILE, recorded_digest, supplied_definition
 from specify_cli import app as root_app
 from specify_cli.core.mission_creation import create_mission_core
-from tests.core._mission_create_golden import TOPIC_BRANCH, branch_tips, build_repo, git, observe_state
+from tests.core._mission_create_repo import TOPIC_BRANCH, branch_tips, build_repo, git, observe_state
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 

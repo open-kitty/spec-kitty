@@ -16865,6 +16865,38 @@
       "kind": "retired",
       "mission": "op-01MAWM7P4031Y43WAGY8ZSGMYB",
       "work_package": null
+    },
+    {
+      "file": "tests/core/test_mission_creation_golden_flat.py",
+      "kind": "retired",
+      "subject": "create_mission_core (the mission-creation-degod-01M44467 behaviour-freeze matrix: tests/core/_mission_create_golden.py and tests/core/golden/mission_create_*.json)",
+      "reason": "a characterisation snapshot captured from the implementation (SPEC_KITTY_REGEN_GOLDEN=1) to prove the degod decomposition changed nothing; that refactor is done and no spec, ADR or contract states the recorded outputs, so a legitimate change regenerated it wholesale (42 of 58 cells for the #8626 Open Packs re-pin, which only added lifecycle and guard files to the recorded definition); the guarantees it held are verified directly by flat topology x flag cells: test_mission_creation_decomposition.py (result and meta shape, flags present only when true, status log, scaffold commit boundary), test_mission_create_idempotency_guard.py and test_mission_create_discarded_prior.py (abandoned prior, other-type prior), test_issue_2693_mission_create_clean_scaffold_guard.py (nothing left undisclosed); its documentation cells had become MISSION_DEFINITION_NOT_FOUND refusals, covered by test_explicit_supply_journey.py; that the recorded definition is the supplied one is verified by test_mission_type_not_chosen.py::test_create_records_exactly_the_supplied_definition_under_its_fingerprint",
+      "mission": null,
+      "work_package": null
+    },
+    {
+      "file": "tests/core/test_mission_creation_golden_coord.py",
+      "kind": "retired",
+      "subject": "create_mission_core (the mission-creation-degod-01M44467 behaviour-freeze matrix: tests/core/_mission_create_golden.py and tests/core/golden/mission_create_*.json)",
+      "reason": "a characterisation snapshot captured from the implementation (SPEC_KITTY_REGEN_GOLDEN=1) to prove the degod decomposition changed nothing; that refactor is done and no spec, ADR or contract states the recorded outputs, so a legitimate change regenerated it wholesale (42 of 58 cells for the #8626 Open Packs re-pin, which only added lifecycle and guard files to the recorded definition); the guarantees it held are verified directly by coordination cells: test_mission_create_coord_status_placement.py, test_mission_create_coord_status_seed.py, test_mission_creation_topology.py, test_mission_creation_decomposition.py::test_coord_topology_writes_coordination_branch, tests/coordination (force recreate); that the recorded definition is the supplied one is verified by test_mission_type_not_chosen.py::test_create_records_exactly_the_supplied_definition_under_its_fingerprint",
+      "mission": null,
+      "work_package": null
+    },
+    {
+      "file": "tests/core/test_mission_creation_golden_protected.py",
+      "kind": "retired",
+      "subject": "create_mission_core (the mission-creation-degod-01M44467 behaviour-freeze matrix: tests/core/_mission_create_golden.py and tests/core/golden/mission_create_*.json)",
+      "reason": "a characterisation snapshot captured from the implementation (SPEC_KITTY_REGEN_GOLDEN=1) to prove the degod decomposition changed nothing; that refactor is done and no spec, ADR or contract states the recorded outputs, so a legitimate change regenerated it wholesale (42 of 58 cells for the #8626 Open Packs re-pin, which only added lifecycle and guard files to the recorded definition); the guarantees it held are verified directly by protected and owned cells: test_mission_create_protected_single_branch.py (mint, commit_to_target, LANES_PROTECTED_TARGET_REFUSED, primary with no remote or configuration), test_mission_create_protected_retry.py (a configured non-primary target takes the mint path), test_mission_creation_decisions.py, test_mission_creation_decomposition.py and tests/specify_cli/cli/commands/agent/test_mission_create_golden_cli.py (owned create); that the recorded definition is the supplied one is verified by test_mission_type_not_chosen.py::test_create_records_exactly_the_supplied_definition_under_its_fingerprint",
+      "mission": null,
+      "work_package": null
+    },
+    {
+      "file": "tests/core/test_mission_creation_golden_refusals.py",
+      "kind": "retired",
+      "subject": "create_mission_core (the mission-creation-degod-01M44467 behaviour-freeze matrix: tests/core/_mission_create_golden.py and tests/core/golden/mission_create_*.json)",
+      "reason": "a characterisation snapshot captured from the implementation (SPEC_KITTY_REGEN_GOLDEN=1) to prove the degod decomposition changed nothing; that refactor is done and no spec, ADR or contract states the recorded outputs, so a legitimate change regenerated it wholesale (42 of 58 cells for the #8626 Open Packs re-pin, which only added lifecycle and guard files to the recorded definition); the guarantees it held are verified directly by refusal cells: test_mission_creation_decomposition.py, test_mission_create_protected_single_branch.py, test_mission_create_protected_retry.py, test_mission_creation_refusal_rows.py, test_mission_creation_invariants.py (restore order), test_mission_create_coord_seed_rollback.py, test_mission_creation_unborn_head.py; the malformed-configuration cells by the new test_mission_create_protected_single_branch.py::test_unreadable_protection_config_refuses_the_create_and_writes_nothing; that the recorded definition is the supplied one is verified by test_mission_type_not_chosen.py::test_create_records_exactly_the_supplied_definition_under_its_fingerprint",
+      "mission": null,
+      "work_package": null
     }
   ]
 }

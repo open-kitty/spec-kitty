@@ -31,8 +31,8 @@ Regenerate with ``SPEC_KITTY_REGEN_GOLDEN=1 pytest <this file> -n0``.  The
 snapshot keeps its recorded ``base_commit``; only cells are rewritten.
 
 The harness below is vendored (not imported from ``tests/_factories/coord_mission.py``)
-and the normaliser is duplicated from ``tests/core/_mission_create_golden.py`` by
-design, so the CLI pin stays independent of both.  Regenerate only for an intended
+and the normaliser is its own (the core-level golden matrix it was duplicated from is
+retired), so the CLI pin stays independent of the factory.  Regenerate only for an intended
 behaviour change (``SPEC_KITTY_REGEN_GOLDEN=1``, serial).
 """
 
