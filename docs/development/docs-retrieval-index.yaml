@@ -3706,6 +3706,7 @@ pages:
     - {slug: "spec-kitty-mission-close", text: "spec-kitty mission close", level: 2}
     - {slug: "spec-kitty-mission-current", text: "spec-kitty mission current", level: 2}
     - {slug: "spec-kitty-mission-follow-up", text: "spec-kitty mission follow-up", level: 2}
+    - {slug: "spec-kitty-mission-grant", text: "spec-kitty mission grant", level: 2}
     - {slug: "spec-kitty-mission-list", text: "spec-kitty mission list", level: 2}
     - {slug: "spec-kitty-mission-record", text: "spec-kitty mission record", level: 2}
     - {slug: "spec-kitty-mission-reopen", text: "spec-kitty mission reopen", level: 2}
@@ -3717,6 +3718,7 @@ pages:
     - {slug: "spec-kitty-mission-type-close", text: "spec-kitty mission-type close", level: 2}
     - {slug: "spec-kitty-mission-type-current", text: "spec-kitty mission-type current", level: 2}
     - {slug: "spec-kitty-mission-type-follow-up", text: "spec-kitty mission-type follow-up", level: 2}
+    - {slug: "spec-kitty-mission-type-grant", text: "spec-kitty mission-type grant", level: 2}
     - {slug: "spec-kitty-mission-type-list", text: "spec-kitty mission-type list", level: 2}
     - {slug: "spec-kitty-mission-type-record", text: "spec-kitty mission-type record", level: 2}
     - {slug: "spec-kitty-mission-type-reopen", text: "spec-kitty mission-type reopen", level: 2}
