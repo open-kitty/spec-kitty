@@ -1,7 +1,4 @@
-"""Assign immutable identity fields to Missions and work packages.
-
-- :func:`backfill_wp_ids` – write ``work_package_id``, ``wp_code``, and
-  ``mission_id`` to each WP frontmatter file under ``tasks/``.
+"""Assign immutable identity fields to Missions.
 
 WP04 additions (FR-013, FR-014, FR-050, FR-051):
 
@@ -17,7 +14,6 @@ overwritten.
 from __future__ import annotations
 
 import logging
-import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -29,9 +25,6 @@ from specify_cli.status import mission_write_lock
 from specify_cli.meta_keys import MISSION_ID_KEY, MISSION_NUMBER_KEY
 
 logger = logging.getLogger(__name__)
-
-# Pattern that matches WP filenames like "WP01-some-title.md" or "WP01.md"
-_WP_CODE_RE = re.compile(r"^(WP\d{2,})")
 
 
 def _generate_ulid() -> str:
@@ -304,78 +297,3 @@ def backfill_repo(
         results.append(result)
 
     return results
-
-
-def backfill_wp_ids(feature_dir: Path, mission_id: str) -> dict[str, str]:
-    """Assign ``work_package_id``, ``wp_code``, and ``mission_id`` to each WP.
-
-    Scans ``<feature_dir>/tasks/WP*.md`` for work-package frontmatter files.
-    For each WP that does not already have a ``work_package_id``, a ULID is
-    generated and written.  ``wp_code`` is derived from the filename (e.g.
-    ``WP01-foo.md → "WP01"``).  ``mission_id`` is always written (it may
-    already be correct but we set it explicitly for consistency).
-
-    Uses the existing :class:`~specify_cli.frontmatter.FrontmatterManager` for
-    round-trip-safe reading and writing.
-
-    Args:
-        feature_dir: Path to the feature directory (e.g. ``kitty-specs/057-…``).
-        mission_id:  ULID string for the parent feature's ``mission_id``.
-
-    Returns:
-        Mapping of ``wp_code → work_package_id`` for every WP file found.
-    """
-    from specify_cli.frontmatter import FrontmatterManager
-
-    tasks_dir = feature_dir / "tasks"
-    mapping: dict[str, str] = {}
-
-    if not tasks_dir.is_dir():
-        logger.debug("No tasks/ directory in %s — skipping WP ID backfill", feature_dir.name)
-        return mapping
-
-    manager = FrontmatterManager()
-
-    for wp_file in sorted(tasks_dir.glob("WP*.md")):
-        # Derive wp_code from filename
-        m = _WP_CODE_RE.match(wp_file.stem)
-        if not m:
-            logger.warning("Cannot derive wp_code from filename %s — skipping", wp_file.name)
-            continue
-        wp_code = m.group(1)
-
-        try:
-            frontmatter, body = manager.read(wp_file)
-        except Exception as exc:
-            logger.warning("Cannot read frontmatter from %s: %s — skipping", wp_file.name, exc)
-            continue
-
-        updates: dict[str, Any] = {}
-
-        # mission_id — always propagate
-        if frontmatter.get("mission_id") != mission_id:  # MIGRATION-ONLY: raw dict read-mutate-write
-            updates["mission_id"] = mission_id
-
-        # wp_code — set if missing
-        if "wp_code" not in frontmatter:
-            updates["wp_code"] = wp_code
-
-        # work_package_id — only generate if absent
-        if "work_package_id" not in frontmatter:
-            new_wp_id = _generate_ulid()
-            updates["work_package_id"] = new_wp_id
-            logger.info("Assigned work_package_id=%s to %s", new_wp_id, wp_file.name)
-        else:
-            logger.debug(
-                "work_package_id already set for %s: %s",
-                wp_file.name,
-                frontmatter["work_package_id"],
-            )
-
-        if updates:
-            frontmatter.update(updates)
-            manager.write(wp_file, frontmatter, body)
-
-        mapping[wp_code] = frontmatter.get("work_package_id") or updates.get("work_package_id", "")  # MIGRATION-ONLY: raw dict read-mutate-write
-
-    return mapping

@@ -50,7 +50,6 @@ _SCANNED_DIRS = ("src/specify_cli/upgrade/migrations", "src/specify_cli/migratio
 _FILTERS = "filters with is_mission_dir"
 _REQUIRES_META = "touches only a directory that already has meta.json, which is never residue (is_kitty_specs_residue)"
 _READ_ONLY = "read-only"
-_GUARDED_DOWNSTREAM = "the shared seam it writes through checks is_mission_dir"
 _SUPERSEDED = "shipped migration registered as a no-op; its walk never runs"
 
 #: (module, enclosing function) -> how a residue directory is handled.
