@@ -1537,6 +1537,29 @@
       "status": "resolved",
       "step_id": null,
       "summary_json": null
+    },
+    {
+      "created_at": "2026-12-28T22:17:14.535107Z",
+      "decision_id": "01MAZBNB17R3P1ZBY2RBB12W8N",
+      "final_answer": "Empty owned_files = owes none",
+      "input_key": "no-implementation-wp-route",
+      "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
+      "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
+      "opened_by": "stijn",
+      "options": [
+        "Force route now, explicit later",
+        "Empty owned_files = owes none"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "How does a WP that legitimately owes no implementation reach done under the v0.6.0 implementation-ready guard?",
+      "rationale": "Operator ruling 2026-12-28 (AskUserQuestion): an authored empty owned_files list declares no implementation and passes implementation-ready (Core evaluator, #8630); reverses the #7149 reading for the guard. open-packs #553 re-aimed to descriptions only; the done re-check stays.",
+      "resolved_at": "2026-12-28T22:17:20.857974Z",
+      "resolved_by": "stijn",
+      "slot_key": "no-implementation-wp-route",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
     }
   ],
   "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
