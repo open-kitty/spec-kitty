@@ -220,7 +220,7 @@ def test_recreate_of_existing_mission_reports_mission_already_exists(tmp_path: P
 
 
 def test_public_live_duplicate_refusal_never_remints(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The historical golden row refuses before identity mint or any write."""
+    """A live prior refuses the recreate before an identity mint or any write."""
     repo = build_repo(tmp_path, target="main", protected=("main",))
     slug = "ref-protected-recreate"
 
@@ -242,8 +242,8 @@ def test_public_live_duplicate_refusal_never_remints(tmp_path: Path, monkeypatch
     def unexpected_mint() -> str:
         pytest.fail("the public live-prior refusal must precede a second identity mint")
 
-    # Narrow fault detector outside the zero-patch golden set. The refusal and
-    # repository effects still execute through the real public create path.
+    # A narrow fault detector: the refusal and its repository effects still run
+    # through the real public create path.
     monkeypatch.setattr(mission_creation, "_mint_mission_id", unexpected_mint)
     with pytest.raises(MissionCreationError) as error:
         create()
@@ -282,6 +282,32 @@ def test_protected_recreate_guard_cannot_be_masked_by_live_duplicate(tmp_path: P
 
     assert error.value.error_code == "MISSION_ALREADY_EXISTS"
     assert "Refusing to overwrite an existing mission." in str(error.value)
+    assert observe_state(repo, base_tips=tips) == before
+
+
+@pytest.mark.parametrize(
+    "protection_block",
+    ["\nprotection: [unclosed\n", "\nprotection:\n  protected_branches: main\n"],
+    ids=["invalid_yaml", "protected_branches_not_a_list"],
+)
+@pytest.mark.parametrize("target", ["topic", "main"])
+def test_unreadable_protection_config_refuses_the_create_and_writes_nothing(tmp_path: Path, protection_block: str, target: str) -> None:
+    """Fail closed: a create never guesses which branches are protected."""
+    from specify_cli.git.protection_policy import ProtectionConfigError
+
+    repo = build_repo(tmp_path, target=target)
+    config = repo / ".kittify" / "config.yaml"
+    config.write_text((config.read_text(encoding="utf-8") if config.exists() else "") + protection_block, encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "break the protection config")
+    tips = branch_tips(repo)
+    before = observe_state(repo, base_tips=tips)
+
+    with pytest.raises(ProtectionConfigError):
+        mission_creation.create_mission_core(
+            repo, "unreadable-protection", topology=MissionTopology.SINGLE_BRANCH, allow_worktree_context=True, mission="software-dev"
+        )
+
     assert observe_state(repo, base_tips=tips) == before
 
 
