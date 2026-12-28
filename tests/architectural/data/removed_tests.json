@@ -17299,6 +17299,1170 @@
       "kind": "subject_deleted",
       "mission": "op-01MAZ0BP556YDRBT9ESS847XPN",
       "work_package": null
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_service_terminal.py",
+      "test": "test_resolve_idempotent_emits_no_second_event",
+      "kind": "retired",
+      "subject": "an identical resolve retry appends no second terminal row to status.events.jsonl",
+      "reason": "displaced to spec-kitty-events: a keyed retry whose rows equal the stored write appends nothing and answers the first ids (tests/scenarios/mission-rows/retry/retry.feature, PR-EVENTS-MISSION-ROWS-004). Core keeps test_resolve_twice_same_answer_is_idempotent: the retry is the same keyed write",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_service_terminal.py",
+      "test": "test_retry_with_unreadable_log_fails_closed",
+      "kind": "subject_deleted",
+      "subject": "service._terminal_event_exists reading a corrupt status.events.jsonl (DecisionEventLogReadError)",
+      "reason": "the local decision log and its read are retired; Core sends the keyed write and reads no log",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_service_terminal.py",
+      "test": "test_retry_with_absent_log_writes_one_terminal_event",
+      "kind": "subject_deleted",
+      "subject": "service._terminal_event_exists on an absent status.events.jsonl",
+      "reason": "the local decision log is retired; the retry is the keyed write (test_retried_terminal_call_sends_the_close)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_service_terminal.py",
+      "test": "test_retry_repair_ignores_other_decisions_terminal_rows",
+      "kind": "subject_deleted",
+      "subject": "service._terminal_event_exists matching on decision_point_id among other decisions rows",
+      "reason": "Core no longer reads the log to decide a repair; the key names the decision (test_retried_terminal_call_sends_the_close asserts it)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_service_terminal.py",
+      "test": "test_defer_twice_same_rationale_is_idempotent",
+      "kind": "retired",
+      "subject": "defer retry writes no second row",
+      "reason": "folded into test_repeat_with_same_rationale_is_idempotent[defer] (the retry is the same keyed write); the no-second-row half is displaced to spec-kitty-events (tests/scenarios/mission-rows/retry/retry.feature, PR-EVENTS-MISSION-ROWS-004)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_service_terminal.py",
+      "test": "test_cancel_twice_same_rationale_is_idempotent",
+      "kind": "retired",
+      "subject": "cancel retry writes no second row",
+      "reason": "folded into test_repeat_with_same_rationale_is_idempotent[cancel]; the no-second-row half is displaced to spec-kitty-events (tests/scenarios/mission-rows/retry/retry.feature, PR-EVENTS-MISSION-ROWS-004)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_service_terminal.py",
+      "test": "test_retried_terminal_call_writes_missing_event",
+      "kind": "retired",
+      "subject": "repair of a missing terminal row in status.events.jsonl",
+      "reason": "the local log is retired; the same guarantee (an interrupted close is finished by its retry) is kept by test_retried_terminal_call_sends_the_close, which asserts the keyed write Core sends",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_service_terminal.py",
+      "test": "test_retried_resolve_after_defer_repairs_missing_resolved_event",
+      "kind": "retired",
+      "subject": "repair of a missing terminal row in status.events.jsonl",
+      "reason": "the local log is retired; the same guarantee (an interrupted close is finished by its retry) is kept by test_retried_resolve_after_defer_sends_the_resolved_row, which asserts the keyed write Core sends",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_service_terminal.py",
+      "test": "test_repair_event_write_failure_raises_event_repair_failed",
+      "kind": "retired",
+      "subject": "repair of a missing terminal row in status.events.jsonl",
+      "reason": "the local log is retired; the same guarantee (an interrupted close is finished by its retry) is kept by test_repair_write_failure_raises_event_repair_failed, which asserts the keyed write Core sends",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_service_terminal.py",
+      "test": "test_retry_on_consistent_decision_writes_nothing",
+      "kind": "retired",
+      "subject": "a consistent retry leaves the index, artifact and status.events.jsonl untouched",
+      "reason": "the local log is retired; the index/artifact half is kept by test_retry_on_consistent_decision_leaves_local_files_untouched; that the keyed re-send appends nothing is displaced to spec-kitty-events (tests/scenarios/mission-rows/retry/retry.feature, PR-EVENTS-MISSION-ROWS-004)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_service_idempotency.py",
+      "test": "test_second_open_no_new_event_emitted_when_event_exists",
+      "kind": "retired",
+      "subject": "an identical open appends no second opening to status.events.jsonl",
+      "reason": "displaced to spec-kitty-events: a keyed retry with equal rows appends nothing (tests/scenarios/mission-rows/retry/retry.feature, PR-EVENTS-MISSION-ROWS-004). Core keeps test_second_open_resends_the_same_opening: the re-send is the same keyed write",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_service_idempotency.py",
+      "test": "test_idempotent_retry_repairs_missing_opened_event",
+      "kind": "retired",
+      "subject": "repair of a missing opening row in status.events.jsonl",
+      "reason": "the local log is retired; kept as test_idempotent_retry_sends_the_opening_an_interrupted_open_never_sent (the keyed write Core sends)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_service_idempotency.py",
+      "test": "test_idempotent_retry_without_persisted_actor_fails_closed",
+      "kind": "retired",
+      "subject": "EVENT_REPAIR_FAILED when the log lacks the opening and the entry has no opening actor",
+      "reason": "Core no longer reads the log to learn the opening is missing; an entry without its opening actor sends nothing (test_idempotent_retry_without_persisted_actor_sends_nothing)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_emit.py",
+      "test": "test_emit_decision_opened_writes_event",
+      "kind": "retired",
+      "subject": "decision rows appended to status.events.jsonl through the spec_kitty_events.decisionpoint payload models",
+      "reason": "the local append and the 12.x payload models are retired; the rows Core sends (one keyed write each, the Events 13 row types, the generated client payload) are asserted by the rewritten tests of this file",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_emit.py",
+      "test": "test_emit_decision_opened_event_type",
+      "kind": "retired",
+      "subject": "decision rows appended to status.events.jsonl through the spec_kitty_events.decisionpoint payload models",
+      "reason": "the local append and the 12.x payload models are retired; the rows Core sends (one keyed write each, the Events 13 row types, the generated client payload) are asserted by the rewritten tests of this file",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_emit.py",
+      "test": "test_emit_decision_opened_origin_surface",
+      "kind": "retired",
+      "subject": "decision rows appended to status.events.jsonl through the spec_kitty_events.decisionpoint payload models",
+      "reason": "the local append and the 12.x payload models are retired; the rows Core sends (one keyed write each, the Events 13 row types, the generated client payload) are asserted by the rewritten tests of this file",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_emit.py",
+      "test": "test_emit_decision_opened_payload_roundtrip",
+      "kind": "retired",
+      "subject": "decision rows appended to status.events.jsonl through the spec_kitty_events.decisionpoint payload models",
+      "reason": "the local append and the 12.x payload models are retired; the rows Core sends (one keyed write each, the Events 13 row types, the generated client payload) are asserted by the rewritten tests of this file",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_emit.py",
+      "test": "test_emit_decision_opened_step_id_wire_uses_slot_key_fallback",
+      "kind": "retired",
+      "subject": "decision rows appended to status.events.jsonl through the spec_kitty_events.decisionpoint payload models",
+      "reason": "the local append and the 12.x payload models are retired; the rows Core sends (one keyed write each, the Events 13 row types, the generated client payload) are asserted by the rewritten tests of this file",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_emit.py",
+      "test": "test_emit_decision_resolved_writes_resolved_event",
+      "kind": "retired",
+      "subject": "decision rows appended to status.events.jsonl through the spec_kitty_events.decisionpoint payload models",
+      "reason": "the local append and the 12.x payload models are retired; the rows Core sends (one keyed write each, the Events 13 row types, the generated client payload) are asserted by the rewritten tests of this file",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_emit.py",
+      "test": "test_emit_decision_resolved_payload_has_final_answer",
+      "kind": "retired",
+      "subject": "decision rows appended to status.events.jsonl through the spec_kitty_events.decisionpoint payload models",
+      "reason": "the local append and the 12.x payload models are retired; the rows Core sends (one keyed write each, the Events 13 row types, the generated client payload) are asserted by the rewritten tests of this file",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_emit.py",
+      "test": "test_emit_decision_resolved_payload_roundtrip",
+      "kind": "retired",
+      "subject": "decision rows appended to status.events.jsonl through the spec_kitty_events.decisionpoint payload models",
+      "reason": "the local append and the 12.x payload models are retired; the rows Core sends (one keyed write each, the Events 13 row types, the generated client payload) are asserted by the rewritten tests of this file",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_emit.py",
+      "test": "test_emit_decision_resolved_deferred_has_rationale",
+      "kind": "retired",
+      "subject": "decision rows appended to status.events.jsonl through the spec_kitty_events.decisionpoint payload models",
+      "reason": "the local append and the 12.x payload models are retired; the rows Core sends (one keyed write each, the Events 13 row types, the generated client payload) are asserted by the rewritten tests of this file",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_emit.py",
+      "test": "test_emit_decision_resolved_deferred_payload_roundtrip",
+      "kind": "retired",
+      "subject": "decision rows appended to status.events.jsonl through the spec_kitty_events.decisionpoint payload models",
+      "reason": "the local append and the 12.x payload models are retired; the rows Core sends (one keyed write each, the Events 13 row types, the generated client payload) are asserted by the rewritten tests of this file",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_emit.py",
+      "test": "test_opened_and_resolved_events_carry_the_recorded_mission_type",
+      "kind": "retired",
+      "subject": "decision rows appended to status.events.jsonl through the spec_kitty_events.decisionpoint payload models",
+      "reason": "the local append and the 12.x payload models are retired; the rows Core sends (one keyed write each, the Events 13 row types, the generated client payload) are asserted by the rewritten tests of this file",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_emit.py",
+      "test": "test_a_mission_with_no_recorded_type_is_refused_and_nothing_is_appended",
+      "kind": "retired",
+      "subject": "decision rows appended to status.events.jsonl through the spec_kitty_events.decisionpoint payload models",
+      "reason": "the local append and the 12.x payload models are retired; the rows Core sends (one keyed write each, the Events 13 row types, the generated client payload) are asserted by the rewritten tests of this file",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_emit.py",
+      "test": "test_emit_decision_opened_fanout_sees_the_append_already_durable",
+      "kind": "subject_deleted",
+      "subject": "emit._queue_decision_fanout (the event.publish envelope of a locally appended decision row)",
+      "reason": "the decision fan-out is retired with the local append: its envelope named the local log and the 12.x schema version, and open-core registers no handler",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_emit.py",
+      "test": "test_emit_decision_opened_fanout_envelope_matches_the_local_event",
+      "kind": "subject_deleted",
+      "subject": "emit._queue_decision_fanout (the event.publish envelope of a locally appended decision row)",
+      "reason": "the decision fan-out is retired with the local append: its envelope named the local log and the 12.x schema version, and open-core registers no handler",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_emit.py",
+      "test": "test_emit_decision_opened_survives_a_fanout_exception",
+      "kind": "subject_deleted",
+      "subject": "emit._queue_decision_fanout (the event.publish envelope of a locally appended decision row)",
+      "reason": "the decision fan-out is retired with the local append: its envelope named the local log and the 12.x schema version, and open-core registers no handler",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_emit.py",
+      "test": "test_emit_decision_resolved_fanout_envelope_matches_the_local_event",
+      "kind": "subject_deleted",
+      "subject": "emit._queue_decision_fanout (the event.publish envelope of a locally appended decision row)",
+      "reason": "the decision fan-out is retired with the local append: its envelope named the local log and the 12.x schema version, and open-core registers no handler",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_emit.py",
+      "test": "test_emit_decision_resolved_survives_a_fanout_exception",
+      "kind": "subject_deleted",
+      "subject": "emit._queue_decision_fanout (the event.publish envelope of a locally appended decision row)",
+      "reason": "the decision fan-out is retired with the local append: its envelope named the local log and the 12.x schema version, and open-core registers no handler",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_emit_locking.py",
+      "kind": "subject_deleted",
+      "subject": "emit._append_raw_event / _count_rows: the locked local append and its line-count Lamport proxy",
+      "reason": "decision rows are written to the Events services, which mint ids and order by receipt; no local append, mission status lock or Lamport proxy remains",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_decisions_lock_log_anchor.py",
+      "kind": "subject_deleted",
+      "subject": "lock.decisions_write_locks / anchor_lock_path: the event-log anchor lock serialising decision writers across checkouts (#6765)",
+      "reason": "there is no local event log to anchor on; the service orders the Mission ledger. The ledger-dir sidecar lock stays (tests/specify_cli/decisions/test_decisions_lock.py)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_decisions_lock.py",
+      "test": "test_write_locks_refuse_through_the_same_contract_on_a_busy_anchor",
+      "kind": "subject_deleted",
+      "subject": "lock.decisions_write_locks on a busy anchor lock",
+      "reason": "the anchor lock is retired with the local event log",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_service_open_repair.py",
+      "test": "test_terminal_verb_after_interrupted_open_records_the_opening_first",
+      "kind": "retired",
+      "subject": "the opening appended to status.events.jsonl before the terminal row, folded locally",
+      "reason": "the local log is retired; kept as test_terminal_verb_after_interrupted_open_sends_the_opening_first (the rows Core sends, in order)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_service_open_repair.py",
+      "test": "test_terminal_retry_after_interrupted_open_and_terminal_repairs_both_rows",
+      "kind": "retired",
+      "subject": "one opening and one terminal row in status.events.jsonl after two interrupted calls and retries",
+      "reason": "that retries leave one row each is the keyed-retry guarantee, displaced to spec-kitty-events (tests/scenarios/mission-rows/retry/retry.feature, PR-EVENTS-MISSION-ROWS-004); the re-sends Core makes are asserted in test_service_terminal.py",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_service_open_repair.py",
+      "test": "test_idempotent_terminal_retry_records_an_opening_missing_before_the_fix",
+      "kind": "subject_deleted",
+      "subject": "a status.events.jsonl holding only a terminal row written before #4848",
+      "reason": "no local log remains to hold such a row; the opening is re-sent before every close (test_terminal_after_complete_open_resends_the_same_opening)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_service_open_repair.py",
+      "test": "test_terminal_verb_after_complete_open_writes_no_second_opening",
+      "kind": "retired",
+      "subject": "no second opening row appended",
+      "reason": "displaced to spec-kitty-events (keyed retry appends nothing, tests/scenarios/mission-rows/retry/retry.feature, PR-EVENTS-MISSION-ROWS-004); kept as test_terminal_after_complete_open_resends_the_same_opening",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_service_open_repair.py",
+      "test": "test_terminal_verb_skips_opening_repair_when_opening_actor_was_not_persisted",
+      "kind": "retired",
+      "subject": "legacy entry without opened_by",
+      "reason": "renamed test_terminal_verb_skips_the_opening_when_its_actor_was_not_persisted (sent rows instead of the local log)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_service_open_repair.py",
+      "test": "test_terminal_verb_reports_repair_failed_when_opening_append_fails",
+      "kind": "retired",
+      "subject": "failed opening append",
+      "reason": "renamed test_terminal_verb_reports_repair_failed_when_the_opening_write_fails",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_service_open_repair.py",
+      "test": "test_open_retry_after_failed_artifact_write_restores_artifact_and_opening",
+      "kind": "retired",
+      "subject": "artifact and opening restored",
+      "reason": "renamed test_open_retry_after_failed_artifact_write_restores_artifact_and_sends_the_opening; the second-retry-appends-nothing half is displaced to spec-kitty-events (tests/scenarios/mission-rows/retry/retry.feature, PR-EVENTS-MISSION-ROWS-004)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_service_open_repair.py",
+      "test": "test_open_retry_rewrites_a_missing_artifact_when_the_opening_is_present",
+      "kind": "retired",
+      "subject": "the retry appends no opening when the log holds it",
+      "reason": "Core no longer reads the log; kept as test_open_retry_rewrites_a_missing_artifact, the append-nothing half displaced to spec-kitty-events (tests/scenarios/mission-rows/retry/retry.feature, PR-EVENTS-MISSION-ROWS-004)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_service_open_concurrency.py",
+      "test": "test_retries_after_interrupted_open_write_one_opening",
+      "kind": "retired",
+      "subject": "one opening row in status.events.jsonl after concurrent retries",
+      "reason": "renamed test_retries_after_interrupted_open_send_one_opening: Core sends the same keyed opening; that the service appends it once is displaced to spec-kitty-events (tests/scenarios/mission-rows/retry/retry.feature, PR-EVENTS-MISSION-ROWS-004)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_service_open_concurrency.py",
+      "test": "test_serial_identical_opens_write_one_opening",
+      "kind": "retired",
+      "subject": "a serial identical open appends no second opening",
+      "reason": "duplicate of tests/specify_cli/decisions/test_service_idempotency.py::test_second_open_resends_the_same_opening; the append-nothing half is displaced to spec-kitty-events (tests/scenarios/mission-rows/retry/retry.feature, PR-EVENTS-MISSION-ROWS-004)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_service_open_concurrency.py",
+      "test": "test_serial_retries_after_interrupted_open_write_one_opening",
+      "kind": "retired",
+      "subject": "serial retries after an interrupted open append one opening",
+      "reason": "duplicate of test_service_idempotency.py::test_idempotent_retry_sends_the_opening_an_interrupted_open_never_sent; append-once displaced to spec-kitty-events (tests/scenarios/mission-rows/retry/retry.feature, PR-EVENTS-MISSION-ROWS-004)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_service_open_concurrency.py",
+      "test": "test_distinct_open_waits_without_bound_behind_open_held_on_status_lock",
+      "kind": "retired",
+      "subject": "an open waiting on the Mission status lock inside its local append",
+      "reason": "no decision write takes the status lock now; the unbounded wait is kept by test_distinct_open_waits_without_bound_behind_an_open_in_its_write",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_service_terminal_concurrency.py",
+      "test": "test_double_first_submit_writes_one_event",
+      "kind": "retired",
+      "subject": "two concurrent first submits leave one terminal row in status.events.jsonl",
+      "reason": "Core now sends both as the same keyed write (test_first_attempt_paused_after_index_save_blocks_identical_retry asserts it); that one row lands is displaced to spec-kitty-events (tests/scenarios/mission-rows/retry/retry.feature, PR-EVENTS-MISSION-ROWS-004)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_verify_integration.py",
+      "test": "test_verify_not_clean_on_forked_log",
+      "kind": "subject_deleted",
+      "subject": "decision verify reporting DECISION_LOG_FORKED (fork.detect_decision_forks over the PRIMARY and coordination copies of the local decision logs)",
+      "reason": "decision rows live in one service ledger per Mission, so there is no second local copy to fork; the stream comparison and its finding are retired",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_service_status_state_access.py",
+      "kind": "subject_deleted",
+      "subject": "service._write_mission_dir / _write_events_path: the write-side STATUS_STATE resolution of the decision log",
+      "reason": "the decisions service resolves no status log location now; its rows go to the Events services",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_service_coord_single_home.py",
+      "kind": "subject_deleted",
+      "subject": "decision writes materializing, seeding and appending to the coordination status.events.jsonl (write_dir(STATUS_STATE), #5519)",
+      "reason": "no local decision log is written on any surface; the coordination single-home of that log has no subject. The PRIMARY ledger home stays covered by test_ledger_primary_ratchet.py",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_index_fold_duplicate_open.py",
+      "kind": "subject_deleted",
+      "subject": "index_fold tolerated_duplicate_openings and the recorded_at-volatile duplicate-opening fold (#4848, #6764)",
+      "reason": "a keyed retry adds no second opening, and Events 13 openings carry no recorded_at; the fold refuses differing openings (tests/specify_cli/decisions/test_index_fold.py)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_diagnose_reports_invalid_json_line_instead_of_crashing",
+      "kind": "subject_deleted",
+      "subject": "doctor decisions reporting unreadable status.events.jsonl lines (#5304)",
+      "reason": "the doctor reads served rows, which the read service validates; no local line can be unreadable",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_diagnose_reports_non_object_event_line",
+      "kind": "subject_deleted",
+      "subject": "unreadable status.events.jsonl lines (#5304)",
+      "reason": "no local log is read",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_diagnose_reports_non_object_payload_line",
+      "kind": "subject_deleted",
+      "subject": "unreadable status.events.jsonl lines (#5304)",
+      "reason": "no local log is read",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_diagnose_still_reports_healthy_decisions_around_unreadable_lines",
+      "kind": "subject_deleted",
+      "subject": "unreadable status.events.jsonl lines (#5304)",
+      "reason": "no local log is read",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_doctor_decisions_json_carries_unreadable_lines",
+      "kind": "subject_deleted",
+      "subject": "the unreadable_lines key of doctor decisions --json",
+      "reason": "the key is retired with the local log read",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_repair_refuses_over_unreadable_lines_and_leaves_index_untouched",
+      "kind": "subject_deleted",
+      "subject": "--repair refusing over unreadable log lines",
+      "reason": "no local log is read",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_repair_refused_inside_the_lock_writes_nothing_and_skips_the_ledger_copy",
+      "kind": "subject_deleted",
+      "subject": "an unreadable line appearing between diagnose and the lock",
+      "reason": "no local log is read",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_run_repair_phases_reports_refusal_without_progress",
+      "kind": "subject_deleted",
+      "subject": "_run_repair_phases returning None on an in-lock unreadable read",
+      "reason": "the refusal is retired with the local log",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_doctor_agrees_after_interrupted_resolve_is_retried",
+      "kind": "retired",
+      "subject": "the doctor agreeing with the local log after an interrupted resolve and its retry",
+      "reason": "that the retry records the close is Core's send (test_service_terminal.py::test_retried_terminal_call_sends_the_close); that the ledger then holds it once is displaced to spec-kitty-events (tests/scenarios/mission-rows/retry/retry.feature, PR-EVENTS-MISSION-ROWS-004)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_doctor_and_repair_accept_identical_duplicate_openings",
+      "kind": "retired",
+      "subject": "identical duplicate openings fold",
+      "reason": "kept as tests/specify_cli/decisions/test_index_fold.py::test_identical_openings_fold_like_one_and_differing_openings_refuse",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_doctor_keeps_differing_openings_a_malformed_fold_not_an_informational_duplicate",
+      "kind": "retired",
+      "subject": "differing openings are a malformed fold",
+      "reason": "kept as test_repair_keeps_a_malformed_decisions_entry_and_exits_1 (the informational duplicate finding is retired)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_doctor_prints_no_informational_line_for_a_log_without_duplicates",
+      "kind": "subject_deleted",
+      "subject": "the duplicate_openings_tolerated informational finding (#6764)",
+      "reason": "a keyed retry adds no second opening, so the finding is retired",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_doctor_reports_each_duplicated_decision_once_including_three_duplicates",
+      "kind": "subject_deleted",
+      "subject": "the duplicate_openings_tolerated informational finding (#6764)",
+      "reason": "retired with the finding",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_doctor_reports_tolerated_duplicate_openings_as_informational",
+      "kind": "subject_deleted",
+      "subject": "the duplicate_openings_tolerated informational finding (#6764)",
+      "reason": "retired with the finding",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_repair_keeps_reporting_tolerated_duplicates_and_never_rewrites_the_log",
+      "kind": "subject_deleted",
+      "subject": "the duplicate_openings_tolerated finding and the untouched local log",
+      "reason": "retired with the finding and the local log",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_doctor_reports_fork_from_refs_only",
+      "kind": "subject_deleted",
+      "subject": "DECISION_LOG_FORKED from the coordination ref (fork.detect_decision_forks)",
+      "reason": "one service ledger per Mission: no local stream to fork",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_repair_never_drops_entries_on_forked_log",
+      "kind": "subject_deleted",
+      "subject": "--repair refusing on a forked local log (C-003)",
+      "reason": "no local stream to fork",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_repair_keeps_primary_event_backed_entry_when_coord_log_is_absent",
+      "kind": "subject_deleted",
+      "subject": "_retain_event_backed_entries across the PRIMARY and coordination logs",
+      "reason": "no second local log; the rebuild reads the one served ledger",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_repair_loses_no_index_ids_or_event_bytes",
+      "kind": "subject_deleted",
+      "subject": "--repair over the NFR-002 fork fixtures (index ids and local log bytes)",
+      "reason": "no local log and no fork; the coordination-only ledger copy is kept by test_doctor_reports_and_repairs_coord_only_ledger",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_fold_events_rejects_duplicate_opened_events",
+      "kind": "retired",
+      "subject": "fold_events refusing differing openings",
+      "reason": "fold_events is replaced by fold_rows; kept as test_index_fold.py::test_identical_openings_fold_like_one_and_differing_openings_refuse",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_fold_events_rejects_unknown_event_type",
+      "kind": "subject_deleted",
+      "subject": "fold_events refusing an unknown event_type",
+      "reason": "group_decision_rows keeps only the four decision row types (test_index_fold.py::test_rows_of_other_types_and_decisions_are_grouped_apart)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_fold_events_requires_an_opened_event",
+      "kind": "retired",
+      "subject": "fold without an opening",
+      "reason": "kept as test_index_fold.py::test_closes_without_an_opening_refuse",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_opened_and_resolved_round_trip_every_field",
+      "kind": "retired",
+      "subject": "I9 round trip through the local log",
+      "reason": "kept as test_a_served_decision_folds_back_to_its_index_entry_on_every_field (served rows by hand)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_opened_only_round_trips_every_field",
+      "kind": "retired",
+      "subject": "I9 round trip of an open decision through the local log",
+      "reason": "covered by test_a_served_decision_folds_back_to_its_index_entry_on_every_field and test_index_fold.py::test_an_opening_folds_to_an_open_entry",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_rebuild_index_from_log_omits_malformed_decision_with_no_prior_entry",
+      "kind": "retired",
+      "subject": "rebuild omitting a malformed decision",
+      "reason": "renamed test_rebuild_omits_a_malformed_decision_with_no_prior_entry",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_repair_heals_log_8_index_5_corpus",
+      "kind": "retired",
+      "subject": "repair heals the 8-in-log, 5-in-index corpus",
+      "reason": "renamed test_repair_rebuilds_missing_entries_and_drops_orphans (served rows by hand)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_repair_is_no_op_on_agreeing_corpus",
+      "kind": "retired",
+      "subject": "no-op repair",
+      "reason": "renamed test_repair_is_no_op_on_agreeing_ledger",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_repair_reads_index_fresh_inside_lock",
+      "kind": "retired",
+      "subject": "_repair takes no pre-lock arguments",
+      "reason": "renamed test_repair_takes_no_pre_lock_snapshot",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_repair_reads_log_fresh_inside_lock_not_stale_diagnose_snapshot",
+      "kind": "retired",
+      "subject": "Fold B fresh in-lock read",
+      "reason": "renamed test_repair_reads_the_ledger_fresh_inside_the_lock",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_repair_reports_malformed_fold_instead_of_crashing",
+      "kind": "retired",
+      "subject": "Fold C malformed fold",
+      "reason": "renamed test_repair_keeps_a_malformed_decisions_entry_and_exits_1",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_repair_still_heals_agreeing_slot_key_entry_untouched",
+      "kind": "retired",
+      "subject": "agreeing slot_key entry untouched",
+      "reason": "renamed test_repair_leaves_an_agreeing_slot_key_entry_untouched",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_service_and_doctor_resolve_ledger_dir_in_lockstep_under_coord_topology",
+      "kind": "retired",
+      "subject": "ledger dir is DECISION_LEDGER, not STATUS_STATE, under a coordination topology",
+      "reason": "renamed test_the_ledger_dir_is_the_decision_ledger_kind_under_a_coordination_topology (the STATUS_STATE events dir half is retired with the local log)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_defer_resolve_repair_4919.py",
+      "test": "test_cli_defer_then_resolve_survives_index_rebuild",
+      "kind": "retired",
+      "subject": "open -> defer -> resolve through the CLI, then --repair rebuilding from status.events.jsonl",
+      "reason": "the local log is retired; the fold of a deferral then a resolution is kept by tests/specify_cli/decisions/test_index_fold.py::test_a_deferral_then_a_resolution_folds_to_resolved and the rebuild by tests/decisions/test_decisions_reconciler.py::test_repair_heals_a_stale_status_and_keeps_every_summary_json",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_defer_resolve_repair_4919.py",
+      "test": "test_existing_log_rebuilds_as_resolved_in_either_order",
+      "kind": "retired",
+      "subject": "fold independent of the line order the event-log merge driver produced (#4941 class)",
+      "reason": "displaced to spec-kitty-events: the read service serves a Mission's history in record (event_id) order (contracts/mission-status/paths/missions_missionId_history.yaml, schemas/MissionHistoryPage.yaml); Core folds in that order and no merge driver re-sorts a ledger",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_defer_resolve_repair_4919.py",
+      "test": "test_diagnose_reports_unfoldable_decision_without_repair",
+      "kind": "retired",
+      "subject": "read-only diagnose names an unfoldable decision",
+      "reason": "kept as tests/decisions/test_decisions_reconciler.py::test_diagnose_reports_an_unfoldable_decision",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_defer_resolve_repair_4919.py",
+      "test": "test_repair_refuses_malformed_decision_with_existing_entry",
+      "kind": "retired",
+      "subject": "--repair keeps a malformed decision's entry and exits 1",
+      "reason": "kept as test_decisions_reconciler.py::test_repair_keeps_a_malformed_decisions_entry_and_exits_1",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_defer_resolve_repair_4919.py",
+      "test": "test_repair_refuses_malformed_decision_with_no_prior_entry",
+      "kind": "retired",
+      "subject": "a malformed decision with no entry stays out",
+      "reason": "kept as test_decisions_reconciler.py::test_rebuild_omits_a_malformed_decision_with_no_prior_entry",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_defer_resolve_repair_4919.py",
+      "test": "test_unfoldable_resolved_combinations_reported_and_refused",
+      "kind": "retired",
+      "subject": "terminal combinations the reopen rule refuses",
+      "reason": "kept as test_index_fold.py::test_a_close_the_reopen_rule_does_not_allow_refuses",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_defer_resolve_repair_4919.py",
+      "test": "test_select_terminal_event_folderror_names_the_outcomes",
+      "kind": "subject_deleted",
+      "subject": "index_fold._select_terminal_event and its outcome-set message",
+      "reason": "the fold applies closes in record order; the selection by outcome set is retired",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_defer_resolve_repair_4919.py",
+      "test": "test_stale_index_status_reported_by_diagnose_and_healed_by_repair",
+      "kind": "retired",
+      "subject": "stale status reported and healed",
+      "reason": "kept as test_decisions_reconciler.py::test_diagnose_reports_an_orphaned_entry_and_a_stale_status and test_repair_heals_a_stale_status_and_keeps_every_summary_json",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_defer_resolve_repair_4919.py",
+      "test": "test_healthy_open_resolve_decision_stays_clean",
+      "kind": "retired",
+      "subject": "a healthy decision is clean",
+      "reason": "kept as test_decisions_reconciler.py::test_repair_is_no_op_on_agreeing_ledger",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_defer_resolve_repair_4919.py",
+      "test": "test_repair_of_one_stale_status_keeps_other_decisions_summary_json",
+      "kind": "retired",
+      "subject": "summary_json of other decisions survives a repair",
+      "reason": "kept as test_decisions_reconciler.py::test_repair_heals_a_stale_status_and_keeps_every_summary_json",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_defer_resolve_repair_4919.py",
+      "test": "test_repaired_stale_entry_keeps_its_own_summary_json",
+      "kind": "retired",
+      "subject": "summary_json of the repaired entry survives",
+      "reason": "kept as test_decisions_reconciler.py::test_repair_heals_a_stale_status_and_keeps_every_summary_json",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_defer_resolve_repair_4919.py",
+      "test": "test_malformed_payload_is_reported_not_crashed",
+      "kind": "subject_deleted",
+      "subject": "a malformed payload in status.events.jsonl (missing origin_flow, bogus terminal_outcome)",
+      "reason": "served rows are typed by the generated client and validated by the services; no malformed payload reaches the fold",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_defer_resolve_repair_4919.py",
+      "test": "test_fold_events_wraps_payload_errors_as_folderror",
+      "kind": "subject_deleted",
+      "subject": "fold_events wrapping KeyError/ValueError from a malformed local payload",
+      "reason": "retired with fold_events; served rows are typed",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_defer_resolve_repair_4919.py",
+      "test": "test_slot_key_origin_stale_status_is_reported_and_repaired",
+      "kind": "retired",
+      "subject": "slot_key-origin entry with a stale status",
+      "reason": "attribution kept by test_decisions_reconciler.py::test_repair_refuses_to_mis_attribute_slot_key_origin_decision and the status/attribution merge by test_reconcile_entry_keeps_slot_key_origin_attribution in this file",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_defer_resolve_repair_4919.py",
+      "test": "test_diagnose_human_output_names_stale_status",
+      "kind": "retired",
+      "subject": "human report line for a stale status",
+      "reason": "the line's wording changed (log -> ledger); the status-mismatch finding is kept by test_decisions_reconciler.py::test_diagnose_reports_an_orphaned_entry_and_a_stale_status",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_concurrency.py",
+      "test": "test_concurrent_identical_terminal_calls_write_one_event",
+      "kind": "retired",
+      "subject": "identical concurrent resolves leave one terminal row in status.events.jsonl",
+      "reason": "renamed test_concurrent_identical_terminal_calls_send_one_close: Core sends one keyed close; that the ledger holds it once is displaced to spec-kitty-events (tests/scenarios/mission-rows/retry/retry.feature, PR-EVENTS-MISSION-ROWS-004)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_concurrency.py",
+      "test": "test_concurrent_identical_opens_write_one_opening",
+      "kind": "retired",
+      "subject": "identical concurrent opens leave one opening row",
+      "reason": "renamed test_concurrent_identical_opens_open_one_decision: one index entry and one keyed opening; append-once displaced to spec-kitty-events (tests/scenarios/mission-rows/retry/retry.feature, PR-EVENTS-MISSION-ROWS-004)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decision_fork_detector.py",
+      "test": "test_both_committed_is_forked_from_worktrees",
+      "kind": "subject_deleted",
+      "subject": "fork.detect_decision_forks: the PRIMARY vs coordination comparison of the local decision-row streams (status.events.jsonl, decisions.events.jsonl)",
+      "reason": "decision rows live in one Events ledger per Mission, so there is no second local copy to fork; the stream comparison is retired (the ledger-home finding stays)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decision_fork_detector.py",
+      "test": "test_fresh_clone_is_forked_from_refs_no_worktree_materialized",
+      "kind": "subject_deleted",
+      "subject": "fork.detect_decision_forks: the PRIMARY vs coordination comparison of the local decision-row streams (status.events.jsonl, decisions.events.jsonl)",
+      "reason": "decision rows live in one Events ledger per Mission, so there is no second local copy to fork; the stream comparison is retired (the ledger-home finding stays)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decision_fork_detector.py",
+      "test": "test_ledger_only_on_coordination_is_not_a_stream_fork",
+      "kind": "retired",
+      "subject": "fork.detect_decision_forks: the PRIMARY vs coordination comparison of the local decision-row streams (status.events.jsonl, decisions.events.jsonl)",
+      "reason": "the ledger-home half is kept by test_ledger_only_on_coordination_is_reported_with_its_reconcile_step; the stream half is retired with the comparison",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decision_fork_detector.py",
+      "test": "test_no_decisions_control_is_absent_on_both_surfaces",
+      "kind": "subject_deleted",
+      "subject": "fork.detect_decision_forks: the PRIMARY vs coordination comparison of the local decision-row streams (status.events.jsonl, decisions.events.jsonl)",
+      "reason": "decision rows live in one Events ledger per Mission, so there is no second local copy to fork; the stream comparison is retired (the ledger-home finding stays)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decision_fork_detector.py",
+      "test": "test_per_stream_selector_isolates_the_diverging_stream",
+      "kind": "subject_deleted",
+      "subject": "fork.detect_decision_forks: the PRIMARY vs coordination comparison of the local decision-row streams (status.events.jsonl, decisions.events.jsonl)",
+      "reason": "decision rows live in one Events ledger per Mission, so there is no second local copy to fork; the stream comparison is retired (the ledger-home finding stays)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decision_fork_detector.py",
+      "test": "test_root_uncommitted_coord_untracked_is_forked",
+      "kind": "subject_deleted",
+      "subject": "fork.detect_decision_forks: the PRIMARY vs coordination comparison of the local decision-row streams (status.events.jsonl, decisions.events.jsonl)",
+      "reason": "decision rows live in one Events ledger per Mission, so there is no second local copy to fork; the stream comparison is retired (the ledger-home finding stays)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decision_fork_detector.py",
+      "test": "test_value_objects_are_frozen_dataclasses",
+      "kind": "retired",
+      "subject": "SurfaceLog, StreamForkFinding, DecisionsForkReport and LedgerHomeFinding are frozen",
+      "reason": "the three stream value objects are retired; LedgerHomeFinding is kept by test_the_ledger_finding_is_a_frozen_dataclass",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/status/test_optional_lamport_clock_consumers.py",
+      "test": "test_decision_event_lamport_is_an_optional_passthrough",
+      "kind": "subject_deleted",
+      "subject": "the event_lamport field of DecisionOpenResponse and DecisionTerminalResponse",
+      "reason": "the field is retired: the responses carry the row's minted event_id (the line-count Lamport proxy left with the local log)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_decision.py",
+      "test": "test_open_corrupt_events_log_exits_1_structured_no_traceback",
+      "kind": "subject_deleted",
+      "subject": "decision open rendering a corrupt status.events.jsonl (DecisionEventLogReadError, DESIGN_STATUS_EVENT_LOG_UNREADABLE)",
+      "reason": "the open path reads no local log; the error type and its CLI handler are retired",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_decision.py",
+      "test": "test_terminal_retry_with_corrupt_events_log_exits_1_structured",
+      "kind": "subject_deleted",
+      "subject": "resolve/defer/cancel retry rendering a corrupt status.events.jsonl",
+      "reason": "the terminal retry reads no local log; it re-sends its keyed write",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_decision.py",
+      "test": "test_terminal_retry_repairs_missing_event_via_cli",
+      "kind": "retired",
+      "subject": "the CLI retry appends the missing terminal row and reports its lamport",
+      "reason": "renamed test_terminal_retry_sends_the_close_via_cli: the recorded command (path, Idempotency-Key, Sent-At, protocol header, row) on the recording stub",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_decision.py",
+      "test": "test_open_happy_path_event_lamport",
+      "kind": "retired",
+      "subject": "decision open prints event_lamport",
+      "reason": "renamed test_open_happy_path_event_id (the field is event_id)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/architectural/test_no_write_side_rederivation.py",
+      "test": "test_census_names_the_real_base_offenders",
+      "kind": "subject_deleted",
+      "subject": "the two decision COORD writers named in the D18 census (decisions/emit.py::_mission_dir, decisions/service.py::_write_mission_dir)",
+      "reason": "both writers are gone (decision rows go to the Events services); the census pairs are removed, not re-pointed",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/status/test_store_sanitized.py",
+      "test": "test_pii_absent_from_decision_point_opened_event_top_level",
+      "kind": "subject_deleted",
+      "subject": "decisions.emit._append_raw_event stripping top-level PII from a DecisionPointOpened row",
+      "reason": "decision rows are sent as the generated client closed payload forms (an undeclared member cannot be built, mission_row validates before any send), so no PII field can ride along; no local append remains to sanitize",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/status/test_store_sanitized.py",
+      "test": "test_pii_absent_from_decision_point_opened_event_nested",
+      "kind": "subject_deleted",
+      "subject": "decisions.emit._append_raw_event stripping nested PII",
+      "reason": "decision rows are sent as the generated client closed payload forms (an undeclared member cannot be built, mission_row validates before any send), so no PII field can ride along; no local append remains to sanitize",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/status/test_store_sanitized.py",
+      "test": "test_pii_absent_from_decision_point_resolved_event",
+      "kind": "subject_deleted",
+      "subject": "decisions.emit._append_raw_event stripping PII from a DecisionPointResolved row",
+      "reason": "decision rows are sent as the generated client closed payload forms (an undeclared member cannot be built, mission_row validates before any send), so no PII field can ride along; no local append remains to sanitize",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/status/test_store_sanitized.py",
+      "test": "test_non_pii_fields_preserved_in_decision_event",
+      "kind": "subject_deleted",
+      "subject": "decisions.emit._append_raw_event keeping non-PII fields",
+      "reason": "the local append is retired; the fields Core sends are asserted by tests/specify_cli/decisions/test_emit.py",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/status/test_store_sanitized.py",
+      "test": "test_lamport_proxy_returned_by_append_raw_event",
+      "kind": "subject_deleted",
+      "subject": "the line-count Lamport proxy of _append_raw_event",
+      "reason": "retired with the local append",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/status/test_store_sanitized.py",
+      "test": "test_sanitizer_is_called_in_append_raw_event",
+      "kind": "subject_deleted",
+      "subject": "sanitize_event_for_log called once per decision row append",
+      "reason": "retired with the local append",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_decision_write_location_refusals.py",
+      "kind": "subject_deleted",
+      "subject": "the decision verbs rendering COORD_SEED_FORK_REFUSED, STATUS_LOCK_HELD and COORD_BRANCH_UNDECLARED_AND_ABSENT from write_dir(STATUS_STATE)",
+      "reason": "decision verbs no longer resolve a coordination write location (their rows go to the Events services), so these refusals cannot arise and their CLI handlers are retired",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/test_audit_tail_readers.py",
+      "test": "test_decision_open_corrupt_events_log_presents_typed_error_not_traceback",
+      "kind": "subject_deleted",
+      "subject": "decisions/service.py::_opened_event_exists reading a non-UTF-8 status.events.jsonl through read_guarded",
+      "reason": "the decisions service reads no local log (its re-sends are keyed writes); the reader and its typed error are retired",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/test_audit_tail_readers.py",
+      "test": "test_decision_open_corrupt_events_log_json_envelope_names_the_typed_code",
+      "kind": "subject_deleted",
+      "subject": "the JSON envelope of DecisionEventLogReadError",
+      "reason": "retired with the reader",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/test_audit_tail_readers.py",
+      "test": "test_opened_event_exists_returns_false_when_events_log_absent",
+      "kind": "subject_deleted",
+      "subject": "_opened_event_exists on an absent log (D5)",
+      "reason": "retired with the reader",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/mission_runtime/test_coord_read_seam_callers.py",
+      "test": "test_decisions_emit_mission_dir_fails_loud_sanely",
+      "kind": "subject_deleted",
+      "subject": "decisions.emit._mission_dir resolving (and materializing) the coordination write location",
+      "reason": "the function is retired: decision rows are written to the Events services, not to a coordination log",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/mission_runtime/test_coord_read_seam_callers.py",
+      "test": "test_decisions_emit_mission_dir_no_raise_on_single_branch",
+      "kind": "subject_deleted",
+      "subject": "decisions.emit._mission_dir on a SINGLE_BRANCH Mission",
+      "reason": "retired with the function",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_decision_single_authority.py",
+      "test": "test_verify_refuses_a_ledger_whose_index_got_ahead_of_its_event_log",
+      "kind": "retired",
+      "subject": "#6300 verify divergence against a torn status.events.jsonl",
+      "reason": "renamed test_verify_refuses_a_ledger_whose_index_got_ahead_of_its_ledger_rows (served rows supplied by hand)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/status/test_writer_serialization.py",
+      "test": "test_family_writes_only_while_holding_its_mission_lock[8-decision-point]",
+      "kind": "subject_deleted",
+      "subject": "writer family 8: decision-point rows appended under the mission status lock",
+      "reason": "decision rows are written to the Events services; no local append and no mission status lock remain in that writer",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/status/test_mission_lock_order.py",
+      "test": "test_direct_caller_takes_the_lock_file_the_bookkeeping_transaction_takes[decisions append]",
+      "kind": "subject_deleted",
+      "subject": "decisions.emit._append_raw_event taking the bookkeeping lock file",
+      "reason": "the local decision append is retired",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/integration/test_coord_single_home_workflow.py",
+      "test": "test_clock_check_accepts_a_log_position_clock_and_rejects_a_restart",
+      "kind": "retired",
+      "subject": "the e2e helper checking decision clocks (event_lamport) against positions in the one status log",
+      "reason": "displaced to spec-kitty-events: decision rows are in one Events ledger per Mission, served in record (event_id) order (contracts/mission-status/paths/missions_missionId_history.yaml; tests/scenarios/status-read PR-EVENTS-STATUS-READ-003); the CLI reports the minted event_id, asserted present by the e2e run",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/integration/test_coord_single_home_workflow.py",
+      "test": "test_clock_value_requires_a_reported_clock",
+      "kind": "subject_deleted",
+      "subject": "the e2e helper reading event_lamport from decision command output",
+      "reason": "the field is retired (event_id replaces it)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/decisions/test_models.py",
+      "test": "test_event_lamport_optional",
+      "kind": "retired",
+      "subject": "DecisionOpenResponse/DecisionTerminalResponse event_lamport is optional",
+      "reason": "renamed test_event_id_optional (the field is event_id)",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
     }
   ]
 }

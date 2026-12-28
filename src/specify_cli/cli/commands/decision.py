@@ -23,19 +23,9 @@ from specify_cli.missions._read_path_resolver import (
 import json
 import re as _re
 from pathlib import Path
-from typing import TYPE_CHECKING, NoReturn
+from typing import NoReturn
 
 import typer
-
-if TYPE_CHECKING:
-    # TYPE_CHECKING-only (``from __future__ import annotations`` above keeps
-    # these out of the runtime namespace): coord-artifact-single-home-01M3V4BE
-    # WP09's two new error-rendering helpers need the types for their
-    # signatures, but ``specify_cli.coordination.*`` / ``specify_cli.status.*``
-    # stay function-local imports at every actual call site (cold-import
-    # discipline this module already follows for similar seams).
-    from specify_cli.coordination.coord_seed import CoordBranchUndeclaredAndAbsent, CoordSeedForkRefused
-    from specify_cli.status import FeatureStatusLockTimeoutError
 
 from mission_runtime import ActionContextError, OwnedCheckout, OwnedRefusalCode
 
@@ -58,7 +48,6 @@ from specify_cli.decisions.models import (
 )
 from specify_cli.decisions.service import (
     DecisionError,
-    DecisionEventLogReadError,
     cancel_decision,
     defer_decision,
     open_decision,
@@ -173,12 +162,12 @@ def _open_response_to_dict(
     """Serialize DecisionOpenResponse to a plain dict."""
     rerun_safe = resp.decision_id != "DRY_RUN"
     return {
-        "contract": "decision_open_v2",
+        "contract": "decision_open_v3",
         "decision_id": resp.decision_id,
         "idempotent": resp.idempotent,
         "mission_id": resp.mission_id,
         "artifact_path": resp.artifact_path,
-        "event_lamport": resp.event_lamport,
+        "event_id": resp.event_id,
         "recovery": {
             "rerun_safe": rerun_safe,
             "idempotency_key": {
@@ -200,7 +189,7 @@ def _terminal_response_to_dict(resp: DecisionTerminalResponse) -> dict:  # type:
         "status": resp.status.value,
         "terminal_outcome": resp.terminal_outcome,
         "idempotent": resp.idempotent,
-        "event_lamport": resp.event_lamport,
+        "event_id": resp.event_id,
     }
 
 
@@ -300,91 +289,6 @@ def _handle_status_read_path_error(exc: StatusReadPathNotFound) -> None:
     raise typer.Exit(1)
 
 
-def _handle_coord_seed_fork_refused(exc: CoordSeedForkRefused) -> NoReturn:
-    """Render a ``COORD_SEED_FORK_REFUSED`` write-location refusal.
-
-    coord-artifact-single-home-01M3V4BE WP09: ``open_decision`` /
-    ``_terminal_command`` now resolve the decision-event WRITE location
-    through ``write_dir`` (replacing the former direct
-    ``materialize_coord_surface_for_write`` call), which raises
-    :class:`CoordSeedForkRefused` -- an :class:`ActionContextError` subclass,
-    ``.code == "COORD_SEED_FORK_REFUSED"`` -- when the coordination
-    decision/status log has genuinely diverged from its root-checkout
-    counterpart (D3), BEFORE anything is written. The generic
-    :func:`_handle_action_context_error` renders ``.code`` with no recovery
-    guidance; a genuine fork needs an operator reconcile step, not a bare
-    retry, so this gets its own ``next_step``.
-
-    Review cycle 1 (B2): ``-> NoReturn`` (this always raises ``typer.Exit``)
-    instead of ``-> None`` + a dead ``return`` at every call site -- mypy
-    then knows the arm terminates, so there is nothing left to suppress for
-    coverage (no ``# pragma: no cover`` needed; NFR-005 forbids suppression
-    to reach a coverage number).
-    """
-    payload = {
-        "error": str(exc),
-        "code": exc.code,
-        "next_step": (
-            "The coordination decision/status log has diverged from the "
-            "repository-root checkout and cannot be auto-reconciled. Run "
-            "'spec-kitty doctor coordination --fix --mission <mission>' or inspect both logs "
-            "manually, then retry this command."
-        ),
-    }
-    typer.echo(json.dumps(payload, sort_keys=True), err=True)
-    raise typer.Exit(1)
-
-
-def _handle_status_lock_timeout(exc: FeatureStatusLockTimeoutError) -> NoReturn:
-    """Render a ``STATUS_LOCK_HELD`` mission-status-lock timeout.
-
-    coord-artifact-single-home-01M3V4BE WP09: ``write_dir``'s seed path takes
-    the mission status lock (I-SEED-1); a contended lock surfaces as
-    :class:`FeatureStatusLockTimeoutError` (``error_code ==
-    "STATUS_LOCK_HELD"``) instead of a bare traceback. Transient by nature —
-    the recovery hint is "retry", unlike the genuine-fork refusal above.
-
-    Review cycle 1 (B2): ``-> NoReturn`` -- see the sibling
-    ``_handle_coord_seed_fork_refused`` docstring.
-    """
-    payload = {
-        "error": str(exc),
-        "code": exc.error_code,
-        "next_step": ("Another process holds the mission status lock. Wait for it to finish and retry this command."),
-    }
-    typer.echo(json.dumps(payload, sort_keys=True), err=True)
-    raise typer.Exit(1)
-
-
-def _handle_coord_branch_undeclared_and_absent(exc: CoordBranchUndeclaredAndAbsent) -> NoReturn:
-    """Render a ``COORD_BRANCH_UNDECLARED_AND_ABSENT`` write-location refusal.
-
-    Review cycle 2 (B1-residual, Decision ``plan.design.undeclared-coord-
-    branch``): ``write_dir``'s topology gate derives the canonical
-    coordination branch (``lanes.branch_naming``) when a coordination-routed
-    Mission's ``meta.json`` declares no ``coordination_branch`` -- and refuses
-    with :class:`CoordBranchUndeclaredAndAbsent` when that derived branch does
-    not exist in git either, rather than silently degrading to the PRIMARY
-    checkout. The generic :func:`_handle_action_context_error` renders
-    ``.code`` with no recovery guidance; this gets its own ``next_step``
-    naming the two concrete fixes (declare the branch, or flatten the
-    topology).
-    """
-    payload = {
-        "error": str(exc),
-        "code": exc.code,
-        "next_step": (
-            "No coordination_branch is declared in meta.json for this coordination-routed "
-            "mission, and the deterministically-derived branch does not exist in git either. "
-            "Declare 'coordination_branch' in meta.json if that branch should exist, or run "
-            "'spec-kitty migrate backfill-topology' to flatten this mission to a coord-less "
-            "topology if it never had one."
-        ),
-    }
-    typer.echo(json.dumps(payload, sort_keys=True), err=True)
-    raise typer.Exit(1)
-
-
 def _handle_index_read_error(exc: DecisionIndexReadError) -> None:
     """Render a corrupt ``decisions/index.json`` as a structured diagnostic.
 
@@ -405,37 +309,6 @@ def _handle_index_read_error(exc: DecisionIndexReadError) -> None:
         "details": {
             "index_path": str(exc.index_path),
             "cause": str(exc.cause),
-        },
-    }
-    typer.echo(json.dumps(payload, sort_keys=True), err=True)
-    raise typer.Exit(1)
-
-
-def _handle_event_log_read_error(exc: DecisionEventLogReadError) -> None:
-    """Render a corrupt ``status.events.jsonl`` as a structured diagnostic.
-
-    All four write verbs reach this read on an idempotent retry: ``open`` via
-    ``_repair_missing_opened_event`` → ``_opened_event_exists``, and
-    ``resolve``/``defer``/``cancel`` (#5681) via ``_repair_missing_terminal_event``
-    → ``_terminal_event_exists``.
-
-    #2899 landing squad (MAJOR): ``decision open``'s idempotent re-open repair
-    path reads
-    ``status.events.jsonl`` and, when it exists but is corrupt, fails closed
-    with :class:`DecisionEventLogReadError` (a ``RuntimeError``, NOT a
-    ``DecisionError``). WP07 introduced that type, but this CLI catcher was
-    not updated — so it regressed to the global hook's plain ``Error:`` line. This
-    restores parity with the sibling :func:`_handle_index_read_error` on the
-    same command: a structured ``{code, error, details}`` payload to stderr,
-    then ``typer.Exit(1)``. Emits the ``DESIGN_STATUS_EVENT_LOG_UNREADABLE``
-    code, unchanged since the withdrawn design-authoring commands shared it
-    (#8569), so scripted callers keep classifying on it.
-    """
-    payload = {
-        "code": "DESIGN_STATUS_EVENT_LOG_UNREADABLE",
-        "error": str(exc),
-        "details": {
-            "events_path": exc.path,
         },
     }
     typer.echo(json.dumps(payload, sort_keys=True), err=True)
@@ -512,9 +385,6 @@ def cmd_open(  # noqa: PLR0913
         _handle_action_context_error(exc)
         return  # unreachable — _handle_action_context_error raises
 
-    from specify_cli.coordination.coord_seed import CoordBranchUndeclaredAndAbsent, CoordSeedForkRefused
-    from specify_cli.status import FeatureStatusLockTimeoutError
-
     try:
         resp = open_decision(
             repo_root,
@@ -532,32 +402,11 @@ def cmd_open(  # noqa: PLR0913
     except DecisionError as exc:
         _handle_decision_error(exc)
         return
-    except CoordSeedForkRefused as exc:
-        # coord-artifact-single-home-01M3V4BE WP09: ``write_dir``'s pre-write
-        # placement resolution refused a genuine fork — before any ledger
-        # write. Before ``StatusReadPathNotFound`` below: not a subclass of
-        # it, but ordered to read alongside the other write-location refusals.
-        _handle_coord_seed_fork_refused(exc)
-    except CoordBranchUndeclaredAndAbsent as exc:
-        _handle_coord_branch_undeclared_and_absent(exc)
-    except FeatureStatusLockTimeoutError as exc:
-        _handle_status_lock_timeout(exc)
     except DecisionIndexReadError as exc:
         _handle_index_read_error(exc)
         return  # unreachable — _handle_index_read_error raises
-    except DecisionEventLogReadError as exc:
-        # #2899 landing squad: corrupt status.events.jsonl reached via the
-        # idempotent re-open repair path (``_opened_event_exists``). All four
-        # write verbs reach an event-log read: open via the opened-event repair,
-        # resolve/defer/cancel (#5681) via the terminal-event repair, so each
-        # verb catches the type the callee raises.
-        _handle_event_log_read_error(exc)
-        return  # unreachable — _handle_event_log_read_error raises
     except StatusReadPathNotFound as exc:
-        # #5113: the pre-write materialization gate refused (remote-only
-        # branch, or a real materialization failure) — after the more
-        # specific excepts above so ``DecisionEventLogReadError`` (also
-        # reachable from this call) is not shadowed.
+        # #5113: a coordination-surface resolution failure, rendered structured.
         _handle_status_read_path_error(exc)
         return  # unreachable — _handle_status_read_path_error raises
     except ActionContextError as exc:
@@ -594,9 +443,6 @@ def cmd_resolve(  # noqa: PLR0913
         _handle_action_context_error(exc)
         return  # unreachable — _handle_action_context_error raises
 
-    from specify_cli.coordination.coord_seed import CoordBranchUndeclaredAndAbsent, CoordSeedForkRefused
-    from specify_cli.status import FeatureStatusLockTimeoutError
-
     try:
         resp = resolve_decision(
             repo_root,
@@ -613,23 +459,11 @@ def cmd_resolve(  # noqa: PLR0913
     except DecisionError as exc:
         _handle_decision_error(exc)
         return
-    except CoordSeedForkRefused as exc:
-        _handle_coord_seed_fork_refused(exc)
-    except CoordBranchUndeclaredAndAbsent as exc:
-        _handle_coord_branch_undeclared_and_absent(exc)
-    except FeatureStatusLockTimeoutError as exc:
-        _handle_status_lock_timeout(exc)
     except DecisionIndexReadError as exc:
         _handle_index_read_error(exc)
         return  # unreachable — _handle_index_read_error raises
-    except DecisionEventLogReadError as exc:
-        # #5681: an idempotent retry reads the event log (terminal-event
-        # repair); a corrupt log fails closed. Before ``StatusReadPathNotFound``,
-        # mirroring ``cmd_open``.
-        _handle_event_log_read_error(exc)
-        return  # unreachable — _handle_event_log_read_error raises
     except StatusReadPathNotFound as exc:
-        # #5113: the pre-write materialization gate refused.
+        # #5113: a coordination-surface resolution failure, rendered structured.
         _handle_status_read_path_error(exc)
         return  # unreachable — _handle_status_read_path_error raises
     except ActionContextError as exc:
@@ -670,9 +504,6 @@ def cmd_defer(
         _handle_action_context_error(exc)
         return  # unreachable — _handle_action_context_error raises
 
-    from specify_cli.coordination.coord_seed import CoordBranchUndeclaredAndAbsent, CoordSeedForkRefused
-    from specify_cli.status import FeatureStatusLockTimeoutError
-
     try:
         resp = defer_decision(
             repo_root,
@@ -687,23 +518,11 @@ def cmd_defer(
     except DecisionError as exc:
         _handle_decision_error(exc)
         return
-    except CoordSeedForkRefused as exc:
-        _handle_coord_seed_fork_refused(exc)
-    except CoordBranchUndeclaredAndAbsent as exc:
-        _handle_coord_branch_undeclared_and_absent(exc)
-    except FeatureStatusLockTimeoutError as exc:
-        _handle_status_lock_timeout(exc)
     except DecisionIndexReadError as exc:
         _handle_index_read_error(exc)
         return  # unreachable — _handle_index_read_error raises
-    except DecisionEventLogReadError as exc:
-        # #5681: an idempotent retry reads the event log (terminal-event
-        # repair); a corrupt log fails closed. Before ``StatusReadPathNotFound``,
-        # mirroring ``cmd_open``.
-        _handle_event_log_read_error(exc)
-        return  # unreachable — _handle_event_log_read_error raises
     except StatusReadPathNotFound as exc:
-        # #5113: the pre-write materialization gate refused.
+        # #5113: a coordination-surface resolution failure, rendered structured.
         _handle_status_read_path_error(exc)
         return  # unreachable — _handle_status_read_path_error raises
     except ActionContextError as exc:
@@ -744,9 +563,6 @@ def cmd_cancel(
         _handle_action_context_error(exc)
         return  # unreachable — _handle_action_context_error raises
 
-    from specify_cli.coordination.coord_seed import CoordBranchUndeclaredAndAbsent, CoordSeedForkRefused
-    from specify_cli.status import FeatureStatusLockTimeoutError
-
     try:
         resp = cancel_decision(
             repo_root,
@@ -761,23 +577,11 @@ def cmd_cancel(
     except DecisionError as exc:
         _handle_decision_error(exc)
         return
-    except CoordSeedForkRefused as exc:
-        _handle_coord_seed_fork_refused(exc)
-    except CoordBranchUndeclaredAndAbsent as exc:
-        _handle_coord_branch_undeclared_and_absent(exc)
-    except FeatureStatusLockTimeoutError as exc:
-        _handle_status_lock_timeout(exc)
     except DecisionIndexReadError as exc:
         _handle_index_read_error(exc)
         return  # unreachable — _handle_index_read_error raises
-    except DecisionEventLogReadError as exc:
-        # #5681: an idempotent retry reads the event log (terminal-event
-        # repair); a corrupt log fails closed. Before ``StatusReadPathNotFound``,
-        # mirroring ``cmd_open``.
-        _handle_event_log_read_error(exc)
-        return  # unreachable — _handle_event_log_read_error raises
     except StatusReadPathNotFound as exc:
-        # #5113: the pre-write materialization gate refused.
+        # #5113: a coordination-surface resolution failure, rendered structured.
         _handle_status_read_path_error(exc)
         return  # unreachable — _handle_status_read_path_error raises
     except ActionContextError as exc:
@@ -842,46 +646,10 @@ def cmd_verify(
         for f in result.findings
     ]
 
-    # WP17 (FR-010a, contract rule 5): a forked decision-event stream is a
-    # distinct, honest-verify finding from the marker/decision drift rules
-    # above. Resolved here (not in ``decisions.verify.verify``, whose
-    # ``mission_slug`` parameter stays reserved/unused per the module
-    # docstring) because ``cmd_verify`` already has ``repo_root`` in scope —
-    # see "Binding corrections" (WP17): adding a fork check here avoids
-    # widening ``verify()``'s public signature.
-    from specify_cli.decisions.fork import detect_decision_forks  # noqa: PLC0415 — cold-import discipline
-
-    # Owned lifecycle missions are validated SINGLE_BRANCH; coordination
-    # fork detection applies only to the default coordination-capable path.
-    fork_report = detect_decision_forks(repo_root, mission_slug) if owned is None else None
-    if fork_report is not None and fork_report.forked:
-        forked_decision_ids = sorted(
-            {
-                decision_id
-                for finding in fork_report.streams
-                if finding.state == "forked"
-                for decision_id in (
-                    *finding.decisions_only_on_primary,
-                    *finding.decisions_only_on_coordination,
-                )
-            }
-        )
-        fork_detail = "A decision-event stream diverges between the PRIMARY and coordination surfaces (never auto-merged, C-003): " + "; ".join(
-            fork_report.reconcile_steps
-        )
-        findings_list.append(
-            {
-                "kind": "DECISION_LOG_FORKED",
-                "decision_id_or_ref": ", ".join(forked_decision_ids) or None,
-                "location": None,
-                "detail": fork_detail,
-            }
-        )
-
     diverged = _ledger_divergence_findings(repo_root, mission_slug, mission_dir) if owned is None else []
     findings_list.extend(diverged)
 
-    payload = {
+    payload: dict[str, object] = {
         "status": "drift" if findings_list else "clean",
         "deferred_count": result.deferred_count,
         "marker_count": result.marker_count,
@@ -890,17 +658,7 @@ def cmd_verify(
 
     _echo_decision_payload(payload, owned)
 
-    # WP17 precedence decision (documented, per the binding-corrections
-    # instruction to decide and document ``--no-fail-on-stale`` vs a fork):
-    # a forked decision stream ALWAYS exits 1, independent of
-    # ``--fail-on-stale/--no-fail-on-stale`` -- that flag only governs the
-    # marker/decision drift rules in ``decisions.verify.verify`` (contract
-    # rule 5: "exits 1 by default", read here as "unconditionally", since a
-    # fork is a data-loss risk, not a staleness nit an operator can opt out
-    # of reporting as a failure).
-    if fork_report is not None and fork_report.forked:
-        raise typer.Exit(1)
-    # #6300: a decisions index that disagrees with its event log is a corrupted record, like a fork,
+    # #6300: a decisions index that disagrees with its ledger is a corrupted record,
     # not a staleness nit, so it exits 1 whatever --fail-on-stale says.
     if diverged:
         raise typer.Exit(1)
@@ -912,21 +670,18 @@ _LEDGER_DIVERGED = "DECISION_LEDGER_DIVERGED"
 
 
 def _ledger_divergence_findings(repo_root: Path, mission_slug: str, ledger_dir: Path) -> list[dict[str, str | None]]:
-    """#6300: one ``DECISION_LEDGER_DIVERGED`` finding per decision whose index and event log disagree.
+    """#6300: one ``DECISION_LEDGER_DIVERGED`` finding per decision whose index and ledger rows disagree.
 
     Reuses the reconciliation ``spec-kitty doctor decisions`` runs (``_decisions_doctor._diagnose``),
-    so ``verify`` and the doctor judge the same ledger by the same rule. Fork findings are left to
-    the fork check above (no ``repo_root`` is passed, so the diagnosis does not compute them again).
+    so ``verify`` and the doctor judge the same ledger by the same rule. A Mission the Events
+    service holds no ledger for is not judged: every decision would read as orphaned.
     """
     from specify_cli.cli.commands import _decisions_doctor  # noqa: PLC0415 — cold-import discipline
 
-    events_dir = _decisions_doctor._resolve_events_dir_for_doctor(repo_root, mission_slug)
-    if not events_dir.is_dir():
-        # No readable event log here (a fresh clone with no coordination worktree): the doctor's
-        # read degrades to an empty log, which would call every decision orphaned. Nothing is judged.
+    report, _grouped = _decisions_doctor._diagnose(repo_root, ledger_dir, mission_slug, ledger_home=False)
+    if report.ledger_absent:
         return []
-    report, _grouped = _decisions_doctor._diagnose(events_dir, ledger_dir, mission_slug)
-    repair = f"Run `spec-kitty doctor decisions --mission {mission_slug}` to see the divergence, and `--repair` to rebuild the index from the log."
+    repair = f"Run `spec-kitty doctor decisions --mission {mission_slug}` to see the divergence, and `--repair` to rebuild the index from the ledger."
     findings: list[dict[str, str | None]] = []
 
     def add(decision_id: str | None, detail: str) -> None:
@@ -935,16 +690,14 @@ def _ledger_divergence_findings(repo_root: Path, mission_slug: str, ledger_dir: 
     for mismatch in report.status_mismatch:
         add(
             mismatch.get("decision_id"),
-            f"The decisions index says {mismatch.get('index_status')!r}, but its event log says {mismatch.get('folded_status')!r}.",
+            f"The decisions index says {mismatch.get('index_status')!r}, but its ledger says {mismatch.get('folded_status')!r}.",
         )
     for decision_id in report.missing_from_index:
-        add(decision_id, "The decision is in the event log but missing from the decisions index.")
+        add(decision_id, "The decision is in the ledger but missing from the decisions index.")
     for decision_id in report.orphaned_in_index:
-        add(decision_id, "The decision is in the decisions index but has no event in the log.")
+        add(decision_id, "The decision is in the decisions index but has no row in the ledger.")
     for decision_id in report.malformed_folds:
-        add(decision_id, "The decision's events in the log cannot be folded.")
-    for line in report.unreadable_lines:
-        add(None, f"Line {line.get('line_number')} of the event log cannot be read ({line.get('reason')}).")
+        add(decision_id, "The decision's rows in the ledger cannot be folded.")
     return findings
 
 
@@ -1027,7 +780,7 @@ def cmd_list(
     if status_filter is not None:
         entries = [e for e in entries if e.status is status_filter]
 
-    payload = {
+    payload: dict[str, object] = {
         "contract": "decision_list_v1",
         "mission_slug": mission_slug,
         "mission_id": index.mission_id or None,

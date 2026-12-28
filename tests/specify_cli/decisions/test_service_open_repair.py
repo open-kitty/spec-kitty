@@ -1,11 +1,12 @@
-"""Repairing an interrupted open (#4848 pre-PR squad folds S2 and S3).
+"""Finishing an interrupted open (#4848 pre-PR squad folds S2 and S3).
 
 An open that is cut off after its index entry was saved can leave the
 decision without its ``DM-<id>.md`` artifact (S2) or without its
-``DecisionPointOpened`` row (S3). The open retry rewrites the artifact as
-well as the row, and resolve / defer / cancel record a missing opening under
-the same decisions-lock hold before they write the terminal row, so the log
-folds.
+``DecisionPointOpened`` row (S3). The open retry rewrites a missing artifact
+and re-sends the opening, and resolve / defer / cancel re-send the opening
+under the same decisions-lock hold before they send the terminal row. Every
+re-send is the same keyed write, so the service records a missing row once
+and answers a landed one with its id; these tests assert what Core sends.
 """
 
 from __future__ import annotations
@@ -17,10 +18,8 @@ from typing import Any
 
 import pytest
 
-from specify_cli.decisions import emit as _emit
 from specify_cli.decisions import service as _service
 from specify_cli.decisions import store as _store
-from specify_cli.decisions.index_fold import fold_events
 from specify_cli.decisions.models import DecisionOpenResponse, DecisionStatus, DecisionTerminalResponse, OriginFlow
 from specify_cli.decisions.service import (
     cancel_decision,
@@ -28,11 +27,14 @@ from specify_cli.decisions.service import (
     open_decision,
     resolve_decision,
 )
+from tests._support.decision_rows import decision_mission, sent_decision_rows
+from tests._support.ledger_harness import PredeterminedLedger
 
 pytestmark = [pytest.mark.unit]
 
-MISSION_ID = "01KTEST_MISSION_ID_000004"
+MISSION_ID = "01KTESTM1SS10N1D0000000004"
 MISSION_SLUG = "open-repair-mission"
+_OPENED = "DecisionPointOpened"
 
 
 def _mission_dir(repo_root: Path) -> Path:
@@ -40,17 +42,14 @@ def _mission_dir(repo_root: Path) -> Path:
 
 
 def _setup(repo_root: Path) -> None:
-    mission_dir = _mission_dir(repo_root)
-    mission_dir.mkdir(parents=True, exist_ok=True)
-    meta = {"mission_id": MISSION_ID, "mission_slug": MISSION_SLUG, "mission_type": "software-dev"}
-    (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    decision_mission(repo_root, MISSION_SLUG, mission_id=MISSION_ID)
 
 
 def _open(repo_root: Path) -> DecisionOpenResponse:
     resp: DecisionOpenResponse = open_decision(
         repo_root,
         MISSION_SLUG,
-        origin_flow=OriginFlow.CHARTER,
+        origin_flow=OriginFlow.SPECIFY,
         step_id="step-team-size",
         input_key="team_size",
         question="How large is the team?",
@@ -60,15 +59,8 @@ def _open(repo_root: Path) -> DecisionOpenResponse:
     return resp
 
 
-def _events(repo_root: Path) -> list[dict[str, Any]]:
-    path = _mission_dir(repo_root) / "status.events.jsonl"
-    if not path.exists():
-        return []
-    return [json.loads(ln) for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
-
-
-def _event_types(repo_root: Path) -> list[str]:
-    return [str(e["event_type"]) for e in _events(repo_root)]
+def _sent_types(ledger: PredeterminedLedger) -> list[str]:
+    return [r.event_type for r in sent_decision_rows(ledger)]
 
 
 def _only_decision_id(repo_root: Path) -> str:
@@ -81,13 +73,13 @@ def _raise_oserror(*_a: Any, **_k: Any) -> None:
     raise OSError("simulated interruption")
 
 
-def _interrupted_open(repo_root: Path, monkeypatch: pytest.MonkeyPatch) -> str:
-    """Open with the event append failing: index entry and artifact saved, no row."""
+def _interrupted_open(repo_root: Path, monkeypatch: pytest.MonkeyPatch, ledger: PredeterminedLedger) -> str:
+    """Open with the row write failing: index entry and artifact saved, no row sent."""
     with monkeypatch.context() as m:
-        m.setattr(_emit, "_append_raw_event", _raise_oserror)
+        m.setattr("specify_cli.status.mission_rows.record_mission_rows", _raise_oserror)
         with pytest.raises(OSError, match="simulated interruption"):
             _open(repo_root)
-    assert _events(repo_root) == []
+    assert sent_decision_rows(ledger) == []
     return _only_decision_id(repo_root)
 
 
@@ -106,81 +98,50 @@ def _cancel(repo_root: Path, did: str) -> DecisionTerminalResponse:
     return resp
 
 
-_TERMINAL_CALLS: dict[str, tuple[Callable[[Path, str], DecisionTerminalResponse], DecisionStatus]] = {
-    "resolve": (_resolve, DecisionStatus.RESOLVED),
-    "defer": (_defer, DecisionStatus.DEFERRED),
-    "cancel": (_cancel, DecisionStatus.CANCELED),
+_TERMINAL_CALLS: dict[str, tuple[Callable[[Path, str], DecisionTerminalResponse], str]] = {
+    "resolve": (_resolve, "DecisionPointResolved"),
+    "defer": (_defer, "DecisionPointDeferred"),
+    "cancel": (_cancel, "DecisionPointCanceled"),
 }
 
 
-# ---------------------------------------------------------------------------
-# S3: terminal verbs record a missing opening first
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize("verb", sorted(_TERMINAL_CALLS))
-def test_terminal_verb_after_interrupted_open_records_the_opening_first(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, verb: str) -> None:
-    """Red on 581b5c46: the log held only the terminal row and did not fold."""
-    call, status = _TERMINAL_CALLS[verb]
+def test_terminal_verb_after_interrupted_open_sends_the_opening_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, decision_ledger: PredeterminedLedger, verb: str
+) -> None:
+    """Red on 581b5c46: only the terminal row was written, and it did not fold."""
+    call, row_type = _TERMINAL_CALLS[verb]
     _setup(tmp_path)
-    did = _interrupted_open(tmp_path, monkeypatch)
+    did = _interrupted_open(tmp_path, monkeypatch, decision_ledger)
 
     resp = call(tmp_path, did)
 
     assert resp.idempotent is False
-    assert _event_types(tmp_path) == ["DecisionPointOpened", "DecisionPointResolved"]
-    assert fold_events(_events(tmp_path)).status == status
+    assert _sent_types(decision_ledger) == [_OPENED, row_type]
+    opening = sent_decision_rows(decision_ledger)[0]
+    assert opening.idempotency_key == f"{MISSION_ID}:{did}:{_OPENED}"
+    assert opening.payload["actor_id"] == "alice"
 
 
-def test_terminal_retry_after_interrupted_open_and_terminal_repairs_both_rows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """An interrupted open, then a resolve interrupted after its index save: one row of each, once."""
+def test_terminal_after_complete_open_resends_the_same_opening(tmp_path: Path, decision_ledger: PredeterminedLedger) -> None:
+    """Control: the opening re-sent before the close is the open's own write (the service appends it once)."""
     _setup(tmp_path)
-    did = _interrupted_open(tmp_path, monkeypatch)
-    with monkeypatch.context() as m:
-        m.setattr(_emit, "emit_decision_resolved", _raise_oserror)
-        with pytest.raises(OSError, match="simulated interruption"):
-            _resolve(tmp_path, did)
-    assert _event_types(tmp_path) == ["DecisionPointOpened"]
-
-    retry = _resolve(tmp_path, did)
-    again = _resolve(tmp_path, did)
-
-    assert retry.idempotent is True and retry.event_lamport is not None
-    assert again.idempotent is True and again.event_lamport is None
-    assert _event_types(tmp_path) == ["DecisionPointOpened", "DecisionPointResolved"]
-    assert fold_events(_events(tmp_path)).status == DecisionStatus.RESOLVED
-
-
-def test_idempotent_terminal_retry_records_an_opening_missing_before_the_fix(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A log already holding only the terminal row (written before the fix) gets its opening on retry."""
-    _setup(tmp_path)
-    did = _interrupted_open(tmp_path, monkeypatch)
-    with monkeypatch.context() as m:
-        m.setattr(_service, "_repair_opening_before_terminal", lambda *_a, **_k: None)
-        _resolve(tmp_path, did)
-    assert _event_types(tmp_path) == ["DecisionPointResolved"]
-
-    retry = _resolve(tmp_path, did)
-
-    assert retry.idempotent is True
-    assert _event_types(tmp_path) == ["DecisionPointResolved", "DecisionPointOpened"]
-    assert fold_events(_events(tmp_path)).status == DecisionStatus.RESOLVED
-
-
-def test_terminal_verb_after_complete_open_writes_no_second_opening(tmp_path: Path) -> None:
-    """Control: an opening already in the log is not repeated."""
-    _setup(tmp_path)
-    did = _open(tmp_path).decision_id
+    _open(tmp_path)
+    did = _only_decision_id(tmp_path)
 
     _resolve(tmp_path, did)
 
-    assert _event_types(tmp_path) == ["DecisionPointOpened", "DecisionPointResolved"]
+    sent = sent_decision_rows(decision_ledger)
+    assert [r.event_type for r in sent] == [_OPENED, _OPENED, "DecisionPointResolved"]
+    assert sent[0] == sent[1]
 
 
-def test_terminal_verb_skips_opening_repair_when_opening_actor_was_not_persisted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A legacy entry without ``opened_by`` cannot be repaired; the terminal verb still succeeds as before."""
+def test_terminal_verb_skips_the_opening_when_its_actor_was_not_persisted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, decision_ledger: PredeterminedLedger
+) -> None:
+    """A legacy entry without ``opened_by`` cannot rebuild its opening; the terminal verb still succeeds."""
     _setup(tmp_path)
-    did = _interrupted_open(tmp_path, monkeypatch)
+    did = _interrupted_open(tmp_path, monkeypatch, decision_ledger)
     index_path = _mission_dir(tmp_path) / "decisions" / "index.json"
     index = json.loads(index_path.read_text(encoding="utf-8"))
     index["entries"][0]["opened_by"] = None
@@ -189,24 +150,26 @@ def test_terminal_verb_skips_opening_repair_when_opening_actor_was_not_persisted
     resp = _resolve(tmp_path, did)
 
     assert resp.idempotent is False
-    assert _event_types(tmp_path) == ["DecisionPointResolved"]
+    assert _sent_types(decision_ledger) == ["DecisionPointResolved"]
 
 
-def test_terminal_verb_reports_repair_failed_when_opening_append_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A failed opening repair stops the terminal verb before its index save."""
+def test_terminal_verb_reports_repair_failed_when_the_opening_write_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, decision_ledger: PredeterminedLedger
+) -> None:
+    """A failed opening write stops the terminal verb before its index save."""
     _setup(tmp_path)
-    did = _interrupted_open(tmp_path, monkeypatch)
+    did = _interrupted_open(tmp_path, monkeypatch, decision_ledger)
     index_path = _mission_dir(tmp_path) / "decisions" / "index.json"
     before = index_path.read_bytes()
 
     with monkeypatch.context() as m:
-        m.setattr(_emit, "_append_raw_event", _raise_oserror)
+        m.setattr("specify_cli.status.mission_rows.record_mission_rows", _raise_oserror)
         with pytest.raises(_service.DecisionError) as exc_info:
             _resolve(tmp_path, did)
 
     assert exc_info.value.code.value == "DECISION_EVENT_REPAIR_FAILED"
     assert index_path.read_bytes() == before
-    assert _events(tmp_path) == []
+    assert _store.load_index(_mission_dir(tmp_path)).entries[0].status is DecisionStatus.OPEN
 
 
 # ---------------------------------------------------------------------------
@@ -214,8 +177,10 @@ def test_terminal_verb_reports_repair_failed_when_opening_append_fails(tmp_path:
 # ---------------------------------------------------------------------------
 
 
-def test_open_retry_after_failed_artifact_write_restores_artifact_and_opening(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Red on 581b5c46: the retry appended the row but left ``DM-<id>.md`` missing."""
+def test_open_retry_after_failed_artifact_write_restores_artifact_and_sends_the_opening(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, decision_ledger: PredeterminedLedger
+) -> None:
+    """Red on 581b5c46: the retry wrote the row but left ``DM-<id>.md`` missing."""
     _setup(tmp_path)
     with monkeypatch.context() as m:
         m.setattr(_store, "write_artifact", _raise_oserror)
@@ -225,31 +190,18 @@ def test_open_retry_after_failed_artifact_write_restores_artifact_and_opening(tm
     assert not _store.artifact_path(_mission_dir(tmp_path), did).exists()
 
     retry = _open(tmp_path)
-    again = _open(tmp_path)
 
-    assert retry.idempotent is True and retry.event_lamport is not None
+    assert retry.idempotent is True and retry.event_id is not None
     assert Path(retry.artifact_path).exists()
-    assert again.idempotent is True and again.event_lamport is None
-    assert _event_types(tmp_path) == ["DecisionPointOpened"]
+    assert _sent_types(decision_ledger) == [_OPENED]
 
 
-def test_open_retry_rewrites_a_missing_artifact_when_the_opening_is_present(tmp_path: Path) -> None:
-    """The artifact alone is missing: the retry rewrites it and appends nothing."""
+def test_open_retry_reports_repair_failed_when_artifact_rewrite_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, decision_ledger: PredeterminedLedger
+) -> None:
+    """A failing artifact rewrite on the retry is a structured repair failure that sends nothing."""
     _setup(tmp_path)
-    first = _open(tmp_path)
-    Path(first.artifact_path).unlink()
-
-    retry = _open(tmp_path)
-
-    assert retry.idempotent is True and retry.event_lamport is None
-    assert Path(retry.artifact_path).exists()
-    assert _event_types(tmp_path) == ["DecisionPointOpened"]
-
-
-def test_open_retry_reports_repair_failed_when_artifact_rewrite_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A failing artifact rewrite on the retry is a structured repair failure that appends nothing."""
-    _setup(tmp_path)
-    did = _interrupted_open(tmp_path, monkeypatch)
+    did = _interrupted_open(tmp_path, monkeypatch, decision_ledger)
     _store.artifact_path(_mission_dir(tmp_path), did).unlink()
 
     with monkeypatch.context() as m:
@@ -258,4 +210,15 @@ def test_open_retry_reports_repair_failed_when_artifact_rewrite_fails(tmp_path: 
             _open(tmp_path)
 
     assert exc_info.value.code.value == "DECISION_EVENT_REPAIR_FAILED"
-    assert _events(tmp_path) == []
+    assert sent_decision_rows(decision_ledger) == []
+
+
+def test_open_retry_rewrites_a_missing_artifact(tmp_path: Path) -> None:
+    _setup(tmp_path)
+    first = _open(tmp_path)
+    Path(first.artifact_path).unlink()
+
+    retry = _open(tmp_path)
+
+    assert retry.idempotent is True
+    assert Path(retry.artifact_path).exists()

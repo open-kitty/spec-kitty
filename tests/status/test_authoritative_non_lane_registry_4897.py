@@ -34,10 +34,9 @@ from typing import Any
 
 import pytest
 
-from specify_cli.cli.commands._decisions_doctor import _diagnose
 from specify_cli.decisions import store as decisions_store
-from specify_cli.decisions.models import OriginFlow
-from specify_cli.decisions.service import open_decision, resolve_decision
+from kernel.clock import parse_iso
+from specify_cli.decisions.models import DecisionIndex, DecisionStatus, IndexEntry, OriginFlow
 from specify_cli.migration.mission_state import (
     _is_preserved_non_lane_row,
     _registry_authoritative_quarantine_violations,
@@ -112,33 +111,39 @@ def _seed_wp01_lane_transition(mission_dir: Path) -> None:
 
 def test_mission_state_fix_preserves_decision_point_rows_4897(tmp_path: Path) -> None:
     """``doctor mission-state --fix`` on a healthy mission with one resolved
-    Decision Moment must not remove its ``DecisionPoint*`` rows; ``doctor
-    decisions`` and ``agent decision list`` must stay unchanged (#4897).
+    Decision Moment must not remove its ``DecisionPoint*`` rows, and the decisions
+    index stays unchanged (#4897).
     """
     repo_root = tmp_path
     _setup_mission(repo_root)
     mission_dir = _mission_dir(repo_root)
     _seed_wp01_lane_transition(mission_dir)
 
-    open_response = open_decision(
-        repo_root,
-        _MISSION_SLUG,
+    decision_id = "01KREGR4897DEC1S10N0000000"
+    # The rows a release before Events 13 appended to the local log, and the index it kept: files
+    # already written stay as they are, so the repair must still leave them in place.
+    for event_id, event_type, payload in (
+        ("01KREGR4897DEC1S10N0PENED", "DecisionPointOpened", {"decision_point_id": decision_id, "origin_flow": "plan", "step_id": "S1", "input_key": "db.engine"}),
+        ("01KREGR4897DEC1S10NRES0VED", "DecisionPointResolved", {"decision_point_id": decision_id, "terminal_outcome": "resolved", "final_answer": "postgres"}),
+    ):
+        with (mission_dir / "status.events.jsonl").open("a", encoding="utf-8") as fh:
+            row = {"event_id": event_id, "at": "2026-01-01T00:01:00+00:00", "event_type": event_type, "payload": payload}
+            fh.write(json.dumps(row, sort_keys=True) + "\n")
+    entry = IndexEntry(
+        decision_id=decision_id,
         origin_flow=OriginFlow.PLAN,
         step_id="S1",
         input_key="db.engine",
         question="Which database engine?",
         options=("postgres", "sqlite"),
-        actor="qa",
-    )
-    resolve_decision(
-        repo_root,
-        _MISSION_SLUG,
-        open_response.decision_id,
+        status=DecisionStatus.RESOLVED,
         final_answer="postgres",
-        rationale="team expertise",
-        resolved_by="qa",
-        actor="qa",
+        created_at=parse_iso("2026-01-01T00:01:00+00:00"),
+        resolved_at=parse_iso("2026-01-01T00:02:00+00:00"),
+        mission_id=_MISSION_ID,
+        mission_slug=_MISSION_SLUG,
     )
+    decisions_store.save_index(mission_dir, DecisionIndex(mission_id=_MISSION_ID, entries=(entry,)))
 
     before_rows = _decision_point_rows(mission_dir)
     assert len(before_rows) == 2, "sanity: DecisionPointOpened + DecisionPointResolved must exist before repair"
@@ -155,18 +160,9 @@ def test_mission_state_fix_preserves_decision_point_rows_4897(tmp_path: Path) ->
     assert len(after_rows) == 2, "doctor mission-state --fix must preserve both DecisionPoint rows (#4897)"
     assert after_rows == before_rows
 
-    # #4966: ``_diagnose`` now takes (events_dir, ledger_dir, mission_slug) since
-    # the ledger moved to the PRIMARY_METADATA partition. This is a FLAT/non-coord
-    # mission, so the COORD events dir and the PRIMARY ledger dir coincide at
-    # ``mission_dir`` — pass it for both, matching the flat-fixture caller in
-    # tests/decisions/test_decisions_reconciler.py.
-    diagnosis, _grouped = _diagnose(mission_dir, mission_dir, _MISSION_SLUG)
-    assert diagnosis.clean, diagnosis
-    assert diagnosis.orphaned_in_index == []
-
     index_after = decisions_store.load_index(mission_dir)
     assert len(index_after.entries) == 1
-    assert index_after.entries[0].decision_id == open_response.decision_id
+    assert index_after.entries[0] == entry
 
 
 # ---------------------------------------------------------------------------

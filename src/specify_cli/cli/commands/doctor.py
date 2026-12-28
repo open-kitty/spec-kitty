@@ -146,8 +146,8 @@ from ._review_cycle_reconcile_doctor import run_review_cycle_reconciliation  # n
 # ``_review_cycle_reconcile_doctor`` precedent — #4813 soft-gated shape). The
 # ``decisions`` @app.command shell delegates to
 # ``run_decisions_reconciliation``; it diagnoses (and, with ``--repair``,
-# heals) divergence between ``decisions/index.json`` and the authoritative
-# DecisionPointOpened/Resolved event log via the single canonical fold
+# heals) divergence between ``decisions/index.json`` and the Mission's decision
+# rows (the Events read service) via the single canonical fold
 # (``specify_cli.decisions.index_fold``).
 from ._decisions_doctor import run_decisions_reconciliation  # noqa: E402
 
@@ -1142,57 +1142,41 @@ def decisions_reconcile(
     ] = False,
     repair: Annotated[
         bool,
-        typer.Option("--repair", help="Rebuild decisions/index.json from the event log (run offline; not against live decision traffic)"),
+        typer.Option("--repair", help="Rebuild decisions/index.json from the Mission's ledger (run offline; not against live decision traffic)"),
     ] = False,
 ) -> None:
     """Diagnose or repair divergence between ``decisions/index.json`` and the
-    authoritative ``DecisionPointOpened``/``DecisionPointResolved`` event log
-    (#4919).
+    Mission's decision rows, as the Events read service serves them (#4919).
 
-    Diagnose (default): read-only; reports decisions present in the event
-    log but missing from the index, index entries with no backing event, a
-    decision_id whose event group cannot be folded at all (e.g. two openings
-    whose payloads differ beyond the moment each was recorded), and an index
-    entry whose status disagrees with the folded log (a stale entry). A log
-    line that cannot be read (invalid JSON, a non-object row or payload, or a
-    missing or non-string decision point id) is never a crash: it is named,
-    with its line number and reason, in the human report and under the
-    ``unreadable_lines`` key of ``--json`` (always present, empty when every
-    line reads). Always exits 0 (report only).
+    Diagnose (default): read-only; reports decisions in the Mission's ledger
+    but missing from the index, index entries with no backing row, a
+    decision_id whose rows cannot be folded at all (e.g. two openings that
+    differ, or a closing row that cannot follow the one before it), and an
+    index entry whose status disagrees with the folded rows (a stale entry).
+    A Mission the Events service holds no ledger for is reported as such
+    (``ledger_absent`` under ``--json``) and nothing is judged. It also reports
+    a decisions ledger committed only on the coordination branch. Always
+    exits 0 (report only).
 
-    It additionally prints an INFORMATIONAL finding naming each decision whose
-    event log holds several ``DecisionPointOpened`` rows that are equal apart
-    from the moment each was recorded -- the duplicate rows an interrupted or
-    concurrent open left behind before #4848. The fold tolerates them and keeps
-    the earliest; the log is left unchanged, and the finding never affects the
-    exit code or the clean verdict. ``--json`` carries the same list as
-    ``duplicate_openings_tolerated`` (always present, empty when there is
-    nothing to report).
-
-    ``--repair``: rebuilds ``index.json`` from the log via the single
-    canonical ``event -> IndexEntry`` fold
+    ``--repair``: rebuilds ``index.json`` from the ledger via the single
+    canonical ``rows -> IndexEntry`` fold
     (:mod:`specify_cli.decisions.index_fold`) under the same sidecar lock the
-    write path uses — never invents an entry absent from the log, never
-    drops a log-backed entry. It refuses to rebuild at all while the log has
-    an unreadable line (a rebuild would silently drop every decision whose
-    events sit on that line): it writes nothing, reports the line(s), and
-    exits **1**; fix or remove the line, then re-run. A no-op (no write)
-    when the log and index already agree. The fold is order-independent: a
-    decision's documented
-    ``open -> defer -> resolve`` flow emits a ``deferred``-outcome event and
-    a later ``resolved``-outcome event, and folds to ``resolved`` regardless
-    of which one the (git-merge-driver-resorted) log lists first (#4919).
-    When a decision cannot be reconciled, ``--repair`` leaves it unchanged
-    (never drops it), names it in the report, and the command then exits
-    **1**. It exits 0 only when every decision the repair touched
-    folds cleanly and no log line was unreadable.
+    write path uses — never invents an entry absent from the ledger, never
+    drops a ledger-backed entry, and rebuilds nothing for a Mission with no
+    ledger. A no-op (no write) when the ledger and index already agree. The
+    rows are folded in the order the service records them: a decision's
+    documented ``open -> defer -> resolve`` flow folds to ``resolved``. When
+    a decision cannot be reconciled, ``--repair`` leaves it unchanged (never
+    drops it), names it in the report, and the command then exits **1**. It
+    exits 0 only when every decision the repair touched folds cleanly. A
+    coordination-only decisions ledger is copied into the PRIMARY ledger
+    (additive, no commit).
 
     Run ``--repair`` as an offline maintenance step, not concurrently with
     live decision traffic: a decision that is mid-open (its index entry
-    written under the sidecar lock, its event not yet appended) is briefly
-    invisible to a log-authoritative rebuild, so a repair racing that window
-    can drop the in-flight entry (a later ``--repair`` heals it). Like
-    ``fsck``, it is meant to run when writers are quiesced.
+    written under the sidecar lock, its row not yet recorded) is briefly
+    invisible to a ledger-authoritative rebuild, so a repair racing that
+    window can drop the in-flight entry (a later ``--repair`` heals it).
 
     Examples:
         spec-kitty doctor decisions --mission my-mission-01ABCD

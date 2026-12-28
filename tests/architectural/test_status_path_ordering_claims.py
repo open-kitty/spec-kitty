@@ -17,8 +17,8 @@ the ADR amendment that records the current ordering is removed.
 What it deliberately does NOT do:
 
 * It does not ban the word ``Lamport``. Other event logs legitimately carry a Lamport
-  value (``retrospective/lifecycle_events.py`` ticks a counter; ``decisions/emit.py``
-  uses a line count as a proxy; ``kernel/clock.py`` explains how it differs). The
+  value (``retrospective/lifecycle_events.py`` ticks a counter; ``kernel/clock.py``
+  explains how it differs). The
   corpus is bounded and the pattern targets the *status-path claim* only.
 * It does not police ADR bodies. An ADR is a record: its original decision text stays
   as written and is superseded by a dated amendment. ADR ``2026-10-01-2`` therefore

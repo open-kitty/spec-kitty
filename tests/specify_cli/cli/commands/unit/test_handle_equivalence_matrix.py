@@ -38,6 +38,7 @@ from specify_cli.coordination.surface_resolver import (
 from specify_cli.status import MissionStatus
 from tests._meta_write_support import ACCEPTED_META_FIELDS
 from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME
+from tests._support.events_stub import StubbedEvents, stubbed_events  # noqa: F401 -- pytest fixture re-export
 from tests._support.mission_definition import PINNED_DEFINITIONS, PINNED_MISSION_TYPES, record_mission_type, write_definition
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
@@ -322,15 +323,21 @@ def test_workflow_find_mission_slug_returns_canonical_name(repo: Path, handle: s
 
 
 @pytest.mark.parametrize("handle", [_FULL_SLUG, _MID8, "083"])
-def test_decision_open_persists_canonical_slug_across_handle_forms(repo: Path, handle: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_decision_open_persists_canonical_slug_across_handle_forms(
+    repo: Path,
+    handle: str,
+    monkeypatch: pytest.MonkeyPatch,
+    stubbed_events: StubbedEvents,  # noqa: F811 -- the imported fixture
+) -> None:
     """``agent decision open --mission <handle>`` must persist the canonical
     mission_slug — never the raw operator handle — into decisions/index.json,
-    the DM artifact, and the DecisionPointOpened event."""
+    the DM artifact, and the DecisionPointOpened row it sends."""
     from typer.testing import CliRunner
 
-    from spec_kitty_events.decisionpoint import DECISION_POINT_OPENED
     from specify_cli.cli.commands.decision import decision_app
+    from specify_cli.status import ledger_services
 
+    monkeypatch.setattr(ledger_services, "_seams", None)
     monkeypatch.chdir(repo)
     result = CliRunner().invoke(
         decision_app,
@@ -361,14 +368,9 @@ def test_decision_open_persists_canonical_slug_across_handle_forms(repo: Path, h
     artifact_text = Path(response["artifact_path"]).read_text(encoding="utf-8")
     assert f"- **Mission:** `{_FULL_SLUG}`" in artifact_text, f"raw handle {handle!r} leaked into the DM artifact Mission line"
 
-    events_path = repo / "kitty-specs" / _FULL_SLUG / "status.events.jsonl"
-    opened_events = [
-        event
-        for event in (json.loads(line) for line in events_path.read_text(encoding="utf-8").splitlines() if line.strip())
-        if event.get("event_type") == DECISION_POINT_OPENED
-    ]
-    assert len(opened_events) == 1
-    assert opened_events[0]["payload"]["mission_slug"] == _FULL_SLUG, f"raw handle {handle!r} leaked into the DecisionPointOpened event"
+    opened = [w.body["rows"][0] for w in stubbed_events.write.writes("mission-rows") if w.body["rows"][0]["event_type"] == "DecisionPointOpened"]
+    assert len(opened) == 1
+    assert opened[0]["payload"]["mission_slug"] == _FULL_SLUG, f"raw handle {handle!r} leaked into the DecisionPointOpened row"
 
 
 # ---------------------------------------------------------------------------

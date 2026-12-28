@@ -106,9 +106,7 @@ BASELINE: frozenset[str] = frozenset(
         "specify_cli.retrospective.lifecycle_events",
         "specify_cli.migration.verdict_provenance_backfill",
         "specify_cli.migration.backfill_runtime_state",
-        # WP07 census addendum (family 8): the one deliberate growth since the
-        # WP03 landing -- a writer the gate itself found, hardened the WP01 way.
-        "specify_cli.decisions.emit",
+        # Family 8 (decisions.emit) left: decision rows go to the Events services (WP15).
     }
 )
 

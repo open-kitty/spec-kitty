@@ -111,31 +111,3 @@ def test_the_lock_is_released_after_the_section(tmp_path: Path) -> None:
         pass
     with _lock.decisions_lock(held, timeout_s=0.1, mission_slug="m", decision_id=None):
         pass
-
-
-def test_write_locks_refuse_through_the_same_contract_on_a_busy_anchor(tmp_path: Path) -> None:
-    """The event-log anchor leg renders the SAME refusal, naming the anchor lock file."""
-    from kernel.event_log_append import event_log_lock
-
-    events_path = tmp_path / "status.events.jsonl"
-    events_path.touch()
-    anchor = _lock.anchor_lock_path(events_path)
-    seen: list[DecisionError] = []
-
-    def _contend() -> None:
-        try:
-            with _lock.decisions_write_locks(events_path=events_path, ledger_dir=tmp_path, timeout_s=0.1, mission_slug="m", decision_id="d"):
-                pass
-        except DecisionError as exc:
-            seen.append(exc)
-
-    import threading
-
-    with event_log_lock(events_path, timeout_s=5.0):
-        # The anchor lock is re-entrant per thread, so contend from another thread.
-        worker = threading.Thread(target=_contend)
-        worker.start()
-        worker.join(10)
-
-    assert len(seen) == 1
-    assert str(seen[0]) == str(_lock.lock_timeout_error(anchor, timeout_s=0.1, mission_slug="m", decision_id="d"))

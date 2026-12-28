@@ -1394,8 +1394,9 @@ def test_same_qualname_sibling_offender_reds_the_twin_guard() -> None:
 #:   ``mission_finalize_bootstrap.py`` (#5627 moved the function verbatim into
 #:   the bootstrap phase module).
 _COORD_WRITER_CENSUS: tuple[tuple[str, str], ...] = (
-    ("src/specify_cli/decisions/emit.py", "_mission_dir"),
-    ("src/specify_cli/decisions/service.py", "_write_mission_dir"),
+    # WP15 (authored-states-and-asset-guards-01MAPJKZ): ``decisions/emit.py::_mission_dir`` and
+    # ``decisions/service.py::_write_mission_dir`` left: decision rows are written to the Events
+    # services, so no decision writer resolves a COORD location (the writer is gone, not moved).
     ("src/specify_cli/agent_tasks_ports.py", "RealCoordCommitRouter.feature_write_dir"),
     ("src/specify_cli/cli/commands/agent/tasks_mark_status.py", "_ms_resolve_read_dir"),
     ("src/specify_cli/cli/commands/agent/tasks_finalize.py", "_ft_apply_writes"),
@@ -1433,7 +1434,6 @@ _COORD_WRITER_CENSUS: tuple[tuple[str, str], ...] = (
 #: instead of being reported "absent at base". Never consulted against this
 #: repository.
 _PRE_SPLIT_QUALNAMES: dict[tuple[str, str], tuple[str, ...]] = {
-    ("src/specify_cli/decisions/service.py", "_write_mission_dir"): ("_mission_dir",),
     ("src/specify_cli/review/cycle.py", "_review_cycle_write_location"): ("_review_cycle_wp_dir",),
     ("src/specify_cli/tasks/issue_matrix.py", "write_issue_matrix"): ("scaffold_issue_matrix",),
     ("src/specify_cli/cli/commands/agent/acceptance_verdict.py", "_matrix_write_dir"): ("_matrix_read_dir",),
@@ -1744,19 +1744,6 @@ def test_coord_writer_census_pairs_resolve_to_live_definitions() -> None:
         + ", ".join(f"{rel_path}::{qualname}" for rel_path, qualname in absent)
         + ". Re-point the census at the function that now holds the write; never delete it to green."
     )
-
-
-def test_census_names_the_real_base_offenders() -> None:
-    """The red-at-base proof depends on the two real offenders staying reachable (research D18).
-
-    ``decisions/emit.py::_mission_dir`` is census-named as-is; the base-revision
-    ``decisions/service.py::_mission_dir`` is reached through its write-side
-    successor ``_write_mission_dir`` via ``_PRE_SPLIT_QUALNAMES``.
-    """
-    assert ("src/specify_cli/decisions/emit.py", "_mission_dir") in _COORD_WRITER_CENSUS
-    service_pair = ("src/specify_cli/decisions/service.py", "_write_mission_dir")
-    assert service_pair in _COORD_WRITER_CENSUS
-    assert "_mission_dir" in _PRE_SPLIT_QUALNAMES[service_pair]
 
 
 # ---------------------------------------------------------------------------

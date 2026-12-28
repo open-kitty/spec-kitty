@@ -9,12 +9,26 @@ import pytest
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent import app as agent_app
+from tests._support.events_stub import StubbedEvents, stubbed_events  # noqa: F401 -- pytest fixture re-export
 from tests.integration.conftest import OwnedCheckouts, make_owned_checkouts, owned_checkouts as _owned_checkouts, stale_root_copy as _stale_root_copy  # noqa: F401
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 owned_checkouts = _owned_checkouts
 stale_root_copy = _stale_root_copy
 runner = CliRunner()
+
+
+@pytest.fixture(autouse=True)
+def events(stubbed_events: StubbedEvents, monkeypatch: pytest.MonkeyPatch) -> StubbedEvents:  # noqa: F811 -- the imported fixture
+    """Decision rows go to the recording stub through the production address variables."""
+    from specify_cli.status import ledger_services
+
+    monkeypatch.setattr(ledger_services, "_seams", None)
+    return stubbed_events
+
+
+def _row_keys(events: StubbedEvents) -> set[str]:
+    return {w.headers["Idempotency-Key"] for w in events.write.writes("mission-rows")}
 
 
 def invoke(checkouts: OwnedCheckouts, verb: str, *args: str, explicit: bool = True, handle: str | None = None):
@@ -32,7 +46,7 @@ def open_args(key: str):
 
 
 @pytest.mark.parametrize("explicit", [True, False])
-def test_owned_complete_lifecycle(owned_checkouts, explicit):
+def test_owned_complete_lifecycle(owned_checkouts, explicit, events):
     c = owned_checkouts
     opened = invoke(c, "open", *open_args("answer"), explicit=explicit, handle=c.mid8)
     decision_id = opened["decision_id"]
@@ -42,9 +56,8 @@ def test_owned_complete_lifecycle(owned_checkouts, explicit):
     assert invoke(c, "resolve", decision_id, "--final-answer", "yes", explicit=explicit)["idempotent"]
     assert invoke(c, "list", explicit=explicit)["decisions"][0]["status"] == "resolved"
     assert invoke(c, "verify", explicit=explicit)["status"] == "clean"
-    events = (c.mission_dir / "status.events.jsonl").read_text().splitlines()
-    decisions = [json.loads(line) for line in events if json.loads(line).get("event_type", "").startswith("DecisionPoint")]
-    assert len(decisions) == 2
+    # Every retry re-sent the same keyed write: the commands name one opening and one close.
+    assert len(_row_keys(events)) == 2
     assert not (c.repository_root / "kitty-specs" / c.mission_slug).exists()
     assert not list(c.repository_root.glob(".worktrees/*"))
 
@@ -108,7 +121,7 @@ def test_owned_verify_still_reports_deferred_drift(owned_checkouts):
 
 @pytest.mark.parametrize("target", ["index.json", "artifact"])
 @pytest.mark.parametrize("verb", ["list", "resolve"])
-def test_owned_escaped_ledger_refuses(owned_checkouts, tmp_path, target, verb):
+def test_owned_escaped_ledger_refuses(owned_checkouts, tmp_path, target, verb, events):
     c = owned_checkouts
     decision_id = invoke(c, "open", *open_args("escape"))["decision_id"]
     ledger_path = c.mission_dir / "decisions" / ("index.json" if target == "index.json" else f"DM-{decision_id}.md")
@@ -117,7 +130,7 @@ def test_owned_escaped_ledger_refuses(owned_checkouts, tmp_path, target, verb):
     outside.write_bytes(original)
     ledger_path.unlink()
     ledger_path.symlink_to(outside)
-    events_before = (c.mission_dir / "status.events.jsonl").read_bytes()
+    writes_before = len(events.write.writes())
     args = ["decision", verb, "--mission", c.mission_slug, "--owned-checkout", str(c.owned_root)]
     if verb == "resolve":
         args[2:2] = [decision_id, "--final-answer", "yes"]
@@ -131,7 +144,7 @@ def test_owned_escaped_ledger_refuses(owned_checkouts, tmp_path, target, verb):
     assert payload["error"]["message"]
     assert "OWNED_MISSION_PATH_REFUSED" not in result.stderr
     assert outside.read_bytes() == original
-    assert (c.mission_dir / "status.events.jsonl").read_bytes() == events_before
+    assert len(events.write.writes()) == writes_before, "a refused call sends nothing"
 
 
 def test_owned_run_non_owned_context_error_keeps_stderr_payload(owned_checkouts, monkeypatch):

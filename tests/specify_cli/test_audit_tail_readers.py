@@ -13,8 +13,7 @@ research.md).
 Two testing strategies are used, per reader, matched to how each is
 actually reached:
 
-- **Command-level** (``decisions/service.py`` via ``agent decision open``,
-  ``status/validate.py`` via ``agent status validate``,
+- **Command-level** (``status/validate.py`` via ``agent status validate``,
   ``core/wps_manifest.py`` via ``agent mission finalize-tasks``): driven
   through the real top-level Typer ``app`` + ``specify_cli.
   _run_app_with_error_hook`` — the SAME seam
@@ -63,118 +62,6 @@ def _invoke(monkeypatch: pytest.MonkeyPatch, argv: list[str], *, json_mode: bool
     with pytest.raises(SystemExit) as exc_info:
         _run_app_with_error_hook(app, json_mode=json_mode)
     return int(exc_info.value.code or 0)
-
-
-# ---------------------------------------------------------------------------
-# 1. decisions/service.py::_opened_event_exists — via `agent decision open`
-# ---------------------------------------------------------------------------
-
-
-_DECISION_MISSION_ID = "01KDECISIONREADERTEST00001"
-_DECISION_MISSION_SLUG = "decision-reader-test"
-
-
-def _seed_decision_mission(repo_root: Path) -> Path:
-    mission_dir = repo_root / "kitty-specs" / _DECISION_MISSION_SLUG
-    mission_dir.mkdir(parents=True, exist_ok=True)
-    meta = {"mission_id": _DECISION_MISSION_ID, "mission_slug": _DECISION_MISSION_SLUG, "mission_type": "software-dev"}
-    (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
-    return mission_dir
-
-
-def _open_decision_argv(*, actor: str = "alice") -> list[str]:
-    return [
-        "agent",
-        "decision",
-        "open",
-        "--mission",
-        _DECISION_MISSION_SLUG,
-        "--flow",
-        "specify",
-        "--input-key",
-        "team_size",
-        "--question",
-        "How large?",
-        "--step-id",
-        "step-1",
-        "--actor",
-        actor,
-    ]
-
-
-@pytest.mark.regression
-@pytest.mark.integration
-def test_decision_open_corrupt_events_log_presents_typed_error_not_traceback(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """WP07/#4746: a non-UTF-8 ``status.events.jsonl`` reached on the
-    idempotent-reopen path (``_repair_missing_opened_event`` ->
-    ``_opened_event_exists``) must present a clean, typed error — not an
-    unguarded ``UnicodeDecodeError`` traceback (pre-fix guard gap: the
-    reader only caught ``OSError``/``JSONDecodeError``, never
-    ``UnicodeDecodeError``)."""
-    monkeypatch.chdir(tmp_path)
-    mission_dir = _seed_decision_mission(tmp_path)
-
-    # First open persists the entry + emits the opened event.
-    exit_code = _invoke(monkeypatch, _open_decision_argv())
-    assert exit_code == 0
-    capsys.readouterr()  # discard the first (successful) open's output
-
-    events_path = mission_dir / "status.events.jsonl"
-    assert events_path.exists()
-    events_path.write_bytes(b"\xff\xfe\x00not utf-8 at all\n")
-
-    exit_code = _invoke(monkeypatch, _open_decision_argv())
-
-    assert exit_code == 1
-    captured = capsys.readouterr()
-    assert "Traceback" not in captured.err
-    assert "Traceback" not in captured.out
-
-
-@pytest.mark.regression
-@pytest.mark.integration
-def test_decision_open_corrupt_events_log_json_envelope_names_the_typed_code(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """--json mode: exactly one JSON object naming the typed error kind."""
-    monkeypatch.chdir(tmp_path)
-    mission_dir = _seed_decision_mission(tmp_path)
-
-    exit_code = _invoke(monkeypatch, _open_decision_argv())
-    assert exit_code == 0
-    capsys.readouterr()  # discard the first (successful) open's output
-
-    events_path = mission_dir / "status.events.jsonl"
-    events_path.write_text("not-json-at-all{{{\n", encoding="utf-8")
-
-    exit_code = _invoke(monkeypatch, [*_open_decision_argv(), "--json"], json_mode=True)
-
-    assert exit_code == 1
-    captured = capsys.readouterr()
-    # R21 (#5258, dd808bc4b): `cmd_open` owns the error via the decision-family
-    # stderr handler -- stdout carries nothing, and the single JSON envelope is
-    # on stderr.
-    assert captured.out == ""
-    lines = [line for line in captured.err.splitlines() if line.strip()]
-    assert len(lines) == 1
-    payload = json.loads(lines[0])
-    assert payload["code"] == "DESIGN_STATUS_EVENT_LOG_UNREADABLE"
-    assert payload["error"], "the envelope must carry a non-empty human-readable error"
-    assert payload["details"]["events_path"] == str(events_path)
-
-
-@pytest.mark.unit
-def test_opened_event_exists_returns_false_when_events_log_absent() -> None:
-    """D5: an absent ``status.events.jsonl`` still returns ``False`` — never
-    routed through the guard (reader-level: the fastest, most direct way to
-    pin this specific contract line, already exercised indirectly above by
-    the first ``_invoke`` call in each corrupt-log test)."""
-    from specify_cli.decisions.service import _opened_event_exists
-
-    events_path = Path("/nonexistent-repo-root-for-absent-check/kitty-specs/some-mission/status.events.jsonl")
-    assert _opened_event_exists(events_path, "some-decision-id") is False
 
 
 # ---------------------------------------------------------------------------

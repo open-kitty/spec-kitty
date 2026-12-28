@@ -412,13 +412,12 @@ checklist above applied, step by step:
    ledger through create, `spec-commit`, `accept`, consolidate and a fresh clone, for the
    coordination topologies, not only unit reads.
 
-One consequence is specific to this move: the *events* about decisions
-(`decisions.events.jsonl`, `DECISION_LOG`) did **not** move; they stay COORD, so a Mission can
-have a PRIMARY ledger whose events live on the coordination branch. A divergence between the
-two is a recorded finding (`DECISION_LEDGER_ONLY_ON_COORDINATION`, `DECISION_LOG_FORKED`;
-`src/specify_cli/decisions/fork.py`), repaired by `doctor decisions
---repair`, and teardown refuses with `COORDINATION_LEDGER_UNREPAIRED`
-(`src/specify_cli/coordination/teardown.py`) rather than dropping an unreconciled ledger.
+One consequence is specific to this move: a Mission can carry a pre-fix ledger committed only
+on the coordination branch. That is a recorded finding (`DECISION_LEDGER_ONLY_ON_COORDINATION`;
+`src/specify_cli/decisions/fork.py`), repaired by `doctor decisions --repair`, and teardown
+refuses with `COORDINATION_LEDGER_UNREPAIRED` (`src/specify_cli/coordination/teardown.py`)
+rather than dropping an unreconciled ledger. The decision rows themselves are written to the
+Mission's Events ledger (WP15), so there is no second copy of them to diverge.
 
 **Coordination residue note.** `_COORD_RESIDUE_DIRS` (`src/mission_runtime/artifacts.py`)
 maps a Mission-relative directory name to the kind it holds, which

@@ -29,13 +29,10 @@ import specify_cli.coordination.transaction as transaction_module
 import specify_cli.migration.backfill_runtime_state as brs
 import specify_cli.migration.verdict_provenance_backfill as vpb
 import specify_cli.status.store as status_store
-from kernel.clock import UTC, datetime
 from specify_cli.coordination.transaction import (
     BookkeepingCommitFailed,
     BookkeepingTransaction,
 )
-from specify_cli.decisions.emit import emit_decision_opened
-from specify_cli.decisions.models import DecisionStatus, IndexEntry, OriginFlow
 from specify_cli.migration.rebuild_state import rebuild_event_log
 from specify_cli.retrospective.lifecycle_events import Actor, _append_retro_lifecycle_event, emit_capture_failed
 from specify_cli.review.artifacts import ReviewCycleArtifact
@@ -209,8 +206,8 @@ def test_retro_append_waits_for_rollback_and_lands_after_truncate(
 # (2) lifecycle appender, (3) BookkeepingTransaction, (4) retrospective
 # run-terminus, (5) retrospective lifecycle, (6) verdict-provenance backfill,
 # (7) runtime-state backfill -- plus the batch door (FR-018, WP02) -- and the
-# WP07 addendum found by WP03's writes gate: (8) decision-point rows
-# (``decisions/emit.py``), (9) the legacy whole-log rebuild
+# WP07 addendum found by WP03's writes gate: (8) decision-point rows (retired in
+# WP15: they go to the Events services), (9) the legacy whole-log rebuild
 # (``migration/rebuild_state.py``).
 #
 # Every store write funnels through ``store.append_raw_rows_atomic`` ->
@@ -339,33 +336,6 @@ def _family_7_runtime_backfill(tmp_path: Path) -> Path:
     return fd
 
 
-def _family_8_decision_point(tmp_path: Path) -> Path:
-    fd = _flat_mission(tmp_path)
-    # Decision events carry the Mission's recorded type, so the Mission records one.
-    with _unrecorded():
-        (fd / "meta.json").write_text(json.dumps({"mission_id": MISSION_ID, "mission_slug": fd.name, "mission_type": "software-dev"}), encoding="utf-8")
-    entry = IndexEntry(
-        decision_id="01AAAAAAAAAAAAAAAAAAAAAAAA",
-        origin_flow=OriginFlow.CHARTER,
-        step_id="charter.q1",
-        slot_key=None,
-        input_key="pin",
-        question="Pin?",
-        options=("yes", "no"),
-        status=DecisionStatus.OPEN,
-        final_answer=None,
-        rationale=None,
-        other_answer=False,
-        created_at=datetime(2026, 1, 1, tzinfo=UTC),
-        resolved_at=None,
-        resolved_by=None,
-        mission_id=MISSION_ID,
-        mission_slug=fd.name,
-    )
-    assert emit_decision_opened(tmp_path, fd.name, decision_id=entry.decision_id, entry=entry, actor="pin") >= 1
-    return fd
-
-
 def _family_9_rebuild_state(tmp_path: Path) -> Path:
     fd = _git_sandbox(tmp_path) / "kitty-specs" / "family-pin-01AAAAAA"
     (fd / "tasks").mkdir(parents=True)
@@ -386,7 +356,6 @@ def _family_9_rebuild_state(tmp_path: Path) -> Path:
         pytest.param(_family_5_retro_lifecycle, id="5-retro-lifecycle"),
         pytest.param(_family_6_verdict_backfill, id="6-verdict-backfill"),
         pytest.param(_family_7_runtime_backfill, id="7-runtime-backfill"),
-        pytest.param(_family_8_decision_point, id="8-decision-point"),
         pytest.param(_family_9_rebuild_state, id="9-rebuild-state"),
     ],
 )

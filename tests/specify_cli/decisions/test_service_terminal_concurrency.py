@@ -1,7 +1,7 @@
 """Deterministic interleavings of identical terminal calls (#5681, FR-007, NFR-001/002).
 
 A terminal call (resolve / defer / cancel) holds the decisions lock across the
-index save, the artifact write and the terminal event.  Every test here
+index save, the artifact write and the terminal row's write.  Every test here
 pauses the REAL emit on its first call so the interleaving is decided by
 events, not by timing luck; every thread is a daemon.
 
@@ -30,7 +30,6 @@ from __future__ import annotations
 
 import faulthandler
 import io
-import json
 import tempfile
 import threading
 import time
@@ -43,13 +42,14 @@ import pytest
 from specify_cli.decisions import emit as _emit
 from specify_cli.decisions import lock as _lock
 from specify_cli.decisions import store as _store
-from specify_cli.decisions.index_fold import fold_events
-from specify_cli.decisions.models import DecisionErrorCode, DecisionStatus, DecisionTerminalResponse, IndexEntry, OriginFlow
+from specify_cli.decisions.models import DecisionErrorCode, DecisionStatus, DecisionTerminalResponse, OriginFlow
 from specify_cli.decisions.service import DecisionError, open_decision, resolve_decision
+from tests._support.decision_rows import decision_mission, sent_decision_rows
+from tests._support.ledger_harness import PredeterminedLedger
 
 pytestmark = [pytest.mark.unit]
 
-MISSION_ID = "01KTEST_MISSION_ID_000002"
+MISSION_ID = "01KTESTM1SS10N1D0000000002"
 MISSION_SLUG = "concurrency-mission"
 #: A rendezvous participant must reach its event (see ``_Pause``).  Bounded so a
 #: missed rendezvous fails by name instead of hanging the worker.
@@ -68,14 +68,12 @@ def _mission_dir(repo_root: Path) -> Path:
 
 
 def _open(repo_root: Path, key: str = "team_size") -> str:
-    mission_dir = _mission_dir(repo_root)
-    mission_dir.mkdir(parents=True, exist_ok=True)
-    meta = {"mission_id": MISSION_ID, "mission_slug": MISSION_SLUG, "mission_type": "software-dev"}
-    (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    if not (_mission_dir(repo_root) / "meta.json").exists():
+        decision_mission(repo_root, MISSION_SLUG, mission_id=MISSION_ID)
     resp = open_decision(
         repo_root,
         MISSION_SLUG,
-        origin_flow=OriginFlow.CHARTER,
+        origin_flow=OriginFlow.SPECIFY,
         step_id=f"step-{key}",
         input_key=key,
         question="How large is the team?",
@@ -85,19 +83,12 @@ def _open(repo_root: Path, key: str = "team_size") -> str:
     return str(resp.decision_id)
 
 
-def _events(repo_root: Path) -> list[dict[str, Any]]:
-    path = _mission_dir(repo_root) / "status.events.jsonl"
-    if not path.exists():
-        return []
-    return [json.loads(ln) for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+def _closes(ledger: PredeterminedLedger, did: str) -> list[Any]:
+    return [r for r in sent_decision_rows(ledger) if r.event_type == "DecisionPointResolved" and r.payload["decision_point_id"] == did]
 
 
-def _resolved_rows(repo_root: Path, did: str) -> list[dict[str, Any]]:
-    return [
-        e
-        for e in _events(repo_root)
-        if e["event_type"] == "DecisionPointResolved" and e["payload"]["decision_point_id"] == did and e["payload"]["terminal_outcome"] == "resolved"
-    ]
+def _status(repo_root: Path, did: str) -> DecisionStatus:
+    return next(e.status for e in _store.load_index(_mission_dir(repo_root)).entries if e.decision_id == did)
 
 
 def _resolve(repo_root: Path, did: str, answer: str = "1-5") -> DecisionTerminalResponse:
@@ -116,13 +107,13 @@ class _Pause:
         self._guard = threading.Lock()
         monkeypatch.setattr(_emit, "emit_decision_resolved", self._wrapper)
 
-    def _wrapper(self, *args: Any, **kwargs: Any) -> int:
+    def _wrapper(self, *args: Any, **kwargs: Any) -> str:
         with self._guard:
             first, self._first = self._first, False
         if first:
             self.reached.set()
             assert self.release.wait(_WAIT_S), "pause was never released"
-        return int(self._real(*args, **kwargs))
+        return str(self._real(*args, **kwargs))
 
 
 def _deadlock_report(repo_root: Path | None) -> str:
@@ -178,17 +169,14 @@ class _Worker:
         assert self.error is None, repr(self.error)
 
 
-def _fold(repo_root: Path, did: str) -> IndexEntry:
-    rows = [e for e in _events(repo_root) if e["payload"].get("decision_point_id") == did]
-    return fold_events(rows)
-
-
 @pytest.mark.timeout(60)
-def test_first_attempt_paused_after_index_save_blocks_identical_retry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A paused first attempt (index saved, event pending) blocks an identical retry.
+def test_first_attempt_paused_after_index_save_blocks_identical_retry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, decision_ledger: PredeterminedLedger
+) -> None:
+    """A paused first attempt (index saved, row pending) blocks an identical retry.
 
-    Red on the base (the retry returns at once having written nothing) and red
-    against a repair-only fix (the retry writes a second row).
+    Red on the base: the retry returned at once while the first attempt's row
+    was still unsent. Now it waits, and then re-sends the same keyed close.
     """
     did = _open(tmp_path)
     pause = _Pause(monkeypatch)
@@ -197,25 +185,26 @@ def test_first_attempt_paused_after_index_save_blocks_identical_retry(tmp_path: 
     b = _Worker(lambda: _resolve(tmp_path, did)).start()
     b.thread.join(0.5)
     assert b.thread.is_alive(), "retry must wait on the decisions lock held by the first attempt"
+    assert _closes(decision_ledger, did) == []
 
     pause.release.set()
     a.finish()
     b.finish()
 
-    assert len(_resolved_rows(tmp_path, did)) == 1
-    assert a.result.idempotent is False and a.result.event_lamport is not None
-    assert b.result.idempotent is True and b.result.event_lamport is None
-    assert _fold(tmp_path, did).status == DecisionStatus.RESOLVED
+    first, second = _closes(decision_ledger, did)
+    assert first == second
+    assert a.result.idempotent is False and b.result.idempotent is True
+    assert _status(tmp_path, did) == DecisionStatus.RESOLVED
 
 
 @pytest.mark.timeout(60)
-def test_paused_retry_blocks_second_retry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_paused_retry_blocks_second_retry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, decision_ledger: PredeterminedLedger) -> None:
     did = _open(tmp_path)
     with monkeypatch.context() as m:
-        m.setattr(_emit, "_append_raw_event", _raise_oserror)
+        m.setattr(_emit, "emit_decision_resolved", _raise_oserror)
         with pytest.raises(OSError, match="simulated interruption"):
             _resolve(tmp_path, did)
-    assert _resolved_rows(tmp_path, did) == []
+    assert _closes(decision_ledger, did) == []
 
     pause = _Pause(monkeypatch)
     a = _Worker(lambda: _resolve(tmp_path, did)).start()
@@ -228,26 +217,9 @@ def test_paused_retry_blocks_second_retry(tmp_path: Path, monkeypatch: pytest.Mo
     a.finish()
     b.finish()
 
-    assert len(_resolved_rows(tmp_path, did)) == 1
-    lamports = [r.event_lamport for r in (a.result, b.result)]
-    assert sum(lp is not None for lp in lamports) == 1
-    assert _fold(tmp_path, did).status == DecisionStatus.RESOLVED
-
-
-@pytest.mark.timeout(60)
-def test_double_first_submit_writes_one_event(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Ratchet (green on the base): guards against the fix introducing a double write."""
-    did = _open(tmp_path)
-    pause = _Pause(monkeypatch)
-    a = _Worker(lambda: _resolve(tmp_path, did)).start()
-    assert pause.reached.wait(_WAIT_S)
-    b = _Worker(lambda: _resolve(tmp_path, did)).start()
-    b.thread.join(0.3)
-    pause.release.set()
-    a.finish()
-    b.finish()
-
-    assert len(_resolved_rows(tmp_path, did)) == 1
+    first, second = _closes(decision_ledger, did)
+    assert first == second
+    assert _status(tmp_path, did) == DecisionStatus.RESOLVED
 
 
 def _raise_oserror(*_a: Any, **_k: Any) -> None:
@@ -280,21 +252,13 @@ def _run_coexistence(tmp_path: Path, *, slow_hold_s: float = 0.0) -> None:
     exercise a slow-but-finite environment through the same scenario body.
     """
     from specify_cli.cli.commands import _decisions_doctor as doctor
-    from specify_cli.status import feature_status_lock, mission_lock_key
-    from specify_cli.workspace.root_resolver import resolve_status_lock_root
 
     d1 = _open(tmp_path, "k1")
     d2 = _open(tmp_path, "k2")
-    feature_dir = _mission_dir(tmp_path)
-    barrier = threading.Barrier(4, timeout=_WAIT_S)
-
-    def status_writer() -> None:
-        lock_root = resolve_status_lock_root(feature_dir)
-        with feature_status_lock(lock_root, mission_lock_key(feature_dir, repo_root=lock_root)):
-            pass
+    barrier = threading.Barrier(3, timeout=_WAIT_S)
 
     def doctor_repair() -> None:
-        doctor._repair(doctor._mission_dir(tmp_path, MISSION_SLUG), doctor._ledger_dir(tmp_path, MISSION_SLUG))
+        doctor._repair(tmp_path, doctor._ledger_dir(tmp_path, MISSION_SLUG), MISSION_SLUG)
 
     def gated(fn: Callable[[], Any]) -> Callable[[], Any]:
         def run() -> Any:
@@ -326,7 +290,6 @@ def _run_coexistence(tmp_path: Path, *, slow_hold_s: float = 0.0) -> None:
             _Worker(gated(lambda: (_resolve(tmp_path, d1), _resolve(tmp_path, d2))), repo_root=tmp_path),
             _Worker(gated(lambda: _open(tmp_path, "k3")), repo_root=tmp_path),
             _Worker(gated(doctor_repair), repo_root=tmp_path),
-            _Worker(gated(status_writer), repo_root=tmp_path),
         ]
         for w in workers:
             w.start()
@@ -337,15 +300,14 @@ def _run_coexistence(tmp_path: Path, *, slow_hold_s: float = 0.0) -> None:
         for w in workers:
             w.finish()
 
-    events_dir = doctor._mission_dir(tmp_path, MISSION_SLUG)
-    ledger_dir = doctor._ledger_dir(tmp_path, MISSION_SLUG)
-    report, _ = doctor._diagnose(events_dir, ledger_dir, MISSION_SLUG)
-    assert report.clean
+    entries = _store.load_index(_mission_dir(tmp_path)).entries
+    assert len(entries) == 3
+    assert {e.decision_id: e.status for e in entries if e.decision_id in (d1, d2)} == {d1: DecisionStatus.RESOLVED, d2: DecisionStatus.RESOLVED}
 
 
 @pytest.mark.timeout(90)
 def test_terminal_calls_do_not_deadlock_with_other_decision_lock_holders(tmp_path: Path) -> None:
-    """Ratchet (NFR-002 (2)): terminal calls, an open, the doctor repair and a status-lock writer coexist."""
+    """Ratchet (NFR-002 (2)): terminal calls, an open and the doctor repair coexist."""
     _run_coexistence(tmp_path)
 
 
@@ -391,20 +353,13 @@ def test_deadlock_backstop_reports_a_participant_that_never_finishes(tmp_path: P
 
 
 @pytest.mark.timeout(60)
-def test_decisions_lock_waiter_times_out_and_writes_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_decisions_lock_waiter_times_out_and_writes_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, decision_ledger: PredeterminedLedger) -> None:
     """NFR-002 (3): a waiter that outlives the lock timeout fails closed and writes nothing.
 
     S1 (operator ruling): the timeout surfaces as a structured
     ``DecisionError(LOCK_TIMEOUT)`` naming the lock and telling the caller to
     retry -- never a bare ``LockAcquireTimeout`` traceback. Red on 581b5c46.
-
-    #6765: a decision write now holds the event-log anchor lock ahead of this
-    sidecar, so the lock a waiter contends for FIRST is the anchor. The
-    assertion below names that anchor deliberately: it pins both the failure
-    shape (unchanged) and the acquisition order (anchor before sidecar).
     """
-    from kernel.event_log_append import event_log_lock_path
-
     d1 = _open(tmp_path, "k1")
     d2 = _open(tmp_path, "k2")
     pause = _Pause(monkeypatch)
@@ -413,14 +368,14 @@ def test_decisions_lock_waiter_times_out_and_writes_nothing(tmp_path: Path, monk
 
     index_path = _mission_dir(tmp_path) / "decisions" / "index.json"
     artifact = _mission_dir(tmp_path) / "decisions" / f"DM-{d2}.md"
-    before = (index_path.read_bytes(), artifact.read_bytes(), len(_events(tmp_path)))
+    before = (index_path.read_bytes(), artifact.read_bytes(), len(sent_decision_rows(decision_ledger)))
     monkeypatch.setattr(_lock, "ACQUIRE_TIMEOUT_S", 0.3)
     b = _Worker(lambda: _resolve(tmp_path, d2)).start()
     b.thread.join(10)
     assert not b.thread.is_alive()
     assert isinstance(b.error, DecisionError), repr(b.error)
     assert b.error.code is DecisionErrorCode.LOCK_TIMEOUT
-    lock_path = event_log_lock_path(_mission_dir(tmp_path) / "status.events.jsonl")
+    lock_path = _lock.lock_path(_mission_dir(tmp_path))
     assert b.error.details["lock_path"] == str(lock_path)
     assert b.error.details["decision_id"] == d2
     # #6763: the refusal is THE decisions-lock refusal, byte for byte.
@@ -428,10 +383,10 @@ def test_decisions_lock_waiter_times_out_and_writes_nothing(tmp_path: Path, monk
     assert str(b.error) == str(expected)
     assert b.error.details == expected.details
     assert _lock.is_lock_timeout(b.error)
-    assert (index_path.read_bytes(), artifact.read_bytes(), len(_events(tmp_path))) == before
+    assert (index_path.read_bytes(), artifact.read_bytes(), len(sent_decision_rows(decision_ledger))) == before
 
     pause.release.set()
     a.finish()
     monkeypatch.setattr(_lock, "ACQUIRE_TIMEOUT_S", 10.0)
-    assert _resolve(tmp_path, d2).event_lamport is not None
-    assert len(_resolved_rows(tmp_path, d2)) == 1
+    assert _resolve(tmp_path, d2).event_id is not None
+    assert len(_closes(decision_ledger, d2)) == 1

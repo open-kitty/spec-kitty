@@ -100,11 +100,5 @@ ALLOWED_CALLERS: frozenset[str] = frozenset(
         # ``append_event_stream_atomic_verified`` for the transition +
         # annotation pair under one L1 acquisition (one-shot migration).
         "specify_cli.migration.backfill_runtime_state",
-        # Family 8 (WP07 census addendum): decision-point rows
-        # (DecisionPointOpened / DecisionPointResolved), one
-        # ``append_raw_rows_atomic`` + Lamport readback under one L1
-        # acquisition. Found by the WP03 writes gate as a raw unlocked
-        # ``open("a")`` the WP01 census had not enumerated.
-        "specify_cli.decisions.emit",
     }
 )

@@ -18,8 +18,8 @@ This module pins three things (Phase-0 audit in ``research.md`` §blast-radius):
   through a completely different, untouched resolver
   (``missions._read_path_resolver.resolve_surface_dir_or_typed_error``), not
   the ``mission_runtime.resolution`` seam WP01 changed.
-* **T013** — three of the four named no-catch readers
-  (``decisions.emit._mission_dir``, ``agent_utils.status.build_kanban_status``,
+* **T013** — the named no-catch readers (``decisions.emit._mission_dir`` left with
+  WP15: decision rows go to the Events services), ``agent_utils.status.build_kanban_status``,
   ``lanes.recovery.scan_recovery_state``) already land at a sane boundary: the
   reader's own code does nothing between the seam call and its return/raise
   that could replace the well-formed ``CoordinationWorktreeUnmaterialized``
@@ -199,34 +199,6 @@ def test_mission_status_load_unaffected_by_unmaterialized_seam(
 # ===========================================================================
 
 
-def test_decisions_emit_mission_dir_fails_loud_sanely(tmp_path: Path) -> None:
-    """``decisions/emit.py`` (``_mission_dir``): re-pinned by
-    coord-artifact-single-home-01M3V4BE WP09 (FR-003/FR-003a, T049 — binding
-    correction, brownfield scout "L198 re-pin").
-
-    ``_mission_dir`` is now the WRITE-side resolver
-    (``write_dir(STATUS_STATE)``, not ``read_dir``). ``write_dir`` owns
-    materialize/seed/refuse: on an UNMATERIALIZED coordination surface with a
-    LOCAL branch (this fixture's shape), it MATERIALIZES the worktree and
-    SEEDS the Mission dir from the root checkout instead of raising
-    ``CoordinationWorktreeUnmaterialized`` — the #5519 fix this WP ships. The
-    pre-WP09 expectation (a raise) is stale; this pins the corrected
-    behaviour: no raise, and the resolved path is the MATERIALIZED
-    coordination Mission dir (not the primary checkout's), which now exists
-    on disk."""
-    from mission_runtime import MissionArtifactKind, placement_seam
-    from specify_cli.decisions.emit import _mission_dir
-
-    repo, result = _unmaterialized_coord_mission(tmp_path, "coord-emit-demo")
-
-    resolved = _mission_dir(repo, result.mission_slug)
-
-    expected = placement_seam(repo, result.mission_slug).write_dir(MissionArtifactKind.STATUS_STATE).path
-    assert resolved.resolve() == expected.resolve()
-    assert resolved.resolve() != result.feature_dir.resolve(), "must resolve to the coordination Mission dir, not the primary checkout's"
-    assert resolved.exists(), "write_dir must materialize the coordination Mission dir, not merely compute its path"
-
-
 def test_agent_utils_status_build_kanban_fails_loud_sanely(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """``agent_utils/status.py:103`` (``build_kanban_status``): the raw reader
     raises the well-formed sibling directly (sane boundary — see docstring
@@ -337,17 +309,6 @@ def test_agent_tasks_ports_feature_write_dir_owned_fails_closed_on_unmaterialize
 # T014 — same four readers: NO new raise on a non-coord (SINGLE_BRANCH)
 # mission (NFR-002 scope pin — the seam change never touches coord-less reads)
 # ===========================================================================
-
-
-def test_decisions_emit_mission_dir_no_raise_on_single_branch(
-    tmp_path: Path,
-) -> None:
-    from specify_cli.decisions.emit import _mission_dir
-
-    repo, result = _single_branch_mission(tmp_path, "single-emit-demo")
-
-    resolved = _mission_dir(repo, result.mission_slug)
-    assert resolved.resolve() == result.feature_dir.resolve()
 
 
 def test_agent_utils_status_build_kanban_no_raise_on_single_branch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

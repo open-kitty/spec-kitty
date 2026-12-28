@@ -672,7 +672,7 @@ def test_decision_open_resolves_via_primary_on_materialized_status_only_husk(
     level (T010's actual owned surface)."""
     result, _coord_mission_dir = _build_husk_coord_mission_for_decisions(tmp_path)
 
-    with patch("specify_cli.decisions.emit.emit_decision_opened", return_value=1):
+    with patch("specify_cli.decisions.emit.emit_decision_opened", return_value="01KTESTEVENT00000000000001"):
         resp = open_decision(
             tmp_path,
             result.mission_slug,
@@ -709,7 +709,10 @@ def test_accept_gate_reads_resolved_decision_from_same_primary_ledger_as_service
     result, _coord_mission_dir = _build_husk_coord_mission_for_decisions(tmp_path)
     slug = result.mission_slug
 
-    with patch("specify_cli.decisions.emit.emit_decision_opened", return_value=1), patch("specify_cli.decisions.emit.emit_decision_resolved", return_value=2):
+    with (
+        patch("specify_cli.decisions.emit.emit_decision_opened", return_value="01KTESTEVENT00000000000001"),
+        patch("specify_cli.decisions.emit.emit_decision_resolved", return_value="01KTESTEVENT00000000000002"),
+    ):
         opened = open_decision(
             tmp_path,
             slug,
@@ -763,7 +766,10 @@ def test_flat_mission_decision_accept_agreement_unchanged(tmp_path: Path) -> Non
     result = _create_mission(tmp_path, "flat-decision-accept", MissionTopology.SINGLE_BRANCH)
     slug = result.mission_slug
 
-    with patch("specify_cli.decisions.emit.emit_decision_opened", return_value=1), patch("specify_cli.decisions.emit.emit_decision_resolved", return_value=2):
+    with (
+        patch("specify_cli.decisions.emit.emit_decision_opened", return_value="01KTESTEVENT00000000000001"),
+        patch("specify_cli.decisions.emit.emit_decision_resolved", return_value="01KTESTEVENT00000000000002"),
+    ):
         opened = open_decision(
             tmp_path,
             slug,

@@ -28,6 +28,8 @@ import pytest
 from typer.testing import CliRunner
 
 from mission_runtime import MissionTopology
+from tests._support.decision_rows import opened_payload, served_history, served_row
+from tests._support.ledger_harness import PredeterminedLedger, predetermined_ledger  # noqa: F401 -- pytest fixture re-export
 from specify_cli.cli.commands.agent import app as agent_app
 from tests.integration.test_placement_partition_golden_path import (
     _create_mission,
@@ -146,14 +148,14 @@ def test_open_resolves_coord_aware_handle(tmp_path: Path) -> None:
     canonical authority — no escape-string, no raw traceback."""
     repo = _coord_materialized(tmp_path)
 
-    with patch("specify_cli.decisions.emit.emit_decision_opened", return_value=1):
+    with patch("specify_cli.decisions.emit.emit_decision_opened", return_value="01KTESTEVENT00000000000001"):
         result = _invoke(_open_args(SLUG), cwd=repo)
 
     _assert_no_raw_traceback(result)
     assert result.exit_code == 0, f"open failed: {result.output!r}"  # type: ignore[attr-defined]
     assert _ESCAPE_MSG not in result.output  # type: ignore[attr-defined]
     payload = _parse_json_lines(result.output)[-1]  # type: ignore[attr-defined]
-    assert payload["contract"] == "decision_open_v2"
+    assert payload["contract"] == "decision_open_v3"
 
 
 # ---------------------------------------------------------------------------
@@ -290,7 +292,7 @@ def test_open_resolves_meta_via_primary_on_materialized_status_only_husk(
     """
     slug = _husk_materialized_coord_mission(tmp_path)
 
-    with patch("specify_cli.decisions.emit.emit_decision_opened", return_value=1):
+    with patch("specify_cli.decisions.emit.emit_decision_opened", return_value="01KTESTEVENT00000000000001"):
         result = _invoke(_open_args(slug), cwd=tmp_path)
 
     _assert_no_raw_traceback(result)
@@ -299,7 +301,7 @@ def test_open_resolves_meta_via_primary_on_materialized_status_only_husk(
     payload = payloads[-1]
     assert payload.get("code") != "MISSION_NOT_FOUND", f"#4966: decision open resolved meta.json through the coord husk instead of PRIMARY: {payload}"
     assert result.exit_code == 0, f"open failed: {result.output!r}"  # type: ignore[attr-defined]
-    assert payload["contract"] == "decision_open_v2"
+    assert payload["contract"] == "decision_open_v3"
 
 
 # ---------------------------------------------------------------------------
@@ -354,13 +356,13 @@ def test_verify_and_list_read_ledger_via_primary_on_materialized_status_only_hus
     """
     slug = _husk_materialized_coord_mission(tmp_path)
 
-    with patch("specify_cli.decisions.emit.emit_decision_opened", return_value=1):
+    with patch("specify_cli.decisions.emit.emit_decision_opened", return_value="01KTESTEVENT00000000000001"):
         open_result = _invoke(_open_args(slug), cwd=tmp_path)
     _assert_no_raw_traceback(open_result)
     assert open_result.exit_code == 0, f"open failed: {open_result.output!r}"  # type: ignore[attr-defined]
     decision_id = _parse_json_lines(open_result.output)[-1]["decision_id"]  # type: ignore[attr-defined]
 
-    with patch("specify_cli.decisions.emit.emit_decision_resolved", return_value=2):
+    with patch("specify_cli.decisions.emit.emit_decision_resolved", return_value="01KTESTEVENT00000000000002"):
         defer_result = _invoke(_defer_args(decision_id, slug), cwd=tmp_path)
     _assert_no_raw_traceback(defer_result)
     assert defer_result.exit_code == 0, f"defer failed: {defer_result.output!r}"  # type: ignore[attr-defined]
@@ -394,29 +396,54 @@ def test_verify_and_list_read_ledger_via_primary_on_materialized_status_only_hus
     assert any(f["kind"] == "DEFERRED_WITHOUT_MARKER" and f["decision_id_or_ref"] == decision_id for f in verify_payload["findings"]), verify_payload
 
 
-def test_verify_refuses_a_ledger_whose_index_got_ahead_of_its_event_log(tmp_path: Path) -> None:
-    """#6300: the crash shape -- the index records a terminal state the event log never received.
+def test_verify_refuses_a_ledger_whose_index_got_ahead_of_its_ledger_rows(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:  # noqa: F811
+    """#6300: the crash shape -- the index records a terminal state the Mission's ledger never received.
 
-    ``decisions/service.py`` saves the index before it appends the event, so a kill between the two
-    leaves the index ``deferred`` and the log ``open``. Control first: the same ledger written
-    whole through the real service is not reported as diverged.
+    ``decisions/service.py`` saves the index before it sends the row, so a kill between the two leaves
+    the index ``deferred`` and the ledger ``open``. The served rows are supplied by hand. Control
+    first: a ledger holding the deferral is not reported as diverged.
     """
     slug = _husk_materialized_coord_mission(tmp_path)
     decision_id = _parse_json_lines(_invoke(_open_args(slug), cwd=tmp_path).output)[-1]["decision_id"]  # type: ignore[attr-defined]
     assert _invoke(_defer_args(decision_id, slug), cwd=tmp_path).exit_code == 0  # type: ignore[attr-defined]
+    meta = json.loads(next(tmp_path.rglob(f"kitty-specs/{slug}/meta.json")).read_text(encoding="utf-8"))
+    mission_id = meta["mission_id"]
+    opening = served_row("DecisionPointOpened", mission_id, opened_payload(decision_id, mission_slug=slug))
+    deferral = served_row(
+        "DecisionPointDeferred",
+        mission_id,
+        {
+            "origin_surface": "planning_interview",
+            "decision_point_id": decision_id,
+            "run_id": decision_id,
+            "mission_slug": slug,
+            "mission_type": "software-dev",
+            "rationale": "later",
+            "deferred_by": "alice",
+            "state_entered_at": "2026-12-28T10:00:00+00:00",
+        },
+    )
     verify_args = ["decision", "verify", "--mission", slug, "--no-fail-on-stale", "--json"]
 
+    predetermined_ledger.serve("mission_history", mission_id, served_history(opening, deferral))
     whole = _invoke(verify_args, cwd=tmp_path)
     assert whole.exit_code == 0, whole.output  # type: ignore[attr-defined]
     assert all(f["kind"] != "DECISION_LEDGER_DIVERGED" for f in _parse_json_lines(whole.output)[-1]["findings"])  # type: ignore[attr-defined]
 
-    log = next(p for p in tmp_path.rglob("status.events.jsonl") if slug in str(p) and p.read_text(encoding="utf-8").strip())
-    rows = [line for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
-    assert decision_id in rows[-1], "fixture: the last row is the deferral"
-    log.write_text("\n".join(rows[:-1]) + "\n", encoding="utf-8")
-
+    predetermined_ledger.serve("mission_history", mission_id, served_history(opening))
     torn = _invoke(verify_args, cwd=tmp_path)
     assert torn.exit_code == 1, torn.output  # type: ignore[attr-defined]
     payload = _parse_json_lines(torn.output)[-1]  # type: ignore[attr-defined]
     assert payload["status"] == "drift"
     assert any(f["kind"] == "DECISION_LEDGER_DIVERGED" and f["decision_id_or_ref"] == decision_id for f in payload["findings"]), payload
+
+
+def test_verify_judges_nothing_for_a_mission_without_a_ledger(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:  # noqa: F811
+    """A Mission the Events service holds no ledger for is not reported as diverged (every entry would read as orphaned)."""
+    slug = _husk_materialized_coord_mission(tmp_path)
+    decision_id = _parse_json_lines(_invoke(_open_args(slug), cwd=tmp_path).output)[-1]["decision_id"]  # type: ignore[attr-defined]
+
+    result = _invoke(["decision", "verify", "--mission", slug, "--no-fail-on-stale", "--json"], cwd=tmp_path)
+
+    assert result.exit_code == 0, result.output  # type: ignore[attr-defined]
+    assert all(f["kind"] != "DECISION_LEDGER_DIVERGED" for f in _parse_json_lines(result.output)[-1]["findings"]), decision_id  # type: ignore[attr-defined]

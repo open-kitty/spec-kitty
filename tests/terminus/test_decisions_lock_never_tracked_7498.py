@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.events_stub import StubbedEvents, stubbed_events  # noqa: F401 -- pytest fixture re-export
+from tests._support.mission_definition import record_mission_type
 from tests.terminus.conftest import CoordMission, run_terminus
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -31,8 +33,13 @@ def _checkouts(repo: Path) -> list[Path]:
     return [Path(line.removeprefix("worktree ")) for line in porcelain.splitlines() if line.startswith("worktree ")]
 
 
-def test_decision_lock_is_never_tracked_or_dirt_on_a_coordination_topology(coord_mission: CoordMission) -> None:
+def test_decision_lock_is_never_tracked_or_dirt_on_a_coordination_topology(
+    coord_mission: CoordMission,
+    stubbed_events: StubbedEvents,  # noqa: F811 -- the imported fixture: the CLI child sends its row there
+) -> None:
     mission = coord_mission
+    # Every 4.0 Mission records the definition its rows name (the decision row carries it).
+    record_mission_type(mission.feature_dir)
     opened = run_terminus(
         mission,
         [

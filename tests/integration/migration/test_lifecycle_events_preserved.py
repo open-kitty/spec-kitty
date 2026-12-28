@@ -27,14 +27,10 @@ back from the on-disk log.
 from __future__ import annotations
 
 import json
-from kernel.clock import UTC, datetime
 from pathlib import Path
 
 import pytest
-from spec_kitty_events.decisionpoint import DECISION_POINT_OPENED
 
-from specify_cli.decisions.emit import emit_decision_opened
-from specify_cli.decisions.models import DecisionStatus, IndexEntry, OriginFlow
 from specify_cli.migration.mission_state import _repair_mission
 from pydantic import BaseModel
 
@@ -114,27 +110,38 @@ def _emit_lifecycle_events(mission_dir: Path) -> set[str]:
     return {created["event_id"], specify["event_id"], wp["event_id"]}
 
 
-def _emit_decision_mirror(tmp_path: Path, mission_dir: Path) -> str:
-    """Emit a canonical ``DecisionPointOpened`` mirror; return its ``event_id``.
+#: A ``DecisionPointOpened`` row as releases before Events 13 appended it to the local log.
+_LEGACY_DECISION_EVENT_ID = "01J2D3C1S10N0PENED0000000A"
 
-    ``status.events.jsonl`` is this event's canonical store (#4897):
-    ``decisions/index.json`` is REBUILT FROM this log, so the repair must
-    preserve this row in place, not quarantine it.
+
+def _emit_decision_mirror(tmp_path: Path, mission_dir: Path) -> str:
+    """Append a ``DecisionPointOpened`` row as an earlier release wrote it; return its ``event_id``.
+
+    Decision rows now go to the Events services (WP15); a log written before keeps its rows as they
+    are, and the repair must preserve such a row in place, not quarantine it (#4897).
     """
-    entry = IndexEntry(
-        decision_id=_DECISION_ID,
-        origin_flow=OriginFlow.PLAN,
-        input_key="merge-strategy",
-        question="Which merge strategy for the god-module split?",
-        options=("consolidate", "defer"),
-        status=DecisionStatus.OPEN,
-        created_at=datetime(2026, 7, 4, 0, 55, 20, tzinfo=UTC),
-        mission_id=_MISSION_ID,
-        mission_slug="m",
-        step_id="plan.q1",
-    )
-    emit_decision_opened(tmp_path, "m", decision_id=_DECISION_ID, entry=entry, actor="claude")
-    return _find_event_id(mission_event_log_path(mission_dir), DECISION_POINT_OPENED)
+    del tmp_path
+    row = {
+        "event_id": _LEGACY_DECISION_EVENT_ID,
+        "at": "2026-07-04T00:55:20+00:00",
+        "event_type": "DecisionPointOpened",
+        "payload": {
+            "origin_surface": "planning_interview",
+            "decision_point_id": _DECISION_ID,
+            "mission_id": _MISSION_ID,
+            "mission_slug": "m",
+            "origin_flow": "plan",
+            "input_key": "merge-strategy",
+            "question": "Which merge strategy for the god-module split?",
+            "options": ["consolidate", "defer"],
+            "step_id": "plan.q1",
+            "actor_id": "claude",
+            "actor_type": "human",
+        },
+    }
+    with mission_event_log_path(mission_dir).open("a", encoding="utf-8") as log:
+        log.write(json.dumps(row, sort_keys=True) + "\n")
+    return _LEGACY_DECISION_EVENT_ID
 
 
 def _write_mission(tmp_path: Path, *, with_decision: bool) -> tuple[Path, Path, set[str], str | None]:
