@@ -559,9 +559,6 @@ class _ArtifactPresenceSnapshotLike(Protocol):
     @property
     def wp_completes_when(self) -> tuple[str, ...] | None: ...
 
-    @property
-    def wp_pending_message(self) -> str | None: ...
-
 
 _CLI_TASKS_STEP_IDS = frozenset({"tasks_outline", "tasks_packages", "tasks_finalize"})
 
@@ -703,13 +700,10 @@ def _evaluate_wp_completion_guard(snapshot: _ArtifactPresenceSnapshotLike) -> li
     """The step's ``completes_when`` does not hold for every work package (plan D4).
 
     ``wp_advance_ready`` is the gathered verdict; ``None`` (not gathered) and a step
-    that declares no ``completes_when`` add no rule of Core's own. A Mission recorded
-    without a lifecycle keeps the incumbent's words (``wp_pending_message``, NFR-002).
+    that declares no ``completes_when`` add no rule of Core's own.
     """
     if snapshot.wp_completes_when is None or snapshot.wp_advance_ready is None or snapshot.wp_advance_ready:
         return []
-    if snapshot.wp_pending_message is not None:
-        return [snapshot.wp_pending_message]
     return [WP_COMPLETION_PENDING_MESSAGE.format(step=snapshot.step_id, states=", ".join(snapshot.wp_completes_when))]
 
 

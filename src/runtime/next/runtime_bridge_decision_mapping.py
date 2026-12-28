@@ -71,17 +71,10 @@ def _is_wp_iteration_step(step_id: str, work: MissionWork | None = None) -> bool
     """Whether ``step_id`` declares ``work_package_moves`` in the Mission's recorded definition (D3).
 
     ``work`` is the Mission's :class:`~runtime.next.lifecycle_definition.MissionWork`
-    (:func:`runtime.next.decision.mission_work_for`); a caller holding none gets the
-    reading of a Mission that recorded no definition.
+    (:func:`runtime.next.decision.mission_work_for`); a caller holding none has no step
+    that moves Work Packages (FR-005: no step id selects a step's moves).
     """
-    return (work if work is not None else _legacy_work()).moves_work_packages(step_id)
-
-
-def _legacy_work() -> MissionWork:
-    """The reading of a Mission that recorded no definition (the incumbent implement/review)."""
-    from runtime.next.lifecycle_definition import mission_work
-
-    return mission_work(None)
+    return work is not None and work.moves_work_packages(step_id)
 
 
 def _has_claimable_planned_wp(feature_dir: Path, *, status_dir: Path | None = None, board: BoardStatus | None = None) -> bool:
@@ -112,7 +105,7 @@ def _state_has_eligible_wp(
     A package in the lifecycle's initial state is eligible only when it can be claimed
     (its dependencies are ready, #5669); a package in any other state always is.
     """
-    if state == work.lifecycle.initial:
+    if state == work.initial:
         return _has_claimable_planned_wp(feature_dir, status_dir=status_dir, board=board)
     return _find_first_wp_by_lane(feature_dir, state, status_dir=status_dir, board=board) is not None
 
@@ -548,7 +541,7 @@ def _resolve_wp_board_step_action(
 
     claim_reason: str | None = None
     for state in work.handout_states(step):
-        if state == work.lifecycle.initial:
+        if state == work.initial:
             preview = preview_claimable_wp(task_board_dir, status_dir=status_dir, board=board)
             wp_id = preview.wp_id
             if wp_id is None:
@@ -777,7 +770,7 @@ def _busy_states(step: StepWork, work: MissionWork) -> tuple[str, ...]:
     """
     entry = step.entry_states()
     held = tuple(state for state in step.sources() if state not in entry)
-    return held + tuple(state for state in entry if state != work.lifecycle.initial)
+    return held + tuple(state for state in entry if state != work.initial)
 
 
 def _board_step_busy_wp(board_step: str, task_board_dir: Path, board: BoardStatus, work: MissionWork | None = None) -> tuple[str, str] | None:

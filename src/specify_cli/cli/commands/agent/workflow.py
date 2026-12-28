@@ -1786,6 +1786,7 @@ def implement(
         # Ensure planning repo is on the target branch before we start
         # (needed for auto-commits and status tracking inside this command)
         main_repo_root, target_branch = _ensure_target_branch_checked_out(repo_root, mission_slug)
+        _executor.refuse_mission_without_work_packages(main_repo_root, mission_slug, action="implement")
 
         # Determine which WP to implement
         if request.wp_id:
@@ -2655,6 +2656,7 @@ def review(
         # this clone holds no ref for the branch at all.
         from specify_cli.coordination.surface_resolver import materialize_coord_surface_for_write
 
+        _executor.refuse_mission_without_work_packages(main_repo_root, mission_slug, action="review")
         materialize_coord_surface_for_write(main_repo_root, mission_slug)
 
         # Determine which WP to review

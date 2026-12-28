@@ -867,7 +867,6 @@ def _collect_status_validation_findings(feature_dir: Path, result: Any) -> bool:
         validate_event_schema,
         validate_materialization_drift,
         validate_timestamp_continuity,
-        validate_transition_legality,
     )
 
     history_findings = _committed_history_findings(feature_dir)
@@ -884,7 +883,7 @@ def _collect_status_validation_findings(feature_dir: Path, result: Any) -> bool:
         for event in status_events:
             result.errors.extend(validate_event_schema(event))
 
-        result.errors.extend(validate_transition_legality(status_events))
+        result.errors.extend(_transition_legality_findings(feature_dir, status_events))
         result.errors.extend(validate_done_evidence(status_events))
         # Clock-skew ordering anomalies are warnings, not errors (spec-kitty#4941):
         # the reducer re-orders them correctly, but the log's timestamps are out
@@ -899,6 +898,23 @@ def _collect_status_validation_findings(feature_dir: Path, result: Any) -> bool:
 
     result.errors.extend(history_findings)
     return True
+
+
+def _transition_legality_findings(feature_dir: Path, status_events: list[dict[str, Any]]) -> list[str]:
+    """Each transition checked against the Mission's recorded lifecycle; one finding when it has none to check by.
+
+    A Mission whose record cannot be read, or that has no Work Packages (FR-005), has no
+    lifecycle its rows can be legal under: that is reported by its code, never read as clean.
+    """
+    from runtime.next.lifecycle_definition import MissionHasNoWorkPackagesError
+    from specify_cli.status import validate_transition_legality
+    from specify_cli.status.emit import TransitionError, _resolve_work_package_lifecycle
+
+    try:
+        lifecycle = _resolve_work_package_lifecycle(feature_dir)
+    except (TransitionError, MissionHasNoWorkPackagesError) as exc:
+        return [f"Transition legality not checked: {exc}"]
+    return validate_transition_legality(status_events, lifecycle)
 
 
 def _committed_history_findings(feature_dir: Path) -> list[str]:

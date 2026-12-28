@@ -111,10 +111,6 @@ from .store import (
     read_events_raw,
 )
 from .transitions import (
-    # Non-authoritative derived projection (NFR-002, I1): re-exported for tests
-    # and graph tooling only. Never consult it as an edge/transition gate; route
-    # edge questions through wp_state_for(from).may_transition_to(to).
-    ALLOWED_TRANSITIONS,
     CANONICAL_LANES,
     LANE_ALIASES,
     TERMINAL_LANES,
@@ -162,7 +158,6 @@ from .transition_context import (
     TransitionContext,
 )
 from .wp_state import (
-    InvalidTransitionError,
     WPState,
     annotate,
     requires_review_ref,
@@ -678,7 +673,6 @@ __all__ = [
     "actor_identity_str",
     "is_migration_actor",
     "_actor_key",
-    "ALLOWED_TRANSITIONS",
     "EventStream",
     "InnerStateChanged",
     "ReviewOverride",
@@ -814,7 +808,6 @@ __all__ = [
     "CanonicalStatusNotFoundError",
     "LEGACY_UNINITIALIZED_SENTINEL",
     "DEFAULT_LANE_WEIGHTS",
-    "InvalidTransitionError",
     "MISSION_ABANDONED_THRESHOLD_DAYS",
     "MISSION_RECENT_COMPLETION_WINDOW_DAYS",
     "MISSION_STALE_THRESHOLD_DAYS",

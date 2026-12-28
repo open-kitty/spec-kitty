@@ -1,7 +1,7 @@
 """Typed transition context for lane guard evaluation.
 
 Replaces the implicit 8-argument kwargs bag previously threaded
-through ``_run_guard()`` with a frozen value object.
+through the guard evaluators with a frozen value object.
 """
 
 from __future__ import annotations

@@ -66,6 +66,7 @@ from .summary_core import (
 
 if TYPE_CHECKING:
     from mission_runtime import OwnedCheckout
+    from runtime.next.lifecycle_definition import RecordedLifecycle
     from specify_cli.coordination.commit_router import CommitRouterResult
     from specify_cli.consolidation.lane_cleanup import LaneCleanupReport
     from specify_cli.workspace.process_probe import ProcessProbeResult
@@ -1494,6 +1495,22 @@ class _GatheredWorkPackages:
     all_packages_acceptable: bool = False
 
 
+def _repair_lifecycle(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None) -> RecordedLifecycle | None:
+    """The Mission's recorded lifecycle, which names the strict gate's repair moves; ``None`` when it cannot be read.
+
+    ``None`` names no repair: the issue is still reported, and every move is decided, and
+    refused by name, at ``move-task``.
+    """
+    from mission_runtime import ActionContextError, MissionArtifactKind, placement_seam
+    from runtime.next.lifecycle_definition import MissionHasNoWorkPackagesError, recorded_work_package_lifecycle
+
+    try:
+        return recorded_work_package_lifecycle(placement_seam(repo_root, mission_slug, owned=owned).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK))
+    except (MissionDefinitionError, MissionHasNoWorkPackagesError, ActionContextError, OSError, ValueError) as exc:
+        logger.debug("accept: the recorded lifecycle of %s is unreadable; no repair move is named: %s", mission_slug, exc)
+        return None
+
+
 def _gather_work_packages(
     repo_root: Path,
     feature: str,
@@ -1518,6 +1535,7 @@ def _gather_work_packages(
     from specify_cli.core.paths import get_main_repo_root
 
     wp_path_root = owned.owned_root if owned is not None else get_main_repo_root(repo_root)
+    lifecycle = _repair_lifecycle(repo_root, primary_slug, owned) if strict_metadata else None
     expected_wp_ids: list[str] = []
     for wp in _iter_work_packages(repo_root, primary_slug, owned=owned):
         wp_id = wp.work_package_id or wp.path.stem
@@ -1531,6 +1549,7 @@ def _gather_work_packages(
             wp_path_root=wp_path_root,
             strict_metadata=strict_metadata,
             implementer=implementers.get(wp_id),
+            lifecycle=lifecycle,
             generic_claimant=generic_claimants.get(wp_id),
         )
         bucket_lane = state.lane

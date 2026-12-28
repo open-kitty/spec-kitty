@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from kernel.clock import parse_iso
 from kernel.errors import GuardedReadError
@@ -20,8 +21,11 @@ from kernel.guarded_read import read_guarded
 from spec_kitty_events import normalize_event_id
 
 from .models import Lane, is_migration_actor
-from .transitions import CANONICAL_LANES, resolve_lane_alias
-from .wp_state import has_review_ref, requires_review_ref, wp_state_for
+from .transitions import CANONICAL_LANES, lifecycle_allows_edge, resolve_lane_alias
+from .wp_state import has_review_ref, requires_review_ref
+
+if TYPE_CHECKING:
+    from runtime.next.lifecycle_definition import RecordedLifecycle
 
 
 class StatusValidationReadError(GuardedReadError, RuntimeError):
@@ -37,26 +41,6 @@ class StatusValidationReadError(GuardedReadError, RuntimeError):
     ``status.json`` and ``status.events.jsonl`` exist (D5 -- the
     missing-file findings above stay outside this guard).
     """
-
-
-def _edge_is_legal(from_lane: str, to_lane: str) -> bool:
-    """Decide edge legality via the FSM — the sole edge authority (I1).
-
-    ``genesis`` (the created-but-unseeded seed source) is a full state in the
-    FSM, so it routes through ``wp_state_for(from).may_transition_to(to)`` like
-    every other lane. No ``(from, to)`` table or derived edge set is consulted
-    as a gate — including for genesis (#1775 review M1: the previous
-    ``_GENESIS_OUTBOUND`` literal was a parallel authority that could drift from
-    ``GenesisState.allowed_targets()``).
-    """
-    resolved_from = resolve_lane_alias(from_lane)
-    resolved_to = resolve_lane_alias(to_lane)
-    try:
-        source = wp_state_for(Lane(resolved_from))
-        target = Lane(resolved_to)
-    except ValueError:
-        return False
-    return source.may_transition_to(target)
 
 
 @dataclass
@@ -157,12 +141,12 @@ def validate_event_schema(event: dict) -> list[str]:
     return findings
 
 
-def validate_transition_legality(events: list[dict]) -> list[str]:
+def validate_transition_legality(events: list[dict], lifecycle: RecordedLifecycle) -> list[str]:
     """Replay events in order and check each transition is legal.
 
-    Edge legality is decided by the FSM (``wp_state_for(from).may_transition_to``)
-    via :func:`_edge_is_legal` — the sole edge authority (I1). ``genesis`` is
-    accepted as a seed ``from_lane`` (FR-015).
+    Edge legality is decided by the Mission's recorded ``lifecycle``
+    (:func:`~specify_cli.status.transitions.lifecycle_allows_edge`), the sole edge
+    authority: ``genesis`` is accepted as a seed ``from_lane`` into its initial state.
     Force transitions are always legal (skipped).
     Events are sorted by (at, event_id) before checking.
 
@@ -187,7 +171,7 @@ def validate_transition_legality(events: list[dict]) -> list[str]:
             # Forced transitions are legal but noteworthy
             continue
 
-        if not _edge_is_legal(str(from_lane), str(to_lane)):
+        if not lifecycle_allows_edge(lifecycle, str(from_lane), str(to_lane)):
             findings.append(f"Event {event_id}: illegal transition {from_lane} -> {to_lane}")
 
     return findings

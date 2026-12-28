@@ -357,10 +357,8 @@ class MissionDefinition:
         return frozenset(patterns)
 
     def code_producing(self) -> bool:
-        """True when the definition's Mission has Work Packages: it declares a lifecycle, or is read under the legacy one."""
-        from runtime.next.lifecycle_definition import legacy_interpretation  # imports this module
-
-        return self.lifecycle is not None or legacy_interpretation(self) is not None
+        """True when the definition's Mission has Work Packages: it declares a work-package lifecycle (FR-005)."""
+        return self.lifecycle is not None
 
     def artifact_name(self, artifact_key: str) -> str | None:
         """The path pattern the definition declares for ``artifact_key``, if it declares one."""

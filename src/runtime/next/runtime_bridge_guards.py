@@ -65,11 +65,6 @@ def _should_advance_wp_step(
     advanced (#8454 A4): its issue handed out no action, so a success would record a
     step completed that no performer was given. A step that moves none passes.
 
-    For a Mission recorded without a lifecycle, ``work`` is the legacy reading
-    (``lifecycle_definition.legacy_step_work``): implement is left once every WP is
-    handed off, approved, done or canceled; review once every WP is approved, done, or
-    canceled with operator provenance (#3780, D2/D6/D11).
-
     Reads each WP through WP01's :func:`committed_authority.wp_ending` — a single
     status reduction per WP that yields lane AND operator-provenance in one
     read (C-004), fronted by the same explicit fail-loud event-log gate
@@ -121,44 +116,27 @@ def _should_advance_wp_step(
         return not (moves and iterates_work_packages)  # no WPs to iterate over
 
     from runtime.next import committed_authority
-    from specify_cli.status_lanes import OPERATOR_REASON_SOURCE
 
     for wp_file in wp_files:
         wp_match = re.match(r"(WP\d+)", wp_file.stem)
         wp_id = wp_match.group(1) if wp_match else wp_file.stem
-        ending = committed_authority.wp_ending(feature_dir, wp_id)
-        if _wp_blocks_step(step, ending.lane, has_provenance=ending.reason_source == OPERATOR_REASON_SOURCE):
+        if _wp_blocks_step(step, committed_authority.wp_ending(feature_dir, wp_id).lane):
             return False
 
     return True
 
 
-def _wp_blocks_step(step: StepWork | str, state: object, has_provenance: bool = False, *, work: MissionWork | None = None) -> bool:
+def _wp_blocks_step(step: StepWork, state: object) -> bool:
     """Whether a WP standing in ``state`` keeps ``step`` from being left (plan D4).
 
     It does unless the state is one the step's ``completes_when`` names
     (:meth:`StepWork.holds`). An unknown lane, ``uninitialized`` and ``genesis`` are
     never named, so a WP never lifecycled past creation is pending work (FR-004, #3884).
-    ``has_provenance`` (#3780) is the operator provenance of a cancellation, which the
-    legacy review step requires. ``step`` may be named by id, read from ``work`` (the
-    reading of a Mission that recorded no definition when not given); ``state`` is a
-    lane or a WP state object carrying one (``.lane``). A step that declares no
-    ``completes_when`` is blocked by nothing.
+    ``state`` is a lane or a WP state object carrying one (``.lane``). A step that
+    declares no ``completes_when`` is blocked by nothing.
     """
-    if isinstance(step, str):
-        resolved = (work if work is not None else _no_definition_work()).step(step)
-        if resolved is None:
-            return False
-        step = resolved
     lane = getattr(state, "lane", state)
-    return not step.holds(str(lane), operator_canceled=has_provenance)
-
-
-def _no_definition_work() -> MissionWork:
-    """The step reading of a Mission that recorded no definition (the incumbent implement/review)."""
-    from runtime.next.lifecycle_definition import mission_work
-
-    return mission_work(None)
+    return not step.holds(str(lane))
 
 
 def _occurrence_gate_failures(feature_dir: Path) -> list[str]:

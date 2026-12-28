@@ -81,7 +81,6 @@ from runtime.next import progression_record as _record
 from runtime.next.mission_definition import (
     FROZEN_DEFINITION_DIRNAME,
     MissionDefinition,
-    MissionDefinitionError,
     MissionDefinitionNotFoundError,
     frozen_definition,
     present_patterns,
@@ -850,7 +849,7 @@ def _cache_behind_record(run_dir: Path, recorded: list[tuple[str, dict[str, Any]
     return cache_against_record(run_dir, recorded, template) == "rebuild"
 
 
-def _acceptance_facts_from_run(run_dir: Path, mission_slug: str, repo_root: Path | None = None) -> RuntimeAcceptanceFacts:
+def _acceptance_facts_from_run(run_dir: Path, mission_slug: str, repo_root: Path) -> RuntimeAcceptanceFacts:
     from kernel.content_digest import sha256_digest
     from runtime.next import runtime_bridge_engine as engine
 
@@ -869,7 +868,7 @@ def _acceptance_facts_from_run(run_dir: Path, mission_slug: str, repo_root: Path
     linear_done = snapshot.position is None and bool(step_ids) and set(step_ids) <= set(completed) and snapshot.issued_step_id is None
     return RuntimeAcceptanceFacts(
         mission_family=snapshot.mission_key,
-        wp_driven=_run_iterates_work_packages(step_ids, repo_root, mission_slug),
+        wp_driven=_run_iterates_work_packages(repo_root, mission_slug),
         step_ids=step_ids,
         completed_step_ids=completed,
         issued_step_id=snapshot.issued_step_id,
@@ -878,22 +877,19 @@ def _acceptance_facts_from_run(run_dir: Path, mission_slug: str, repo_root: Path
     )
 
 
-def _run_iterates_work_packages(step_ids: tuple[str, ...], repo_root: Path | None, mission_slug: str) -> bool:
+def _run_iterates_work_packages(repo_root: Path, mission_slug: str) -> bool:
     """Whether a run's Mission iterates Work Packages: some step of its recorded definition declares moves.
 
-    Read from the Mission's recorded definition when ``repo_root`` locates it; a run whose
-    Mission records no definition (or none can be read) is read by its frozen step ids,
-    the legacy reading (``lifecycle_definition.legacy_step_work``).
+    Read from the Mission's recorded definition. A Mission that recorded none is refused by
+    name (``MISSION_DEFINITION_NOT_FOUND``), and an unreadable record by its own code: there
+    is no reading of a Mission's Work Packages without its definition (FR-005).
     """
     from runtime.next.lifecycle_definition import mission_work
 
-    definition: MissionDefinition | None = None
-    if repo_root is not None:
-        try:
-            definition = recorded_definition(repo_root, mission_slug)
-        except (MissionDefinitionError, *_PRESENCE_SEAM_DEGRADES, OSError, ValueError) as exc:
-            _logger.debug("acceptance facts: recorded definition of %s unreadable, reading the run's steps: %s", mission_slug, exc)
-    return mission_work(definition, step_ids).iterates_work_packages
+    definition = recorded_definition(repo_root, mission_slug)
+    if definition is None:
+        raise MissionDefinitionNotFoundError(f"Mission {mission_slug!r} records no mission-type definition; its acceptance facts cannot be read.")
+    return mission_work(definition).iterates_work_packages
 
 
 def mission_accepted_at(primary_metadata_dir: Path) -> str | None:
@@ -1077,8 +1073,6 @@ class ArtifactPresenceSnapshot:
     in the Mission's recorded definition, read for the threaded run (#6330); it
     selects the work-package completion guard (plan D4). ``wp_completes_when`` is the
     step's ``completes_when``: the states the guard names when it fails.
-    ``wp_pending_message`` replaces that failure with the incumbent's own words for a
-    Mission recorded without a lifecycle (:attr:`StepWork.pending_message`, NFR-002).
     """
 
     present_artifacts: frozenset[str]
@@ -1092,7 +1086,6 @@ class ArtifactPresenceSnapshot:
     # ``work_package_moves``, and the states its ``completes_when`` names (None: none declared).
     wp_driven: bool = False
     wp_completes_when: tuple[str, ...] | None = None
-    wp_pending_message: str | None = None
 
 
 #: The seam failures a per-artifact presence read degrades on (to the supplied
@@ -1311,28 +1304,24 @@ def run_step_ids(run_dir: Path) -> tuple[str, ...] | None:
     return tuple(step.id for step in template.steps)
 
 
-def _wp_driven_fact(step_id: str, run_dir: Path | None, definition: MissionDefinition | None = None) -> tuple[bool, tuple[str, ...] | None, str | None]:
-    """The ``wp_driven`` fact, the step's ``completes_when`` and its pending message (plan D3, D4).
+def _wp_driven_fact(step_id: str, run_dir: Path | None, definition: MissionDefinition | None = None) -> tuple[bool, tuple[str, ...] | None]:
+    """The ``wp_driven`` fact and the step's ``completes_when`` (plan D3, D4).
 
     ``wp_driven`` is true when ``step_id`` declares ``work_package_moves`` in the
-    Mission's recorded ``definition`` (or, for a Mission recorded without a lifecycle,
-    in the legacy reading of the run's steps). ``run_dir`` -- the run the caller already
-    resolved -- is required (#6330): ``feature_dir.name`` is never consulted (AGENTS.md:
-    a directory name is not a mission handle), so a caller holding no run gets
-    ``(False, None, None)``, not a guess; an unreadable frozen template fails closed the same way.
+    Mission's recorded ``definition``; a Mission without one has no Work Packages to
+    read (FR-005). ``run_dir`` -- the run the caller already resolved -- is required
+    (#6330): ``feature_dir.name`` is never consulted (AGENTS.md: a directory name is not
+    a mission handle), so a caller holding no run gets ``(False, None)``, not a guess;
+    an unreadable frozen template fails closed the same way.
     """
     from runtime.next.lifecycle_definition import mission_work
 
-    if run_dir is None:
-        return False, None, None
-    step_ids = run_step_ids(run_dir)
-    if step_ids is None:
-        return False, None, None
-    work = mission_work(definition, step_ids)
-    step = work.step(step_id)
+    if definition is None or run_dir is None or run_step_ids(run_dir) is None:
+        return False, None
+    step = mission_work(definition).step(step_id)
     if step is None:
-        return False, None, None
-    return step.moves_work_packages, step.completes_when, step.pending_message
+        return False, None
+    return step.moves_work_packages, step.completes_when
 
 
 def gather_artifact_presence(
@@ -1455,7 +1444,7 @@ def gather_artifact_presence(
         # against a manifest looked up by mission-type name.
         present |= present_patterns(definition.artifact_patterns(), planning_dir)
         blocking_artifact_names = definition.blocking_outputs(step_id)
-    wp_driven, wp_completes_when, wp_pending_message = _wp_driven_fact(step_id, run_dir, definition)
+    wp_driven, wp_completes_when = _wp_driven_fact(step_id, run_dir, definition)
 
     return ArtifactPresenceSnapshot(
         present_artifacts=frozenset(present),
@@ -1466,5 +1455,4 @@ def gather_artifact_presence(
         blocking_artifact_names=blocking_artifact_names,
         wp_driven=wp_driven,
         wp_completes_when=wp_completes_when,
-        wp_pending_message=wp_pending_message,
     )

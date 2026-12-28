@@ -348,16 +348,15 @@ def _refuse_undeclared_withdrawal(feature_dir: Path, wp_id: str, current_lane: L
     Core adds to the implementer's withdrawal nor an operator's explicit ``--force --note``
     crosses an edge the recorded lifecycle lacks. The route is an authored edge (Open Packs
     #531 authors the withdrawal ``for_review -> in_progress`` on operator authority); until a
-    recorded definition carries it, the move is refused. A Mission recorded without a
-    lifecycle keeps the incumbent withdrawal (NFR-002). An unreadable record refuses by name
-    (``TransitionError``), as every move does.
+    recorded definition carries it, the move is refused. An unreadable record refuses by name
+    (``TransitionError``), as every move does, and a Mission without Work Packages by
+    ``MISSION_HAS_NO_WORK_PACKAGES``.
     """
-    from runtime.next.lifecycle_definition import LegacyLifecycle  # noqa: PLC0415 -- the runtime package loads the CLI one
     from specify_cli.status.emit import _resolve_work_package_lifecycle
     from specify_cli.status.transitions import lifecycle_allows_edge
 
     lifecycle = _resolve_work_package_lifecycle(feature_dir)
-    if isinstance(lifecycle, LegacyLifecycle) or lifecycle_allows_edge(lifecycle, current_lane, Lane.IN_PROGRESS):
+    if lifecycle_allows_edge(lifecycle, current_lane, Lane.IN_PROGRESS):
         return
     raise WorkPackageStartRejected(
         f"WP {wp_id} is in {current_lane}, and {current_lane} -> {Lane.IN_PROGRESS} is not an edge of this Mission's "

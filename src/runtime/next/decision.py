@@ -40,6 +40,7 @@ if TYPE_CHECKING:
 
     from runtime.next.board_status import BoardStatus
     from runtime.next.lifecycle_definition import MissionWork, StepWork
+    from runtime.next.mission_definition import MissionDefinition
 
 _logger = logging.getLogger(__name__)
 
@@ -542,8 +543,7 @@ def _with_guard_failure_paths(decision: Decision, repo_root: Path, *, owned: Own
 
 
 #: What reading a Mission's recorded definition may raise besides a definition error: an
-#: unresolvable or ambiguous handle or placement, or an unreadable file. The legacy reading
-#: then applies; the caller that resolves the Mission itself still meets the error by name.
+#: unresolvable or ambiguous handle or placement, or an unreadable file.
 _DEFINITION_READ_ERRORS: tuple[type[Exception], ...] = (
     ActionContextError,
     MissionSelectorAmbiguous,
@@ -559,37 +559,34 @@ def mission_work_for(repo_root: Path, mission_slug: str, feature_dir: Path | Non
 
     Read from the definition recorded in the Mission's definition home
     (``runtime_bridge_io.recorded_definition``), else from ``feature_dir`` when the
-    home cannot be resolved. A Mission that recorded no definition, or whose record
-    cannot be read, is read as the incumbent Mission
-    (``lifecycle_definition.INCUMBENT_STEP_IDS``): the run start refuses an unreadable record by name, and
-    this reading only keeps the board's answer what it was.
+    home cannot be resolved. There is no reading without the definition (FR-005): a
+    Mission that recorded none is refused ``MISSION_DEFINITION_NOT_FOUND``, and a record
+    that cannot be read keeps its own error and code.
     """
-    from runtime.next.lifecycle_definition import mission_work
-    from runtime.next.mission_definition import MissionDefinitionError, frozen_definition
     from runtime.next.runtime_bridge_io import recorded_definition  # lazy: runtime_bridge_io imports this module
 
-    definition = None
     try:
         definition = recorded_definition(repo_root, mission_slug, owned)
-    except MissionDefinitionError as exc:
-        _logger.debug("recorded definition of %s unreadable; reading it as a legacy Mission: %s", mission_slug, exc)
     except _DEFINITION_READ_ERRORS:
-        if feature_dir is not None:
-            with contextlib.suppress(MissionDefinitionError, *_DEFINITION_READ_ERRORS):
-                definition = frozen_definition(feature_dir)
-    return mission_work(definition)
+        if feature_dir is None:
+            raise
+        return mission_work_at(feature_dir)
+    return _work_of(definition, mission_slug)
 
 
 def mission_work_at(mission_dir: Path) -> MissionWork:
     """:func:`mission_work_for` for a caller holding only the Mission's PRIMARY directory."""
-    from runtime.next.lifecycle_definition import mission_work
-    from runtime.next.mission_definition import MissionDefinitionError, frozen_definition
+    from runtime.next.mission_definition import frozen_definition
 
-    definition = None
-    try:
-        definition = frozen_definition(mission_dir)
-    except (MissionDefinitionError, *_DEFINITION_READ_ERRORS) as exc:
-        _logger.debug("recorded definition in %s unreadable; reading it as a legacy Mission: %s", mission_dir, exc)
+    return _work_of(frozen_definition(mission_dir), mission_dir.name)
+
+
+def _work_of(definition: MissionDefinition | None, mission: str) -> MissionWork:
+    from runtime.next.lifecycle_definition import mission_work
+    from runtime.next.mission_definition import MissionDefinitionNotFoundError
+
+    if definition is None:
+        raise MissionDefinitionNotFoundError(f"Mission {mission!r} records no mission-type definition; it has no steps to execute.")
     return mission_work(definition)
 
 
@@ -607,7 +604,7 @@ def _first_wp_in_states(
     from runtime.next.discovery import preview_claimable_wp
 
     for state in states:
-        wp_id = preview_claimable_wp(feature_dir).wp_id if state == work.lifecycle.initial else _find_first_wp_by_lane(feature_dir, state)
+        wp_id = preview_claimable_wp(feature_dir).wp_id if state == work.initial else _find_first_wp_by_lane(feature_dir, state)
         if wp_id is not None:
             return wp_id
     return None
@@ -618,8 +615,7 @@ def _dispatch_states(step: StepWork, work: MissionWork) -> tuple[str, ...]:
 
     The entry states its verb begins from (:meth:`MissionWork.handout_states`); for the step that claims Work
     Packages, also the states its own moves took them to, which its performer resumes
-    (re-running the claim resumes, #8525; :meth:`StepWork.resumed_states`, which keeps a
-    legacy Mission's ``claimed`` Work Package out, NFR-002). A package another step's performer took
+    (re-running the claim resumes, #8525; :meth:`StepWork.resumed_states`). A package another step's performer took
     into a state (a review started) is held there and never handed out again (FR-012a).
     """
     handed_out = work.handout_states(step)

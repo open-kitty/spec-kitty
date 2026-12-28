@@ -71,7 +71,7 @@ def unresolvable_readiness(wp_id: str, reason: str) -> DependencyReadiness:
     ``dependencies`` value is one ``WPMetadata`` would also refuse. The verdict
     refuses the two guarded entry edges (``planned -> claimed``,
     ``claimed -> in_progress``) exactly like an unsatisfied dependency would --
-    so ``force`` + actor + reason still bypasses at ``check_transition`` and
+    so ``force`` + actor + reason still bypasses the guard and
     every non-guarded edge (``-> blocked``, ``-> canceled``, review edges) is
     untouched. ``dependencies`` is empty because nothing could be read;
     ``unsatisfied`` carries one self-describing marker (never a WP id) so

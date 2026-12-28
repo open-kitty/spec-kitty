@@ -336,7 +336,6 @@ def _check_cli_guards(
                 wp_advance_ready=_guards._should_advance_wp_step(step_id, feature_dir, work=work),
                 wp_driven=snapshot.wp_driven or step.moves_work_packages,
                 wp_completes_when=step.completes_when,
-                wp_pending_message=step.pending_message,
             )
     return _cores.evaluate_guards(snapshot)
 

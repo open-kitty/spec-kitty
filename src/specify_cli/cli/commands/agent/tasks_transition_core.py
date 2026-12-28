@@ -93,7 +93,6 @@ from specify_cli.status import (
     requires_review_ref,
     resolve_lane_alias,
     validate_transition,
-    wp_state_for,
 )
 from specify_cli.status import _actor_key, is_latest_implementer, is_participant, is_stand_in
 from specify_cli.review.cycle import OPERATOR_REWIND_SENTINEL, is_operator_rewind_sentinel
@@ -215,8 +214,8 @@ class MoveTaskRequest:
     commit_branch: str | None = None
     # FR-003: the lifecycle the Mission's moves are decided by, read by the shell
     # (``runtime.next.lifecycle_definition.recorded_work_package_lifecycle``).
-    # ``None`` means the shell holds none: the plan is decided under Core's
-    # incumbent machine, and the transition pipeline still decides the move by the
+    # ``None`` means the shell holds none (no Mission resolved): the plan asks no
+    # lifecycle, and the transition pipeline still decides the move by the
     # Mission's own lifecycle.
     lifecycle: RecordedLifecycle | None = None
 
@@ -349,7 +348,8 @@ def build_transition_plan(
     binding gate for the family's force flag.
 
     ``lifecycle`` is the Mission's (FR-003): the force-free question is asked of it.
-    ``None`` (a plan built without a Mission) asks Core's incumbent machine. The
+    ``None`` (a plan built without a Mission) has no lifecycle to ask, so the move is not
+    force-free. The
     force this plan adds to a rollback is for the wire contract only; in a Mission
     with a recorded lifecycle, :func:`_guard_lifecycle_edge` has already refused a
     rollback along an edge the lifecycle does not declare, so it never bridges one.
@@ -403,7 +403,7 @@ def build_transition_plan(
             review_ref=emit_review_ref,
             review_result=review_result,
         )
-        legal_force_free, _ = validate_transition(old_lane, canonical_lane, ctx_with_evidence, lifecycle=_decided_by(lifecycle))
+        legal_force_free = lifecycle is not None and validate_transition(old_lane, canonical_lane, ctx_with_evidence, lifecycle=lifecycle)[0]
         # #3307: stay force-free ONLY when the internal FSM *and* the shared
         # ``spec-kitty-events`` wire contract both
         # accept the edge force-free. When the wire contract requires force —
@@ -759,7 +759,7 @@ def _guard_feedback_file(req: MoveTaskRequest) -> RefuseExit1 | None:
     return None
 
 
-def _planned_rollback_message(task_id: str, old_lane: str, target_lane: str) -> str:
+def _planned_rollback_message(task_id: str, old_lane: str, target_lane: str, lifecycle: RecordedLifecycle | None) -> str:
     """Source-aware refusal text for a review-rejection move lacking feedback.
 
     The guard fires for the whole review-rejection family (any ``*→planned``
@@ -768,8 +768,9 @@ def _planned_rollback_message(task_id: str, old_lane: str, target_lane: str) -> 
     ``planned`` on the re-implement edge (the misleading-refusal class F-51 this
     helper exists to prevent, one layer up).
 
-    PURE and message-only (F-51 / #3937): it reads the source lane's FSM
-    adjacency solely to SHAPE the string; it never decides whether to refuse
+    PURE and message-only (F-51 / #3937): it reads the source lane's edges in the
+    Mission's recorded ``lifecycle`` solely to SHAPE the string (``None``, no Mission
+    resolved, gives arm A); it never decides whether to refuse
     (that is :func:`_guard_planned_rollback`'s unconditional job). ``planned``'s
     reachability from ``old_lane`` selects the arm:
 
@@ -781,15 +782,14 @@ def _planned_rollback_message(task_id: str, old_lane: str, target_lane: str) -> 
       (or state it is terminal), and for ``blocked`` point at the resume edge
       ``--to in_progress`` — never tell the operator to fabricate a review file.
 
-    The ``blocked`` resume hint is itself FSM-gated (it is emitted only while
-    ``in_progress`` is a legal target of ``blocked``), so it can never advertise
-    an illegal target if the state machine's edges change — the same
-    misleading-refusal class F-51 exists to prevent, one layer down.
+    The ``blocked`` resume hint is itself lifecycle-gated (it is emitted only while
+    ``blocked -> in_progress`` is an edge of the lifecycle), so it can never advertise
+    an illegal target — the same misleading-refusal class F-51 exists to prevent,
+    one layer down.
     """
     source = Lane(resolve_lane_alias(old_lane))
     target = Lane(resolve_lane_alias(target_lane))
-    state = wp_state_for(source)
-    if Lane.PLANNED in state.allowed_targets():
+    if lifecycle is None or lifecycle_allows_edge(lifecycle, source.value, Lane.PLANNED.value):
         return (
             f"❌ Moving {task_id} to '{target.value}' requires review feedback.\n\n"
             "Please provide feedback:\n"
@@ -799,14 +799,14 @@ def _planned_rollback_message(task_id: str, old_lane: str, target_lane: str) -> 
             "This requirement cannot be bypassed with --force."
         )
     source_value = source.value
-    targets = sorted(target.value for target in state.allowed_targets())
+    targets = sorted(edge_target for _edge_source, edge_target in lifecycle.edges_from(source_value))
     lines = [f"❌ Cannot move {task_id} from '{source_value}' to 'planned': 'planned' is not reachable from '{source_value}'."]
     if not targets:
         lines.append(f"\n\n'{source_value}' is a terminal lane with no onward transitions.")
     else:
         legal = ", ".join(f"--to {target}" for target in targets)
         lines.append(f"\n\nLegal targets from '{source_value}': {legal}.")
-        if source == Lane.BLOCKED and Lane.IN_PROGRESS in state.allowed_targets():
+        if source == Lane.BLOCKED and lifecycle_allows_edge(lifecycle, source_value, Lane.IN_PROGRESS.value):
             lines.append(f"\nTo resume this work package, run: spec-kitty agent tasks move-task {task_id} --to in_progress.")
     return "".join(lines)
 
@@ -815,7 +815,7 @@ def _guard_planned_rollback(req: MoveTaskRequest) -> RefuseExit1 | None:
     if not is_review_rejection_edge(req.old_lane, req.target_lane):
         return None
     if not (req.feedback_provided and req.feedback_exists and req.feedback_is_file):
-        return RefuseExit1(_planned_rollback_message(req.task_id, req.old_lane, req.target_lane))
+        return RefuseExit1(_planned_rollback_message(req.task_id, req.old_lane, req.target_lane, req.lifecycle))
     if not (req.feedback_content or "").strip():
         return RefuseExit1(f"Review feedback file is empty: {req.feedback_source}")
     return None
@@ -847,15 +847,6 @@ def _feedback_usable(req: MoveTaskRequest) -> bool:
     return req.feedback_provided and req.feedback_exists and req.feedback_is_file and bool((req.feedback_content or "").strip())
 
 
-def _decided_by(lifecycle: RecordedLifecycle | None) -> RecordedLifecycle:
-    """The lifecycle a plan's questions are asked of: the Mission's, else Core's incumbent machine."""
-    if lifecycle is not None:
-        return lifecycle
-    from runtime.next.lifecycle_definition import work_package_lifecycle  # noqa: PLC0415 -- the runtime package loads this one
-
-    return work_package_lifecycle(None)
-
-
 def _guard_lifecycle_edge(req: MoveTaskRequest) -> RefuseExit1 | None:
     """Refuse an unforced move along an edge the Mission's recorded lifecycle does not declare (FR-003).
 
@@ -863,15 +854,12 @@ def _guard_lifecycle_edge(req: MoveTaskRequest) -> RefuseExit1 | None:
     the lifecycle. It runs before any guard whose proceed arm persists anything, so a
     refused move writes nothing, and before :func:`build_transition_plan` adds the
     wire contract's force to a rollback, which must not bridge a missing edge. A
-    Mission without a recorded lifecycle (``req.lifecycle`` ``None``, or the
-    incumbent machine) is left to the transition pipeline, as before. A ``--force``
-    move is held to the same edges: force bridges the guards of a declared edge,
-    never the edge (FR-009).
+    request with no lifecycle (``req.lifecycle`` ``None``: no Mission resolved) is
+    left to the transition pipeline. A ``--force`` move is held to the same edges:
+    force bridges the guards of a declared edge, never the edge (FR-009).
     """
-    from runtime.next.lifecycle_definition import LegacyLifecycle  # noqa: PLC0415 -- the runtime package loads this one
-
     lifecycle = req.lifecycle
-    if lifecycle is None or isinstance(lifecycle, LegacyLifecycle):
+    if lifecycle is None:
         return None
     source = resolve_lane_alias(req.old_lane)
     if resolve_lane_alias(req.target_lane) == source:

@@ -175,7 +175,7 @@ def bootstrap_canonical_state(
         return result
 
     # FR-003: a WP is seeded into its lifecycle's authored ``initial`` state, read from
-    # the Mission's recorded definition (Core's incumbent machine seeds ``planned``).
+    # the Mission's recorded definition; a Mission without one has no Work Packages to seed (FR-005).
     from runtime.next.lifecycle_definition import recorded_work_package_lifecycle  # noqa: PLC0415 -- the runtime package loads this one
 
     initial = recorded_work_package_lifecycle(owned.mission_dir if owned is not None else feature_dir).initial

@@ -19,29 +19,23 @@ FR-003):
   asset-guarded edge as unavailable. An asset guard's refusal is led by its outcome's code
   (``GUARD_FAILED``, ``GUARD_UNAVAILABLE``, ``GUARD_UNAUTHORISED``) and names the edge and
   the cause; a built-in's refusal keeps its earlier form, with no code.
-* A Mission **without one** is decided by ``LegacyLifecycle.check_move``, the
-  incumbent machine of ``wp_state.py`` (edge + guards + force-override), exactly
-  as before (NFR-002). That object comes only from ``legacy_interpretation``.
+* A Mission **without one** has no Work Packages (FR-005): there is no move to decide,
+  and its doors refuse ``MISSION_HAS_NO_WORK_PACKAGES`` before they get here.
 
 This module holds no edge table and no guard logic of its own.
-
-``ALLOWED_TRANSITIONS`` is retained ONLY as a non-authoritative derived
-projection for tests and graph/visualisation tooling. It is computed from the
-state objects' ``allowed_targets()`` and MUST NOT be consulted by production
-code as an edge/transition gate (NFR-002, I1).
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from specify_cli.status_lanes import CANONICAL_LANES as CANONICAL_LANES
 from specify_cli.status_lanes import LANE_ALIASES, TERMINAL_LANES
 
 from .models import GuardContext, Lane
-from .wp_state import integrity_refusal, wp_state_for
+from .wp_state import integrity_refusal
 
 if TYPE_CHECKING:
     from runtime.next.lifecycle_definition import GuardEntry, RecordedLifecycle
@@ -52,7 +46,6 @@ if TYPE_CHECKING:
     from .models import StatusEvent
 
 __all__ = [
-    "ALLOWED_TRANSITIONS",
     "CANONICAL_LANES",
     "LANE_ALIASES",
     "TERMINAL_LANES",
@@ -63,26 +56,6 @@ __all__ = [
     "resolve_lane_alias",
     "validate_transition",
 ]
-
-
-def _derive_allowed_transitions() -> frozenset[tuple[str, str]]:
-    """Derive the edge set from the FSM's per-state ``allowed_targets()``.
-
-    NON-AUTHORITATIVE: this is a projection of the WPState edge graph, provided
-    for tests and graph tooling only. Production edge-legality questions go
-    through ``wp_state_for(from).may_transition_to(to)`` — never this set.
-    """
-    edges: set[tuple[str, str]] = set()
-    for lane in Lane:
-        state = wp_state_for(lane)
-        for target in state.allowed_targets():
-            edges.add((lane.value, target.value))
-    return frozenset(edges)
-
-
-# Non-authoritative derived projection (see module docstring / I1). Do NOT use
-# this as a gate in production code; it exists for tests and graph tooling.
-ALLOWED_TRANSITIONS: frozenset[tuple[str, str]] = _derive_allowed_transitions()
 
 
 def resolve_lane_alias(lane: str) -> str:
@@ -116,7 +89,7 @@ def validate_transition(
     Resolves aliases to canonical lanes, then decides the move by the Mission's
     lifecycle (module docstring). ``readiness`` is the shell's dependency verdict,
     which the ``dependency-ready`` guard reads; ``None`` passes, as
-    ``ctx.dependency_ready`` ``None`` does for a legacy Mission (C-004 fail-open).
+    ``ctx.dependency_ready`` ``None`` does (C-004 fail-open).
     ``wp_id`` is the Work Package moved; ``asset_verdicts`` the asset guards run before
     the write (``None`` when this door ran none). ``attestation`` is the move's
     ``policy_metadata["attestation"]`` marker (:func:`attestation_marker`), read only by the
@@ -127,8 +100,6 @@ def validate_transition(
     Work Package's owned-file evidence came to, which ``implementation-ready`` reads.
     Nothing here runs a guard's code.
     """
-    from runtime.next.lifecycle_definition import LegacyLifecycle  # noqa: PLC0415 -- the runtime package loads the CLI one
-
     ctx = ctx or GuardContext()
     resolved_from = resolve_lane_alias(from_lane)
     resolved_to = resolve_lane_alias(to_lane)
@@ -142,8 +113,6 @@ def validate_transition(
     except ValueError:
         return False, f"Unknown lane: {to_lane}"
 
-    if isinstance(lifecycle, LegacyLifecycle):
-        return lifecycle.check_move(source.value, target.value, ctx)
     facts = _MoveFacts(readiness, wp_id, asset_verdicts, attestation, history=history, actor=actor, owned_change=owned_change)
     return _check_recorded_move(lifecycle, source, target, ctx, facts)
 
@@ -206,7 +175,7 @@ def _check_recorded_move(
     facts: _MoveFacts,
 ) -> tuple[bool, str | None]:
     """A move in a Mission with a recorded lifecycle: integrity, then edge, then the edge's guards."""
-    refusal = integrity_refusal(source, target, ctx)
+    refusal = integrity_refusal(source, target, ctx, edge_declared=(source.value, target.value) in lifecycle.edges)
     if refusal is not None:
         return False, refusal
     if target.value not in lifecycle.state_ids:
@@ -326,47 +295,10 @@ def lifecycle_allows_edge(lifecycle: RecordedLifecycle, from_lane: str, to_lane:
     """Whether ``from_lane -> to_lane`` is an unforced edge of ``lifecycle`` (structure only, no guard).
 
     The edge question for readers that audit or explain moves: a recorded lifecycle's
-    edges, plus the seed from ``genesis`` into its ``initial`` state; for a Mission
-    without one, the incumbent machine's edges (``LegacyLifecycle.allows_edge``).
+    edges, plus the seed from ``genesis`` into its ``initial`` state.
     """
-    from runtime.next.lifecycle_definition import LegacyLifecycle  # noqa: PLC0415 -- the runtime package loads the CLI one
-
     resolved_from = resolve_lane_alias(from_lane)
     resolved_to = resolve_lane_alias(to_lane)
-    if isinstance(lifecycle, LegacyLifecycle):
-        return lifecycle.allows_edge(resolved_from, resolved_to)
     if resolved_from == Lane.GENESIS.value:
         return resolved_to == lifecycle.initial
     return (resolved_from, resolved_to) in lifecycle.edges
-
-
-def _run_guard(
-    from_lane: str,
-    to_lane: str,
-    ctx: GuardContext | None = None,
-    /,
-    **legacy_kwargs: Any,
-) -> tuple[bool, str | None]:
-    """Run the source state's entry guard for a transition (guard-only).
-
-    Thin delegator retained for guard-equivalence tests. Builds a
-    ``GuardContext`` from legacy kwargs when needed, then asks the FSM. Force
-    and edge legality are NOT evaluated here — only the entry guard for the
-    structurally-allowed edge (mirrors the historical guard-only contract:
-    transitions with no guard, or with no edge at all, return ``(True, None)``).
-    """
-    if ctx is not None and legacy_kwargs:
-        raise TypeError("_run_guard accepts either a GuardContext or legacy keyword arguments, not both")
-    if ctx is None:
-        ctx = GuardContext(**legacy_kwargs)
-    elif not isinstance(ctx, GuardContext):
-        raise TypeError("_run_guard expects a GuardContext or legacy keyword arguments")
-
-    resolved_from = resolve_lane_alias(from_lane)
-    resolved_to = resolve_lane_alias(to_lane)
-    state = wp_state_for(Lane(resolved_from))
-    target = Lane(resolved_to)
-    if not state.may_transition_to(target):
-        # No edge: the historical guard map had no entry, so it returned (True, None).
-        return True, None
-    return state.guard_for(target, ctx)

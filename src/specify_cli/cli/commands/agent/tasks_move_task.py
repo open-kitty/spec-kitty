@@ -751,6 +751,9 @@ def _mt_resolve_targets(st: _MoveTaskState, ports: TasksPorts) -> None:
     # FR-010 closes.
     handle = MissionHandle(repo_root=st.main_repo_root, mission_slug=st.mission_slug, owned=st.owned)
     st.mt_feature_dir = ports.coord.feature_write_dir(handle)
+    # FR-003 / FR-005: read before the Work Package is looked up and before any mission write, so a
+    # Mission without Work Packages, or a record that cannot be read, refuses by name with nothing written.
+    st.lifecycle = _mt_lifecycle(st)
     st.wp = _tasks.locate_work_package(
         repo_root,
         st.mission_slug,
@@ -778,8 +781,6 @@ def _mt_resolve_targets(st: _MoveTaskState, ports: TasksPorts) -> None:
     # ungated snapshot accessor in an extracted helper, not
     # ``extract_scalar(frontmatter, "agent")``.
     st.current_agent = _mt_resolve_current_agent(st)
-    # FR-003: read before any mission write, so a record that cannot be read refuses with nothing written.
-    st.lifecycle = _mt_lifecycle(st)
 
 
 #: #7582 FR-013 refusal codes for ``--reset-subtasks`` (each with its own message).
@@ -1128,13 +1129,13 @@ def _mt_matches_owned_file(path: str, patterns: tuple[str, ...]) -> bool:
 def _mt_lifecycle(st: _MoveTaskState) -> RecordedLifecycle | None:
     """The lifecycle the Mission's moves are decided by (FR-003), read from its PRIMARY record.
 
-    ``None`` only when no Mission slug is resolved (a unit-built state). A Mission that
-    recorded no lifecycle gets Core's incumbent machine. A record that cannot be read, or
-    no longer matches its fingerprint, refuses the move by name (the definition error's
-    code), before anything is written: what the Mission was created to run cannot be
-    established, so no move is decided from it.
+    ``None`` only when no Mission slug is resolved (a unit-built state). A Mission without
+    Work Packages (its recorded definition declares no lifecycle, FR-005) refuses the move
+    ``MISSION_HAS_NO_WORK_PACKAGES``. A record that cannot be read, no longer matches its
+    fingerprint, or was never made refuses the move by name (the definition error's code).
+    Both refuse before anything is written: no move is decided without a lifecycle.
     """
-    from runtime.next.lifecycle_definition import recorded_work_package_lifecycle
+    from runtime.next.lifecycle_definition import MissionHasNoWorkPackagesError, recorded_work_package_lifecycle
     from runtime.next.mission_definition import MissionDefinitionError
 
     if not st.mission_slug:
@@ -1142,6 +1143,8 @@ def _mt_lifecycle(st: _MoveTaskState) -> RecordedLifecycle | None:
     planning_dir = placement_seam(st.main_repo_root, st.mission_slug, owned=st.owned).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK)
     try:
         return recorded_work_package_lifecycle(planning_dir)
+    except MissionHasNoWorkPackagesError as exc:
+        raise ActionContextError(exc.error_code, str(exc)) from exc
     except MissionDefinitionError as exc:
         raise ActionContextError(
             exc.error_code,

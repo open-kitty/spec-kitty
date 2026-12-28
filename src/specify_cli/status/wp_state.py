@@ -1,19 +1,15 @@
-"""WPState ABC, 10 concrete lane state classes, and wp_state_for() factory.
+"""WPState ABC, the lane state classes, and the wp_state_for() factory.
 
-Implements the State Pattern for work-package lane behavior. Each lane
-has a frozen dataclass subclass that owns its allowed transitions,
-guard conditions, progress bucket, and display category.
+Each lane has a frozen dataclass subclass that owns its progress bucket and display
+category: how a Work Package standing in that lane is counted and shown.
 
-Single-ownership (WP01, DM-01KTH03G): the WPState objects are the SOLE
-authority for BOTH the transition edge graph AND the act of transitioning
-(structural edge + guards + force-override). ``transitions.validate_transition``
-is a thin delegator over :meth:`WPState.transition_to`; no edge/guard/force
-logic lives outside these state objects, and no production code consults a
-parallel ``(from, to)`` table as a gate.
+The state objects no longer decide moves (FR-005, absence means none): Core holds no
+work-package lifecycle of its own. A move is decided by the Mission's recorded
+lifecycle (``status.transitions.validate_transition``), and Core's own checks on it,
+the ones keyed to a guarantee, are :func:`integrity_refusal`. The guard predicates the
+builtin guards call (``status.guards.builtins``) stay here.
 
 See ADR: docs/adr/3.x/2026-04-06-1-wp-state-pattern-for-lane-behavior.md
-See also: docs/adr/3.x/2026-06-07-1-wp-lane-fsm-genesis-and-finalize-clobber.md
-(genesis lane, guard/force migration into the state objects, finalize clobber fix)
 """
 
 from __future__ import annotations
@@ -33,7 +29,7 @@ _REVIEW_REF_REQUIRED = "Transition requires review_ref (review feedback referenc
 
 #: Edges whose persisted events the status schema validator refuses without a
 #: ``review_ref``. ONE owning definition, consumed by the write path
-#: (:meth:`WPState.check_transition`), by the auditor
+#: (:func:`integrity_refusal`, on an unforced move), by the auditor
 #: (``status.validate.validate_event_schema``) and by the emitter
 #: (``tasks_transition_core.build_transition_plan``'s sentinel fill) -- see
 #: :func:`requires_review_ref`. Force may bridge a missing structural edge;
@@ -75,7 +71,7 @@ def requires_review_ref(from_lane: Lane | str, to_lane: Lane | str) -> bool:
     tolerant of
     raw lane strings (the auditor reads decoded event dicts). It answers only
     *which* edges carry the requirement; *whether a given request satisfies it*
-    is :func:`has_review_ref`, which the writer (:meth:`WPState.check_transition`)
+    is :func:`has_review_ref`, which the writer (:func:`integrity_refusal`)
     and the auditor (``status.validate.validate_event_schema``) both read.
 
     An unknown lane string is not a member (``Lane(...)`` raises ``ValueError``),
@@ -99,7 +95,7 @@ def has_review_ref(review_ref: object) -> bool:
 
 
 def review_ref_required_message(source: Lane, target: Lane) -> str:
-    """The refusal for a review rewind that cites no review feedback (#6514).
+    """The refusal for a forced review rewind across an undeclared edge that cites no review feedback (#6514).
 
     Kept as a plain interpolated sentence rather than a ``str.format`` template keyed on
     lane operands: the worktree-name gate reads a ``.format(...)`` whose arguments are
@@ -117,7 +113,7 @@ class TransitionInputs(Protocol):
 
     Both :class:`specify_cli.status.transition_context.TransitionContext` and
     :class:`specify_cli.status.models.GuardContext` satisfy this protocol, so
-    the FSM can own guard + force evaluation for callers of either context
+    :func:`integrity_refusal` and the guard predicates read either context
     without coupling to a single concrete type.
     """
 
@@ -134,19 +130,6 @@ class TransitionInputs(Protocol):
     dependency_ready: bool | None
 
 
-class InvalidTransitionError(Exception):
-    """Raised when a state transition is not allowed."""
-
-    def __init__(self, source: Lane, target: Lane, reason: str | None = None) -> None:
-        self.source = source
-        self.target = target
-        self.reason = reason
-        message = f"Cannot transition from {source!r} to {target!r}"
-        if reason:
-            message = f"{message}: {reason}"
-        super().__init__(message)
-
-
 @dataclass(frozen=True)
 class WPState(ABC):
     """Abstract base for lane-specific work package behaviour."""
@@ -159,8 +142,7 @@ class WPState(ABC):
     def is_terminal(self) -> bool:
         """Return True for terminal lanes (done, canceled).
 
-        Terminal lanes require ``force=True`` to leave. Note that merge
-        validation uses an explicit ``approved|done`` check, NOT this property.
+        Note that merge validation uses an explicit ``approved|done`` check, NOT this property.
         """
         return False
 
@@ -198,126 +180,10 @@ class WPState(ABC):
             Lane.APPROVED,
         }
 
-    @abstractmethod
-    def allowed_targets(self) -> frozenset[Lane]: ...
-
     @property
     def current_lane(self) -> Lane:
-        """The lane this state represents (State-pattern FSM accessor).
-
-        Alias of :attr:`lane` using the canonical FSM vocabulary.
-        """
+        """The lane this state represents. Alias of :attr:`lane`."""
         return self.lane
-
-    def may_transition_to(self, target: Lane) -> bool:
-        """Structural edge check only (guard-free, force-free).
-
-        This is the single authority for the lane-adjacency graph: a target is
-        reachable iff it is in this state's ``allowed_targets()``. Production
-        edge-legality questions route here instead of consulting any parallel
-        ``(from, to)`` table.
-        """
-        return target in self.allowed_targets()
-
-    def guard_for(self, target: Lane, ctx: TransitionInputs) -> tuple[bool, str | None]:  # noqa: ARG002 -- target/ctx are the contract every override consumes; the default hook is unguarded
-        """Evaluate this state's entry guard for ``target``.
-
-        Subclasses with guarded outbound edges override this. The default is
-        unguarded (any structurally-allowed target is permitted). Returns the
-        ``(ok, error_message)`` decision; ``error_message`` is the parity
-        message the historical ``transitions._run_guard`` produced.
-        """
-        return True, None
-
-    def can_transition_to(self, target: Lane, ctx: TransitionInputs) -> bool:
-        """Guard-aware boolean edge check (no force-override).
-
-        Returns True iff the structural edge exists AND this state's entry
-        guard for ``target`` is satisfied by ``ctx``. Force is NOT consulted
-        here — use :meth:`check_transition` / :meth:`transition_to` for the
-        full force-aware decision.
-        """
-        if not self.may_transition_to(target):
-            return False
-        ok, _ = self.guard_for(target, ctx)
-        return ok
-
-    def check_transition(self, target: Lane, ctx: TransitionInputs) -> tuple[bool, str | None]:
-        """Full transition decision: structural edge + guard + force-override.
-
-        Returns ``(ok, error_message)`` with the exact parity messages of the
-        historical ``validate_transition``. ``force`` (with actor + reason)
-        overrides both the edge check and the guards — including terminal
-        force-exit from ``done``/``canceled`` to any display lane. ``genesis``
-        remains a non-display seed source and is never a valid target.
-
-        Two refusals are deliberately NOT force-overridable: a ``genesis`` target,
-        and the ``review_ref`` requirement of an edge in
-        :data:`REVIEW_REF_REQUIRED_EDGES` (#6514) — force may bridge a missing edge
-        or a guard, never the status schema validator's own invariants.
-        """
-        if target == Lane.GENESIS:
-            # Genesis is a seed source, not a persisted/display target. Force may
-            # bypass edges and guards, but it must not create a current genesis WP.
-            return False, f"Illegal transition: {self.lane.value} -> {target.value}"
-        if not self.may_transition_to(target) and not ctx.force:
-            # Edge does not exist: only force (with actor + reason) can override.
-            # This early return keeps the historical refusal text for an unforced
-            # attempt on a force-only edge (#6514 contract C-5).
-            return False, f"Illegal transition: {self.lane.value} -> {target.value}"
-
-        # Force bypasses the guard but still requires actor + reason for audit. The
-        # audit requirement is checked FIRST so a reasonless force keeps its historical
-        # message instead of being reported as a missing review_ref.
-        if ctx.force:
-            ok, error = self._check_force(ctx)
-            if not ok:
-                return ok, error
-
-        if not ctx.force:
-            # Unforced moves keep their own entry guard and its historical message.
-            # The force-insurmountable requirement below is only needed where force
-            # would otherwise bypass that guard (#6514); running it here too would
-            # replace ``approved -> in_progress``'s established guard message with
-            # the newer one for no behavioural gain (#6955 parity baseline).
-            return self.guard_for(target, ctx)
-
-        # A review_ref requirement is FORCE-INSURMOUNTABLE (#6514): force's contract is
-        # to override a missing edge or a guard with actor + reason for audit, not to
-        # persist an event the status schema validator refuses. Evaluated here, never
-        # in ``guard_for``: force bypasses guards entirely, so a guard-side rule would
-        # be dead on the only route this edge has.
-        # A ``migration:`` actor reconstructs state rather than acting (the #5446
-        # precedent in ``transition_pipeline._refuse_unnoted_review_exit``), so it is
-        # exempt; the validator still reports such a row, as it does for legacy rows.
-        if requires_review_ref(self.lane, target) and not has_review_ref(ctx.review_ref) and not is_migration_actor(ctx.actor):
-            return False, review_ref_required_message(self.lane, target)
-
-        if ctx.force:
-            return True, None
-        return self.guard_for(target, ctx)
-
-    @staticmethod
-    def _check_force(ctx: TransitionInputs) -> tuple[bool, str | None]:
-        """Force-override gate: requires a non-empty actor AND reason."""
-        if not ctx.actor or not ctx.actor.strip():
-            return False, _FORCE_REQUIRES_ACTOR_AND_REASON
-        if not ctx.reason or not ctx.reason.strip():
-            return False, _FORCE_REQUIRES_ACTOR_AND_REASON
-        return True, None
-
-    def transition_to(self, target: Lane, ctx: TransitionInputs) -> WPState:
-        """Return the new state after a full edge + guard + force transition.
-
-        Canonical FSM name. Honours ``ctx.force`` (requires actor + reason)
-        exactly where the historical ``validate_transition`` force branch
-        permitted it, including terminal force-exit. Raises
-        :class:`InvalidTransitionError` on rejection.
-        """
-        ok, error = self.check_transition(target, ctx)
-        if not ok:
-            raise InvalidTransitionError(self.lane, target, error)
-        return wp_state_for(target)
 
     @abstractmethod
     def progress_bucket(self) -> str:
@@ -358,9 +224,6 @@ class GenesisState(WPState):
     def lane(self) -> Lane:
         return Lane.GENESIS
 
-    def allowed_targets(self) -> frozenset[Lane]:
-        return frozenset({Lane.PLANNED, Lane.CANCELED})
-
     def progress_bucket(self) -> str:
         return "not_started"
 
@@ -378,23 +241,14 @@ class UninitializedState(WPState):
     seeded (has a ``WPCreated`` event) but not yet finalized into the lane
     lifecycle; uninitialized means the lane-reader found NO events for the
     WP whatsoever (empty event log, or WP absent from the reduced
-    snapshot). ``allowed_targets()`` is deliberately EMPTY — not a copy of
-    ``GenesisState``'s ``{PLANNED, CANCELED}`` — because this state must add
-    zero edges to the transition-matrix projection derived in
-    ``transitions.py`` and must be genuinely non-transitionable (never a
-    valid ``from_lane`` or ``to_lane`` in a real transition). Do not
-    "simplify" this into an alias of ``GenesisState``: that would inject
-    transition edges and make ``UNINITIALIZED`` transitionable, both of
-    which are contract violations (see ``docs/adr/3.x`` lane-uninitialized
-    notes / #2675).
+    snapshot). It is never a valid ``from_lane`` or ``to_lane`` of a real
+    transition; do not "simplify" it into an alias of ``GenesisState``
+    (see ``docs/adr/3.x`` lane-uninitialized notes / #2675).
     """
 
     @property
     def lane(self) -> Lane:
         return Lane.UNINITIALIZED
-
-    def allowed_targets(self) -> frozenset[Lane]:
-        return frozenset()
 
     def progress_bucket(self) -> str:
         return "not_started"
@@ -415,21 +269,6 @@ class PlannedState(WPState):
     def lane(self) -> Lane:
         return Lane.PLANNED
 
-    def allowed_targets(self) -> frozenset[Lane]:
-        return frozenset({Lane.CLAIMED, Lane.BLOCKED, Lane.CANCELED})
-
-    def guard_for(self, target: Lane, ctx: TransitionInputs) -> tuple[bool, str | None]:
-        if target == Lane.CLAIMED and not _has_actor(ctx):
-            return False, "Transition requires actor identity"
-        # FR-012 dependency gate, tri-state and fail-OPEN on ``None`` (C-004,
-        # decision Q8): only an explicit ``False`` verdict refuses. ``None`` means
-        # no verdict was supplied (the two direct probe callers) and passes. Do
-        # NOT copy ``subtasks_complete``'s ``is not True`` polarity. Force is not
-        # consulted here -- ``check_transition._check_force`` bypasses the guard.
-        if target == Lane.CLAIMED and ctx.dependency_ready is False:
-            return False, _DEPENDENCIES_UNSATISFIED.format(source=Lane.PLANNED.value, target=Lane.CLAIMED.value)
-        return True, None
-
     def progress_bucket(self) -> str:
         return "not_started"
 
@@ -444,18 +283,6 @@ class ClaimedState(WPState):
     @property
     def lane(self) -> Lane:
         return Lane.CLAIMED
-
-    def allowed_targets(self) -> frozenset[Lane]:
-        return frozenset({Lane.IN_PROGRESS, Lane.BLOCKED, Lane.CANCELED})
-
-    def guard_for(self, target: Lane, ctx: TransitionInputs) -> tuple[bool, str | None]:
-        if target == Lane.IN_PROGRESS and not (ctx.workspace_context and ctx.workspace_context.strip()):
-            return False, "Transition claimed -> in_progress requires workspace context"
-        # FR-012 dependency gate: same tri-state, fail-OPEN-on-``None`` polarity
-        # as ``PlannedState.guard_for`` (C-004, decision Q8).
-        if target == Lane.IN_PROGRESS and ctx.dependency_ready is False:
-            return False, _DEPENDENCIES_UNSATISFIED.format(source=Lane.CLAIMED.value, target=Lane.IN_PROGRESS.value)
-        return True, None
 
     def progress_bucket(self) -> str:
         return "in_flight"
@@ -472,44 +299,6 @@ class InProgressState(WPState):
     def lane(self) -> Lane:
         return Lane.IN_PROGRESS
 
-    def allowed_targets(self) -> frozenset[Lane]:
-        return frozenset(
-            {
-                Lane.FOR_REVIEW,
-                Lane.APPROVED,
-                Lane.PLANNED,
-                Lane.BLOCKED,
-                Lane.CANCELED,
-            }
-        )
-
-    def guard_for(self, target: Lane, ctx: TransitionInputs) -> tuple[bool, str | None]:
-        # NB: guards must NOT consult ``ctx.force`` — force is handled once, at the
-        # caller (``check_transition._check_force``), which bypasses the guard
-        # entirely. A force branch here is dead on the canonical path and breaks
-        # the ``can_transition_to`` contract ("Force is NOT consulted here"), making
-        # ``can_transition_to(FOR_REVIEW, force=True)`` disagree with
-        # ``check_transition`` (#1775 review M2).
-        if target == Lane.FOR_REVIEW:
-            if ctx.subtasks_complete is not True:
-                return (
-                    False,
-                    "Transition in_progress -> for_review requires completed subtasks or force with reason",
-                )
-            if ctx.implementation_evidence_present is not True:
-                return (
-                    False,
-                    "Transition in_progress -> for_review requires implementation evidence or force with reason",
-                )
-            return True, None
-        if target == Lane.APPROVED:
-            return _check_reviewer_approval(ctx)
-        if target == Lane.PLANNED:
-            if not (ctx.reason and ctx.reason.strip()):
-                return False, "Transition in_progress -> planned requires reason"
-            return True, None
-        return True, None
-
     def progress_bucket(self) -> str:
         return "in_flight"
 
@@ -524,16 +313,6 @@ class ForReviewState(WPState):
     @property
     def lane(self) -> Lane:
         return Lane.FOR_REVIEW
-
-    def allowed_targets(self) -> frozenset[Lane]:
-        return frozenset({Lane.IN_REVIEW, Lane.BLOCKED, Lane.CANCELED})
-
-    def guard_for(self, target: Lane, ctx: TransitionInputs) -> tuple[bool, str | None]:
-        if target == Lane.IN_REVIEW:
-            if not _has_actor(ctx):
-                return False, "Transition requires actor identity"
-            return _check_no_review_conflict(ctx)
-        return True, None
 
     def progress_bucket(self) -> str:
         return "review"
@@ -550,29 +329,6 @@ class InReviewState(WPState):
     def lane(self) -> Lane:
         return Lane.IN_REVIEW
 
-    def allowed_targets(self) -> frozenset[Lane]:
-        return frozenset(
-            {
-                Lane.APPROVED,
-                Lane.DONE,
-                Lane.IN_PROGRESS,
-                Lane.PLANNED,
-                Lane.BLOCKED,
-                Lane.CANCELED,
-            }
-        )
-
-    def guard_for(self, _target: Lane, ctx: TransitionInputs) -> tuple[bool, str | None]:
-        # FR-012c: ALL outbound transitions from in_review require ReviewResult.
-        ok, error = _check_review_result(ctx)
-        if not ok:
-            return ok, error
-        if _target in {Lane.APPROVED, Lane.DONE}:
-            ok, error = _check_in_review_approval(ctx)
-            if not ok:
-                return ok, error
-        return _check_review_result_consistency(ctx)
-
     def progress_bucket(self) -> str:
         return "review"
 
@@ -587,26 +343,6 @@ class ApprovedState(WPState):
     @property
     def lane(self) -> Lane:
         return Lane.APPROVED
-
-    def allowed_targets(self) -> frozenset[Lane]:
-        return frozenset(
-            {
-                Lane.DONE,
-                Lane.IN_PROGRESS,
-                Lane.PLANNED,
-                Lane.BLOCKED,
-                Lane.CANCELED,
-            }
-        )
-
-    def guard_for(self, target: Lane, ctx: TransitionInputs) -> tuple[bool, str | None]:
-        if target == Lane.DONE:
-            return _check_reviewer_approval(ctx)
-        if target in (Lane.IN_PROGRESS, Lane.PLANNED):
-            if not (ctx.review_ref and ctx.review_ref.strip()):
-                return False, _REVIEW_REF_REQUIRED
-            return True, None
-        return True, None
 
     def progress_bucket(self) -> str:
         return "review"
@@ -627,9 +363,6 @@ class DoneState(WPState):
     def is_terminal(self) -> bool:
         return True
 
-    def allowed_targets(self) -> frozenset[Lane]:
-        return frozenset()
-
     def progress_bucket(self) -> str:
         return "terminal"
 
@@ -648,9 +381,6 @@ class BlockedState(WPState):
     @property
     def is_blocked(self) -> bool:
         return True
-
-    def allowed_targets(self) -> frozenset[Lane]:
-        return frozenset({Lane.IN_PROGRESS, Lane.CANCELED})
 
     def progress_bucket(self) -> str:
         return "in_flight"
@@ -671,9 +401,6 @@ class CanceledState(WPState):
     def is_terminal(self) -> bool:
         return True
 
-    def allowed_targets(self) -> frozenset[Lane]:
-        return frozenset()
-
     def progress_bucket(self) -> str:
         return "terminal"
 
@@ -682,7 +409,7 @@ class CanceledState(WPState):
 
 
 # ---------------------------------------------------------------------------
-# Guard helpers (evidence / review-result / conflict) — own the parity messages
+# Guard helpers (evidence / review-result) — own the parity messages
 # ---------------------------------------------------------------------------
 
 
@@ -712,26 +439,6 @@ def _check_in_review_approval(ctx: TransitionInputs) -> tuple[bool, str | None]:
     if getattr(review_result, "reviewer", None) and getattr(review_result, "verdict", None) == "approved" and getattr(review_result, "reference", None):
         return True, None
     return False, _REVIEWER_APPROVAL_REQUIRED
-
-
-def _check_no_review_conflict(ctx: TransitionInputs) -> tuple[bool, str | None]:
-    """Guard: for_review -> in_review is HARD allow-only (never blocks).
-
-    This guard consults actor-presence only (already enforced upstream by
-    :meth:`ForReviewState.guard_for` via ``_has_actor``) and ALWAYS allows. It
-    deliberately has NO reject / ``return False`` branch: the ``for_review``
-    holder is structurally the implementer (or a *stale* reviewer after a rework
-    cycle), so any block-on-actor/role here is either the original
-    cross-profile false-positive ("WP already claimed for review by
-    <implementer>") or the stale-role false-positive. The genuine
-    reviewer-vs-reviewer collision lives solely at the ``in_review`` re-claim
-    (:func:`work_package_lifecycle.start_review_status`, via
-    ``review_claim_decision``); this guard MUST NOT import or evaluate that
-    predicate. A stale reviewer role at ``for_review`` therefore still ALLOWs by
-    construction, not by input shape.
-    """
-    del ctx  # allow-only: inputs are intentionally never consulted for a block
-    return True, None
 
 
 def _check_review_result(ctx: TransitionInputs) -> tuple[bool, str | None]:
@@ -789,42 +496,57 @@ def _check_review_result_consistency(
 # ---------------------------------------------------------------------------
 
 
-def integrity_refusal(source: Lane, target: Lane, ctx: TransitionInputs) -> str | None:
-    """Core's own checks on a move in a Mission with a recorded lifecycle; the refusal, or ``None``.
+def _check_force(ctx: TransitionInputs) -> str | None:
+    """A forced move names an actor and a reason, for audit; the refusal, or ``None``."""
+    if not _has_actor(ctx) or not (ctx.reason and ctx.reason.strip()):
+        return _FORCE_REQUIRES_ACTOR_AND_REASON
+    return None
+
+
+def integrity_refusal(source: Lane, target: Lane, ctx: TransitionInputs, *, edge_declared: bool) -> str | None:
+    """Core's own checks on a Work Package move, whatever the Mission's lifecycle declares; the refusal, or ``None``.
 
     The recorded lifecycle decides which edges exist and which guards they run
-    (``status.transitions.validate_transition``). These checks are Core's, kept for
-    every such Mission whatever its lifecycle declares (plan D2, analysis D1), and
-    they live here, beside the incumbent machine that applies the same rules to a
-    Mission recorded without a lifecycle:
+    (``status.transitions.validate_transition``); ``edge_declared`` says whether it
+    declares ``source -> target``. These checks are Core's, kept for every Mission with
+    Work Packages (plan D2, analysis D1):
 
     1. **Genesis target**: ``genesis`` is a seed source, never a move's target, forced or not.
-    2. **Force needs an actor and a reason** (:meth:`WPState._check_force`).
-    3. **``REVIEW_REF_REQUIRED_EDGES``**: a move on one of those edges cites its review
-       feedback (:func:`has_review_ref`), forced or not; force cannot bridge it. A
-       ``migration:`` actor is exempt, as in :meth:`WPState.check_transition`.
+    2. **Force needs an actor and a reason** (:func:`_check_force`).
+    3. **A move on a ``REVIEW_REF_REQUIRED_EDGES`` edge cites its review feedback**
+       (:func:`has_review_ref`); a ``migration:`` actor is exempt. Unforced, always. Forced,
+       only across an edge the lifecycle does not declare: on a declared edge force bridges
+       its guards, the authored ``review-ref`` guard included, so Core re-imposes no
+       review_ref there. Across an undeclared edge there is no authored guard to yield to,
+       and force still bridges the missing edge on this Core, so the check stays (#6514).
     4. **Every unforced exit from ``in_review``** carries a ``review_result``
        (:func:`_check_review_result`) **consistent** with the evidence and the
-       ``review_ref`` (:func:`_check_review_result_consistency`). No builtin guard
-       checks either; force bypasses them, as it bypasses every guard today.
+       ``review_ref`` (:func:`_check_review_result_consistency`).
 
-    Checks 3 and 4 are keyed on incumbent state names. That is correct while only the
-    nine names Events 12 records are recordable (spec C-005); S4/S5 re-home them as facts.
+    Checks 1, 3 and 4 are keyed on state names (``genesis``, the rewind edges into
+    ``in_progress``, ``in_review``). That is correct while only the nine names the
+    status log records are recordable (spec C-005); S1b-β re-keys them as facts.
     """
     if target == Lane.GENESIS:
         return f"Illegal transition: {source.value} -> {target.value}"
     if ctx.force:
-        _ok, error = WPState._check_force(ctx)
-        if error is not None:
-            return error
-    if requires_review_ref(source, target) and not has_review_ref(ctx.review_ref) and not is_migration_actor(ctx.actor):
-        return review_ref_required_message(source, target) if ctx.force else _REVIEW_REF_REQUIRED
-    if source == Lane.IN_REVIEW and not ctx.force:
+        error = _check_force(ctx)
+        if error is None and not edge_declared and _cites_no_review(source, target, ctx):
+            return review_ref_required_message(source, target)
+        return error
+    if _cites_no_review(source, target, ctx):
+        return _REVIEW_REF_REQUIRED
+    if source == Lane.IN_REVIEW:
         for check in (_check_review_result, _check_review_result_consistency):
             _ok, error = check(ctx)
             if error is not None:
                 return error
     return None
+
+
+def _cites_no_review(source: Lane, target: Lane, ctx: TransitionInputs) -> bool:
+    """Whether a move on a ``REVIEW_REF_REQUIRED_EDGES`` edge lacks its review pointer (a ``migration:`` actor is exempt)."""
+    return requires_review_ref(source, target) and not has_review_ref(ctx.review_ref) and not is_migration_actor(ctx.actor)
 
 
 # ---------------------------------------------------------------------------
@@ -877,12 +599,9 @@ def annotate(
     """Construct a validated off-axis :class:`InnerStateChanged` annotation.
 
     This is the sanctioned NON-transition seam: it assembles the typed event
-    WITHOUT consulting ``validate_transition`` and WITHOUT adding any lane
-    self-edge to the FSM matrix. It is modelled on
-    :meth:`UninitializedState.allowed_targets` (which returns ``frozenset()``
-    — it adds zero edges): the annotation path traverses zero FSM edges.
+    WITHOUT consulting ``validate_transition``: the annotation path decides no move.
 
-    Validation here is delta-shape validation, not FSM validation:
+    Validation here is delta-shape validation, not move validation:
 
     - ``wp_id`` must match the canonical WP-id pattern (``store._WP_ID_PATTERN``).
     - the delta must not be empty (an empty delta folds to a no-op and is
@@ -901,9 +620,9 @@ def annotate(
     Raises:
         ValueError: for a malformed ``wp_id`` or an empty delta.
     """
-    # Lazy import keeps the FSM module free of a store-layer import at module
+    # Lazy import keeps this module free of a store-layer import at module
     # load and reuses the single canonical WP-id pattern. ``store`` never
-    # exposes ``validate_transition``, so the annotate path stays FSM-free.
+    # exposes ``validate_transition``, so the annotate path decides no move.
     from specify_cli.status.store import _WP_ID_PATTERN  # noqa: PLC0415
 
     if not _WP_ID_PATTERN.match(wp_id):

@@ -1068,7 +1068,7 @@ class GuardContext:
     """Inputs required by guard condition evaluators.
 
     Consolidates the 10 keyword-only parameters shared between
-    ``validate_transition`` and ``_run_guard`` so guard functions
+    ``validate_transition`` and the guard predicates so guard functions
     receive a single typed context object instead of an expanding
     keyword list.
     """
@@ -1088,8 +1088,8 @@ class GuardContext:
     # ``01M1V8HVDQH36X06JDK22SZV02``): the crash-recovery progression probe and
     # the FR-015 backward-edge probe build bare contexts on exactly the guarded
     # edges. ``False`` refuses ``planned -> claimed`` and
-    # ``claimed -> in_progress`` (force with actor+reason bypasses at
-    # ``check_transition``); ``True`` passes. The emit shells always supply a
+    # ``claimed -> in_progress`` (force with actor+reason bypasses the
+    # guards of a declared edge); ``True`` passes. The emit shells always supply a
     # verdict, resolved in-lock against their write surface (FR-013). Do NOT
     # copy ``subtasks_complete``'s fail-closed ``is not True`` polarity here.
     dependency_ready: bool | None = None

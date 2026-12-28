@@ -18,7 +18,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from specify_cli.config.path_conventions import ProjectPathConventions, load_project_path_conventions
 from specify_cli.core.paths import ContractsWaiver, read_contracts_waiver_from_meta, read_path_conventions_waiver_from_meta
@@ -28,6 +28,9 @@ from specify_cli.task_utils import WorkPackage
 from specify_cli.validators.paths import artifact_tokens_for_mission, normalize_path_token, validate_mission_paths
 
 from .gates_core import AcceptanceCheckDiagnostic
+
+if TYPE_CHECKING:
+    from runtime.next.lifecycle_definition import RecordedLifecycle
 
 # The active-work lanes: a WP in one of these is still in flight, so the
 # strict-metadata gate requires the active-phase artifacts (``assignee`` and the
@@ -89,6 +92,7 @@ def missing_implementer_issue(
     implementer: str | None,
     *,
     mission: str,
+    lifecycle: RecordedLifecycle | None,
     has_provenance: bool = False,
     generic_claimant: str | None = None,
 ) -> str | None:
@@ -98,9 +102,10 @@ def missing_implementer_issue(
     without one whose cancellation carries operator provenance (*has_provenance*,
     #7936): an operator-canceled WP has no implementer to record, and none is
     fabricated. A synthetic cancellation keeps the check, as it stays a lane blocker.
-    Otherwise the issue names a repair only when the state machine allows an implementing claim from *lane*
-    (:func:`~specify_cli.status.review_roles.implementer_claim_target`); the command
-    it prints is that claim, so running it records the implementer this gate reads.
+    Otherwise the issue names a repair only when the Mission's recorded *lifecycle* allows an
+    implementing claim from *lane* (:func:`~specify_cli.status.review_roles.implementer_claim_target`;
+    ``None``, an unreadable lifecycle, names none); the command it prints is that claim, so running
+    it records the implementer this gate reads.
 
     ``generic_claimant`` is the placeholder actor (one of ``GENERIC_IMPLEMENTATION_ACTORS``)
     that did claim the WP, when one did: such a claim names no implementer, so the issue
@@ -113,8 +118,8 @@ def missing_implementer_issue(
     prefix = f"{wp_id}: missing agent in canonical runtime state (no implementing claim recorded"
     if generic_claimant:
         prefix += f"; it was claimed by the placeholder actor '{generic_claimant}', which names no implementer: claim under a real agent name (`--agent <name>`)"
-    target = implementer_claim_target(lane)
-    release = implementer_release_target(lane)
+    target = implementer_claim_target(lane, lifecycle)
+    release = implementer_release_target(lane, lifecycle)
     if target is None and release is not None:
         # The lane hands back to planned (move-task asks every move to planned for a feedback file);
         # a named agent then claims it.
@@ -141,13 +146,15 @@ def build_work_package_state(
     wp_path_root: Path,
     strict_metadata: bool,
     implementer: str | None,
+    lifecycle: RecordedLifecycle | None,
     generic_claimant: str | None = None,
 ) -> tuple[WorkPackageState, list[str]]:
     """Pure: build one WP's summary state + its metadata-gate issues.
 
     ``implementer`` is the WP's implementer of record, read by the caller from the
     event log through the single authority :mod:`specify_cli.status.review_roles`
-    (#5781). The strict gate reads only it, never the snapshot ``agent`` slot: that
+    (#5781); ``lifecycle`` is the Mission's recorded lifecycle, which names the repair
+    (:func:`missing_implementer_issue`). The strict gate reads only it, never the snapshot ``agent`` slot: that
     slot is filled by a claim sidecar, which API-written claims recorded before #5781
     lack (such rows stay readable), so a slot read refused every such Mission.
 
@@ -183,6 +190,7 @@ def build_work_package_state(
             bucket_lane,
             implementer,
             mission=wp.feature,
+            lifecycle=lifecycle,
             has_provenance=operator_provenance,
             generic_claimant=generic_claimant,
         )

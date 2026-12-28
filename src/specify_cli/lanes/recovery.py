@@ -62,8 +62,11 @@ def _get_recovery_transitions(current_lane: Lane, *, lifecycle: RecordedLifecycl
     Starting from *current_lane*, only transitions that are (a) allowed by the
     lifecycle and (b) at or below the ceiling (IN_PROGRESS) are included.
 
-    ``lifecycle`` is the Mission's (``reconcile_status`` reads it); ``None`` asks
-    Core's incumbent machine, which is what a scan without a Mission read gets.
+    ``lifecycle`` is the Mission's (``reconcile_status`` reads it). ``None`` (a scan
+    without a Mission read) gets the candidate progression unchecked: whether recovery
+    may have something to emit. ``reconcile_status`` decides each move under the
+    Mission's own lifecycle, and a Mission without one refuses
+    ``MISSION_HAS_NO_WORK_PACKAGES`` there (FR-005).
 
     Guard conditions that depend on the WP (dependencies, etc.) are not checked
     here because the actual transactional status emit in ``reconcile_status``
@@ -71,10 +74,8 @@ def _get_recovery_transitions(current_lane: Lane, *, lifecycle: RecordedLifecycl
 
     Returns an empty list when no recovery transition is possible.
     """
-    from runtime.next.lifecycle_definition import work_package_lifecycle  # noqa: PLC0415
     from specify_cli.status import validate_transition, GuardContext  # noqa: PLC0415
 
-    decided_by = lifecycle if lifecycle is not None else work_package_lifecycle(None)
     # Ordered progression that recovery may advance through, capped at ceiling
     _PROGRESSION = [Lane.PLANNED, Lane.CLAIMED, Lane.IN_PROGRESS]
     try:
@@ -84,16 +85,19 @@ def _get_recovery_transitions(current_lane: Lane, *, lifecycle: RecordedLifecycl
         # current_lane or ceiling not in the recovery progression
         return []
 
+    candidates = _PROGRESSION[start_index + 1 : ceiling_index + 1]
+    if lifecycle is None:
+        return candidates
     result: list[Lane] = []
     from_lane: Lane = current_lane
-    for target in _PROGRESSION[start_index + 1 : ceiling_index + 1]:
+    for target in candidates:
         # Pass recovery context to satisfy actor/workspace guards.
         # Recovery is always authoritative and always runs in a worktree.
         ok, _err = validate_transition(
             from_lane.value,
             target.value,
             GuardContext(actor=RECOVERY_ACTOR, workspace_context="recovery"),
-            lifecycle=decided_by,
+            lifecycle=lifecycle,
         )
         if ok:
             result.append(target)
@@ -837,8 +841,9 @@ def _mission_lifecycle(repo_root: Path, mission_slug: str) -> RecordedLifecycle:
     """The lifecycle the Mission's moves are decided by, from its PRIMARY record.
 
     A record that cannot be read, or no longer matches its fingerprint, raises its named
-    ``MissionDefinitionError`` (``error_code``): recovery then emits nothing for the work
-    package, and ``run_recovery`` reports the refusal.
+    ``MissionDefinitionError`` (``error_code``), and a Mission without Work Packages
+    ``MissionHasNoWorkPackagesError`` (FR-005): recovery then emits nothing for the work
+    package, and ``run_recovery`` reports the refusal with its code.
     """
     from runtime.next.lifecycle_definition import recorded_work_package_lifecycle  # noqa: PLC0415
 

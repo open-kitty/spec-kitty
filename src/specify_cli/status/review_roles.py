@@ -25,6 +25,7 @@ This is a pure leaf: it performs no I/O and reads only the events it is given
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
 from specify_cli.status.actor import ActorRole
 from specify_cli.status.models import (
@@ -39,6 +40,9 @@ from specify_cli.status.models import (
     review_separation,
 )
 from specify_cli.status.work_package_lifecycle import ActorClass, _actor_key, classify_actor, is_participant
+
+if TYPE_CHECKING:
+    from runtime.next.lifecycle_definition import RecordedLifecycle
 
 __all__ = [
     "generic_implementation_claimants",
@@ -388,44 +392,42 @@ def _parse_lane(lane: str | Lane) -> Lane | None:
         return None
 
 
-def implementer_claim_target(lane: str | Lane) -> Lane | None:
+def implementer_claim_target(lane: str | Lane, lifecycle: RecordedLifecycle | None) -> Lane | None:
     """The implementing lane a work package in *lane* can move into as an implementing claim, or ``None`` (#5781).
 
-    Derived from the state machine: a target in ``wp_state_for(lane).allowed_targets()``
-    among ``claimed`` / ``in_progress``, reached from a lane this projection does not read
-    as a reviewer verdict (an exit from ``for_review`` / ``in_review`` / ``approved`` needs a
+    Derived from the Mission's recorded *lifecycle*: an unforced edge from *lane* into
+    ``claimed`` / ``in_progress``, from a lane this projection does not read as a reviewer
+    verdict (an exit from ``for_review`` / ``in_review`` / ``approved`` needs a
     ``review_ref`` and is a rework verdict, never a claim, :func:`_is_reviewer_rework_verdict`).
-    ``None`` when no such move exists: ``in_progress`` (already implementing), the review
-    lanes, and the terminal ``done`` / ``canceled``. The accept gate names a repair only when
-    this returns a lane.
+    ``None`` when no such move exists, and when the Mission has no lifecycle (FR-005). The
+    accept gate names a repair only when this returns a lane.
     """
-    from specify_cli.status.wp_state import wp_state_for
+    from specify_cli.status.transitions import lifecycle_allows_edge
 
     source = _parse_lane(lane)
-    if source is None or source.value in _REVIEWER_SOURCE_LANES:
+    if lifecycle is None or source is None or source.value in _REVIEWER_SOURCE_LANES:
         return None  # an unknown lane offers no repair; a review lane's exit is a verdict
-    allowed = wp_state_for(source).allowed_targets()
-    return next((target for target in _IMPLEMENTING_TARGETS if target in allowed), None)
+    return next((target for target in _IMPLEMENTING_TARGETS if lifecycle_allows_edge(lifecycle, source.value, target.value)), None)
 
 
-def implementer_release_target(lane: str | Lane) -> Lane | None:
+def implementer_release_target(lane: str | Lane, lifecycle: RecordedLifecycle | None) -> Lane | None:
     """The lane a work package in *lane* can be released into so a named agent can then claim it, or ``None`` (#5781).
 
-    Only for a lane with no implementing claim of its own (:func:`implementer_claim_target` is
-    ``None``) that the state machine lets an implementer hand back to ``planned`` without a
-    review verdict: today ``in_progress`` (whose ``-> planned`` edge needs a reason, which
-    ``move-task`` takes as a feedback file). A
-    review lane's exit to ``planned`` is a rework verdict, and a terminal lane has no exit, so
-    both yield ``None``.
+    Only for an implementing lane with no implementing claim of its own
+    (:func:`implementer_claim_target` is ``None``) that the Mission's recorded *lifecycle*
+    lets an implementer hand back to ``planned`` without a review verdict (``in_progress``
+    in the foundation lifecycle, whose ``-> planned`` edge needs a reason, which
+    ``move-task`` takes as a feedback file). A review lane's exit to ``planned`` is a rework
+    verdict, and a terminal lane has no exit, so both yield ``None``.
     """
-    from specify_cli.status.wp_state import wp_state_for
+    from specify_cli.status.transitions import lifecycle_allows_edge
 
     source = _parse_lane(lane)
-    if source is None or implementer_claim_target(source) is not None:
+    if lifecycle is None or source is None or implementer_claim_target(source, lifecycle) is not None:
         return None
     if source.value not in _IMPLEMENTING_LANES:
         return None  # a review lane's exit is a verdict; genesis is left by finalize, not a hand-back
-    return Lane.PLANNED if Lane.PLANNED in wp_state_for(source).allowed_targets() else None
+    return Lane.PLANNED if lifecycle_allows_edge(lifecycle, source.value, Lane.PLANNED.value) else None
 
 
 def independent_of_implementers(implementers: Sequence[str], approver: str | None) -> bool:

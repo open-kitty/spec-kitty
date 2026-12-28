@@ -484,10 +484,11 @@ def _resolve_work_package_lifecycle(planning_feature_dir: Path, *, owned: OwnedC
     """The lifecycle this Mission's moves are decided by, read beside the dependency verdict (FR-003).
 
     Read from the Mission's recorded definition on the PRIMARY planning surface
-    (:func:`_primary_planning_dir`): its recorded lifecycle, else Core's incumbent
-    machine (``work_package_lifecycle``, NFR-002). A record that cannot be read or no
-    longer matches its fingerprint refuses the move (``TransitionError``): what the
-    Mission was created to run cannot be established, so no move is decided from it.
+    (:func:`_primary_planning_dir`): its recorded lifecycle. A record that cannot be read,
+    no longer matches its fingerprint, or was never made refuses the move
+    (``TransitionError``): what the Mission was created to run cannot be established, so
+    no move is decided from it. A Mission without Work Packages raises
+    ``MissionHasNoWorkPackagesError`` (FR-005), which its doors refuse by name first.
     """
     from runtime.next.lifecycle_definition import recorded_work_package_lifecycle  # noqa: PLC0415 -- the runtime package loads this one
     from runtime.next.mission_definition import MissionDefinitionError  # noqa: PLC0415

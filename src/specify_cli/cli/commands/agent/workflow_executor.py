@@ -617,6 +617,27 @@ def ensure_workspace_materialized(
         raise typer.Exit(1)
 
 
+def refuse_mission_without_work_packages(repo_root: Path, mission_slug: str, *, action: str) -> None:
+    """Refuse ``agent action <action>`` on a Mission whose recorded definition declares no lifecycle (FR-005).
+
+    Such a Mission has no Work Packages: it refuses ``MISSION_HAS_NO_WORK_PACKAGES`` before
+    a Work Package is looked up, with nothing written. A record that cannot be read is left
+    to the doors that already refuse it by its own code.
+    """
+    from runtime.next.lifecycle_definition import MissionHasNoWorkPackagesError  # noqa: PLC0415
+    from runtime.next.mission_definition import MissionDefinitionError  # noqa: PLC0415
+    from runtime.next.runtime_bridge_io import recorded_definition  # noqa: PLC0415
+
+    try:
+        definition = recorded_definition(repo_root, mission_slug)
+    except (MissionDefinitionError, ActionContextError, OSError, ValueError):
+        return
+    if definition is not None and definition.lifecycle is None:
+        refusal = MissionHasNoWorkPackagesError(mission_slug, f"`agent action {action}`")
+        print(f"Error: {refusal}")
+        raise typer.Exit(1) from refusal
+
+
 def governance_mission_type(repo_root: Path, mission_slug: str) -> str | None:
     """The Mission Type a governance question about ``mission_slug`` names; ``None`` when it cannot be read."""
     try:
