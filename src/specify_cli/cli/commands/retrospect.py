@@ -28,7 +28,8 @@ from specify_cli.mission_metadata import load_meta_or_empty
 from specify_cli.missions._read_path_resolver import (
     candidate_feature_dir_for_mission,
 )
-import contextlib
+import functools
+from collections.abc import Callable
 import json
 import subprocess
 from dataclasses import dataclass
@@ -57,6 +58,7 @@ from specify_cli.git.protection_policy import ProtectionPolicy
 from specify_cli.retrospective.generator import generate_retrospective
 from specify_cli.retrospective.lifecycle_events import (
     Actor as RetrospectiveActor,
+    FailureCategory,
     emit_captured,
     emit_capture_failed,
     emit_skipped as _emit_retro_skipped,
@@ -117,6 +119,24 @@ def _canonical_record_path(repo_root: Path, mission_slug: str, mission_id: str =
 
 
 _CAPTURED_ROW = "RetrospectiveCaptured"
+
+
+def _record_row_best_effort(row_type: str, mission_slug: str, write: Callable[[], object]) -> None:
+    """Write one retrospective row, best effort: a row Core could not write is warned about on stderr, never raised.
+
+    The command's own result and exit code do not depend on the row. The warning names the refusal's
+    code (``MISSION_ROW_NO_MISSION_ID``, ``MISSION_ROW_NO_DEFINITION``, a ``StatusWriteRefused`` code, ...)
+    and its message, so a row that was not recorded is never silent.
+    """
+    try:
+        write()
+    except Exception as exc:
+        code = getattr(exc, "error_code", None) or type(exc).__name__
+        message = str(exc.args[0]) if exc.args else str(exc)
+        _err_console.print(
+            f"[yellow]Warning:[/yellow] no {row_type} row was recorded for mission {escape(mission_slug)!r} ({escape(str(code))}): {escape(message)}",
+            soft_wrap=True,
+        )
 
 
 class _CapturedRowRefused(Exception):
@@ -574,14 +594,12 @@ def create_cmd(
     persisted = read_gen_record(record_path)
 
     # Record the RetrospectiveCaptured row in the Mission's ledger (non-fatal —
-    # the record write already succeeded).
-    with contextlib.suppress(Exception):
-        emit_captured(
-            persisted,
-            repo_root,
-            provenance_kind="explicit_create",
-            actor=_cli_actor(),
-        )
+    # the record write already succeeded; a refusal is warned about).
+    _record_row_best_effort(
+        _CAPTURED_ROW,
+        persisted.mission_slug,
+        functools.partial(emit_captured, persisted, repo_root, provenance_kind="explicit_create", actor=_cli_actor()),
+    )
 
     # Auto-commit if enabled, through the mission commit router.
     _maybe_auto_commit(
@@ -842,15 +860,40 @@ def backfill_cmd(  # noqa: C901
         """Record a RetrospectiveSkipped row when --emit-skipped is set and not dry_run."""
         if not emit_skipped or dry_run:
             return
-        with contextlib.suppress(Exception):
-            _emit_retro_skipped(
+        _record_row_best_effort(
+            "RetrospectiveSkipped",
+            mission_slug,
+            functools.partial(
+                _emit_retro_skipped,
                 mission_slug,
                 repo_root,
                 skip_reason=f"backfill_skip: {reason}",
                 skip_reason_source="cli_flag",
                 policy_source={},
                 actor=_cli_actor(),
-            )
+            ),
+        )
+
+    def _maybe_emit_failure(mslug: str, category: FailureCategory, message: str, *, hint: str | None, missing: list[str] | None) -> None:
+        """Record a RetrospectiveCaptureFailed row when --emit-failures is set (best effort, warned on refusal)."""
+        if not emit_failures:
+            return
+        _record_row_best_effort(
+            "RetrospectiveCaptureFailed",
+            mslug,
+            functools.partial(
+                emit_capture_failed,
+                mslug,
+                repo_root,
+                failure_category=category,
+                failure_message=message,
+                remediation_hint=hint,
+                policy_source={},
+                attempted_provenance_kind="backfill",
+                missing_artifacts=missing,
+                actor=_cli_actor(),
+            ),
+        )
 
     work_candidates = []
     for c in candidates:
@@ -944,19 +987,7 @@ def backfill_cmd(  # noqa: C901
                 "remediation_hint": remediation,
             }
             failed.append(failed_entry)
-            if emit_failures:
-                with contextlib.suppress(Exception):
-                    emit_capture_failed(
-                        mslug,
-                        repo_root,
-                        failure_category="missing_artifacts",
-                        failure_message=str(exc),
-                        remediation_hint=remediation,
-                        policy_source={},
-                        attempted_provenance_kind="backfill",
-                        missing_artifacts=[str(exc)],
-                        actor=_cli_actor(),
-                    )
+            _maybe_emit_failure(mslug, "missing_artifacts", str(exc), hint=remediation, missing=[str(exc)])
         except _CapturedRowRefused as exc:
             # B1 (cycle 2 review): this mission's retrospective record WAS
             # generated and written to disk (``write_gen_record`` above
@@ -975,19 +1006,7 @@ def backfill_cmd(  # noqa: C901
                 "remediation_hint": remediation,
             }
             failed.append(failed_entry)
-            if emit_failures:
-                with contextlib.suppress(Exception):
-                    emit_capture_failed(
-                        mslug,
-                        repo_root,
-                        failure_category="other",
-                        failure_message=str(exc),
-                        remediation_hint=remediation,
-                        policy_source={},
-                        attempted_provenance_kind="backfill",
-                        missing_artifacts=None,
-                        actor=_cli_actor(),
-                    )
+            _maybe_emit_failure(mslug, "other", str(exc), hint=remediation, missing=None)
         except Exception as exc:
             failed_entry = {
                 "mission_id": mid,
@@ -997,19 +1016,7 @@ def backfill_cmd(  # noqa: C901
                 "remediation_hint": str(exc),
             }
             failed.append(failed_entry)
-            if emit_failures:
-                with contextlib.suppress(Exception):
-                    emit_capture_failed(
-                        mslug,
-                        repo_root,
-                        failure_category="generator_exception",
-                        failure_message=str(exc),
-                        remediation_hint=None,
-                        policy_source={},
-                        attempted_provenance_kind="backfill",
-                        missing_artifacts=None,
-                        actor=_cli_actor(),
-                    )
+            _maybe_emit_failure(mslug, "generator_exception", str(exc), hint=None, missing=None)
 
     if json_output:
         for c in work_candidates:

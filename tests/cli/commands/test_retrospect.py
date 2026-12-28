@@ -2100,6 +2100,21 @@ class TestCreateHarness:
         assert "mission branch" not in warning
         assert str(project.record_path) in warning
 
+    def test_create_warns_when_the_write_service_refuses_the_row(self, retrospect_project: RetrospectProject) -> None:
+        """The row is best effort: a refused write leaves the result and exit code alone, but is named on stderr."""
+        project = retrospect_project
+        project.events.write.token = "not-the-token-the-cli-was-given"  # the write stub now answers 401 to the CLI
+
+        result = _create("--json")
+
+        assert result.exit_code == 0, result.output
+        assert json.loads(result.stdout)["result"] == "success"
+        assert project.record_path.is_file()
+        assert project.rows("RetrospectiveCaptured") == []
+        warning = " ".join(strip_ansi(result.stderr).split())
+        assert f"no RetrospectiveCaptured row was recorded for mission '{MISSION_SLUG_COMPLETED}' (EVENTS_SERVICE_ADDRESS_UNREACHABLE)" in warning
+        assert "answered 401" in warning
+
     def test_create_without_json_renders_the_authored_panel(self, retrospect_project: RetrospectProject) -> None:
         result = _create()
 
@@ -2313,9 +2328,17 @@ class TestBackfillHarness:
         assert failure["failure_category"] == "missing_artifacts"
         assert f"Mission '{orphan_slug}' not found under" in failure["missing"][0]
         assert failure["remediation_hint"] == (f"Mission lacks required artifacts; rebuild via `spec-kitty migrate normalize-lifecycle --mission {orphan_slug}`.")
-        # The orphan has no Mission directory, so no recorded definition a row could name:
-        # even with --emit-failures no RetrospectiveCaptureFailed row is sent for it.
+        # The orphan has no Mission directory, so no mission_id or recorded definition a row could
+        # name: even with --emit-failures no RetrospectiveCaptureFailed row is sent for it, and the
+        # skip is named on stderr (one line) rather than silent.
         assert project.rows("RetrospectiveCaptureFailed") == []
+        notice = f"no RetrospectiveCaptureFailed row was recorded for mission '{orphan_slug}' (MISSION_ROW_NO_MISSION_ID)"
+        stderr_lines = strip_ansi(result.stderr).splitlines()
+        if emit_failures:
+            (line,) = [line for line in stderr_lines if "RetrospectiveCaptureFailed" in line]
+            assert notice in line, line
+        else:
+            assert not any("RetrospectiveCaptureFailed" in line for line in stderr_lines)
 
     @pytest.mark.parametrize("emit_failures", [True, False], ids=["emit-failures", "no-emit"])
     def test_backfill_reports_a_generator_crash(self, retrospect_project: RetrospectProject, emit_failures: bool) -> None:
