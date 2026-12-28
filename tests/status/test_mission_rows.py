@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -100,6 +101,7 @@ def test_an_expected_previous_row_that_moved_refuses_the_write(bound: EventsServ
 # -- the writers' one door, checked against the recording stub ------------------------------------
 
 from tests._support.events_stub import StubbedEvents, stubbed_events  # noqa: E402,F401 -- pytest fixture re-export
+from tests._support.ledger_harness import predetermined_ledger  # noqa: E402,F401 -- pytest fixture re-export
 
 
 def _mission_dir(tmp_path: Path, *, mission_id: str | None, definition: bool = True) -> Path:
@@ -122,6 +124,7 @@ def test_one_event_is_sent_under_the_missions_id_and_recorded_definition(stubbed
 
     mission = new_mission_id()
     feature_dir = _mission_dir(tmp_path, mission_id=mission)
+    stubbed_events.read.serve_ledger(mission)
 
     record_mission_event(feature_dir, tmp_path, MissionRowType.SPECIFY_STARTED, {"actor": "claude", "mission_slug": "demo"}, actor="claude")
 
@@ -146,3 +149,54 @@ def test_a_mission_without_an_id_or_a_definition_sends_nothing(stubbed_events: S
             record_mission_event(_mission_dir(root, **kwargs), root, MissionRowType.SPECIFY_STARTED, {"actor": "claude", "mission_slug": "demo"}, actor="claude")
         assert excinfo.value.error_code == code
     assert stubbed_events.write.writes() == []
+
+
+# -- only MissionCreated starts a ledger (FR-004; Operator ruling 28 Dec 2026) --------------------
+
+
+def test_a_row_for_a_mission_with_no_ledger_is_refused_and_nothing_is_sent(stubbed_events: StubbedEvents, tmp_path: Path) -> None:  # noqa: F811
+    from specify_cli.status.mission_rows import MissionRowRefused
+
+    mission = new_mission_id()
+    with pytest.raises(MissionRowRefused) as excinfo:
+        record_mission_rows(tmp_path, mission, [_specify_started(mission)], actor="claude", idempotency_key="k")
+    assert excinfo.value.error_code == MissionRowRefused.LEDGER_NOT_FOUND
+    assert "12.x release" in str(excinfo.value) and "kitty-events/" in str(excinfo.value), "the message names both FR-004 routes"
+    assert stubbed_events.write.writes() == []
+
+
+def test_mission_created_starts_a_ledger_without_asking_whether_one_exists(stubbed_events: StubbedEvents, tmp_path: Path) -> None:  # noqa: F811
+    mission = new_mission_id()
+    record_mission_rows(tmp_path, mission, [_created(mission), _specify_started(mission)], actor="claude", idempotency_key="k")
+    assert len(stubbed_events.write.writes("mission-rows")) == 1
+    assert not [r for r in stubbed_events.read.requests if r.path.startswith(f"/api/v1/missions/{mission}")], "no ledger read for a create"
+
+
+def test_another_read_refusal_is_not_taken_for_a_missing_ledger(predetermined_ledger: Any, tmp_path: Path) -> None:  # noqa: F811
+    """Only not_found means 'no ledger': a service fault reading the overview propagates as itself, and nothing is sent."""
+    from specify_cli.status.read_client import CoreReadCode, StatusReadRefused
+
+    mission = new_mission_id()
+    faulting = predetermined_ledger.read_seam(tmp_path)
+
+    def overview(mission_id: str) -> object:
+        raise StatusReadRefused(CoreReadCode.SERVICE_FAULT, "the read service failed")
+
+    faulting.mission_overview = overview
+    with ledger_services.bound_seams(predetermined_ledger.write_seam, lambda _root: faulting), pytest.raises(StatusReadRefused) as excinfo:
+        record_mission_rows(tmp_path, mission, [_specify_started(mission)], actor="claude", idempotency_key="k")
+    assert excinfo.value.code is CoreReadCode.SERVICE_FAULT
+    assert predetermined_ledger.writes == []
+
+
+@pytest.mark.integration
+def test_the_real_service_would_take_such_a_row_so_core_refuses_it_first(bound: EventsServices) -> None:
+    """The pinned service accepts any first row; Core's door is what refuses a ledger not started by MissionCreated."""
+    from specify_cli.status.mission_rows import MissionRowRefused
+
+    mission = new_mission_id()
+    with pytest.raises(MissionRowRefused):
+        record_mission_rows(bound.root, mission, [_specify_started(mission)], actor="claude", idempotency_key="k")
+    record_mission_rows(bound.root, mission, [_created(mission)], actor="claude", idempotency_key="c")
+    record_mission_rows(bound.root, mission, [_specify_started(mission)], actor="claude", idempotency_key="s")
+    assert [row.row.actual_instance.event_type for row in mission_history(bound.root, mission).rows] == ["MissionCreated", "SpecifyStarted"]

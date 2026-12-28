@@ -36,6 +36,7 @@ class _NeverLaunch(ServiceLauncher):
 
 def test_an_addressed_service_is_used_and_never_launched(stubbed_events: StubbedEvents, tmp_path: Path) -> None:  # noqa: F811
     mission = new_mission_id()
+    stubbed_events.read.serve_ledger(mission)
     with ledger_services.bound_launcher(_NeverLaunch()):
         ids = record_mission_rows(tmp_path, mission, [_started(mission)], actor="claude", idempotency_key=f"{mission}:1")
 
@@ -88,6 +89,7 @@ def test_a_write_outside_the_contracts_form_is_refused_by_the_stub(stubbed_event
 
 def test_a_cli_child_process_reaches_the_stub_through_the_inherited_address(stubbed_events: StubbedEvents, tmp_path: Path) -> None:  # noqa: F811
     mission = new_mission_id()
+    stubbed_events.read.serve_ledger(mission)
     script = (
         "import sys; from pathlib import Path\n"
         "from specify_cli.status.mission_rows import MissionRowType, mission_row, record_mission_rows\n"
@@ -158,6 +160,7 @@ def prebound(tmp_path: Path) -> Iterator[object]:
 
 def test_the_stub_takes_precedence_over_stand_in_seams_bound_for_the_test(prebound: Any, stubbed_events: StubbedEvents, tmp_path: Path) -> None:  # noqa: F811
     mission = new_mission_id()
+    stubbed_events.read.serve_ledger(mission)
     record_mission_rows(tmp_path, mission, [_started(mission)], actor="claude", idempotency_key="k")
     assert prebound.writes == [], "the stand-ins stepped aside"
     assert [w.headers["Idempotency-Key"] for w in stubbed_events.write.writes("mission-rows")] == ["k"]

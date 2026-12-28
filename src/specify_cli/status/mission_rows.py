@@ -81,6 +81,9 @@ class MissionRowRefused(StructuredError):
     NO_MISSION_ID = "MISSION_ROW_NO_MISSION_ID"
     #: The Mission recorded no definition, so no row can name the one it was made under (every 4.0 Mission records one).
     NO_DEFINITION = "MISSION_ROW_NO_DEFINITION"
+    #: The Mission has no ledger and the write does not start one: only ``MissionCreated`` starts a ledger (FR-004).
+    #: The message names both routes FR-004 gives: an earlier Core's Mission is finished on 12.x; this Core's lacks kitty-events/.
+    LEDGER_NOT_FOUND = "MISSION_LEDGER_NOT_FOUND"
 
     def __init__(self, code: str, message: str) -> None:
         super().__init__(message)
@@ -116,15 +119,40 @@ def record_mission_rows(
 ) -> tuple[str, ...]:
     """Write *rows* to the Mission's ledger as one ordered group; the minted ``event_id`` of each row, in row order.
 
-    A refusal is a :class:`~specify_cli.status.write_client.StatusWriteRefused` and nothing is written.
+    Only ``MissionCreated`` starts a ledger (FR-004, Operator ruling 28 Dec 2026). A write whose first row is any other
+    type is sent only when the read service holds the Mission's ledger; otherwise it is refused
+    ``MISSION_LEDGER_NOT_FOUND`` (:class:`MissionRowRefused`) and nothing is sent. The service itself accepts any
+    first row, so this door is what keeps a Mission recorded before Events 13 from growing a partial ledger.
+
+    A service refusal is a :class:`~specify_cli.status.write_client.StatusWriteRefused` and nothing is written.
     """
     from openkitty_events_mission_write_client import MissionRowsRequest, RequestContext
 
     if not 1 <= len(rows) <= MAX_ROWS_PER_WRITE:
         raise ValueError(f"one write carries 1 to {MAX_ROWS_PER_WRITE} rows, not {len(rows)}")
+    first = rows[0].actual_instance
+    if first is None or first.event_type != MissionRowType.MISSION_CREATED.value:
+        _require_ledger(repo_root, mission_id)
     request = MissionRowsRequest(context=RequestContext(actor=actor), rows=list(rows), expectedPreviousEventId=expected_previous_event_id)
     ids: tuple[str, ...] = write_seam(repo_root).record_mission_rows(mission_id, request, idempotency_key=idempotency_key)
     return ids
+
+
+def _require_ledger(repo_root: Path, mission_id: str) -> None:
+    """Refuse by name when the read service holds no ledger for *mission_id*; any other read refusal propagates."""
+    from specify_cli.status.read_client import CoreReadCode, StatusReadRefused
+
+    try:
+        read_seam(repo_root).mission_overview(mission_id)
+    except StatusReadRefused as refused:
+        if refused.code is not CoreReadCode.LEDGER_NOT_FOUND:
+            raise
+        raise MissionRowRefused(
+            MissionRowRefused.LEDGER_NOT_FOUND,
+            f"Mission {mission_id} has no ledger in the Events services, and only `agent mission create` starts one; nothing was sent. "
+            "If an earlier Core made this Mission, finish or close it on a 12.x release (or re-log it as Events' guidance describes). "
+            "If this Core made it, its ledger storage (kitty-events/) is not in this checkout.",
+        ) from None
 
 
 def mission_history(repo_root: Path, mission_id: str, event_types: Sequence[MissionRowType] = (), *, order: str = "asc", limit: int | None = None) -> History:
@@ -141,13 +169,16 @@ def record_mission_event(
     *,
     actor: str,
     at: str | None = None,
+    idempotency_key: str | None = None,
 ) -> str:
     """Write one Mission-level row for the Mission in *feature_dir*: the writers' one door. Returns its minted ``event_id``.
 
     The row is addressed by the Mission's ``mission_id`` (``meta.json``) and names the definition the Mission
     recorded at create (:func:`~specify_cli.status.row_definition.mission_row_definition`). A Mission without either
     is refused by name before anything is sent; no marker is guessed. One call is one logical write: its
-    ``Idempotency-Key`` (``<mission_id>:<ULID>``) is minted here, and the seam reuses it on every retry.
+    ``Idempotency-Key`` (``<mission_id>:<ULID>``) is minted here, and the seam reuses it on every retry. A writer
+    whose row is fixed by its own record (same *payload* and *at* on every attempt) may name the key instead, so a
+    later command repeating the write is answered with the first write's id.
     """
     from ulid import ULID
 
@@ -163,5 +194,5 @@ def record_mission_event(
     if definition is None:
         raise MissionRowRefused(MissionRowRefused.NO_DEFINITION, f"{feature_dir.name}: the Mission recorded no definition, so its rows cannot name one")
     row = mission_row(event_type, mission_id=mission_id, at=at or now_utc_iso(), definition=mission_row_definition(definition), payload=payload)
-    (event_id,) = record_mission_rows(repo_root, mission_id, [row], actor=actor, idempotency_key=f"{mission_id}:{ULID()}")
+    (event_id,) = record_mission_rows(repo_root, mission_id, [row], actor=actor, idempotency_key=idempotency_key or f"{mission_id}:{ULID()}")
     return event_id
