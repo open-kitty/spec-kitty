@@ -2,7 +2,7 @@
 
 Tests the ``emit_skipped`` bypass path: when ``--skip-retrospective`` is
 provided (simulated via direct call), the terminus emits a
-``RetrospectiveSkipped`` event and mission completion proceeds.
+``RetrospectiveSkipped`` row and mission completion proceeds.
 
 T020: strict pre-completion gate — skip bypass with non-empty skip_reason.
 T021: policy_source attribution on RetrospectiveSkipped.
@@ -19,6 +19,10 @@ import pytest
 pytestmark = [pytest.mark.integration]
 
 import ulid as _ulid_mod
+
+from tests._support.ledger_harness import PredeterminedLedger
+from tests._support.mission_definition import record_mission_type
+from tests._support.retrospective_rows import written_rows
 
 
 def _scaffold_minimal_mission(tmp_path: Path, mission_slug: str) -> tuple[Path, str]:
@@ -42,16 +46,17 @@ def _scaffold_minimal_mission(tmp_path: Path, mission_slug: str) -> tuple[Path, 
     (feature_dir / "spec.md").write_text("# Spec\n", encoding="utf-8")
     (feature_dir / "plan.md").write_text("# Plan\n", encoding="utf-8")
     (feature_dir / "tasks.md").write_text("# Tasks\n", encoding="utf-8")
+    record_mission_type(feature_dir)
     return feature_dir, mission_id
 
 
 @pytest.mark.integration
-def test_strict_flow_skip_with_non_empty_reason(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_strict_flow_skip_with_non_empty_reason(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, predetermined_ledger: PredeterminedLedger) -> None:
     """emit_skipped with non-empty skip_reason: event emitted, no ValueError.
 
     Directly invokes emit_skipped (WP03 surface) with the resolved
     policy_source. Asserts:
-    (a) RetrospectiveSkipped event is in status.events.jsonl.
+    (a) One RetrospectiveSkipped row is sent for the Mission.
     (b) skip_reason is the provided string.
     (c) policy_source is non-empty (T021).
     (d) bypassed_provenance_kind == 'runtime_strict_gate'.
@@ -69,7 +74,6 @@ def test_strict_flow_skip_with_non_empty_reason(tmp_path: Path, monkeypatch: pyt
     actor = Actor(kind="human", id="operator@example.com", display="Test Operator")
 
     emit_skipped(
-        mission_id=mission_id,
         mission_slug=mission_slug,
         repo_root=tmp_path,
         skip_reason=skip_reason,
@@ -78,15 +82,11 @@ def test_strict_flow_skip_with_non_empty_reason(tmp_path: Path, monkeypatch: pyt
         actor=actor,
     )
 
-    events_path = feature_dir / "status.events.jsonl"
-    assert events_path.exists()
-    events = [json.loads(line) for line in events_path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    skipped_events = [e for e in events if e.get("type") == "RetrospectiveSkipped"]
-    assert skipped_events, f"Expected RetrospectiveSkipped event; got: {[e.get('type') for e in events]}"
-
-    skipped = skipped_events[0]
-    assert skipped["skip_reason"] == skip_reason
-    assert skipped["skip_reason_source"] == "cli_flag"
-    assert skipped.get("policy_source"), "policy_source must be non-empty (T021)"
-    assert skipped.get("bypassed_provenance_kind") == "runtime_strict_gate"
-    assert skipped.get("actor", {}).get("kind") == "human"
+    rows = written_rows(predetermined_ledger)
+    assert [(row.event_type, row.mission_id) for row in rows] == [("RetrospectiveSkipped", mission_id)]
+    skipped = rows[0].payload
+    assert skipped.skip_reason == skip_reason
+    assert skipped.skip_reason_source == "cli_flag"
+    assert skipped.policy_source, "policy_source must be non-empty (T021)"
+    assert skipped.bypassed_provenance_kind == "runtime_strict_gate"
+    assert skipped.actor.kind == "human"

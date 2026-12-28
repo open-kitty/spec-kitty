@@ -3,8 +3,8 @@
 Breaks the mission directory (removes status.events.jsonl) so the
 generator raises FileNotFoundError. Asserts:
   (a) The callback re-raises (terminus handles via its own flow).
-  (b) A ``RetrospectureCaptureFailed`` event appears in status.events.jsonl
-      (the callback emits it before re-raising).
+  (b) A ``RetrospectiveCaptureFailed`` row is sent for the Mission
+      (the callback sends it before re-raising).
   (c) The mission CONTINUES (terminus default-policy: warn, not block).
 
 T019: default post-completion flow under generator failure.
@@ -20,6 +20,10 @@ import pytest
 pytestmark = [pytest.mark.integration]
 
 import ulid as _ulid_mod
+
+from tests._support.ledger_harness import PredeterminedLedger
+from tests._support.mission_definition import record_mission_type
+from tests._support.retrospective_rows import written_rows
 
 
 def _scaffold_minimal_mission(tmp_path: Path, mission_slug: str) -> tuple[Path, str]:
@@ -44,12 +48,13 @@ def _scaffold_minimal_mission(tmp_path: Path, mission_slug: str) -> tuple[Path, 
     (feature_dir / "plan.md").write_text("# Plan\n", encoding="utf-8")
     (feature_dir / "tasks.md").write_text("# Tasks\n", encoding="utf-8")
     # Intentionally: NO status.events.jsonl — generator still works (events are optional)
+    record_mission_type(feature_dir)
     return feature_dir, mission_id
 
 
 @pytest.mark.integration
-def test_default_flow_generator_failure_emits_capture_failed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Generator raises → RetrospectureCaptureFailed emitted → callback re-raises.
+def test_default_flow_generator_failure_emits_capture_failed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, predetermined_ledger: PredeterminedLedger) -> None:
+    """Generator raises → RetrospectiveCaptureFailed sent → callback re-raises.
 
     The facilitator callback MUST:
     (a) Call emit_capture_failed before re-raising.
@@ -83,19 +88,10 @@ def test_default_flow_generator_failure_emits_capture_failed(tmp_path: Path, mon
             repo_root=tmp_path,
         )
 
-    # RetrospectureCaptureFailed event was emitted (by the callback, before re-raise).
-    events_path = feature_dir / "status.events.jsonl"
-    assert events_path.exists(), "status.events.jsonl must exist after emit_capture_failed"
-    events_raw = events_path.read_text(encoding="utf-8").splitlines()
-    events = [json.loads(line) for line in events_raw if line.strip()]
-    failed_events = [e for e in events if e.get("type") == "RetrospectiveCaptureFailed"]
-    assert failed_events, f"Expected RetrospectiveCaptureFailed event after generator failure; got event types: {[e.get('type') for e in events]}"
-
-    failed = failed_events[0]
-    assert failed.get("policy_source"), "policy_source must be non-empty on CaptureFailed"
-    assert failed.get("failure_category") == "missing_artifacts"
-
-    # Every retrospective event emitted on the failure path carries policy_source (T021).
-    for event in events:
-        if str(event.get("type", "")).startswith("Retrospective"):
-            assert event.get("policy_source"), f"policy_source empty on {event.get('type')}: {event}"
+    # The RetrospectiveCaptureFailed row was sent (by the callback, before re-raise), and
+    # it is the only row: the failure path sends nothing else.
+    rows = written_rows(predetermined_ledger)
+    assert [(row.event_type, row.mission_id) for row in rows] == [("RetrospectiveCaptureFailed", mission_id)]
+    failed = rows[0].payload
+    assert failed.policy_source, "policy_source must be non-empty on CaptureFailed (T021)"
+    assert failed.failure_category == "missing_artifacts"

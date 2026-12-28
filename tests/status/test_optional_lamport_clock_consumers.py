@@ -22,7 +22,6 @@ import pytest
 from pydantic import BaseModel, ValidationError
 
 from specify_cli.decisions.models import DecisionOpenResponse, DecisionTerminalResponse
-from specify_cli.retrospective.summary import classify_mission_record
 from specify_cli.status import EVENTS_FILENAME, materialize
 from specify_cli.status.event_log_merge import merge_event_payloads
 from specify_cli.status.lifecycle_events import persist_lifecycle_event_local, read_lifecycle_events
@@ -143,31 +142,6 @@ def test_merge_event_payloads_ignores_clock() -> None:
 
     assert [row["event_id"] for row in merged] == [early["event_id"], late["event_id"]]
     assert [row["lamport_clock"] for row in merged] == [9, 1]
-
-
-def _write_retrospective_log(feature_dir: Path, rows: list[dict[str, Any]]) -> None:
-    feature_dir.mkdir(parents=True, exist_ok=True)
-    (feature_dir / EVENTS_FILENAME).write_text(
-        "".join(json.dumps(row, sort_keys=True) + "\n" for row in rows),
-        encoding="utf-8",
-    )
-
-
-@pytest.mark.parametrize(("clock", "expected"), [(None, "missing"), ("not-an-int", "missing"), (3, "failed")])
-def test_retrospective_clock_reads_tolerate_null(tmp_path: Path, clock: object, expected: str) -> None:
-    """The retrospective log's own ``lamport`` may be null or junk: it falls back to 0."""
-    feature_dir = tmp_path / "retro"
-    _write_retrospective_log(
-        feature_dir,
-        [
-            {"type": "RetrospectiveCaptured", "lamport": 1, "event_id": "01JAAAA0000000000000000040"},
-            {"type": "RetrospectiveCaptureFailed", "lamport": clock, "event_id": "01JAAAA0000000000000000041"},
-        ],
-    )
-
-    # No exception either way: null and junk fall back to 0 (never outranking the
-    # real clock of 1), while a real 3 does outrank it.
-    assert classify_mission_record(feature_dir) == expected
 
 
 @pytest.mark.parametrize(

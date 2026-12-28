@@ -1,7 +1,7 @@
 """Red-first regression net for #7201 — the terminus retrospective commit target.
 
-The terminus retrospective bookkeeping commit (``retrospective.yaml`` + the
-``status.events.jsonl`` append) resolves its destination from the placement
+The terminus retrospective bookkeeping commit (``retrospective.yaml``; its
+``RetrospectiveCaptured`` row is in the Mission's ledger) resolves its destination from the placement
 port, which reads ``meta.json``'s ``target_branch``. After
 ``spec-kitty consolidate --target <branch>`` that value is stale: the run's real
 landing branch is the resolved target, and the checkout's HEAD is on it. The
@@ -12,10 +12,10 @@ both files uncommitted.
 These tests are the acceptance criteria of mission
 ``terminus-retrospective-commit-target-01M6P3E4``:
 
-* SC-001/SC-002 — with the run's resolved target supplied, both artifacts are
+* SC-001/SC-002 — with the run's resolved target supplied, the record is
   committed onto it and no other ref moves;
 * SC-003 — the same fixture with NO resolved target still refuses and still
-  leaves both files uncommitted (the guard is intact, the terminus still fails
+  leaves the record uncommitted (the guard is intact, the terminus still fails
   open) — the positive/negative pair is built from one shared fixture so the two
   cannot silently drift apart;
 * SC-004 — the refusal warning names an executable recovery command that
@@ -87,13 +87,11 @@ def _build_repo(tmp_path: Path) -> tuple[Path, Path]:
     return repo, feature_dir
 
 
-def _dirty_terminus_artifacts(feature_dir: Path) -> tuple[Path, Path]:
-    """Leave the two terminus artifacts uncommitted, as a capture would."""
+def _dirty_terminus_artifacts(feature_dir: Path) -> Path:
+    """Leave the terminus artifact uncommitted, as a capture would."""
     retrospective = feature_dir / "retrospective.yaml"
     retrospective.write_text("schema_version: 1\n", encoding="utf-8")
-    events = feature_dir / "status.events.jsonl"
-    events.write_text(json.dumps({"kind": "RetrospectiveCaptured"}) + "\n", encoding="utf-8")
-    return retrospective, events
+    return retrospective
 
 
 def _porcelain(repo: Path) -> list[str]:
@@ -114,7 +112,7 @@ def _tip(repo: Path, ref: str) -> str:
 def test_resolved_destination_commits_onto_the_landing_branch(tmp_path: Path) -> None:
     """The run's resolved target is the commit destination, not the stale meta target."""
     repo, feature_dir = _build_repo(tmp_path)
-    retrospective, events = _dirty_terminus_artifacts(feature_dir)
+    retrospective = _dirty_terminus_artifacts(feature_dir)
     meta_tip_before = _tip(repo, META_TARGET)
 
     sha = run_retrospective_postcondition(
@@ -127,10 +125,9 @@ def test_resolved_destination_commits_onto_the_landing_branch(tmp_path: Path) ->
     assert sha == _tip(repo, LANDING_BRANCH), "the reported SHA is the landing branch's new tip"
     assert _porcelain(repo) == [], "no terminus artifact may be left uncommitted"
     assert _git(repo, "log", "-1", "--format=%s", LANDING_BRANCH) == TERMINUS_COMMIT_SUBJECT
-    for artifact in (retrospective, events):
-        assert artifact.is_file(), "the commit must preserve the artifact on disk"
-        tracked = _git(repo, "ls-tree", "-r", "--name-only", LANDING_BRANCH)
-        assert str(artifact.relative_to(repo)) in tracked.splitlines()
+    assert retrospective.is_file(), "the commit must preserve the artifact on disk"
+    tracked = _git(repo, "ls-tree", "-r", "--name-only", LANDING_BRANCH)
+    assert str(retrospective.relative_to(repo)) in tracked.splitlines()
     assert _tip(repo, META_TARGET) == meta_tip_before, "the meta target must not be advanced"
 
 
@@ -145,7 +142,7 @@ def test_without_a_resolved_destination_the_guard_still_refuses(
 ) -> None:
     """No destination supplied → placement resolution (stale meta) → still refused."""
     repo, feature_dir = _build_repo(tmp_path)
-    retrospective, events = _dirty_terminus_artifacts(feature_dir)
+    retrospective = _dirty_terminus_artifacts(feature_dir)
     landing_tip_before = _tip(repo, LANDING_BRANCH)
     meta_tip_before = _tip(repo, META_TARGET)
 
@@ -155,8 +152,7 @@ def test_without_a_resolved_destination_the_guard_still_refuses(
     assert sha is None, "an unresolved destination must not produce a commit"
     assert _porcelain(repo) == [
         f"?? {retrospective.relative_to(repo)}",
-        f"?? {events.relative_to(repo)}",
-    ], "both artifacts stay uncommitted — the fail-open terminus leaves them for the operator"
+    ], "the record stays uncommitted — the fail-open terminus leaves it for the operator"
     assert _tip(repo, LANDING_BRANCH) == landing_tip_before
     assert _tip(repo, META_TARGET) == meta_tip_before
     assert "safe_commit" in caplog.text, "the refusal must be reported, not silently swallowed"

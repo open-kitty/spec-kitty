@@ -258,11 +258,11 @@ def _porcelain(root: Path) -> str:
 
 
 class TestRetrospectiveCommit:
-    """The captured retrospective + its event-log append are committed (FR-016)."""
+    """The captured retrospective record is committed (FR-016)."""
 
     def test_captured_retrospective_is_committed(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Success path: retrospective.yaml + status.events.jsonl are committed →
-        the working tree is clean after the postcondition (no dirty append)."""
+        """Success path: retrospective.yaml is committed → the working tree is clean
+        after the postcondition (its RetrospectiveCaptured row is in the ledger)."""
         monkeypatch.setenv("SPEC_KITTY_ALLOW_PROTECTED_BRANCH_COMMITS", "1")
         _init_repo(tmp_path)
         feature_dir = _make_feature_dir(tmp_path)
@@ -272,7 +272,6 @@ class TestRetrospectiveCommit:
 
         def _fake_capture(**_kwargs: Any) -> None:
             (feature_dir / "retrospective.yaml").write_text("schema_version: 1\n", encoding="utf-8")
-            (feature_dir / "status.events.jsonl").write_text('{"event": "RetrospectiveCaptured"}\n', encoding="utf-8")
 
         with _patch_resolver(feature_dir), _patch_invoke(side_effect=_fake_capture):
             run_retrospective_postcondition(mission_slug=MISSION_SLUG, repo_root=tmp_path)
@@ -282,33 +281,8 @@ class TestRetrospectiveCommit:
         # porcelain) — unrelated runtime scratch (e.g. .kittify/) is not our concern.
         dirty = _porcelain(tmp_path)
         assert "retrospective.yaml" not in dirty, dirty
-        assert "status.events.jsonl" not in dirty, dirty
         last_msg = _git(tmp_path, "log", "-1", "--format=%s").stdout.strip()
         assert "capture mission retrospective" in last_msg
-
-    def test_capture_failed_event_is_committed(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Failure path: the capture_failed event append is also committed — the
-        durable event log is never left dirty even when capture fails."""
-        monkeypatch.setenv("SPEC_KITTY_ALLOW_PROTECTED_BRANCH_COMMITS", "1")
-        _init_repo(tmp_path)
-        feature_dir = _make_feature_dir(tmp_path)
-        _git(tmp_path, "add", "-A")
-        _git(tmp_path, "commit", "-m", "seed mission dir")
-
-        def _emit(**_kwargs: Any) -> None:
-            (feature_dir / "status.events.jsonl").write_text('{"event": "retrospective.capture_failed"}\n', encoding="utf-8")
-
-        with (
-            _patch_resolver(feature_dir),
-            _patch_invoke(side_effect=RuntimeError("boom")),
-            patch(
-                "specify_cli.post_merge.retrospective_terminus._emit_capture_failed",
-                side_effect=_emit,
-            ),
-        ):
-            run_retrospective_postcondition(mission_slug=MISSION_SLUG, repo_root=tmp_path)
-
-        assert "status.events.jsonl" not in _porcelain(tmp_path), "capture_failed append must be committed"
 
     def test_noop_when_not_a_git_repo(self, tmp_path: Path) -> None:
         """Fail-open: a non-git tree does not raise; the file is left in place."""
@@ -381,7 +355,6 @@ class TestRetrospectiveCommit:
 
         def _fake_capture(**_kwargs: Any) -> None:
             (feature_dir / "retrospective.yaml").write_text("schema_version: 1\n", encoding="utf-8")
-            (feature_dir / "status.events.jsonl").write_text('{"event": "RetrospectiveCaptured"}\n', encoding="utf-8")
 
         extra: dict[str, Any] = {} if provenance_kind is None else {"provenance_kind": provenance_kind}
         with (
@@ -431,7 +404,6 @@ class TestRetrospectiveCommit:
 
         assert "could NOT be committed" in joined, joined
         assert str(feature_dir / "retrospective.yaml") in joined, joined
-        assert str(feature_dir / "status.events.jsonl") in joined, joined
         assert f"`spec-kitty mission close --mission {MISSION_SLUG}`" in joined, joined
         assert "project root" in joined, joined
         assert "--discard" not in joined, joined
@@ -496,7 +468,6 @@ class TestRetrospectiveCommit:
 
         def _fake_capture(**_kwargs: Any) -> None:
             (feature_dir / "retrospective.yaml").write_text("schema_version: 1\n", encoding="utf-8")
-            (feature_dir / "status.events.jsonl").write_text('{"event": "RetrospectiveCaptured"}\n', encoding="utf-8")
 
         from specify_cli.git.bookkeeping_commit import commit_merge_bookkeeping as _real_commit
 
@@ -522,8 +493,7 @@ class TestRetrospectiveCommit:
             # Run 2 — capture skipped (yaml exists) but the leftover dirt is healed.
             run_retrospective_postcondition(mission_slug=MISSION_SLUG, repo_root=tmp_path)
 
-        assert "retrospective.yaml" not in _porcelain(tmp_path), "run 2 should have healed the append"
-        assert "status.events.jsonl" not in _porcelain(tmp_path)
+        assert "retrospective.yaml" not in _porcelain(tmp_path), "run 2 should have healed the record"
         final_count = int(_git(tmp_path, "rev-list", "--count", "HEAD").stdout.strip())
         assert final_count - base_count == 1, "exactly one retrospective commit must land"
 
@@ -549,7 +519,6 @@ class TestRetrospectiveCommit:
             encoding="utf-8",
         )
         (feature_dir / "retrospective.yaml").write_text("schema_version: 1\n", encoding="utf-8")
-        (feature_dir / "status.events.jsonl").write_text('{"event": "RetrospectiveCaptured"}\n', encoding="utf-8")
 
         # Must NOT raise (ValueError would abort merge/close). The artifacts are
         # never lost regardless of whether the commit lands.

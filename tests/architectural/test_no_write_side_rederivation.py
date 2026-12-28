@@ -1411,7 +1411,8 @@ _COORD_WRITER_CENSUS: tuple[tuple[str, str], ...] = (
     # #2560: re-pointed; ``_wrap_with_decision_git_log`` moved verbatim to the decision-log seam.
     ("src/runtime/next/runtime_bridge_decision_log.py", "_wrap_with_decision_git_log"),
     ("src/specify_cli/cli/commands/accept.py", "_coord_status_feature_dir"),
-    ("src/specify_cli/cli/commands/retrospect.py", "_canonical_events_write_path"),
+    # authored-states-and-asset-guards WP15: ``retrospect.py::_canonical_events_write_path`` left:
+    # the retrospective rows are Events ledger rows, so retrospect writes no event log.
     # core-consumes-only WP02: ``agent_retrospect.py::_canonical_events_write_dir`` left with
     # ``agent retrospect synthesize`` (a pinned command removal; its writer is gone, not moved).
     # #5634: re-pointed; ``_emit_create_events`` moved verbatim to the events leaf.
@@ -1437,7 +1438,6 @@ _PRE_SPLIT_QUALNAMES: dict[tuple[str, str], tuple[str, ...]] = {
     ("src/specify_cli/review/cycle.py", "_review_cycle_write_location"): ("_review_cycle_wp_dir",),
     ("src/specify_cli/tasks/issue_matrix.py", "write_issue_matrix"): ("scaffold_issue_matrix",),
     ("src/specify_cli/cli/commands/agent/acceptance_verdict.py", "_matrix_write_dir"): ("_matrix_read_dir",),
-    ("src/specify_cli/cli/commands/retrospect.py", "_canonical_events_write_path"): ("_canonical_events_path",),
     ("src/specify_cli/coordination/status_transition.py", "_resolve_fallback_coord_worktree"): ("_coord_feature_dir",),
     ("src/specify_cli/coordination/status_transition.py", "_emit_on_coord_then_commit"): ("_coord_feature_dir",),
 }

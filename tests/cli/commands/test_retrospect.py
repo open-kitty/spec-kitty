@@ -26,7 +26,6 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-import typer
 import yaml
 from typer.testing import CliRunner
 
@@ -35,6 +34,9 @@ from specify_cli.cli.commands.agent_retrospect import app as agent_retrospect_ap
 
 from tests._support.ansi import strip_ansi
 from tests._support.eacces import deny_path_method
+from tests._support.events_stub import StubbedEvents
+from tests._support.mission_definition import record_mission_type
+from tests._support.retrospective_rows import seed_retro_mission
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -921,36 +923,6 @@ def _lock_the_index(repo: Path) -> str:
     return "failed to stage requested files"
 
 
-class TestAutoCommitBackfilledWriteLocationRefusal:
-    """B1 (cycle 2 review): ``_auto_commit_backfilled`` degrades one mission's
-    refusal to a warning, never aborting the batch (#1771)."""
-
-    def test_warns_and_commits_the_record_alone(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-        from specify_cli.cli.commands import retrospect as retrospect_module
-        from specify_cli.status.locking import FeatureStatusLockTimeoutError
-
-        def _boom(_root: Path, _slug: str) -> Path:
-            raise FeatureStatusLockTimeoutError("status lock contended")
-
-        monkeypatch.setattr(retrospect_module, "_canonical_events_write_path", _boom)
-        calls: list[tuple[Any, ...]] = []
-        monkeypatch.setattr(retrospect_module, "_maybe_auto_commit", lambda *args: calls.append(args))
-        record_path = tmp_path / "retrospective.yaml"
-        record_path.write_text("mission_id: demo\n", encoding="utf-8")
-        created = [{"mission_id": "demo-id", "mission_slug": "demo", "record_path": str(record_path)}]
-
-        retrospect_module._auto_commit_backfilled(tmp_path, created)
-
-        err = strip_ansi(capsys.readouterr().err)
-        assert "demo" in err
-        assert "STATUS_LOCK_HELD" in err
-        assert "event log was not attached" in err
-        (call_args,) = calls
-        _repo_root, _mission_slug, files, _message = call_args
-        # The record commits ALONE -- the refused event log is never appended.
-        assert files == [record_path]
-
-
 class TestAutoCommitFailureIsSurfaced:
     """A failed auto-commit is non-fatal but never silent (the operator must commit by hand)."""
 
@@ -1143,140 +1115,6 @@ class TestPublishedCoordMissionCreate:
 # ---------------------------------------------------------------------------
 # TestWriteLocationRefusalHelpers -- B1 (cycle 2 review): the named-refusal
 # helpers in isolation.
-# ---------------------------------------------------------------------------
-
-
-class TestWriteLocationRefusalHelpers:
-    def test_refusal_code_prefers_error_code(self) -> None:
-        from specify_cli.cli.commands.retrospect import _write_location_refusal_code
-        from specify_cli.status.locking import FeatureStatusLockTimeoutError
-
-        assert _write_location_refusal_code(FeatureStatusLockTimeoutError("locked")) == "STATUS_LOCK_HELD"
-
-    def test_refusal_code_falls_back_to_code_attribute(self) -> None:
-        from mission_runtime import ActionContextError
-
-        from specify_cli.cli.commands.retrospect import _write_location_refusal_code
-
-        assert _write_location_refusal_code(ActionContextError("SOME_CODE", "boom")) == "SOME_CODE"
-
-    def test_refusal_code_defaults_when_neither_is_present(self) -> None:
-        from specify_cli.cli.commands.retrospect import _write_location_refusal_code
-
-        assert _write_location_refusal_code(RuntimeError("plain")) == "WRITE_LOCATION_REFUSED"
-
-    def test_emit_write_location_refusal_json(self, capsys: pytest.CaptureFixture[str]) -> None:
-        from specify_cli.cli.commands.retrospect import _emit_write_location_refusal
-        from specify_cli.status.locking import FeatureStatusLockTimeoutError
-
-        with pytest.raises(typer.Exit) as excinfo:
-            _emit_write_location_refusal(FeatureStatusLockTimeoutError("status lock contended"), mission_slug="demo", json_output=True)
-
-        assert excinfo.value.exit_code == 1
-        payload = json.loads(capsys.readouterr().out)
-        assert payload == {
-            "result": "blocked",
-            "code": "STATUS_LOCK_HELD",
-            "mission_slug": "demo",
-            "blocked_reason": "status lock contended",
-            "exit_code": 1,
-        }
-
-    def test_emit_write_location_refusal_text(self, capsys: pytest.CaptureFixture[str]) -> None:
-        from specify_cli.cli.commands.retrospect import _emit_write_location_refusal
-        from specify_cli.status.locking import FeatureStatusLockTimeoutError
-
-        with pytest.raises(typer.Exit) as excinfo:
-            _emit_write_location_refusal(FeatureStatusLockTimeoutError("status lock contended"), mission_slug="demo", json_output=False)
-
-        assert excinfo.value.exit_code == 1
-        err = strip_ansi(capsys.readouterr().err)
-        assert "STATUS_LOCK_HELD" in err
-        assert "status lock contended" in err
-
-    def test_warn_write_location_refusal(self, capsys: pytest.CaptureFixture[str]) -> None:
-        from specify_cli.cli.commands.retrospect import _warn_write_location_refusal
-        from specify_cli.status.locking import FeatureStatusLockTimeoutError
-
-        _warn_write_location_refusal(FeatureStatusLockTimeoutError("status lock contended"), mission_slug="demo")
-
-        err = strip_ansi(capsys.readouterr().err)
-        assert "demo" in err
-        assert "STATUS_LOCK_HELD" in err
-        assert "event log was not attached" in err
-
-    def test_canonical_events_write_path_or_exit_passes_through_on_success(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        from specify_cli.cli.commands import retrospect as retrospect_module
-
-        monkeypatch.setattr(retrospect_module, "_canonical_events_write_path", lambda _root, _slug: tmp_path / "status.events.jsonl")
-
-        result = retrospect_module._canonical_events_write_path_or_exit(tmp_path, "demo", json_output=True)
-
-        assert result == tmp_path / "status.events.jsonl"
-
-    def test_canonical_events_write_path_or_exit_exits_on_a_named_refusal(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        from specify_cli.cli.commands import retrospect as retrospect_module
-        from specify_cli.status.locking import FeatureStatusLockTimeoutError
-
-        def _boom(_root: Path, _slug: str) -> Path:
-            raise FeatureStatusLockTimeoutError("status lock contended")
-
-        monkeypatch.setattr(retrospect_module, "_canonical_events_write_path", _boom)
-
-        with pytest.raises(typer.Exit) as excinfo:
-            retrospect_module._canonical_events_write_path_or_exit(tmp_path, "demo", json_output=True)
-
-        assert excinfo.value.exit_code == 1
-        assert json.loads(capsys.readouterr().out)["code"] == "STATUS_LOCK_HELD"
-
-
-# ---------------------------------------------------------------------------
-# TestCreateCmdWriteLocationRefusal -- B1: create_cmd's genuine (non-PUBLISHED)
-# write-location refusal, end to end on a real project.
-# ---------------------------------------------------------------------------
-
-
-class TestCreateCmdWriteLocationRefusal:
-    def test_create_json_renders_the_refusal_and_exits_1(self, retrospect_project: RetrospectProject, monkeypatch: pytest.MonkeyPatch) -> None:
-        from specify_cli.cli.commands import retrospect as retrospect_module
-        from specify_cli.status.locking import FeatureStatusLockTimeoutError
-
-        def _boom(_root: Path, _slug: str) -> Path:
-            raise FeatureStatusLockTimeoutError("status lock contended")
-
-        monkeypatch.setattr(retrospect_module, "_canonical_events_write_path", _boom)
-
-        result = _create("--json")
-
-        assert result.exit_code == 1
-        payload = json.loads(result.stdout)
-        assert payload["code"] == "STATUS_LOCK_HELD"
-        assert payload["result"] == "blocked"
-        # The retrospective record itself was already written before the
-        # refused event-log resolution -- B1 never discards it.
-        assert retrospect_project.record_path.is_file()
-
-    def test_create_text_renders_the_refusal_and_exits_1(self, retrospect_project: RetrospectProject, monkeypatch: pytest.MonkeyPatch) -> None:
-        from specify_cli.cli.commands import retrospect as retrospect_module
-        from specify_cli.status.locking import FeatureStatusLockTimeoutError
-
-        def _boom(_root: Path, _slug: str) -> Path:
-            raise FeatureStatusLockTimeoutError("status lock contended")
-
-        monkeypatch.setattr(retrospect_module, "_canonical_events_write_path", _boom)
-
-        result = _create()
-
-        assert result.exit_code == 1
-        err = strip_ansi(result.stderr)
-        assert "STATUS_LOCK_HELD" in err
-        assert "status lock contended" in err
-
-
-# ---------------------------------------------------------------------------
-# TestCreateCmdErrorPaths
 # ---------------------------------------------------------------------------
 
 
@@ -1519,7 +1357,7 @@ class TestSummaryCmdExtended:
 
         assert result.exit_code == 1
 
-    def test_summary_with_missions_having_different_states(self, tmp_path: Path) -> None:
+    def test_summary_with_missions_having_different_states(self, tmp_path: Path, stubbed_events: StubbedEvents) -> None:
         """Summary classifies missions into different states."""
         repo_root, missions_dir, kitty_specs_dir = _setup_project(tmp_path)
 
@@ -1681,7 +1519,7 @@ class TestSummaryCmdExtended:
         for m in data.get("missions", []):
             assert m["findings_status"] == "has_findings"
 
-    def test_summary_missions_with_kitty_specs_classification(self, tmp_path: Path) -> None:
+    def test_summary_missions_with_kitty_specs_classification(self, tmp_path: Path, stubbed_events: StubbedEvents) -> None:
         """Missions classified via kitty-specs dir when available."""
         repo_root, _missions_dir, kitty_specs_dir = _setup_project(tmp_path)
 
@@ -1702,7 +1540,7 @@ class TestSummaryCmdExtended:
         matching = [m for m in missions if m["mission_slug"] == MISSION_SLUG_COMPLETED]
         assert len(matching) >= 1
 
-    def test_summary_mission_with_retrospective_in_kittify(self, tmp_path: Path) -> None:
+    def test_summary_mission_with_retrospective_in_kittify(self, tmp_path: Path, stubbed_events: StubbedEvents) -> None:
         """FR-013 legacy-record resolution: a mission is discovered by its
         canonical ``kitty-specs/<slug>/`` home (meta.json), while its record was
         never relocated out of ``.kittify/missions/<id>/retrospective.yaml``."""
@@ -1858,24 +1696,27 @@ class TestSummaryCmdExtended:
         missions = data.get("missions", [])
         assert all(m["mission_id"] != "not-a-dir.txt" for m in missions)
 
-    def test_summary_mission_with_events_having_captured_type(self, tmp_path: Path) -> None:
-        """Summary reads policy_source from RetrospectiveCaptured events."""
-        repo_root, _missions_dir, kitty_specs_dir = _setup_project(tmp_path)
+    def test_summary_mission_with_events_having_captured_type(self, tmp_path: Path, stubbed_events: StubbedEvents) -> None:
+        """Summary reads policy_source from the Mission's newest RetrospectiveCaptured row, as served."""
+        from tests._support.retrospective_rows import history_item
 
-        # Canonical kitty-specs home (meta.json anchor) with a status.events.jsonl
-        # carrying a RetrospectiveCaptured event.
+        repo_root, _missions_dir, kitty_specs_dir = _setup_project(tmp_path)
         kitty_dir = kitty_specs_dir / MISSION_SLUG_COMPLETED
         _write_kitty_meta(kitty_dir, MISSION_ID_COMPLETED, MISSION_SLUG_COMPLETED)
 
-        captured_event = {
-            "type": "RetrospectiveCaptured",
-            "lamport": 1,
+        payload = {
+            "actor": {"kind": "human", "id": "cli", "display": None},
+            "evidence_ref_count": 0,
+            "findings_status": "ran_no_findings",
+            "generator_version": "1.0",
             "policy_source": {"enabled": "true", "timing": "post_completion"},
-            "mission_id": MISSION_ID_COMPLETED,
+            "proposal_count": 0,
+            "provenance_kind": "explicit_create",
+            "record_path": f"kitty-specs/{MISSION_SLUG_COMPLETED}/retrospective.yaml",
         }
-        (kitty_dir / "status.events.jsonl").write_text(
-            json.dumps(captured_event) + "\n",
-            encoding="utf-8",
+        stubbed_events.read.serve(
+            f"/missions/{MISSION_ID_COMPLETED}/history?eventType=RetrospectiveCaptured&order=desc&limit=500",
+            {"missionId": MISSION_ID_COMPLETED, "anomalies": [], "next": None, "rows": [history_item("RetrospectiveCaptured", MISSION_ID_COMPLETED, payload)]},
         )
 
         result = RUNNER.invoke(
@@ -1907,7 +1748,7 @@ class TestSummaryCmdExtended:
 
         assert result.exit_code == 2
 
-    def test_summary_mission_with_retro_in_kittify_reclassified(self, tmp_path: Path) -> None:
+    def test_summary_mission_with_retro_in_kittify_reclassified(self, tmp_path: Path, stubbed_events: StubbedEvents) -> None:
         """When classify returns 'missing' but .kittify retro exists, reclassify from kittify dir."""
         repo_root, missions_dir, kitty_specs_dir = _setup_project(tmp_path)
 
@@ -1949,14 +1790,14 @@ class TestSummaryCmdExtended:
 
 
 class TestBackfillEmitSkipped:
-    """Tests that --emit-skipped actually emits RetrospectiveSkipped events.
+    """Tests that --emit-skipped actually sends RetrospectiveSkipped rows.
 
     Before cycle-2 fix, the parameter was a dead no-op (ARG001 noqa comment).
-    These tests assert that events land in status.events.jsonl.
+    These tests assert the rows the CLI sends to the (stubbed) write service.
     """
 
-    def test_emit_skipped_writes_event_to_status_events_jsonl(self, tmp_path: Path) -> None:
-        """--emit-skipped must write a RetrospectiveSkipped event for each skipped mission."""
+    def test_emit_skipped_sends_a_skipped_row(self, tmp_path: Path, stubbed_events: StubbedEvents) -> None:
+        """--emit-skipped must send a RetrospectiveSkipped row for each skipped mission."""
         import json as _json
 
         repo_root, missions_dir, kitty_specs_dir = _setup_project(tmp_path)
@@ -1975,9 +1816,8 @@ class TestBackfillEmitSkipped:
         record_path = mission_dir / "retrospective.yaml"
         record_path.write_text("existing: true\n", encoding="utf-8")
 
-        # Set up kitty-specs feature dir so emit_skipped can find it
-        feature_dir = kitty_specs_dir / MISSION_SLUG_COMPLETED
-        feature_dir.mkdir(parents=True, exist_ok=True)
+        # Set up the kitty-specs Mission (meta.json + recorded definition) the row is addressed by
+        seed_retro_mission(kitty_specs_dir / MISSION_SLUG_COMPLETED, MISSION_ID_COMPLETED, MISSION_SLUG_COMPLETED)
 
         with patch("specify_cli.cli.commands.retrospect.locate_project_root", return_value=repo_root):
             result = RUNNER.invoke(
@@ -1990,18 +1830,15 @@ class TestBackfillEmitSkipped:
         skipped = data["skipped"]
         assert any(s["reason"] == "already_exists" for s in skipped)
 
-        # A RetrospectiveSkipped event must have been written to status.events.jsonl
-        events_path = feature_dir / "status.events.jsonl"
-        assert events_path.exists(), "status.events.jsonl must exist after --emit-skipped (event must be written)"
-        raw_lines = [line.strip() for line in events_path.read_text(encoding="utf-8").splitlines() if line.strip()]
-        all_events = [_json.loads(raw) for raw in raw_lines]
-        skip_events = [e for e in all_events if e.get("type") == "RetrospectiveSkipped"]
-        assert len(skip_events) >= 1, f"Expected at least 1 RetrospectiveSkipped event in status.events.jsonl, found {len(skip_events)}. All events: {all_events}"
-        # Verify the skip_reason is structured
-        for evt in skip_events:
-            assert evt.get("skip_reason", "").startswith("backfill_skip:"), f"skip_reason must start with 'backfill_skip:', got {evt.get('skip_reason')!r}"
+        # One RetrospectiveSkipped row was sent for the Mission, its reason structured.
+        (skip_row,) = sent_rows(stubbed_events, "RetrospectiveSkipped")
+        assert skip_row["mission_id"] == MISSION_ID_COMPLETED
+        assert skip_row["skip_reason"] == "backfill_skip: already_exists"
+        (sent,) = stubbed_events.write.writes("mission-rows")
+        assert sent.path == f"/api/v1/missions/{MISSION_ID_COMPLETED}/mission-rows"
+        assert sent.headers["Idempotency-Key"].startswith(f"{MISSION_ID_COMPLETED}:")
 
-    def test_emit_skipped_not_set_does_not_write_events(self, tmp_path: Path) -> None:
+    def test_emit_skipped_not_set_does_not_write_events(self, tmp_path: Path, stubbed_events: StubbedEvents) -> None:
         """Without --emit-skipped, no RetrospectiveSkipped events are written."""
         repo_root, missions_dir, kitty_specs_dir = _setup_project(tmp_path)
 
@@ -2017,8 +1854,7 @@ class TestBackfillEmitSkipped:
         record_path = mission_dir / "retrospective.yaml"
         record_path.write_text("existing: true\n", encoding="utf-8")
 
-        feature_dir = kitty_specs_dir / MISSION_SLUG_COMPLETED
-        feature_dir.mkdir(parents=True, exist_ok=True)
+        seed_retro_mission(kitty_specs_dir / MISSION_SLUG_COMPLETED, MISSION_ID_COMPLETED, MISSION_SLUG_COMPLETED)
 
         with patch("specify_cli.cli.commands.retrospect.locate_project_root", return_value=repo_root):
             result = RUNNER.invoke(
@@ -2027,17 +1863,9 @@ class TestBackfillEmitSkipped:
             )
 
         assert result.exit_code == 0, result.output
+        assert stubbed_events.write.writes() == [], "Without --emit-skipped, no RetrospectiveSkipped row is sent"
 
-        events_path = feature_dir / "status.events.jsonl"
-        if events_path.exists():
-            import json as _json2
-
-            raw_lines = [line.strip() for line in events_path.read_text(encoding="utf-8").splitlines() if line.strip()]
-            all_events = [_json2.loads(raw) for raw in raw_lines]
-            skip_events = [e for e in all_events if e.get("type") == "RetrospectiveSkipped"]
-            assert len(skip_events) == 0, "Without --emit-skipped, no RetrospectiveSkipped events should be written"
-
-    def test_emit_skipped_dry_run_does_not_write_events(self, tmp_path: Path) -> None:
+    def test_emit_skipped_dry_run_does_not_write_events(self, tmp_path: Path, stubbed_events: StubbedEvents) -> None:
         """--emit-skipped combined with --dry-run must NOT write any events."""
         repo_root, missions_dir, kitty_specs_dir = _setup_project(tmp_path)
 
@@ -2053,8 +1881,7 @@ class TestBackfillEmitSkipped:
         record_path = mission_dir / "retrospective.yaml"
         record_path.write_text("existing: true\n", encoding="utf-8")
 
-        feature_dir = kitty_specs_dir / MISSION_SLUG_COMPLETED
-        feature_dir.mkdir(parents=True, exist_ok=True)
+        seed_retro_mission(kitty_specs_dir / MISSION_SLUG_COMPLETED, MISSION_ID_COMPLETED, MISSION_SLUG_COMPLETED)
 
         with patch("specify_cli.cli.commands.retrospect.locate_project_root", return_value=repo_root):
             result = RUNNER.invoke(
@@ -2063,15 +1890,7 @@ class TestBackfillEmitSkipped:
             )
 
         assert result.exit_code == 0, result.output
-
-        events_path = feature_dir / "status.events.jsonl"
-        if events_path.exists():
-            import json as _json3
-
-            raw_lines = [line.strip() for line in events_path.read_text(encoding="utf-8").splitlines() if line.strip()]
-            all_events = [_json3.loads(raw) for raw in raw_lines]
-            skip_events = [e for e in all_events if e.get("type") == "RetrospectiveSkipped"]
-            assert len(skip_events) == 0, "--dry-run + --emit-skipped must NOT emit events"
+        assert stubbed_events.write.writes() == [], "--dry-run + --emit-skipped must NOT send a row"
 
 
 # ---------------------------------------------------------------------------
@@ -2094,20 +1913,23 @@ _BACKFILL_MESSAGE = f"chore(retrospective): backfill retrospective for {MISSION_
 _RETRO_MODULE = "specify_cli.cli.commands.retrospect"
 
 
+def sent_rows(stub: StubbedEvents, event_type: str) -> list[dict[str, Any]]:
+    """Every *event_type* row the CLI sent to the stubbed write service (its payload and ``mission_id``), in send order."""
+    rows = [row for sent in stub.write.writes("mission-rows") for row in sent.body["rows"]]
+    return [{"mission_id": row["mission_id"], **row["payload"]} for row in rows if row["event_type"] == event_type]
+
+
 @dataclass(frozen=True)
 class RetrospectProject:
-    """A real project holding one completed mission; helpers read its durable state."""
+    """A real project holding one completed mission; helpers read its durable state and the rows it sent."""
 
     repo: Path
     feature_dir: Path
+    events: StubbedEvents
 
     @property
     def record_path(self) -> Path:
         return self.feature_dir / "retrospective.yaml"
-
-    @property
-    def events_path(self) -> Path:
-        return self.feature_dir / "status.events.jsonl"
 
     def git(self, *args: str) -> str:
         return _git(self.repo, *args)
@@ -2120,8 +1942,7 @@ class RetrospectProject:
         return loaded
 
     def rows(self, event_type: str) -> list[dict[str, Any]]:
-        lines = self.events_path.read_text(encoding="utf-8").splitlines() if self.events_path.exists() else []
-        return [row for row in (json.loads(line) for line in lines if line.strip()) if row.get("type") == event_type]
+        return sent_rows(self.events, event_type)
 
     def seed_record(self, *, gap_summary: str) -> bytes:
         """Write and commit an existing record (production writer) with one gap; returns its bytes."""
@@ -2166,7 +1987,7 @@ def _walk_wp01_to_done(feature_dir: Path, repo: Path) -> None:
         )
 
 
-def _build_retrospect_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, branch: str) -> RetrospectProject:
+def _build_retrospect_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, events: StubbedEvents, *, branch: str) -> RetrospectProject:
     """A real project on *branch*, the completed mission's target branch."""
     import kernel.clock as clock_module
     from kernel.clock import FrozenClock, parse_iso
@@ -2191,22 +2012,23 @@ def _build_retrospect_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *
     (feature_dir / "tasks" / "WP01-the-thing.md").write_text(
         "---\nwork_package_id: WP01\ntitle: The thing\nsubtasks: []\n---\n# WP01\n\nCovers FR-001.\n", encoding="utf-8"
     )
+    record_mission_type(feature_dir)
     _walk_wp01_to_done(feature_dir, repo)
     _git(repo, "add", "--", ".kittify", "kitty-specs")
     _git(repo, "commit", "-q", "-m", "init")
     monkeypatch.chdir(repo)
-    return RetrospectProject(repo=repo, feature_dir=feature_dir)
+    return RetrospectProject(repo=repo, feature_dir=feature_dir, events=events)
 
 
 @pytest.fixture
-def retrospect_project(tmp_path: Path, canonical_home: None, monkeypatch: pytest.MonkeyPatch) -> RetrospectProject:
-    return _build_retrospect_project(tmp_path, monkeypatch, branch=_MISSION_BRANCH)
+def retrospect_project(tmp_path: Path, canonical_home: None, monkeypatch: pytest.MonkeyPatch, stubbed_events: StubbedEvents) -> RetrospectProject:
+    return _build_retrospect_project(tmp_path, monkeypatch, stubbed_events, branch=_MISSION_BRANCH)
 
 
 @pytest.fixture
-def protected_retrospect_project(tmp_path: Path, canonical_home: None, monkeypatch: pytest.MonkeyPatch) -> RetrospectProject:
+def protected_retrospect_project(tmp_path: Path, canonical_home: None, monkeypatch: pytest.MonkeyPatch, stubbed_events: StubbedEvents) -> RetrospectProject:
     """The same project, but the mission targets (and the checkout is on) protected ``main``."""
-    return _build_retrospect_project(tmp_path, monkeypatch, branch=_PROTECTED_BRANCH)
+    return _build_retrospect_project(tmp_path, monkeypatch, stubbed_events, branch=_PROTECTED_BRANCH)
 
 
 def _create(*args: str) -> Any:
@@ -2246,7 +2068,7 @@ class TestCreateHarness:
         assert [gap["summary"] for gap in record["gaps"]] == [_GENERATED_GAP]
         assert len(record["evidence_refs"]) == 6
         (captured,) = project.rows("RetrospectiveCaptured")
-        # #5868: the tracked event records a repository-relative record_path.
+        # #5868: the row records a repository-relative record_path.
         assert captured["record_path"] == project.record_path.relative_to(project.repo).as_posix()
         assert captured["findings_status"] == "has_findings"
         assert captured["evidence_ref_count"] == 6
@@ -2254,13 +2076,12 @@ class TestCreateHarness:
         assert project.git("log", "--format=%s", f"{head_before}..HEAD") == _CREATE_MESSAGE
         assert project.git("show", "--name-only", "--format=", "HEAD").splitlines() == [
             f"kitty-specs/{MISSION_SLUG_COMPLETED}/retrospective.yaml",
-            f"kitty-specs/{MISSION_SLUG_COMPLETED}/status.events.jsonl",
         ]
         assert project.git("status", "--porcelain") == ""
         assert result.stderr == ""
 
     def test_create_on_a_protected_target_warns_and_commits_nothing(self, protected_retrospect_project: RetrospectProject) -> None:
-        """The record and its event are written, but the STANDARD router refuses protected ``main``: warn, exit 0."""
+        """The record is written and its row sent, but the STANDARD router refuses protected ``main``: warn, exit 0."""
         project = protected_retrospect_project
         head_before = project.head()
 
@@ -2271,14 +2092,13 @@ class TestCreateHarness:
         assert project.record_path.is_file()
         assert len(project.rows("RetrospectiveCaptured")) == 1
         assert project.head() == head_before
-        assert project.git("diff", "--name-only") == f"kitty-specs/{MISSION_SLUG_COMPLETED}/status.events.jsonl"
+        assert project.git("diff", "--name-only") == ""
         assert project.git("ls-files", "--others", "--exclude-standard") == f"kitty-specs/{MISSION_SLUG_COMPLETED}/retrospective.yaml"
         warning = " ".join(strip_ansi(result.stderr).split())
         assert "auto-commit skipped: the mission's target branch 'main' is protected, so nothing was committed to it" in warning
         assert "commit it from a topic branch (never the coordination branch) and land it through a pull request" in warning
         assert "mission branch" not in warning
         assert str(project.record_path) in warning
-        assert str(project.events_path) in warning
 
     def test_create_without_json_renders_the_authored_panel(self, retrospect_project: RetrospectProject) -> None:
         result = _create()
@@ -2406,21 +2226,16 @@ class TestBackfillHarness:
     """`retrospect backfill` on a real project: aggregate report, records, failure rows, git."""
 
     @pytest.mark.parametrize("emit_failures", [True, False], ids=["emit-failures", "no-emit"])
-    def test_backfill_reports_event_log_write_location_refused(
-        self, retrospect_project: RetrospectProject, monkeypatch: pytest.MonkeyPatch, emit_failures: bool
-    ) -> None:
-        """B1: a genuine write-location refusal during backfill's main emit does NOT
-        mislabel the already-written record as a ``generator_exception`` (cycle 2 review)."""
-        from specify_cli.cli.commands import retrospect as retrospect_module
-        from specify_cli.status.locking import FeatureStatusLockTimeoutError
+    def test_backfill_reports_a_refused_captured_row(self, retrospect_project: RetrospectProject, emit_failures: bool) -> None:
+        """B1: a RetrospectiveCaptured row Core cannot write does NOT mislabel the already-written
+        record as a ``generator_exception`` (cycle 2 review); here the Mission recorded no definition."""
+        import shutil
+
+        from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME
 
         project = retrospect_project
         project.register_for_backfill(MISSION_ID_COMPLETED, MISSION_SLUG_COMPLETED)
-
-        def _boom(_root: Path, _slug: str) -> Path:
-            raise FeatureStatusLockTimeoutError("status lock contended")
-
-        monkeypatch.setattr(retrospect_module, "_canonical_events_write_path", _boom)
+        shutil.rmtree(project.feature_dir / FROZEN_DEFINITION_DIRNAME)
 
         result = _backfill(*(["--emit-failures"] if emit_failures else []), "--json")
 
@@ -2430,10 +2245,11 @@ class TestBackfillHarness:
         (failure,) = report["failed"]
         assert failure["mission_slug"] == MISSION_SLUG_COMPLETED
         assert failure["failure_category"] == "other"
-        assert "event-log location could not be resolved" in failure["remediation_hint"]
-        assert "status lock contended" in failure["remediation_hint"]
-        # The record itself WAS generated and written -- B1's whole point.
+        assert "RetrospectiveCaptured row was not recorded" in failure["remediation_hint"]
+        assert "MISSION_ROW_NO_DEFINITION" in failure["remediation_hint"]
+        # The record itself WAS generated and written -- B1's whole point -- and nothing was sent.
         assert project.record_path.is_file()
+        assert project.events.write.writes() == []
 
     def test_backfill_authors_commits_and_reports_the_record(self, retrospect_project: RetrospectProject) -> None:
         project = retrospect_project
@@ -2497,15 +2313,9 @@ class TestBackfillHarness:
         assert failure["failure_category"] == "missing_artifacts"
         assert f"Mission '{orphan_slug}' not found under" in failure["missing"][0]
         assert failure["remediation_hint"] == (f"Mission lacks required artifacts; rebuild via `spec-kitty migrate normalize-lifecycle --mission {orphan_slug}`.")
-        orphan_log = RetrospectProject(repo=project.repo, feature_dir=project.repo / "kitty-specs" / orphan_slug)
-        rows = orphan_log.rows("RetrospectiveCaptureFailed")
-        if emit_failures:
-            (row,) = rows
-            assert row["mission_id"] == orphan_id
-            assert row["failure_category"] == "missing_artifacts"
-            assert row["missing_artifacts"] == failure["missing"]
-        else:
-            assert rows == []
+        # The orphan has no Mission directory, so no recorded definition a row could name:
+        # even with --emit-failures no RetrospectiveCaptureFailed row is sent for it.
+        assert project.rows("RetrospectiveCaptureFailed") == []
 
     @pytest.mark.parametrize("emit_failures", [True, False], ids=["emit-failures", "no-emit"])
     def test_backfill_reports_a_generator_crash(self, retrospect_project: RetrospectProject, emit_failures: bool) -> None:
@@ -2609,7 +2419,7 @@ class TestSummaryWalksOnce:
         monkeypatch.setattr(mission_resolver, "_build_index", counting)
         return calls
 
-    def test_summary_run_walks_kitty_specs_once(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_summary_run_walks_kitty_specs_once(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stubbed_events: StubbedEvents) -> None:
         _setup_project(tmp_path)
         _walk_once_corpus(tmp_path)
         walks = self._count_walks(monkeypatch)
@@ -2617,7 +2427,7 @@ class TestSummaryWalksOnce:
         assert len(missions) == 7
         assert len(walks) == 1
 
-    def test_summary_states_match_a_fresh_walk_per_lookup(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_summary_states_match_a_fresh_walk_per_lookup(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stubbed_events: StubbedEvents) -> None:
         from specify_cli.cli.commands import retrospect
         from specify_cli.context import mission_resolver
         from specify_cli.context.mission_resolver import FsMissionResolver

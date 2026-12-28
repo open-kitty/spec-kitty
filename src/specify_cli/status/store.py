@@ -646,10 +646,10 @@ _RETROSPECTIVE_LIFECYCLE_EVENT_TYPES: frozenset[str] = frozenset(
 def is_retrospective_lifecycle_event(obj: Mapping[str, Any]) -> bool:
     """Return True for retrospective lifecycle rows using the ``type`` envelope.
 
-    These rows are written to status.events.jsonl by design (see
-    contracts/retrospective-events.contract.md) and read back by
-    retrospective consumers; they are descriptive lifecycle events, not
-    lane transitions, and must be skipped in place — never removed.
+    Core no longer writes these rows here (they are Mission-level rows of the
+    Mission's ledger, ``contracts/mission-write``); a log written before that
+    may still hold them. They are not lane transitions, so they are skipped in
+    place — never removed.
     """
     event_type = obj.get("type")
     return isinstance(event_type, str) and event_type in _RETROSPECTIVE_LIFECYCLE_EVENT_TYPES

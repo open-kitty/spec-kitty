@@ -17299,6 +17299,139 @@
       "kind": "subject_deleted",
       "mission": "op-01MAZ0BP556YDRBT9ESS847XPN",
       "work_package": null
+    },
+    {
+      "file": "tests/retrospective/test_events.py",
+      "test": "TestEventTypeShapes::test_retrospective_captured_to_dict, test_retrospective_capture_failed_to_dict, test_retrospective_skipped_to_dict, test_all_events_have_sorted_keys_in_jsonl",
+      "subject": "the local RetrospectiveCaptured / RetrospectiveCaptureFailed / RetrospectiveSkipped envelope dataclasses and their to_dict",
+      "reason": "Deleted with its subject: the rows are Mission-level rows of the Events ledger, built from the generated client's payload models (contracts/mission-write); the payload each emit helper sends is asserted in the same file (TestEmitCaptured, TestEmitCaptureFailed, TestEmitSkipped).",
+      "kind": "subject_deleted",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/retrospective/test_events.py",
+      "test": "TestEventRoundTrip::test_captured_round_trip, test_failed_round_trip, test_skipped_round_trip",
+      "subject": "JSONL round-trip of the retrospective rows in status.events.jsonl",
+      "reason": "Deleted with its subject: Core no longer writes these rows to a local file; it sends them through the write seam, where the generated client validates each row when built.",
+      "kind": "subject_deleted",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/retrospective/test_events.py",
+      "test": "TestEventRoundTrip::test_lamport_increments_across_events, TestLifecycleEventsEdgeCases::test_next_lamport_skips_blank_lines, test_next_lamport_skips_invalid_json_lines, test_next_lamport_handles_oserror_gracefully",
+      "subject": "lifecycle_events._next_lamport (the Lamport clock over every row of the local log)",
+      "reason": "Deleted with its subject: retrospective rows carry no lamport (proposal section 9 item 5); the service mints event ids and orders the ledger by them.",
+      "kind": "subject_deleted",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/retrospective/test_events.py",
+      "test": "TestClassifyMissionRecord::test_classify_non_integer_lamport_treated_as_zero, test_classify_non_integer_captured_lamport_treated_as_zero, TestSummaryHelperEdgeCases::test_most_recent_gen_event_skips_blank_and_bad_json, test_most_recent_gen_event_oserror_returns_none",
+      "subject": "summary._most_recent_gen_event (the lamport-ordered scan of status.events.jsonl)",
+      "reason": "Deleted with its subject: the newest capture outcome is a Mission history query (latest_retrospective_row, order=desc); its Core side is asserted by test_classify_asks_for_the_newest_capture_outcome and the two newest-outcome tests in the same file.",
+      "kind": "subject_deleted",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/retrospective/test_events.py",
+      "test": "TestClassifyMissionRecord::test_classify_failed_recent_failed_event, test_classify_failed_captured_then_failed, test_classify_not_failed_when_captured_after_failed, test_classify_no_retro_events_only_lane_events",
+      "subject": "which retrospective row is the newest, and filtering them from lane rows",
+      "reason": "Displaced to spec-kitty-events: the read service filters Mission history by eventType and serves it in receipt order either way (service/src/test/java/org/speckitty/missionstatus/adapter/in/http/rest/HistoryRoutesTest.java::missionHistoryFiltersByEventTypeAndPagesInEitherOrder). Core's interpretation of the newest served row stays covered by test_classify_failed_when_the_newest_outcome_is_a_failure and test_classify_missing_when_the_newest_outcome_is_captured.",
+      "kind": "retired",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/status/test_mission_lock_order.py",
+      "test": "test_direct_caller_takes_the_lock_file_the_bookkeeping_transaction_takes[retro_status_lock]",
+      "subject": "retrospective.lifecycle_events.retro_status_lock",
+      "reason": "Deleted with its subject: retrospective rows no longer touch the local event log, so no Mission lock is taken for them. The two thread-order tests that used it as their direct caller now take the same lock through a local helper (_direct_lock).",
+      "kind": "subject_deleted",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/retrospective/test_lifecycle_events_locking.py",
+      "subject": "the retrospective appenders' Mission status lock, atomic local append, Lamport monotonicity under threads and lock-timeout scope (retro_status_lock, _locked_append, _append_retro_lifecycle_event, _next_lamport, bounded_lock_timeout, _resolve_lock_timeout)",
+      "reason": "Deleted with its subject: retrospective rows are Mission-level rows sent through the write seam (record_mission_event); Core holds no local lock, appends no file and keeps no clock for them. Atomicity of one write (all rows or none) is the write service's guarantee (contracts/mission-write section 3.4).",
+      "kind": "subject_deleted",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/retrospective/test_merge_path_lock_timeout.py",
+      "subject": "the bounded status-lock take of the merge-path retrospective (bounded_lock_timeout around the post-merge capture)",
+      "reason": "Deleted with its subject: the post-merge capture takes no status lock now. A write the service cannot take is bounded by the write client's timeouts and still fails the retrospective step, not the merge (the terminus' fail-open handler; tests/specify_cli/post_merge/test_retrospective_triggering.py).",
+      "kind": "subject_deleted",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/post_merge/test_retrospective_triggering.py",
+      "test": "TestRetrospectiveCommit::test_capture_failed_event_is_committed",
+      "subject": "the terminus committing the capture_failed append of status.events.jsonl",
+      "reason": "Deleted with its subject: the RetrospectiveCaptureFailed row is a Mission-level row of the Events ledger, so the terminus has no event-log append to commit (it commits retrospective.yaml only; test_captured_retrospective_is_committed).",
+      "kind": "subject_deleted",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/cli/commands/test_retrospect.py",
+      "test": "TestWriteLocationRefusalHelpers::test_refusal_code_prefers_error_code, test_refusal_code_falls_back_to_code_attribute, test_refusal_code_defaults_when_neither_is_present, test_emit_write_location_refusal_json, test_emit_write_location_refusal_text, test_warn_write_location_refusal, test_canonical_events_write_path_or_exit_passes_through_on_success, test_canonical_events_write_path_or_exit_exits_on_a_named_refusal; TestCreateCmdWriteLocationRefusal::test_create_json_renders_the_refusal_and_exits_1, test_create_text_renders_the_refusal_and_exits_1; TestAutoCommitBackfilledWriteLocationRefusal::test_warns_and_commits_the_record_alone; TestBackfillHarness::test_backfill_reports_event_log_write_location_refused",
+      "subject": "retrospect's event-log write location (_canonical_events_write_path, _canonical_events_write_path_or_exit, _WRITE_LOCATION_REFUSALS, _write_location_refusal_code, _emit_write_location_refusal, _warn_write_location_refusal)",
+      "reason": "Deleted with its subject: create and backfill no longer append the retrospective rows to a status.events.jsonl or commit one, so they resolve no event-log write location. A row Core cannot write during backfill is still reported as 'other', not as a generator failure: test_backfill_reports_a_refused_captured_row.",
+      "kind": "subject_deleted",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/cli/commands/test_retrospect_coord_autocommit.py",
+      "test": "test_create_writes_and_commits_the_captured_event_on_the_coordination_branch",
+      "subject": "the RetrospectiveCaptured row appended to, and committed from, the coordination worktree's status.events.jsonl",
+      "reason": "Deleted with its subject: on a coordination-topology Mission the row is a Mission-level row of the Events ledger, not a line of either event log. The row sent, its repository-relative record_path and both logs left untouched are asserted by test_create_commits_the_record_on_an_unprotected_target_and_sends_the_row (the other tests of this file were rewritten the same way and renamed).",
+      "kind": "subject_deleted",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/status/test_writer_serialization.py",
+      "test": "test_retro_append_waits_for_rollback_and_lands_after_truncate, test_family_writes_only_while_holding_its_mission_lock[5-retro-lifecycle]",
+      "subject": "the retrospective lifecycle appender of status.events.jsonl (_append_retro_lifecycle_event, emit_capture_failed's local append) under the Mission lock",
+      "reason": "Deleted with its subject: the retrospective rows left the local log for the Events ledger, so they can no longer land inside a BookkeepingTransaction rollback window. The lock-held pin of every remaining writer family of the local log stays in the same file.",
+      "kind": "subject_deleted",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/status/test_locking_key.py",
+      "test": "test_legacy_bare_slug_dir_writers_share_one_lock_file",
+      "subject": "retro_status_lock sharing the emit path's lock file on a bare legacy Mission directory",
+      "reason": "Deleted with its subject: the retrospective rows take no Mission lock now (Events ledger rows). Lock-key convergence for the remaining direct callers stays pinned in tests/status/test_mission_lock_order.py.",
+      "kind": "subject_deleted",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/status/test_optional_lamport_clock_consumers.py",
+      "test": "test_retrospective_clock_reads_tolerate_null",
+      "subject": "the retrospective rows' local lamport field (written by _next_lamport, read by summary._most_recent_gen_event)",
+      "reason": "Deleted with its subject: the retrospective rows carry no lamport (proposal section 9 item 5); the audit page docs/development/reference/optional-lamport-clock-consumers.md records the two sites as removed.",
+      "kind": "subject_deleted",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_retrospect_doctor_surface_4090.py",
+      "test": "test_retrospect_reports_each_surface",
+      "subject": "retrospect create naming a refused coordination surface (its event log) in its own output",
+      "reason": "Deleted with its subject: retrospect create no longer writes or commits an event log, so its auto-commit batch holds only the record and has no coordination surface to refuse. Rendering every surface of a split commit stays covered where commands still commit to both partitions (tests/specify_cli/cli/commands/agent/test_tasks_port_commit_outcome.py, tests/review/test_cycle.py).",
+      "kind": "subject_deleted",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
     }
   ]
 }
