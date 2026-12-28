@@ -68,7 +68,12 @@ def test_the_created_mission_records_the_type_that_was_named(tmp_path: Path, mon
 
 
 def test_create_records_exactly_the_supplied_definition_under_its_fingerprint(tmp_path: Path) -> None:
-    """The record is the supplied definition, whatever files it carries (no list of names is pinned)."""
+    """The record is the supplied definition, whatever files it carries (no list of names is pinned).
+
+    The expected file list comes from the loader (``supplied_definition(...).files``), not
+    from this test, so a definition that gains or loses a file needs no edit here. A file
+    the loader itself failed to select would therefore go unnoticed by this test.
+    """
     repo = build_repo(tmp_path)
     supplied = supplied_definition(repo, "software-dev")
     assert supplied is not None and supplied.root is not None
