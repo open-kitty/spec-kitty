@@ -226,7 +226,7 @@ moves:
   - {from: /contextive-glossaries.html, to: /context/contextive-glossaries.html, ref: "#3914"}
   - {from: /development/contract-pinning.html, to: /development/how-to/contract-pinning.html, ref: "#3914"}
   - {from: /development/coverage-signals.html, to: /development/reference/coverage-signals.html, ref: "#3914"}
-  - {from: /development/cutover-guard.html, to: /development/how-to/cutover-guard.html, ref: "#3914"}
+  - {from: /development/cutover-guard.html, to: /development/how-to/README.html, ref: "#3914"}
   - {from: /development/isolated_dev_environments.html, to: /development/getting-started/isolated-dev-environments.html, ref: "#3914"}
   - {from: /development/known-friction-points.html, to: /development/reference/known-friction-points.html, ref: "#3914"}
   - {from: /development/local-overrides.html, to: /development/how-to/local-overrides.html, ref: "#3914"}
