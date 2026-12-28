@@ -22,6 +22,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from specify_cli.core.errors import StructuredError
 from specify_cli.status.ledger_services import read_seam, write_seam
 
 if TYPE_CHECKING:
@@ -29,7 +30,15 @@ if TYPE_CHECKING:
 
     from specify_cli.status.read_client import History
 
-__all__ = ["MAX_ROWS_PER_WRITE", "MissionRowType", "mission_history", "mission_row", "record_mission_rows"]
+__all__ = [
+    "MAX_ROWS_PER_WRITE",
+    "MissionRowRefused",
+    "MissionRowType",
+    "mission_history",
+    "mission_row",
+    "record_mission_event",
+    "record_mission_rows",
+]
 
 #: The contract's bound on one write's rows.
 MAX_ROWS_PER_WRITE = 64
@@ -63,6 +72,22 @@ class MissionRowType(enum.StrEnum):
     RETROSPECTIVE_CAPTURED = "RetrospectiveCaptured"
     RETROSPECTIVE_CAPTURE_FAILED = "RetrospectiveCaptureFailed"
     RETROSPECTIVE_SKIPPED = "RetrospectiveSkipped"
+
+
+class MissionRowRefused(StructuredError):
+    """A Mission-level row Core cannot write for this Mission; nothing was sent."""
+
+    #: The Mission has no ``mission_id`` in ``meta.json``, and Events addresses a ledger by it.
+    NO_MISSION_ID = "MISSION_ROW_NO_MISSION_ID"
+    #: The Mission recorded no definition, so no row can name the one it was made under (every 4.0 Mission records one).
+    NO_DEFINITION = "MISSION_ROW_NO_DEFINITION"
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.error_code = code
+
+    def __str__(self) -> str:
+        return f"{self.args[0]}\nError code: {self.error_code}."
 
 
 def mission_row(event_type: MissionRowType, *, mission_id: str, at: str, definition: RowMissionDefinition, payload: Mapping[str, Any]) -> MissionRow:
@@ -106,3 +131,37 @@ def mission_history(repo_root: Path, mission_id: str, event_types: Sequence[Miss
     """The Mission's rows as served, in record order (``order="desc"`` for newest first), optionally of some types only."""
     history: History = read_seam(repo_root).mission_history(mission_id, [t.value for t in event_types], order=order, limit=limit)
     return history
+
+
+def record_mission_event(
+    feature_dir: Path,
+    repo_root: Path,
+    event_type: MissionRowType,
+    payload: Mapping[str, Any],
+    *,
+    actor: str,
+    at: str | None = None,
+) -> str:
+    """Write one Mission-level row for the Mission in *feature_dir*: the writers' one door. Returns its minted ``event_id``.
+
+    The row is addressed by the Mission's ``mission_id`` (``meta.json``) and names the definition the Mission
+    recorded at create (:func:`~specify_cli.status.row_definition.mission_row_definition`). A Mission without either
+    is refused by name before anything is sent; no marker is guessed. One call is one logical write: its
+    ``Idempotency-Key`` (``<mission_id>:<ULID>``) is minted here, and the seam reuses it on every retry.
+    """
+    from ulid import ULID
+
+    from kernel.clock import now_utc_iso
+    from runtime.next.mission_definition import frozen_definition
+    from specify_cli.mission_metadata import resolve_mission_identity
+    from specify_cli.status.row_definition import mission_row_definition
+
+    mission_id = resolve_mission_identity(feature_dir).mission_id
+    if not mission_id:
+        raise MissionRowRefused(MissionRowRefused.NO_MISSION_ID, f"{feature_dir.name}: meta.json names no mission_id, so the Mission has no ledger")
+    definition = frozen_definition(feature_dir)
+    if definition is None:
+        raise MissionRowRefused(MissionRowRefused.NO_DEFINITION, f"{feature_dir.name}: the Mission recorded no definition, so its rows cannot name one")
+    row = mission_row(event_type, mission_id=mission_id, at=at or now_utc_iso(), definition=mission_row_definition(definition), payload=payload)
+    (event_id,) = record_mission_rows(repo_root, mission_id, [row], actor=actor, idempotency_key=f"{mission_id}:{ULID()}")
+    return event_id
