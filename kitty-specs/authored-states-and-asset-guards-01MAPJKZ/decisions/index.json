@@ -1190,6 +1190,76 @@
       "status": "resolved",
       "step_id": null,
       "summary_json": null
+    },
+    {
+      "created_at": "2026-12-28T13:29:45.178185Z",
+      "decision_id": "01MAYDFFET9ERDV679TN8FPEMW",
+      "final_answer": "Default placeholder profile",
+      "input_key": "missing_profile",
+      "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
+      "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
+      "opened_by": "claude",
+      "options": [
+        "Never separated, record none",
+        "Refuse agent moves without a profile",
+        "Default placeholder profile"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "What profile does Core record when none is given?",
+      "rationale": "Operator ruling 28 Dec: when no profile is given, Core records a placeholder (system writes: 'system'; agent or person actors without one: 'unknown'), so every transition carries a profile. A placeholder never proves independence: an approving review still needs an explicitly described profile.",
+      "resolved_at": "2026-12-28T13:29:49.007711Z",
+      "resolved_by": null,
+      "slot_key": "missing_profile",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-28T13:29:53.168312Z",
+      "decision_id": "01MAYDFQ8G40TAXXEFAD5AJBE7",
+      "final_answer": "Retire there too",
+      "input_key": "interim_checks_at_landing",
+      "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
+      "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
+      "opened_by": "claude",
+      "options": [
+        "Keep at accept/consolidate",
+        "Retire there too"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "Keep the interim REVIEW_NOT_INDEPENDENT / IMPLEMENTATION_MISSING evidence checks at accept and consolidate?",
+      "rationale": "Operator ruling 28 Dec: where the recorded lifecycle declares the guards (v0.6.0), the guards at the move decide; the interim checks are retired at accept and consolidate as well. Accepted consequence: a forced approval that bridges the guards is not re-checked at landing. Older recorded definitions keep the interim checks (FR-025).",
+      "resolved_at": "2026-12-28T13:29:57.256593Z",
+      "resolved_by": null,
+      "slot_key": "interim_checks_at_landing",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-28T13:30:01.605097Z",
+      "decision_id": "01MAYDFZG5AR9P09RTBWMQNTD5",
+      "final_answer": "Follow the definition",
+      "input_key": "withdraw_edge",
+      "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
+      "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
+      "opened_by": "claude",
+      "options": [
+        "Follow the definition",
+        "Enforce operator authority now"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "v0.6.0's withdraw edge lets the implementer pull a submission back (authority asserted, not enforced); acceptable?",
+      "rationale": "Operator ruling 28 Dec: the authored lifecycle decides; withdrawal is possible on v0.6.0 Missions with the authority recorded as asserted; PR 3's upgrade note supersedes #8626's for those Missions.",
+      "resolved_at": "2026-12-28T13:30:05.859479Z",
+      "resolved_by": null,
+      "slot_key": "withdraw_edge",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
     }
   ],
   "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
