@@ -134,11 +134,11 @@ By the Operator's ruling of 28 December 2026, `tests/scenarios/absorption-ledger
 
 - The move the ledger tracked is no longer under way: the rebalance plan lists each wave as done or as waiting on a product change. The ledger was a record of that work, and this ADR already counted "the ledger only grows; it is the history of the move" as a cost.
 - The check never judged what matters. It proved a named replacement exists and is not `@wip` or `@manual`, not that it asserts as much; this ADR left that to reviewers from the start.
-- No record shows it preventing a loss of coverage. The one recorded finding (`REPLACEMENT_MISSING`, pull request #8075) refused the removal of a test file a reviewer had already shown to repeat another; the removal waited for a second pull request (#8108) because two open pull requests needed the one ledger file.
+- No record shows it preventing a loss of coverage. Two findings are recorded. One (`UNLEDGERED_REMOVAL`, pull request #6310) refused a renamed test file until its baseline entry was edited by hand. The other (`REPLACEMENT_MISSING`, pull request #8075) refused the removal of a test file a reviewer had already shown to repeat another; the removal waited for a second pull request (#8108) because two open pull requests needed the one ledger file.
 - 39 of its 103 rows recorded tests whose subject was deleted from Core. Those rows carried no coverage; they needed their own row kind, a table of Operator rulings and a pointer into a second ledger of removed tests, which the same ruling retired.
 - It protected an arbitrary set: the 42 scenarios and 34 pytest tests that once replaced something could not be tagged `@wip` or removed without a ledger edit, while every other gating scenario and test could.
 
-**What is no longer checked.** Tagging an absorbing scenario `@wip` or `@manual`, or deleting it, no longer fails a pull request. Such a change is in `tests/scenarios/`, so it asks the owners `.github/CODEOWNERS` lists for review, and a `@wip` tag must name its owner and date (ADR 2026-10-13-1).
+**What is no longer checked.** Tagging an absorbing scenario `@wip` or `@manual`, or deleting or renaming it, no longer fails a pull request. Such a change is in `tests/scenarios/`, so it asks the owners `.github/CODEOWNERS` lists for review, and a `@wip` tag must name its owner and date (ADR 2026-10-13-1). Deleting a baseline test file from `tests/integration` or `tests/e2e`, or deleting or renaming a pytest test that carries retired coverage, no longer fails either; ordinary review covers those.
 
 ## More Information
 

@@ -110,7 +110,7 @@ The two P0 reproductions (`test_p0_repro_5932_*`, `test_p0_repro_5939_*`) alread
 
 * **Windows.** A scenario proven on Linux gates two operating systems (Linux and Windows; macOS was dropped from the nightly on 2026-12-28). Run the nightly by `workflow_dispatch` on the branch before merging a wave that adds path or git-state assertions.
 * **Assertions lost in translation.** Nothing mechanical proves a replacement asserts as much. The reviewer compares the retired test with its scenario; the pull request must name any difference.
-* **Function-level deletions.** Removing a test function from a kept file is not detected; reviewers check it.
+* **Deletions.** Removing a test function or a whole test file is not detected; reviewers check it.
 * **Feedback timing.** Absorbed coverage runs nightly, as it did before. A red night files one P0 through `acceptance-bdd-escalation`.
 
 ## Related
