@@ -597,7 +597,19 @@ _TRANSPORT = frozenset(
 )
 
 
+def _client_submodules() -> frozenset[str]:
+    """Every submodule and subpackage of the installed clients except ``models``: importing one by name reaches a route."""
+    import importlib
+    import pkgutil
+
+    found: set[str] = set()
+    for client in _LEDGER_CLIENTS:
+        found.update(info.name for info in pkgutil.iter_modules(importlib.import_module(client).__path__))
+    return frozenset(found - {"models"})
+
+
 def _calls_a_client(node: object) -> bool:
+    """Whether one import statement reaches a ledger route (an AST scan: dynamic ``importlib`` access is out of its reach)."""
     import ast
 
     if isinstance(node, ast.Import):
@@ -608,7 +620,8 @@ def _calls_a_client(node: object) -> bool:
         return False
     if "." in node.module:
         return True  # .api, .api_client, .configuration, .rest, .exceptions
-    return any(alias.name == "*" or alias.name in _TRANSPORT or alias.name.endswith("Api") for alias in node.names)
+    named = _client_submodules()
+    return any(alias.name == "*" or alias.name in _TRANSPORT or alias.name in named or alias.name.endswith("Api") for alias in node.names)
 
 
 def _importers(source_root: Path) -> set[str]:
@@ -632,6 +645,8 @@ def test_only_the_two_seams_import_the_generated_ledger_clients(tmp_path: Path) 
         "transport.py": "from openkitty_events_mission_write_client import ApiClient, Configuration\n",
         "submodule.py": "from openkitty_events_mission_write_client.api.missions_api import MissionsApi\n",
         "whole.py": "import openkitty_events_mission_write_client as client\n",
+        "named_submodule.py": "from openkitty_events_mission_write_client import api\n",
+        "named_rest.py": "from openkitty_events_mission_status_client import rest, exceptions\n",
     }
     builders = {"models.py": "from openkitty_events_mission_write_client import DefinitionReference, MissionRow\n"}
     for name, text in {**callers, **builders}.items():
