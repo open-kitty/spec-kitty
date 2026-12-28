@@ -199,14 +199,6 @@ def feature_status_lock_path(repo_root: Path, lock_key: str) -> Path:
     return Path(common_dir / LOCK_DIRECTORY / f"{lock_key}.status.lock")
 
 
-#: Lock-path key for the project-level canonical event log
-#: (``<repo_root>/.kittify/canonical-events.jsonl``). ``ProjectInitialized``
-#: has no mission directory to key a lock file on (F2-T1 / F2.md section
-#: 3.3, section 6.3) so this fixed sentinel stands in for one. Never written
-#: into any log row -- lock-path key only.
-_PROJECT_LOCK_SENTINEL = "__project__"
-
-
 def _holder_path(lock_path: Path) -> Path:
     """Sidecar recording the current holder of *lock_path*.
 
@@ -270,8 +262,8 @@ def _build_timeout_error(lock_path: Path, timeout: float) -> FeatureStatusLockTi
 def _named_status_lock(lock_path: Path, *, timeout: float) -> Iterator[Path]:
     """Shared re-entrant lock acquisition, parameterized by *lock_path*.
 
-    Both :func:`feature_status_lock` and :func:`project_event_log_lock`
-    delegate here so the underlying lock mechanics exist in exactly one place
+    Every named status lock (:func:`feature_status_lock`, the checkout-claim
+    lock) delegates here so the underlying lock mechanics exist in exactly one place
     (F2-T1: a second independently-maintained locking implementation is the
     same anti-pattern that produced the unlocked-writer race this lock family
     exists to close).
@@ -334,29 +326,6 @@ def feature_status_lock(
     recorded holder) once it expires.
     """
     lock_path = feature_status_lock_path(repo_root, lock_key)
-    with _named_status_lock(lock_path, timeout=timeout) as held_path:
-        yield held_path
-
-
-@contextmanager
-def project_event_log_lock(
-    repo_root: Path,
-    *,
-    timeout: float = UNBOUNDED_LOCK_WAIT,
-) -> Iterator[Path]:
-    """Acquire the project-level lock for ``.kittify/canonical-events.jsonl``.
-
-    Same lock-over-git-common-dir mechanism as
-    :func:`feature_status_lock`, keyed by the fixed
-    :data:`_PROJECT_LOCK_SENTINEL` instead of a mission directory name (that
-    log has no mission to key on). Re-entrant per thread via the same shared
-    bookkeeping. Serializes every writer of the project-level canonical event
-    log, independently of any mission-level lock (F2-T1, F2.md section 3.3).
-
-    Keyed by a fixed sentinel rather than by a path, so it is not anchor-keyed and
-    does not use :func:`kernel.locks.anchored_lock_path` (#6727).
-    """
-    lock_path = _git_common_dir(repo_root) / LOCK_DIRECTORY / f"{_PROJECT_LOCK_SENTINEL}.status.lock"
     with _named_status_lock(lock_path, timeout=timeout) as held_path:
         yield held_path
 

@@ -1,6 +1,6 @@
 """Tests for the local-first canonical lifecycle event writer.
 
-Covers issue #1067 (project + mission lifecycle events), #1068
+Covers issue #1067 (mission lifecycle events), #1068
 (WPCreated immediate persistence), and the diagnostic
 ``has_non_bootstrap_status_history`` helper consumed by the merge
 gate added for #1069.
@@ -33,7 +33,6 @@ from specify_cli.status.lifecycle_events import (
     MISSION_CREATED,
     PLAN_COMPLETED,
     PLAN_STARTED,
-    PROJECT_INITIALIZED,
     REVIEWER_SELF_APPROVAL,
     SPECIFY_COMPLETED,
     TASKS_COMPLETED,
@@ -42,13 +41,11 @@ from specify_cli.status.lifecycle_events import (
     emit_artifact_phase,
     emit_artifact_phase_local,
     emit_mission_created_local,
-    emit_project_initialized,
     emit_reviewer_self_approval,
     emit_wp_created_local,
     has_lifecycle_event,
     has_non_bootstrap_status_history,
     mission_event_log_path,
-    project_event_log_path,
     read_lifecycle_events,
     fanout_lifecycle_event,
     persist_lifecycle_event_local,
@@ -69,48 +66,6 @@ def feature_dir(tmp_path: Path) -> Path:
     fd = tmp_path / "kitty-specs" / "demo-mission"
     fd.mkdir(parents=True)
     return fd
-
-
-# ---------------------------------------------------------------------------
-# ProjectInitialized
-# ---------------------------------------------------------------------------
-
-
-def test_project_initialized_persists_and_dedupes(repo: Path) -> None:
-    env1 = emit_project_initialized(
-        repo,
-        project_uuid="proj-123",
-        project_slug="demo",
-        actor="test",
-    )
-    env2 = emit_project_initialized(
-        repo,
-        project_uuid="proj-123",
-        project_slug="demo",
-        actor="test",
-    )
-
-    log = project_event_log_path(repo)
-    assert log.exists(), "project event log was not created"
-    assert env1 is not None and env1["event_type"] == PROJECT_INITIALIZED
-    assert env2 is None, "duplicate ProjectInitialized for the same UUID must be skipped"
-
-    entries = read_lifecycle_events(log)
-    assert len(entries) == 1
-    payload = entries[0]["payload"]
-    assert payload["project_uuid"] == "proj-123"
-    assert payload["project_slug"] == "demo"
-    assert payload["actor"] == "test"
-
-
-def test_project_initialized_writes_canonical_jsonl(repo: Path) -> None:
-    emit_project_initialized(repo, project_uuid="abc", project_slug="x", actor="t")
-    log = project_event_log_path(repo)
-    raw = log.read_text(encoding="utf-8").strip().splitlines()
-    assert len(raw) == 1
-    payload = json.loads(raw[0])
-    assert payload["event_type"] == PROJECT_INITIALIZED
-    assert payload["aggregate_type"] == "Project"
 
 
 # ---------------------------------------------------------------------------
@@ -683,13 +638,22 @@ def test_has_non_bootstrap_status_history_false_when_log_read_fails(feature_dir:
 
 def test_lifecycle_event_types_complete() -> None:
     assert {
-        PROJECT_INITIALIZED,
         MISSION_CREATED,
         SPECIFY_COMPLETED,
         TASKS_COMPLETED,
         WP_CREATED,
         REVIEWER_SELF_APPROVAL,
     } <= LIFECYCLE_EVENT_TYPES
+
+
+def test_project_initialized_is_not_a_lifecycle_event(feature_dir: Path) -> None:
+    """ProjectInitialized is retired (Decision Moment 01MASGC2E0CR4T75DPBNMESCCK): no writer accepts it."""
+    from spec_kitty_events import PROJECT_INITIALIZED
+
+    assert PROJECT_INITIALIZED not in LIFECYCLE_EVENT_TYPES
+    log = mission_event_log_path(feature_dir)
+    assert append_lifecycle_event(log, PROJECT_INITIALIZED, {"project_uuid": "p"}, aggregate_id="p", aggregate_type="Project") is None
+    assert not log.exists()
 
 
 def test_has_lifecycle_event_matches_dedup_keys(feature_dir: Path) -> None:
@@ -781,7 +745,6 @@ def test_persist_local_then_explicit_hosted_fanout_uses_same_envelope(
             {"mission_slug": "demo-mission", "wp_id": "WP01"},
             aggregate_id="WP01",
             aggregate_type="WorkPackage",
-            mission_slug="demo-mission",
         )
 
         assert envelope is not None
@@ -813,7 +776,6 @@ def test_append_lifecycle_event_composes_local_write_and_hosted_fanout(
             {"mission_slug": "demo-mission", "wp_id": "WP01"},
             aggregate_id="WP01",
             aggregate_type="WorkPackage",
-            mission_slug="demo-mission",
         )
 
         assert envelope is not None
@@ -844,7 +806,6 @@ def test_local_write_failure_returns_none_without_hosted_fanout(
             {"mission_slug": "demo-mission", "wp_id": "WP01"},
             aggregate_id="WP01",
             aggregate_type="WorkPackage",
-            mission_slug="demo-mission",
         )
 
         assert envelope is None
@@ -863,13 +824,11 @@ def test_lifecycle_repo_root_resolution_handles_supported_logs(repo: Path) -> No
     same git repo) also resolves correctly.  A path not inside any git repo,
     and ``None``, still returns ``None`` (fail-closed).
     """
-    project_log = project_event_log_path(repo)
     mission_log = repo / "kitty-specs" / "demo-mission" / "status.events.jsonl"
     # Any path inside the same git repo resolves to the canonical root.
     other_log = repo / "other" / "status.events.jsonl"
 
     assert lifecycle._repo_root_for_lifecycle_log(None) is None
-    assert lifecycle._repo_root_for_lifecycle_log(project_log) == repo
     assert lifecycle._repo_root_for_lifecycle_log(mission_log) == repo
     # After adoption: other paths inside the git repo also resolve (no path-name filter).
     assert lifecycle._repo_root_for_lifecycle_log(other_log) == repo

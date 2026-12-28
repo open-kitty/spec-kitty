@@ -17299,6 +17299,33 @@
       "kind": "subject_deleted",
       "mission": "op-01MAZ0BP556YDRBT9ESS847XPN",
       "work_package": null
+    },
+    {
+      "file": "tests/status/test_lifecycle_events.py",
+      "test": "test_project_initialized_persists_and_dedupes, test_project_initialized_writes_canonical_jsonl",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.status.lifecycle_events.emit_project_initialized and the project-level log .kittify/canonical-events.jsonl",
+      "reason": "Deleted with its subject: ProjectInitialized has no Events 13 variant and is retired with its writer and readers (Operator ruling, Decision Moment 01MASGC2E0CR4T75DPBNMESCCK). That no lifecycle writer accepts it is asserted by test_project_initialized_is_not_a_lifecycle_event in the same file; that init writes no such log, by test_init_mints_identity_without_a_project_event_log in tests/specify_cli/cli/commands/test_init_integration.py.",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15 (T090)"
+    },
+    {
+      "file": "tests/status/test_journal_lock_unification.py",
+      "test": "test_project_event_log_lock_path_uses_fixed_sentinel, test_project_event_log_lock_is_reentrant_per_thread, test_project_event_log_lock_distinct_from_any_mission_lock, test_co3_project_and_mission_locks_do_not_mutually_block",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.status.locking.project_event_log_lock (the project-level log's lock)",
+      "reason": "Deleted with its subject: the lock guarded only .kittify/canonical-events.jsonl, whose one row ProjectInitialized is retired (Operator ruling, Decision Moment 01MASGC2E0CR4T75DPBNMESCCK). The mission lock every lifecycle write takes stays covered in the same file.",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15 (T090)"
+    },
+    {
+      "file": "tests/status/test_locking_reentrancy_migration.py",
+      "test": "test_project_event_log_lock_shares_the_same_reentrancy_contract",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.status.locking.project_event_log_lock (the project-level log's lock)",
+      "reason": "Deleted with its subject: the lock guarded only .kittify/canonical-events.jsonl, whose one row ProjectInitialized is retired (Operator ruling, Decision Moment 01MASGC2E0CR4T75DPBNMESCCK). The shared re-entrancy contract stays covered through feature_status_lock in the same file.",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15 (T090)"
     }
   ]
 }

@@ -1,21 +1,22 @@
 """Local-first canonical lifecycle event persistence.
 
 This module is the durable, local-first writer for the canonical event
-stream that records project initialization, mission creation,
-spec/plan/tasks artifact lifecycle, and work-package creation. Lifecycle
+stream that records mission creation, spec/plan/tasks artifact
+lifecycle, and work-package creation. Lifecycle
 events land on disk synchronously *before* any best-effort outbox
 fan-out, so local readers always have a complete history even when a
 fan-out handler is unavailable.
 
-Two log targets exist:
+The log target is the **Mission-level log** (``<feature_dir>/status.events.jsonl``),
+shared with the existing ``WPStatusChanged`` reducer; lifecycle events carry
+a top-level ``event_type`` field and are intentionally skipped by
+:mod:`specify_cli.status.store`'s ``StatusEvent`` reader.
 
-* **Project-level log** (``<repo_root>/.kittify/canonical-events.jsonl``)
-  carries project-wide events such as ``ProjectInitialized``.
-
-* **Mission-level log** (``<feature_dir>/status.events.jsonl``) is
-  shared with the existing ``WPStatusChanged`` reducer; lifecycle events
-  carry a top-level ``event_type`` field and are intentionally skipped
-  by :mod:`specify_cli.status.store`'s ``StatusEvent`` reader.
+The former project-level log (``<repo_root>/.kittify/canonical-events.jsonl``)
+and its one row, ``ProjectInitialized``, are retired: the Events 13 contract
+has no variant for it (Operator ruling, Decision Moment
+01MASGC2E0CR4T75DPBNMESCCK). Nothing writes or reads that file; a copy left
+in a project is not touched.
 
 Idempotency
 -----------
@@ -26,8 +27,8 @@ mission) is a no-op for already-recorded events. This makes the
 canonical stream a safe target for repair / replay tooling.
 
 The schema mirrors the contracts defined in ``spec_kitty_events``:
-``project_lifecycle`` owns the project/artifact/WP events and ``lifecycle``
-owns the mission events (sibling repo). The twelve event-type names are
+``project_lifecycle`` owns the artifact/WP events and ``lifecycle``
+owns the mission events (sibling repo). The eleven event-type names are
 imported from that package rather than re-declared here (#6447), so the
 vocabulary has one owning source and cannot drift; payloads are constructed
 through the package's typed models, so they stay forward-compatible with
@@ -50,7 +51,6 @@ from spec_kitty_events import (
     MISSION_REOPENED,
     PLAN_COMPLETED,
     PLAN_STARTED,
-    PROJECT_INITIALIZED,
     REVIEWER_SELF_APPROVAL,
     SPECIFY_COMPLETED,
     SPECIFY_STARTED,
@@ -60,7 +60,7 @@ from spec_kitty_events import (
 )
 from specify_cli.workspace.root_resolver import WorkspaceRootNotFound, resolve_canonical_root
 
-from .locking import feature_status_lock, project_event_log_lock
+from .locking import feature_status_lock
 from .mission_write import mission_lock_key
 from .models import Lane as _Lane
 from .store import append_raw_rows_atomic
@@ -105,7 +105,6 @@ POST_MISSION_LIFECYCLE_EVENT_TYPES = frozenset({MISSION_REOPENED, FOLLOW_UP_RECO
 
 LIFECYCLE_EVENT_TYPES = frozenset(
     {
-        PROJECT_INITIALIZED,
         MISSION_CREATED,
         SPECIFY_STARTED,
         SPECIFY_COMPLETED,
@@ -120,7 +119,6 @@ LIFECYCLE_EVENT_TYPES = frozenset(
     }
 )
 
-PROJECT_EVENTS_FILENAME = "canonical-events.jsonl"
 MISSION_EVENTS_FILENAME = "status.events.jsonl"
 
 
@@ -209,11 +207,6 @@ def is_authoritative_non_lane_event_type(event_type: object) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def project_event_log_path(repo_root: Path) -> Path:
-    """Return the canonical project-level event log path for *repo_root*."""
-    return repo_root / ".kittify" / PROJECT_EVENTS_FILENAME
-
-
 def mission_event_log_path(feature_dir: Path) -> Path:
     """Return the canonical mission-level event log path for *feature_dir*."""
     return feature_dir / MISSION_EVENTS_FILENAME
@@ -298,8 +291,8 @@ def _atomic_append(path: Path, line: str) -> None:
     that also writes this same file. It now delegates to the shared
     write-ahead-then-atomic-rename primitive
     (:func:`specify_cli.status.store.append_raw_rows_atomic`) instead, so
-    both writers of ``status.events.jsonl`` / ``.kittify/canonical-events.jsonl``
-    use the identical durability mechanism. Locking is the caller's
+    both writers of ``status.events.jsonl`` use the identical durability
+    mechanism. Locking is the caller's
     responsibility (:func:`append_lifecycle_event` acquires the lock that
     owns *path* before calling this). Kept as a named, single-line-oriented
     seam (rather than inlining) so existing write-failure tests can keep
@@ -320,26 +313,22 @@ def _atomic_append(path: Path, line: str) -> None:
     append_raw_rows_atomic(path, [json.loads(line)])
 
 
-def _lifecycle_write_lock(repo_root: Path | None, mission_dir: Path | None) -> AbstractContextManager[Path | None]:
+def _lifecycle_write_lock(repo_root: Path | None, mission_dir: Path) -> AbstractContextManager[Path | None]:
     """Return the lock context that guards a lifecycle log writer.
 
-    Mission-scoped writes (``mission_dir`` provided, i.e. every appender
-    except ``ProjectInitialized``) use the SAME mission-keyed
-    :func:`feature_status_lock` that ``status/emit.py``'s
-    ``emit_status_transition`` uses for ``status.events.jsonl`` -- this is
-    what closes the F2-T1 lost-write race, since both writers now serialize
-    on one lock file. Project-scoped writes (``ProjectInitialized``) use the
-    sibling :func:`project_event_log_lock`. When *repo_root* cannot be
-    resolved (the log path is not inside any git repo -- an edge case for
-    ad-hoc/non-repo callers) locking is skipped, matching this module's
-    pre-existing best-effort, never-raise contract; the write itself still
-    goes through the crash-safe primitive either way.
+    Every lifecycle log is a Mission's ``status.events.jsonl``, so every write
+    takes the SAME mission-keyed :func:`feature_status_lock` that
+    ``status/emit.py``'s ``emit_status_transition`` uses for that file -- this
+    is what closes the F2-T1 lost-write race, since both writers serialize on
+    one lock file. When *repo_root* cannot be resolved (the log path is not
+    inside any git repo -- an edge case for ad-hoc/non-repo callers) locking is
+    skipped, matching this module's pre-existing best-effort, never-raise
+    contract; the write itself still goes through the crash-safe primitive
+    either way.
     """
     if repo_root is None:
         return nullcontext()
-    lock: AbstractContextManager[Path | None] = (
-        feature_status_lock(repo_root, mission_lock_key(mission_dir, repo_root=repo_root)) if mission_dir is not None else project_event_log_lock(repo_root)
-    )
+    lock: AbstractContextManager[Path | None] = feature_status_lock(repo_root, mission_lock_key(mission_dir, repo_root=repo_root))
     return lock
 
 
@@ -447,7 +436,6 @@ def persist_lifecycle_event_local(
     project_uuid: str | None = None,
     project_slug: str | None = None,
     dedup_keys: Mapping[str, Any] | None = None,
-    mission_slug: str | None = None,
     repo_root: Path | None = None,
 ) -> dict[str, Any] | None:
     """Persist a lifecycle event locally without invoking fan-out handlers.
@@ -458,22 +446,17 @@ def persist_lifecycle_event_local(
     function never raises so callers can chain it safely behind a
     fire-and-forget ``contextlib.suppress`` if they choose.
 
-    ``mission_slug`` (F2-T1, F2.md section 3.3): pass the mission's slug for
-    every mission-scoped appender (all of them except
-    :func:`emit_project_initialized`) so the write is serialized under the
-    SAME lock ``status/emit.py``'s ``emit_status_transition`` uses for that
-    mission's ``status.events.jsonl`` -- closing the lost-write race between
-    the two writers of that file. Leave it ``None`` for project-scoped
-    writes (``.kittify/canonical-events.jsonl``), which lock on the sibling
-    :func:`specify_cli.status.locking.project_event_log_lock` instead. The
-    external return-value/never-raises contract is unchanged either way.
+    The write is serialized under the SAME lock ``status/emit.py``'s
+    ``emit_status_transition`` uses for the Mission's ``status.events.jsonl``
+    (F2-T1, F2.md section 3.3), keyed on ``log_path``'s Mission directory --
+    closing the lost-write race between the two writers of that file.
 
     ``repo_root`` (owned-checkout-lifecycle-authority WP09, review cycle 1
     issue 3, out-of-map declared edit): an optional caller-supplied lock
     root that skips :func:`_repo_root_for_lifecycle_log`'s
     ``resolve_canonical_root``/``get_main_repo_root`` walk when given. The
     lock itself resolves via the git COMMON dir either way
-    (``feature_status_lock``/``project_event_log_lock``), which an owned
+    (``feature_status_lock``), which an owned
     checkout shares with its repository root by construction, so this is
     behaviour-preserving for every existing caller (default ``None`` keeps
     the resolve-from-``log_path`` path unchanged) -- it only lets an owned
@@ -503,7 +486,7 @@ def persist_lifecycle_event_local(
     )
     resolved_repo_root = repo_root if repo_root is not None else _repo_root_for_lifecycle_log(log_path)
     try:
-        with _lifecycle_write_lock(resolved_repo_root, log_path.parent if mission_slug is not None else None):
+        with _lifecycle_write_lock(resolved_repo_root, log_path.parent):
             _atomic_append(log_path, json.dumps(envelope, sort_keys=True))
     except OSError as exc:
         logger.warning("Could not persist %s event to %s: %s", event_type, log_path, exc)
@@ -521,7 +504,6 @@ def append_lifecycle_event(
     project_uuid: str | None = None,
     project_slug: str | None = None,
     dedup_keys: Mapping[str, Any] | None = None,
-    mission_slug: str | None = None,
     repo_root: Path | None = None,
 ) -> dict[str, Any] | None:
     """Persist locally, then offer the same envelope to the lifecycle fan-out.
@@ -543,7 +525,6 @@ def append_lifecycle_event(
         project_uuid=project_uuid,
         project_slug=project_slug,
         dedup_keys=dedup_keys,
-        mission_slug=mission_slug,
         repo_root=repo_root,
     )
     if envelope is not None:
@@ -554,47 +535,6 @@ def append_lifecycle_event(
 # ---------------------------------------------------------------------------
 # Convenience helpers (per event type)
 # ---------------------------------------------------------------------------
-
-
-def emit_project_initialized(
-    repo_root: Path,
-    *,
-    project_uuid: str,
-    project_slug: str | None,
-    actor: str = "cli",
-    runtime_version: str | None = None,
-    initialized_at: str | None = None,
-) -> dict[str, Any] | None:
-    """Record a local ``ProjectInitialized`` event for *repo_root*.
-
-    Idempotent on ``project_uuid``: re-running ``spec-kitty init`` (or any
-    bootstrap flow) on an already-initialized project is a no-op.
-
-    The payload is constructed via the canonical
-    :class:`spec_kitty_events.project_lifecycle.ProjectInitializedPayload`
-    so producer-time validation rejects any field that drifts from the
-    contract (issues Priivacy-ai/spec-kitty#1198 / #1200).
-    """
-    from spec_kitty_events.project_lifecycle import ProjectInitializedPayload
-
-    log_path = project_event_log_path(repo_root)
-    payload = ProjectInitializedPayload(
-        project_uuid=project_uuid,
-        project_slug=project_slug,
-        actor=actor,
-        runtime_version=runtime_version,
-        initialized_at=_iso_str_to_datetime(initialized_at) or now_utc(),
-    ).model_dump(mode="json", exclude_none=False)
-    return append_lifecycle_event(
-        log_path,
-        PROJECT_INITIALIZED,
-        payload,
-        aggregate_id=project_uuid,
-        aggregate_type="Project",
-        project_uuid=project_uuid,
-        project_slug=project_slug,
-        dedup_keys={"project_uuid": project_uuid},
-    )
 
 
 def _resolve_local_actor() -> str:
@@ -695,7 +635,6 @@ def emit_mission_created_local(
         project_uuid=project_uuid,
         project_slug=project_slug,
         dedup_keys={"mission_slug": mission_slug},
-        mission_slug=mission_slug,
         repo_root=repo_root,
     )
 
@@ -791,7 +730,6 @@ def emit_artifact_phase_local(
         project_uuid=project_uuid,
         project_slug=project_slug,
         dedup_keys=dedup,
-        mission_slug=mission_slug,
         repo_root=repo_root,
     )
 
@@ -893,7 +831,6 @@ def emit_wp_created_local(
         project_uuid=project_uuid,
         project_slug=project_slug,
         dedup_keys={"mission_slug": mission_slug, "wp_id": wp_id},
-        mission_slug=mission_slug,
         repo_root=repo_root,
     )
 
@@ -946,7 +883,6 @@ def emit_reviewer_self_approval(
             "intended_reviewer": intended_reviewer,
             "failure_reason": failure_reason,
         },
-        mission_slug=mission_slug,
     )
 
 
@@ -1029,7 +965,6 @@ def emit_mission_reopened(
         project_uuid=project_uuid,
         project_slug=project_slug,
         # No dedup_keys: append-each.
-        mission_slug=mission_slug,
     )
 
 
@@ -1112,7 +1047,6 @@ def emit_follow_up_recorded(
         project_uuid=project_uuid,
         project_slug=project_slug,
         dedup_keys=dedup_keys,
-        mission_slug=mission_slug,
     )
 
 
@@ -1191,7 +1125,6 @@ def has_non_bootstrap_status_history(feature_dir: Path) -> bool:
 
 
 __all__ = [
-    "PROJECT_INITIALIZED",
     "MISSION_CREATED",
     "SPECIFY_STARTED",
     "SPECIFY_COMPLETED",
@@ -1208,12 +1141,10 @@ __all__ = [
     "is_authoritative_non_lane_event_type",
     "is_rewritten_lifecycle_envelope",
     "MISSION_EVENTS_FILENAME",
-    "project_event_log_path",
     "mission_event_log_path",
     "fanout_lifecycle_event",
     "append_lifecycle_event",
     "has_lifecycle_event",
-    "emit_project_initialized",
     "emit_mission_created_local",
     "emit_artifact_phase_local",
     "emit_artifact_phase",

@@ -13,9 +13,9 @@ core's copies of the events service and contracts"*, 2026-11-01, ``Refs #6915``,
 Removing the tools also removed the only in-core assertion that the CLI's copy of the
 vocabulary matches the package that owns it. This module restores that assertion without
 restoring the mistake: the value cases compare *values*, never declarations, so they can
-never re-create the deadlock #6876 records. The twelve have been imports from
+never re-create the deadlock #6876 records. The eleven have been imports from
 ``spec_kitty_events`` since #6447, and
-:func:`test_the_twelve_are_imported_not_redeclared` fails if a second copy grows back.
+:func:`test_the_eleven_are_imported_not_redeclared` fails if a second copy grows back.
 
 The CLI's membership is deliberately narrower than the package's vocabulary:
 ``LIFECYCLE_EVENT_TYPES`` feeds ``AUTHORITATIVE_NON_LANE_EVENT_TYPES`` (which
@@ -36,11 +36,10 @@ from specify_cli.status import lifecycle_events as lifecycle
 
 pytestmark = [pytest.mark.fast]
 
-#: The twelve CLI lifecycle constant names, not the package's separate
+#: The eleven CLI lifecycle constant names, not the package's separate
 #: ``CANONICAL_LIFECYCLE_EVENT_TYPES``. Each is exported at the ``spec_kitty_events``
 #: top level from the pinned floor (``>=11.5.0,<12``).
 LIFECYCLE_CONSTANT_NAMES = (
-    "PROJECT_INITIALIZED",
     "MISSION_CREATED",
     "SPECIFY_STARTED",
     "SPECIFY_COMPLETED",
@@ -89,7 +88,7 @@ def _wide_vocabulary() -> set[str]:
     Neither package set is the CLI's vocabulary on its own — ``CANONICAL_LIFECYCLE_EVENT_TYPES``
     lacks ``MissionCreated``/``MissionReopened``/``FollowUpRecorded``, and
     ``MISSION_EVENT_TYPES`` lacks the project/spec/plan/tasks/WP types — so the comparison
-    uses their union (22 values on 11.3.0, ten wider than the CLI's twelve).
+    uses their union (22 values on 11.3.0, eleven wider than the CLI's eleven).
     """
     return _package_set("CANONICAL_LIFECYCLE_EVENT_TYPES") | _package_set("MISSION_EVENT_TYPES")
 
@@ -104,15 +103,15 @@ def test_cli_lifecycle_constant_matches_the_package(name: str) -> None:
     )
 
 
-def test_lifecycle_event_types_is_exactly_the_twelve() -> None:
-    """``LIFECYCLE_EVENT_TYPES`` is exactly the CLI's twelve values, no more, no less."""
+def test_lifecycle_event_types_is_exactly_the_eleven() -> None:
+    """``LIFECYCLE_EVENT_TYPES`` is exactly the CLI's eleven values, no more, no less."""
     expected = {_package_value(name) for name in LIFECYCLE_CONSTANT_NAMES}
     actual = set(lifecycle.LIFECYCLE_EVENT_TYPES)
-    # Keep twelve distinct values even if imported package names alias one another.
+    # Keep eleven distinct values even if imported package names alias one another.
     assert len(actual) == len(LIFECYCLE_CONSTANT_NAMES), (
         f"LIFECYCLE_EVENT_TYPES has {len(actual)} members, expected {len(LIFECYCLE_CONSTANT_NAMES)}: {sorted(actual)}"
     )
-    assert actual == expected, f"LIFECYCLE_EVENT_TYPES drifted from the CLI's twelve; missing {sorted(expected - actual)}, unexpected {sorted(actual - expected)}"
+    assert actual == expected, f"LIFECYCLE_EVENT_TYPES drifted from the CLI's eleven; missing {sorted(expected - actual)}, unexpected {sorted(actual - expected)}"
 
 
 def test_cli_vocabulary_is_deliberately_narrower_than_the_package() -> None:
@@ -120,7 +119,7 @@ def test_cli_vocabulary_is_deliberately_narrower_than_the_package() -> None:
 
     A package release that adds a lifecycle type the CLI does not emit must stay green:
     the assertion is subset + strictness, never an exact difference set. A package
-    release that *narrows* below the CLI's twelve is a red here, which is the signal to
+    release that *narrows* below the CLI's eleven is a red here, which is the signal to
     take a decision rather than to widen the CLI silently. Equality with the CLI's set
     also fails: revisit the deliberately-narrower premise, not the CLI's behavior.
     """
@@ -163,13 +162,13 @@ def _module_level_string_bindings(tree: ast.Module) -> dict[str, str]:
     return bound
 
 
-def test_the_twelve_are_imported_not_redeclared() -> None:
+def test_the_eleven_are_imported_not_redeclared() -> None:
     """The CLI keeps no second copy of the vocabulary (#6447).
 
     #6447 was filed because ``status/lifecycle_events.py`` hand-copied the twelve
     event-type strings, and a copy can drift from the package that owns them. The value
     cases above would still be green under a copy that happens to match today, so this
-    case pins the structural fact instead: none of the twelve is bound to a module-level
+    case pins the structural fact instead: none of the eleven is bound to a module-level
     string literal, i.e. each one arrives from ``spec_kitty_events``.
     """
     tree = ast.parse(Path(lifecycle.__file__).read_text(encoding="utf-8"))

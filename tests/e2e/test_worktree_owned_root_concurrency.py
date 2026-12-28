@@ -339,8 +339,8 @@ def _common_lock_files(primary: Path) -> list[Path]:
 
     Lock persistence semantics (HIC-M2-DISPOSITIONS-2026-08-22 item 1,
     F2-T2; migrated onto the canonical primitive by mission
-    cross-os-primitive-unification WP05/#4714): ``feature_status_lock`` /
-    ``project_event_log_lock`` (``specify_cli.status.locking``) are backed by
+    cross-os-primitive-unification WP05/#4714): ``feature_status_lock``
+    (``specify_cli.status.locking``) is backed by
     ``kernel.locks.machine_file_lock``. Each acquisition writes a
     ``LockRecord`` payload into its ``*.status.lock`` marker while held, and
     release TRUNCATES that marker back to zero bytes rather than unlinking it

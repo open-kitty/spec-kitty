@@ -146,7 +146,7 @@ Terms describing Spec Kitty's append-only event model, replay behavior, and syst
 
 | | |
 |---|---|
-| **Definition** | The reader's resumable position in `spec-kitty events tail` -- a byte offset into the selected log of a named Mission (`status.events.jsonl` by default; `--log` selects `decisions`, `mission`, `run`, `glossary`, `ops` or `canonical`), plus a content invariant (a fixed-size SHA-256 hex digest of the last-consumed line/boundary bytes at that offset, never the raw bytes themselves) used to re-verify on every poll that growth at that offset is a true continuation and not a rollback-then-regrow landing back at or above the same size. Always caller-supplied/caller-owned: `events tail` is stateless across invocations and never persists cursor or resume state to disk anywhere. |
+| **Definition** | The reader's resumable position in `spec-kitty events tail` -- a byte offset into the selected log of a named Mission (`status.events.jsonl` by default; `--log` selects `decisions`, `mission`, `run`, `glossary` or `ops`), plus a content invariant (a fixed-size SHA-256 hex digest of the last-consumed line/boundary bytes at that offset, never the raw bytes themselves) used to re-verify on every poll that growth at that offset is a true continuation and not a rollback-then-regrow landing back at or above the same size. Always caller-supplied/caller-owned: `events tail` is stateless across invocations and never persists cursor or resume state to disk anywhere. |
 | **Context** | System Events |
 | **Status** | candidate |
 | **Applicable to** | `3.x` |
