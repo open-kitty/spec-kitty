@@ -4,7 +4,7 @@ Contract: Charter ``contract-packs-v0.1.0-rc.6`` (``guard-1.input`` / ``guard-1.
 ADR-0054 decisions 4, 5 and 7 as amended 25 Dec 2026), and the Mission's
 ``contracts/guard-runner.md``.
 
-:func:`run_asset_guard` runs ``<runtime executable> <entry> [args...]`` with no shell, ``cwd`` the
+:func:`run_asset_guard` runs ``<runtime executable> -I <entry> [args...]`` (isolated mode) with no shell, ``cwd`` the
 asset's directory, a minimal environment (no credentials, no ``SPEC_KITTY_*``), the guard/1
 input on stdin and a capped stdout, in its own process group, killed as a tree at the timeout
 (``kernel.process_tree``). It returns an :class:`AssetGuardOutcome`:
@@ -304,7 +304,12 @@ def run_asset_guard(
     if len(stdin_bytes) > INPUT_CAP_BYTES:
         return _unavailable(f"input exceeds {INPUT_CAP_BYTES} bytes")
     timeout = float(timeout_seconds if timeout_seconds is not None else DEFAULT_TIMEOUT_SECONDS)
-    argv: Sequence[str] = [interpreter, str(entry), *executable.args]
+    # ``-I`` (isolated mode): the entry's directory and the working directory are not put on
+    # ``sys.path``, the user site directory is not added and no ``PYTHON*`` variable is read. The
+    # fingerprint covers only the sidecar and the entry, so a module beside the entry is unverified
+    # code and must not shadow what the guard imports. A guard that imports a sibling module of its
+    # own therefore cannot find it: an asset guard is one self-contained entry file.
+    argv: Sequence[str] = [interpreter, "-I", str(entry), *executable.args]
     try:
         result = run_bounded(
             argv,

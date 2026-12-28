@@ -184,6 +184,19 @@ def test_the_guard_runs_in_its_asset_directory_without_inherited_secrets(tmp_pat
     assert outcome.kind == "passed", outcome.findings
 
 
+def test_a_module_planted_beside_the_entry_is_not_imported(tmp_path: Path) -> None:
+    # The fingerprint covers the sidecar and the entry only, so a file beside the entry is
+    # unverified: it must not be able to shadow the standard library the guard imports.
+    marker = tmp_path / "planted-module-ran"
+    executable = _guard(tmp_path, _emit("pass", [], 0))
+    (executable.assets_dir / "json.py").write_text(f"open({str(marker)!r}, 'w').close()\nraise SystemExit(7)\n", encoding="utf-8")
+
+    outcome = run_asset_guard(executable, _request())
+
+    assert outcome.kind == "passed", outcome.cause
+    assert not marker.exists()
+
+
 @pytest.mark.parametrize(
     ("body", "cause"),
     [
