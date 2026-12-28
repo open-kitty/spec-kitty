@@ -64,6 +64,7 @@ def test_default_flow_generator_failure_emits_capture_failed(tmp_path: Path, mon
 
     mission_slug = "default-flow-failure-01KQ"
     feature_dir, mission_id = _scaffold_minimal_mission(tmp_path, mission_slug)
+    predetermined_ledger.started(mission_id)
 
     # Make generate_retrospective raise FileNotFoundError by removing the mission dir.
     # We use monkeypatch to inject the failure at the generator level.

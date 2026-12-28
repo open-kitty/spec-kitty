@@ -1816,8 +1816,9 @@ class TestBackfillEmitSkipped:
         record_path = mission_dir / "retrospective.yaml"
         record_path.write_text("existing: true\n", encoding="utf-8")
 
-        # Set up the kitty-specs Mission (meta.json + recorded definition) the row is addressed by
+        # Set up the kitty-specs Mission (meta.json + recorded definition, a started ledger) the row is addressed by
         seed_retro_mission(kitty_specs_dir / MISSION_SLUG_COMPLETED, MISSION_ID_COMPLETED, MISSION_SLUG_COMPLETED)
+        stubbed_events.read.serve_ledger(MISSION_ID_COMPLETED)
 
         with patch("specify_cli.cli.commands.retrospect.locate_project_root", return_value=repo_root):
             result = RUNNER.invoke(
@@ -2013,6 +2014,7 @@ def _build_retrospect_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, e
         "---\nwork_package_id: WP01\ntitle: The thing\nsubtasks: []\n---\n# WP01\n\nCovers FR-001.\n", encoding="utf-8"
     )
     record_mission_type(feature_dir)
+    events.read.serve_ledger(MISSION_ID_COMPLETED)  # MissionCreated started the Mission's ledger
     _walk_wp01_to_done(feature_dir, repo)
     _git(repo, "add", "--", ".kittify", "kitty-specs")
     _git(repo, "commit", "-q", "-m", "init")
@@ -2114,6 +2116,21 @@ class TestCreateHarness:
         warning = " ".join(strip_ansi(result.stderr).split())
         assert f"no RetrospectiveCaptured row was recorded for mission '{MISSION_SLUG_COMPLETED}' (EVENTS_SERVICE_ADDRESS_UNREACHABLE)" in warning
         assert "answered 401" in warning
+
+    def test_create_warns_when_the_mission_has_no_ledger(self, retrospect_project: RetrospectProject) -> None:
+        """A Mission whose ledger MissionCreated never started (pre-Events 13): the row is refused, nothing is
+        sent, the record is still written and committed, and the refusal is named on stderr."""
+        project = retrospect_project
+        project.events.read.served.pop(f"/api/v1/missions/{MISSION_ID_COMPLETED}")  # the stub serves no ledger
+
+        result = _create("--json")
+
+        assert result.exit_code == 0, result.output
+        assert json.loads(result.stdout)["result"] == "success"
+        assert project.record_path.is_file()
+        assert project.events.write.writes() == []
+        warning = " ".join(strip_ansi(result.stderr).split())
+        assert f"no RetrospectiveCaptured row was recorded for mission '{MISSION_SLUG_COMPLETED}' (MISSION_LEDGER_NOT_FOUND)" in warning
 
     def test_create_without_json_renders_the_authored_panel(self, retrospect_project: RetrospectProject) -> None:
         result = _create()

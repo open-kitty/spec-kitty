@@ -66,6 +66,7 @@ def test_strict_flow_skip_with_non_empty_reason(tmp_path: Path, monkeypatch: pyt
 
     mission_slug = "strict-flow-skip-01KQ"
     feature_dir, mission_id = _scaffold_minimal_mission(tmp_path, mission_slug)
+    predetermined_ledger.started(mission_id)
 
     # Resolve policy from the bare repo (no config → all defaults).
     policy, source_map = resolve_policy(tmp_path)

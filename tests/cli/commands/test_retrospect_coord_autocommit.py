@@ -45,9 +45,10 @@ _COMPLETED_AT = "2026-04-27T09:00:00+00:00"
 _WINDOW = ["--since", "2026-04-01", "--until", "2026-05-31"]
 
 
-def _completed_coord_mission(tmp_path: Path, *, target_branch: str = "main") -> tuple[CoordMission, Path]:
+def _completed_coord_mission(tmp_path: Path, events: StubbedEvents, *, target_branch: str = "main") -> tuple[CoordMission, Path]:
     """A coord mission whose only WP is ``done`` on the coordination branch; returns (mission, coord worktree)."""
     mission = build_coord_mission(tmp_path, target_branch=target_branch)
+    events.read.serve_ledger(mission.mission_id)  # MissionCreated started the Mission's ledger
     repo = mission.repo
     (repo / ".kittify").mkdir(exist_ok=True)
     (repo / ".kittify" / "config.yaml").write_text("auto_commit: true\n", encoding="utf-8")
@@ -103,7 +104,7 @@ def _register_for_backfill(mission: CoordMission) -> None:
 def test_create_commits_the_record_on_an_unprotected_target_and_sends_the_row(
     tmp_path: Path, canonical_home: None, monkeypatch: pytest.MonkeyPatch, stubbed_events: StubbedEvents
 ) -> None:
-    mission, coord_root = _completed_coord_mission(tmp_path, target_branch=_UNPROTECTED_TARGET)
+    mission, coord_root = _completed_coord_mission(tmp_path, stubbed_events, target_branch=_UNPROTECTED_TARGET)
     repo = mission.repo
     record_rel = f"kitty-specs/{mission.slug}/retrospective.yaml"
     message = f"chore(retrospective): author retrospective for {mission.slug}"
@@ -133,7 +134,7 @@ def test_create_commits_the_record_on_an_unprotected_target_and_sends_the_row(
 def test_create_on_a_protected_target_warns_about_the_record(
     tmp_path: Path, canonical_home: None, monkeypatch: pytest.MonkeyPatch, stubbed_events: StubbedEvents
 ) -> None:
-    mission, coord_root = _completed_coord_mission(tmp_path)
+    mission, coord_root = _completed_coord_mission(tmp_path, stubbed_events)
     repo = mission.repo
     record_rel = f"kitty-specs/{mission.slug}/retrospective.yaml"
     main_before = git_out(repo, "rev-parse", "main")
@@ -161,7 +162,7 @@ def test_create_on_a_protected_target_warns_about_the_record(
 def test_backfill_commits_the_record_and_sends_the_captured_row(
     tmp_path: Path, canonical_home: None, monkeypatch: pytest.MonkeyPatch, stubbed_events: StubbedEvents
 ) -> None:
-    mission, coord_root = _completed_coord_mission(tmp_path, target_branch=_UNPROTECTED_TARGET)
+    mission, coord_root = _completed_coord_mission(tmp_path, stubbed_events, target_branch=_UNPROTECTED_TARGET)
     repo = mission.repo
     _register_for_backfill(mission)
     record_rel = f"kitty-specs/{mission.slug}/retrospective.yaml"
@@ -186,7 +187,7 @@ def test_backfill_commits_the_record_and_sends_the_captured_row(
 
 
 def test_backfill_emit_skipped_sends_a_skipped_row(tmp_path: Path, canonical_home: None, monkeypatch: pytest.MonkeyPatch, stubbed_events: StubbedEvents) -> None:
-    mission, coord_root = _completed_coord_mission(tmp_path, target_branch=_UNPROTECTED_TARGET)
+    mission, coord_root = _completed_coord_mission(tmp_path, stubbed_events, target_branch=_UNPROTECTED_TARGET)
     repo = mission.repo
     assert _run(repo, monkeypatch, "create", "--mission", mission.slug).exit_code == 0
     _register_for_backfill(mission)
@@ -211,7 +212,7 @@ def test_backfill_emit_failures_sends_a_failed_row(
     tmp_path: Path, canonical_home: None, monkeypatch: pytest.MonkeyPatch, stubbed_events: StubbedEvents, fault: Exception, category: str
 ) -> None:
     """Injected: no real coord mission makes the deterministic generator fail."""
-    mission, coord_root = _completed_coord_mission(tmp_path, target_branch=_UNPROTECTED_TARGET)
+    mission, coord_root = _completed_coord_mission(tmp_path, stubbed_events, target_branch=_UNPROTECTED_TARGET)
     repo = mission.repo
     _register_for_backfill(mission)
     logs_before = _logs(mission, coord_root)

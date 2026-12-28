@@ -119,8 +119,9 @@ def make_gen_record(
 
 
 @pytest.fixture
-def mission(tmp_path: Path) -> Path:
-    """A Mission in ``kitty-specs/<slug>`` that can carry Mission-level rows."""
+def mission(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> Path:
+    """A Mission in ``kitty-specs/<slug>`` that can carry Mission-level rows (its ledger was started by MissionCreated)."""
+    predetermined_ledger.started(MISSION_ID)
     return seed_retro_mission(tmp_path / "kitty-specs" / MISSION_SLUG, MISSION_ID, MISSION_SLUG)
 
 

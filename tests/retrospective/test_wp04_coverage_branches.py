@@ -179,6 +179,7 @@ def test_record_exists_error_is_non_fatal(tmp_path: Path, monkeypatch: pytest.Mo
 
     mission_slug = "record-exists-test-01KQ"
     feature_dir, mission_id = _scaffold_minimal_mission(tmp_path, mission_slug)
+    predetermined_ledger.started(mission_id)
 
     # Make write_gen_record raise RecordExistsError.
     def _raise_exists(*args, **kwargs):
@@ -212,6 +213,7 @@ def test_write_io_error_emits_failure_and_re_raises(tmp_path: Path, monkeypatch:
 
     mission_slug = "write-io-error-test-01KQ"
     feature_dir, mission_id = _scaffold_minimal_mission(tmp_path, mission_slug)
+    predetermined_ledger.started(mission_id)
 
     def _raise_io(*args, **kwargs):
         raise OSError("Simulated write I/O error")

@@ -152,6 +152,7 @@ def test_captured_event_row_matches_persisted_record_and_report(tmp_path: Path, 
     ``findings_status``/counts/record path must equal the on-disk YAML and
     the reported JSON (report == event == disk).
     """
+    stubbed_events.read.serve_ledger(MISSION_ID_COMPLETED)
     record_path, result = _seed_and_invoke_update(tmp_path, emit_captured_replacement=None)
 
     assert result.exit_code == 0, result.output
