@@ -10,11 +10,10 @@
 # registry"). Each shard:
 #   * consumes the WP04 warmup composite (.github/actions/warmup) exactly
 #     once — no per-shard re-install (the #3283 kill in practice, T050);
-#   * selects its slice of the module's tests via greedy LPT
-#     (longest-processing-time-first) bin-packing — the SAME algorithm the
-#     registry used to size shard_count
-#     (tests/architectural/test_module_shard_registry.py::_lpt_bin_pack) —
-#     never round-robin or alphabetical;
+#   * selects its slice of the module's tests: scripts/ci/shard_select.py deals
+#     the collected tests round-robin over their sorted node ids, so shards are
+#     balanced by test count (operator ruling 2026-12-28 retired the measured
+#     shard timings) and every collected test runs in exactly one shard;
 #   * runs pytest with dotted `--cov=<target>` flags (never the path form)
 #     covering the FULL top-level package set derived from `src/` — not just
 #     the row's own `cov_target` (mission
@@ -179,7 +178,7 @@ jobs:
           # every other value here, per the #4355 interpolation hardening.
           echo "module-tests: declared cov_target (ownership record, not the measured set) for $MODULE = $COV_TARGET"
 
-      - name: Select this shard's tests (greedy-LPT bin-packing over the registry shard structure)
+      - name: Select this shard's tests (dealt by count over the registry shard structure)
         id: select
         shell: bash
         env:
@@ -193,7 +192,7 @@ jobs:
           venv_python="${{ steps.warmup.outputs.venv-path }}/bin/python"
           # The selection deselects the performance AND stress flows (they belong
           # to ci-nightly's dedicated lanes); the marker expression, the test-dir
-          # resolution and the greedy-LPT bin-packing all live in
+          # resolution and the deal by count all live in
           # scripts/ci/shard_select.py (MODULE_SELECTION_MARKER_EXPR). Each shard
           # runs SERIALLY -- parallelism is ACROSS shards via the matrix, not
           # within a shard (the suite is not intra-shard xdist-safe).
@@ -208,7 +207,7 @@ jobs:
           # FR-008, research D-06). The workflow serves every module and shard, so the
           # pre-test step below runs only where the selected list holds the test that
           # collects the universe -- decided from the list, never from a module name
-          # that would break silently when the test moves. The greedy-LPT split is per
+          # that would break silently when the test moves. The split is per
           # test; the `ci` module runs as one shard, and the condition names the one test
           # that uses `live_universe` (so a module that splits would run the step only on
           # the shard holding it) (tests/ci/test_ci_workflow_prestep_shape.py pins that it

@@ -1,8 +1,7 @@
-"""``scripts/ci/integration_next_shard.py`` selects one deterministic, LPT-balanced file shard (#7456)."""
+"""``scripts/ci/integration_next_shard.py`` selects one deterministic file shard, balanced by file count (#7456)."""
 
 from __future__ import annotations
 
-import json
 import subprocess
 import sys
 from pathlib import Path
@@ -10,7 +9,6 @@ from pathlib import Path
 import pytest
 
 from scripts.ci import integration_next_shard as shard
-from scripts.ci.shard_select import enumerate_base_files, stale_key_problems
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -26,77 +24,28 @@ def _tree(tmp_path: Path, names: dict[str, str]) -> Path:
     return tmp_path
 
 
-def _timings(tmp_path: Path, durations: dict[str, float]) -> Path:
-    path = tmp_path / "timings.json"
-    path.write_text(json.dumps({"battery_file_durations": {shard.SUITE: durations}}), encoding="utf-8")
-    return path
-
-
-def test_load_file_durations_reads_only_the_suite_table(tmp_path: Path) -> None:
-    path = tmp_path / "t.json"
-    path.write_text(json.dumps({"battery_file_durations": {shard.SUITE: {"a.py": 2, "b.py": 3.5}, "architectural": {"c.py": 9}}}), encoding="utf-8")
-    assert shard.load_file_durations(path) == {"a.py": 2.0, "b.py": 3.5}
-
-
-@pytest.mark.parametrize(
-    "payload", [None, [], {}, {"battery_file_durations": []}, {"battery_file_durations": {"other": {}}}, {"battery_file_durations": {shard.SUITE: []}}]
-)
-def test_load_file_durations_tolerates_a_missing_or_malformed_table(tmp_path: Path, payload: object) -> None:
-    path = tmp_path / "t.json"
-    if payload is not None:
-        path.write_text(json.dumps(payload), encoding="utf-8")
-    assert shard.load_file_durations(path) == {}
-
-
-def _live_files() -> tuple[str, ...]:
-    return tuple(enumerate_base_files(shard.ROOTS, root=_REPO_ROOT))
-
-
-def test_the_committed_timings_name_few_deleted_files() -> None:
-    """A key for a deleted file plans nothing, so a few are tolerated (#8399); a mass of them means a stale table."""
-    assert stale_key_problems(shard.load_file_durations(), _live_files()) == []
-
-
-def test_control_a_mass_of_deleted_files_is_reported() -> None:
-    live = [f"tests/integration/test_{i}.py" for i in range(10)]
-    durations = dict.fromkeys(live, 1.0)
-    assert stale_key_problems(durations, live[:9]) == []
-    assert stale_key_problems(durations, live[:8]) != []
-
-
-def test_the_heaviest_files_are_spread_over_distinct_shards() -> None:
-    live = set(_live_files())
-    durations = {path: seconds for path, seconds in shard.load_file_durations().items() if path in live}
-    heaviest = sorted(durations, key=durations.__getitem__, reverse=True)[: shard.SHARD_COUNT]
-    parts = shard.plan_shards(sorted(durations), durations, shard.SHARD_COUNT).parts
-    owners = {next(key for key, owned in parts.items() if file in owned) for file in heaviest}
-    assert len(owners) == shard.SHARD_COUNT
-
-
 def test_shard_files_selects_the_shard_and_is_stable(tmp_path: Path) -> None:
     root = _tree(tmp_path, {"tests/integration/test_a.py": "", "tests/integration/test_b.py": "", "tests/next/test_c.py": "", "tests/next/conftest.py": ""})
-    timings = _timings(tmp_path, {"tests/integration/test_a.py": 10.0, "tests/integration/test_b.py": 1.0, "tests/next/test_c.py": 1.0})
-    first, partition = shard.shard_files("1/2", root=root, timings_path=timings)
-    second, _ = shard.shard_files("2/2", root=root, timings_path=timings)
-    assert first == ("tests/integration/test_a.py",)
-    assert second == ("tests/integration/test_b.py", "tests/next/test_c.py")
+    first, partition = shard.shard_files("1/2", root=root)
+    second, _ = shard.shard_files("2/2", root=root)
+    assert first == ("tests/integration/test_a.py", "tests/next/test_c.py")
+    assert second == ("tests/integration/test_b.py",)
     assert set(first).isdisjoint(second)
-    assert partition.loads == {"1/2": 10.0, "2/2": 2.0}
+    assert sorted(partition.parts) == ["1/2", "2/2"]
+    assert shard.shard_files("1/2", root=root)[0] == first
 
 
-def test_untimed_new_file_is_owned_exactly_once_and_reported(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_a_new_file_is_owned_exactly_once(tmp_path: Path) -> None:
     root = _tree(tmp_path, {"tests/integration/test_a.py": "", "tests/integration/test_new.py": ""})
-    timings = _timings(tmp_path, {"tests/integration/test_a.py": 5.0, "tests/integration/stale.py": 1.0})
-    codes = [shard.main(["--shard", f"{n}/2", "--out", str(tmp_path / f"o{n}"), "--root", str(root), "--timings", str(timings)]) for n in (1, 2)]
+    codes = [shard.main(["--shard", f"{n}/2", "--out", str(tmp_path / f"o{n}"), "--root", str(root)]) for n in (1, 2)]
     owned = [(tmp_path / f"o{n}").read_text(encoding="utf-8").split() for n in (1, 2)]
     assert codes == [0, 0] and sorted(sum(owned, [])) == ["tests/integration/test_a.py", "tests/integration/test_new.py"]
-    assert "median" in capsys.readouterr().out
 
 
 def test_main_writes_one_path_per_line_and_creates_the_parent(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     root = _tree(tmp_path, {"tests/integration/test_a.py": "", "tests/next/test_c.py": ""})
     out = tmp_path / "deep" / "dir" / "shard.args"
-    assert shard.main(["--shard", "1/1", "--out", str(out), "--root", str(root), "--timings", str(tmp_path / "none.json")]) == 0
+    assert shard.main(["--shard", "1/1", "--out", str(out), "--root", str(root)]) == 0
     assert out.read_text(encoding="utf-8") == "tests/integration/test_a.py\ntests/next/test_c.py\n"
     assert "shard 1/1 owns 2 of 2 files" in capsys.readouterr().out
 
@@ -104,13 +53,13 @@ def test_main_writes_one_path_per_line_and_creates_the_parent(tmp_path: Path, ca
 def test_an_empty_shard_fails_closed_without_writing(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     root = _tree(tmp_path, {"tests/integration/test_a.py": ""})
     out = tmp_path / "empty.args"
-    assert shard.main(["--shard", "2/2", "--out", str(out), "--root", str(root), "--timings", str(tmp_path / "none.json")]) == shard.EXIT_NO_TESTS
+    assert shard.main(["--shard", "2/2", "--out", str(out), "--root", str(root)]) == shard.EXIT_NO_TESTS
     assert not out.exists()
     assert "::error::integration-next-shard: shard 2/2 owns no test file" in capsys.readouterr().out
 
 
 def test_an_empty_universe_fails_closed(tmp_path: Path) -> None:
-    assert shard.main(["--shard", "1/2", "--out", str(tmp_path / "x"), "--root", str(tmp_path), "--timings", str(tmp_path / "none.json")]) == shard.EXIT_NO_TESTS
+    assert shard.main(["--shard", "1/2", "--out", str(tmp_path / "x"), "--root", str(tmp_path)]) == shard.EXIT_NO_TESTS
 
 
 @pytest.mark.parametrize("spec", ["0/4", "5/4", "1", "a/b", "1/0"])

@@ -131,13 +131,9 @@ WORKFLOW_FILES: tuple[str, ...] = (
     # ``ci-quality.yml`` again when it retired the duplicate reporter.
     "ci-router.yml",
     "packs.yml",
-    # Added by mission per-pr-shard-timings-recapture-friction-01M3H7V8 WP03:
-    # its ``strict-shard-timings-check`` job runs a real, directly-anchored
-    # ``uv run --frozen pytest tests/architectural/test_module_length_agreement.py
-    # tests/ci/test_battery_roster_budgets.py`` invocation on a schedule (the
-    # exact-count invariant's strict-mode home; the battery timing-table drift
-    # gates joined it per the 2026-10-18 operator ruling).
-    "ci-shard-recapture.yml",
+    # ``ci-shard-recapture.yml`` (mission per-pr-shard-timings-recapture-friction-01M3H7V8
+    # WP03) left this tuple when the shard-timings recapture was retired (operator ruling
+    # 2026-12-28): its scheduled strict lane ran the timing-agreement gates retired with it.
 )
 
 _COLLECT_PLUGIN = "tests.architectural._gate_collect_plugin"
@@ -1510,16 +1506,12 @@ def _battery_partition() -> BatteryPartition:
 
     Computed by the exact functions the WP05 plugin runs at collection time
     (``scripts/ci/shard_select.py`` via ``battery_partition_plugin``), from the
-    committed registry and timings -- never a second file list. Imported lazily
-    so the many consumers that never see a partitioned gate pay nothing.
+    committed registry -- never a second file list. Imported lazily so the many
+    consumers that never see a partitioned gate pay nothing.
     """
-    from scripts.ci.battery_partition_plugin import (
-        compute_partition,
-        load_spec_and_timings,
-    )
+    from scripts.ci.battery_partition_plugin import compute_partition, load_spec
 
-    spec, timings = load_spec_and_timings(REPO_ROOT)
-    return compute_partition(spec, REPO_ROOT, timings)
+    return compute_partition(load_spec(REPO_ROOT), REPO_ROOT)
 
 
 @functools.cache

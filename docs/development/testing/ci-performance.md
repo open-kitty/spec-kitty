@@ -3,7 +3,7 @@ title: CI performance and evidence boundaries
 description: Explain how CI reuses immutable inputs without weakening test and coverage evidence.
 doc_status: active
 kind: Explanation
-updated: '2026-11-02T00:00:00Z'
+updated: '2026-12-28T00:00:00Z'
 ---
 
 # CI performance and evidence boundaries
@@ -22,9 +22,9 @@ Warmup consumes the caller's checkout. It uses the actual locked events version 
 
 Cache capacity is an operational concern, not permission to delete all entries. Review actual size, access and dependency-key behavior before changing quotas or retention. Actions cache scope remains part of the trust boundary: PR-produced bytes must not become executable privileged default-branch input.
 
-## Timings describe test identities
+## Shards are balanced by count
 
-Fresh module timing captures retain node identities instead of attaching seconds by collection position. Unchanged identities keep measured weights; new tests receive a deterministic median fallback, and missing/stale identities are reported. Legacy positional captures cannot be assigned identities honestly merely because counts match. Recapture them through the existing capture command and review provenance rather than hand-labeling them.
+Shards are balanced by test count, not by measured time: `scripts/ci/shard_select.py` deals a module row's collected tests round-robin, and places the files of the architectural battery and the nightly `integration-next` shards by how many test functions each defines. The committed shard timings and their scheduled recapture were retired (operator ruling 2026-12-28). An untimed test is not an unexecuted test: every collected test still runs in exactly one shard, and imperfect balance costs minutes, never correctness.
 
 Do not blindly add shards while dispatch gaps dominate. An additional consolidation shard can reduce computation but repeats setup and consumes another runner slot. Evaluate the complete gate and keep per-test mutable repositories isolated. Module shards do not gain unrestricted internal parallelism from this optimization.
 

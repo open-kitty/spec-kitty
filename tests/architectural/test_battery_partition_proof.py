@@ -26,7 +26,6 @@ spawns pytest; the one collection-based test lives in
 
 from __future__ import annotations
 
-import json
 import re
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -45,7 +44,6 @@ pytestmark = [pytest.mark.architectural]
 
 _ROUTER: Final = gc.WORKFLOWS_DIR / "ci-router.yml"
 _REGISTRY: Final = gc.REPO_ROOT / ".github" / "ci-module-registry.yml"
-_TIMINGS: Final = gc.REPO_ROOT / ".github" / "ci-shard-timings.json"
 _BATTERY_ROOT: Final = "tests/architectural"
 _PLUGIN_ARGS: Final = "-p scripts.ci.battery_partition_plugin"
 _INJECTED: Final = "tests/architectural/test_zz_injected_unassigned.py"
@@ -69,17 +67,13 @@ def _spec() -> BatterySpec:
     return plugin.load_battery_spec(yaml.safe_load(_REGISTRY.read_text(encoding="utf-8")))
 
 
-def _timings(spec: BatterySpec) -> dict[str, float]:
-    return plugin.load_battery_timings(json.loads(_TIMINGS.read_text(encoding="utf-8")), spec.timings_key)
-
-
 def _reference_base_files(spec: BatterySpec) -> frozenset[str]:
     base = spec.base
     return frozenset(shard_select.enumerate_base_files(base.paths, deselect=base.deselect, root=gc.REPO_ROOT))
 
 
 def _reference_parts(spec: BatterySpec) -> Mapping[str, frozenset[str]]:
-    result = shard_select.battery_parts(sorted(_reference_base_files(spec)), spec.roster_paths, spec.shard_count, _timings(spec))
+    result = shard_select.battery_parts(sorted(_reference_base_files(spec)), spec.roster_paths, spec.shard_count, root=gc.REPO_ROOT)
     return result.parts
 
 
@@ -476,19 +470,12 @@ def test_always_on_lanes_of_the_live_router_own_exactly_the_registry_deselects()
     assert _always_on_files(_ROUTER) == frozenset(_spec().base.deselect)
 
 
-def test_injected_file_without_timing_is_assigned_to_exactly_one_leg() -> None:
+def test_injected_new_file_is_assigned_to_exactly_one_leg() -> None:
     spec = _spec()
-    parts = shard_select.battery_parts([*sorted(_reference_base_files(spec)), _INJECTED], spec.roster_paths, spec.shard_count, _timings(spec))
+    parts = shard_select.battery_parts([*sorted(_reference_base_files(spec)), _INJECTED], spec.roster_paths, spec.shard_count, root=gc.REPO_ROOT)
     homes = [key for key, files in parts.parts.items() if _INJECTED in files]
     assert len(homes) == 1
     assert homes[0] != _FAST
-    assert _INJECTED in parts.resolution.missing
-
-
-def test_missing_timing_report_names_the_injected_file(capsys: pytest.CaptureFixture[str]) -> None:
-    parts = shard_select.battery_parts(["a.py", "b.py", _INJECTED], [], 2, {"a.py": 5.0, "b.py": 3.0})
-    shard_select.report_mismatch(parts.resolution, label="battery")
-    assert _INJECTED in capsys.readouterr().out
 
 
 # ---------------------------------------------------------------------------
@@ -584,7 +571,7 @@ def enumeration_divergences(
 
 def _plugin_keeps() -> Callable[[str, str], bool]:
     spec = _spec()
-    partition = plugin.compute_partition(spec, gc.REPO_ROOT, _timings(spec))
+    partition = plugin.compute_partition(spec, gc.REPO_ROOT)
     states = {key: plugin.build_state(plugin.parse_part(key), spec, partition) for key in _expected_partitions(spec.shard_count)}
     return lambda requested, file: not plugin.ignores_file(file, states[requested])
 

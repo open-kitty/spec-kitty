@@ -6,9 +6,10 @@ mission's load-bearing invariants from a one-time acceptance check
 into an always-on architectural gate, so the mission's outcome cannot silently rot on
 ``main`` after the mission branch merges:
 
-* **T015** -- a module whose ``shard_count`` moved (or is a brand-new row) this mission
-  carries fresh, parity-checked capture provenance (closes the uniform-weight
-  degradation; NFR-003/SC-002).
+* **T015** (retired) -- a module whose ``shard_count`` moved carried fresh capture
+  provenance. It guarded the measured-time weights, which were retired with the shard
+  timings (operator ruling 2026-12-28): shards are balanced by test count, so a
+  ``shard_count`` change needs no measurement.
 * **T016** -- a registry reason that claims a marker lane is honest: the tree it
   covers actually carries that ``@pytest.mark.<lane>`` (the #2979 disguised-snapshot
   class).
@@ -22,7 +23,7 @@ into an always-on architectural gate, so the mission's outcome cannot silently r
   the base ref) is durably, re-runnably selected per-PR by
   :func:`scripts.ci.gate_selection.select_modules` (Renata F3 / Paula F3).
 
-T015 and T019 both diff the live registry against the resolved base ref (see
+T019 diffs the live registry against the resolved base ref (see
 ``_resolve_base_ref``: ``origin/main`` preferred, ``main`` as fallback -- a fresh
 CI checkout via ``actions/checkout`` is a detached HEAD with no local
 ``refs/heads/main``, only ``refs/remotes/origin/main``, so a bare ``main`` lookup
@@ -34,17 +35,17 @@ tests SKIP rather than hard-error. On ``main`` itself that diff is empty (zero n
 diff post-merge) -- both guards are written to pass vacuously in that case rather
 than red every PR forever after this mission lands.
 
-**Honest framing: T015/T019 are transitional, not enduring.** Both diff against a
-base ref and no-op (return early) once head == base -- so post-merge, on ``main``
-itself, they assert nothing. T016 and T017 (and the other 25 lifted gates in this
+**Honest framing: T019 is transitional, not enduring.** It diffs against a
+base ref and no-ops (returns early) once head == base -- so post-merge, on ``main``
+itself, it asserts nothing. T016 and T017 (and the other 25 lifted gates in this
 mission) are ENDURING: they assert against the current tree unconditionally,
 regardless of any base ref. Durable, permanent post-merge protection against a
 test directory silently falling out of module-shard coverage comes from the
 always-on ``test_module_shard_registry.py::test_every_test_directory_is_claimed_once_or_recorded_out_of_matrix``,
-not from T015/T019 -- those two exist to prove *this mission's own* registry
-changes were captured/selected correctly while they are still a diff.
+not from T019 -- it exists to prove *this mission's own* registry
+changes were selected correctly while they are still a diff.
 
-Loads (registry/timings/base-registry) happen lazily inside each test, mirroring
+Loads (registry/base-registry) happen lazily inside each test, mirroring
 ``test_module_shard_registry.py``'s own discipline, so a missing artefact reds for
 the right reason rather than an import-time crash. This file imports that module's
 loaders/constants (DRY) and must never edit it.
@@ -66,7 +67,6 @@ from scripts.ci.gate_selection import select_modules
 from tests.architectural.test_module_shard_registry import (
     _REPO_ROOT,
     _load_registry,
-    _load_timings,
     _modules,
 )
 
@@ -74,7 +74,6 @@ pytestmark = [pytest.mark.architectural]
 
 _MISSION_ROOT = _REPO_ROOT / "kitty-specs" / "decide-out-of-matrix-test-dirs-01M2TKC7"
 _MISSION_EVIDENCE_DIR = _MISSION_ROOT / "analysis" / "evidence"
-_CAPTURE_FLOOR_PATH = _MISSION_EVIDENCE_DIR / "capture-floor.txt"
 
 _MARKER_LANES = ("corpus", "windows_ci", "performance", "e2e", "interpreter", "stress", "nightly")
 # A reason "claims" a marker lane only when it names the marker right after the
@@ -107,7 +106,7 @@ def _resolve_base_ref(cwd: Path) -> str:
 
     A missing base ref is a checkout/environment condition, not a code-invariant
     violation -- when neither candidate resolves, this skips the calling test
-    rather than raising, so the base-diff gates (T015/T019) never hard-error on a
+    rather than raising, so the base-diff gate (T019) never hard-error on a
     checkout that simply lacks both refs.
     """
     for ref in _BASE_REF_CANDIDATES:
@@ -142,62 +141,6 @@ def _out_of_matrix_entries(registry: dict[str, Any]) -> list[dict[str, Any]]:
     entries = registry.get("out_of_matrix_test_dirs", [])
     assert isinstance(entries, list), "out_of_matrix_test_dirs must be a list of {reason, dirs} entries"
     return entries
-
-
-# ---------------------------------------------------------------------------
-# T015 -- evidence parity + freshness for changed shard_count rows
-# ---------------------------------------------------------------------------
-def _changed_shard_count_modules(head: dict[str, Any], base: dict[str, Any]) -> list[str]:
-    base_counts = {row["module"]: row.get("shard_count") for row in _modules(base)}
-    return [row["module"] for row in _modules(head) if row.get("shard_count") != base_counts.get(row["module"])]
-
-
-def _capture_floor() -> str:
-    assert _CAPTURE_FLOOR_PATH.exists(), f"capture floor missing: {_CAPTURE_FLOOR_PATH.relative_to(_REPO_ROOT)}"
-    floor = _CAPTURE_FLOOR_PATH.read_text(encoding="utf-8").strip()
-    assert floor, f"capture floor file is empty: {_CAPTURE_FLOOR_PATH}"
-    return floor
-
-
-def _parity_and_freshness_problems(changed: list[str], timings: dict[str, Any], floor: str) -> list[str]:
-    provenance = timings.get("module_capture_provenance", {})
-    durations = timings.get("module_test_durations", {})
-    counts = timings.get("module_test_count", {})
-    problems: list[str] = []
-    for module in changed:
-        prov = provenance.get(module)
-        if not prov:
-            problems.append(f"{module}: shard_count changed vs main but no module_capture_provenance entry")
-            continue
-        measured = prov.get("unique_tests_measured")
-        n_durations = len(durations.get(module, []))
-        n_count = counts.get(module)
-        if not (measured == n_durations == n_count):
-            problems.append(f"{module}: parity mismatch unique_tests_measured={measured} len(module_test_durations)={n_durations} module_test_count={n_count}")
-        captured_at = str(prov.get("captured_at", ""))
-        if captured_at < floor:
-            problems.append(f"{module}: stale capture captured_at={captured_at!r} < floor {floor!r}")
-    return problems
-
-
-def test_evidence_parity_and_freshness_for_changed_modules() -> None:
-    """Every module whose ``shard_count`` moved (or is new) this mission is backed by
-    measured, parity-checked, floor-fresh capture provenance -- never a guess.
-
-    Inert when no module's ``shard_count`` differs from ``main`` (including on
-    ``main`` itself, post-merge) so this guard never reds an unrelated PR.
-    """
-    head = _load_registry()
-    base = _base_registry()
-    changed = _changed_shard_count_modules(head, base)
-    if not changed:
-        # No shard_count drift vs main -- nothing this mission promoted to verify.
-        return
-
-    timings = _load_timings()
-    floor = _capture_floor()
-    problems = _parity_and_freshness_problems(changed, timings, floor)
-    assert not problems, "evidence parity/freshness violations:\n" + "\n".join(problems)
 
 
 # ---------------------------------------------------------------------------

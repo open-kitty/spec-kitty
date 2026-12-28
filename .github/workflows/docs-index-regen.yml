@@ -12,7 +12,7 @@
 # `docs-lint`); the per-PR content check is
 # tests/docs/test_docs_index_regenerates_cleanly.py.
 #
-# Modelled on ci-shard-recapture.yml:
+# Modelled on the retired ci-shard-recapture.yml (operator ruling 2026-12-28):
 #   * The `regenerate` step runs the generators with NO credential (the script refuses
 #     to run when the PAT is in its environment) and records `changed`.
 #   * The `publish` step alone gets the PAT. It commits as the bot, force-pushes the
@@ -23,7 +23,7 @@
 #     per-PR CI like a human-authored one (a GITHUB_TOKEN push would not).
 #
 # Secret: DOCS_INDEX_REGEN_TOKEN, this workflow's own token (open-kitty/spec-kitty#6986; it
-# replaced the CHARTER_SHARD_RECAPTURE_TOKEN shared with ci-shard-recapture.yml on 2026-12-15).
+# replaced the CHARTER_SHARD_RECAPTURE_TOKEN shared with the since-retired ci-shard-recapture.yml on 2026-12-15).
 # A fine-grained PAT (or GitHub App token) for this repository only, with Contents: read and
 # write and Pull requests: read and write (Metadata: read is implied).
 #
@@ -40,13 +40,12 @@ on:
     paths:
       - 'docs/**'
   schedule:
-    # 05:37 UTC daily -- off a round minute and away from ci-nightly.yml (17 3 * * *)
-    # and ci-shard-recapture.yml (41 4 * * *).
+    # 05:37 UTC daily -- off a round minute and away from ci-nightly.yml (17 3 * * *).
     - cron: '37 5 * * *'
   workflow_dispatch:
 
 # Static, deliberately: every run pushes the SAME fixed branch, so overlapping runs
-# queue on one slot instead of racing on it (ci-shard-recapture.yml precedent).
+# queue on one slot instead of racing on it.
 concurrency:
   group: docs-index-regen
   cancel-in-progress: false

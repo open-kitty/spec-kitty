@@ -73,7 +73,7 @@ __all__ = [
 ]
 
 #: The PAT secret NAME (never a value): this workflow's own token (open-kitty/spec-kitty#6986),
-#: no longer shared with ``ci-shard-recapture.yml``. Never ``GITHUB_TOKEN``.
+#: no longer shared with the since-retired ``ci-shard-recapture.yml``. Never ``GITHUB_TOKEN``.
 SECRET_NAME = "DOCS_INDEX_REGEN_TOKEN"  # noqa: S105  # env-var name, not a secret value
 
 #: The repository the bot proposes to; a fork skips the publish phase.

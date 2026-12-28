@@ -47,7 +47,6 @@ _CI_CONFIG_PROBES = [
     pytest.param("pyproject.toml", id="pyproject.toml"),
     pytest.param("Makefile", id="Makefile"),
     pytest.param(".github/ci-module-registry.yml", id="ci-module-registry.yml"),
-    pytest.param(".github/ci-shard-timings.json", id="ci-shard-timings.json"),
 ]
 
 #: Probes whose module selection is the ``ci`` registry row (its roots are

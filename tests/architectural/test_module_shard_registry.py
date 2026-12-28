@@ -5,10 +5,10 @@ per-module CI test matrix (WP09 realizes it as a matrix over a bounded set of
 reusable workflows, never one workflow file per module) — is present,
 non-vacuous, covers every live ``src/**`` module in the WP05 retirement-scrub
 set (:mod:`tests.release.ci_retirement_scrub`) with no gaps and no divergent
-re-scrub, and that its ``shard_count`` balancing is *measured* (from the
-``--durations`` run recorded in ``.github/ci-shard-timings.json``, run-id
-captured) rather than guessed or derived from file counts, with inter-shard
-skew held to <=20% (NFR-005).
+re-scrub, and that every ``shard_count`` is a positive integer. Shards are
+balanced by test count (``scripts/ci/shard_select.deal``); the measured-duration
+skew check (NFR-005) was retired with the shard timings (operator ruling
+2026-12-28), as imperfect balance costs minutes, never correctness.
 
 Also asserts the T043 heavy-pole de-serialization decisions are encoded: the
 architectural pole de-serialized and described truthfully by
@@ -29,7 +29,7 @@ directory under ``tests/`` is claimed by exactly one registry row (mirrored
 in the registry's ``out_of_matrix_test_dirs`` inventory with a reason — a
 directory that is neither is silently unrun by every shard.
 
-Both YAML/JSON artefacts are loaded lazily inside each test (never at import
+The YAML/JSON artefacts are loaded lazily inside each test (never at import
 time) so a missing registry reds for the right reason — file absent — never
 an ``ImportError`` or a collection-time crash.
 """
@@ -44,7 +44,7 @@ from typing import Any
 import pytest
 
 from scripts.ci.gate_selection import load_router
-from scripts.ci.shard_select import enumerate_base_files, lpt_loads
+from scripts.ci.shard_select import enumerate_base_files
 from tests.architectural import _gate_coverage as gc
 from tests.architectural._ci_integrity_oracle import HEAVY_BATTERY_GATE
 
@@ -52,11 +52,9 @@ pytestmark = [pytest.mark.architectural, pytest.mark.fast]
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _REGISTRY_PATH = _REPO_ROOT / ".github" / "ci-module-registry.yml"
-_TIMINGS_PATH = _REPO_ROOT / ".github" / "ci-shard-timings.json"
 _SCRUB_PATH = _REPO_ROOT / "tests" / "release" / "ci_retirement_scrub.json"
 _WORKFLOWS_DIR = _REPO_ROOT / ".github" / "workflows"
 
-_MAX_SKEW = 0.20
 _REQUIRED_ROW_FIELDS = ("module", "roots", "cov_targets", "tier", "shard_count")
 
 
@@ -70,13 +68,6 @@ def _load_registry() -> dict[str, Any]:
 
     payload = yaml.safe_load(_REGISTRY_PATH.read_text(encoding="utf-8"))
     assert isinstance(payload, dict), f"{_REGISTRY_PATH} did not parse to a mapping"
-    return payload
-
-
-def _load_timings() -> dict[str, Any]:
-    if not _TIMINGS_PATH.exists():
-        pytest.fail(f"shard-timings artefact missing: {_TIMINGS_PATH.relative_to(_REPO_ROOT)} (WP08 T041 not yet delivered)")
-    payload: dict[str, Any] = json.loads(_TIMINGS_PATH.read_text(encoding="utf-8"))
     return payload
 
 
@@ -95,42 +86,6 @@ def _scrub_groups(scrub: dict[str, Any]) -> list[dict[str, Any]]:
     return list(scrub.get("groups", []))
 
 
-def _module_duration_seconds(timings: dict[str, Any], module: str) -> float:
-    """Total measured duration (seconds) attributed to *module* in the timings file."""
-    per_module = timings.get("module_duration_seconds", {})
-    value = per_module.get(module)
-    assert value is not None, f"timings file has no measured duration for module {module!r}"
-    assert isinstance(value, (int, float)), f"module {module!r} duration is not numeric: {value!r}"
-    return float(value)
-
-
-def _module_test_durations(timings: dict[str, Any], module: str) -> list[float]:
-    """The individual measured per-test durations (seconds) for *module*."""
-    per_module = timings.get("module_test_durations", {})
-    values = per_module.get(module)
-    assert values is not None, f"timings file has no per-test durations recorded for module {module!r}"
-    assert isinstance(values, list), f"module {module!r} test durations is not a list: {values!r}"
-    return [float(v) for v in values]
-
-
-def _lpt_bin_pack(durations: list[float], n: int) -> list[float]:
-    """Greedy LPT (longest-processing-time-first) bin loads for *n* bins.
-
-    Reuses the shared selector (``scripts/ci/shard_select.py``, C-010): the
-    algorithm ``module-tests.yml`` shards with is the algorithm that sizes
-    ``shard_count``. This gate's independence is about not trusting the
-    registry's *claim* (it re-derives the skew from the measured durations),
-    not about retyping the algorithm.
-    """
-    return lpt_loads(durations, n)
-
-
-def _skew_of(bins: list[float]) -> float:
-    if not bins or max(bins) <= 0:
-        return 0.0
-    return (max(bins) - min(bins)) / max(bins)
-
-
 # ---------------------------------------------------------------------------
 # DoD: non-vacuity floor
 # ---------------------------------------------------------------------------
@@ -139,16 +94,6 @@ def test_registry_present_and_non_vacuous() -> None:
     registry = _load_registry()
     modules = _modules(registry)
     assert modules, "module registry declares no modules (vacuous)"
-
-
-def test_timings_present_and_non_vacuous() -> None:
-    """The shard-timings artefact exists and records a real run (non-vacuous)."""
-    timings = _load_timings()
-    assert timings.get("run_id"), "timings file has no run_id — a real run must be captured (not asserted)"
-    assert timings.get("command"), "timings file does not record the pytest command that produced it"
-    per_module = timings.get("module_duration_seconds", {})
-    assert per_module, "timings file records no per-module durations (vacuous)"
-    assert sum(per_module.values()) > 0, "timings file's total measured duration is zero"
 
 
 # ---------------------------------------------------------------------------
@@ -267,58 +212,14 @@ def test_declared_test_dirs_exist_and_are_directories() -> None:
 
 
 # ---------------------------------------------------------------------------
-# DoD: shard_count is balanced on MEASURED duration — inter-shard skew <=20%
-# (NFR-005). Recomputed independently from the timings file, not trusted from
-# the registry's own claim.
+# #5510 FR-012 (partial #5086): the consolidation row, the longest module
+# pipeline, stays split. Moved here from the retired length-agreement gate.
 # ---------------------------------------------------------------------------
-def test_inter_shard_skew_within_twenty_percent() -> None:
-    """Recompute EVERY module's within-module shard skew from measured durations.
-
-    Independently re-derives the balance the registry claims: for each row,
-    greedy-LPT-pack its module's individual measured per-test durations
-    (``module_test_durations`` in the timings file) into ``shard_count`` bins
-    and require ``(max_bin - min_bin) / max_bin <= 20%`` (NFR-005). A module
-    with ``shard_count == 1`` trivially satisfies this (nothing to balance
-    against) — the check has bite precisely for the multi-shard modules the
-    duration-target sizing actually splits.
-    """
-    registry = _load_registry()
-    timings = _load_timings()
-    modules = _modules(registry)
-    assert modules, "no modules to check skew for"
-
-    problems: list[str] = []
-    worst_skew = 0.0
-    checked_multi_shard = 0
-    for row in modules:
-        name = row["module"]
-        shard_count = row["shard_count"]
-        durations = _module_test_durations(timings, name)
-        assert durations, f"module {name!r} has no recorded per-test durations"
-        bins = _lpt_bin_pack(durations, shard_count)
-        skew = _skew_of(bins)
-        worst_skew = max(worst_skew, skew)
-        if shard_count > 1:
-            checked_multi_shard += 1
-        if skew > _MAX_SKEW:
-            problems.append(f"module {name!r} (shard_count={shard_count}) recomputed skew {skew:.1%} exceeds {_MAX_SKEW:.0%}: bins={bins}")
-
-    assert not problems, "inter-shard skew exceeds the NFR-005 ceiling:\n" + "\n".join(problems)
-    assert checked_multi_shard >= 1, (
-        "no module needed more than one shard — the duration-target sizing never actually exercised the skew constraint (vacuous coverage of NFR-005)"
-    )
-
-
-# ---------------------------------------------------------------------------
-# T041: the timings artefact documents excluded/truncated directories (if any)
-# with a reason — never silent.
-# ---------------------------------------------------------------------------
-def test_timings_excluded_dirs_are_documented() -> None:
-    timings = _load_timings()
-    excluded = timings.get("excluded", [])
-    assert isinstance(excluded, list)
-    bad = [e for e in excluded if not (isinstance(e, dict) and e.get("path") and e.get("reason"))]
-    assert not bad, f"excluded entries must each carry a path and a reason: {bad}"
+def test_consolidation_registry_row_is_split() -> None:
+    rows = [row for row in _modules(_load_registry()) if row["module"] == "consolidation"]
+    assert len(rows) == 1, f"expected exactly one `consolidation` registry row, found {len(rows)}"
+    shard_count = rows[0].get("shard_count", 1)
+    assert shard_count >= 2, f"consolidation registry row has shard_count={shard_count}; #5510 FR-012 requires >= 2 so the longest module pipeline is split."
 
 
 # ---------------------------------------------------------------------------
@@ -379,8 +280,8 @@ def test_retired_integration_tier_is_rehomed_in_the_nightly_workflow() -> None:
 # scan_scopes (#6994): each gate's scan scope beyond its code scope -- a fact with no other home.
 _ARCHITECTURAL_KEYS = {"trigger", "deserialized", "workers", "base", "fast_gate", "shards", "scan_scopes"}
 _ARCHITECTURAL_BASE_KEYS = {"paths", "marker", "deselect"}
-_ARCHITECTURAL_FAST_GATE_KEYS = {"job", "max_file_budget_seconds", "max_total_measured_seconds", "roster"}
-_ARCHITECTURAL_SHARDS_KEYS = {"job", "shard_count", "granularity", "timings_key"}
+_ARCHITECTURAL_FAST_GATE_KEYS = {"job", "max_file_budget_seconds", "roster"}
+_ARCHITECTURAL_SHARDS_KEYS = {"job", "shard_count", "granularity"}
 _ROSTER_ENTRY_KEYS = {"path", "budget_seconds", "reason"}
 _ALWAYS_ON_ARCHITECTURAL_LANES = ("terminology", "layer-rules", "archive-freeze")
 _ROUTER_WORKFLOW = _WORKFLOWS_DIR / "ci-router.yml"
@@ -417,13 +318,11 @@ def test_special_tiers_architectural_schema() -> None:
     assert isinstance(shards["job"], str) and shards["job"]
     assert _is_positive_int(shards["shard_count"]) and shards["shard_count"] >= 2
     assert shards["granularity"] == "file"
-    assert isinstance(shards["timings_key"], str) and shards["timings_key"]
 
     fast = entry["fast_gate"]
     assert set(fast) == _ARCHITECTURAL_FAST_GATE_KEYS
     assert isinstance(fast["job"], str) and fast["job"]
     assert _is_positive_int(fast["max_file_budget_seconds"])
-    assert _is_positive_int(fast["max_total_measured_seconds"])
     roster = fast["roster"]
     assert roster, "the fast roster must not be empty (a fast gate that runs nothing is vacuous)"
     for item in roster:

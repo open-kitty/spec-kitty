@@ -14,8 +14,8 @@ Rules the plugin keeps
 ----------------------
 * **Every process computes the part.** Under ``--dist loadfile`` the xdist controller
   does not collect; the workers do. So the part is computed deterministically in the
-  controller *and* in every worker from the registry and the committed timings, through
-  the one enumeration and the one selector in ``scripts/ci/shard_select.py`` (C-010).
+  controller *and* in every worker from the registry, through the one enumeration and the
+  one selector in ``scripts/ci/shard_select.py`` (C-010), which deals the files by count.
   The controller ships a digest of its part in ``workerinput``; a worker whose own
   digest differs refuses to start (:func:`verify_worker_digest`).
 * **It only ignores enumerated test files outside the part.** ``pytest_ignore_collect``
@@ -36,13 +36,11 @@ Rules the plugin keeps
   scopes), the leg runs only the part's files listed there; every other file of the part is
   ignored like a foreign one. An unset or empty variable runs the whole part; a named file that
   is missing or lists nothing of the part fails closed (:class:`pytest.UsageError`).
-* **It never hides a timing mismatch.** The controller (once) reports files without a
-  timing through ``shard_select.report_mismatch`` (annotation + step-summary line), and
-  prints a per-part summary (files, predicted load, workers seen, slowest test, per-file
-  seconds; roster budget overruns and any test over 180 s as ``::warning::``) to the log
-  and ``$GITHUB_STEP_SUMMARY``. Runtime overruns are warnings only -- runner-hardware
-  spread is ~1.77x, so a hard runtime budget would mint a flake class; the static budget
-  check is a test.
+* **It reports what the part cost.** The controller prints a per-part summary (files,
+  workers seen, slowest test, per-file seconds; roster budget overruns and any test over
+  180 s as ``::warning::``) to the log and ``$GITHUB_STEP_SUMMARY``. Runtime overruns are
+  warnings only -- runner-hardware spread is ~1.77x, so a hard runtime budget would mint a
+  flake class.
 
 Standard library, ``pytest`` and the sibling CI helpers ``scripts.ci.battery_scope`` and
 ``scripts.ci.shard_select`` only; ``yaml`` is imported lazily.
@@ -51,7 +49,6 @@ Standard library, ``pytest`` and the sibling CI helpers ``scripts.ci.battery_sco
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import re
 from collections.abc import Collection, Iterable, Mapping, Sequence
@@ -68,7 +65,6 @@ from scripts.ci.shard_select import (
     battery_parts,
     enumerate_base_files,
     escape_workflow_command_message,
-    report_mismatch,
 )
 
 __all__ = [
@@ -89,8 +85,7 @@ __all__ = [
     "ignores_file",
     "invocation_mismatches",
     "load_battery_spec",
-    "load_battery_timings",
-    "load_spec_and_timings",
+    "load_spec",
     "normalise_deselect",
     "overrun_warnings",
     "parse_part",
@@ -115,8 +110,6 @@ _FAST: Final = "fast"
 _NUMBERED_PART: Final = re.compile(r"([0-9]+)/([0-9]+)")
 _REGISTRY_KEY_PATH: Final = "special_tiers.architectural"
 _DEFAULT_REGISTRY: Final = ".github/ci-module-registry.yml"
-_DEFAULT_TIMINGS: Final = ".github/ci-shard-timings.json"
-_TIMINGS_TABLE: Final = "battery_file_durations"
 _GITHUB_ACTIONS_ENV: Final = "GITHUB_ACTIONS"
 _STEP_SUMMARY_ENV: Final = "GITHUB_STEP_SUMMARY"
 _NODE_ID_SEPARATOR: Final = "::"
@@ -168,7 +161,7 @@ def part_problem(part: PartSpec, shard_count: int) -> str | None:
 
 
 # ---------------------------------------------------------------------------
-# Registry / timings -> typed spec
+# Registry -> typed spec
 # ---------------------------------------------------------------------------
 @dataclass(frozen=True)
 class RosterEntry:
@@ -196,12 +189,10 @@ class BatterySpec:
     base: BaseSelection
     fast_job: str
     max_file_budget_seconds: int
-    max_total_measured_seconds: int
     roster: tuple[RosterEntry, ...]
     shards_job: str
     shard_count: int
     granularity: str
-    timings_key: str
 
     @property
     def roster_paths(self) -> tuple[str, ...]:
@@ -277,25 +268,11 @@ def load_battery_spec(registry: Mapping[str, Any]) -> BatterySpec:
         ),
         fast_job=_text(fast, "job", where["fast_gate"]),
         max_file_budget_seconds=_count(fast, "max_file_budget_seconds", where["fast_gate"]),
-        max_total_measured_seconds=_count(fast, "max_total_measured_seconds", where["fast_gate"]),
         roster=_roster(fast, where["fast_gate"]),
         shards_job=_text(shards, "job", where["shards"]),
         shard_count=_count(shards, "shard_count", where["shards"]),
         granularity=_text(shards, "granularity", where["shards"]),
-        timings_key=_text(shards, "timings_key", where["shards"]),
     )
-
-
-def load_battery_timings(timings: Mapping[str, Any], key: str) -> dict[str, float]:
-    """``battery_file_durations[key]`` as ``{path: seconds}``; a missing table or key is ``{}``."""
-    tables = timings.get(_TIMINGS_TABLE) or {}
-    table = _mapping(tables, _TIMINGS_TABLE).get(key) or {}
-    result: dict[str, float] = {}
-    for file, seconds in _mapping(table, f"{_TIMINGS_TABLE}.{key}").items():
-        if isinstance(seconds, bool) or not isinstance(seconds, int | float):
-            raise ValueError(f"{_TIMINGS_TABLE}.{key}.{file}: expected a number")
-        result[str(file)] = float(seconds)
-    return result
 
 
 # ---------------------------------------------------------------------------
@@ -365,10 +342,10 @@ def worker_count_problem(numprocesses: int | None, workers: int, *, github_actio
 # ---------------------------------------------------------------------------
 # The part, in every process
 # ---------------------------------------------------------------------------
-def compute_partition(spec: BatterySpec, root: Path, timings: Mapping[str, float]) -> BatteryPartition:
+def compute_partition(spec: BatterySpec, root: Path) -> BatteryPartition:
     """The battery partition: the one enumeration, then the one selector (C-010)."""
     base_files = enumerate_base_files(spec.base.paths, deselect=spec.base.deselect, root=root)
-    return battery_parts(base_files, spec.roster_paths, spec.shard_count, timings)
+    return battery_parts(base_files, spec.roster_paths, spec.shard_count, root=root)
 
 
 def part_digest(files: Iterable[str]) -> str:
@@ -389,7 +366,6 @@ class PartitionState:
     part_files: frozenset[str]
     enumerated: frozenset[str]
     digest: str
-    predicted_load: float | None
     budgets: Mapping[str, int]
     scope: frozenset[str] | None = None
 
@@ -413,7 +389,7 @@ def build_state(part: PartSpec, spec: BatterySpec, partition: BatteryPartition, 
     budgets = {entry.path: entry.budget_seconds for entry in spec.roster} if part.is_fast else {}
     if scope is not None and not part_files & scope:
         raise pytest.UsageError(f"{_PREFIX}: {GATES_FILE_ENV} selects none of part {part.key}'s files; a leg with nothing to run must be skipped")
-    return PartitionState(part, part_files, enumerated, part_digest(part_files), partition.loads.get(part.key), budgets, scope)
+    return PartitionState(part, part_files, enumerated, part_digest(part_files), budgets, scope)
 
 
 def read_gates_file(env: Mapping[str, str]) -> frozenset[str] | None:
@@ -477,10 +453,9 @@ def escalated_exitstatus(current: int, outside: Sequence[str], *, scoped: bool =
     return current
 
 
-def summary_lines(part: PartSpec, *, file_count: int, predicted_load: float | None, stats: RunStats) -> list[str]:
-    """The per-part evidence block: part, files, predicted load, workers, slowest test, top files."""
-    load = "" if predicted_load is None else f", predicted load {predicted_load:.1f}s"
-    lines = [f"battery part {part.key}: {file_count} files{load}", f"workers seen: {', '.join(sorted(stats.workers)) or _SINGLE_PROCESS}"]
+def summary_lines(part: PartSpec, *, file_count: int, stats: RunStats) -> list[str]:
+    """The per-part evidence block: part, files, workers, slowest test, top files."""
+    lines = [f"battery part {part.key}: {file_count} files", f"workers seen: {', '.join(sorted(stats.workers)) or _SINGLE_PROCESS}"]
     slowest = stats.slowest()
     if slowest is not None:
         lines.append(f"slowest test: {slowest[0]} ({slowest[1]:.1f}s)")
@@ -542,7 +517,7 @@ class BatteryRuntime:
         session.exitstatus = escalated_exitstatus(session.exitstatus, self.outside_files(), scoped=self.state.scope is not None)
 
     def pytest_terminal_summary(self, terminalreporter: pytest.TerminalReporter) -> None:
-        lines = summary_lines(self.state.part, file_count=len(self.state.part_files), predicted_load=self.state.predicted_load, stats=self.stats)
+        lines = summary_lines(self.state.part, file_count=len(self.state.part_files), stats=self.stats)
         if self.state.scope is not None:
             lines.insert(
                 1, f"scoped run (#6994): {len(self.state.part_files & self.state.scope)} of {len(self.state.part_files)} files selected by the diff's scan scopes"
@@ -566,7 +541,6 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     group = parser.getgroup("battery-partition", "architectural battery partition")
     group.addoption("--battery-part", dest=_OPTION_DEST, default=None, metavar="PART", help="run one part of the battery: 'fast' or 'i/n'")
     group.addoption("--battery-registry", dest="battery_registry", default=None, metavar="PATH", help=f"module registry (default <rootpath>/{_DEFAULT_REGISTRY})")
-    group.addoption("--battery-timings", dest="battery_timings", default=None, metavar="PATH", help=f"shard timings (default <rootpath>/{_DEFAULT_TIMINGS})")
 
 
 def _read_registry(path: Path) -> Mapping[str, Any]:
@@ -578,35 +552,21 @@ def _read_registry(path: Path) -> Mapping[str, Any]:
     return _mapping(loaded, str(path))
 
 
-def _read_timings(path: Path) -> Mapping[str, Any]:
-    if not path.is_file():
-        raise pytest.UsageError(f"{_PREFIX}: timings file not found: {path}")
-    return _mapping(json.loads(path.read_text(encoding="utf-8")), str(path))
-
-
-def load_spec_and_timings(
-    root: Path,
-    registry: Path | None = None,
-    timings: Path | None = None,
-) -> tuple[BatterySpec, dict[str, float]]:
-    """The typed battery spec and its file timings, read from *root* (or the given files).
+def load_spec(root: Path, registry: Path | None = None) -> BatterySpec:
+    """The typed battery spec, read from *root* (or the given registry file).
 
     The one loader both this plugin and the static gate model use (D-24). Raises
     :class:`pytest.UsageError` for a missing file or a schema problem.
     """
-    registry = registry or root / _DEFAULT_REGISTRY
-    timings = timings or root / _DEFAULT_TIMINGS
     try:
-        spec = load_battery_spec(_read_registry(registry))
-        return spec, load_battery_timings(_read_timings(timings), spec.timings_key)
+        return load_battery_spec(_read_registry(registry or root / _DEFAULT_REGISTRY))
     except ValueError as error:
-        raise pytest.UsageError(f"{_PREFIX}: registry/timings schema problem -- {error}") from error
+        raise pytest.UsageError(f"{_PREFIX}: registry schema problem -- {error}") from error
 
 
-def _load_spec_and_timings(config: pytest.Config) -> tuple[BatterySpec, dict[str, float]]:
+def _load_spec(config: pytest.Config) -> BatterySpec:
     registry = config.getoption("battery_registry")
-    timings = config.getoption("battery_timings")
-    return load_spec_and_timings(config.rootpath, Path(registry) if registry else None, Path(timings) if timings else None)
+    return load_spec(config.rootpath, Path(registry) if registry else None)
 
 
 def _parse_requested_part(raw: str, spec: BatterySpec) -> PartSpec:
@@ -643,18 +603,17 @@ def pytest_configure(config: pytest.Config) -> None:
     raw = config.getoption(_OPTION_DEST)
     if raw is None:
         return
-    spec, timings = _load_spec_and_timings(config)
+    spec = _load_spec(config)
     part = _parse_requested_part(raw, spec)
     workerinput = getattr(config, "workerinput", None)
     if workerinput is None:
         _validate_invocation(config, spec)
-    partition = compute_partition(spec, config.rootpath, timings)
+    partition = compute_partition(spec, config.rootpath)
     state = build_state(part, spec, partition, read_gates_file(os.environ))
     config.stash[PARTITION_STATE_KEY] = state
     if workerinput is not None:
         verify_worker_digest(state, workerinput)
         return
-    report_mismatch(partition.resolution, label=f"battery {spec.timings_key}")
     config.pluginmanager.register(BatteryRuntime(state), "battery-partition-runtime")
 
 

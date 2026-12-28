@@ -24,7 +24,7 @@ from pathlib import Path
 # Support direct ``python3 scripts/ci/wait_for_artifacts.py`` invocation, which is
 # how ci-aggregate.yml runs this step (no editable install, cwd not on sys.path as
 # the repo root). Put the repo root on sys.path so the ``scripts.ci.*`` siblings
-# below import, mirroring select_source_artifacts.py / capture_shard_timings.py.
+# below import, mirroring select_source_artifacts.py.
 # Without this the step crashes at import with ``ModuleNotFoundError: No module
 # named 'scripts'`` — and because ci-aggregate only runs on main (workflow_run),
 # that crash cannot surface until after merge.

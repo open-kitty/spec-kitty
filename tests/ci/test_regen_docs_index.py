@@ -27,7 +27,8 @@ pytestmark = pytest.mark.fast
 
 FAKE_TOKEN = "fake-regen-token-not-a-real-secret"  # noqa: S105 (obviously-fake test value)
 WORKFLOW_PATH = regen.REPO_ROOT / ".github" / "workflows" / "docs-index-regen.yml"
-RECAPTURE_WORKFLOW_PATH = regen.REPO_ROOT / ".github" / "workflows" / "ci-shard-recapture.yml"
+#: The per-PR router pins the same action SHAs; the regeneration bot must not drift from them.
+ROUTER_WORKFLOW_PATH = regen.REPO_ROOT / ".github" / "workflows" / "ci-router.yml"
 _REAL_RUN = subprocess.run
 
 
@@ -385,14 +386,14 @@ def test_workflow_hands_the_pat_to_the_publish_step_only(workflow: dict[Any, Any
     assert "GITHUB_TOKEN" not in WORKFLOW_PATH.read_text(encoding="utf-8").split("jobs:", 1)[1]
 
 
-def test_workflow_checkout_persists_no_credential_and_pins_the_recapture_actions(workflow: dict[Any, Any]) -> None:
+def test_workflow_checkout_persists_no_credential_and_pins_the_router_actions(workflow: dict[Any, Any]) -> None:
     steps = _job(workflow)["steps"]
     checkout = next(step for step in steps if str(step.get("uses", "")).startswith("actions/checkout@"))
     assert checkout["with"] == {"persist-credentials": False}
-    recapture_text = RECAPTURE_WORKFLOW_PATH.read_text(encoding="utf-8")
+    router_text = ROUTER_WORKFLOW_PATH.read_text(encoding="utf-8")
     for step in steps:
         if "uses" in step:
-            assert f"uses: {step['uses']}" in recapture_text, f"{step['uses']} is not the SHA ci-shard-recapture.yml pins"
+            assert f"uses: {step['uses']}" in router_text, f"{step['uses']} is not the SHA ci-router.yml pins"
 
 
 def test_workflow_header_names_its_own_token_and_its_rights() -> None:

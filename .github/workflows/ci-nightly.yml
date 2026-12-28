@@ -1085,15 +1085,17 @@ jobs:
   # get faster; four jobs run it in parallel.
   #
   # Partition: `scripts/ci/integration_next_shard.py --shard <i>/4` -- a deterministic
-  # FILE-level LPT split (the battery's shard_select.battery_parts) weighted by
-  # battery_file_durations["integration_next"] in .github/ci-shard-timings.json. Each shard
+  # FILE-level split by test count (the battery's shard_select.battery_parts: each file
+  # weighs the test functions it defines, largest first onto the least-loaded shard;
+  # operator ruling 2026-12-28). Each shard
   # hands pytest its file list as an @argsfile (uploaded with the reports) under the same
   # `-n auto --dist loadfile` the single job used (file-scoped fixtures, per-worker HOME
   # isolation from WP04 conftest). A new test file lands in exactly one shard by itself;
   # `tests/architectural/test_integration_next_shard_coverage.py` proves every file runs
   # exactly once across the shards and that this block is wired consistently. The longest
   # single file (test_6715_lane_autowalk_guards.py, ~15-19 min of CLI lifecycles on ONE
-  # worker) is the floor of the lane and sits in shard 1, which is sized for it.
+  # worker) is the floor of the lane; every shard's cap is above it, whichever shard it
+  # is placed in.
   #
   # Same if: always() + set +e + exit-into-$GITHUB_ENV + terminal fail-loud (#4212) + FR-007
   # escalation pattern as the suites above, per shard: its own exit variable, reports,
@@ -1192,7 +1194,7 @@ jobs:
     if: (github.repository == 'open-kitty/spec-kitty' || github.event_name == 'workflow_dispatch')
     name: "Integration + next suite shard 2 (nightly-only, #4729, #7456)"
     runs-on: ubuntu-24.04
-    # #7456 / #6787: projected share of the 44:34 worst recorded single-job suite time (run 42442477189): 25% of the lane's weight in .github/ci-shard-timings.json, ~11 min projected. The first sharded nightly (run 42556248147) measured shard 3 at 12:30 and stopped shards 2 and 4 at their 13-minute step cap with no test failure, run 42570568758 then measured shards 2/3/4 at 17:21/13:02/16:05; caps 30/25 by operator ruling, re-derived from measured runs by operator ruling on #7981. The scheduled ci-shard-recapture.yml refreshes the lane's weights from these shards' xunit (recapture_battery_timings.py, #7913), so the partition tracks the measured load instead of a stale table.
+    # #7456 / #6787: projected share of the 44:34 worst recorded single-job suite time (run 42442477189): 25% of the lane's weight in the former .github/ci-shard-timings.json, ~11 min projected. The first sharded nightly (run 42556248147) measured shard 3 at 12:30 and stopped shards 2 and 4 at their 13-minute step cap with no test failure, run 42570568758 then measured shards 2/3/4 at 17:21/13:02/16:05; caps 30/25 by operator ruling, re-derived from measured runs by operator ruling on #7981. The lane's weights in that table were retired with the shard-timings recapture (operator ruling 2026-12-28): the files are placed by test count.
     # #7981: re-derived from nightlies #119-#121 (the measured spread across those runs is up to 1.5x per shard). The job cap is formula + 2. The pytest budget inside it is the inner 32-minute timeout, 5 minutes below the formula; the rest of the cap is grace for the SIGINT xunit write and uv start-up. The #5378 headroom gate checks the job cap, not the inner budget.
     # headroom (#5378): max-suite=23:45 runs=47028349514,46803127203,46618751907 formula=ceil((max+0:30)*1.5)
     timeout-minutes: 39
@@ -1279,7 +1281,7 @@ jobs:
     if: (github.repository == 'open-kitty/spec-kitty' || github.event_name == 'workflow_dispatch')
     name: "Integration + next suite shard 3 (nightly-only, #4729, #7456)"
     runs-on: ubuntu-24.04
-    # #7456 / #6787: projected share of the 44:34 worst recorded single-job suite time (run 42442477189): 25% of the lane's weight in .github/ci-shard-timings.json, ~11 min projected. The first sharded nightly (run 42556248147) measured shard 3 at 12:30 and stopped shards 2 and 4 at their 13-minute step cap with no test failure, run 42570568758 then measured shards 2/3/4 at 17:21/13:02/16:05; caps 30/25 by operator ruling, re-derived from measured runs by operator ruling on #7981. The scheduled ci-shard-recapture.yml refreshes the lane's weights from these shards' xunit (recapture_battery_timings.py, #7913), so the partition tracks the measured load instead of a stale table.
+    # #7456 / #6787: projected share of the 44:34 worst recorded single-job suite time (run 42442477189): 25% of the lane's weight in the former .github/ci-shard-timings.json, ~11 min projected. The first sharded nightly (run 42556248147) measured shard 3 at 12:30 and stopped shards 2 and 4 at their 13-minute step cap with no test failure, run 42570568758 then measured shards 2/3/4 at 17:21/13:02/16:05; caps 30/25 by operator ruling, re-derived from measured runs by operator ruling on #7981. The lane's weights in that table were retired with the shard-timings recapture (operator ruling 2026-12-28): the files are placed by test count.
     # #7981: re-derived from nightlies #119-#121 (the measured spread across those runs is up to 1.5x per shard). The job cap is formula + 2. The pytest budget inside it is the inner 33-minute timeout, 5 minutes below the formula; the rest of the cap is grace for the SIGINT xunit write and uv start-up. The #5378 headroom gate checks the job cap, not the inner budget.
     # headroom (#5378): max-suite=24:17 runs=47028349514,46803127203,46618751907 formula=ceil((max+0:30)*1.5)
     timeout-minutes: 40
@@ -1366,7 +1368,7 @@ jobs:
     if: (github.repository == 'open-kitty/spec-kitty' || github.event_name == 'workflow_dispatch')
     name: "Integration + next suite shard 4 (nightly-only, #4729, #7456)"
     runs-on: ubuntu-24.04
-    # #7456 / #6787: projected share of the 44:34 worst recorded single-job suite time (run 42442477189): 25% of the lane's weight in .github/ci-shard-timings.json, ~11 min projected. The first sharded nightly (run 42556248147) measured shard 3 at 12:30 and stopped shards 2 and 4 at their 13-minute step cap with no test failure, run 42570568758 then measured shards 2/3/4 at 17:21/13:02/16:05; caps 30/25 by operator ruling, re-derived from measured runs by operator ruling on #7981. The scheduled ci-shard-recapture.yml refreshes the lane's weights from these shards' xunit (recapture_battery_timings.py, #7913), so the partition tracks the measured load instead of a stale table.
+    # #7456 / #6787: projected share of the 44:34 worst recorded single-job suite time (run 42442477189): 25% of the lane's weight in the former .github/ci-shard-timings.json, ~11 min projected. The first sharded nightly (run 42556248147) measured shard 3 at 12:30 and stopped shards 2 and 4 at their 13-minute step cap with no test failure, run 42570568758 then measured shards 2/3/4 at 17:21/13:02/16:05; caps 30/25 by operator ruling, re-derived from measured runs by operator ruling on #7981. The lane's weights in that table were retired with the shard-timings recapture (operator ruling 2026-12-28): the files are placed by test count.
     # #7981: re-derived from nightlies #119-#121 (lower bound: the run hit its 25-minute step cap with 87%+ done on a runner ~1.6x slower in every progress interval than run 46803127203 (#7981); the measured spread across those runs is up to 1.5x per shard). The job cap is formula + 2. The pytest budget inside it is the inner 34-minute timeout, 5 minutes below the formula; the rest of the cap is grace for the SIGINT xunit write and uv start-up. The #5378 headroom gate checks the job cap, not the inner budget.
     # headroom (#5378): max-suite>=25:12 runs=47028349514,46803127203,46618751907 formula=ceil((max+0:30)*1.5)
     timeout-minutes: 41
@@ -1583,12 +1585,6 @@ jobs:
   # no exit-5 exemption. No continue-on-error anywhere: a red backstop fails the
   # run conclusion, which scripts/ci/release_nightly_gate.py reads for the
   # release SHA, so the release gate needs no extra wiring (T017).
-  #
-  # Its junit report is the per-file timings refresh source for the battery
-  # partition (D-29/D-36: the seed comes from census logs, junit capture via
-  # `--from-junit` is the refresh path). ci-shard-recapture.yml downloads the
-  # `ci-nightly-architectural-backstop-reports` artefact of recent runs by that
-  # name (scripts/ci/recapture_battery_timings.py, #6365): keep both in step.
   # ---------------------------------------------------------------------------
   architectural-backstop:
     if: (github.repository == 'open-kitty/spec-kitty' || github.event_name == 'workflow_dispatch')

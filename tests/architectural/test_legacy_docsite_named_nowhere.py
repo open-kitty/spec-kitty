@@ -45,10 +45,7 @@ IMMUTABLE_HISTORY: Final[tuple[str, ...]] = (
 )
 
 #: Files a tool regenerates from the history above (the retrieval index quotes ADR text).
-GENERATED: Final[tuple[str, ...]] = (
-    "docs/development/docs-retrieval-index.yaml",
-    ".github/ci-shard-timings.json",
-)
+GENERATED: Final[tuple[str, ...]] = ("docs/development/docs-retrieval-index.yaml",)
 
 #: A living tree this size or larger is scanned; a smaller one means the listing broke.
 _MINIMUM_SCANNED: Final[int] = 5000

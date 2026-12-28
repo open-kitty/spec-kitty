@@ -195,3 +195,28 @@ parts of its triage on file (#5517) change:
   [`manage-issue-tracker.md`](../../development/how-to/manage-issue-tracker.md) already says
   for auto-filed issues. If GitHub files the issue without `status:triage`, the script warns
   and leaves the label to be added by hand; it never back-fills it.
+
+## Amendment 2026-12-28 — shards are balanced by count; the shard timings are retired
+
+**Operator ruling, 2026-12-28.** The scheduled recapture of `.github/ci-shard-timings.json`
+(`ci-shard-recapture.yml`) had failed every day since at least 19 December, because the
+personal access token its pull request needed was missing. The timings only weighted how
+tests were split: every shard still ran every test it collected, and a test with no timing
+took the median weight. Across 11 recent `CI Modules` runs the slowest shard of a module ran
+at most 2.5 minutes longer than that module's average. Ruling: retire the recapture and the
+timings, and balance shards by count.
+
+- **Changed:** the 2026-10-01 amendment, Decision part 2, said per-file timings in
+  `.github/ci-shard-timings.json` feed `scripts/ci/shard_select.py`. That file is deleted.
+  The selector now balances by test count: a module row deals its collected tests
+  round-robin (shard sizes differ by at most one), and the battery's heavy legs and the
+  nightly `integration-next-shard-<N>` jobs place each file by how many test functions it
+  defines, largest first onto the least-loaded shard (a static count read from the checkout).
+- **Retired with it:** `ci-shard-recapture.yml`, the capture and recapture scripts, the roster
+  budget re-derivation from the timings, and the gates that only checked the timings
+  (`test_module_length_agreement.py`, `test_shard_capture_provenance.py`,
+  `test_battery_roster_budgets.py`, the module skew check).
+- **Unchanged:** the static partition proof (fast, leg 1 and leg 2 disjoint and covering the
+  base exactly), the shard counts, the CI worker policy, and the fast roster with its
+  `budget_seconds` (now a runtime warning threshold set by hand, still bounded by
+  `max_file_budget_seconds`).

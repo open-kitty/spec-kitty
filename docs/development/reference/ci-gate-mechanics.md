@@ -3,7 +3,7 @@ title: 'CI and Architectural Gate Mechanics'
 description: 'What trips each spec-kitty CI gate — marker gates, the architectural battery, docs-freshness registration, and accept-to-consolidate close-out — with symptom and repro.'
 doc_status: active
 kind: Reference
-updated: '2026-12-27T00:00:00Z'
+updated: '2026-12-28T00:00:00Z'
 audience:
 - profile: internal/maintainer
   guidance_text: Written for the Maintainer reader.
@@ -63,7 +63,7 @@ these things about that pipeline are worth knowing before you read a red check:
   `tests/architectural/test_battery_partition_proof.py` proves statically.
 - **CI-config changes select the heavy battery.** The router path group
   `ci_config` (workflows, composite actions, `scripts/ci/**`, `pytest.ini`,
-  `pyproject.toml`, `Makefile`, the registry and the shard timings file) gates the
+  `pyproject.toml`, `Makefile` and the registry) gates the
   heavy battery and no other job.
 - **A change to a path a gate reads selects that gate ([#6994](https://github.com/open-kitty/spec-kitty/issues/6994)).**
   Many heavy gates also read paths outside their code scope. The clock bans, for
@@ -310,17 +310,16 @@ always-on lanes own (`test_no_legacy_terminology.py`, `test_layer_rules.py`,
   `special_tiers.architectural.fast_gate.roster` carries a path, a
   `budget_seconds` and a reason. A file earns a roster slot only if it is a
   deterministic static gate, so a new slow or CLI-round-trip file belongs in the
-  heavy legs. The budgets are checked statically against the committed timings by
-  `tests/ci/test_battery_roster_budgets.py`, never against wall-clock time.
+  heavy legs. A budget is the threshold of a runtime `battery budget` warning (never
+  a failure), and `tests/architectural/test_module_shard_registry.py` checks that each
+  stays within `max_file_budget_seconds`.
 - **Adding or moving a battery test file** needs no workflow edit: the plugin
-  `scripts/ci/battery_partition_plugin.py` assigns each file to exactly one part
-  from the per-file timings in `.github/ci-shard-timings.json`. A file with no
-  timing gets the median weight, and a timing-set mismatch prints a `::warning::`
-  rather than silently using uniform weights.
+  `scripts/ci/battery_partition_plugin.py` assigns each file to exactly one part,
+  placing the non-roster files over the legs by test count (see
+  [How shards are balanced](#how-shards-are-balanced)).
 - **A partition-proof red** means a file is in two parts or in none. The proof
   (`tests/architectural/test_battery_partition_proof.py`) evaluates the three
-  literal `--battery-part` commands, so fix the roster or the timings, not the
-  proof.
+  literal `--battery-part` commands, so fix the roster, not the proof.
 - **Worker count** is a literal `-n 4` in every CI battery command; see
   [CI worker policy](../testing/testing-parallel.md#ci-worker-policy-and-the-nightly-architectural-backstop).
 
@@ -536,7 +535,7 @@ itself, `check` prints a fallback note and exits 0.
 ### Where it runs
 
 - **`ci-router.yml`, job `architectural-heavy`** (a leg runs these steps only when its
-  partition holds a collecting test; the battery partition moves with the timings, so
+  partition holds a collecting test; the battery partition moves as files are added or removed, so
   each leg first runs `consumers --battery-part <leg>` in a step with id `select`, and
   a failed answer fails the job). Steps in order: compute the key, restore the store,
   `collect`, save the store, run the battery (the pytest command line is unchanged),
@@ -638,93 +637,33 @@ stash first to see a `reused` line. To force a fresh collection, run
 `rm -rf .pytest_cache/universe-store`; there is no bypass environment variable, and
 `pytest --cache-clear` does not remove that directory.
 
-## Scheduled shard-timings recapture
+## How shards are balanced
 
-`.github/ci-shard-timings.json` records, for each registry module, the exact node
-ids its shard collects and how long each took (`module_test_node_durations`, the
-identity-keyed authority `scripts/ci/shard_select.py` weights a shard by), their
-ordered projection (`module_test_durations`), the count and the summed seconds. The
-entry drifts whenever a test is added, removed, renamed or replaced. The workflow
-`ci-shard-recapture.yml` (schedule 04:41 UTC daily, plus `workflow_dispatch`, and
-only on the primary branch (`main`)) refreshes the drifted entries for **every**
-registry module and proposes the change as a pull request. The code is
-`scripts/ci/recapture_shard_timings.py`.
+Every sharded lane is balanced by test count, not by measured time (operator ruling
+2026-12-28). `scripts/ci/shard_select.py` does it in two ways:
 
-Three jobs run the script (parallel since 2026-12-15): `plan` finds the drifted modules,
-`capture-module` captures each of them in its own job (a matrix, at most 8 at once), and
-`recapture-shard-timings` merges their output, refreshes the battery tables and publishes.
+- a module row of `.github/ci-module-registry.yml` sorts its collected node ids and
+  deals them round-robin over its `shard_count` (`deal`, the `select` step of
+  `module-tests.yml`), so its shards differ by at most one test;
+- a file-partitioned lane weighs each file by the test functions it defines
+  (`count_test_functions`, a static count read from the checkout) and places the
+  heaviest first onto the least-loaded shard (`balance_files`): the architectural
+  battery's non-roster base files over the heavy legs (`battery_parts`, run by
+  `scripts/ci/battery_partition_plugin.py`), and the `tests/integration` and
+  `tests/next` files over the four nightly `integration-next-shard-<N>` jobs
+  (`scripts/ci/integration_next_shard.py`).
 
-| Phase | Job | Holds the token | What it does |
-| --- | --- | --- | --- |
-| `detect` | `plan`, `recapture-shard-timings` | yes | Asks `gh` whether a recapture pull request is open on the proposal branch. |
-| `capture` (no `--write`) | `plan` | no | Finds the drifted modules; the job hands them, with any it could not count, to the matrix. |
-| `capture --write --module <m>` | `capture-module` | no | Captures one module and hands its timings file and result to the merge. |
-| `merge` | `recapture-shard-timings` | no | Lays each job's captured module over the baseline and writes the combined result (`drifted`, `captured`, `failed`, `deferred`) as a step output and a job-summary table. A planned module with no result is `failed`. |
-| `publish` | `recapture-shard-timings` | yes | Pushes the refreshed file and opens or refreshes the pull request. |
+The result is a function of the collected set and the checkout alone: the same collection always gives
+the same split, and every test (module rows) or file (batteries) runs in exactly one
+shard. `tests/ci/test_shard_select.py`, `tests/architectural/test_battery_partition_proof.py`
+and `tests/architectural/test_integration_next_shard_coverage.py` prove it.
 
-The `capture` and `merge` phases refuse to run when
-`CHARTER_SHARD_RECAPTURE_TOKEN` is in its environment and starts every subprocess
-without any token variable.
-
-**Finding drift.** A collection-only pass (`pytest --collect-only`, over the same
-directories and marker expression the producer uses) lists each module's **node
-ids** for every module whose committed provenance is valid. A module is drifted
-when its provenance record is missing or not valid, when its collected id set
-differs from the committed `module_test_node_durations` (a rename at an unchanged
-count included — a count-only check sees nothing), when the entry is still the
-retired positional shape with no node ids (a recapture is what migrates it), or
-when its committed tables disagree with each other. A reordered but identical id
-set is not drift: the weights are keyed by id.
-
-**Capturing.** Each drifted module is captured in its own `capture-module` job by
-`python -m scripts.ci.capture_shard_timings --module <m> --write`, one subprocess per
-resolved test directory (#7656). Until 2026-12-15 one job captured them in series,
-longest-untouched first, and main came to drift more modules a night than its budget
-fitted, so the strict check went red on the deferred ones every morning.
-
-**Time budget.** Each `capture-module` job passes `--budget-seconds 4200`, counted from
-the start of its `capture` phase. No capture part starts once the budget is spent; a
-module cut off between parts is reported as `deferred`, never as clean, and the next run
-recomputes drift (no state is kept). A count pass is capped at 300 s per module, a capture
-part at 2,100 s, and a `capture-module` job at 130 minutes (70 to start work, up to 35 for
-the last part and 25 for setup and the upload). The merge job is capped at 30 minutes.
-
-**The valid-capture rule.** A capture is kept when its provenance record carries
-the run id the script passed in, the pytest exit status was 0 or 1, at least one
-test was measured, and the committed slice is structurally complete — exact, unique
-node ids, finite non-negative durations, and every derived table (ordered
-projection, count, summed seconds, `unique_tests_measured`) agreeing with the
-keyed table. Anything else (a crash, a collection error, a timeout, an unreadable
-file, an entry whose ids and durations do not line up) puts the committed file back
-byte for byte and reports the module as `failed`; the other modules still run. A
-capture whose pytest exit status was 1 must include a failed runtest report; it keeps its complete durations but is reported
-as *captured with failing tests*, never as a clean capture. An exit of 1 without a failed test report is rejected as possibly incomplete. A count pass that fails
-or times out also reports its module as `failed`. The script exits 1 when any
-module failed.
-
-**Proposal.** The branch is `ci/recapture-shard-timings`, and GitHub allows one open
-pull request per head branch.
-
-- With no open pull request, `publish` force-pushes the branch and opens one.
-- With an open pull request, `capture` starts from the proposal's timings for the
-  modules it already refreshed, so each run continues the work, and `publish` adds
-  a follow-up commit with a plain push. It never forces.
-- A push the token is not allowed to make (HTTP 403) fails the step with a message
-  naming the secret. That is a token problem code cannot fix; see #5624.
-
-**The red window.** Per pull request, the module-tests select step reports a drifted
-count as a warning, and the live collection in this gate is skipped (#7288). The job `strict-shard-timings-check` in the same
-workflow runs `tests/architectural/test_module_length_agreement.py` with
-`SPEC_KITTY_STRICT_SHARD_TIMINGS=1` and has no `needs` edge to the recapture job. So
-from the first scheduled run that sees a drift until the proposal merges, the strict
-check is red on each scheduled run. That window is accepted: the red is the alarm
-and the proposal is the fix.
-
-To run it by hand, `capture` without `--write` only reports drift:
-
-```bash
-python -m scripts.ci.recapture_shard_timings capture --module charter
-```
+No timing table is committed or refreshed. The former `.github/ci-shard-timings.json`
+and its scheduled recapture (`ci-shard-recapture.yml`, a daily pull request that needed
+a personal access token) were retired: the timings only weighted how tests were split,
+an untimed test still ran, and the measured imbalance they prevented was minutes, not a
+missed test. When one shard of a lane is persistently slow, raise that row's
+`shard_count`; do not reintroduce weights.
 
 ## Docs-freshness and registration gates
 

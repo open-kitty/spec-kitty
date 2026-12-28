@@ -3,11 +3,11 @@ description: Committed module-shard registry (FR-006/NFR-001/NFR-005, WP08 T042)
   for the per-module CI test matrix, realized as a matrix over a BOUNDED set of reusable workflows (<=
   GitHub's 20-reusable-workflows-per-caller ceiling) -- adding a module is a registry row, never a new
   workflow file. Rows are consumed verbatim from the WP05 retirement scrub (tests/release/ci_retirement_scrub.json);
-  this registry does not re-scrub. shard_count is chosen by greedy LPT bin-packing of the MEASURED per-test
-  durations recorded in ci-shard-timings.json (never guessed, never from file counts) so the within-module
-  inter-shard skew stays <=20% (NFR-005).
+  this registry does not re-scrub. shard_count is a human choice per row; scripts/ci/shard_select.py deals a
+  row's collected tests round-robin over its shards, so shards are balanced by test count, not by measured
+  time (operator ruling 2026-12-28, which retired the shard-timings recapture and ci-shard-timings.json).
+  The measurements cited in row comments below are the history of each shard_count choice.
 source_scrub: tests/release/ci_retirement_scrub.json
-source_timings: .github/ci-shard-timings.json
 reusable_workflow_ceiling: 20
 modules:
 - module: consolidation
@@ -61,10 +61,8 @@ modules:
   # the Mission PR's CI over >= 3 runs, `module-tests (consolidation shard 1/2)` and `(... 2/2)`;
   # not a local claim). 3 shards were rejected (R3 3.6): unnecessary for the measured weight and
   # more runner start-up overhead.
-  # Consequence (R3 3.3): consolidation counts are checked like every other module (the
-  # mismatch allowlist no longer exists), so the scheduled `strict-shard-timings-check`
-  # hard-fails on count drift; per PR it is a `ShardTimingsDriftWarning` plus the loud selector
-  # warning. The scheduled recapture (`ci-shard-recapture.yml`) covers every registry module.
+  # The shard-timings recapture this note once described was retired (operator ruling 2026-12-28):
+  # shards are now balanced by test count.
   shard_count: 2
   # spec-kitty#5001 (terminus-merge-integrity): tests/terminus holds the real-CLI,
   # mock-free terminus reconciliation repros. The spine they exercise lives under
@@ -107,8 +105,7 @@ modules:
   # fallback claim, so tests/missions is named explicitly or the coverage guard reds.
   # core-consumes-only-01MA3P9W (WP05): tests/specify_cli/invocation (with its cli/ subdirectory, collected recursively) is promoted from
   # out_of_matrix_test_dirs (nightly-only). This row roots src/specify_cli/invocation/**, and with the step-contract
-  # tests gone no test here imported it. 490 tests, about 11 s on 4 local workers. Untimed node ids take the module
-  # median until the nightly recapture records them.
+  # tests gone no test here imported it. 490 tests, about 11 s on 4 local workers.
   test_dirs:
   - tests/missions
   - tests/specify_cli/invocation
@@ -332,8 +329,7 @@ modules:
   # #7235: tests/init promoted from out_of_matrix_test_dirs (no lane reached it, so three
   # stale cases sat red on main unnoticed). It exercises cli/commands/init.py; ~146 s serial
   # (127 tests), about +75 s per shard. An explicit test_dirs list replaces the tests/cli
-  # mirror, so tests/cli is named too. Untimed node ids take the module median until the
-  # nightly recapture records them.
+  # mirror, so tests/cli is named too.
   # #7788/#7790: tests/specify_cli/skills promoted from out_of_matrix_test_dirs. #7769 edited two
   # shipped skills without regenerating the historical-digest list, and the assertion that catches it
   # (test_historical_renders.py) ran only in the nightly. This row's cov_targets carry
@@ -343,14 +339,12 @@ modules:
   # It exercises src/specify_cli/cli/commands/review/**, which this row roots, and had no
   # in-matrix mirror (zero tests/cli hits by census), so a break there showed only in the
   # nightly. 13 files, 166 tests; the whole directory ran in 10 s wall on 4 local workers
-  # (8.1 s of tests). Untimed node ids take the module median until the nightly recapture
-  # records them.
+  # (8.1 s of tests).
   # tests/specify_cli/cli/commands/unit: the unit-tier files that sat directly under
   # tests/specify_cli/cli/commands, which is nightly-only (out_of_matrix_test_dirs), moved into
   # this subdirectory so they run on every pull request while the parent's conftests still
   # apply. They use no subprocess, no git and no integration fixture. Claimed here the way
-  # execution_context claims the sibling commands/agent. Untimed node ids take the module
-  # median until the nightly recapture records them.
+  # execution_context claims the sibling commands/agent.
   # core-consumes-only-01MA3P9W (WP05): src/specify_cli/task_utils/** left this row. Its only importers here
   # were the deleted charter command tests (tests/cli/commands/test_charter_*); task_utils stays routed to the
   # eight rows whose tests import it (missions, status, upgrade, agent, kernel, execution_context, core_misc, unit).
@@ -518,8 +512,7 @@ modules:
   - tests/specify_cli/cli/commands/agent
   # #7659: promoted from out_of_matrix_test_dirs (nightly-only) after four stub drifts
   # there went unseen per PR (#7341, #7586, #7622/#7623, #7641). It exercises
-  # cli/commands/agent, status and acceptance; ~23 s serial (94 tests). Untimed node ids
-  # take the module median until the nightly recapture records them.
+  # cli/commands/agent, status and acceptance; ~23 s serial (94 tests).
   - tests/characterization
 - module: core_misc
   roots:
@@ -1155,19 +1148,21 @@ special_tiers:
     fast_gate:
       job: architectural-fast
       max_file_budget_seconds: 90
-      max_total_measured_seconds: 300   # sum of measured roster seconds (4 workers => about 75 s wall)
       # Roster admission rule: a deterministic static gate (reads repo/AST/config, no product-CLI
-      # round trip), measured file seconds <= budget_seconds <= max_file_budget_seconds, sum of
-      # measured <= max_total_measured_seconds worker-seconds; priority to gates that went red in
+      # round trip), budget_seconds <= max_file_budget_seconds; priority to gates that went red in
       # the census window. Excluded on purpose: test_interpreter_shard_coverage.py (the
       # dead-symbol gate and its allowlist contract test, once excluded here too, are retired,
-      # #5497). Moved to the heavy legs to fit the 300 s total (#7115; junit table
+      # #5497). Moved to the heavy legs to keep the fast job short (#7115; junit table
       # of 2026-11-13, roster 371.2 -> 267.1 worker-s): test_owned_checkout_single_authority.py (40.2 s),
       # test_status_events_writes_gate.py (24.5 s), test_safe_commit_import_boundary.py (22.0 s) and
       # test_no_dead_modules.py (17.3 s; since retired, #2913). Each reads src/ (owned_checkout also tests/**, in scan_scopes), so
-      # every diff that can change their verdict still runs them. Budget rule (WP14): budget_seconds = max(10, ceil(1.5 x seed))
-      # against the committed battery_file_durations seed, <= max_file_budget_seconds; checked statically
-      # by tests/ci/test_battery_roster_budgets.py (committed numbers only, never wall-clock).
+      # every diff that can change their verdict still runs them. budget_seconds is the runtime warning
+      # threshold: the battery plugin prints a `battery budget` warning when a roster file's measured
+      # seconds exceed it (a warning, never a failure: runner speed varies ~1.77x). The budgets were
+      # first derived as max(10, ceil(1.5 x measured seconds)); that derivation and its scheduled
+      # refresh were retired with the shard timings (operator ruling 2026-12-28), so a budget is now
+      # set by hand when a file is admitted or its warning recurs. test_module_shard_registry.py's
+      # schema test checks every budget against max_file_budget_seconds.
       roster:                   # {path, budget_seconds, reason}
       - {path: tests/architectural/test_inline_meta_read_gate.py, budget_seconds: 50, reason: "red 8x in the 2026-09-30 census window"}
       - {path: tests/architectural/test_untrusted_path_containment.py, budget_seconds: 48, reason: "red 4x in the 2026-09-30 census window"}
@@ -1199,16 +1194,10 @@ special_tiers:
       job: architectural-heavy
       shard_count: 2
       granularity: file
-      timings_key: architectural
-      # Seed (WP14, D-29): battery_file_durations.architectural is the per-file median over the 68 router
-      # 'architectural battery' job logs of the 2026-09-30T05:32Z..2026-10-01T04:41Z census (-n 2, contended
-      # worker-seconds) + 0.12 s x collected tests; job ids and formula in battery_capture_provenance. It is
-      # superseded by capture_shard_timings.py --suite architectural --from-junit.
-      # Predicted loads (worker-s, 303 files, junit table of 2026-11-13, #7115): fast 267.1 (35 roster files) |
-      # 1/2 1883.4 | 2/2 1883.4 (268 files between them); skew 0.0 %. The junit seconds are 4-worker
-      # contended worker-seconds, not comparable with the census seed's -n 2 numbers, so NFR-001 (<= 14 min
-      # wall per leg) is not re-derived from them. A prediction only: the verdict comes from >= 3 recorded
-      # CI runs (C-011).
+      # The non-roster base files are placed by how many test functions each defines, largest
+      # first onto the least-loaded leg (scripts/ci/shard_select.battery_parts). Balance by
+      # measured seconds (the battery_file_durations table) was retired with the shard timings
+      # (operator ruling 2026-12-28).
     # Scan scopes (#6994): the repository paths a battery gate READS beyond its code scope -- beyond
     # src/**, tests/architectural/** and the ci_config globs, which select the whole battery already.
     # This list is the single source: scripts/ci/gate_selection.py derives from it the router's
@@ -1261,7 +1250,6 @@ special_tiers:
       - {gate: tests/architectural/test_lifted_specify_cli_docs_trail_model.py, globs: ['docs/architecture/**']}
       - {gate: tests/architectural/test_marker_job_completeness.py, globs: ['docs/reports/**']}
       - {gate: tests/architectural/test_merge_reconciliation_class_guard.py, globs: ['.gitattributes']}
-      - {gate: tests/architectural/test_module_length_agreement.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_module_shard_registry.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_no_absolute_event_timestamp_mixture.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_no_absolute_pack_paths.py, globs: ['.kittify/charter/charter.yaml', '.kittify/agent_profiles_manifest.json']}
@@ -1288,7 +1276,6 @@ special_tiers:
       - {gate: tests/architectural/test_same_tier_uniqueness.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_scanner_parse_fail_closed.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_scenario_contract.py, globs: ['.github/CODEOWNERS', 'acceptance-jvm/src/test/java/**', 'tests/scenarios/**']}
-      - {gate: tests/architectural/test_shard_capture_provenance.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_shipped_text_path_scoped_commits.py, globs: ['docs/api/**', 'docs/guides/**']}
       - {gate: tests/architectural/test_status_path_ordering_claims.py, globs: ['docs/adr/4.x/**']}
       - {gate: tests/architectural/test_universe_store.py, globs: ['.gitignore']}

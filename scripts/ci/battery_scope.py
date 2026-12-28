@@ -53,10 +53,9 @@ def changed_paths(base: str, head: str, *, repo: Path = _REPO_ROOT) -> list[str]
 
 
 def _part_files(part: str, repo: Path) -> frozenset[str]:
-    from scripts.ci.battery_partition_plugin import compute_partition, load_spec_and_timings, parse_part
+    from scripts.ci.battery_partition_plugin import compute_partition, load_spec, parse_part
 
-    spec, timings = load_spec_and_timings(repo)
-    return frozenset(compute_partition(spec, repo, timings).parts[parse_part(part).key])
+    return frozenset(compute_partition(load_spec(repo), repo).parts[parse_part(part).key])
 
 
 def decide(

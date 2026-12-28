@@ -16897,6 +16897,117 @@
       "reason": "a characterisation snapshot captured from the implementation (SPEC_KITTY_REGEN_GOLDEN=1) to prove the degod decomposition changed nothing; that refactor is done and no spec, ADR or contract states the recorded outputs, so a legitimate change regenerated it wholesale (42 of 58 cells for the #8626 Open Packs re-pin, which only added lifecycle and guard files to the recorded definition); the guarantees it held are verified directly: that every refusal leaves the repository unchanged by test_mission_create_refusal_atomicity.py (one cell per refusal; the hook-rejected protected mint's leftover scaffold is a strict xfail against #8646), and the refusals themselves by test_mission_creation_decomposition.py, test_mission_create_protected_single_branch.py, test_mission_create_protected_retry.py, test_mission_creation_refusal_rows.py, test_mission_creation_invariants.py (restore order), test_mission_create_coord_seed_rollback.py, test_mission_creation_unborn_head.py; the malformed-configuration cells by the new test_mission_create_protected_single_branch.py::test_unreadable_protection_config_refuses_the_create_and_writes_nothing; that the recorded definition is the supplied one is verified by test_mission_type_not_chosen.py::test_create_records_exactly_the_supplied_definition_under_its_fingerprint",
       "mission": null,
       "work_package": null
+    },
+    {
+      "file": "tests/ci/test_capture_shard_timings.py",
+      "subject": "scripts/ci/capture_shard_timings.py, the shard-timings producer",
+      "reason": "Retired by the Operator's ruling of 28 Dec 2026 (\"Retire it and the timings\"): shards are balanced by test and file count (scripts/ci/shard_select.deal), so the committed shard timings, their scheduled recapture (ci-shard-recapture.yml, red daily since at least 19 Dec for want of its token) and the checks of those timings are deleted. An untimed test is not an unexecuted test: completeness and determinism of every split stay covered by tests/ci/test_shard_select.py, test_battery_partition_proof.py and test_integration_next_shard_coverage.py; the producer is deleted with the timings.",
+      "kind": "retired",
+      "mission": "op-01MAYH8TWB75193BCM22Y96VQ7",
+      "work_package": null
+    },
+    {
+      "file": "tests/ci/test_recapture_shard_timings.py",
+      "subject": "scripts/ci/recapture_shard_timings.py and ci-shard-recapture.yml",
+      "reason": "Retired by the Operator's ruling of 28 Dec 2026 (\"Retire it and the timings\"): shards are balanced by test and file count (scripts/ci/shard_select.deal), so the committed shard timings, their scheduled recapture (ci-shard-recapture.yml, red daily since at least 19 Dec for want of its token) and the checks of those timings are deleted. An untimed test is not an unexecuted test: completeness and determinism of every split stay covered by tests/ci/test_shard_select.py, test_battery_partition_proof.py and test_integration_next_shard_coverage.py; the recapture bot and its workflow are deleted.",
+      "kind": "retired",
+      "mission": "op-01MAYH8TWB75193BCM22Y96VQ7",
+      "work_package": null
+    },
+    {
+      "file": "tests/ci/test_recapture_battery_timings.py",
+      "subject": "scripts/ci/recapture_battery_timings.py",
+      "reason": "Retired by the Operator's ruling of 28 Dec 2026 (\"Retire it and the timings\"): shards are balanced by test and file count (scripts/ci/shard_select.deal), so the committed shard timings, their scheduled recapture (ci-shard-recapture.yml, red daily since at least 19 Dec for want of its token) and the checks of those timings are deleted. An untimed test is not an unexecuted test: completeness and determinism of every split stay covered by tests/ci/test_shard_select.py, test_battery_partition_proof.py and test_integration_next_shard_coverage.py; the battery-table refresh is deleted.",
+      "kind": "retired",
+      "mission": "op-01MAYH8TWB75193BCM22Y96VQ7",
+      "work_package": null
+    },
+    {
+      "file": "tests/architectural/test_shard_capture_provenance.py",
+      "subject": "every registry module carried valid capture provenance and internally consistent timing tables",
+      "reason": "Retired by the Operator's ruling of 28 Dec 2026 (\"Retire it and the timings\"): shards are balanced by test and file count (scripts/ci/shard_select.deal), so the committed shard timings, their scheduled recapture (ci-shard-recapture.yml, red daily since at least 19 Dec for want of its token) and the checks of those timings are deleted. An untimed test is not an unexecuted test: completeness and determinism of every split stay covered by tests/ci/test_shard_select.py, test_battery_partition_proof.py and test_integration_next_shard_coverage.py; there are no timings whose provenance could be untrusted.",
+      "kind": "retired",
+      "mission": "op-01MAYH8TWB75193BCM22Y96VQ7",
+      "work_package": null
+    },
+    {
+      "file": "tests/architectural/test_module_length_agreement.py",
+      "subject": "each module's committed duration list matched live collection (strict lane only)",
+      "reason": "Retired by the Operator's ruling of 28 Dec 2026 (\"Retire it and the timings\"): shards are balanced by test and file count (scripts/ci/shard_select.deal), so the committed shard timings, their scheduled recapture (ci-shard-recapture.yml, red daily since at least 19 Dec for want of its token) and the checks of those timings are deleted. An untimed test is not an unexecuted test: completeness and determinism of every split stay covered by tests/ci/test_shard_select.py, test_battery_partition_proof.py and test_integration_next_shard_coverage.py; there is no duration list to drift; its consolidation-split pin moved to test_module_shard_registry.py::test_consolidation_registry_row_is_split.",
+      "kind": "retired",
+      "mission": "op-01MAYH8TWB75193BCM22Y96VQ7",
+      "work_package": null
+    },
+    {
+      "file": "tests/ci/test_battery_roster_budgets.py",
+      "subject": "roster budgets followed max(10, ceil(1.5 x seed)) over the battery timings, the roster total and leg balance stayed within their caps",
+      "reason": "Retired by the Operator's ruling of 28 Dec 2026 (\"Retire it and the timings\"): shards are balanced by test and file count (scripts/ci/shard_select.deal), so the committed shard timings, their scheduled recapture (ci-shard-recapture.yml, red daily since at least 19 Dec for want of its token) and the checks of those timings are deleted. An untimed test is not an unexecuted test: completeness and determinism of every split stay covered by tests/ci/test_shard_select.py, test_battery_partition_proof.py and test_integration_next_shard_coverage.py; budget_seconds is now a hand-set runtime warning threshold; test_module_shard_registry.py::test_special_tiers_architectural_schema still bounds each by max_file_budget_seconds.",
+      "kind": "retired",
+      "mission": "op-01MAYH8TWB75193BCM22Y96VQ7",
+      "work_package": null
+    },
+    {
+      "file": "tests/ci/test_shard_select.py",
+      "test": "test_every_registry_row_shard_assignment_is_identical_to_the_legacy_selector, test_legacy_positional_arrays_select_uniformly_like_the_old_fallback, test_randomized_tie_heavy_assignments_match_the_legacy_selector, test_randomized_identity_keyed_assignments_match_the_legacy_selector, test_lpt_loads_matches_the_bin_loads_of_lpt_assign, test_lpt_assign_rejects_fewer_than_one_bin, test_node_weights_return_the_committed_durations_when_every_id_is_timed, test_same_count_reorder_never_remaps_weights_onto_other_tests, test_unchanged_tests_keep_their_measured_weights_when_the_count_drifts, test_a_new_id_gets_the_deterministic_median_of_the_known_weights, test_removed_tests_are_reported_stale_and_do_not_skew_the_median, test_stale_only_keys_are_a_mismatch_that_does_not_change_the_weights, test_a_legacy_positional_array_is_fail_closed_uniform_and_says_recapture, test_no_timings_at_all_is_uniform_and_says_so, test_only_stale_keys_count_as_no_usable_timing, test_validate_node_durations_rejects_unusable_tables, test_validate_node_durations_accepts_a_complete_table, test_an_unusable_keyed_table_fails_closed_uniform_with_the_reason, test_load_module_timings_reads_the_keyed_table_and_counts_legacy_entries, test_main_writes_the_oracle_selection_byte_exact_with_no_trailing_newline, test_main_falls_back_to_uniform_weights_when_timings_are_unusable, test_main_over_a_real_registry_row_matches_the_oracle_for_every_shard, test_module_mode_reports_missing_and_stale_node_ids_and_still_weights_the_rest, test_module_mode_legacy_positional_timings_are_fail_closed_uniform_and_say_recapture, test_module_mode_agreeing_identity_keyed_timings_print_no_warning_and_write_no_summary, test_module_mode_warns_even_when_no_step_summary_is_configured, test_report_mismatch_is_silent_for_an_agreeing_resolution, test_report_mismatch_escapes_the_annotation_and_appends_one_summary_line, test_report_mismatch_lists_at_most_ten_missing_and_stale_names_plus_counts, test_report_mismatch_message_is_the_reason_then_missing_then_stale_joined_by_semicolons, test_report_mismatch_elides_with_an_ellipsis_only_beyond_ten_names, test_report_mismatch_summary_line_is_newline_terminated_so_lines_do_not_run_together, test_file_weights_give_untimed_files_the_median_of_the_known_base_file_weights, test_file_weights_with_no_timings_are_uniform_and_say_so, test_file_weights_with_only_stale_timings_count_as_no_timings, test_file_weights_never_go_uniform_when_some_timings_exist, test_file_weights_agreeing_keys_are_not_a_mismatch, test_file_weights_fill_is_the_median_not_the_mean_of_a_skewed_known_set, test_file_weights_flag_stale_only_keys_as_a_mismatch_without_changing_the_weights, test_file_weights_flag_missing_only_files_as_a_mismatch_with_no_stale_keys, test_file_weights_report_stale_keys_sorted_and_missing_files_in_input_order, test_report_mismatch_names_only_the_stale_keys_for_a_stale_only_resolution, test_report_mismatch_names_only_the_missing_files_for_a_missing_only_resolution, test_file_weights_median_ignores_stale_keys, test_battery_parts_loads_come_from_the_same_placement_as_the_parts, test_battery_parts_reports_the_weight_resolution_loudly_inputs, test_battery_parts_do_not_report_a_timed_roster_file_as_stale, test_battery_parts_cli_prints_each_part_with_its_file_count_and_load, test_battery_parts_cli_is_loud_on_a_file_timing_mismatch, test_battery_parts_cli_is_loud_on_stale_only_timing_keys, test_battery_parts_cli_is_silent_when_every_file_has_a_timing",
+      "subject": "the timing weights of scripts/ci/shard_select.py (identity-keyed node weights, file weights, mismatch reporting) and the frozen LPT oracle",
+      "reason": "Retired by the Operator's ruling of 28 Dec 2026 (\"Retire it and the timings\"): shards are balanced by test and file count (scripts/ci/shard_select.deal), so the committed shard timings, their scheduled recapture (ci-shard-recapture.yml, red daily since at least 19 Dec for want of its token) and the checks of those timings are deleted. An untimed test is not an unexecuted test: completeness and determinism of every split stay covered by tests/ci/test_shard_select.py, test_battery_partition_proof.py and test_integration_next_shard_coverage.py; the weights are gone; the deal rule, its completeness, determinism and size bound are tested in the same file.",
+      "kind": "retired",
+      "mission": "op-01MAYH8TWB75193BCM22Y96VQ7",
+      "work_package": null
+    },
+    {
+      "file": "tests/ci/test_battery_partition_plugin.py",
+      "test": "test_registry_and_timings_default_to_the_rootpath_github_files, test_a_missing_timings_file_is_a_usage_error, test_timings_under_another_key_do_not_count_as_timings, test_missing_timing_is_reported_once_by_the_plugin_not_per_worker, test_complete_timings_emit_no_mismatch_annotation, test_load_battery_timings_returns_the_key_or_nothing, test_load_battery_timings_rejects_a_non_numeric_entry, test_summary_lines_list_part_files_load_workers_slowest_and_top_files, test_summary_lines_for_fast_part_omit_the_predicted_load_and_name_a_local_run",
+      "subject": "the battery plugin's timings file, its mismatch annotation and the predicted load in its summary",
+      "reason": "Retired by the Operator's ruling of 28 Dec 2026 (\"Retire it and the timings\"): shards are balanced by test and file count (scripts/ci/shard_select.deal), so the committed shard timings, their scheduled recapture (ci-shard-recapture.yml, red daily since at least 19 Dec for want of its token) and the checks of those timings are deleted. An untimed test is not an unexecuted test: completeness and determinism of every split stay covered by tests/ci/test_shard_select.py, test_battery_partition_proof.py and test_integration_next_shard_coverage.py; the plugin reads no timings; the part-execution, fail-closed and summary tests stay.",
+      "kind": "retired",
+      "mission": "op-01MAYH8TWB75193BCM22Y96VQ7",
+      "work_package": null
+    },
+    {
+      "file": "tests/architectural/test_battery_partition_proof.py",
+      "test": "test_injected_file_without_timing_is_assigned_to_exactly_one_leg, test_missing_timing_report_names_the_injected_file",
+      "subject": "an untimed battery file was reported",
+      "reason": "Retired by the Operator's ruling of 28 Dec 2026 (\"Retire it and the timings\"): shards are balanced by test and file count (scripts/ci/shard_select.deal), so the committed shard timings, their scheduled recapture (ci-shard-recapture.yml, red daily since at least 19 Dec for want of its token) and the checks of those timings are deleted. An untimed test is not an unexecuted test: completeness and determinism of every split stay covered by tests/ci/test_shard_select.py, test_battery_partition_proof.py and test_integration_next_shard_coverage.py; a new file is still assigned to exactly one leg (test_injected_new_file_is_assigned_to_exactly_one_leg).",
+      "kind": "retired",
+      "mission": "op-01MAYH8TWB75193BCM22Y96VQ7",
+      "work_package": null
+    },
+    {
+      "file": "tests/architectural/test_module_shard_registry.py",
+      "test": "test_timings_present_and_non_vacuous, test_inter_shard_skew_within_twenty_percent, test_timings_excluded_dirs_are_documented",
+      "subject": "the timings artefact was present, documented its exclusions and kept every module's measured skew within 20%",
+      "reason": "Retired by the Operator's ruling of 28 Dec 2026 (\"Retire it and the timings\"): shards are balanced by test and file count (scripts/ci/shard_select.deal), so the committed shard timings, their scheduled recapture (ci-shard-recapture.yml, red daily since at least 19 Dec for want of its token) and the checks of those timings are deleted. An untimed test is not an unexecuted test: completeness and determinism of every split stay covered by tests/ci/test_shard_select.py, test_battery_partition_proof.py and test_integration_next_shard_coverage.py; shards are balanced by count; the registry schema and coverage tests stay.",
+      "kind": "retired",
+      "mission": "op-01MAYH8TWB75193BCM22Y96VQ7",
+      "work_package": null
+    },
+    {
+      "file": "tests/architectural/test_out_of_matrix_evidence.py",
+      "test": "test_evidence_parity_and_freshness_for_changed_modules",
+      "subject": "a row whose shard_count moved carried fresh capture provenance (T015)",
+      "reason": "Retired by the Operator's ruling of 28 Dec 2026 (\"Retire it and the timings\"): shards are balanced by test and file count (scripts/ci/shard_select.deal), so the committed shard timings, their scheduled recapture (ci-shard-recapture.yml, red daily since at least 19 Dec for want of its token) and the checks of those timings are deleted. An untimed test is not an unexecuted test: completeness and determinism of every split stay covered by tests/ci/test_shard_select.py, test_battery_partition_proof.py and test_integration_next_shard_coverage.py; a shard_count change needs no measurement.",
+      "kind": "retired",
+      "mission": "op-01MAYH8TWB75193BCM22Y96VQ7",
+      "work_package": null
+    },
+    {
+      "file": "tests/ci/test_ci_module_wiring.py",
+      "test": "test_registry_ci_row_is_measured_not_guessed",
+      "subject": "the ci row's shard_count was backed by recorded durations",
+      "reason": "Retired by the Operator's ruling of 28 Dec 2026 (\"Retire it and the timings\"): shards are balanced by test and file count (scripts/ci/shard_select.deal), so the committed shard timings, their scheduled recapture (ci-shard-recapture.yml, red daily since at least 19 Dec for want of its token) and the checks of those timings are deleted. An untimed test is not an unexecuted test: completeness and determinism of every split stay covered by tests/ci/test_shard_select.py, test_battery_partition_proof.py and test_integration_next_shard_coverage.py; shards are balanced by count.",
+      "kind": "retired",
+      "mission": "op-01MAYH8TWB75193BCM22Y96VQ7",
+      "work_package": null
+    },
+    {
+      "file": "tests/ci/test_integration_next_shard.py",
+      "test": "test_load_file_durations_reads_only_the_suite_table, test_load_file_durations_tolerates_a_missing_or_malformed_table, test_the_committed_timings_cover_the_live_tree, test_the_committed_timings_name_few_deleted_files, test_control_a_mass_of_deleted_files_is_reported, test_the_heaviest_files_are_spread_over_distinct_shards, test_untimed_new_file_is_owned_exactly_once_and_reported",
+      "subject": "the integration-next timing table was read, covered the live tree and spread the heaviest files",
+      "reason": "Retired by the Operator's ruling of 28 Dec 2026 (\"Retire it and the timings\"): shards are balanced by test and file count (scripts/ci/shard_select.deal), so the committed shard timings, their scheduled recapture (ci-shard-recapture.yml, red daily since at least 19 Dec for want of its token) and the checks of those timings are deleted. An untimed test is not an unexecuted test: completeness and determinism of every split stay covered by tests/ci/test_shard_select.py, test_battery_partition_proof.py and test_integration_next_shard_coverage.py; the shards are dealt by file count; every file is still owned exactly once (test_a_new_file_is_owned_exactly_once and test_integration_next_shard_coverage.py).",
+      "kind": "retired",
+      "mission": "op-01MAYH8TWB75193BCM22Y96VQ7",
+      "work_package": null
     }
   ]
 }

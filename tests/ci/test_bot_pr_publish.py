@@ -1,5 +1,5 @@
 """Unit tests for ``scripts/ci/bot_pr_publish.py`` -- the credential plumbing shared by the
-PR-proposing CI bots (``recapture_shard_timings.py``, ``regen_docs_index.py``)."""
+PR-proposing CI bot (``regen_docs_index.py``)."""
 
 from __future__ import annotations
 

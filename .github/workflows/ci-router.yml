@@ -708,7 +708,6 @@ jobs:
               - 'pyproject.toml'
               - 'Makefile'
               - '.github/ci-module-registry.yml'
-              - '.github/ci-shard-timings.json'
             # Architectural scan-scope group (#6994): NON-src (not in the unmatched loop); gates ONLY the heavy
             # battery. The paths battery gates READ beyond their code scope (src/**, tests/architectural/**,
             # ci_config): #6988 added a raw date.today() under scripts/release/, which the clock bans scan, and
@@ -1263,7 +1262,7 @@ jobs:
   # several roster gates `git archive` historical SHAs or merge-base against main.
   # Literal `-n 4` (the registry `workers`) and no `-q`, so xdist prints
   # `created: 4/4 workers` (FR-002); the sampler records the peak memory (NFR-005)
-  # and the junit feeds the timings refresh (D-29). Pinned by
+  # and the junit report is uploaded for diagnosis. Pinned by
   # tests/ci/test_xdist_worker_policy.py and tests/ci/test_ci_module_wiring.py.
   architectural-fast:
     if: (github.repository == 'open-kitty/spec-kitty' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && ((github.event.label.name == 'pr:pause-ci' && github.event.pull_request.state == 'open') || (github.event.action != 'labeled' && github.event.action != 'unlabeled')) && !contains(github.event.pull_request.labels.*.name, 'pr:pause-ci')
@@ -1309,7 +1308,7 @@ jobs:
       - name: Report peak memory (NFR-005)
         if: always()
         run: python3 -m scripts.ci.memory_sampler stop --out "$RUNNER_TEMP/memory-sampler.json"
-      - name: Upload battery junit (timings recapture source, D-29)
+      - name: Upload battery junit report
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -1337,7 +1336,7 @@ jobs:
   #     jobs-API rows by display name, so two legs sharing a name could overwrite a
   #     red with a green.
   #   * per leg: a literal `-n 4` and no `-q` (xdist prints `created: 4/4 workers`,
-  #     FR-002), the memory sampler (NFR-005), and a junit upload (D-29, timings refresh).
+  #     FR-002), the memory sampler (NFR-005), and a junit upload (for diagnosis).
   # The matrix variable must be called `shard` (_gate_coverage reads it), and the leg
   # count must equal the registry `shards.shard_count`; the plugin also fails closed at
   # runtime (D-23). `label` exists because artifact names cannot contain `/`.
@@ -1446,8 +1445,8 @@ jobs:
       # Shared test-universe collection (mission shared-collection-and-shard-recapture,
       # FR-008/FR-009). A leg that holds a test requesting the universe, and the `ci`
       # module shard, collect once HERE, before pytest, and the tests reuse the stored
-      # record instead of collecting again. The battery partition moves with the
-      # timings, so each leg first asks the Python authority whether its own files hold
+      # record instead of collecting again. The battery partition moves as files are
+      # added or removed, so each leg first asks the Python authority whether its own files hold
       # such a test (`consumers`, an AST scan of tests/architectural, never a file name
       # written here); a leg that holds none skips every universe step below, as the
       # module shard does with the same `select` step id and `universe` output. The
@@ -1545,7 +1544,7 @@ jobs:
       - name: Report peak memory (NFR-005)
         if: always()
         run: python3 -m scripts.ci.memory_sampler stop --out "$RUNNER_TEMP/memory-sampler.json"
-      - name: Upload battery junit (timings recapture source, D-29)
+      - name: Upload battery junit report
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:

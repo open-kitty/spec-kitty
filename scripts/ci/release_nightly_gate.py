@@ -78,7 +78,7 @@ from typing import Any, Protocol
 
 # The clock comes through the single door (kernel.clock, FR-012), which is
 # stdlib-only, so the gate still runs with a bare ``python3`` from a checkout
-# (the capture_shard_timings.py pattern).
+# (the pattern the bare-run CI scripts share).
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT / "src") not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT / "src"))

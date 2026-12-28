@@ -1,13 +1,12 @@
-"""Shared plumbing for the CI bots that propose a change as a pull request.
+"""Shared plumbing for a CI bot that proposes a change as a pull request.
 
-Two scheduled/post-merge bots push a fixed head branch and open (or refresh) one pull
-request on it, authenticated with a personal access token so the bot PR triggers normal
-per-PR CI (a ``GITHUB_TOKEN`` push would not):
+A post-merge bot pushes a fixed head branch and opens (or refreshes) one pull request on
+it, authenticated with a personal access token so the bot PR triggers normal per-PR CI (a
+``GITHUB_TOKEN`` push would not). Its one user today is ``scripts/ci/regen_docs_index.py``
+(``docs-index-regen.yml``); the shard-timings recapture bot that shared it was retired
+(operator ruling 2026-12-28).
 
-* ``scripts/ci/recapture_shard_timings.py`` (``ci-shard-recapture.yml``);
-* ``scripts/ci/regen_docs_index.py`` (``docs-index-regen.yml``).
-
-This module owns the credential handling both share, so neither keeps a private copy:
+This module owns the credential handling, so a bot keeps no private copy:
 
 * every subprocess starts from :func:`scrubbed_env`, a copy of the environment with each
   token variable removed;

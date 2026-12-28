@@ -9,8 +9,9 @@ assets from the shared cache. This gate keeps the copies gone:
 * no CI, build, packaging or script file names a removed path by its repository-root spelling. A path below an unpacked
   extra (``"$(... --extras-path read-service:contract_tools)/contracts/tools/..."``) is the pinned asset, not a copy, so
   the scan anchors on root spellings, as the oracle's own gate does (``tests/contract/test_mission_status_payloads.py``);
-* no parametrized test case does either: its text is part of the test's node id, the recapture writes every node id into
-  ``.github/ci-shard-timings.json``, and that file is scanned, so such a case would only go red on the bot's next proposal (#7172).
+* no parametrized test case does either: its text is part of the test's node id (#7172). The scheduled shard-timings
+  recapture used to write every node id into a scanned ``.github`` file; that file was retired (operator ruling
+  2026-12-28), and the check is kept so a case naming a removed path is still reported.
 
 It replaces the freeze gate (``test_events_import_frozen.py``, ADR D-9) on the always-on ``architectural-fast`` roster.
 Non-vacuity: the scanner is run on planted text, positive and negative.

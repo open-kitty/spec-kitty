@@ -11,8 +11,8 @@ architectural battery (``--battery-part fast|i/n``). Two layers are pinned:
   ``-p scripts.ci.battery_partition_plugin`` must import exactly as it does on a
   runner, in the controller *and* in every xdist worker (``-n 2`` really
   executes the trivial tests: xdist does not distribute under ``--collect-only``).
-  The executed-file oracle is the junit file, resolved through
-  ``capture_shard_timings.resolve_junit_classname`` (one resolver, T022).
+  The executed-file oracle is the junit file: each testcase's dotted ``classname``
+  resolves to the longest prefix that names a base file (:func:`_executed_files`).
 * **Pure helpers** -- ``parse_part``, the registry loader, the invocation-vs-base
   comparison, the digest, the out-of-part detector, the worker-count check, the
   summary renderer and the hooks' decision code, called directly.
@@ -20,12 +20,12 @@ architectural battery (``--battery-part fast|i/n``). Two layers are pinned:
 
 from __future__ import annotations
 
-import json
 import os
 import subprocess
 import sys
 import types
-from collections.abc import Iterator, Mapping, Sequence
+import xml.etree.ElementTree as ElementTree
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -34,7 +34,6 @@ import pytest
 import yaml
 
 from scripts.ci import battery_partition_plugin as plugin
-from scripts.ci.capture_shard_timings import junit_capture
 from scripts.ci.shard_select import battery_parts, enumerate_base_files
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -44,16 +43,6 @@ _TESTS_DIR = "tests/architectural"
 _DESELECTED = f"{_TESTS_DIR}/test_deselected.py"
 _ROSTER = (f"{_TESTS_DIR}/test_alpha.py", f"{_TESTS_DIR}/test_charlie.py", f"{_TESTS_DIR}/sub/test_india.py")
 _NON_ROSTER = ("bravo", "delta", "echo", "foxtrot", "golf", "hotel", "juliet")
-_TIMINGS = {
-    f"{_TESTS_DIR}/test_bravo.py": 5.0,
-    f"{_TESTS_DIR}/test_delta.py": 3.0,
-    f"{_TESTS_DIR}/test_echo.py": 2.0,
-    f"{_TESTS_DIR}/test_foxtrot.py": 1.0,
-    f"{_TESTS_DIR}/test_golf.py": 1.0,
-    f"{_TESTS_DIR}/test_hotel.py": 1.0,
-    f"{_TESTS_DIR}/test_juliet.py": 1.0,
-}
-_WARNING_PREFIX = "::warning title=shard timings::"
 _USAGE_ERROR = 4
 _TESTS_FAILED = 1
 _PARTS = ("fast", "1/2", "2/2")
@@ -91,16 +80,15 @@ def _registry_payload(*, workers: int = 2, shard_count: int = 2, roster: Sequenc
                 "fast_gate": {
                     "job": "architectural-fast",
                     "max_file_budget_seconds": 90,
-                    "max_total_measured_seconds": 300,
                     "roster": [{"path": path, "budget_seconds": budget, "reason": "synthetic"} for path in roster],
                 },
-                "shards": {"job": "architectural-heavy", "shard_count": shard_count, "granularity": "file", "timings_key": "architectural"},
+                "shards": {"job": "architectural-heavy", "shard_count": shard_count, "granularity": "file"},
             }
         }
     }
 
 
-def _build_tree(root: Path, *, extra_check: bool = False, timings: Mapping[str, float] = _TIMINGS, slow_alpha: float = 0.0, budget: int = 10) -> tuple[Path, Path]:
+def _build_tree(root: Path, *, extra_check: bool = False, slow_alpha: float = 0.0, budget: int = 10) -> Path:
     tests = root / _TESTS_DIR
     (tests / "sub").mkdir(parents=True)
     (root / "pytest.ini").write_text("[pytest]\n", encoding="utf-8")
@@ -122,23 +110,35 @@ def _build_tree(root: Path, *, extra_check: bool = False, timings: Mapping[str, 
     (tests / "sub" / "test_india.py").write_text(_TRIVIAL_TEST, encoding="utf-8")
     registry = root / "registry.yml"
     registry.write_text(yaml.safe_dump(_registry_payload(budget=budget)), encoding="utf-8")
-    timings_path = root / "timings.json"
-    timings_path.write_text(json.dumps({"battery_file_durations": {"architectural": dict(timings)}}), encoding="utf-8")
-    return registry, timings_path
+    return registry
+
+
+def _executed_files(junit: Path, base_files: Collection[str]) -> frozenset[str]:
+    """The base files whose tests the junit report records: a testcase's dotted ``classname``
+    (``tests.architectural.test_x`` plus any class names) resolves to its longest prefix that
+    names a base file."""
+    executed: set[str] = set()
+    for case in ElementTree.parse(junit).getroot().iter("testcase"):
+        parts = case.get("classname", "").split(".")
+        for length in range(len(parts), 0, -1):
+            candidate = "/".join(parts[:length]) + ".py"
+            if candidate in base_files:
+                executed.add(candidate)
+                break
+    return frozenset(executed)
 
 
 @dataclass(frozen=True)
 class _Tree:
     root: Path
     registry: Path
-    timings: Path
 
     @property
     def base_files(self) -> tuple[str, ...]:
         return enumerate_base_files([_TESTS_DIR], deselect=[_DESELECTED], root=self.root)
 
-    def expected_part(self, part: str, timings: Mapping[str, float] = _TIMINGS) -> frozenset[str]:
-        return battery_parts(self.base_files, list(_ROSTER), 2, timings).parts[part]
+    def expected_part(self, part: str) -> frozenset[str]:
+        return battery_parts(self.base_files, list(_ROSTER), 2, root=self.root).parts[part]
 
 
 @dataclass(frozen=True)
@@ -151,12 +151,11 @@ class _Run:
         return self.proc.stdout + self.proc.stderr
 
     def executed(self, base_files: Sequence[str]) -> frozenset[str]:
-        return frozenset(junit_capture([self.junit], base_files).seconds)
+        return _executed_files(self.junit, base_files)
 
 
 def _make_tree(root: Path, **kwargs: Any) -> _Tree:
-    registry, timings = _build_tree(root, **kwargs)
-    return _Tree(root, registry, timings)
+    return _Tree(root, _build_tree(root, **kwargs))
 
 
 def _run(
@@ -183,7 +182,7 @@ def _run(
     if part is not None:
         argv += ["--battery-part", part]
     if explicit_files:
-        argv += ["--battery-registry", str(tree.registry), "--battery-timings", str(tree.timings)]
+        argv += ["--battery-registry", str(tree.registry)]
     argv += ["--rootdir", str(tree.root), "-c", str(tree.root / "pytest.ini"), "-p", "no:cacheprovider", "-q"]
     if n:
         argv += ["-n", str(n), "--dist", "loadfile"]
@@ -270,12 +269,11 @@ def test_bad_part_is_a_usage_error_naming_the_registry(tree: _Tree, part: str) -
 
 
 @pytest.mark.slow
-def test_registry_and_timings_default_to_the_rootpath_github_files(tmp_path: Path) -> None:
+def test_the_registry_defaults_to_the_rootpath_github_file(tmp_path: Path) -> None:
     tree = _make_tree(tmp_path)
     github = tmp_path / ".github"
     github.mkdir()
     (github / "ci-module-registry.yml").write_text(tree.registry.read_text(encoding="utf-8"), encoding="utf-8")
-    (github / "ci-shard-timings.json").write_text(tree.timings.read_text(encoding="utf-8"), encoding="utf-8")
     run = _run(tree, "1/2", explicit_files=False, tag="defaults")
     assert run.proc.returncode == 0, run.output
     assert run.executed(tree.base_files) == tree.expected_part("1/2")
@@ -287,27 +285,6 @@ def test_a_missing_registry_file_is_a_usage_error(tmp_path: Path) -> None:
     run = _run(tree, "fast", explicit_files=False, tag="no-registry")
     assert run.proc.returncode == _USAGE_ERROR, run.output
     assert "registry file not found" in run.output
-
-
-@pytest.mark.slow
-def test_a_missing_timings_file_is_a_usage_error(tmp_path: Path) -> None:
-    tree = _make_tree(tmp_path)
-    github = tmp_path / ".github"
-    github.mkdir()
-    (github / "ci-module-registry.yml").write_text(tree.registry.read_text(encoding="utf-8"), encoding="utf-8")
-    run = _run(tree, "fast", explicit_files=False, tag="no-timings")
-    assert run.proc.returncode == _USAGE_ERROR, run.output
-    assert "timings file not found" in run.output
-
-
-@pytest.mark.slow
-def test_timings_under_another_key_do_not_count_as_timings(tmp_path: Path) -> None:
-    """The plugin reads ``battery_file_durations[timings_key]`` -- a table under another key is 'no timings'."""
-    tree = _make_tree(tmp_path)
-    tree.timings.write_text(json.dumps({"battery_file_durations": {"other": dict(_TIMINGS)}}), encoding="utf-8")
-    run = _run(tree, "1/2", tag="other-key")
-    assert run.proc.returncode == 0, run.output
-    assert "no timings for this key" in run.output
 
 
 @pytest.mark.slow
@@ -424,22 +401,6 @@ def test_a_worker_computing_a_different_part_fails_the_run(tree: _Tree, tmp_path
 
 
 @pytest.mark.slow
-def test_missing_timing_is_reported_once_by_the_plugin_not_per_worker(tmp_path: Path) -> None:
-    """FR-005, production path: the plugin's own annotation and ONE step-summary line, controller only."""
-    missing = f"{_TESTS_DIR}/test_juliet.py"
-    tree = _make_tree(tmp_path, timings={k: v for k, v in _TIMINGS.items() if k != missing})
-    summary = tmp_path / "step-summary.md"
-    run = _run(tree, "1/2", n=2, env={"GITHUB_STEP_SUMMARY": str(summary)}, tag="fr005")
-    assert run.proc.returncode == 0, run.output
-    warnings = [line for line in run.proc.stdout.splitlines() if line.startswith(_WARNING_PREFIX)]
-    assert len(warnings) == 1, run.output
-    assert missing in warnings[0]
-    mismatch_lines = [line for line in summary.read_text(encoding="utf-8").splitlines() if line.startswith("- shard timings")]
-    assert len(mismatch_lines) == 1, summary.read_text(encoding="utf-8")
-    assert missing in mismatch_lines[0]
-
-
-@pytest.mark.slow
 def test_a_roster_file_over_its_budget_warns_once_and_never_fails_the_fast_part(tmp_path: Path) -> None:
     """Runtime overruns are warnings only (runner spread would make a hard budget a flake class)."""
     tree = _make_tree(tmp_path, slow_alpha=1.3, budget=1)
@@ -451,12 +412,6 @@ def test_a_roster_file_over_its_budget_warns_once_and_never_fails_the_fast_part(
     assert f"{_TESTS_DIR}/test_alpha.py" in warnings[0]
     assert "1s roster budget" in warnings[0]
     assert "::warning title=battery budget::" in summary.read_text(encoding="utf-8")
-
-
-@pytest.mark.slow
-def test_complete_timings_emit_no_mismatch_annotation(tree: _Tree) -> None:
-    run = _run(tree, "1/2", tag="fr005-clean")
-    assert _WARNING_PREFIX not in run.output
 
 
 @pytest.mark.slow
@@ -508,7 +463,6 @@ def test_load_battery_spec_mirrors_the_registry_schema() -> None:
     spec = plugin.load_battery_spec(_registry_payload(workers=4, shard_count=3))
     assert spec.workers == 4
     assert spec.shard_count == 3
-    assert spec.timings_key == "architectural"
     assert spec.base.paths == (_TESTS_DIR,)
     assert spec.base.marker == _BASE_MARKER
     assert spec.base.deselect == (_DESELECTED,)
@@ -517,7 +471,6 @@ def test_load_battery_spec_mirrors_the_registry_schema() -> None:
     assert spec.fast_job == "architectural-fast"
     assert spec.shards_job == "architectural-heavy"
     assert spec.max_file_budget_seconds == 90
-    assert spec.max_total_measured_seconds == 300
 
 
 def _drop(payload: dict[str, Any], *path: str) -> dict[str, Any]:
@@ -553,7 +506,6 @@ _BROKEN_REGISTRIES = [
     (_set(_registry_payload(), [{"path": "", "budget_seconds": 1, "reason": "r"}], "fast_gate", "roster"), "special_tiers.architectural.fast_gate.roster[0].path"),
     (_drop(_registry_payload(), "shards", "shard_count"), "special_tiers.architectural.shards.shard_count"),
     (_set(_registry_payload(), 0, "shards", "shard_count"), "special_tiers.architectural.shards.shard_count"),
-    (_set(_registry_payload(), "", "shards", "timings_key"), "special_tiers.architectural.shards.timings_key"),
 ]
 
 
@@ -562,22 +514,6 @@ _BROKEN_REGISTRIES = [
 def test_load_battery_spec_names_the_key_path_of_any_schema_problem(registry: dict[str, Any], key_path: str) -> None:
     with pytest.raises(ValueError, match=key_path.replace("[", r"\[").replace("]", r"\]")):
         plugin.load_battery_spec(registry)
-
-
-@pytest.mark.fast
-def test_load_battery_timings_returns_the_key_or_nothing() -> None:
-    payload = {"battery_file_durations": {"architectural": {"a.py": 1.5}}}
-    assert plugin.load_battery_timings(payload, "architectural") == {"a.py": 1.5}
-    assert plugin.load_battery_timings(payload, "other") == {}
-    assert plugin.load_battery_timings({}, "architectural") == {}
-    assert plugin.load_battery_timings({"battery_file_durations": {"architectural": {"a.py": 2}}}, "architectural") == {"a.py": 2.0}
-
-
-@pytest.mark.fast
-@pytest.mark.parametrize("bad", ["slow", True, None, [1.0]])
-def test_load_battery_timings_rejects_a_non_numeric_entry(bad: object) -> None:
-    with pytest.raises(ValueError, match="battery_file_durations"):
-        plugin.load_battery_timings({"battery_file_durations": {"architectural": {"a.py": bad}}}, "architectural")
 
 
 def _spec() -> Any:
@@ -650,10 +586,9 @@ def test_normalise_node_prefix_strips_dot_slash_and_absolute_root(tmp_path: Path
 @pytest.mark.fast
 def test_compute_partition_uses_the_one_enumeration_and_selector(tmp_path: Path) -> None:
     tree = _make_tree(tmp_path)
-    partition = plugin.compute_partition(_spec(), tree.root, dict(_TIMINGS))
-    reference = battery_parts(tree.base_files, list(_ROSTER), 2, _TIMINGS)
+    partition = plugin.compute_partition(_spec(), tree.root)
+    reference = battery_parts(tree.base_files, list(_ROSTER), 2, root=tree.root)
     assert partition.parts == reference.parts
-    assert partition.loads == reference.loads
 
 
 @pytest.mark.fast
@@ -665,9 +600,13 @@ def test_part_digest_is_order_independent_and_content_sensitive() -> None:
     assert len(plugin.part_digest(["a"])) == 64
 
 
+#: A root holding none of the synthetic paths: every file weighs 1.
+_NO_TREE = Path(__file__).parent / "_no_such_tree"
+
+
 def _partition_of_the_synthetic_base() -> Any:
     base = [*_ROSTER, *(f"{_TESTS_DIR}/test_{name}.py" for name in _NON_ROSTER)]
-    return base, battery_parts(base, list(_ROSTER), 2, _TIMINGS)
+    return base, battery_parts(base, list(_ROSTER), 2, root=_NO_TREE)
 
 
 @pytest.mark.fast
@@ -678,7 +617,6 @@ def test_build_state_for_the_fast_part() -> None:
     assert state.enumerated == frozenset(base)
     assert state.foreign == frozenset(base) - frozenset(_ROSTER)
     assert state.digest == plugin.part_digest(_ROSTER)
-    assert state.predicted_load is None
     assert state.budgets == dict.fromkeys(_ROSTER, 10)
 
 
@@ -690,7 +628,6 @@ def test_build_state_for_a_numbered_part(key: str) -> None:
     assert state.part_files == partition.parts[key]
     assert state.enumerated == frozenset(base)
     assert state.digest == plugin.part_digest(partition.parts[key])
-    assert state.predicted_load == partition.loads[key]
     assert state.budgets == {}
 
 
@@ -763,16 +700,15 @@ def test_run_stats_accumulates_phases_per_file_and_test() -> None:
 
 
 @pytest.mark.fast
-def test_summary_lines_list_part_files_load_workers_slowest_and_top_files() -> None:
+def test_summary_lines_list_part_files_workers_slowest_and_top_files() -> None:
     stats = plugin.RunStats()
     for index in range(12):
         stats.record(f"t/f{index:02}.py::t", float(index))
     stats.workers.update({f"gw{index}" for index in (7, 3, 5, 1, 6, 0, 4, 2)})
-    lines = plugin.summary_lines(plugin.parse_part("1/2"), file_count=12, predicted_load=33.5, stats=stats)
+    lines = plugin.summary_lines(plugin.parse_part("1/2"), file_count=12, stats=stats)
     text = "\n".join(lines)
     assert "battery part 1/2" in text
     assert "12 files" in text
-    assert "predicted load 33.5s" in text
     assert "gw0, gw1, gw2, gw3, gw4, gw5, gw6, gw7" in text
     assert "slowest test: t/f11.py::t" in text
     assert "t/f11.py: 11.0s" in text
@@ -782,11 +718,10 @@ def test_summary_lines_list_part_files_load_workers_slowest_and_top_files() -> N
 
 
 @pytest.mark.fast
-def test_summary_lines_for_fast_part_omit_the_predicted_load_and_name_a_local_run() -> None:
-    lines = plugin.summary_lines(plugin.parse_part("fast"), file_count=3, predicted_load=None, stats=plugin.RunStats())
+def test_summary_lines_for_fast_part_name_a_local_run() -> None:
+    lines = plugin.summary_lines(plugin.parse_part("fast"), file_count=3, stats=plugin.RunStats())
     text = "\n".join(lines)
     assert "battery part fast" in text
-    assert "predicted load" not in text
     assert "main" in text, "no worker ids -> the single process"
 
 
@@ -832,7 +767,6 @@ def _state(part_files: set[str], enumerated: set[str], digest: str = "d") -> Any
         part_files=frozenset(part_files),
         enumerated=frozenset(enumerated),
         digest=digest,
-        predicted_load=1.0,
         budgets={},
     )
 

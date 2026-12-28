@@ -34,7 +34,6 @@ from scripts.ci.integration_next_shard import (
     ROOTS,
     SHARD_COUNT,
     SHARD_JOB_KEYS,
-    load_file_durations,
     plan_shards,
 )
 from scripts.ci.shard_select import enumerate_base_files
@@ -65,7 +64,7 @@ def _live_files() -> tuple[str, ...]:
 
 
 def _live_parts() -> dict[str, frozenset[str]]:
-    partition = plan_shards(_live_files(), load_file_durations(), SHARD_COUNT)
+    partition = plan_shards(_live_files(), SHARD_COUNT)
     return dict(partition.parts)
 
 
@@ -150,15 +149,14 @@ def test_every_file_runs_in_exactly_one_shard() -> None:
 
 def test_a_new_test_file_lands_in_exactly_one_shard() -> None:
     files = (*_live_files(), "tests/integration/test_brand_new_file_7456.py")
-    parts = plan_shards(files, load_file_durations(), SHARD_COUNT).parts
+    parts = plan_shards(files, SHARD_COUNT).parts
     assert partition_defects(files, parts) == []
     assert sum("tests/integration/test_brand_new_file_7456.py" in owned for owned in parts.values()) == 1
 
 
 def test_partition_is_independent_of_enumeration_order() -> None:
     files = _live_files()
-    durations = load_file_durations()
-    assert plan_shards(files, durations, SHARD_COUNT).parts == plan_shards(tuple(reversed(files)), durations, SHARD_COUNT).parts
+    assert plan_shards(files, SHARD_COUNT).parts == plan_shards(tuple(reversed(files)), SHARD_COUNT).parts
 
 
 def _collect(args: Sequence[str]) -> tuple[str, ...]:
