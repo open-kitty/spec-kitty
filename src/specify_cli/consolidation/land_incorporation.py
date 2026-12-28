@@ -19,7 +19,7 @@ from pathlib import Path
 
 from specify_cli.core.git_ops import run_command
 from specify_cli.consolidation.state import ConsolidationState
-from specify_cli.status.transition_action_executor import Incorporation
+from specify_cli.status import Incorporation
 
 __all__ = ["run_incorporation"]
 

@@ -35,7 +35,7 @@ if TYPE_CHECKING:
     from mission_runtime import OwnedCheckout
     from specify_cli.status import DoneEvidence, EventStream, Lane, StatusEvent
     from specify_cli.status.read_surface import StatusReadSurface
-    from specify_cli.status.transition_action_executor import Incorporation
+    from specify_cli.status import Incorporation
 
 # Lanes treated as "pre-approved" for the approved-replay emission.
 _PRE_APPROVED_LANE_VALUES = frozenset({"planned", "claimed", "in_progress", "for_review"})
@@ -328,13 +328,9 @@ def _land_edge_target(feature_dir: Path, state: str) -> tuple[bool, str | None]:
     lifecycle: the move stays ``done`` as before). ``(True, None)`` when it declares one,
     but none, or more than one, leaves *state*.
     """
-    from specify_cli.status.emit import TransitionError, _resolve_work_package_lifecycle
-    from specify_cli.status.transition_action_executor import land_edges
+    from specify_cli.status import land_edges, mission_lifecycle
 
-    try:
-        edges = land_edges(_resolve_work_package_lifecycle(feature_dir))
-    except TransitionError:
-        return False, None
+    edges = land_edges(mission_lifecycle(feature_dir))
     if not edges:
         return False, None
     targets = {target for source, target in edges if source == state}

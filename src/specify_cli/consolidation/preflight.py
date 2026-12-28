@@ -1289,21 +1289,26 @@ def refuse_unexecutable_land_actions(main_repo: Path, mission_slug: str, lanes_m
     """
     from mission_runtime import MissionArtifactKind, placement_seam
     from specify_cli.coordination.types import Refused as _Refused
-    from specify_cli.status.emit import TransitionError, _recorded_definition_or_none, _resolve_work_package_lifecycle
-    from specify_cli.status.transition_action_executor import ActionContext, Incorporation, TransitionActionRefused, actions_on, check_executable, land_edges
+    from specify_cli.status import (
+        ActionContext,
+        Incorporation,
+        TransitionActionRefused,
+        actions_on,
+        check_executable,
+        land_edges,
+        mission_definition,
+        mission_lifecycle,
+    )
 
     feature_dir = placement_seam(main_repo, mission_slug).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK)
-    try:
-        lifecycle = _resolve_work_package_lifecycle(feature_dir)
-    except TransitionError:
-        return None  # the move itself refuses an unreadable record by name
+    lifecycle = mission_lifecycle(feature_dir)  # None: the move itself refuses an unreadable record by name
     edges = land_edges(lifecycle)
-    if not edges:
+    if lifecycle is None or not edges:
         return None
     lanes = _current_lanes_or_empty(main_repo, mission_slug)
     pending = [wp_id for lane in lanes_manifest.lanes for wp_id in lane.wp_ids]
     standing_in = Incorporation(consolidation_id="preflight", content_revision="preflight", target=lanes_manifest.target_branch)
-    definition = _recorded_definition_or_none(feature_dir)
+    definition = mission_definition(feature_dir)
     checked: set[tuple[str, str]] = set()
     for wp_id in pending:
         for edge in edges:

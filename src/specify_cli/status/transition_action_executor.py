@@ -62,6 +62,8 @@ __all__ = [
     "actions_on",
     "check_executable",
     "land_edges",
+    "mission_definition",
+    "mission_lifecycle",
     "note_unrecorded",
     "perform",
     "with_outcomes",
@@ -183,6 +185,23 @@ def actions_on(lifecycle: RecordedLifecycle | None, source: str, target: str) ->
         return ()
     edge = lifecycle.edges.get((source, target))
     return edge.actions if edge is not None else ()
+
+
+def mission_lifecycle(feature_dir: Path) -> RecordedLifecycle | None:
+    """The lifecycle a Mission's moves are decided by; ``None`` when its record cannot be read (a move refuses that by name)."""
+    from specify_cli.status.emit import _resolve_work_package_lifecycle  # noqa: PLC0415
+
+    try:
+        return _resolve_work_package_lifecycle(feature_dir)
+    except TransitionError:
+        return None
+
+
+def mission_definition(feature_dir: Path) -> MissionDefinition | None:
+    """The Mission's recorded copy, for a ``run`` action's asset and grant; ``None`` when it records none or cannot be read."""
+    from specify_cli.status.emit import _recorded_definition_or_none  # noqa: PLC0415
+
+    return _recorded_definition_or_none(feature_dir)
 
 
 def land_edges(lifecycle: RecordedLifecycle | None) -> tuple[tuple[str, str], ...]:
