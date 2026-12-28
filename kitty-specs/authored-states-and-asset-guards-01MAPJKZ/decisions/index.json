@@ -1143,6 +1143,29 @@
       "status": "resolved",
       "step_id": null,
       "summary_json": null
+    },
+    {
+      "created_at": "2026-12-28T12:45:13.270910Z",
+      "decision_id": "01MAYAXY5PNMD09EMT5TTF0YDT",
+      "final_answer": "Establish the guarantee first; retire or narrow",
+      "input_key": "assurance_necessity",
+      "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
+      "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
+      "opened_by": "claude",
+      "options": [
+        "Regenerate and keep",
+        "Establish the guarantee first; retire or narrow"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "When an authored-definition change makes incidental assertions (goldens, inventories) drift, regenerate them or challenge them?",
+      "rationale": "Operator ruling 28 Dec on #8626: challenge the Mission-create goldens and the manually maintained CLI command inventory instead of regenerating them. Retire what has no independent utility, narrow what is justified to the actual guarantee, introduce no replacement snapshot framework or inventory. A citation such as FR-007 in an entry does not by itself show the check protects FR-007. Do not delay #8626 or the five-PR cutover; targeted assessment alongside or right after landing; no separate undertaking, no deletion quota, no new release prerequisites. Successor-behaviour questions (evidence preservation across decomposition changes, administrative artefacts in incremental incorporation, definition evolution vs incidental assertions, guidance that preserves inherited checks, methodology vs Core-imposed constraints) go to the execution-domain investigation and Crossroads work.",
+      "resolved_at": "2026-12-28T12:45:17.947198Z",
+      "resolved_by": null,
+      "slot_key": "assurance_necessity",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
     }
   ],
   "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
