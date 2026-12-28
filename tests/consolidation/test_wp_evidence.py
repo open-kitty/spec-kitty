@@ -17,6 +17,7 @@ import pytest
 
 from specify_cli.consolidation import wp_evidence as ev
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
+from tests._support.status_seed import replace_status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -109,7 +110,7 @@ def _independent_review(fd: Path, wp: str, *, implementer: str = "alice", review
 
 
 def _write_events(fd: Path, events: list[dict[str, object]]) -> None:
-    (fd / "status.events.jsonl").write_text("\n".join(json.dumps(e) for e in events) + "\n", encoding="utf-8")
+    replace_status_rows(fd, events)
 
 
 def _evaluate(

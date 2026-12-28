@@ -71,6 +71,7 @@ from specify_cli.consolidation.reconciliation import MergeOutcomeVerifier, Verif
 from specify_cli.lanes.branch_naming import lane_branch_name
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
+from tests._support.status_seed import replace_status_rows
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -188,7 +189,7 @@ def _wp01_approved_again(events: list[dict[str, object]], first_seq: int, *, slu
 
 def _write_events(repo: Path, feature_dir: Path, events: list[dict[str, object]]) -> None:
     events_path = feature_dir / "status.events.jsonl"
-    events_path.write_text("".join(json.dumps(e, sort_keys=True) + "\n" for e in events), encoding="utf-8")
+    replace_status_rows(events_path.parent, events)
     _git(repo, "add", str(events_path.relative_to(repo)))
     _git(repo, "commit", "-qm", "record events")
 

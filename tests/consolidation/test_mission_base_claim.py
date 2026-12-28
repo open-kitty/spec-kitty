@@ -36,6 +36,7 @@ from specify_cli.lanes.compute import lane_created_branch
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
 from tests.consolidation.reconciliation_family import setattr_reconciliation_family
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -432,7 +433,7 @@ def _write_mission(repo: Path, manifest: LanesManifest, *, claim_stamp: str, app
         if stamp is not None:
             row["policy_metadata"] = {"lane_head": stamp}
         events.append(row)
-    (feature_dir / "status.events.jsonl").write_text("".join(json.dumps(e, sort_keys=True) + "\n" for e in events), encoding="utf-8")
+    seed_status_rows(feature_dir, events)
     return feature_dir
 
 

@@ -37,6 +37,7 @@ from specify_cli.status import read_events
 from specify_cli.status.models import Lane
 from specify_cli.workspace.context import MISSION_BRANCH_CHECKOUT_KIND, clear_workspace_resolution_caches, resolve_workspace_for_wp
 from tests._support.git_cli import git_out
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -134,7 +135,7 @@ def _explicit_mission(tmp_path: Path) -> tuple[Path, Path]:
     _git(repo, "commit", "-qm", "mission")
     sentinel = repo / ".worktrees" / "sentinel"
     _git(repo, "worktree", "add", "-q", "-b", _SENTINEL, str(sentinel))
-    (sentinel / "kitty-specs" / _SLUG / "status.events.jsonl").write_text(json.dumps(_claim_event()) + "\n", encoding="utf-8")
+    seed_status_rows(sentinel / "kitty-specs" / _SLUG, [_claim_event()])
     _git(sentinel, "add", "-A")
     _git(sentinel, "commit", "-qm", "chore: claim WP01 on the sentinel branch")
     return repo, sentinel

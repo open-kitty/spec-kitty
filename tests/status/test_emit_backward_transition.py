@@ -32,7 +32,6 @@ by filename; we extend that allowlist by overriding the fixture locally.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +41,7 @@ from specify_cli.status import adapters
 from specify_cli.status import emit as _emit_module
 from specify_cli.status.emit import emit_status_transition
 from specify_cli.status.models import TransitionRequest
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = pytest.mark.fast
 
@@ -97,7 +97,7 @@ def _drive_forward_chain(
         encoding="utf-8",
     )
     # Seed the WP out of the non-display 'genesis' state into 'planned' by
-    # writing the seed event directly to the log (no emit → no fan-out call),
+    # seeding the event directly (no emit → no fan-out call),
     # so the fan-out counts below reflect only the forward lane chain.
     seed_event = {
         "event_id": "01HXYZ0123456789ABCDEFGS01",
@@ -114,9 +114,7 @@ def _drive_forward_chain(
         "review_ref": None,
         "feature_slug": "test-1141-feature",
     }
-    events_path = feature_dir / "status.events.jsonl"
-    with events_path.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(seed_event) + "\n")
+    seed_status_rows(feature_dir, [seed_event])
     # planned → claimed
     emit_status_transition(
         TransitionRequest(

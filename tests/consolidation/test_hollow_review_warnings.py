@@ -13,6 +13,7 @@ from specify_cli.cli.commands.consolidate import (
     _warn_or_confirm_hollow_reviews,
 )
 from specify_cli.status.lifecycle_events import emit_reviewer_self_approval
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = pytest.mark.fast
 
@@ -108,7 +109,7 @@ def _write_force_history(feature_dir: Path, wp_id: str, review_refs: list[str | 
             {"event_id": f"p{n:02d}", "wp_id": wp_id, "actor": "claude", "from_lane": "planned", "to_lane": "in_progress"},
         ]
     events.append({"event_id": "a00", "wp_id": wp_id, "actor": "claude", "from_lane": "in_review", "to_lane": "approved"})
-    (feature_dir / "status.events.jsonl").write_text("\n".join(json.dumps(e) for e in events) + "\n", encoding="utf-8")
+    seed_status_rows(feature_dir, events)
 
 
 def test_documented_rejections_do_not_count_as_hollow_review(tmp_path: Path) -> None:
@@ -218,7 +219,7 @@ def _write_loop(feature_dir: Path, steps: list[tuple[str, str, str]], *, force_c
     for n, (actor, src, dst) in enumerate(steps):
         to_lane, _, ref = dst.partition("@")
         events.append(_loop_event(f"e{n:02d}", actor, src, to_lane, review_ref=ref or None))
-    (feature_dir / "status.events.jsonl").write_text("\n".join(json.dumps(e) for e in events) + "\n", encoding="utf-8")
+    seed_status_rows(feature_dir, events)
 
 
 def _loop_steps(implementer: str, reviewer: str) -> list[tuple[str, str, str]]:
@@ -277,7 +278,7 @@ def _write_dict_loop(feature_dir: Path, implementer: object, reviewer: object) -
     lanes = [("planned", "claimed"), ("claimed", "in_progress"), ("in_progress", "for_review"), ("for_review", "in_review")]
     events = [{"event_id": f"e{n}", "wp_id": "WP01", "actor": implementer, "from_lane": a, "to_lane": b} for n, (a, b) in enumerate(lanes)]
     events.append({"event_id": "e9", "wp_id": "WP01", "actor": reviewer, "from_lane": "in_review", "to_lane": "approved"})
-    (feature_dir / "status.events.jsonl").write_text("\n".join(json.dumps(e) for e in events) + "\n", encoding="utf-8")
+    seed_status_rows(feature_dir, events)
 
 
 def test_dict_actor_self_approval_still_warns(tmp_path: Path) -> None:
@@ -335,7 +336,7 @@ def test_the_approving_reviewer_is_the_latest_appended_approval_whatever_the_clo
         ("e4", "codex", "in_review", "approved", "2026-10-07T11:00:00+00:00"),  # appended later, clock behind
     ]
     events = [{"event_id": i, "wp_id": "WP01", "actor": a, "from_lane": f, "to_lane": t, "at": at} for i, a, f, t, at in steps]
-    (feature_dir / "status.events.jsonl").write_text("\n".join(json.dumps(e) for e in events) + "\n", encoding="utf-8")
+    seed_status_rows(feature_dir, events)
 
     assert _collect_hollow_review_warnings(feature_dir, ["WP01"]) == {}
 

@@ -17,6 +17,7 @@ from pathlib import Path
 
 from specify_cli.lanes.compute import is_planning_lane, lane_created_branch
 from specify_cli.lanes.persistence import read_lanes_json
+from tests._support.status_seed import replace_status_rows
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -61,7 +62,7 @@ def restamp_log_at_lane_tips(repo: Path, feature_dir: Path, *, coord_branch: str
     ]
     if events == original:
         return
-    log.write_text("".join(json.dumps(event, sort_keys=True) + "\n" for event in events), encoding="utf-8")
+    replace_status_rows(log.parent, events)
     _git(repo, "add", str(log.relative_to(repo)))
     _git(repo, "commit", "-qm", "test: record that review approved the lane tips")
     if coord_branch is not None:

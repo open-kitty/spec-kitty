@@ -12,35 +12,33 @@ from pathlib import Path
 import pytest
 
 from specify_cli.status.landing_evidence import LandingEvidence, LandingVerdict, landing_evidence_at_target
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 
-def _event(wp_id: str, from_lane: str, to_lane: str, at: str, actor: str = "t") -> str:
-    return json.dumps(
-        {
-            "actor": actor,
-            "at": at,
-            "event_id": f"{wp_id}-{to_lane}-{at}",
-            "evidence": None,
-            "execution_mode": "worktree",
-            "force": True,
-            "from_lane": from_lane,
-            "mission_slug": "m",
-            "reason": None,
-            "review_ref": None,
-            "to_lane": to_lane,
-            "wp_id": wp_id,
-        }
-    )
+def _event(wp_id: str, from_lane: str, to_lane: str, at: str, actor: str = "t") -> dict[str, object]:
+    return {
+        "actor": actor,
+        "at": at,
+        "event_id": f"{wp_id}-{to_lane}-{at}",
+        "evidence": None,
+        "execution_mode": "worktree",
+        "force": True,
+        "from_lane": from_lane,
+        "mission_slug": "m",
+        "reason": None,
+        "review_ref": None,
+        "to_lane": to_lane,
+        "wp_id": wp_id,
+    }
 
 
-def _mission(tmp_path: Path, *lines: str) -> Path:
+def _mission(tmp_path: Path, *rows: dict[str, object]) -> Path:
     feature_dir = tmp_path / "kitty-specs" / "m"
     feature_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text(json.dumps({"mission_slug": "m", "topology": "lanes"}), encoding="utf-8")
-    if lines:
-        (feature_dir / "status.events.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    seed_status_rows(feature_dir, rows)
     return feature_dir
 
 
@@ -85,7 +83,7 @@ def test_only_migration_seeded_done_events_still_supply_the_date(tmp_path: Path)
 
 
 def test_log_with_only_lifecycle_events_records_no_work_package(tmp_path: Path) -> None:
-    lifecycle = json.dumps({"event_type": "MissionCreated", "event_id": "x", "timestamp": "2026-01-01T00:00:00+00:00", "payload": {}})
+    lifecycle = {"event_type": "MissionCreated", "event_id": "x", "timestamp": "2026-01-01T00:00:00+00:00", "payload": {}}
     feature_dir = _mission(tmp_path, lifecycle)
 
     evidence = landing_evidence_at_target(tmp_path, feature_dir)

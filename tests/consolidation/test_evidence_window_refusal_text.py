@@ -29,6 +29,7 @@ from specify_cli.consolidation.entry_preflight import _synthesize_no_lane_manife
 from specify_cli.lanes.compute import PLANNING_LANE_ID
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.status import materialize_snapshot, read_events
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox]
 
@@ -92,7 +93,7 @@ def _write_status_log(feature_dir: Path) -> None:
         event("01HXYZ7209000000000000013", from_lane="for_review", to_lane="in_review", actor=REVIEWER),
         event("01HXYZ7209000000000000014", from_lane="in_review", to_lane="approved", actor=REVIEWER),
     ]
-    (feature_dir / "status.events.jsonl").write_text("\n".join(json.dumps(item, sort_keys=True) for item in events) + "\n", encoding="utf-8")
+    seed_status_rows(feature_dir, events)
 
 
 def _build_repo(tmp_path: Path) -> tuple[Path, Path, str]:

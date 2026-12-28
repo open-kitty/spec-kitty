@@ -18,7 +18,7 @@ import pytest
 
 from specify_cli.consolidation.executor import _warn_on_materialization_drift
 from specify_cli.status.reducer import SNAPSHOT_FILENAME, materialize_snapshot, materialize_to_json
-from specify_cli.status.store import EVENTS_FILENAME
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = pytest.mark.fast
 
@@ -46,7 +46,7 @@ def _seed(tmp_path: Path) -> Path:
     feature_dir = tmp_path / "kitty-specs" / _SLUG
     feature_dir.mkdir(parents=True)
     rows = [_ev(0, "genesis", "planned"), _ev(1, "planned", "claimed"), _ev(2, "claimed", "in_progress")]
-    (feature_dir / EVENTS_FILENAME).write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in rows), encoding="utf-8")
+    seed_status_rows(feature_dir, rows)
     return feature_dir
 
 

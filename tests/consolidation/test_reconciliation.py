@@ -57,6 +57,7 @@ from specify_cli.consolidation.wp_attribution import (
 )
 from tests.terminus.conftest import record_evidence_prerequisites
 from tests.consolidation.reconciliation_family import setattr_reconciliation_family
+from tests._support.status_seed import replace_status_rows, seed_status_rows
 
 pytestmark = [pytest.mark.git_repo]
 
@@ -731,7 +732,7 @@ def _approve_events(seq_start: int, wp: str, *, day: int, claim_head: str, appro
 def _commit_status_log(repo: Path, feature_dir: Path, events: list[dict[str, object]], message: str) -> None:
     """Write the status log and commit it on the target branch, AFTER the lane commits exist."""
     log = feature_dir / "status.events.jsonl"
-    log.write_text("".join(json.dumps(e, sort_keys=True) + "\n" for e in events), encoding="utf-8")
+    replace_status_rows(log.parent, events)
     _git(repo, "add", str(log.relative_to(repo)))
     _git(repo, "commit", "-qm", message)
 
@@ -2714,7 +2715,7 @@ def _build_mixed_lane_entered_mission(
             )
 
     _git(repo, "checkout", "-q", _TARGET)
-    (feature_dir / "status.events.jsonl").write_text("".join(json.dumps(e, sort_keys=True) + "\n" for e in events), encoding="utf-8")
+    seed_status_rows(feature_dir, events)
     _git(repo, "add", str((feature_dir / "status.events.jsonl").relative_to(repo)))
     _git(repo, "commit", "-qm", "record mixed-lane events")
 

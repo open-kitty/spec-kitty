@@ -19,6 +19,7 @@ from specify_cli.status.bootstrap import (
 )
 from specify_cli.status.store import EVENTS_FILENAME, read_events
 from specify_cli.status.models import StatusEvent
+from tests._support.status_seed import seed_status_rows
 
 
 # ---------------------------------------------------------------------------
@@ -55,10 +56,7 @@ def _write_event(feature_dir: Path, wp_id: str, mission_slug: str = "test-featur
         "evidence": None,
         "policy_metadata": None,
     }
-    events_path = feature_dir / EVENTS_FILENAME
-    events_path.parent.mkdir(parents=True, exist_ok=True)
-    with events_path.open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(event, sort_keys=True) + "\n")
+    seed_status_rows(feature_dir, [event])
 
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:

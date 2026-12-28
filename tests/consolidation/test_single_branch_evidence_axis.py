@@ -16,6 +16,7 @@ import pytest
 
 from specify_cli.consolidation import wp_evidence
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -152,7 +153,7 @@ def _event(event_id: str, at: str, from_lane: str, to_lane: str, actor: str) -> 
 
 def _write_events(fd: Path, events: list[dict[str, object]]) -> None:
     """Write a minimal status.events.jsonl the role projections can read."""
-    (fd / "status.events.jsonl").write_text("\n".join(json.dumps(e) for e in events) + "\n", encoding="utf-8")
+    seed_status_rows(fd, events)
 
 
 def _impl_commit(repo: Path) -> None:

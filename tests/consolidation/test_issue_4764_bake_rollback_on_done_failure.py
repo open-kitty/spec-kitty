@@ -71,6 +71,7 @@ from specify_cli.status import Lane, StatusEvent
 from tests.consolidation.executor_family import patch_executor_family
 from tests.terminus.conftest import implementer_claim_events, record_evidence_prerequisites
 from tests._meta_write_support import ACCEPTED_META_FIELDS
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [
     pytest.mark.integration,
@@ -255,10 +256,7 @@ def _bootstrap_primary_tree_bake_mission(repo: Path) -> Path:
     coord_feature_dir.mkdir(parents=True, exist_ok=True)
     # #6715: the approval is preceded by the implementer's own lane hops, under a different
     # identity, so the manufactured approved state reads as an independent review.
-    (coord_feature_dir / "status.events.jsonl").write_text(
-        "".join(json.dumps(event, sort_keys=True) + "\n" for event in [*implementer_claim_events(_approved_event()), with_lane_head(_approved_event(), lane_tip)]),
-        encoding="utf-8",
-    )
+    seed_status_rows(coord_feature_dir, [*implementer_claim_events(_approved_event()), with_lane_head(_approved_event(), lane_tip)])
     _git(repo, "add", str(coord_feature_dir / "status.events.jsonl"))
     _git(repo, "commit", "-m", f"chore({MISSION_SLUG}): coord status events")
     _git(repo, "checkout", "main")

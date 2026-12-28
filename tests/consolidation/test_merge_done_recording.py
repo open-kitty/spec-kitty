@@ -27,6 +27,7 @@ from specify_cli.status import (
     WPInnerStateDelta,
 )
 from specify_cli.status._unsafe import append_annotations_atomic_verified
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = pytest.mark.fast
 
@@ -688,7 +689,7 @@ def test_assert_merged_wps_reads_coord_surface_when_coord_branch_set(
         "evidence": None,
         "policy_metadata": None,
     }
-    (coord_dir / "status.events.jsonl").write_text(json.dumps(done_event) + "\n", encoding="utf-8")
+    seed_status_rows(coord_dir, [done_event])
 
     # The primary checkout has meta.json but NO status.events.jsonl, while the
     # coordination worktree carries the done event. _assert_merged_wps_reached_done

@@ -41,6 +41,7 @@ from specify_cli.git import merge_tree_probe
 from specify_cli.lanes.branch_naming import lane_branch_name
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -178,7 +179,7 @@ def _build_mission(tmp_path: Path, *, conflict: bool) -> tuple[Path, Path, Lanes
     _approve_chain(events, "WP01", claim_stamp=base, approve_stamp=a_tip)
     _approve_chain(events, "WP03", claim_stamp=base, approve_stamp=c_tip)
     _approve_chain(events, "WP02", claim_stamp=dep_merge, approve_stamp=b_tip)
-    (feature_dir / "status.events.jsonl").write_text("".join(json.dumps(e, sort_keys=True) + "\n" for e in events), encoding="utf-8")
+    seed_status_rows(feature_dir, events)
 
     # Merge-strategy landing: lane-b already carries lane-a and lane-c.
     _git(repo, "checkout", "-q", "-b", "target-merge", base)
@@ -341,7 +342,7 @@ def _build_post_approval_merge(tmp_path: Path, *, canceled_dependency: bool) -> 
     else:
         _approve_chain(events, "WP03", claim_stamp=base, approve_stamp=c2)
     _approve_chain(events, "WP02", claim_stamp=c1, approve_stamp=b_tip)
-    (feature_dir / "status.events.jsonl").write_text("".join(json.dumps(e, sort_keys=True) + "\n" for e in events), encoding="utf-8")
+    seed_status_rows(feature_dir, events)
 
     _git(repo, "checkout", "-q", "-b", "target-merge", base)
     _git(repo, "merge", "--no-ff", "--no-edit", _branch("lane-c"))
@@ -495,7 +496,7 @@ def test_one_side_merge_dropping_an_approved_edit_fails_approved_content_missing
     a_tip = _commit(repo, "WP01: approved edit of line one")
     events: list[dict[str, object]] = []
     _approve_chain(events, "WP01", claim_stamp=base, approve_stamp=a_tip)
-    (feature_dir / "status.events.jsonl").write_text("".join(json.dumps(e, sort_keys=True) + "\n" for e in events), encoding="utf-8")
+    seed_status_rows(feature_dir, events)
 
     # The landing side leaves the path alone; the merge keeps its first parent's version anyway,
     # so it silently reverts lane-a's approved edit without writing a byte of its own.
@@ -542,7 +543,7 @@ def test_one_side_merge_reverting_target_content_to_a_stale_state_fails(tmp_path
     a_tip = _commit(repo, "WP01: approved edit")
     events: list[dict[str, object]] = []
     _approve_chain(events, "WP01", claim_stamp=base, approve_stamp=a_tip)
-    (feature_dir / "status.events.jsonl").write_text("".join(json.dumps(e, sort_keys=True) + "\n" for e in events), encoding="utf-8")
+    seed_status_rows(feature_dir, events)
 
     _git(repo, "checkout", "-q", "-b", "side", old)
     _write(repo, f"kitty-specs/{_SLUG}/notes.md", "bookkeeping only\n")
@@ -586,7 +587,7 @@ def test_merge_keeping_the_lanes_stale_state_against_a_target_fix_fails(tmp_path
     a_tip = _commit(repo, "WP01: approved edit")
     events: list[dict[str, object]] = []
     _approve_chain(events, "WP01", claim_stamp=base, approve_stamp=a_tip)
-    (feature_dir / "status.events.jsonl").write_text("".join(json.dumps(e, sort_keys=True) + "\n" for e in events), encoding="utf-8")
+    seed_status_rows(feature_dir, events)
 
     _git(repo, "checkout", "-q", _TARGET)
     _write(repo, _AUTH, "CHECK = True\n")
@@ -633,7 +634,7 @@ def test_merge_keeping_the_lanes_change_over_a_target_fix_fails(tmp_path: Path, 
     a_tip = _commit(repo, "WP01: approved edit of auth.py and its owned file")
     events: list[dict[str, object]] = []
     _approve_chain(events, "WP01", claim_stamp=base, approve_stamp=a_tip)
-    (feature_dir / "status.events.jsonl").write_text("".join(json.dumps(e, sort_keys=True) + "\n" for e in events), encoding="utf-8")
+    seed_status_rows(feature_dir, events)
 
     _git(repo, "checkout", "-q", _TARGET)
     _write(repo, _AUTH, "CHECK = True\n")

@@ -14,7 +14,6 @@ forecast use them.
 
 from __future__ import annotations
 
-import json
 import subprocess
 from dataclasses import replace
 from pathlib import Path
@@ -35,6 +34,7 @@ from tests.consolidation.test_dependency_merge_attribution_7307 import (
     _lane,
     _write,
 )
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -84,7 +84,7 @@ def _land(tmp_path: Path, *, lane_auth: str, target_auth: str | None, resolution
 
     events: list[dict[str, object]] = []
     _approve_chain(events, "WP01", claim_stamp=base, approve_stamp=reviewed_tip)
-    (feature_dir / "status.events.jsonl").write_text("".join(json.dumps(e, sort_keys=True) + "\n" for e in events), encoding="utf-8")
+    seed_status_rows(feature_dir, events)
 
     _git(repo, "checkout", "-q", "-b", "target-squash", fixed)
     _git(repo, "merge", "--squash", _branch("lane-a"))

@@ -37,6 +37,7 @@ from tests.integration.test_merge_lane_planning_data_loss import (
     _write_lanes_manifest,
     _write_wp_file,
 )
+from tests._support.status_seed import replace_status_rows
 
 
 def _stamp_untracked_approval_at_lane_tips(repo: Path, feature_dir: Path) -> None:
@@ -51,7 +52,7 @@ def _stamp_untracked_approval_at_lane_tips(repo: Path, feature_dir: Path) -> Non
     log = feature_dir / "status.events.jsonl"
     events = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
     stamped = [with_lane_head(event, tips[str(event["wp_id"])]) if event.get("to_lane") == "approved" and event.get("wp_id") in tips else event for event in events]
-    log.write_text("".join(json.dumps(event, sort_keys=True) + "\n" for event in stamped), encoding="utf-8")
+    replace_status_rows(log.parent, stamped)
 
 
 pytestmark = [pytest.mark.git_repo, pytest.mark.non_sandbox, pytest.mark.regression]

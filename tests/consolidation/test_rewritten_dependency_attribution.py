@@ -42,6 +42,7 @@ from specify_cli.consolidation.reconciliation import (
 from specify_cli.lanes.branch_naming import lane_branch_name
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -195,7 +196,7 @@ def rewritten_dep(tmp_path: Path) -> tuple[Path, Path, LanesManifest, str, str]:
     _ev(events, "WP01", "approved", "planned", stamp=None, force=True)  # review rejection
     _approve_chain(events, "WP01", claim_stamp=base, approve_stamp=a_redo)  # re-approved at the rewritten tip
     _approve_chain(events, "WP02", claim_stamp=a1, approve_stamp=b_tip)
-    (feature_dir / "status.events.jsonl").write_text("".join(json.dumps(e, sort_keys=True) + "\n" for e in events), encoding="utf-8")
+    seed_status_rows(feature_dir, events)
     return repo, feature_dir, manifest, base, "target-squash"
 
 

@@ -16,6 +16,7 @@ import pytest
 from specify_cli.status.bootstrap import bootstrap_canonical_state
 from specify_cli.status.models import StatusEvent, actor_identity_str
 from specify_cli.status.store import read_events
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -89,7 +90,7 @@ def test_a_preexisting_string_seed_row_is_untouched(tmp_path: Path) -> None:
         "execution_mode": "worktree",
         "reason": "canonical bootstrap",
     }
-    (feature_dir / "status.events.jsonl").write_text(json.dumps(legacy, sort_keys=True) + "\n", encoding="utf-8")
+    seed_status_rows(feature_dir, [legacy])
 
     result = bootstrap_canonical_state(feature_dir, "060-test-feature")
 

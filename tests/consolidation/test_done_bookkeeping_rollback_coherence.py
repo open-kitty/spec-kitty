@@ -65,6 +65,7 @@ from specify_cli.consolidation.done_bookkeeping import _durable_done_wps_on_coor
 from specify_cli.status import Lane, StatusEvent, get_wp_lane, resolve_lane_alias
 from tests.terminus.conftest import implementer_claim_events, record_evidence_prerequisites
 from tests._meta_write_support import ACCEPTED_META_FIELDS
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox]
 
@@ -187,10 +188,7 @@ def _bootstrap_coord_mission(repo: Path) -> Path:
     _write_wp_file(feature_dir)
     # #6715: the approval is preceded by the implementer's own lane hops, under a different
     # identity, so the manufactured approved state reads as an independent review.
-    (feature_dir / "status.events.jsonl").write_text(
-        "".join(json.dumps(event, sort_keys=True) + "\n" for event in [*implementer_claim_events(_approved_event()), _approved_event()]),
-        encoding="utf-8",
-    )
+    seed_status_rows(feature_dir, [*implementer_claim_events(_approved_event()), _approved_event()])
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", f"chore({MISSION_SLUG}): bootstrap coord mission")
     record_evidence_prerequisites(repo, feature_dir)

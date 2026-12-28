@@ -70,6 +70,7 @@ from specify_cli.consolidation.config import MergeStrategy
 from specify_cli.status import Lane, StatusEvent
 from tests.terminus.conftest import implementer_claim_events, record_evidence_prerequisites
 from tests._meta_write_support import ACCEPTED_META_FIELDS
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox]
 
@@ -154,7 +155,7 @@ def _bootstrap_direct_on_target_mission(repo: Path) -> Path:
     (feature_dir / "tasks").mkdir(parents=True)
     _dot_write_meta(feature_dir)
     _dot_write_wp_file(feature_dir)
-    (feature_dir / "status.events.jsonl").write_text(json.dumps(_dot_in_progress_event(), sort_keys=True) + "\n", encoding="utf-8")
+    seed_status_rows(feature_dir, [_dot_in_progress_event()])
     code_path = repo / "src" / "direct_on_target_feature.py"
     code_path.parent.mkdir(parents=True, exist_ok=True)
     code_path.write_text("def direct_on_target() -> int:\n    return 2745\n", encoding="utf-8")
@@ -349,10 +350,7 @@ def _rb_bootstrap_coord_mission(repo: Path) -> Path:
     _rb_write_manifest(feature_dir)
     _rb_write_wp_file(feature_dir)
     # #6715: a claim event by a different identity makes the manufactured approval independent.
-    (feature_dir / "status.events.jsonl").write_text(
-        "".join(json.dumps(event, sort_keys=True) + "\n" for event in [*implementer_claim_events(_rb_approved_event()), _rb_approved_event()]),
-        encoding="utf-8",
-    )
+    seed_status_rows(feature_dir, [*implementer_claim_events(_rb_approved_event()), _rb_approved_event()])
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", f"chore({RB_MISSION_SLUG}): bootstrap coord mission")
     record_evidence_prerequisites(repo, feature_dir)

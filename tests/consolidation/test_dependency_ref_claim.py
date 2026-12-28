@@ -32,6 +32,7 @@ from specify_cli.consolidation.reconciliation import (
     resolve_external_dependency_refs,
 )
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -496,7 +497,6 @@ def test_removed_lane_merged_at_an_earlier_commit_than_its_stamped_tip_cannot_be
 
 def test_removed_work_package_stamped_in_a_real_event_log_is_read_by_the_claim_builder(merged_dependency_repo: dict[str, object], tmp_path: Path) -> None:
     """The claim builder reads ``lane_head`` stamps from the status log itself (a WP absent from ``lanes.json`` included)."""
-    import json
 
     from specify_cli.consolidation.reconciliation import build_approved_wp_set
 
@@ -520,7 +520,7 @@ def test_removed_work_package_stamped_in_a_real_event_log_is_read_by_the_claim_b
         "wp_id": "WP99",
         "policy_metadata": {"lane_head": removed_tip},
     }
-    (feature_dir / "status.events.jsonl").write_text(json.dumps(event) + "\n", encoding="utf-8")
+    seed_status_rows(feature_dir, [event])
 
     claim = build_approved_wp_set(
         repo,

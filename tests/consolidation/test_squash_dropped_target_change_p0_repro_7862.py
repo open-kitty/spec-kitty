@@ -33,7 +33,6 @@ ordinary guard; ``test_squash_target_presence_7862.py`` pins the rule's negative
 
 from __future__ import annotations
 
-import json
 import subprocess
 from dataclasses import replace
 from pathlib import Path
@@ -54,6 +53,7 @@ from tests.consolidation.test_dependency_merge_attribution_7307 import (
     _lane,
     _write,
 )
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -92,7 +92,7 @@ def test_squash_landing_that_drops_a_target_fix_does_not_pass(tmp_path: Path) ->
     # The WP is then reviewed and approved at that tip: the resolution is inside the approval.
     events: list[dict[str, object]] = []
     _approve_chain(events, "WP01", claim_stamp=base, approve_stamp=reviewed_tip)
-    (feature_dir / "status.events.jsonl").write_text("".join(json.dumps(e, sort_keys=True) + "\n" for e in events), encoding="utf-8")
+    seed_status_rows(feature_dir, events)
 
     # The default squash landing onto the target.
     _git(repo, "checkout", "-q", "-b", "target-squash", fixed)

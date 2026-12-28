@@ -74,6 +74,7 @@ from specify_cli.status import Lane, StatusEvent
 from tests.consolidation.executor_family import patch_executor_family
 from tests.terminus.conftest import implementer_claim_events, record_evidence_prerequisites
 from tests._meta_write_support import ACCEPTED_META_FIELDS
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox]
 
@@ -295,10 +296,7 @@ def _bootstrap_coord_mission(repo: Path) -> Path:
         _canceled_operator_event(WP_CANCELED_MIXED),
         _canceled_operator_event(WP_CANCELED_LANE),
     ]
-    (feature_dir / "status.events.jsonl").write_text(
-        "".join(json.dumps(e, sort_keys=True) + "\n" for e in events),
-        encoding="utf-8",
-    )
+    seed_status_rows(feature_dir, events)
 
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", f"chore({MISSION_SLUG}): bootstrap coord mission")
@@ -541,10 +539,7 @@ def _seed_flat_mission_with_canceled_dep(tmp_path: Path, *, reason_source: str) 
             "execution_mode": "worktree",
         },
     ]
-    (feature_dir / "status.events.jsonl").write_text(
-        "".join(json.dumps(e, sort_keys=True) + "\n" for e in events),
-        encoding="utf-8",
-    )
+    seed_status_rows(feature_dir, events)
 
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", "bootstrap flat mission")

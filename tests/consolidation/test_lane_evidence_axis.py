@@ -19,6 +19,7 @@ from specify_cli.consolidation.reconciliation import ApprovedWpCommitSet, build_
 from specify_cli.lanes.persistence import read_lanes_json, write_lanes_json
 from tests.terminus.conftest import CoordMission, _git, git_rev
 from tests.terminus.lanes_fixture import build_lanes_mission
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -90,7 +91,7 @@ def test_an_attested_work_package_is_admitted_and_named(tmp_path: Path) -> None:
         "reason": "operator attests no implementation is owed: WP01 ships no deliverable",
         "policy_metadata": {"attestation": wp_evidence.NO_IMPLEMENTATION},
     }
-    log.write_text("\n".join(json.dumps(event) for event in [*events, attestation]) + "\n", encoding="utf-8")
+    seed_status_rows(log.parent, [attestation])
     _git(mission.repo, "add", "--", str(log.relative_to(mission.repo)))
     _git(mission.repo, "commit", "-qm", "chore: record the no-implementation attestation")
 

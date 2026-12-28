@@ -32,6 +32,7 @@ from specify_cli.consolidation.workspace import (
     create_merge_workspace,
     get_merge_runtime_dir,
 )
+from tests._support.status_seed import seed_status_rows
 
 
 MISSION_ID = "067-test-feature"
@@ -261,7 +262,7 @@ class TestEventDedupGuard:
             "force": False,
             "execution_mode": "worktree",
         }
-        events_file.write_text(json.dumps(event, sort_keys=True) + "\n", encoding="utf-8")
+        seed_status_rows(events_file.parent, [event])
 
         assert _has_transition_to(feature_dir, MISSION_ID, "WP01", "done", tmp_path) is True
 
@@ -284,7 +285,7 @@ class TestEventDedupGuard:
             "force": False,
             "execution_mode": "worktree",
         }
-        events_file.write_text(json.dumps(event, sort_keys=True) + "\n", encoding="utf-8")
+        seed_status_rows(events_file.parent, [event])
 
         # WP01 has approved but NOT done
         assert _has_transition_to(feature_dir, MISSION_ID, "WP01", "done", tmp_path) is False
@@ -309,7 +310,7 @@ class TestEventDedupGuard:
             "force": False,
             "execution_mode": "worktree",
         }
-        events_file.write_text(json.dumps(event, sort_keys=True) + "\n", encoding="utf-8")
+        seed_status_rows(events_file.parent, [event])
 
         assert _has_transition_to(feature_dir, MISSION_ID, "WP01", "done", tmp_path) is False
         assert _has_transition_to(feature_dir, MISSION_ID, "WP02", "done", tmp_path) is True

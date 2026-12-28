@@ -34,6 +34,7 @@ from specify_cli.consolidation.entry_preflight import _synthesize_no_lane_manife
 from specify_cli.lanes.compute import is_planning_lane
 from specify_cli.lanes.models import LanesManifest
 from specify_cli.status import materialize_snapshot, read_events
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox]
 
@@ -118,7 +119,7 @@ def _write_status_log(feature_dir: Path, *, implementer: str, reviewer: str) -> 
         _event("01HXYZ7209000000000000003", from_lane="for_review", to_lane="in_review", actor=reviewer),
         _event("01HXYZ7209000000000000004", from_lane="in_review", to_lane="approved", actor=reviewer),
     ]
-    (feature_dir / "status.events.jsonl").write_text("\n".join(json.dumps(event, sort_keys=True) for event in events) + "\n", encoding="utf-8")
+    seed_status_rows(feature_dir, events)
 
 
 def _build_direct_on_target(

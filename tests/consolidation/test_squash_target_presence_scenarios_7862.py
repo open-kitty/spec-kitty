@@ -12,7 +12,6 @@ changes after the lane's last such merge, with git's own merge. Each scenario la
 
 from __future__ import annotations
 
-import json
 import subprocess
 from dataclasses import replace
 from pathlib import Path
@@ -34,6 +33,7 @@ from tests.consolidation.test_dependency_merge_attribution_7307 import (
     _lane,
     _write,
 )
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -56,7 +56,7 @@ def _finish(repo: Path, fd: Path, man: LanesManifest, base: str, fixed: str, app
     events: list[dict[str, object]] = []
     for wp, claim_stamp, approve_stamp in approvals:
         _approve_chain(events, wp, claim_stamp=claim_stamp, approve_stamp=approve_stamp)
-    (fd / "status.events.jsonl").write_text("".join(json.dumps(e, sort_keys=True) + "\n" for e in events), encoding="utf-8")
+    seed_status_rows(fd, events)
     _git(repo, "checkout", "-q", "-b", "target-squash", fixed)
     squashed = subprocess.run(["git", "merge", "--squash", land_branch], cwd=repo, capture_output=True, text=True, check=False)
     assert squashed.returncode == 0, f"fixture: the squash landing is clean: {squashed.stdout} {squashed.stderr}"

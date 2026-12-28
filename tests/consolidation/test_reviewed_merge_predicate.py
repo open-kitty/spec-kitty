@@ -29,6 +29,7 @@ from specify_cli.lanes.branch_naming import lane_branch_name
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
 from tests.consolidation.reconciliation_family import setattr_reconciliation_family
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -100,7 +101,7 @@ def _approve_chain(events: list[dict[str, object]], wp: str, *, claim_stamp: str
 
 
 def _write_events(feature_dir: Path, events: list[dict[str, object]]) -> None:
-    (feature_dir / "status.events.jsonl").write_text("".join(json.dumps(e, sort_keys=True) + "\n" for e in events), encoding="utf-8")
+    seed_status_rows(feature_dir, events)
 
 
 @dataclasses.dataclass(frozen=True)
