@@ -61,7 +61,6 @@ _WALKER_INVENTORY: dict[tuple[str, str], str] = {
     ("src/specify_cli/upgrade/migrations/m_0_9_1_complete_lane_migration.py", "detect"): _SUPERSEDED,
     # Unchanged under the new rule: each reads meta.json first (a folder with meta.json is never residue).
     ("src/specify_cli/migration/backfill_merged_at.py", "_mission_dirs"): _FILTERS,
-    ("src/specify_cli/migration/backfill_identity.py", "backfill_mission_ids"): _REQUIRES_META,
     ("src/specify_cli/migration/backfill_identity.py", "backfill_repo"): _REQUIRES_META,
     ("src/specify_cli/migration/backfill_mission_type.py", "backfill_mission_type_repo"): _REQUIRES_META,
     # Was _REQUIRES_STATE; the shared walk now drops residue through _without_residue (WP05).
@@ -69,9 +68,6 @@ _WALKER_INVENTORY: dict[tuple[str, str], str] = {
     ("src/specify_cli/migration/backfill_topology.py", "_kitty_specs_mission_dirs"): _REQUIRES_META,
     ("src/specify_cli/migration/mission_state.py", "_select_mission_dirs"): _FILTERS,
     ("src/specify_cli/migration/normalize_mission_lifecycle.py", "_discover_candidates"): _GUARDED_DOWNSTREAM,
-    ("src/specify_cli/migration/runner.py", "_discover_features"): _REQUIRES_META,
-    # Was _REQUIRES_STATE; it now skips residue itself before it moves derived files (WP05).
-    ("src/specify_cli/migration/runner.py", "_move_derived_files"): _FILTERS,
     # Was _GUARDED_DOWNSTREAM; cutover_repo now calls the predicate itself before cutover_mission.
     ("src/specify_cli/migration/runtime_state_cutover.py", "cutover_repo"): _FILTERS,
 }

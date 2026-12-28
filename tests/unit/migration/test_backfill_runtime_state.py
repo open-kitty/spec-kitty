@@ -1,6 +1,6 @@
 """Unit tests for the WP03 migration engine (T010–T014).
 
-Covers the ``MUTABLE_FIELDS``/``STATIC_FIELDS`` reclassification (T010),
+Covers the ``MUTABLE_FIELDS`` membership (T010),
 deterministic namespaced-ULID seeding + clamp honesty (T011), fail-closed verify
 including the pre-strip ordering guard (T012), the ``history[]``/``progress``
 zero-reader proof (T013), and the idempotency/determinism/precondition assertions
@@ -17,12 +17,7 @@ import pytest
 import specify_cli
 from specify_cli.consolidation.wp_attribution import lane_never_started
 from specify_cli.migration import backfill_runtime_state as b
-from specify_cli.migration.strip_frontmatter import (
-    MUTABLE_FIELDS,
-    RETIRED_FIELDS,
-    STATIC_FIELDS,
-    strip_mutable_fields,
-)
+from specify_cli.migration.strip_frontmatter import MUTABLE_FIELDS
 from specify_cli.status.actor import build_system_actor
 from specify_cli.status.models import Lane, StatusEvent, WPInnerStateDelta, actor_identity_str
 from specify_cli.status.reducer import materialize, materialize_snapshot, materialize_to_json
@@ -37,6 +32,7 @@ from tests.unit.migration._backfill_fixture import (
     CLAIMED_AT,
     build_mission,
     corrupt_seed_value,
+    strip_runtime_frontmatter,
 )
 
 pytestmark = [pytest.mark.fast]
@@ -78,7 +74,7 @@ def test_repo_backfill_skips_enumerated_mission_symlink_escape(tmp_path: Path) -
 
 
 # ---------------------------------------------------------------------------
-# T010 — MUTABLE_FIELDS / STATIC_FIELDS reclassification
+# T010 — MUTABLE_FIELDS membership
 # ---------------------------------------------------------------------------
 
 
@@ -96,34 +92,6 @@ def test_mutable_fields_gains_evicted_fields() -> None:
     # Pre-existing members are untouched.
     for name in ("progress", "shell_pid", "agent", "assignee", "review_status", "reviewed_by", "review_feedback", "lane"):
         assert name in MUTABLE_FIELDS, name
-
-
-def test_history_moved_out_of_static_and_into_mutable() -> None:
-    assert "history" not in STATIC_FIELDS
-    assert "history" in MUTABLE_FIELDS
-
-
-def test_progress_retired_explicitly_not_silently_dropped() -> None:
-    # Retired = documented + still stripped (member of MUTABLE_FIELDS).
-    assert "progress" in RETIRED_FIELDS
-    assert "history" in RETIRED_FIELDS
-    assert "progress" in MUTABLE_FIELDS
-
-
-def test_strip_removes_history_and_new_mutable_keys(tmp_path: Path) -> None:
-    from specify_cli.frontmatter import FrontmatterManager
-
-    feature_dir = build_mission(tmp_path)
-    strip_mutable_fields(feature_dir)
-    frontmatter, _ = FrontmatterManager().read(feature_dir / "tasks" / "WP01-demo.md")
-    assert "history" not in frontmatter
-    assert "shell_pid" not in frontmatter
-    assert "shell_pid_created_at" not in frontmatter
-    assert "agent" not in frontmatter
-    assert "review_artifact_override_at" not in frontmatter
-    # Static intent survives.
-    assert frontmatter["work_package_id"] == "WP01"
-    assert frontmatter["title"] == "Demo WP"
 
 
 # ---------------------------------------------------------------------------
@@ -728,7 +696,7 @@ def test_verify_runs_pre_strip_inverting_order_is_caught(tmp_path: Path) -> None
     # Correct order verifies ok BEFORE any strip.
     assert b.verify_backfill(feature_dir).ok is True
     # Inverting the order (strip → verify) is caught fail-closed, not a false green.
-    strip_mutable_fields(feature_dir)
+    assert strip_runtime_frontmatter(feature_dir) > 0
     with pytest.raises(b.MigrationOrderingError):
         b.verify_backfill(feature_dir)
 

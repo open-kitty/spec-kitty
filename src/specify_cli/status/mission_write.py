@@ -266,7 +266,7 @@ def mission_write_lock(
     :class:`~specify_cli.lanes.branch_naming.MissionLockKeyUnresolved`. Every other caller keeps
     the fail-closed default. The complete list of callers that set it:
 
-    * ``migration/backfill_identity.py``: ``backfill_mission`` and ``backfill_mission_ids``
+    * ``migration/backfill_identity.py``: ``backfill_mission``
     * ``migration/backfill_topology.py``: ``_stamp_topology`` writer, ``restamp_single_branch_with_code_lanes``
     * ``migration/backfill_mission_type.py``: ``backfill_mission_mission_type``
     * ``migration/backfill_merged_at.py``: ``_stamp`` (the pre-#4090 ``merged_at`` backfill, #7433)
@@ -276,7 +276,6 @@ def mission_write_lock(
     * ``upgrade/feature_meta.py``: ``write_feature_meta``
     * ``upgrade/migrations/m_0_13_8_target_branch.py``: ``TargetBranchMigration.apply``
     * ``upgrade/migrations/m_2_0_6_consistency_sweep.py``: the meta, work-package and ``tasks.md`` repairs
-    * ``migration/backfill_ownership.py``: the work-package ownership backfill
     * ``mission_metadata.py``: ``flatten_coordination_metadata`` (it heals a Mission whose coordination key cannot be read)
 
     *birth* is for the create's ``meta.json`` birth write only: the Mission records no ``meta.json`` yet,

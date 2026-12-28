@@ -634,72 +634,6 @@ def _probe_before(monkeypatch: pytest.MonkeyPatch, module: Any, name: str, prima
     return seen
 
 
-def _legacy_wp(primary: Path, name: str = "WP02-legacy.md") -> Path:
-    wp_file = primary / "tasks" / name
-    wp_file.write_text(
-        '---\nwork_package_id: "WP02"\ntitle: "Legacy"\nlane: planned\nagent: claude\nshell_pid: "123"\ndependencies: []\n---\n\n# WP02\n',
-        encoding="utf-8",
-    )
-    return wp_file
-
-
-def test_strip_mutable_fields_reads_and_writes_in_one_hold(monkeypatch: pytest.MonkeyPatch, mission: tuple[Path, Path, Path]) -> None:
-    from specify_cli.migration import strip_frontmatter
-
-    repo, primary, _wp = mission
-    legacy = _legacy_wp(primary)
-    seen = _probe_before(monkeypatch, strip_frontmatter, "_remove_mutable_fields", primary, repo)
-
-    result = strip_frontmatter.strip_mutable_fields(primary)
-
-    assert seen == [True, True]  # both work packages stripped inside the hold
-    assert result.lane_records == {"WP02": "planned"}
-    stripped, body = read_frontmatter(legacy)
-    assert "lane" not in stripped
-    assert stripped["title"] == "Legacy"
-    assert body == "\n# WP02\n"
-
-
-def test_strip_mutable_fields_keeps_a_field_a_concurrent_writer_added(monkeypatch: pytest.MonkeyPatch, mission: tuple[Path, Path, Path]) -> None:
-    from specify_cli.frontmatter import locked_update_frontmatter
-    from specify_cli.migration import strip_frontmatter
-
-    repo, primary, _wp = mission
-    legacy = _legacy_wp(primary)
-    errors = _overlap(
-        monkeypatch,
-        lambda: strip_frontmatter.strip_mutable_fields(primary),
-        lambda: locked_update_frontmatter(legacy, lambda fm: fm.update(requirement_refs=["FR-001"]), feature_dir=primary, repo_root=repo),
-    )
-    assert errors == []
-    after, _ = read_frontmatter(legacy)
-    assert after["requirement_refs"] == ["FR-001"]
-    assert "lane" not in after
-
-
-def test_backfill_ownership_applies_to_the_frontmatter_it_reads_under_the_lock(monkeypatch: pytest.MonkeyPatch, mission: tuple[Path, Path, Path]) -> None:
-    backfill_ownership = importlib.import_module("specify_cli.migration.backfill_ownership")  # the package re-exports the function under this name
-
-    _repo, primary, _wp = mission
-    legacy = _legacy_wp(primary)
-    real_infer = backfill_ownership.infer_execution_mode
-
-    def infer_then_a_concurrent_writer_lands(*args: Any, **kwargs: Any) -> Any:
-        frontmatter, body = read_frontmatter(legacy)  # lands after backfill read the file, before it writes
-        frontmatter["requirement_refs"] = ["FR-002"]
-        frontmatter["execution_mode"] = "planning_artifact"
-        write_frontmatter(legacy, frontmatter, body)
-        return real_infer(*args, **kwargs)
-
-    monkeypatch.setattr(backfill_ownership, "infer_execution_mode", infer_then_a_concurrent_writer_lands)
-    backfill_ownership.backfill_ownership(primary, SLUG)
-
-    after, _ = read_frontmatter(legacy)
-    assert after["requirement_refs"] == ["FR-002"]
-    assert after["execution_mode"] == "planning_artifact"  # a field present now is never overwritten
-    assert "owned_files" in after  # an absent one is still backfilled
-
-
 def test_repair_lane_mismatch_reads_and_writes_in_one_hold(monkeypatch: pytest.MonkeyPatch, mission: tuple[Path, Path, Path]) -> None:
     from specify_cli import task_metadata_validation
 
@@ -740,23 +674,3 @@ def test_finalize_tasks_md_regeneration_writes_inside_the_hold(monkeypatch: pyte
     assert stale is False
     assert held_at_write == [True]
     assert (primary / "tasks.md").exists()
-
-
-def test_backfill_ownership_heals_a_mission_whose_coordination_key_is_unresolvable(tmp_path: Path) -> None:
-    """Like the other healing migrations, the ownership backfill falls back to the directory name (no ``MissionLockKeyUnresolved``)."""
-    backfill_ownership = importlib.import_module("specify_cli.migration.backfill_ownership")
-    repo = tmp_path / "legacy"
-    repo.mkdir()
-    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=repo, check=True, capture_output=True)
-    feature_dir = repo / "kitty-specs" / "legacy-mission"
-    (feature_dir / "tasks").mkdir(parents=True)
-    (feature_dir / "meta.json").write_text(json.dumps({"slug": "legacy-mission", "coordination_branch": "kitty/x"}), encoding="utf-8")
-    record_mission_type(feature_dir, "software-dev")
-    wp_file = feature_dir / "tasks" / "WP01-legacy.md"
-    wp_file.write_text('---\nwork_package_id: "WP01"\ntitle: "Legacy"\ndependencies: []\n---\n\n# WP01\n', encoding="utf-8")
-
-    backfill_ownership.backfill_ownership(feature_dir, "legacy-mission")
-
-    healed, body = read_frontmatter(wp_file)
-    assert "execution_mode" in healed
-    assert body == "\n# WP01\n"

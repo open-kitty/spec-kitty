@@ -25,7 +25,6 @@ import pytest
 from specify_cli.migration import runtime_state_cutover as rsc
 from specify_cli.migration.backfill_runtime_state import backfill_runtime_state, verify_backfill
 from specify_cli.migration.mission_state import deterministic_ulid
-from specify_cli.migration.strip_frontmatter import strip_mutable_fields
 from specify_cli.status import (
     Lane,
     WPInnerStateDelta,
@@ -38,6 +37,7 @@ from tests.unit.migration._backfill_fixture import (
     IN_PROGRESS_AT,
     build_mission,
     corrupt_seed_value,
+    strip_runtime_frontmatter,
 )
 
 pytestmark = [pytest.mark.fast]
@@ -214,14 +214,14 @@ def test_verify_tolerates_later_value_for_slot_absent_from_legacy_frontmatter(
 def test_strip_before_verify_maps_to_error_no_flip(tmp_path: Path) -> None:
     feature_dir = build_mission(tmp_path)
     backfill_runtime_state(feature_dir)
-    strip_mutable_fields(feature_dir)  # removes frontmatter BEFORE verify (ordering violation)
+    assert strip_runtime_frontmatter(feature_dir) > 0  # removes frontmatter BEFORE verify (ordering violation)
     meta_before = (feature_dir / "meta.json").read_bytes()
 
     result = rsc.cutover_mission(feature_dir)
 
     assert result.flipped is False
     assert result.error is not None
-    assert "strip_mutable_fields ran before verify" in result.error
+    assert "frontmatter was stripped before verify" in result.error
     assert (feature_dir / "meta.json").read_bytes() == meta_before
 
 

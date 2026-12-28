@@ -42,8 +42,8 @@ from typer.testing import CliRunner
 from specify_cli.cli.commands.migrate_cmd import app as migrate_app
 from specify_cli.migration import backfill_runtime_state as b
 from specify_cli.migration.backfill_runtime_state import MigrationOrderingError
-from specify_cli.migration.strip_frontmatter import strip_mutable_fields
 from specify_cli.status.store import read_event_stream
+from tests.unit.migration._backfill_fixture import strip_runtime_frontmatter
 
 pytestmark = [pytest.mark.integration]
 
@@ -350,9 +350,9 @@ def test_strip_before_verify_still_raises_ordering_error(tmp_path: Path) -> None
     assert b.verify_backfill(feature_dir).ok  # positive control, same fixture
 
     wp_file = feature_dir / "tasks" / "WP01-known-card-fast-path.md"
-    stripped = strip_mutable_fields(feature_dir)
-    assert stripped.fields_stripped > 0, stripped
-    assert not wp_file.exists() or "agent" not in wp_file.read_text(encoding="utf-8"), stripped
+    stripped = strip_runtime_frontmatter(feature_dir)
+    assert stripped > 0
+    assert not wp_file.exists() or "agent" not in wp_file.read_text(encoding="utf-8")
 
-    with pytest.raises(MigrationOrderingError, match="strip_mutable_fields ran before verify"):
+    with pytest.raises(MigrationOrderingError, match="frontmatter was stripped before verify"):
         b.verify_backfill(feature_dir)

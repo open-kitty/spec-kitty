@@ -38,8 +38,8 @@ SCHEMA_CAPABILITIES: dict[int, list[str]] = {
 #
 # These constants are the single source of truth that ``spec-kitty init``
 # stamps into a fresh project's ``.kittify/metadata.yaml``. They MUST agree
-# with the schema version and capability set the migration runner targets
-# after a clean run (see ``specify_cli.migration.runner``). Keeping both
+# with the schema version and capability set ``spec-kitty upgrade`` stamps
+# after a clean run (see ``specify_cli.upgrade.runner``). Keeping both
 # code paths bound to the same constants prevents drift between fresh-init
 # projects and migrated projects.
 

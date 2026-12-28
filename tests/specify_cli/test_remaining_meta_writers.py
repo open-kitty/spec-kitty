@@ -158,12 +158,6 @@ def _assign_planning_only(repo: Path, feature_dir: Path) -> object:
     return _assign_planning_only_mission_number_if_needed(repo, feature_dir)
 
 
-def _backfill_mission_ids(repo: Path, feature_dir: Path) -> object:
-    from specify_cli.migration.backfill_identity import backfill_mission_ids
-
-    return backfill_mission_ids(repo)
-
-
 CASES: list[Case] = [
     Case(DOC_FAMILY, "set_audit_metadata", _doc("set_audit_metadata", None, 0.5), lambda m: m["documentation_state"]["coverage_percentage"] == 0.5),
     Case(
@@ -244,13 +238,6 @@ CASES: list[Case] = [
         "assign_planning_only_number",
         _assign_planning_only,
         lambda m: isinstance(m.get("mission_number"), int),
-    ),
-    Case(
-        MIGRATION_FAMILY,
-        "backfill_mission_ids",
-        _backfill_mission_ids,
-        lambda m: bool(m.get("mission_id")),
-        seed={"drop_identity": True},
     ),
 ]
 

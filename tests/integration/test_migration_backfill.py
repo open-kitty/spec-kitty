@@ -25,10 +25,9 @@ from specify_cli.cli.commands.migrate_cmd import app as migrate_app
 from specify_cli.migration import backfill_runtime_state as b
 from specify_cli.migration import runtime_state_cutover
 from specify_cli.migration.runtime_state_cutover import stamp_accept_cutover
-from specify_cli.migration.strip_frontmatter import strip_mutable_fields
 from specify_cli.status.models import Lane
 from specify_cli.status.reducer import materialize_snapshot
-from tests.unit.migration._backfill_fixture import build_mission, corrupt_seed_value
+from tests.unit.migration._backfill_fixture import build_mission, corrupt_seed_value, strip_runtime_frontmatter
 
 pytestmark = pytest.mark.integration
 
@@ -134,7 +133,7 @@ def test_sc006_corrupt_seed_aborts_before_cutover(tmp_path: Path) -> None:
 
 
 def test_strip_then_backfill_round_trips_to_pre_strip_parity(tmp_path: Path) -> None:
-    # Prove strip_mutable_fields + backfill round-trips: capture the pre-strip
+    # A later frontmatter strip leaves the seeded snapshot alone: capture the pre-strip
     # legacy read, backfill (pre-strip), verify parity, THEN strip. The seeded
     # snapshot equals what the pre-strip legacy read produced.
     feature_dir = build_mission(tmp_path)
@@ -144,7 +143,7 @@ def test_strip_then_backfill_round_trips_to_pre_strip_parity(tmp_path: Path) -> 
     seeded_snapshot = _snapshot_runtime(feature_dir)
 
     # The downstream strip now runs; the event-log snapshot is unaffected by it.
-    strip_mutable_fields(feature_dir)
+    assert strip_runtime_frontmatter(feature_dir) > 0
     post_strip_snapshot = _snapshot_runtime(feature_dir)
 
     assert seeded_snapshot == post_strip_snapshot

@@ -17008,6 +17008,135 @@
       "kind": "retired",
       "mission": "op-01MAYH8TWB75193BCM22Y96VQ7",
       "work_package": null
+    },
+    {
+      "file": "tests/specify_cli/migration/test_runner.py",
+      "subject": "specify_cli.migration.runner (run_migration and its nine steps)",
+      "reason": "Deleted with its subject: run_migration (specify_cli/migration/runner.py) had no caller, so no command could reach it. Asserted the run's counters, dry run, timing, schema stamp, .gitignore lines, backup and rollback, and that git was left alone. The live guarantees belong to spec-kitty upgrade, which has its own runner: tests/upgrade/test_failed_upgrade_recoverable.py and test_metadata_writers_5229.py (stamp, dry run, restore on failure), and the rc9 .migration-backup ignore migration's own tests.",
+      "kind": "subject_deleted",
+      "mission": "op-01MAZ0BP556YDRBT9ESS847XPN",
+      "work_package": null
+    },
+    {
+      "file": "tests/specify_cli/migration/test_runner_rollback_hygiene_unit.py",
+      "subject": "specify_cli.migration.runner backup and restore helpers",
+      "reason": "Deleted with its subject: run_migration (specify_cli/migration/runner.py) had no caller, so no command could reach it. Asserted that rollback restored .kittify/, kitty-specs/ and .gitignore from the runner's own backup and kept an incomplete one. Nothing else makes or restores that backup.",
+      "kind": "subject_deleted",
+      "mission": "op-01MAZ0BP556YDRBT9ESS847XPN",
+      "work_package": null
+    },
+    {
+      "file": "tests/specify_cli/migration/test_rewrite_shims.py",
+      "subject": "specify_cli.migration.rewrite_shims.rewrite_agent_shims",
+      "reason": "Deleted with its subject: run_migration (specify_cli/migration/runner.py) had no caller, so no command could reach it. Asserted project-local command files were written, stale marked ones removed and unmarked user files kept (#6247). Live command files are global (runtime/agent_commands.py); removal of project copies and preservation of user files is covered by tests/specify_cli/asset_preservation/ and tests/upgrade/test_globalize_commands_stamp_classification.py.",
+      "kind": "subject_deleted",
+      "mission": "op-01MAZ0BP556YDRBT9ESS847XPN",
+      "work_package": null
+    },
+    {
+      "file": "tests/specify_cli/migration/test_backfill_ownership.py",
+      "subject": "specify_cli.migration.backfill_ownership.backfill_ownership",
+      "reason": "Deleted with its subject: run_migration (specify_cli/migration/runner.py) had no caller, so no command could reach it. Asserted inferred ownership fields were written only where absent. The inference finalize-tasks uses stays covered by tests/specify_cli/ownership/test_inference.py.",
+      "kind": "subject_deleted",
+      "mission": "op-01MAZ0BP556YDRBT9ESS847XPN",
+      "work_package": null
+    },
+    {
+      "file": "tests/specify_cli/migration/test_strip_frontmatter.py",
+      "subject": "specify_cli.migration.strip_frontmatter.strip_mutable_fields",
+      "reason": "Deleted with its subject: run_migration (specify_cli/migration/runner.py) had no caller, so no command could reach it. Asserted the runtime keys were removed from work-package files, and what was kept and counted. Only the field set MUTABLE_FIELDS is still used (specify_cli.analysis_inputs), covered by tests/unit/migration/test_backfill_runtime_state.py and tests/specify_cli/test_analysis_inputs.py.",
+      "kind": "subject_deleted",
+      "mission": "op-01MAZ0BP556YDRBT9ESS847XPN",
+      "work_package": null
+    },
+    {
+      "file": "tests/specify_cli/migration/test_backfill_identity.py",
+      "test": "TestBackfillProjectUuid, TestBackfillMissionIds",
+      "subject": "backfill_project_uuid and backfill_mission_ids",
+      "reason": "Deleted with its subject: run_migration (specify_cli/migration/runner.py) had no caller, so no command could reach it. Only the runner called them; nothing reads spec_kitty.project_uuid. Mission identity backfill stays covered through backfill_repo in tests/migration/test_backfill_identity_cli.py.",
+      "kind": "subject_deleted",
+      "mission": "op-01MAZ0BP556YDRBT9ESS847XPN",
+      "work_package": null
+    },
+    {
+      "file": "tests/specify_cli/migration/test_residue_shared_walkers_6669.py",
+      "test": "test_move_derived_files_skips_residue, test_move_derived_files_non_git_keeps_the_file_presence_rule, test_move_derived_files_probes_git_once_per_walk",
+      "subject": "specify_cli.migration.runner._move_derived_files",
+      "reason": "Deleted with its subject: run_migration (specify_cli/migration/runner.py) had no caller, so no command could reach it. The residue rule stays covered for the two live walkers in the same file.",
+      "kind": "subject_deleted",
+      "mission": "op-01MAZ0BP556YDRBT9ESS847XPN",
+      "work_package": null
+    },
+    {
+      "file": "tests/specify_cli/ownership/test_scope_backfill_and_port.py",
+      "test": "TestBackfillScopeAwareness",
+      "subject": "backfill_ownership's handling of scope",
+      "reason": "Deleted with its subject: run_migration (specify_cli/migration/runner.py) had no caller, so no command could reach it. Asserted a re-run kept an authored scope and never invented one. No live path backfills ownership; scope reading stays covered in the same file.",
+      "kind": "subject_deleted",
+      "mission": "op-01MAZ0BP556YDRBT9ESS847XPN",
+      "work_package": null
+    },
+    {
+      "file": "tests/specify_cli/shims/test_direct_commands.py",
+      "test": "TestRewriteProducesDirectCommands, TestMigrationIdempotent",
+      "subject": "rewrite_agent_shims writing direct commands, idempotently",
+      "reason": "Deleted with its subject: run_migration (specify_cli/migration/runner.py) had no caller, so no command could reach it. The content of every command stays covered by TestAllCliDrivenCommands in the same file.",
+      "kind": "subject_deleted",
+      "mission": "op-01MAZ0BP556YDRBT9ESS847XPN",
+      "work_package": null
+    },
+    {
+      "file": "tests/specify_cli/test_locked_frontmatter_writers.py",
+      "test": "test_strip_mutable_fields_reads_and_writes_in_one_hold, test_strip_mutable_fields_keeps_a_field_a_concurrent_writer_added, test_backfill_ownership_applies_to_the_frontmatter_it_reads_under_the_lock, test_backfill_ownership_heals_a_mission_whose_coordination_key_is_unresolvable",
+      "subject": "the two deleted frontmatter writers under the Mission write lock",
+      "reason": "Deleted with its subject: run_migration (specify_cli/migration/runner.py) had no caller, so no command could reach it. The lock door they went through, locked_update_frontmatter, stays covered by the first tests of the same file; the directory-name lock fallback by tests/status/test_mission_lock_key.py.",
+      "kind": "subject_deleted",
+      "mission": "op-01MAZ0BP556YDRBT9ESS847XPN",
+      "work_package": null
+    },
+    {
+      "file": "tests/specify_cli/test_remaining_meta_writers.py",
+      "test": "the backfill_mission_ids case of the parametrized writer tests",
+      "subject": "backfill_mission_ids under the Mission write lock",
+      "reason": "Deleted with its subject: run_migration (specify_cli/migration/runner.py) had no caller, so no command could reach it. The live writer backfill_mission keeps its own case.",
+      "kind": "subject_deleted",
+      "mission": "op-01MAZ0BP556YDRBT9ESS847XPN",
+      "work_package": null
+    },
+    {
+      "file": "tests/upgrade/test_metadata_writers_5229.py",
+      "test": "test_backfill_project_uuid_writes_through_the_atomic_seam",
+      "subject": "backfill_project_uuid's atomic metadata write",
+      "reason": "Deleted with its subject: run_migration (specify_cli/migration/runner.py) had no caller, so no command could reach it. The live metadata.yaml writers stay covered in the same file.",
+      "kind": "subject_deleted",
+      "mission": "op-01MAZ0BP556YDRBT9ESS847XPN",
+      "work_package": null
+    },
+    {
+      "file": "tests/unit/migration/test_backfill_runtime_state.py",
+      "test": "test_strip_removes_history_and_new_mutable_keys, test_history_moved_out_of_static_and_into_mutable, test_progress_retired_explicitly_not_silently_dropped",
+      "subject": "strip_mutable_fields and the STATIC_FIELDS and RETIRED_FIELDS lists no code read",
+      "reason": "Deleted with its subject: run_migration (specify_cli/migration/runner.py) had no caller, so no command could reach it. That history and progress are in MUTABLE_FIELDS is still asserted by test_mutable_fields_gains_evicted_fields.",
+      "kind": "subject_deleted",
+      "mission": "op-01MAZ0BP556YDRBT9ESS847XPN",
+      "work_package": null
+    },
+    {
+      "file": "tests/upgrade/test_runner_schema_stamp_5229.py",
+      "subject": "specify_cli.migration.runner._update_schema_version",
+      "reason": "Deleted with its subject: run_migration (specify_cli/migration/runner.py) had no caller, so no command could reach it. Asserted the runner's schema stamp: canonical map, other keys kept, atomic write, corrupt input refused. The live stamp in specify_cli.upgrade.runner is covered by tests/upgrade/test_metadata_writers_5229.py, where the crash-safe write and the unreadable file left untouched now have their own tests.",
+      "kind": "subject_deleted",
+      "mission": "op-01MAZ0BP556YDRBT9ESS847XPN",
+      "work_package": null
+    },
+    {
+      "file": "tests/upgrade/test_migration_tree_removal_routing.py",
+      "test": "test_runner_backup_cleanup_and_stale_removal, test_runner_cleanup_backup_refuses_git_checkout, test_runner_restore_replaces_kitty_specs_from_this_runs_backup, test_runner_restore_refuses_when_kitty_specs_is_a_git_checkout, test_runner_restore_refuses_kittify_git_checkout_item",
+      "subject": "the runner's backup removal and restore",
+      "reason": "Deleted with its subject: run_migration (specify_cli/migration/runner.py) had no caller, so no command could reach it. Nothing makes that backup any more. The refusal to delete a Git checkout stays covered in the same file and in tests/kernel/test_tree_removal.py.",
+      "kind": "subject_deleted",
+      "mission": "op-01MAZ0BP556YDRBT9ESS847XPN",
+      "work_package": null
     }
   ]
 }

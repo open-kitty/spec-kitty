@@ -272,8 +272,7 @@ def _parse_mapping_text(text: str | None, metadata_path: Path) -> dict[str, Any]
 
     Raises:
         ValueError: the text is not valid YAML. Replacing it would erase what only the disk holds
-            (``project_uuid``, ``schema_capabilities``, operator keys), so the save refuses, like
-            ``migration/runner.py`` does.
+            (``project_uuid``, ``schema_capabilities``, operator keys), so the save refuses.
     """
     if text is None:
         return {}
