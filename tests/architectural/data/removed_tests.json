@@ -17170,6 +17170,15 @@
       "subject": "parity of the retired contract oracle's PROVENANCE_FIELDS with the status.json classifier",
       "reason": "one side of the parity (tests/contract/_mission_status_drift.py) is retired with the 0.1 contract suites (Operator ruling 2026-12-28 'Retire them in WP05'); the classifier's own provenance tolerance stays covered by the SNAPSHOT_DRIFT_PROVENANCE tests in the same file. Consequence: retired with its subject",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_archive_root_byte_identical.py",
+      "test": "test_replay_outcome_check_tolerates_only_logged_pointer_drift",
+      "kind": "subject_deleted",
+      "subject": "the archive gate's canonical replay of reviewed status snapshots through Core's reducer (_assert_replay_preserves_outcome)",
+      "reason": "Core keeps no reducer and writes no status file (Events 13, Option C, Decision Moment 01MASP5FVGR4QYDJE07CQVRAE1), so the gate has no current replay to compare an archived snapshot with. The reviewed WP11 and dead-port outputs stay trusted by their pinned digests and exact Git provenance, and their historical fields are still compared with the originals; the mission-number carve-out now admits meta.json only (test_a_landing_is_admitted_on_meta_json_only).",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "PR 4 (R10)"
     }
   ]
 }

@@ -11,8 +11,9 @@ historical-record surfaces:
 M1's editorial freeze endures; its operator decision also permits runtime
 appends. Only the exact lifecycle log may extend a preserved byte prefix.
 Unsigned suffix validation establishes format, not cryptographic authenticity.
-WP11's independently reviewed recovery has exact Git provenance, output pins
-AND current read-only canonical replay. It is not a general snapshot exception.
+WP11's independently reviewed recovery has exact Git provenance and output pins
+(its canonical replay retired with Core's reducer, Events 13). It is not a
+general snapshot exception.
 The separate dead-port recovery below binds one additional output to public-main
 inputs and independently reviewed blob/receipt pins; it does not repin WP11.
 Both index and working tree are checked against merge-base(HEAD, main), where
@@ -44,7 +45,6 @@ from specify_cli.invocation.lifecycle import LIFECYCLE_LOG_RELATIVE_PATH
 from specify_cli.invocation.record import OpCompletedEvent, ProfileInvocationRecord, parse_op_event
 from specify_cli.invocation.writer import OP_CLOSURES_RELATIVE_PATH
 from specify_cli.missions._archive import ARCHIVE_REGISTRY_RELPATH
-from specify_cli.status.reducer import materialize_snapshot, materialize_to_json
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -422,72 +422,40 @@ def _json_object(raw: bytes) -> dict[str, Any]:
     return value
 
 
-def _status_event_prefix(path: str, before: bytes, after: bytes) -> None:
-    assert after.startswith(before), f"{path}: historical byte prefix changed"
-    assert before.endswith(b"\n") and after.endswith(b"\n"), f"{path}: incomplete event boundary"
-    suffix = after[len(before) :]
-    assert suffix, f"{path}: terminal transition added no events"
-    for line in suffix.splitlines():
-        _json_object(line)
+def _terminal_lifecycle_paths(baseline: dict[str, Blob], index: dict[str, Blob]) -> set[str]:
+    """Admit one landing's mission number on an unlanded Mission's ``meta.json``, never proof edits.
 
-
-def _terminal_lifecycle_paths(  # noqa: C901 - fail-closed evidence validation is linear
-    baseline: dict[str, Blob], index: dict[str, Blob]
-) -> set[str]:
-    """Admit one canonical active-to-terminal transition, never proof edits."""
+    Up to Events 12 the landing also rewrote ``status.json``, which this gate checked against Core's
+    reducer. Core keeps no reducer and writes no status file (Events 13; the services own the ledger),
+    so only the ``meta.json`` change is admitted: ``mission_number`` and ``baseline_merge_commit`` set
+    once, on a Mission that had no number and is not in the archive registry. Every status file stays
+    under the ordinary freeze.
+    """
     admitted: set[str] = set()
-    mission_dirs = {path.rsplit("/", 1)[0] for path in baseline if path.startswith("kitty-specs/") and path.endswith("/meta.json")}
-    for directory in mission_dirs:
-        names = {name: f"{directory}/{name}" for name in ("meta.json", "status.events.jsonl", "status.json")}
-        if not all(path in baseline and path in index for path in names.values()):
+    registry = baseline.get(ARCHIVE_REGISTRY_RELPATH.as_posix())
+    archived = {_json_object(line).get("mission_id") for line in registry.read().splitlines() if line} if registry is not None else set()
+    for meta_path in (path for path in baseline if path.startswith("kitty-specs/") and path.endswith("/meta.json")):
+        if meta_path not in index:
             continue
         try:
-            old_meta = _json_object(baseline[names["meta.json"]].read())
-            new_meta = _json_object(index[names["meta.json"]].read())
-            old_status = _json_object(baseline[names["status.json"]].read())
+            old_meta = _json_object(baseline[meta_path].read())
+            new_meta = _json_object(index[meta_path].read())
             mission_id = old_meta.get("mission_id")
-            if not isinstance(mission_id, str) or not mission_id:
+            if not isinstance(mission_id, str) or not mission_id or mission_id in archived or old_meta.get("mission_number") is not None:
                 continue
-            if old_meta.get("mission_number") is not None:
+            changed = {key for key in old_meta.keys() | new_meta.keys() if old_meta.get(key) != new_meta.get(key)}
+            number, merge_commit = new_meta.get("mission_number"), new_meta.get("baseline_merge_commit")
+            if not changed or not changed <= {"baseline_merge_commit", "mission_number"}:
                 continue
-            old_packages = old_status.get("work_packages")
-            if not isinstance(old_packages, dict) or not old_packages:
+            if not isinstance(number, int) or isinstance(number, bool) or number <= 0:
                 continue
-            if all(isinstance(row, dict) and row.get("lane") == "done" for row in old_packages.values()):
-                continue
-            registry = baseline.get(ARCHIVE_REGISTRY_RELPATH.as_posix())
-            if registry is not None and any(_json_object(line).get("mission_id") == mission_id for line in registry.read().splitlines() if line):
-                continue
-
-            changed_meta = {key for key in old_meta.keys() | new_meta.keys() if old_meta.get(key) != new_meta.get(key)}
-            if not changed_meta or not changed_meta <= {"baseline_merge_commit", "mission_number"}:
-                continue
-            if not isinstance(new_meta.get("mission_number"), int) or new_meta["mission_number"] <= 0:
-                continue
-            merge_commit = new_meta.get("baseline_merge_commit")
             if not isinstance(merge_commit, str) or len(merge_commit) != 40:
                 continue
-
-            events_path = names["status.events.jsonl"]
-            before = baseline[events_path].read()
-            after = index[events_path].read()
-            _status_event_prefix(events_path, before, after)
-            current_dir = REPO_ROOT / directory
-            canonical = materialize_to_json(materialize_snapshot(current_dir)).encode("utf-8")
-            status_path = names["status.json"]
-            if canonical != index[status_path].read():
-                continue
-            new_status = _json_object(canonical)
-            packages = new_status.get("work_packages")
-            if not isinstance(packages, dict) or not packages or not all(isinstance(row, dict) and row.get("lane") == "done" for row in packages.values()):
-                continue
-            if str(new_meta["mission_number"]) != new_status.get("mission_number"):
-                continue
-            if any(index[path].read() != _disk(path, index[path].mode) for path in names.values()):
+            if index[meta_path].read() != _disk(meta_path, index[meta_path].mode):
                 continue
         except (AssertionError, KeyError, OSError, TypeError, ValueError):
             continue
-        admitted.update(names.values())
+        admitted.add(meta_path)
     return admitted
 
 
@@ -602,44 +570,6 @@ def _historical_restoration(receipt: dict[str, Any]) -> dict[str, Blob]:
     return source
 
 
-_EVENT_POINTER_KEYS = frozenset({"last_event_id", "last_transition_at"})
-
-
-def _logged_event_ids(path: str, directory: str) -> set[str]:
-    log = REPO_ROOT / directory / "status.events.jsonl"
-    assert log.is_file(), f"{path}: event log {log} missing; cannot validate event pointers"
-    ids: set[str] = set()
-    for line in log.read_text(encoding="utf-8").splitlines():
-        if line.strip():
-            ids.add(str(json.loads(line)["event_id"]))
-    return ids
-
-
-def _assert_replay_preserves_outcome(path: str, directory: str, canonical: bytes, candidate: bytes) -> None:
-    """Tolerate ONLY event-pointer drift between the current reducer replay and the reviewed snapshot.
-
-    The stored artifact stays byte-frozen elsewhere; here the current reducer must
-    re-derive the same outcome (every field except ``last_event_id`` /
-    ``last_transition_at`` per WP), and any moved pointer must name a real logged event.
-    """
-    replay = json.loads(canonical)
-    reviewed = json.loads(candidate)
-    replay_wps, reviewed_wps = replay["work_packages"], reviewed["work_packages"]
-    assert replay_wps.keys() == reviewed_wps.keys(), f"{path}: replay WP membership differs from reviewed output"
-    for key in replay.keys() | reviewed.keys():
-        if key != "work_packages":
-            assert replay.get(key) == reviewed.get(key), f"{path}: replay top-level {key} differs from reviewed output"
-    logged: set[str] | None = None
-    for wp, state in replay_wps.items():
-        old = reviewed_wps[wp]
-        for key in state.keys() | old.keys():
-            if key not in _EVENT_POINTER_KEYS:
-                assert state.get(key) == old.get(key), f"{path}: {wp} replay {key} differs: {state.get(key)!r} != {old.get(key)!r}"
-        if state.get("last_event_id") != old.get("last_event_id"):
-            logged = _logged_event_ids(path, directory) if logged is None else logged
-            assert state.get("last_event_id") in logged, f"{path}: {wp} replay last_event_id {state.get('last_event_id')!r} not in event log"
-
-
 def _check_snapshot(path: str, index: dict[str, Blob], receipt: dict[str, Any]) -> None:
     source = SOURCE if path == SNAPSHOTS[2] else ORIGINAL
     directory = path.rsplit("/", 1)[0]
@@ -655,10 +585,8 @@ def _check_snapshot(path: str, index: dict[str, Blob], receipt: dict[str, Any]) 
     entry = receipt["restored_mission_replay"] if source == SOURCE else next(entry for entry in receipt["replays"] if entry["path"] == path)
     assert before[path].oid == entry["before_blob"], f"{path}: original snapshot OID"
     assert _sha256(candidate) == entry["after_sha256"], f"{path}: reviewed output hash"
-    # Read-only owner composition; never materialize/save/repair the candidate.
-    canonical = materialize_to_json(materialize_snapshot(REPO_ROOT / directory)).encode("utf-8")
-    if canonical != candidate:
-        _assert_replay_preserves_outcome(path, directory, canonical, candidate)
+    # The reviewed output is trusted by its pinned digest and exact Git provenance above. Core keeps no
+    # reducer (Events 13), so there is no current replay to compare it with; the archived log is history.
     old_snapshot = json.loads(before[path].read())
     snapshot = json.loads(candidate)
     assert snapshot["work_packages"].keys() == old_snapshot["work_packages"].keys()
@@ -743,8 +671,6 @@ def _check_dead_port_recovery(index: dict[str, Blob]) -> set[str]:
             _exact_candidate(path, expected, index)
     candidate = _exact_candidate(_DEAD_PORT_STATUS, _DEAD_PORT_AFTER, index)
     assert _sha256(candidate) == _DEAD_PORT_SHA256, "dead-port reviewed output digest"
-    canonical = materialize_to_json(materialize_snapshot(REPO_ROOT / _DEAD_PORT_DIR)).encode("utf-8")
-    assert candidate == canonical, "dead-port canonical replay differs from reviewed output"
     before, after = _json_object(source[_DEAD_PORT_STATUS].read()), _json_object(candidate)
     for key in ("event_count", "last_event_id", "materialized_at", "mission_slug", "summary"):
         assert before[key] == after[key], f"dead-port historical {key} changed"
@@ -899,25 +825,36 @@ def test_new_rename_destination_is_an_addition_but_the_source_stays_checked() ->
     assert not _is_new_rename_destination("M", (archived,), archived, {}, index)
 
 
-def test_replay_outcome_check_tolerates_only_logged_pointer_drift(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@dataclass(frozen=True)
+class _Content(Blob):
+    """A protected input held in memory (the carve-out reads blobs; no git object is needed here)."""
+
+    content: bytes = b""
+
+    def read(self) -> bytes:
+        return self.content
+
+
+def test_a_landing_is_admitted_on_meta_json_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The mission number a landing assigns is admitted; a status file or any other meta key is not (Events 13)."""
     monkeypatch.setattr(sys.modules[__name__], "REPO_ROOT", tmp_path)
-    mission = tmp_path / "kitty-specs" / "m"
-    mission.mkdir(parents=True)
-    (mission / "status.events.jsonl").write_text('{"event_id": "E1"}\n{"event_id": "E2"}\n', encoding="utf-8")
+    meta, status = "kitty-specs/m/meta.json", "kitty-specs/m/status.json"
+    unlanded = {"mission_id": "01MAPJKZ", "mission_number": None, "friendly_name": "M"}
+    landed = {**unlanded, "mission_number": 7, "baseline_merge_commit": "a" * 40}
 
-    def snap(lane: str = "done", event_id: str = "E2") -> bytes:
-        wp = {"lane": lane, "force_count": 0, "last_event_id": event_id, "last_transition_at": f"t-{event_id}"}
-        return json.dumps({"summary": {"done": 1}, "work_packages": {"WP01": wp}}).encode()
+    def blob(value: object) -> _Content:
+        return _Content("100644", "0" * 40, content=json.dumps(value).encode())
 
-    directory = "kitty-specs/m"
-    # Pointer moved to another logged event, outcome identical: tolerated.
-    _assert_replay_preserves_outcome("p", directory, snap(event_id="E1"), snap())
-    # Outcome field changed: refused even though pointers are valid.
-    with pytest.raises(AssertionError, match="WP01 replay lane"):
-        _assert_replay_preserves_outcome("p", directory, snap(lane="planned", event_id="E1"), snap())
-    # Pointer names an event absent from the log: refused (non-vacuity).
-    with pytest.raises(AssertionError, match="not in event log"):
-        _assert_replay_preserves_outcome("p", directory, snap(event_id="GHOST"), snap())
+    def admitted(new: dict[str, object]) -> set[str]:
+        (tmp_path / meta).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / meta).write_bytes(blob(new).content)
+        baseline = {meta: blob(unlanded), status: blob({"work_packages": {}})}
+        return _terminal_lifecycle_paths(baseline, {meta: blob(new), status: blob({"work_packages": {"WP01": {}}})})
+
+    assert admitted(landed) == {meta}, "the status file is never admitted"
+    assert admitted({**landed, "friendly_name": "renamed"}) == set(), "another meta key is an edit"
+    assert admitted({**landed, "mission_number": True}) == set(), "a number must be an int"
+    assert admitted({**landed, "baseline_merge_commit": "short"}) == set()
 
 
 def test_archive_baseline_is_non_empty() -> None:
