@@ -82,6 +82,14 @@ def worker_launcher(request: pytest.FixtureRequest) -> _TrackingLauncher:
     return launcher
 
 
+def _stop_and_prove_stopped(launcher: _TrackingLauncher, roots: set[Path]) -> None:
+    """Stop the services the test started, then fail the test's teardown if any of them is still running (the leak check)."""
+    launcher.stop_roots(roots)
+    survivors = {root: service_processes(root) for root in roots}
+    leaked = {root: [p.pid for p in processes] for root, processes in survivors.items() if processes}
+    assert not leaked, f"service processes outlived the test that started them: {leaked}"
+
+
 @dataclass(frozen=True)
 class ProjectServices:
     """The bound launcher of one test; ``root`` is a fresh git repository the test may use as its project."""
@@ -97,7 +105,7 @@ def project_services(worker_launcher: _TrackingLauncher, tmp_path: Path, request
     root.mkdir()
     subprocess.run(["git", "init", "-q", str(root)], check=True)
     before = set(worker_launcher.roots)
-    request.addfinalizer(lambda: worker_launcher.stop_roots(set(worker_launcher.roots) - before))
+    request.addfinalizer(lambda: _stop_and_prove_stopped(worker_launcher, set(worker_launcher.roots) - before))
     with ledger_services.bound_launcher(worker_launcher):
         yield ProjectServices(root=root.resolve(), launcher=worker_launcher)
 

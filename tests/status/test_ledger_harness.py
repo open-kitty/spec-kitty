@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -18,8 +19,6 @@ from tests._support.ledger_harness import (  # noqa: F401 -- pytest fixture re-e
     service_processes,
     worker_launcher,
 )
-
-_ROOTS: list[Path] = []
 
 
 def _started(mission_id: str) -> object:
@@ -55,13 +54,23 @@ def test_the_project_root_gets_its_own_services_through_production_addressing(pr
 
     assert [row.event_id for row in mission_history(project_services.root, mission).rows] == list(ids)
     assert service_processes(project_services.root), "the pair serving this root is running during the test"
-    _ROOTS.append(project_services.root)
 
 
 @pytest.mark.integration
-def test_no_service_process_outlives_the_test_that_started_it() -> None:
-    assert _ROOTS, "runs after the test above (same file, same worker)"
-    assert service_processes(_ROOTS[0]) == []
+def test_the_teardown_leak_check_stops_and_proves_every_pair_stopped(project_services: ProjectServices) -> None:  # noqa: F811
+    """The check project_services runs at every teardown, exercised here on a pair this test starts and stops itself."""
+    from tests._support.ledger_harness import _stop_and_prove_stopped
+
+    extra = project_services.root.parent / "extra"
+    extra.mkdir()
+    subprocess.run(["git", "init", "-q", str(extra)], check=True)
+    mission = new_mission_id()
+    record_mission_rows(extra, mission, [_created(mission)], actor="claude", idempotency_key="k")
+    assert service_processes(extra), "the pair for the extra root is running"
+
+    _stop_and_prove_stopped(project_services.launcher, {extra.resolve()})
+
+    assert service_processes(extra) == []
 
 
 def test_predetermined_writes_are_acknowledged_one_id_per_row_and_recorded(predetermined_ledger: PredeterminedLedger, tmp_path: Path) -> None:  # noqa: F811
