@@ -579,11 +579,9 @@
         ".kittify/charter/**",
         ".kittify/glossaries/**",
         ".kittify/charter-packs/**",
-        "contracts/fixtures/**",
-        "pins/**",
-        "kitty-ops/**"
+        "contracts/fixtures/**"
       ],
-      "note": "Doctrine corpus + mission data leaves (#3008), plus the core-owned contracts/fixtures/ tree, which stays out of the wheel, the pins of the spec-kitty-events extras the reality check reads (#6915), and the kitty-ops/ Op data the reality check reads; non-src, no --cov subject."
+      "note": "Doctrine corpus + mission data leaves (#3008), plus the core-owned contracts/fixtures/ tree, which stays out of the wheel; pins/** and kitty-ops/** left with the mission-status reality check that read them (Events 13 cut, Operator ruling 2026-12-28); non-src, no --cov subject."
     },
     {
       "group": "e2e",

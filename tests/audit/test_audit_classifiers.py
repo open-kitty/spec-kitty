@@ -818,15 +818,6 @@ def _materialized_active_mission(mission_dir: Path) -> dict[str, Any]:
     return persisted
 
 
-def test_contract_oracle_provenance_fields_equal_the_classifier_set() -> None:
-    """The Mission Status contract oracle mirrors the classifier's provenance-only
-    field set; restoring a tolerance on one side only would let them disagree."""
-    from specify_cli.audit.classifiers.status_json import _PROVENANCE_ONLY_WP_FIELDS
-    from tests.contract._mission_status_drift import PROVENANCE_FIELDS
-
-    assert PROVENANCE_FIELDS == _PROVENANCE_ONLY_WP_FIELDS
-
-
 def test_status_json_unchanged_snapshot_is_clean(tmp_path: Path) -> None:
     """Positive control for the runtime-slot tests below: a snapshot the
     reducer reproduces byte for byte raises no drift finding of any kind."""

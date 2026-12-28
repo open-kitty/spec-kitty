@@ -255,19 +255,20 @@ PINS_ONLY_PATH = "pins/read-service.source.yaml"
 
 
 def test_a_pins_only_diff_selects_the_ci_module_and_the_contract_tests(router: Router) -> None:
-    """#6915: the contract bundle, tools and conformance fixtures the contract and corpus suites read are the
-    spec-kitty-events extras named by ``pins/*.source.yaml``. A pin bump changes what those suites read, so a diff confined
-    to the pin must select the ``ci`` module (the pin gate and the sync tests) and both router jobs that run
-    tests/contract; it is not src, so it never reaches the fail-closed catch-all. (The glossary module and its
-    torn-tail goldens left core with the glossary pipeline, core-consumes-only-01MA3P9W round 7, WP03.)"""
+    """#6915: ``pins/*.source.yaml`` names the Events services and contract bundles Core's contract check runs against
+    (since the Events 13 cut, the generated clients driven against the pinned services). A pin bump changes what that check
+    exercises, so a diff confined to the pin must select the ``ci`` module (the pin gate and the sync tests) and the
+    ``tests (contract tools)`` router job; it is not src, so it never reaches the fail-closed catch-all. No corpus-marked
+    test reads the pins since the reality check was retired, so it no longer selects the corpus job."""
     assert (_REPO_ROOT / PINS_ONLY_PATH).is_file(), "control: the read-service pin is committed"
     contract_jobs = frozenset(job for job, groups in router.job_gates.items() if "contract_tools" in groups)
     assert "tests-contract-tools" in contract_jobs, "non-vacuity: the contract-tools router job gates on the group"
 
     selection = select_gates([PINS_ONLY_PATH], router=router)
 
-    assert {"ci", "contract_tools", "corpus"} <= selection.matched_groups
-    assert contract_jobs | {"tests-corpus-blocking"} <= selection.selected_jobs
+    assert {"ci", "contract_tools"} <= selection.matched_groups
+    assert "corpus" not in selection.matched_groups
+    assert contract_jobs <= selection.selected_jobs
     assert "ci" in select_modules([PINS_ONLY_PATH], router=router)
     assert not selection.unmatched_src
     unrelated = select_gates(["docs/README.md"], router=router)
