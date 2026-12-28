@@ -4,11 +4,12 @@
 ``rebaseline-dossier-hashes`` **reject** ``--mission`` instead of silently
 ignoring it. That closed the false-success door but left an operator unable to
 re-run one migration against one Mission. This module pins the follow-up: the
-commands accept a real ``--mission`` (mission_id / mid8 / slug, resolved
-through the canonical selector resolver) and narrow their walk to that Mission,
+command accepts a real ``--mission`` (mission_id / mid8 / slug, resolved
+through the canonical selector resolver) and narrows its walk to that Mission,
 while omitting the flag keeps the corpus-wide default and ``repin-hooks`` keeps
 rejecting it. (``charter-encoding`` and ``rewrite-opposed-by`` were removed with the
-governance package, Mission core-consumes-only-01MA3P9W.)
+governance package, Mission core-consumes-only-01MA3P9W; ``rebaseline-dossier-hashes``
+with the dossier package.)
 
 Every scoping test is a *paired* assertion on the same run — the target
 Mission's file changed **and** the sibling Mission's file is byte-identical.
@@ -35,12 +36,8 @@ _B_SLUG = f"bbb-mission-{_B_MID}"
 #: cp1252-encoded prose with curly quotes/accents — unambiguously recoverable
 #: under the chokepoint's cp1252 tie-break (an arbitrary high byte is AMBIGUOUS).
 _NON_UTF8 = "# Team Charter\n\nWe don\u2019t ship on Fridays \u2014 the \u201cfreeze\u201d rule. Owner: Jos\u00e9 Pe\u00f1a.\n".encode("cp1252")
-_NON_CANONICAL_HASH = "0" * 64
 
-_COMMANDS = (
-    ("backfill-provenance", "backfill-provenance"),
-    ("rebaseline-dossier-hashes", "rebaseline-dossier-hashes"),
-)
+_COMMANDS = (("backfill-provenance", "backfill-provenance"),)
 _COMMAND_IDS = [command for command, _ in _COMMANDS]
 
 
@@ -91,13 +88,6 @@ def _write_mission(root: Path, *, slug: str, mission_id: str) -> Path:
     charter_dir = mission_dir / "charter"
     charter_dir.mkdir()
     (charter_dir / "charter.md").write_bytes(_NON_UTF8)
-
-    dossier_dir = mission_dir / ".kittify" / "dossiers" / slug
-    dossier_dir.mkdir(parents=True)
-    (dossier_dir / "snapshot-latest.json").write_text(
-        json.dumps({"mission_slug": slug, "parity_hash_sha256": _NON_CANONICAL_HASH}, indent=2) + "\n",
-        encoding="utf-8",
-    )
     return mission_dir
 
 
@@ -123,13 +113,6 @@ def _run(project: Path, command: str, *extra: str) -> Any:
     )
 
 
-def _run_from_root(project: Path, command: str, *extra: str) -> Any:
-    """Invoke without ``--project-root`` for commands that resolve it themselves."""
-    from specify_cli import app
-
-    return CliRunner().invoke(app, ["migrate", command, *extra])
-
-
 def _path(project: Path, slug: str, *parts: str) -> Path:
     return project.joinpath("kitty-specs", slug, *parts)
 
@@ -147,30 +130,19 @@ def _is_utf8(path: Path) -> bool:
     return True
 
 
-def _recorded_hash(path: Path) -> str:
-    return str(json.loads(path.read_text(encoding="utf-8")).get("parity_hash_sha256", ""))
-
-
 def _unchanged_checks(command: str, project: Path, slug: str) -> bool:
     """True when the sibling Mission's artifact for *command* is still untouched."""
-    if command == "backfill-provenance":
-        return not _matrix_has_provenance(_path(project, slug, "acceptance-matrix.json"))
-    return _recorded_hash(_path(project, slug, ".kittify", "dossiers", slug, "snapshot-latest.json")) == _NON_CANONICAL_HASH
+    return not _matrix_has_provenance(_path(project, slug, "acceptance-matrix.json"))
 
 
 def _target_changed(command: str, project: Path, slug: str) -> bool:
     """True when the target Mission's artifact for *command* was migrated."""
-    if command == "backfill-provenance":
-        return _matrix_has_provenance(_path(project, slug, "acceptance-matrix.json"))
-    return _recorded_hash(_path(project, slug, ".kittify", "dossiers", slug, "snapshot-latest.json")).startswith("sha256:")
+    return _matrix_has_provenance(_path(project, slug, "acceptance-matrix.json"))
 
 
 def _invoke(project: Path, command: str, *extra: str) -> Any:
-    """Invoke *command* with *extra* args, adding ``--yes`` only where it exists."""
-    args = list(extra)
-    if command == "rebaseline-dossier-hashes":
-        return _run_from_root(project, command, *args)
-    return _run(project, command, *args)
+    """Invoke *command* with *extra* args."""
+    return _run(project, command, *extra)
 
 
 # ── SC-001: a scoped run touches one Mission, and only one ──────────────────
@@ -268,10 +240,7 @@ def test_second_scoped_run_is_a_noop(command: str, project: Path) -> None:
 
 def _target_changed_for_second_run(command: str, project: Path, slug: str) -> bool:
     """True when a second run would have had more work to do."""
-    payload_work = {
-        "backfill-provenance": ("summary", "migrated"),
-        "rebaseline-dossier-hashes": ("summary", "rebaselined"),
-    }[command]
+    payload_work = {"backfill-provenance": ("summary", "migrated")}[command]
     result = _invoke(project, command, "--mission", slug, "--dry-run", "--json")
     assert result.exit_code == 0, result.output
     payload = json.loads(result.stdout)

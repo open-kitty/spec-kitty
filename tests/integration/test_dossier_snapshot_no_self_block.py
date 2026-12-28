@@ -5,10 +5,9 @@ Contract: ``contracts/dossier-snapshot-ownership.md`` (D1, D2, D3)
 
 Locks in the EXCLUDE ownership policy (FR-009/FR-010/FR-011, C-006):
 
-- The snapshot writer at ``src/specify_cli/dossier/snapshot.py`` continues to
-  write ``<feature_dir>/.kittify/dossiers/<mission_slug>/snapshot-latest.json``
-  with a plain file write — no staging, no commit, no special-case branch
-  interaction.
+- Core no longer writes a dossier snapshot (the dossier package is retired),
+  but a repository begun on an older version can still hold
+  ``<feature_dir>/.kittify/dossiers/<mission_slug>/snapshot-latest.json``.
 - The dirty-state preflight backing ``agent tasks move-task`` (and its peer
   ``_validate_ready_for_review`` helper) explicitly filters that path before
   computing the blocking set, so the snapshot can never self-block a
@@ -33,8 +32,6 @@ from specify_cli.cli.commands.agent.tasks import (
     _filter_runtime_state_paths,
     _validate_ready_for_review,
 )
-from specify_cli.dossier.models import MissionDossierSnapshot
-from specify_cli.dossier.snapshot import save_snapshot
 from specify_cli.status.models import Lane, StatusEvent
 from specify_cli.status.preflight import is_dossier_snapshot
 from tests._support.status_seed import seed_status_event
@@ -196,24 +193,12 @@ def snapshot_repo(tmp_path: Path) -> tuple[Path, Path, str]:
     return repo, worktree_dir, mission_slug
 
 
-def _make_minimal_snapshot(mission_slug: str) -> MissionDossierSnapshot:
-    """Build a minimal valid :class:`MissionDossierSnapshot` for tests."""
-    from kernel.clock import now_utc
-
-    return MissionDossierSnapshot(
-        mission_slug=mission_slug,
-        total_artifacts=0,
-        required_artifacts=0,
-        required_present=0,
-        required_missing=0,
-        optional_artifacts=0,
-        optional_present=0,
-        completeness_status="unknown",
-        parity_hash_sha256="0" * 64,
-        parity_hash_components=[],
-        artifact_summaries=[],
-        computed_at=now_utc(),
-    )
+def _leave_snapshot_file(feature_dir: Path, mission_slug: str) -> Path:
+    """Leave a dossier snapshot file where an older version wrote one."""
+    snapshot_path = feature_dir / ".kittify" / "dossiers" / mission_slug / "snapshot-latest.json"
+    snapshot_path.parent.mkdir(parents=True, exist_ok=True)
+    snapshot_path.write_text('{"mission_slug": "' + mission_slug + '"}\n', encoding="utf-8")
+    return snapshot_path
 
 
 # ---------------------------------------------------------------------------
@@ -226,10 +211,10 @@ def test_snapshot_write_does_not_block_move_task(
     _mock_mission: Mock,
     snapshot_repo: tuple[Path, Path, str],
 ) -> None:
-    """A bare snapshot write on a clean worktree must NOT block the transition.
+    """A snapshot file on a clean worktree must NOT block the transition.
 
     GIVEN a clean worktree on a mission with no other dirty state
-    WHEN ``save_snapshot`` writes ``snapshot-latest.json``
+    WHEN a ``snapshot-latest.json`` is left in the Mission directory
     AND the next call is ``_validate_ready_for_review`` (the preflight
     backing ``agent tasks move-task --to for_review``)
     THEN the call succeeds (no DirtyWorktreeError-style block)
@@ -238,12 +223,7 @@ def test_snapshot_write_does_not_block_move_task(
     repo_root, worktree, mission_slug = snapshot_repo
     feature_dir = repo_root / "kitty-specs" / mission_slug
 
-    # The writer is intentionally unchanged — invoke it as the runtime would.
-    snapshot = _make_minimal_snapshot(mission_slug)
-    save_snapshot(snapshot, feature_dir)
-
-    snapshot_path = feature_dir / ".kittify" / "dossiers" / mission_slug / "snapshot-latest.json"
-    assert snapshot_path.exists(), "save_snapshot must create the snapshot file"
+    snapshot_path = _leave_snapshot_file(feature_dir, mission_slug)
 
     # No other dirty state. Preflight must pass.
     is_valid, guidance = _validate_ready_for_review(
@@ -256,7 +236,7 @@ def test_snapshot_write_does_not_block_move_task(
     assert is_valid is True, f"Snapshot write self-blocked transition. Guidance: {guidance}"
     assert guidance == []
 
-    # The writer must not have deleted the file or auto-committed it.
+    # The preflight must not have deleted the file or committed it.
     assert snapshot_path.exists(), "Snapshot must remain on disk"
     log_result = subprocess.run(
         ["git", "log", "--all", "--oneline", "--", str(snapshot_path.relative_to(repo_root))],
@@ -291,7 +271,7 @@ def test_unrelated_dirty_state_still_blocks_and_names_offender(
     feature_dir = repo_root / "kitty-specs" / mission_slug
 
     # Write the snapshot (the would-be self-block).
-    save_snapshot(_make_minimal_snapshot(mission_slug), feature_dir)
+    _leave_snapshot_file(feature_dir, mission_slug)
 
     # Introduce a real, unrelated dirty source file in the worktree.
     offending_name = "uncommitted_source.py"

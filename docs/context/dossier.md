@@ -1,164 +1,33 @@
 ---
 title: 'Context: Dossier'
-description: 'Glossary context for the dossier: the local artifact inventory, integrity validation, and drift-detection system covering mission-lifecycle artifacts.'
+description: 'Glossary context for the dossier: what the word names today, and the retired artifact inventory and parity check whose files older repositories still hold.'
 doc_status: active
 kind: Explanation
-updated: '2026-11-13T00:00:00Z'
+updated: '2026-12-28T00:00:00Z'
 audience:
 - profile: internal/lead-developer
-  guidance_text: Read this to know what the dossier indexes, how its hashes are built, and which drift check runs today.
+  guidance_text: Read this to know what "dossier" means today and which dossier files from older versions Core still ignores.
 - profile: internal/ai-collaboration-agent
-  guidance_text: Read this before reporting dossier drift or a missing artifact, so you use the reason codes the code records.
+  guidance_text: Read this before acting on a dossier snapshot file you find in a repository; Core neither writes nor reads it.
 related:
 - context/technology-foundations
 ---
 ## Context: Dossier
 
-Terms describing the local artifact inventory, integrity validation, and drift detection system.
+Terms for a Mission's directory of records, and for the retired artifact inventory and parity check.
 
-### Artifact
-
-| | |
-|---|---|
-| **Definition** | Any file produced or consumed during the mission lifecycle (e.g., `spec.md`, `plan.md`, `tasks.md`, prompt files). Artifacts are identified by an artifact key, fingerprinted by content hash, and classified by role. |
-| **Context** | Dossier |
-| **Status** | candidate |
-| **Applicable to** | `1.x`, `2.x` |
-| **Related terms** | [ArtifactRef](#artifactref), [Artifact Class](#artifact-class), [Artifact Key](#artifact-key) |
-
----
+Core 4.0 removed the dossier package (`specify_cli.dossier`), `spec-kitty reconcile` and `spec-kitty migrate rebaseline-dossier-hashes`. No current code wrote a dossier snapshot, so the parity check had nothing to compare for a Mission begun on a current version. The artifact index, the expected-artifact manifest projection and the drift check went with it.
 
 ### Mission Dossier
 
 | | |
 |---|---|
-| **Definition** | Local artifact inventory and integrity validation system. It answers three questions: (1) "What artifacts exist for this mission?" — scans a Mission directory, catalogs every file as an ArtifactRef with a content hash. (2) "Are all required artifacts present?" — checks against a manifest of expected artifacts per mission type/step. (3) "Have artifacts changed since I last looked?" — recomputes the snapshot hash and compares it with the recorded snapshot (`<Mission directory>/.kittify/dossiers/<mission_slug>/snapshot-latest.json`); `spec-kitty reconcile --mission <slug>` runs that check and names each differing artifact. Code: `src/specify_cli/dossier/`. |
+| **Definition** | A Mission's directory of records under `kitty-specs/<mission>/`: its specification, plan, work packages, status files and evidence. |
+| **Note** | Until Core 4.0 the term also named the artifact inventory system that indexed this directory, hashed each file and compared the result with a recorded snapshot. That system is removed. |
 | **Context** | Dossier |
 | **Status** | candidate |
 | **Applicable to** | `1.x`, `2.x` |
-| **Related terms** | [Artifact](#artifact), [Dossier Snapshot](#dossier-snapshot), [Parity Hash](#parity-hash) |
-
----
-
-### ArtifactRef
-
-| | |
-|---|---|
-| **Definition** | Immutable reference to a single indexed artifact carrying identity (artifact key), location (path), content hash (SHA256), and provenance metadata. |
-| **Context** | Dossier |
-| **Status** | candidate |
-| **Applicable to** | `1.x`, `2.x` |
-| **Related terms** | [Artifact](#artifact), [Artifact Key](#artifact-key), [Content Hash](#content-hash) |
-
----
-
-### Artifact Class
-
-| | |
-|---|---|
-| **Definition** | Classification of an artifact's role in the mission lifecycle. Six values in the expected-artifact manifest (`ArtifactClassEnum`): `input`, `workflow`, `output`, `evidence`, `policy`, `runtime`. An indexed `ArtifactRef` also accepts a seventh value, `other`. |
-| **Context** | Dossier |
-| **Status** | candidate |
-| **Applicable to** | `1.x`, `2.x` |
-
----
-
-### Artifact Key
-
-| | |
-|---|---|
-| **Definition** | Stable, unique identifier for an artifact within a dossier, following the pattern `{class}.{type}.{qualifier}` (e.g., `input.spec.main`). |
-| **Context** | Dossier |
-| **Status** | candidate |
-| **Applicable to** | `1.x`, `2.x` |
-| **Related terms** | [Artifact Class](#artifact-class) |
-
----
-
-### Content Hash
-
-| | |
-|---|---|
-| **Definition** | A checksum of the artifact's contents (using SHA256) that locks in what the artifact contains. Any changes to the artifact will cause the calculated hash to change as well, making it useful for detecting modifications. |
-| **Context** | Dossier |
-| **Status** | candidate |
-| **Applicable to** | `1.x`, `2.x` |
-| **Related terms** | [Parity Hash](#parity-hash), [SHA256](./technology-foundations.md#sha256) |
-
----
-
-### Expected Artifact Manifest
-
-| | |
-|---|---|
-| **Definition** | Registry of required and optional artifacts per mission type and step, defining the completeness contract for a dossier. |
-| **Context** | Dossier |
-| **Status** | candidate |
-| **Applicable to** | `1.x`, `2.x` |
-| **Related terms** | [Completeness Status](#completeness-status), [Missing Detection](#missing-detection) |
-
----
-
-### Completeness Status
-
-| | |
-|---|---|
-| **Definition** | Whether all required artifacts in the manifest are present: `complete`, `incomplete`, or `unknown` (no manifest). |
-| **Context** | Dossier |
-| **Status** | candidate |
-| **Applicable to** | `1.x`, `2.x` |
-| **Related terms** | [Expected Artifact Manifest](#expected-artifact-manifest) |
-
----
-
-### Parity Hash
-
-| | |
-|---|---|
-| **Definition** | Checksum computed from the `(relative path, content hash)` pairs of every present artifact in a dossier, sorted by path to guarantee the same result regardless of scan order, and written as `sha256:<64 hex>` (`compute_dossier_snapshot_hash`). If any artifact's content or path changes, the parity hash changes too. Used to answer "has anything in this dossier changed?" |
-| **Context** | Dossier |
-| **Status** | candidate |
-| **Applicable to** | `1.x`, `2.x` |
-| **Related terms** | [Content Hash](#content-hash), [Parity Baseline](#parity-baseline), [Parity Drift](#parity-drift) |
-
----
-
-### Parity Baseline
-
-| | |
-|---|---|
-| **Definition** | A saved parity hash representing the last accepted state of a dossier. Scoped to a specific project, Mission, target branch, and mission type so that baselines from different contexts can never be confused with each other. Drift is detected by comparing the current parity hash against this baseline. |
-| **Note** | The only writer of a parity baseline (`parity-baseline.json`, from `dossier/drift_detector.py`, deleted in commit `e7f777652b`, issue #116) is gone, so nothing writes one today. Drift is now checked against the recorded dossier snapshot (see [Mission Dossier](#mission-dossier)). The path stays declared in `src/specify_cli/state/contract.py`. |
-| **Context** | Dossier |
-| **Status** | candidate |
-| **Applicable to** | `1.x`, `2.x` |
-| **Related terms** | [Parity Hash](#parity-hash), [Baseline Key](#baseline-key), [Parity Drift](#parity-drift) |
-
----
-
-### Baseline Key
-
-| | |
-|---|---|
-| **Definition** | The combination of identifiers (`project_uuid`, `node_id`, `mission_slug`, `target_branch`, `mission_type`, `manifest_version`) that uniquely scopes a parity baseline. Ensures that a baseline captured in one context is never accidentally compared against artifacts from a different context. |
-| **Note** | No code in `src/` builds this key since the drift detector was deleted (commit `e7f777652b`, issue #116). |
-| **Context** | Dossier |
-| **Status** | candidate |
-| **Applicable to** | `1.x`, `2.x` |
-| **Related terms** | [Parity Baseline](#parity-baseline) |
-
----
-
-### Parity Drift
-
-| | |
-|---|---|
-| **Definition** | When the current parity hash no longer matches the saved baseline, something in the dossier has changed since it was last accepted. This mismatch is called parity drift. It tells the curator "artifacts have been modified — review what changed." |
-| **Note** | Today `spec-kitty reconcile` reports drift as `DIVERGENCE`, naming each differing artifact. Core emits no `MissionDossierParityDriftDetected` event. |
-| **Context** | Dossier |
-| **Status** | candidate |
-| **Applicable to** | `1.x`, `2.x` |
-| **Related terms** | [Parity Hash](#parity-hash), [Parity Baseline](#parity-baseline) |
+| **Related terms** | [Dossier Snapshot](#dossier-snapshot), [Branch-relative provenance](./orchestration.md#branch-relative-provenance) |
 
 ---
 
@@ -166,32 +35,34 @@ Terms describing the local artifact inventory, integrity validation, and drift d
 
 | | |
 |---|---|
-| **Definition** | A frozen picture of a dossier at a specific moment: which artifacts are present, how many are required vs optional, whether all required artifacts exist, and the parity hash at that time. Scanning the same unchanged content always produces the same snapshot. |
+| **Definition** | A file older versions wrote at `<Mission directory>/.kittify/dossiers/<mission_slug>/snapshot-latest.json`: the artifacts present at one moment, a completeness status and a parity hash. |
+| **Note** | Core no longer writes or reads this file. Repositories begun on an older version still hold these files, some of them tracked. The ignore rules for `.kittify/dossiers/` stay, and the dirty-state checks still skip the file (`is_dossier_snapshot` in `src/specify_cli/status/preflight.py`), so a leftover snapshot never blocks a transition. The files can be deleted. |
 | **Context** | Dossier |
-| **Status** | candidate |
+| **Status** | deprecated |
 | **Applicable to** | `1.x`, `2.x` |
-| **Related terms** | [Mission Dossier](#mission-dossier), [Parity Hash](#parity-hash), [Completeness Status](#completeness-status) |
+| **Related terms** | [Mission Dossier](#mission-dossier), [Parity Hash](#parity-hash) |
 
 ---
 
-### Artifact Indexing
+### Content Hash
 
 | | |
 |---|---|
-| **Definition** | The process of walking through a Mission directory, identifying each artifact file, computing its content hash, and recording it in the dossier. Also checks for any required artifacts that are missing. |
+| **Definition** | A checksum of a file's contents (using SHA256) that locks in what the file contains. Any change to the file changes the hash, which makes it useful for detecting modifications. |
 | **Context** | Dossier |
 | **Status** | candidate |
 | **Applicable to** | `1.x`, `2.x` |
-| **Related terms** | [ArtifactRef](#artifactref), [Content Hash](#content-hash), [Missing Detection](#missing-detection) |
+| **Related terms** | [Parity Hash](#parity-hash), [SHA256](./technology-foundations.md#sha256) |
 
 ---
 
-### Missing Detection
+### Parity Hash
 
 | | |
 |---|---|
-| **Definition** | When artifact indexing finds that a required artifact is absent or unreadable, it records the gap with a reason code explaining why. The indexer sets `not_found` (file doesn't exist), `unreadable` (file exists but can't be read) or `invalid_utf8` (file is not valid UTF-8). The `ArtifactRef` model also documents `invalid_format` and `deleted_after_scan`, which no code path in `src/` sets. |
+| **Definition** | The checksum a dossier snapshot recorded over the `(relative path, content hash)` pairs of every artifact present, sorted by path. |
+| **Note** | Nothing computes or compares a parity hash now; the value survives only inside dossier snapshot files that older versions wrote. |
 | **Context** | Dossier |
-| **Status** | candidate |
+| **Status** | deprecated |
 | **Applicable to** | `1.x`, `2.x` |
-| **Related terms** | [Artifact Indexing](#artifact-indexing), [Expected Artifact Manifest](#expected-artifact-manifest) |
+| **Related terms** | [Content Hash](#content-hash), [Dossier Snapshot](#dossier-snapshot) |

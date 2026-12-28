@@ -335,10 +335,7 @@ _REJECT_SET: tuple[tuple[str, ...], ...] = (("migrate", "repin-hooks"),)
 _REJECT_IDS = [" ".join(path) for path in _REJECT_SET]
 
 #: #6347: the corpus-walking commands that now declare a real ``--mission``.
-_MISSION_SCOPED_SET: tuple[tuple[str, ...], ...] = (
-    ("migrate", "backfill-provenance"),
-    ("migrate", "rebaseline-dossier-hashes"),
-)
+_MISSION_SCOPED_SET: tuple[tuple[str, ...], ...] = (("migrate", "backfill-provenance"),)
 _MISSION_SCOPED_IDS = [" ".join(path) for path in _MISSION_SCOPED_SET]
 
 
@@ -404,8 +401,7 @@ def test_mission_scoped_migrate_command_advertises_mission_in_help(path: tuple[s
 @pytest.mark.parametrize("path", _MISSION_SCOPED_SET, ids=_MISSION_SCOPED_IDS)
 def test_mission_scoped_migrate_command_rejects_an_unknown_handle(path: tuple[str, ...], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """FR-008: the flag now resolves; a bad handle fails closed, not as a scope refusal."""
-    # ``rebaseline-dossier-hashes`` locates the project root before the resolver,
-    # so give the tmp project a root and reach the handle-resolution path.
+    # Give the tmp project a root so the command reaches the handle-resolution path.
     (tmp_path / ".kittify").mkdir()
     result = _invoke(path, ["--mission", "ghost"], tmp_path, monkeypatch)
     assert result.exit_code != 0, result.output

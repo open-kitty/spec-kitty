@@ -193,7 +193,6 @@ PARSEABLE: dict[str, tuple[tuple[str, ...], int, str]] = {
     "migrate backfill-wp-status": ((), 1, "outside"),
     "migrate ledger": ((), 1, "outside"),
     "plan": ((), 1, "outside"),
-    "reconcile": (("--mission", "missing"), 2, "outside"),
     "safe-commit": (("missing", "--message", "missing"), 1, "outside"),
     "service fetch": ((), 0, "total"),
     "service status": ((), 0, "total"),
@@ -330,11 +329,6 @@ DEFERRED: dict[str, tuple[tuple[str, ...], str, str]] = {
         (),
         "outside",
         "migrate_cmd.py:935; empty stdout; human diagnostic on stderr; Follow-up: #4664",
-    ),
-    "migrate rebaseline-dossier-hashes": (
-        (),
-        "outside",
-        "migrate_cmd.py:1184; empty stdout; human diagnostic on stderr; Follow-up: #4664",
     ),
     "migrate repin-hooks": (
         (),

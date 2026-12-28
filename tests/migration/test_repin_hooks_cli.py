@@ -3,7 +3,7 @@
 Mirrors the ``patch(locate_project_root)`` pattern in
 ``tests/migration/test_backfill_identity_cli.py`` — ``repin-hooks`` has no
 ``--project-root`` option (it operates on the CURRENT repo like
-``backfill-identity``/``backfill-topology``/``rebaseline-dossier-hashes``),
+``backfill-identity``/``backfill-topology``),
 so the project root is substituted at the resolver, not via a CLI flag.
 """
 

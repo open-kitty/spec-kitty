@@ -357,24 +357,6 @@ modules:
   - tests/specify_cli/assets
   - tests/specify_cli/cli/commands/review
   - tests/specify_cli/cli/commands/unit
-- module: dossier
-  roots:
-  - src/specify_cli/dossier/**
-  cov_targets:
-  - specify_cli.dossier
-  tier: standard
-  # issue #6125: minted so a dossier-source edit runs tests/dossier + tests/specify_cli/dossier
-  # per-PR. Previously nightly-only (out_of_matrix_test_dirs); a src/specify_cli/dossier/** edit
-  # used to force run-all yet still never ran tests/dossier (it was in no module's matrix).
-  # roots + cov_targets are VERBATIM from the scrub `dossier` group (src-only). A mission-manifest
-  # edit selects this module through gate_selection.py's GROUP_MODULE_FANOUT, not a root here.
-  # shard_count=1: measured via scripts/ci/capture_shard_timings.py (retired 2026-12-28) --module dossier --write
-  # (committed == collected; inter-shard skew is trivially 0 at one shard, and the measured
-  # local total projects well under module-tests.yml's 40m per-shard cap).
-  shard_count: 1
-  test_dirs:
-  - tests/dossier
-  - tests/specify_cli/dossier
 - module: agent
   roots:
   - src/specify_cli/agent_utils/**
@@ -905,9 +887,7 @@ out_of_matrix_test_dirs:
     bounded single-PR cap, never silently absorbed. Per-tree import-census rationale is
     recorded in analysis/disposition-ledger.md (WP01); several of these trees are
     flagged there for a follow-up naming/consolidation triage against similarly-named
-    pop-(b) trees (git, migration/migrate, retrospect/retrospective, tracker). The dossier
-    tree was promoted to a module row (issue #6125), so tests/specify_cli/dossier is claimed
-    there and no longer recorded here.
+    pop-(b) trees (git, migration/migrate, retrospect/retrospective, tracker).
   dirs:
   - tests/specify_cli/acceptance
   - tests/specify_cli/audit

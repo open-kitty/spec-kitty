@@ -111,9 +111,6 @@ jobs:
       lanes: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.lanes }}
       upgrade: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.upgrade }}
       cli: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli }}
-      # issue #6125: dossier is src-backed (src/specify_cli/dossier/**) -- same fold shape as the
-      # rows above; it is in the unmatched union and the heavy battery's `if:` below.
-      dossier: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.dossier }}
       agent: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.agent }}
       kernel: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.kernel }}
       execution_context: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.execution_context }}
@@ -370,11 +367,6 @@ jobs:
               - 'src/specify_cli/state/**'
               - 'src/specify_cli/template/**'
               - 'src/specify_cli/workspace/**'
-            # issue #6125: dossier is a src-backed module (minted so tests/dossier runs per-PR);
-            # globs verbatim the scrub `dossier` roots; src-backed, so it joins the unmatched
-            # union and the heavy-battery `if:` below.
-            dossier:
-              - 'src/specify_cli/dossier/**'
             # Reducer-lock group (#6238): NON-src, so it can never mask an unmapped src/** change. A
             # uv.lock-only bump (the spec-kitty-events 10.4.6 bump, #6205) changes the reducer yet
             # selected neither the upgrade nor the status shard. Fanned out by
@@ -860,7 +852,6 @@ jobs:
           SRC_GROUP_FILES_lanes: ${{ steps.filter.outputs.lanes_files }}
           SRC_GROUP_FILES_upgrade: ${{ steps.filter.outputs.upgrade_files }}
           SRC_GROUP_FILES_cli: ${{ steps.filter.outputs.cli_files }}
-          SRC_GROUP_FILES_dossier: ${{ steps.filter.outputs.dossier_files }}
           SRC_GROUP_FILES_agent: ${{ steps.filter.outputs.agent_files }}
           SRC_GROUP_FILES_kernel: ${{ steps.filter.outputs.kernel_files }}
           SRC_GROUP_FILES_execution_context: ${{ steps.filter.outputs.execution_context_files }}
@@ -1383,7 +1374,6 @@ jobs:
       needs.changes.outputs.lanes == 'true' ||
       needs.changes.outputs.upgrade == 'true' ||
       needs.changes.outputs.cli == 'true' ||
-      needs.changes.outputs.dossier == 'true' ||
       needs.changes.outputs.agent == 'true' ||
       needs.changes.outputs.kernel == 'true' ||
       needs.changes.outputs.execution_context == 'true' ||

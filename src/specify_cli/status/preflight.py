@@ -9,10 +9,12 @@ Ownership policy for ``snapshot-latest.json`` (per mission
 
 The dossier snapshot at
 ``<feature_dir>/.kittify/dossiers/<mission_slug>/snapshot-latest.json`` is a
-mutable, derived, ephemeral artifact that is recomputable from the dossier
-source. It is excluded from version control via ``.gitignore`` (the common
-case) AND filtered from any code path that computes dirty state in a way that
-bypasses ``.gitignore`` (belt-and-suspenders, per research R6).
+derived file that older versions wrote. Core no longer writes or reads it (the
+dossier package is retired), but repositories begun on an older version still
+hold these files, some of them tracked. It is excluded from version control via
+``.gitignore`` (the common case) AND filtered from any code path that computes
+dirty state in a way that bypasses ``.gitignore`` (belt-and-suspenders, per
+research R6).
 
 Per Constraint **C-006** in the spec, this module implements **exactly one**
 ownership policy (EXCLUDE) — no conditional dual-policy runtime branch.
@@ -25,10 +27,9 @@ from pathlib import Path
 from kernel.paths import to_posix
 
 # Glob patterns that match the dossier snapshot path. Both shapes are covered
-# because the snapshot writer (`save_snapshot()` in
-# ``src/specify_cli/dossier/snapshot.py``) is invoked with ``feature_dir``
-# pointing either at the project root (``./.kittify/...``) or at a
-# kitty-specs feature directory (``kitty-specs/<mission>/.kittify/...``).
+# because the retired snapshot writer was invoked with ``feature_dir`` pointing
+# either at the project root (``./.kittify/...``) or at a kitty-specs feature
+# directory (``kitty-specs/<mission>/.kittify/...``).
 _DOSSIER_SNAPSHOT_PATTERNS: tuple[str, ...] = (
     "**/.kittify/dossiers/*/snapshot-latest.json",
     ".kittify/dossiers/*/snapshot-latest.json",

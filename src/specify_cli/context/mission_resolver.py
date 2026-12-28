@@ -93,8 +93,6 @@ _PREFIX_RE = re.compile(r"^(\d{3})-")
 #   * :class:`MissionNotFoundError` -- keeps its FR-005 identity-aware
 #     ``spec-kitty migrate backfill-identity`` remediation; collapsing it would
 #     regress the identity model.
-#   * ``reconcile`` -- its "mission dossier not found" wording is semantically
-#     distinct (a dossier, not a mission directory).
 #   * ``next``'s explicit-handle path -- its ``_emit_mission_not_found_error``
 #     keeps a richer, *quoted* envelope (``Mission not found: '<handle>'`` plus a
 #     remediation line). ``next`` was not in the four-command unification scope;

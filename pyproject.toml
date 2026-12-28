@@ -462,9 +462,6 @@ module = [
     "specify_cli.cli.ui",
     "specify_cli.core.context_validation",
     "specify_cli.core.mission_detection",
-    "specify_cli.dossier.indexer",
-    "specify_cli.dossier.manifest",
-    "specify_cli.dossier.models",
     "specify_cli.events.adapter",
     "specify_cli.frontmatter",
     "specify_cli.manifest",
@@ -617,7 +614,6 @@ also_copy = [
     "src/specify_cli/upgrade/",  # Copy upgrade system
     "src/specify_cli/runtime/",  # Copy runtime
     "src/specify_cli/events/",  # Copy events
-    "src/specify_cli/dossier/",  # Copy dossier
     "src/specify_cli/mission_v1/",  # Copy mission v1
     "src/specify_cli/scripts/",  # Copy scripts
     "src/specify_cli/skills/",  # Copy skills distribution runtime

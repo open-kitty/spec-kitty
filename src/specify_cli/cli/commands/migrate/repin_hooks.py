@@ -52,7 +52,7 @@ def run_repin_hooks_migration(repo_root: Path) -> RepinHooksResult:
 
     root = repo_root
     try:
-        root = admit_migration_project_root(repo_root, require_git=True)
+        root = admit_migration_project_root(repo_root)
         record = install(root)
     except OSError as exc:
         # Admission resolves the root path, so an unreadable or looping path

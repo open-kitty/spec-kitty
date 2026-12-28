@@ -2,8 +2,7 @@
 
 Canonical home for ProjectIdentity and all related helpers.
 Moved here from the deleted specify_cli.sync.project_identity
-(GitHub issue #862) so that specify_cli.dossier can import it without
-depending on the sync package (itself deleted in issue #5).
+(GitHub issue #862).
 
 Provides:
 - ProjectIdentity dataclass with persistence

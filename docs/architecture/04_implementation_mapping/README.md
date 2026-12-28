@@ -276,7 +276,7 @@ layers are strictly defined.
 | **Execution Identity** | Agent Profile | `packs/built-in/agent_profiles/` (Python at `charter.offering.agent_profiles`; no `shipped/` subdirectory) | 25 | Agent capabilities, constraints, collaboration contracts. Injected by `SkillRegistry` at `init` time. (removed in 4.0.0) |
 | **Deployable Governance Packs** | Skill | `src/specify_cli/assets/skills/` | 55 | Self-contained governance bundles (SKILL.md + optional references/scripts/assets) deployed to agent directories during `spec-kitty init` by `specify_cli/skills/`. |
 | **Process Templates** | Mission Template | `packs/built-in/missions/` (Python at `charter.offering.missions`) | 4 types (software-dev, documentation, research, plan) | Define the SDD process stages for different mission types. Also carries per-action governance indexes. (removed in 4.0.0) |
-| **Process Templates** | Expected Artifacts Manifest | `packs/built-in/missions/*/expected-artifacts.yaml` | 4 (software-dev, documentation, research, plan) | Per-step, class-tagged (`input`, `output`, `workflow`, `evidence`), blocking-semantics artifact requirements consumed by dossier `ManifestRegistry` via `MissionRepository.get_expected_artifacts()`. |
+| **Process Templates** | Expected Artifacts Manifest | `packs/built-in/missions/*/expected-artifacts.yaml` | 4 (software-dev, documentation, research, plan) | Per-step, class-tagged (`input`, `output`, `workflow`, `evidence`), blocking-semantics artifact requirements consumed by dossier `ManifestRegistry` via `MissionRepository.get_expected_artifacts()`. (removed in 4.0.0) |
 
 ### Reference Direction Rules
 

@@ -19,13 +19,11 @@ Scope of the four assertions (see
   ``kitty-specs/`` byte-for-byte unchanged on the nonexistent-handle path (the
   ``research`` phantom-scaffold guard, generalized to every fixed command via a
   content-hash snapshot).
-* **T030 — FR-013 correct-commands-stay-correct.** The two PRESERVED envelopes
-  are still intact, NOT flattened onto the bare constant: the identity resolver
+* **T030 — FR-013 correct-commands-stay-correct.** The PRESERVED envelope
+  is still intact, NOT flattened onto the bare constant: the identity resolver
   (:class:`MissionNotFoundError`, ``context/mission_resolver.py``) still names
   the handle AND still carries the ``spec-kitty migrate backfill-identity``
-  remediation; ``reconcile --mission <bad>`` still speaks of a "dossier not
-  found". Regressing either — collapsing it to ``Mission not found: <handle>`` —
-  fails this test.
+  remediation. Collapsing it to ``Mission not found: <handle>`` fails this test.
 * **T031 — legacy-mission count agreement.** In a repo that includes a legacy
   (no ``mission_id``) mission, ``next``'s discovery population equals the
   plan/tasks auto-detect population (both see the legacy mission). Guards the
@@ -231,22 +229,6 @@ def test_identity_resolver_envelope_is_preserved(two_mission_repo: Path) -> None
     # NOT flattened: the richer envelope is not the bare unified constant.
     assert message != mission_not_found_message(_HANDLE)
     assert _CANONICAL not in message
-
-
-def test_reconcile_envelope_is_preserved(two_mission_repo: Path) -> None:
-    """``reconcile`` keeps its semantically-distinct "dossier not found" wording.
-
-    A dossier is not a mission directory; the mission left ``reconcile`` out of
-    the unification on purpose. Flattening it to ``Mission not found: <handle>``
-    fails here.
-    """
-    result = runner.invoke(app, ["reconcile", "--mission", _HANDLE])
-
-    assert result.exit_code != 0, result.output
-    assert _HANDLE in result.output
-    assert "dossier not found" in result.output
-    # NOT flattened onto the capital-M unified constant.
-    assert _CANONICAL not in result.output
 
 
 # ---------------------------------------------------------------------------

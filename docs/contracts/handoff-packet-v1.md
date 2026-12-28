@@ -20,8 +20,9 @@ frontmatter is what preserves identity across the passage.
 
 This intake-side **handoff packet** (input to `spec-kitty intake`, this
 contract) is a distinct artifact from the mission-side **handoff
-package** (the dossier/replay export produced from `src/specify_cli/dossier/`,
-mission 045) — the former seeds a mission, the latter is emitted after one.
+package** (the dossier/replay export of mission 045; the dossier package that
+produced it was removed in Core 4.0) — the former seeds a mission, the latter
+was emitted after one.
 
 ## Design rules
 

@@ -351,11 +351,11 @@ them.
 * Relocated authority:
   [`src/charter/activation/manifest_loader.py`](../../../src/charter/activation/manifest_loader.py).
 * Deprecation shim:
-  [`src/specify_cli/dossier/manifest.py`](../../../src/specify_cli/dossier/manifest.py).
+  `specify_cli/dossier/manifest.py` (deleted with the dossier package).
 * `MalformedManifestError` home:
   [`src/charter/offering/missions/repository.py`](../../../src/charter/offering/missions/repository.py).
 * Arch-gate enforcement:
-  [`tests/architectural/test_expected_artifacts_loader_gate.py`](../../../tests/architectural/test_expected_artifacts_loader_gate.py).
+  `tests/architectural/test_expected_artifacts_loader_gate.py` (deleted with the dossier package).
 * C-001 boundary enforcement:
   [`tests/architectural/test_charter_no_specify_cli_import.py`](../../../tests/architectural/test_charter_no_specify_cli_import.py).
 * Prior built-in-tier fail-loud fix (symmetry baseline): commit `1763bf2ae3`.

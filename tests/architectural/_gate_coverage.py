@@ -2179,11 +2179,6 @@ _COMPOSITE_ROUTING: dict[str, _CompositeRoute] = {
     ),
     "template": ("lifecycle", "specify-cli-heavy", ("tests/test_template",)),
     # agent_surface -> ``specify-cli-rest``.
-    "dossier": (
-        "agent_surface",
-        "specify-cli-rest",
-        ("tests/dossier", "tests/specify_cli/dossier"),
-    ),
     "bulk_edit": ("agent_surface", "specify-cli-rest", ("tests/specify_cli/bulk_edit",)),
     "skills": ("agent_surface", "specify-cli-rest", ("tests/specify_cli/skills",)),
     # closeout -> ``misc``.

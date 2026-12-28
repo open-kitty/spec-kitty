@@ -322,15 +322,6 @@ def _register_plugin(app: typer.Typer) -> None:
     app.add_typer(plugin_module.plugin_app, name="plugin", help="Plugin bundle commands")
 
 
-def _register_reconcile(app: typer.Typer) -> None:
-    from . import reconcile as reconcile_module
-
-    app.command(
-        name="reconcile",
-        help="Reconcile a mission dossier against its recorded snapshot (exit 0=parity, non-zero=divergence).",
-    )(reconcile_module.reconcile)
-
-
 def _register_research(app: typer.Typer) -> None:
     from . import research as research_module
 
@@ -462,7 +453,6 @@ _ALL_COMMAND_REGISTRARS: tuple[_CommandRegistrar, ...] = (
     _register_mission_type,
     _register_ops,
     _register_plugin,
-    _register_reconcile,
     _register_research,
     _register_review,
     _register_safe_commit,
@@ -515,7 +505,6 @@ _COMMAND_REGISTRARS: dict[str, _CommandRegistrar] = {
     "mission-type": _register_mission_type,
     "ops": _register_ops,
     "plugin": _register_plugin,
-    "reconcile": _register_reconcile,
     "research": _register_research,
     "review": _register_review,
     "safe-commit": _register_safe_commit,

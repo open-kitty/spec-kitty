@@ -493,22 +493,6 @@ _ALLOW_LIST_SEED: tuple[ContentDescriptor, ...] = (
         ),
     ),
     ContentDescriptor(
-        rel_path="src/specify_cli/cli/commands/reconcile.py",
-        qualname="reconcile_mission_dossier",
-        token_substring="candidate_feature_dir_for_mission ( root , mission_slug )",
-        occurrence=None,
-        rationale=(
-            "Ledger :126 (stay-lenient, flagged multi-kind; ambiguous -- "
-            "reviewer confirm): feature_dir feeds dossier.snapshot.load_snapshot "
-            "(a .kittify/dossiers cache read, no MissionArtifactKind mapping) "
-            "and a present_projection rebuild hashing across several artifact "
-            "kinds -- a genuine multi-kind reader with no single clean target "
-            "kind. The fail-closed ReconciliationResult.ERROR return already "
-            "absorbs any resolution failure gracefully -- no regression from "
-            "staying put."
-        ),
-    ),
-    ContentDescriptor(
         rel_path="src/specify_cli/cli/commands/retrospect.py",
         qualname="_canonical_status_events",
         token_substring="candidate_feature_dir_for_mission ( repo_root , mission_slug )",

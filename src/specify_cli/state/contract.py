@@ -435,11 +435,14 @@ STATE_SURFACES: tuple[StateSurface, ...] = (
         format=StateFormat.JSON,
         authority=AuthorityClass.DERIVED,
         git_class=GitClass.IGNORED,
-        owner_module="dossier snapshot save",
-        creation_trigger="dossier snapshot",
+        owner_module="dossier snapshot save (retired)",
+        creation_trigger="none (written by older versions only)",
         notes=(
-            "FIX-M2-05: root corrected PROJECT->FEATURE. save_snapshot() "
-            "(dossier/snapshot.py) writes under feature_dir/.kittify/dossiers/<slug>/, "
+            "The dossier package is retired: nothing writes or reads this file "
+            "now. The entry stays so the ignore rule still covers the files that "
+            "older versions left in existing repositories. "
+            "FIX-M2-05: root corrected PROJECT->FEATURE. The retired save_snapshot() "
+            "wrote under feature_dir/.kittify/dossiers/<slug>/, "
             "i.e. NESTED INSIDE kitty-specs/<feature>/ -- not the project-root "
             ".kittify/ (that is dossier_parity_baseline's genuinely PROJECT-rooted "
             "sibling: drift_detector.py (deleted, #274) wrote "

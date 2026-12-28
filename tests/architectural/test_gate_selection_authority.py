@@ -201,7 +201,7 @@ def test_non_vacuity_floor(router: Router) -> None:
     against an empty or truncated parse.
     """
     # Representative code groups must be present (content check, not a count).
-    assert {"consolidation", "status", "cli", "dossier", "kernel"} <= router.src_backed_groups
+    assert {"consolidation", "status", "cli", "kernel"} <= router.src_backed_groups
     # The non-src data groups must be present and classified as non-code.
     assert {"docs", "corpus"} <= (router.routing_groups - router.src_backed_groups)
     assert router.code_shard_jobs  # at least one code shard is wired

@@ -2267,8 +2267,6 @@ _Migration commands: backfill and repair state in legacy projects and Missions, 
 │                              so the status snapshot counts every WP (#5579). │
 │ backfill-verdict-provenance  Backfill stranded review verdicts into the      │
 │                              event log (#8098).                              │
-│ rebaseline-dossier-hashes    One-time re-baseline of recorded dossier        │
-│                              snapshot hashes (FR-009, WP05).                 │
 │ repin-hooks                  Re-pin this repository's pre-commit hook to the │
 │                              current interpreter (#254).                     │
 │ ledger                       Report the migration ledger: which setup steps  │
@@ -2287,10 +2285,6 @@ _Migration commands: backfill and repair state in legacy projects and Missions, 
  state.  Existing ``mission_id`` values are never overwritten.  The
  command also coerces legacy string-typed ``mission_number`` values
  (e.g. ``"042"`` → ``42``) while walking each mission.
-
- After writing, the dossier parity hash is recomputed for every mission
- that was modified.  Individual dossier failures are logged as warnings
- and do not abort the run.
 
  **When to run:**
 
@@ -2328,10 +2322,6 @@ _Migration commands: backfill and repair state in legacy projects and Missions, 
  state.  Existing ``mission_id`` values are never overwritten.  The
  command also coerces legacy string-typed ``mission_number`` values
  (e.g. ``"042"`` → ``42``) while walking each mission.
-
- After writing, the dossier parity hash is recomputed for every mission
- that was modified.  Individual dossier failures are logged as warnings
- and do not abort the run.
 
  **When to run:**
 
@@ -3265,80 +3255,6 @@ _Migration commands: backfill and repair state in legacy projects and Missions, 
 │ --mission          SLUG  Scope to a single mission slug (e.g. 083-foo-bar).  │
 │                          Omit to process all.                                │
 │ --help     -h            Show this message and exit.                         │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty migrate rebaseline-dossier-hashes
-
-```
- Usage: spec-kitty migrate rebaseline-dossier-hashes [OPTIONS]
-
- One-time re-baseline of recorded dossier snapshot hashes (FR-009, WP05).
-
- Recomputes every recorded ``.kittify/dossiers/<slug>/snapshot-latest.json``
- hash under the canonical definition (WP01/WP02) so content that did not
- change is not flagged divergent after the cutover. Idempotent (snapshots
- already in canonical ``sha256:`` form are skipped) and read-only over source
- artifacts — only the recorded snapshot cache files are written (#2263).
-
- ``--mission`` (#6347) narrows the sweep to that one Mission's recorded
- snapshot(s); omitting it keeps the whole-backlog sweep exactly as before.
-
- Exit codes:
-
- - ``0`` — completed (some snapshots may be reported as errors and skipped)
- - ``1`` — project root could not be located
- - ``2`` — the ``--mission`` handle does not resolve (human mode)
- - ``1`` — the ``--mission`` handle does not resolve (``--json`` mode)
-
- Examples:
-
-     spec-kitty migrate rebaseline-dossier-hashes --dry-run
-
-     spec-kitty migrate rebaseline-dossier-hashes --mission 042-my-mission
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --json                     Emit a structured per-mission re-baseline report  │
-│ --dry-run                  Preview which recorded snapshot hashes would be   │
-│                            re-baselined, without writing                     │
-│ --mission          HANDLE  Scope to a single mission (mission_id / mid8 /    │
-│                            slug). Omit to process the whole corpus.          │
-│ --help     -h              Show this message and exit.                       │
-╰──────────────────────────────────────────────────────────────────────────────╯
-
- Usage: spec-kitty migrate rebaseline-dossier-hashes [OPTIONS]
-
- One-time re-baseline of recorded dossier snapshot hashes (FR-009, WP05).
-
- Recomputes every recorded ``.kittify/dossiers/<slug>/snapshot-latest.json``
- hash under the canonical definition (WP01/WP02) so content that did not
- change is not flagged divergent after the cutover. Idempotent (snapshots
- already in canonical ``sha256:`` form are skipped) and read-only over source
- artifacts — only the recorded snapshot cache files are written (#2263).
-
- ``--mission`` (#6347) narrows the sweep to that one Mission's recorded
- snapshot(s); omitting it keeps the whole-backlog sweep exactly as before.
-
- Exit codes:
-
- - ``0`` — completed (some snapshots may be reported as errors and skipped)
- - ``1`` — project root could not be located
- - ``2`` — the ``--mission`` handle does not resolve (human mode)
- - ``1`` — the ``--mission`` handle does not resolve (``--json`` mode)
-
- Examples:
-
-     spec-kitty migrate rebaseline-dossier-hashes --dry-run
-
-     spec-kitty migrate rebaseline-dossier-hashes --mission 042-my-mission
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --json                     Emit a structured per-mission re-baseline report  │
-│ --dry-run                  Preview which recorded snapshot hashes would be   │
-│                            re-baselined, without writing                     │
-│ --mission          HANDLE  Scope to a single mission (mission_id / mid8 /    │
-│                            slug). Omit to process the whole corpus.          │
-│ --help     -h              Show this message and exit.                       │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -4404,25 +4320,6 @@ _Manage invocation records._
 │                                      another checkout is closed where it     │
 │                                      lives.                                  │
 │    --help            -h              Show this message and exit.             │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty reconcile
-
-_Reconcile a mission dossier against its recorded snapshot (exit 0=parity, non-zero=divergence)._
-
-```
- Usage: spec-kitty reconcile [OPTIONS]
-
- Reconcile a mission dossier against its recorded snapshot (exit 0=parity,
- non-zero=divergence).
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ *  --mission          <str>  Mission slug to reconcile against its recorded  │
-│                              snapshot                                        │
-│                              [required]                                      │
-│    --json                    Emit a machine-readable JSON result             │
-│    --help     -h             Show this message and exit.                     │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 

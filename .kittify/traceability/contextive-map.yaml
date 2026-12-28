@@ -42,9 +42,3 @@ scopes:
     contexts:
       - execution
       - technology-foundations
-
-  - path: "src/specify_cli/dossier"
-    description: "Artifact inventory, integrity validation, and drift detection"
-    contexts:
-      - dossier
-      - orchestration

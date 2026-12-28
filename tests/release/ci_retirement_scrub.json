@@ -275,17 +275,6 @@
       "census_evidence": "known-live"
     },
     {
-      "group": "dossier",
-      "roots": [
-        "src/specify_cli/dossier/**"
-      ],
-      "cov_targets": [
-        "specify_cli.dossier"
-      ],
-      "census_evidence": "known-live",
-      "note": "Minted as a module (issue #6125) so a dossier-source edit runs tests/dossier + tests/specify_cli/dossier per-PR instead of nightly-only. A mission-manifest edit reaches this module through the non-src router group mission_manifest (gate_selection.GROUP_MODULE_FANOUT), not a root here."
-    },
-    {
       "group": "agent",
       "roots": [
         "src/specify_cli/agent_utils/**",

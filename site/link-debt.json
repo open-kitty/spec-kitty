@@ -292,19 +292,7 @@
     {
       "gate": "built-links",
       "source": "adr/3.x/2026-08-31-1-expected-artifacts-loader-relocation.md",
-      "target": "../../../src/specify_cli/dossier/manifest.py",
-      "reason": "broken link inside an immutable history body (pre-existing); the body is never rewritten"
-    },
-    {
-      "gate": "built-links",
-      "source": "adr/3.x/2026-08-31-1-expected-artifacts-loader-relocation.md",
       "target": "../../../tests/architectural/test_charter_no_specify_cli_import.py",
-      "reason": "broken link inside an immutable history body (pre-existing); the body is never rewritten"
-    },
-    {
-      "gate": "built-links",
-      "source": "adr/3.x/2026-08-31-1-expected-artifacts-loader-relocation.md",
-      "target": "../../../tests/architectural/test_expected_artifacts_loader_gate.py",
       "reason": "broken link inside an immutable history body (pre-existing); the body is never rewritten"
     },
     {

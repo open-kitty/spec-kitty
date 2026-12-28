@@ -34,7 +34,6 @@ Usage examples::
     spec-kitty migrate backfill-identity --mission 083-foo-bar
     spec-kitty migrate backfill-provenance --dry-run --json
     spec-kitty migrate backfill-provenance --mission 083-foo-bar
-    spec-kitty migrate rebaseline-dossier-hashes --mission 083-foo-bar
     spec-kitty migrate backfill-mission-type --dry-run --json
     spec-kitty migrate repin-hooks --json
 """
@@ -394,10 +393,6 @@ def backfill_identity(
     state.  Existing ``mission_id`` values are never overwritten.  The
     command also coerces legacy string-typed ``mission_number`` values
     (e.g. ``"042"`` → ``42``) while walking each mission.
-
-    After writing, the dossier parity hash is recomputed for every mission
-    that was modified.  Individual dossier failures are logged as warnings
-    and do not abort the run.
 
     **When to run:**
 
@@ -1272,102 +1267,6 @@ def backfill_verdict_provenance_cmd(
     exit_code = run_backfill_verdict_provenance(repo_root, mission=mission, dry_run=dry_run, json_output=json_output)
     if exit_code != 0:
         raise typer.Exit(exit_code)
-
-
-@app.command(name="rebaseline-dossier-hashes")
-def rebaseline_dossier_hashes(
-    json_output: Annotated[
-        bool,
-        typer.Option("--json", help="Emit a structured per-mission re-baseline report"),
-    ] = False,
-    dry_run: Annotated[
-        bool,
-        typer.Option(
-            "--dry-run",
-            help="Preview which recorded snapshot hashes would be re-baselined, without writing",
-        ),
-    ] = False,
-    mission: Annotated[
-        str | None,
-        typer.Option(
-            _MISSION_FLAG,
-            help=_MISSION_HELP,
-            metavar=_MISSION_METAVAR,
-        ),
-    ] = None,
-) -> None:
-    """One-time re-baseline of recorded dossier snapshot hashes (FR-009, WP05).
-
-    Recomputes every recorded ``.kittify/dossiers/<slug>/snapshot-latest.json``
-    hash under the canonical definition (WP01/WP02) so content that did not
-    change is not flagged divergent after the cutover. Idempotent (snapshots
-    already in canonical ``sha256:`` form are skipped) and read-only over source
-    artifacts — only the recorded snapshot cache files are written (#2263).
-
-    ``--mission`` (#6347) narrows the sweep to that one Mission's recorded
-    snapshot(s); omitting it keeps the whole-backlog sweep exactly as before.
-
-    Exit codes:
-
-    - ``0`` — completed (some snapshots may be reported as errors and skipped)
-    - ``1`` — project root could not be located
-    - ``2`` — the ``--mission`` handle does not resolve (human mode)
-    - ``1`` — the ``--mission`` handle does not resolve (``--json`` mode)
-
-    Examples:
-
-        spec-kitty migrate rebaseline-dossier-hashes --dry-run
-
-        spec-kitty migrate rebaseline-dossier-hashes --mission 042-my-mission
-    """
-    from specify_cli.dossier.rebaseline import rebaseline_recorded_snapshots
-
-    repo_root = locate_project_root()
-    if repo_root is None:
-        _error(_NO_PROJECT_ROOT)
-        raise typer.Exit(1)
-
-    from specify_cli.cli.commands.migrate._project_admission import admit_migration_project_root
-
-    try:
-        repo_root = admit_migration_project_root(repo_root)
-    except (RuntimeError, OSError) as exc:
-        _error(str(exc))
-        raise typer.Exit(1) from exc
-    mission_slug = _scoped_mission_slug(mission, repo_root, json_output=json_output)
-    outcomes = rebaseline_recorded_snapshots(repo_root, dry_run=dry_run, mission_slug=mission_slug)
-    changed = [o for o in outcomes if o.changed]
-    errored = [o for o in outcomes if o.error]
-
-    if json_output:
-        payload = {
-            "dry_run": dry_run,
-            "mission": mission_slug,
-            "summary": {
-                "total": len(outcomes),
-                "rebaselined": len(changed),
-                "skipped": len(outcomes) - len(changed) - len(errored),
-                "error": len(errored),
-            },
-            "results": [
-                {
-                    "mission_slug": o.mission_slug,
-                    "snapshot_path": str(o.snapshot_path),
-                    "old_hash": o.old_hash,
-                    "new_hash": o.new_hash,
-                    "changed": o.changed,
-                    "error": o.error,
-                }
-                for o in outcomes
-            ],
-        }
-        print(json.dumps(payload, indent=2))
-    else:
-        prefix = "(dry-run) " if dry_run else ""
-        scope = f"mission {mission_slug}" if mission_slug else "whole backlog"
-        console.print(f"{prefix}Re-baselined {len(changed)} / {len(outcomes)} recorded snapshot(s) in scope ({scope}); {len(errored)} error(s).")
-        for o in errored:
-            err_console.print(f"[yellow]skip[/yellow] {o.mission_slug}: {o.error}")
 
 
 @app.command(name="repin-hooks", cls=CorpusWideCommand)
