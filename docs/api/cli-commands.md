@@ -85,10 +85,7 @@ record is the 2026-10-01 amendment of
 - **No ledger.** A Mission the Events service holds no ledger for (its decisions were recorded
   in a local file before Events 13) is reported with `ledger_absent: true`: no index entry is
   judged orphaned, and `--repair` rebuilds nothing. `agent decision verify` judges no ledger
-  divergence for it. When the Mission has a ledger that began after some of its decisions were
-  recorded, an index entry opened before the ledger's first row that the ledger does not hold is
-  listed under `pre_ledger` and kept by `--repair`; only an entry opened within the ledger's
-  lifetime and absent from it is an orphan.
+  divergence for it.
 - **Decision-index merge driver.** `.gitattributes` registers `merge=spec-kitty-decision-index`
   for `kitty-specs/**/decisions/index.json`, so concurrent additions on lane branches union
   by `decision_id` instead of conflicting. Projects initialised earlier get the driver from the
