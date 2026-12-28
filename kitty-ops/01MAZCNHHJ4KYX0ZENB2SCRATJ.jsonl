@@ -1,0 +1,3 @@
+{"event": "started", "invocation_id": "01MAZCNHHJ4KYX0ZENB2SCRATJ", "profile_id": "python-pedro", "profile_verified": false, "action": "dispatch", "request_text": "Retire migrate backfill-wp-status and backfill-verdict-provenance with the code only they reach (Shattered Glass III, R1)", "actor": "claude", "mode_of_work": "task_execution", "governance_context_available": false, "started_at": "2026-12-28T22:34:49.778593+00:00"}
+{"event": "completed", "invocation_id": "01MAZCNHHJ4KYX0ZENB2SCRATJ", "completed_at": "2026-12-28T23:15:02.450452+00:00", "outcome": "done", "closed_by": "agent"}
+{"event": "commit_link", "invocation_id": "01MAZCNHHJ4KYX0ZENB2SCRATJ", "at": "2026-12-28T23:15:02.454461+00:00", "sha": "81be359c2225098d40b50bb071bf1aae678f3853"}
