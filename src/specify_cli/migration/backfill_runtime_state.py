@@ -371,8 +371,7 @@ def _mission_id(read_dir: Path) -> str:
 def _seed_id(mission_id: str, wp_id: str, field_name: str) -> str:
     """Return the deterministic namespaced seed ULID for one (wp, field).
 
-    Namespaced on ``mission_id | wp_id | field`` (``|`` separator, matching the
-    ``rebuild_state._deterministic_id`` precedent) so the same corpus mints
+    Namespaced on ``mission_id | wp_id | field`` (``|`` separator) so the same corpus mints
     byte-identical ids across runs (idempotency) and each field vertical gets a
     distinct, collision-free id.
     """

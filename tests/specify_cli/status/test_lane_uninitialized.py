@@ -102,9 +102,8 @@ class TestFsmImportSafety:
         of any allowed transition.
 
         This is what makes it safe for ``_CANONICAL_LANE_VALUES``
-        (``sync/emitter.py``), ``VALID_LANES``
-        (``migration/mission_state.py``), and ``_VALID_LANES``
-        (``migration/rebuild_state.py``) to admit ``"uninitialized"`` merely
+        (``sync/emitter.py``) and ``VALID_LANES``
+        (``migration/mission_state.py``) to admit ``"uninitialized"`` merely
         by deriving from ``get_all_lane_values()`` / full ``Lane`` iteration
         — those whitelists stay inert only as long as no transition can ever
         emit with ``from_lane`` or ``to_lane`` equal to ``"uninitialized"``.

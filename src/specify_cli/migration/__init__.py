@@ -18,11 +18,6 @@ from .gate import check_schema_version
 # WP12: migration helpers
 from .backfill_identity import backfill_wp_ids
 
-# The per-mission event rebuild is exposed through the canonical
-# ``mission_state.rebuild_mission_event_log`` entry (#1754); the underlying
-# ``rebuild_state`` implementation is an internal detail and is not re-exported
-# from this package.
-
 __all__ = [
     # schema version (WP11)
     "REQUIRED_SCHEMA_VERSION",

@@ -65,8 +65,7 @@ Three flavors are in use, distinguished by what each rule produces:
   `ReferenceIntegrityChecker`, each with `run(drg, scope) -> list[LintFinding]`.
 - Transformer: `src/specify_cli/migration/canonicalization.py::CanonicalRule`
   (Protocol + `apply_rules` runner). Consumed by
-  `src/specify_cli/migration/mission_state.py::_canonicalize_status_row` and
-  `src/specify_cli/migration/rebuild_state.py`.
+  `src/specify_cli/migration/mission_state.py::_canonicalize_status_row`.
 - Scorer: `charter.offering.agent_profiles.repository::_score_profile` —
   DDR-011 weighted-signal profile matching.
 
