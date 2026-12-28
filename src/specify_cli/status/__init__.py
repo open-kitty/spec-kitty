@@ -562,12 +562,19 @@ def work_package_row_definition(definition: "MissionDefinition") -> "DefinitionR
 
 
 def record_mission_event(
-    feature_dir: Path, repo_root: Path, event_type: "MissionRowType", payload: "Mapping[str, Any]", *, actor: str, at: str | None = None
+    feature_dir: Path,
+    repo_root: Path,
+    event_type: "MissionRowType",
+    payload: "Mapping[str, Any]",
+    *,
+    actor: str,
+    at: str | None = None,
+    idempotency_key: str | None = None,
 ) -> str:
     """Write one Mission-level row for the Mission in *feature_dir* (:func:`.mission_rows.record_mission_event`)."""
     from .mission_rows import record_mission_event as _record_mission_event
 
-    event_id: str = _record_mission_event(feature_dir, repo_root, event_type, payload, actor=actor, at=at)
+    event_id: str = _record_mission_event(feature_dir, repo_root, event_type, payload, actor=actor, at=at, idempotency_key=idempotency_key)
     return event_id
 
 
