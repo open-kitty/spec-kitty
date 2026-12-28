@@ -111,7 +111,7 @@ the cheapest point in the lifecycle.
    accepted, land a failing reproduction test; do not spend expensive QA or manual
    testing on a red base; work red main down as top priority. Transparency over
    convenience — it's broken, we hate it, but it's the truth, so we do not hide it.
-   → `red-main-release-discipline` procedure, ADR `2026-07-17-1`.
+   → `RED_MAIN_RELEASE_DISCIPLINE`, ADR `2026-07-17-1`.
 
 ### Reconciling change-scope tensions (small diff ↔ boy-scout ↔ locality)
 
@@ -178,7 +178,7 @@ How agents and orchestrators should work so quality and context survive long mis
   full/cross-cutting/nightly runs; exception only on an explicit operator
   request. This is this charter's own rule, named
   `NO_FULL_HEAVY_SUITES_IN_MISSION`; it reconciles with (not duplicates)
-  `no-parallel-duplicate-test-runs` and `red-main-release-discipline`.
+  `no-parallel-duplicate-test-runs` and `RED_MAIN_RELEASE_DISCIPLINE`.
 
 ## Collaboration Strategy
 
@@ -286,7 +286,9 @@ than advisory.
 
 ### Testing Requirements
 
-- **pytest** with **90%+ test coverage** for new code
+- **pytest** tests for the meaningful behaviour, contracts and failure cases that new code adds.
+  The diff-cover gate (90% of changed lines) stays in force; meet it with such tests, never with
+  tests written only to execute lines (`DIRECTIVE_056`)
 - **mypy --strict** must pass (no type errors)
 - **Integration tests** for CLI commands
 - **Unit tests** for core logic

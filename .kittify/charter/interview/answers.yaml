@@ -20,7 +20,9 @@ answers:
     macOS, Windows 10+. Java (Maven, JUnit 5) for planned Java-based
     modules.
   testing_requirements: >
-    90%+ test coverage for new code. mypy --strict must pass.
+    Tests for the meaningful behaviour, contracts and failure cases that new
+    code adds; the diff-cover gate (90% of changed lines) stays in force and is
+    never met with tests written only to execute lines. mypy --strict must pass.
     Integration tests for CLI commands; unit tests for core logic.
     Run only the affected test packages for scoped changes; full suite
     reserved for mission-level validation, cross-cutting changes, and
@@ -140,8 +142,8 @@ selected_styleguides:
 selected_toolguides:
 - git-agent-commit-signing
 - github-tracker
-  # terminology-guard reached this repo through the internal org pack, which core
-  # no longer loads; the guard itself is documented in AGENTS.md.
+  # terminology-guard comes from the internal pack of Open Packs; the guard itself
+  # is documented in AGENTS.md.
 
 # Procedures: catfooding additions.
 selected_procedures:
