@@ -59,6 +59,8 @@ from typing import Any
 
 import typer
 
+from kernel.clock import datetime, parse_iso
+
 from specify_cli.decisions import fork as _fork
 from specify_cli.decisions import index_fold as _index_fold
 from specify_cli.decisions import store as _store
@@ -127,6 +129,10 @@ class DecisionsReconciliationReport:
     #: were recorded only in a local file before Events 13): nothing is reconciled
     #: and ``--repair`` writes nothing.
     ledger_absent: bool = False
+    #: Index entries the served ledger does not account for that were opened before the ledger's
+    #: first row (decisions recorded only in a local file before Events 13, on a Mission whose
+    #: ledger began later). Reported, never judged orphaned, and kept by ``--repair``.
+    pre_ledger: list[str] = field(default_factory=list)
 
     @property
     def clean(self) -> bool:
@@ -134,23 +140,54 @@ class DecisionsReconciliationReport:
         return base and not self.findings
 
 
-def _read_decision_rows(repo_root: Path, mission_slug: str) -> _Grouped | None:
-    """The Mission's decision rows from the Events read service, grouped by decision (record order).
+@dataclass(frozen=True)
+class _Ledger:
+    """The Mission's decision rows as served, grouped by decision, and when its ledger began."""
+
+    grouped: _Grouped
+    #: The ``at`` of the ledger's first served row (any row type); ``None`` when it serves none.
+    started_at: datetime | None
+
+
+def _read_decision_rows(repo_root: Path, mission_slug: str) -> _Ledger | None:
+    """The Mission's ledger from the Events read service: its decision rows by decision, and its start.
 
     ``None`` when the service holds no ledger for the Mission (``MISSION_LEDGER_NOT_FOUND``); any
-    other refusal propagates, named by the read client.
+    other refusal propagates, named by the read client. The whole history is read once, so the
+    ledger's first row (whatever its type) dates its start.
     """
     from specify_cli.core.errors import StructuredError
     from specify_cli.status import mission_history
 
     mission_id = _resolve_mission_id(repo_root, mission_slug)
     try:
-        history = mission_history(repo_root, mission_id, _index_fold.DECISION_ROW_TYPES)
+        history = mission_history(repo_root, mission_id)
     except StructuredError as exc:
         if getattr(exc, "code", None) == _LEDGER_NOT_FOUND:
             return None
         raise
-    return _index_fold.group_decision_rows(history.rows)
+    first = next((served.row.actual_instance for served in history.rows if served.row.actual_instance is not None), None)
+    return _Ledger(_index_fold.group_decision_rows(history.rows), parse_iso(first.at) if first is not None else None)
+
+
+def _predates_ledger(entry: IndexEntry, ledger: _Ledger) -> bool:
+    """True when *entry* was opened before the ledger began (or the ledger serves no row to date it).
+
+    Such an entry cannot be judged by the ledger's absence of it: its decision was recorded before
+    the ledger existed. Only an entry opened within the ledger's lifetime and absent from it is orphaned.
+    """
+    return ledger.started_at is None or entry.created_at < ledger.started_at
+
+
+def _unaccounted(index: DecisionIndex, ledger: _Ledger) -> tuple[list[str], list[str]]:
+    """The index entries the ledger has no rows for, split into ``(orphaned, pre_ledger)``."""
+    orphaned: list[str] = []
+    pre_ledger: list[str] = []
+    for entry in index.entries:
+        if entry.decision_id in ledger.grouped:
+            continue
+        (pre_ledger if _predates_ledger(entry, ledger) else orphaned).append(entry.decision_id)
+    return sorted(orphaned), sorted(pre_ledger)
 
 
 def _is_unrecoverable_slot_key_origin(entry: IndexEntry) -> bool:
@@ -339,14 +376,15 @@ def _diagnose(
     where the decision ledger lives and records
     ``DECISION_LEDGER_ONLY_ON_COORDINATION``.
     """
-    rows = _read_decision_rows(repo_root, mission_slug)
-    grouped: _Grouped = rows if rows is not None else {}
+    ledger_rows = _read_decision_rows(repo_root, mission_slug)
+    grouped: _Grouped = ledger_rows.grouped if ledger_rows is not None else {}
     index = _store.load_index(ledger_dir)
     log_ids = set(grouped)
     index_ids = {e.decision_id for e in index.entries}
     index_by_id = {e.decision_id: e for e in index.entries}
 
     malformed_ids, status_mismatch = _fold_diagnostics(grouped, index_by_id)
+    orphaned, pre_ledger = _unaccounted(index, ledger_rows) if ledger_rows is not None else ([], [])
 
     findings: list[str] = []
     ledger: _fork.LedgerHomeFinding | None = None
@@ -363,13 +401,14 @@ def _diagnose(
         index_decision_ids=sorted(index_ids),
         missing_from_index=sorted(log_ids - index_ids),
         # A Mission with no ledger has nothing to back any entry: no entry is judged orphaned.
-        orphaned_in_index=sorted(index_ids - log_ids) if rows is not None else [],
+        orphaned_in_index=orphaned,
         malformed_folds=sorted(malformed_ids),
         status_mismatch=status_mismatch,
         ledger=ledger,
         reconcile_steps=reconcile_steps,
         findings=findings,
-        ledger_absent=rows is None,
+        ledger_absent=ledger_rows is None,
+        pre_ledger=pre_ledger,
     )
     return report, grouped
 
@@ -392,13 +431,28 @@ def _repair(
     no ledger for the Mission (nothing is saved).
     """
     with _lock.decisions_lock(_lock.lock_path(ledger_dir), timeout_s=_lock.ACQUIRE_TIMEOUT_S, mission_slug=mission_slug, decision_id=None):
-        grouped = _read_decision_rows(repo_root, mission_slug)
-        if grouped is None:
+        ledger_rows = _read_decision_rows(repo_root, mission_slug)
+        if ledger_rows is None:
             return None
         current = _store.load_index(ledger_dir)
-        rebuilt, lossy_ids, malformed_ids = _rebuild_index_from_log(current, grouped)
-        _store.save_index(ledger_dir, rebuilt)
+        rebuilt, lossy_ids, malformed_ids = _rebuild_index_from_log(current, ledger_rows.grouped)
+        _store.save_index(ledger_dir, _keep_pre_ledger_entries(current, rebuilt, ledger_rows))
         return lossy_ids, malformed_ids
+
+
+def _keep_pre_ledger_entries(current: DecisionIndex, rebuilt: DecisionIndex, ledger: _Ledger) -> DecisionIndex:
+    """*rebuilt* plus every *current* entry the ledger cannot account for that predates it.
+
+    A rebuild sourced from the ledger alone would drop a decision recorded before the ledger began;
+    such an entry is never removed (only one opened within the ledger's lifetime is an orphan).
+    """
+    rebuilt_ids = {entry.decision_id for entry in rebuilt.entries}
+    kept = [
+        entry for entry in current.entries if entry.decision_id not in rebuilt_ids and entry.decision_id not in ledger.grouped and _predates_ledger(entry, ledger)
+    ]
+    if not kept:
+        return rebuilt
+    return DecisionIndex(mission_id=rebuilt.mission_id or current.mission_id, entries=(*rebuilt.entries, *kept))
 
 
 def _copy_coordination_only_ledger(repo_root: Path, mission_slug: str, ledger_dir: Path) -> None:
@@ -519,6 +573,11 @@ def _emit_human(report: DecisionsReconciliationReport) -> None:
             console.print(f"  missing from index ({len(report.missing_from_index)}): {', '.join(report.missing_from_index)}")
         if report.orphaned_in_index:
             console.print(f"  orphaned in index, no backing row ({len(report.orphaned_in_index)}): {', '.join(report.orphaned_in_index)}")
+    if report.pre_ledger:
+        console.print(
+            f"  [cyan]kept[/cyan] ({len(report.pre_ledger)}) index entr(ies) opened before the Mission's ledger began; "
+            f"the ledger cannot account for them, so they are reported and never removed: {', '.join(report.pre_ledger)}"
+        )
     _emit_ledger_home_human(report)
     if report.ledger_copied:
         console.print(
@@ -554,6 +613,7 @@ def _emit_json(report: DecisionsReconciliationReport) -> None:
         "malformed_folds": report.malformed_folds,
         "status_mismatch": report.status_mismatch,
         "ledger_absent": report.ledger_absent,
+        "pre_ledger": report.pre_ledger,
         "remedy": _malformed_fold_remedy_text(report),
         "findings": report.findings,
         "ledger_copied": report.ledger_copied,

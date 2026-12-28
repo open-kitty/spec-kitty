@@ -219,6 +219,56 @@ def test_a_mission_with_no_ledger_is_reported_and_nothing_is_judged(tmp_path: Pa
     assert set(_index(tmp_path)) == {_did(1)}
 
 
+def _ledger_started_after(decision: _Decision, *, at: str) -> Any:
+    """A served row of another kind dated *at*: the ledger began after *decision* was opened (09:00)."""
+    return served_row("SpecifyStarted", MISSION_ID, {"actor": "alice", "mission_slug": MISSION_SLUG}, at=at)
+
+
+def test_repair_keeps_an_entry_opened_before_the_ledger_began(tmp_path: Path, decision_ledger: PredeterminedLedger) -> None:
+    """A pre-Events-13 decision on a Mission whose ledger began later is reported, never removed.
+
+    The ledger's first row (10:00) is after the old entry was opened (09:00), so its absence from the
+    ledger says nothing; an entry opened within the ledger's lifetime and absent from it is still an orphan.
+    """
+    old = _Decision(_did(1), input_key="old")
+    served = _Decision(_did(2), input_key="served")
+    late_orphan = _Decision(_did(3), input_key="late")
+    late_entry = late_orphan.entry().model_copy(update={"created_at": parse_iso("2026-12-28T11:00:00+00:00")})
+    decision_mission(tmp_path, MISSION_SLUG, mission_id=MISSION_ID)
+    _store.save_index(_mission_dir(tmp_path), DecisionIndex(mission_id=MISSION_ID, entries=(old.entry(), served.entry(), late_entry)))
+    later_opening = served_row(
+        "DecisionPointOpened",
+        MISSION_ID,
+        opened_payload(served.decision_id, mission_slug=MISSION_SLUG, input_key="served", question="Q?", options=["a", "b"]),
+        at="2026-12-28T10:30:00+00:00",
+    )
+    decision_ledger.serve("mission_history", MISSION_ID, served_history(_ledger_started_after(old, at="2026-12-28T10:00:00+00:00"), later_opening))
+
+    report = _diagnose(tmp_path)
+    assert report.pre_ledger == [old.decision_id]
+    assert report.orphaned_in_index == [late_orphan.decision_id]
+
+    assert _repair(tmp_path) == 0
+
+    index = _index(tmp_path)
+    assert index[old.decision_id] == old.entry(), "an entry older than the ledger must survive --repair unchanged"
+    assert served.decision_id in index
+    assert late_orphan.decision_id not in index, "an orphan within the ledger's lifetime is still removed"
+
+
+def test_doctor_decisions_json_names_pre_ledger_entries(tmp_path: Path, decision_ledger: PredeterminedLedger) -> None:
+    old = _Decision(_did(1), input_key="old")
+    _seed(tmp_path, decision_ledger, indexed=[old], served=[_ledger_started_after(old, at="2026-12-28T10:00:00+00:00")])
+    (tmp_path / ".kittify").mkdir(exist_ok=True)
+
+    exit_code, output, _ = _invoke_doctor_decisions(tmp_path, MISSION_SLUG, repair=True)
+
+    payload = json.loads(output)
+    assert exit_code == 0
+    assert payload["pre_ledger"] == [old.decision_id] and payload["orphaned_in_index"] == []
+    assert old.decision_id in _index(tmp_path)
+
+
 def test_diagnose_without_repair_leaves_index_unchanged(tmp_path: Path, decision_ledger: PredeterminedLedger) -> None:
     decisions = [_Decision(_did(i), input_key=f"k{i}") for i in range(3)]
     _seed(tmp_path, decision_ledger, indexed=decisions[:1], served=_rows_of(*decisions))
