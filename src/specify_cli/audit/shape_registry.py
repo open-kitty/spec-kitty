@@ -238,8 +238,10 @@ DECISIONPOINT_STATUS_EVENT_KEYS: frozenset[str] = KNOWN_TOP_LEVEL_KEYS_BY_ARTIFA
 def is_mission_lifecycle_row(row: Mapping[str, Any]) -> bool:
     """Return ``True`` iff *row* matches the lifecycle event-row family.
 
-    Lifecycle rows are written by ``status/lifecycle_events.py`` (and its
-    peers) into ``status.events.jsonl``. They carry the lifecycle
+    Lifecycle rows were written by ``status/lifecycle_events.py`` (and its
+    peers) into ``status.events.jsonl`` until the Mission lifecycle rows moved to
+    the Events services (WP15); logs written before keep them, so the audit
+    still recognises their shape. They carry the lifecycle
     discriminator ``event_type`` (e.g. ``"MissionCreated"``,
     ``"SpecifyStarted"``, ``"WPStatusChanged"``) and identify the aggregate
     via ``aggregate_type`` set to one of

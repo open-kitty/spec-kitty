@@ -17369,6 +17369,150 @@
       "reason": "Deleted with its subject: the MissionNextInvoked writer is retired (Operator ruling, Decision Moment 01MASGC7MC7G20RYWWD1AMAYW4), and an owned checkout commits its own changeset without locating the log. The other two wrappers' cases stay in the same test.",
       "mission": "authored-states-and-asset-guards-01MAPJKZ",
       "work_package": "WP15 (T090)"
+    },
+    {
+      "file": "tests/specify_cli/core/test_mission_creation_fire_once.py",
+      "test": null,
+      "subject": "the MissionCreated lifecycle fan-out at create and its slug dedup on resume",
+      "reason": "Deleted with its subject: create no longer offers a local MissionCreated envelope to fire_lifecycle_fanout; MissionCreated is written once through the write seam (tests/specify_cli/core/test_mission_creation_specify_started.py checks the rows sent).",
+      "kind": "subject_deleted",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/coordination/test_setup_plan_coord_lifecycle_3933.py",
+      "test": null,
+      "subject": "setup-plan committing its lifecycle events on the coordination branch (#3933, SETUP_PLAN_LIFECYCLE_UNCOMMITTED)",
+      "reason": "Deleted with its subject: setup-plan's SpecifyCompleted/PlanStarted/PlanCompleted go to the Mission's ledger, so there is no local lifecycle log to commit; _generic_error_payload's test moved to tests/specify_cli/cli/commands/agent/test_mission_setup_plan_phases.py.",
+      "kind": "subject_deleted",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/status/test_lifecycle_events.py",
+      "test": "test_mission_created_local_appended_before_any_status_fan_out, test_mission_created_dedupe_on_mission_slug, test_mission_created_payload_contains_required_fields, test_mission_created_local_resolves_actor_from_git_email, test_mission_created_local_actor_falls_back_to_cli, test_mission_created_local_keeps_a_long_email, test_mission_created_local_explicit_actor_wins_without_identity_probe, test_artifact_phase_completed_dedupes_on_artifact_path, test_artifact_phase_records_optional_metadata, test_local_artifact_phase_persists_started_without_hosted_fanout, test_local_artifact_phase_persists_completed_without_hosted_fanout, test_local_artifact_phase_retains_strict_event_type_validation, test_wp_created_persists_immediately_and_dedupes, test_wp_created_full_roster_writes_one_event_per_wp, test_reviewer_self_approval_persists_and_dedupes, test_wp_created_records_optional_metadata, test_read_lifecycle_events_tolerates_unreadable_and_malformed_logs, test_has_lifecycle_event_matches_dedup_keys, test_has_lifecycle_event_ignores_non_mapping_payload, test_append_lifecycle_event_rejects_unknown_type, test_append_lifecycle_event_returns_none_when_write_fails, test_persist_local_then_explicit_hosted_fanout_uses_same_envelope, test_append_lifecycle_event_composes_local_write_and_hosted_fanout, test_local_write_failure_returns_none_without_hosted_fanout, test_lifecycle_repo_root_resolution_handles_supported_logs, test_lifecycle_repo_root_resolution_fails_closed_outside_git",
+      "subject": "the local lifecycle appender (persist/append/fanout/has_lifecycle_event/read_lifecycle_events) and its dedup",
+      "reason": "Deleted with its subject: the Mission lifecycle rows are written through the Events services (record_mission_event), so the local appender, its dedup read and its lock are deleted. The rows' payloads and refusals are checked as the command sent in the same file (test_mission_created_is_sent_as_one_row_addressed_by_the_missions_id, test_artifact_phases_send_the_fields_their_contract_carries, test_wp_created_sends_one_row_per_call, test_reviewer_self_approval_is_sent_and_an_empty_reason_is_refused_first, test_local_actor_*).",
+      "kind": "subject_deleted",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/status/test_post_mission_lifecycle_events.py",
+      "test": "test_emitting_events_is_reducer_skipped, test_follow_up_recorded_is_idempotent_on_ref, test_mission_reopened_is_append_each, test_follow_up_pr_dedup_distinct_from_commit, test_reopen_event_makes_merged_mission_actionable, test_post_mission_events_sorted_and_last_follow_up_recorded, test_new_types_stay_local_only_via_cli_contract, test_events_round_trip_as_reducer_skipped, test_iso_str_to_datetime_parses_and_passes_through_none, test_latest_event_time_falls_back_to_envelope_timestamp",
+      "subject": "post-mission rows in the local log (reducer-skip, local dedup, envelope timestamp fallback, (timestamp, event_id) sort)",
+      "reason": "The rows are written to and read from the Events services: reducer-skip and the envelope fields have no local row; ordering is the served record order. Kept in the same file as the command sent and the served read: test_mission_reopened_is_one_write_per_call, test_a_follow_up_already_in_the_history_is_not_written_again, test_a_served_reopen_makes_a_merged_mission_actionable, test_post_mission_events_keep_record_order_and_the_last_follow_up.",
+      "kind": "retired",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/status/test_model_built_payloads_6438.py",
+      "test": "test_mission_reopened_payload_is_the_mission_reopened_model_dump, test_mission_reopened_keeps_null_cleared_merge, test_mission_reopened_rejects_a_reason_the_model_refuses, test_follow_up_recorded_payload_is_the_follow_up_recorded_model_dump, test_follow_up_recorded_rejects_a_recorded_by_the_model_refuses, test_reviewer_self_approval_payload_is_the_self_approval_model_dump, test_reviewer_self_approval_rejects_a_failure_reason_the_model_refuses",
+      "subject": "#6438 payload checks against the spec_kitty_events models and the local log",
+      "reason": "Rewritten in the same file against the generated Events client's models and the command sent (test_mission_reopened_sends_its_model_and_refuses_a_reason_the_model_refuses, test_follow_up_recorded_sends_its_model_and_refuses_an_empty_recorder, test_reviewer_self_approval_sends_its_model_and_refuses_an_empty_failure_reason).",
+      "kind": "retired",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/core/test_mission_creation_specify_started.py",
+      "test": "test_mission_create_appends_mission_created_and_specify_started, test_mission_create_specify_started_payload_references_spec_md, test_mission_create_specify_started_is_idempotent",
+      "subject": "create's MissionCreated/SpecifyStarted in the local log, and SpecifyStarted's local dedup",
+      "reason": "The rows go through the write seam; test_mission_create_writes_mission_created_then_specify_started checks both and the spec.md artifact_path. A re-run's idempotency is now the stable Idempotency-Key of the write.",
+      "kind": "retired",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/status/test_journal_lock_unification.py",
+      "test": "test_k2_rehomed_lifecycle_writer_survives_replace_failure, test_c1_fsync_os_error_during_rehomed_append_returns_none, test_co1_locked_and_rehomed_writers_never_lose_a_row, test_co2_two_concurrent_wp_created_calls_both_survive, test_co4_reentrant_caller_can_invoke_rehomed_appender_without_deadlock, test_ft1_rehomed_lifecycle_row_stays_non_lane, test_wal1_fsync_precedes_replace_for_rehomed_lifecycle_writer",
+      "subject": "the Mission-scoped lifecycle appender's lock and crash-safety against status.events.jsonl",
+      "reason": "Deleted with its subject: the Mission lifecycle rows are written through the Events services (record_mission_event), so the local appender, its dedup read and its lock are deleted.",
+      "kind": "subject_deleted",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/status/test_rewritten_lifecycle_rows_stay_readable.py",
+      "test": "test_the_resume_probe_finds_a_mission_with_a_rewritten_creation_row, test_the_resume_probe_still_rejects_a_row_no_release_wrote",
+      "subject": "the resume probe reading a rewritten local MissionCreated row",
+      "reason": "The resume probe reads MissionCreated from the Mission's ledger (tests/specify_cli/cli/commands/agent/test_mission_check_prerequisites.py); the snapshot and audit readers of old local rows stay covered in this file.",
+      "kind": "retired",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/agent/test_mission_check_prerequisites.py",
+      "test": "test_resume_probe_rejects_invalid_mission_created_envelope",
+      "subject": "the resume probe's local envelope checks (event_id, schema_version, timestamp)",
+      "reason": "Under Events 13 the service validates the row's form; the probe keeps the ledger-exists and payload-agrees-with-meta.json checks (test_resume_probe_rejects_missing_or_drifted_mission_created_snapshot).",
+      "kind": "retired",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_mission_reopen.py",
+      "test": "test_format_post_mission_events_renders_reopen_and_follow_up",
+      "subject": "rendering post-mission rows read back from the local log",
+      "reason": "The renderer is covered over served rows in tests/specify_cli/status/test_post_mission_lifecycle_events.py (test_renderer_*).",
+      "kind": "retired",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/agent/test_finalize_tasks_commit_surface.py",
+      "test": "test_emit_local_canonical_events_propagates_a_write_dir_refusal",
+      "subject": "finalize's WPCreated/TasksCompleted resolving the status write location",
+      "reason": "Deleted with its subject: those rows go to the Mission's ledger, so _emit_local_canonical_events resolves no write location; TasksStarted's own write_dir refusal stays covered (test_emit_tasks_started_propagates_a_write_dir_refusal).",
+      "kind": "subject_deleted",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/core/test_mission_creation_fanout_commit_boundary.py",
+      "test": "test_creation_fanout_follows_the_scaffold_commit, test_hard_commit_failure_does_not_fanout_discarded_creation",
+      "subject": "create's lifecycle fan-out after the scaffold commit",
+      "reason": "Deleted with its subject: create offers nothing to fire_lifecycle_fanout; MissionCreated is written to the ledger before the commits so a create that keeps its scaffold is resumable (#7494).",
+      "kind": "subject_deleted",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/core/test_mission_creation_refusal_rows.py",
+      "test": "test_row4_persisted_mission_created_payload_mismatch_refuses",
+      "subject": "create reading its MissionCreated back from the local log",
+      "reason": "Deleted with its subject: the write returns the event_id and the service validates the row; row 4 now checks a payload the contract refuses (test_row4_mission_created_payload_refused_fails_the_create_before_sending).",
+      "kind": "subject_deleted",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/status/test_status_lock_keys.py",
+      "test": "test_lifecycle_appender_locks_the_emit_lock_file",
+      "subject": "the lifecycle appender's status lock key",
+      "reason": "Deleted with its subject: the Mission lifecycle rows are written through the Events services (record_mission_event), so the local appender, its dedup read and its lock are deleted.",
+      "kind": "subject_deleted",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/status/test_optional_lamport_clock_consumers.py",
+      "test": "test_live_lifecycle_envelope_carries_no_clock",
+      "subject": "the local lifecycle envelope",
+      "reason": "Deleted with its subject: the Mission lifecycle rows are written through the Events services (record_mission_event), so the local appender, its dedup read and its lock are deleted.",
+      "kind": "subject_deleted",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/core/test_mission_creation_decomposition.py",
+      "test": "test_status_log_holds_exactly_created_and_specify_started",
+      "subject": "create's creation rows in the coordination status log",
+      "reason": "The rows go through the write seam: test_create_writes_exactly_created_and_specify_started in the same file.",
+      "kind": "retired",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
     }
   ]
 }
