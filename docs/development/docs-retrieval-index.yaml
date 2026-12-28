@@ -2862,6 +2862,7 @@ pages:
     - {slug: "decision-outcome", text: "Decision Outcome", level: 2}
     - {slug: "consequences", text: "Consequences", level: 3}
     - {slug: "confirmation", text: "Confirmation", level: 3}
+    - {slug: "amendment-2026-12-28-the-absorption-ledger-and-its-check-are-retired", text: "Amendment 2026-12-28: the absorption ledger and its check are retired", level: 2}
     - {slug: "more-information", text: "More Information", level: 2}
   - path: "docs/adr/4.x/2026-10-17-1-explicit-migration-ledger.md"
     title: "ADR: the applied-migration ledger is an explicit, two-partition record that is the execution authority for what has run"
