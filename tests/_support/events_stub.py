@@ -35,6 +35,7 @@ import pytest
 from ulid import ULID
 
 from specify_cli.services.addressed import ADDRESS_ENV
+from specify_cli.status import ledger_services
 from specify_cli.services.launch_protocol import API_PREFIX, READ_SERVICE, WRITE_SERVICE, WRITE_PROTOCOL_HEADER, ServiceKind
 
 __all__ = ["EventsStub", "Recorded", "StubbedEvents", "stubbed_events"]
@@ -195,6 +196,9 @@ class StubbedEvents:
 def stubbed_events(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[StubbedEvents]:
     """Start a write and a read stub and point the CLI at them (os.environ, so a CLI child inherits the address)."""
     stubs = StubbedEvents(write=EventsStub(WRITE_SERVICE), read=EventsStub(READ_SERVICE))
+    # The stub is reached through the production address, so any stand-in seams bound for the test (the root
+    # ``predetermined_ledger`` default) must step aside, or in-process CLI calls would never reach the stub.
+    monkeypatch.setattr(ledger_services, "_seams", None)
     stops: list[Callable[[], None]] = []
     try:
         for stub in (stubs.write, stubs.read):

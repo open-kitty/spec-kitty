@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -142,3 +144,20 @@ def test_a_service_speaking_no_protocol_major_core_speaks_is_refused(tmp_path: P
         assert excinfo.value.error_code == AddressedServiceRefused.UNREACHABLE
     finally:
         stub.stop()
+
+
+@pytest.fixture
+def prebound(tmp_path: Path) -> Iterator[object]:
+    """Stand-in seams bound before the stub, as the root default binds them for every test."""
+    from tests._support.ledger_harness import PredeterminedLedger
+
+    ledger = PredeterminedLedger()
+    with ledger_services.bound_seams(ledger.write_seam, ledger.read_seam):
+        yield ledger
+
+
+def test_the_stub_takes_precedence_over_stand_in_seams_bound_for_the_test(prebound: Any, stubbed_events: StubbedEvents, tmp_path: Path) -> None:  # noqa: F811
+    mission = new_mission_id()
+    record_mission_rows(tmp_path, mission, [_started(mission)], actor="claude", idempotency_key="k")
+    assert prebound.writes == [], "the stand-ins stepped aside"
+    assert [w.headers["Idempotency-Key"] for w in stubbed_events.write.writes("mission-rows")] == ["k"]
