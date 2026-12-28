@@ -33,7 +33,7 @@ from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, PROVENANC
 from specify_cli import _get_app
 from specify_cli.core import charter_provider as cp
 from specify_cli.core.execution_grants import BY_PROJECT_GRANT, BY_SUPPLY_FLAG, GRANTS_FILE, recorded_grant
-from specify_cli.core.governance_provider import POINTER_PATH, served_definition
+from specify_cli.core.governance_provider import POINTER_PATH, GovernanceRefusal, served_definition
 from specify_cli.core.mission_creation import create_mission_core
 from tests.core.test_charter_provider import _ApiException, _client_module, _served_entry, _served_foundation, _served_guard, _Service
 from tests.integration.test_explicit_supply_journey import _Project, _supplied_copy
@@ -144,9 +144,9 @@ def test_a_mission_created_from_a_trusted_supply_records_the_grant_with_its_copy
 
 
 class _AssetsApi:
-    """The pack asset reads: one executable asset; ``payload_refused`` answers its payload read 404."""
+    """The pack asset reads: one executable asset, unless ``fault`` names how a read fails or what it serves instead."""
 
-    payload_refused = False
+    fault: str | None = None
 
     def __init__(self, client: object) -> None:
         pass
@@ -156,17 +156,20 @@ class _AssetsApi:
         return types.SimpleNamespace(headers={"Charter-Source-Fingerprint": "sha256:source"}, data=data)
 
     def get_pack_asset_with_http_info(self, pack: str, asset_id: str, _request_timeout: object) -> Any:
+        if self.fault == "asset_no_answer":
+            raise _ApiException(status=503, body="down")
         executable = {"runtime": "python", "minVersion": "3.11", "entry": ENTRY, "args": []}
-        asset = Asset.from_dict({"id": asset_id, "mime": "text/x-python", "path": ENTRY, "executable": executable})
+        served = {"id": asset_id, "mime": "text/x-python", "path": ENTRY}
+        asset = Asset.from_dict(served if self.fault == "no_executable" else {**served, "executable": executable})
         return self._answer(types.SimpleNamespace(asset=asset))
 
     def get_pack_asset_payload_with_http_info(self, pack: str, asset_id: str, _request_timeout: object) -> Any:
-        if self.payload_refused:
+        if self.fault == "payload_refused":
             raise _ApiException(status=404, body=json.dumps({"code": "artifact_not_found", "detail": "no payload"}))
         return self._answer(_PAYLOAD)
 
 
-def _install_served(monkeypatch: pytest.MonkeyPatch, *, payload_refused: bool = False) -> None:
+def _install_served(monkeypatch: pytest.MonkeyPatch, *, fault: str | None = None) -> None:
     """Charter serves the foundation lifecycle with one asset guard on ``in_progress -> for_review``."""
     served = _served_foundation()
     for transition in served["lifecycle"].transitions:
@@ -174,7 +177,7 @@ def _install_served(monkeypatch: pytest.MonkeyPatch, *, payload_refused: bool = 
             transition.guards.append(_served_entry("evidence-cited"))
     served["guards"].append(_served_guard(dict(_GUARD)))
     module = _client_module(_Service(**served))
-    module.AssetsApi = type("AssetsApi", (_AssetsApi,), {"payload_refused": payload_refused})  # type: ignore[attr-defined]  # the stub is a bare ModuleType, whose attributes mypy does not know
+    module.AssetsApi = type("AssetsApi", (_AssetsApi,), {"fault": fault})  # type: ignore[attr-defined]  # the stub is a bare ModuleType, whose attributes mypy does not know
     monkeypatch.setitem(sys.modules, "openkitty_charter_client", module)
 
 
@@ -257,14 +260,31 @@ def test_a_grant_for_another_revision_or_pack_does_not_cover_the_served_definiti
 
 @pytest.mark.integration
 @pytest.mark.git_repo
-def test_an_asset_charter_cannot_serve_is_left_out_and_the_definition_recorded(governed_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _install_served(monkeypatch, payload_refused=True)
+@pytest.mark.parametrize(
+    ("fault", "code"),
+    [
+        ("no_executable", cp.GUARD_ASSET_UNAVAILABLE),
+        ("payload_refused", "CHARTER_ARTIFACT_NOT_FOUND"),
+        ("asset_no_answer", cp.UnavailableCode.NO_ANSWER.value),
+    ],
+)
+def test_an_asset_charter_cannot_serve_refuses_the_create_by_name_and_writes_nothing(
+    governed_repo: Path, monkeypatch: pytest.MonkeyPatch, fault: str, code: str
+) -> None:
+    # FR-006: a missing asset refuses; a copy recorded without it would hold a guard that never runs. An asset that
+    # cannot run as served is the definition's fault; a refused read is Charter's refusal; no answer is "ask again".
+    _install_served(monkeypatch, fault=fault)
+    head = subprocess.run(["git", "-C", str(governed_repo), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout
 
-    created = create_mission_core(governed_repo, "demo", **_CREATE)
+    with pytest.raises(GovernanceRefusal) as refused:
+        create_mission_core(governed_repo, "demo", **_CREATE)
 
-    recorded = frozen_definition(created.feature_dir)
-    assert recorded is not None and "evidence-cited" in recorded.guards
-    assert not (created.feature_dir / FROZEN_DEFINITION_DIRNAME / "assets").exists()
+    assert refused.value.error_code == code
+    assert "'evidence-cited'" in str(refused.value) and "Nothing was changed" in str(refused.value)
+    assert not any((governed_repo / "kitty-specs").iterdir())
+    probes = (("status", "--porcelain"), ("branch", "--format=%(refname:short)"), ("rev-parse", "HEAD"))
+    git_state = [subprocess.run(["git", "-C", str(governed_repo), *args], capture_output=True, text=True, check=True).stdout for args in probes]
+    assert git_state == ["", "main\n", head]
 
 
 @pytest.mark.fast

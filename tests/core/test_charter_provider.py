@@ -679,19 +679,142 @@ def test_what_core_cannot_execute_is_refused_by_name_as_local_supply_is(
     assert "mission-type add" not in str(refused.value)
 
 
-def test_a_served_asset_guard_whose_asset_was_not_fetched_is_recorded_not_refused(
+class _AssetsApi:
+    """The pack asset reads, answering what ``answers`` names for the asset read and the payload read (and ``<read>_fingerprint``)."""
+
+    answers: dict[str, Any] = {}
+
+    def __init__(self, client: object) -> None:
+        pass
+
+    def _answer(self, read: str, default: Any) -> Any:
+        value = self.answers.get(read, default)
+        if isinstance(value, Exception):
+            raise value
+        fingerprint = self.answers.get(f"{read}_fingerprint", "sha256:source")
+        return types.SimpleNamespace(headers={"Charter-Source-Fingerprint": fingerprint}, data=value)
+
+    def get_pack_asset_with_http_info(self, pack: str, asset_id: str, _request_timeout: object) -> Any:
+        return self._answer("asset", types.SimpleNamespace(asset=_served_asset(asset_id, entry=asset_id)))
+
+    def get_pack_asset_payload_with_http_info(self, pack: str, asset_id: str, _request_timeout: object) -> Any:
+        return self._answer("payload", b"print('ok')\n")
+
+
+def _install_assets(monkeypatch: pytest.MonkeyPatch, service: _Service, answers: dict[str, Any]) -> None:
+    module = _client_module(service)
+    module.AssetsApi = type("AssetsApi", (_AssetsApi,), {"answers": answers})  # type: ignore[attr-defined]  # a bare ModuleType stub
+    monkeypatch.setitem(sys.modules, "openkitty_charter_client", module)
+
+
+def _served_asset(asset_id: str, *, entry: str | None) -> Any:
+    """An asset read's ``asset``, shaped as the client's model (whose id grammar this guard's ``asset:<id>.py`` does not meet)."""
+    executable = None if entry is None else types.SimpleNamespace(runtime="python", min_version="3.11", entry=entry, args=[])
+    return types.SimpleNamespace(id=asset_id, mime="text/x-python", path=asset_id, title=None, executable=executable)
+
+
+def _unrunnable(entry: str | None) -> Any:
+    return types.SimpleNamespace(asset=_served_asset("evidence-present.py", entry=entry))
+
+
+def _asset_service() -> _Service:
+    return _Service(transitions={"plan": [_authored("end", guards=(_guard_entry(),))]}, guards=[_asset_guard("evidence-present")])
+
+
+def _names_the_guard_and_asset(detail: str) -> bool:
+    return "'evidence-present'" in detail and "'evidence-present.py'" in detail and "'xbase'" in detail
+
+
+@pytest.mark.parametrize(
+    ("answers", "cause"),
+    [
+        ({"asset": types.SimpleNamespace(asset=None)}, "the asset read carries no asset"),
+        ({"asset": _unrunnable(None)}, "it declares no executable"),
+        ({"asset": _unrunnable("other.py")}, "runs 'other.py', not its own payload"),
+    ],
+    ids=["no-asset", "no-executable", "foreign-entry"],
+)
+def test_a_served_asset_guard_whose_asset_cannot_run_as_served_refuses_the_definition_by_name_and_writes_nothing(
+    established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, answers: dict[str, Any], cause: str
+) -> None:
+    # FR-006: a missing asset is unavailable and refuses. Recording the definition without it would leave a guard
+    # that never runs, which a guard's ``on_indeterminate: pass`` would then admit at the move.
+    _install_assets(monkeypatch, _asset_service(), answers)
+    destination = tmp_path / "def"
+
+    refused = cp.obtain_definition(established, "checks", destination)
+
+    assert isinstance(refused, cp.Unrecordable)
+    assert refused.code == cp.GUARD_ASSET_UNAVAILABLE == "CHARTER_GUARD_ASSET_UNAVAILABLE"
+    assert _names_the_guard_and_asset(refused.detail)
+    assert cause in refused.detail
+    assert not destination.exists() or not any(destination.iterdir())
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [
+        {"asset": _ApiException(503, "down")},
+        {"asset": urllib3.exceptions.ProtocolError("Connection aborted.")},
+        {"payload": _ApiException(503, "down")},
+    ],
+    ids=["asset-503", "asset-unreachable", "payload-503"],
+)
+def test_an_asset_read_charter_does_not_answer_is_unavailable_so_the_create_asks_again(
+    established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, answers: dict[str, Any]
+) -> None:
+    # A transient no-answer on the asset reads is what it is on the definition reads: ask again, not a content fault.
+    _install_assets(monkeypatch, _asset_service(), answers)
+    destination = tmp_path / "def"
+
+    result = cp.obtain_definition(established, "checks", destination)
+
+    assert isinstance(result, gp.Unavailable)
+    assert result.code is gp.UnavailableCode.NO_ANSWER
+    assert _names_the_guard_and_asset(result.detail)
+    assert not destination.exists() or not any(destination.iterdir())
+
+
+@pytest.mark.parametrize("read", ["asset", "payload"])
+def test_an_asset_read_charter_refuses_is_its_refusal_as_a_definition_read_refusal_is(
+    established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, read: str
+) -> None:
+    _install_assets(monkeypatch, _asset_service(), {read: _ApiException(404, json.dumps({"code": "artifact_not_found", "detail": "no such asset"}))})
+    destination = tmp_path / "def"
+
+    result = cp.obtain_definition(established, "checks", destination)
+
+    assert isinstance(result, gp.ProviderRefused)
+    assert result.code == "CHARTER_ARTIFACT_NOT_FOUND"
+    assert _names_the_guard_and_asset(result.detail) and "no such asset" in result.detail
+    assert not destination.exists() or not any(destination.iterdir())
+
+
+def test_an_asset_read_at_another_source_fingerprint_asks_again_before_its_content_is_judged(
     established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    # FR-006: an asset guard loads; an asset the served copy does not carry is reported unavailable at the move
-    # (``status.guards.run_asset_guard_on``), so recording the definition Charter put in force is not refused.
-    _install(monkeypatch, _Service(transitions={"plan": [_authored("end", guards=(_guard_entry(),))]}, guards=[_asset_guard("evidence-present")]))
+    # The packs changed between the definition read and the asset read: what the asset read says is not the
+    # definition's asset, so its missing executable is not reported as the definition's fault.
+    _install_assets(monkeypatch, _asset_service(), {"asset": _unrunnable(None), "asset_fingerprint": "sha256:changed"})
+    destination = tmp_path / "def"
+
+    result = cp.obtain_definition(established, "checks", destination)
+
+    assert isinstance(result, gp.Unavailable)
+    assert result.code is gp.UnavailableCode.NO_ANSWER
+    assert "packs changed" in result.detail
+    assert not destination.exists() or not any(destination.iterdir())
+
+
+def test_a_served_asset_guard_whose_asset_is_served_whole_is_recorded_with_it(established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _install_assets(monkeypatch, _asset_service(), {})
 
     recorded = cp.obtain_definition(established, "checks", tmp_path / "def")
 
     assert isinstance(recorded, cp.RecordedDefinition)
     definition = load_mission_definition(recorded.directory)
     assert definition.guards["evidence-present"].asset == "evidence-present.py"
-    assert uncarried_assets(definition), "the served copy carries no asset, which the move reports as unavailable"
+    assert not uncarried_assets(definition)
 
 
 def test_a_guard_entry_naming_a_guard_the_type_does_not_serve_is_a_contract_mismatch(

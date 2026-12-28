@@ -59,6 +59,8 @@ MISSION_TYPE_NOT_IN_FORCE = "CHARTER_MISSION_TYPE_NOT_IN_FORCE"
 #: An agent profile the activation does not put in force (FR-020): its read answers, but it does not govern.
 AGENT_PROFILE_NOT_IN_FORCE = "CHARTER_AGENT_PROFILE_NOT_IN_FORCE"
 DEFINITION_UNRECORDABLE = "CHARTER_DEFINITION_UNRECORDABLE"
+#: A served guard's asset Charter does not serve whole (FR-006): the definition is not recorded without it.
+GUARD_ASSET_UNAVAILABLE = "CHARTER_GUARD_ASSET_UNAVAILABLE"
 MISSION_TYPE_KIND = "mission_type"
 #: The header every pack read carries: the digest of the source it was answered from.
 SOURCE_FINGERPRINT_HEADER = "Charter-Source-Fingerprint"
@@ -85,6 +87,10 @@ class _NoAnswer(Exception):
 
 class _Unrecordable(Exception):
     """The provider answered a definition Core will not write where it was asked to."""
+
+
+class _AssetUnavailable(Exception):
+    """A served guard's asset could not be fetched whole; the definition is not recorded without it."""
 
 
 class _Refused(Exception):
@@ -170,6 +176,8 @@ def obtain_definition(state: Established, mission_type: str, destination: Path) 
         return _write_definition(session, activation, mission_type, destination)
     except _Unrecordable as unsafe:
         return Unrecordable(activation, DEFINITION_UNRECORDABLE, str(unsafe))
+    except _AssetUnavailable as missing_asset:
+        return Unrecordable(activation, GUARD_ASSET_UNAVAILABLE, str(missing_asset))
     except _Refused as refusal:
         return ProviderRefused(activation, refusal.code, refusal.detail)
     except _NoAnswer as missing:
@@ -633,9 +641,13 @@ def _fetch_guard_assets(session: _Session, snapshot: _Snapshot, served: Iterable
     """Fetch the asset each served ``asset:`` guard runs into the record's ``assets/``, under its digest (FR-007).
 
     Each asset is read from the guard's pack (``getPackAsset``, ``getPackAssetPayload``) and
-    written as its sidecar and its payload. One that cannot be read, declares no
-    ``executable``, or runs an entry other than its own payload is left out: the definition
-    is recorded without it, and the guard is reported unavailable when a move reaches it.
+    written as its sidecar and its payload. Each read is judged as a definition read is:
+    one Charter does not answer is unavailable (ask again), one it refuses is its refusal,
+    and one answered at another source fingerprint means the packs changed (ask again),
+    each naming the guard and the asset. An asset served with no asset, no ``executable``,
+    or an entry other than its own payload refuses the definition
+    (:data:`GUARD_ASSET_UNAVAILABLE`): a copy without it would record a guard that cannot
+    run. In every case nothing is written.
     Fetching grants nothing: whether the asset may run is the project's grant
     (:mod:`specify_cli.core.execution_grants`).
     """
@@ -645,39 +657,42 @@ def _fetch_guard_assets(session: _Session, snapshot: _Snapshot, served: Iterable
         if asset_id is None or (guard.pack, asset_id) in fetched:
             continue
         fetched.add((guard.pack, asset_id))
-        asset = _served_asset(session, snapshot, guard.pack, asset_id)
-        if asset is not None:
-            descriptor, payload = asset
-            files.add(
-                f"{ASSETS_DIRNAME}/{descriptor['path']}{ASSET_SIDECAR_SUFFIX}",
-                yaml.safe_dump(descriptor, sort_keys=False).encode("utf-8"),
-                f"asset {asset_id!r}'s sidecar",
-            )
-            files.add(f"{ASSETS_DIRNAME}/{descriptor['path']}", payload, f"asset {asset_id!r}'s payload")
+        where = f"the guard {guard.id!r} runs the asset {asset_id!r} of pack {guard.pack!r}"
+        try:
+            descriptor, payload = _served_asset(session, snapshot, guard.pack, asset_id)
+        except _AssetUnavailable as fault:
+            raise _AssetUnavailable(f"{where}, which Charter did not serve whole: {fault}") from fault
+        except _Refused as refusal:
+            raise _Refused(refusal.code, f"{where}, which Charter refused: {refusal.detail}") from refusal
+        except _NoAnswer as missing:
+            raise _NoAnswer(missing.code, f"{where}: {missing.detail}") from missing
+        files.add(
+            f"{ASSETS_DIRNAME}/{descriptor['path']}{ASSET_SIDECAR_SUFFIX}",
+            yaml.safe_dump(descriptor, sort_keys=False).encode("utf-8"),
+            f"asset {asset_id!r}'s sidecar",
+        )
+        files.add(f"{ASSETS_DIRNAME}/{descriptor['path']}", payload, f"asset {asset_id!r}'s payload")
 
 
-def _served_asset(session: _Session, snapshot: _Snapshot, pack: str, asset_id: str) -> tuple[dict[str, Any], bytes] | None:
-    """The sidecar and payload of one asset of ``pack``; ``None`` when they are unavailable or cannot run as recorded.
+def _served_asset(session: _Session, snapshot: _Snapshot, pack: str, asset_id: str) -> tuple[dict[str, Any], bytes]:
+    """The sidecar and payload of one asset of ``pack``, each read at the definition's source fingerprint.
 
-    Both reads must be answered at the definition's source fingerprint, or the packs
-    changed while the definition was read and nothing is recorded.
+    The fingerprint is checked before the asset's content is judged: an answer from
+    packs that changed while the definition was read says nothing about the
+    definition's asset. Raises ``_AssetUnavailable`` when the asset served cannot run as
+    recorded; a refusal or no answer propagates as raised by the read.
     """
-    assets_api = getattr(session.module, "AssetsApi", None)
-    if assets_api is None:
-        return None  # a client without the pack asset reads cannot fetch it: unavailable
-    api = assets_api(session.api_client)
-    try:
-        read = session.call(api.get_pack_asset_with_http_info, pack, asset_id)
-        asset = getattr(read.data, "asset", None)
-        executable = getattr(asset, "executable", None)
-        if asset is None or executable is None or executable.entry != asset.path:
-            return None
-        payload = session.call(api.get_pack_asset_payload_with_http_info, pack, asset_id)
-    except (_Refused, _NoAnswer):
-        return None
-    if _source_fingerprint(read) != snapshot.source_fingerprint or _source_fingerprint(payload) != snapshot.source_fingerprint:
-        raise _NoAnswer(UnavailableCode.NO_ANSWER, "Charter's packs changed while the definition was read; nothing was recorded, ask again")
-    body = payload.data
+    api = session.module.AssetsApi(session.api_client)
+    data = snapshot.read(session, api.get_pack_asset_with_http_info, pack, asset_id)
+    asset = getattr(data, "asset", None)
+    executable = getattr(asset, "executable", None)
+    if asset is None:
+        raise _AssetUnavailable("the asset read carries no asset")
+    if executable is None:
+        raise _AssetUnavailable("it declares no executable")
+    if executable.entry != asset.path:
+        raise _AssetUnavailable(f"its executable runs {executable.entry!r}, not its own payload {asset.path!r}")
+    body = snapshot.read(session, api.get_pack_asset_payload_with_http_info, pack, asset_id)
     return _sidecar(asset, executable), bytes(body) if isinstance(body, bytes | bytearray) else str(body).encode("utf-8")
 
 
