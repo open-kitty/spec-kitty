@@ -1,0 +1,192 @@
+"""The one ledger harness for tests that reach Core's ledger seams (design agreed with S1b-α, 28 Dec 2026).
+
+Two fixtures, by what the test's guarantee is:
+
+* :func:`project_services` -- the guarantee *is* the write or read through the Events services. The real
+  pinned services run, started by Core's own launcher for the test's own project root: one service pair
+  per root (each binary serves exactly one ``--root``), production addressing, no test-only key. One
+  launcher per xdist worker starts them; the test's roots are stopped at its teardown, and every root
+  the worker started is stopped by a session finalizer, after a failure too.
+* :func:`predetermined_ledger` -- the Mission is only setup. The seams are replaced at
+  :func:`specify_cli.status.ledger_services.bound_seams` by stand-ins that answer every write with a
+  contract-conformant acknowledgement (the request is the generated client's model, so it was validated
+  when built; minted ULIDs come back, one per row) and every read with a served shape the test supplies.
+  The stand-in folds nothing and derives no read from the writes: a read the test did not supply is
+  refused ``MISSION_LEDGER_NOT_FOUND``. A test that needs to read back what it wrote belongs with
+  :func:`project_services`.
+
+:func:`service_processes` names the service processes still running for a root (the leak check).
+"""
+
+from __future__ import annotations
+
+import subprocess
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import psutil
+import pytest
+from ulid import ULID
+
+from specify_cli.services.launch_protocol import ServiceEndpoint
+from specify_cli.services.launcher import ServiceLauncher
+from specify_cli.status import ledger_services
+from specify_cli.status.read_client import CoreReadCode, History, StatusReadRefused
+from tests._support.events_services import _require_runnable, _resolve
+
+__all__ = ["PredeterminedLedger", "ProjectServices", "predetermined_ledger", "project_services", "service_processes", "worker_launcher"]
+
+#: A service the worker started outlives an idle test by this much at most if a finalizer never ran.
+_IDLE_TIMEOUT_S = 120
+_START_TIMEOUT_S = 60.0
+_SERVICES = ("read-service", "write-service")
+
+
+class _TrackingLauncher(ServiceLauncher):
+    """Core's launcher, remembering every root it started a service for, so the harness can stop them all."""
+
+    def __init__(self) -> None:
+        super().__init__(resolve=_resolve, start_timeout=_START_TIMEOUT_S, idle_timeout=_IDLE_TIMEOUT_S)
+        self.roots: set[Path] = set()
+
+    def ensure(self, service: str, repo_root: Path) -> ServiceEndpoint:
+        self.roots.add(Path(repo_root).resolve())
+        return super().ensure(service, repo_root)
+
+    def stop_roots(self, roots: set[Path]) -> None:
+        for root in roots:
+            for service in _SERVICES:
+                self.stop(service, root)
+        self.roots -= roots
+
+
+def service_processes(root: Path) -> list[psutil.Process]:
+    """The running service processes serving *root* (matched on their ``--root`` argument)."""
+    wanted = str(Path(root).resolve())
+    found: list[psutil.Process] = []
+    for process in psutil.process_iter(["cmdline"]):
+        cmdline = process.info.get("cmdline") or []
+        if "serve" in cmdline and "--root" in cmdline and wanted in cmdline:
+            found.append(process)
+    return found
+
+
+@pytest.fixture(scope="session")
+def worker_launcher(request: pytest.FixtureRequest) -> _TrackingLauncher:
+    """One launcher per xdist worker; its finalizer stops every root it started, whatever the outcome."""
+    _require_runnable()
+    launcher = _TrackingLauncher()
+    request.addfinalizer(lambda: launcher.stop_roots(set(launcher.roots)))
+    return launcher
+
+
+@dataclass(frozen=True)
+class ProjectServices:
+    """The bound launcher of one test; ``root`` is a fresh git repository the test may use as its project."""
+
+    root: Path
+    launcher: _TrackingLauncher
+
+
+@pytest.fixture
+def project_services(worker_launcher: _TrackingLauncher, tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[ProjectServices]:
+    """Bind the worker's launcher for this test; the roots the test started are stopped at teardown (a finalizer)."""
+    root = tmp_path / "project"
+    root.mkdir()
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    before = set(worker_launcher.roots)
+    request.addfinalizer(lambda: worker_launcher.stop_roots(set(worker_launcher.roots) - before))
+    with ledger_services.bound_launcher(worker_launcher):
+        yield ProjectServices(root=root.resolve(), launcher=worker_launcher)
+
+
+# -- predetermined, contract-conformant responses for setup-only Missions --------------------------
+
+
+@dataclass
+class PredeterminedLedger:
+    """What the stand-in seams were sent, and the served shapes the test supplies (keyed by accessor and ids)."""
+
+    writes: list[tuple[str, str, Any, str | None]] = field(default_factory=list)
+    served: dict[tuple[str, ...], Any] = field(default_factory=dict)
+
+    def serve(self, accessor: str, mission_id: str, value: Any, *, wp_id: str | None = None) -> None:
+        """Supply what *accessor* (``mission_overview``, ``work_package``, ``wp_history``, ``mission_history``) answers."""
+        self.served[(accessor, mission_id, *(() if wp_id is None else (wp_id,)))] = value
+
+    def write_seam(self, _repo_root: Path) -> _StandInWrite:
+        return _StandInWrite(self)
+
+    def read_seam(self, _repo_root: Path) -> _StandInRead:
+        return _StandInRead(self)
+
+
+def _ids(count: int) -> tuple[str, ...]:
+    return tuple(str(ULID()) for _ in range(count))
+
+
+class _StandInWrite:
+    """Acknowledges each write as the contract does (one minted id per row); records the request, folds nothing."""
+
+    def __init__(self, ledger: PredeterminedLedger) -> None:
+        self._ledger = ledger
+
+    def _ack(self, what: str, mission_id: str, request: Any, key: str | None, rows: int) -> tuple[str, ...]:
+        self._ledger.writes.append((what, mission_id, request, key))
+        return _ids(rows)
+
+    def record_transition_unit(self, mission_id: str, unit: Any, *, idempotency_key: str) -> tuple[str, ...]:
+        return self._ack("transition_unit", mission_id, unit, idempotency_key, 1 + (unit.annotation is not None))
+
+    def record_transition_batch(self, mission_id: str, batch: Any, *, idempotency_key: str) -> tuple[tuple[str, ...], ...]:
+        self._ledger.writes.append(("transition_batch", mission_id, batch, idempotency_key))
+        return tuple(_ids(1 + (unit.annotation is not None)) for unit in batch.units)
+
+    def record_annotation(self, mission_id: str, row: Any, *, idempotency_key: str) -> tuple[str, ...]:
+        return self._ack("annotation", mission_id, row, idempotency_key, 1)
+
+    def record_operational_fact(self, mission_id: str, row: Any, *, idempotency_key: str) -> tuple[str, ...]:
+        return self._ack("operational_fact", mission_id, row, idempotency_key, 1)
+
+    def record_mission_rows(self, mission_id: str, request: Any, *, idempotency_key: str) -> tuple[str, ...]:
+        return self._ack("mission_rows", mission_id, request, idempotency_key, len(request.rows))
+
+
+class _StandInRead:
+    """Answers only what the test supplied; anything else is the service's answer for a Mission with no ledger."""
+
+    def __init__(self, ledger: PredeterminedLedger) -> None:
+        self._ledger = ledger
+
+    def _served(self, accessor: str, mission_id: str, *ids: str) -> Any:
+        try:
+            return self._ledger.served[(accessor, mission_id, *ids)]
+        except KeyError:
+            raise StatusReadRefused(CoreReadCode.LEDGER_NOT_FOUND, f"no ledger for Mission {mission_id} (nothing predetermined for {accessor})") from None
+
+    def mission_overview(self, mission_id: str) -> Any:
+        return self._served("mission_overview", mission_id)
+
+    def forget(self, mission_id: str) -> None:
+        """Nothing is cached."""
+
+    def work_package(self, mission_id: str, wp_id: str) -> Any:
+        return self._served("work_package", mission_id, wp_id)
+
+    def wp_history(self, mission_id: str, wp_id: str | None = None) -> History:
+        served: History = self._served("wp_history", mission_id, *(() if wp_id is None else (wp_id,)))
+        return served
+
+    def mission_history(self, mission_id: str, event_types: Any = (), order: str = "asc", limit: int | None = None) -> History:
+        served: History = self._served("mission_history", mission_id)
+        return served
+
+
+@pytest.fixture
+def predetermined_ledger() -> Iterator[PredeterminedLedger]:
+    """Bind stand-in seams answering with predetermined, contract-conformant responses (setup-only Missions)."""
+    ledger = PredeterminedLedger()
+    with ledger_services.bound_seams(ledger.write_seam, ledger.read_seam):
+        yield ledger
