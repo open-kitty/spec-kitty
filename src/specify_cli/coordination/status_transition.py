@@ -52,7 +52,7 @@ from specify_cli.coordination.surface_resolver import (
     CoordinationBranchDeleted,
     CoordinationWorktreeUnmaterialized,
 )
-from specify_cli.core import ledger_posture
+from specify_cli.core import authority, ledger_posture
 from specify_cli.core.commit_guard import GuardCapability
 from specify_cli.core.errors import StructuredError
 from specify_cli.git.commit_helpers import SafeCommitRecoveryFailed
@@ -1666,13 +1666,20 @@ def _retargeted_identity(identity: _TransactionIdentity, retarget: tuple[str, st
 
 
 def _held_lane(request: TransitionRequest) -> Callable[[], str]:
-    """A reader of the lane ``request``'s Work Package holds on the transaction's status surface (the coordination branch)."""
+    """A reader of the lane ``request``'s Work Package holds on the transaction's status surface (the coordination branch).
+
+    Refuses (``TypeError``, as the doors do) a request that names no Mission directory, slug or
+    Work Package. The check is defensive: both transactional doors refuse such a request with
+    the same ``TypeError`` before they call this, so it cannot fire through them; it is
+    explicit, not an ``assert`` that ``python -O`` removes.
+    """
     feature_dir = request.feature_dir or request.mission_dir
     mission_slug = request.mission_slug or request._legacy_mission_slug
     wp_id = request.wp_id
+    if feature_dir is None or mission_slug is None or wp_id is None:
+        raise TypeError("reading the held lane requires feature_dir/mission_dir, mission_slug, and wp_id")
 
     def held() -> str:
-        assert feature_dir is not None and mission_slug is not None and wp_id is not None
         state = read_current_wp_state_transactional(feature_dir=feature_dir, mission_slug=mission_slug, wp_id=wp_id, repo_root=request.repo_root)
         return str(state.lane)
 
@@ -1723,7 +1730,7 @@ def emit_status_transition_transactional(
     # Asset guards run before the transaction's lock (FR-006, research R-5); the pipeline
     # re-checks the held state in-lock and refuses a move whose state moved meanwhile.
     # FR-017: before the lock and before any guard runs; the held state is read from this door's own surface.
-    _emit._decide_authority([request], read_dir=identity.feature_dir, owned=identity.owned, held=_held_lane(request), repo_root=identity.repo_root)
+    decisions = _emit._decide_authority([request], read_dir=identity.feature_dir, owned=identity.owned, held=_held_lane(request), repo_root=identity.repo_root)
     asset_verdicts = _emit._asset_guard_verdicts([request], read_dir=identity.feature_dir, owned=identity.owned, held=_held_lane(request))
     with _acquire_status_transaction(
         identity,
@@ -1792,7 +1799,9 @@ def emit_status_transition_transactional(
         # _evaluate_repo_root_lane_gate) -- so the failure direction of this
         # window is fail-closed, never a false pass.
         _clear_claim_base_on_terminal(repo_root=identity.repo_root, mission_slug=mission_slug, event=event)
-        return event
+    # The transaction commits the move as its block exits; only then is the step's role decided.
+    authority.settle_step(decisions)
+    return event
 
 
 def _annotation_degrades_uncommitted(
@@ -2024,7 +2033,7 @@ def emit_status_transition_batch_transactional(
         )
 
     # FR-017: before the lock and before any guard runs; the held state is read from this door's own surface.
-    _emit._decide_authority(requests, read_dir=identity.feature_dir, owned=identity.owned, held=_held_lane(first), repo_root=identity.repo_root)
+    decisions = _emit._decide_authority(requests, read_dir=identity.feature_dir, owned=identity.owned, held=_held_lane(first), repo_root=identity.repo_root)
     # Asset guards run before the lock (FR-006, research R-5).
     asset_verdicts = _emit._asset_guard_verdicts(requests, read_dir=identity.feature_dir, owned=identity.owned, held=_held_lane(first))
     with _acquire_status_transaction(
@@ -2069,7 +2078,10 @@ def emit_status_transition_batch_transactional(
                 repo_root=request.repo_root,
             )
 
-        return [event for _prepared, event, _request in built]
+    # The transaction commits the batch as its block exits; only then is the step's role decided.
+    if built:
+        authority.settle_step(decisions)
+    return [event for _prepared, event, _request in built]
 
 
 def _prepare_batch_in_transaction(

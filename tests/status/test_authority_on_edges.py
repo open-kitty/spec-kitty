@@ -455,3 +455,77 @@ def test_a_resume_that_makes_no_move_decides_no_step_role(mission: tuple[Path, P
     assert authority.AUTHORITY_NOT_HELD not in resumed.stdout and "Authority 'reviewer'" not in resumed.stdout, resumed.stdout
     assert resolver.asked == [], "no move was made, so no authority was decided"
     assert read_events(feature_dir) == before
+
+
+def test_a_step_role_decided_for_a_move_that_is_not_written_stays_pending(mission: tuple[Path, Path]) -> None:
+    """The step's role is decided with its first move only once that move is written: a refused move leaves it pending."""
+    from specify_cli.status.emit import emit_status_transition
+
+    repo, feature_dir = mission
+    role = authority.AuthorityRequirement("implementer", "step", "implement")
+
+    def request(to_lane: str) -> TransitionRequest:
+        return TransitionRequest(
+            feature_dir=feature_dir, mission_slug=_PARITY_MISSION_SLUG, wp_id="WP01", to_lane=to_lane, actor="claude", repo_root=repo, reason="test"
+        )
+
+    with authority.acting_for_step(role) as acting:
+        with pytest.raises(TransitionError):
+            emit_status_transition(request("done"))  # decided, then refused by the lifecycle: nothing written
+        assert acting.decision is None
+        assert authority.pending_step_requirement() == role
+
+        emit_status_transition(request("blocked"))
+
+        assert acting.decision is not None and acting.decision.requirement == role
+        assert authority.pending_step_requirement() is None
+
+
+def test_a_refused_move_reports_no_decision_and_its_retry_reports_each_once(mission: tuple[Path, Path]) -> None:
+    """Only a written move's decisions are reported: the refused move adds none, so its retry is not reported twice."""
+    from specify_cli.status.emit import emit_status_transition
+
+    repo, feature_dir = mission
+    role = authority.AuthorityRequirement("implementer", "step", "implement")
+
+    def request(to_lane: str) -> TransitionRequest:
+        return TransitionRequest(
+            feature_dir=feature_dir, mission_slug=_PARITY_MISSION_SLUG, wp_id="WP01", to_lane=to_lane, actor="claude", repo_root=repo, reason="test"
+        )
+
+    with authority.collect_decisions() as decided, authority.acting_for_step(role):
+        with pytest.raises(TransitionError):
+            emit_status_transition(request("done"))  # the role is decided, then the lifecycle refuses the move: nothing written
+        assert decided == [], "a move that was not written reports no decision"
+
+        emit_status_transition(request("blocked"))  # written: the step's role, then the edge's own authority
+
+    assert [decision.requirement.kind for decision in decided] == ["implementer", "operator"]
+
+
+def test_the_transactional_door_leaves_the_step_role_pending_after_a_refused_move(coord_mission: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """At the transactional door too, the role is settled only once its move is committed: a refused move leaves it pending."""
+    from specify_cli.coordination.status_transition import emit_status_transition_transactional
+
+    repo = coord_mission
+    _route_to_flat_door(monkeypatch)
+    role = authority.AuthorityRequirement("implementer", "step", "implement")
+    before = _coord_log(repo)
+
+    with (
+        authority.resolver_registered(_SCHEME, _Resolver(authority.Holding.HOLDS)),
+        authority.collect_decisions() as decided,
+        authority.acting_for_step(role) as acting,
+    ):
+        with pytest.raises(TransitionError):
+            emit_status_transition_transactional(_coord_request(repo, "done"))  # decided, then refused by the lifecycle
+        assert _coord_log(repo) == before
+        assert acting.decision is None and authority.pending_step_requirement() == role
+        assert decided == []
+
+        emit_status_transition_transactional(_coord_request(repo, "claimed"))
+
+        assert acting.decision is not None and acting.decision.requirement == role
+        assert authority.pending_step_requirement() is None
+
+    assert [decision.requirement.kind for decision in decided] == ["implementer"]

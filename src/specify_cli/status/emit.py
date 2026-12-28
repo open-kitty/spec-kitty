@@ -574,7 +574,7 @@ def _decide_authority(
     owned: OwnedCheckout | None = None,
     held: Callable[[], str] | None = None,
     repo_root: Path | None = None,
-) -> None:
+) -> tuple[authority.AuthorityDecision, ...]:
     """Decide the authority the requested moves require, BEFORE the shell acquires its lock (FR-017).
 
     Two kinds apply (ADR-0097 decisions 1 and 2): the role of the step the operation acts
@@ -582,27 +582,30 @@ def _decide_authority(
     ``authority`` each requested edge of the Mission's recorded lifecycle declares. Forced
     members are decided too: ``force`` bridges guards, not authority (decision 5). Edges
     that declare none are untouched, whatever the source's state. A refusal
-    (``AUTHORITY_NOT_HELD``) raises ``TransitionError`` and nothing is written; an admitted
-    decision is noted for the command's output (``authority.collect_decisions``).
+    (``AUTHORITY_NOT_HELD``) raises ``TransitionError`` and nothing is written or noted.
 
     *read_dir* is the Mission directory the door already resolved, and *repo_root* its
     repository root when it resolved one (the decision resolves no surface of its own; the
     root is looked up only when a requirement applies). ``held`` reads the state the Work
     Package holds now from the door's own status surface (a transactional door's
     coordination branch); without it *read_dir* is read.
+
+    Returns the admitted decisions; the door hands them to ``authority.settle_step`` once
+    its move is written, which notes them for the command's output
+    (``authority.collect_decisions``) and marks the step's role decided.
     """
     first = requests[0] if requests else None
     if first is None or first.wp_id is None or first.actor is None:
-        return
+        return ()
     step = authority.pending_step_requirement()
     wp_id = first.wp_id
     held_now = held if held is not None else lambda: str(_derive_from_lane(read_dir, wp_id))
     requirements = ([step] if step is not None else []) + _edge_authority_requirements(requests, read_dir, held_now, owned)
     if not requirements:
-        return
+        return ()
     project_root = repo_root or _repo_root_for_lane_head(read_dir, first.repo_root) or read_dir
     try:
-        authority.decide_all(requirements, first.actor, project_root)
+        return authority.decide_all(requirements, first.actor, project_root)
     except authority.AuthorityNotHeld as refusal:
         raise TransitionError(str(refusal)) from refusal
 
@@ -1211,7 +1214,7 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
     # slugs no longer over-serialize, and the primary and coordination directories of
     # one Mission take one lock file, the one ``BookkeepingTransaction`` takes.
     # Asset guards run here, before the lock (FR-006, research R-5); the pipeline re-checks the held state.
-    _decide_authority([request], read_dir=canonical_feature_dir)  # before the lock and before any guard runs (FR-017)
+    decisions = _decide_authority([request], read_dir=canonical_feature_dir)  # before the lock and before any guard runs (FR-017)
     asset_verdicts = _asset_guard_verdicts([request], read_dir=canonical_feature_dir)
     lock_root = _feature_status_lock_root(canonical_feature_dir, request.repo_root)
     with feature_status_lock(lock_root, mission_lock_key(canonical_feature_dir, repo_root=lock_root)):
@@ -1258,6 +1261,7 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
 
         # Step 5: persist -> materialize -> mirror, still under the lock.
         _persist_prepared(canonical_feature_dir, prepared, prepared.event)
+        authority.settle_step(decisions)
 
     # F-3: refresh the derived execution-state projection on every durably
     # persisted transition, independent of `fan_out`. Skipped when
@@ -1396,7 +1400,7 @@ def emit_status_transition_batch(
     for request in requests:
         _check_batch_request_identity(request, feature_dir=feature_dir, mission_slug=mission_slug, wp_id=wp_id)
 
-    _decide_authority(requests, read_dir=feature_dir)  # before the lock and before any guard runs (FR-017)
+    decisions = _decide_authority(requests, read_dir=feature_dir)  # before the lock and before any guard runs (FR-017)
     asset_verdicts = _asset_guard_verdicts(requests, read_dir=feature_dir)  # before the lock (FR-006, research R-5)
     lock_root = _feature_status_lock_root(feature_dir, requests[0].repo_root)
     with feature_status_lock(lock_root, mission_lock_key(feature_dir, repo_root=lock_root)):
@@ -1422,6 +1426,7 @@ def emit_status_transition_batch(
         events = [event for event, _prepared, _request in built]
         annotations: list[InnerStateChanged] = [prepared.annotation for _event, prepared, _request in built if prepared.annotation is not None]
         _record_work_package_transition(feature_dir, [*events, *annotations])
+        authority.settle_step(decisions)
 
         try:
             _reducer.materialize(feature_dir)

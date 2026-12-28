@@ -57,6 +57,7 @@ __all__ = [
     "decided",
     "pending_step_requirement",
     "resolver_registered",
+    "settle_step",
 ]
 
 #: The refusal: the named source says the actor does not hold the kind (contracts/cli.md).
@@ -272,20 +273,31 @@ def source_situation(project_root: Path) -> SourceSituation:
 def decide_all(requirements: Sequence[AuthorityRequirement], actor: Actor, project_root: Path) -> tuple[AuthorityDecision, ...]:
     """Decide every requirement in order, reading the source at most once and only when one is required.
 
-    The first refusal is raised; the admitted decisions are noted for the operation's
-    output (:func:`collect_decisions`).
+    The first refusal is raised; the admitted decisions are returned, and nothing is noted
+    here: a status door hands them to :func:`settle_step` once the move they were decided
+    for is written, which notes them for the operation's output (:func:`collect_decisions`)
+    and settles a step role among them.
     """
     if not requirements:
         return ()
     situation = source_situation(project_root)
-    decisions = tuple(decide(requirement, actor, situation) for requirement in requirements)
+    return tuple(decide(requirement, actor, situation) for requirement in requirements)
+
+
+def settle_step(decisions: Sequence[AuthorityDecision]) -> None:
+    """Note *decisions* for the operation's output and mark the open step's role decided, once their move is written.
+
+    Called by a status door after its write, and only then: a move refused or failed after
+    its decisions were made notes none of them and leaves the step's role pending, so the
+    operation's next move decides it again, no decision is reported for a move that was
+    not made, and a retry that is written reports its decisions once.
+    """
     noted = _DECIDED.get()
     if noted is not None:
         noted.extend(decisions)
     acting = _ACTING.get()
     if acting is not None and acting.decision is None:
         acting.decision = next((decision for decision in decisions if decision.requirement == acting.requirement), None)
-    return decisions
 
 
 @dataclass
@@ -327,7 +339,7 @@ _DECIDED: ContextVar[list[AuthorityDecision] | None] = ContextVar("authority_dec
 
 @contextlib.contextmanager
 def collect_decisions() -> Iterator[list[AuthorityDecision]]:
-    """Within, every admitted decision is noted in the yielded list, for the command's output; a nested use joins it."""
+    """Within, the decisions of every written move (:func:`settle_step`) are noted in the yielded list, for the command's output; a nested use joins it."""
     current = _DECIDED.get()
     if current is not None:
         yield current
@@ -341,5 +353,5 @@ def collect_decisions() -> Iterator[list[AuthorityDecision]]:
 
 
 def decided() -> tuple[AuthorityDecision, ...]:
-    """The decisions noted so far in the open operation; empty outside one."""
+    """The decisions of the moves written so far in the open operation; empty outside one."""
     return tuple(_DECIDED.get() or ())
