@@ -596,8 +596,7 @@ def _run_lane_based_consolidation_locked(
     # read-side-seam-primary-primitive-closure-01KYKMMT WP06 (T029): routed off
     # the retiring ``primary_feature_dir_for_mission`` wrapper onto the seam
     # directly — PRIMARY_METADATA, since this anchors ``run.target_feature_dir``
-    # (meta.json reads/writes: ``:867`` ``meta.json`` path, ``:996``
-    # ``cutover_mission``'s ``status_phase`` flip target). WP08 (T036):
+    # (meta.json reads/writes: the ``meta.json`` path). WP08 (T036):
     # dropped the caller-side canonicalizer fold — redundant with the seam's
     # own internal fold for a PRIMARY-partition kind.
     target_feature_dir = placement_seam(main_repo, mission_slug).read_dir(MissionArtifactKind.PRIMARY_METADATA)
@@ -1119,7 +1118,7 @@ def _run_lane_based_consolidation(
     # ``_run_lane_based_consolidation_locked`` as ``run.feature_dir`` and feeds the
     # coord-aware STATUS legs (``status_feature_dir``). Its location comes from the
     # WRITE accessor (ruling Q4, FR-003), never from a read resolver: this is where
-    # the done bookkeeping, the birth cutover and the status reads land.
+    # the done bookkeeping and the status reads land.
     seam = placement_seam(main_repo, mission_slug)
     # #5406: ``consolidate --abort`` keeps its coordination teardown, so rematerialize the
     # coordination worktree first; the seam then resolves placement against it. This only

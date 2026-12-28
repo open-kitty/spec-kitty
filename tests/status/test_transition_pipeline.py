@@ -129,13 +129,12 @@ class TestAliasHandling:
         assert prepared.event.to_lane == Lane.IN_PROGRESS
         assert prepared.resolved_lane == Lane.IN_PROGRESS
 
-    def test_alias_collapse_is_a_mirror_only_no_op(self, feature_dir: Path) -> None:
+    def test_alias_collapse_is_a_no_op(self, feature_dir: Path) -> None:
         prepared = _prepare(feature_dir, _request(to_lane="doing"), Lane.IN_PROGRESS)
         assert prepared == PreparedTransition(
             event=None,
             resolved_lane=Lane.IN_PROGRESS,
             annotation=None,
-            mirror_frontmatter_lane=True,
         )
 
     def test_missing_wp_id_raises_type_error(self, feature_dir: Path) -> None:
@@ -291,7 +290,6 @@ class TestEventConstruction:
     def test_no_annotation_without_delta(self, feature_dir: Path) -> None:
         prepared = _prepare(feature_dir, _request(), Lane.PLANNED)
         assert prepared.annotation is None
-        assert prepared.mirror_frontmatter_lane is True
 
     def test_workspace_context_defaults_to_execution_mode_and_root(self, feature_dir: Path, tmp_path: Path) -> None:
         # claimed -> in_progress REQUIRES a workspace context; the default

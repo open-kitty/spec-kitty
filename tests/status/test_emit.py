@@ -12,24 +12,20 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 
 import specify_cli.status.emit as emit_module
 import specify_cli.status._unsafe as _unsafe_module
 import specify_cli.status.transition_pipeline as _pipeline_module
-from specify_cli.frontmatter import FrontmatterError
 from specify_cli.status import adapters
 from specify_cli.status.emit import (
     TransitionError,
     _build_done_evidence,
     _derive_from_lane,
-    _find_wp_file,
     _legacy_alias_collapses_to_current_lane,
-    _legacy_lane_mirror_enabled,
     _load_mission_id,
-    _mirror_phase1_frontmatter_lane,
     _status_fan_out,
     emit_status_transition,
     emit_status_transition_batch,
@@ -43,7 +39,6 @@ from specify_cli.status.models import (
     WPInnerStateDelta,
 )
 from specify_cli.status.store import EVENTS_FILENAME, read_event_stream, read_events
-from specify_cli.status.wp_metadata import WPMetadata
 from tests._support.status_seed import seed_status_event
 from tests.status.conftest import seed_wp_to_planned as _seed_planned
 
@@ -977,158 +972,7 @@ class TestDoneEvidence:
         assert len(events) == 5
 
 
-class TestPhase1CompatibilityBridge:
-    """``status_phase`` gate parsing on the RETAINED lane-mirror gate.
-
-    The #2816 cutover deleted the runtime-slot authority predicate
-    (``_phase1_snapshot_authority_active``): runtime-slot reads are now
-    unconditional. The lane-mirror gate (``_legacy_lane_mirror_enabled``, C-004)
-    keeps the identical ``status_phase`` parsing contract these tests pin —
-    reconciled onto the surviving gate (SC-002)."""
-
-    def test_lane_mirror_disabled_on_invalid_meta(
-        self,
-        feature_dir: Path,
-        caplog: pytest.LogCaptureFixture,
-    ) -> None:
-        # Write malformed JSON to meta.json — observable contract: returns False
-        # and logs a warning about the invalid file (not a call-graph assertion).
-        (feature_dir / "meta.json").write_text("{bad json", encoding="utf-8")
-
-        with caplog.at_level("WARNING"):
-            assert _legacy_lane_mirror_enabled(feature_dir) is False
-
-        assert "Invalid meta.json" in caplog.text
-
-    def test_lane_mirror_disabled_on_missing_meta(
-        self,
-        feature_dir: Path,
-    ) -> None:
-        """Missing meta.json silently disables the lane mirror (returns False)."""
-        assert not (feature_dir / "meta.json").exists()
-
-        assert _legacy_lane_mirror_enabled(feature_dir) is False
-
-    def test_status_phase_1_enables_lane_mirror(self, feature_dir: Path) -> None:
-        (feature_dir / "meta.json").write_text('{"status_phase": "1"}', encoding="utf-8")
-        assert _legacy_lane_mirror_enabled(feature_dir) is True
-
-    def test_status_phase_2_keeps_lane_mirror_enabled(self, feature_dir: Path) -> None:
-        """A mission advanced to ``status_phase: 2`` must keep the lane mirror ON.
-
-        Regression for the ``== "1"`` bug: strict equality would silently drop a
-        phase-2 mission's lane mirror. ``>= 1`` semantics keep the retained
-        lane-mirror gate ON.
-        """
-        (feature_dir / "meta.json").write_text('{"status_phase": 2}', encoding="utf-8")
-        assert _legacy_lane_mirror_enabled(feature_dir) is True
-
-    def test_status_phase_0_is_off(self, feature_dir: Path) -> None:
-        (feature_dir / "meta.json").write_text('{"status_phase": "0"}', encoding="utf-8")
-        assert _legacy_lane_mirror_enabled(feature_dir) is False
-
-    def test_non_numeric_status_phase_is_off(self, feature_dir: Path) -> None:
-        (feature_dir / "meta.json").write_text('{"status_phase": "later"}', encoding="utf-8")
-        assert _legacy_lane_mirror_enabled(feature_dir) is False
-
-    def test_find_wp_file_handles_missing_tasks_and_multiple_matches(
-        self,
-        feature_dir: Path,
-        caplog: pytest.LogCaptureFixture,
-    ) -> None:
-        assert _find_wp_file(feature_dir, "WP01") is None
-
-        tasks_dir = feature_dir / "tasks"
-        tasks_dir.mkdir()
-        (tasks_dir / "WP01-alpha.md").write_text("# WP01\n", encoding="utf-8")
-        (tasks_dir / "WP01-beta.md").write_text("# WP01\n", encoding="utf-8")
-
-        with caplog.at_level("WARNING"):
-            assert _find_wp_file(feature_dir, "WP01") is None
-
-        assert "Multiple work package files matched" in caplog.text
-
-    def test_find_wp_file_warns_and_skips_a_non_regular_single_match(
-        self,
-        feature_dir: Path,
-        caplog: pytest.LogCaptureFixture,
-    ) -> None:
-        (feature_dir / "tasks" / "WP01-dir.md").mkdir(parents=True)
-
-        with caplog.at_level("WARNING"):
-            assert _find_wp_file(feature_dir, "WP01") is None
-
-        assert "WP01-dir.md for WP01 is not a regular file" in caplog.text
-
-    def test_mirror_phase1_frontmatter_lane_skips_missing_lane_field(
-        self,
-        feature_dir: Path,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        wp_file = feature_dir / "tasks" / "WP01.md"
-        wp_file.parent.mkdir()
-        wp_file.write_text("---\nwork_package_id: WP01\n---\n", encoding="utf-8")
-
-        write_mock = MagicMock()
-        # The lane mirror gates on _legacy_lane_mirror_enabled (the #2816 split),
-        # not the runtime-slot authority gate — patch the gate it actually reads.
-        monkeypatch.setattr(emit_module, "_legacy_lane_mirror_enabled", lambda feature_dir: True)
-        monkeypatch.setattr(emit_module, "_find_wp_file", lambda feature_dir, wp_id: wp_file)
-        # WPMetadata with no lane field — mirror should be a no-op (no lane to update)
-        monkeypatch.setattr(
-            emit_module,
-            "read_wp_frontmatter",
-            lambda path: (WPMetadata(work_package_id="WP01"), "body"),
-        )
-        monkeypatch.setattr(emit_module, "read_frontmatter", lambda path: ({"work_package_id": "WP01"}, "body"))
-        monkeypatch.setattr(emit_module, "write_frontmatter", write_mock)
-
-        _mirror_phase1_frontmatter_lane(feature_dir, "WP01", "for_review")
-
-        write_mock.assert_not_called()
-
-    def test_mirror_phase1_frontmatter_lane_handles_frontmatter_read_and_write_errors(
-        self,
-        feature_dir: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        caplog: pytest.LogCaptureFixture,
-    ) -> None:
-        wp_file = feature_dir / "tasks" / "WP01.md"
-        wp_file.parent.mkdir()
-        wp_file.write_text("---\nwork_package_id: WP01\nlane: planned\n---\n", encoding="utf-8")
-
-        # The lane mirror gates on _legacy_lane_mirror_enabled (the #2816 split),
-        # not the runtime-slot authority gate — patch the gate it actually reads.
-        monkeypatch.setattr(emit_module, "_legacy_lane_mirror_enabled", lambda feature_dir: True)
-        monkeypatch.setattr(emit_module, "_find_wp_file", lambda feature_dir, wp_id: wp_file)
-
-        # Part 1: read_wp_frontmatter raises FrontmatterError → logged as "Failed to read"
-        monkeypatch.setattr(
-            emit_module,
-            "read_wp_frontmatter",
-            lambda path: (_ for _ in ()).throw(FrontmatterError("read failed")),
-        )
-        with caplog.at_level("WARNING"):
-            _mirror_phase1_frontmatter_lane(feature_dir, "WP01", "for_review")
-        assert "Failed to read" in caplog.text
-
-        caplog.clear()
-        # Part 2: read_wp_frontmatter succeeds (lane="planned"), write_frontmatter raises FrontmatterError
-        monkeypatch.setattr(
-            emit_module,
-            "read_wp_frontmatter",
-            lambda path: (WPMetadata(work_package_id="WP01", lane="planned"), "body"),
-        )
-        monkeypatch.setattr(emit_module, "read_frontmatter", lambda path: ({"work_package_id": "WP01", "lane": "planned"}, "body"))
-        monkeypatch.setattr(
-            emit_module,
-            "write_frontmatter",
-            lambda path, frontmatter, body: (_ for _ in ()).throw(FrontmatterError("write failed")),
-        )
-        with caplog.at_level("WARNING"):
-            _mirror_phase1_frontmatter_lane(feature_dir, "WP01", "for_review")
-        assert "Failed to write" in caplog.text
-
+class TestIdentityAndAliasCompatibility:
     def test_legacy_alias_collapses_only_when_alias_resolves_to_current_lane(self) -> None:
         # With in_review now a first-class lane, this collapse no longer applies.
         # The function still works for any OTHER alias that might collapse, so
@@ -2014,7 +1858,6 @@ class TestBatchShellLock:
         real_prepare = emit_module.prepare_transition
         real_append = _unsafe_module.append_event_stream_atomic_verified
         real_materialize = emit_module._reducer.materialize
-        real_mirror = emit_module._mirror_phase1_frontmatter_lane
 
         def spy(name: str, real: Callable[..., object]) -> Callable[..., object]:
             def wrapped(*args: object, **kwargs: object) -> object:
@@ -2029,7 +1872,6 @@ class TestBatchShellLock:
         monkeypatch.setattr(emit_module, "prepare_transition", spy("prepare", real_prepare))
         monkeypatch.setattr(_unsafe_module, "append_event_stream_atomic_verified", spy("append", real_append))
         monkeypatch.setattr(emit_module._reducer, "materialize", spy("materialize", real_materialize))
-        monkeypatch.setattr(emit_module, "_mirror_phase1_frontmatter_lane", spy("mirror", real_mirror))
 
         with patch.object(emit_module, "_status_fan_out") as fan_out:
             events = emit_status_transition_batch(
@@ -2041,7 +1883,7 @@ class TestBatchShellLock:
 
         assert [event.to_lane for event in events] == [Lane.CLAIMED, Lane.IN_PROGRESS]
         assert acquisitions == [(feature_dir.parent.parent, feature_dir.name)]
-        assert observed == ["derive", "prepare", "prepare", "append", "materialize", "mirror", "mirror"]
+        assert observed == ["derive", "prepare", "prepare", "append", "materialize"]
         # Fan-out fires after release, once per event.
         assert fan_out.call_count == 2
         assert state["held"] is False

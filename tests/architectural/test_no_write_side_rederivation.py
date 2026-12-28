@@ -893,7 +893,7 @@ _CHECKOUT_GRAMMAR_ALLOW_LIST_SEED: tuple[ContentDescriptor, ...] = (
     ),
     ContentDescriptor(
         rel_path="src/specify_cli/git/bookkeeping_commit.py",
-        qualname="_commit_bookkeeping",
+        qualname="commit_merge_bookkeeping",
         token_substring="CommitTarget ( ref = destination_ref_override )",
         occurrence=None,
         rationale=(
@@ -1410,7 +1410,6 @@ _COORD_WRITER_CENSUS: tuple[tuple[str, str], ...] = (
     ("src/specify_cli/coordination/transaction.py", "BookkeepingTransaction.preflight_refusal"),
     # #2560: re-pointed; ``_wrap_with_decision_git_log`` moved verbatim to the decision-log seam.
     ("src/runtime/next/runtime_bridge_decision_log.py", "_wrap_with_decision_git_log"),
-    ("src/specify_cli/cli/commands/accept.py", "_coord_status_feature_dir"),
     ("src/specify_cli/cli/commands/retrospect.py", "_canonical_events_write_path"),
     # core-consumes-only WP02: ``agent_retrospect.py::_canonical_events_write_dir`` left with
     # ``agent retrospect synthesize`` (a pinned command removal; its writer is gone, not moved).

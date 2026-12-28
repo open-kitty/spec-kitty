@@ -3,8 +3,7 @@
 A residue directory holds only untracked leftovers (here ``decisions/index.json``
 and its ``.lock`` after a branch switch): no ``spec.md`` or ``meta.json`` on disk,
 and :func:`is_mission_dir` rejects it (:func:`is_kitty_specs_residue`). The shared
-helpers that enumerate every directory (lifecycle normalization, the runtime-state
-cutover, the cutover doctor) carry the guard. A real Mission that was never
+helpers that enumerate every directory carry the guard. A real Mission that was never
 committed must still be repaired.
 """
 
@@ -16,12 +15,10 @@ from pathlib import Path
 
 import pytest
 
-from specify_cli.cli.commands._cutover_doctor import collect_cutover_audit
 from kernel.git import GitCommandError
 from specify_cli.context.mission_resolver import is_kitty_specs_residue, residue_notice, residue_notice_path, tracked_mission_paths
 from specify_cli.migration.backfill_runtime_state import residue_mission_dirs
 from specify_cli.migration.normalize_mission_lifecycle import _repo_relative, normalize_repo
-from specify_cli.migration.runtime_state_cutover import cutover_mission, cutover_repo
 
 pytestmark = [pytest.mark.git_repo]
 
@@ -116,7 +113,6 @@ def test_residue_rule_degrades_to_the_existence_rule_without_git(tmp_path: Path,
 
     assert is_kitty_specs_residue(residue.parent)
     assert not is_kitty_specs_residue(mission)
-    assert cutover_mission(residue.parent).residue
 
 
 def test_normalize_repo_reports_residue_and_writes_nothing(repo: Path) -> None:
@@ -170,33 +166,6 @@ def test_residue_mission_dirs_names_the_residue_folder(repo: Path) -> None:
 def test_repo_relative_falls_back_to_the_absolute_path_outside_the_repo(tmp_path: Path) -> None:
     assert _repo_relative(tmp_path / "a" / "kitty-specs" / "x", tmp_path / "a") == "kitty-specs/x"
     assert _repo_relative(tmp_path / "elsewhere" / "x", tmp_path / "a") == (tmp_path / "elsewhere" / "x").as_posix()
-
-
-def test_cutover_mission_skips_residue(repo: Path) -> None:
-    residue = _residue(repo)
-
-    result = cutover_mission(residue)
-
-    assert (result.residue, result.flipped, result.error) == (True, False, None)
-    assert _files(residue) == _LEFTOVERS
-
-
-def test_cutover_repo_reports_residue_without_writing(repo: Path) -> None:
-    residue = _residue(repo)
-
-    results = cutover_repo(repo)
-
-    assert [(r.slug, r.residue, r.flipped) for r in results] == [(_RESIDUE, True, False)]
-    assert _files(residue) == _LEFTOVERS
-
-
-def test_cutover_doctor_reports_residue_as_nothing_to_cut_over(repo: Path) -> None:
-    _residue(repo)
-
-    [entry] = collect_cutover_audit(repo)
-
-    assert (entry.slug, entry.cut_over) == (_RESIDUE, True)
-    assert "residue" in entry.reason
 
 
 def test_residue_rule_propagates_a_git_timeout(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -7,7 +7,6 @@ from typing import Any
 
 import pytest
 
-from mission_runtime import MissionArtifactKind
 from specify_cli.core.commit_guard import GuardCapability
 from specify_cli.git import bookkeeping_commit
 
@@ -17,8 +16,8 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 def test_preflight_resolves_the_commit_destination_and_asserts_merge_bookkeeping(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     seen: dict[str, Any] = {}
 
-    def _resolve(repo_root: Path, mission_slug: str, branch: str | None, kind: MissionArtifactKind) -> str:
-        seen["resolve"] = (repo_root, mission_slug, branch, kind)
+    def _resolve(repo_root: Path, mission_slug: str, branch: str | None) -> str:
+        seen["resolve"] = (repo_root, mission_slug, branch)
         return "resolved-target"
 
     monkeypatch.setattr(bookkeeping_commit, "_resolve_bookkeeping_commit_target", _resolve)
@@ -29,7 +28,7 @@ def test_preflight_resolves_the_commit_destination_and_asserts_merge_bookkeeping
         repo_root=tmp_path, worktree_root=tmp_path, mission_slug="m-01ABCDEF", message="msg", paths=(meta,), branch="main"
     )
 
-    assert seen["resolve"] == (tmp_path, "m-01ABCDEF", "main", MissionArtifactKind.PRIMARY_METADATA)
+    assert seen["resolve"] == (tmp_path, "m-01ABCDEF", "main")
     assert seen["preflight"] == {
         "repo_root": tmp_path,
         "worktree_root": tmp_path,

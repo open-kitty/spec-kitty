@@ -122,18 +122,10 @@ from ._sparse_checkout_doctor import run_sparse_checkout  # noqa: E402
 # repo_root (patchable seam) and delegates to ``run_workspaces``.
 from ._workspace_husk_doctor import run_workspaces  # noqa: E402
 
-# WP05 (runtime-state-birth-cutover-all-paths-01KYH654, FR-007): the on-demand
-# cut-over audit was extracted to a standalone ``_cutover_doctor`` from the
-# start (a new subcommand, not a de-godding extraction). The ``cutover``
-# @app.command shell delegates to ``run_cutover_audit``; it reuses
-# ``migration.runtime_state_cutover.cutover_repo(dry_run=True)`` rather than
-# reimplementing corpus walking or verification (plan IC-05).
-from ._cutover_doctor import run_cutover_audit  # noqa: E402
-
 # WP08 (review-cycle-verdict-seam-rebuild-01KZ2W7W, FR-008): the review-cycle
 # reconciliation detector was extracted to a standalone
 # ``_review_cycle_reconcile_doctor`` from the start (a new subcommand, not a
-# de-godding extraction, mirroring WP05's ``_cutover_doctor`` precedent). The
+# de-godding extraction). The
 # ``review-cycle-reconcile`` @app.command shell delegates to
 # ``run_review_cycle_reconciliation``; it finds review-cycle / arbiter-override
 # records stranded under a path this mission's census marks retired, ahead of
@@ -1053,36 +1045,6 @@ def coordination_health(
         spec-kitty doctor coordination --mission 083-my-mission
     """
     run_coordination_health(json_output, fix, check_staleness, mission, all_missions)
-
-
-# ---------------------------------------------------------------------------
-# WP05 (runtime-state-birth-cutover-all-paths-01KYH654, FR-007): on-demand
-# cut-over audit.
-# ---------------------------------------------------------------------------
-
-
-@app.command(name="cutover")
-def cutover(
-    json_output: Annotated[
-        bool,
-        typer.Option("--json", help="Machine-readable JSON output"),
-    ] = False,
-) -> None:
-    """Audit every mission's cut-over status outside CI (FR-007).
-
-    Backed by ``migration.runtime_state_cutover.cutover_repo(dry_run=True)``:
-    the same fail-closed seed-then-verify spine the birth-cutover migration
-    uses, read-only and writing nothing. Reports each mission slug, whether
-    it is cut over, and a reason when it is not.
-
-    Informational only: always exits 0 with a summary count.
-
-    Examples:
-        spec-kitty doctor cutover
-        spec-kitty doctor cutover --json
-    """
-    repo_root = _resolve_project_root_or_exit(json_output, exit_code=1)
-    run_cutover_audit(repo_root, json_output=json_output)
 
 
 # ---------------------------------------------------------------------------

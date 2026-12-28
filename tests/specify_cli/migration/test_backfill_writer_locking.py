@@ -19,14 +19,12 @@ from typing import Any
 
 import pytest
 
-import specify_cli.migration.backfill_runtime_state as brs
 import specify_cli.migration.verdict_provenance_backfill as vpb
 import specify_cli.status.store as status_store
 from specify_cli.review.artifacts import ReviewCycleArtifact
-from specify_cli.status import feature_status_lock, read_event_stream
+from specify_cli.status import feature_status_lock
 from specify_cli.status.locking import _get_thread_locks, feature_status_lock_path
 from specify_cli.workspace.root_resolver import resolve_status_lock_root
-from tests.unit.migration._backfill_fixture import build_mission
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -130,86 +128,3 @@ def test_verdict_backfill_waits_for_a_concurrent_lock_holder(verdict_feature_dir
 # ---------------------------------------------------------------------------
 # T005 -- runtime-state backfill
 # ---------------------------------------------------------------------------
-
-
-def test_runtime_backfill_reads_and_appends_under_one_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    feature_dir = build_mission(tmp_path)
-    observer = _LockObserver(monkeypatch, brs, ("read_event_stream", "_claim_anchors"))
-    result = brs.backfill_runtime_state(feature_dir)
-    assert result.action == "wrote" and result.seeded_count > 0
-    expected = _expected_lock(feature_dir)
-    for name, snapshots in observer.at_read.items():
-        assert snapshots, f"{name} never ran"
-        assert all(expected in held for held in snapshots), name
-    assert len(observer.at_write) == 1, "the seed pair must land in ONE atomic write"
-    assert expected in observer.at_write[0]
-    assert expected not in _get_thread_locks()
-
-
-def test_runtime_backfill_single_write_carries_transitions_and_annotations(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    feature_dir = build_mission(tmp_path)
-    calls: list[list[Any]] = []
-    original = brs.append_event_stream_atomic_verified
-
-    def _record(fd: Path, events: list[Any]) -> None:
-        calls.append(list(events))
-        original(fd, events)
-
-    monkeypatch.setattr(brs, "append_event_stream_atomic_verified", _record)
-    result = brs.backfill_runtime_state(feature_dir)
-    assert len(calls) == 1
-    kinds = {type(event).__name__ for event in calls[0]}
-    assert kinds == {"StatusEvent", "InnerStateChanged"}
-    assert len(calls[0]) == result.seeded_count
-    stream = read_event_stream(feature_dir)
-    assert {a.event_id for a in stream.annotations} >= {e.event_id for e in calls[0] if type(e).__name__ == "InnerStateChanged"}
-
-
-def test_runtime_backfill_is_idempotent(tmp_path: Path) -> None:
-    feature_dir = build_mission(tmp_path)
-    assert brs.backfill_runtime_state(feature_dir).action == "wrote"
-    second = brs.backfill_runtime_state(feature_dir)
-    assert second.action == "skip"
-    assert second.seeded_count == 0
-
-
-def test_runtime_backfill_dry_run_writes_nothing_and_releases_lock(tmp_path: Path) -> None:
-    feature_dir = build_mission(tmp_path)
-    result = brs.backfill_runtime_state(feature_dir, dry_run=True)
-    assert result.action == "wrote" and result.reason == "dry-run (no write)"
-    assert brs.backfill_runtime_state(feature_dir).action == "wrote"
-    assert _expected_lock(feature_dir) not in _get_thread_locks()
-
-
-def test_runtime_backfill_waits_for_a_concurrent_lock_holder(tmp_path: Path) -> None:
-    feature_dir = build_mission(tmp_path)
-    hold_seconds = 0.6
-    released_at: list[float] = []
-    ready = threading.Event()
-
-    def _hold() -> None:
-        with feature_status_lock(resolve_status_lock_root(feature_dir), feature_dir.name, timeout=5):
-            ready.set()
-            time.sleep(hold_seconds)
-            released_at.append(time.monotonic())
-
-    holder = threading.Thread(target=_hold)
-    holder.start()
-    try:
-        assert ready.wait(timeout=5)
-        result = brs.backfill_runtime_state(feature_dir)
-        finished_at = time.monotonic()
-    finally:
-        holder.join(timeout=10)
-    assert not holder.is_alive()
-    assert result.action == "wrote"
-    assert released_at and finished_at >= released_at[0], "backfill did not wait for the holder"
-
-
-def test_backfill_never_mints_a_git_dir_in_a_bare_tree(tmp_path: Path) -> None:
-    """The lock's non-git degrade must not turn the tree into a fake repo or project root."""
-    feature_dir = build_mission(tmp_path)
-    brs.backfill_runtime_state(feature_dir)
-    assert not (tmp_path / ".git").exists()
-    assert not (tmp_path / ".kittify").exists()
-    assert (tmp_path / ".spec-kitty" / "spec-kitty-locks").is_dir()

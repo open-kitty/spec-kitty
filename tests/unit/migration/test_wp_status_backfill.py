@@ -22,7 +22,6 @@ from specify_cli.status.models import actor_identity_str, GuardContext, Lane
 from specify_cli.status.reducer import materialize_snapshot
 from specify_cli.status.store import read_event_stream
 from specify_cli.status.transitions import validate_transition
-from tests.unit.migration._backfill_fixture import build_mission
 from runtime.next.lifecycle_definition import work_package_lifecycle
 
 #: The lifecycle a Mission recorded without one is decided by: Core's incumbent machine (NFR-002 ratchet).
@@ -705,28 +704,6 @@ def test_mission_outside_a_repository_is_not_live(tmp_path: Path) -> None:
     feature_dir = _build_mission(tmp_path, wp_ids=THREE, seeded=("WP01",))
 
     assert planner.coordination_surface_is_live(feature_dir) is False
-
-
-@pytest.mark.parametrize("wp_status_first", [True, False])
-def test_runtime_backfill_interleaving_leaves_seeded_wp_lanes_unchanged(tmp_path: Path, wp_status_first: bool) -> None:
-    feature_dir = build_mission(tmp_path, with_transitions=False, with_review=False)
-    (feature_dir / "tasks" / "WP02-plain.md").write_text("---\nwork_package_id: WP02\ntitle: Plain\nexecution_mode: code_change\n---\n", encoding="utf-8")
-    evidence = {feature_dir.name: "landed via PR #1"}
-
-    if wp_status_first:
-        b.apply_wp_status_backfill(feature_dir, evidence=evidence)
-        settled = _lanes(feature_dir)
-        b.backfill_runtime_state(feature_dir)
-    else:
-        b.backfill_runtime_state(feature_dir)
-        b.apply_wp_status_backfill(feature_dir, evidence=evidence)
-        settled = _lanes(feature_dir)
-        b.backfill_runtime_state(feature_dir)
-
-    assert _lanes(feature_dir) == settled
-    assert settled["WP02"] == "done"
-    assert settled["WP01"] == ("done" if wp_status_first else "claimed")
-    assert b.apply_wp_status_backfill(feature_dir, evidence=evidence).seeded == 0
 
 
 # ---------------------------------------------------------------------------

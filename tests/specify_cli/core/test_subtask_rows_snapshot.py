@@ -4,8 +4,7 @@ The lane-transition guard's subtask-completion authority is the reduced
 event-log ``subtasks`` slot — NOT the ``- [ ] T###`` markdown checkbox, which
 the cutover retires as an incoherent proxy (research D-13: a raw checkbox edit
 without ``mark-status`` showed frozen progress). This file is the NON-VACUOUS
-proof that the rerouted guard reads the snapshot, and that the migration seed
-reader is left intact.
+proof that the rerouted guard reads the snapshot.
 
 Discipline (reviewer guidance):
 
@@ -15,9 +14,6 @@ Discipline (reviewer guidance):
 * Every guard fixture's ``tasks.md`` carries **zero** ``- [ ] T###`` rows (a
   precondition assert): the roster comes from the WP frontmatter ``subtasks:``
   list, so a passing block/unblock case cannot be secretly reading a checkbox.
-* The seed-before-remove (C-010) fixture is the mirror image — it deliberately
-  KEEPS checkboxes and proves the migration reader still folds them to the
-  snapshot; the two fixture families are never conflated.
 """
 
 from __future__ import annotations
@@ -32,11 +28,9 @@ from specify_cli.core.subtask_rows import (
     SubtaskRosterResolutionError,
     UNCHECKED_SUBTASK_ROW,
     authored_subtask_roster,
-    iter_wp_section_subtask_rows,
     unchecked_subtask_ids_from_event_stream,
     unchecked_subtask_ids_from_snapshot,
 )
-from specify_cli.migration.backfill_runtime_state import _subtasks_from_tasks_md
 from specify_cli.status import emit_inner_state_changed
 from specify_cli.status.emit import emit_status_transition
 from specify_cli.status.models import TransitionRequest
@@ -259,27 +253,6 @@ def test_fail_closed_on_silent_snapshot_blocks(tmp_path: Path) -> None:
     assert result == ["T001", "T002", "T003"], (
         f"an authored roster with no snapshot completion must fail-closed (block every id), not fall open to complete; got {result!r}"
     )
-
-
-# ---------------------------------------------------------------------------
-# T054.8 — seed-before-remove (C-010): the migration reader still folds
-# legacy checkboxes to the snapshot. This fixture DELIBERATELY has checkboxes.
-# ---------------------------------------------------------------------------
-
-_TASKS_MD_LEGACY_CHECKBOXES = (
-    "# Tasks\n\n## WP01 - legacy\n- [x] T001 alpha done the legacy way\n- [ ] T002 beta still pending\n- [x] T003 gamma done the legacy way\n"
-)
-
-
-def test_backfill_seed_reader_still_folds_legacy_checkboxes() -> None:
-    # The migration reader (``iter_wp_section_subtask_rows``) is intact and the
-    # backfill seeds subtask completion from the checkboxes (C-010): removing
-    # checkboxes from canonical missions did not break the migration seed path.
-    rows = list(iter_wp_section_subtask_rows(_TASKS_MD_LEGACY_CHECKBOXES, "WP01"))
-    assert rows == [("T001", True), ("T002", False), ("T003", True)]
-
-    seeded = _subtasks_from_tasks_md(_TASKS_MD_LEGACY_CHECKBOXES, "WP01")
-    assert seeded == {"T001": Lane.DONE, "T002": Lane.PLANNED, "T003": Lane.DONE}
 
 
 # ---------------------------------------------------------------------------

@@ -332,7 +332,7 @@ def test_review_cycle_wp_dir_shape_is_wp_slug_keyed(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# CLI surface (human + --json + --mission), mirroring test_cutover_doctor.py.
+# CLI surface (human + --json + --mission).
 # ---------------------------------------------------------------------------
 
 

@@ -759,24 +759,10 @@ def test_accept_lenient_records_lenient_in_history(ready_accept_checkouts):
     assert meta["acceptance_history"][-1]["lenient"] is True
 
 
-def test_accept_commits_metadata_matrix_and_cutover_only_in_owned(ready_accept_checkouts, monkeypatch):
-    from specify_cli.core.owned_mission import resolve_owned_mission
-    from specify_cli.migration import runtime_state_cutover
-
-    cutovers = []
-    real_stamp = runtime_state_cutover.stamp_accept_cutover
-
-    def capture_stamp(*args, **kwargs):
-        result = real_stamp(*args, **kwargs)
-        cutovers.append(result)
-        return result
-
-    monkeypatch.setattr(runtime_state_cutover, "stamp_accept_cutover", capture_stamp)
+def test_accept_commits_metadata_and_matrix_only_in_owned(ready_accept_checkouts):
     primary, owned, sibling, slug = ready_accept_checkouts
     before = snapshot(primary), snapshot(sibling)
     head = git(owned, "rev-parse", "HEAD")
-    event_path = owned / "kitty-specs" / slug / "status.events.jsonl"
-    events_before = event_path.read_bytes()
     result = run_owned_accept(owned, slug)
     assert (snapshot(primary), snapshot(sibling)) == before
     assert result.exit_code == 0, result.output
@@ -785,60 +771,8 @@ def test_accept_commits_metadata_matrix_and_cutover_only_in_owned(ready_accept_c
     meta = json.loads(git(owned, "show", f"HEAD:kitty-specs/{slug}/meta.json"))
     assert meta["acceptance_history"]
     assert meta["accept_commit"]
-    assert meta.get("status_phase") == "1", cutovers
-    assert event_path.read_bytes() != events_before
-    assert cutovers[0].seeded_count > 0
     matrix = json.loads(git(owned, "show", f"HEAD:kitty-specs/{slug}/acceptance-matrix.json"))
     assert matrix["negative_invariants"][0]["result"] == "deferred_to_consolidation"  # #5464: judged at landing
-    assert (snapshot(primary), snapshot(sibling)) == before
-    accepted = snapshot(primary), snapshot(owned), snapshot(sibling)
-    repeated = real_stamp(event_path.parent, owned=resolve_owned_mission(primary, owned, slug))
-    assert repeated.flipped and repeated.seeded_count == 0
-    assert (snapshot(primary), snapshot(owned), snapshot(sibling)) == accepted
-
-
-@pytest.mark.parametrize("wrong_leg", ["metadata", "status"])
-def test_owned_cutover_refuses_foreign_anchor_before_seed(ready_accept_checkouts, wrong_leg):
-    from mission_runtime import ActionContextError
-    from specify_cli.core.owned_mission import resolve_owned_mission
-    from specify_cli.migration.runtime_state_cutover import stamp_accept_cutover
-
-    primary, owned, sibling, slug = ready_accept_checkouts
-    context = resolve_owned_mission(primary, owned, slug)
-    own_dir = context.mission_dir
-    foreign = primary / "kitty-specs" / slug
-    before = snapshot(primary), snapshot(owned), snapshot(sibling)
-    with pytest.raises(ActionContextError) as refused:
-        stamp_accept_cutover(
-            foreign if wrong_leg == "metadata" else own_dir,
-            status_feature_dir=foreign if wrong_leg == "status" else own_dir,
-            owned=context,
-        )
-    assert refused.value.code == "OWNED_MISSION_PATH_REFUSED"
-    assert (snapshot(primary), snapshot(owned), snapshot(sibling)) == before
-
-
-@pytest.mark.parametrize("failure", ["verification", "exception"])
-def test_owned_accept_reports_unsuccessful_cutover(ready_accept_checkouts, monkeypatch, failure):
-    from specify_cli.migration import runtime_state_cutover
-    from specify_cli.migration.backfill_runtime_state import VerifyResult
-
-    primary, owned, sibling, slug = ready_accept_checkouts
-
-    def failed_stamp(*args, **kwargs):
-        if failure == "exception":
-            raise OSError("synthetic stamp failure")
-        return runtime_state_cutover.CutoverResult(
-            slug=slug,
-            flipped=False,
-            verify=VerifyResult(ok=False, wp_count=1, mismatches=("synthetic stamp failure",)),
-        )
-
-    monkeypatch.setattr(runtime_state_cutover, "stamp_accept_cutover", failed_stamp)
-    before = snapshot(primary), snapshot(sibling)
-    result = run_owned_accept(owned, slug)
-    assert result.exit_code == 1, result.output
-    assert "synthetic stamp failure" in json.loads(result.stdout)["error"]
     assert (snapshot(primary), snapshot(sibling)) == before
 
 

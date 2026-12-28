@@ -1,24 +1,19 @@
 """The single sanctioned protected-flow bookkeeping-commit surface (#2280 / PR #2281).
 
-Three flows land a post-completion bookkeeping commit on a (possibly protected)
+Two flows land a post-completion bookkeeping commit on a (possibly protected)
 branch:
 
 * the **merge executor** (``merge/executor.py``) — the done-transition
-  bookkeeping that persists status events before worktree teardown (INV-5);
+  bookkeeping that persists status events before worktree teardown (INV-5); and
 * the **retrospective terminus** (``post_merge/retrospective_terminus.py``) —
   which commits the auto-captured ``retrospective.yaml`` + its event-log append
   and runs from BOTH the ``spec-kitty consolidate`` path AND the ``mission close``
-  path; and
-* the **birth-cutover coord seed** (``merge/executor.py`` again) — the
-  ``STATUS_STATE`` coord-partition seed-events reconcile.
+  path.
 
-The first two go through :func:`commit_merge_bookkeeping` (PRIMARY partition);
-the third goes through :func:`commit_coord_seed_bookkeeping` (COORD partition).
-Both are thin named entry points that fill in a partition ``kind`` and delegate
-to the ONE shared :func:`_commit_bookkeeping` core — so there is still a SINGLE
-``GuardCapability.MERGE_BOOKKEEPING`` protected-flow commit surface (one guarded
-call site, kind-parameterized), rather than a second guard-capability call site
-outside this module (the #1850 guard-bypass class the architectural ratchet in
+Both go through :func:`commit_merge_bookkeeping` (PRIMARY partition), so there is
+a SINGLE ``GuardCapability.MERGE_BOOKKEEPING`` protected-flow commit surface, not
+a second guard-capability call site outside this module (the #1850 guard-bypass
+class the architectural ratchet in
 ``tests/architectural/test_guard_capability_call_sites.py`` defends against).
 
 The seam is a thin, policy-free wrapper: it performs the guarded commit and
@@ -39,20 +34,13 @@ from mission_runtime import (
 )
 
 from specify_cli.core.commit_guard import GuardCapability
-from specify_cli.core.git_ops import get_current_branch
 from specify_cli.git.commit_helpers import CommitResult, preflight_commit, safe_commit
 
 # The DEFAULT partition selector: the PRIMARY done-transitions bookkeeping the
 # merge executor and retrospective terminus land (status/meta/baseline
 # artifacts, the captured retrospective) all resolve the PRIMARY ``target_branch``
 # ref via :func:`resolve_placement_only` for every topology, because
-# ``PRIMARY_METADATA`` is a primary-partition kind. Callers that commit a
-# NON-primary artifact (e.g. the birth-cutover ``STATUS_STATE`` coord-seed
-# events) pass their own ``kind`` so ``resolve_placement_only`` routes to the
-# topology-correct destination (the coordination branch under coordination
-# topology) — one kind-parameterized seam, not a duplicated write path. The
-# committed paths are never re-classified; ``kind`` selects the destination the
-# placement port already owns.
+# ``PRIMARY_METADATA`` is a primary-partition kind.
 _BOOKKEEPING_COMMIT_KIND = MissionArtifactKind.PRIMARY_METADATA
 
 
@@ -114,57 +102,17 @@ def commit_merge_bookkeeping(
         when ``mission_slug`` cannot be resolved and no ``branch`` degrade
         path was supplied.
     """
-    return _commit_bookkeeping(
+    if destination_ref_override is not None:
+        target = CommitTarget(ref=destination_ref_override)
+    else:
+        target = _resolve_bookkeeping_commit_target(repo_root, mission_slug, branch)
+    return safe_commit(
         repo_root=repo_root,
         worktree_root=worktree_root,
-        mission_slug=mission_slug,
+        target=target,
         message=message,
         paths=paths,
-        branch=branch,
-        kind=_BOOKKEEPING_COMMIT_KIND,
-        destination_ref_override=destination_ref_override,
-    )
-
-
-def commit_coord_seed_bookkeeping(
-    *,
-    repo_root: Path,
-    worktree_root: Path,
-    mission_slug: str,
-    message: str,
-    paths: tuple[Path, ...],
-    branch: str | None = None,
-) -> CommitResult:
-    """Commit ``paths`` as the COORD-partition birth-cutover seed bookkeeping.
-
-    The same authorized ``GuardCapability.MERGE_BOOKKEEPING`` flow as
-    :func:`commit_merge_bookkeeping`, but selects
-    ``MissionArtifactKind.STATUS_STATE`` so the placement port routes the
-    destination to the topology-correct COORD ref (the coordination branch under
-    coordination topology) instead of the PRIMARY ``target_branch``. That is why
-    the birth-cutover seed commit lands on the coord worktree's own HEAD with no
-    ``SafeCommitHeadMismatch`` -- ONE kind-parameterized seam, not a second
-    guard-capability call site (#2884, superseding PR #2920 review F1's direct
-    ``safe_commit`` workaround, which had wrongly concluded this surface could
-    not serve a non-primary partition).
-
-    ``branch`` is the same degrade-path-only fallback as the sibling entry point
-    (used solely if placement resolution cannot resolve ``mission_slug``). Unlike
-    the sibling's callers, this one writes in a checkout of its own (the
-    coordination worktree), not the repository root checkout: when
-    ``worktree_root`` holds ``branch``, that degrade stands even with no
-    ``meta.json`` in the repository root checkout, where the absent-metadata guard
-    (#8176) refuses every other degrade as a guess at the root's branch.
-    """
-    return _commit_bookkeeping(
-        repo_root=repo_root,
-        worktree_root=worktree_root,
-        mission_slug=mission_slug,
-        message=message,
-        paths=paths,
-        branch=branch,
-        kind=MissionArtifactKind.STATUS_STATE,
-        branch_is_worktree_branch=branch is not None and get_current_branch(worktree_root) == branch,
+        capability=GuardCapability.MERGE_BOOKKEEPING,
     )
 
 
@@ -186,7 +134,7 @@ def preflight_merge_bookkeeping(
     (``spec-kitty archive reclaim``, #4041). Raises whatever the placement resolution or
     :func:`preflight_commit` raises.
     """
-    target = _resolve_bookkeeping_commit_target(repo_root, mission_slug, branch, _BOOKKEEPING_COMMIT_KIND)
+    target = _resolve_bookkeeping_commit_target(repo_root, mission_slug, branch)
     preflight_commit(
         repo_root=repo_root,
         worktree_root=worktree_root,
@@ -197,53 +145,8 @@ def preflight_merge_bookkeeping(
     )
 
 
-def _commit_bookkeeping(
-    *,
-    repo_root: Path,
-    worktree_root: Path,
-    mission_slug: str,
-    message: str,
-    paths: tuple[Path, ...],
-    branch: str | None,
-    kind: MissionArtifactKind,
-    destination_ref_override: str | None = None,
-    branch_is_worktree_branch: bool = False,
-) -> CommitResult:
-    """Shared core for the two named bookkeeping entry points.
-
-    Resolves the destination for ``kind`` through the placement port
-    (:func:`_resolve_bookkeeping_commit_target`) and lands the single guarded
-    ``GuardCapability.MERGE_BOOKKEEPING`` commit. ``kind`` selects only the
-    partition destination (``PRIMARY_METADATA`` -> primary ``target_branch`` for
-    every topology; a non-primary kind -> the topology-routed ``destination_ref``)
-    -- it never re-classifies the committed paths. ``destination_ref_override``,
-    when supplied, is the AUTHORITATIVE resolved target that supersedes the
-    (possibly stale-meta) placement resolution for a ``PRIMARY_METADATA`` merge
-    housekeeping commit (see :func:`commit_merge_bookkeeping`).
-    """
-    if destination_ref_override is not None:
-        target = CommitTarget(ref=destination_ref_override)
-    else:
-        target = _resolve_bookkeeping_commit_target(repo_root, mission_slug, branch, kind, branch_is_worktree_branch=branch_is_worktree_branch)
-    return safe_commit(
-        repo_root=repo_root,
-        worktree_root=worktree_root,
-        target=target,
-        message=message,
-        paths=paths,
-        capability=GuardCapability.MERGE_BOOKKEEPING,
-    )
-
-
-def _resolve_bookkeeping_commit_target(
-    repo_root: Path, mission_slug: str, branch: str | None, kind: MissionArtifactKind, *, branch_is_worktree_branch: bool = False
-) -> CommitTarget:
+def _resolve_bookkeeping_commit_target(repo_root: Path, mission_slug: str, branch: str | None) -> CommitTarget:
     """Resolve this surface's commit target via the placement port (FR-003).
-
-    ``kind`` selects the partition: ``PRIMARY_METADATA`` resolves the primary
-    ``target_branch``; a non-primary kind (e.g. ``STATUS_STATE``) resolves the
-    topology-routed ``destination_ref`` (the coordination branch under
-    coordination topology).
 
     Resolution is attempted first regardless of ``branch`` — a resolvable
     mission (``meta.json`` present) returns the placement-port target even
@@ -254,4 +157,4 @@ def _resolve_bookkeeping_commit_target(
     ``ActionContextError`` (fail-closed — never silently degrades to a null
     ref).
     """
-    return resolve_write_target_or_degrade(repo_root, mission_slug, kind=kind, degrade_ref=branch, degrade_ref_is_callers_checkout=branch_is_worktree_branch)
+    return resolve_write_target_or_degrade(repo_root, mission_slug, kind=_BOOKKEEPING_COMMIT_KIND, degrade_ref=branch)

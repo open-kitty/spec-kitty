@@ -4,7 +4,7 @@
 unprotected target (``mission_branch == target_branch``), consolidate lands
 no git merge and deletes no branch. Drives the REAL executor phase functions
 (``_phase_merge_lanes``, ``_phase_mission_to_target``,
-``_delete_mission_branch``, ``_run_has_code_wps``) against a minimal but
+``_delete_mission_branch``) against a minimal but
 real git repo -- the established ``_MergeRunState``-construction pattern this
 test suite already uses (``tests/consolidation/test_coordination_flatten_on_branch_delete.py``).
 """
@@ -22,7 +22,6 @@ import pytest
 from specify_cli.consolidation import executor as ex
 from specify_cli.consolidation.state import ConsolidationState
 from specify_cli.consolidation import (
-    phase_bookkeeping,
     phase_teardown,
 )
 
@@ -261,79 +260,6 @@ def test_phase_merge_lanes_skips_the_repo_root_lane_even_when_not_lane_based_pla
 
 
 # ---------------------------------------------------------------------------
-# _run_has_code_wps: the WP-kind question sees the real code WP
-# ---------------------------------------------------------------------------
-
-
-def test_run_has_code_wps_true_for_a_single_branch_manifest_with_a_code_wp(repo_root_repo: Path) -> None:
-    run = _build_run(repo_root_repo, _repo_root_lanes_manifest())
-
-    assert phase_bookkeeping._run_has_code_wps(run) is True
-
-
-def test_run_has_code_wps_false_for_a_genuinely_planning_only_manifest(repo_root_repo: Path) -> None:
-    feature_dir = repo_root_repo / "kitty-specs" / _SLUG
-    (feature_dir / "tasks" / "WP01-test.md").write_text(
-        "---\nwork_package_id: WP01\ntitle: Docs\nexecution_mode: planning_artifact\nowned_files:\n- kitty-specs/**\n---\n\nBody.\n",
-        encoding="utf-8",
-    )
-    _git(repo_root_repo, "add", "-A")
-    _git(repo_root_repo, "commit", "-q", "-m", "convert WP01 to planning_artifact")
-    run = _build_run(repo_root_repo, _repo_root_lanes_manifest())
-
-    assert phase_bookkeeping._run_has_code_wps(run) is False
-
-
-def test_run_has_code_wps_false_for_a_legacy_wp_with_no_execution_mode(repo_root_repo: Path) -> None:
-    """Review cycle-2 fix (issue 2): a WP file with NO ``execution_mode`` at
-    all (legacy shape) must NOT flip a lane-planning-only manifest into "has
-    code" -- ``infer_execution_mode`` DEFAULTS an ambiguous, signal-free body
-    to ``code_change``, which the prior ``entry.metadata.execution_mode or
-    WorkProductKind.CODE_CHANGE`` wrongly trusted as real code (the exact
-    shape of ``test_merge_lane_planning_data_loss.py::
-    test_planning_only_bookkeeping_reaches_target_branch``'s WP fixtures --
-    no ``execution_mode``, a plain "Body." with no path/signal words)."""
-    feature_dir = repo_root_repo / "kitty-specs" / _SLUG
-    (feature_dir / "tasks" / "WP01-test.md").write_text(
-        "---\nwork_package_id: WP01\ntitle: Untyped legacy WP\nagent: researcher-ryan\ndependencies: []\n---\n\nBody.\n",
-        encoding="utf-8",
-    )
-    _git(repo_root_repo, "add", "-A")
-    _git(repo_root_repo, "commit", "-q", "-m", "convert WP01 to an untyped legacy WP")
-    run = _build_run(repo_root_repo, _repo_root_lanes_manifest())
-
-    assert phase_bookkeeping._run_has_code_wps(run) is False
-
-
-def test_run_has_code_wps_true_for_a_legacy_lanes_mission_with_a_body_inferred_code_wp(repo_root_repo: Path) -> None:
-    """Review cycle-3 fix (issue 1): the reviewer's fixture. A LANES-topology
-    mission with a real, non-repo-root code lane (``lane-a``) holding WP01,
-    whose frontmatter has NO ``execution_mode`` but whose body genuinely
-    evidences code (``src/parser.py`` / ``tests/test_parser.py``). This
-    normalizes to ``code_change`` / ``mode_source == "inferred_legacy"`` --
-    the SAME shape the cycle-2 fix's frontmatter-only filter wrongly
-    excluded, over-correcting past the untyped-bare-default case above. The
-    lane-shape floor (``has_code_lanes`` -- a real code lane always means
-    code) must make this True regardless of that per-WP ambiguity."""
-    feature_dir = repo_root_repo / "kitty-specs" / _SLUG
-    (feature_dir / "tasks" / "WP01-test.md").write_text(
-        "---\nwork_package_id: WP01\ntitle: Parser\nagent: researcher-ryan\ndependencies: []\n---\n\nImplement `src/parser.py` and add `tests/test_parser.py`.\n",
-        encoding="utf-8",
-    )
-    _git(repo_root_repo, "add", "-A")
-    _git(repo_root_repo, "commit", "-q", "-m", "convert WP01 to a body-inferred legacy code WP")
-    manifest = SimpleNamespace(
-        mission_slug=_SLUG,
-        target_branch="trunk",
-        mission_branch="kitty/mission-legacy-lanes",
-        lanes=[SimpleNamespace(lane_id="lane-a", wp_ids=["WP01"])],
-    )
-    run = _build_run(repo_root_repo, manifest, planning_artifact_only=False)
-
-    assert phase_bookkeeping._run_has_code_wps(run) is True
-
-
-# ---------------------------------------------------------------------------
 # --skip-lanes control (T020): the synthesized no-lane manifest is the SAME
 # repo-root / mission_branch==target_branch shape this WP's guards key on --
 # it must keep working, unaffected.
@@ -344,13 +270,10 @@ def test_skip_lanes_synthesized_manifest_is_unaffected_by_the_wp04_guards(repo_r
     """``_synthesize_no_lane_manifest`` (T021/FR-012, ``--skip-lanes``) builds
     a manifest with the SAME shape this WP's guards key on: one
     ``PLANNING_LANE_ID`` lane, ``mission_branch == target_branch``. Confirm
-    the three WP04 guards (``_delete_mission_branch``,
-    ``_phase_mission_to_target``, ``_run_has_code_wps``) all still resolve
-    sanely against it: the target branch is never deleted, the mission-to-
-    target phase is correctly a no-op (nothing to merge — the WPs already
-    live on the target), and the WP-kind question reflects this mission's
-    real, EXPLICITLY-typed code WP -- none of this WP's changes regress
-    ``--skip-lanes``."""
+    the two WP04 guards (``_delete_mission_branch``,
+    ``_phase_mission_to_target``) still resolve
+    sanely against it: the target branch is never deleted, and the mission-to-
+    target phase is a no-op (nothing to merge: the WPs already live on the target)."""
     from specify_cli.consolidation.executor import _synthesize_no_lane_manifest
     from specify_cli.status.emit import emit_status_transition
     from specify_cli.status.models import TransitionRequest
@@ -390,5 +313,3 @@ def test_skip_lanes_synthesized_manifest_is_unaffected_by_the_wp04_guards(repo_r
     result = phase_teardown._delete_mission_branch(run)
     assert result is True
     assert _branch_exists(repo_root_repo, "trunk")
-
-    assert phase_bookkeeping._run_has_code_wps(run) is True

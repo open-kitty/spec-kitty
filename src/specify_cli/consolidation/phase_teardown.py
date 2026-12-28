@@ -498,7 +498,7 @@ def _late_window_base(run: _MergeRunState) -> str | None:
     A first run does have that record: the mission branch tip read just before it was integrated into
     the target (``run.coord_landing_tip``, :func:`~run_state.unproven_coord_window_base`).
     Everything at or before it is part of the landing; the window then judges everything after it --
-    the merge's own done-recording and birth-cutover writes (landed by the union, so a clean run
+    the merge's own done-recording writes (landed by the union, so a clean run
     still projects and commits nothing) and any commit another writer made meanwhile. Starting at
     the landing, not the pre-mutation snapshot, keeps the lane consolidation's own PRIMARY artifacts
     that the target later changed out of the window (#7491). It is never
@@ -1204,8 +1204,8 @@ def _prove_retained_coordination_window(run: _MergeRunState) -> None:
     """Advance the landed-coordination ref over a RETAINED branch's late window, once proven (#7956).
 
     A retained coordination triple never reaches teardown, so the late window that would advance the
-    landed-coordination ref (#4041) past the merge's own post-landing writes (the birth-cutover seed
-    commit) never runs, and a later ``archive reclaim`` refuses every retained Mission. This runs the
+    landed-coordination ref (#4041) past the merge's own post-landing writes
+    never runs, and a later ``archive reclaim`` refuses every retained Mission. This runs the
     same read-only proof teardown runs before it deletes -- the window base, the outside-the-Mission
     check, the per-directory landed assertion, all at one read tip -- and only then advances the ref
     through :func:`_advance_approved_tip`. It never projects or commits: the branch is kept, so an

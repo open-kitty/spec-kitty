@@ -1161,28 +1161,18 @@ def _defer_fan_out(
 
 
 def _collapse_alias_in_transaction(
-    feature_dir: Path,
     request: TransitionRequest,
     *,
     mission_slug: str,
     mission_id: str | None,
     from_lane: str,
-    prepared: PreparedTransition,
 ) -> StatusEvent:
-    """Alias-collapse no-op arm of the single door (C-007): mirror only, nothing appended.
+    """Alias-collapse no-op arm of the single door (C-007): nothing appended.
 
-    The pipeline only *requests* the phase-gated frontmatter mirror
-    (``mirror_frontmatter_lane``); the shell performs it here -- the same
-    ``_mirror_phase1_frontmatter_lane`` write the arm always did, still the
-    tree's only ``write_frontmatter`` of ``lane`` (the 2093 invariant). The
-    persisted arm of this shell never mirrored (a frontmatter write on the
-    coord worktree would dirty the coord tree, #2939), and still does not.
     Returns the same unpersisted synthetic same-lane event as before.
     """
     if request.wp_id is None:  # guarded by the pipeline; keeps the type invariant explicit
         raise TypeError("transactional status emit requires wp_id")
-    if prepared.mirror_frontmatter_lane:
-        _emit._mirror_phase1_frontmatter_lane(feature_dir, request.wp_id, prepared.resolved_lane)
     synthetic: StatusEvent = _emit.build_status_event(
         mission_slug=mission_slug,
         wp_id=request.wp_id,
@@ -1763,12 +1753,10 @@ def emit_status_transition_transactional(
         )
         if prepared.event is None:
             return _collapse_alias_in_transaction(
-                txn.feature_dir,
                 request,
                 mission_slug=mission_slug,
                 mission_id=identity.mission_id,
                 from_lane=from_lane,
-                prepared=prepared,
             )
         event = prepared.event
         txn.append_events(_durability_unit(prepared, event))

@@ -664,25 +664,6 @@ def test_release_wheel_gate_counts_the_assets_and_skills_and_refuses_a_governanc
     assert "git ls-files src/doctrine" not in run
 
 
-def test_release_readiness_cutover_guard_uses_public_lock_dependencies() -> None:
-    workflow = load_workflow("release-readiness.yml")
-    job = workflow["jobs"]["cutover-guard"]
-    job_dump = repr(job)
-
-    assert "pip install -e ." not in job_dump
-    assert "git+https" not in job_dump
-    assert ".cutover-deps" not in job_dump
-    assert "grep -vE" not in job_dump
-
-    install = next(step for step in job["steps"] if step.get("name") == "Install the source-only guard environment")
-    assert "uv export --frozen --no-dev" in install["run"]
-    assert "python -m pip install -r .cutover-requirements.lock.txt" in install["run"]
-
-    guard = next(step for step in job["steps"] if step.get("name") == "Run cutover guard (fail-closed on any un-cut-over mission)")
-    assert "PYTHONPATH=src" in guard["run"]
-    assert "from specify_cli.cli.commands.cutover_guard import cutover_guard" in guard["run"]
-
-
 def _legacy_expected_paths() -> set[str]:
     # The retired pre-fork producer is registered `never-restore` in lockstep
     # with its file retirement (FR-017 / C-010), so it joins the legacy cover set.

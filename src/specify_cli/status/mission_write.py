@@ -272,7 +272,6 @@ def mission_write_lock(
     * ``migration/backfill_merged_at.py``: ``_stamp`` (the pre-#4090 ``merged_at`` backfill, #7433)
     * ``migration/mission_state.py``: ``_repair_mission``, ``_repair_events_phase``, ``_repair_meta_phase``,
       ``_repair_quarantine_phase``
-    * ``migration/runtime_state_cutover.py``: ``_flip_phase``
     * ``upgrade/feature_meta.py``: ``write_feature_meta``
     * ``upgrade/migrations/m_0_13_8_target_branch.py``: ``TargetBranchMigration.apply``
     * ``upgrade/migrations/m_2_0_6_consistency_sweep.py``: the meta, work-package and ``tasks.md`` repairs

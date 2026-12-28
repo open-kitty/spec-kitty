@@ -495,26 +495,3 @@ def test_skipped_subtask_is_never_in_a_full_reset(tmp_path: Path, monkeypatch: p
     assert record.get("scope") == "full"
     assert record.get("reset") == ["T001"]
     assert record.get("previously_completed") == ["T001"]
-
-
-# --------------------------------------------------------------------------- #
-# Cutover pin — the new key counts as runtime evidence (harmless, pinned)
-# --------------------------------------------------------------------------- #
-
-
-def test_rollback_reset_counts_as_runtime_evidence_for_cutover() -> None:
-    """A PLANNED event carrying ``rollback_reset`` beside ``lane_head`` counts as runtime evidence.
-
-    ``cutover_eligibility._policy_metadata_carries_runtime_evidence`` treats every key other
-    than the provenance stamps (``lane_head``, ``wp_window``) as runtime evidence, so the new
-    record makes the PLANNED event count. That is harmless: a WP can only be rolled back to
-    ``planned`` after it left ``planned``, and that move (a claim) already carried policy
-    metadata that counts, so the WP's eligibility verdict cannot change. Pinned here so a
-    change to either side is a deliberate decision (research R-6).
-    """
-    from specify_cli.status.cutover_eligibility import _policy_metadata_carries_runtime_evidence
-
-    record = {"scope": "full", "reset": ["T001"], "previously_completed": ["T001"], "reason": "x"}
-    assert _policy_metadata_carries_runtime_evidence({"rollback_reset": record, "lane_head": "abc123"}) is True
-    # Control: the provenance stamp alone does not count.
-    assert _policy_metadata_carries_runtime_evidence({"lane_head": "abc123"}) is False

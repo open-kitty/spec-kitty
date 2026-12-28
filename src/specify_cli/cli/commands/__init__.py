@@ -193,12 +193,6 @@ def _register_context(app: typer.Typer) -> None:
     app.add_typer(context_module.app, name="context")
 
 
-def _register_cutover_guard(app: typer.Typer) -> None:
-    from . import cutover_guard as cutover_guard_module
-
-    app.command(name="cutover-guard", help="Diff-scoped fail-closed cut-over gate (pre-merge required check).")(cutover_guard_module.cutover_guard)
-
-
 def _register_doctor(app: typer.Typer) -> None:
     from . import doctor as doctor_module
 
@@ -450,7 +444,6 @@ _ALL_COMMAND_REGISTRARS: tuple[_CommandRegistrar, ...] = (
     _register_config,
     _register_charter,
     _register_context,
-    _register_cutover_guard,
     _register_doctor,
     _register_docs,
     _register_events,
@@ -495,7 +488,6 @@ _COMMAND_REGISTRARS: dict[str, _CommandRegistrar] = {
     "config": _register_config,
     "charter": _register_charter,
     "context": _register_context,
-    "cutover-guard": _register_cutover_guard,
     "doctor": _register_doctor,
     "docs": _register_docs,
     "events": _register_events,

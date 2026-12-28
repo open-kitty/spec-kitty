@@ -295,8 +295,8 @@ def lane_never_started(events: Sequence[StatusEvent], wp_ids: Iterable[str]) -> 
 
     Migration-synthesized events COUNT here, unlike in
     :func:`_entered_implementation` and the :func:`resolve_canceled_wp` early
-    return. The backfill mints a seed ``planned -> claimed`` only from real
-    legacy claim state (``migration/backfill_runtime_state._resolve_anchor``),
+    return. The retired runtime-state backfill minted a seed ``planned -> claimed`` only from
+    real legacy claim state,
     so a seed is evidence that the WP did start and a branch may have existed.
     Those two reconstruct work windows inside a branch that exists, where a
     seed opens no window; this predicate decides whether a branch ever existed.

@@ -457,26 +457,7 @@ The status model used a phased rollout. As of 3.0, **Phase 2 is the active and o
 
 **Default**: Phase 2 (event-log authority). Frontmatter lane is no longer written or read by active runtime commands.
 
-### Configuration
-
-**Global default** (`.kittify/config.yaml`):
-
-```yaml
-status:
-  phase: 1  # 0=hardening, 1=dual-write, 2=read-cutover
-```
-
-**Per-feature override** (`kitty-specs/<feature>/meta.json`):
-
-```json
-{
-  "status_phase": 2
-}
-```
-
-**Precedence**: meta.json > config.yaml > built-in default (1)
-
-**On 0.1x branches**: Phase is capped at 2 (maximum). Reconcile `--apply` is disabled.
+Nothing reads a phase setting any more: a `status.phase` entry in `.kittify/config.yaml` and a `status_phase` key in an older Mission's `meta.json` are ignored.
 
 ### Migration Workflow
 
@@ -554,7 +535,7 @@ operator's behalf records the same four keys with `role: "system"`:
 | the consolidation approval replay and done mark, and the done-write refusal probe (a dry request that is never persisted) | `merge` |
 | the `--skip-review-artifact-check` override annotation | the resolved operator identity |
 | `--attest-approved-reviewed` and `--attest-canceled-superseded` | the resolved operator identity |
-| `migrate backfill-wp-status`, `backfill-runtime-state` and `verdict-provenance` seeds | `migration:<id>` |
+| `migrate backfill-wp-status` and `verdict-provenance` seeds (and, in older logs, the retired runtime-state backfill's) | `migration:<id>` |
 
 `profile` and `model` are always `null` for a system write: there is no dispatch
 binding, and nothing is filled in from a plan or a default. `tool` carries the
@@ -613,7 +594,7 @@ the gate resolves each WP's implementation/review windows from its own
 `in_progress` -- and a *closing* transition -- `for_review`/cancel --
 carried), bounding exactly which lane commits belong to which WP's work
 sessions. Events synthesized by a migration (actor `migration:...`, e.g. the
-birth-cutover backfill seeds) never open, close or extend a window. Lanes that
+seeds the retired runtime-state backfill left in older logs) never open, close or extend a window. Lanes that
 are not mixed never read this stamp -- the ordinary consolidation path is
 unchanged for them.
 
@@ -666,9 +647,7 @@ per WP is the one the gate reads. A FAIL and an
 infrastructure REFUSE still stand. A later governed transition of the WP voids
 the attestation. The attestation applies only to a WP canceled with operator
 provenance; any other WP id is refused before anything is recorded. `--dry-run`
-records nothing and says so. The attestation's `policy_metadata` key also counts
-as event-log runtime evidence for the birth cutover
-(`status/cutover_eligibility.py`), like any key other than `lane_head`. See ADR
+records nothing and says so. See ADR
 [2026-09-29-1](../adr/3.x/2026-09-29-1-closed-world-refuse-on-mixed-lanes.md).
 
 **Known, accepted residuals.** Attribution works per commit window and per
@@ -731,7 +710,7 @@ Several agents can write one Mission checkout at once (#5819). Two rules keep th
 kitty-specs/<feature>/
   status.events.jsonl    # CANONICAL: append-only event log
   status.json            # DERIVED: materialized snapshot (regenerable)
-  meta.json              # Mission metadata (includes optional status_phase)
+  meta.json              # Mission metadata (an older Mission may carry a `status_phase` stamp nothing reads)
   tasks/
     WP01-name.md         # DERIVED: frontmatter lane is compatibility view
     WP02-name.md

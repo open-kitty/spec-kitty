@@ -235,8 +235,8 @@ def _check_accepted_content_unchanged(repo_root: Path, mission_slug: str, accept
         )
 
 
-#: The ``meta.json`` keys ``spec-kitty accept`` writes (``record_acceptance``, and the status
-#: cutover it stamps): the only keys that may differ from the accepted commit's copy.
+#: The ``meta.json`` keys ``spec-kitty accept`` writes (``record_acceptance``; an earlier
+#: accept also wrote ``status_phase``): the only keys that may differ from the accepted commit's copy.
 _ACCEPTANCE_META_KEYS = frozenset({"accepted_at", "accepted_by", "acceptance_mode", "accepted_from_commit", "accept_commit", "acceptance_history", "status_phase"})
 _ABSENT = object()
 

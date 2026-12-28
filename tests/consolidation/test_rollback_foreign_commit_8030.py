@@ -74,7 +74,7 @@ class _Kind:
 
 _LANES_TARGET = _Kind("lanes", "target", "_phase_commit_and_assert")
 _COORD_TARGET = _Kind("coord", "target", "_phase_commit_and_assert")
-_COORD_COORD = _Kind("coord", "coord", "_phase_record_done_and_project")
+_COORD_COORD = _Kind("coord", "coord", "_phase_bake_and_pre_target_done")
 _LANES_MISSION = _Kind("lanes", "coord", "_phase_bake_and_pre_target_done")
 
 _DOOR_KINDS = (_LANES_TARGET, _COORD_COORD)

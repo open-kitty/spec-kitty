@@ -140,7 +140,6 @@ def evidence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Evidence:
         ("_collect_summary_with_optional_repair", h.collect),
         ("perform_acceptance", h.perform),
         ("resolve_acceptance_actor", lambda _actor: "tester"),
-        ("_stamp_birth_cutover_for_accept", h.stamp),
         ("_record_pr_merge_for_accept", h.record_pr_merge),
         ("_run_residual_acceptance_commit", h.residual),
         ("run_origin_gate", h.origin_gate),

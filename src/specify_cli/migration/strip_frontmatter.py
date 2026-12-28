@@ -13,8 +13,7 @@ from __future__ import annotations
 #   - the ``review_artifact_override_*`` quartet: the exact frontmatter keys the
 #     review-override writer emitted, enumerated concretely, never glob-guessed.
 #   - ``reviewer_shell_pid``: the reviewer-side claim PID.
-#   - ``history`` and ``progress``: retired fields with no reader left (see
-#     ``backfill_runtime_state.assert_zero_readers``); old files still carry them.
+#   - ``history`` and ``progress``: retired fields with no reader left; old files still carry them.
 MUTABLE_FIELDS: frozenset[str] = frozenset(
     {
         "lane",

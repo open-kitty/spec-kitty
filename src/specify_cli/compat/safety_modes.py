@@ -64,7 +64,6 @@ _DOCTOR_REPORT_SUBCOMMANDS: frozenset[str] = frozenset(
         "command-files",
         "contracts",
         "coordination",
-        "cutover",
         "decisions",
         "env-file",
         "event-logs",

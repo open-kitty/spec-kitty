@@ -390,28 +390,6 @@ from .dup_key_repair import (
     plan_artifact_repair,
 )
 
-# WP03/WP04 (runtime-state-birth-cutover-all-paths-01KYH654): the cut-over
-# predicate reaches its src/ consumer (``cli.commands.cutover_guard``) through
-# this package surface, not by importing the submodule directly -- the status
-# boundary is load-bearing here, since ``cutover_eligibility`` already carries a
-# deferred local import of ``migration.backfill_runtime_state`` to break a cycle.
-# Only the symbols an src/ caller actually consumes are re-exported (the verdict
-# type, the predicate, and the guard's pre-accept note and block reasons); the
-# corpus-lock helpers stay submodule-private so the dead-symbol gate keeps
-# holding them honest.
-from .cutover_eligibility import (
-    PRE_ACCEPT_EXEMPT_NOTE,
-    REASON_ABSENT_MISSION_ID,
-    REASON_LEGACY_FRONTMATTER,
-    REASON_LEGACY_UNDECIDABLE,
-    REASON_META_DUPLICATE_KEYS,
-    REASON_PHASE_MALFORMED,
-    REASON_TERMINAL_MALFORMED,
-    REASON_TERMINAL_UNSTAMPED,
-    CutOverVerdict,
-    is_cut_over,
-)
-
 # WP03 (mixed-lane-authorship-soundness-01M3M7Y0, FR-001): the lane-head
 # stamp key, re-exported so WP04's consolidation reader resolves it via
 # ``from specify_cli.status import LANE_HEAD_KEY`` -- SR-2
@@ -591,7 +569,6 @@ __all__ = [
     "topic_holder_mission_dir",
     "seed_scratch_event_log",
     "ActiveWPStatus",
-    "CutOverVerdict",
     "LANE_HEAD_KEY",
     "LANE_HEAD_PRESYNC_KEY",
     "WP_WINDOW_KEY",
@@ -680,15 +657,6 @@ __all__ = [
     "planned_claim_release_fields",
     "claim_policy_metadata",
     "build_resolved_actor",
-    "is_cut_over",
-    "PRE_ACCEPT_EXEMPT_NOTE",
-    "REASON_ABSENT_MISSION_ID",
-    "REASON_LEGACY_FRONTMATTER",
-    "REASON_LEGACY_UNDECIDABLE",
-    "REASON_META_DUPLICATE_KEYS",
-    "REASON_PHASE_MALFORMED",
-    "REASON_TERMINAL_MALFORMED",
-    "REASON_TERMINAL_UNSTAMPED",
     "FrontmatterError",
     "parse_agent_boundary_string",
     "emit_inner_state_changed",

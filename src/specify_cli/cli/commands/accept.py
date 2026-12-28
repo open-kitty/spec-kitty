@@ -39,9 +39,7 @@ from specify_cli.acceptance.gates_core import AcceptanceCheckDiagnostic
 from specify_cli.acceptance.ledger_dirt import mission_decision_ledger_files
 from specify_cli.acceptance.matrix import AcceptanceMatrixParseError
 from specify_cli.config.path_conventions import PathConventionsConfigError
-from specify_cli.core.paths import assert_safe_path_segment
 from specify_cli.core.owned_mission import LIFECYCLE_OWNED_TOPOLOGIES, require_unstaged_index
-from specify_cli.migration.runtime_state_cutover import MissingMissionIdError
 from specify_cli.migration.verdict_provenance_backfill import stranded_verdict_findings
 from specify_cli.consolidation.baseline import (
     PrMergeEvidence,
@@ -195,65 +193,6 @@ def _coord_worktree_root(repo_root: Path, mission_slug: str, *, owned: OwnedChec
     return None if target is None else target[0]
 
 
-def _coord_status_feature_dir(repo_root: Path, mission_slug: str, *, owned: OwnedCheckout | None = None) -> Path | None:
-    """Resolve the COORD-partition mission dir the birth-cutover seeds into.
-
-    ``cutover_mission``'s ``status_feature_dir`` argument IS the ``STATUS_STATE``
-    port target — the directory where ``status.events.jsonl`` canonically lives
-    under coordination topology (``runtime_state_cutover.cutover_mission``
-    docstring, WP09/IC-08). So the kind is
-    :attr:`~mission_runtime.MissionArtifactKind.STATUS_STATE`, not the
-    ``ACCEPTANCE_MATRIX`` kind :func:`_coord_worktree_root` probes with: both are
-    COORD-partition kinds resolving to the same mission dir, but naming the kind
-    the caller actually writes keeps the site honest if the partition table ever
-    splits them.
-
-    WP16 (FR-003, coord-artifact-single-home-01M3V4BE): the birth cutover is a
-    WRITE, so this now asks :meth:`~mission_runtime.PlacementSeam.write_dir`
-    rather than :meth:`~mission_runtime.PlacementSeam.read_dir`. The read
-    projection's declared EMPTY/UNMATERIALIZED-surface fallback to the PRIMARY
-    checkout (a sanctioned READ-side degrade, never meant for a write) used to
-    leak into this write call transitively, so a pre-fix or not-yet-materialised
-    coordination surface silently wrote the birth-cutover seed into the
-    repository-root checkout instead of its one true coordination home — the
-    exact single-home violation this mission exists to close. ``write_dir``
-    instead materialises an ``UNMATERIALIZED`` local-head worktree, seeds a
-    pre-fix ``EMPTY`` surface or restores a post-fix one, or refuses by raising
-    a named exception (never a silent primary substitution) — see the module
-    docstring of :meth:`~mission_runtime.PlacementSeam.write_dir` for the full
-    resolution order.
-
-    Returns ``None`` only when the mission's ``STATUS_STATE`` surface is
-    declared PRIMARY (a coord-less topology), preserving the pre-existing
-    contract that ``cutover_mission`` then collapses both legs onto the
-    PRIMARY ``feature_dir`` — there is no more EMPTY/UNMATERIALIZED ``None``
-    fallback for a coordination-routed Mission. For a coordination-routed
-    Mission, a ``DELETED`` coordination branch
-    (:class:`~specify_cli.coordination.surface_resolver.CoordinationBranchDeleted`),
-    a remote-only coordination branch
-    (:class:`~specify_cli.coordination.surface_resolver.CoordinationWorktreeUnmaterialized`),
-    a forked coordination log
-    (:class:`~specify_cli.coordination.coord_seed.CoordSeedForkRefused`), or a
-    held status lock
-    (:class:`~specify_cli.status.locking.FeatureStatusLockTimeoutError`) all
-    propagate UNCHANGED out of this function (C3 "fail loud") — the caller,
-    :func:`_stamp_birth_cutover_for_accept`, converts each into an actionable
-    :class:`~specify_cli.acceptance.AcceptanceError` rather than crashing
-    unstructured or silently stamping a stale primary.
-    """
-    from mission_runtime import placement_seam
-
-    # Guard the handle before it reaches the seam so both legs of the stamp carry
-    # the same traversal check (the PRIMARY leg gets it from
-    # ``primary_feature_dir_for_mission``).
-    assert_safe_path_segment(mission_slug)
-
-    location = placement_seam(repo_root, mission_slug, owned=owned).write_dir(MissionArtifactKind.STATUS_STATE)
-    if location.surface is not TopologySurface.COORD:
-        return None
-    return location.path
-
-
 def _coord_dirty_paths(repo_root: Path, mission_slug: str, *, owned: OwnedCheckout | None = None) -> list[str]:
     """Return tracked-but-uncommitted acceptance artifacts in the COORD worktree.
 
@@ -308,120 +247,6 @@ def _nonartifact_residual_paths(paths: Iterable[str]) -> list[str]:
     return [path for path in paths if kind_for_mission_file(path) is None]
 
 
-def _stamp_birth_cutover_for_accept(
-    repo_root: Path,
-    mission_slug: str,
-    *,
-    owned: OwnedCheckout | None = None,
-) -> None:
-    """Auto-stamp the birth-cutover into the mission branch at the terminal
-    ``accept`` seam (WP02 / FR-001 / FR-004 / FR-005 / FR-006 / NFR-003).
-
-    Mirrors ``consolidation/phase_bookkeeping.py::_run_birth_cutover``'s shape (resolve PRIMARY
-    + COORD legs -> the single-authority
-    :func:`~specify_cli.migration.runtime_state_cutover.cutover_mission`, via
-    :func:`~specify_cli.migration.runtime_state_cutover.stamp_accept_cutover`
-    — no forked writer) so the committed corpus is already cut over before
-    the branch can land by ANY path (closing the GitHub-squash/rebase leak,
-    #2917 reopened). Runs only when runtime state is final: the caller only
-    reaches this on the real-commit path, AFTER ``summary.ok`` already gated
-    every WP approved/done (FR-004 — avoids the dual-write vacuity trap).
-
-    Deliberately called BEFORE
-    :func:`_commit_residual_acceptance_artifacts` so this stamp's own writes
-    (PRIMARY ``meta.json`` ``status_phase``, COORD seed events) are swept into
-    that SAME partition-aware residual commit (R4 — the stamp must be a
-    committed artifact, not a working-tree-only write the background status
-    daemon might commit later under an unrelated message). No second
-    committer is introduced here.
-
-    Best-effort / non-fatal for an ordinary cutover failure (mirrors
-    ``_run_birth_cutover``: a stamp failure must not abort an otherwise
-    successful accept — the gap remains repairable via ``migrate
-    backfill-runtime-state`` / ``doctor cutover``). A
-    :class:`~specify_cli.migration.runtime_state_cutover.MissingMissionIdError`
-    (NFR-003/R6 fail-closed) is the one exception that propagates, so the
-    caller aborts the whole ``accept`` command rather than silently landing a
-    slug-namespaced seed.
-    """
-    # PRIMARY leg via the blessed topology-blind constructor rather than a raw
-    # join: it is the sanctioned owner of ``KITTY_SPECS_DIR`` assembly AND it
-    # applies ``assert_safe_path_segment`` to the slug. It deliberately does NOT
-    # route through the topology-aware resolver -- that one selects the coord
-    # worktree once it exists, which is exactly the surface that lacks
-    # ``meta.json``, so using it here would send the phase stamp to the wrong leg.
-    #
-    # read-side-seam-primary-primitive-closure-01KYKMMT WP06 (T029): routed off
-    # the retiring ``primary_feature_dir_for_mission`` wrapper onto the seam
-    # directly — PRIMARY_METADATA, since the read/write target is meta.json's
-    # ``status_phase`` (per ``stamp_accept_cutover``'s own contract docstring).
-    # WP08 (T036): the caller-side canonicalizer fold DROPPED — redundant with
-    # the seam's own internal fold for a PRIMARY-partition kind (the SAME
-    # ``_canonicalize_primary_read_handle`` primitive
-    # ``resolve_planning_read_dir``'s PRIMARY leg applies before composing).
-    from mission_runtime import placement_seam
-
-    feature_dir = placement_seam(repo_root, mission_slug, owned=owned).read_dir(MissionArtifactKind.PRIMARY_METADATA)
-    if not feature_dir.is_dir():
-        return  # nothing to stamp
-
-    from specify_cli.migration.runtime_state_cutover import stamp_accept_cutover
-
-    # COORD leg comes from the kind-aware placement seam (see
-    # :func:`_coord_status_feature_dir`) rather than a hand-built join under the
-    # coordination worktree root: a PRIMARY-kind seam read would redirect this
-    # back to the primary checkout (it normalises through
-    # ``get_main_repo_root``) and collapse the very partition split this
-    # function exists to preserve, while a raw mission-spec-dir join re-derives
-    # placement the seam already owns.
-    #
-    # FR-003: ``owned`` is the fact the CLI edge validated, exactly once. This
-    # function never re-validates from a bare root; a run with no fact is a
-    # non-owned run and keeps the best-effort semantics below.
-    #
-    # WP16: ``_coord_status_feature_dir`` now asks ``write_dir`` (a WRITE
-    # resolution), which can refuse with two refusals a pre-WP16 ``read_dir``
-    # call never raised: a remote-only coordination branch
-    # (``CoordinationWorktreeUnmaterialized``, #4970 parity) and a forked
-    # coordination log (``CoordSeedForkRefused``) -- plus a held status lock
-    # (``FeatureStatusLockTimeoutError``). All three are converted into an
-    # actionable ``AcceptanceError`` here (T089) instead of crashing
-    # unstructured. ``CoordinationBranchDeleted`` is UNCHANGED -- the
-    # pre-existing fail-loud contract
-    # (``test_stamp_birth_cutover_resolves_primary_dir_regardless_of_coord_state``'s
-    # own docstring: "fail-loud is the intended contract for a real accept-time
-    # cutover, not a diagnostic") -- and still propagates raw.
-    from specify_cli.coordination.coord_seed import CoordSeedForkRefused
-    from specify_cli.coordination.surface_resolver import (
-        CoordinationBranchDeleted,
-        CoordinationWorktreeUnmaterialized,
-    )
-    from specify_cli.status import FeatureStatusLockTimeoutError
-
-    try:
-        status_feature_dir = _coord_status_feature_dir(repo_root, mission_slug, owned=owned)
-    except CoordinationBranchDeleted:
-        raise
-    except (CoordinationWorktreeUnmaterialized, CoordSeedForkRefused, FeatureStatusLockTimeoutError) as exc:
-        raise AcceptanceError(f"Coordination status surface refused for {mission_slug} while stamping the birth cutover: {exc}") from exc
-
-    try:
-        result = stamp_accept_cutover(feature_dir, status_feature_dir=status_feature_dir, owned=owned)
-    except MissingMissionIdError:
-        raise
-    except Exception as exc:  # noqa: BLE001 — best-effort, mirrors _run_birth_cutover
-        if owned is not None:
-            raise AcceptanceError(f"Owned birth-cutover failed: {exc}") from exc
-        logger.warning("birth-cutover stamp failed for %s: %s", mission_slug, exc)
-        return
-
-    if owned is not None and not result.flipped:
-        detail = result.error or ("; ".join(result.verify.mismatches) if result.verify else "no verified stamp")
-        raise AcceptanceError(f"Owned birth-cutover failed: {detail}")
-    if result.error:
-        logger.warning("birth-cutover for %s did not reconcile: %s", mission_slug, result.error)
-
-
 def _record_pr_merge_for_accept(
     repo_root: Path,
     mission_slug: str,
@@ -444,11 +269,9 @@ def _record_pr_merge_for_accept(
     — the same one ``migrate backfill-merge-commit`` uses), which verifies the
     commit against git before writing anything — no fabricated evidence.
 
-    Mirrors :func:`_stamp_birth_cutover_for_accept`'s placement (PRIMARY
-    ``meta.json`` via the kind-aware seam) and ordering (called before
+    Writes the PRIMARY ``meta.json`` via the kind-aware seam, and is called before
     :func:`_commit_residual_acceptance_artifacts` so this write is swept into
-    that same partition-aware residual commit). Unlike the birth-cutover
-    stamp it is NOT best-effort: the operator explicitly asked for the merge
+    that same partition-aware residual commit. It is NOT best-effort: the operator explicitly asked for the merge
     to be recorded, so a failure propagates and the command exits non-zero
     rather than silently landing a mission whose baseline was never recorded
     — the exact silent-gap defect #4231 reports.
@@ -946,11 +769,10 @@ class _PrMergeRequest:
 
 @dataclass
 class _FinalizeOutcome:
-    """What the perform / stamp / PR-merge / residual-commit sequence produced."""
+    """What the perform / PR-merge / residual-commit sequence produced."""
 
     result: AcceptanceResult | None = None
     accept_exc: AcceptanceError | None = None
-    stamp_exc: Exception | None = None
     pr_merge_exc: Exception | None = None
     residue_exc: Exception | None = None
     pr_merge_recorded: bool = False
@@ -1615,10 +1437,8 @@ def _perform_acceptance_step(
 def _run_post_acceptance_steps(run: _AcceptRun, outcome: _FinalizeOutcome, pr_merge: _PrMergeRequest | None) -> None:
     if not run.commit_required:
         return
-    if outcome.accept_exc is None:
-        _stamp_step(run, outcome)
-        if pr_merge is not None:
-            _record_pr_merge_step(run, outcome, pr_merge)
+    if outcome.accept_exc is None and pr_merge is not None:
+        _record_pr_merge_step(run, outcome, pr_merge)
     # The acceptance commit (inside perform_acceptance) only captures
     # meta.json. Derived artifacts materialized during readiness checks
     # (e.g. acceptance-matrix.json, status views) are written after the
@@ -1667,28 +1487,11 @@ def _note_deferred_residuals(run: _AcceptRun, outcome: _FinalizeOutcome) -> None
     )
 
 
-def _stamp_step(run: _AcceptRun, outcome: _FinalizeOutcome) -> None:
-    # WP02 (FR-001/FR-004/FR-005): stamp the birth-cutover ONLY on the
-    # real-commit, acceptance-succeeded path -- runtime state is
-    # already final (summary.ok gated all WPs approved/done above).
-    # Deliberately BEFORE the residual-artifacts commit so its
-    # writes (meta.json status_phase, COORD seed events) are swept
-    # into that SAME partition-aware commit rather than needing a
-    # second committer.
-    try:
-        # #3866 / FR-003: hand the stamp the fact the CLI edge validated; it
-        # never re-validates ownership.
-        _stamp_birth_cutover_for_accept(run.repo_root, run.mission_slug, owned=run.owned)
-    except (MissingMissionIdError, AcceptanceError, ActionContextError) as stamp_exc:
-        outcome.stamp_exc = stamp_exc
-
-
 def _record_pr_merge_step(run: _AcceptRun, outcome: _FinalizeOutcome, pr_merge: _PrMergeRequest) -> None:
     # #4231: record the verified PR merge as the review baseline on the
-    # same real-commit, acceptance-succeeded path as the birth-cutover
-    # stamp, BEFORE the residual-artifacts commit so this meta.json
-    # write is swept into that same partition-aware commit. Unlike the
-    # stamp this is explicit operator intent, so a failure propagates
+    # real-commit, acceptance-succeeded path only, BEFORE the
+    # residual-artifacts commit so this meta.json write is swept into
+    # that same partition-aware commit. This is explicit operator intent, so a failure propagates
     # to the command's exit path instead of degrading to a warning.
     try:
         _record_pr_merge_for_accept(
@@ -1705,12 +1508,10 @@ def _record_pr_merge_step(run: _AcceptRun, outcome: _FinalizeOutcome, pr_merge: 
 
 
 def _raise_on_finalize_errors(run: _AcceptRun, outcome: _FinalizeOutcome) -> AcceptanceResult:
-    """Exit 1 on the first finalize failure (acceptance, stamp, PR merge, residual, in that order)."""
+    """Exit 1 on the first finalize failure (acceptance, PR merge, residual, in that order)."""
     result = outcome.result
     if outcome.accept_exc is not None or result is None:
         raise typer.Exit(1)
-    if outcome.stamp_exc is not None:
-        _fail(run.json_output, f"Birth-cutover stamp refused: {outcome.stamp_exc}")
     if outcome.pr_merge_exc is not None:
         _fail(run.json_output, f"PR merge recording failed: {outcome.pr_merge_exc}")
     if outcome.residue_exc is not None:

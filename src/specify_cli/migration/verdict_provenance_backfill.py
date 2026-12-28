@@ -21,9 +21,7 @@ strictly:
 :func:`~specify_cli.status.emit.emit_status_transition`. ``emit_status_transition``
 derives ``from_lane`` from the WP's *current* lane and runs
 ``validate_transition``, so it cannot replay a historical ``in_review -> *``
-edge onto a WP that has since moved on. The precedent for this hand-construction
-pattern is :mod:`specify_cli.migration.backfill_runtime_state` (its
-``_build_seed_events`` / ``append_events_atomic_verified`` call).
+edge onto a WP that has since moved on.
 
 The backfilled event's ``at`` is **always** the historical verdict timestamp
 from the artifact's ``reviewed_at`` frontmatter (:class:`~specify_cli.review.artifacts.
@@ -34,8 +32,7 @@ fold (:func:`specify_cli.status.reducer.reduce`) and wrongly resurrect over a
 real, later approval.
 
 **Idempotency (G1).** Keyed on ``(mission_id, wp_id, verdict, cycle)`` via a
-deterministic ULID (:func:`~specify_cli.migration.mission_state.deterministic_ulid`,
-matching the ``backfill_runtime_state`` precedent). A re-run is additionally a
+deterministic ULID (:func:`~specify_cli.migration.mission_state.deterministic_ulid`). A re-run is additionally a
 true no-op at the call-site level: once a WP has ANY ``review_result`` event
 opinion (``slot_present`` is ``True`` — including a lane-only approval that
 carries no structured ``ReviewResult``, per
@@ -86,9 +83,7 @@ from specify_cli.status import (
 from specify_cli.status._unsafe import append_events_atomic_verified
 from specify_cli.workspace.root_resolver import resolve_status_lock_root
 
-#: Actor identity stamped on every backfilled event, matching the
-#: ``migration:<module>`` convention set by ``backfill_runtime_state.py``'s
-#: ``BACKFILL_ACTOR``.
+#: Actor identity stamped on every backfilled event (``migration:<module>``).
 BACKFILL_ACTOR = "migration:verdict_provenance_backfill"
 
 #: WP05 (verdict-seam-write-unification-01KZ9Q35) resolved this module's own

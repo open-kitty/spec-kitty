@@ -25,19 +25,18 @@ Test strategy (two tiers):
   this discovers subcommands and their declared params from the live
   ``typer.Typer`` app rather than a hardcoded list, a future subcommand is
   covered automatically.
-* **Tier 2 — one real, non-spied, end-to-end positive control** (the
-  issue's own repro, ``backfill-runtime-state``, over the shared
-  legacy-mission fixture): ``--dry-run`` truly writes nothing, and the
-  non-dry-run form on the SAME fixture DOES write — proving the fixture is
-  migratable and Tier 1's spy-based proof is not masking a corpus that had
-  nothing to migrate in the first place.
+* **Tier 2 — one real, non-spied, end-to-end positive control**
+  (``backfill-identity`` over a Mission without a ``mission_id``): ``--dry-run``
+  truly writes nothing, and the non-dry-run form on the SAME fixture DOES
+  write, so Tier 1's spy-based proof is not masking a corpus that had nothing
+  to migrate in the first place. (The command the issue was reported on,
+  ``backfill-runtime-state``, is retired.)
 """
 
 from __future__ import annotations
 
 import enum
 import json
-import os
 import re
 import subprocess
 import sys
@@ -57,9 +56,7 @@ from typer.testing import CliRunner
 
 from specify_cli.cli.commands import migrate_cmd
 from specify_cli.cli.commands.migrate_cmd import app as migrate_app
-from specify_cli.core.paths import WorkspaceRootNotFound, git_ceiling_dirs, resolve_canonical_root
 from tests import _click_universe as typer_click
-from tests.unit.migration._backfill_fixture import build_mission
 
 pytestmark = [pytest.mark.integration]
 
@@ -117,189 +114,7 @@ def _hard_repo_isolation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Ite
     scratch_cwd.mkdir()
     monkeypatch.chdir(scratch_cwd)
     monkeypatch.setattr(_LOCATE, _poisoned_locate_project_root)
-    # Pin the root walk too (#6957): the cutover's PRIMARY-home resolution reads
-    # ``core.paths.resolve_canonical_root``, not ``locate_project_root``, so an
-    # ambient repository enclosing the platform temp root would capture it.
-    monkeypatch.setenv(
-        "GIT_CEILING_DIRECTORIES",
-        _append_ceiling(os.environ.get("GIT_CEILING_DIRECTORIES", ""), resolved_tmp),
-    )
     yield
-
-
-# ---------------------------------------------------------------------------
-# Root-walk isolation (#6957).
-#
-# Poisoning ``locate_project_root`` covers the CLI's project resolution but not
-# the *root walk* the migration cutover uses: ``runtime_state_cutover.
-# _resolve_primary_home_or_degrade`` calls ``core.paths.resolve_canonical_root``,
-# which ascends from the fixture to the first ancestor holding ``.git``. On a host
-# whose platform temp root sits inside a repository (a stray temp-root ``.git``), that
-# ancestor is the foreign repository, so ``resolve_artifact_surface`` reports
-# ``<repo>/kitty-specs/<slug>`` and ``_flip_phase`` fails closed against the real
-# write target — the red in #6957.
-#
-# The harness already installs a process-wide ``GIT_CEILING_DIRECTORIES`` from the
-# run basetemp (#7022, tests/_support/git_ceiling.py), which bounds that walk; a
-# test that does not inherit it "sets the variable itself". This module therefore
-# pins its OWN root as a ceiling in the autouse fixture above, so it is hermetic
-# on every runner rather than only where the harness is installed.
-# ---------------------------------------------------------------------------
-
-
-def _append_ceiling(existing: str, entry: Path) -> str:
-    """Return *existing* with *entry* appended as an absolute discovery ceiling.
-
-    Policy, so the harness is never disturbed: the value already there is kept
-    verbatim — a leading empty entry is meaningful to git — and the new absolute
-    entry is appended to it. Idempotency is checked against *absolute* entries
-    only, because that is what :func:`specify_cli.core.paths.git_ceiling_dirs`
-    reads: it ignores relative entries and resolves every absolute one. A
-    relative ``.`` that happens to resolve here is therefore not a ceiling for
-    the root walks, and must not suppress the absolute one this module needs.
-
-    Note the two readers: git does not resolve entries that follow a leading
-    empty entry, while ``git_ceiling_dirs`` resolves every absolute entry and
-    stops a walk at a listed directory even when that directory holds no ``.git``.
-    Both agree on the entry appended here, because it is already absolute and
-    already resolved.
-    """
-    resolved = str(entry.resolve())
-    listed = {str(Path(part).resolve()) for part in existing.split(os.pathsep) if part and Path(part).is_absolute()}
-    if resolved in listed:
-        return existing
-    return f"{existing}{os.pathsep}{resolved}" if existing else resolved
-
-
-def test_module_pins_git_discovery_to_its_own_test_root(tmp_path: Path) -> None:
-    """The module owns its ceiling: discovery can never leave this test's root.
-
-    Host-independent standing invariant — it fails on every host without the
-    fixture's ceiling append (#6957), so it is the always-on half of the guard.
-    """
-    ceilings = git_ceiling_dirs()
-    assert tmp_path.resolve() in ceilings, f"this module must pin its own root as a git discovery ceiling; ceilings={sorted(ceilings)}"
-
-    # Positive control on the same fixture (FR-005): a repository the test
-    # creates *inside* its own root sits below the ceiling and must stay
-    # discoverable, so the pin cannot break fixtures that root a project here.
-    nested = tmp_path / "nested"
-    (nested / ".git").mkdir(parents=True)
-    mission = nested / "kitty-specs" / "042-demo"
-    mission.mkdir(parents=True)
-    assert resolve_canonical_root(mission) == nested.resolve()
-
-
-def test_append_ceiling_is_append_only_and_idempotent(tmp_path: Path) -> None:
-    """An existing value is kept verbatim and an already-listed entry is not repeated."""
-    tmp = tmp_path.resolve()
-    assert _append_ceiling("", tmp) == str(tmp)
-    assert _append_ceiling(f"{os.pathsep}/elsewhere", tmp) == f"{os.pathsep}/elsewhere{os.pathsep}{tmp}"
-    once = _append_ceiling("/elsewhere", tmp)
-    assert _append_ceiling(once, tmp) == once
-
-
-def test_append_ceiling_ignores_relative_entries(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A relative entry is not a ceiling for the root walks, so it cannot stand in for one.
-
-    ``git_ceiling_dirs`` drops relative entries. The regression this pins: with cwd
-    at the ceiling, ``.`` *resolves* to this test root, so a helper that dedupes
-    against resolved relative entries returns ``"."`` unchanged and leaves the walk
-    unbounded while claiming a ceiling exists.
-    """
-    tmp = tmp_path.resolve()
-    monkeypatch.chdir(tmp)  # make "." resolve to the very root we are asking for
-    assert Path(".").resolve() == tmp
-    assert _append_ceiling(".", tmp) == f".{os.pathsep}{tmp}"
-    mixed = f"{tmp}{os.pathsep}.."
-    assert _append_ceiling(mixed, tmp) == mixed  # the absolute entry already listed; the relative one is not a ceiling
-
-
-def test_append_ceiling_dedupes_an_equivalent_symlinked_entry(tmp_path: Path) -> None:
-    """A symlinked alias of the ceiling already listed is not appended twice."""
-    real = tmp_path / "real"
-    real.mkdir()
-    link = tmp_path / "link"
-    link.symlink_to(real, target_is_directory=True)
-    assert _append_ceiling(str(link), real) == str(link)
-
-
-def test_a_repository_above_the_ceiling_cannot_capture_the_walk(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The ceiling mechanism itself, on a shape every host can build (#6957).
-
-    ``test_positive_control_survives_a_temp_root_inside_a_repository`` needs a host whose
-    platform temp root sits inside a repository to observe the leak, so it skips on CI. This
-    guard builds that shape instead: an enclosing repository above a ceiling and a Mission
-    directory below it. With the ceiling in force the walk must stop below the repository and
-    fail; with the ceiling removed the same walk is captured by the enclosing repository --
-    exactly the leak the ceiling exists to prevent.
-    """
-    base = tmp_path / "base"
-    (base / ".git").mkdir(parents=True)  # an enclosing repository, as a stray temp-root .git would be
-    deep = base / "deep"
-    mission = deep / "inner" / "kitty-specs" / "042-demo"
-    mission.mkdir(parents=True)
-
-    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(deep))
-    with pytest.raises(WorkspaceRootNotFound):
-        resolve_canonical_root(mission)
-
-    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", "")
-    assert resolve_canonical_root(mission) == base.resolve()
-
-
-def test_positive_control_survives_a_temp_root_inside_a_repository(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """#6957's host shape: the platform temp root sits inside a repository.
-
-    The harness's process-wide ceiling is deliberately absent here — only the pin
-    this module's autouse fixture installed is in force — so the probe runs the
-    production CLI seam as it would on a runner that installs nothing.
-
-    Half-by-half: this test takes the pinned entry *from the fixture's own
-    environment* and fails if the fixture never installed one, so reverting the
-    fixture wiring reds it independently of Guard A. Where no repository encloses
-    the temp root the leak cannot be observed, so the probe skips with a reason
-    instead of passing vacuously (acceptance-criteria-non-vacuity).
-    """
-    feature_dir = build_mission(tmp_path)
-    # What the autouse fixture installed, captured before the ambient value is cleared.
-    installed_value = os.environ.get("GIT_CEILING_DIRECTORIES", "")
-
-    # Non-vacuity, same fixture: with no ceiling at all, the production resolver
-    # escapes into whichever repository encloses the temp root (the leak).
-    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", "")
-    try:
-        enclosing = resolve_canonical_root(feature_dir)
-    except WorkspaceRootNotFound:
-        pytest.skip(
-            "no repository encloses the platform temp root: #6957's host shape is absent, so this probe cannot observe the leak (Guard A still pins the invariant)"
-        )
-    if enclosing.is_relative_to(tmp_path.resolve()):
-        pytest.skip(
-            f"the enclosing repository ({enclosing}) is inside this test's root, so the module ceiling cannot mask the leak (Guard A still pins the invariant)"
-        )
-
-    # The pin must come from the module fixture, never from this test. Only an
-    # absolute entry is a ceiling for ``git_ceiling_dirs``, so a relative entry
-    # that happens to resolve here must not be mistaken for the fixture's pin.
-    installed = [part for part in installed_value.split(os.pathsep) if part and Path(part).is_absolute() and Path(part).resolve() == tmp_path.resolve()]
-    assert installed, f"the autouse fixture did not pin this test's own root as a git discovery ceiling; GIT_CEILING_DIRECTORIES={installed_value!r}"
-
-    # With only that pin in force the same walk stops at the test root, which is
-    # what degrades the PRIMARY-home resolution back to the fixture's target.
-    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", installed[-1])
-    with pytest.raises(WorkspaceRootNotFound):
-        resolve_canonical_root(feature_dir)
-
-    # Production path: the real non-dry-run control still flips the fixture.
-    with patch(_LOCATE, return_value=tmp_path):
-        result = _invoke(["backfill-runtime-state", "--json"])
-
-    assert result.exit_code == 0, result.output
-    payload = json.loads(result.stdout)
-    assert payload["dry_run"] is False
-    assert payload["summary"]["flipped"] == 1, payload
-    assert json.loads((feature_dir / "meta.json").read_text())["status_phase"] == "1"
 
 
 def test_hard_isolation_guard_is_non_vacuous() -> None:
@@ -469,39 +284,39 @@ def test_group_flag_forwarded_or_refused(sub_name: str, cli_token: str, canonica
 # ---------------------------------------------------------------------------
 
 
-def test_dry_run_forwarding_writes_nothing_on_real_legacy_fixture(tmp_path: Path) -> None:
-    feature_dir = build_mission(tmp_path)
-    events_before = (feature_dir / "status.events.jsonl").read_bytes()
-    meta_before = (feature_dir / "meta.json").read_bytes()
+def _mission_without_identity(root: Path) -> Path:
+    """Write a Mission ``backfill-identity`` has work to do on; return its ``meta.json``."""
+    meta = root / "kitty-specs" / "042-demo" / "meta.json"
+    meta.parent.mkdir(parents=True)
+    meta.write_text(json.dumps({"mission_slug": "042-demo", "mission_type": "software-dev"}), encoding="utf-8")
+    return meta
+
+
+def test_dry_run_forwarding_writes_nothing_on_a_mission_with_work_to_do(tmp_path: Path) -> None:
+    meta = _mission_without_identity(tmp_path)
+    before = meta.read_bytes()
 
     with patch(_LOCATE, return_value=tmp_path):
-        result = _invoke(["--dry-run", "backfill-runtime-state", "--json"])
+        result = _invoke(["--dry-run", "backfill-identity", "--json"])
 
     assert result.exit_code == 0, result.output
     payload = json.loads(result.stdout)
     assert payload["dry_run"] is True
-    assert payload["summary"]["would_seed"] == 1
-    assert payload["summary"]["flipped"] == 0
-    assert (feature_dir / "status.events.jsonl").read_bytes() == events_before
-    assert (feature_dir / "meta.json").read_bytes() == meta_before
-    assert "status_phase" not in json.loads(meta_before)
+    assert payload["summary"]["wrote"] == 1
+    assert meta.read_bytes() == before
 
 
 def test_non_dry_run_positive_control_writes_on_same_fixture(tmp_path: Path) -> None:
-    """Proves the Tier-2 fixture is genuinely migratable — a dry-run alone
-    leaving the tree untouched is vacuous evidence for a fixture with
-    nothing to migrate; this is the non-dry-run control on the SAME corpus.
-    """
-    feature_dir = build_mission(tmp_path)
+    """The non-dry-run control on the SAME fixture: a dry run that changes nothing
+    proves nothing about a corpus with nothing to migrate."""
+    meta = _mission_without_identity(tmp_path)
 
     with patch(_LOCATE, return_value=tmp_path):
-        result = _invoke(["backfill-runtime-state", "--json"])
+        result = _invoke(["backfill-identity", "--json"])
 
     assert result.exit_code == 0, result.output
-    payload = json.loads(result.stdout)
-    assert payload["dry_run"] is False
-    assert payload["summary"]["flipped"] == 1
-    assert json.loads((feature_dir / "meta.json").read_text())["status_phase"] == "1"
+    assert json.loads(result.stdout)["dry_run"] is False
+    assert json.loads(meta.read_text(encoding="utf-8"))["mission_id"]
 
 
 # ---------------------------------------------------------------------------
@@ -515,16 +330,15 @@ def test_non_dry_run_positive_control_writes_on_same_fixture(tmp_path: Path) -> 
 
 def test_trailing_dry_run_form_unchanged(tmp_path: Path) -> None:
     """``migrate <sub> --dry-run`` (trailing) is unaffected by group-flag forwarding."""
-    feature_dir = build_mission(tmp_path)
-    events_before = (feature_dir / "status.events.jsonl").read_bytes()
+    meta = _mission_without_identity(tmp_path)
+    before = meta.read_bytes()
 
     with patch(_LOCATE, return_value=tmp_path):
-        result = _invoke(["backfill-runtime-state", "--dry-run", "--json"])
+        result = _invoke(["backfill-identity", "--dry-run", "--json"])
 
     assert result.exit_code == 0, result.output
-    payload = json.loads(result.stdout)
-    assert payload["dry_run"] is True
-    assert (feature_dir / "status.events.jsonl").read_bytes() == events_before
+    assert json.loads(result.stdout)["dry_run"] is True
+    assert meta.read_bytes() == before
 
 
 @pytest.mark.parametrize("args", [[], ["--force"], ["--dry-run"]], ids=["bare", "force", "dry-run"])
@@ -565,21 +379,21 @@ def test_dry_run_before_repin_hooks_is_refused() -> None:
     assert "migrate repin-hooks --dry-run" not in flat_output
 
 
-def test_force_before_backfill_runtime_state_is_refused() -> None:
-    result = _invoke(["--force", "backfill-runtime-state"])
+def test_force_before_backfill_identity_is_refused() -> None:
+    result = _invoke(["--force", "backfill-identity"])
     assert result.exit_code == 2, result.output
     flat_output = _flatten(result.output)
     assert "--force" in flat_output
-    assert "backfill-runtime-state" in flat_output
+    assert "backfill-identity" in flat_output
 
 
-def test_verbose_short_flag_before_backfill_runtime_state_is_refused() -> None:
-    result = _invoke(["-v", "backfill-runtime-state"])
+def test_verbose_short_flag_before_backfill_identity_is_refused() -> None:
+    result = _invoke(["-v", "backfill-identity"])
     assert result.exit_code == 2, result.output
     flat_output = _flatten(result.output)
     # Reported with its short form too, so the spelling typed is recognisable.
     assert "-v/--verbose" in flat_output
-    assert "backfill-runtime-state" in flat_output
+    assert "backfill-identity" in flat_output
 
 
 # ---------------------------------------------------------------------------
@@ -784,13 +598,13 @@ def test_real_cli_refuses_group_dry_run_before_repin_hooks(tmp_path: Path, run_c
 
 
 @pytest.mark.non_sandbox
-def test_real_cli_forwards_group_dry_run_to_backfill_runtime_state(tmp_path: Path, run_cli: Any) -> None:
-    feature_dir = build_mission(tmp_path)
+def test_real_cli_forwards_group_dry_run_to_backfill_identity(tmp_path: Path, run_cli: Any) -> None:
+    meta = _mission_without_identity(tmp_path)
     (tmp_path / ".kittify").mkdir(exist_ok=True)
-    meta_before = (feature_dir / "meta.json").read_bytes()
+    before = meta.read_bytes()
 
-    result = run_cli(tmp_path, "migrate", "--dry-run", "backfill-runtime-state", "--json")
+    result = run_cli(tmp_path, "migrate", "--dry-run", "backfill-identity", "--json")
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert json.loads(result.stdout)["dry_run"] is True
-    assert (feature_dir / "meta.json").read_bytes() == meta_before
+    assert meta.read_bytes() == before

@@ -1,6 +1,6 @@
 """``doctor review-cycle-reconcile`` sibling (WP08, FR-008, T035-T039).
 
-Per the doctor per-subcommand-module convention (``_cutover_doctor.py`` /
+Per the doctor per-subcommand-module convention (for example
 ``_coordination_doctor.py``): the ``review-cycle-reconcile`` ``@app.command``
 shell in ``doctor.py`` stays a thin delegator; all detection/reporting logic
 lives here.
@@ -54,15 +54,6 @@ stranded class, and the resolved-fallback directory -- never a bare count
 gets a report entry marked clean, so "0 found" is always distinguishable from
 "never looked".
 
-**Not a duplicate of ``migrate backfill-runtime-state``.** That command
-(``cli/commands/migrate_cmd.py::backfill_runtime_state_cmd``, backed by
-``migration/runtime_state_cutover.py``) seeds a WP's frontmatter/checkbox
-*runtime state* (claim, assignee, subtask completion, override annotations)
-into the event log -- a fully-shipped, unrelated corpus. It never reads or
-writes a ``review-cycle-*.md`` / ``arbiter-override-*.json`` *artifact file*,
-so this sibling is a genuinely distinct reconciliation target, not a second
-mechanism layered over the same ground.
-
 **Report-only.** No ``--fix``: a stranded record is evidence to surface, not
 something safe to move automatically -- two divergent copies can legitimately
 both exist (the two-sided ``tasks/`` hazard the ADR also names), and picking a
@@ -86,8 +77,7 @@ from specify_cli.mission_metadata import load_meta
 from ._doctor_shared import console
 
 #: ``MissionReconciliationReport`` and ``StrandedRecordFinding`` are this
-#: module's own internals (tests reach them by direct attribute access, the
-#: same ``_cutover_doctor.py`` precedent) -- exporting them tripped the
+#: module's own internals (tests reach them by direct attribute access) -- exporting them tripped the
 #: symbol-level dead-code gate (``tests/architectural/test_no_dead_symbols.py``)
 #: since nothing outside this module imports them.
 __all__ = [
@@ -485,7 +475,7 @@ def run_review_cycle_reconciliation(
     live-coord-branch pre-ADR PRIMARY record), independently classified per
     finding, never conflated.
 
-    Informational only, matching the ``doctor cutover`` precedent (WP05):
+    Informational only:
     always exits 0. This reconciliation surfaces evidence for an operator or a
     later WP's merge-gate check to act on; it does not itself gate anything,
     and carries no ``--fix`` (see module docstring: a stranded record may

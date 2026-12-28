@@ -2,8 +2,7 @@
 
 The target-tree mission_number write and verification (#4900), the final snapshot
 capture and baseline RECORD, ``done`` recording plus status projection onto the
-target (and the projection CAS anchor for the teardown gate), the birth-time
-runtime cutover, the post-merge porcelain invariant, and the bookkeeping commit
+target (and the projection CAS anchor for the teardown gate), the post-merge porcelain invariant, and the bookkeeping commit
 followed by the done and baseline ASSERTs.
 
 Moved from ``consolidation/executor.py`` by epic #2026 with no logic change.
@@ -30,7 +29,6 @@ from specify_cli.core.paths import (
     MissionMetaReadError,
 )
 from specify_cli.git.bookkeeping_commit import (
-    commit_coord_seed_bookkeeping,
     commit_merge_bookkeeping,
 )
 from specify_cli.git.commit_helpers import SafeCommitRecoveryFailed
@@ -38,7 +36,6 @@ from specify_cli.consolidation.git_probes import _paths_have_status_changes
 
 from specify_cli.consolidation._constants import (
     _STATUS_EVENTS_FILENAME,
-    _STATUS_FILENAME,
     logger,
 )
 from specify_cli.consolidation.baseline import (
@@ -76,7 +73,6 @@ from specify_cli.consolidation.mission_number.bake import (
     _read_target_tree_mission_number,
 )
 from specify_cli.consolidation.coord_strand import (
-    _coord_worktree_root,
     _restore_and_guard_coord_coherence,
 )
 from specify_cli.consolidation.phase_advance import (
@@ -94,56 +90,6 @@ from specify_cli.consolidation.run_state import (
 # signature once keeps the decorated phases typed.
 _PhaseStep = Callable[[_MergeRunState], None]
 _record_post_mutation_tips: Callable[[_PhaseStep], _PhaseStep] = _records_post_mutation_tips
-
-
-def _run_has_code_wps(run: _MergeRunState) -> bool:
-    """The WP-kind "has code" question for *run* (#5100 T020 / plan fold B3).
-
-    Delegates to :func:`specify_cli.lanes.compute.has_code_wps` over a
-    freshly-built WP-kind index (:func:`build_normalized_wp_index`), never
-    ``run.planning_artifact_only`` (lane-based, unchanged for its other
-    callers in this module) -- a single_branch mission's ONE repo-root lane
-    reads as lane-based "planning-only" even when it holds real CODE WPs.
-
-    #5100 WP04 cycle-2 fix (review issue 2): ONLY an EXPLICIT frontmatter
-    ``execution_mode`` (``mode_source == "frontmatter"``) counts as a
-    reliable "code" signal here. A WP with no ``execution_mode`` in its
-    frontmatter normalizes via :func:`~specify_cli.ownership.inference.infer_execution_mode`,
-    which DEFAULTS to ``code_change`` when the body carries neither a
-    planning nor a code signal (``mode_source == "inferred_legacy"``) -- the
-    prior ``entry.metadata.execution_mode or WorkProductKind.CODE_CHANGE``
-    trusted that bare default as "real" code, flipping a genuinely
-    lane-planning-only legacy mission into "has code" and wrongly running
-    the birth cutover for a bookkeeping-only merge (regression:
-    ``test_planning_only_bookkeeping_reaches_target_branch``). Excluding an
-    ``inferred_legacy`` entry from the index entirely (never defaulting it)
-    means an untyped legacy WP simply does not vote either way, restoring
-    the base's conservative lane-based floor for that case while still
-    letting an EXPLICITLY-authored ``code_change`` WP (this mission's own
-    single_branch-with-code contract) register as real code.
-
-    #5100 WP04 cycle-3 fix (review issue 1): the frontmatter-only filter
-    above over-corrected -- it also drops a REAL legacy lanes/coord
-    mission's body-evidenced code WP (no explicit ``execution_mode``, but
-    the body says e.g. ``src/parser.py``), which ALSO normalizes to
-    ``mode_source == "inferred_legacy"``. Delegates to
-    :func:`~specify_cli.lanes.compute.mission_has_code`, which ORs this same
-    frontmatter-only kind check with the lane-shape floor
-    (``has_code_lanes``) -- a real code lane always means code, so a legacy
-    mission's per-WP frontmatter ambiguity can never flip it to "no code"
-    the way the bare kind check alone just did.
-    """
-    from specify_cli.lanes.compute import mission_has_code
-    from specify_cli.ownership.models import WorkProductKind
-    from specify_cli.workspace.context import build_normalized_wp_index
-
-    index = build_normalized_wp_index(run.main_repo, run.mission_slug)
-    wp_kinds = {wp_id: WorkProductKind(entry.metadata.execution_mode) for wp_id, entry in index.items() if entry.mode_source == "frontmatter"}
-    # bool(...): the project's ``specify_cli.*`` follow_imports=skip mypy
-    # setting means this deferred cross-module import's return type is not
-    # visible here -- see gates_core.py's module docstring for the same
-    # note. ``mission_has_code`` is declared ``-> bool``; this reasserts it.
-    return bool(mission_has_code(run.lanes_manifest, wp_kinds))
 
 
 def _resolve_expected_mission_number(run: _MergeRunState) -> int | None:
@@ -369,17 +315,15 @@ def _phase_record_done_and_project(run: _MergeRunState) -> None:
 
     _restore_regressed_gate_artifacts(run)
 
-    _run_birth_cutover(run)
-
     # WP10 integration (S-B teardown gate): snapshot the coord tip AFTER every
     # merge-owned coord write of this phase (the done-recording above, the general
-    # projection, and the birth-cutover status_phase seed) has landed — this is the
+    # and the projection) has landed — this is the
     # merge's LAST write to the coordination ref. :func:`_teardown_coord_worktree`
     # compare-and-swaps the ref against this value before destroying the coordination
     # triple, so a genuinely CONCURRENT status-emit / verdict that lands on the coord
     # ref AFTER this point (and was therefore never projected) is caught and teardown
     # refuses fail-closed (#4981). Capturing it here — not mid-phase — is what keeps
-    # a clean merge's own cutover commit from tripping the CAS.
+    # a clean merge's own done-recording from tripping the CAS.
     if coord_ref is not None:
         run.coord_tip_after_projection = _resolve_ref_sha(run.main_repo, coord_ref)
 
@@ -402,173 +346,6 @@ def _refuse_unreadable_projection_window(exc: GitCommandError) -> NoReturn:
     raise typer.Exit(1) from exc
 
 
-def _run_birth_cutover(run: _MergeRunState) -> None:
-    """WP09 (IC-08 / FR-009 / C-004): stamp ``status_phase`` + reconcile residual
-    runtime at the merge bake stage, reusing :func:`cutover_mission` as the SOLE
-    ``status_phase`` writer (no forked writer — the two-target form EXTENDS the
-    spine).
-
-    **Timing (T043 — a documented DEVIATION from the classic pre-target
-    ``_bake_mission_number`` hook; see ``tracers/design-decisions.md`` IC-08 for
-    the full rationale):** wired here, immediately AFTER the target merge
-    (``_phase_mission_to_target`` already advanced the target ref) and AFTER
-    :func:`_project_status_bookkeeping_to_target` just above — NOT at the
-    pre-target bake hook (``mission_number.bake._bake_mission_number_into_mission_branch``,
-    the ``phase_advance`` bake phase). A detached mission-branch worktree (the
-    mission-number bake's own mechanism) cannot host the flip: ``_flip_phase``
-    resolves its write target via ``canonicalize_feature_dir``, which follows
-    ANY real worktree's ``.git`` pointer back to the canonical main-repo root
-    (``resolve_canonical_root`` — confirmed by inspection) and — because
-    planning artifacts (``meta.json``) already live on the target branch from
-    mission-creation time — would silently redirect the flip back onto
-    ``main_repo``'s STALE pre-merge ``meta.json`` instead of the intended
-    mission-branch tip. Running post-target on ``run.target_feature_dir`` (the
-    real, just-merged, already-refreshed PRIMARY checkout) sidesteps that hazard
-    entirely and reuses the SAME resume/heal machinery already governing the
-    bookkeeping commit (below) rather than inventing a parallel one.
-
-    **Two-partition split (T044 / IC-08 risk 2):** ``run.target_feature_dir``
-    (PRIMARY — real, up-to-date ``tasks/`` post-merge) is the read+flip leg;
-    ``run.canonical_events_path.parent`` (the topology-aware STATUS/COORD leg,
-    already resolved at merge entry via ``resolve_status_surface`` — the SAME
-    port-routed authority ``_project_status_bookkeeping_to_target`` above just
-    read from) is the seed+verify leg. They collapse to the same directory
-    under flat/single-branch topology (T047's degenerate case). Because this runs
-    AFTER the projection call above, a seed appended to the COORD leg is then
-    re-projected onto the PRIMARY copy (:func:`_project_birth_cutover_seed_to_target`,
-    #4787): PRIMARY is the post-merge status authority and the coord triple is
-    torn down, so a COORD-only seed would leave the flipped mission's canonical
-    log without its deterministic seed rows.
-
-    **Resume-heal (T045 / IC-08 risk 3):** no new marker/transaction is
-    introduced. ``cutover_mission`` is idempotent by construction (the seed
-    phase skips already-seeded deterministic ids; the flip short-circuits once
-    ``status_phase`` is snapshot-authority), so a crash between the COORD seed
-    write and the PRIMARY flip heals by mere re-invocation on ``merge
-    --resume`` — this SAME phase reruns and completes whichever leg is still
-    open, with zero duplicate writes (NFR-002).
-
-    Best-effort / non-fatal: a cutover failure must not abort an otherwise
-    successful merge (the runtime-state gap remains repairable via the
-    standing ``migrate backfill-runtime-state`` command) — logged, never
-    raised, and skipped entirely for a mission with no code WPs to
-    reconcile.
-
-    #5100 T020 / plan fold B3: keyed on :func:`_run_has_code_wps` (a WP-kind
-    question), never ``run.planning_artifact_only`` (lane-based) -- a
-    single_branch mission's ONE repo-root lane reads as lane-based
-    "planning-only" even when it holds real CODE WPs, which would wrongly
-    skip their runtime-state reconciliation.
-    """
-    if not _run_has_code_wps(run):
-        return
-
-    from specify_cli.migration.runtime_state_cutover import cutover_mission
-
-    assert run.canonical_events_path is not None
-    status_feature_dir = run.canonical_events_path.parent
-    try:
-        result = cutover_mission(run.target_feature_dir, status_feature_dir=status_feature_dir)
-    except Exception as exc:  # noqa: BLE001 — birth-cutover is best-effort, never fatal
-        logger.warning("birth-cutover failed for %s: %s", run.mission_slug, exc)
-        return
-
-    if result.flipped:
-        run.birth_cutover_meta_path = run.target_feature_dir / "meta.json"
-    elif result.error:
-        logger.warning("birth-cutover for %s did not reconcile: %s", run.mission_slug, result.error)
-
-    # Commit a genuinely-seeded COORD leg (the migration-coexistence case) onto
-    # the coordination branch from ITS OWN worktree. Gated on dirty-state (not
-    # the per-run seeded_count) so it heals on resume, targeted at the coord ref
-    # (not the primary bookkeeping seam), and best-effort — see
-    # ``_commit_coord_seed_events`` (PR #2920 review F1/F2).
-    if status_feature_dir != run.target_feature_dir:
-        _commit_coord_seed_events(run, status_feature_dir)
-        _project_birth_cutover_seed_to_target(run, status_feature_dir)
-
-
-def _project_birth_cutover_seed_to_target(run: _MergeRunState, status_feature_dir: Path) -> None:
-    """Carry birth-cutover seed events from the COORD leg onto the target (#4787).
-
-    The cutover runs AFTER :func:`_project_status_bookkeeping_to_target`, so any
-    seed it appends to the COORD ``status.events.jsonl`` would be missing from
-    the PRIMARY copy — yet PRIMARY is the post-merge status authority
-    (``resolve_status_surface`` re-anchors a merged mission there) and the coord
-    triple is torn down afterwards. Re-run the status-only projection (the
-    idempotent event-log union + ``status.json`` rematerialization; no checkpoint,
-    so the non-status window is not re-projected and the teardown CAS anchor is
-    untouched). The target paths are already in the final bookkeeping commit.
-    Best-effort, like the rest of the birth-cutover: logged, never raised.
-    """
-    try:
-        _project_status_bookkeeping_to_target(
-            main_repo=run.main_repo,
-            mission_slug=run.mission_slug,
-            status_feature_dir=status_feature_dir,
-        )
-    except Exception as exc:  # noqa: BLE001 — best-effort, must never abort the merge
-        logger.warning("birth-cutover seed projection failed for %s: %s", run.mission_slug, exc)
-
-
-def _commit_coord_seed_events(run: _MergeRunState, status_feature_dir: Path) -> None:
-    """Commit birth-cutover seed events onto the coordination branch (PR #2920
-    review F1/F2 — architect / debbie / paula converged on the same block).
-
-    Closes three faults in the original inline commit:
-
-    1. **Right partition through the seam (F1, #2884).** ``status.events.jsonl``
-       is a ``STATUS_STATE`` = COORD-partition artifact. It routes through
-       :func:`commit_coord_seed_bookkeeping`, which selects
-       ``MissionArtifactKind.STATUS_STATE`` so the placement port resolves the
-       COORD ref (the coordination branch under coordination topology) — the ref
-       the coord worktree's HEAD is already on, so ``safe_commit``'s
-       HEAD-must-match-destination guard is satisfied (no
-       ``SafeCommitHeadMismatch``). ``run.pre_target_coord_ref`` is passed only as
-       the degrade-path fallback (used solely if placement resolution fails).
-       This is ONE kind-parameterized bookkeeping seam, not a duplicated
-       guard-capability call site: PR #2920's earlier direct-``safe_commit``
-       workaround wrongly assumed the seam could only serve the PRIMARY partition
-       (it merely hardcoded ``PRIMARY_METADATA``).
-
-    2. **Resume-heal asymmetry (F2).** The old guard ``result.seeded_count > 0``
-       is a PER-RUN delta that is 0 on ``merge --resume`` — so an interrupted
-       merge that seeded events to disk but died before this commit skipped it
-       forever on resume, stranding them uncommitted while the sticky ``flipped``
-       leg healed. We gate on the coord worktree's ACTUAL dirty state
-       (``_paths_have_status_changes``) so resume completes whichever leg is open.
-
-    3. **Fatal on failure.** The old call sat outside the best-effort ``try`` and
-       could abort an otherwise-successful merge. This helper never raises —
-       birth-cutover is best-effort (repairable via ``migrate
-       backfill-runtime-state``).
-    """
-    coord_worktree_root = _coord_worktree_root(run)
-    coord_ref = run.pre_target_coord_ref
-    if coord_worktree_root is None or not coord_ref:
-        return
-    events_path = status_feature_dir / _STATUS_EVENTS_FILENAME
-    # The seed phase refreshes a persisted ``status.json`` alongside the log (#5862); commit the
-    # pair together or the refreshed snapshot is left dirty and the teardown guard refuses.
-    snapshot_path = status_feature_dir / _STATUS_FILENAME
-    seed_paths = (events_path, snapshot_path) if snapshot_path.is_file() else (events_path,)
-    try:
-        if not _paths_have_status_changes(coord_worktree_root, list(seed_paths)):
-            return  # nothing seeded/uncommitted — resume-safe no-op
-        # Intentionally exercised UN-mocked by tests/migration/test_birth_cutover.py
-        # (the real git write) — do not add this call to a mock stack.
-        commit_coord_seed_bookkeeping(
-            repo_root=run.main_repo,
-            worktree_root=coord_worktree_root,
-            mission_slug=run.mission_slug,
-            message=f"chore({run.mission_slug}): birth-cutover seed events reconciled",
-            paths=seed_paths,
-            branch=coord_ref,
-        )
-    except Exception as exc:  # noqa: BLE001 — best-effort, must never abort the merge
-        logger.warning("birth-cutover coord seed commit failed for %s: %s", run.mission_slug, exc)
-
-
 def _phase_porcelain_invariant(run: _MergeRunState) -> None:
     """WP05/T007 FR-014: post-merge working-tree invariant before the housekeeping commit."""
     _ret_status, _out_status = _raw_porcelain_status(run.main_repo)
@@ -587,8 +364,6 @@ def _phase_porcelain_invariant(run: _MergeRunState) -> None:
         expected_paths.add(str(run.baseline_meta_path.relative_to(run.main_repo)))
     if run.mission_number_meta_path is not None:
         expected_paths.add(str(run.mission_number_meta_path.relative_to(run.main_repo)))
-    if run.birth_cutover_meta_path is not None:
-        expected_paths.add(str(run.birth_cutover_meta_path.relative_to(run.main_repo)))
     # #2804 / FR-009: a path this run's gate-artifact preservation guard
     # rewrote is an EXPECTED post-merge delta, folded into the same final
     # bookkeeping commit below — never a violation of the post-merge invariant.
@@ -698,8 +473,6 @@ def _phase_commit_and_assert(run: _MergeRunState) -> None:
         files_to_commit.append(run.mission_number_meta_path)
     if run.baseline_meta_path is not None:
         files_to_commit.append(run.baseline_meta_path)
-    if run.birth_cutover_meta_path is not None:
-        files_to_commit.append(run.birth_cutover_meta_path)
     # #2804 / FR-009: fold any gate-artifact path the preservation guard
     # rewrote into the SAME final bookkeeping commit, so the restored,
     # already-accepted content is the one that lands on the target branch.
@@ -710,13 +483,7 @@ def _phase_commit_and_assert(run: _MergeRunState) -> None:
     # every requested path with ``git add --force`` and fails when a path is
     # neither on disk nor tracked, whereas ``_paths_have_status_changes`` (the
     # gate just below) tolerates a nonexistent path (``git status --porcelain``
-    # reports nothing for it). Before the birth-cutover phase, this list's
-    # non-optional members (``target_events_path``/``target_status_path``) were
-    # the only ones ever unconditionally present and a delta-free mission never
-    # triggered the commit at all, so this latent existence mismatch was never
-    # exercised; the birth-cutover's own genuine delta (a seed event / the
-    # ``status_phase`` flip) can now be the ONLY change in an otherwise
-    # status.json-less mission, surfacing it.
+    # reports nothing for it).
     # NOTE (PR #2920 review F5): this filter is write/update-only -- it drops a
     # path that is absent on disk, so it cannot carry a deletion. The one
     # deletion this phase makes, the composed coordination directory's

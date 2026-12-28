@@ -1038,7 +1038,6 @@ def test_deferred_residual_note_reports_the_keep_local_log(tmp_path: Path, monke
         lambda _run, **_kwargs: _accept_summary(repo_root, primary_feature_dir),
     )
     monkeypatch.setattr(accept_module, "perform_acceptance", lambda summary, **_kwargs: _accept_result(summary))
-    monkeypatch.setattr(accept_module, "_stamp_birth_cutover_for_accept", lambda *_args, **_kwargs: None)
 
     human = _runner.invoke(_accept_app, ["--mission", _HANDLE, "--mode", "local"])
     assert human.exit_code == 0, f"{human.output}\n{human.exception!r}"

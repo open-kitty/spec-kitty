@@ -16,11 +16,6 @@ deletes is proven dead here, and the two load-bearing invariants are pinned:
   properties, and ``wp_metadata.read_wp_frontmatter`` all resolve the reduced
   snapshot with **no** flag branch — snapshot value wins even when the WP
   frontmatter carries a stale/different value.
-* **T016 lane-mirror regression (C-004 / research D-02).** Flipping
-  ``status_phase`` 0->1 *activates* the retained ``_legacy_lane_mirror_enabled``
-  (it writes the transitional frontmatter ``lane`` field) but never changes what
-  a lane *read* (``get_wp_lane``, event-log-sourced) resolves to. Both phases are
-  exercised and the resolved lane is asserted identical — a non-vacuous guard.
 * **``write_shell_pid_claim`` retirement.** The symbol is fully gone from
   ``frontmatter`` (import raises ``ImportError``; off ``__all__``).
 
@@ -34,7 +29,7 @@ from pathlib import Path
 
 import pytest
 
-from specify_cli.status import get_wp_lane, wp_snapshot_state
+from specify_cli.status import wp_snapshot_state
 from specify_cli.status.emit import (
     _infer_subtasks_complete,
     build_claim_policy_metadata,
@@ -220,9 +215,6 @@ def test_predicate_symbol_deleted_from_emit() -> None:
     import specify_cli.status.emit as status_emit
 
     assert not hasattr(status_emit, "_phase1_snapshot_authority_active")
-    # C-004: the retained twin + phase reader are untouched and still present.
-    assert hasattr(status_emit, "_legacy_lane_mirror_enabled")
-    assert hasattr(status_emit, "_read_status_phase")
 
 
 def test_write_shell_pid_claim_is_retired() -> None:
@@ -347,43 +339,3 @@ def test_read_wp_frontmatter_runtime_fields_are_snapshot_sourced(tmp_path: Path)
 
 
 # ── 4. Lane-mirror activation regression (T016 / C-004 / research D-02) ──────
-
-
-def test_lane_mirror_activation_does_not_change_lane_read(tmp_path: Path) -> None:
-    """Flipping status_phase 0->1 ACTIVATES the retained lane mirror (it rewrites
-    the transitional frontmatter ``lane`` field) but the resolved lane READ
-    (event-log-sourced) is IDENTICAL across both phases.
-
-    Non-vacuous: the WP file carries a STALE ``lane: planned`` field. If a lane
-    read consulted frontmatter, the mirror-off (phase 0) and mirror-on (phase 1)
-    reads would diverge. They must not.
-    """
-    results: dict[int, Lane] = {}
-    mirrored_lane_field: dict[int, str | None] = {}
-
-    for phase in (0, 1):
-        sub = tmp_path / f"phase{phase}"
-        sub.mkdir()
-        fd = _make_feature_dir(sub, status_phase=phase)
-        # Stale ``lane:`` field present -> the mirror has something to update.
-        wp_file = _write_wp_file(fd, extra_frontmatter="lane: planned\n")
-
-        _claim(fd, shell_pid=900000 + phase, agent="claude")
-
-        results[phase] = get_wp_lane(fd, _WP)
-        # Read the raw frontmatter ``lane:`` field post-transition.
-        front, _b, _p = split_frontmatter(wp_file.read_text(encoding="utf-8"))
-        from specify_cli.task_utils.support import extract_scalar
-
-        mirrored_lane_field[phase] = extract_scalar(front, "lane")
-
-    # Load-bearing: the resolved lane READ is identical across phases.
-    assert results[0] == results[1] == Lane.CLAIMED
-
-    # Non-vacuous proof that the flip is NOT inert (research D-02): the mirror
-    # is OFF at phase 0 (stale ``lane: planned`` survives) and ON at phase 1
-    # (rewritten to the canonical ``claimed``). If activation had been a no-op
-    # both would read ``planned``; if it had changed the lane read the first
-    # assertion would have failed.
-    assert mirrored_lane_field[0] == "planned"
-    assert mirrored_lane_field[1] == "claimed"

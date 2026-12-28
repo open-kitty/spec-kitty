@@ -26,7 +26,6 @@ import pytest
 import specify_cli.coordination.transaction as transaction_module
 
 # Part 2 -- SC-008 lock-held assertions, one per writer family (see below).
-import specify_cli.migration.backfill_runtime_state as brs
 import specify_cli.migration.verdict_provenance_backfill as vpb
 import specify_cli.status.store as status_store
 from kernel.clock import UTC, datetime
@@ -50,7 +49,6 @@ from specify_cli.status.lifecycle_events import emit_wp_created_local
 from specify_cli.status.locking import _get_thread_locks
 from specify_cli.status.models import StatusEvent
 from tests.status.conftest import seed_wp_to_planned
-from tests.unit.migration._backfill_fixture import build_mission
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -333,12 +331,6 @@ def _family_6_verdict_backfill(tmp_path: Path) -> Path:
     return fd
 
 
-def _family_7_runtime_backfill(tmp_path: Path) -> Path:
-    fd = build_mission(_git_sandbox(tmp_path))
-    assert brs.backfill_runtime_state(fd).action == "wrote"
-    return fd
-
-
 def _family_8_decision_point(tmp_path: Path) -> Path:
     fd = _flat_mission(tmp_path)
     # Decision events carry the Mission's recorded type, so the Mission records one.
@@ -385,7 +377,6 @@ def _family_9_rebuild_state(tmp_path: Path) -> Path:
         pytest.param(_family_2_lifecycle_appender, id="2-lifecycle-appender"),
         pytest.param(_family_5_retro_lifecycle, id="5-retro-lifecycle"),
         pytest.param(_family_6_verdict_backfill, id="6-verdict-backfill"),
-        pytest.param(_family_7_runtime_backfill, id="7-runtime-backfill"),
         pytest.param(_family_8_decision_point, id="8-decision-point"),
         pytest.param(_family_9_rebuild_state, id="9-rebuild-state"),
     ],

@@ -433,11 +433,6 @@
     }
    }
   },
-  "cutover-guard": {
-   "help": "Diff-scoped fail-closed cut-over gate (pre-merge required check).",
-   "hidden": false,
-   "deprecated": false
-  },
   "dispatch": {
    "help": "Dispatch a request to a governed Op (canonical surface).",
    "hidden": false,
@@ -547,11 +542,6 @@
     },
     "coordination": {
      "help": "Run the WP04 #1348 coordination + sparse-checkout health checks.\n\nIterates over every mission under ``kitty-specs/`` whose ``meta.json``\ndeclares a ``coordination_branch`` field, runs the coord-worktree\nand lane-sparse-checkout health checks, and prints findings.\n\nAlso runs the minimum git-version (RR-01) check.\n\nExits with code 1 if any ``error`` finding is emitted; ``warning``\nfindings exit 0 but are still printed.\n\nWith ``--fix``, automatically materializes a missing coordination worktree\nwhose declared branch still exists in git (#5113 / FR-014, via the\ncanonical ``materialize_coord_surface_for_write`` helper — idempotent, and\nit refuses rather than crashing when this clone holds no ref for the branch), flattens\nmissions that have a stale ``coordination_branch`` key (branch never\ncreated or already deleted), re-derives topology, and attempts the Gap-1\ncoord-vs-target fast-forward (FR-009) -- which fails loud with a unified\ndiff and mutates nothing when\nthe coord branch has diverged or its worktree is dirty, and refuses\nwithout mutating when the coord worktree is on another branch, detached,\nor not a worktree of this repository. ``Fast-forwarded`` is printed only\nonce the coord branch really matches the target. Safe to run on\n100%-done missions before ``spec-kitty next`` or ``spec-kitty consolidate``.\n\nWith ``--check-staleness``, also reports Gap-1 coord-branch-vs-target\nstaleness (FR-008) — non-blocking either way.\n\nWith ``--mission <handle>``, scopes every per-mission check, the\nstranded-revert markers and every ``--fix`` repair to the single mission the\nshared resolver maps the handle to (a Mission only its Mission branch carries\nis found too). An unresolvable / ambiguous handle fails closed with exit 1.\n\n``--fix`` repairs only the Missions you name: pass ``--mission <handle>``, or\n``--all-missions`` for every Mission. Without either it refuses and changes\nnothing.\n\nExamples:\n    spec-kitty doctor coordination\n    spec-kitty doctor coordination --fix --mission 083-my-mission\n    spec-kitty doctor coordination --fix --all-missions\n    spec-kitty doctor coordination --json\n    spec-kitty doctor coordination --check-staleness\n    spec-kitty doctor coordination --mission 083-my-mission",
-     "hidden": false,
-     "deprecated": false
-    },
-    "cutover": {
-     "help": "Audit every mission's cut-over status outside CI (FR-007).\n\nBacked by ``migration.runtime_state_cutover.cutover_repo(dry_run=True)``:\nthe same fail-closed seed-then-verify spine the birth-cutover migration\nuses, read-only and writing nothing. Reports each mission slug, whether\nit is cut over, and a reason when it is not.\n\nInformational only: always exits 0 with a summary count.\n\nExamples:\n    spec-kitty doctor cutover\n    spec-kitty doctor cutover --json",
      "hidden": false,
      "deprecated": false
     },
@@ -700,11 +690,6 @@
     },
     "normalize-lifecycle": {
      "help": "Normalize legacy ``kitty-specs`` missions for the MVP lifecycle model.\n\nThis command repairs enough historical mission state to make the canonical\nlifecycle model reliable across old repositories. It backfills identity\nwhere needed, rebuilds missing event logs from legacy state, and regenerates\nstatus/progress/lifecycle projections used by the CLI.\n\nExit codes:\n\n- ``0`` — all targeted missions normalized or skipped cleanly\n- ``1`` — one or more missions hit an unrecoverable error",
-     "hidden": false,
-     "deprecated": false
-    },
-    "backfill-runtime-state": {
-     "help": "Seed legacy runtime state as events, verify fail-closed, and flip status_phase.\n\nDrives the shared :func:`~specify_cli.migration.runtime_state_cutover.cutover_mission`\nhelper over the corpus (or a single ``--mission``). For every mission it seeds\nthe frontmatter/checkbox runtime state into the event log, verifies the reduced\nsnapshot equals the OLD reader by **count + value**, and flips ``meta.json``\n``status_phase`` to snapshot-authority **only** for missions that verify.\n\nPer-mission best-effort (research D-03): a mission whose verify fails is left\nun-flipped (``status_phase`` untouched) and named in the summary; other missions\nstill flip. Use ``--dry-run`` to preview would-seed and would-flip counts\nwithout writing. The summary's ``Flipped`` counter names the missions this\nrun actually flipped — a mission with event-log evidence but no legacy\nfrontmatter state to seed still flips and is counted there, never as\n\"Skipped (already migrated)\" (#3212).\n\nExit codes:\n\n- ``0`` — every visited mission flipped or is already migrated (verify ok, no error)\n- ``1`` — one or more missions failed verify / errored, or ``--mission`` named an\n  unknown handle\n\nExamples:\n\n    spec-kitty migrate backfill-runtime-state --dry-run\n\n    spec-kitty migrate backfill-runtime-state --mission my-mission-01ABCD\n\n    spec-kitty migrate backfill-runtime-state --json",
      "hidden": false,
      "deprecated": false
     },

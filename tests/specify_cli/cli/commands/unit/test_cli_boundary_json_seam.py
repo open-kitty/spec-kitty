@@ -48,7 +48,6 @@ _DOCTORS = [
     ("contracts", "doctor", 2, ()),
     ("invocation-pairing", "doctor", 1, ()),
     ("ops", "doctor", 1, ()),
-    ("cutover", "doctor", 1, ()),
     ("review-cycle-reconcile", "doctor", 1, ()),
     ("skills", "doctor", 2, ()),
     ("command-files", "_command_surface_doctor", 1, ()),

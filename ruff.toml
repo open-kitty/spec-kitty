@@ -204,7 +204,6 @@ extend-exclude = [
 "tests/specify_cli/cli/commands/agent/test_mission_planning_entry.py" = ["PT017"]
 "tests/specify_cli/cli/commands/agent/test_tasks_mark_status_recovery.py" = ["PT011"]
 "tests/specify_cli/cli/commands/review/test_mode_resolution.py" = ["PT011"]
-"tests/specify_cli/cli/commands/test_accept_birth_cutover_seam.py" = ["PT011"]
 "tests/specify_cli/cli/commands/test_coordination_doctor.py" = ["PT011"]
 "tests/specify_cli/cli/commands/test_merge.py" = ["PT011"]
 "tests/specify_cli/cli/commands/unit/test_wp02_seam_migration_equivalence.py" = ["PT011"]

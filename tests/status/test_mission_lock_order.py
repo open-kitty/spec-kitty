@@ -144,14 +144,6 @@ def _drive_verdict_backfill(repo: Path, primary: Path, coord: Path, mp: pytest.M
     module.backfill_verdict_provenance(primary)
 
 
-def _drive_runtime_backfill(repo: Path, primary: Path, coord: Path, mp: pytest.MonkeyPatch) -> None:
-    import specify_cli.migration.backfill_runtime_state as module
-
-    (primary / "tasks").mkdir()
-    mp.setattr(module, "_backfill_runtime_state_locked", lambda *_a, **_k: None)
-    module.backfill_runtime_state(primary)
-
-
 def _drive_lifecycle_start(repo: Path, primary: Path, coord: Path, mp: pytest.MonkeyPatch) -> None:
     import specify_cli.coordination.status_transition as transition
     from specify_cli.status.work_package_lifecycle import start_implementation_status
@@ -187,7 +179,6 @@ _DRIVERS: dict[str, Driver] = {
     "lifecycle append": _drive_lifecycle_append,
     "rebuild_event_log": _drive_rebuild,
     "verdict provenance backfill": _drive_verdict_backfill,
-    "runtime state backfill": _drive_runtime_backfill,
     "start_implementation_status": _drive_lifecycle_start,
     "start_review_status": _drive_review_start,
     "coord seed": _drive_coord_seed,

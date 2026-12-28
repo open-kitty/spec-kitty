@@ -16,7 +16,6 @@ so the conversion onto the shared owned-checkout helper only moves that target.
 from __future__ import annotations
 
 import ast
-import inspect
 import json
 import os
 import subprocess
@@ -98,7 +97,6 @@ class Harness:
     root: Path
     calls: list[str] = field(default_factory=list)
     perform_kwargs: dict[str, Any] = field(default_factory=dict)
-    stamp_owned: list[object] = field(default_factory=list)
     origin_gate_owned: list[object] = field(default_factory=list)
     #: Cross-collaborator order of the origin gate and the acceptance reads.
     #: Kept apart from ``calls``, whose exact contents other tests pin.
@@ -113,7 +111,6 @@ class Harness:
     verify_error: Exception | None = None
     collect_error: Exception | None = None
     perform_error: Exception | None = None
-    stamp_error: Exception | None = None
     pr_merge_error: Exception | None = None
     residual_error: Exception | None = None
     #: T087: when set, ``residual()`` returns THIS instead of ``None`` --
@@ -153,11 +150,6 @@ class Harness:
         self.perform_kwargs = kwargs
         _raise_if(self.perform_error)
         return _fake_result(summary, commit_created=kwargs["auto_commit"])
-
-    def stamp(self, *_args: object, **kwargs: Any) -> None:
-        self.calls.append("stamp")
-        self.stamp_owned.append(kwargs.get("owned"))
-        _raise_if(self.stamp_error)
 
     def record_pr_merge(self, *_args: object, **_kwargs: object) -> None:
         self.calls.append("record_pr_merge")
@@ -220,7 +212,6 @@ def harness(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Harness:
     monkeypatch.setattr(accept_module, "verify_pr_merge_evidence", h.verify)
     monkeypatch.setattr(accept_module, "perform_acceptance", h.perform)
     monkeypatch.setattr(accept_module, "resolve_acceptance_actor", lambda _actor: "tester")
-    monkeypatch.setattr(accept_module, "_stamp_birth_cutover_for_accept", h.stamp)
     monkeypatch.setattr(accept_module, "_record_pr_merge_for_accept", h.record_pr_merge)
     # WP16: ``_run_post_acceptance_steps`` calls the detailed
     # ``_run_residual_acceptance_commit`` directly (not the ``bool`` wrapper)
@@ -382,14 +373,14 @@ class TestPerformAndFinalize:
     def test_happy_path_pr_mode_call_order(self, harness: Harness) -> None:
         result = harness.invoke("--mission", _SLUG, "--mode", "pr", "--merge-commit", _MERGE_COMMIT)
         assert result.exit_code == 0, result.output
-        assert harness.calls == ["perform_acceptance", "stamp", "record_pr_merge", "residual"]
+        assert harness.calls == ["perform_acceptance", "record_pr_merge", "residual"]
         assert harness.perform_kwargs["auto_commit"] is True
         assert {"accepted_by", "notes", "advisories"} <= _json_keys(result.output)
 
     def test_happy_path_human(self, harness: Harness) -> None:
         result = harness.invoke("--mission", _SLUG, json_output=False)
         assert result.exit_code == 0, result.output
-        assert harness.calls == ["perform_acceptance", "stamp", "residual"]
+        assert harness.calls == ["perform_acceptance", "residual"]
         assert "Acceptance metadata" in _flat(result.output)
 
     def test_residual_commit_surfaces_rendered_in_json(self, harness: Harness) -> None:
@@ -645,7 +636,7 @@ class TestPerformAndFinalize:
         harness.perform_error = RuntimeError("boom")
         result = harness.invoke("--mission", _SLUG)
         assert isinstance(result.exception, RuntimeError)
-        assert harness.calls == ["perform_acceptance", "stamp", "residual"]
+        assert harness.calls == ["perform_acceptance", "residual"]
 
     def test_checklist_never_commits(self, harness: Harness) -> None:
         result = harness.invoke("--mission", _SLUG, "--mode", "checklist", "--no-commit")
@@ -655,7 +646,6 @@ class TestPerformAndFinalize:
     @pytest.mark.parametrize(
         ("field_name", "prefix"),
         [
-            ("stamp_error", "Birth-cutover stamp refused:"),
             ("pr_merge_error", "PR merge recording failed:"),
             ("residual_error", "Residual artifact commit failed:"),
         ],
@@ -663,47 +653,32 @@ class TestPerformAndFinalize:
     @pytest.mark.parametrize("json_output", [True, False], ids=["json", "human"])
     def test_finalize_failure_messages(self, harness: Harness, field_name: str, prefix: str, json_output: bool) -> None:
         harness.resolved_mode = "pr"
-        setattr(harness, field_name, AcceptanceError("kaput") if field_name == "stamp_error" else RuntimeError("kaput"))
+        setattr(harness, field_name, RuntimeError("kaput"))
         result = harness.invoke("--mission", _SLUG, "--mode", "pr", "--merge-commit", _MERGE_COMMIT, json_output=json_output)
         assert result.exit_code == 1
         assert f"{prefix} kaput" in (json.loads(result.output)["error"] if json_output else _flat(result.output))
 
-    @pytest.mark.parametrize(
-        ("failing", "expected"),
-        [
-            (("stamp_error", "pr_merge_error", "residual_error"), "Birth-cutover stamp refused:"),
-            (("pr_merge_error", "residual_error"), "PR merge recording failed:"),
-            (("stamp_error", "residual_error"), "Birth-cutover stamp refused:"),
-        ],
-    )
-    def test_finalize_failure_precedence(self, harness: Harness, failing: tuple[str, ...], expected: str) -> None:
+    def test_a_pr_merge_failure_is_reported_ahead_of_a_residual_one(self, harness: Harness) -> None:
         harness.resolved_mode = "pr"
-        for name in failing:
-            setattr(harness, name, AcceptanceError("kaput") if name == "stamp_error" else RuntimeError("kaput"))
+        harness.pr_merge_error = RuntimeError("kaput")
+        harness.residual_error = RuntimeError("kaput")
         result = harness.invoke("--mission", _SLUG, "--mode", "pr", "--merge-commit", _MERGE_COMMIT)
         assert result.exit_code == 1
-        assert json.loads(result.output)["error"].startswith(expected)
-        assert harness.calls == ["perform_acceptance", "stamp", "record_pr_merge", "residual"]
+        assert json.loads(result.output)["error"].startswith("PR merge recording failed:")
+        assert harness.calls == ["perform_acceptance", "record_pr_merge", "residual"]
 
 
 @pytest.mark.unit
 @pytest.mark.fast
 class TestOwnedEntry:
-    def test_stamp_receives_the_cli_edge_fact(self, harness: Harness, tmp_path: Path) -> None:
+    def test_origin_gate_receives_the_cli_edge_fact(self, harness: Harness, tmp_path: Path) -> None:
         harness.owned = _fake_owned(tmp_path)
         result = harness.invoke("--mission", _SLUG, "--owned-checkout", str(tmp_path))
         assert result.exit_code == 0, result.output
-        assert len(harness.stamp_owned) == 1
-        assert harness.stamp_owned[0] is harness.owned
         assert harness.origin_gate_owned == [harness.owned]
         # The gate runs before the first acceptance read (#5780).
         assert harness.events[:2] == ["origin_gate", "collect"]
         assert harness.events.count("origin_gate") == 1
-
-    def test_flagless_run_hands_the_stamp_no_fact(self, harness: Harness) -> None:
-        result = harness.invoke("--mission", _SLUG)
-        assert result.exit_code == 0, result.output
-        assert harness.stamp_owned == [None]
 
     def test_diagnose_with_normalize_encoding_is_refused_in_owned_mode(self, harness: Harness, tmp_path: Path) -> None:
         harness.owned = _fake_owned(tmp_path)
@@ -808,7 +783,7 @@ def test_owned_diagnose_validates_ownership_exactly_once(ready_owned_accept: Rea
 @pytest.mark.integration
 @pytest.mark.git_repo
 def test_owned_committing_accept_validates_ownership_exactly_once(ready_owned_accept: ReadyOwnedAccept, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The committing path reaches the birth-cutover stamp, which must consume the CLI-edge fact."""
+    """The committing path consumes the CLI-edge fact and validates nothing again."""
     fixture = ready_owned_accept
     snapshotter = _snapshotter(fixture)
     before = snapshotter.take()
@@ -833,16 +808,6 @@ def test_flagless_accept_from_the_repository_root_validates_nothing(ready_owned_
 
     assert result.exception is None or isinstance(result.exception, SystemExit)
     assert claims == []
-
-
-@pytest.mark.unit
-@pytest.mark.fast
-def test_birth_cutover_stamp_takes_the_validated_fact_not_a_bare_root() -> None:
-    """FR-003: the stamp consumes the CLI-edge fact; it has no bare-root parameter to re-validate from."""
-    parameters = inspect.signature(accept_module._stamp_birth_cutover_for_accept).parameters
-    assert "effective_root" not in parameters
-    assert parameters["owned"].kind is inspect.Parameter.KEYWORD_ONLY
-    assert parameters["owned"].default is None
 
 
 # ---------------------------------------------------------------------------
@@ -923,21 +888,10 @@ class TestOwnedConversion:
         monkeypatch.setattr("specify_cli.missions._read_path_resolver.resolve_handle_to_read_path", _boom("resolve_handle_to_read_path"))
         monkeypatch.setattr(subprocess, "run", _boom("subprocess.run"))
         monkeypatch.setattr(accept_module, "git_status_entries", lambda _root: [])
-        stamped: dict[str, Any] = {}
-
-        def _stamp(feature_dir: Path, **kwargs: Any) -> SimpleNamespace:
-            stamped.update(feature_dir=feature_dir, **kwargs)
-            return SimpleNamespace(flipped=True, error=None)
-
-        monkeypatch.setattr("specify_cli.migration.runtime_state_cutover.stamp_accept_cutover", _stamp)
 
         assert accept_module._coord_worktree_root(fact.owned_root, _FACT_SLUG, owned=fact) is None
-        assert accept_module._coord_status_feature_dir(fact.owned_root, _FACT_SLUG, owned=fact) is None
         assert accept_module._coord_dirty_paths(fact.owned_root, _FACT_SLUG, owned=fact) == []
         assert accept_module._commit_residual_acceptance_artifacts(fact.owned_root, _FACT_SLUG, owned=fact) is False
-        accept_module._stamp_birth_cutover_for_accept(fact.owned_root, _FACT_SLUG, owned=fact)
-
-        assert stamped == {"feature_dir": fact.mission_dir, "status_feature_dir": None, "owned": fact}
 
 
 def _owned_attribute_reads(tree: ast.AST) -> set[str]:

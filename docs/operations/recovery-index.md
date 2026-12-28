@@ -31,7 +31,6 @@ analysis](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a0859
 - [`--start-branch` coordination divergence](start-branch-coord-divergence.md)
 - [Stale lane seed after re-finalizing tasks](stale-lane-seed.md)
 - [Coordination branch declared but worktree missing](coord-worktree-missing.md)
-- [Cutover flip fails from a linked worktree](cutover-flip-linked-worktree.md)
 - [Coordination branch stranded after a base rebase](coord-branch-base-strand.md)
 
 ## See also

@@ -155,20 +155,6 @@ def _verdict_backfill(tmp_path: Path, _mp: pytest.MonkeyPatch) -> list[Any]:
     return [e.actor for e in read_event_stream(feature_dir).transitions if is_migration_actor(e.actor)]
 
 
-def _runtime_backfill(tmp_path: Path, _mp: pytest.MonkeyPatch) -> list[Any]:
-    from specify_cli.migration import backfill_runtime_state
-    from specify_cli.status.models import is_migration_actor
-    from specify_cli.status.store import read_event_stream
-    from tests.unit.migration._backfill_fixture import build_mission
-
-    feature_dir = build_mission(tmp_path)
-    result = backfill_runtime_state.backfill_runtime_state(feature_dir)
-    stream = read_event_stream(feature_dir)
-    seeds = [e.actor for e in [*stream.transitions, *stream.annotations] if is_migration_actor(e.actor)]
-    assert len(seeds) == result.seeded_count > 0
-    return seeds
-
-
 _SITES = [
     pytest.param(_bootstrap, "finalize-tasks", id="bootstrap-seed"),
     pytest.param(_recovery, "recovery", id="recovery-catch-up"),
@@ -179,7 +165,6 @@ _SITES = [
     pytest.param(_attestation("canceled"), "operator-ivan", id="canceled-attestation"),
     pytest.param(_wp_status_backfill, "migration:backfill_wp_status", id="wp-status-backfill"),
     pytest.param(_verdict_backfill, "migration:verdict_provenance_backfill", id="verdict-provenance-backfill"),
-    pytest.param(_runtime_backfill, "migration:backfill_runtime_state", id="runtime-state-backfill"),
 ]
 
 

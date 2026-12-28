@@ -39,8 +39,7 @@ every runtime slot — data-model INV-2):
    goes red.
    (b) **ZERO** ``*_authority_active`` reader-authority gate remains anywhere
    on the reader path — the phase-1 dual-write gate was deleted (SC-002); the
-   writer-side ``*_dual_write_*`` helpers and the lane-mirror gate
-   (``_legacy_lane_mirror_enabled``, kept by C-004) are deliberately NOT
+   writer-side ``*_dual_write_*`` helpers are deliberately NOT
    reader-authority gates and are excluded by construction.
 
 Non-vacuity (SC-003 / SC-009): because WP05 already rerouted every live reader
@@ -481,8 +480,7 @@ def _referenced_authority_gates(tree: ast.AST) -> set[str]:
     """Referenced identifiers that play a snapshot-vs-frontmatter READER-AUTHORITY
     gate role — name ends with ``_authority_active``. Post-cutover there should be
     ZERO such gate (the phase-1 dual-write gate was deleted, SC-002). Writer-side
-    ``*_dual_write_*`` helpers and the lane-mirror (``_legacy_lane_mirror_enabled``,
-    kept by C-004) are NOT reader-authority gates and are excluded by
+    ``*_dual_write_*`` helpers are NOT reader-authority gates and are excluded by
     construction so this arm tracks the ONE reader concern."""
     gates: set[str] = set()
     for node in ast.walk(tree):

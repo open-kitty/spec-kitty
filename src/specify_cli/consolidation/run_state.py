@@ -222,11 +222,6 @@ class _MergeRunState:
     assigned_mission_number: int | None = None
     baseline_meta_path: Path | None = None
     stale_report: StaleAssertionReport | None = None
-    # coord-write-placement-closure-01KYCF83 WP09 (IC-08 / FR-009): the
-    # ``meta.json`` path the birth-time runtime cutover flipped (when it
-    # flipped), so the porcelain-invariant + bookkeeping-commit phases can
-    # recognize the write.
-    birth_cutover_meta_path: Path | None = None
 
     # Paths
     canonical_events_path: Path | None = None
@@ -464,7 +459,7 @@ def unproven_coord_window_base(run: _MergeRunState) -> str | None:
     """The coordination tip a first run's late-teardown window starts at (#7300).
 
     Everything at or before it is covered by the landing; everything after it -- the merge's own
-    done-recording and birth-cutover writes, and any commit another writer made meanwhile -- is
+    done-recording writes, and any commit another writer made meanwhile -- is
     judged by the late window before the branch is deleted. It is ``run.coord_landing_tip`` when
     this FIRST run integrated the mission branch into the target; otherwise the persisted
     pre-mutation coordination tip a ``--resume`` uses, so both run kinds reach the same verdict.

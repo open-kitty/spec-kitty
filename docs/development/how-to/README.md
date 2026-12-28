@@ -27,7 +27,6 @@ Spec Kitty. Each page is scoped to one job you can pick up and finish.
 - [Run a multi-session orchestration](run-a-multi-session-orchestration.md) — run a dispatcher that spawns triager, runner, reviewer and lander sessions, with the standing rules, brief templates, ledger and loop.
 - [Managing the issue tracker](manage-issue-tracker.md) — functional milestones, native sub-issue parents, and triage conventions.
 - [Contract pinning workflow](contract-pinning.md) — pinning the `spec-kitty-events` envelope contract in tests.
-- [Cut-over guard: fail-closed pre-merge gate](cutover-guard.md) — what `spec-kitty cutover-guard` checks, how it is wired into CI, and how to register it as a required status check.
 - [Consumer census: keep CI fan-out honest](consumer-census.md) — what the committed consumer census is, when its CI gates go red, and how to regenerate it and fix an unrouted consumer.
 - [Add an exemption to an architectural gate](add-architectural-gate-exemption.md) — exempt a site by content (descriptor or `CensusKey`), never by line number.
 - [Compress mission history](compress-mission-history.md) — the path-bucket recipe for compressing a noisy mission branch into a clean, reviewable history (not a default landing step).

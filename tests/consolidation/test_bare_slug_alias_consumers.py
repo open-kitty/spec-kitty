@@ -441,7 +441,6 @@ def _invariant_run(repo: Path, base: SimpleNamespace) -> SimpleNamespace:
         mission_slug=base.mission_slug,
         baseline_meta_path=None,
         mission_number_meta_path=None,
-        birth_cutover_meta_path=None,
         gate_artifact_restored_paths=[],
         final_bookkeeping_snapshots={},
         done_marked_before_target=False,

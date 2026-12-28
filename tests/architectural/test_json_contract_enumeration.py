@@ -118,7 +118,6 @@ ADOPTED: dict[str, tuple[tuple[str, ...], int, str]] = {
     "doctor command-files": ((), 1, "outside"),
     "doctor contracts": ((), 2, "outside"),
     "doctor coordination": ((), 1, "outside"),
-    "doctor cutover": ((), 1, "outside"),
     "doctor env-file": ((), 1, "outside"),
     "doctor event-logs": ((), 2, "outside"),
     "doctor identity": ((), 1, "outside"),
@@ -282,11 +281,6 @@ DEFERRED: dict[str, tuple[tuple[str, ...], str, str]] = {
         "outside",
         "agent/tests.py:44; empty stdout; unhandled RuntimeError; Follow-up: #4664",
     ),
-    "cutover-guard": (
-        ("--base-ref", "missing"),
-        "outside",
-        "cutover_guard.py:389; valid --base-ref; missing project emits only stderr diagnostic; Follow-up: #4664",
-    ),
     "dispatch": (
         ("missing", "--dry-run"),
         "outside",
@@ -326,11 +320,6 @@ DEFERRED: dict[str, tuple[tuple[str, ...], str, str]] = {
         (),
         "outside",
         "migrate_cmd.py:670; empty stdout; human diagnostic on stderr; Follow-up: #4664",
-    ),
-    "migrate backfill-runtime-state": (
-        (),
-        "outside",
-        "migrate_cmd.py:1109; empty stdout; human diagnostic on stderr; Follow-up: #4664",
     ),
     "migrate backfill-topology": (
         (),

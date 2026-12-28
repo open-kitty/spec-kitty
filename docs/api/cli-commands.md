@@ -1061,28 +1061,6 @@ _Query workspace context information_
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
-## spec-kitty cutover-guard
-
-_Diff-scoped fail-closed cut-over gate (pre-merge required check)._
-
-```
- Usage: spec-kitty cutover-guard [OPTIONS]
-
- Diff-scoped fail-closed cut-over gate (pre-merge required check).
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --base-ref            <str>  Diff HEAD against the merge-base with this ref  │
-│                              to discover touched kitty-specs/<mission> paths │
-│                              (e.g. origin/main).                             │
-│ --paths-from          PATH   Read already-known changed paths from this file │
-│                              (one per line) instead of running git diff. Use │
-│                              when the CI host already provides the diff      │
-│                              (e.g. a PR file list).                          │
-│ --json                       Emit the guard verdict as structured JSON.      │
-│ --help        -h             Show this message and exit.                     │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
 ## spec-kitty dispatch
 
 _Dispatch a request to a governed Op (canonical surface)._
@@ -1195,8 +1173,6 @@ _Project health diagnostics; a bare invocation runs the default check set_
 │ mission-state           Audit or repair mission-state shapes.                │
 │ coordination            Run the WP04 #1348 coordination + sparse-checkout    │
 │                         health checks.                                       │
-│ cutover                 Audit every mission's cut-over status outside CI     │
-│                         (FR-007).                                            │
 │ review-cycle-reconcile  Find review-cycle / arbiter-override records         │
 │                         stranded under a retired                             │
 │                         resolver path, ahead of WP13's consumer-unification  │
@@ -1377,30 +1353,6 @@ _Project health diagnostics; a bare invocation runs the default check set_
 │                                   repository. Without it, --fix needs        │
 │                                   --mission.                                 │
 │ --help             -h             Show this message and exit.                │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty doctor cutover
-
-```
- Usage: spec-kitty doctor cutover [OPTIONS]
-
- Audit every mission's cut-over status outside CI (FR-007).
-
- Backed by ``migration.runtime_state_cutover.cutover_repo(dry_run=True)``:
- the same fail-closed seed-then-verify spine the birth-cutover migration
- uses, read-only and writing nothing. Reports each mission slug, whether
- it is cut over, and a reason when it is not.
-
- Informational only: always exits 0 with a summary count.
-
- Examples:
-     spec-kitty doctor cutover
-     spec-kitty doctor cutover --json
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --json            Machine-readable JSON output                               │
-│ --help  -h        Show this message and exit.                                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -2311,8 +2263,6 @@ _Migration commands: backfill and repair state in legacy projects and Missions, 
 │                              acceptance-matrix.json invariants.              │
 │ normalize-lifecycle          Normalize legacy ``kitty-specs`` missions for   │
 │                              the MVP lifecycle model.                        │
-│ backfill-runtime-state       Seed legacy runtime state as events, verify     │
-│                              fail-closed, and flip status_phase.             │
 │ backfill-wp-status           Seed the lane events a Mission's WP files lack, │
 │                              so the status snapshot counts every WP (#5579). │
 │ backfill-verdict-provenance  Backfill stranded review verdicts into the      │
@@ -2883,106 +2833,6 @@ _Migration commands: backfill and repair state in legacy projects and Missions, 
 │                                 current working directory).                  │
 │                                 [default: .]                                 │
 │ --help          -h              Show this message and exit.                  │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty migrate backfill-runtime-state
-
-```
- Usage: spec-kitty migrate backfill-runtime-state [OPTIONS]
-
- Seed legacy runtime state as events, verify fail-closed, and flip
- status_phase.
-
- Drives the shared
- :func:`~specify_cli.migration.runtime_state_cutover.cutover_mission`
- helper over the corpus (or a single ``--mission``). For every mission it seeds
- the frontmatter/checkbox runtime state into the event log, verifies the
- reduced
- snapshot equals the OLD reader by **count + value**, and flips ``meta.json``
- ``status_phase`` to snapshot-authority **only** for missions that verify.
-
- Per-mission best-effort (research D-03): a mission whose verify fails is left
- un-flipped (``status_phase`` untouched) and named in the summary; other
- missions
- still flip. Use ``--dry-run`` to preview would-seed and would-flip counts
- without writing. The summary's ``Flipped`` counter names the missions this
- run actually flipped — a mission with event-log evidence but no legacy
- frontmatter state to seed still flips and is counted there, never as
- "Skipped (already migrated)" (#3212).
-
- Exit codes:
-
- - ``0`` — every visited mission flipped or is already migrated (verify ok, no
- error)
- - ``1`` — one or more missions failed verify / errored, or ``--mission`` named
- an
-   unknown handle
-
- Examples:
-
-     spec-kitty migrate backfill-runtime-state --dry-run
-
-     spec-kitty migrate backfill-runtime-state --mission my-mission-01ABCD
-
-     spec-kitty migrate backfill-runtime-state --json
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --dry-run                  Seed nothing and flip nothing; report per-mission │
-│                            would-seed counts and would-flip.                 │
-│ --mission          HANDLE  Scope to a single mission (mission_id / mid8 /    │
-│                            slug). Omit to process the whole corpus.          │
-│ --json                     Emit the per-mission cutover result list as       │
-│                            structured JSON.                                  │
-│ --help     -h              Show this message and exit.                       │
-╰──────────────────────────────────────────────────────────────────────────────╯
-
- Usage: spec-kitty migrate backfill-runtime-state [OPTIONS]
-
- Seed legacy runtime state as events, verify fail-closed, and flip
- status_phase.
-
- Drives the shared
- :func:`~specify_cli.migration.runtime_state_cutover.cutover_mission`
- helper over the corpus (or a single ``--mission``). For every mission it seeds
- the frontmatter/checkbox runtime state into the event log, verifies the
- reduced
- snapshot equals the OLD reader by **count + value**, and flips ``meta.json``
- ``status_phase`` to snapshot-authority **only** for missions that verify.
-
- Per-mission best-effort (research D-03): a mission whose verify fails is left
- un-flipped (``status_phase`` untouched) and named in the summary; other
- missions
- still flip. Use ``--dry-run`` to preview would-seed and would-flip counts
- without writing. The summary's ``Flipped`` counter names the missions this
- run actually flipped — a mission with event-log evidence but no legacy
- frontmatter state to seed still flips and is counted there, never as
- "Skipped (already migrated)" (#3212).
-
- Exit codes:
-
- - ``0`` — every visited mission flipped or is already migrated (verify ok, no
- error)
- - ``1`` — one or more missions failed verify / errored, or ``--mission`` named
- an
-   unknown handle
-
- Examples:
-
-     spec-kitty migrate backfill-runtime-state --dry-run
-
-     spec-kitty migrate backfill-runtime-state --mission my-mission-01ABCD
-
-     spec-kitty migrate backfill-runtime-state --json
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --dry-run                  Seed nothing and flip nothing; report per-mission │
-│                            would-seed counts and would-flip.                 │
-│ --mission          HANDLE  Scope to a single mission (mission_id / mid8 /    │
-│                            slug). Omit to process the whole corpus.          │
-│ --json                     Emit the per-mission cutover result list as       │
-│                            structured JSON.                                  │
-│ --help     -h              Show this message and exit.                       │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 

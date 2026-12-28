@@ -4,11 +4,7 @@ Single entry point for ALL state changes in the canonical status model.
 Validates a transition, appends an event to the JSONL log, materializes
 a status snapshot, and fans the event out to registered handlers.
 
-The event log is the sole authority for mutable WP state. In explicit
-phase-1 compatibility mode (``meta.json`` with ``status_phase: 1``),
-this pipeline may mirror the canonical lane into an existing WP
-frontmatter ``lane`` field. That mirror is transitional and never
-authoritative.
+The event log is the sole authority for mutable WP state.
 
 **Verdict durability (WP03 / FR-008 / contracts/verdict-durability-write.md,
 mission verdict-seam-write-unification-01KZ9Q35):** for a recorded verdict
@@ -34,7 +30,7 @@ pipeline ``status/transition_pipeline.py::prepare_transition`` (FR-005):
     1. feature_status_lock(resolve_status_lock_root(...), mission_lock_key(feature_dir))
     2. Derive from_lane from the reduced log for this WP -- once (NFR-004)
     4. prepare_transition(...)  (alias-resolve, gates, validate, build)
-    5. store.append_event_stream_atomic_verified -> reducer.materialize -> lane mirror
+    5. store.append_event_stream_atomic_verified -> reducer.materialize
     6. Release the lock
     7. _status_fan_out(event, mission_slug, repo_root)  (skipped when fan_out=False)
     8. Return the event
@@ -49,18 +45,17 @@ from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any, cast
 
 import ulid as _ulid_mod
-from pydantic import ValidationError
 
 from kernel.clock import now_utc, now_utc_iso, timedelta
 from specify_cli.core import ledger_posture
 from specify_cli.core.constants import KITTY_SPECS_DIR
 from specify_cli.core.wp_task_files import match_wp_task_files, non_regular
 from specify_cli.mission_metadata import load_meta
-from specify_cli.frontmatter import FrontmatterError, read_frontmatter, write_frontmatter
+from specify_cli.frontmatter import FrontmatterError, read_frontmatter
 from specify_cli.core import authority
 from specify_cli.workspace import canonicalize_feature_dir
 from .views import refresh_execution_projection
-from .wp_metadata import coerce_legacy_dependencies, read_wp_frontmatter
+from .wp_metadata import coerce_legacy_dependencies
 
 from .models import (
     ActorField,
@@ -100,8 +95,6 @@ if TYPE_CHECKING:
     from .guards.evaluation import AssetGuardVerdicts
 
 logger = logging.getLogger(__name__)
-
-_LEGACY_LANE_FIELD = "lane"
 
 # ---------------------------------------------------------------------------
 # Events package capability gate
@@ -768,46 +761,6 @@ def _infer_implementation_evidence_from_event_stream(event_stream: EventStream, 
     return any(event.wp_id == wp_id for event in event_stream.transitions)
 
 
-def _read_status_phase(feature_dir: Path) -> int | None:
-    """Return the parsed ``status_phase`` int from meta.json, or ``None``.
-
-    ``None`` covers a missing meta.json, a malformed meta.json, and a
-    non-numeric ``status_phase`` — every "the feature did not declare a numeric
-    phase" case, degrading to OFF at both gate call sites without raising.
-    Uses ``on_malformed="none"`` so both missing and malformed degrade to
-    ``None``; a malformed-but-present file still logs the warning (existence
-    check first).
-    """
-    meta = load_meta(feature_dir, allow_missing=True, on_malformed="none")
-    if meta is None:
-        if (feature_dir / "meta.json").exists():
-            logger.warning("Invalid meta.json in %s; skipping phase-1 gating", feature_dir)
-        return None
-    status_phase = meta.get("status_phase")
-    try:
-        return int(str(status_phase).strip())
-    except (TypeError, ValueError):
-        return None
-
-
-# The transitional frontmatter ``lane`` mirror keys on ``status_phase`` (the
-# runtime-slot snapshot authority is now unconditional — its predicate was
-# deleted in the #2816 cutover). The lane-mirror gate is retained separately so
-# it can be retired independently of the runtime-slot cutover (C-004).
-def _legacy_lane_mirror_enabled(feature_dir: Path) -> bool:
-    """Return True when the transitional frontmatter ``lane`` mirror is active.
-
-    Governs whether :func:`_mirror_phase1_frontmatter_lane` still writes the
-    legacy ``lane`` field. Keys on ``status_phase >= 1`` (phase-2 recognition:
-    a mission advanced to ``status_phase: 2`` still mirrors — a strict ``"1"``
-    equality would silently drop a phase-2 mission's lane mirror). Non-numeric
-    / missing / malformed -> OFF. Retained per C-004 (the ``lane`` field is
-    still frontmatter-authored; evicting it is a separate follow-up).
-    """
-    phase = _read_status_phase(feature_dir)
-    return phase is not None and phase >= 1
-
-
 def _match_wp_files(feature_dir: Path, wp_id: str) -> list[Path]:
     """Every ``tasks/`` markdown file whose name matches *wp_id* (pure, no logging).
 
@@ -817,75 +770,10 @@ def _match_wp_files(feature_dir: Path, wp_id: str) -> list[Path]:
     means. Zero matches means genuinely no WP file (case (a)); more than one means
     the canonical file is ambiguous, e.g. a rename leftover such as
     ``WP03.md`` alongside a surviving ``WP03-run-state.md`` (case (b)). The
-    two cases carry different meaning to different callers -- :func:`_find_wp_file`
-    collapses both to "no lane mirror to touch", while the dependency-guard
-    read in :func:`_declared_dependencies` must not collapse them, since case
-    (b) means the declarations are unresolvable, not absent.
+    dependency-guard read in :func:`_declared_dependencies` must not collapse the two,
+    since case (b) means the declarations are unresolvable, not absent.
     """
     return match_wp_task_files(feature_dir, wp_id)
-
-
-def _find_wp_file(feature_dir: Path, wp_id: str) -> Path | None:
-    """Locate the canonical WP markdown file for *wp_id* under tasks/.
-
-    Used only by the phase-1 lane mirror. Matching is case-insensitive (see
-    :func:`_match_wp_files`). Zero matches, multiple matches and a single
-    match that is not a regular file all collapse to ``None`` there (skip the
-    mirror); the latter two also log a warning. This is unlike the
-    dependency-guard read, which must distinguish these cases and refuses on
-    ambiguity or a non-regular file (see :func:`_match_wp_files`).
-    """
-    matches = _match_wp_files(feature_dir, wp_id)
-    if len(matches) != 1:
-        if len(matches) > 1:
-            logger.warning(
-                "Multiple work package files matched %s in %s; skipping phase-1 lane mirror",
-                wp_id,
-                feature_dir,
-            )
-        return None
-    if non_regular(matches):
-        logger.warning(
-            "Work package file %s for %s is not a regular file; skipping phase-1 lane mirror",
-            matches[0],
-            wp_id,
-        )
-        return None
-    return matches[0]
-
-
-def _mirror_phase1_frontmatter_lane(feature_dir: Path, wp_id: str, lane: str) -> None:
-    """Mirror the canonical lane into legacy frontmatter only in phase-1 mode.
-
-    This is a compatibility bridge for repos still marked ``status_phase: 1``.
-    It never creates a new ``lane`` field; it only updates an already-present
-    field so stale consumers can observe the canonical state during cutover.
-    """
-    if not _legacy_lane_mirror_enabled(feature_dir):
-        return
-
-    wp_file = _find_wp_file(feature_dir, wp_id)
-    if wp_file is None:
-        return
-
-    try:
-        wp_meta = read_wp_frontmatter(wp_file)
-    except (FrontmatterError, ValidationError) as exc:
-        logger.warning("Failed to read %s for phase-1 lane mirror: %s", wp_file, exc)
-        return
-
-    wp_meta_dict, _ = wp_meta
-    if wp_meta_dict.lane is not None and str(wp_meta_dict.lane).strip() == lane:
-        return
-
-    frontmatter, body = read_frontmatter(wp_file)
-    if _LEGACY_LANE_FIELD not in frontmatter:
-        return
-    frontmatter[_LEGACY_LANE_FIELD] = lane
-    try:
-        write_frontmatter(wp_file, frontmatter, body)
-    except FrontmatterError as exc:
-        logger.warning("Failed to write %s for phase-1 lane mirror: %s", wp_file, exc)
 
 
 def _legacy_alias_collapses_to_current_lane(
@@ -1013,7 +901,6 @@ def _coerce_transition_request(
 
 
 def _collapse_alias_in_place(
-    feature_dir: Path,
     request: TransitionRequest,
     *,
     mission_slug: str,
@@ -1021,7 +908,7 @@ def _collapse_alias_in_place(
     from_lane: str,
     resolved_lane: str,
 ) -> StatusEvent:
-    """Alias-collapse no-op arm of the flat shell: mirror only, nothing appended.
+    """Alias-collapse no-op arm of the flat shell: nothing appended.
 
     Returns the same unpersisted synthetic ``StatusEvent`` the shell always
     returned for this arm (``evidence=None``), so callers see a lane-shaped
@@ -1037,7 +924,6 @@ def _collapse_alias_in_place(
         mission_slug,
         wp_id,
     )
-    _mirror_phase1_frontmatter_lane(feature_dir, wp_id, resolved_lane)
     return build_status_event(
         mission_slug=mission_slug,
         wp_id=wp_id,
@@ -1071,7 +957,7 @@ def _record_work_package_transition(feature_dir: Path, rows: list[StatusEvent | 
 
 
 def _persist_prepared(feature_dir: Path, prepared: PreparedTransition, event: StatusEvent) -> None:
-    """Step 5 of the flat shell: atomic append -> materialize -> lane mirror.
+    """Step 5 of the flat shell: atomic append -> materialize.
 
     Runs under the shell's ``feature_status_lock``. The transition and its
     claim annotation are persisted as one unit: a resolved binding must never
@@ -1092,8 +978,6 @@ def _persist_prepared(feature_dir: Path, prepared: PreparedTransition, event: St
             "Materialization failed after event %s was persisted; run 'status materialize' to recover",
             event.event_id,
         )
-    if prepared.mirror_frontmatter_lane:
-        _mirror_phase1_frontmatter_lane(feature_dir, event.wp_id, prepared.resolved_lane)
 
 
 def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 params are optional with stable defaults; refactor tracked separately
@@ -1125,7 +1009,7 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
     Performs the whole write path for a flat / ``SINGLE_BRANCH`` / ``LANES``
     mission (contract ``emit-pipeline.md`` §2, flat column): acquire the
     mission status lock, derive ``from_lane`` once, run the status-owned
-    pipeline, persist atomically, materialize, mirror, release, then fan out.
+    pipeline, persist atomically, materialize, release, then fan out.
     Validation and event construction live in the pipeline -- this shell
     never calls ``validate_transition`` itself (P-2).
 
@@ -1251,7 +1135,6 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
         )
         if prepared.event is None:
             return _collapse_alias_in_place(
-                canonical_feature_dir,
                 request,
                 mission_slug=request_mission_slug,
                 mission_id=mission_id,
@@ -1259,7 +1142,7 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
                 resolved_lane=prepared.resolved_lane,
             )
 
-        # Step 5: persist -> materialize -> mirror, still under the lock.
+        # Step 5: persist -> materialize, still under the lock.
         _persist_prepared(canonical_feature_dir, prepared, prepared.event)
         authority.settle_step(decisions)
 
@@ -1328,7 +1211,7 @@ def _prepare_batch(
 
     ``from_lane`` advances from each prepared event's ``resolved_lane`` so the
     batch never re-reads the log (NFR-004). Alias-collapse members are skipped
-    exactly as before the promotion (no event, no mirror). Any refusal raises
+    exactly as before the promotion (no event). Any refusal raises
     before the caller appends anything: the batch is all-or-nothing.
 
     ``readiness`` is the in-lock verdict for the batch's single WP. A batch
@@ -1386,7 +1269,7 @@ def emit_status_transition_batch(
     the flat/primary shell (contract ``emit-pipeline.md`` §2): ONE
     ``feature_status_lock`` acquisition (FR-018) covers the single from-lane
     derivation, every per-request :func:`prepare_transition`, the single
-    atomic append, the materialize and the lane mirrors; fan-out follows the
+    atomic append, and the materialize; fan-out follows the
     release. The full sequence is validated before any write -- a refused
     member persists nothing. ``fan_out=False`` skips step 7 for
     the coord fallback arm (FR-008). ``refresh_projection=False`` skips the
@@ -1435,9 +1318,6 @@ def emit_status_transition_batch(
                 "Materialization failed after batch ending in event %s was persisted; run 'status materialize' to recover",
                 events[-1].event_id,
             )
-
-        for event in events:
-            _mirror_phase1_frontmatter_lane(feature_dir, event.wp_id, str(event.to_lane))
 
     # F-3: refresh once per persisted batch (not once per event -- the whole
     # batch belongs to one feature_dir/repo_root), independent of `fan_out`.

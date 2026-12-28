@@ -23,7 +23,7 @@ import pytest
 
 from specify_cli.consolidation import wp_attribution as wpa
 from specify_cli.consolidation.git_probes import GitProbeError, is_merge_commit
-from specify_cli.status import LANE_HEAD_KEY, MIGRATION_ACTOR_PREFIX, Lane, StatusEvent, window_opener_events
+from specify_cli.status import LANE_HEAD_KEY, Lane, StatusEvent, window_opener_events
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -919,14 +919,6 @@ def test_open_window_reason(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 _BACKFILL_ACTOR = "migration:backfill_runtime_state"
-
-
-def test_migration_actor_prefix_names_the_backfill_actor() -> None:
-    """The module constant is the ``migration:<module>`` convention the backfill uses."""
-    from specify_cli.migration.backfill_runtime_state import BACKFILL_ACTOR
-
-    assert BACKFILL_ACTOR.startswith(MIGRATION_ACTOR_PREFIX)
-    assert _BACKFILL_ACTOR == BACKFILL_ACTOR
 
 
 def test_seed_event_after_cancel_does_not_reopen_a_window() -> None:

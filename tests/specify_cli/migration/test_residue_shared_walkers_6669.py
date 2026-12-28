@@ -1,7 +1,6 @@
 """#6669 / FR-003: the shared migration walkers leave ``kitty-specs/`` residue folders untouched.
 
-Covers ``backfill_runtime_state._mission_dirs`` (behind ``migrate backfill-runtime-state``
-and ``migrate backfill-wp-status``) and ``runtime_state_cutover.cutover_repo``. Residue skips are reported through the log only
+Covers ``backfill_runtime_state._mission_dirs`` (behind ``migrate backfill-wp-status``). Residue skips are reported through the log only
 (``residue_notice``), so upgrade output never names a folder twice. Non-git projects keep
 the file-presence rule (a tasks-only folder is processed there).
 """
@@ -19,9 +18,7 @@ from specify_cli.context.mission_resolver import residue_notice
 from specify_cli.migration.backfill_runtime_state import (
     _mission_dirs,
     apply_wp_status_backfill_repo,
-    backfill_runtime_state_repo,
 )
-from specify_cli.migration.runtime_state_cutover import cutover_repo
 
 pytestmark = [pytest.mark.git_repo]
 
@@ -88,18 +85,8 @@ def test_mission_dirs_skip_residue_named_by_selector(tracked_project: Path) -> N
 
 def test_backfill_walkers_leave_residue_untouched(tracked_project: Path) -> None:
     before = _snapshot(tracked_project)
-    runtime = backfill_runtime_state_repo(tracked_project, dry_run=True)
     wp_status = apply_wp_status_backfill_repo(tracked_project, dry_run=True)
-    assert [r.slug for r in runtime] == [_REAL]
     assert [r.slug for r in wp_status] == [_REAL]
-    assert _snapshot(tracked_project) == before
-
-
-def test_cutover_repo_reports_residue_without_writing(tracked_project: Path) -> None:
-    before = _snapshot(tracked_project)
-    results = {r.slug: r for r in cutover_repo(tracked_project, dry_run=True)}
-    assert results[_STATUS_ONLY].residue and results[_TASKS_ONLY].residue
-    assert not results[_REAL].residue
     assert _snapshot(tracked_project) == before
 
 
@@ -154,21 +141,3 @@ def test_mission_dirs_probes_git_once_per_walk(tracked_project: Path, git_count:
     git_count.calls = 0
     assert [d.name for d in _mission_dirs(tracked_project, None)] == [_REAL]
     assert 1 <= git_count.calls <= 2
-
-
-def test_cutover_repo_probes_git_once_per_walk(tracked_project: Path, git_count: _GitCount) -> None:
-    """WP01 review item 7: many identity-less folders cost the one batch probe (rev-parse + ls-files), not 2 each.
-
-    Since #6673 (d8829074b7) ``cutover_mission`` also runs the tracked-meta guard for each non-residue Mission whose
-    ``meta.json`` is absent on disk: 4 more git calls (rev-parse prefix, rev-parse HEAD, ls-tree, ls-files
-    --error-unmatch) per such real Mission. The budget is the batch probe plus that per-real-Mission cost; the 32
-    residue folders still cost nothing of their own.
-    """
-    _add_bulk_residue(tracked_project)
-    git_count.calls = 0
-    results = cutover_repo(tracked_project, dry_run=True)
-    residue = [r for r in results if r.residue]
-    real = [r for r in results if not r.residue]
-    assert len(residue) == 32
-    assert len(real) == 1
-    assert 2 <= git_count.calls <= 2 + 4 * len(real)

@@ -41,12 +41,11 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 
 from mission_runtime import MissionArtifactKind, placement_seam
-from specify_cli.cli.commands import accept, next_cmd
+from specify_cli.cli.commands import next_cmd
 from specify_cli.cli.commands.agent import mission_feature_resolution
 from specify_cli.cli.commands.agent.tasks_move_task import _MoveTaskState, _mt_issue_matrix_facts
 from specify_cli.missions._read_path_resolver import _compose_primary_feature_dir
@@ -240,36 +239,6 @@ def test_issue_matrix_facts_reads_spec_dir_regardless_of_coord_state(tmp_path: P
     st.mission_slug = fixture.handle
     st.feature_dir = fixture.primary_dir  # topology-resolved COORD surface, unused here
     assert _mt_issue_matrix_facts(st) is None
-
-
-@pytest.mark.parametrize("builder", [_materialized, _coord_husk, _coord_worktree_empty])
-def test_stamp_birth_cutover_resolves_primary_dir_regardless_of_coord_state(tmp_path: Path, builder) -> None:
-    """``accept._stamp_birth_cutover_for_accept`` — PRIMARY_METADATA site.
-
-    ``_coord_branch_deleted`` is deliberately excluded from this
-    parametrization: the function's ALREADY-migrated (pre-WP06, unowned)
-    COORD leg — ``_coord_status_feature_dir``, a ``STATUS_STATE`` read —
-    correctly raises ``CoordinationBranchDeleted`` for that fixture (fail-loud
-    is the intended contract for a real accept-time cutover, not a
-    diagnostic). That is orthogonal to this WP's PRIMARY-leg routing: the
-    ``PRIMARY_METADATA`` read itself never raises for any of the three
-    fixtures below, which is the NFR-002 claim this test pins.
-    """
-    fixture = builder(tmp_path)
-    captured: dict[str, object] = {}
-
-    def _fake_stamp(feature_dir: Path, *, status_feature_dir: Path | None, owned: object | None = None) -> object:
-        captured["feature_dir"] = feature_dir
-
-        class _Result:
-            error = None
-
-        return _Result()
-
-    with patch("specify_cli.migration.runtime_state_cutover.stamp_accept_cutover", _fake_stamp):
-        accept._stamp_birth_cutover_for_accept(fixture.repo, fixture.handle)
-
-    assert captured["feature_dir"] == fixture.primary_dir
 
 
 @pytest.mark.parametrize("builder", [_materialized, _coord_husk, _coord_worktree_empty, _coord_branch_deleted])

@@ -907,8 +907,8 @@ def resolve_primary_meta_dir(
     The one placement primitive both PR-recording callers share: routes
     through the kind-aware placement seam (``PRIMARY_METADATA``) so a
     ``baseline_merge_commit`` read or write lands on the primary partition's
-    ``meta.json`` — the same leg the birth-cutover stamp and the acceptance
-    recording write — rather than whatever directory a kind-blind handle
+    ``meta.json`` — the same leg as the acceptance
+    recording — rather than whatever directory a kind-blind handle
     resolution happened to hand the caller. With *owned* it is the owned
     checkout's own ``meta.json``.
     """

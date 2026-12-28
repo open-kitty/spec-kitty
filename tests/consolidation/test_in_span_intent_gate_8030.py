@@ -72,15 +72,15 @@ _FIRST_ATTEMPT = "planted: the first attempt dies after the lane merge"
 # "target" is the target branch; "mission" is the Mission branch of a LANES Mission and the
 # coordination branch of a coordination Mission (a coordination fixture has no separate Mission
 # branch: the coordination branch is the Mission branch, so run_movable_branches holds two).
-# measured on 02df9a69
+# measured on 02df9a69; coordination floors re-measured when the birth cut-over (one coordination commit per run) was retired
 _FLOORS: dict[str, dict[str, int]] = {
     "lanes-squash": {"target": 4, "mission": 3},
     "lanes-merge": {"target": 4, "mission": 3},
-    "coord-squash": {"target": 2, "mission": 6},
-    "coord-merge": {"target": 2, "mission": 6},
+    "coord-squash": {"target": 2, "mission": 5},
+    "coord-merge": {"target": 2, "mission": 5},
     "lanes-rerun-after-rollback": {"target": 4, "mission": 3},
     "lanes-retarget": {"target": 5, "mission": 4},
-    "coord-retarget": {"target": 3, "mission": 7},
+    "coord-retarget": {"target": 3, "mission": 6},
 }
 # Attestation window on a re-run (T011): moves of the status-surface branch per recorded
 # attestation. measured on 02df9a69

@@ -3,18 +3,14 @@
 Pins the load-bearing contract that the recorded *resolved* runtime identity
 (`role`/`agent_profile`/`model`) originates from the dispatch resolver — NEVER a
 copy of the frontmatter `agent_profile` string (C-007 / INV-6) — folds
-latest-wins across implement-claim → review-claim (SC-008 / INV-8), records an
-explicitly-absent model where dispatch resolved none (SC-011), and that the
-historical backfill never converts authored recommendations into resolved
-actuals (ADR C-007/C-008).
+latest-wins across implement-claim → review-claim (SC-008 / INV-8), and records an
+explicitly-absent model where dispatch resolved none (SC-011).
 
 Every test drives the real production seams:
   * `_resolve_dispatch_binding` (workflow.py) — the CLI threading helper;
   * `emit_resolved_binding` / `_build_resolved_actor` (status/emit.py) — the
     claim-seam emit the two claim transitions call;
   * `ResolvedBinding.to_delta` / `RESOLVED_MODEL_ABSENT` (status/resolved_binding.py);
-  * `backfill_runtime_state` (migration/backfill_runtime_state.py) — historical
-    migration that must leave resolved actuals empty.
 """
 
 from __future__ import annotations
@@ -27,7 +23,6 @@ import pytest
 from specify_cli.cli.commands.agent.workflow import _resolve_dispatch_binding
 from specify_cli.invocation.record import OpStartedEvent
 from specify_cli.invocation.writer import InvocationWriter
-from specify_cli.migration import backfill_runtime_state as b
 from specify_cli.status import ResolvedBinding, emit_resolved_binding
 from specify_cli.status.emit import _build_resolved_actor
 from specify_cli.status.reducer import materialize_snapshot
@@ -546,25 +541,3 @@ def _build_binding_mission(root: Path) -> Path:
     }
     seed_status_rows(feature_dir, [claim])
     return feature_dir
-
-
-def test_backfill_does_not_seed_authored_binding_as_resolved_actual(tmp_path: Path) -> None:
-    """Authored role/profile/model remain recommendations, never runtime truth."""
-    feature_dir = _build_binding_mission(tmp_path)
-    result = b.backfill_runtime_state(feature_dir)
-    assert result.action == "skip"
-    slots = _resolved_slots(feature_dir)
-    assert slots["role"] is None
-    assert slots["agent_profile"] is None
-    assert slots["model"] is None
-    stream_text = (feature_dir / "status.events.jsonl").read_text(encoding="utf-8")
-    assert b._seed_id(_MISSION_ID, _WP_ID, "resolved_binding") not in stream_text
-
-
-def test_authored_only_binding_is_outside_eviction_verify(tmp_path: Path) -> None:
-    """No fabricated seed is required for historical parity verification."""
-    feature_dir = _build_binding_mission(tmp_path)
-    first = b.backfill_runtime_state(feature_dir)
-    assert first.action == "skip" and first.seeded_count == 0
-    assert b.backfill_runtime_state(feature_dir).action == "skip"
-    assert b.verify_backfill(feature_dir).ok is True

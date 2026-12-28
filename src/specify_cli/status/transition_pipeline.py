@@ -30,11 +30,7 @@ Purity (invariant P-1): zero writes, zero locks, zero git, zero fan-out, and no
 guard code run in this module: an asset guard is run by the shell before it
 acquires its lock, and its verdict is passed in (``asset_verdicts``). It returns a value; the composition shells (flat/primary in
 ``status/emit.py``; transactional in ``coordination/status_transition.py``)
-own the lock, the append, the materialize, the frontmatter mirror, and the
-fan-out. In particular the pipeline only *requests* the phase-gated
-frontmatter ``lane`` mirror (``mirror_frontmatter_lane=True``); it never
-calls ``_mirror_phase1_frontmatter_lane`` itself, which stays the tree's only
-``write_frontmatter`` of ``lane`` (``test_2093_authority_invariant.py``).
+own the lock, the append, the materialize, and the fan-out.
 """
 
 from __future__ import annotations
@@ -84,14 +80,12 @@ class PreparedTransition:
     """The pipeline's value-level output (contract §1, data-model §4).
 
     ``event is None`` marks the alias-collapse no-op arm: a legacy alias
-    resolved to the WP's current lane, so no transition is appended and the
-    shell only runs the phase-gated frontmatter mirror.
+    resolved to the WP's current lane, so no transition is appended.
     """
 
     event: StatusEvent | None
     resolved_lane: str
     annotation: InnerStateChanged | None
-    mirror_frontmatter_lane: bool
 
 
 def _default_resolve_subtasks_dir(
@@ -404,7 +398,7 @@ def prepare_transition(
 
     Returns:
         A :class:`PreparedTransition`. ``event is None`` is the alias-collapse
-        no-op arm (mirror only, nothing to append).
+        no-op arm (nothing to append).
 
     Raises:
         TypeError: when ``wp_id``/``to_lane``/``actor`` is missing.
@@ -435,14 +429,12 @@ def prepare_transition(
         infer_implementation_evidence=infer_implementation_evidence,
     )
 
-    # Step 3: alias-collapse -> no-op arm. The shell runs the mirror; the
-    # pipeline only requests it (P-1: no writes here).
+    # Step 3: alias-collapse -> no-op arm.
     if _emit._legacy_alias_collapses_to_current_lane(raw_to_lane, resolved_lane, from_lane):
         return PreparedTransition(
             event=None,
             resolved_lane=resolved_lane,
             annotation=None,
-            mirror_frontmatter_lane=True,
         )
 
     _refuse_unnoted_review_exit(request, from_lane)
@@ -526,7 +518,6 @@ def prepare_transition(
         event=event,
         resolved_lane=resolved_lane,
         annotation=_annotation_for_request(request, at=at),
-        mirror_frontmatter_lane=True,
     )
 
 

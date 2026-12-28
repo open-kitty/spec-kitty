@@ -113,13 +113,8 @@ class TestSafetyRegistryCompleteness:
 
         Entries registered with a ``None`` value are unconditionally SAFE and
         this invariant checks them.  Entries registered with a *predicate* are
-        argument-dependent by design — e.g. ``("migrate", "backfill-runtime-state")``
-        is SAFE only in its read-only ``--dry-run`` form and UNSAFE (fail-closed)
-        otherwise (FR-003 / #3338).  ``_inv`` supplies empty ``raw_args``, so a
-        predicate entry legitimately classifies UNSAFE here; asserting
-        unconditional SAFE for those would contradict the fail-closed guard.
-        Predicate behaviour is pinned by the predicate's own unit tests
-        (``tests/compat/test_diagnostic_safe_predicate.py``).
+        argument-dependent by design, so asserting unconditional SAFE for those
+        would contradict the fail-closed guard.
         """
         for path in all_command_paths:
             if path in SAFETY_REGISTRY and SAFETY_REGISTRY[path] is None:

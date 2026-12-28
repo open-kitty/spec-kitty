@@ -72,7 +72,7 @@ SOURCELESS_LIFTS: dict[str, str] = {
 #: Non-vacuity anchor: a named lift the glob must find, so a glob regression
 #: fails instead of passing on nothing. (Pairs are checked against the lifts:
 #: every lift not in SOURCELESS_LIFTS must yield at least one pair.)
-_LIFT_ANCHOR = "test_lifted_cli_accept_birth_cutover.py"
+_LIFT_ANCHOR = "test_lifted_cli_bytecode_heal_startup.py"
 
 
 @dataclass(frozen=True)

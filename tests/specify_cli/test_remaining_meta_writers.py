@@ -231,7 +231,6 @@ CASES: list[Case] = [
         lambda m: m.get("topology") == "lanes",
         seed={"topology": "single_branch"},
     ),
-    Case(MIGRATION_FAMILY, "flip_phase", _migration("specify_cli.migration.runtime_state_cutover", "_flip_phase"), lambda m: int(str(m.get("status_phase"))) >= 1),
     Case(MIGRATION_FAMILY, "repair_meta_phase", _repair_meta_phase, lambda m: bool(m.get("mission_id")), seed={"drop_identity": True}),
     Case(
         CONSOLIDATION_FAMILY,

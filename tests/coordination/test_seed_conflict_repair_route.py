@@ -20,7 +20,8 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner, Result
 
-from specify_cli.migration import backfill_runtime_state as b
+from specify_cli.migration.mission_state import deterministic_ulid
+from specify_cli.status import Lane, StatusEvent, build_system_actor
 from tests.coordination.test_status_log_loss_every_surface_8096 import (
     _claimed_mission,
     _commit_log_rows,
@@ -35,21 +36,27 @@ pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_san
 __all__ = ["_quiet_status_fanout"]
 
 _CODE = "COORD_STATUS_SURFACE_UNREADABLE"
+#: The retired runtime-state backfill: its rows are still in committed logs.
+_SEED_ACTOR = "migration:backfill_runtime_state"
 _SEED_AT = "2020-01-01T00:00:00+00:00"
 
 
 def _seed(mission: DefaultMission, *, shell_pid: int, string_actor: bool = False, omit_null_evidence: bool = False) -> dict[str, object]:
     """WP02's claim seed as a release that still copied the claiming process's pid wrote it."""
-    row: dict[str, object] = b._claim_carrier(
-        slug=mission.slug,
-        seed_namespace=mission.slug,
-        mission_id=None,
+    row: dict[str, object] = StatusEvent(
+        event_id=str(deterministic_ulid(f"{mission.slug}|WP02|claim")),
+        mission_slug=mission.slug,
         wp_id="WP02",
+        from_lane=Lane.PLANNED,
+        to_lane=Lane.CLAIMED,
         at=_SEED_AT,
+        actor=build_system_actor(_SEED_ACTOR),
+        force=False,
+        execution_mode="worktree",
         policy_metadata={"agent": "implementer-ivan", "shell_pid": shell_pid, "shell_pid_created_at": "1735689600.0"},
     ).to_dict()
     if string_actor:
-        row["actor"] = b.BACKFILL_ACTOR  # the shape written before the structured system actor existed
+        row["actor"] = _SEED_ACTOR  # the shape written before the structured system actor existed
     if omit_null_evidence:
         assert row.pop("evidence", None) is None  # a writer that left null members out
     return row

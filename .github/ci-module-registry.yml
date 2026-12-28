@@ -817,9 +817,8 @@ out_of_matrix_test_dirs:
     (recursive descendants include the excluded tests/specify_cli/cli/commands AND the
     execution_context-claimed tests/specify_cli/cli/commands/agent -- illegal to claim as
     a test_dirs parent). This tree's drift-prone single-topic invariants were extracted to
-    7 always-on architectural gates: tests/architectural/test_lifted_cli_no_visible_feature_alias.py,
+    5 always-on architectural gates: tests/architectural/test_lifted_cli_no_visible_feature_alias.py,
     test_lifted_cli_doctrine_retirement.py, test_lifted_cli_bytecode_heal_startup.py,
-    test_lifted_cli_accept_coord_surface_anchor.py, test_lifted_cli_accept_birth_cutover.py,
     test_lifted_cli_terminal_control_sanitization.py,
     test_lifted_cli_project_root_resolution.py. Accepted named gap: the residual behavioral
     files in this tree remain make test-full-only -- lifting covers the drift-prone
@@ -1242,7 +1241,6 @@ special_tiers:
       - {gate: tests/architectural/test_gate_selection_authority.py, globs: ['scripts/ci/**']}
       - {gate: tests/architectural/test_interpreter_shard_coverage.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_lift_single_source.py, globs: ['tests/**']}
-      - {gate: tests/architectural/test_lifted_cli_accept_birth_cutover.py, globs: ['tests/_support/**']}
       - {gate: tests/architectural/test_lifted_lint.py, globs: ['scripts/lint_canonical_producers.py']}
       - {gate: tests/architectural/test_lifted_root_gitignore_contract.py, globs: ['.gitignore']}
       - {gate: tests/architectural/test_lifted_specify_cli_docs_host_surface_inventory.py, globs: ['docs/architecture/**']}

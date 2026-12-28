@@ -342,16 +342,6 @@ _RAW_JOIN_SITES: tuple[ContentDescriptor, ...] = (
     # ``assert_safe_path_segment`` guard (FR-004) each bootstrap previously
     # lacked.  WP05 confirms the drain by re-derivation against the
     # equivalence matrix.
-    # ----- DRAINED: accept.py's COORD leg of the accept-time birth-cutover stamp
-    # ``_stamp_birth_cutover_for_accept`` used to hand-build
-    # ``coord_worktree_root / KITTY_SPECS_DIR / mission_slug`` for its COORD leg
-    # (allow-listed here as TBYD).  The read-side placement-seam migration routed
-    # that leg onto the kind-aware authority instead —
-    # ``placement_seam(...).read_dir(MissionArtifactKind.STATUS_STATE)`` via
-    # ``accept._coord_status_feature_dir`` — so no raw ``KITTY_SPECS_DIR`` join
-    # remains and the entry was removed to keep this guard precise
-    # (``test_allowlist_entries_are_not_stale``).  The slug guard survives: the
-    # helper still calls ``assert_safe_path_segment`` before consulting the seam.
 )
 
 

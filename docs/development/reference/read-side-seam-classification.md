@@ -222,10 +222,6 @@ such as `tasks_status_cmd.py` appears in both migrate and stay-lenient).
   artifact kind read (see rows). Both stay lenient until the owning
   migration WP can split them by kind (blind single-kind swap would be a
   false precision).
-- **Research hard-case note**: `_cutover_doctor.py` is named in research.md
-  as a diagnostic/audit reader, but it has **zero** calls to either bypass
-  primitive (it delegates to `migration.runtime_state_cutover.cutover_repo`);
-  correctly absent from this census.
 - **Sanctioned set** (mirrors `resolution.py`'s own self-exclusion style, and
   the write-gate's `BOUNDARY_SANCTIONED_MODULES` per-file rationale
   convention in `tests/architectural/_placement_whole_tree_scan.py`):
