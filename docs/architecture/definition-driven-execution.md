@@ -264,9 +264,13 @@ takes the edge, in the order the Operator ruled on 28 December 2026:
 | `run: {asset, config?}` | Runs a code asset carried in the Mission's recorded copy to `action/1`, under that copy's execution grant, the same way an asset guard runs. Exit 0 means done and anything else means failed. Without a grant, when the asset is not carried, or when it is named by a pack-qualified reference (`<pack>::asset:<id>`), the move is refused with `TRANSITION_ACTION_NOT_EXECUTABLE`. |
 | `emit: <event>` | Refused with `TRANSITION_ACTION_NOT_EXECUTABLE`, naming the event. Supply still accepts the definition and names the edge with the same code. No Events capability Core uses can carry an authored event; the gap is referred to Events. |
 
-Consolidation records done on the Mission branch before it lands on a coordination topology. A
-landing that fails is rolled back together with those records, so a land outcome never outlives the
-landing it names. A refused move's outcomes are reported, not yet recorded: a refused progression
+On a coordination topology, consolidation records done on the Mission branch before it merges that
+branch onto the target. A landing that fails is rolled back together with those records. If the
+process dies in between, the status shows a landing that has not happened, until
+`spec-kitty consolidate --resume` or `--abort` settles it. The Operator accepted this as interim on
+28 December 2026.
+
+A refused move's outcomes are reported, not yet recorded: a refused progression
 is recorded once Events 13's `progression_outcome` fact is consumed. If the record cannot be
 written after the actions ran, the error names what they did. Consolidation's completion checks
 still read the state `done`, so a land edge that enters another state fails the run, which rolls

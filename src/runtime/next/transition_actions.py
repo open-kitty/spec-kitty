@@ -49,8 +49,9 @@ ON_TRANSITION = "on_transition"
 _ActionKind = Literal["executor_action", "run", "emit"]
 #: The kinds an action may be, in the contract's order; an entry carries exactly one of them as its key.
 _ACTION_KINDS: tuple[_ActionKind, ...] = ("executor_action", "run", "emit")
+_LAND = "land"
 #: The executor actions the contract names (``lifecycle.schema.json`` ``Action.executor_action``).
-_EXECUTOR_ACTIONS: frozenset[str] = frozenset({"land"})
+_EXECUTOR_ACTIONS: frozenset[str] = frozenset({_LAND})
 
 _CONFIG = "config"
 _RUN_FIELDS: frozenset[str] = frozenset({"asset", _CONFIG})
@@ -75,6 +76,11 @@ class TransitionAction:
     kind: _ActionKind
     operand: str
     config: Mapping[str, Any] = field(default_factory=dict)
+
+    @property
+    def lands(self) -> bool:
+        """Whether this is ``executor_action: land``, the action consolidation performs."""
+        return self.kind == "executor_action" and self.operand == _LAND
 
 
 def read_transition_actions(reader: DefinitionReader, value: object, where: str) -> tuple[TransitionAction, ...]:

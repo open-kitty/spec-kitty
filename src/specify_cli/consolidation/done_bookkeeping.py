@@ -328,9 +328,10 @@ def _land_edge_target(feature_dir: Path, state: str) -> tuple[bool, str | None]:
     lifecycle: the move stays ``done`` as before). ``(True, None)`` when it declares one,
     but none, or more than one, leaves *state*.
     """
-    from specify_cli.status import land_edges, mission_lifecycle
+    from specify_cli.status import mission_lifecycle
 
-    edges = land_edges(mission_lifecycle(feature_dir))
+    lifecycle = mission_lifecycle(feature_dir)
+    edges = lifecycle.land_edges() if lifecycle is not None else ()
     if not edges:
         return False, None
     targets = {target for source, target in edges if source == state}

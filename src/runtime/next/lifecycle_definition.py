@@ -407,6 +407,10 @@ class RecordedLifecycle:
         """The edges leaving ``state``, in the order they were declared."""
         return tuple(edge for edge in self.edges if edge[0] == state)
 
+    def land_edges(self) -> tuple[tuple[str, str], ...]:
+        """The edges that carry ``executor_action: land``, as ``(source, target)``, in the order they were declared."""
+        return tuple(key for key, edge in self.edges.items() if any(action.lands for action in edge.actions))
+
 
 # ---------------------------------------------------------------------------
 # Reading

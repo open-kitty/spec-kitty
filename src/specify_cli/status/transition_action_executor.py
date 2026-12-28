@@ -51,7 +51,6 @@ if TYPE_CHECKING:
 
 __all__ = [
     "ACTIONS_RECORD_KEY",
-    "LAND",
     "LAND_REQUIRES_INCORPORATION",
     "TRANSITION_ACTION_FAILED",
     "TRANSITION_ACTION_NOT_EXECUTABLE",
@@ -61,7 +60,6 @@ __all__ = [
     "TransitionActionRefused",
     "actions_on",
     "check_executable",
-    "land_edges",
     "mission_definition",
     "mission_lifecycle",
     "note_unrecorded",
@@ -69,8 +67,6 @@ __all__ = [
     "with_outcomes",
 ]
 
-#: The executor action a consolidation performs.
-LAND = "land"
 #: Where a taken progression records its actions' outcomes (``policy_metadata``).
 ACTIONS_RECORD_KEY = "transition_actions"
 
@@ -204,17 +200,6 @@ def mission_definition(feature_dir: Path) -> MissionDefinition | None:
     return _recorded_definition_or_none(feature_dir)
 
 
-def land_edges(lifecycle: RecordedLifecycle | None) -> tuple[tuple[str, str], ...]:
-    """The recorded lifecycle's edges that carry ``executor_action: land``, as ``(source, target)``, sorted."""
-    if lifecycle is None:
-        return ()
-    return tuple(sorted(key for key, edge in lifecycle.edges.items() if any(_is_land(action) for action in edge.actions)))
-
-
-def _is_land(action: TransitionAction) -> bool:
-    return action.kind == "executor_action" and action.operand == LAND
-
-
 def check_executable(actions: Sequence[TransitionAction], context: ActionContext) -> None:
     """Refuse the move unless every action of its edge can be performed here; runs nothing.
 
@@ -235,7 +220,7 @@ def _not_executable(action: TransitionAction, context: ActionContext) -> tuple[s
             f"emits the event {action.operand!r}, and no Events capability this Core uses can carry an authored event",
         )
     if action.kind == "executor_action":
-        if action.operand != LAND:
+        if not action.lands:
             return TRANSITION_ACTION_NOT_EXECUTABLE, "is not an executor action this Core performs"
         if action.config:
             return TRANSITION_ACTION_NOT_EXECUTABLE, f"declares the config {dict(action.config)!r}, which this Core's landing does not honour"

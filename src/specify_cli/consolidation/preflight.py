@@ -1295,15 +1295,13 @@ def refuse_unexecutable_land_actions(main_repo: Path, mission_slug: str, lanes_m
         TransitionActionRefused,
         actions_on,
         check_executable,
-        land_edges,
         mission_definition,
         mission_lifecycle,
     )
 
     feature_dir = placement_seam(main_repo, mission_slug).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK)
     lifecycle = mission_lifecycle(feature_dir)  # None: the move itself refuses an unreadable record by name
-    edges = land_edges(lifecycle)
-    if lifecycle is None or not edges:
+    if lifecycle is None or not (edges := lifecycle.land_edges()):
         return None
     lanes = _current_lanes_or_empty(main_repo, mission_slug)
     pending = [wp_id for lane in lanes_manifest.lanes for wp_id in lane.wp_ids]

@@ -9,8 +9,10 @@ whole or in parts stays open (Wayfinder SA-1).
 Its identity is the consolidation run (``ConsolidationState.mission_id`` and its
 ``started_at``, which a ``--resume`` keeps). Its content is what the run incorporates:
 the Mission branch's tip, before the landing when done is recorded on that branch first,
-or the target's tip after it. A failed landing is rolled back with every record the run
-wrote, so a ``land`` outcome never outlives the landing it names.
+or the target's tip after it. A landing that fails is rolled back with every record the
+run wrote. A run that dies between recording done on the Mission branch and the landing
+leaves a ``land`` outcome without its landing until ``consolidate --resume`` or
+``--abort`` settles it (Operator ruling, 28 Dec 2026, interim).
 """
 
 from __future__ import annotations

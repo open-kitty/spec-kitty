@@ -193,7 +193,6 @@ from .transition_action_executor import (
     TransitionActionRefused,
     actions_on,
     check_executable,
-    land_edges,
     mission_definition,
     mission_lifecycle,
 )
@@ -622,7 +621,6 @@ __all__ = [
     "TransitionActionRefused",
     "actions_on",
     "check_executable",
-    "land_edges",
     "mission_definition",
     "mission_lifecycle",
     # lifecycle-consumption-and-legality-01MAMSVZ WP06 (R1): guard evaluation for step transitions.
