@@ -239,7 +239,6 @@ INTERPRETER_SHARDS: tuple[InterpreterShard, ...] = (
             "tests/specify_cli/test_mission_brief_resilient_write.py",
             "tests/specify_cli/test_mission_metadata_change_mode.py",
             "tests/specify_cli/test_no_manual_ffmerge.py",
-            "tests/specify_cli/test_repair_lane_mismatch.py",
             "tests/specify_cli/test_requirement_mapping_coord_surface.py",
             "tests/specify_cli/test_requirement_mapping_text.py",
             "tests/specify_cli/test_wp_frontmatter_fold.py",
