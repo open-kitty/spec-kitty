@@ -2,9 +2,9 @@
 
 :func:`vendor_pin` resolves the release tag to its commit, downloads the release's
 ``SHA256SUMS``, maps its entries onto pin fields by exact name (``<prefix>-<ver>-<target>``,
-``<prefix>-<ver>.jar`` and the shared ``contract-bundles``/``contract-tools``/``conformance-fixtures``
-archives, so another service's build in the same release is never taken), downloads every mapped asset and
-checks it against its line, enforces ``requires_core`` and only then writes the
+``<prefix>-<ver>.jar`` and the shared ``contract-bundles``/``contract-tools`` archives, so another
+service's build in the same release is never taken), downloads every mapped asset and checks it against
+its line and against the ``<asset>.sha256`` file the release publishes beside it, enforces ``requires_core`` and only then writes the
 lockfile, through :func:`kernel.service_pin.write_service_pin`. Any refusal is a
 :class:`VendorError` and leaves the lockfile byte-identical. Nothing else is written.
 
@@ -78,7 +78,7 @@ VENDOR_REQUIRES_CORE = "SERVICE_VENDOR_REQUIRES_CORE"
 
 EVENTS_REPOSITORY = "https://github.com/open-kitty/spec-kitty-events"
 CHARTER_REPOSITORY = "https://github.com/open-kitty/spec-kitty-charter"
-#: The repository each service releases its ``service-v*`` line from, used for a **new** pin
+#: The repository each service releases from, used for a **new** pin
 #: (an existing pin's repository wins, and ``--repository`` overrides both).
 DEFAULT_REPOSITORIES: Mapping[str, str] = types.MappingProxyType(
     {
@@ -98,8 +98,9 @@ _PREFIX_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 _EXTRA_STEMS: tuple[tuple[str, str], ...] = (
     ("contracts", "contract-bundles"),
     ("contract_tools", "contract-tools"),
-    ("fixtures", "conformance-fixtures"),
 )
+#: The checksum file a release publishes beside each asset (``<asset>.sha256``, ``sha256sum`` output).
+PER_ASSET_SUMS_SUFFIX = ".sha256"
 
 
 class VendorError(RuntimeError):
@@ -234,7 +235,9 @@ def tag_version(tag: str) -> str:
     """The release version of *tag* (the kernel's one tag rule); any other tag is a usage error."""
     version = _release_version(tag)
     if version is None:
-        raise VendorError(VENDOR_USAGE, f"--tag must look like service-v<major>.<minor>.<patch>[-<pre-release>]; got {tag!r}")
+        raise VendorError(
+            VENDOR_USAGE, f"--tag must look like v<major>.<minor>.<patch>[-<pre-release>] or service-v<major>.<minor>.<patch>[-<pre-release>]; got {tag!r}"
+        )
     return version
 
 
@@ -279,6 +282,27 @@ def default_repository(service: str) -> str:
     return DEFAULT_REPOSITORIES[service]
 
 
+def _check_per_asset_sums(repository: str, tag: str, name: str, digest: str, scratch: Path) -> None:
+    """The release's ``<name>.sha256`` must name *name* with the digest ``SHA256SUMS`` gives it.
+
+    A release publishes both (spec-kitty-events since 13.0.0); they are written by the same run, so a
+    disagreement, a missing file or a file naming another asset means the release is not what it says.
+    """
+    sums_name = f"{name}{PER_ASSET_SUMS_SUFFIX}"
+    dest = scratch / "sums" / sums_name
+    dest.parent.mkdir(exist_ok=True)
+    _fetch(repository, tag, sums_name, dest)
+    try:
+        text = dest.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise VendorError(VENDOR_RELEASE_INVALID, f"{sums_name} of {tag} is unreadable ({type(exc).__name__})") from exc
+    listed = parse_sums(text)
+    if set(listed) != {name}:
+        raise VendorError(VENDOR_RELEASE_INVALID, f"{sums_name} of {tag} must list exactly {name}")
+    if not hmac.compare_digest(listed[name], digest):
+        raise VendorError(VENDOR_DIGEST_MISMATCH, f"{sums_name} of {tag} disagrees with the line of {name} in {SUMS_FILE}")
+
+
 def _verified_asset(repository: str, tag: str, name: str, digest: str, scratch: Path, *, check_provenance: bool) -> ServiceAsset:
     """Download *name*, check it against its ``SHA256SUMS`` digest and, on GitHub, its build attestation.
 
@@ -290,6 +314,7 @@ def _verified_asset(repository: str, tag: str, name: str, digest: str, scratch: 
     _fetch(repository, tag, name, dest)
     if not hmac.compare_digest(sha256_file(dest), digest):
         raise VendorError(VENDOR_DIGEST_MISMATCH, f"the downloaded {name} does not match its line in {SUMS_FILE} of {tag}")
+    _check_per_asset_sums(repository, tag, name, digest, scratch)
     if check_provenance and _scheme(repository) == _HTTPS:
         try:
             verify_release_attestation(dest, repository=repository, tag=tag)
@@ -371,7 +396,7 @@ def vendor_pin(
     services). A new pin keeps the current ``requires_core`` (or ``>=<core>,<<major+1>``), and
     *core_version* must satisfy it. Builds are matched by exact name,
     ``<prefix>-<ver>-<target>`` and ``<prefix>-<ver>.jar``, where ``<ver>`` is *tag* without
-    ``service-v`` and the prefix is *asset_prefix_override* or the service's entry in
+    its ``v`` / ``service-v`` prefix and the prefix is *asset_prefix_override* or the service's entry in
     :data:`DEFAULT_ASSET_PREFIXES`.
 
     With *verify_attestation* (the default), every downloaded asset of an ``https://`` release

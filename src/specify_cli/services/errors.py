@@ -7,8 +7,8 @@ and a remedy saying what to do. Remedies come from one table
 carries a token, a digest or an environment dump: callers pass only file
 names, paths, target names and environment-variable *names*.
 
-The existing ``WRITE_SERVICE_ENDPOINT_*`` codes
-(``specify_cli.status.write_service_protocol.EndpointFileError``) are not
+The ``SERVICE_ENDPOINT_*`` codes
+(``specify_cli.services.launch_protocol.EndpointFileError``) are not
 redefined here; they pass through unchanged.
 """
 
@@ -23,7 +23,6 @@ from kernel import paths as _paths
 from kernel.service_artifacts import ASSET_DIR_ENV, SERVICE_BINARY_DIGEST_MISMATCH, SERVICE_BINARY_MISSING
 from kernel.service_pin import SERVICE_PIN_INVALID
 from specify_cli.core.errors import StructuredError
-from specify_cli.status import ENDPOINT_DIRECTORY
 
 __all__ = ["ServiceRefusal", "ServiceRefusalCode", "remedy_for"]
 
@@ -43,6 +42,13 @@ class ServiceRefusalCode(enum.StrEnum):
     UNHEALTHY = "SERVICE_UNHEALTHY"
     VERSION_MISMATCH = "SERVICE_VERSION_MISMATCH"
     PIN_INVALID = SERVICE_PIN_INVALID
+    #: The state directory is bound to the other service, or to another root or storage directory, or by an older
+    #: build: the service exited 3 (LAUNCHER.md, "The binding of a state directory"). Surfaced by its contract name.
+    STATE_DIR_ROOT_MISMATCH = "STATE_DIR_ROOT_MISMATCH"
+    #: A running service serves another storage directory than the one Core starts both services on.
+    STORAGE_MISMATCH = "SERVICE_STORAGE_MISMATCH"
+    #: A running service serves another ledger contract, or another release of it, than the pin names.
+    CONTRACT_MISMATCH = "SERVICE_CONTRACT_MISMATCH"
 
 
 #: Remedy templates keyed by ``(code, variant)``; ``None`` is the default variant.
@@ -65,12 +71,18 @@ _REMEDIES: Mapping[tuple[ServiceRefusalCode, str | None], str] = MappingProxyTyp
         (ServiceRefusalCode.DIGEST_MISMATCH, "explicit"): "point {env_var} at the pinned build for this host, or unset it to use the pinned download",
         (ServiceRefusalCode.UNSUPPORTED_PLATFORM, None): "install a Java 25 runtime (JAVA_HOME) to use the pinned jar, or run on one of: {targets}",
         (ServiceRefusalCode.UNSUPPORTED_PLATFORM, "no_jar"): "run on one of: {targets}; this spec-kitty pins no build for any other host",
-        (ServiceRefusalCode.UNHEALTHY, None): f"see {{gcd}}/{ENDPOINT_DIRECTORY}/service.log; then {_STOP_COMMAND} and retry",
+        (ServiceRefusalCode.UNHEALTHY, None): f"see {{state_dir}}/service.log; then {_STOP_COMMAND} and retry",
         (ServiceRefusalCode.UNHEALTHY, "state_dir"): (
             "make {directory} writable (the service keeps its endpoint and log there; a read-only or full git directory cannot host it),"
             " and remove a symlink named service.log there; then retry"
         ),
         (ServiceRefusalCode.VERSION_MISMATCH, None): f"upgrade spec-kitty or stop the running service ({_STOP_COMMAND})",
+        (ServiceRefusalCode.STATE_DIR_ROOT_MISMATCH, None): (
+            "remove the stale state directory {state_dir} (stop the service it names first with"
+            f" {_STOP_COMMAND}), then retry; a move of the storage folder is yours to make before that"
+        ),
+        (ServiceRefusalCode.STORAGE_MISMATCH, None): f"stop the running service with {_STOP_COMMAND} and retry, so it is started on {{storage_dir}}",
+        (ServiceRefusalCode.CONTRACT_MISMATCH, None): f"stop the running service with {_STOP_COMMAND} and retry, so the pinned build is started",
         (ServiceRefusalCode.PIN_INVALID, None): "this spec-kitty version has no pin for {service} yet",
         (ServiceRefusalCode.PIN_INVALID, "malformed"): "re-run `spec-kitty service vendor`",
     }

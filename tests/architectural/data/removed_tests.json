@@ -17008,6 +17008,34 @@
       "kind": "retired",
       "mission": "op-01MAYH8TWB75193BCM22Y96VQ7",
       "work_package": null
+    },
+    {
+      "file": "tests/contract/test_mission_status_conformance.py",
+      "kind": "retired",
+      "subject": "conformance-fixtures goldens (served conformance cases)",
+      "reason": "compared Core's Python mission-status reference readers with the conformance-fixtures asset, which spec-kitty-events 13 no longer publishes (Operator ruling 'Drop it'); the generated clients are the conformance surface",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/_mission_status_conformance.py",
+      "kind": "retired",
+      "subject": "conformance-fixtures goldens (served conformance cases)",
+      "reason": "compared Core's Python mission-status reference readers with the conformance-fixtures asset, which spec-kitty-events 13 no longer publishes (Operator ruling 'Drop it'); the generated clients are the conformance surface",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/test_mission_status_artifact_goldens.py",
+      "kind": "retired",
+      "subject": "conformance-fixtures goldens (artifact conformance)",
+      "reason": "compared Core's Python mission-status reference readers with the conformance-fixtures asset, which spec-kitty-events 13 no longer publishes (Operator ruling 'Drop it'); the generated clients are the conformance surface",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/_mission_status_artifact_goldens.py",
+      "kind": "retired",
+      "subject": "conformance-fixtures goldens (artifact conformance)",
+      "reason": "compared Core's Python mission-status reference readers with the conformance-fixtures asset, which spec-kitty-events 13 no longer publishes (Operator ruling 'Drop it'); the generated clients are the conformance surface",
+      "work_package": "WP05"
     }
   ]
 }

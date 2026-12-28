@@ -4,8 +4,7 @@ The operator surface of ``kitty-specs/pinned-service-binaries-01M64N66/contracts
 
 * ``fetch`` -- fetch and verify the host build of each pinned service in scope (the jar when
   the host has no native build) into the cache (FR-010). ``--all`` means every pinned service
-  the CLI launches (ADR 2026-10-29-1 D-6: the read service is pinned for CI conformance only,
-  so it is fetched only when named with ``--service``). Exit 0, or 1 on a refusal.
+  the CLI launches (both Events services, the write and the read service). Exit 0, or 1 on a refusal.
 * ``vendor`` -- the only path that rewrites ``pins/<service>.source.yaml`` (FR-013), from
   the service's own release, through :mod:`specify_cli.services.vendor`; ``--check`` verifies
   the lockfile instead. Exit 0, 1 on a refusal, 2 on a usage error. A bump writes only the
@@ -15,7 +14,7 @@ The operator surface of ``kitty-specs/pinned-service-binaries-01M64N66/contracts
 * ``status`` -- the pin, the cache state of each pinned asset and the running instance. It only
   reads: it never starts a service, never writes and never evicts (a cached copy that does not
   verify is reported ``corrupt`` and left in place, like ``make sync-services --check``). Exit 0.
-* ``stop`` -- stop this clone's instance (FR-009) through :class:`ServiceLauncher`. Exit 0 when
+* ``stop`` -- stop this repository's instance (FR-009) through :class:`ServiceLauncher`. Exit 0 when
   it stopped or none was running, 1 on a refusal or an instance that could not be confirmed.
 
 ``--service`` defaults to ``write-service``. The pin is always the CLI's own
@@ -34,17 +33,18 @@ from typing import Annotated, Any
 
 import typer
 
-from kernel.git_topology import GitTopologyError, NotAGitRepositoryError, git_common_dir
+from kernel.git_topology import GitTopologyError, NotAGitRepositoryError
+from kernel.git.runner import GitCommandError
 from kernel.service_artifacts import ASSET_DIR_ENV, ServiceArtifactError, cached_path, default_cache_root, fetch_asset, verify_asset
 from kernel.service_hosts import host_target, select_build
 from kernel.service_pin import KNOWN_SERVICES, PINS_DIR, ServiceAsset, ServicePin, ServiceTarget
 from specify_cli.core.paths import locate_project_root
 from specify_cli.services import ServiceRefusal, find_pin, resolution
 from specify_cli.services.client import ServiceClient, ServiceUnreachable
-from specify_cli.services.launcher import ServiceLauncher, StopOutcome
-from specify_cli.services.policies import is_launchable
+from specify_cli.services.launch_protocol import EndpointFileError, EndpointRefusalCode, endpoint_file_path, read_endpoint_file, repository_id
+from specify_cli.services.launcher import ServiceLauncher, StopOutcome, service_layout
+from specify_cli.services.policies import is_launchable, policy_for
 from specify_cli.services.vendor import VENDOR_COMMIT_REQUIRED, VENDOR_USAGE, VendorError, check_pin, vendor_pin
-from specify_cli.status import EndpointFileError, EndpointRefusalCode, endpoint_file_path, read_endpoint_file, repository_id
 from specify_cli.version_utils import get_version
 
 app = typer.Typer(name="service", help="Maintainer and CI tooling for the pinned service binaries: fetch, vendor, inspect and stop.", no_args_is_help=True)
@@ -149,7 +149,7 @@ def _print_fetched(entry: dict[str, Any]) -> None:
 @app.command()
 def fetch(
     service: ServiceOption = DEFAULT_SERVICE,
-    all_services: Annotated[bool, typer.Option("--all", help="Every pinned service this CLI launches (the CI-only read service only with --service).")] = False,
+    all_services: Annotated[bool, typer.Option("--all", help="Every pinned service this CLI launches (the write and the read service).")] = False,
     offline: Annotated[bool, typer.Option("--offline", help="Never download: use the cache or SPEC_KITTY_SERVICE_ASSET_DIR only.")] = False,
     as_json: JsonOption = False,
 ) -> None:
@@ -212,23 +212,24 @@ class InstanceState:
 def instance_state(service: str, repo_root: Path) -> InstanceState:
     """Read the endpoint file and ask one handshake; starts nothing.
 
-    ``healthy`` when the published instance answers as itself for this clone, ``stale`` when a
+    ``healthy`` when the published instance answers as itself for this repository's root, ``stale`` when a
     file is published but nothing (or something else) answers, ``absent`` otherwise.
     """
     if not is_launchable(service):
         return InstanceState(_ABSENT)
+    policy = policy_for(service)
     try:
-        git_common = git_common_dir(repo_root)
-        endpoint = read_endpoint_file(endpoint_file_path(git_common))
-    except GitTopologyError:
+        layout = service_layout(repo_root)
+        endpoint = read_endpoint_file(endpoint_file_path(policy.state_dir(layout)))
+    except (GitTopologyError, GitCommandError):
         return InstanceState(_ABSENT)
     except EndpointFileError as exc:
         return InstanceState(_ABSENT if exc.error_code == EndpointRefusalCode.MISSING.value else _STALE)
     try:
-        handshake = ServiceClient(endpoint).handshake()
+        handshake = ServiceClient(endpoint, policy.kind).handshake()
     except ServiceUnreachable:
         return InstanceState(_STALE, endpoint.instance_id, endpoint.port)
-    healthy = handshake.instance_id == endpoint.instance_id and handshake.repository_id == repository_id(git_common)
+    healthy = handshake.instance_id == endpoint.instance_id and handshake.repository_id == repository_id(layout.root)
     return InstanceState(_HEALTHY if healthy else _STALE, endpoint.instance_id, endpoint.port)
 
 
@@ -284,7 +285,7 @@ _STOP_WORDS = {StopOutcome.STOPPED: "stopped", StopOutcome.NOT_RUNNING: "not run
 
 @app.command()
 def stop(service: ServiceOption = DEFAULT_SERVICE) -> None:
-    """Stop this clone's running instance of a service."""
+    """Stop this repository's running instance of a service."""
     _check_service(service)
     if not is_launchable(service):
         typer.echo(f"not running: the CLI never launches {service}")
@@ -295,7 +296,7 @@ def stop(service: ServiceOption = DEFAULT_SERVICE) -> None:
     except NotAGitRepositoryError as exc:
         typer.echo(f"cannot stop {service}: {exc.path} is not inside a git repository", err=True)
         raise typer.Exit(_REFUSAL_EXIT) from None
-    except GitTopologyError as exc:
+    except (GitTopologyError, GitCommandError) as exc:
         typer.echo(f"cannot stop {service}: {exc}", err=True)
         raise typer.Exit(_REFUSAL_EXIT) from None
     except EndpointFileError as exc:
@@ -364,7 +365,7 @@ def _check_vendor_usage(check: bool, offline: bool, bump_options: Sequence[objec
 @app.command()
 def vendor(
     service: ServiceOption = DEFAULT_SERVICE,
-    tag: Annotated[str | None, typer.Option("--tag", help="The service's release tag to pin (service-vX.Y.Z).")] = None,
+    tag: Annotated[str | None, typer.Option("--tag", help="The release tag to pin (vX.Y.Z for spec-kitty-events, service-vX.Y.Z for spec-kitty-charter).")] = None,
     repository: Annotated[
         str | None,
         typer.Option(
@@ -416,7 +417,7 @@ def vendor(
         _vendor_check(service, offline)
         return
     if tag is None:
-        raise _usage("pass --tag <service-vX.Y.Z> to bump the pin, or --check to verify it.")
+        raise _usage("pass --tag <vX.Y.Z> (or service-vX.Y.Z) to bump the pin, or --check to verify it.")
     versions = _protocol_versions(protocol_versions or "1")
     pins_dir = _vendor_pins_dir()
     try:

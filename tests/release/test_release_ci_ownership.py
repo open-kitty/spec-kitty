@@ -117,7 +117,8 @@ def test_shared_package_drift_preserves_candidate_trust_and_skip_policy() -> Non
     upload = next(step for step in prepare["steps"] if step.get("uses", "").startswith("actions/upload-artifact@"))
     download = next(step for step in verify["steps"] if step.get("uses", "").startswith("actions/download-artifact@"))
     assert upload["with"]["name"] == download["with"]["name"] == "candidate-package-metadata"
-    assert set(upload["with"]["path"].splitlines()) == {"pyproject.toml", "uv.lock", str(COMPATIBILITY_MANIFEST)}
+    # The Events service pins travel too: the ledger clients are checked in lockstep with them (Events 13).
+    assert set(upload["with"]["path"].splitlines()) == {"pyproject.toml", "uv.lock", str(COMPATIBILITY_MANIFEST), "pins/*.source.yaml"}
     assert download["with"]["path"] == "candidate"
     # PyYAML's YAML 1.1 loader treats the unquoted GitHub Actions "on" key as True.
     triggers = workflow[True]
@@ -128,6 +129,7 @@ def test_shared_package_drift_preserves_candidate_trust_and_skip_policy() -> Non
             "pyproject.toml",
             "uv.lock",
             str(COMPATIBILITY_MANIFEST),
+            "pins/*.source.yaml",
             "scripts/release/**",
             f".github/workflows/{DRIFT_WORKFLOW}",
         }
@@ -171,7 +173,8 @@ def test_shared_package_drift_workflow_executes_real_local_validator_without_sec
     step = next(step for step in job["steps"] if step.get("name") == "Validate shared package drift")
     assert "if" not in step, "The workflow must not skip the local validator without a secret"
     candidate = tmp_path / "candidate"
-    for relative in (Path("pyproject.toml"), Path("uv.lock"), COMPATIBILITY_MANIFEST):
+    pins = (Path("pins/write-service.source.yaml"), Path("pins/read-service.source.yaml"))
+    for relative in (Path("pyproject.toml"), Path("uv.lock"), COMPATIBILITY_MANIFEST, *pins):
         destination = candidate / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / relative, destination)

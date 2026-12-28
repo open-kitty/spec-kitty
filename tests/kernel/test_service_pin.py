@@ -91,7 +91,7 @@ def test_valid_pin_loads_into_frozen_value_objects(tmp_path: Path) -> None:
     with pytest.raises(dataclasses.FrozenInstanceError):
         pin.__setattr__("tag", "service-v9.9.9")
     with pytest.raises(TypeError):
-        cast("dict[ServiceTarget, ServiceAsset]", pin.assets)[ServiceTarget.MACOS_ARM64] = ServiceAsset(name="x", sha256=_DIGEST_A)
+        cast("dict[ServiceTarget, ServiceAsset]", pin.assets)[ServiceTarget.WINDOWS_X64] = ServiceAsset(name="x", sha256=_DIGEST_A)
 
 
 def test_asset_for_hit_and_miss(tmp_path: Path) -> None:
@@ -119,7 +119,7 @@ def test_pre_release_tag_and_file_repository_are_accepted(tmp_path: Path) -> Non
 
 
 def test_target_enum_values_match_the_contract() -> None:
-    assert [target.value for target in ServiceTarget] == ["linux-x64", "linux-arm64", "macos-arm64", "windows-x64", "jvm"]
+    assert [target.value for target in ServiceTarget] == ["linux-x64", "linux-arm64", "windows-x64", "jvm"]
     assert {"write-service", "read-service", "charter-service"} == set(KNOWN_SERVICES)
 
 
@@ -171,7 +171,9 @@ def _unknown_asset_field(document: dict[str, Any]) -> None:
 
 
 _INVALID_CASES: list[tuple[str, Callable[[dict[str, Any]], None], str]] = [
-    ("bad-tag", _set("tag", "v0.1.0"), "tag"),
+    ("bad-tag", _set("tag", "release-v0.1.0"), "tag"),
+    ("unprefixed-tag", _set("tag", "0.1.0"), "tag"),
+    ("placeholder-v-tag", _set("tag", "v0.0.0"), "tag"),
     ("placeholder-tag", _set("tag", "service-v0.0.0"), "tag"),
     ("build-metadata-tag", _set("tag", "service-v0.1.0+build.5"), "tag"),
     ("dot-suffix-tag", _set("tag", "service-v0.1.0.1"), "tag"),
@@ -379,7 +381,12 @@ def test_write_omits_empty_extras_and_round_trips(tmp_path: Path) -> None:
         ("service-v0.1.0-rc.1", "0.1.0-rc.1"),
         ("service-v12.3.45", "12.3.45"),
         ("service-v0.1", None),
-        ("v0.1.0", None),
+        ("v13.0.0-rc.1", "13.0.0-rc.1"),
+        ("v13.0.0", "13.0.0"),
+        ("v13.0", None),
+        ("release-v0.1.0", None),
+        ("vv0.1.0", None),
+        ("0.1.0", None),
         ("service-v0.1.0+build.7", None),
         ("service-v0.1.0\n", None),
     ],
@@ -431,7 +438,6 @@ def test_asset_suffix_is_derived_from_the_target() -> None:
     assert {target: target.asset_suffix for target in ServiceTarget} == {
         ServiceTarget.LINUX_X64: "-linux-x64",
         ServiceTarget.LINUX_ARM64: "-linux-arm64",
-        ServiceTarget.MACOS_ARM64: "-macos-arm64",
         ServiceTarget.WINDOWS_X64: "-windows-x64.exe",
         ServiceTarget.JVM: ".jar",
     }

@@ -21,14 +21,14 @@ from kernel.service_pin import ServiceAsset, ServicePin, ServiceTarget
 
 __all__ = ["host_target", "select_build"]
 
-#: ``(platform.system(), platform.machine().lower())`` to the native release target.
+#: ``(platform.system(), platform.machine().lower())`` to the native release target. A host not listed
+#: (macOS among them: no service release builds a macOS native) runs the pinned jar.
 HOST_TARGETS: Mapping[tuple[str, str], ServiceTarget] = MappingProxyType(
     {
         ("Linux", "x86_64"): ServiceTarget.LINUX_X64,
         ("Linux", "amd64"): ServiceTarget.LINUX_X64,
         ("Linux", "aarch64"): ServiceTarget.LINUX_ARM64,
         ("Linux", "arm64"): ServiceTarget.LINUX_ARM64,
-        ("Darwin", "arm64"): ServiceTarget.MACOS_ARM64,
         ("Windows", "amd64"): ServiceTarget.WINDOWS_X64,
         ("Windows", "x86_64"): ServiceTarget.WINDOWS_X64,
     }

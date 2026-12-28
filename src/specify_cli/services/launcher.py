@@ -1,39 +1,43 @@
-"""Start, reuse, health-check, recover and stop the write service of a clone (#6590, #6676, WP04).
+"""Start, reuse, health-check, recover and stop the Events services of a repository (#6590, #434, T024).
 
-The binding contract is ``kitty-specs/pinned-service-binaries-01M64N66/contracts/launch-contract.md``
-(accepted 2026-10-29):
+The binding contract is spec-kitty-events ``contracts/service-launch/LAUNCHER.md`` (#434, #442), for
+both services, the write service (``mission-write``) and the read service (``mission-status``):
 
-* **start** -- ``<binary> serve --git-common-dir <abs> [--idle-timeout <s>]``, detached,
-  ``stdin`` from the null device, ``stdout``/``stderr`` appended to
-  ``<gcd>/spec-kitty-write-service/service.log``;
-* **ready** -- ``endpoint.json`` passes ``read_endpoint_file``, then
-  ``GET /api/v1/handshake`` reports ``repositoryId == sha256(realpath(gcd))``, a protocol
-  major the CLI speaks and the endpoint's ``instanceId``, then ``GET /api/v1/health``
-  reads ``ready`` for that same instance;
-* **stop** -- ``POST /api/v1/shutdown``, then, when the process is still alive after the stop
-  budget (10 s) *and* still answers as the endpoint's instance, SIGTERM on POSIX or
-  TerminateProcess on Windows.
+* **start** -- ``<binary> serve --root <main working tree> --state-dir <gcd>/<service state dir>
+  --storage-dir <main working tree>/kitty-events [--idle-timeout <s>]``, detached, ``stdin`` from the
+  null device, ``stdout``/``stderr`` appended to ``<state dir>/service.log``. The root is the first
+  entry of ``git worktree list --porcelain``, so every checkout of the repository names the same root,
+  state directories and storage; both services get the same ``--storage-dir``;
+* **ready** -- ``endpoint.json`` passes ``read_endpoint_file``, then ``GET /api/v1/handshake`` reports
+  ``repositoryId == sha256(realpath(root))``, a protocol major the CLI speaks with that service and the
+  endpoint's ``instanceId``, then ``GET /api/v1/health`` reads ``ready`` for that same instance; the
+  endpoint must also name the ledger contract and release the pin names
+  (``SERVICE_CONTRACT_MISMATCH``) and the shared storage directory (``SERVICE_STORAGE_MISMATCH``);
+* **exit codes** -- 0 with the lock held by another starter means "read ``endpoint.json``"; 3 is
+  ``STATE_DIR_ROOT_MISMATCH``, surfaced by name; 1 and 2 are ``SERVICE_UNHEALTHY`` naming the code;
+* **stop** -- ``POST /api/v1/shutdown`` (the write service with its protocol header), then, when the
+  process is still alive after the stop budget (10 s) *and* still answers as the endpoint's instance,
+  SIGTERM on POSIX or TerminateProcess on Windows.
 
-:meth:`ServiceLauncher.ensure` returns only an endpoint that passed the ready check,
-or raises: a :class:`~specify_cli.services.errors.ServiceRefusal`
-(``SERVICE_UNHEALTHY``, ``SERVICE_VERSION_MISMATCH``, or a resolution refusal), or an
-:class:`~specify_cli.status.write_service_protocol.EndpointFileError` other than
-"missing" (exposed, not loopback, malformed), passed through unchanged: those are
-security refusals and are never repaired.
+:meth:`ServiceLauncher.ensure` (and :func:`write_endpoint_for` / :func:`read_endpoint_for`) returns
+only an endpoint that passed the ready check, or raises: a
+:class:`~specify_cli.services.errors.ServiceRefusal`, or an
+:class:`~specify_cli.services.launch_protocol.EndpointFileError` other than "missing" (exposed, not
+loopback, malformed), passed through unchanged: those are security refusals and are never repaired.
+Launching stays here, apart from talking to the ledgers (Option C): the status seams take the
+endpoint and build their generated client from it.
 
-An ``OSError`` while starting is a refusal, never a traceback: a directory or log the
-launcher cannot create or open (a read-only or full ``.git``, a symlinked log, which
-``O_NOFOLLOW`` refuses) is ``SERVICE_UNHEALTHY`` with a remedy naming the directory, and a
-spawn that fails (no exec bit, a ``noexec`` mount) is ``SERVICE_BINARY_MISSING`` naming the
-path and the cause. A ``MALFORMED`` endpoint read while the started service comes up is
-"not ready yet" until the start budget runs out (a reader on Windows can see the file mid-replace).
+An ``OSError`` while starting is a refusal, never a traceback: a directory or log the launcher cannot
+create or open is ``SERVICE_UNHEALTHY`` with a remedy naming the directory, and a spawn that fails
+(no exec bit, a ``noexec`` mount) is ``SERVICE_BINARY_MISSING`` naming the path and the cause. A
+``MALFORMED`` endpoint read while the started service comes up is "not ready yet" until the start
+budget runs out (a reader on Windows can see the file mid-replace).
 
-The launcher never writes ``endpoint.json`` or ``service.lock``: the service owns both
-and its lock decides which of several concurrent starters serves the clone
-(``data-model.md``, ServiceInstance). The launcher creates the endpoint directory
-owner-only when it is missing (never changing an existing one), appends to
-``service.log``, and signals only a process that just proved it is the endpoint's
-instance (pid reuse) or its own child, through the child's handle.
+The launcher never writes ``endpoint.json``, ``binding.json`` or ``service.lock``: the service owns
+them and its lock decides which of several concurrent starters serves the repository. The launcher
+creates the state directory owner-only when it is missing (never changing an existing one), appends
+to ``service.log``, and signals only a process that just proved it is the endpoint's instance (pid
+reuse) or its own child, through the child's handle.
 """
 
 from __future__ import annotations
@@ -46,6 +50,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Any, Protocol
 
@@ -54,24 +59,27 @@ import psutil
 from kernel.clock import now_utc_iso, parse_iso
 from kernel.git_topology import git_common_dir
 from kernel.paths import is_windows
+from kernel.service_pin import tag_version
+from specify_cli.git.worktree_listing import worktree_entries
 from specify_cli.services.client import DEFAULT_TIMEOUT_S, ServiceClient, ServiceUnreachable
 from specify_cli.services.errors import ServiceRefusal, ServiceRefusalCode, remedy_for
-from specify_cli.services.policies import ServicePolicy, policy_for
-from specify_cli.services.resolution import ResolvedBinary, resolve_binary, verify_before_exec
-from specify_cli.status import (
-    ENDPOINT_DIRECTORY,
+from specify_cli.services.launch_protocol import (
+    READ_SERVICE,
+    WRITE_SERVICE,
     EndpointFileError,
     EndpointRefusalCode,
     Handshake,
-    ProtocolShapeError,
-    WriteServiceEndpoint,
+    LaunchShapeError,
+    ServiceEndpoint,
     endpoint_file_path,
     negotiate_protocol_version,
     read_endpoint_file,
     repository_id,
 )
+from specify_cli.services.policies import ServiceLayout, ServicePolicy, policy_for
+from specify_cli.services.resolution import ResolvedBinary, find_pin, load_pin, resolve_binary, verify_before_exec
 
-__all__ = ["ServiceLauncher", "StopOutcome"]
+__all__ = ["ServiceLauncher", "StopOutcome", "read_endpoint_for", "service_layout", "write_endpoint_for"]
 
 SERVICE_LOG = "service.log"
 START_TIMEOUT_ENV = "SPEC_KITTY_SERVICE_START_TIMEOUT"
@@ -209,7 +217,7 @@ def proof_window(configured: float) -> float:
     return max(configured, MIN_PROOF_START_WINDOW_S)
 
 
-def creation_proof(endpoint: WriteServiceEndpoint, *, start_window: float) -> CreationProof:
+def creation_proof(endpoint: ServiceEndpoint, *, start_window: float) -> CreationProof:
     """Compare the creation time of the process *endpoint* names with the ``started_at`` it published.
 
     A service publishes ``started_at`` after its process was created and before the start budget ran
@@ -227,16 +235,52 @@ def creation_proof(endpoint: WriteServiceEndpoint, *, start_window: float) -> Cr
     return CreationProof.UNPROVEN
 
 
-def _log_path(git_common: Path) -> Path:
-    path: Path = git_common / ENDPOINT_DIRECTORY / SERVICE_LOG
-    return path
+#: Exit codes of ``serve`` (LAUNCHER.md, "Exit codes"): 0 is "another instance holds the lock".
+_EXIT_STATE_DIR_ROOT_MISMATCH = 3
+PinVersion = Callable[[str], str]
 
 
-def _unconfirmed_message(service: str, pid: int, git_common: Path) -> str:
+def service_layout(repo_root: Path) -> ServiceLayout:
+    """The root and git common dir of the repository holding *repo_root*, the same from every checkout.
+
+    The root is the first ``worktree`` entry of ``git worktree list --porcelain`` (LAUNCHER.md, "Start"),
+    never the top level of the linked worktree Core runs in.
+    """
+    common = git_common_dir(Path(repo_root))  # first: outside a repository this is the named NotAGitRepositoryError
+    entries = worktree_entries(Path(repo_root))
+    root = entries[0].path if entries else Path(repo_root)
+    return ServiceLayout(root=root.resolve(), git_common_dir=common)
+
+
+def pinned_contract_version(service: str) -> str:
+    """The release of the ledger contract the pinned build of *service* serves (the pin's tag version).
+
+    Events moves its contracts in lockstep with its release (13.0.0 on), so ``v13.0.0-rc.1`` serves
+    ``13.0.0-rc.1``. A missing or invalid pin is the resolver's own ``SERVICE_PIN_INVALID`` refusal.
+    """
+    path = find_pin(service)
+    if path is None:
+        raise ServiceRefusal(
+            ServiceRefusalCode.PIN_INVALID, f"no pin lockfile for {service} was found", remedy_for(ServiceRefusalCode.PIN_INVALID, service=service)
+        )
+    pin = load_pin(path)
+    version = tag_version(pin.tag)
+    if version is None:  # load_pin validated the tag; kept for the type checker
+        raise ServiceRefusal(
+            ServiceRefusalCode.PIN_INVALID, f"the pin of {service} names no release tag", remedy_for(ServiceRefusalCode.PIN_INVALID, variant="malformed")
+        )
+    return version
+
+
+def _log_path(state_dir: Path) -> Path:
+    return state_dir / SERVICE_LOG
+
+
+def _unconfirmed_message(service: str, pid: int, state_dir: Path) -> str:
     return (
         f"the {service} process {pid} is still alive but could not be proven to be the published instance,"
         f" so it was not signalled; check that process and end it by hand if it is the stuck service"
-        f" (its log is {_log_path(git_common)})"
+        f" (its log is {_log_path(state_dir)})"
     )
 
 
@@ -248,12 +292,11 @@ def _default_resolve(service: str) -> ResolvedBinary:
     return resolve_binary(service)
 
 
-def _ensure_directory(git_common: Path) -> Path:
-    """The endpoint directory, created owner-only when missing; an existing one is never changed."""
-    directory: Path = git_common / ENDPOINT_DIRECTORY
+def _ensure_directory(state_dir: Path) -> Path:
+    """The state directory, created owner-only when missing; an existing one is never changed."""
     with contextlib.suppress(FileExistsError):
-        directory.mkdir(mode=_OWNER_ONLY_DIRECTORY)
-    return directory
+        state_dir.mkdir(mode=_OWNER_ONLY_DIRECTORY)
+    return state_dir
 
 
 def _open_log(path: Path) -> IO[bytes]:
@@ -264,7 +307,7 @@ def _open_log(path: Path) -> IO[bytes]:
 
 
 def _state_dir_refusal(service: str, directory: Path, exc: OSError) -> ServiceRefusal:
-    """The endpoint directory or its log could not be prepared (read-only or full ``.git``, a planted symlink)."""
+    """The state directory or its log could not be prepared (read-only or full ``.git``, a planted symlink)."""
     return ServiceRefusal(
         ServiceRefusalCode.UNHEALTHY,
         f"cannot prepare {directory} to start the {service} ({_os_cause(exc)})",
@@ -297,20 +340,38 @@ def _mismatch(message: str) -> ServiceRefusal:
     return ServiceRefusal(ServiceRefusalCode.VERSION_MISMATCH, message, remedy_for(ServiceRefusalCode.VERSION_MISMATCH))
 
 
-def _check_identity(handshake: Handshake, git_common: Path) -> None:
-    """Refuse a service of another clone, or one that speaks no protocol major of this CLI."""
-    if handshake.repository_id != repository_id(git_common):
-        raise _mismatch(f"a service for another clone answered at the endpoint of {git_common}")
+def _check_identity(handshake: Handshake, policy: ServicePolicy, layout: ServiceLayout) -> None:
+    """Refuse a service of another root, or one that speaks no protocol major of this CLI for that service."""
+    if handshake.repository_id != repository_id(layout.root):
+        raise _mismatch(f"a {policy.service} serving another root answered at the endpoint of {layout.root}")
     try:
-        negotiate_protocol_version(handshake.protocol_versions)
-    except ProtocolShapeError as exc:
+        negotiate_protocol_version(handshake.protocol_versions, policy.kind.protocol_versions)
+    except LaunchShapeError as exc:
         raise _mismatch(str(exc)) from None
 
 
-def _read_endpoint(git_common: Path) -> WriteServiceEndpoint | None:
+def _check_served(endpoint: ServiceEndpoint, policy: ServicePolicy, layout: ServiceLayout, contract_version: str) -> None:
+    """The verified instance serves the contract the pin names and the one storage directory both services share."""
+    expected = (policy.kind.contract, contract_version)
+    if (endpoint.contract_name, endpoint.contract_version) != expected:
+        raise ServiceRefusal(
+            ServiceRefusalCode.CONTRACT_MISMATCH,
+            f"the running {policy.service} serves {endpoint.contract_name} {endpoint.contract_version}; this CLI pins {expected[0]} {expected[1]}",
+            remedy_for(ServiceRefusalCode.CONTRACT_MISMATCH),
+        )
+    storage = layout.storage_dir.resolve().as_posix()
+    if endpoint.storage_dir != storage:
+        raise ServiceRefusal(
+            ServiceRefusalCode.STORAGE_MISMATCH,
+            f"the running {policy.service} serves the storage directory {endpoint.storage_dir}, not {storage}",
+            remedy_for(ServiceRefusalCode.STORAGE_MISMATCH, storage_dir=storage),
+        )
+
+
+def _read_endpoint(state_dir: Path) -> ServiceEndpoint | None:
     """The published endpoint, ``None`` when there is none; every other endpoint refusal propagates unchanged."""
     try:
-        return read_endpoint_file(endpoint_file_path(git_common))
+        return read_endpoint_file(endpoint_file_path(state_dir))
     except EndpointFileError as exc:
         if exc.error_code == EndpointRefusalCode.MISSING.value:
             return None
@@ -329,10 +390,10 @@ class _Child(Protocol):
     def wait(self, timeout: float | None = None) -> int: ...
 
 
-def _lock_holder(git_common: Path) -> int | None:
+def _lock_holder(state_dir: Path) -> int | None:
     """The live pid the published endpoint names, or ``None`` (no readable endpoint, or its process is gone)."""
     try:
-        endpoint = _read_endpoint(git_common)
+        endpoint = _read_endpoint(state_dir)
     except EndpointFileError:
         return None  # an untrusted file names no holder; the refusal itself stays UNHEALTHY
     if endpoint is None or not pid_alive(endpoint.pid):
@@ -353,15 +414,31 @@ def _discard(process: _Child) -> None:
         process.wait()
 
 
-class ServiceLauncher:
-    """Hands out a verified, healthy endpoint of a pinned service, starting it when needed.
+@dataclass(frozen=True)
+class _Target:
+    """One service of one repository: its policy, the repository layout and its state directory."""
 
-    Every collaborator is injectable for tests: ``resolve`` (default: WP03's
-    :func:`resolve_binary`), ``spawn`` (default: :func:`spawn_detached`), ``clock``
-    and ``sleep``, and ``warn``, which receives the resolver's warning (the
-    unpinned developer opt-in) on every start. ``start_timeout`` defaults to
-    ``SPEC_KITTY_SERVICE_START_TIMEOUT`` or 15 s (NFR-002); ``idle_timeout``, when
-    given, is passed to the service as ``--idle-timeout``.
+    policy: ServicePolicy
+    layout: ServiceLayout
+
+    @property
+    def service(self) -> str:
+        return self.policy.service
+
+    @property
+    def state_dir(self) -> Path:
+        return self.policy.state_dir(self.layout)
+
+
+class ServiceLauncher:
+    """Hands out a verified, healthy endpoint of an Events service, starting it when needed.
+
+    Every collaborator is injectable for tests: ``resolve`` (default: :func:`resolve_binary`),
+    ``spawn`` (default: :func:`spawn_detached`), ``pin_version`` (default: the pinned contract
+    release, :func:`pinned_contract_version`), ``clock`` and ``sleep``, and ``warn``, which receives
+    the resolver's warning (the unpinned developer opt-in) on every start. ``start_timeout`` defaults
+    to ``SPEC_KITTY_SERVICE_START_TIMEOUT`` or 15 s (NFR-002); ``idle_timeout``, when given, is passed
+    to the service as ``--idle-timeout``.
     """
 
     def __init__(
@@ -369,6 +446,7 @@ class ServiceLauncher:
         *,
         resolve: Resolver | None = None,
         spawn: Spawner | None = None,
+        pin_version: PinVersion | None = None,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
         start_timeout: float | None = None,
@@ -380,6 +458,7 @@ class ServiceLauncher:
     ) -> None:
         self._resolve = _default_resolve if resolve is None else resolve
         self._spawn = spawn_detached if spawn is None else spawn
+        self._pin_version = pinned_contract_version if pin_version is None else pin_version
         self._clock = clock
         self._sleep = sleep
         self._start_timeout = start_timeout_from_env(os.environ) if start_timeout is None else start_timeout
@@ -391,25 +470,25 @@ class ServiceLauncher:
 
     # -- public surface ------------------------------------------------------------------------
 
-    def ensure(self, service: str, repo_root: Path) -> WriteServiceEndpoint:
-        """A healthy, identity-checked endpoint of *service* for the clone of *repo_root*, or a refusal."""
-        policy = self._launchable(service)
-        # Every launchable policy is scoped to the git common dir, so the scope
-        # directory is the clone's common dir.
-        git_common = git_common_dir(repo_root)
-        endpoint = self._reusable(git_common)
+    def ensure(self, service: str, repo_root: Path) -> ServiceEndpoint:
+        """A healthy, identity-checked endpoint of *service* for the repository of *repo_root*, or a refusal."""
+        target = _Target(policy_for(service), service_layout(repo_root))
+        contract_version = self._pin_version(service)
+        endpoint = self._reusable(target)
         if endpoint is not None:
+            _check_served(endpoint, target.policy, target.layout, contract_version)
             return endpoint
-        return self._start(policy, git_common)
+        started = self._start(target)
+        _check_served(started, target.policy, target.layout, contract_version)
+        return started
 
     def stop(self, service: str, repo_root: Path) -> StopOutcome:
-        """Stop the running instance of *service* for the clone of *repo_root* (FR-009)."""
-        policy = self._launchable(service)
-        git_common = git_common_dir(repo_root)
-        endpoint = _read_endpoint(git_common)
+        """Stop the running instance of *service* for the repository of *repo_root* (FR-009)."""
+        target = _Target(policy_for(service), service_layout(repo_root))
+        endpoint = _read_endpoint(target.state_dir)
         if endpoint is None:
             return StopOutcome.NOT_RUNNING
-        client = self._client(endpoint)
+        client = self._client(endpoint, target.policy)
         if self._answers_as(client, endpoint):
             # The answer to /api/v1/shutdown does not decide the outcome; liveness and identity below do.
             with contextlib.suppress(ServiceUnreachable):
@@ -418,9 +497,9 @@ class ServiceLauncher:
                 return StopOutcome.STOPPED
         elif not pid_alive(endpoint.pid):
             return StopOutcome.NOT_RUNNING  # a stale file naming a process that is gone
-        return self._force_if_proven(policy.service, client, endpoint, git_common)
+        return self._force_if_proven(target, client, endpoint)
 
-    def _force_if_proven(self, service: str, client: ServiceClient, endpoint: WriteServiceEndpoint, git_common: Path) -> StopOutcome:
+    def _force_if_proven(self, target: _Target, client: ServiceClient, endpoint: ServiceEndpoint) -> StopOutcome:
         """Terminate the live published pid only once it is proven to be the instance; else report it unconfirmed.
 
         Proof is a handshake answering as the endpoint's instance, or a process creation time that
@@ -433,40 +512,34 @@ class ServiceLauncher:
             if proof is CreationProof.REUSED:
                 return StopOutcome.NOT_RUNNING
             if proof is CreationProof.UNPROVEN:
-                self._warn(_unconfirmed_message(service, endpoint.pid, git_common))
+                self._warn(_unconfirmed_message(target.service, endpoint.pid, target.state_dir))
                 return StopOutcome.UNCONFIRMED
         terminate_pid(endpoint.pid)
         if self._wait_for_exit(endpoint.pid):
             return StopOutcome.FORCED
-        self._warn(_unconfirmed_message(service, endpoint.pid, git_common))
+        self._warn(_unconfirmed_message(target.service, endpoint.pid, target.state_dir))
         return StopOutcome.UNCONFIRMED
 
     # -- phases ----------------------------------------------------------------------------------
 
-    @staticmethod
-    def _launchable(service: str) -> ServicePolicy:
-        policy = policy_for(service)
-        policy.require_launchable()
-        return policy
+    def _client(self, endpoint: ServiceEndpoint, policy: ServicePolicy) -> ServiceClient:
+        return ServiceClient(endpoint, policy.kind, timeout=self._client_timeout)
 
-    def _client(self, endpoint: WriteServiceEndpoint) -> ServiceClient:
-        return ServiceClient(endpoint, timeout=self._client_timeout)
-
-    def _reusable(self, git_common: Path) -> WriteServiceEndpoint | None:
+    def _reusable(self, target: _Target) -> ServiceEndpoint | None:
         """The published endpoint when it passes the ready check; ``None`` when absent or stale."""
-        endpoint = _read_endpoint(git_common)
+        endpoint = _read_endpoint(target.state_dir)
         if endpoint is None:
             return None
-        return self._verified(endpoint, git_common)
+        return self._verified(endpoint, target)
 
-    def _verified(self, endpoint: WriteServiceEndpoint, git_common: Path) -> WriteServiceEndpoint | None:
-        """*endpoint* when its service is this clone's, speaks our protocol and is ready; ``None`` when stale."""
-        client = self._client(endpoint)
+    def _verified(self, endpoint: ServiceEndpoint, target: _Target) -> ServiceEndpoint | None:
+        """*endpoint* when its service is this repository's, speaks our protocol and is ready; ``None`` when stale."""
+        client = self._client(endpoint, target.policy)
         try:
             handshake = client.handshake()
             if handshake.instance_id != endpoint.instance_id:
                 return None  # another instance answers at a published port: the file is stale
-            _check_identity(handshake, git_common)
+            _check_identity(handshake, target.policy, target.layout)
             health = client.health()
         except ServiceUnreachable:
             return None
@@ -474,39 +547,39 @@ class ServiceLauncher:
             return None
         return endpoint
 
-    def _start(self, policy: ServicePolicy, git_common: Path) -> WriteServiceEndpoint:
-        resolved = self._resolve(policy.service)
-        argv = [*resolved.argv_prefix, *policy.start_args(git_common), *self._idle_args()]
-        with self._prepared_log(policy.service, git_common, resolved) as log:
+    def _start(self, target: _Target) -> ServiceEndpoint:
+        resolved = self._resolve(target.service)
+        argv = [*resolved.argv_prefix, *target.policy.start_args(target.layout), *self._idle_args()]
+        with self._prepared_log(target, resolved) as log:
             if resolved.warning:
                 self._warn(resolved.warning)
             verify_before_exec(resolved)
             try:
                 process = self._spawn(argv, log)
             except OSError as exc:  # no exec bit, a noexec mount, a vanished file, a foreign binary format
-                raise _spawn_refusal(policy.service, argv, resolved, exc) from exc
-        return self._await_ready(policy.service, process, git_common)
+                raise _spawn_refusal(target.service, argv, resolved, exc) from exc
+        return self._await_ready(target, process)
 
     @staticmethod
-    def _prepared_log(service: str, git_common: Path, resolved: ResolvedBinary) -> IO[bytes]:
-        """The endpoint directory and the open log, with the start line written; an ``OSError`` is a refusal."""
-        directory = git_common / ENDPOINT_DIRECTORY
+    def _prepared_log(target: _Target, resolved: ResolvedBinary) -> IO[bytes]:
+        """The state directory and the open log, with the start line written; an ``OSError`` is a refusal."""
+        directory = target.state_dir
         try:
-            log = _open_log(_ensure_directory(git_common) / SERVICE_LOG)
+            log = _open_log(_ensure_directory(directory) / SERVICE_LOG)
         except OSError as exc:
-            raise _state_dir_refusal(service, directory, exc) from exc
+            raise _state_dir_refusal(target.service, directory, exc) from exc
         try:
-            log.write(_start_line(service, resolved))
+            log.write(_start_line(target.service, resolved))
             log.flush()
         except OSError as exc:
             log.close()
-            raise _state_dir_refusal(service, directory, exc) from exc
+            raise _state_dir_refusal(target.service, directory, exc) from exc
         return log
 
     def _idle_args(self) -> list[str]:
         return [] if self._idle_timeout is None else ["--idle-timeout", str(self._idle_timeout)]
 
-    def _await_ready(self, service: str, process: subprocess.Popen[bytes], git_common: Path) -> WriteServiceEndpoint:
+    def _await_ready(self, target: _Target, process: subprocess.Popen[bytes]) -> ServiceEndpoint:
         """Poll until a verified endpoint is published, or stop *process* and refuse.
 
         A ``MALFORMED`` endpoint read is "not ready yet" until the deadline (on Windows a reader can
@@ -516,53 +589,60 @@ class ServiceLauncher:
         deadline = self._clock() + self._start_timeout
         try:
             while True:
-                endpoint, malformed = self._poll_endpoint(git_common)
+                endpoint, malformed = self._poll_endpoint(target)
                 if endpoint is not None:
                     return endpoint  # ours, or a concurrent starter's whose lock won
-                self._refuse_if_failed(service, process, git_common)
+                self._refuse_if_failed(target, process)
                 if self._clock() >= deadline:
                     if malformed is not None:
                         raise malformed
-                    raise self._unhealthy(service, git_common, self._timeout_reason(process.poll(), git_common))
+                    raise self._unhealthy(target, self._timeout_reason(process.poll(), target.state_dir))
                 self._sleep(self._poll_interval)
         except (ServiceRefusal, EndpointFileError):
             _discard(process)
             raise
 
-    def _poll_endpoint(self, git_common: Path) -> tuple[WriteServiceEndpoint | None, EndpointFileError | None]:
+    def _poll_endpoint(self, target: _Target) -> tuple[ServiceEndpoint | None, EndpointFileError | None]:
         """One ready check: ``(endpoint, None)``, ``(None, None)`` when not ready, ``(None, error)`` for a malformed read."""
         try:
-            return self._reusable(git_common), None
+            return self._reusable(target), None
         except EndpointFileError as exc:
             if exc.error_code != EndpointRefusalCode.MALFORMED.value:
                 raise
             return None, exc
 
-    def _refuse_if_failed(self, service: str, process: subprocess.Popen[bytes], git_common: Path) -> None:
+    def _refuse_if_failed(self, target: _Target, process: subprocess.Popen[bytes]) -> None:
         """Refuse at once when the child failed; exit code 0 means another instance holds the lock."""
         code = process.poll()
+        if code == _EXIT_STATE_DIR_ROOT_MISMATCH:
+            raise ServiceRefusal(
+                ServiceRefusalCode.STATE_DIR_ROOT_MISMATCH,
+                f"the {target.service} refused its state directory {target.state_dir}: it is bound to the other service,"
+                f" another root or storage directory, or by an older build (exit {code}; its log is {_log_path(target.state_dir)})",
+                remedy_for(ServiceRefusalCode.STATE_DIR_ROOT_MISMATCH, state_dir=target.state_dir),
+            )
         if code not in (None, 0):
-            raise self._unhealthy(service, git_common, f"exited with code {code} before it was ready")
+            raise self._unhealthy(target, f"exited with code {code} before it was ready")
 
-    def _timeout_reason(self, exit_code: int | None, git_common: Path) -> str:
+    def _timeout_reason(self, exit_code: int | None, state_dir: Path) -> str:
         """Why the start budget ran out, naming a live instance that holds the lock when there is one."""
         reason = f"did not become ready within {self._start_timeout:g} s"
         if exit_code != 0:
             return reason
-        holder = _lock_holder(git_common)
+        holder = _lock_holder(state_dir)
         if holder is None:
             return f"{reason}: the started process exited because another instance holds the lock"
         return f"{reason}: another instance (pid {holder}) holds the lock and is draining or not ready; stop it with {_STOP_COMMAND}"
 
     @staticmethod
-    def _unhealthy(service: str, git_common: Path, why: str) -> ServiceRefusal:
+    def _unhealthy(target: _Target, why: str) -> ServiceRefusal:
         return ServiceRefusal(
             ServiceRefusalCode.UNHEALTHY,
-            f"the {service} {why}; its log is {_log_path(git_common)}",
-            remedy_for(ServiceRefusalCode.UNHEALTHY, gcd=git_common),
+            f"the {target.service} {why}; its log is {_log_path(target.state_dir)}",
+            remedy_for(ServiceRefusalCode.UNHEALTHY, state_dir=target.state_dir),
         )
 
-    def _answers_as(self, client: ServiceClient, endpoint: WriteServiceEndpoint) -> bool:
+    def _answers_as(self, client: ServiceClient, endpoint: ServiceEndpoint) -> bool:
         """Whether the service at *endpoint* still answers as the endpoint's own instance."""
         try:
             answered: str = client.handshake().instance_id
@@ -578,3 +658,13 @@ class ServiceLauncher:
                 return True
             self._sleep(self._poll_interval)
         return not pid_alive(pid)
+
+
+def write_endpoint_for(repo_root: Path, *, launcher: ServiceLauncher | None = None) -> ServiceEndpoint:
+    """The write service's verified endpoint (base URL, token) for the repository of *repo_root*, started when needed."""
+    return (launcher or ServiceLauncher()).ensure(WRITE_SERVICE.service, repo_root)
+
+
+def read_endpoint_for(repo_root: Path, *, launcher: ServiceLauncher | None = None) -> ServiceEndpoint:
+    """The read service's verified endpoint (base URL, token) for the repository of *repo_root*, started when needed."""
+    return (launcher or ServiceLauncher()).ensure(READ_SERVICE.service, repo_root)

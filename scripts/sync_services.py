@@ -12,7 +12,7 @@ changes that directory, so a stale tree is never read. ``make sync-services`` ru
 
 - ``--offline``: use only the cache and ``SPEC_KITTY_SERVICE_ASSET_DIR``; never download.
 - ``--check``: verify the cached copies against the pins; fetch, write, unpack and delete nothing.
-- ``--extras-only``: only the extras (contract bundles, contract tools, conformance fixtures), no build.
+- ``--extras-only``: only the extras (contract bundles, contract tools), no build.
 - ``--extras-path SERVICE:EXTRA``: print where that extra is unpacked (unpacking the verified
   cached archive if needed); never downloads. Tests and CI steps read the pinned extras here.
 
@@ -274,7 +274,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--service", choices=[*sorted(KNOWN_SERVICES), _ALL], default=_ALL)
     parser.add_argument("--offline", action="store_true", help="use only the cache and SPEC_KITTY_SERVICE_ASSET_DIR; never download")
     parser.add_argument("--check", action="store_true", help="verify the cached assets against their pins; change nothing")
-    parser.add_argument("--extras-only", action="store_true", help="only the extras (contract bundles, contract tools, conformance fixtures); no service build")
+    parser.add_argument("--extras-only", action="store_true", help="only the extras (contract bundles, contract tools); no service build")
     parser.add_argument(
         "--extras-path",
         type=_extras_selector,

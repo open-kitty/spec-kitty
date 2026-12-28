@@ -112,7 +112,9 @@ def allow_spawn(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_refusal_renders_message_remedy_and_code() -> None:
-    refusal = ServiceRefusal(ServiceRefusalCode.UNHEALTHY, "the service did not become ready", remedy_for(ServiceRefusalCode.UNHEALTHY, gcd="/r/.git"))
+    refusal = ServiceRefusal(
+        ServiceRefusalCode.UNHEALTHY, "the service did not become ready", remedy_for(ServiceRefusalCode.UNHEALTHY, state_dir="/r/.git/spec-kitty-write-service")
+    )
     assert isinstance(refusal, StructuredError)
     assert refusal.error_code == "SERVICE_UNHEALTHY"
     assert str(refusal) == (
@@ -143,7 +145,7 @@ def test_refusal_codes_are_stable(code: ServiceRefusalCode, value: str) -> None:
 
 
 def test_every_code_has_a_remedy() -> None:
-    fields = {"asset": "a", "path": "p", "targets": "t", "gcd": "g", "service": "s", "env_var": "E"}
+    fields = {"asset": "a", "path": "p", "targets": "t", "state_dir": "g", "storage_dir": "k", "service": "s", "env_var": "E"}
     for code in ServiceRefusalCode:
         assert remedy_for(code, **fields)
     assert "re-run `spec-kitty service vendor`" in remedy_for(ServiceRefusalCode.PIN_INVALID, variant="malformed", **fields)
@@ -272,7 +274,7 @@ def test_malformed_pin_refuses_with_vendor_remedy(tmp_path: Path) -> None:
 
 def test_protocol_mismatch_refuses_before_any_fetch(tmp_path: Path) -> None:
     release = _release(tmp_path)
-    write_service_pin(dataclasses.replace(release.pin, protocol_versions=(2,)), pin_path(release.repo_root, SERVICE))
+    write_service_pin(dataclasses.replace(release.pin, protocol_versions=(1,)), pin_path(release.repo_root, SERVICE))
     refusal = _refusal(lambda: _resolve(release))
     assert refusal.code is ServiceRefusalCode.VERSION_MISMATCH
     assert "spec-kitty service stop" in refusal.remedy
@@ -385,7 +387,7 @@ def test_jar_tier_when_the_native_asset_is_unavailable(tmp_path: Path, monkeypat
 
 def test_host_without_native_asset_uses_the_jar(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     release = _release(tmp_path)
-    monkeypatch.setattr(resolution, "host_target", lambda: ServiceTarget.MACOS_ARM64)
+    monkeypatch.setattr(resolution, "host_target", lambda: None)
     monkeypatch.setattr(resolution, "find_java", lambda **_: JAVA)
     assert _resolve(release).source == "jar"
 
