@@ -8,6 +8,7 @@ related:
 - api/cli-commands
 - ''
 - contracts/handoff-packet-v1
+- contracts/guard-runner
 ---
 # Contracts
 
@@ -23,6 +24,13 @@ requirement identity:
   brief. Frontmatter is additive; unknown versions degrade to prose intake.
   Parser: `src/specify_cli/intake/packet.py`.
 
+It also holds the **guard runner** contract, Core's side of Charter's guard/1
+interface for asset guards:
+
+- `guard-runner.md` — how an asset guard is invoked and how its result maps to
+  passed, failed, unavailable or unauthorised. Decision: ADR `2026-12-28-1`.
+  Runner: `src/specify_cli/status/guards/asset_runner.py`.
+
 ## Files
 
 - `contract-registry.yaml` — the seeded contract manifest. Each record declares
@@ -36,6 +44,7 @@ requirement identity:
 - `handoff-packet-v1.md` — optional YAML-frontmatter overlay that lets an
   upstream requirements tool seed `/spec-kitty.specify` without losing FR/AC
   identity. Unknown versions degrade to prose intake.
+- `guard-runner.md` — Core's side of the guard/1 interface for asset guards.
 
 ## Validation
 
