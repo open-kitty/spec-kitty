@@ -6993,7 +6993,7 @@ pages:
   - path: "docs/development/testing/acceptance-scenarios.md"
     title: "CLI Acceptance Scenarios (Cucumber-JVM nightly)"
     divio_type: "how-to"
-    abstract: "How to write, run and read the Gherkin acceptance scenarios that check the built spec-kitty CLI every night on Linux, macOS and Windows."
+    abstract: "How to write, run and read the Gherkin acceptance scenarios that check the built spec-kitty CLI every night on Linux and Windows."
     anchors:
     - {slug: "who-owns-what", text: "Who owns what", level: 2}
     - {slug: "write-a-scenario", text: "Write a scenario", level: 2}
