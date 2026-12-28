@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:org.open-kitty:schema:charter/packs/interfaces/guard-1.output.schema.json",
+  "title": "Guard1Output",
+  "description": "What an asset-backed guard writes on its standard output when run to guard/1 (ADR-0054 decision 4): its verdict and findings. The exit code is 0 pass, 1 fail, 2 could not evaluate; a missing or ill-formed output counts as 2, as does any other exit code or an overrun timeout.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "verdict",
+    "findings"
+  ],
+  "properties": {
+    "verdict": {
+      "enum": [
+        "pass",
+        "fail",
+        "indeterminate"
+      ],
+      "type": "string",
+      "description": "The verdict, agreeing with the exit code."
+    },
+    "findings": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    }
+  }
+}

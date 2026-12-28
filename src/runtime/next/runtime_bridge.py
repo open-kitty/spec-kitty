@@ -430,6 +430,9 @@ class DecideNextContext:
     status_read: _mapping.StatusBoardRead | None = None
     # The declared event the reported result names (``next --event``); ``None`` when it names none.
     event: str | None = None
+    # Where this decision runs a step transition's asset guards, shared by the event check and
+    # the advance so each guard runs once per decision (FR-006); ``None`` runs none.
+    step_guard_site: _engine_adapter.StepGuardSite | None = None
 
 
 def _with_remediation(decision: Decision, remediation: dict[str, str] | None) -> Decision:
@@ -1063,6 +1066,7 @@ def _dn_bootstrap(
             owned=owned,
             remediation=remediation,
             status_read=status_read,
+            step_guard_site=_engine_adapter.StepGuardSite(repo_root=repo_root, mission_slug=mission_slug, owned=owned),
         ),
         None,
     )
@@ -1371,7 +1375,7 @@ def _dn_event_gate(ctx: DecideNextContext) -> Decision | None:
     if ctx.event is None and ctx.result != "success":
         return None
     try:
-        _engine_adapter.check_reported_event(ctx.run_dir, ctx.result, ctx.event, agent=ctx.agent)
+        _engine_adapter.check_reported_event(ctx.run_dir, ctx.result, ctx.event, agent=ctx.agent, site=ctx.step_guard_site)
     except _engine_adapter.TransitionEventError as exc:
         return _advance_refused_decision(ctx, exc)
     except _engine_adapter.PLAN_UNAVAILABLE_ERRORS:
@@ -1595,7 +1599,7 @@ def _dn_preresolve_wp_workspace(ctx: DecideNextContext) -> tuple[Any, _mapping._
     then COMMITTED by :func:`_dn_advance_engine` -- the engine plans once."""
     try:
         named: dict[str, str] = {} if ctx.event is None else {"event": ctx.event}
-        plan = _engine_adapter.plan_advance(ctx.run_ref, ctx.agent, ctx.result, expected_issued_step=ctx.current_step_id, **named)
+        plan = _engine_adapter.plan_advance(ctx.run_ref, ctx.agent, ctx.result, expected_issued_step=ctx.current_step_id, site=ctx.step_guard_site, **named)
     except _engine_adapter.TransitionEventError:
         raise
     except _engine_adapter.PLAN_UNAVAILABLE_ERRORS:
@@ -1616,6 +1620,33 @@ def _announce(notice: str | None) -> None:
     """Tell the operator, on stderr, that a step goes on without the governance it is subject to."""
     if notice:
         print(notice, file=sys.stderr)
+
+
+def _dn_step_authority_gate(ctx: DecideNextContext, plan: Any) -> tuple[Decision | None, list[dict[str, object]] | None]:
+    """Decide the authority the issued step's ``role`` requires before ``plan`` leaves it (FR-017; ADR-0097 decision 1).
+
+    A step's role is the kind of authority its decisions require, the move to the next step
+    included; it is decided for the agent ``next`` names, by the one decision function
+    (``specify_cli.core.authority``), never by a profile, role pin or the step's name. A
+    refusal (``AUTHORITY_NOT_HELD``, only a registered resolver produces it) is a ``blocked``
+    Decision with nothing written. An admitted decision is announced on stderr and returned
+    for the Decision's ``authority``. No plan, a plan that stays in the step, or a step that
+    declares no role: nothing is decided.
+    """
+    from specify_cli.core import authority
+
+    if plan is None or ctx.current_step_id is None or plan.decision.step_id == ctx.current_step_id:
+        return None, None
+    requirement = _engine_adapter.step_role_requirement(ctx.step_guard_site, ctx.current_step_id)
+    if requirement is None:
+        return None, None
+    try:
+        decisions = authority.decide_all([requirement], ctx.agent, ctx.repo_root)
+    except authority.AuthorityNotHeld as refusal:
+        return _advance_refused_decision(ctx, refusal), None
+    for decision in decisions:
+        _announce(decision.line())
+    return None, [decision.to_output() for decision in decisions]
 
 
 def _dn_governance_gate(ctx: DecideNextContext, plan: Any) -> tuple[Decision | None, str | None, dict[str, str] | None]:
@@ -1746,7 +1777,7 @@ def _dn_advance_engine(
             before_run_completed=before_run_completed,
             record=record,
             # A guarded branch is judged for this agent, as the planned path judges it (WP05).
-            guard_check=_engine_adapter.step_guard_check(ctx.agent),
+            guard_check=_engine_adapter.step_guard_check(ctx.agent, ctx.step_guard_site),
             # Forwarded only when named, so a step left on no event sees the exact earlier call.
             **({} if ctx.event is None else {"event": ctx.event}),
         )
@@ -1789,6 +1820,9 @@ def _dn_decision_materialize(ctx: DecideNextContext) -> Decision:
     if refused is not None:
         return refused
     _announce(notice)
+    refused, authority_record = _dn_step_authority_gate(ctx, preview_plan)
+    if refused is not None:
+        return refused
 
     # Decision-log emitter disposition (ADR 2026-09-06-2 (c)): the engine emits
     # into a buffer during the advance and we replay it into the
@@ -1873,6 +1907,7 @@ def _dn_decision_materialize(ctx: DecideNextContext) -> Decision:
     )
     # #8455: the gap announced on stderr, machine-readable in the JSON result.
     decision.governance_gap = gap
+    decision.authority = authority_record
     if record.recorded:
         decision.progression_recorded = True
     return decision

@@ -317,7 +317,14 @@ def test_workflow_implement_uses_main_current_lane_for_rework_from_sparse_lane(
     workflow_repo: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Rework eligibility must use canonical main state, not sparse lane state."""
+    """Rework eligibility must use canonical main state, not sparse lane state.
+
+    The canonical state is ``for_review`` and the lane's sparse copy says ``planned``.
+    The recorded ``work-package`` lifecycle declares no ``for_review -> in_progress``
+    edge, so reading the canonical state refuses the pull-back by name; reading the
+    sparse copy would have claimed ``planned`` and succeeded. The refusal is the
+    evidence that the canonical state was read.
+    """
     mission_slug = "001-test-feature"
     feature_dir = workflow_repo / "kitty-specs" / mission_slug
     tasks_dir = feature_dir / "tasks"
@@ -350,12 +357,14 @@ def test_workflow_implement_uses_main_current_lane_for_rework_from_sparse_lane(
         ["implement", "WP01", "--mission", mission_slug, "--agent", "test-agent"],
     )
 
-    assert result.exit_code == 0, result.stdout
+    assert result.exit_code != 0, result.stdout
+    assert "WP01 is in for_review" in result.stdout
+    assert "for_review -> in_progress is not an edge" in result.stdout
     from specify_cli.status.reducer import reduce
     from specify_cli.status.store import read_events
 
     snapshot = reduce(read_events(feature_dir))
-    assert snapshot.work_packages["WP01"]["lane"] == Lane.IN_PROGRESS
+    assert snapshot.work_packages["WP01"]["lane"] == Lane.FOR_REVIEW
 
 
 def test_workflow_implement_emits_rework_to_coord_status_path(

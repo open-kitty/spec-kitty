@@ -18,6 +18,7 @@ from specify_cli.cli.console import console
 from rich.table import Table
 
 from specify_cli.cli.selector_resolution import resolve_mission_handle
+from specify_cli.core import authority
 from specify_cli.core.paths import locate_project_root, get_main_repo_root
 from specify_cli.missions._read_path_resolver import (
     MissionSelectorAmbiguous,
@@ -359,6 +360,25 @@ def _emit_actor(ms: MissionStatus, wp_id: str, to_lane: str, actor: str, *, reco
     return structured
 
 
+def _emit_result(event: Any, events_path: Path, actor: str, decided: list[authority.AuthorityDecision]) -> tuple[dict[str, object], str]:
+    """``agent status emit``'s result and its human line; the authority the move required is shown until Events 13.0.0 records it (FR-019, WP05)."""
+    result: dict[str, object] = {
+        "event_id": event.event_id,
+        "wp_id": event.wp_id,
+        "work_package_id": event.wp_id,
+        "from_lane": str(event.from_lane),
+        "to_lane": str(event.to_lane),
+        "status_events_path": str(events_path),
+        # The output keeps echoing ``--actor`` as given; the event stores the structured actor.
+        "actor": actor,
+    }
+    message = f"[green]OK[/green] {event.wp_id}: {event.from_lane} -> {event.to_lane} (event: {event.event_id[:12]}...)"
+    if decided:
+        result["authority"] = [decision.to_output() for decision in decided]
+        message += "".join(f"\n{decision.line()}" for decision in decided)
+    return result, message
+
+
 @app.command()
 def emit(
     wp_id: Annotated[str | None, typer.Argument(help="Work package ID (e.g., WP01)")] = None,
@@ -487,28 +507,30 @@ def emit(
         # FR-004: the MissionStatus aggregate is the sole write entry point.
         # ms.transition() validates and delegates to the transactional path,
         # so this is behavior-preserving relative to the prior direct call.
-        event = ms.transition(
-            TransitionRequest(
-                feature_dir=feature_dir,
-                mission_slug=mission_slug,
-                wp_id=wp_id,
-                to_lane=to,
-                actor=_emit_actor(ms, wp_id, to, actor, records_review_verdict=review_result is not None),
-                force=force,
-                reason=reason,
-                evidence=evidence,
-                review_ref=review_ref,
-                review_result=review_result,
-                workspace_context=workspace_context,
-                subtasks_complete=subtasks_complete,
-                implementation_evidence_present=implementation_evidence_present,
-                execution_mode=execution_mode,
-                repo_root=main_repo_root,
-                # #5781: a claim records the claiming agent through the one claim-sidecar
-                # builder, like every other claim path; emit has no live shell to stamp.
-                policy_metadata=claim_policy_metadata(None, actor) if resolve_lane_alias(to) == Lane.CLAIMED else None,
+        # FR-017: the authority an edge requires is decided at the door; it is noted here for the output.
+        with authority.collect_decisions() as decided:
+            event = ms.transition(
+                TransitionRequest(
+                    feature_dir=feature_dir,
+                    mission_slug=mission_slug,
+                    wp_id=wp_id,
+                    to_lane=to,
+                    actor=_emit_actor(ms, wp_id, to, actor, records_review_verdict=review_result is not None),
+                    force=force,
+                    reason=reason,
+                    evidence=evidence,
+                    review_ref=review_ref,
+                    review_result=review_result,
+                    workspace_context=workspace_context,
+                    subtasks_complete=subtasks_complete,
+                    implementation_evidence_present=implementation_evidence_present,
+                    execution_mode=execution_mode,
+                    repo_root=main_repo_root,
+                    # #5781: a claim records the claiming agent through the one claim-sidecar
+                    # builder, like every other claim path; emit has no live shell to stamp.
+                    policy_metadata=claim_policy_metadata(None, actor) if resolve_lane_alias(to) == Lane.CLAIMED else None,
+                )
             )
-        )
 
         # T032 (#5115 review cycle 2, Issue 2): this for_review transition
         # does not always auto-commit (unlike move-task), so under a foreign
@@ -555,23 +577,7 @@ def emit(
         if claim_warning is not None and not json_output:
             typer.echo(claim_warning, err=True)
 
-        # Build result
-        result = {
-            "event_id": event.event_id,
-            "wp_id": event.wp_id,
-            "work_package_id": event.wp_id,
-            "from_lane": str(event.from_lane),
-            "to_lane": str(event.to_lane),
-            "status_events_path": str(output_feature_dir / EVENTS_FILENAME),
-            # The output keeps echoing ``--actor`` as given; the event stores the structured actor.
-            "actor": actor,
-        }
-
-        _output_result(
-            json_output,
-            result,
-            f"[green]OK[/green] {event.wp_id}: {event.from_lane} -> {event.to_lane} (event: {event.event_id[:12]}...)",
-        )
+        _output_result(json_output, *_emit_result(event, output_feature_dir / EVENTS_FILENAME, actor, decided))
 
     except typer.Exit:
         raise

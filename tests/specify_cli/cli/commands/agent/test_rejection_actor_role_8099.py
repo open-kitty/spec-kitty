@@ -4,6 +4,9 @@ A rejection straight out of ``for_review`` (``move-task --to planned --review-fe
 recorded ``actor.role == "implementer"`` while the same event's ``review_result`` named that
 actor as the reviewer with ``changes_requested``. A forced operator rewind out of ``for_review``
 carries no verdict and stays an implementer act (#6955). Drives the real ``move-task`` entry point.
+
+The recorded ``work-package`` lifecycle declares no ``for_review -> planned`` edge, so a
+rejection now leaves ``in_review``; the guarantee is pinned on the rejection routes it declares.
 """
 
 from __future__ import annotations
@@ -17,7 +20,7 @@ from tests.specify_cli.cli.commands.agent import _rework_loop_harness as h
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
 
-@pytest.mark.parametrize("route", ("for_review_to_planned", "in_review_to_planned"))
+@pytest.mark.parametrize("route", h.ROUTES)
 def test_a_rejection_records_the_reviewer_role(route: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     m = h.build_mission(tmp_path, monkeypatch)
     h.drive_to_for_review(m)

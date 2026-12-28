@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:org.open-kitty:schema:charter/packs/interfaces/action-1.input.schema.json",
+  "title": "Action1Input",
+  "description": "The JSON object a client writes on the standard input of a code asset it runs to action/1 for a run action (ADR-0096 decision 2): the guard/1 input's three parts, with the run action in place of the guard. definition names the asset and the transition; config is the run's authored config; parameters is the executor-supplied execution-time input, named by the pack's guidance. Exit 0 is done, any other exit failed; no verdict is read.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "interface",
+    "definition",
+    "parameters"
+  ],
+  "properties": {
+    "interface": {
+      "const": "action/1",
+      "type": "string"
+    },
+    "definition": {
+      "additionalProperties": false,
+      "properties": {
+        "asset": {
+          "$ref": "urn:org.open-kitty:schema:charter/packs/interfaces/guard-1.input.schema.json#/$defs/Reference",
+          "description": "The asset being run."
+        },
+        "mission_type": {
+          "$ref": "urn:org.open-kitty:schema:charter/packs/interfaces/guard-1.input.schema.json#/$defs/Reference"
+        },
+        "lifecycle": {
+          "$ref": "urn:org.open-kitty:schema:charter/packs/interfaces/guard-1.input.schema.json#/$defs/Reference"
+        },
+        "from": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "to": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "event": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset",
+        "mission_type",
+        "lifecycle",
+        "from",
+        "to",
+        "event"
+      ],
+      "type": "object"
+    },
+    "config": {
+      "description": "The run action's authored config, as written; absent when it states none. Charter serves the entry's config as compact JSON text (MissionLifecycleAction.config); the client parses it into this object.",
+      "type": "object"
+    },
+    "parameters": {
+      "$ref": "urn:org.open-kitty:schema:charter/packs/interfaces/guard-1.input.schema.json#/$defs/Parameters"
+    }
+  }
+}

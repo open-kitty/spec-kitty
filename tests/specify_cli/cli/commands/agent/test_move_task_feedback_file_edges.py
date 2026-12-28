@@ -89,11 +89,13 @@ def test_feedback_file_on_in_progress_to_for_review_is_refused(tmp_path: Path, m
 def test_rejection_edge_still_requires_the_feedback_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     m = build_mission(tmp_path, monkeypatch)
     drive_to_for_review(m)
+    assert move(m, WP, "in_review", REVIEWER).exit_code == 0
 
     missing = move(m, WP, "planned", REVIEWER)
 
     assert missing.exit_code == 1, missing.output
-    assert _lane_events(m)[-1]["to_lane"] == "for_review"
+    assert "requires review feedback" in missing.output
+    assert _lane_events(m)[-1]["to_lane"] == "in_review"
 
 
 # ---------------------------------------------------------------------------
@@ -104,7 +106,7 @@ def test_rejection_edge_still_requires_the_feedback_file(tmp_path: Path, monkeyp
 def test_arbiter_override_with_feedback_file_warns_and_records_only_the_note(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     m = build_mission(tmp_path, monkeypatch)
     drive_to_for_review(m)
-    reject(m, "for_review_to_planned")
+    reject(m, "in_review_to_planned")
     rejection_cycles = review_cycle_files(m)
 
     result = move(
@@ -140,7 +142,7 @@ def test_arbiter_override_with_feedback_file_warns_and_records_only_the_note(tmp
 def test_arbiter_override_without_feedback_file_is_silent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     m = build_mission(tmp_path, monkeypatch)
     drive_to_for_review(m)
-    reject(m, "for_review_to_planned")
+    reject(m, "in_review_to_planned")
 
     result = move(m, WP, "approved", REVIEWER, "--force", "--note", "rejection superseded by design decision")
 

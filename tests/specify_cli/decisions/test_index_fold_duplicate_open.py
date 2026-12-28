@@ -1,4 +1,4 @@
-"""Duplicated decision openings fold; the reopen rule comes from spec-kitty-events.
+"""Duplicated decision openings fold.
 
 #4848: two concurrent identical ``decision open`` calls (or a concurrent retry
 after an interrupted open) could each append a ``DecisionPointOpened`` row for
@@ -8,9 +8,8 @@ entry, so the payloads are equal except ``recorded_at`` (the envelope
 again: the fold accepts them and folds the earliest, in any row order. Any
 other payload difference is still a malformed group.
 
-#6412 (reader half): the deferred -> resolved reopen rule is read from
-``spec_kitty_events.decisionpoint.DECISION_POINT_TERMINAL_REOPEN``; the CLI keeps
-no local copy of the table.
+The deferred -> resolved reopen rule is Core's own (FR-009); its truth table is
+pinned in ``tests/decisions/test_reopen_pair_in_core.py``.
 """
 
 from __future__ import annotations
@@ -21,11 +20,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from spec_kitty_events.decision_moment import TerminalOutcome
-from spec_kitty_events.decisionpoint import DECISION_POINT_OPENED, DECISION_POINT_TERMINAL_REOPEN
+from spec_kitty_events.decisionpoint import DECISION_POINT_OPENED
 
 from specify_cli.decisions import index_fold
-from specify_cli.decisions.index_fold import FoldError, fold_events, is_allowed_terminal_reopen
+from specify_cli.decisions.index_fold import FoldError, fold_events
 from specify_cli.decisions.models import DecisionStatus, OriginFlow
 from specify_cli.decisions.service import open_decision, resolve_decision
 
@@ -133,25 +131,6 @@ def test_duplicate_openings_differing_payload_refuse(tmp_path: Path, original_fi
 
     with pytest.raises(FoldError, match="more than one DecisionPointOpened"):
         fold_events(rows)
-
-
-_OUTCOME_STATUS = {
-    TerminalOutcome.RESOLVED: DecisionStatus.RESOLVED,
-    TerminalOutcome.DEFERRED: DecisionStatus.DEFERRED,
-    TerminalOutcome.CANCELED: DecisionStatus.CANCELED,
-}
-
-
-def test_reopen_rule_comes_from_events_package() -> None:
-    assert not hasattr(index_fold, "ALLOWED_TERMINAL_REOPEN"), "the CLI must keep no local copy of the reopen table"
-
-    allowed = {(_OUTCOME_STATUS[a], _OUTCOME_STATUS[b]) for a, b in DECISION_POINT_TERMINAL_REOPEN}
-    assert allowed, "the events package must declare at least one legal reopen"
-    terminal = list(_OUTCOME_STATUS.values())
-    for current, target in itertools.product(terminal, terminal):
-        assert is_allowed_terminal_reopen(current, target) is ((current, target) in allowed), (current, target)
-    # Verdicts unchanged: defer -> resolve is the only reopen.
-    assert allowed == {(DecisionStatus.DEFERRED, DecisionStatus.RESOLVED)}
 
 
 # ---------------------------------------------------------------------------

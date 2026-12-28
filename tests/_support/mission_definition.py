@@ -5,53 +5,139 @@ supplies in ``.kittify/mission-types/<id>/`` (or that its provider supplies), an
 the Mission records that definition at create. Shared test fixtures that create
 Missions therefore place definitions first, the way an operator would.
 
-The definitions are a pinned copy of every Mission Type Open Packs carries at
-one revision (research R-07): ``packs/foundation/missions`` (software-dev,
-research, plan), ``packs/writing/missions/documentation``, ``packs/qa/missions/qa``
-and ``packs/cave-kitty/missions/cave-dev``. The revision is :data:`OPEN_PACKS_SHA`,
-committed under ``tests/_support/fixtures/open_packs/<sha>/missions/<id>/``, one
-directory per id. Pinning is a test-fixture fact, not a Core runtime pin: Core
-fetches nothing.
+The definitions come from the Open Packs release :data:`OPEN_PACKS_RELEASE`
+(commit :data:`OPEN_PACKS_SHA`), vendored unmodified (``git archive``) in pack
+layout under ``tests/_support/fixtures/open_packs/<sha>/packs/<pack>/``: only the
+packs' ``pack.yaml``, the pinned ``missions/<id>/`` and what those reference
+(``lifecycles/``, ``guards/``, ``assets/``). No vendored file is edited; the
+release itself declares ``requirement_kinds`` and work-package lifecycles.
+Pinning is a test-fixture fact, not a Core runtime pin: Core fetches nothing.
 
-One overlay on that revision: each ``<id>.mission-type.yaml`` also carries the
-``requirement_kinds`` list Open Packs v0.3.0 (:data:`REQUIREMENT_KINDS_REVISION`)
-declares for the same id, copied verbatim and appended (``plan`` declares none).
-The pinned revision predates ``requirement_kinds``, and Core takes a Mission's
-requirement kinds only from that declaration (#8389), so without it no fixture
-Mission would have a requirement ID. Moving the pin to v0.3.0 or later retires
-the overlay.
+:data:`PINNED_DEFINITIONS` holds one standalone definition directory per pinned
+Mission Type, staged from its pack root through Core's public supply route
+(``read_supply(<pack root>, staging, mission_type=<id>)``, what
+``mission-type add <pack root> --mission-type <id>`` runs), so a staged copy
+carries the lifecycle, guards and assets it references. The staged tree is
+content-addressed (the vendored files plus the staging code) and built once per
+checkout, in the gitignored ``.pytest_cache``.
+
+research-inquiry (:data:`SPECIMEN_MISSION_TYPE`) is vendored but not staged: it
+is the specimen the matrix harness (``tests/_support/specimen_matrix.py``)
+supplies from :data:`SPECIMEN_PACK_ROOT`, and a Core that cannot record its
+lifecycle refuses it at supply.
 """
 
 from __future__ import annotations
 
+import contextlib
+import functools
+import os
 import shutil
-from collections.abc import Iterable
+import tempfile
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 import yaml
 
-#: The Open Packs revision the vendored definitions were copied from.
-OPEN_PACKS_SHA = "138e91730d117bc327e4c5480bdf7327c2125193"
-#: The Open Packs release whose ``requirement_kinds`` the vendored definitions carry (see the module docstring).
-REQUIREMENT_KINDS_REVISION = "v0.3.0 (6b7b0b1bc4b39789d4b8057c716030d70adfa24a)"
-#: The vendored definitions, one directory per Mission Type id.
-PINNED_DEFINITIONS = Path(__file__).resolve().parent / "fixtures" / "open_packs" / OPEN_PACKS_SHA / "missions"
-#: The foundation Mission Types, which shared fixtures supply to a test project.
+#: The Open Packs release the vendored definitions were copied from.
+OPEN_PACKS_RELEASE = "v0.5.0"
+#: The commit :data:`OPEN_PACKS_RELEASE` names.
+OPEN_PACKS_SHA = "1db6950a43cf0065f7888243b6804b94f2fb312a"
+#: The vendored packs, one directory per pack, in Open Packs' own layout.
+PINNED_PACKS = Path(__file__).resolve().parent / "fixtures" / "open_packs" / OPEN_PACKS_SHA / "packs"
+#: The pack each pinned Mission Type is taken from, at :data:`OPEN_PACKS_RELEASE`.
+PINNED_PACK_OF: Mapping[str, str] = {
+    "software-dev": "foundation",
+    "plan": "foundation",
+    "research": "planning-analysis",
+    "documentation": "writing",
+    "qa": "quality-assurance",
+    "cave-dev": "cave-kitty",
+}
+#: The foundation-route Mission Types, which shared fixtures supply to a test project.
 PINNED_MISSION_TYPES: tuple[str, ...] = ("software-dev", "research", "plan")
-#: Every Mission Type the pinned revision carries, whatever pack holds it (FR-013's positive control).
+#: Every Mission Type staged from the pin, whatever pack holds it (FR-013's positive control).
 ALL_PINNED_MISSION_TYPES: tuple[str, ...] = (*PINNED_MISSION_TYPES, "documentation", "qa", "cave-dev")
+#: The specimen Mission Type the matrix harness supplies (research R-8); vendored, not staged.
+SPECIMEN_MISSION_TYPE = "research-inquiry"
+#: The pack root the specimen is supplied from (``mission-type add <root> --mission-type research-inquiry``).
+SPECIMEN_PACK_ROOT = PINNED_PACKS / "analysis-research"
 #: Where a project supplies its definitions (``runtime.next.mission_definition.SUPPLIED_DEFINITIONS_DIR``).
 _SUPPLIED = Path(".kittify") / "mission-types"
+#: Where the staged definitions are kept: gitignored, per checkout.
+_STAGED_CACHE = Path(__file__).resolve().parents[2] / ".pytest_cache" / "spec-kitty-pinned-definitions"
 
+
+def _staging_key() -> str:
+    """A digest of what the staged tree is made from: the vendored packs and Core's staging code."""
+    import runtime.next.lifecycle_definition as lifecycle_module
+    import runtime.next.mission_definition as definition_module
+
+    from kernel.content_digest import sha256_digest
+
+    parts = [path.relative_to(PINNED_PACKS).as_posix().encode() + b"\0" + path.read_bytes() for path in sorted(PINNED_PACKS.rglob("*")) if path.is_file()]
+    parts += [Path(str(module.__file__)).read_bytes() for module in (definition_module, lifecycle_module)]
+    return sha256_digest(b"\0".join(parts)).removeprefix("sha256:")[:24]
+
+
+@functools.cache
+def pinned_definitions() -> Path:
+    """Stage every pinned Mission Type from its pack root through ``read_supply``; return the directory holding them.
+
+    Built in a scratch directory beside the cache and renamed into place, so a
+    concurrent worker either finds the finished tree or builds its own and
+    discards it. A pinned definition this Core refuses raises: the pin is wrong
+    for this Core, and no fixture should run on a partial set.
+    """
+    from runtime.next.mission_definition import read_supply
+
+    target = _STAGED_CACHE / _staging_key()
+    if target.is_dir():
+        return target
+    _STAGED_CACHE.mkdir(parents=True, exist_ok=True)
+    scratch = Path(tempfile.mkdtemp(prefix=".staging-", dir=_STAGED_CACHE))
+    try:
+        built = scratch / "definitions"
+        built.mkdir()
+        for mission_type, pack in PINNED_PACK_OF.items():
+            with tempfile.TemporaryDirectory(prefix=".type-", dir=scratch) as staging:
+                (definition,) = read_supply(PINNED_PACKS / pack, Path(staging), mission_type=mission_type)
+                assert definition.root is not None  # a staged definition is read from a directory
+                os.rename(definition.root, built / mission_type)
+        with contextlib.suppress(OSError):  # another worker published the same key first
+            os.rename(built, target)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    return target
+
+
+def __getattr__(name: str) -> Path:
+    """``PINNED_DEFINITIONS``: the staged definitions, one standalone directory per Mission Type id.
+
+    Staged on first use, not at import: a module that imports only this module's
+    helpers (the root conftest does) must not load Core's runtime with it.
+    """
+    if name == "PINNED_DEFINITIONS":
+        return pinned_definitions()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+#: ``PINNED_DEFINITIONS`` is also exported, through the module ``__getattr__`` below.
 __all__ = [
     "ALL_PINNED_MISSION_TYPES",
-    "REQUIREMENT_KINDS_REVISION",
+    "OPEN_PACKS_RELEASE",
     "OPEN_PACKS_SHA",
-    "PINNED_DEFINITIONS",
     "PINNED_MISSION_TYPES",
+    "PINNED_PACKS",
+    "PINNED_PACK_OF",
+    "SPECIMEN_MISSION_TYPE",
+    "SPECIMEN_PACK_ROOT",
     "pinned_as",
+    "pinned_definitions",
     "record_mission_type",
+    "record_without_lifecycle",
     "record_without_path_conventions",
+    "strip_lifecycle",
     "pinned_with_outputs",
     "supply_mission_types",
     "UNFAMILIAR_MISSION_TYPE",
@@ -61,16 +147,18 @@ __all__ = [
 
 
 def supply_mission_types(project: Path, mission_types: Iterable[str] = ("software-dev",)) -> tuple[Path, ...]:
-    """Copy the pinned definitions of ``mission_types`` into ``project``'s supplied definitions.
+    """Place the staged pinned definitions of ``mission_types`` in ``project``'s supplied definitions.
 
-    Idempotent: a definition already supplied is left as it is. Returns the
-    supplied directories. An id the pinned revision does not carry is a test bug.
+    The copies were staged through Core's supply route (:data:`PINNED_DEFINITIONS`),
+    so each carries its lifecycle, guards and assets. Idempotent: a definition
+    already supplied is left as it is. Returns the supplied directories. An id the
+    pin does not stage is a test bug.
     """
     supplied: list[Path] = []
     for mission_type in mission_types:
-        source = PINNED_DEFINITIONS / mission_type
+        source = pinned_definitions() / mission_type
         if not source.is_dir():
-            raise ValueError(f"Open Packs {OPEN_PACKS_SHA[:12]} carries no {mission_type!r} definition")
+            raise ValueError(f"Open Packs {OPEN_PACKS_RELEASE} ({OPEN_PACKS_SHA[:12]}) stages no {mission_type!r} definition")
         target = project / _SUPPLIED / mission_type
         if not target.exists():
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -103,7 +191,7 @@ def record_mission_type(feature_dir: Path, mission_type: str = "software-dev", *
 
     # The provenance ``agent mission create`` records for a project-supplied definition (#8334).
     provenance = {"source": "project", "location": f".kittify/mission-types/{mission_type}"}
-    freeze_definition(load_mission_definition(source or PINNED_DEFINITIONS / mission_type), feature_dir, provenance)
+    freeze_definition(load_mission_definition(source or pinned_definitions() / mission_type), feature_dir, provenance)
 
 
 def pinned_with_outputs(directory: Path, mission_type: str, optional: Iterable[str]) -> Path:
@@ -119,7 +207,7 @@ def pinned_with_outputs(directory: Path, mission_type: str, optional: Iterable[s
     fix, the tests using this helper switch to the real pinned definition
     (``supply_mission_types``) and this helper is removed.
     """
-    shutil.copytree(PINNED_DEFINITIONS / mission_type, directory)
+    shutil.copytree(pinned_definitions() / mission_type, directory)
     path = directory / f"{mission_type}.mission-type.yaml"
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     outputs = data.setdefault("expected_output_artifacts", [])
@@ -138,7 +226,7 @@ def pinned_as(directory: Path, mission_type: str, *, as_id: str, drop: Iterable[
     must not. Returns ``directory``.
     """
     dropped = set(drop)
-    shutil.copytree(PINNED_DEFINITIONS / mission_type, directory)
+    shutil.copytree(pinned_definitions() / mission_type, directory)
     source = directory / f"{mission_type}.mission-type.yaml"
     data = yaml.safe_load(source.read_text(encoding="utf-8"))
     data["id"] = as_id
@@ -236,9 +324,47 @@ def record_without_path_conventions(feature_dir: Path, mission_type: str = "soft
 
     with tempfile.TemporaryDirectory(prefix="definition-") as staging:
         source = Path(staging) / mission_type
-        shutil.copytree(PINNED_DEFINITIONS / mission_type, source)
+        shutil.copytree(pinned_definitions() / mission_type, source)
         path = source / f"{mission_type}.mission-type.yaml"
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
         data.pop("path_conventions", None)
         path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
         record_mission_type(feature_dir, mission_type, source=source)
+
+
+#: The keys a step declares Work Package moves with; meaningless without a lifecycle.
+_STEP_LIFECYCLE_KEYS = ("work_package_moves", "completes_when")
+
+
+def strip_lifecycle(directory: Path, mission_type: str = "software-dev") -> Path:
+    """Remove ``directory``'s work-package lifecycle declaration, in place; returns ``directory``.
+
+    What is left is the definition as recorded before Core read lifecycles: no
+    ``work_package_lifecycle``, no step ``work_package_moves`` or ``completes_when``,
+    and no ``lifecycles/`` or ``guards/``. Core's legacy reading
+    (``legacy_interpretation``) is the only thing that reads such a definition; the
+    tests that use this are that reading's ratchets, and go when WP09 deletes it.
+    """
+    path = directory / f"{mission_type}.mission-type.yaml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data.pop("work_package_lifecycle", None)
+    for step in (*data.get("steps", []), *data.get("on_demand_steps", [])):
+        for key in _STEP_LIFECYCLE_KEYS:
+            step.pop(key, None)
+    path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    for owned in ("lifecycles", "guards", "assets"):
+        shutil.rmtree(directory / owned, ignore_errors=True)
+    return directory
+
+
+def record_without_lifecycle(feature_dir: Path, mission_type: str = "software-dev") -> None:
+    """Record the pinned ``mission_type`` in ``feature_dir`` as a Mission recorded before Core read lifecycles.
+
+    For the legacy reading's ratchets (see :func:`strip_lifecycle`); WP09 deletes them with it.
+    """
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="definition-") as staging:
+        source = Path(staging) / mission_type
+        shutil.copytree(pinned_definitions() / mission_type, source)
+        record_mission_type(feature_dir, mission_type, source=strip_lifecycle(source, mission_type))

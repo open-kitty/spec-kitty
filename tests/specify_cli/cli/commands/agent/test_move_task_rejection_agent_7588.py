@@ -31,31 +31,27 @@ from tests.mocked_env import setup_mocked_env
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
-_PLANNED_ROUTES = ("for_review_to_planned", "in_review_to_planned")
-
 
 def _owner(feature_dir: Path) -> Any:
     snapshot = wp_snapshot_state(feature_dir, h.WP) or {}
     return snapshot.get("agent")
 
 
-@pytest.mark.parametrize("route", _PLANNED_ROUTES)
-def test_rejection_to_planned_releases_the_claim_instead_of_rebinding_it(route: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_rejection_to_planned_releases_the_claim_instead_of_rebinding_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     m = h.build_mission(tmp_path, monkeypatch)
     h.drive_to_for_review(m)
     assert _owner(m.feature_dir) == h.IMPLEMENTER
 
-    h.reject(m, route, h.REVIEWER)
+    h.reject(m, "in_review_to_planned", h.REVIEWER)
 
     assert not _owner(m.feature_dir), f"--agent on a rejection rebound the WP owner to {_owner(m.feature_dir)!r}"
 
 
-@pytest.mark.parametrize("route", _PLANNED_ROUTES)
-def test_a_new_implementer_claims_a_rejected_wp_without_force(route: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_new_implementer_claims_a_rejected_wp_without_force(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The released WP is back in the pool: any implementer claims it unforced."""
     m = h.build_mission(tmp_path, monkeypatch)
     h.drive_to_for_review(m)
-    h.reject(m, route, h.REVIEWER)
+    h.reject(m, "in_review_to_planned", h.REVIEWER)
 
     claimed = h.move(m, h.WP, "claimed", h.THIRD)
 
@@ -67,7 +63,7 @@ def test_a_new_implementer_claims_a_rejected_wp_without_force(route: str, tmp_pa
 def test_the_implementer_re_claims_a_rejected_wp_without_force(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     m = h.build_mission(tmp_path, monkeypatch)
     h.drive_to_for_review(m)
-    h.reject(m, "for_review_to_planned", h.REVIEWER)
+    h.reject(m, "in_review_to_planned", h.REVIEWER)
 
     claimed = h.move(m, h.WP, "claimed", h.IMPLEMENTER)
 
@@ -79,6 +75,7 @@ def test_assignee_on_a_rejection_reassigns_the_wp_explicitly(tmp_path: Path, mon
     """Reassignment on a move into ``planned`` is the explicit ``--assignee`` flag."""
     m = h.build_mission(tmp_path, monkeypatch)
     h.drive_to_for_review(m)
+    assert h.move(m, h.WP, "in_review", h.REVIEWER).exit_code == 0
     feedback = m.repo / "feedback.md"
     feedback.write_text("## Issues\n\nFix this thing.\n", encoding="utf-8")
 
@@ -246,6 +243,7 @@ def test_a_forced_claim_out_of_for_review_binds_the_claimant_with_its_shell_pid(
 def test_a_rejection_does_not_plant_the_reviewers_shell_pid(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     m = h.build_mission(tmp_path, monkeypatch)
     h.drive_to_for_review(m)
+    assert h.move(m, h.WP, "in_review", h.REVIEWER).exit_code == 0
     feedback = m.repo / "feedback.md"
     feedback.write_text("## Issues\n\nFix this thing.\n", encoding="utf-8")
 

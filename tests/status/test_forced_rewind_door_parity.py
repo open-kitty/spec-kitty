@@ -40,25 +40,25 @@ def _move_task(m: object, *extra: str):
     )
 
 
-def test_move_task_forced_rewind_still_lands_with_its_sentinel(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """T007: the surface that already conformed keeps working, and says why.
+def test_move_task_unforced_rewind_is_decided_by_the_recorded_lifecycle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """T007, on a Mission that records the released software-dev (its foundation ``work-package`` lifecycle).
 
-    ``move-task`` auto-promotes this backward move to a forced rewind; the point of the
-    assertion is that the row it writes carries the ``force-override`` sentinel rather
-    than the ``review_ref: null`` it wrote before #6514.
+    Under Core's legacy reading ``move-task`` auto-promoted this backward move to a forced
+    rewind. The recorded lifecycle has no ``for_review -> in_progress`` edge, so the unforced
+    move is refused by name and writes no row; the explicit ``--force`` form below still lands,
+    with the ``force-override`` sentinel rather than the ``review_ref: null`` of before #6514.
     """
     from tests.specify_cli.cli.commands.agent import _rework_loop_harness as h
 
     m = h.build_mission(tmp_path, monkeypatch)
     h.drive_to_for_review(m)
+    before = h.events(m)
 
     result = _move_task(m)
 
-    assert result.exit_code == 0, result.output
-    last = [event for event in h.events(m) if "from_lane" in event][-1]
-    assert (last["from_lane"], last["to_lane"]) == ("for_review", "in_progress")
-    assert last["force"] is True
-    assert last["review_ref"] == "force-override", "a forced rewind must cite the sentinel, not null"
+    assert result.exit_code != 0, result.output
+    assert "for_review -> in_progress is not an edge of this Mission's lifecycle 'work-package'" in result.output
+    assert h.events(m) == before, "a refused move writes no row"
 
 
 def test_move_task_explicit_force_rewind_also_carries_the_sentinel(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

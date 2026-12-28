@@ -20,6 +20,7 @@ from rich.live import Live
 from rich.panel import Panel
 from ruamel.yaml import YAML
 
+from runtime.next.definition_notices import notice_lines
 from runtime.next.mission_definition import MissionDefinitionError, check_supply, supply_definitions
 
 from specify_cli.asset_preservation import ManagedPathProver, guard_destructive_removal
@@ -1122,17 +1123,27 @@ def _check_requested_mission_types(mission_types: list[Path] | None, *, initiali
         raise typer.Exit(1) from exc
 
 
-def _supply_requested_mission_types(project_path: Path, mission_types: list[Path] | None) -> tuple[str, ...]:
-    """Place the ``--mission-type`` definitions into ``.kittify/mission-types/``; return the supplied ids."""
+def _supply_requested_mission_types(project_path: Path, mission_types: list[Path] | None, *, trust_assets: bool = False) -> tuple[str, ...]:
+    """Place the ``--mission-type`` definitions into ``.kittify/mission-types/``; return the supplied ids.
+
+    With ``trust_assets`` each is supplied with an execution grant for its pack at the revision supplied (FR-007).
+    """
     if not mission_types:
         return ()
     assert _console is not None
+    from specify_cli.core.execution_grants import supply_record
+
     try:
-        placed = supply_definitions(project_path, [path.expanduser() for path in mission_types])
+        record = supply_record(trust_assets=trust_assets, actor="operator")
+        placed = supply_definitions(project_path, [path.expanduser() for path in mission_types], record=record)
     except MissionDefinitionError as exc:
         _console.print(f"[red]Mission Types not supplied ({exc.error_code}):[/red] {escape(str(exc))}")
         _console.print(f"Supply them with [cyan]{_SUPPLY_COMMAND}[/cyan].")
         raise typer.Exit(1) from exc
+    for definition in placed:
+        _console.print(f"Supplied Mission Type [cyan]{escape(definition.id)}[/cyan] – {escape(definition.title)} (.kittify/mission-types/{definition.id}/)")
+        for line in notice_lines(definition):
+            _console.print(f"[yellow]{escape(line)}[/yellow]")
     return tuple(definition.id for definition in placed)
 
 
@@ -1159,6 +1170,15 @@ def init(  # noqa: C901
         None,
         "--mission-type",
         help="A Mission Type definition to supply: a mission-type directory or a .tar.gz / .zip archive of them. Repeatable. None is supplied by default.",
+        rich_help_panel="Selection",
+    ),
+    trust_assets: bool = typer.Option(
+        False,
+        "--trust-assets",
+        help=(
+            "Grant the --mission-type packs' assets execution in this project, at the revisions supplied. "
+            "Without it, their asset guards refuse moves as unauthorised."
+        ),
         rich_help_panel="Selection",
     ),
 ) -> None:
@@ -1593,7 +1613,7 @@ def init(  # noqa: C901
             # Force final render
             pass
 
-    supplied_mission_types = _supply_requested_mission_types(project_path, mission_types)
+    supplied_mission_types = _supply_requested_mission_types(project_path, mission_types, trust_assets=trust_assets)
 
     # Final static tree (ensures finished state visible after Live context ends)
     _console.print(tracker.render())

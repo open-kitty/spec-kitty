@@ -33,10 +33,11 @@ load time (``workflow.py`` imports this module for its re-export shims).
 """
 
 from __future__ import annotations
+import contextlib
 
 import logging
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
@@ -81,6 +82,7 @@ from specify_cli import status as _status_facade
 from specify_cli.workspace.context import MISSION_BRANCH_CHECKOUT_KIND, ResolvedWorkspace, husk_resolution_error
 
 if TYPE_CHECKING:
+    from runtime.next.mission_definition import DefinitionStep
     from specify_cli.coordination.types import CommitReceipt
     from specify_cli.status import AgentAssignment
     from specify_cli.status.resolved_binding import ResolvedBinding
@@ -648,6 +650,38 @@ def refuse_without_governance(main_repo_root: Path, mission_slug: str, *, action
         print(notice, file=sys.stderr)
 
 
+def verb_step_role(repo_root: Path, mission_slug: str, verb: str) -> tuple[str, str] | None:
+    """``(step id, role)`` of the step ``agent action <verb>`` performs (:func:`_verb_step`), when it declares a role."""
+    declared = _verb_step(repo_root, mission_slug, verb)
+    if declared is None or not declared.role:
+        return None
+    return declared.id, declared.role
+
+
+@contextlib.contextmanager
+def step_authority(main_repo_root: Path, mission_slug: str, *, action: str) -> Iterator[None]:
+    """Within, the moves ``agent action <action>`` makes are the performed step's own (FR-017; ADR-0097 decisions 1, 2).
+
+    ``agent action implement/review`` makes the moves the step declares in its
+    ``work_package_moves`` (the claim). The step's ``role`` is decided at the status door with
+    the first such move, for the move's actor, before the edge's own ``authority``, so a
+    refusal (``AUTHORITY_NOT_HELD``, nothing written) names which of the two failed. A resume
+    makes no move and decides nothing. An admitted role decision is printed once the block
+    ends. The role is never matched against a profile or role pin (decision 1).
+    """
+    from specify_cli.core import authority  # noqa: PLC0415
+
+    declared = verb_step_role(main_repo_root, mission_slug, action)
+    if declared is None:
+        yield
+        return
+    step_id, role = declared
+    with authority.acting_for_step(authority.AuthorityRequirement(role, "step", step_id)) as acting:
+        yield
+    if acting.decision is not None:
+        print(acting.decision.line())
+
+
 def render_governance_text(repo_root: Path, action: str, *, mission_type: str | None = None) -> list[str]:
     """The governance section of a workflow prompt: the established provider's answer.
 
@@ -838,16 +872,16 @@ def implement_resolve_feedback_and_gate(
     return feature_dir, has_feedback, review_feedback_ref, review_feedback_file, review_feedback_source
 
 
-def _verb_step_title(repo_root: Path, mission_slug: str, verb: str, owned: OwnedCheckout | None = None) -> str | None:
-    """The title of the step ``agent action <verb>`` performs, from a recorded lifecycle (plan D3, D5).
+def _verb_step(repo_root: Path, mission_slug: str, verb: str, owned: OwnedCheckout | None = None) -> DefinitionStep | None:
+    """The step ``agent action <verb>`` performs, from a recorded lifecycle (plan D3, D5).
 
     The first step of the Mission's recorded definition that moves work packages under
     ``verb`` (:meth:`MissionWork.verb`). ``None`` for a Mission recorded without a
-    lifecycle, or whose record cannot be read: its banner stays the incumbent one.
+    lifecycle, or whose record cannot be read.
     """
     # Deferred, as this module's other runtime imports are: ``runtime.next`` imports ``specify_cli``
     # while it loads, so a module-level import here would put the runtime on every CLI command's
-    # import path (and risk a cycle). Only the banner of a recorded lifecycle needs it.
+    # import path (and risk a cycle). Only a recorded lifecycle needs it.
     from runtime.next.lifecycle_definition import mission_work  # noqa: PLC0415
     from runtime.next.mission_definition import MissionDefinitionError  # noqa: PLC0415
     from runtime.next.runtime_bridge_io import recorded_definition  # noqa: PLC0415
@@ -860,7 +894,12 @@ def _verb_step_title(repo_root: Path, mission_slug: str, verb: str, owned: Owned
         return None
     work = mission_work(definition)
     step = next((step for step in work.steps if step.moves_work_packages and work.verb(step.id) == verb), None)
-    declared = definition.step(step.id) if step is not None else None
+    return definition.step(step.id) if step is not None else None
+
+
+def _verb_step_title(repo_root: Path, mission_slug: str, verb: str, owned: OwnedCheckout | None = None) -> str | None:
+    """The title of the step ``agent action <verb>`` performs (:func:`_verb_step`); ``None`` keeps the incumbent banner."""
+    declared = _verb_step(repo_root, mission_slug, verb, owned)
     return declared.title if declared is not None else None
 
 

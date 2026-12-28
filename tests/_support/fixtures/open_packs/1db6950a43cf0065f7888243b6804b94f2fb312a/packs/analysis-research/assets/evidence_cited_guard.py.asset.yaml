@@ -1,0 +1,8 @@
+id: evidence-cited-guard
+mime: text/x-python
+path: evidence_cited_guard.py
+title: The evidence note cites a source (guard/1)
+executable:
+  runtime: python
+  min_version: '3.11'
+  entry: evidence_cited_guard.py

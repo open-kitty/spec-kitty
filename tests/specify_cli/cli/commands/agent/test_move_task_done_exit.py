@@ -237,14 +237,22 @@ def test_blocked_and_canceled_from_done_stay_refused(tmp_path: Path, monkeypatch
 
 
 def test_unforced_non_done_backward_move_is_unchanged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Ratchet: a non-done backward move keeps today's forced rewind."""
+    """Ratchet: a non-done backward move keeps today's forced rewind.
+
+    The move is one the recorded ``work-package`` lifecycle declares (``in_review ->
+    planned``, a rejection the wire contract records forced); the #5447 refusal of an
+    unforced exit from ``done`` must not reach it.
+    """
     m = h.build_mission(tmp_path, monkeypatch)
     h.drive_to_for_review(m)
+    assert h.move(m, h.WP, "in_review", h.REVIEWER).exit_code == 0
+    feedback = m.repo / "feedback.md"
+    feedback.write_text("## Issues\n\nFix this thing.\n", encoding="utf-8")
 
-    result = _move(m, "--to", "in_progress")
+    result = _move(m, "--to", "planned", "--review-feedback-file", str(feedback))
 
     assert result.exit_code == 0, result.output
     last = _last_lane_event(m)
-    assert (last["from_lane"], last["to_lane"]) == ("for_review", "in_progress")
+    assert (last["from_lane"], last["to_lane"]) == ("in_review", "planned")
     assert last["force"] is True
-    assert str(last.get("reason") or "").startswith("backward rewind: for_review -> in_progress")
+    assert str(last.get("reason") or "").startswith("backward rewind: in_review -> planned")

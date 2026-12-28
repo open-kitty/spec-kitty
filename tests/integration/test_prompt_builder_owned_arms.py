@@ -46,7 +46,9 @@ def _spaced_owned_root(checkouts: OwnedCheckouts) -> OwnedCheckouts:
 
 
 def _completion_argv(text: str, command: str) -> list[list[str]]:
-    return [shlex.split("spec-kitty" + line.partition("spec-kitty")[2]) for line in text.splitlines() if f"spec-kitty agent tasks {command} " in line]
+    """The ``spec-kitty agent tasks <command>`` lines Core prints after ``WHEN DONE:`` (the authored prompt above is prose)."""
+    completion = text.partition("WHEN DONE:")[2]
+    return [shlex.split("spec-kitty" + line.partition("spec-kitty")[2]) for line in completion.splitlines() if f"spec-kitty agent tasks {command} " in line]
 
 
 def _fact(checkouts: OwnedCheckouts) -> OwnedCheckout:
@@ -194,38 +196,35 @@ def test_owned_review_without_a_provable_base_raises_the_typed_refusal(owned_che
 
 
 def test_owned_implement_completion_commands_carry_the_owned_checkout_flag(owned_checkouts: OwnedCheckouts) -> None:
+    """The pinned software-dev records its lifecycle: WHEN DONE prints the moves the implement step declares
+    from where WP01 stands (``in_progress -> for_review``), each runnable against the owned checkout."""
     checkouts = _spaced_owned_root(owned_checkouts)
     _set_wp_frontmatter(checkouts, owned_files="[wp01.py]", subtasks="[T001]")
+    _claim(checkouts)
+    _seed(checkouts, "01PROGAAAAAAAAAAAAAAAAAAA1", Lane.CLAIMED, Lane.IN_PROGRESS)
     text, path = _build(checkouts, "implement")
-    marks, moves = _completion_argv(text, "mark-status"), _completion_argv(text, "move-task")
-    assert marks and moves
-    for argv in marks:
-        assert "T001" in argv
-        assert argv[argv.index("--wp") + 1] == _WP
-        assert argv[argv.index("--status") + 1] == "done"
+    moves = _completion_argv(text, "move-task")
+    assert {argv[argv.index("--to") + 1] for argv in moves} == {"for_review"}
     for argv in moves:
         assert argv[4] == _WP
-        assert argv[argv.index("--to") + 1] == "for_review"
-    for argv in marks + moves:
         assert argv[argv.index("--mission") + 1] == checkouts.mission_slug
         assert argv[argv.index("--owned-checkout") + 1] == str(checkouts.owned_root)
     path.unlink()
 
 
 def test_owned_review_completion_commands_carry_the_owned_checkout_flag(owned_checkouts: OwnedCheckouts) -> None:
+    """From ``for_review`` the review step declares ``for_review -> in_review``; its printed move carries the owned checkout."""
     checkouts = _spaced_owned_root(owned_checkouts)
     _set_wp_frontmatter(checkouts, owned_files="[wp01.py]")
     _claim(checkouts)
     _submit(checkouts)
     text, path = _build(checkouts, "review")
     moves = _completion_argv(text, "move-task")
-    assert {argv[argv.index("--to") + 1] for argv in moves} == {"approved", "planned"}
+    assert {argv[argv.index("--to") + 1] for argv in moves} == {"in_review"}
     for argv in moves:
         assert argv[4] == _WP
         assert argv[argv.index("--mission") + 1] == checkouts.mission_slug
         assert argv[argv.index("--owned-checkout") + 1] == str(checkouts.owned_root)
-    rejected = next(argv for argv in moves if argv[argv.index("--to") + 1] == "planned")
-    assert rejected[rejected.index("--review-feedback-file") + 1] == "<feedback-file>"
     path.unlink()
 
 

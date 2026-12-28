@@ -13,9 +13,9 @@ from typing import Any
 
 import pytest
 
-from runtime.next.lifecycle_definition import BUILTIN_GUARDS, GuardAssetUnsupportedError, GuardBuiltinUnknownError, GuardDefinition, GuardEntry
+from runtime.next.lifecycle_definition import BUILTIN_GUARDS, GuardBuiltinUnknownError, GuardDefinition, GuardEntry
 from specify_cli.core.dependency_graph import DependencyReadiness
-from specify_cli.status.guards import BUILTINS, GuardInputs, GuardOutcome, GuardResult, TransitionEdge, decide, evaluate
+from specify_cli.status.guards import BUILTINS, AssetVerdict, GuardInputs, GuardOutcome, GuardResult, TransitionEdge, decide, evaluate
 from specify_cli.status.models import DoneEvidence, GuardContext, ReviewApproval, ReviewResult
 from specify_cli.status.wp_state import wp_state_for
 
@@ -154,10 +154,32 @@ def test_transition_context_complete_on_a_step_transition_needs_only_an_actor() 
     assert _run("transition-context-complete", edge, actor=None).result is GuardResult.FAIL
 
 
-def test_an_asset_guard_is_refused_not_run() -> None:
-    definition = GuardDefinition(id="opposed-review", implemented_by="research::asset:guards/opposed.py")
-    with pytest.raises(GuardAssetUnsupportedError, match="no asset guard"):
-        evaluate(GuardEntry(ref="opposed-review"), definition, GuardInputs(edge=TransitionEdge("a", "b")))
+@pytest.mark.parametrize("on_indeterminate", ["block", "pass"])
+def test_an_asset_guard_no_door_ran_refuses_whatever_on_indeterminate_says(on_indeterminate: str) -> None:
+    # evaluate never runs pack code: a guard without a verdict taken before the move was not evaluated at all.
+    definition = GuardDefinition(id="opposed-review", implemented_by="research::asset:guards/opposed.py", on_indeterminate=on_indeterminate)
+    outcome = evaluate(GuardEntry(ref="opposed-review"), definition, GuardInputs(edge=TransitionEdge("a", "b")))
+    assert (outcome.result, outcome.refusal_code) == (GuardResult.INDETERMINATE, "GUARD_UNAVAILABLE")
+    assert decide([outcome])[0] is False
+
+
+@pytest.mark.parametrize(
+    ("result", "on_indeterminate", "allowed", "code"),
+    [
+        (GuardResult.PASS, "block", True, None),
+        (GuardResult.FAIL, "pass", False, "GUARD_FAILED"),
+        (GuardResult.INDETERMINATE, "pass", True, "GUARD_UNAVAILABLE"),
+        (GuardResult.INDETERMINATE, "block", False, "GUARD_UNAVAILABLE"),
+        # on_indeterminate applies to unavailable only, never to unauthorised.
+        (GuardResult.UNAUTHORISED, "pass", False, "GUARD_UNAUTHORISED"),
+    ],
+)
+def test_an_asset_guards_verdict_decides_by_its_outcome(result: GuardResult, on_indeterminate: str, allowed: bool, code: str | None) -> None:
+    definition = GuardDefinition(id="evidence-cited", implemented_by="asset:evidence-cited", on_indeterminate=on_indeterminate)
+    inputs = GuardInputs(edge=TransitionEdge("a", "b"), asset_verdicts={"evidence-cited": AssetVerdict(result, cause="why")})
+    outcome = evaluate(GuardEntry(ref="evidence-cited"), definition, inputs)
+    assert decide([outcome])[0] is allowed
+    assert outcome.refusal_code == code
 
 
 def test_an_unknown_builtin_is_refused() -> None:

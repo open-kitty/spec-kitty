@@ -1,0 +1,25 @@
+schema_version: '1.0'
+id: opposed-review-recorded
+title: An opposed review is recorded
+description: A line of inquiry leaves challenge only when at least min_opposed reviews that argued against its finding are recorded for its current evidence, each with the verdict the transition needs (accept, reject or more-evidence); opposed reviews of the current evidence that disagree in verdict block every move until resolved. It reads the guard/1 input (Charter ADR-0054 decision 4, as amended on 2026-12-25), its config (min_opposed, verdict) and, of its parameters, exactly parameters.repository_root, parameters.work_package_id and parameters.mission_directory; until the executor supplies them, every move this guard protects blocks (it fails closed).
+interface: guard/1
+implemented_by: asset:opposed-review-guard
+config_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - verdict
+  properties:
+    min_opposed:
+      type: integer
+      minimum: 1
+    verdict:
+      type: string
+      enum:
+      - accept
+      - reject
+      - more-evidence
+limits:
+  timeout_seconds: 30
+  network: false
+on_indeterminate: block

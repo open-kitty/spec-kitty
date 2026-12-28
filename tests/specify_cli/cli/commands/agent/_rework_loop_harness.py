@@ -40,7 +40,11 @@ WP = "WP01"
 ARBITER_NOTE = "arbiter: rejection superseded by design decision"
 ARBITER_CLI_MARKER = "Arbiter override recorded"
 
-ROUTES = ("for_review_to_planned", "in_review_to_planned", "in_review_to_in_progress")
+#: The rejection routes the recorded ``work-package`` lifecycle declares. A rejection
+#: straight out of ``for_review`` (``for_review -> planned``) is not an edge of it, so the
+#: harness offers no such route; the lifecycle's refusal of an undeclared edge is
+#: ``tests/status/test_recorded_lifecycle_legality.py``'s.
+ROUTES = ("in_review_to_planned", "in_review_to_in_progress")
 
 _FORCE = "--force"
 
@@ -144,15 +148,14 @@ def reject(
 ) -> int:
     """Reject WP01 via ``route``; return the raw-log index of the rejection event.
 
-    For ``in_review_*`` routes the reviewer first claims ``for_review -> in_review``.
+    The reviewer first claims ``for_review -> in_review``.
     ``allow_force`` adds ``--force`` to the setup steps (some routes need it on the
     base); the rejection step is setup, not the thing under test.
     """
     assert route in ROUTES, route
     force = (_FORCE,) if allow_force else ()
-    if route != "for_review_to_planned":
-        claim = move(m, WP, "in_review", reviewer, *force)
-        assert claim.exit_code == 0, f"review claim: {claim.output}"
+    claim = move(m, WP, "in_review", reviewer, *force)
+    assert claim.exit_code == 0, f"review claim: {claim.output}"
     feedback = m.repo / f"review-feedback-{cycle}.md"
     feedback.write_text("## Issues\n\nFix this thing.\n", encoding="utf-8")
     target = "planned" if route.endswith("_to_planned") else "in_progress"

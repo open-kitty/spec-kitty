@@ -1,0 +1,9 @@
+schema_version: '2.0'
+pack_id: 01MAP45B6KEBVJZSPGX1Y355KM
+pack_version: 5.0.0
+name: analysis-research
+pack_level: built-in
+pack_drg: drg/fragment.yaml
+depends_on:
+- pack_id: 01M75HSYR9S9KPA372PHGT0EX3
+  range: ==5.0.0

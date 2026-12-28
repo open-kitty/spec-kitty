@@ -48,7 +48,7 @@ from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, load_miss
 from specify_cli.status import GuardContext, Lane, StatusEvent, validate_transition
 from specify_cli.status.models import ReviewResult
 from specify_cli.status.store import read_events
-from tests._support.mission_definition import record_mission_type
+from tests._support.mission_definition import record_mission_type, record_without_lifecycle
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import write_single_lane_manifest
 from tests.runtime._next_mission_scaffold import advance_to_step, analysis_is_current, direct_on_main_meta, scaffold_coord_software_dev
@@ -102,7 +102,7 @@ def _seed(feature_dir: Path, mission_slug: str, wp_id: str, lane: Lane) -> None:
 
 def _mission(repo: Path, wps: dict[str, Lane], mission_type: str | None, *, mission_slug: str = "001-definition-driven") -> tuple[Path, str]:
     """A single_branch Mission on ``main`` with a finalized board, recording ``mission_type`` from the
-    lifecycle fixtures (``None``: the pinned definition, recorded without a lifecycle)."""
+    lifecycle fixtures (``None``: the pinned definition with its lifecycle removed, as recorded before Core read lifecycles)."""
     _git(repo, "init", "-b", "main")
     _git(repo, "config", "user.email", "test@example.com")
     _git(repo, "config", "user.name", "Test User")
@@ -112,7 +112,7 @@ def _mission(repo: Path, wps: dict[str, Lane], mission_type: str | None, *, miss
     tasks_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text(json.dumps(direct_on_main_meta(mission_type or _SOFTWARE_DEV)), encoding="utf-8")
     if mission_type is None:
-        record_mission_type(feature_dir)
+        record_without_lifecycle(feature_dir)
     else:
         record_mission_type(feature_dir, mission_type, source=_supply(repo.parent, mission_type))
     (feature_dir / "spec.md").write_text("# Spec\n\n## Functional Requirements\n- FR-001: x\n", encoding="utf-8")

@@ -13,7 +13,10 @@ single validation/build authority (decision Q4,
 ``01M1V80R6F6RTMR7Y3C2WBKR32``). The three doors here (single, batch,
 inner-state) own only what a shell owns: the transaction acquire (L1), the
 in-lock from-lane derivation, the append, and the fan-out timing (deferred
-behind the commit). ``MissionStatus`` (``status/aggregate.py``) composes the
+behind the commit). The doors run a move's asset guards before they acquire the
+transaction (``status.emit._asset_guard_verdicts``; FR-006, research R-5), so a slow
+guard holds no lock; the in-lock pipeline re-checks the state they were run from and
+refuses a move whose state moved (``GUARD_STATE_MOVED``), with no retry. ``MissionStatus`` (``status/aggregate.py``) composes the
 single door and is the intended domain facade for callers; it is not the
 write chokepoint (the eight direct transactional callers remain until a
 caller-migration mission). :func:`emit_runtime_annotation` is not a fourth door:
@@ -111,6 +114,7 @@ from specify_cli.workspace import canonicalize_feature_dir, delete_context
 
 if TYPE_CHECKING:
     from specify_cli.core.dependency_graph import DependencyReadiness
+    from specify_cli.status.guards.evaluation import AssetGuardVerdicts
     from runtime.next.lifecycle_definition import RecordedLifecycle
     from mission_runtime import OwnedCheckout
 
@@ -1661,6 +1665,20 @@ def _retargeted_identity(identity: _TransactionIdentity, retarget: tuple[str, st
     return replace(identity, destination_ref=retarget[1])
 
 
+def _held_lane(request: TransitionRequest) -> Callable[[], str]:
+    """A reader of the lane ``request``'s Work Package holds on the transaction's status surface (the coordination branch)."""
+    feature_dir = request.feature_dir or request.mission_dir
+    mission_slug = request.mission_slug or request._legacy_mission_slug
+    wp_id = request.wp_id
+
+    def held() -> str:
+        assert feature_dir is not None and mission_slug is not None and wp_id is not None
+        state = read_current_wp_state_transactional(feature_dir=feature_dir, mission_slug=mission_slug, wp_id=wp_id, repo_root=request.repo_root)
+        return str(state.lane)
+
+    return held
+
+
 def emit_status_transition_transactional(
     request: TransitionRequest,
     *,
@@ -1702,6 +1720,11 @@ def emit_status_transition_transactional(
             mission_slug,
         )
 
+    # Asset guards run before the transaction's lock (FR-006, research R-5); the pipeline
+    # re-checks the held state in-lock and refuses a move whose state moved meanwhile.
+    # FR-017: before the lock and before any guard runs; the held state is read from this door's own surface.
+    _emit._decide_authority([request], read_dir=identity.feature_dir, owned=identity.owned, held=_held_lane(request), repo_root=identity.repo_root)
+    asset_verdicts = _emit._asset_guard_verdicts([request], read_dir=identity.feature_dir, owned=identity.owned, held=_held_lane(request))
     with _acquire_status_transaction(
         identity,
         mission_slug,
@@ -1729,6 +1752,7 @@ def emit_status_transition_transactional(
             readiness=readiness,
             lane_head_reader=read_lane_head,
             repo_root=_repo_root_for_feature(txn.feature_dir, request.repo_root),
+            asset_verdicts=asset_verdicts,
         )
         if prepared.event is None:
             return _collapse_alias_in_transaction(
@@ -1999,6 +2023,10 @@ def emit_status_transition_batch_transactional(
             mission_slug,
         )
 
+    # FR-017: before the lock and before any guard runs; the held state is read from this door's own surface.
+    _emit._decide_authority(requests, read_dir=identity.feature_dir, owned=identity.owned, held=_held_lane(first), repo_root=identity.repo_root)
+    # Asset guards run before the lock (FR-006, research R-5).
+    asset_verdicts = _emit._asset_guard_verdicts(requests, read_dir=identity.feature_dir, owned=identity.owned, held=_held_lane(first))
     with _acquire_status_transaction(
         identity,
         mission_slug,
@@ -2020,6 +2048,7 @@ def emit_status_transition_batch_transactional(
             from_lane=from_lane,
             lifecycle=_emit._resolve_work_package_lifecycle(identity.feature_dir, owned=identity.owned),
             readiness=readiness,
+            asset_verdicts=asset_verdicts,
         )
 
         # The batch is one logical lifecycle operation. Persist every lane hop
@@ -2053,6 +2082,7 @@ def _prepare_batch_in_transaction(
     from_lane: str,
     lifecycle: RecordedLifecycle,
     readiness: DependencyReadiness,
+    asset_verdicts: AssetGuardVerdicts | None = None,
 ) -> list[tuple[PreparedTransition, StatusEvent, TransitionRequest]]:
     """Run the pipeline per batch member in-lock, chaining ``from_lane`` in memory.
 
@@ -2104,6 +2134,7 @@ def _prepare_batch_in_transaction(
             at=(started_at + timedelta(microseconds=len(built))).isoformat(),
             lane_head_reader=read_lane_head,
             repo_root=_repo_root_for_feature(feature_dir, request.repo_root),
+            asset_verdicts=asset_verdicts,
         )
         from_lane = prepared.resolved_lane
         if prepared.event is not None:

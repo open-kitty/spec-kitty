@@ -19,21 +19,6 @@ def _forced_override_from_planned(m: h.ReworkMission) -> h.Result:
     return h.move(m, h.WP, "approved", h.REVIEWER, "--force", "--note", h.ARBITER_NOTE)
 
 
-def test_genuine_for_review_override_lights_all_five_probes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Positive control: a real arbiter override is visible on every probe."""
-    m = h.build_mission(tmp_path, monkeypatch)
-    h.drive_to_for_review(m)
-    h.reject(m, "for_review_to_planned", allow_force=True)
-    assert not any(h.override_probes(m).values()), "no probe may fire before the override"
-
-    result = _forced_override_from_planned(m)
-
-    assert result.exit_code == 0, result.output
-    probes = h.override_probes(m, move_output=result.output)
-    assert probes == dict.fromkeys(probes, True), probes
-    assert len(probes) == 5
-
-
 def _refused(m: h.ReworkMission, to: str, agent: str, *extra: str) -> None:
     before = len(h.events(m))
     result = h.move(m, h.WP, to, agent, *extra)
@@ -50,17 +35,19 @@ def test_unrelated_agent_refused_on_occupied_in_progress_slot(tmp_path: Path, mo
 
 
 def test_unrelated_agent_refused_once_a_forced_rejection_is_reclaimed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A for_review rejection releases the slot; once re-claimed, a third tool is refused.
+    """A rejection releases the slot; once re-claimed, a third tool is refused.
 
     Re-pinned by #7588: this ratchet used to assert that a ``for_review -> planned``
     rejection left the slot with the reviewer, which was the defect (``--agent``
     on a rejection rebound the WP owner). Like ``in_review -> planned`` (#4673),
     the rejection now releases the slot, so the unclaimed WP is claimable by
-    anyone; the guard still refuses an unrelated tool on the re-claimed slot.
+    anyone; the guard still refuses an unrelated tool on the re-claimed slot. The
+    recorded ``work-package`` lifecycle declares no ``for_review -> planned`` edge, so the
+    rejection leaves ``in_review``.
     """
     m = h.build_mission(tmp_path, monkeypatch)
     h.drive_to_for_review(m)
-    h.reject(m, "for_review_to_planned", allow_force=True)
+    h.reject(m, "in_review_to_planned", allow_force=True)
     assert h.move(m, h.WP, "claimed", h.IMPLEMENTER).exit_code == 0
     _refused(m, "in_progress", h.THIRD)
 
@@ -84,7 +71,7 @@ def test_intervening_annotation_does_not_hide_genuine_override(tmp_path: Path, m
 
     m = h.build_mission(tmp_path, monkeypatch)
     h.drive_to_for_review(m)
-    h.reject(m, "for_review_to_planned", allow_force=True)
+    h.reject(m, "in_review_to_planned", allow_force=True)
     emit_inner_state_changed(
         m.feature_dir,
         h.WP,

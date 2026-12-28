@@ -114,6 +114,10 @@ class _Mission:
         fd = self.feature_dir
         (fd / "spec.md").write_text("# Spec\n\n## Requirements\n\n- **FR-001**: requirement 1.\n", encoding="utf-8")
         (fd / "plan.md").write_text("# Plan\n\nsrc/a.\n", encoding="utf-8")
+        # The pinned software-dev definition expects a ``contracts/`` artifact (``evidence.contracts``);
+        # a waiver covers layout paths only, so the fixture carries a minimal one.
+        (fd / "contracts").mkdir()
+        (fd / "contracts" / "README.md").write_text("# Contracts\n\nNone for this fixture.\n", encoding="utf-8")
         (fd / "tasks").mkdir(exist_ok=True)
         (fd / "tasks.md").write_text(
             "# Tasks\n\n## Work Package WP01: part 1\n\n**Dependencies**: None\n\nRequirement refs: FR-001\n\n- [ ] T011 do part 1\n",
@@ -223,8 +227,7 @@ class _Mission:
         _git(self.repo, "commit", "-q", "-m", "hand edit NI-001")
 
     def accept(self) -> subprocess.CompletedProcess[str]:
-        # The minimal fixture carries no ``contracts/`` deliverable; the waiver keeps
-        # the unrelated path-convention check out of the verdict.
+        # The waiver keeps the unrelated path-convention check out of the verdict.
         return self.sk("accept", "--mission", self.slug, "--json", "--waive-path-conventions", "--waive-reason", "P0 #5464 reproduction")
 
     def consolidate(self) -> subprocess.CompletedProcess[str]:

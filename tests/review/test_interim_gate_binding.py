@@ -38,7 +38,7 @@ from specify_cli.agent_tasks_ports import TasksPorts
 from specify_cli.cli.commands.agent.tasks_move_task import _do_move_task, _MoveTaskArgs
 from specify_cli.review import gate_registry
 from specify_cli.review.gate_bindings import GateCoverage, resolve_gate_bindings_for_transition
-from tests._support.mission_definition import PINNED_DEFINITIONS, pinned_as, record_mission_type
+from tests._support.mission_definition import PINNED_DEFINITIONS, pinned_as, record_mission_type, strip_lifecycle
 from tests.lane_test_utils import write_mission_meta
 from tests.mocked_env import setup_mocked_env
 from tests.review.test_pre_review_gate_integration import (
@@ -69,7 +69,8 @@ def _new_id_with_wp_steps(tmp_path: Path) -> Path | None:
 
 
 def _software_dev_without_wp_steps(tmp_path: Path) -> Path | None:
-    return pinned_as(tmp_path / "definitions" / "software-dev", "software-dev", as_id="software-dev", drop=_WP_STEPS)
+    # The id grants nothing: without the steps, and without the lifecycle the released definition declares for them.
+    return strip_lifecycle(pinned_as(tmp_path / "definitions" / "software-dev", "software-dev", as_id="software-dev", drop=_WP_STEPS))
 
 
 def _software_dev(tmp_path: Path) -> Path | None:

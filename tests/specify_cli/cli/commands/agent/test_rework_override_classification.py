@@ -22,7 +22,7 @@ def test_forced_rework_after_rejection_is_not_an_override(tmp_path: Path, monkey
     """FR-004: the legacy ``--force`` habit on a rework move records no override."""
     m = h.build_mission(tmp_path, monkeypatch)
     h.drive_to_for_review(m)
-    h.reject(m, "for_review_to_planned", allow_force=True)
+    h.reject(m, "in_review_to_planned", allow_force=True)
 
     result = h.move(m, h.WP, target, h.IMPLEMENTER, "--force")
 
@@ -32,9 +32,8 @@ def test_forced_rework_after_rejection_is_not_an_override(tmp_path: Path, monkey
     assert not any(probes.values()), probes
 
 
-@pytest.mark.parametrize("route", ["for_review_to_planned", "in_review_to_planned"])
-def test_forced_approve_after_rejection_is_an_override(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, route: str) -> None:
-    """FR-005: a genuine forced ``planned -> approved`` lights all five probes for BOTH rejection sources.
+def test_forced_approve_after_rejection_is_an_override(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """FR-005: a genuine forced ``planned -> approved`` after a rejection lights all five probes.
 
     The approved-cycle write is suppressed for a genuine override, so the only
     review-cycle artifact is the rejection's ``review-cycle-1.md`` (the base
@@ -42,7 +41,7 @@ def test_forced_approve_after_rejection_is_an_override(tmp_path: Path, monkeypat
     """
     m = h.build_mission(tmp_path, monkeypatch)
     h.drive_to_for_review(m)
-    h.reject(m, route, allow_force=True)
+    h.reject(m, "in_review_to_planned", allow_force=True)
 
     result = h.move(m, h.WP, "approved", h.REVIEWER, "--force", "--note", h.ARBITER_NOTE)
 

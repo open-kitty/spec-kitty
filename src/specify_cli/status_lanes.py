@@ -1,9 +1,14 @@
 """Shared status-lane constants without importing status orchestration.
 
-The ``spec_kitty_events`` package is the lane authority: :data:`PACKAGE_LANES`
-mirrors its ``Lane`` enum in package order, so no lane list is typed by hand
-here (#6448). :data:`CANONICAL_LANES` is the authorable subset, the lanes a
-transition, a frontmatter value or an operator may name. It excludes
+Core keeps these names itself. Up to Events 12 the ``spec_kitty_events``
+package declared the lane list and :data:`PACKAGE_LANES` mirrored its ``Lane``
+enum (#6448); Events 13 holds no lane list, so the values are written here, in
+the order Events 12 declared them, and stay until S4 and S1b-beta retire them.
+The literal ratchet in ``tests/status/test_status_lanes_derivation.py`` keeps
+any change to them deliberate.
+
+:data:`CANONICAL_LANES` is the authorable subset, the lanes a transition, a
+frontmatter value or an operator may name. It excludes
 :data:`NON_AUTHORABLE_LANES`, which holds only ``genesis``: the producer-side
 state of a work package before finalize, which is never authored and appears
 only as the ``from_lane`` of a WP's first transition.
@@ -14,17 +19,26 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping
 from typing import Any
 
-from spec_kitty_events.status import Lane as _PackageLane
+#: Every lane Core knows, ``genesis`` included, in the order Events 12 declared them.
+PACKAGE_LANES: tuple[str, ...] = (
+    "genesis",
+    "planned",
+    "claimed",
+    "in_progress",
+    "for_review",
+    "in_review",
+    "approved",
+    "done",
+    "blocked",
+    "canceled",
+)
 
-#: Every lane the events package declares, in package order.
-PACKAGE_LANES: tuple[str, ...] = tuple(lane.value for lane in _PackageLane)
-
-#: Package lanes nobody may author (see the module docstring).
-NON_AUTHORABLE_LANES: frozenset[str] = frozenset({_PackageLane.GENESIS.value})
+#: Lanes nobody may author (see the module docstring).
+NON_AUTHORABLE_LANES: frozenset[str] = frozenset({"genesis"})
 
 #: The authorable lanes: :data:`PACKAGE_LANES` minus :data:`NON_AUTHORABLE_LANES`,
-#: package order kept. Follows the installed 11.x package; a package lane change is
-#: caught by the literal ratchet in ``tests/status/test_status_lanes_derivation.py``.
+#: order kept. A change is caught by the literal ratchet in
+#: ``tests/status/test_status_lanes_derivation.py``.
 CANONICAL_LANES: tuple[str, ...] = tuple(lane for lane in PACKAGE_LANES if lane not in NON_AUTHORABLE_LANES)
 
 LANE_ALIASES: dict[str, str] = {
@@ -48,7 +62,7 @@ REVIEWED_LANES: frozenset[str] = frozenset({"approved", "done"})
 #: review`` on a WP forced into ``for_review``). Read by the consolidation
 #: never-started-lane proof (#5937) and the backfill claim-seed skip (#8274).
 #: The one definition of this set: import it, do not retype it.
-NEVER_STARTED_LANES: frozenset[str] = frozenset(lane.value for lane in (_PackageLane.PLANNED, _PackageLane.BLOCKED, _PackageLane.CANCELED))
+NEVER_STARTED_LANES: frozenset[str] = frozenset({"planned", "blocked", "canceled"})
 
 #: The lanes a work package that never started may have LEFT: the never-started lanes
 #: plus the pre-finalize ``genesis``. A transition out of any other lane proves the

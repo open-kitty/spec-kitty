@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 import yaml
 
-from runtime.next.lifecycle_definition import legacy_interpretation
+from runtime.next.lifecycle_definition import legacy_interpretation, work_package_lifecycle
 from runtime.next.mission_definition import (
     SUPPLIED_DEFINITIONS_DIR,
     MissionDefinitionAlteredError,
@@ -31,7 +31,7 @@ from runtime.next.mission_definition import (
 )
 from specify_cli.status.models import Lane
 from specify_cli.status.wp_state import wp_state_for
-from tests._support.mission_definition import PINNED_DEFINITIONS
+from tests._support.mission_definition import PINNED_DEFINITIONS, strip_lifecycle
 
 pytestmark = pytest.mark.unit
 
@@ -149,6 +149,62 @@ def test_added_guards_are_appended_to_the_lifecycles_own(tmp_path: Path) -> None
     assert [(entry.ref, entry.blocking) for entry in lifecycle.edges[("planned", "claimed")].guards] == [("dependency-ready", True), ("review-ref", False)]
 
 
+def test_an_edge_authority_is_carried_onto_every_edge_its_transition_gives(tmp_path: Path) -> None:
+    directory = _self_contained(tmp_path)
+    _edit(directory / _LIFECYCLE, lambda data: _transition(data, "canceled", _CANCEL_SOURCES).update({"from": "*", "authority": "operator"}))
+
+    lifecycle = load_mission_definition(directory).lifecycle
+
+    assert lifecycle is not None
+    required = {edge for edge, declared in lifecycle.edges.items() if declared.authority == "operator"}
+    assert required == {(state.id, "canceled") for state in lifecycle.states if not state.terminal}
+    assert all(declared.authority is None for edge, declared in lifecycle.edges.items() if edge not in required)
+
+
+def test_added_guards_keep_the_edges_actions_and_authority(tmp_path: Path) -> None:
+    """``add_guards`` appends guards only: what else the edge declares stays on it."""
+    directory = _self_contained(tmp_path)
+    _edit(
+        directory / _LIFECYCLE,
+        lambda data: _transition(data, "claimed", "planned").update(
+            authority="implementer", on_transition=[{"emit": {"namespace": "com.acme", "type": "claimed.v1"}}]
+        ),
+    )
+    added = {"transition": {"from": "planned", "to": "claimed"}, "guard": [{"ref": "review-ref", "blocking": False}]}
+    _edit(directory / _DEFINITION, lambda data: data["work_package_lifecycle"].update(add_guards=[added]))
+
+    lifecycle = load_mission_definition(directory).lifecycle
+
+    assert lifecycle is not None
+    edge = lifecycle.edges[("planned", "claimed")]
+    assert [entry.ref for entry in edge.guards] == ["dependency-ready", "review-ref"]
+    assert edge.authority == "implementer"
+    assert [(action.kind, action.operand) for action in edge.actions] == [("emit", "com.acme.claimed.v1")]
+
+
+@pytest.mark.parametrize("token", ["operator", "release-manager", "a1", "generic-steward", "generic", "Operator", "re--viewer", "-x", "x" * 65])
+def test_the_authority_the_reader_accepts_is_the_role_token_the_packs_contract_accepts(tmp_path: Path, token: str) -> None:
+    """The reader and packs rc.7's ``lifecycle.schema.json`` (vendored, ``RoleToken``) agree on every token."""
+    import json
+
+    import jsonschema
+
+    schema_path = Path(__file__).resolve().parents[1] / "_support" / "fixtures" / "charter_contract_packs" / "lifecycle.schema.json"
+    role_token = json.loads(schema_path.read_text(encoding="utf-8"))["$defs"]["RoleToken"]
+    contract_accepts = jsonschema.Draft202012Validator(role_token).is_valid(token)
+    directory = _self_contained(tmp_path)
+    _edit(directory / _LIFECYCLE, lambda data: _transition(data, "canceled", _CANCEL_SOURCES).update(authority=token))
+
+    refusal: str | None = None
+    try:
+        load_mission_definition(directory)
+    except MissionDefinitionError as refused:
+        refusal = refused.error_code
+
+    assert (refusal is None) is contract_accepts
+    assert refusal in (None, "MISSION_DEFINITION_MALFORMED")
+
+
 def test_a_qualified_reference_resolves_to_the_bare_id_file(tmp_path: Path) -> None:
     """``<pack>::lifecycle:<id>`` and ``<pack>::guard:<id>`` are accepted when the bare-id file exists."""
     directory = _self_contained(tmp_path)
@@ -191,6 +247,21 @@ def _in_guard(guard: str, change: Callable[[dict[str, Any]], object]) -> Plant:
     return lambda directory: _edit(directory / "guards" / f"{guard}.guard.yaml", change)
 
 
+def _with_asset(guard: str, implemented_by: str, executable: dict[str, Any]) -> Plant:
+    """``guard`` implemented by the asset ``review-ref-check``, carried in ``assets/`` with ``executable``."""
+
+    def plant(directory: Path) -> None:
+        _edit(directory / "guards" / f"{guard}.guard.yaml", lambda data: data.update(implemented_by=implemented_by))
+        assets = directory / "assets"
+        assets.mkdir(exist_ok=True)
+        entry = str(executable["entry"])
+        (assets / entry).write_text("print('{}')\n", encoding="utf-8")
+        sidecar = {"id": "review-ref-check", "path": entry, "executable": executable}
+        (assets / f"{entry}.asset.yaml").write_text(yaml.safe_dump(sidecar), encoding="utf-8")
+
+    return plant
+
+
 def _both(*plants: Plant) -> Plant:
     def plant(directory: Path) -> None:
         for each in plants:
@@ -213,6 +284,7 @@ def _rename_state(old: str, new: str) -> Callable[[dict[str, Any]], object]:
 
 
 _STEP_GUARD = [{"to": "plan", "guard": [{"ref": "dependency-ready"}]}]
+_CANCEL_SOURCES = ["planned", "claimed", "in_progress", "for_review", "in_review", "approved", "blocked"]
 _REVIEW_REF_SCHEMA = {"type": "object", "properties": {"note": {"type": "string", "pattern": "^(?=x)"}}}
 _PLANTED: dict[str, tuple[Plant, str, str]] = {
     "state outside Events 12": (
@@ -224,15 +296,16 @@ _PLANTED: dict[str, tuple[Plant, str, str]] = {
     # An edge Events 12 cannot record unforced is refused at the move, not at supply (Operator
     # ruling, 25 Dec 2026): tests/status/test_recorded_lifecycle_legality.py.
     "unknown builtin": (_in_guard("review-ref", lambda data: data.update(implemented_by="builtin:coffee-ready")), "GUARD_BUILTIN_UNKNOWN", "builtin:coffee-ready"),
-    "asset guard of this pack": (
-        _in_guard("review-ref", lambda data: data.update(implemented_by="asset:review-ref-check")),
-        "GUARD_ASSET_UNSUPPORTED",
-        "'review-ref'",
+    # An asset guard loads (FR-006); one whose carried asset cannot run as declared is refused by name.
+    "asset guard whose runtime this Core does not run": (
+        _with_asset("review-ref", "asset:review-ref-check", {"runtime": "node", "min_version": "20", "entry": "check.js"}),
+        "GUARD_ASSET_MALFORMED",
+        "'node'",
     ),
-    "asset guard of another pack": (
-        _in_guard("review-ref", lambda data: data.update(implemented_by="other::asset:check")),
-        "GUARD_ASSET_UNSUPPORTED",
-        "other::asset:check",
+    "asset guard of another pack whose min_version is not a version": (
+        _with_asset("review-ref", "other::asset:review-ref-check", {"runtime": "python", "min_version": "latest", "entry": "check.py"}),
+        "GUARD_ASSET_MALFORMED",
+        "'latest'",
     ),
     "lifecycle file absent": (lambda directory: shutil.rmtree(directory / "lifecycles"), "LIFECYCLE_REFERENCE_UNRESOLVED", "'work-package'"),
     "guard file absent": (lambda directory: (directory / "guards/review-ref.guard.yaml").unlink(), "LIFECYCLE_REFERENCE_UNRESOLVED", "'review-ref'"),
@@ -297,6 +370,17 @@ _PLANTED: dict[str, tuple[Plant, str, str]] = {
         "GUARD_NOT_APPLICABLE_TO_STEP",
         "'dependency-ready'",
     ),
+    # An edge's authority is a role token of packs rc.7's lifecycle.schema.json (ADR-0097 decision 2).
+    "authority the reserved generic role": (
+        _in_lifecycle(lambda data: _transition(data, "canceled", _CANCEL_SOURCES).update(authority="generic")),
+        "MISSION_DEFINITION_MALFORMED",
+        "'generic'",
+    ),
+    "authority not a role token": (
+        _in_lifecycle(lambda data: _transition(data, "canceled", _CANCEL_SOURCES).update(authority="Operator")),
+        "MISSION_DEFINITION_MALFORMED",
+        "'Operator'",
+    ),
     "unknown key in the lifecycle file": (_in_lifecycle(lambda data: data.update(on_enter="x")), "MISSION_DEFINITION_UNSUPPORTED_FIELD", "'on_enter'"),
     "unknown key in work_package_lifecycle": (
         _in_definition(lambda data: data["work_package_lifecycle"].update(moves=[])),
@@ -339,8 +423,20 @@ def test_the_research_inquiry_specimen_is_not_recordable(tmp_path: Path) -> None
 # -- the legacy seam (US4, NFR-002) --------------------------------------------
 
 
-def test_a_definition_recorded_without_a_lifecycle_runs_under_the_incumbent_machine() -> None:
-    legacy = legacy_interpretation(load_mission_definition(PINNED_DEFINITIONS / "software-dev"))
+def test_the_pinned_software_dev_runs_under_its_recorded_lifecycle() -> None:
+    """The released software-dev authors the foundation ``work-package`` lifecycle: that decides, not the legacy reading."""
+    definition = load_mission_definition(PINNED_DEFINITIONS / "software-dev")
+
+    assert definition.lifecycle is not None
+    assert definition.lifecycle.id == "work-package"
+    assert legacy_interpretation(definition) is None
+    assert work_package_lifecycle(definition) is definition.lifecycle
+
+
+def test_a_definition_recorded_without_a_lifecycle_runs_under_the_incumbent_machine(tmp_path: Path) -> None:
+    """The legacy seam's ratchet (WP09 deletes the reading): the pinned software-dev with its lifecycle removed."""
+    directory = strip_lifecycle(Path(shutil.copytree(PINNED_DEFINITIONS / "software-dev", tmp_path / "software-dev")))
+    legacy = legacy_interpretation(load_mission_definition(directory))
 
     assert legacy is not None
     assert legacy.initial == Lane.PLANNED.value

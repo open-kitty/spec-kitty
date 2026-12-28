@@ -6,6 +6,12 @@ Before the fix, ``agent action implement <WP> --agent X`` on a WP in
 only legitimate exits are the implementer of record withdrawing an unclaimed
 ``for_review`` submission, or an operator passing ``--force --note``.
 
+The withdrawal is a ``for_review -> in_progress`` move, which the recorded
+``work-package`` lifecycle these Missions carry does not declare, so it is not driven
+here: it is pinned where a Mission has no recorded lifecycle
+(``tests/status/test_work_package_lifecycle.py``), and its refusal by name on a recorded
+one there and in ``tests/agent/test_workflow_review_lane_gate.py``.
+
 Identities sit on DISTINCT tools (identity is compared per tool).
 """
 
@@ -83,18 +89,6 @@ def test_for_review_wp_is_refused_to_a_non_implementer(tmp_path: Path, monkeypat
     assert "implementer-ivan" in result.output, "the refusal must name the implementer of record"
     assert h.events(m) == before
     assert _lane_events(m)[-1]["to_lane"] == "for_review"
-
-
-def test_implementer_of_record_withdraws_for_review_through_the_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    m = h.build_mission(tmp_path, monkeypatch)
-    h.drive_to_for_review(m)
-
-    result = h.implement(m, h.IMPLEMENTER, monkeypatch)
-
-    assert result.exit_code == 0, result.output
-    last = _lane_events(m)[-1]
-    assert last["to_lane"] == "in_progress"
-    assert str(last["reason"]).startswith("Implementer of record withdrew WP01 from for_review")
 
 
 @pytest.mark.parametrize("lane", ["for_review", "in_review", "approved"])
