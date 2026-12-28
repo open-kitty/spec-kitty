@@ -16,6 +16,8 @@ import subprocess
 from pathlib import Path
 
 import pytest
+
+from tests._support.ledger_harness import PredeterminedLedger
 from ulid import ULID
 
 from mission_runtime import MissionArtifactKind, MissionTopology, placement_seam
@@ -291,21 +293,13 @@ def test_documentation_mission_writes_documentation_state(repo: Path) -> None:
     assert "documentation_state" in on_disk_meta
 
 
-def test_status_log_holds_exactly_created_and_specify_started(repo: Path) -> None:
-    """Re-pinned (coord-artifact-single-home-01M3V4BE WP06, D6): ``create_mission_core``
-    defaults to ``topology=COORD`` (S9), so the creation events now land on the
-    coordination branch's Mission dir, never the target-branch scaffold's
-    ``result.feature_dir`` (#5440). Read them back via the coordination branch's
-    ``meta.json``-recorded name instead of the old root-checkout path.
-    """
+def test_create_writes_exactly_created_and_specify_started(repo: Path, predetermined_ledger: PredeterminedLedger) -> None:
+    """``create_mission_core`` (default ``topology=COORD``, S9) sends exactly ``MissionCreated`` then
+    ``SpecifyStarted`` through the write seam, and keeps no primary status log (#5440)."""
     result = create_mission_core(repo, "event-mission", **{"mission": "software-dev", **_summary("event-mission")})
-    coordination_branch = result.meta["coordination_branch"]
-    assert coordination_branch, "a default (coord) create must mint a coordination branch"
-    log_content = _git(repo, "show", f"{coordination_branch}:kitty-specs/{result.mission_slug}/status.events.jsonl").stdout.decode()
-    events = [json.loads(line) for line in log_content.splitlines() if line.strip()]
-    event_types = [event.get("event_type") for event in events]
-    assert event_types.count("MissionCreated") == 1
-    assert event_types.count("SpecifyStarted") == 1
+    assert result.meta["coordination_branch"], "a default (coord) create must mint a coordination branch"
+    sent = [row.actual_instance for _what, _mission, request, _key in predetermined_ledger.writes for row in request.rows]
+    assert [str(row.event_type) for row in sent] == ["MissionCreated", "SpecifyStarted"]
     assert not (result.feature_dir / "status.events.jsonl").exists(), "#5440: a coord create keeps no primary status log"
 
 
@@ -615,11 +609,6 @@ def test_coord_create_seeds_coordination_branch_and_reads_materialized(
 
     coord_tree = _git(coord.repo_root, "ls-tree", "-r", "--name-only", coord.coordination_branch).stdout.decode().splitlines()
     assert f"{mission_rel}/status.events.jsonl" in coord_tree, "the coordination branch must carry the seeded status log"
-
-    log_content = _git(coord.repo_root, "show", f"{coord.coordination_branch}:{mission_rel}/status.events.jsonl").stdout.decode()
-    event_types = [json.loads(line)["event_type"] for line in log_content.splitlines() if line.strip()]
-    assert event_types.count("MissionCreated") == 1
-    assert event_types.count("SpecifyStarted") == 1
 
     read_location = placement_seam(coord.repo_root, coord.mission_dir_name, owned=None).read_dir(MissionArtifactKind.STATUS_STATE)
     assert read_location.resolve() == coord.coord_mission_dir.resolve(), "the production read classifier must resolve inside the coordination worktree"

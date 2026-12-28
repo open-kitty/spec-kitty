@@ -836,7 +836,7 @@ _ROOTS_IMPORT_WITHOUT_BRANCH = "from specify_cli.core.git_ops import has_unborn_
 _EVENTS = "mission_creation_events"
 _EVENTS_IMPORT = "from specify_cli.core.owned_mission import OwnedCreateRoot\n"
 # The one name a leaf still routes: tests patch it on the façade (branch-coverage row 4).
-_ROUTED_CALL = "        expected_created_payload = _mc.build_mission_created_payload(\n"
+_ROUTED_CALL = "        payload = _mc.build_mission_created_payload(\n"
 
 
 @_NEEDS_TEST_TREE_CENSUS
@@ -933,7 +933,7 @@ def test_planted_control_flags_a_two_step_rebind_of_an_imported_module(patched_n
     path = _leaf_path(_EVENTS)
     source = path.read_text(encoding="utf-8")
     assert _ROUTED_CALL in source, "re-point this control: the events leaf no longer calls _mc.build_mission_created_payload("
-    rebound_call = "        expected_created_payload = _m.build_mission_created_payload(\n"
+    rebound_call = "        payload = _m.build_mission_created_payload(\n"
     if module_scope:
         source = source.replace(_EVENTS_IMPORT, _EVENTS_IMPORT + "from specify_cli.core import mission_payload\n\n_m = mission_payload\n", 1)
         source = source.replace(_ROUTED_CALL, rebound_call, 1)
