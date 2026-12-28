@@ -1260,6 +1260,29 @@
       "status": "resolved",
       "step_id": null,
       "summary_json": null
+    },
+    {
+      "created_at": "2026-12-28T14:35:03.053770Z",
+      "decision_id": "01MAYH71GDHQJ4HCEY6YJ5GJ8P",
+      "final_answer": "Clean history at landing; #8626 review supersedes the SHA-keyed record",
+      "input_key": "pr1_history_cleanup",
+      "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
+      "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
+      "opened_by": "claude",
+      "options": [
+        "Keep the merges as reviewed",
+        "Clean history at landing; #8626 review supersedes the SHA-keyed record"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "May the Core Lander rewrite #8626's history at landing, so the approval-stamp commits are not ancestors on main?",
+      "rationale": "Operator ruling 28 Dec (relayed by the Root Dispatcher, confirmed first-hand): the Core Lander cleans #8626's history fully at landing (rebase/squash, tree verified unchanged). The approval-stamp commits of WP01-04, WP11 and WP16-18 will not be ancestors on main; #8626's own review supersedes that SHA-keyed record. S1b-alpha does not push to #8626 after handover; #8627, #8628 and #8630 are rebased onto main after it lands. Evidence for the Custodian Lab's Q1: approval keyed to commit identity does not survive a history rewrite, and the Operator chose review of the integrated result over preserving it.",
+      "resolved_at": "2026-12-28T14:35:07.469232Z",
+      "resolved_by": null,
+      "slot_key": "pr1_history_cleanup",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
     }
   ],
   "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
