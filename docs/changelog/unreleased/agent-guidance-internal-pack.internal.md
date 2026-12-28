@@ -1,0 +1,1 @@
+- Agent guidance no longer says that Core does not load Open Packs' `internal` pack; that was a temporary measure for 4.0.0rc9 compatibility.
