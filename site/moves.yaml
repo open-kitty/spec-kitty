@@ -460,3 +460,5 @@ moves:
   - {from: /plans/domains/doctrine-charter-domain-plan.html, to: /plans/README.html, ref: "mission:core-docs-alexandria-01MAQJEF", note: "retired to Git history at e1ff192f (Operation Alexandria); lands on the section hub"}
   - {from: /plans/testing/README.html, to: /plans/README.html, ref: "mission:core-docs-alexandria-01MAQJEF", note: "retired to Git history at e1ff192f (Operation Alexandria); lands on the section hub"}
   - {from: /api/charter-commands.html, to: /api/README.html, ref: "mission:core-docs-alexandria-01MAQJEF", note: "retired to Git history at e1ff192f (Operation Alexandria); lands on the section hub"}
+  - {from: /migrations/backfill-wp-status.html, to: /migrations/README.html, ref: "#8538", note: "page retired with the `migrate backfill-wp-status` command; lands on the section hub"}
+  - {from: /migrations/verdict-provenance-backfill.html, to: /migrations/README.html, ref: "#8538", note: "page retired with the `migrate backfill-verdict-provenance` command; lands on the section hub"}

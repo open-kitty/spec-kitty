@@ -3,15 +3,14 @@
 The reduced status snapshot (``materialize_snapshot(dir).work_packages``) omits
 every WP that has no *lane* event, while read surfaces that list WPs from
 ``tasks/WP*.md`` do not. Before the #5579 drain, 51 committed Missions disagreed:
-44 were repaired by ``spec-kitty migrate backfill-wp-status`` and 7 are PERMANENT
+44 were repaired by ``spec-kitty migrate backfill-wp-status`` (since retired) and 7 are PERMANENT
 carve-outs (their WP files were never committed, or were deleted on purpose).
 This gate keeps the gap from regrowing, comparing the two WP-id **sets** for every
 committed ``kitty-specs/<slug>/`` that has WP files *or* a snapshot WP:
 
 * ``files_only`` (a WP file the snapshot lacks) is **never** exemptable. The fix is
-  more seed events (``spec-kitty migrate backfill-wp-status``), never a waiver.
-* ``snapshot_only`` (a snapshot WP with no WP file) is reported by the repair CLI but
-  cannot be repaired: files are not invented and events are not deleted. Each such
+  more seed events (``spec-kitty agent status emit <WP> --to planned``), never a waiver.
+* ``snapshot_only`` (a snapshot WP with no WP file) cannot be repaired: files are not invented and events are not deleted. Each such
   Mission is a PERMANENT carve-out in :data:`SNAPSHOT_ONLY_EXEMPTIONS`, not drainable
   debt: the WP file was never committed, so nothing can ever shrink the entry. The
   entry names the exact WP ids and why the file is absent, and the stale check keeps
@@ -20,10 +19,10 @@ committed ``kitty-specs/<slug>/`` that has WP files *or* a snapshot WP:
   and no new one can be added without a reason.
 * A Mission whose status authority is a **live coordination surface** is *skipped*,
   not exempted: its PRIMARY-partition log is not the authority, so a comparison
-  against it proves nothing, and the repair CLI refuses it (``COORD_SURFACE_LIVE``)
-  for the same reason. It uses the repair CLI's own detector
-  (``wp_status_backfill.coordination_surface_is_live``) and is always listed in the
-  gate's failure and diagnostic output so it cannot hide. The skip is BOUNDED: every
+  against it proves nothing. The detector (:func:`coordination_surface_is_live`, kept
+  here since the retired repair CLI was its only other user) asks the one status read
+  door, and a skipped Mission is always listed in the gate's failure and diagnostic
+  output so it cannot hide. The skip is BOUNDED: every
   skipped Mission must appear in :data:`LIVE_COORDINATION_SKIPS` with a reason (empty
   today -- no committed Mission has a live coordination surface), and a listed Mission
   that is no longer skipped fails as stale. The detector fails closed (an unprovable
@@ -49,7 +48,7 @@ import pytest
 from pydantic import ValidationError
 
 from specify_cli.frontmatter import FrontmatterError
-from specify_cli.migration.wp_status_backfill import coordination_surface_is_live
+from specify_cli.core.paths import load_meta_fail_closed
 from specify_cli.status import wp_task_files
 from specify_cli.status.reducer import materialize_snapshot
 from specify_cli.status.store import StoreError
@@ -62,7 +61,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.corpus]
 #: archival cannot plausibly drop below this.
 _MIN_SCANNED_MISSIONS = 400
 
-_BACKFILL_COMMAND = "spec-kitty migrate backfill-wp-status"
+_SEED_COMMAND = "spec-kitty agent status emit <WP> --to planned --actor <name> --mission <slug>"
 _WHY = "test reason"
 _SLUG = "m"
 _WP01 = "WP01"
@@ -84,7 +83,7 @@ SNAPSHOT_ONLY_EXEMPTIONS: dict[str, tuple[frozenset[str], str]] = {
     ),
     "036-kittify-runtime-centralization": (
         frozenset({f"WP{n:02d}" for n in range(1, 9)}),
-        "the Mission has no tasks/ dir at all (tasks.md names the WPs); the repair CLI does not count it as snapshot_only because it has no WP files at all",
+        "the Mission has no tasks/ dir at all (tasks.md names the WPs)",
     ),
     "037-mission-dsl-foundation": (
         frozenset({f"WP{n:02d}" for n in range(1, 10)}),
@@ -143,13 +142,71 @@ def _kitty_specs() -> Path:
     raise AssertionError(f"no kitty-specs corpus in this test checkout: {corpus}")
 
 
+def coordination_surface_is_live(feature_dir: Path) -> bool:
+    """Whether *feature_dir*'s status authority is a live coordination surface.
+
+    Asks the one status read door
+    (:func:`specify_cli.status.read_surface.resolve_status_read`, ADR 2026-11-06-2) for
+    the Mission's declared status source, instead of probing git here. The surface is
+    *live* -- the PRIMARY-partition log in *feature_dir* is not the authority -- when the
+    declared source is
+
+    * the coordination worktree (``COORD_WORKTREE``) somewhere other than *feature_dir*;
+    * the committed coordination branch (``COORD_BRANCH_REF``: the coordination worktree is
+      empty or not materialised, on this clone or a fresh one);
+    * the declared pre-seed fallback (``fallback_reason`` set): the coordination branch
+      exists but holds no log yet, so the next status write lands there, not here.
+
+    It is *not* live when
+
+    * the Mission declares no ``coordination_branch`` in ``meta.json`` (it has no
+      coordination surface; this cheap pre-check skips the door, whose mission index is
+      rebuilt on every call and is O(corpus));
+    * the declared source is the write checkout (a coordination-less topology), the landed
+      target's copy (``CONSOLIDATED_TARGET``), or *feature_dir* itself (addressed at the
+      coordination checkout, its log IS the authority);
+    * the coordination branch is gone (``CoordinationBranchDeleted``) -- the documented
+      degrade, kept so a post-deletion Mission can still be repaired;
+    * there is no repository, no ``meta.json`` at all or no resolvable root.
+
+    Fail closed: any other ``StatusReadPathNotFound`` (a coord-declared topology whose
+    surface cannot be proven), an unreadable coordination ref (``StatusSurfaceRefUnreadable``)
+    and a ``meta.json`` that exists but is corrupt (``MissionMetaReadError``) count as live.
+    Read-only: the door never writes, materialises or mints a branch.
+    """
+    from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
+    from specify_cli.coordination.surface_resolver import CoordinationBranchDeleted
+    from specify_cli.core.paths import MissionMetaReadError, WorkspaceRootNotFound, resolve_canonical_root
+    from specify_cli.missions._read_path_resolver import StatusReadPathNotFound
+    from specify_cli.status import StatusReadSource, resolve_status_read
+
+    try:
+        if not (load_meta_fail_closed(feature_dir) or {}).get("coordination_branch"):
+            return False
+        surface = resolve_status_read(resolve_canonical_root(feature_dir), feature_dir.name)
+    except MissionMetaReadError:
+        # A corrupt meta.json cannot prove the Mission has no coordination surface: refuse.
+        return True
+    except (WorkspaceRootNotFound, FileNotFoundError, CoordinationBranchDeleted):
+        # CoordinationBranchDeleted is a StatusReadPathNotFound: keep it ahead of
+        # the fail-closed arm by listing it here, in the degrade set.
+        return False
+    except (StatusReadPathNotFound, StatusSurfaceRefUnreadable):
+        return True
+    if surface.fallback_reason is not None or surface.source is StatusReadSource.COORD_BRANCH_REF:
+        return True
+    if surface.source is not StatusReadSource.COORD_WORKTREE or surface.path is None:
+        return False
+    return surface.path.resolve() != feature_dir.resolve()
+
+
 def collect_wp_file_ids(tasks_dir: Path) -> tuple[frozenset[str], tuple[str, ...]]:
     """Return ``(WP ids from tasks/WP*.md frontmatter, malformed file names)``.
 
     A missing ``tasks/`` dir yields no ids (the Mission may still carry snapshot WPs). A
     file with unreadable frontmatter or no ``work_package_id`` is reported as malformed,
-    never guessed. Uses the canonical authored-frontmatter reader (the same identity source
-    as the repair CLI's planner), not a second parser.
+    never guessed. Uses the canonical authored-frontmatter reader,
+    not a second parser.
     """
     ids: set[str] = set()
     malformed: list[str] = []
@@ -222,7 +279,7 @@ def _parity_violation(parity: MissionParity, exempt_ids: frozenset[str]) -> list
     if parity.malformed:
         found.append(f"{parity.slug}: WP files without a readable work_package_id: {', '.join(parity.malformed)}")
     if parity.files_only:
-        found.append(f"{parity.slug}: WP files the snapshot lacks (files_only, never exemptable): {_fmt(parity.files_only)} -> run `{_BACKFILL_COMMAND}`")
+        found.append(f"{parity.slug}: WP files the snapshot lacks (files_only, never exemptable): {_fmt(parity.files_only)} -> run `{_SEED_COMMAND}`")
     unexempted = parity.snapshot_only - exempt_ids
     if unexempted:
         found.append(f"{parity.slug}: snapshot WPs with no WP file (snapshot_only, not exempted): {_fmt(unexempted)}")
@@ -255,7 +312,7 @@ def skipped_note(scanned: Mapping[str, MissionParity]) -> str:
         return ""
     return (
         f"\n  Skipped {len(skipped)} Mission(s) with a live coordination surface (their PRIMARY-partition log is not "
-        f"the authority; consolidate them, then rerun the repair or this gate; they are NOT exempted): {', '.join(skipped)}"
+        f"the authority; consolidate them, then rerun this gate; they are NOT exempted): {', '.join(skipped)}"
     )
 
 
@@ -478,7 +535,7 @@ def test_live_coordination_missions_are_skipped_listed_and_never_exempted() -> N
 
 
 def test_inspect_mission_marks_a_live_coordination_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """``inspect_mission`` takes the verdict from the repair CLI's detector, so the two cannot drift."""
+    """``inspect_mission`` takes the verdict from the coordination-surface detector."""
     mission = tmp_path / "live-mission"
     (mission / _TASKS).mkdir(parents=True)
     (mission / _TASKS / "WP01-a.md").write_text("---\nwork_package_id: WP01\ntitle: a\n---\n", encoding="utf-8")

@@ -1026,6 +1026,8 @@ def test_doctor_reports_event_wp_without_prompt_even_when_snapshot_is_stale(tmp_
         ("WP02", Severity.ERROR),
     ]
     assert "tasks/" in findings[0].message
+    # The remedy for a prompt with no status row is the live seed command.
+    assert "spec-kitty agent status emit WP02 --to planned --actor <name> --mission 034-test" in findings[2].recommended_action
     assert result.has_errors
 
 

@@ -40,7 +40,6 @@ from specify_cli.acceptance.ledger_dirt import mission_decision_ledger_files
 from specify_cli.acceptance.matrix import AcceptanceMatrixParseError
 from specify_cli.config.path_conventions import PathConventionsConfigError
 from specify_cli.core.owned_mission import LIFECYCLE_OWNED_TOPOLOGIES, require_unstaged_index
-from specify_cli.migration.verdict_provenance_backfill import stranded_verdict_findings
 from specify_cli.consolidation.baseline import (
     PrMergeEvidence,
     PrMergeEvidenceError,
@@ -79,38 +78,6 @@ logger = logging.getLogger(__name__)
 
 #: #8219: ``accept`` after ``consolidate`` closed the Mission. Refused before anything is written.
 _CONSOLIDATION_ALREADY_CLOSED = "CONSOLIDATION_ALREADY_CLOSED"
-
-
-def _stranded_verdict_provenance_note(feature_dir: Path) -> str | None:
-    """Non-blocking SC-008 diagnostic: a WP with a terminal review-cycle ``.md``
-    verdict but no event-log ``review_result`` slot.
-
-    ``verdict-seam-write-unification-01KZ9Q35`` collapsed every verdict reader
-    onto the event authority and deleted the frontmatter readers. The
-    protective backfill is ``spec-kitty migrate backfill-verdict-provenance``
-    (#8098: ``spec-kitty upgrade`` no longer reaches it on a project recorded at
-    3.2.7 or later); this diagnostic surfaces any mission still carrying a
-    stranded verdict and names that command. It is advisory only -- it never blocks acceptance and never
-    raises: a diagnostic that could abort ``accept`` would be worse than the gap
-    it reports.
-
-    Returns ``None`` when there is nothing stranded (the converged, post-backfill
-    steady state) or when the scan cannot run.
-    """
-    try:
-        findings = stranded_verdict_findings(feature_dir)
-    except Exception as exc:  # noqa: BLE001 — advisory diagnostic, never fatal
-        logger.debug("stranded-verdict provenance scan skipped for %s: %s", feature_dir, exc)
-        return None
-    if not findings:
-        return None
-    wp_list = ", ".join(finding.wp_id for finding in findings)
-    return (
-        f"Stranded verdict provenance: {len(findings)} WP(s) ({wp_list}) carry a "
-        "terminal review-cycle .md verdict with no event-log review_result slot. "
-        f"Run `spec-kitty migrate backfill-verdict-provenance --mission {feature_dir.name}` "
-        "to backfill the event authority (FR-012/SC-008), then commit the changed event log."
-    )
 
 
 def _dirty_paths_with_prefix(status: Iterable[StatusEntry], prefix: str) -> list[str]:
@@ -593,22 +560,15 @@ def _summary_payload(summary: AcceptanceSummary) -> dict[str, object]:
     return payload
 
 
-def _with_advisories(payload: dict[str, object], notes: list[str | None]) -> dict[str, object]:
+def _with_advisories(payload: dict[str, object], notes: Iterable[str]) -> dict[str, object]:
     """Inject a top-level ``advisories`` array into a non-error JSON payload.
 
-    #3255: ``accept --json`` dropped the SC-008 stranded-verdict backfill
-    advisory (``_stranded_verdict_provenance_note``) because it was only
-    ever rendered inside the ``if not json_output`` console branch, so JSON
-    automation never saw the "run ``spec-kitty upgrade``" hint. This is a
-    CLI-layer-only concern (C-005): it must never be threaded into
-    ``AcceptanceSummary``/``AcceptanceResult`` — the domain model stays
-    unaware of migration-provenance advisories. ``notes`` is filtered for
-    ``None`` entries so callers can pass the raw (possibly-``None``) result
-    of an advisory lookup without a conditional at every call site; the
-    array is present (``[]``) even when nothing is stranded, so JSON
-    consumers can rely on the key always existing.
+    Advisories (today the origin-freshness warnings) are a CLI-layer concern
+    (#3255, C-005): they are never threaded into ``AcceptanceSummary`` /
+    ``AcceptanceResult``. The array is present (``[]``) when there is nothing
+    to say, so JSON consumers can rely on the key always existing.
     """
-    payload["advisories"] = [note for note in notes if note is not None]
+    payload["advisories"] = list(notes)
     return payload
 
 
@@ -750,7 +710,6 @@ class _AcceptRun:
     owned: OwnedCheckout | None
     actual_mode: str
     commit_required: bool
-    provenance_note: str | None
     lenient: bool
     origin_warnings: tuple[str, ...] = ()
     #: #7566: the per-run path-conventions waiver reason, ``None`` when not waived.
@@ -955,15 +914,8 @@ def _plan_run(
     path_conventions_waiver_reason: str | None = None,
 ) -> _AcceptRun:
     """Announce the mission, pick the acceptance mode and register the remaining steps."""
-    # T020 (#3255): computed unconditionally so the SC-008 advisory reaches
-    # BOTH the human console (non-JSON branch below) and every non-error
-    # `--json` payload via `_with_advisories` — it was previously gated
-    # behind `if not json_output`, so JSON automation never saw it.
-    provenance_note = _stranded_verdict_provenance_note(mission_dir)
     if not json_output:
         tracker.complete("detect", mission_slug)
-        if provenance_note is not None:
-            console.print(f"[yellow]⚠ {provenance_note}[/yellow]")
 
     actual_mode = choose_mode((requested_mode or "auto").lower(), repo_root)
     commit_required = actual_mode != "checklist" and not no_commit and not diagnose
@@ -980,7 +932,6 @@ def _plan_run(
         owned=owned,
         actual_mode=actual_mode,
         commit_required=commit_required,
-        provenance_note=provenance_note,
         lenient=lenient,
         path_conventions_waiver_reason=path_conventions_waiver_reason,
     )
@@ -1278,7 +1229,7 @@ def _report_evidence_diagnosis(run: _AcceptRun, summary: AcceptanceSummary, repo
         codes = report.codes
         payload = _summary_payload(summary)
         payload.update({"diagnose": True, "error": refusal, "error_code": codes[0] if codes else None, "error_codes": codes})
-        print(json.dumps(_with_advisories(payload, [run.provenance_note, *run.origin_warnings]), indent=2))
+        print(json.dumps(_with_advisories(payload, run.origin_warnings), indent=2))
     else:
         _report_diagnosis(run, summary)
     raise typer.Exit(1)
@@ -1357,7 +1308,7 @@ def _report_diagnosis(run: _AcceptRun, summary: AcceptanceSummary) -> None:
     if run.json_output:
         payload = _summary_payload(summary)
         payload["diagnose"] = True
-        print(json.dumps(_with_advisories(payload, [run.provenance_note, *run.origin_warnings]), indent=2))
+        print(json.dumps(_with_advisories(payload, run.origin_warnings), indent=2))
         return
     run.tracker.start("guide")
     run.tracker.complete("guide", "diagnostics ready")
@@ -1369,7 +1320,7 @@ def _report_summary(run: _AcceptRun, summary: AcceptanceSummary, *, raw: bool = 
     """Print the readiness summary; ``raw`` selects the bare ``summary.to_dict()`` JSON shape."""
     if run.json_output:
         payload = summary.to_dict() if raw else _summary_payload(summary)
-        print(json.dumps(_with_advisories(payload, [run.provenance_note, *run.origin_warnings]), indent=2))
+        print(json.dumps(_with_advisories(payload, run.origin_warnings), indent=2))
     else:
         _print_acceptance_summary(summary)
 
@@ -1563,7 +1514,7 @@ def _render_accept_result(
     never formatted by hand here (contract rule 6).
     """
     if run.json_output:
-        payload = _with_advisories(result.to_dict(), [run.provenance_note, *run.origin_warnings])
+        payload = _with_advisories(result.to_dict(), run.origin_warnings)
         if residual_commit_result is not None:
             from specify_cli.coordination.commit_outcome import commit_outcome_payload
 

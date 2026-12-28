@@ -214,7 +214,9 @@ def check_wp_file_reconciliation(
                 category=Category.WP_FILE_DRIFT,
                 wp_id=wp_id,
                 message=f"{wp_id} has a prompt in tasks/ but no event-log status.",
-                recommended_action="Run `spec-kitty migrate backfill-wp-status` to seed missing status events.",
+                recommended_action=(
+                    f"Run `spec-kitty agent status emit {wp_id} --to planned --actor <name> --mission {feature_dir.name}` to seed its `planned` status event."
+                ),
             )
         )
     return findings

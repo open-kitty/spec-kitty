@@ -62,8 +62,6 @@ _WALKER_INVENTORY: dict[tuple[str, str], str] = {
     ("src/specify_cli/migration/backfill_merged_at.py", "_mission_dirs"): _FILTERS,
     ("src/specify_cli/migration/backfill_identity.py", "backfill_repo"): _REQUIRES_META,
     ("src/specify_cli/migration/backfill_mission_type.py", "backfill_mission_type_repo"): _REQUIRES_META,
-    # Was _REQUIRES_STATE; the shared walk now drops residue through _without_residue (WP05).
-    ("src/specify_cli/migration/backfill_runtime_state.py", "_partition_mission_dirs"): _FILTERS,
     ("src/specify_cli/migration/backfill_topology.py", "_kitty_specs_mission_dirs"): _REQUIRES_META,
     ("src/specify_cli/migration/mission_state.py", "_select_mission_dirs"): _FILTERS,
 }
@@ -75,7 +73,6 @@ _PREDICATES = frozenset({"is_mission_dir", "is_kitty_specs_residue"})
 _GUARDED_SEAMS = (
     ("src/specify_cli/migration/mission_state.py", "_select_mission_dirs"),
     ("src/specify_cli/context/mission_resolver.py", "is_kitty_specs_residue"),
-    ("src/specify_cli/migration/backfill_runtime_state.py", "_without_residue"),
 )
 
 
@@ -186,10 +183,10 @@ def _parse_fn(source: str, name: str) -> tuple[ast.AST, ast.AST]:
 
 def test_reaches_predicate_follows_guarded_seams_only() -> None:
     """Self-mutation: a hop into an unlisted helper does not count, a hop into a guarded seam does."""
-    via_seam = "def walk(x):\n    return _without_residue(x)\n\ndef _without_residue(x):\n    return is_kitty_specs_residue(x)\n"
+    via_seam = "def walk(x):\n    return _select_mission_dirs(x)\n\ndef _select_mission_dirs(x):\n    return is_kitty_specs_residue(x)\n"
     via_helper = "def walk(x):\n    return _helper(x)\n\ndef _helper(x):\n    return is_kitty_specs_residue(x)\n"
     direct = "def walk(x):\n    return is_mission_dir(x)\n"
-    none = "def walk(x):\n    return x\n\ndef _without_residue(x):\n    return x\n"
+    none = "def walk(x):\n    return x\n\ndef _select_mission_dirs(x):\n    return x\n"
     assert _reaches_predicate(*_parse_fn(via_seam, "walk"))
     assert not _reaches_predicate(*_parse_fn(via_helper, "walk"))
     assert _reaches_predicate(*_parse_fn(direct, "walk"))
@@ -220,8 +217,8 @@ def test_superseded_classification_is_true() -> None:
 
 def test_override_dropping_its_predicate_call_fails_the_gate() -> None:
     """Self-mutation: a function that stops reaching the predicate (directly or through its seam) is caught."""
-    legacy = "def _is_legacy_format(self, p):\n    return _without_residue(p){}\n\n"
-    seam = "def _without_residue(p):\n    return {}\n"
+    legacy = "def _is_legacy_format(self, p):\n    return _select_mission_dirs(p){}\n\n"
+    seam = "def _select_mission_dirs(p):\n    return {}\n"
     keeps = legacy.format("") + seam.format("is_kitty_specs_residue(p)")
     drops_seam_body = legacy.format("") + seam.format("False")
     drops_call = "def _is_legacy_format(self, p):\n    return p\n\n" + seam.format("is_kitty_specs_residue(p)")

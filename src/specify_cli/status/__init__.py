@@ -123,7 +123,7 @@ from .verdict_vocab import (
     # WP01 (verdict-seam-boundary-hardening-01KZG179, FR-001/FR-006): promoted
     # the REST of the verdict_vocab public surface onto the facade -- WP02's
     # consumer migration needs EventVerdict (proof/events.py) and the three
-    # constants (tasks_move_task.py, verdict_provenance_backfill.py) resolvable
+    # constants (tasks_move_task.py) resolvable
     # WITHOUT a direct ``specify_cli.status.verdict_vocab`` import, same as the
     # two symbols promoted above.
     APPROVED,

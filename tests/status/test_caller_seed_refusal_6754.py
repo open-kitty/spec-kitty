@@ -30,7 +30,7 @@ from unittest.mock import patch
 import pytest
 from typer.testing import CliRunner
 
-from specify_cli.status import actor_from_option, actor_identity_str, build_status_actor, is_migration_actor
+from specify_cli.status import actor_from_option, build_status_actor, is_migration_actor
 from specify_cli.status.models import MIGRATION_ACTOR_PREFIX
 from specify_cli.status.store import read_events_raw
 from tests._support.reconstruction_seed import reduces_as_reconstruction_seed
@@ -214,23 +214,6 @@ def test_status_emit_still_accepts_a_live_actor_on_the_same_fixture(mission_repo
     stored = [event for event in read_events_raw(_feature_dir(mission_repo)) if event.get("to_lane") == "claimed"]
     assert stored[-1]["actor"] == {"tool": "claude", "role": "implementer", "profile": None, "model": None}
     assert is_migration_actor(stored[-1]["actor"]) is False
-
-
-# ---------------------------------------------------------------------------
-# The in-process migration writers are unchanged (FR-008, SC-003)
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.fast
-def test_the_backfill_writer_still_builds_a_seed_row() -> None:
-    """The writer bypasses the emit shell (its own row builder + the `_unsafe` append door)."""
-    from specify_cli.migration.wp_status_backfill import _planned_event
-
-    event = _planned_event(_SLUG, None, "seed-probe", "WP01", "2026-01-01T00:00:00+00:00")
-
-    assert actor_identity_str(event.actor) == "migration:backfill_wp_status"
-    assert is_migration_actor(event.actor) is True
-    assert reduces_as_reconstruction_seed(event.actor) is True
 
 
 # ---------------------------------------------------------------------------

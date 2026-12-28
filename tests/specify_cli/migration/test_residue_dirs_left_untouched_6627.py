@@ -17,7 +17,6 @@ import pytest
 
 from kernel.git import GitCommandError
 from specify_cli.context.mission_resolver import is_kitty_specs_residue
-from specify_cli.migration.backfill_runtime_state import residue_mission_dirs
 
 pytestmark = [pytest.mark.git_repo]
 
@@ -112,22 +111,6 @@ def test_residue_rule_degrades_to_the_existence_rule_without_git(tmp_path: Path,
 
     assert is_kitty_specs_residue(residue.parent)
     assert not is_kitty_specs_residue(mission)
-
-
-def test_residue_mission_dirs_is_empty_without_kitty_specs(repo: Path) -> None:
-    assert residue_mission_dirs(repo, None) == []
-
-
-def test_residue_mission_dirs_is_empty_for_an_unknown_slug(repo: Path) -> None:
-    _residue(repo)
-
-    assert residue_mission_dirs(repo, "no-such-mission") == []
-
-
-def test_residue_mission_dirs_names_the_residue_folder(repo: Path) -> None:
-    residue = _residue(repo)
-
-    assert residue_mission_dirs(repo, None) == [residue]
 
 
 def test_residue_rule_propagates_a_git_timeout(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:

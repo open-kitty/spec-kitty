@@ -12,7 +12,6 @@ related:
 - migrations/charter-ownership-consolidation
 - migrations/charter-pack-cutover
 - migrations/command-skill-hyphen-names
-- migrations/backfill-wp-status
 - migrations/cross-repo-e2e-gate
 - migrations/doctrine-local-overlay-to-org-layer
 - migrations/feature-flag-deprecation
@@ -45,7 +44,6 @@ Use these pages when an existing project, script, or operator habit predates the
 - [Command skills renamed for the Agent Skills specification](command-skill-hyphen-names.md) — `spec-kitty-<command>` skill names, kept edited copies, `doctor skills` remedies and the Antigravity workflows archive.
 - [Migrating from 2.x / early 3.x](from-charter-2x.md)
 - [Mission ID canonical identity](mission-id-canonical-identity.md)
-- [Repair a Mission whose status snapshot misses work packages](backfill-wp-status.md) — `spec-kitty migrate backfill-wp-status`.
 - [Legacy topology to the coordination model](legacy-to-coordination.md)
 - [Planning lane writes to the Mission branch](planning-lane-write-branch.md) — a default Mission's planning work package refused with `IMPLEMENTATION_MISSING` after upgrading (#7860).
 - [Mission type flag deprecation](mission-type-flag-deprecation.md)

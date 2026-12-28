@@ -2251,25 +2251,20 @@ _Migration commands: backfill and repair state in legacy projects and Missions, 
 │ --help     -h        Show this message and exit.                             │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Commands ───────────────────────────────────────────────────────────────────╮
-│ backfill-identity            Write a ULID mission_id into any meta.json that │
-│                              lacks one.                                      │
-│ backfill-merge-commit        Record a GitHub PR's real merge commit as a     │
-│                              mission's review baseline (#4231).              │
-│ backfill-topology            Persist each legacy mission's MissionTopology   │
-│                              into its meta.json.                             │
-│ backfill-mission-type        Mint a ``mission_type`` a recorded definition   │
-│                              backs into legacy ``meta.json`` (rc3 M0).       │
-│ backfill-provenance          FR-014: backfill provenance onto legacy         │
-│                              acceptance-matrix.json invariants.              │
-│                              the MVP lifecycle model.                        │
-│ backfill-wp-status           Seed the lane events a Mission's WP files lack, │
-│                              so the status snapshot counts every WP (#5579). │
-│ backfill-verdict-provenance  Backfill stranded review verdicts into the      │
-│                              event log (#8098).                              │
-│ repin-hooks                  Re-pin this repository's pre-commit hook to the │
-│                              current interpreter (#254).                     │
-│ ledger                       Report the migration ledger: which setup steps  │
-│                              have run, and their state.                      │
+│ backfill-identity      Write a ULID mission_id into any meta.json that lacks │
+│                        one.                                                  │
+│ backfill-merge-commit  Record a GitHub PR's real merge commit as a mission's │
+│                        review baseline (#4231).                              │
+│ backfill-topology      Persist each legacy mission's MissionTopology into    │
+│                        its meta.json.                                        │
+│ backfill-mission-type  Mint a ``mission_type`` a recorded definition backs   │
+│                        into legacy ``meta.json`` (rc3 M0).                   │
+│ backfill-provenance    FR-014: backfill provenance onto legacy               │
+│                        acceptance-matrix.json invariants.                    │
+│ repin-hooks            Re-pin this repository's pre-commit hook to the       │
+│                        current interpreter (#254).                           │
+│ ledger                 Report the migration ledger: which setup steps have   │
+│                        run, and their state.                                 │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -2912,224 +2907,6 @@ _Migration commands: backfill and repair state in legacy projects and Missions, 
 │                                        command otherwise runs; combine with  │
 │                                        --dry-run to preview.                 │
 │ --help                   -h            Show this message and exit.           │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty migrate backfill-verdict-provenance
-
-```
- Usage: spec-kitty migrate backfill-verdict-provenance [OPTIONS]
-
- Backfill stranded review verdicts into the event log (#8098).
-
- A work package whose terminal ``review-cycle-N.md`` carries a legacy
- frontmatter verdict, while ``status.events.jsonl`` has no ``review_result``
- for it, is *stranded*: the event log is the only verdict authority, so the
- verdict is invisible. ``spec-kitty accept`` reports it. This command appends
- the historical ``review_result`` event (timestamped with the artifact's own
- ``reviewed_at``) to the Mission's event log. It is idempotent: a re-run
- appends nothing. Nothing is committed; commit the changed event logs.
-
- A Mission whose status log lives on a live coordination surface is refused
- (``COORD_SURFACE_LIVE``, nothing written): consolidate it first.
-
- Exit codes: ``0`` when every visited Mission was repaired, needed nothing or
- was refused as ``COORD_SURFACE_LIVE``; ``1`` on a per-Mission error or a
- refused selector; ``2`` for an unknown or ambiguous ``--mission`` handle
- (human output; ``1`` under ``--json``).
-
- Examples:
-
-     spec-kitty migrate backfill-verdict-provenance --dry-run
-
-     spec-kitty migrate backfill-verdict-provenance --mission my-mission
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --dry-run                  Report the work packages that would be            │
-│                            backfilled; write nothing.                        │
-│ --mission          HANDLE  Scope to a single mission (mission_id / mid8 /    │
-│                            slug). Omit to process the whole corpus.          │
-│ --json                     Emit the per-Mission result as structured JSON.   │
-│ --help     -h              Show this message and exit.                       │
-╰──────────────────────────────────────────────────────────────────────────────╯
-
- Usage: spec-kitty migrate backfill-verdict-provenance [OPTIONS]
-
- Backfill stranded review verdicts into the event log (#8098).
-
- A work package whose terminal ``review-cycle-N.md`` carries a legacy
- frontmatter verdict, while ``status.events.jsonl`` has no ``review_result``
- for it, is *stranded*: the event log is the only verdict authority, so the
- verdict is invisible. ``spec-kitty accept`` reports it. This command appends
- the historical ``review_result`` event (timestamped with the artifact's own
- ``reviewed_at``) to the Mission's event log. It is idempotent: a re-run
- appends nothing. Nothing is committed; commit the changed event logs.
-
- A Mission whose status log lives on a live coordination surface is refused
- (``COORD_SURFACE_LIVE``, nothing written): consolidate it first.
-
- Exit codes: ``0`` when every visited Mission was repaired, needed nothing or
- was refused as ``COORD_SURFACE_LIVE``; ``1`` on a per-Mission error or a
- refused selector; ``2`` for an unknown or ambiguous ``--mission`` handle
- (human output; ``1`` under ``--json``).
-
- Examples:
-
-     spec-kitty migrate backfill-verdict-provenance --dry-run
-
-     spec-kitty migrate backfill-verdict-provenance --mission my-mission
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --dry-run                  Report the work packages that would be            │
-│                            backfilled; write nothing.                        │
-│ --mission          HANDLE  Scope to a single mission (mission_id / mid8 /    │
-│                            slug). Omit to process the whole corpus.          │
-│ --json                     Emit the per-Mission result as structured JSON.   │
-│ --help     -h              Show this message and exit.                       │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty migrate backfill-wp-status
-
-```
- Usage: spec-kitty migrate backfill-wp-status [OPTIONS]
-
- Seed the lane events a Mission's WP files lack, so the status snapshot counts
- every WP (#5579).
-
- The reduced status snapshot omits any WP with no lane event, so a Mission
- whose event log never seeded some ``tasks/WP*.md`` file under-counts on
- every read surface that lists WPs from the files. This command appends one
- deterministic ``planned`` seed per missing WP (actor
- ``migration:backfill_wp_status``)
- through the existing migration writer, on the Mission's resolved
- PRIMARY-partition status surface. It is idempotent: a re-run appends
- nothing. WPs the snapshot carries without a WP file are reported, never
- repaired. A Mission whose status log lives on a live coordination surface
- is refused (``COORD_SURFACE_LIVE``, counted as refused rather than skipped,
- nothing written):
- consolidate it first and rerun once the coordination branch is gone.
-
- A Mission with terminal evidence (``meta.json`` ``merged_at`` /
- ``accepted_at``, or an entry in ``--evidence-manifest``) has its freshly
- seeded WPs driven on to ``done`` with a forced, evidence-citing event, so
- its progress reads 100%. Nothing else counts as evidence.
-
- The evidence manifest must be complete on the first live run. Terminal
- evidence applies only to WPs seeded in that same run: a WP an earlier run
- already seeded ``planned`` is no longer a gap, so evidence supplied later
- is a silent no-op (the summary warns for every manifest entry that had
- nothing to seed). Run ``--dry-run`` with the full manifest first.
-
- The manifest is YAML, keyed by exact ``kitty-specs/`` directory name:
-
-     missions:
-       my-mission-01ABCDEF:
-         reason: "PR #1234 merged 2026-09-01; dossier landed on main"
-
- A missing/empty reason or a slug that does not resolve is refused up front
- (exit 1, nothing written).
-
- Exit codes:
-
- - ``0`` — every visited Mission was repaired, needed nothing, or was refused
-   as ``COORD_SURFACE_LIVE``
- - ``1`` — a per-Mission error, an invalid evidence manifest, or (with
-   ``--json``) an unknown or ambiguous ``--mission`` handle
- - ``2`` — an unknown or ambiguous ``--mission`` handle (human output)
-
- Examples:
-
-     spec-kitty migrate backfill-wp-status --dry-run
-
-     spec-kitty migrate backfill-wp-status --mission my-mission-01ABCDEF --json
-
-     spec-kitty migrate backfill-wp-status --evidence-manifest evidence.yaml
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --dry-run                            Report per-Mission would-seed plans;    │
-│                                      write nothing.                          │
-│ --mission                    HANDLE  Scope to a single mission (mission_id / │
-│                                      mid8 / slug). Omit to process the whole │
-│                                      corpus.                                 │
-│ --evidence-manifest          FILE    YAML file marking Missions finished:    │
-│                                      missions: {<slug>: {reason: <text>}}.   │
-│                                      Applies only to WPs seeded in the same  │
-│                                      run, so it must be complete on the      │
-│                                      first live run.                         │
-│ --json                               Emit the per-Mission repair result and  │
-│                                      summary as structured JSON.             │
-│ --help               -h              Show this message and exit.             │
-╰──────────────────────────────────────────────────────────────────────────────╯
-
- Usage: spec-kitty migrate backfill-wp-status [OPTIONS]
-
- Seed the lane events a Mission's WP files lack, so the status snapshot counts
- every WP (#5579).
-
- The reduced status snapshot omits any WP with no lane event, so a Mission
- whose event log never seeded some ``tasks/WP*.md`` file under-counts on
- every read surface that lists WPs from the files. This command appends one
- deterministic ``planned`` seed per missing WP (actor
- ``migration:backfill_wp_status``)
- through the existing migration writer, on the Mission's resolved
- PRIMARY-partition status surface. It is idempotent: a re-run appends
- nothing. WPs the snapshot carries without a WP file are reported, never
- repaired. A Mission whose status log lives on a live coordination surface
- is refused (``COORD_SURFACE_LIVE``, counted as refused rather than skipped,
- nothing written):
- consolidate it first and rerun once the coordination branch is gone.
-
- A Mission with terminal evidence (``meta.json`` ``merged_at`` /
- ``accepted_at``, or an entry in ``--evidence-manifest``) has its freshly
- seeded WPs driven on to ``done`` with a forced, evidence-citing event, so
- its progress reads 100%. Nothing else counts as evidence.
-
- The evidence manifest must be complete on the first live run. Terminal
- evidence applies only to WPs seeded in that same run: a WP an earlier run
- already seeded ``planned`` is no longer a gap, so evidence supplied later
- is a silent no-op (the summary warns for every manifest entry that had
- nothing to seed). Run ``--dry-run`` with the full manifest first.
-
- The manifest is YAML, keyed by exact ``kitty-specs/`` directory name:
-
-     missions:
-       my-mission-01ABCDEF:
-         reason: "PR #1234 merged 2026-09-01; dossier landed on main"
-
- A missing/empty reason or a slug that does not resolve is refused up front
- (exit 1, nothing written).
-
- Exit codes:
-
- - ``0`` — every visited Mission was repaired, needed nothing, or was refused
-   as ``COORD_SURFACE_LIVE``
- - ``1`` — a per-Mission error, an invalid evidence manifest, or (with
-   ``--json``) an unknown or ambiguous ``--mission`` handle
- - ``2`` — an unknown or ambiguous ``--mission`` handle (human output)
-
- Examples:
-
-     spec-kitty migrate backfill-wp-status --dry-run
-
-     spec-kitty migrate backfill-wp-status --mission my-mission-01ABCDEF --json
-
-     spec-kitty migrate backfill-wp-status --evidence-manifest evidence.yaml
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --dry-run                            Report per-Mission would-seed plans;    │
-│                                      write nothing.                          │
-│ --mission                    HANDLE  Scope to a single mission (mission_id / │
-│                                      mid8 / slug). Omit to process the whole │
-│                                      corpus.                                 │
-│ --evidence-manifest          FILE    YAML file marking Missions finished:    │
-│                                      missions: {<slug>: {reason: <text>}}.   │
-│                                      Applies only to WPs seeded in the same  │
-│                                      run, so it must be complete on the      │
-│                                      first live run.                         │
-│ --json                               Emit the per-Mission repair result and  │
-│                                      summary as structured JSON.             │
-│ --help               -h              Show this message and exit.             │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 

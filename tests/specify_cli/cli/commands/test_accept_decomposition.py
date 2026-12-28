@@ -207,7 +207,6 @@ def harness(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Harness:
     monkeypatch.setattr(accept_module, "find_repo_root", h.find_repo_root)
     monkeypatch.setattr(accept_module, "resolve_mission_dir_with_bare_modern_fold", lambda *_a, **_k: mission_dir)
     monkeypatch.setattr(accept_module, "choose_mode", h.choose_mode)
-    monkeypatch.setattr(accept_module, "_stranded_verdict_provenance_note", lambda _dir: None)
     monkeypatch.setattr(accept_module, "_collect_summary_with_optional_repair", h.collect)
     monkeypatch.setattr(accept_module, "verify_pr_merge_evidence", h.verify)
     monkeypatch.setattr(accept_module, "perform_acceptance", h.perform)
@@ -337,13 +336,6 @@ class TestReportModes:
         assert result.exit_code == 0
         assert "No failed acceptance checks detected." in _flat(result.output)
         assert harness.calls == []
-
-    def test_provenance_advisory_reaches_both_output_lanes(self, harness: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(accept_module, "_stranded_verdict_provenance_note", lambda _dir: "run the backfill")
-        as_json = harness.invoke("--mission", _SLUG, "--diagnose")
-        assert json.loads(as_json.output)["advisories"] == ["run the backfill"]
-        as_text = harness.invoke("--mission", _SLUG, "--diagnose", json_output=False)
-        assert "run the backfill" in _flat(as_text.output)
 
     @pytest.mark.parametrize(("ok", "exit_code"), [(True, 0), (False, 1)])
     @pytest.mark.parametrize("json_output", [True, False], ids=["json", "human"])

@@ -26,7 +26,6 @@ import pytest
 import specify_cli.coordination.transaction as transaction_module
 
 # Part 2 -- SC-008 lock-held assertions, one per writer family (see below).
-import specify_cli.migration.verdict_provenance_backfill as vpb
 import specify_cli.status.store as status_store
 from kernel.clock import UTC, datetime
 from specify_cli.coordination.transaction import (
@@ -36,7 +35,6 @@ from specify_cli.coordination.transaction import (
 from specify_cli.decisions.emit import emit_decision_opened
 from specify_cli.decisions.models import DecisionStatus, IndexEntry, OriginFlow
 from specify_cli.retrospective.lifecycle_events import Actor, _append_retro_lifecycle_event, emit_capture_failed
-from specify_cli.review.artifacts import ReviewCycleArtifact
 from specify_cli.status import (
     TransitionRequest,
     WPInnerStateDelta,
@@ -204,8 +202,8 @@ def test_retro_append_waits_for_rollback_and_lands_after_truncate(
 #
 # Census (data-model.md section 2, FR-001): (1) emit single + inner-state,
 # (2) lifecycle appender, (3) BookkeepingTransaction, (4) retrospective
-# run-terminus, (5) retrospective lifecycle, (6) verdict-provenance backfill,
-# (7) runtime-state backfill -- plus the batch door (FR-018, WP02) -- and the
+# run-terminus, (5) retrospective lifecycle (families 6 and 7, the verdict-provenance and
+# runtime-state backfills, are retired) -- plus the batch door (FR-018, WP02) -- and the
 # WP07 addendum found by WP03's writes gate: (8) decision-point rows
 # (``decisions/emit.py``). Family (9), the legacy whole-log rebuild
 # (``migration/rebuild_state.py``), was retired with its module.
@@ -312,23 +310,6 @@ def _family_5_retro_lifecycle(tmp_path: Path) -> Path:
     return fd
 
 
-def _family_6_verdict_backfill(tmp_path: Path) -> Path:
-    fd = _git_sandbox(tmp_path) / "kitty-specs" / "family-pin-01AAAAAA"
-    fd.mkdir(parents=True)
-    path = fd / "tasks" / "WP01-pin" / "review-cycle-1.md"
-    ReviewCycleArtifact(
-        cycle_number=1,
-        wp_id="WP01",
-        mission_slug=fd.name,
-        reviewer_agent="r",
-        reviewed_at="2026-01-01T00:00:00+00:00",
-    ).write(path)
-    text = path.read_text(encoding="utf-8")
-    path.write_text(f"---\nverdict: rejected\n{text[4:]}", encoding="utf-8")
-    assert vpb.backfill_verdict_provenance(fd).appended_count == 1
-    return fd
-
-
 def _family_8_decision_point(tmp_path: Path) -> Path:
     fd = _flat_mission(tmp_path)
     # Decision events carry the Mission's recorded type, so the Mission records one.
@@ -363,7 +344,6 @@ def _family_8_decision_point(tmp_path: Path) -> Path:
         pytest.param(_family_1_inner_state, id="1-inner-state"),
         pytest.param(_family_2_lifecycle_appender, id="2-lifecycle-appender"),
         pytest.param(_family_5_retro_lifecycle, id="5-retro-lifecycle"),
-        pytest.param(_family_6_verdict_backfill, id="6-verdict-backfill"),
         pytest.param(_family_8_decision_point, id="8-decision-point"),
     ],
 )

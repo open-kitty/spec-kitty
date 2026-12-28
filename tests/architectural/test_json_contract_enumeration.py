@@ -189,8 +189,6 @@ PARSEABLE: dict[str, tuple[tuple[str, ...], int, str]] = {
     "issue-matrix migrate": ((), 1, "outside"),
     "lint": (("missing.py",), 1, "outside"),
     "migrate backfill-provenance": (("--dry-run",), 1, "badmatrix"),
-    "migrate backfill-verdict-provenance": ((), 1, "outside"),
-    "migrate backfill-wp-status": ((), 1, "outside"),
     "migrate ledger": ((), 1, "outside"),
     "plan": ((), 1, "outside"),
     "safe-commit": (("missing", "--message", "missing"), 1, "outside"),

@@ -734,8 +734,8 @@ def read_wp_frontmatter(path: Path) -> tuple[WPMetadata, str]:
 def wp_task_files(tasks_dir: Path) -> list[Path]:
     """The ``tasks/WP*.md`` entries of *tasks_dir*, sorted; ``[]`` when it is absent.
 
-    The single owner of WP-file selection (bootstrap, the ``backfill-wp-status`` planner
-    and the corpus parity gate all use it). The match is an explicit, case-sensitive
+    The single owner of WP-file selection (bootstrap, ``status doctor`` and the corpus
+    parity gate all use it). The match is an explicit, case-sensitive
     ``startswith("WP")`` / ``endswith(".md")`` on the entry name, not ``Path.glob``: glob
     case sensitivity is platform and Python-version dependent, and a ``wp01.md`` must
     never count as a WP file on any of them.

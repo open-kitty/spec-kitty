@@ -535,7 +535,7 @@ operator's behalf records the same four keys with `role: "system"`:
 | the consolidation approval replay and done mark, and the done-write refusal probe (a dry request that is never persisted) | `merge` |
 | the `--skip-review-artifact-check` override annotation | the resolved operator identity |
 | `--attest-approved-reviewed` and `--attest-canceled-superseded` | the resolved operator identity |
-| `migrate backfill-wp-status` and `verdict-provenance` seeds (and, in older logs, the retired runtime-state backfill's) | `migration:<id>` |
+| seeds the retired backfills (`migrate backfill-wp-status`, the verdict-provenance and runtime-state backfills) left in older logs | `migration:<id>` |
 
 `profile` and `model` are always `null` for a system write: there is no dispatch
 binding, and nothing is filled in from a plan or a default. `tool` carries the

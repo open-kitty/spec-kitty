@@ -93,13 +93,8 @@ ALLOWED_CALLERS: frozenset[str] = frozenset(
         # Family 5: retrospective lifecycle (live post-merge path), Lamport
         # read + build + ``append_raw_rows_atomic`` under one L1 acquisition.
         "specify_cli.retrospective.lifecycle_events",
-        # Family 6: verdict-provenance backfill, ``append_events_atomic_verified``
-        # under L1 (one-shot migration).
-        "specify_cli.migration.verdict_provenance_backfill",
-        # Family 7: runtime-state backfill, one
-        # ``append_event_stream_atomic_verified`` for the transition +
-        # annotation pair under one L1 acquisition (one-shot migration).
-        "specify_cli.migration.backfill_runtime_state",
+        # Families 6 and 7 (the verdict-provenance and WP-status backfills) left
+        # src with the ``migrate`` commands that were their only callers.
         # Family 8 (WP07 census addendum): decision-point rows
         # (DecisionPointOpened / DecisionPointResolved), one
         # ``append_raw_rows_atomic`` + Lamport readback under one L1

@@ -136,7 +136,6 @@ def evidence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Evidence:
         ("find_repo_root", h.find_repo_root),
         ("resolve_mission_dir_with_bare_modern_fold", lambda *_a, **_k: mission_dir),
         ("choose_mode", h.choose_mode),
-        ("_stranded_verdict_provenance_note", lambda _dir: None),
         ("_collect_summary_with_optional_repair", h.collect),
         ("perform_acceptance", h.perform),
         ("resolve_acceptance_actor", lambda _actor: "tester"),

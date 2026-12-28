@@ -137,24 +137,6 @@ def _attestation(kind: str) -> Driver:
     return drive
 
 
-def _wp_status_backfill(tmp_path: Path, _mp: pytest.MonkeyPatch) -> list[Any]:
-    from specify_cli.migration import wp_status_backfill
-    from tests.unit.migration.test_system_actor_6722 import _wp_mission
-
-    return [e.actor for e in wp_status_backfill.plan_wp_status_backfill(_wp_mission(tmp_path)).events]
-
-
-def _verdict_backfill(tmp_path: Path, _mp: pytest.MonkeyPatch) -> list[Any]:
-    from specify_cli.migration import verdict_provenance_backfill
-    from specify_cli.status.models import is_migration_actor
-    from specify_cli.status.store import read_event_stream
-    from tests.unit.migration.test_system_actor_6722 import _verdict_mission
-
-    feature_dir = _verdict_mission(tmp_path)
-    assert verdict_provenance_backfill.backfill_verdict_provenance(feature_dir).appended_count == 1
-    return [e.actor for e in read_event_stream(feature_dir).transitions if is_migration_actor(e.actor)]
-
-
 _SITES = [
     pytest.param(_bootstrap, "finalize-tasks", id="bootstrap-seed"),
     pytest.param(_recovery, "recovery", id="recovery-catch-up"),
@@ -163,8 +145,6 @@ _SITES = [
     pytest.param(_skip_evidence, "operator-ivan", id="review-artifact-skip-override"),
     pytest.param(_attestation("approved"), "operator-ivan", id="approved-attestation"),
     pytest.param(_attestation("canceled"), "operator-ivan", id="canceled-attestation"),
-    pytest.param(_wp_status_backfill, "migration:backfill_wp_status", id="wp-status-backfill"),
-    pytest.param(_verdict_backfill, "migration:verdict_provenance_backfill", id="verdict-provenance-backfill"),
 ]
 
 

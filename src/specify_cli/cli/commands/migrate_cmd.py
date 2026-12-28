@@ -18,11 +18,6 @@ Subcommands:
   recorded definition backs into any legacy ``meta.json`` whose only type
   signal is the deprecated ``mission`` field. Idempotent; never overwrites an existing
   ``mission_type``. Implements FR-006, FR-007, FR-008.
-- ``spec-kitty migrate backfill-wp-status`` — Seed the ``planned`` (or, for a
-  finished Mission, forced ``done``) lane events a Mission's ``tasks/WP*.md``
-  files lack, so the reduced status snapshot counts every WP (#5579).
-  Idempotent; supports ``--mission``, ``--dry-run``, ``--evidence-manifest``
-  and ``--json``.
 - ``spec-kitty migrate repin-hooks`` — Re-pin this repo's pre-commit hook to
   the CURRENT interpreter. One-time repair for issue #254: an install-method
   migration (e.g. pipx -> uv) moves the interpreter the hook pinned at its
@@ -66,16 +61,6 @@ app = typer.Typer(
     invoke_without_command=True,
 )
 
-# Hoisted literals for the backfill-wp-status command (#5579).
-_WP_STATUS_CMD = "backfill-wp-status"
-_EVIDENCE_MANIFEST_FLAG = "--evidence-manifest"
-_WP_STATUS_DRY_RUN_HELP = "Report per-Mission would-seed plans; write nothing."
-_WP_STATUS_MANIFEST_HELP = (
-    "YAML file marking Missions finished: missions: {<slug>: {reason: <text>}}. "
-    "Applies only to WPs seeded in the same run, so it must be complete on the first live run."
-)
-_WP_STATUS_JSON_HELP = "Emit the per-Mission repair result and summary as structured JSON."
-_VERDICT_PROVENANCE_CMD = "backfill-verdict-provenance"
 _DRY_RUN_FLAG = "--dry-run"
 _MISSION_FLAG = "--mission"
 _MISSION_METAVAR = "HANDLE"
@@ -158,22 +143,50 @@ def _given_on_command_line(ctx: Any, name: str) -> bool:
 _NOT_MISSION_SCOPED_MSG = "`--mission` is not supported by this command: it is not mission-scoped. Drop `--mission` and re-run."
 
 
-def _scoped_mission_slug(mission: str | None, repo_root: Path, *, json_output: bool) -> str | None:
-    """Resolve ``--mission`` to a canonical Mission slug, or ``None`` when absent (#6347).
+def _walked_mission_slugs(repo_root: Path) -> list[str]:
+    """Every ``kitty-specs/`` directory name a ``migrate`` corpus walk visits, legacy (no ``mission_id``) included.
 
-    Delegates to the shared :func:`~specify_cli.cli.commands.migrate.backfill_wp_status.resolve_mission_scope`
-    which includes the legacy-Mission short-circuit (exact ``kitty-specs/``
-    directory name) that the canonical resolver cannot serve.
+    The write-seam rule (``is_kitty_specs_residue``), not Mission selection (#5875, D6):
+    selection skips a tracked ``spec.md``-only folder that a corpus walk still repairs,
+    so ``--mission`` must accept it too. A child that resolves outside ``kitty-specs/``
+    is left out. Reads only.
     """
-    from specify_cli.cli.commands.migrate.backfill_wp_status import (  # noqa: PLC0415
-        resolve_mission_scope,
+    from specify_cli.context.mission_resolver import (  # noqa: PLC0415
+        is_kitty_specs_residue,
+        iter_kitty_specs_children,
+        probe_tracked_mission_paths,
     )
+    from specify_cli.core.utils import ensure_within_any  # noqa: PLC0415
 
-    # Typed local: the function-level import is opaque to mypy (follow_imports
-    # is skipped for specify_cli.* so narrow file checks stay narrow), so the
-    # call's Any would otherwise leak through this `str | None` return.
-    resolved: str | None = resolve_mission_scope(mission, repo_root, json_output=json_output)
-    return resolved
+    kitty_specs = repo_root / "kitty-specs"
+    contained: list[Path] = []
+    for entry in iter_kitty_specs_children(repo_root):
+        try:
+            contained.append(ensure_within_any(entry, roots=[kitty_specs]))
+        except ValueError:
+            continue
+    if not contained:
+        return []
+    tracked = probe_tracked_mission_paths(repo_root)
+    return [folder.name for folder in contained if not is_kitty_specs_residue(folder, repo_root=repo_root, tracked=tracked)]
+
+
+def _scoped_mission_slug(mission: str | None, repo_root: Path, *, json_output: bool) -> str | None:
+    """Resolve ``--mission`` (mission_id / mid8 / slug) to a canonical Mission slug, or ``None`` when absent (#6347).
+
+    The handle is returned unchanged when it is an exact ``kitty-specs/`` directory
+    name (a legacy Mission without a ``mission_id``, which the canonical resolver
+    cannot see). Otherwise it goes through
+    :func:`~specify_cli.cli.selector_resolution.resolve_mission_handle`; an unknown
+    or ambiguous handle fails closed there (exit 2 in human mode, 1 under ``--json``).
+    """
+    if mission is None:
+        return None
+    if mission in _walked_mission_slugs(repo_root):
+        return mission
+    from specify_cli.cli.selector_resolution import resolve_mission_handle  # noqa: PLC0415
+
+    return str(resolve_mission_handle(mission, repo_root, json_mode=json_output).mission_slug)
 
 
 class CorpusWideCommand(TyperCommand):
@@ -1082,138 +1095,6 @@ def backfill_provenance(
 
     if summary.errors:
         raise typer.Exit(1)
-
-
-@app.command(name=_WP_STATUS_CMD)
-def backfill_wp_status_cmd(
-    dry_run: Annotated[bool, typer.Option(_DRY_RUN_FLAG, help=_WP_STATUS_DRY_RUN_HELP)] = False,
-    mission: Annotated[
-        str | None,
-        typer.Option(_MISSION_FLAG, help=_MISSION_HELP, metavar=_MISSION_METAVAR),
-    ] = None,
-    evidence_manifest: Annotated[
-        Path | None,
-        typer.Option(_EVIDENCE_MANIFEST_FLAG, help=_WP_STATUS_MANIFEST_HELP, metavar="FILE"),
-    ] = None,
-    json_output: Annotated[bool, typer.Option(_JSON_FLAG, help=_WP_STATUS_JSON_HELP)] = False,
-) -> None:
-    """Seed the lane events a Mission's WP files lack, so the status snapshot counts every WP (#5579).
-
-    The reduced status snapshot omits any WP with no lane event, so a Mission
-    whose event log never seeded some ``tasks/WP*.md`` file under-counts on
-    every read surface that lists WPs from the files. This command appends one
-    deterministic ``planned`` seed per missing WP (actor ``migration:backfill_wp_status``)
-    through the existing migration writer, on the Mission's resolved
-    PRIMARY-partition status surface. It is idempotent: a re-run appends
-    nothing. WPs the snapshot carries without a WP file are reported, never
-    repaired. A Mission whose status log lives on a live coordination surface
-    is refused (``COORD_SURFACE_LIVE``, counted as refused rather than skipped, nothing written):
-    consolidate it first and rerun once the coordination branch is gone.
-
-    A Mission with terminal evidence (``meta.json`` ``merged_at`` /
-    ``accepted_at``, or an entry in ``--evidence-manifest``) has its freshly
-    seeded WPs driven on to ``done`` with a forced, evidence-citing event, so
-    its progress reads 100%. Nothing else counts as evidence.
-
-    The evidence manifest must be complete on the first live run. Terminal
-    evidence applies only to WPs seeded in that same run: a WP an earlier run
-    already seeded ``planned`` is no longer a gap, so evidence supplied later
-    is a silent no-op (the summary warns for every manifest entry that had
-    nothing to seed). Run ``--dry-run`` with the full manifest first.
-
-    The manifest is YAML, keyed by exact ``kitty-specs/`` directory name:
-
-        missions:
-          my-mission-01ABCDEF:
-            reason: "PR #1234 merged 2026-09-01; dossier landed on main"
-
-    A missing/empty reason or a slug that does not resolve is refused up front
-    (exit 1, nothing written).
-
-    Exit codes:
-
-    - ``0`` — every visited Mission was repaired, needed nothing, or was refused
-      as ``COORD_SURFACE_LIVE``
-    - ``1`` — a per-Mission error, an invalid evidence manifest, or (with
-      ``--json``) an unknown or ambiguous ``--mission`` handle
-    - ``2`` — an unknown or ambiguous ``--mission`` handle (human output)
-
-    Examples:
-
-        spec-kitty migrate backfill-wp-status --dry-run
-
-        spec-kitty migrate backfill-wp-status --mission my-mission-01ABCDEF --json
-
-        spec-kitty migrate backfill-wp-status --evidence-manifest evidence.yaml
-    """
-    from specify_cli.cli.commands.migrate.backfill_wp_status import run_backfill_wp_status
-
-    repo_root = locate_project_root()
-    if repo_root is None:
-        if json_output:
-            # Keep the --json stream parseable on failure (JSON-contract inventory).
-            console.emit_json({"success": False, "error_code": _NO_PROJECT_ROOT_CODE, "error": _NO_PROJECT_ROOT})
-        else:
-            _error(_NO_PROJECT_ROOT)
-        raise typer.Exit(1)
-
-    exit_code = run_backfill_wp_status(
-        repo_root,
-        mission=mission,
-        dry_run=dry_run,
-        evidence_manifest=evidence_manifest,
-        json_output=json_output,
-    )
-    if exit_code != 0:
-        raise typer.Exit(exit_code)
-
-
-@app.command(name=_VERDICT_PROVENANCE_CMD)
-def backfill_verdict_provenance_cmd(
-    dry_run: Annotated[bool, typer.Option(_DRY_RUN_FLAG, help="Report the work packages that would be backfilled; write nothing.")] = False,
-    mission: Annotated[
-        str | None,
-        typer.Option(_MISSION_FLAG, help=_MISSION_HELP, metavar=_MISSION_METAVAR),
-    ] = None,
-    json_output: Annotated[bool, typer.Option(_JSON_FLAG, help="Emit the per-Mission result as structured JSON.")] = False,
-) -> None:
-    """Backfill stranded review verdicts into the event log (#8098).
-
-    A work package whose terminal ``review-cycle-N.md`` carries a legacy
-    frontmatter verdict, while ``status.events.jsonl`` has no ``review_result``
-    for it, is *stranded*: the event log is the only verdict authority, so the
-    verdict is invisible. ``spec-kitty accept`` reports it. This command appends
-    the historical ``review_result`` event (timestamped with the artifact's own
-    ``reviewed_at``) to the Mission's event log. It is idempotent: a re-run
-    appends nothing. Nothing is committed; commit the changed event logs.
-
-    A Mission whose status log lives on a live coordination surface is refused
-    (``COORD_SURFACE_LIVE``, nothing written): consolidate it first.
-
-    Exit codes: ``0`` when every visited Mission was repaired, needed nothing or
-    was refused as ``COORD_SURFACE_LIVE``; ``1`` on a per-Mission error or a
-    refused selector; ``2`` for an unknown or ambiguous ``--mission`` handle
-    (human output; ``1`` under ``--json``).
-
-    Examples:
-
-        spec-kitty migrate backfill-verdict-provenance --dry-run
-
-        spec-kitty migrate backfill-verdict-provenance --mission my-mission
-    """
-    from specify_cli.cli.commands.migrate.backfill_verdict_provenance import run_backfill_verdict_provenance
-
-    repo_root = locate_project_root()
-    if repo_root is None:
-        if json_output:
-            console.emit_json({"success": False, "error_code": _NO_PROJECT_ROOT_CODE, "error": _NO_PROJECT_ROOT})
-        else:
-            _error(_NO_PROJECT_ROOT)
-        raise typer.Exit(1)
-
-    exit_code = run_backfill_verdict_provenance(repo_root, mission=mission, dry_run=dry_run, json_output=json_output)
-    if exit_code != 0:
-        raise typer.Exit(exit_code)
 
 
 @app.command(name="repin-hooks", cls=CorpusWideCommand)

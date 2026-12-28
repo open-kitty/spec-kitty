@@ -37,10 +37,6 @@ from specify_cli.cli.commands.agent.tasks_verdict_persistence import (
     _wp_id_from_stem,
     resolve_review_verdict_facts,
 )
-from specify_cli.migration.verdict_provenance_backfill import (
-    backfill_verdict_provenance,
-    stranded_verdict_findings,
-)
 from specify_cli.post_merge.review_artifact_consistency import (
     find_rejected_review_artifact_conflicts,
 )
@@ -146,56 +142,6 @@ def _append_review_result_event(
             execution_mode="worktree",
             review_result=ReviewResult(reviewer="reviewer-renata", verdict=verdict, reference=reference),
         ),
-    )
-
-
-# ===========================================================================
-# T021 (SC-008 / US6 scenario 2) -- the provenance interlock
-# ===========================================================================
-
-
-def test_provenance_interlock_reports_stranded_pre_event_rejection(tmp_path: Path) -> None:
-    """A WP whose only rejection record is a pre-event ``.md`` (no
-    ``review_result`` event slot at all) is reported by the interlock --
-    this is the finding that blocks reader deletion (US6 scenario 2, first
-    half; SC-008)."""
-    feature_dir = _feature_dir(tmp_path)
-    _write_review_cycle(feature_dir, "WP01", cycle_number=1, verdict="rejected")
-
-    findings = stranded_verdict_findings(feature_dir)
-
-    assert len(findings) == 1
-    assert findings[0].wp_id == "WP01"
-    assert findings[0].has_md_verdict is True
-    assert findings[0].has_event_slot is False
-
-
-def test_provenance_interlock_clears_after_backfill_and_reader_sees_correct_verdict(
-    tmp_path: Path,
-) -> None:
-    """Running the WP02 backfill clears the interlock (US6 scenario 2,
-    second half) AND the now-collapsed reader
-    (``resolve_review_verdict_facts``, via ``event_sourced_review_result``)
-    correctly resolves the historical rejection from the event log alone --
-    proving the reader deletion this WP performed is safe only because the
-    backfill ran first (SC-008)."""
-    feature_dir = _feature_dir(tmp_path)
-    wp_slug = "WP01-demo"
-    wp_file = _write_wp_file(feature_dir, "WP01", wp_slug)
-    _write_review_cycle(feature_dir, "WP01", cycle_number=1, verdict="rejected", wp_slug=wp_slug)
-
-    assert len(stranded_verdict_findings(feature_dir)) == 1
-
-    outcome = backfill_verdict_provenance(feature_dir)
-    assert outcome.appended_count == 1
-    assert stranded_verdict_findings(feature_dir) == []
-
-    # Idempotent re-run adds nothing (G1).
-    assert backfill_verdict_provenance(feature_dir).appended_count == 0
-
-    review_verdict, _, _ = resolve_review_verdict_facts(wp_file)
-    assert review_verdict == "rejected", (
-        "post-backfill, the collapsed reader must resolve the historical rejection from the event log alone -- the SC-008 guarantee"
     )
 
 
