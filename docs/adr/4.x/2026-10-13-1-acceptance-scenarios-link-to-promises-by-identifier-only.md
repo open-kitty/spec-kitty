@@ -156,10 +156,10 @@ decision:
    stays only because removing it would refuse those drafts; it goes when they are bound or
    deleted.
 3. **The per-PR scenario check (decision 3) stands**, less the two promise rules.
-4. **The evidence bundle (decision 4) has no consumer.** Core reads the gating pass through the
-   job's result and its JUnit XML (the escalation of ADR 2026-10-15-1). Whether `evidence.json`
-   and the Allure and Cucumber JSON results stay is settled by the change that removes them, not
-   by this amendment.
+4. **The evidence bundle (decision 4) is retired.** It had no consumer: Core reads the gating
+   pass through the job's result and its JUnit XML (the escalation of ADR 2026-10-15-1).
+   `evidence.json` and the Allure and Cucumber JSON results were removed in #8677; the JUnit XML
+   and the gating artifact upload stay.
 5. **Black-box fixture builders (decision 5) stand**, as amended on 2026-10-15.
 
 In the Consequences and Confirmation, the lines about what spec-kitty-qa can attribute, its trace

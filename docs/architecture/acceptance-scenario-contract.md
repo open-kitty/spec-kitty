@@ -29,7 +29,7 @@ external_references:
 >
 > **spec-kitty-qa is retired** (Operator, 28 December 2026; the three ADRs each carry an amendment
 > of that date). Core alone owns the scenarios and reads its own gating results. The promise link
-> this page first designed is gone, and the evidence bundle has no consumer.
+> this page first designed is gone, and the evidence bundle is retired (section C).
 
 **Reader:** a maintainer or contributor who writes, reviews or generates scenarios under
 `tests/scenarios/`, or who changes the `acceptance-jvm/` runner or the nightly job.

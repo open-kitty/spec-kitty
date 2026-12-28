@@ -122,7 +122,7 @@ Every page in `docs/architecture/`. These pages capture design rationale and mod
 - [Multi-agent orchestration](multi-agent-orchestration.md) — coordinating work across agents.
 - [Kanban workflow](kanban-workflow.md) — the nine lanes and their transitions.
 - [Mission transition gates](mission-gates.md) — the declarative, asset-backed, trust-gated model for the checks that guard lane transitions.
-- [The acceptance scenario contract](acceptance-scenario-contract.md) — how scenarios link to product promises by identifier only, the per-PR scenario check, and the nightly evidence bundle.
+- [The acceptance scenario contract](acceptance-scenario-contract.md) — what a scenario may carry, the per-PR scenario check, and what each nightly run records.
 - [The runtime loop](runtime-loop.md) — how `spec-kitty next` inverts control.
 - [AI agent architecture](ai-agent-architecture.md) — how Spec Kitty stays agent-agnostic across the 18 supported agents.
 - [Why the Divio documentation system?](divio-documentation.md) — tutorials/how-to/reference/explanation mapping.
