@@ -156,6 +156,30 @@ Without `SPEC_KITTY_SERVICE_UNPINNED=1` an explicit path must still match the pi
 opt-in is honoured only together with an explicit path (`SPEC_KITTY_<SERVICE>_BINARY`). The start
 timeout is `SPEC_KITTY_SERVICE_START_TIMEOUT` (seconds, default 15).
 
+## Point the CLI at a running Events service
+
+Instead of launching the Events services itself, the CLI can use services that are already running,
+addressed the way Charter is (`SPEC_KITTY_CHARTER_URL`, `SPEC_KITTY_CHARTER_TOKEN_FILE`):
+
+| Variable | What it does |
+|---|---|
+| `SPEC_KITTY_EVENTS_WRITE_URL` | The write service's root, for example `http://127.0.0.1:8471`. |
+| `SPEC_KITTY_EVENTS_WRITE_TOKEN_FILE` | A file holding the write service's bearer token. Required with the URL. |
+| `SPEC_KITTY_EVENTS_READ_URL` | The read service's root. |
+| `SPEC_KITTY_EVENTS_READ_TOKEN_FILE` | A file holding the read service's bearer token. Required with the URL. |
+
+- **Addressing disables launching.** When a service's URL is set, the CLI uses that service and never
+  starts one for it. Each service is addressed on its own.
+- **Loopback only.** The URL must be a service root on `127.0.0.1`, `::1` or `localhost`, over plain
+  HTTP, with a port. A remote or shared service is not supported yet; that design is spec-kitty-events
+  #417. Any other URL is refused with `EVENTS_SERVICE_ADDRESS_INVALID`.
+- **Checked before use.** The CLI asks the service for its handshake and refuses with
+  `EVENTS_SERVICE_ADDRESS_UNREACHABLE` when it does not answer, or speaks no protocol version the CLI
+  speaks.
+- **Residual: no checkout binding.** A launched service is bound to this repository (its handshake
+  names the repository, and the launcher checks it). An addressed service is not. If two projects point
+  at the same service, their Missions' rows share one storage, kept apart only by `mission_id`.
+
 ## Refusal codes
 
 | Code | Meaning | What to do |
@@ -169,4 +193,6 @@ timeout is `SPEC_KITTY_SERVICE_START_TIMEOUT` (seconds, default 15).
 | `SERVICE_ATTESTATION_UNSUPPORTED` | A bump's release repository is not a GitHub `https://` URL, so no signer workflow can be derived. | Pin a GitHub repository, or pass `--no-attestation` for an offline mirror (never for a real bump). |
 | `SERVICE_ATTESTATION_UNAVAILABLE` | `gh` is not on `PATH` or could not run. | Install the GitHub CLI and run `gh auth login`, or pass `--no-attestation` for a rehearsal. |
 | `SERVICE_ATTESTATION_FAILED` | `gh attestation verify` rejected an asset: no attestation, another signer workflow, or another source ref. | Do not pin that release; check the release's workflow and tag before retrying. |
+| `EVENTS_SERVICE_ADDRESS_INVALID` | An address variable is malformed: not a loopback `http://host:port` root, a URL without its token file, or an unreadable or empty token file. | Fix the variable; unset the URL to let the CLI launch the service itself. |
+| `EVENTS_SERVICE_ADDRESS_UNREACHABLE` | The addressed service did not answer its handshake, or speaks no protocol version this CLI speaks. | Start the service, check the port and token, or upgrade one side. |
 | `SERVICE_VENDOR_*` | `spec-kitty service vendor` refused (usage, an unresolvable tag, an unavailable or invalid release, a digest mismatch, a `requires_core` range this version does not satisfy). | Follow the remedy the command prints. |
