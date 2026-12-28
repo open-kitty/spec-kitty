@@ -148,8 +148,8 @@ jobs:
       # Architectural scan-scope group (#6994): non-src, like ci_config above; gates only the heavy battery,
       # which then runs only the gates whose declared scan scope the diff touches. Never in the unmatched loop.
       arch_scan_scope: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.arch_scan_scope }}
-      # Contract-tools group (#5558): non-src, like ci_config above; gates only `tests (contract tools)`
-      # (together with `corpus`, which owns contracts/fixtures/**). Never in the unmatched loop.
+      # Contract-tools group (#5558): non-src, like ci_config above; gates only `tests (contract tools)`,
+      # Core's contract check against the pinned Events services. Never in the unmatched loop.
       contract_tools: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.contract_tools }}
       # Mission-state group (#5864): non-src, like contract_tools above; gates only `mission-state audit`.
       # Never in the unmatched loop.
@@ -586,13 +586,11 @@ jobs:
               - '.kittify/charter/**'
               - '.kittify/glossaries/**'
               - '.kittify/charter-packs/**'
-              # Only the core-owned fixtures remain under contracts/ (#6915). The contract bundle, tools and conformance
-              # fixtures the reality check and its payload helper read are the pinned spec-kitty-events extras, so a pin
-              # bump runs this group's jobs too (the contract_tools group names pins/** for `tests (contract tools)`).
+              # Only the core-owned fixtures remain under contracts/ (#6915). `pins/**` and `kitty-ops/**` left this group
+              # with the mission-status reality check that read them (Events 13 cut, Operator ruling 2026-12-28): no
+              # corpus-marked test reads the pinned extras or the Op journal now. `pins/**` routes `tests (contract tools)`
+              # through the contract_tools group below.
               - 'contracts/fixtures/**'
-              - 'pins/**'
-              # Intended: an Op-journal commit under kitty-ops/ triggers the corpus job (the Ops read of the reality suite reads it).
-              - 'kitty-ops/**'
             # Mission-state group (#5864): NON-src (not in the unmatched loop); gates only `mission-state audit`.
             # Every file of a Mission can change what `doctor mission-state --audit` reports (status.json against
             # its event log, meta.json, lanes.json, WP frontmatter), and the `corpus` globs above name only the
@@ -742,14 +740,16 @@ jobs:
               - 'scripts/**'
               - 'tests/**'
             # end arch_scan_scope
-            # Contract-tools group (#5558): NON-src (not in the unmatched loop); with `corpus`
-            # (which owns contracts/fixtures/**, pinned by tests/ci/test_contracts_routing.py) it gates
-            # only `tests (contract tools)`. It names what the contract tests read or run on: their own
-            # tests, the pins of the contract bundles, tools and conformance fixtures they read (#6915) with
-            # the script, action and test reader that fetch and resolve them, the locked environment, the
-            # pytest configuration and conftest, and the lifecycle source event_mapping_check parses.
+            # Contract-tools group (#5558): NON-src (not in the unmatched loop); it gates only `tests (contract tools)`,
+            # which since the Events 13 cut (Operator ruling 2026-12-28) is Core's contract check against Events: the
+            # generated clients driven against the pinned write and read services. It names what that check runs on:
+            # the service pins and the script, action and test reader that fetch and resolve them, the locked
+            # environment (the generated client packages are locked dependencies), the pytest configuration and
+            # conftest, the job's own test modules and fixture, and Core's launchers and client seams.
+            # Spelled `**/...`, never `src/...`: a src/ glob would make this a src-backed group (a code-shard gate that
+            # belongs in the unmatched catch-all, scripts/ci/gate_selection.py), and this one is data-shaped; the src
+            # files still select their own code shards through their own groups. Pinned by tests/ci/test_contracts_routing.py.
             contract_tools:
-              - 'tests/contract/**'
               - 'pins/**'
               - 'scripts/sync_services.py'
               - '.github/actions/sync-services/**'
@@ -758,73 +758,16 @@ jobs:
               - 'pyproject.toml'
               - 'pytest.ini'
               - 'tests/conftest.py'
-              # Not spelled src/...: a src/ glob would make this a src-backed group (a code-shard gate that
-              # belongs in the unmatched catch-all, scripts/ci/gate_selection.py), and this one is data-shaped.
-              # The file is the one event_mapping_check parses; the `status` group still routes it to its modules.
-              - '**/status/lifecycle_events.py'
-              # The src files the mission-status reference reader (tests/contract/_mission_status_*.py) and its tests import,
-              # spelled the same way and for the same reason: a change to one of them must run `tests (contract tools)`, which is
-              # their only per-PR home, plus the src files the contract's x-derived blocks cite. Pinned by
-              # tests/ci/test_contracts_routing.py, which derives the list from the imports and from the x-derived paths.
-              - '**/kernel/clock.py'
-              - '**/kernel/errors.py'
-              - '**/kernel/git/__init__.py'
-              - '**/kernel/git/listing.py'
-              - '**/kernel/git/remote.py'
-              - '**/mission_runtime/__init__.py'
-              - '**/mission_runtime/context.py'
-              - '**/mission_runtime/identity.py'
-              - '**/specify_cli/audit/classifiers/status_json.py'
-              - '**/specify_cli/audit/models.py'
-              - '**/specify_cli/cli/commands/agent/tasks_move_task.py'
-              - '**/specify_cli/cli/commands/invocations_cmd.py'
-              - '**/specify_cli/consolidation/baseline.py'
-              - '**/specify_cli/context/__init__.py'
-              - '**/specify_cli/context/mission_resolver.py'
-              - '**/specify_cli/coordination/surface_resolver.py'
-              - '**/specify_cli/coordination/workspace.py'
-              - '**/specify_cli/core/dependency_graph.py'
-              - '**/specify_cli/core/git_ops.py'
-              - '**/specify_cli/core/paths.py'
-              - '**/specify_cli/core/stale_detection.py'
-              - '**/specify_cli/core/subtask_rows.py'
-              - '**/specify_cli/core/vcs/git.py'
-              - '**/specify_cli/core/version_checker.py'
-              - '**/specify_cli/frontmatter.py'
-              - '**/specify_cli/git/__init__.py'
-              - '**/specify_cli/git/remote_probes.py'
-              - '**/specify_cli/invocation/errors.py'
-              - '**/specify_cli/invocation/modes.py'
-              - '**/specify_cli/invocation/record.py'
-              - '**/specify_cli/invocation/writer.py'
-              - '**/specify_cli/lanes/_git.py'
-              - '**/specify_cli/lanes/branch_naming.py'
-              - '**/specify_cli/lanes/compute.py'
-              - '**/specify_cli/lanes/models.py'
-              - '**/specify_cli/lanes/persistence.py'
-              - '**/specify_cli/migration/__init__.py'
-              - '**/specify_cli/migration/schema_version.py'
-              - '**/specify_cli/mission_metadata.py'
-              - '**/specify_cli/missions/_read_path_resolver.py'
-              - '**/specify_cli/ownership/validation.py'
-              - '**/specify_cli/policy/commit_guard.py'
-              - '**/specify_cli/review/artifacts.py'
-              - '**/specify_cli/review/cycle.py'
-              - '**/specify_cli/status/__init__.py'
-              - '**/specify_cli/status/aggregate.py'
-              - '**/specify_cli/status/doctor.py'
-              - '**/specify_cli/status/lifecycle.py'
-              - '**/specify_cli/status/models.py'
-              - '**/specify_cli/status/progress.py'
-              - '**/specify_cli/status/reducer.py'
-              - '**/specify_cli/status/store.py'
-              - '**/specify_cli/status/tail_reader.py'
-              - '**/specify_cli/status/validate.py'
-              - '**/specify_cli/status/wp_metadata.py'
-              - '**/specify_cli/status/wp_review.py'
-              - '**/specify_cli/status/wp_view.py'
-              - '**/specify_cli/upgrade/metadata.py'
-              - '**/specify_cli/workspace/context.py'
+              - 'tests/_support/events_services.py'
+              - 'tests/status/test_events_client_seams.py'
+              - 'tests/specify_cli/services/test_launch_protocol.py'
+              - 'tests/contract/test_pinned_service_assets.py'
+              - '**/kernel/service_artifacts.py'
+              - '**/kernel/service_hosts.py'
+              - '**/kernel/service_pin.py'
+              - '**/specify_cli/services/**'
+              - '**/specify_cli/status/read_client.py'
+              - '**/specify_cli/status/write_client.py'
             # FR-004 probe: matches ANY src change. The `unmatched` step computes, PER PATH (#7775),
             # `any_src_files MINUS the union of every named src group's files` from the filter's own outputs.
             # Never gate a job on `any_src` directly (contract Invariant 1).
@@ -1616,25 +1559,15 @@ jobs:
   # outside the module matrix. The charter_pack_cutover acceptance files and the
   # TestShippedProfilesPerformance class left with the governance package
   # (mission core-consumes-only-01MA3P9W, FR-001).
-  # Two contract modules (#5558) read the committed corpus and are listed too:
-  # tests/contract/test_mission_status_reality.py (the reality check over every Mission under
-  # kitty-specs/) and tests/contract/test_mission_status_payloads.py (its payload helper).
   # tests/specify_cli/migration/test_corpus_wp_snapshot_parity.py (#5579) is listed as well: its
   # module row deselects the corpus marker, so no other required job runs it.
-  # The other corpus-marked tests/contract modules read no committed corpus: they run in the
-  # separate `tests-contract-tools` job below (with the former tool unit tests this job took 7m20s
-  # of its 10 minute timeout), so this job stays well inside its timeout.
+  # The mission-status reality check and its payload helper (#5558, #5838) were retired with Core's
+  # 0.1 Python mission-status reader at the Events 13 cut (Operator ruling 2026-12-28), so this job
+  # no longer reads the pinned service extras. test_example_round_trip.py is now the only corpus-marked
+  # tests/contract module; tests/ci/test_contracts_routing.py pins that it runs here.
   # Packs' advisory corpus run deselects exactly these selections, so nothing
-  # runs twice. Pinned by tests/ci/test_corpus_blocking_home.py; a tests/contract module that
-  # neither this job nor the tool-test job runs fails tests/ci/test_contracts_routing.py.
-  # Wall-clock bounds (#5838): the four timing cases of tests/contract/test_mission_status_reality.py
-  # (BOUND_SECONDS, LISTING_BOUND_SECONDS) are `performance`-marked, so tests/conftest.py skips them here
-  # unless SPEC_KITTY_RUN_PERFORMANCE=1; the nightly `performance` job (ci-nightly.yml) runs them.
-  # Their correctness halves stay in this job.
-  # Budget (2026-10-06, #5838): 20 minutes. On 25c03e3549 the job passed 877 tests in 5m47s
-  # and was still cancelled at the old 10-minute cap: setup took ~3.7 min, collection
-  # ~1.5 min, and the reality-check fixture alone 157 s for 575 Missions. Runtime grows with
-  # the corpus (4.5 -> 7.2 -> 10.1 min on recent main tips); #5838 tracks bounding that cost.
+  # runs twice. Pinned by tests/ci/test_corpus_blocking_home.py.
+  # Budget (2026-10-06, #5838): 20 minutes, set while the reality check ran here; left unchanged.
   tests-corpus-blocking:
     name: tests (corpus-blocking)
     runs-on: ubuntu-24.04
@@ -1654,61 +1587,48 @@ jobs:
       # line, so a test failure in a combined step was reported as a "uv sync" failure.
       - name: Install dependencies
         run: uv sync --frozen --all-extras
-      # #6915: the reality check and its payload helper read the pinned contract bundle and tools of
-      # spec-kitty-events (tests/pinned_service_assets.py fails closed without them); ~230 KB, cached on the pin hash.
-      - name: Sync the pinned service extras
-        uses: ./.github/actions/sync-services
-        with:
-          extras-only: 'true'
       - name: Run tests
         run: |
           uv run --frozen pytest -rs -m "corpus and not windows_ci" \
             tests/contract/test_example_round_trip.py \
-            tests/contract/test_mission_status_payloads.py \
-            tests/contract/test_mission_status_reality.py \
             tests/integration/test_mission_review_contract_gate.py \
             tests/specify_cli/migration/test_corpus_wp_snapshot_parity.py
 
-  # The contract tests (#5558): every corpus-marked module of tests/contract except the three that
-  # `tests-corpus-blocking` owns (the directory minus those three, so a new module is picked up without an
-  # edit here): the example round trip, and the reality check and its payload helper, which read the committed
-  # corpus. They read the pinned contract bundle, tools and conformance fixtures of spec-kitty-events (#6915; the
-  # tool unit tests left with the tools). As a router job under `router-gate` they block the merge. Gated on the
-  # `corpus` group (contracts/fixtures/**) or the `contract_tools` group (tests/contract/**, the pins and what
-  # the tests run on); mode=full and the unmatched catch-all run it too. Packs'
-  # advisory run deselects these modules and the module matrix deselects the corpus marker, so each runs once.
-  # Pinned by tests/ci/test_contracts_routing.py (every tests/contract module has exactly one home).
+  # Core's contract check against Events (#5558; Events 13 cut, Operator ruling 2026-12-28): the generated
+  # mission-write and mission-status clients driven by Core's seams against the pinned write and read services
+  # (tests/status/test_events_client_seams.py, through tests/_support/events_services.py), the launch-protocol
+  # checks against the pinned contract bundles (tests/specify_cli/services/test_launch_protocol.py) and the
+  # pinned-asset reader (tests/contract/test_pinned_service_assets.py). It replaces the retired 0.1 Python
+  # mission-status and mission-write contract suites. The module shards run the same files when their own
+  # src changes; this job is the per-PR home for what they cannot see: a pin bump, a lock change (the client
+  # packages) or a change to the launchers and seams. Gated on the `contract_tools` group; mode=full and the
+  # unmatched catch-all run it too. As a router job under `router-gate` it blocks the merge.
+  # Pinned by tests/ci/test_contracts_routing.py.
   tests-contract-tools:
     name: tests (contract tools)
     runs-on: ubuntu-24.04
-    # The corpus suite takes 10-14 minutes on main (pytest -n 4); 15 left no headroom once
-    # the mission-write contract tests landed (#6675). Budget, not a correctness gate.
-    timeout-minutes: 25
+    # Budget, not a correctness gate: a cold service start is well under a minute on ubuntu-24.04.
+    timeout-minutes: 15
     needs: [changes]
-    if: ${{ needs.changes.outputs.corpus == 'true' || needs.changes.outputs.contract_tools == 'true' }}
+    if: ${{ needs.changes.outputs.contract_tools == 'true' }}
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
-          fetch-depth: 0
           persist-credentials: false
       - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
         with:
           python-version: '3.12'
       - name: Install the locked Python environment
-        run: uv sync --frozen --no-install-project
-      # #6915: the contract tests read the pinned extras of spec-kitty-events (contract bundles, contract tools,
-      # conformance fixtures; ~230 KB, cached on the pin hash).
-      - name: Sync the pinned service extras
+        run: uv sync --frozen --all-extras
+      # Not extras-only: the host's pinned write- and read-service builds, plus the contract bundles.
+      - name: Sync the pinned service builds and extras
         uses: ./.github/actions/sync-services
-        with:
-          extras-only: 'true'
-      - name: Run the contract tool unit tests
+      - name: Run the Events contract check
         run: |
-          uv run --frozen --no-sync pytest -m "corpus and not windows_ci" tests/contract \
-            --ignore=tests/contract/test_example_round_trip.py \
-            --ignore=tests/contract/test_mission_status_payloads.py \
-            --ignore=tests/contract/test_mission_status_reality.py \
-            -n 4 --dist loadfile
+          uv run --frozen --no-sync pytest -rs -m "not windows_ci" \
+            tests/status/test_events_client_seams.py \
+            tests/specify_cli/services/test_launch_protocol.py \
+            tests/contract/test_pinned_service_assets.py
 
   # The events consumers (#6605, operator ruling 2026-10-25): a uv.lock change also runs the
   # spec-kitty-events consumer tests that no module shard owns -- the reducer-verdict pins

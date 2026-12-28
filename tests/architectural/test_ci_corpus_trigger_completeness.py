@@ -84,7 +84,6 @@ _CORPUS_DATA_ROOTS = (
     ".kittify/charter/",
     ".kittify/glossaries/",
     ".kittify/charter-packs/",
-    "kitty-ops/",
     # (`.kittify/release/downstream-verified.json` was dropped: it is not a tracked
     # file and is not in the router corpus group.)
 )
@@ -116,13 +115,6 @@ _CORPUS_MARKED_MODULES = frozenset(
         "tests/architectural/test_first_party_hosts_are_owned.py",
         "tests/architectural/test_no_unsandboxed_agent_dispatch.py",
         "tests/contract/test_example_round_trip.py",
-        "tests/contract/test_mission_status_artifacts.py",
-        "tests/contract/test_mission_status_detail.py",
-        "tests/contract/test_mission_status_drift.py",
-        "tests/contract/test_mission_status_ops.py",
-        "tests/contract/test_mission_status_payloads.py",
-        "tests/contract/test_mission_status_project.py",
-        "tests/contract/test_mission_status_reality.py",
         "tests/integration/test_mission_review_contract_gate.py",
         "tests/specify_cli/migration/test_corpus_wp_snapshot_parity.py",
     }
