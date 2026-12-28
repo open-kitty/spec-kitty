@@ -262,7 +262,7 @@ def _phase_reconcile_before_teardown(run: _MergeRunState) -> None:
     if result is None:
         result = MergeOutcomeVerifier(run.main_repo).verify(run.lanes_manifest.target_branch, claim)
         if result.is_pass and run.mission_landed_nothing:
-            result = verify_already_landed(run.main_repo, run.lanes_manifest.mission_branch, claim)
+            result = verify_already_landed(run.main_repo, run.lanes_manifest.target_branch, run.lanes_manifest.mission_branch, claim)
     run.reconciliation_result = result
     if result.is_pass:
         _refuse_target_moved_during_verification(run, verified_sha)

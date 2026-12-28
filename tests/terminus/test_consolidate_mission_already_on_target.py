@@ -1,12 +1,12 @@
-"""A fresh ``consolidate`` of a Mission whose change is already on the target finishes; unapproved content still refuses.
+"""A fresh ``consolidate`` of a Mission whose change is already on the target finishes; anything less still refuses.
 
 The route: the first run lands and verifies, its teardown refuses a late coordination commit
 (#7300), the operator follows the printed release sequence, then brings the Mission branch's
 remaining change onto the target by hand before re-running. The re-run's mission->target
 integration then has nothing to land. It used to refuse with FR-037 ("produced no changes ...
 this run did not prove it landed it"), although the approved content was on the target. Landing
-nothing is the right outcome; the gate judges the Mission's own change instead of the empty
-landing window, so content no approval covers still refuses when it is already on the target.
+nothing is the right outcome, but only when the target holds the approved content and the Mission
+carries nothing else: a landing removed again by hand and unapproved content both still refuse.
 
 Each case drives the real CLI; the only seam is the #7300 concurrency injection.
 """
@@ -99,3 +99,25 @@ def test_unapproved_content_already_on_the_target_still_refuses(tmp_path: Path) 
     assert refused.returncode != 0, text[-4000:]
     assert "src/pkg/unapproved.py" in text, text[-4000:]
     assert _BANNER not in text, text[-4000:]
+
+
+@pytest.mark.parametrize("strategy", ["squash", "merge"])
+def test_a_landing_removed_from_the_target_still_refuses(tmp_path: Path, strategy: str) -> None:
+    """Landed by a plain git merge, removed on the target, Mission branch brought up to date: nothing to land, nothing there."""
+    mission, rerun = _released_after_late_commit(tmp_path, "01M8665C")
+    target_checkout = _holder(mission.repo, mission.target_branch)
+    approved = _git(target_checkout, "ls-files", "--", "src").splitlines()
+    assert approved, "fixture: the approved work landed"
+    _git(target_checkout, "merge", "-q", "--no-ff", "--no-edit", "-X", "ours", mission.coord_branch)
+    _git(target_checkout, "rm", "-q", "--", *approved)
+    _git(target_checkout, "commit", "-qm", "Remove the landed work")
+    _git(_holder(mission.repo, mission.coord_branch), "merge", "-q", "--ff-only", mission.target_branch)
+    target_tip = mission.rev(mission.target_branch)
+
+    refused = _exec(mission, f"{rerun} --strategy {strategy}", mission.repo, expect_ok=False)
+
+    text = _flat(refused)
+    assert refused.returncode != 0, text[-4000:]
+    assert _BANNER not in text, text[-4000:]
+    assert mission.rev(mission.target_branch) == target_tip
+    assert mission.rev(mission.coord_branch), "the Mission branch is kept"
