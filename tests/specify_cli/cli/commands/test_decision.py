@@ -1232,3 +1232,32 @@ def test_terminal_lock_timeout_exits_1_structured(tmp_path: Path, monkeypatch: p
     assert payload["details"]["lock_path"] == str(lock_path)
     assert "retry" in payload["error"].lower()
     assert _tree_bytes(mission_dir / "decisions") == before
+
+
+# ---------------------------------------------------------------------------
+# A write the Events service refuses (WP15)
+# ---------------------------------------------------------------------------
+
+
+def test_a_refused_row_write_leaves_the_decision_open_and_the_retry_sends_the_same_rows(tmp_path: Path, _events: StubbedEvents) -> None:
+    """A refused write is a structured failure that moves nothing; the retry sends the very same keyed rows."""
+    mission_dir = _setup_mission(tmp_path)
+    decision_id = _open_decision(tmp_path)
+    index_before = _store.index_path(mission_dir).read_bytes()
+    _events.write.refuse("mission-rows", 409, "TRANSITION_REJECTED", reason="stale_previous_event")
+
+    refused = _invoke(_terminal_args("resolve", decision_id), cwd=tmp_path)
+
+    assert refused.exit_code == 1
+    payload = json.loads(refused.stderr)
+    assert payload["code"] == DecisionErrorCode.EVENT_REPAIR_FAILED.value
+    assert _store.index_path(mission_dir).read_bytes() == index_before, "a refused write must not move the index"
+    refused_keys = [w.headers["Idempotency-Key"] for w in _events.write.writes("mission-rows")]
+
+    _events.write.refusals.pop("mission-rows")
+    retried = _invoke(_terminal_args("resolve", decision_id), cwd=tmp_path)
+
+    assert retried.exit_code == 0, retried.output
+    keys = [w.headers["Idempotency-Key"] for w in _events.write.writes("mission-rows")]
+    assert keys[: len(refused_keys)] == refused_keys
+    assert keys[len(refused_keys) :] == [f"{MISSION_ID}:{decision_id}:DecisionPointOpened", f"{MISSION_ID}:{decision_id}:DecisionPointResolved"]
