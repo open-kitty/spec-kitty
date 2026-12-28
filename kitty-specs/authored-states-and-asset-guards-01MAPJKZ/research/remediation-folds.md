@@ -21,3 +21,4 @@
 9. Recapture the integration_next shard timings: `capture_shard_timings.py --suite integration_next`. Four new tests/next files from WP03/04/11/16/17 have no timing yet.
 10. Add `spec-kitty mission grant` and `mission-type grant` to the CLI reference docs. They come from WP03; `test_docs_cli_reference_parity` is red until then.
 11. The repurposed `tests (contract tools)` CI job (WP05) now runs Core's contract check against Events. Confirm it in the pre-PR review.
+- WP05 approved: add the ci-shard-recapture capture-module service builds for the status module
