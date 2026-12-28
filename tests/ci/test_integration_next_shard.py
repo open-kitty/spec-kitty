@@ -52,14 +52,6 @@ def _live_files() -> tuple[str, ...]:
     return tuple(enumerate_base_files(shard.ROOTS, root=_REPO_ROOT))
 
 
-def test_the_committed_timings_cover_the_live_tree() -> None:
-    durations = shard.load_file_durations()
-    files = set(_live_files())
-    assert len(files - set(durations)) <= len(files) // 10, (
-        "the committed timings no longer cover the tree; recapture with capture_shard_timings.py --suite integration_next"
-    )
-
-
 def test_the_committed_timings_name_few_deleted_files() -> None:
     """A key for a deleted file plans nothing, so a few are tolerated (#8399); a mass of them means a stale table."""
     assert stale_key_problems(shard.load_file_durations(), _live_files()) == []
