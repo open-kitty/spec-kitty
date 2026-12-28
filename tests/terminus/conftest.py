@@ -489,8 +489,9 @@ def _commit_status_events(mission: CoordMission, events: Sequence[dict[str, obje
     """
     _git(mission.repo, "checkout", "-q", mission.target_branch)
     seed_status_rows(mission.feature_dir, events)
-    _git(mission.repo, "add", str((mission.feature_dir / _STATUS_EVENTS_FILENAME).relative_to(mission.repo)))
-    _git(mission.repo, "commit", "-qm", message)
+    if events:
+        _git(mission.repo, "add", str((mission.feature_dir / _STATUS_EVENTS_FILENAME).relative_to(mission.repo)))
+    _git(mission.repo, "commit", "-qm", message, *(() if events else ("--allow-empty",)))
     _git(mission.repo, "branch", "-f", mission.coord_branch, mission.target_branch)
 
 

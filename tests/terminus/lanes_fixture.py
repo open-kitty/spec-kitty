@@ -223,8 +223,8 @@ def build_lanes_mission(
             events.extend(_harness._approve_events(m, wp))
     seed_status_rows(m.feature_dir, events)
     _git(repo, "add", ".")
-    # A Mission with no work package seeds no status: the commit is then empty.
-    _git(repo, "commit", "-qm", f"chore({slug}): approve lanes mission WPs", "--allow-empty")
+    # A Mission with no work package seeds no status: only then is the commit allowed to be empty.
+    _git(repo, "commit", "-qm", f"chore({slug}): approve lanes mission WPs", *(() if events else ("--allow-empty",)))
     _git(repo, "branch", "-f", mission_branch, target_branch)
     return m
 
