@@ -122,8 +122,8 @@ def has_code_wps(manifest: LanesManifest, wp_kinds: Mapping[str, WorkProductKind
     — this never re-parses WP frontmatter itself.
 
     Promoted to public by #5100 WP04 (plan fold B3): wired in at
-    ``acceptance/gates_core.py`` (the "no code" branch-gate / matrix-presence
-    claims) — mirrors this mission's own WP02
+    ``acceptance/gates_core.py`` (the "no code" branch-gate / matrix-presence claims).
+    This mirrors this mission's own WP02
     precedent (``lanes/claim_base.py``'s
     ``_claim_base_ref``/``_clear_claim_base``, privatized then widened back
     the same way once its caller landed).

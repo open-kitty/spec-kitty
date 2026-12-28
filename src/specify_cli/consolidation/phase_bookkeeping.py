@@ -316,9 +316,8 @@ def _phase_record_done_and_project(run: _MergeRunState) -> None:
     _restore_regressed_gate_artifacts(run)
 
     # WP10 integration (S-B teardown gate): snapshot the coord tip AFTER every
-    # merge-owned coord write of this phase (the done-recording above, the general
-    # and the projection) has landed — this is the
-    # merge's LAST write to the coordination ref. :func:`_teardown_coord_worktree`
+    # merge-owned coord write of this phase (the done-recording above and the
+    # projection) has landed — this is the merge's LAST write to the coordination ref. :func:`_teardown_coord_worktree`
     # compare-and-swaps the ref against this value before destroying the coordination
     # triple, so a genuinely CONCURRENT status-emit / verdict that lands on the coord
     # ref AFTER this point (and was therefore never projected) is caught and teardown

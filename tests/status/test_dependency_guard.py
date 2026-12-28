@@ -317,8 +317,7 @@ class TestVerdictHelpers:
     def test_declared_dependencies_ambiguous_match_fails_closed(self, feature_dir: Path) -> None:
         """Case (b): a stale rename leftover (two files matching WP03) is NOT 'no declarations'.
 
-        ``_find_wp_file`` returns ``None`` for both zero-match (a) and
-        multi-match (b); case (a) must stay an empty tuple, but case (b) means
+        No single file matches in case (a), zero matches, nor in case (b); (a) must stay an empty tuple, but case (b) means
         the declarations are unresolvable, not absent, and must fail closed.
         """
         tasks = feature_dir / "tasks"

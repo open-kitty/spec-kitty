@@ -428,7 +428,7 @@ itself imply a pointer.
 A refused command exits non-zero, names `review_ref` and `--review-ref`, and writes nothing:
 `status.events.jsonl` and `status.json` are byte-identical afterwards, and
 `status validate` still passes. The rule is evaluated during validation, before the
-lock-protected append, the snapshot materialization and the frontmatter mirror.
+lock-protected append and the snapshot materialization.
 
 **Rows written before this refusal.** An event already in the log is untouched: the tool
 never rewrites historical event bytes, because event-sourced consumers replay them. That
