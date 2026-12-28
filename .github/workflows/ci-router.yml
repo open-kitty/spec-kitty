@@ -64,9 +64,10 @@ on:
 # groups of #4347): pushes share one `ci-router-refs/heads/main` group and never cancel a
 # running run (cancel-in-progress is false for push), so GitHub keeps the running run plus
 # only the newest pending one and drops the pending runs in between. A merge burst therefore
-# no longer queues one full run per tip. Accepted cost: a dropped tip is not evaluated on its
-# own, so attributing a red on main to one merge can need a bisect. PR/dispatch keep the
-# per-ref self-coalesce.
+# no longer queues one full run per tip. The `changes` job diffs a push against the last main
+# commit whose run finished (scripts/ci/push_base.py), so the newest run covers the changes of
+# every dropped tip. Accepted cost: a dropped tip is not evaluated on its own, so attributing a
+# red on main to one merge can need a bisect. PR/dispatch keep the per-ref self-coalesce.
 # Label events (#7019): a run started by a label other than pr:pause-ci (or by any label on a
 # closed PR) joins its own group
 # (`-label-no-op-<run id>`), so it never cancels the real run; a pr:pause-ci label event joins
@@ -100,101 +101,101 @@ jobs:
       actions: read
     runs-on: ubuntu-24.04
     outputs:
-      consolidation: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.consolidation }}
-      missions: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.missions }}
-      post_merge: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.post_merge }}
-      release: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.release }}
-      status: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.status }}
-      review: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.review }}
-      next: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.next }}
-      lanes: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.lanes }}
-      upgrade: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.upgrade }}
-      cli: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli }}
+      consolidation: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.consolidation }}
+      missions: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.missions }}
+      post_merge: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.post_merge }}
+      release: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.release }}
+      status: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.status }}
+      review: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.review }}
+      next: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.next }}
+      lanes: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.lanes }}
+      upgrade: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.upgrade }}
+      cli: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli }}
       # issue #6125: dossier is src-backed (src/specify_cli/dossier/**) -- same fold shape as the
       # rows above; it is in the unmatched union and the heavy battery's `if:` below.
-      dossier: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.dossier }}
-      agent: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.agent }}
-      kernel: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.kernel }}
-      execution_context: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.execution_context }}
-      core_misc: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.core_misc }}
+      dossier: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.dossier }}
+      agent: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.agent }}
+      kernel: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.kernel }}
+      execution_context: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.execution_context }}
+      core_misc: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.core_misc }}
       # Test-inventory groups (mission sonar-per-pr-coverage-reuse-01M2FR32,
       # WP02): src-backed like every row above -- their roots are a verbatim
       # SUBSET of globs other groups already own, so they add no new path->group
       # match and belong in the unmatched union and the heavy battery's `if:`.
-      unit: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.unit }}
-      specify_cli_runtime: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.specify_cli_runtime }}
+      unit: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.unit }}
+      specify_cli_runtime: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.specify_cli_runtime }}
       # Non-src groups (data, not code): docs/corpus/e2e mirror the src rows'
       # fold shape but are DELIBERATELY excluded from the unmatched loop below.
-      docs: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.docs }}
+      docs: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.docs }}
       # Docsite group (#6930): non-src, like docs above; gates only `docs-site` (the doc-kitty build).
       # Never in the unmatched loop.
-      docs_site: ${{ inputs.mode == 'full' && 'true' || steps.filter.outputs.docs_site }}
-      corpus: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.corpus }}
-      e2e: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.e2e }}
+      docs_site: ${{ (inputs.mode == 'full' || steps.push-base.outputs.full == 'true') && 'true' || steps.filter.outputs.docs_site }}
+      corpus: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.corpus }}
+      e2e: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.e2e }}
       # issue #6879: NON-src, like docs/corpus/e2e above and mission_state below -- the globs are
       # `**/`-spelled, so this is an extra narrow lane over paths other src-backed groups already own,
       # never a code-shard group; it stays out of the unmatched union and the heavy battery's `if:`.
-      path_literal_audit: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.path_literal_audit }}
+      path_literal_audit: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.path_literal_audit }}
       # CI-infrastructure group (spec-kitty#4386): non-src, like docs/corpus/e2e
       # above. Names the scripts/ci/** + .github/workflows/** path family so it
       # routes (matches a named group) instead of silently matching nothing.
-      ci: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.ci }}
+      ci: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.ci }}
       # Architectural-gate group (spec-kitty#5168): non-src, like ci above. The
       # registry gives tests/architectural no module row -- its only per-PR home is
       # the heavy battery -- so this group routes a gate/allowlist/helper change
       # there instead of skipping it.
-      architectural: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.architectural }}
+      architectural: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.architectural }}
       # CI-configuration group (FR-007, amendment A1): non-src, like architectural
       # above; gates only the heavy battery. Never in the unmatched loop.
-      ci_config: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.ci_config }}
+      ci_config: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.ci_config }}
       # Architectural scan-scope group (#6994): non-src, like ci_config above; gates only the heavy battery,
       # which then runs only the gates whose declared scan scope the diff touches. Never in the unmatched loop.
-      arch_scan_scope: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.arch_scan_scope }}
+      arch_scan_scope: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.arch_scan_scope }}
       # Contract-tools group (#5558): non-src, like ci_config above; gates only `tests (contract tools)`
       # (together with `corpus`, which owns contracts/fixtures/**). Never in the unmatched loop.
-      contract_tools: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.contract_tools }}
+      contract_tools: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.contract_tools }}
       # Mission-state group (#5864): non-src, like contract_tools above; gates only `mission-state audit`.
       # Never in the unmatched loop.
-      mission_state: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.mission_state }}
+      mission_state: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.mission_state }}
       # Dependency-audit group (#8022): non-src, like mission_state above; gates only `pip-audit`.
       # Never in the unmatched loop.
-      dependency_audit: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.dependency_audit }}
+      dependency_audit: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.dependency_audit }}
       # Reducer-lock group (#6238): non-src, like mission_state above. Fanned out via
       # gate_selection.DEPENDENCY_MODULE_FANOUT to every module the spec_kitty_events import census routes,
       # and gates `tests (events consumers)` (#6605). Never in the unmatched loop.
-      reducer_lock: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.reducer_lock }}
+      reducer_lock: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.reducer_lock }}
       # Lifecycle-command group (#6166): non-src (the glob is **/-prefixed, not src/..., so it is not
       # src-backed), like mission_state above; gates no job BY DESIGN (fanned out to agent + core_misc). Never in the unmatched loop.
-      cli_lifecycle: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_lifecycle }}
+      cli_lifecycle: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_lifecycle }}
       # Per-command fan-out groups (#6221): non-src, like cli_lifecycle above; each gates no job BY DESIGN
       # (fanned out to its command's test-owning modules via gate_selection.CLI_COMMAND_MODULE_FANOUT). Never in the unmatched loop.
-      cli_cmd_charter: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_charter }}
-      cli_cmd_consolidate: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_consolidate }}
-      cli_cmd_agent: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_agent }}
-      cli_cmd_implement: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_implement }}
-      cli_cmd_init: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_init }}
-      cli_cmd_doctor: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_doctor }}
-      cli_cmd_upgrade: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_upgrade }}
-      cli_cmd_next: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_next }}
-      cli_cmd_mission_type: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_mission_type }}
-      cli_cmd_merge_driver: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_merge_driver }}
-      cli_cmd_status: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_status }}
-      cli_cmd_plugin: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_plugin }}
-      cli_cmd_service: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_service }}
-      cli_cmd_agent_subdir: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_agent_subdir }}
+      cli_cmd_charter: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_charter }}
+      cli_cmd_consolidate: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_consolidate }}
+      cli_cmd_agent: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_agent }}
+      cli_cmd_implement: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_implement }}
+      cli_cmd_init: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_init }}
+      cli_cmd_doctor: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_doctor }}
+      cli_cmd_upgrade: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_upgrade }}
+      cli_cmd_next: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_next }}
+      cli_cmd_mission_type: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_mission_type }}
+      cli_cmd_merge_driver: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_merge_driver }}
+      cli_cmd_status: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_status }}
+      cli_cmd_plugin: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_plugin }}
+      cli_cmd_service: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_service }}
+      cli_cmd_agent_subdir: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_agent_subdir }}
       # Asset-install surface group (#7775): non-src, like cli_cmd_* above; gates no job BY DESIGN
       # (fanned out to upgrade + cli via gate_selection.ASSET_SURFACE_MODULE_FANOUT). Never in the unmatched loop.
-      upgrade_asset_surface: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.upgrade_asset_surface }}
+      upgrade_asset_surface: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.upgrade_asset_surface }}
       # Skill-source group (#7788/#7790): non-src, gates no job BY DESIGN (fanned out to cli via
       # gate_selection.ASSET_SURFACE_MODULE_FANOUT). Never in the unmatched loop.
-      skill_sources: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.skill_sources }}
+      skill_sources: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.skill_sources }}
       # Acceptance-scenarios group (cli-acceptance-bdd-nightly, FR-012/C-005): non-src, like
       # mission_state above; gates no job BY DESIGN (seed CLI scenarios run in the nightly
       # acceptance-bdd job). Never in the unmatched loop.
-      scenarios: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.scenarios }}
+      scenarios: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.scenarios }}
       # Acceptance-JVM group (cli-acceptance-bdd-nightly, FR-012/C-005): non-src, like scenarios
       # above; gates no job BY DESIGN (Cucumber-JVM subproject runs nightly only). Never in the unmatched loop.
-      acceptance_jvm: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.acceptance_jvm }}
+      acceptance_jvm: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.acceptance_jvm }}
       # Raw fail-closed catch-all signal (FR-004): any src/** changed but no named src group did.
       unmatched: ${{ steps.unmatched.outputs.unmatched }}
     steps:
@@ -222,10 +223,27 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci/green_match.py decide --workflow ci-router.yml --marker-dir "$RUNNER_TEMP/green-match"
+      # A push to main diffs against the last main commit whose CI Router run finished, not the
+      # previous tip (Operator ruling 2026-12-28): a dropped pending run would otherwise leave its
+      # changes untested on main. full=true (none found, or GitHub unreadable) selects every lane.
+      - name: Resolve the push base (last main commit whose run finished)
+        id: push-base
+        if: steps.green.outputs.skip != 'true'
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.sha }}
+        # Push only; on every other event the outputs stay empty (base unset, full not true).
+        run: |
+          if [ "$EVENT_NAME" = "push" ]; then
+            python3 scripts/ci/push_base.py --workflow ci-router.yml --head "$HEAD_SHA"
+          fi
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         if: steps.green.outputs.skip != 'true'
         with:
+          # Empty except on push, where it is the push base above (dorny's own default otherwise).
+          base: ${{ steps.push-base.outputs.base }}
           # #7775: the per-path `unmatched` step reads each src group's `<group>_files` list.
           list-files: json
           filters: |

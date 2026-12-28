@@ -146,6 +146,8 @@ def _ci_config_fold_expr(text: str = _ROUTER_TEXT) -> str:
 def _fold_context(mode: str, unmatched: str, filter_value: str) -> dict[str, str]:
     return {
         "inputs.mode": mode,
+        # No push to main without a push base: the fold behaves as on every other event.
+        "steps.push-base.outputs.full": "false",
         "steps.unmatched.outputs.unmatched": unmatched,
         f"steps.filter.outputs.{_GROUP}": filter_value,
     }
@@ -191,12 +193,12 @@ def test_ci_config_fold_matches_the_architectural_fold_on_the_whole_truth_table(
         assert ci_config == eval_gh_value(str(outputs["architectural"]), arch_context)
 
 
-@pytest.mark.parametrize("which", [0, 1], ids=["inner-or", "outer-or"])
+@pytest.mark.parametrize("which", [0, 1, 2], ids=["push-base-or", "inner-or", "outer-or"])
 def test_ci_config_fold_or_to_and_mutation_is_caught_by_the_truth_table(which: int) -> None:
     """Mutation control: turning either ``||`` of the live fold into ``&&`` must disagree with the table."""
     live = _ci_config_fold_expr()
     positions = [match.start() for match in re.finditer(re.escape("||"), live)]
-    assert len(positions) == 2, "the fold has exactly two || operators"
+    assert len(positions) == 3, "the fold has exactly three || operators (full mode or push base, unmatched, filter)"
     cut = positions[which]
     mutated = live[:cut] + "&&" + live[cut + 2 :]
     disagreements = [row for row in _FOLD_ROWS if eval_gh_value(mutated, _fold_context(*row[:3])) != row[3]]

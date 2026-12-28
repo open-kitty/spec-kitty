@@ -1,0 +1,1 @@
+- **On `main`, CI Modules no longer cancels a running run, and CI Modules and CI Router test every change since the last commit whose run finished, so a canceled or dropped run no longer leaves a change untested on `main` (Operator ruling, 28 December 2026).**

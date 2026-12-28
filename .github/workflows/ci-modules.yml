@@ -93,9 +93,12 @@ on:
 # closed PR) joins its own group
 # (`-label-no-op-<run id>`), so it never cancels the real run; a pr:pause-ci label event joins
 # the PR group and supersedes it (removing the label resumes, adding it re-reports paused).
+# Push to main (Operator ruling 2026-12-28): a running run is never cancelled (cancel-in-progress
+# is false for push), so GitHub keeps it plus only the newest pending run and drops the pending
+# runs in between; the push base below makes the newest run cover the dropped commits' changes.
 concurrency:
   group: ci-modules-${{ github.ref }}${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && (github.event.label.name != 'pr:pause-ci' || github.event.pull_request.state != 'open') && format('-label-no-op-{0}', github.run_id) || '' }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 permissions:
   contents: read
@@ -161,6 +164,23 @@ jobs:
         run: |
           pip install --quiet --disable-pip-version-check --only-binary=:all: "pyyaml==6.0.2"
 
+      # A push to main diffs against the last main commit whose CI Modules run finished, not the
+      # previous tip (Operator ruling 2026-12-28): a cancelled or dropped run would otherwise leave
+      # its changes untested on main. full=true (none found, or GitHub unreadable) selects everything.
+      - name: Resolve the push base (last main commit whose run finished)
+        id: push-base
+        if: steps.green.outputs.skip != 'true'
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.sha }}
+        # Push only; on every other event the outputs stay empty (base unset, full not true).
+        run: |
+          if [ "$EVENT_NAME" = "push" ]; then
+            python3 scripts/ci/push_base.py --workflow ci-modules.yml --head "$HEAD_SHA"
+          fi
+
       - name: Resolve the run mode and detect a degenerate push base
         id: resolve-mode
         shell: bash
@@ -168,6 +188,7 @@ jobs:
           DISPATCH_MODE: ${{ inputs.mode }}
           EVENT_NAME: ${{ github.event_name }}
           PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_BASE_FULL: ${{ steps.push-base.outputs.full }}
         run: |
           set -euo pipefail
           mode="$DISPATCH_MODE"
@@ -184,6 +205,10 @@ jobs:
           selection_forced_full=false
           if [ "$EVENT_NAME" = "push" ] && [ "$PUSH_BEFORE" = "0000000000000000000000000000000000000000" ]; then
             echo "::notice::ci-modules: degenerate push base (first push / force push) -- forcing full module selection"
+            selection_forced_full=true
+          fi
+          if [ "$EVENT_NAME" = "push" ] && [ "$PUSH_BASE_FULL" = "true" ]; then
+            echo "::notice::ci-modules: no main commit with a finished run to diff against -- forcing full module selection"
             selection_forced_full=true
           fi
           echo "selection-forced-full=$selection_forced_full" >> "$GITHUB_OUTPUT"
@@ -205,7 +230,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.sha }}
-          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_BASE: ${{ steps.push-base.outputs.base }}
           MERGE_GROUP_BASE: ${{ github.event.merge_group.base_sha }}
           PYTHONPATH: ${{ github.workspace }}
         run: |
@@ -213,7 +238,7 @@ jobs:
           base=""
           case "$EVENT_NAME" in
             pull_request) base="$BASE_SHA" ;;
-            push) base="$PUSH_BEFORE" ;;
+            push) base="$PUSH_BASE" ;;
             merge_group) base="$MERGE_GROUP_BASE" ;;
           esac
 
