@@ -95,3 +95,54 @@ def test_an_expected_previous_row_that_moved_refuses_the_write(bound: EventsServ
     with pytest.raises(StatusWriteRefused) as excinfo:
         record_mission_rows(bound.root, mission, [_specify_started(mission)], actor="claude", idempotency_key=f"{mission}:3", expected_previous_event_id=first)
     assert excinfo.value.code is CoreWriteCode.MISSION_ROW_MOVED
+
+
+# -- the writers' one door, checked against the recording stub ------------------------------------
+
+from tests._support.events_stub import StubbedEvents, stubbed_events  # noqa: E402,F401 -- pytest fixture re-export
+
+
+def _mission_dir(tmp_path: Path, *, mission_id: str | None, definition: bool = True) -> Path:
+    import json
+
+    from tests._support.mission_definition import record_mission_type
+
+    feature_dir = tmp_path / "kitty-specs" / "demo"
+    feature_dir.mkdir(parents=True)
+    (feature_dir / "meta.json").write_text(json.dumps({"mission_slug": "demo", **({"mission_id": mission_id} if mission_id else {})}), encoding="utf-8")
+    if definition:
+        record_mission_type(feature_dir, "software-dev")
+    return feature_dir
+
+
+def test_one_event_is_sent_under_the_missions_id_and_recorded_definition(stubbed_events: StubbedEvents, tmp_path: Path) -> None:  # noqa: F811
+    from runtime.next.mission_definition import frozen_definition
+    from specify_cli.status.mission_rows import record_mission_event
+    from specify_cli.status.row_definition import revision_of
+
+    mission = new_mission_id()
+    feature_dir = _mission_dir(tmp_path, mission_id=mission)
+
+    record_mission_event(feature_dir, tmp_path, MissionRowType.SPECIFY_STARTED, {"actor": "claude", "mission_slug": "demo"}, actor="claude")
+
+    (sent,) = stubbed_events.write.writes("mission-rows")
+    row = sent.body["rows"][0]
+    assert (sent.path, row["mission_id"], row["event_type"]) == (f"/api/v1/missions/{mission}/mission-rows", mission, "SpecifyStarted")
+    recorded = frozen_definition(feature_dir)
+    assert recorded is not None
+    assert row["definition"]["definition_ref"] == "software-dev" and row["definition"]["revision"] == revision_of(recorded)
+    assert sent.headers["Idempotency-Key"].startswith(f"{mission}:")
+
+
+def test_a_mission_without_an_id_or_a_definition_sends_nothing(stubbed_events: StubbedEvents, tmp_path: Path) -> None:  # noqa: F811
+    from specify_cli.status.mission_rows import MissionRowRefused, record_mission_event
+
+    for kwargs, code in (
+        ({"mission_id": None}, MissionRowRefused.NO_MISSION_ID),
+        ({"mission_id": new_mission_id(), "definition": False}, MissionRowRefused.NO_DEFINITION),
+    ):
+        root = tmp_path / code
+        with pytest.raises(MissionRowRefused) as excinfo:
+            record_mission_event(_mission_dir(root, **kwargs), root, MissionRowType.SPECIFY_STARTED, {"actor": "claude", "mission_slug": "demo"}, actor="claude")
+        assert excinfo.value.error_code == code
+    assert stubbed_events.write.writes() == []
