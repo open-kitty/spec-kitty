@@ -336,6 +336,18 @@
       "verdict": "not-applicable",
       "wp": null
     },
+    "#442": {
+      "evidence_ref": "spec-kitty-events #442: Events-side change consumed by S1b-alpha through the Events 13.0.0 contract (cited for context in WP05/WP06/WP15)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#4941": {
       "evidence_ref": "Cited for context in research R-3 (the stale-approval ordering class the write service's stale_from_lane refusal covers); no work owed",
       "fr": null,
