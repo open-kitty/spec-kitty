@@ -19,7 +19,6 @@ from kernel.atomic import notify_written
 from specify_cli.mission_metadata import resolve_mission_identity
 from specify_cli.status.lifecycle_events import (
     FOLLOW_UP_RECORDED,
-    POST_MISSION_LIFECYCLE_EVENT_TYPES,
     MISSION_REOPENED,
 )
 from specify_cli.status.models import NON_DISPLAY_LANES, Lane, StatusSnapshot
@@ -173,13 +172,13 @@ class PostMissionRow:
         return {"event_id": self.event_id, "event_type": self.event_type, "at": self.at, "payload": payload}
 
 
-def post_mission_rows(feature_dir: Path, repo_root: Path | None = None) -> tuple[PostMissionRow, ...]:
-    """The Mission's ``MissionReopened`` and ``FollowUpRecorded`` rows, in record order, read through the Events services.
+def served_lifecycle_rows(feature_dir: Path, event_types: tuple[str, ...], repo_root: Path | None = None) -> tuple[PostMissionRow, ...]:
+    """The Mission's lifecycle rows of *event_types*, in record order, read through the Events services.
 
     Addressed by ``meta.json``'s ``mission_id``; *repo_root* is any checkout of the repository
     (default: the checkout holding ``kitty-specs/<mission>``). A Mission with no ``mission_id``, or
     whose ledger the service does not hold (``MISSION_LEDGER_NOT_FOUND``: a Mission created before its
-    lifecycle rows moved to the services), has no such rows. Any other refusal propagates.
+    lifecycle rows moved to the services), has none. Any other refusal propagates.
     """
     from specify_cli.status.mission_rows import MissionRowType, mission_history
     from specify_cli.status.read_client import CoreReadCode, StatusReadRefused
@@ -189,7 +188,7 @@ def post_mission_rows(feature_dir: Path, repo_root: Path | None = None) -> tuple
         return ()
     root = repo_root if repo_root is not None else feature_dir.parent.parent
     try:
-        history = mission_history(root, mission_id, [MissionRowType.MISSION_REOPENED, MissionRowType.FOLLOW_UP_RECORDED])
+        history = mission_history(root, mission_id, [MissionRowType(event_type) for event_type in event_types])
     except StatusReadRefused as refusal:
         if refusal.code is CoreReadCode.LEDGER_NOT_FOUND:
             return ()
@@ -198,9 +197,21 @@ def post_mission_rows(feature_dir: Path, repo_root: Path | None = None) -> tuple
     for item in history.rows:
         row = item.row.actual_instance
         event_type = str(getattr(row.event_type, "value", row.event_type))
-        if event_type in POST_MISSION_LIFECYCLE_EVENT_TYPES:
+        if event_type in event_types:
             rows.append(PostMissionRow(event_id=str(item.event_id), event_type=event_type, at=str(row.at), payload=row.payload))
     return tuple(rows)
+
+
+def post_mission_rows(feature_dir: Path, repo_root: Path | None = None) -> tuple[PostMissionRow, ...]:
+    """The Mission's ``MissionReopened`` and ``FollowUpRecorded`` rows, in record order (:func:`served_lifecycle_rows`)."""
+    return served_lifecycle_rows(feature_dir, (MISSION_REOPENED, FOLLOW_UP_RECORDED), repo_root)
+
+
+def reviewer_self_approvals(feature_dir: Path, repo_root: Path | None = None) -> tuple[Any, ...]:
+    """The payloads of the Mission's ``ReviewerSelfApproval`` rows, in record order (:func:`served_lifecycle_rows`)."""
+    from specify_cli.status.lifecycle_events import REVIEWER_SELF_APPROVAL
+
+    return tuple(row.payload for row in served_lifecycle_rows(feature_dir, (REVIEWER_SELF_APPROVAL,), repo_root))
 
 
 def _row_time(row: PostMissionRow) -> datetime | None:

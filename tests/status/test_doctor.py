@@ -25,7 +25,8 @@ from specify_cli.status.doctor import (
     check_stale_claims,
     run_doctor,
 )
-from specify_cli.status.lifecycle_events import emit_reviewer_self_approval
+from tests._support.ledger_harness import PredeterminedLedger
+from tests._support.served_rows import served_history
 from tests._support.status_seed import seed_status_rows
 
 pytestmark = pytest.mark.fast
@@ -224,19 +225,24 @@ class TestEnums:
         assert Category.ISSUE_MATRIX == "issue_matrix"
 
 
-def test_check_reviewer_self_approval_reports_independence_risk(tmp_path: Path) -> None:
+def test_check_reviewer_self_approval_reports_independence_risk(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
+    """A served ``ReviewerSelfApproval`` row (supplied by hand) is a review-independence finding."""
     feature_dir = tmp_path / "kitty-specs" / "034-test"
     feature_dir.mkdir(parents=True)
-    emit_reviewer_self_approval(
-        feature_dir,
-        mission_slug="034-test",
-        wp_id="WP02",
-        implementing_actor="codex:gpt-5:implementer",
-        intended_reviewer="claude:sonnet:reviewer",
-        failure_reason="exit 1",
-    )
+    mission_id = "01J6XW9KQT7M0YB3N4R5CQZ2EX"
+    (feature_dir / "meta.json").write_text(json.dumps({"mission_id": mission_id, "mission_slug": "034-test"}), encoding="utf-8")
+    payload = {
+        "mission_slug": "034-test",
+        "wp_id": "WP02",
+        "implementing_actor": "codex:gpt-5:implementer",
+        "intended_reviewer": "claude:sonnet:reviewer",
+        "failure_reason": "exit 1",
+        "fallback_approved": True,
+        "timestamp": "2026-12-28T09:00:00+00:00",
+    }
+    predetermined_ledger.serve("mission_history", mission_id, served_history(mission_id, [("ReviewerSelfApproval", "2026-12-28T09:00:00+00:00", payload)]))
 
-    findings = check_reviewer_self_approval(feature_dir)
+    findings = check_reviewer_self_approval(feature_dir, tmp_path)
 
     assert len(findings) == 1
     assert findings[0].category == Category.REVIEW_INDEPENDENCE

@@ -24,7 +24,7 @@ from specify_cli.status_lanes import TERMINAL_LANES
 from specify_cli.frontmatter import FrontmatterError
 from .models import Lane, StatusEvent, WPInnerStateDelta
 from .reducer import SNAPSHOT_FILENAME, reduce
-from .store import EVENTS_FILENAME, StoreError, read_events, read_events_raw
+from .store import EVENTS_FILENAME, StoreError, read_events
 from .wp_metadata import read_authored_wp_frontmatter, wp_task_files
 
 logger = logging.getLogger(__name__)
@@ -410,26 +410,16 @@ def check_drift(feature_dir: Path) -> list[Finding]:
     return findings
 
 
-def check_reviewer_self_approval(feature_dir: Path) -> list[Finding]:
-    """Flag explicit self-review fallback events as review-independence risk."""
-    findings: list[Finding] = []
-    try:
-        from specify_cli.status.lifecycle_events import REVIEWER_SELF_APPROVAL
-    except ImportError:
-        return findings
+def check_reviewer_self_approval(feature_dir: Path, repo_root: Path | None = None) -> list[Finding]:
+    """Flag explicit self-review fallback rows (``ReviewerSelfApproval``) as review-independence risk.
 
-    # The best-effort lifecycle accessor hides OSError as empty history. Doctor
-    # needs the canonical strict raw reader so late failures reach its guard.
-    for event in read_events_raw(feature_dir):
-        if event.get("event_type") != REVIEWER_SELF_APPROVAL:
-            continue
-        payload = event.get("payload", {})
-        if not isinstance(payload, dict):
-            payload = {}
-        wp_id = str(payload.get("wp_id") or event.get("aggregate_id") or "")
-        implementing_actor = str(payload.get("implementing_actor") or "unknown")
-        intended_reviewer = str(payload.get("intended_reviewer") or "unknown")
-        failure_reason = str(payload.get("failure_reason") or "reviewer_failed")
+    Read from the Mission's served history (:func:`specify_cli.status.lifecycle.reviewer_self_approvals`).
+    """
+    from specify_cli.status.lifecycle import reviewer_self_approvals
+
+    findings: list[Finding] = []
+    for payload in reviewer_self_approvals(feature_dir, repo_root):
+        wp_id = str(payload.wp_id or "")
         findings.append(
             Finding(
                 severity=Severity.WARNING,
@@ -437,13 +427,12 @@ def check_reviewer_self_approval(feature_dir: Path) -> list[Finding]:
                 wp_id=wp_id or None,
                 message=(
                     f"{wp_id or 'A work package'} used self-review fallback: "
-                    f"{implementing_actor} approved after intended reviewer "
-                    f"{intended_reviewer} failed ({failure_reason})."
+                    f"{payload.implementing_actor or 'unknown'} approved after intended reviewer "
+                    f"{payload.intended_reviewer or 'unknown'} failed ({payload.failure_reason or 'reviewer_failed'})."
                 ),
                 recommended_action="Re-review with an independent reviewer before merge/release.",
             )
         )
-
     return findings
 
 
@@ -840,7 +829,9 @@ def _collect_log_dependent_findings(
         # Drift replays the event log, so its read failures are log failures.
         findings.extend(_guard_log_read(lambda: check_drift(feature_dir)))
         findings.extend(check_blanked_runtime_slots(snapshot))
-    findings.extend(_guard_log_read(lambda: check_reviewer_self_approval(feature_dir)))
+    # The coordination status dir may hold no meta.json: the Mission is addressed through its PRIMARY dir then.
+    identity_dir = feature_dir if (feature_dir / "meta.json").exists() else repo_root / "kitty-specs" / mission_slug
+    findings.extend(check_reviewer_self_approval(identity_dir, repo_root))
 
     membership: list[Finding] = []
     if events:

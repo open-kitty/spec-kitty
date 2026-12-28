@@ -291,6 +291,7 @@ from .lifecycle import (
     is_mission_completed,
     is_mission_merged,
     merge_marker_at,
+    reviewer_self_approvals,
 )
 from .validate import (
     StatusValidationReadError,
@@ -805,6 +806,7 @@ __all__ = [
     "emit_mission_created",
     "specify_started_payload",
     "is_missing_ledger_refusal",
+    "reviewer_self_approvals",
     "emit_mission_reopened",
     "_resolve_local_actor",
     "emit_reviewer_self_approval",

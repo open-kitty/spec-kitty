@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
+from pathlib import Path
 from typing import Any
 
 from ulid import ULID
 
-__all__ = ["serve_mission_created", "served_history", "served_wire_page", "state_created_ledger"]
+__all__ = ["serve_mission_created", "serve_self_approvals", "served_history", "served_wire_page", "state_created_ledger"]
 
 
 def _row(mission_id: str, event_type: str, at: str, payload: Mapping[str, Any]) -> dict[str, Any]:
@@ -60,3 +61,15 @@ def state_created_ledger(mission_id: str) -> None:
     ledger = getattr(seams[1], "__self__", None) if seams is not None else None
     if isinstance(ledger, PredeterminedLedger):
         ledger.started(mission_id)
+
+
+def serve_self_approvals(ledger: Any, feature_dir: Path, approvals: Iterable[Mapping[str, Any]], *, mission_id: str = "01J6XW9KQT7M0YB3N4R5CQZ2EX") -> None:
+    """Give *feature_dir* a ``meta.json`` naming *mission_id* and serve, by hand, its ``ReviewerSelfApproval`` rows."""
+    import json
+
+    meta = feature_dir / "meta.json"
+    if not meta.exists():
+        meta.write_text(json.dumps({"mission_id": mission_id, "mission_slug": feature_dir.name}), encoding="utf-8")
+    at = "2026-12-28T09:00:00+00:00"
+    rows = [("ReviewerSelfApproval", at, {"mission_slug": feature_dir.name, "fallback_approved": True, "timestamp": at, **approval}) for approval in approvals]
+    ledger.serve("mission_history", mission_id, served_history(mission_id, rows))
