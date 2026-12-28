@@ -49,6 +49,8 @@ public final class MissionFixture {
     /** Where the Python tests' pin of the Open Packs definitions is recorded (its one authority). */
     private static final String PIN_MODULE = "tests/_support/mission_definition.py";
     private static final Pattern OPEN_PACKS_SHA = Pattern.compile("(?m)^OPEN_PACKS_SHA\\s*=\\s*\"([0-9a-f]{40})\"");
+    /** One {@code "<mission-type>": "<pack>",} row of the pin module's {@code PINNED_PACK_OF} table. */
+    private static final String PACK_OF_ROW = "(?m)^\\s*\"%s\"\\s*:\\s*\"([a-z0-9-]+)\"";
 
     private final Path workDir;
     private final Map<String, String> environment;
@@ -85,9 +87,11 @@ public final class MissionFixture {
             gitRepoWithCommit.run();
         }
         succeed(List.of("spec-kitty", "init", "--non-interactive", "--ai", "claude"));
-        Path definitions = pinnedDefinitions();
         for (String missionType : SUPPLIED_MISSION_TYPES) {
-            succeed(List.of("spec-kitty", "mission-type", "add", definitions.resolve(missionType).toString()));
+            // A pack keeps the lifecycle and guards a definition references beside its missions/, so the
+            // type is supplied from its pack root, as the Python fixtures stage it (read_supply).
+            succeed(List.of("spec-kitty", "mission-type", "add", pinnedPackRoot(missionType).toString(),
+                    "--mission-type", missionType));
         }
         if (!git("status", "--porcelain").isBlank()) {
             git("add", "-A");
@@ -122,11 +126,12 @@ public final class MissionFixture {
     }
 
     /**
-     * The pinned copy of the Open Packs Mission Type definitions the Python tests supply
-     * ({@code tests/_support/fixtures/open_packs/<sha>/missions/}), at the revision
-     * {@value #PIN_MODULE} records, so both suites supply the same definitions.
+     * The root of the pinned Open Packs pack that holds {@code missionType}
+     * ({@code tests/_support/fixtures/open_packs/<sha>/packs/<pack>/}), at the revision and from the
+     * pack {@value #PIN_MODULE} records ({@code OPEN_PACKS_SHA}, {@code PINNED_PACK_OF}), so both
+     * suites supply the same definitions.
      */
-    static Path pinnedDefinitions() {
+    static Path pinnedPackRoot(String missionType) {
         Path repoRoot = CliUnderTest.findRepoRoot();
         String module;
         try {
@@ -138,11 +143,16 @@ public final class MissionFixture {
         if (!sha.find()) {
             throw new IllegalStateException("No OPEN_PACKS_SHA in " + PIN_MODULE);
         }
-        Path definitions = repoRoot.resolve("tests/_support/fixtures/open_packs").resolve(sha.group(1)).resolve("missions");
-        if (!Files.isDirectory(definitions)) {
-            throw new IllegalStateException("The pinned Open Packs definitions are missing: " + definitions);
+        Matcher pack = Pattern.compile(String.format(PACK_OF_ROW, Pattern.quote(missionType))).matcher(module);
+        if (!pack.find()) {
+            throw new IllegalStateException("No PINNED_PACK_OF row for " + missionType + " in " + PIN_MODULE);
         }
-        return definitions;
+        Path root = repoRoot.resolve("tests/_support/fixtures/open_packs").resolve(sha.group(1)).resolve("packs")
+                .resolve(pack.group(1));
+        if (!Files.isDirectory(root.resolve("missions").resolve(missionType))) {
+            throw new IllegalStateException("The pinned Open Packs pack does not hold " + missionType + ": " + root);
+        }
+        return root;
     }
 
     private CliResult succeed(List<String> args) {
