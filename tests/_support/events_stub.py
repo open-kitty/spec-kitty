@@ -78,11 +78,19 @@ class EventsStub:
     token: str = field(default_factory=lambda: secrets.token_urlsafe(24))
     requests: list[Recorded] = field(default_factory=list)
     served: dict[str, Any] = field(default_factory=dict)
+    refusals: dict[str, tuple[int, dict[str, Any]]] = field(default_factory=dict)
     _server: ThreadingHTTPServer | None = None
 
     def serve(self, path: str, wire_body: Any) -> None:
         """Supply what a read of *path* (under ``/api/v1``, query included as sent) answers, as the contract's wire JSON."""
         self.served[path if path.startswith(API_PREFIX) else f"{API_PREFIX}{path}"] = wire_body
+
+    def refuse(self, route: str, status: int, code: str, *, reason: str | None = None) -> None:
+        """Answer every write to *route* with the contract's refusal *code* (preset by the test; checked by the fidelity test)."""
+        _, body = _problem(status, code, f"preset refusal of {route}")
+        if reason is not None:
+            body["reason"] = reason
+        self.refusals[route] = (status, body)
 
     @property
     def url(self) -> str:
@@ -114,6 +122,8 @@ def _write_answer(stub: EventsStub, route: str, headers: Mapping[str, str], body
     if known is None:
         return _problem(404, "MISSION_NOT_FOUND", f"no write route {route!r}")
     model_name, needs_key = known
+    if route in stub.refusals:
+        return stub.refusals[route]
     if headers.get(WRITE_PROTOCOL_HEADER) != str(WRITE_SERVICE.protocol_versions[-1]):
         return _problem(400, "PROTOCOL_VERSION_UNSUPPORTED", f"{WRITE_PROTOCOL_HEADER} must be {WRITE_SERVICE.protocol_versions[-1]}")
     if (needs_key and not headers.get("Idempotency-Key")) or (route != "status-log-repairs" and not headers.get("Sent-At")):

@@ -12,6 +12,7 @@ import json
 import urllib.error
 import urllib.request
 from functools import cache
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -111,3 +112,33 @@ def test_an_unsupplied_read_is_the_contracts_not_found(stubbed_events: StubbedEv
     status, answer = _get(stubbed_events.read, f"/missions/{new_mission_id()}")
     assert status == 404
     _assert_conforms("mission-status", "/missions/{missionId}", "get", status, answer)
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "reason"),
+    [(409, "TRANSITION_REJECTED", "stale_previous_event"), (503, "SERVICE_BUSY", None), (409, "STATUS_LOCK_HELD", None)],
+)
+def test_a_preset_write_refusal_is_one_the_contract_names(stubbed_events: StubbedEvents, status: int, code: str, reason: str | None) -> None:  # noqa: F811
+    stubbed_events.write.refuse("mission-rows", status, code, reason=reason)
+    answered_status, answer = _post(stubbed_events.write, "mission-rows", _mission_rows([_ROW], new_mission_id()), _FORM)
+    assert (answered_status, answer["code"]) == (status, code)
+    _assert_conforms("mission-write", "/missions/{missionId}/mission-rows", "post", answered_status, answer)
+
+
+def test_a_preset_refusal_reaches_core_as_its_named_outcome(stubbed_events: StubbedEvents, tmp_path: Path) -> None:  # noqa: F811
+    from specify_cli.status.mission_rows import MissionRowType, mission_row, record_mission_rows
+    from specify_cli.status.row_definition import DefinitionMarkerKind, mission_row_definition
+    from specify_cli.status.write_client import CoreWriteCode, StatusWriteRefused
+
+    stubbed_events.write.refuse("mission-rows", 409, "TRANSITION_REJECTED", reason="stale_previous_event")
+    mission = new_mission_id()
+    row = mission_row(
+        MissionRowType.SPECIFY_STARTED,
+        mission_id=mission,
+        at="2026-12-28T10:00:00+00:00",
+        definition=mission_row_definition(None, marker=DefinitionMarkerKind.UNGOVERNED),
+        payload={"actor": "claude", "mission_slug": "demo"},
+    )
+    with pytest.raises(StatusWriteRefused) as excinfo:
+        record_mission_rows(tmp_path, mission, [row], actor="claude", idempotency_key="k")
+    assert excinfo.value.code is CoreWriteCode.MISSION_ROW_MOVED
