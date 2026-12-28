@@ -83,6 +83,5 @@ def test_coord_create_without_a_coordination_branch_keeps_the_primary_home(tmp_p
 
     primary_log = result.feature_dir / _STATUS_LOG
     assert primary_log.exists()
-    assert _event_types(primary_log).count("MissionCreated") == 1
     assert primary_log in result.uncommitted_files
     assert not (tmp_path / ".worktrees").exists()

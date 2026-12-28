@@ -34,6 +34,8 @@ from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
+
+from tests._support.ledger_harness import PredeterminedLedger
 import typer
 
 from mission_runtime import MissionArtifactKind, MissionTopology, resolve_placement_only
@@ -337,12 +339,12 @@ def _errors(emitted: list[dict[str, object]]) -> list[str]:
 
 
 @pytest.mark.parametrize("topology", COORD_TOPOLOGIES)
-def test_finalize_lifecycle_events_share_the_move_task_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, topology: MissionTopology) -> None:
-    """US2.2: finalize's WPCreated/TasksCompleted land in the SAME coordination
-    log ``move-task`` later appends to — never a second copy in the
-    repository-root checkout. Red at base: ``_emit_local_canonical_events``
-    writes into ``planning_dir`` (the repository-root checkout), so the two
-    event kinds fork into two different logs.
+def test_finalize_lifecycle_events_share_the_move_task_log(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, topology: MissionTopology, predetermined_ledger: PredeterminedLedger
+) -> None:
+    """US2.2: finalize's WPCreated/TasksCompleted go to the Mission's ledger (the write seam), never
+    to a local log: no row in the repository-root checkout, and the coordination log ``move-task``
+    appends to keeps only work-package rows.
     """
     coord = make_coord_mission(tmp_path, topology, slug="wp15-us22")
     _write_coord_finalize_fixture(coord)
@@ -360,13 +362,11 @@ def test_finalize_lifecycle_events_share_the_move_task_log(tmp_path: Path, monke
     success = _success_payload(emitted)
     assert success["bootstrap"]["newly_seeded"] >= 1
 
+    sent = [str(row.actual_instance.event_type) for _what, _mission, request, _key in predetermined_ledger.writes for row in request.rows]
+    assert {"WPCreated", "TasksCompleted"} <= set(sent), sent
     coord_log = coord.coord_mission_dir / "status.events.jsonl"
-    assert coord_log.exists(), "finalize's lifecycle events must land in the coordination Mission dir"
     coord_rows = [json.loads(line) for line in coord_log.read_text(encoding="utf-8").splitlines() if line.strip()]
-    coord_event_types = {row.get("event_type") for row in coord_rows}
-    assert "WPCreated" in coord_event_types or any("WPCreated" in str(row) for row in coord_rows), (
-        f"WPCreated must be recorded in the coordination log; rows={coord_rows}"
-    )
+    assert not [row for row in coord_rows if row.get("event_type")], f"no lifecycle row is written to the coordination log; rows={coord_rows}"
 
     root_rows_after = root_log.read_text(encoding="utf-8") if root_log.exists() else None
     assert root_rows_after == root_rows_before, (

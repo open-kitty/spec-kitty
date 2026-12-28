@@ -829,6 +829,11 @@ def _create_mission_core_impl(
         meta=meta_build.meta,
     )
 
+    if coord_seed.status_dir is None:
+        # No coordination surface holds the status log (a topology without one, or a skipped
+        # coordination mint): it keeps its primary home, present from birth as the scaffold reports it.
+        (scaffold.feature_dir / "status.events.jsonl").touch(exist_ok=True)
+
     result: MissionCreationResult = _build_create_result(
         scaffold=scaffold,
         commit_outcome=commit_outcome,

@@ -220,7 +220,7 @@ def test_tracking_probe_launch_failure_preserves_scaffold(tmp_path: Path, monkey
 
 
 def test_persistence_failure_retains_scaffold_for_resume_probe(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The documented non-disposable path: local MissionCreated persistence fails.
+    """The documented non-disposable path: the ``MissionCreated`` write fails.
 
     Its error text tells the operator NOT to retry and to use
     ``agent mission check-prerequisites``, which reads the scaffold. So the
@@ -233,8 +233,8 @@ def test_persistence_failure_retains_scaffold_for_resume_probe(tmp_path: Path, m
     def _persist_explodes(*_args: object, **_kwargs: object) -> None:
         raise RuntimeError("injected MissionCreated persistence failure")
 
-    monkeypatch.setattr("specify_cli.status.emit_mission_created_local", _persist_explodes)
-    with pytest.raises(Exception, match="MissionCreated persistence failed"):
+    monkeypatch.setattr("specify_cli.status.emit_mission_created", _persist_explodes)
+    with pytest.raises(Exception, match="MissionCreated could not be recorded"):
         create_mission_core(tmp_path, "keep-for-probe", allow_worktree_context=True, **{"mission": "software-dev", **_mission_summary("keep-for-probe")})
 
     survivors = _scaffolds(tmp_path)
