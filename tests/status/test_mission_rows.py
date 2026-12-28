@@ -161,6 +161,7 @@ def test_a_row_for_a_mission_with_no_ledger_is_refused_and_nothing_is_sent(stubb
     with pytest.raises(MissionRowRefused) as excinfo:
         record_mission_rows(tmp_path, mission, [_specify_started(mission)], actor="claude", idempotency_key="k")
     assert excinfo.value.error_code == MissionRowRefused.LEDGER_NOT_FOUND
+    assert "12.x release" in str(excinfo.value) and "kitty-events/" in str(excinfo.value), "the message names both FR-004 routes"
     assert stubbed_events.write.writes() == []
 
 

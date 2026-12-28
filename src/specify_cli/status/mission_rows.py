@@ -82,6 +82,7 @@ class MissionRowRefused(StructuredError):
     #: The Mission recorded no definition, so no row can name the one it was made under (every 4.0 Mission records one).
     NO_DEFINITION = "MISSION_ROW_NO_DEFINITION"
     #: The Mission has no ledger and the write does not start one: only ``MissionCreated`` starts a ledger (FR-004).
+    #: The message names both routes FR-004 gives: an earlier Core's Mission is finished on 12.x; this Core's lacks kitty-events/.
     LEDGER_NOT_FOUND = "MISSION_LEDGER_NOT_FOUND"
 
     def __init__(self, code: str, message: str) -> None:
@@ -148,7 +149,9 @@ def _require_ledger(repo_root: Path, mission_id: str) -> None:
             raise
         raise MissionRowRefused(
             MissionRowRefused.LEDGER_NOT_FOUND,
-            f"Mission {mission_id} has no ledger in the Events services, and only MissionCreated starts one; nothing was sent",
+            f"Mission {mission_id} has no ledger in the Events services, and only `agent mission create` starts one; nothing was sent. "
+            "If an earlier Core made this Mission, finish or close it on a 12.x release (or re-log it as Events' guidance describes). "
+            "If this Core made it, its ledger storage (kitty-events/) is not in this checkout.",
         ) from None
 
 
