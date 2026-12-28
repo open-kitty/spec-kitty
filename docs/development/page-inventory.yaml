@@ -1106,6 +1106,12 @@
   owning_workstream: none
   current_target: true
   notes: null
+- path: docs/adr/4.x/2026-12-28-1-core-runs-pack-guard-code-only-under-a-project-grant.md
+  tag: current
+  divio_type: none
+  owning_workstream: none
+  current_target: true
+  notes: null
 - path: docs/adr/4.x/README.md
   tag: current
   divio_type: none
@@ -2009,6 +2015,12 @@
 - path: docs/contracts/README.md
   tag: current
   divio_type: none
+  owning_workstream: none
+  current_target: true
+  notes: null
+- path: docs/contracts/guard-runner.md
+  tag: current
+  divio_type: reference
   owning_workstream: none
   current_target: true
   notes: null

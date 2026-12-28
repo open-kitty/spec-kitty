@@ -3297,6 +3297,17 @@ pages:
     - {slug: "what-is-kept", text: "What is kept", level: 2}
     - {slug: "not-decided-here", text: "Not decided here", level: 2}
     - {slug: "references", text: "References", level: 2}
+  - path: "docs/adr/4.x/2026-12-28-1-core-runs-pack-guard-code-only-under-a-project-grant.md"
+    title: "ADR: Core runs pack-supplied guard code only under a project grant"
+    divio_type: "none"
+    abstract: "An asset guard runs only under a project grant, from the Mission's fingerprinted copy, under guard/1, as a bounded child process; its four outcomes stay distinct."
+    anchors:
+    - {slug: "context", text: "Context", level: 2}
+    - {slug: "decision", text: "Decision", level: 2}
+    - {slug: "consequences", text: "Consequences", level: 2}
+    - {slug: "alternatives-rejected", text: "Alternatives rejected", level: 2}
+    - {slug: "open-questions", text: "Open questions", level: 2}
+    - {slug: "references", text: "References", level: 2}
   - path: "docs/adr/4.x/README.md"
     title: "4.x Architectural Decision Records"
     divio_type: "none"
@@ -6383,6 +6394,15 @@ pages:
     anchors:
     - {slug: "files", text: "Files", level: 2}
     - {slug: "validation", text: "Validation", level: 2}
+  - path: "docs/contracts/guard-runner.md"
+    title: "Guard runner (guard/1)"
+    divio_type: "reference"
+    abstract: "Core's side of Charter's guard/1 interface: how an asset guard is invoked and how its result maps to passed, failed, unavailable or unauthorised."
+    anchors:
+    - {slug: "invocation", text: "Invocation", level: 2}
+    - {slug: "outcomes", text: "Outcomes", level: 2}
+    - {slug: "not-enforced", text: "Not enforced", level: 2}
+    - {slug: "provenance", text: "Provenance", level: 2}
   - path: "docs/contracts/handoff-packet-v1.md"
     title: "Handoff Packet v1"
     divio_type: "reference"
