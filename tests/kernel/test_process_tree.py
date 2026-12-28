@@ -9,6 +9,8 @@ import os
 import sys
 import textwrap
 import time
+import types
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
@@ -167,3 +169,79 @@ def test_the_worst_case_stays_inside_the_limit_plus_two_seconds(tmp_path: Path) 
 
     assert result.timed_out is True
     assert time.monotonic() - started < 3.0
+
+
+# --- Windows tree kill: the command line, observed by patching (no Windows here) -----------------
+#
+# These prove what ``signal_process_tree`` asks Windows to do: ``taskkill /T /F`` on every request,
+# and the fallback when taskkill fails. They cannot prove on Linux that taskkill then ends a real
+# grandchild: the ``windows_ci`` timeout tests run a real taskkill on Windows, but on a child with no
+# grandchild, and the grandchild tests above are POSIX only.
+
+
+class _Child:
+    pid = 4242
+
+    def __init__(self, *, alive: bool = True) -> None:
+        self.alive = alive
+        self.calls: list[str] = []
+
+    def poll(self) -> int | None:
+        return None if self.alive else 0
+
+    def terminate(self) -> None:
+        self.calls.append("terminate")
+
+    def kill(self) -> None:
+        self.calls.append("kill")
+
+
+def _patched_windows(monkeypatch: pytest.MonkeyPatch, returncode: int) -> list[tuple[str, ...]]:
+    import subprocess
+
+    import kernel.process_tree as process_tree
+
+    commands: list[tuple[str, ...]] = []
+
+    def fake_run(command: Sequence[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        commands.append(tuple(command))
+        return subprocess.CompletedProcess(command, returncode=returncode, stdout="", stderr="")
+
+    # The module's own ``os`` and ``subprocess`` are replaced, not the real modules: pytest itself must
+    # keep running on POSIX ``os`` while the code under test sees Windows.
+    monkeypatch.setattr(process_tree, "os", types.SimpleNamespace(name="nt"))
+    monkeypatch.setattr(process_tree, "subprocess", types.SimpleNamespace(run=fake_run))
+    return commands
+
+
+@pytest.mark.unit
+@pytest.mark.fast
+@pytest.mark.parametrize("force", [False, True], ids=["term", "kill"])
+def test_on_windows_every_tree_signal_is_a_forced_tree_kill(monkeypatch: pytest.MonkeyPatch, force: bool) -> None:
+    # A console child ignores the polite ``taskkill /T`` (WM_CLOSE). The fallback then killed only the
+    # child, orphaning its grandchildren, which the later ``/T /F`` no longer reached through it.
+    from kernel.process_tree import signal_process_tree
+
+    commands = _patched_windows(monkeypatch, returncode=0)
+    child = _Child()
+
+    signal_process_tree(child, force=force)
+
+    assert commands == [("taskkill", "/PID", "4242", "/T", "/F")]
+    assert child.calls == []
+
+
+@pytest.mark.unit
+@pytest.mark.fast
+@pytest.mark.parametrize("force", [False, True], ids=["term", "kill"])
+def test_on_windows_a_failed_tree_kill_kills_a_child_still_alive_and_spares_one_already_gone(monkeypatch: pytest.MonkeyPatch, force: bool) -> None:
+    from kernel.process_tree import signal_process_tree
+
+    _patched_windows(monkeypatch, returncode=128)
+    alive, gone = _Child(), _Child(alive=False)
+
+    signal_process_tree(alive, force=force)
+    signal_process_tree(gone, force=force)
+
+    assert alive.calls == ["kill"]
+    assert gone.calls == []

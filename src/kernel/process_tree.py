@@ -6,14 +6,18 @@ asset-guard runner (``specify_cli.status.guards.asset_runner``).
 - :func:`launch_process_group` starts a child in a new session on POSIX
   (``start_new_session=True``) or a new process group on Windows (``CREATE_NEW_PROCESS_GROUP``).
 - :func:`signal_process_tree` signals that child's whole tree: ``killpg`` TERM or KILL on POSIX,
-  ``taskkill /T`` (``/F`` to force) on Windows. It never signals a process outside the child's group.
+  ``taskkill /T /F`` on Windows, where no TERM reaches a console tree. It never signals a process outside
+  the child's group.
 - :func:`terminate_and_reap` asks the tree to stop, escalates after a grace period and reaps the
   child, never waiting unboundedly on a pipe a grandchild that left the group still holds.
 - :func:`run_bounded` runs one command to completion or to its deadline with bytes on stdin and
   capped output, and reports what happened as a :class:`BoundedResult`.
 
 A grandchild that leaves the group itself (it calls ``setsid``) is out of reach of a group kill;
-this module bounds the caller's wait on it, and does not claim to kill it.
+this module bounds the caller's wait on it, and does not claim to kill it. Two further limits apply
+on Windows: ``taskkill /T`` walks parent PIDs from a live child, so a grandchild whose parent has
+already exited cannot be reached; and once the child has exited by itself, killing "what is left of
+the group" does nothing there.
 """
 
 from __future__ import annotations
@@ -88,17 +92,20 @@ def signal_process_tree(
     platform: str | None = None,
     windows_tree_kill: TreeKill = run_windows_taskkill,
 ) -> None:
-    """Signal the process group created for *process*: TERM, or KILL when *force*."""
+    """Signal the process group created for *process*: TERM, or KILL when *force* (POSIX).
+
+    On Windows every request is ``taskkill /T /F``. Windows has no TERM a console child heeds: a
+    ``taskkill /T`` without ``/F`` asks its windows to close, which a console process ignores, and the
+    fallback then ended only the child, orphaning its grandchildren where a later ``/T /F``, which
+    walks the tree from the child, no longer reached them. So the first request ends the tree.
+    """
     platform = platform or os.name
     if platform == "nt":
-        command = ["taskkill", "/PID", str(process.pid), "/T"]
-        if force:
-            command.append("/F")
-        result = windows_tree_kill(command)
+        result = windows_tree_kill(["taskkill", "/PID", str(process.pid), "/T", "/F"])
         if result.returncode != 0 and process.poll() is None:
             # taskkill can race a child that is exiting by itself. If it fails while the child
-            # is still alive, at least signal that child; never widen to other host processes.
-            (process.kill if force else process.terminate)()
+            # is still alive, at least kill that child; never widen to other host processes.
+            process.kill()
         return
     try:
         os.killpg(process.pid, signal.SIGKILL if force else signal.SIGTERM)
@@ -115,6 +122,8 @@ def terminate_and_reap(
     signal_tree: SignalTree = signal_process_tree,
 ) -> tuple[AnyStr, AnyStr]:
     """Ask *process*'s tree to stop, escalate to KILL after *grace_s*, and reap the child.
+
+    On Windows both steps are the forced tree kill (``taskkill /T /F``), so the first grace is only the reap wait and the second taskkill is a no-op.
 
     Returns whatever ``wait`` drained, or ``(empty, empty)`` when a grandchild that left the
     group keeps the pipes open: the dead child is then reaped by PID instead of draining forever.
@@ -205,7 +214,10 @@ def _wait_for_exit_or_event(process: subprocess.Popen[bytes], deadline: float, e
 
 
 def _stop_tree(process: subprocess.Popen[bytes], grace_s: float, signal_tree: SignalTree) -> None:
-    """TERM the tree, KILL it after *grace_s*, and reap the child within another *grace_s*."""
+    """TERM the tree, KILL it after *grace_s*, and reap the child within another *grace_s*.
+
+    On Windows both steps are the forced tree kill (``taskkill /T /F``), so the first grace is only the reap wait and the second taskkill is a no-op.
+    """
     if process.poll() is None:
         signal_tree(process, force=False)
         with contextlib.suppress(subprocess.TimeoutExpired):
@@ -239,6 +251,7 @@ def run_bounded(
     Worst case, the call returns within ``timeout_s + 3 * grace_s`` plus thread scheduling: one
     grace after TERM, one after KILL, and one shared by both pipe readers (a grandchild that left
     the group can hold the pipes open). At the default grace of 0.5 s that is the limit plus 1.5 s.
+    On Windows both steps are the forced tree kill (``taskkill /T /F``), so the first grace is only the reap wait and the second taskkill is a no-op.
     """
     started = time.monotonic()
     deadline = started + timeout_s

@@ -655,10 +655,7 @@ def test_windows_signal_targets_owned_descendant_tree(
         windows_tree_kill=_taskkill,
     )
 
-    expected = ("taskkill", "/PID", str(process.pid), "/T")
-    if force:
-        expected += ("/F",)
-    assert commands == [expected]
+    assert commands == [("taskkill", "/PID", str(process.pid), "/T", "/F")]
     assert process.terminated is False
     assert process.killed is False
 

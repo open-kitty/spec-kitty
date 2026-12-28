@@ -150,7 +150,7 @@ class _WindowsProcess:
 
 
 @pytest.mark.windows_ci
-def test_windows_taskkill_contract_uses_tree_then_force_escalation() -> None:
+def test_windows_taskkill_contract_forces_the_tree_kill_on_every_request() -> None:
     """The existing ci-windows marker collector discovers this exact node."""
     process = _WindowsProcess()
     commands: list[tuple[str, ...]] = []
@@ -172,8 +172,9 @@ def test_windows_taskkill_contract_uses_tree_then_force_escalation() -> None:
         windows_tree_kill=taskkill,
     )
 
+    # A console tree heeds no polite taskkill: both the TERM step and the KILL step end the tree.
     assert commands == [
-        ("taskkill", "/PID", "4242", "/T"),
+        ("taskkill", "/PID", "4242", "/T", "/F"),
         ("taskkill", "/PID", "4242", "/T", "/F"),
     ]
     assert process.terminated is False
