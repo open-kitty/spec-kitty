@@ -36,7 +36,7 @@ Core 4.0 removed the dossier package (`specify_cli.dossier`), `spec-kitty reconc
 | | |
 |---|---|
 | **Definition** | A file older versions wrote at `<Mission directory>/.kittify/dossiers/<mission_slug>/snapshot-latest.json`: the artifacts present at one moment, a completeness status and a parity hash. |
-| **Note** | Core no longer writes or reads this file. Repositories begun on an older version still hold these files, some of them tracked. The ignore rules for `.kittify/dossiers/` stay, and the dirty-state checks still skip the file (`is_dossier_snapshot` in `src/specify_cli/status/preflight.py`), so a leftover snapshot never blocks a transition. The files can be deleted. |
+| **Note** | Core no longer writes or reads this file. Repositories begun on an older version still hold these files, some of them tracked. The ignore rules for `.kittify/dossiers/` stay, and the dirty-state checks still skip the file (`is_dossier_snapshot` in `src/specify_cli/status/preflight.py`), so a leftover snapshot does not block a status transition. An untracked one stays ignored by git. A tracked one is an ordinary tracked file: remove it with `git rm` and a commit. Modified or deleted without a commit, it makes `accept` refuse with `PATH_UNROUTABLE`. |
 | **Context** | Dossier |
 | **Status** | deprecated |
 | **Applicable to** | `1.x`, `2.x` |
