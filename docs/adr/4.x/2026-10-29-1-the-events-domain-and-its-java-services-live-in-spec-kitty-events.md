@@ -5,12 +5,12 @@ status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-10-29'
-updated: '2026-12-19T00:00:00Z'
+updated: '2026-12-25T00:00:00Z'
 ---
 
 # The events domain and its Java services live in spec-kitty-events; core consumes a released, pinned service
 
-**Status:** Accepted (2026-10-29). The decision was made by the operator with the Spec Kitty CEO on 2026-10-29; the operator signed off this record, its *(derived)* clauses included, the same day. Amended 2026-10-30, 2026-10-31, 2026-12-18 and 2026-12-19; see the amendments at the end. The 2026-12-18 amendment makes native builds optional, after ADR 2026-10-22-1 Amendment 2026-12-18. The 2026-12-19 amendment retires the companion wheel of Amendment 2026-10-31 and the install slot of D-4.
+**Status:** Accepted (2026-10-29). The decision was made by the operator with the Spec Kitty CEO on 2026-10-29; the operator signed off this record, its *(derived)* clauses included, the same day. Amended 2026-10-30, 2026-10-31, 2026-12-18, 2026-12-19 and 2026-12-25; see the amendments at the end. The 2026-12-18 amendment makes native builds optional, after ADR 2026-10-22-1 Amendment 2026-12-18. The 2026-12-19 amendment retires the companion wheel of Amendment 2026-10-31 and the install slot of D-4. The 2026-12-25 amendment supersedes D-6: Core reads and writes status only through the services, which own their ledgers.
 
 > **What was ruled and what is derived.**
 > - **Ruled by the operator (2026-10-29):**
@@ -278,5 +278,26 @@ Nothing else in this record changes.
 **Correction to Amendment 2026-12-18.** Its open question, whether to keep publishing an empty macOS platform wheel, rested on a misreading: the build never made an empty platform wheel. The question no longer applies, because no companion is built.
 
 **What this does not decide.** How service artefacts should reach consumers is open, and is tracked as a release blocker in #8363. The decision there is not limited to reinstating a companion.
+
+Nothing else in this record changes.
+
+## Amendment 2026-12-25: the services own status ledgers; D-6 is superseded
+
+**Status of this amendment.** Written on the Operator's rulings of 2026-12-25, recorded as Decision Moments `01MAQ93ANZXV38N132XNQ5M67K` (the read route), `01MAQE78YVFPFHC1SV2XDPKB4P` (ledger location) and `01MAQE7HSRH8VBEY1CEB12AAJY` (history persistence) in Mission `authored-states-and-asset-guards-01MAPJKZ` (spec constraint C-008). It takes effect when the Operator merges it. It supersedes D-6, and the "never launched by the CLI" policy for the read service in D-5 and in Amendment 2026-10-30. Those texts stay as written; where they disagree with this amendment, this amendment governs.
+
+**Decision.**
+
+- **D-6 is superseded.** The read service is no longer pinned for CI conformance only. Core reads and writes status only through the Events read and write services and their released clients, and the CLI launches both. Core keeps no file parser for status.
+- **Bounded by a configured root, with no git.** Each service is bounded by a configured root. Core does no git work for status: no commit, merge driver or committed-log guard for the ledgers.
+- **Events owns ledger location and persistence.** Core never addresses ledger files, their location or their persistence. Where and how ledgers persist, including how history reaches another checkout, is Events' to define; consumers choose through the service's configuration (a single per-repository directory is one configuration).
+- **Continuity is essential; clone-local portability depends on the arrangement.** Another checkout must be able to recover authoritative history through the configured service. Whether history also travels with a clone depends on the persistence arrangement the Operator selects, and is not claimed beyond it (spec C-008).
+- **Ledgers are addressed by `mission_id`**, as the Events 13.0.0 follow-up contract defines (spec C-008); this is that contract's term, not one of the rulings above.
+- **The charter states the client side that stays in core** (External Contract Packages): the EventBridge port, the service launcher and the pinned clients.
+- **Earlier clauses this amendment overrides**, named for readers; each stays as written:
+  - D-5's "Reads keep working with no binary present": status reads go through the read service, and Core keeps no file parser (`01MAQ93ANZXV38N132XNQ5M67K`).
+  - D-5's write-service policy "one per git common dir": the services are bounded by a configured root, and Core does no git work for status (`01MAQE7HSRH8VBEY1CEB12AAJY`).
+  - D-7's list of what stays in core: where it differs from the charter's list above, the charter's list governs.
+
+**What this does not decide.** A service shared by several projects, with activation-based registration, is separate design work (spec-kitty-events #417). Per `01MAQ93ANZXV38N132XNQ5M67K`, reads move to the read service in the same release as the write switch.
 
 Nothing else in this record changes.
