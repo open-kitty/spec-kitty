@@ -1514,6 +1514,29 @@
       "status": "resolved",
       "step_id": null,
       "summary_json": null
+    },
+    {
+      "created_at": "2026-12-28T20:47:19.905544Z",
+      "decision_id": "01MAZ6GPV1749SGVRRJNA0XTSP",
+      "final_answer": "The CLI test is the correct command sent to the service API through the client, with the service stubbed; the service is responsible for working correctly and the CLI need not replicate that validation.",
+      "input_key": "pr4-cli-tests-vs-services",
+      "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
+      "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
+      "opened_by": "stijn",
+      "options": [
+        "Real services + trim",
+        "Rework them first"
+      ],
+      "origin_flow": "plan",
+      "other_answer": true,
+      "question": "After PR4, how do CLI child-process tests that write status run against the Events services?",
+      "rationale": "Operator ruling 2026-12-28 (AskUserQuestion, write-in). Applied as explicit service addressing (production capability) plus a recording stub validating requests against the pinned contract; ledger-behaviour tests via the CLI are displaced to spec-kitty-events.",
+      "resolved_at": "2026-12-28T20:47:25.249054Z",
+      "resolved_by": "stijn",
+      "slot_key": "pr4-cli-tests-vs-services",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
     }
   ],
   "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
