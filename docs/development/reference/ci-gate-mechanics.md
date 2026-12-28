@@ -850,47 +850,37 @@ exactly what they expect.
 The `mission-status` and `mission-write` contracts, their tools and the Mission Status API service
 live in `spec-kitty-events` (`contracts/`, `service/`; ADR
 [`2026-10-29-1`](../../adr/4.x/2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md)),
-which builds, checks and releases them on its `service-v*` line. Core keeps only the five handoff
-fixtures `contracts/fixtures/fixture_0*.json` and pins one release in
-`pins/read-service.source.yaml` (#6915). The contract tests in core read the pinned
-`contract-bundles`, `contract-tools` and `conformance-fixtures` extras, which `make sync-services`
-(`make dev-setup` fetches the extras only) and the `.github/actions/sync-services` action fetch and
-digest-verify; `tests/pinned_service_assets.py` fails closed when they are missing.
+which builds, checks and releases them (since Events 13 on its `v*` tag line). Core keeps only the five handoff
+fixtures `contracts/fixtures/fixture_0*.json` and pins one release of each service in
+`pins/write-service.source.yaml` and `pins/read-service.source.yaml` (#6915). Core consumes the
+contracts through the generated client packages (`openkitty-events-mission-write-client`,
+`openkitty-events-mission-status-client`) and pins the services' `contracts` and `contract_tools`
+extras, which `make sync-services` (`make dev-setup` fetches the extras only) and the
+`.github/actions/sync-services` action fetch and digest-verify; `tests/pinned_service_assets.py`
+fails closed when they are missing. Core's 0.1 Python mission-status reference reader and its
+contract suites, the mission-write shape suite and the nightly corpus compare were retired at the
+Events 13 cut (Operator ruling 2026-12-28): the generated clients driven against the pinned services
+are the contract check.
 
 ### What runs where
 
 - **`tests (contract tools)`** (`tests-contract-tools` in `ci-router.yml`, a required check
-  through `router-gate`): `pytest -m "corpus and not windows_ci" tests/contract` minus three
-  `--ignore` modules, after the sync-services action. It runs when the `corpus` filter group
-  matches (`contracts/fixtures/**`, `pins/**`) or the `contract_tools` group matches
-  (`tests/contract/**`, `pins/**`, `scripts/sync_services.py`, the sync-services action,
-  `tests/pinned_service_assets.py`, the lock and pytest configuration, `tests/conftest.py` and the
-  `src/` modules the mission-status reference reader imports, spelled `**/<module path>` so the
-  group stays non-src). Unmarked `tests/contract` modules run in the module matrix.
-- **The reality check and its payload helper** (`tests/contract/test_mission_status_reality.py`
-  and `tests/contract/test_mission_status_payloads.py`) read the committed corpus and run in
-  `tests (corpus-blocking)` (`tests-corpus-blocking`), together with the example round trip,
-  `tests/integration/test_mission_review_contract_gate.py`,
-  `tests/specify_cli/migration/test_corpus_wp_snapshot_parity.py` and one performance class.
-  The modules of both router jobs are deselected from the Packs advisory corpus run, so each runs
-  once. `tests/ci/test_contracts_routing.py` fails when a corpus-marked `tests/contract` module is
-  run by neither router job, or by both, and when Packs deselects a module that does not exist.
-  **The reality check reads the repository's primary worktree**, not the checkout that imports it
-  (`oracles.primary_worktree_root`; #6966). The Mission resolver answers a coord-less or
-  un-backfilled Mission's read directory with the primary worktree, so a check rooted at the
-  checkout would enumerate one `kitty-specs/` tree and read Missions out of another whenever the
-  checkout is a linked worktree — the drift read then refuses the whole report with
-  `500 drift_scan_unreadable` and the Project read reports an `outside root` fallback the oracle
-  never derives. From a `git worktree` the check therefore judges the primary worktree's corpus, so a
-  corpus change made in a linked worktree — committed or not — is not seen there; it is covered by the
-  corpus-blocking CI job on the PR (whose checkout is the primary worktree) and after the change lands.
-  From the primary checkout (CI, a plain clone) the root, the corpus and the pass counts are exactly
-  as before. When git cannot name the primary worktree (no git, not a repository, an empty or failed
-  listing) the checkout root is used and the linked-worktree mixing can return — the module must still
-  collect there.
-- **The nightly corpus compare** (`mission-status-corpus` in `ci-nightly.yml`) starts the pinned
-  native read-service binary and compares it with the Python reference over the whole corpus, with
-  no exemption list (`scripts/ci/mission_status_corpus_compare.py`).
+  through `router-gate`): Core's contract check against Events, after the sync-services action
+  (service builds and extras): `tests/status/test_events_client_seams.py` (the generated clients
+  through Core's seams against the pinned write and read services),
+  `tests/specify_cli/services/test_launch_protocol.py` and
+  `tests/contract/test_pinned_service_assets.py`. It runs when the `contract_tools` group matches:
+  `pins/**`, `scripts/sync_services.py`, the sync-services action, `tests/pinned_service_assets.py`,
+  the lock and pytest configuration, `tests/conftest.py`, the job's own test files and fixture, and
+  Core's launchers and client seams, spelled `**/<module path>` so the group stays non-src. The
+  module shards run the same files when their own `src/` changes.
+- **`tests (corpus-blocking)`** runs the corpus-marked `tests/contract/test_example_round_trip.py`,
+  `tests/integration/test_mission_review_contract_gate.py` and
+  `tests/specify_cli/migration/test_corpus_wp_snapshot_parity.py`; Packs' advisory corpus run
+  deselects them, so each runs once. `tests/ci/test_contracts_routing.py` fails when a
+  corpus-marked `tests/contract` module is not named by that job, when Packs deselects a module
+  that does not exist, and when a pin, the lock or a launcher/seam change does not select
+  `tests (contract tools)`.
 - **Pins.** `tests/ci/test_service_pins_gate.py` checks every committed pin; `release.yml`
   fetches and checks the service pins before it builds (`scripts/sync_services.py --service all
   --check`) and asserts the wheel carries the pins and no service binary.
@@ -899,44 +889,22 @@ digest-verify; `tests/pinned_service_assets.py` fails closed when they are missi
   retired `contracts.yml`, `contracts-release.yml` and `mission-status-api.yml` workflows come
   back, or if a CI, build or script file names them.
 
-### A reader or test-only change selects no corpus job
-
-- **Trips it:** a pull request that edits a status reader the reality check imports
-  (anything under `src/specify_cli/status/**`), the reality check's own test files or
-  fixture, or a Mission's `meta.json` or `status.events.jsonl`. The router's `corpus`
-  group matches `contracts/fixtures/**` and `pins/**` but none of those, so `tests (corpus-blocking)`, the job
-  that runs the reality check, is not selected. An edit under `tests/contract/**`
-  selects `tests (contract tools)` through the `contract_tools` group, which does not
-  run the reality check. The Packs run on a push to `main` does not help: `packs.yml`
-  passes `--deselect` for every `tests/contract` module that runs in a router job, so
-  the `built-in-corpus-suite` never runs them.
-- **Symptom:** a green pull request. The drift is first seen by the nightly run
-  (`ci-nightly.yml`, job `interpreter-matrix-shard-4`, which runs `tests/contract`,
-  scheduled daily at 03:17 UTC), up to a day later. This is an accepted risk, tracked
-  in issue #5623: status-reader drift is caught by the nightly run, not on the
-  pull request. It was seen on a real pull request, which needed a manual router run.
-- **Fix / repro:** run the check before pushing:
-  `PWHEADLESS=1 .venv/bin/python -m pytest -q tests/contract/test_mission_status_reality.py`,
-  and dispatch the router in full mode on the branch:
-  `gh workflow run ci-router.yml -f mode=full --ref <branch>`.
-
 ### Mission Status API workflow
 
 Retired with core's copy of the service (#6915): the Mission Status API's build, native legs,
 lock-interop job and release run in `spec-kitty-events` (`.github/workflows/service.yml`,
-`service-release.yml`). Core runs the nightly corpus compare against the pinned binary (above).
+`service-release.yml`). Core's nightly corpus compare against the pinned binary was retired with
+the Python reference reader at the Events 13 cut.
 
 ### What only a merge can confirm
 
 - CI Aggregate is triggered by `workflow_run`, and GitHub runs the copy of
   such a workflow that is on the default branch. A change to the workflows it lists
   cannot be tested from a pull request; confirm it on the first run after the merge.
-- The Packs `built-in-corpus-suite` does **not** run the reality check or the other
-  contract tests on a push to `main`: it deselects them, because the router job
-  `tests (corpus-blocking)` owns the reality check and the router job
-  `tests (contract tools)` owns the rest. The runs after the merge that execute
-  them are the router on `main` (each job runs only for a change that selects it) and
-  the nightly shard 4.
+- The Packs `built-in-corpus-suite` does **not** run the corpus-blocking modules on a
+  push to `main`: it deselects them, because the router job `tests (corpus-blocking)`
+  owns them. The runs after the merge that execute them are the router on `main` (each
+  job runs only for a change that selects it) and the nightly shard 4.
 - A release tag is a maintainer act and is never pushed from a pull request.
 
 ## See also

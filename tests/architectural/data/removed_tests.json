@@ -17036,6 +17036,140 @@
       "subject": "conformance-fixtures goldens (artifact conformance)",
       "reason": "compared Core's Python mission-status reference readers with the conformance-fixtures asset, which spec-kitty-events 13 no longer publishes (Operator ruling 'Drop it'); the generated clients are the conformance surface",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/test_mission_status_artifacts.py",
+      "kind": "retired",
+      "subject": "mission-status artifacts reader (0.1 contract)",
+      "reason": "checked Core's 0.1 Python mission-status/mission-write contract shapes, which the Events 13 bundle (v13.0.0-rc.1) no longer carries; Operator ruling 2026-12-28 'Retire them in WP05': Core consumes the generated Events clients, and the clients plus the real-service tests in tests/status/test_events_client_seams.py are the contract check now",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/test_mission_status_detail.py",
+      "kind": "retired",
+      "subject": "mission-status detail reader (0.1 contract)",
+      "reason": "checked Core's 0.1 Python mission-status/mission-write contract shapes, which the Events 13 bundle (v13.0.0-rc.1) no longer carries; Operator ruling 2026-12-28 'Retire them in WP05': Core consumes the generated Events clients, and the clients plus the real-service tests in tests/status/test_events_client_seams.py are the contract check now",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/test_mission_status_drift.py",
+      "kind": "retired",
+      "subject": "mission-status drift reader (0.1 contract)",
+      "reason": "checked Core's 0.1 Python mission-status/mission-write contract shapes, which the Events 13 bundle (v13.0.0-rc.1) no longer carries; Operator ruling 2026-12-28 'Retire them in WP05': Core consumes the generated Events clients, and the clients plus the real-service tests in tests/status/test_events_client_seams.py are the contract check now",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/test_mission_status_ops.py",
+      "kind": "retired",
+      "subject": "mission-status ops reader (0.1 contract)",
+      "reason": "checked Core's 0.1 Python mission-status/mission-write contract shapes, which the Events 13 bundle (v13.0.0-rc.1) no longer carries; Operator ruling 2026-12-28 'Retire them in WP05': Core consumes the generated Events clients, and the clients plus the real-service tests in tests/status/test_events_client_seams.py are the contract check now",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/test_mission_status_payloads.py",
+      "kind": "retired",
+      "subject": "mission-status payload reader (0.1 contract)",
+      "reason": "checked Core's 0.1 Python mission-status/mission-write contract shapes, which the Events 13 bundle (v13.0.0-rc.1) no longer carries; Operator ruling 2026-12-28 'Retire them in WP05': Core consumes the generated Events clients, and the clients plus the real-service tests in tests/status/test_events_client_seams.py are the contract check now",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/test_mission_status_project.py",
+      "kind": "retired",
+      "subject": "mission-status project reader (0.1 contract)",
+      "reason": "checked Core's 0.1 Python mission-status/mission-write contract shapes, which the Events 13 bundle (v13.0.0-rc.1) no longer carries; Operator ruling 2026-12-28 'Retire them in WP05': Core consumes the generated Events clients, and the clients plus the real-service tests in tests/status/test_events_client_seams.py are the contract check now",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/test_mission_status_reality.py",
+      "kind": "retired",
+      "subject": "mission-status reality check over kitty-specs/ (0.1 contract)",
+      "reason": "checked Core's 0.1 Python mission-status/mission-write contract shapes, which the Events 13 bundle (v13.0.0-rc.1) no longer carries; Operator ruling 2026-12-28 'Retire them in WP05': Core consumes the generated Events clients, and the clients plus the real-service tests in tests/status/test_events_client_seams.py are the contract check now",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/_mission_status_artifacts.py",
+      "kind": "retired",
+      "subject": "mission-status reference reader helper (artifacts)",
+      "reason": "checked Core's 0.1 Python mission-status/mission-write contract shapes, which the Events 13 bundle (v13.0.0-rc.1) no longer carries; Operator ruling 2026-12-28 'Retire them in WP05': Core consumes the generated Events clients, and the clients plus the real-service tests in tests/status/test_events_client_seams.py are the contract check now",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/_mission_status_detail.py",
+      "kind": "retired",
+      "subject": "mission-status reference reader helper (detail)",
+      "reason": "checked Core's 0.1 Python mission-status/mission-write contract shapes, which the Events 13 bundle (v13.0.0-rc.1) no longer carries; Operator ruling 2026-12-28 'Retire them in WP05': Core consumes the generated Events clients, and the clients plus the real-service tests in tests/status/test_events_client_seams.py are the contract check now",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/_mission_status_drift.py",
+      "kind": "retired",
+      "subject": "mission-status reference reader helper (drift)",
+      "reason": "checked Core's 0.1 Python mission-status/mission-write contract shapes, which the Events 13 bundle (v13.0.0-rc.1) no longer carries; Operator ruling 2026-12-28 'Retire them in WP05': Core consumes the generated Events clients, and the clients plus the real-service tests in tests/status/test_events_client_seams.py are the contract check now",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/_mission_status_memo.py",
+      "kind": "retired",
+      "subject": "mission-status reference reader helper (memo)",
+      "reason": "checked Core's 0.1 Python mission-status/mission-write contract shapes, which the Events 13 bundle (v13.0.0-rc.1) no longer carries; Operator ruling 2026-12-28 'Retire them in WP05': Core consumes the generated Events clients, and the clients plus the real-service tests in tests/status/test_events_client_seams.py are the contract check now",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/_mission_status_ops.py",
+      "kind": "retired",
+      "subject": "mission-status reference reader helper (ops)",
+      "reason": "checked Core's 0.1 Python mission-status/mission-write contract shapes, which the Events 13 bundle (v13.0.0-rc.1) no longer carries; Operator ruling 2026-12-28 'Retire them in WP05': Core consumes the generated Events clients, and the clients plus the real-service tests in tests/status/test_events_client_seams.py are the contract check now",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/_mission_status_oracles.py",
+      "kind": "retired",
+      "subject": "mission-status reference reader helper (oracles)",
+      "reason": "checked Core's 0.1 Python mission-status/mission-write contract shapes, which the Events 13 bundle (v13.0.0-rc.1) no longer carries; Operator ruling 2026-12-28 'Retire them in WP05': Core consumes the generated Events clients, and the clients plus the real-service tests in tests/status/test_events_client_seams.py are the contract check now",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/_mission_status_payloads.py",
+      "kind": "retired",
+      "subject": "mission-status reference reader helper (payloads)",
+      "reason": "checked Core's 0.1 Python mission-status/mission-write contract shapes, which the Events 13 bundle (v13.0.0-rc.1) no longer carries; Operator ruling 2026-12-28 'Retire them in WP05': Core consumes the generated Events clients, and the clients plus the real-service tests in tests/status/test_events_client_seams.py are the contract check now",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/_mission_status_project.py",
+      "kind": "retired",
+      "subject": "mission-status reference reader helper (project)",
+      "reason": "checked Core's 0.1 Python mission-status/mission-write contract shapes, which the Events 13 bundle (v13.0.0-rc.1) no longer carries; Operator ruling 2026-12-28 'Retire them in WP05': Core consumes the generated Events clients, and the clients plus the real-service tests in tests/status/test_events_client_seams.py are the contract check now",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/test_mission_write_contract.py",
+      "kind": "retired",
+      "subject": "mission-write 0.1 request/refusal shapes",
+      "reason": "checked Core's 0.1 Python mission-status/mission-write contract shapes, which the Events 13 bundle (v13.0.0-rc.1) no longer carries; Operator ruling 2026-12-28 'Retire them in WP05': Core consumes the generated Events clients, and the clients plus the real-service tests in tests/status/test_events_client_seams.py are the contract check now",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/ci/test_mission_status_corpus_compare.py",
+      "kind": "retired",
+      "subject": "nightly full-corpus compare of the Python mission-status oracle with the read service",
+      "reason": "its oracle (tests/contract/_mission_status_*.py) is retired with the 0.1 contract suites (Operator ruling 2026-12-28 'Retire them in WP05'); the compare script scripts/ci/mission_status_corpus_compare.py and the nightly mission-status-corpus job go with it. Consequence: retired with its subject",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/ci/test_nightly_mission_status_corpus.py",
+      "kind": "retired",
+      "subject": "nightly mission-status-corpus job shape",
+      "reason": "the job is removed with the oracle it ran (Operator ruling 2026-12-28 'Retire them in WP05'). Consequence: retired with its subject",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/audit/test_audit_classifiers.py",
+      "test": "test_contract_oracle_provenance_fields_equal_the_classifier_set",
+      "kind": "retired",
+      "subject": "parity of the retired contract oracle's PROVENANCE_FIELDS with the status.json classifier",
+      "reason": "one side of the parity (tests/contract/_mission_status_drift.py) is retired with the 0.1 contract suites (Operator ruling 2026-12-28 'Retire them in WP05'); the classifier's own provenance tolerance stays covered by the SNAPSHOT_DRIFT_PROVENANCE tests in the same file. Consequence: retired with its subject",
+      "work_package": "WP05"
     }
   ]
 }

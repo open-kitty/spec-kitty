@@ -8,7 +8,7 @@ assets from the shared cache. This gate keeps the copies gone:
 * ``contracts/`` holds only the five core-owned client fixtures;
 * no CI, build, packaging or script file names a removed path by its repository-root spelling. A path below an unpacked
   extra (``"$(... --extras-path read-service:contract_tools)/contracts/tools/..."``) is the pinned asset, not a copy, so
-  the scan anchors on root spellings, as the oracle's own gate does (``tests/contract/test_mission_status_payloads.py``);
+  the scan anchors on root spellings;
 * no parametrized test case does either: its text is part of the test's node id (#7172). The scheduled shard-timings
   recapture used to write every node id into a scanned ``.github`` file; that file was retired (operator ruling
   2026-12-28), and the check is kept so a case naming a removed path is still reported.

@@ -22,7 +22,7 @@ import pytest
 pytestmark = [pytest.mark.contract, pytest.mark.fast]
 
 ROOT = Path(__file__).resolve().parents[2]
-_MARKERS = ("pinned_service_assets", "_mission_status_payloads", "_mission_status_detail")
+_MARKERS = ("pinned_service_assets",)
 
 _PROBE = r"""
 import importlib, json, sys
@@ -58,7 +58,9 @@ def _modules_reaching_the_pinned_assets() -> list[str]:
 
 def test_no_test_module_reads_the_pinned_cache_at_import(tmp_path: Path) -> None:
     modules = _modules_reaching_the_pinned_assets()
-    assert len(modules) >= 10, f"control: the scan must find the pinned-asset readers, found {modules}"
+    assert {"tests.contract.test_pinned_service_assets", "tests.specify_cli.services.test_launch_protocol"} <= set(modules), (
+        f"control: the scan must find the pinned-asset readers, found {modules}"
+    )
     empty = tmp_path / "empty-cache"
     empty.mkdir()
     env = {**os.environ, "XDG_CACHE_HOME": str(empty), "HOME": str(tmp_path), "SPEC_KITTY_REAL_HOME_FOR_TESTS": str(tmp_path), "PYTHONPATH": str(ROOT)}

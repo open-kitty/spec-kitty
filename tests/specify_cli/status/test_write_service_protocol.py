@@ -2,9 +2,9 @@
 
 The shapes carry no transport. These tests pin the wire names and the refusal
 vocabulary (the launch shapes and the endpoint-file reader moved to
-``tests/specify_cli/services/test_launch_protocol.py``); the
-contract tests (``tests/contract/test_mission_write_contract.py``) validate the
-same shapes against the pinned, bundled ``mission-write`` contract of spec-kitty-events.
+``tests/specify_cli/services/test_launch_protocol.py``). The write contract itself is
+checked by the generated ``mission-write`` client driven against the pinned write service
+(``tests/status/test_events_client_seams.py``).
 """
 
 from __future__ import annotations
