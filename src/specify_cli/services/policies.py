@@ -1,73 +1,86 @@
-"""How each pinned service is launched, and which ones the CLI may launch at all (#6590, WP04 T018).
+"""How each Events service is launched (#6590, #434, T024).
 
-One :class:`ServicePolicy` per service names its scope (one instance per git
-common dir, or per worktree), whether the CLI may start it, and the arguments
-of its start command. The arguments follow the accepted launch contract
-(``kitty-specs/pinned-service-binaries-01M64N66/contracts/launch-contract.md``)
-exactly; no flag is invented here.
+One :class:`ServicePolicy` per launchable service: its launch shape (state directory, contract,
+protocol majors; :class:`~specify_cli.services.launch_protocol.ServiceKind`) and the arguments of
+its start command, exactly as spec-kitty-events ``contracts/service-launch/LAUNCHER.md`` gives them:
 
-Only the write service is launchable today, and the read service is never
-launched by the CLI (ADR 2026-10-29-1 D-6, spec C-007). Core holds no launch
-policy for Charter: a governed project reaches an established Charter through
-its pointer, and Charter's own installation provisions and runs it (Mission
-core-consumes-only-01MA3P9W, Operator ruling of 2026-12-18; a Core- or
-aggregator-managed start stays a possible future arrangement, not built here).
+``<binary> serve --root <main working tree> --state-dir <git common dir>/<state directory>
+--storage-dir <main working tree>/kitty-events [--idle-timeout <seconds>]``
+
+Both Events services are launchable, bounded by the repository's main working tree (ADR
+2026-10-29-1 Amendment 2026-12-25 superseded D-6, which kept the read service unlaunched). Each has
+its own state directory, a sibling under the git common dir, and Core passes the **same**
+``--storage-dir`` to both, so the read service serves what the write service wrote. Core holds no
+launch policy for Charter: a governed project reaches an established Charter through its pointer,
+and Charter's own installation provisions and runs it (Mission core-consumes-only-01MA3P9W,
+Operator ruling of 2026-12-18).
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
-from typing import Literal
 
-__all__ = ["ServicePolicy", "is_launchable", "policy_for"]
+from specify_cli.services.launch_protocol import READ_SERVICE, STORAGE_DIRECTORY, WRITE_SERVICE, ServiceKind
 
-ServiceScope = Literal["git_common_dir"]
+__all__ = ["ServiceLayout", "ServicePolicy", "is_launchable", "policy_for"]
+
 _SERVE = "serve"
-_NOT_LAUNCHABLE_RULE = "ADR 2026-10-29-1 D-6"
+
+
+@dataclass(frozen=True)
+class ServiceLayout:
+    """Where one repository's services live: the root they serve, the git common dir and the shared storage."""
+
+    root: Path
+    git_common_dir: Path
+
+    @property
+    def storage_dir(self) -> Path:
+        """``<root>/kitty-events``: the one storage directory both services are started on."""
+        return self.root / STORAGE_DIRECTORY
 
 
 @dataclass(frozen=True)
 class ServicePolicy:
-    """The launch shape of one service: its scope, whether the CLI starts it, and its start arguments."""
+    """The launch shape of one service and its start arguments."""
 
-    service: str
-    scope: ServiceScope
-    launchable: bool
-    start_args: Callable[[Path], list[str]]
+    kind: ServiceKind
 
-    def require_launchable(self) -> None:
-        """Raise ``ValueError`` for a service the CLI never starts: calling the launcher for it is a programming error."""
-        if not self.launchable:
-            raise ValueError(f"the CLI does not launch {self.service} ({_NOT_LAUNCHABLE_RULE})")
+    @property
+    def service(self) -> str:
+        return self.kind.service
+
+    def state_dir(self, layout: ServiceLayout) -> Path:
+        """``<git common dir>/<state directory>``: this service's own lock, endpoint file, binding and log."""
+        return layout.git_common_dir / self.kind.state_directory
+
+    def start_args(self, layout: ServiceLayout) -> list[str]:
+        """``serve --root --state-dir --storage-dir`` (LAUNCHER.md, "Start"); the launcher appends ``--idle-timeout``."""
+        return [
+            _SERVE,
+            "--root",
+            str(layout.root),
+            "--state-dir",
+            str(self.state_dir(layout)),
+            "--storage-dir",
+            str(layout.storage_dir),
+        ]
 
 
-def _write_service_args(git_common_dir: Path) -> list[str]:
-    return [_SERVE, "--git-common-dir", str(git_common_dir)]
-
-
-def _read_service_args(_scope: Path) -> list[str]:
-    raise ValueError(f"the CLI never launches read-service ({_NOT_LAUNCHABLE_RULE})")
-
-
-WRITE_SERVICE = ServicePolicy(service="write-service", scope="git_common_dir", launchable=True, start_args=_write_service_args)
-#: Pinned for CI conformance only; the CLI never launches it (C-007).
-READ_SERVICE = ServicePolicy(service="read-service", scope="git_common_dir", launchable=False, start_args=_read_service_args)
-
-_POLICIES: Mapping[str, ServicePolicy] = MappingProxyType({policy.service: policy for policy in (WRITE_SERVICE, READ_SERVICE)})
+_POLICIES: Mapping[str, ServicePolicy] = MappingProxyType({kind.service: ServicePolicy(kind) for kind in (WRITE_SERVICE, READ_SERVICE)})
 
 
 def policy_for(service: str) -> ServicePolicy:
-    """The policy of *service*; an unknown name is a ``ValueError``."""
+    """The policy of *service*; an unknown name (Charter included) is a ``ValueError``: the CLI never launches it."""
     try:
         return _POLICIES[service]
     except KeyError:
-        raise ValueError(f"no launch policy for service {service!r}; known: {sorted(_POLICIES)}") from None
+        raise ValueError(f"the CLI does not launch {service!r}; it launches {sorted(_POLICIES)}") from None
 
 
 def is_launchable(service: str) -> bool:
-    """Whether the CLI starts *service*; a known service with no launch policy (Charter) is never started."""
-    policy = _POLICIES.get(service)
-    return policy is not None and policy.launchable
+    """Whether the CLI starts *service* (the two Events services); a known service with no launch policy (Charter) is never started."""
+    return service in _POLICIES

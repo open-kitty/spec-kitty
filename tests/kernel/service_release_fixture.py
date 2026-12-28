@@ -28,7 +28,6 @@ __all__ = [
     "build_release",
     "elf64",
     "extra_name",
-    "macho64",
     "native_asset",
     "pe64",
     "pin_path",
@@ -42,13 +41,13 @@ _ELF_MACHINE: Mapping[ServiceTarget, int] = {ServiceTarget.LINUX_X64: 62, Servic
 
 
 def _version(tag: str) -> str:
-    return tag.removeprefix("service-v")
+    return tag.removeprefix("service-").removeprefix("v")
 
 
 #: Deployable asset prefix per service: the kernel's own table, never a copy.
 ASSET_PREFIXES: Mapping[str, str] = DEFAULT_ASSET_PREFIXES
 #: Release names of the shared extras (``contracts/service-pin.schema.md``).
-_EXTRA_PREFIXES: Mapping[str, str] = {"contracts": "contract-bundles", "contract_tools": "contract-tools", "fixtures": "conformance-fixtures"}
+_EXTRA_PREFIXES: Mapping[str, str] = {"contracts": "contract-bundles", "contract_tools": "contract-tools"}
 
 
 def asset_name(service: str, tag: str, target: ServiceTarget, *, prefix: str | None = None) -> str:
@@ -88,13 +87,6 @@ _ELF_PHDR_SIZE = 64
 _ELF_PROGRAM_HEADER_SIZE = 56
 #: A non-zero load address, so a reader must translate a virtual address to a file offset.
 _ELF_VADDR_BASE = 0x400000
-_MACHO_MAGIC_64 = 0xFEEDFACF
-_MACHO_CPU_TYPE_ARM64 = 0x0100000C
-_MACHO_CPU_SUBTYPE_ALL = 0
-_MACHO_MH_EXECUTE = 2
-_MACHO_LC_VERSION_MIN_MACOSX = 0x24
-_MACHO_LC_BUILD_VERSION = 0x32
-_MACHO_PLATFORM_MACOS = 1
 
 
 def _elf_glibc_names(glibc: str | Iterable[str] | None) -> list[str]:
@@ -176,47 +168,6 @@ def elf64(*, glibc: str | Iterable[str] | None = "2_39", target: ServiceTarget =
     return bytes(out)
 
 
-def macho64(*, minos: str = "11_0", minimum: str | None = None, platform: int = _MACHO_PLATFORM_MACOS) -> bytes:
-    """A thin 64-bit arm64 Mach-O executable whose ``LC_BUILD_VERSION`` says ``minos``.
-
-    *minimum* adds the deprecated ``LC_VERSION_MIN_MACOSX`` command with that version, for the
-    fallback read path; *platform* overrides the ``LC_BUILD_VERSION`` platform id.
-    """
-    commands: list[bytes] = []
-    commands.append(
-        _MACHO_LC_BUILD_VERSION.to_bytes(4, "little")
-        + (24).to_bytes(4, "little")  # cmdsize
-        + platform.to_bytes(4, "little")
-        + _macho_version(minos).to_bytes(4, "little")  # minos
-        + _macho_version(minos).to_bytes(4, "little")  # sdk
-        + (0).to_bytes(4, "little")  # ntools
-    )
-    if minimum is not None:
-        commands.append(
-            _MACHO_LC_VERSION_MIN_MACOSX.to_bytes(4, "little")
-            + (16).to_bytes(4, "little")  # cmdsize
-            + _macho_version(minimum).to_bytes(4, "little")  # version
-            + _macho_version(minimum).to_bytes(4, "little")  # sdk
-        )
-    body = b"".join(commands)
-    out = bytearray(b"\x00" * (32 + len(body)))
-    out[0:4] = _MACHO_MAGIC_64.to_bytes(4, "little")
-    out[4:8] = _MACHO_CPU_TYPE_ARM64.to_bytes(4, "little")
-    out[8:12] = _MACHO_CPU_SUBTYPE_ALL.to_bytes(4, "little")
-    out[12:16] = _MACHO_MH_EXECUTE.to_bytes(4, "little")
-    out[16:20] = len(commands).to_bytes(4, "little")  # ncmds
-    out[20:24] = len(body).to_bytes(4, "little")  # sizeofcmds
-    out[32:] = body
-    return bytes(out)
-
-
-def _macho_version(value: str) -> int:
-    """``"11_0"`` -> the packed ``xxxx.yy.zz`` ``minos`` word."""
-    parts = [int(part) for part in value.split("_")]
-    major, minor, patch = (parts + [0, 0])[:3]
-    return (major << 16) | (minor << 8) | patch
-
-
 def pe64() -> bytes:
     """A minimal PE/COFF header: ``MZ``, the stub, and the ``PE\0\0`` signature (no floor is read from it)."""
     out = bytearray(b"\x00" * 0x80)
@@ -228,14 +179,12 @@ def pe64() -> bytes:
 
 
 def native_asset(target: ServiceTarget, **kwargs: object) -> bytes:
-    """A native fixture binary for *target*: ELF for Linux, Mach-O for macOS, PE for Windows, a jar for jvm.
+    """A native fixture binary for *target*: ELF for Linux, PE for Windows, a jar for jvm.
 
-    *kwargs* are passed to the builder (``glibc=``, ``static=``, ``minos=``, ``minimum=``).
+    *kwargs* are passed to the builder (``glibc=``, ``static=``).
     """
     if target in _ELF_MACHINE:
         return elf64(target=target, **kwargs)  # type: ignore[arg-type]
-    if target is ServiceTarget.MACOS_ARM64:
-        return macho64(**kwargs)  # type: ignore[arg-type]
     if target is ServiceTarget.WINDOWS_X64:
         return pe64()
     return _JAR
@@ -274,7 +223,8 @@ def build_release(
 
     *assets* maps each target to its bytes (default :data:`DEFAULT_ASSETS`);
     *extras* maps an extras key to its bytes. A ``SHA256SUMS`` file in
-    ``sha256sum`` format lists the true digest of every file. An entry of
+    ``sha256sum`` format lists the true digest of every file, and each file has its own
+    ``<name>.sha256`` beside it, as a release publishes. An entry of
     *corrupt* (an asset name, a target value or an extras key) gets a pinned
     digest that does not match its bytes. *prefix* overrides the service's asset prefix.
     A second service can be added to the same release by calling again with the same *root* and *tag*
@@ -287,6 +237,7 @@ def build_release(
     def _write(key: str, name: str, data: bytes) -> ServiceAsset:
         (release_dir / name).write_bytes(data)
         sums.append(f"{_sha256(data)}  {name}")
+        (release_dir / f"{name}.sha256").write_text(f"{_sha256(data)}  {name}\n", encoding="utf-8")
         return ServiceAsset(name=name, sha256=_digest(data, key in corrupt or name in corrupt))
 
     pinned_assets = {
@@ -301,7 +252,8 @@ def build_release(
         repository=Path(root).resolve().as_uri(),
         tag=tag,
         commit=FIXTURE_COMMIT,
-        protocol_versions=(1,),
+        # The write service speaks protocol major 2 since Events 13; the others speak 1.
+        protocol_versions=(2,) if service == "write-service" else (1,),
         requires_core=">=4.0.0rc8,<5",
         assets=pinned_assets,
         extras=pinned_extras,

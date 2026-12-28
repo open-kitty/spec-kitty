@@ -1,18 +1,16 @@
 """Client-side shapes of the CLI to write-service protocol (#6675, ADR 2026-10-27-1).
 
-The shapes carry no transport. These tests pin the wire names, the refusal
-vocabulary, version negotiation and the fail-closed endpoint-file reader; the
+The shapes carry no transport. These tests pin the wire names and the refusal
+vocabulary (the launch shapes and the endpoint-file reader moved to
+``tests/specify_cli/services/test_launch_protocol.py``); the
 contract tests (``tests/contract/test_mission_write_contract.py``) validate the
 same shapes against the pinned, bundled ``mission-write`` contract of spec-kitty-events.
 """
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
-import stat
-import threading
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -227,14 +225,6 @@ def test_durability_acks_read_the_wire_shapes() -> None:
     assert batch.fsyncs == 1
 
 
-def test_handshake_and_health_read_the_wire_shapes() -> None:
-    handshake = wsp.Handshake.from_wire({"protocolVersions": [1], "serviceVersion": "4.0.0", "instanceId": INSTANCE_ID, "repositoryId": "a" * 64})
-    health = wsp.Health.from_wire({"status": "ready", "instanceId": INSTANCE_ID})
-
-    assert handshake.protocol_versions == (1,)
-    assert health.status == "ready"
-
-
 def test_write_refusal_reads_code_status_and_reason() -> None:
     refusal = wsp.WriteRefusal.from_wire(
         {
@@ -256,8 +246,6 @@ def test_write_refusal_reads_code_status_and_reason() -> None:
     [
         (wsp.DurabilityAck, {"eventIds": [EVENT_ID], "appendedLines": "1", "fsynced": True, "statusCommit": None, "replayed": False}),
         (wsp.DurabilityAck, {"eventIds": [EVENT_ID], "appendedLines": 1, "fsynced": False, "statusCommit": None, "replayed": False}),
-        (wsp.Handshake, {"protocolVersions": [], "serviceVersion": "x", "instanceId": INSTANCE_ID, "repositoryId": "a" * 64}),
-        (wsp.Health, {"status": "asleep", "instanceId": INSTANCE_ID}),
         (wsp.WriteRefusal, {"title": "t", "status": 409, "code": "NOT_A_CODE"}),
         (wsp.WriteRefusal, {"title": "t", "status": 500, "code": "TRANSITION_REJECTED"}),
     ],
@@ -265,133 +253,6 @@ def test_write_refusal_reads_code_status_and_reason() -> None:
 def test_response_shapes_refuse_a_wrong_field(shape: Any, wire: dict[str, Any]) -> None:
     with pytest.raises(wsp.ProtocolShapeError):
         shape.from_wire(wire)
-
-
-def test_negotiation_picks_the_highest_common_major() -> None:
-    assert wsp.negotiate_protocol_version((1, 2)) == 1
-    with pytest.raises(wsp.ProtocolShapeError):
-        wsp.negotiate_protocol_version((2, 3))
-
-
-def test_repository_id_is_the_digest_of_the_resolved_common_dir(tmp_path: Path) -> None:
-    common = tmp_path / "repo" / ".git"
-    common.mkdir(parents=True)
-    link = tmp_path / "link"
-    link.symlink_to(common)
-
-    expected = hashlib.sha256(common.resolve().as_posix().encode("utf-8")).hexdigest()  # noqa: TID251 -- the protocol identity digest, not a charter hash
-
-    assert wsp.repository_id(common) == expected
-    assert wsp.repository_id(link) == expected
-
-
-# -- endpoint file ----------------------------------------------------------
-
-
-def _endpoint_payload(**overrides: Any) -> dict[str, Any]:
-    payload: dict[str, Any] = {
-        "schema_version": 1,
-        "host": "127.0.0.1",
-        "port": 48213,
-        "token": TOKEN,
-        "instance_id": INSTANCE_ID,
-        "pid": 4242,
-        "protocol_versions": [1],
-        "started_at": "2026-10-27T18:00:00Z",
-    }
-    payload.update(overrides)
-    return payload
-
-
-def _write_endpoint(common_dir: Path, payload: dict[str, Any] | str, *, file_mode: int = 0o600, dir_mode: int = 0o700) -> Path:
-    path = wsp.endpoint_file_path(common_dir)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(payload if isinstance(payload, str) else json.dumps(payload), encoding="utf-8")
-    path.chmod(file_mode)
-    path.parent.chmod(dir_mode)
-    return path
-
-
-def test_endpoint_file_lives_in_the_git_common_dir(tmp_path: Path) -> None:
-    assert wsp.endpoint_file_path(tmp_path) == tmp_path / "spec-kitty-write-service" / "endpoint.json"
-
-
-@POSIX_ONLY
-def test_a_well_formed_private_endpoint_file_reads(tmp_path: Path) -> None:
-    endpoint = wsp.read_endpoint_file(_write_endpoint(tmp_path, _endpoint_payload()))
-
-    assert (endpoint.host, endpoint.port, endpoint.instance_id) == ("127.0.0.1", 48213, INSTANCE_ID)
-    assert endpoint.protocol_versions == (1,)
-    assert TOKEN not in repr(endpoint)
-
-
-def test_a_missing_endpoint_file_is_refused(tmp_path: Path) -> None:
-    with pytest.raises(wsp.EndpointFileError) as caught:
-        wsp.read_endpoint_file(wsp.endpoint_file_path(tmp_path))
-
-    assert caught.value.error_code == wsp.EndpointRefusalCode.MISSING
-
-
-@POSIX_ONLY
-@pytest.mark.parametrize(
-    ("payload", "code"),
-    [
-        pytest.param("{not json", wsp.EndpointRefusalCode.MALFORMED, id="invalid-json"),
-        pytest.param("[]", wsp.EndpointRefusalCode.MALFORMED, id="not-an-object"),
-        pytest.param(_endpoint_payload(schema_version=2), wsp.EndpointRefusalCode.MALFORMED, id="schema-version"),
-        pytest.param(_endpoint_payload(host="0.0.0.0"), wsp.EndpointRefusalCode.NOT_LOOPBACK, id="all-interfaces"),
-        pytest.param(_endpoint_payload(host="localhost"), wsp.EndpointRefusalCode.NOT_LOOPBACK, id="hostname"),
-        pytest.param(_endpoint_payload(port=0), wsp.EndpointRefusalCode.MALFORMED, id="port-zero"),
-        pytest.param(_endpoint_payload(port=70000), wsp.EndpointRefusalCode.MALFORMED, id="port-range"),
-        pytest.param(_endpoint_payload(token="short"), wsp.EndpointRefusalCode.MALFORMED, id="short-token"),
-        pytest.param(_endpoint_payload(token="q" * 42 + "/"), wsp.EndpointRefusalCode.MALFORMED, id="token-alphabet"),
-        pytest.param(_endpoint_payload(protocol_versions=[]), wsp.EndpointRefusalCode.MALFORMED, id="no-versions"),
-        pytest.param(_endpoint_payload(instance_id=""), wsp.EndpointRefusalCode.MALFORMED, id="no-instance"),
-    ],
-)
-def test_a_malformed_endpoint_file_is_refused(tmp_path: Path, payload: dict[str, Any] | str, code: wsp.EndpointRefusalCode) -> None:
-    with pytest.raises(wsp.EndpointFileError) as caught:
-        wsp.read_endpoint_file(_write_endpoint(tmp_path, payload))
-
-    assert caught.value.error_code == code
-
-
-@POSIX_ONLY
-@pytest.mark.parametrize(("file_mode", "dir_mode"), [(0o640, 0o700), (0o604, 0o700), (0o600, 0o750), (0o600, 0o707)])
-def test_an_exposed_endpoint_file_is_refused_without_naming_the_token(tmp_path: Path, file_mode: int, dir_mode: int) -> None:
-    path = _write_endpoint(tmp_path, _endpoint_payload(), file_mode=file_mode, dir_mode=dir_mode)
-
-    with pytest.raises(wsp.EndpointFileError) as caught:
-        wsp.read_endpoint_file(path)
-
-    assert caught.value.error_code == wsp.EndpointRefusalCode.EXPOSED
-    assert TOKEN not in str(caught.value)
-    assert TOKEN not in json.dumps(caught.value.to_dict())
-
-
-@POSIX_ONLY
-def test_a_symlinked_endpoint_file_is_refused(tmp_path: Path) -> None:
-    real = _write_endpoint(tmp_path / "real", _endpoint_payload())
-    link = wsp.endpoint_file_path(tmp_path / "linked")
-    link.parent.mkdir(parents=True)
-    link.parent.chmod(0o700)
-    link.symlink_to(real)
-
-    with pytest.raises(wsp.EndpointFileError) as caught:
-        wsp.read_endpoint_file(link)
-
-    assert caught.value.error_code == wsp.EndpointRefusalCode.EXPOSED
-    assert stat.S_ISLNK(link.lstat().st_mode)
-
-
-@POSIX_ONLY
-def test_no_refusal_message_carries_the_token(tmp_path: Path) -> None:
-    path = _write_endpoint(tmp_path, _endpoint_payload(host="10.0.0.1"))
-
-    with pytest.raises(wsp.EndpointFileError) as caught:
-        wsp.read_endpoint_file(path)
-
-    assert TOKEN not in str(caught.value)
 
 
 # -- review cycle 1 (WP02) ----------------------------------------------------
@@ -403,12 +264,8 @@ def test_no_refusal_message_carries_the_token(tmp_path: Path) -> None:
         (wsp.DurabilityAck, []),
         (wsp.BatchDurabilityAck, {"units": ["x"], "fsyncs": 1}),
         (wsp.BatchDurabilityAck, {"units": [], "fsyncs": 1}),
-        (wsp.Handshake, "handshake"),
-        (wsp.Health, None),
         (wsp.WriteRefusal, 409),
         (wsp.DurabilityAck, {"eventIds": [EVENT_ID], "appendedLines": -1, "fsynced": True, "statusCommit": None, "replayed": False}),
-        (wsp.Handshake, {"protocolVersions": [2, 1], "serviceVersion": "x", "instanceId": INSTANCE_ID, "repositoryId": "a" * 64}),
-        (wsp.Handshake, {"protocolVersions": [1, 1], "serviceVersion": "x", "instanceId": INSTANCE_ID, "repositoryId": "a" * 64}),
     ],
 )
 def test_response_shapes_refuse_a_non_mapping_or_out_of_range_body(shape: Any, wire: Any) -> None:
@@ -424,113 +281,6 @@ def test_transition_unit_from_refuses_a_row_without_actor_or_wp_id(tmp_path: Pat
 
     with pytest.raises(wsp.ProtocolShapeError):
         wsp.transition_unit_from(transition, checkout=tmp_path, repository_root=tmp_path)
-
-
-@POSIX_ONLY
-@pytest.mark.parametrize(
-    "payload",
-    [
-        pytest.param(_endpoint_payload(schema_version=True), id="schema-version-bool"),
-        pytest.param(_endpoint_payload(schema_version=1.0), id="schema-version-float"),
-        pytest.param(_endpoint_payload(protocol_versions=[2, 1]), id="versions-unsorted"),
-        pytest.param(_endpoint_payload(protocol_versions=[1, 1]), id="versions-duplicate"),
-    ],
-)
-def test_an_endpoint_file_with_a_loose_value_is_refused(tmp_path: Path, payload: dict[str, Any]) -> None:
-    with pytest.raises(wsp.EndpointFileError) as caught:
-        wsp.read_endpoint_file(_write_endpoint(tmp_path, payload))
-
-    assert caught.value.error_code == wsp.EndpointRefusalCode.MALFORMED
-
-
-@POSIX_ONLY
-def test_a_malformed_endpoint_refusal_chains_no_exception_that_holds_the_token(tmp_path: Path) -> None:
-    path = _write_endpoint(tmp_path, json.dumps(_endpoint_payload()) + " trailing")
-
-    with pytest.raises(wsp.EndpointFileError) as caught:
-        wsp.read_endpoint_file(path)
-
-    assert caught.value.__cause__ is None
-    assert caught.value.__context__ is None
-
-
-@POSIX_ONLY
-def test_an_endpoint_file_that_vanishes_before_it_is_opened_is_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    path = _write_endpoint(tmp_path, _endpoint_payload())
-
-    def _gone(*_: Any, **__: Any) -> int:
-        raise FileNotFoundError(str(path))
-
-    monkeypatch.setattr(wsp.os, "open", _gone)
-    with pytest.raises(wsp.EndpointFileError) as caught:
-        wsp.read_endpoint_file(path)
-
-    assert caught.value.error_code == wsp.EndpointRefusalCode.MISSING
-
-
-@POSIX_ONLY
-def test_an_unreadable_endpoint_file_is_a_named_refusal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    path = _write_endpoint(tmp_path, _endpoint_payload())
-
-    def _denied(*_: Any, **__: Any) -> int:
-        raise PermissionError(str(path))
-
-    monkeypatch.setattr(wsp.os, "open", _denied)
-    with pytest.raises(wsp.EndpointFileError) as caught:
-        wsp.read_endpoint_file(path)
-
-    assert caught.value.error_code == wsp.EndpointRefusalCode.MALFORMED
-
-
-# -- review cycle 2 (WP02) ----------------------------------------------------
-
-
-@POSIX_ONLY
-def test_a_fifo_at_the_endpoint_path_is_refused_without_blocking(tmp_path: Path) -> None:
-    path = wsp.endpoint_file_path(tmp_path)
-    path.parent.mkdir(parents=True)
-    path.parent.chmod(0o700)
-    os.mkfifo(path, 0o600)
-    outcome: list[BaseException] = []
-
-    def _read() -> None:
-        try:
-            wsp.read_endpoint_file(path)
-        except BaseException as exc:  # noqa: BLE001 -- the outcome is asserted on the main thread
-            outcome.append(exc)
-
-    reader = threading.Thread(target=_read, daemon=True)
-    reader.start()
-    reader.join(timeout=5)
-
-    assert not reader.is_alive(), "read_endpoint_file blocked on a FIFO"
-    assert len(outcome) == 1 and isinstance(outcome[0], wsp.EndpointFileError)
-    assert outcome[0].error_code == wsp.EndpointRefusalCode.EXPOSED
-
-
-@POSIX_ONLY
-def test_a_malformed_endpoint_refusal_keeps_no_context_that_holds_the_token(tmp_path: Path) -> None:
-    path = _write_endpoint(tmp_path, json.dumps(_endpoint_payload()) + " trailing")
-
-    with pytest.raises(wsp.EndpointFileError) as caught:
-        wsp.read_endpoint_file(path)
-
-    assert caught.value.__context__ is None
-
-
-@POSIX_ONLY
-@pytest.mark.parametrize(
-    "text",
-    [
-        pytest.param("[" * 65000, id="deep-nesting"),
-        pytest.param('{"port": ' + "9" * 5000 + "}", id="huge-integer"),
-    ],
-)
-def test_pathological_endpoint_content_is_a_named_refusal(tmp_path: Path, text: str) -> None:
-    with pytest.raises(wsp.EndpointFileError) as caught:
-        wsp.read_endpoint_file(_write_endpoint(tmp_path, text))
-
-    assert caught.value.error_code == wsp.EndpointRefusalCode.MALFORMED
 
 
 # -- pre-merge squad folds -------------------------------------------------------

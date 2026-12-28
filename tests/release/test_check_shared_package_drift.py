@@ -14,8 +14,24 @@ pytestmark = [pytest.mark.integration]
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "release" / "check_shared_package_drift.py"
 
+#: Events' two generated ledger clients, which every fixture declares, locks and records beside spec-kitty-events.
+CLIENTS = ("openkitty-events-mission-status-client", "openkitty-events-mission-write-client")
+CLIENT_RANGE = ">=13.0.0rc1,<14"
+CLIENT_VERSION = "13.0.0rc1"
+EVENTS_TAG = "v13.0.0-rc.1"
 
-def write_pyproject(path: Path, *, dependencies: list[str], overrides: list[str] | None = None) -> None:
+
+def write_pins(root: Path, *, write_tag: str = EVENTS_TAG, read_tag: str = EVENTS_TAG) -> None:
+    """The two Events service pins (only their tag line matters to the lockstep check)."""
+    pins = root / "pins"
+    pins.mkdir(parents=True, exist_ok=True)
+    for service, tag in (("write-service", write_tag), ("read-service", read_tag)):
+        (pins / f"{service}.source.yaml").write_text(f"service: {service}\ntag: {tag}\n", encoding="utf-8")
+
+
+def write_pyproject(path: Path, *, dependencies: list[str], overrides: list[str] | None = None, clients: bool = True) -> None:
+    if clients:
+        dependencies = [*dependencies, *(f"{client}{CLIENT_RANGE}" for client in CLIENTS)]
     override_block = ""
     if overrides is not None:
         lines = "\n".join(f'    "{entry}",' for entry in overrides)
@@ -38,7 +54,8 @@ def write_pyproject(path: Path, *, dependencies: list[str], overrides: list[str]
     )
 
 
-def write_lockfile(path: Path, *, versions: dict[str, str]) -> None:
+def write_lockfile(path: Path, *, versions: dict[str, str], client_version: str = CLIENT_VERSION) -> None:
+    versions = {**versions, **dict.fromkeys(CLIENTS, client_version)}
     path.write_text(
         "\n".join(
             [
@@ -74,6 +91,7 @@ def write_manifest(
                         "cli_range": events_range,
                         "locked_version": events_version,
                     },
+                    *({"package": client, "cli_range": CLIENT_RANGE, "locked_version": CLIENT_VERSION} for client in CLIENTS),
                 ],
                 "retired_packages": [
                     {
@@ -91,6 +109,8 @@ def run_check(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
     manifest = tmp_path / ".kittify" / "release" / "shared-package-compatibility.json"
     if not manifest.exists():
         write_manifest(manifest)
+    if not (tmp_path / "pins").exists():
+        write_pins(tmp_path)
     return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         cwd=tmp_path,
@@ -405,7 +425,8 @@ def _release_index_fixture(tmp_path: Path, *, registry: str, wheel_hash: str) ->
     lockfile.write_text(
         'version = 1\nrevision = 3\nrequires-python = ">=3.11"\n\n'
         f'[[package]]\nname = "spec-kitty-events"\nversion = "12.0.0"\nsource = {{ registry = "{registry}" }}\n'
-        f'wheels = [\n    {{ url = "{_EVENTS_WHEEL}", hash = "sha256:{wheel_hash}" }},\n]\n',
+        f'wheels = [\n    {{ url = "{_EVENTS_WHEEL}", hash = "sha256:{wheel_hash}" }},\n]\n'
+        + "".join(f'\n[[package]]\nname = "{client}"\nversion = "{CLIENT_VERSION}"\nsource = {{ registry = "https://pypi.org/simple" }}\n' for client in CLIENTS),
         encoding="utf-8",
     )
     manifest = tmp_path / ".kittify" / "release" / "shared-package-compatibility.json"
@@ -434,3 +455,52 @@ def test_a_release_index_package_locked_elsewhere_or_with_other_bytes_is_refused
     result = run_check(tmp_path, *_release_index_fixture(tmp_path, registry=registry, wheel_hash=wheel_hash))
     assert result.returncode == 1
     assert diagnostic in result.stdout
+
+
+# -- Events' ledger clients move in lockstep with the Events service pins ---------------------------
+
+
+def _aligned(tmp_path: Path, *, client_version: str = CLIENT_VERSION) -> list[str]:
+    cli = tmp_path / "pyproject.toml"
+    lockfile = tmp_path / "uv.lock"
+    write_pyproject(cli, dependencies=["spec-kitty-events>=4.0.0,<5.0.0"])
+    write_lockfile(lockfile, versions={"spec-kitty-events": "4.0.0"}, client_version=client_version)
+    return ["--pyproject", str(cli), "--lockfile", str(lockfile)]
+
+
+def test_clients_locked_at_the_release_the_service_pins_name_pass(tmp_path: Path) -> None:
+    result = run_check(tmp_path, *_aligned(tmp_path))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"openkitty-events-mission-write-client{CLIENT_RANGE} (uv.lock {CLIENT_VERSION})" in result.stdout
+
+
+def test_a_client_locked_at_another_release_than_the_service_pins_is_refused(tmp_path: Path) -> None:
+    write_pins(tmp_path, write_tag="v13.0.0-rc.2", read_tag="v13.0.0-rc.2")
+    result = run_check(tmp_path, *_aligned(tmp_path))
+    assert result.returncode == 1
+    assert "is not the Events release the service pins name (13.0.0rc2)" in result.stdout
+
+
+def test_service_pins_of_two_releases_are_refused(tmp_path: Path) -> None:
+    write_pins(tmp_path, read_tag="v13.0.0-rc.2")
+    result = run_check(tmp_path, *_aligned(tmp_path))
+    assert result.returncode == 1
+    assert "the Events service pins name different releases" in result.stdout
+
+
+def test_a_missing_service_pin_is_refused(tmp_path: Path) -> None:
+    write_pins(tmp_path)
+    (tmp_path / "pins" / "read-service.source.yaml").unlink()
+    result = run_check(tmp_path, *_aligned(tmp_path))
+    assert result.returncode == 1
+    assert "pins/read-service.source.yaml names no readable Events release tag" in result.stdout
+
+
+def test_an_undeclared_client_is_refused(tmp_path: Path) -> None:
+    cli = tmp_path / "pyproject.toml"
+    lockfile = tmp_path / "uv.lock"
+    write_pyproject(cli, dependencies=["spec-kitty-events>=4.0.0,<5.0.0"], clients=False)
+    write_lockfile(lockfile, versions={"spec-kitty-events": "4.0.0"})
+    result = run_check(tmp_path, "--pyproject", str(cli), "--lockfile", str(lockfile))
+    assert result.returncode != 0
+    assert "openkitty-events-mission-status-client" in result.stdout + result.stderr

@@ -26,23 +26,26 @@ from specify_cli.services import vendor as vendor_module
 from specify_cli.services.attestation import SERVICE_ATTESTATION_FAILED, AttestationError
 from specify_cli.services.client import ServiceUnreachable
 from specify_cli.services.launcher import ServiceLauncher, StopOutcome
-from specify_cli.services.policies import WRITE_SERVICE
-from specify_cli.status.write_service_protocol import (
+from specify_cli.services.launch_protocol import (
+    API_PREFIX,
     EndpointFileError,
     EndpointRefusalCode,
     Handshake,
-    WriteServiceEndpoint,
+    ServiceEndpoint,
     endpoint_file_path,
     read_endpoint_file,
     repository_id,
 )
+from specify_cli.services.policies import ServiceLayout, policy_for
+
+WRITE_SERVICE = policy_for("write-service")
 from tests.kernel.service_release_fixture import FIXTURE_COMMIT, SUMS_FILE, build_release, pin_path
 
 pytestmark = pytest.mark.fast
 
 
-def test_fake_service_api_prefix_matches_write_service_protocol():
-    """The fake service API prefix must match the write service protocol prefix."""
+def test_fake_service_api_prefix_matches_the_launch_protocol():
+    """The fake service API prefix must match the launch protocol prefix."""
     # Read the API_PREFIX from fake_service.py (must remain stdlib-only)
     fake_service_path = Path(__file__).with_name("fake_service.py")
     fake_service_content = fake_service_path.read_text(encoding="utf-8")
@@ -53,12 +56,7 @@ def test_fake_service_api_prefix_matches_write_service_protocol():
     assert fake_service_match is not None, "Could not find API_PREFIX in fake_service.py"
     fake_service_api_prefix = fake_service_match.group(1)
 
-    # Get the API_PREFIX from write_service_protocol
-    from specify_cli.status.write_service_protocol import API_PREFIX as write_service_api_prefix
-
-    assert fake_service_api_prefix == write_service_api_prefix, (
-        f"fake_service.API_PREFIX ({fake_service_api_prefix!r}) must equal write_service_protocol.API_PREFIX ({write_service_api_prefix!r})"
-    )
+    assert fake_service_api_prefix == API_PREFIX, f"fake_service.API_PREFIX ({fake_service_api_prefix!r}) must equal launch_protocol.API_PREFIX ({API_PREFIX!r})"
 
 
 TAG = "service-v0.1.0"
@@ -213,7 +211,7 @@ def test_fetch_json_shape(repo: Path, release: tuple[ServicePin, Path]) -> None:
 def test_fetch_falls_back_to_the_jar_on_a_host_without_a_build(repo: Path, release: tuple[ServicePin, Path], monkeypatch: pytest.MonkeyPatch) -> None:
     pin, _ = release
     _pin(repo, pin)
-    monkeypatch.setattr(service_module, "host_target", lambda: ServiceTarget.MACOS_ARM64)
+    monkeypatch.setattr(service_module, "host_target", lambda: None)
 
     payload = json.loads(_invoke("fetch", "--json").stdout)
 
@@ -333,12 +331,13 @@ def test_status_json_against_a_real_published_endpoint_starts_nothing_and_never_
     monkeypatch.setattr(service_module, "_repo_root", lambda: repo)
     monkeypatch.setattr(resolution, "source_checkout_root", lambda: repo)
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    argv = [sys.executable, str(FAKE_SERVICE), *WRITE_SERVICE.start_args(git_common), "--idle-timeout", "60"]
+    layout = ServiceLayout(root=repo.resolve(), git_common_dir=git_common)
+    argv = [sys.executable, str(FAKE_SERVICE), *WRITE_SERVICE.start_args(layout), "--idle-timeout", "60"]
     process = subprocess.Popen(
         argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={**os.environ, "FAKE_SERVICE_MODE": "healthy"}
     )
     try:
-        published = endpoint_file_path(git_common)
+        published = endpoint_file_path(WRITE_SERVICE.state_dir(layout))
         deadline = time.monotonic() + 10
         while not published.exists() and time.monotonic() < deadline:
             time.sleep(0.02)
@@ -381,12 +380,12 @@ def _git_repo(path: Path) -> Path:
     return path
 
 
-def _endpoint() -> WriteServiceEndpoint:
-    return WriteServiceEndpoint("127.0.0.1", 4711, TOKEN, "01INSTANCE", 4242, (1,), "2026-10-30T00:00:00Z")
+def _endpoint() -> ServiceEndpoint:
+    return ServiceEndpoint("127.0.0.1", 4711, TOKEN, "01INSTANCE", 4242, (2,), "2026-10-30T00:00:00Z", "mission-write", "13.0.0-rc.1", "/r/kitty-events")
 
 
 def test_instance_state_of_a_service_the_cli_never_launches_is_absent(tmp_path: Path) -> None:
-    assert service_module.instance_state("read-service", tmp_path).state == "absent"
+    assert service_module.instance_state("charter-service", tmp_path).state == "absent"
 
 
 def test_instance_state_outside_a_repository_or_without_an_endpoint_is_absent(tmp_path: Path) -> None:
@@ -397,7 +396,7 @@ def test_instance_state_outside_a_repository_or_without_an_endpoint_is_absent(tm
 
 
 def test_instance_state_of_an_untrusted_endpoint_file_is_stale(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    def exposed(path: Path) -> WriteServiceEndpoint:
+    def exposed(path: Path) -> ServiceEndpoint:
         raise EndpointFileError(EndpointRefusalCode.EXPOSED, "readable by others")
 
     monkeypatch.setattr(service_module, "read_endpoint_file", exposed)
@@ -407,7 +406,7 @@ def test_instance_state_of_an_untrusted_endpoint_file_is_stale(tmp_path: Path, m
 class _Client:
     answer: Handshake | None = None
 
-    def __init__(self, endpoint: WriteServiceEndpoint) -> None:
+    def __init__(self, endpoint: ServiceEndpoint, kind: object) -> None:
         self.endpoint = endpoint
 
     def handshake(self) -> Handshake:
@@ -419,9 +418,9 @@ class _Client:
 @pytest.mark.parametrize(("instance_id", "same_clone", "expected"), [("01INSTANCE", True, "healthy"), ("01OTHER", True, "stale"), ("01INSTANCE", False, "stale")])
 def test_instance_state_asks_one_handshake(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, instance_id: str, same_clone: bool, expected: str) -> None:
     repo = _git_repo(tmp_path / "repo")
-    clone_id = repository_id((repo / ".git").resolve()) if same_clone else "0" * 64
+    clone_id = repository_id(repo.resolve()) if same_clone else "0" * 64
     monkeypatch.setattr(service_module, "read_endpoint_file", lambda path: _endpoint())
-    monkeypatch.setattr(_Client, "answer", Handshake((1,), "0.1.0", instance_id, clone_id))
+    monkeypatch.setattr(_Client, "answer", Handshake((2,), "0.1.0", instance_id, clone_id))
     monkeypatch.setattr(service_module, "ServiceClient", _Client)
 
     state = service_module.instance_state("write-service", repo)
@@ -484,7 +483,7 @@ def test_an_unconfirmed_stop_exits_1_naming_the_pid_and_the_log(repo: Path, laun
 
 
 def test_stop_of_a_service_the_cli_never_launches_exits_0(repo: Path, launcher: type[_Launcher]) -> None:
-    result = _invoke("stop", "--service", "read-service")
+    result = _invoke("stop", "--service", "charter-service")
     assert result.exit_code == 0
     assert "not running" in result.output
     assert launcher.calls == []
@@ -751,10 +750,10 @@ def test_vendor_prints_the_native_targets_the_release_lacks(repo: Path, release:
     pin, _ = release
     result = _invoke(*_vendor_args(pin))
     assert result.exit_code == 0, result.output
-    assert "linux-arm64, macos-arm64, windows-x64" in result.output
+    assert "linux-arm64, windows-x64" in result.output
 
 
-# -- F11: the read service is never fetched to a user machine implicitly ---------------------------
+# -- both Events services are launchable, so --all fetches both (Amendment 2026-12-25 superseded D-6) -
 
 
 @pytest.fixture
@@ -774,8 +773,8 @@ def _cached_services(tmp_path: Path) -> set[str]:
 def test_fetch_all_fetches_launchable_services_only(repo: Path, write_and_read_pins: tuple[ServicePin, ServicePin], tmp_path: Path) -> None:
     result = _invoke("fetch", "--all", "--json")
     assert result.exit_code == 0, result.output
-    assert [entry["service"] for entry in json.loads(result.stdout)["services"]] == ["write-service"]
-    assert _cached_services(tmp_path) == {"write-service"}
+    assert [entry["service"] for entry in json.loads(result.stdout)["services"]] == ["read-service", "write-service"]
+    assert _cached_services(tmp_path) == {"read-service", "write-service"}
 
 
 def test_fetch_of_the_read_service_still_works_when_named(repo: Path, write_and_read_pins: tuple[ServicePin, ServicePin], tmp_path: Path) -> None:

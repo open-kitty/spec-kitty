@@ -20,7 +20,8 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 _PYPROJECT = _REPO_ROOT / "pyproject.toml"
 _UV_LOCK = _REPO_ROOT / "uv.lock"
 _SRC = _REPO_ROOT / "src"
-_SHARED_PACKAGES = ("spec-kitty-events",)
+# spec-kitty-events and Events' two generated ledger clients (Option C), all from the release index.
+_SHARED_PACKAGES = ("spec-kitty-events", "openkitty-events-mission-status-client", "openkitty-events-mission-write-client")
 _RETIRED_PACKAGE = "spec-kitty-runtime"
 _RETIRED_CONFIG_PACKAGES = ("spec-kitty-runtime", "websockets", "transitions")
 _DOTTED = chr(46)
@@ -29,6 +30,8 @@ _RETIRED_MYPY_PREFIX = _DOTTED.join(("specify_cli", "sync"))
 _DEP_NAME_TERMINATORS = "[=<>!~;@ "
 _EXPECTED_SHARED_RANGES = {
     "spec-kitty-events": "spec-kitty-events>=12.0.0,<13",
+    "openkitty-events-mission-status-client": "openkitty-events-mission-status-client>=13.0.0rc1,<14",
+    "openkitty-events-mission-write-client": "openkitty-events-mission-write-client>=13.0.0rc1,<14",
 }
 
 

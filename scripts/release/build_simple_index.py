@@ -24,7 +24,11 @@ The index also serves spec-kitty-events, the shared package the CLI depends on, 
 package's own GitHub Releases (``EXTERNAL_SOURCES``; ADR 2026-12-15-1, Amendment 2026-12-17):
 an installer that resolves ``spec-kitty-cli`` from this index resolves its
 ``spec-kitty-events`` range from the same index, with the checksum the Events release recorded.
-Each external repository contributes only the projects named for it, never a CLI file. It also
+Each external repository contributes only the projects named for it, never a CLI file. From the
+same repository's ``v13.*`` releases it serves the two generated ledger clients Core depends on,
+``openkitty-events-mission-status-client`` and ``openkitty-events-mission-write-client`` (each with
+the checksum the release's ``SHA256SUMS`` records); the release's service-launch client wheel is
+not served. It also
 serves Charter's generated Python client, ``openkitty-charter-client``, from the
 ``contract-charter-v*`` releases of open-kitty/spec-kitty-charter, for the CLI's optional
 ``charter`` extra (ADR 2026-12-15-1, Amendment 2026-12-17 (b)). Those releases record each file's
@@ -55,7 +59,10 @@ OWN_PROJECTS: tuple[str, ...] = ("spec-kitty-cli", "spec-kitty-services")
 """The distributions this repository's own releases publish (PEP 503 normalized names)."""
 
 EXTERNAL_SOURCES: Mapping[str, tuple[str, ...]] = {
-    "open-kitty/spec-kitty-events": ("spec-kitty-events",),
+    # spec-kitty-events keeps serving every Core release that still resolves it (rc9 and earlier);
+    # the two generated ledger clients come from its v13 releases (Option C). Its third wheel, the
+    # service-launch client, is not served: Core keeps its own stdlib launch client.
+    "open-kitty/spec-kitty-events": ("spec-kitty-events", "openkitty-events-mission-status-client", "openkitty-events-mission-write-client"),
     "open-kitty/spec-kitty-charter": ("openkitty-charter-client",),
 }
 """Other repositories whose releases the index serves, each with the only projects it may supply."""

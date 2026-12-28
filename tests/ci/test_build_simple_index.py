@@ -208,6 +208,54 @@ def test_the_events_release_is_listed_and_can_supply_only_its_own_project(index:
     assert "spec-kitty-events/" in pages["index.html"]
 
 
+_STATUS_CLIENT = "openkitty_events_mission_status_client-13.0.0rc1-py3-none-any.whl"
+_WRITE_CLIENT = "openkitty_events_mission_write_client-13.0.0rc1-py3-none-any.whl"
+_LAUNCH_CLIENT = "openkitty_events_service_launch_client-13.0.0rc1-py3-none-any.whl"
+_EVENTS13_DOWNLOAD = "https://github.com/open-kitty/spec-kitty-events/releases/download/v13.0.0-rc.1/"
+_S, _W, _L = "1" * 64, "2" * 64, "3" * 64
+
+
+def _events13_release() -> dict[str, object]:
+    """An Events 13 release as published: services, jars, contract archives, three client wheels, a ``.sha256`` per asset and ``SHA256SUMS``."""
+    files = [_STATUS_CLIENT, _WRITE_CLIENT, _LAUNCH_CLIENT, "command-cli-13.0.0-rc.1.jar", "contract-bundles-13.0.0-rc.1.tar.gz"]
+    names = [*files, *(f"{name}.sha256" for name in files), "SHA256SUMS"]
+    return {"tag_name": "v13.0.0-rc.1", "draft": False, "assets": [{"name": n, "browser_download_url": _EVENTS13_DOWNLOAD + n} for n in names]}
+
+
+_EVENTS13_SUMS = {
+    _EVENTS13_DOWNLOAD + "SHA256SUMS": f"{_S}  {_STATUS_CLIENT}\n{_W}  {_WRITE_CLIENT}\n{_L}  {_LAUNCH_CLIENT}\n{_A}  command-cli-13.0.0-rc.1.jar\n",
+    **{_EVENTS13_DOWNLOAD + f"{name}.sha256": f"{digest}  {name}\n" for name, digest in ((_STATUS_CLIENT, _S), (_WRITE_CLIENT, _W), (_LAUNCH_CLIENT, _L))},
+}
+_EVENTS_PROJECTS = ("spec-kitty-events", "openkitty-events-mission-status-client", "openkitty-events-mission-write-client")
+
+
+def test_the_events_13_release_serves_the_two_ledger_clients_and_not_the_launch_client(index: ModuleType) -> None:
+    """Core depends on the two generated ledger clients; its launch client is its own, so the third wheel is never served."""
+    assert index.EXTERNAL_SOURCES["open-kitty/spec-kitty-events"] == _EVENTS_PROJECTS
+    collected = index.collect_files([_events_release(), _events13_release()], {**_EVENTS_SUMS, **_EVENTS13_SUMS}.__getitem__, _EVENTS_PROJECTS)
+    pages = index.render(collected.files)
+
+    base = "https://open-kitty.github.io/spec-kitty/simple/"
+    status = index.listed_digests(pages["openkitty-events-mission-status-client/index.html"], base + "openkitty-events-mission-status-client/")
+    write = index.listed_digests(pages["openkitty-events-mission-write-client/index.html"], base + "openkitty-events-mission-write-client/")
+    assert status == {_STATUS_CLIENT: _S}
+    assert write == {_WRITE_CLIENT: _W}
+    assert _EVENTS13_DOWNLOAD + _WRITE_CLIENT in pages["openkitty-events-mission-write-client/index.html"]
+    assert "openkitty-events-service-launch-client/index.html" not in pages
+    # The 12.x package stays served for the Core releases that resolve it.
+    assert index.listed_digests(pages["spec-kitty-events/index.html"], base + "spec-kitty-events/") == {_EVENTS: _D, _EVENTS_SDIST: _E}
+
+
+def test_a_ledger_client_whose_github_digest_disagrees_is_never_listed(index: ModuleType) -> None:
+    release = _events13_release()
+    next(a for a in release["assets"] if a["name"] == _WRITE_CLIENT)["digest"] = "sha256:" + _A  # type: ignore[index]
+
+    collected = index.collect_files([release], _EVENTS13_SUMS.__getitem__, _EVENTS_PROJECTS)
+
+    assert {f.filename for f in collected.files} == {_STATUS_CLIENT}
+    assert len(collected.rejected) == 1 and _WRITE_CLIENT in collected.rejected[0]
+
+
 _CHARTER = "openkitty_charter_client-0.2.0rc5-py3-none-any.whl"
 _CHARTER_JAR = "charter-client-0.2.0-rc.5.jar"
 _CHARTER_DOWNLOAD = "https://github.com/open-kitty/spec-kitty-charter/releases/download/contract-charter-v0.2.0-rc.5/"
@@ -252,12 +300,12 @@ def test_a_charter_client_whose_digest_disagrees_is_never_listed(index: ModuleTy
 
 def test_build_lists_core_and_events_releases_and_refuses_an_index_without_events(index: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The deployed index must serve the CLI's Events dependency, or the CLI would not install."""
-    sums = {**_SUMS, **_EVENTS_SUMS, **_CHARTER_SUMS}
+    sums = {**_SUMS, **_EVENTS_SUMS, **_EVENTS13_SUMS, **_CHARTER_SUMS}
     monkeypatch.setattr(index, "_load_sums", sums.__getitem__)
     core = [_release(_asset(_CLI, _A), _asset(_SDIST), _asset(_SERVICES, _C))]
     by_repository = {
         "open-kitty/spec-kitty": core,
-        "open-kitty/spec-kitty-events": [_events_release()],
+        "open-kitty/spec-kitty-events": [_events_release(), _events13_release()],
         "open-kitty/spec-kitty-charter": [_charter_release()],
     }
     monkeypatch.setattr(index, "fetch_releases", lambda repository, _token: by_repository[repository])
@@ -275,10 +323,10 @@ def test_build_lists_core_and_events_releases_and_refuses_an_index_without_event
 
 def test_build_refuses_an_index_without_the_charter_client(index: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The CLI's charter extra would otherwise not install from the index."""
-    monkeypatch.setattr(index, "_load_sums", {**_SUMS, **_EVENTS_SUMS}.__getitem__)
+    monkeypatch.setattr(index, "_load_sums", {**_SUMS, **_EVENTS_SUMS, **_EVENTS13_SUMS}.__getitem__)
     by_repository = {
         "open-kitty/spec-kitty": [_release(_asset(_CLI, _A), _asset(_SDIST), _asset(_SERVICES, _C))],
-        "open-kitty/spec-kitty-events": [_events_release()],
+        "open-kitty/spec-kitty-events": [_events_release(), _events13_release()],
         "open-kitty/spec-kitty-charter": [],
     }
     monkeypatch.setattr(index, "fetch_releases", lambda repository, _token: by_repository[repository])
@@ -291,7 +339,7 @@ def test_build_refuses_an_index_without_the_charter_client(index: ModuleType, tm
 def _releases_by_repository() -> dict[str, list[dict[str, object]]]:
     return {
         "open-kitty/spec-kitty": [_release(_asset(_CLI, _A), _asset(_SDIST), _asset(_SERVICES, _C))],
-        "open-kitty/spec-kitty-events": [_events_release()],
+        "open-kitty/spec-kitty-events": [_events_release(), _events13_release()],
         "open-kitty/spec-kitty-charter": [],
     }
 
@@ -299,7 +347,7 @@ def _releases_by_repository() -> dict[str, list[dict[str, object]]]:
 @pytest.fixture
 def deployed(index: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[str, dict[str, list[dict[str, object]]]]]:
     """A live index deployed before Charter's client release, and the releases the API answers with."""
-    monkeypatch.setattr(index, "_load_sums", {**_SUMS, **_EVENTS_SUMS, **_CHARTER_SUMS}.__getitem__)
+    monkeypatch.setattr(index, "_load_sums", {**_SUMS, **_EVENTS_SUMS, **_EVENTS13_SUMS, **_CHARTER_SUMS}.__getitem__)
     by_repository = _releases_by_repository()
     monkeypatch.setattr(index, "fetch_releases", lambda repository, _token: by_repository[repository])
     by_repository["open-kitty/spec-kitty-charter"] = [_charter_release()]
@@ -334,7 +382,8 @@ def test_stale_flags_a_release_another_repository_published_after_the_deploy(
     newer = "openkitty_charter_client-0.2.0rc6-py3-none-any.whl"
     release = _charter_release(newer, f"{newer}.sha256")
     by_repository["open-kitty/spec-kitty-charter"] = [release]
-    monkeypatch.setattr(index, "_load_sums", {**_SUMS, **_EVENTS_SUMS, **_CHARTER_SUMS, _CHARTER_DOWNLOAD + f"{newer}.sha256": f"{_A}  {newer}\n"}.__getitem__)
+    sums = {**_SUMS, **_EVENTS_SUMS, **_EVENTS13_SUMS, **_CHARTER_SUMS, _CHARTER_DOWNLOAD + f"{newer}.sha256": f"{_A}  {newer}\n"}
+    monkeypatch.setattr(index, "_load_sums", sums.__getitem__)
 
     assert index.stale_projects(url, index.collect_files([release], index._load_sums, ("openkitty-charter-client",)).files) != {}
     assert _stale(index, url, tmp_path, monkeypatch) == (0, "stale=true\n")

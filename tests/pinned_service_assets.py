@@ -1,6 +1,6 @@
 """The one test-side reader of the pinned service extras (#6915).
 
-The conformance fixtures, contract bundles and contract tools that core's tests read
+The contract bundles and contract tools that core's tests read
 come from the spec-kitty-events release pinned in ``pins/read-service.source.yaml``
 (ADR 2026-10-29-1 D-6), not from a copy in this repository. ``make sync-services``
 (``make dev-setup`` runs it with ``--extras-only``) and the ``sync-services`` CI action
@@ -32,7 +32,6 @@ from kernel.service_pin import PINS_DIR, load_service_pin, pin_file
 __all__ = [
     "REPO_ROOT",
     "READ_SERVICE",
-    "conformance_fixtures_root",
     "contract_bundle_dir",
     "contract_tools_dir",
     "expected_extra_root",
@@ -91,11 +90,6 @@ def require_pinned_extra(extra: str, *, service: str = READ_SERVICE) -> Path:
     path = pinned_extra(extra, service=service)
     assert path == expected_extra_root(extra, service=service), (path, expected_extra_root(extra, service=service))
     return path
-
-
-def conformance_fixtures_root() -> Path:
-    """The unpacked ``conformance-fixtures`` asset: ``conformance/``, ``artifact-conformance/``, ``event-log/``, ``leak-patterns.json``."""
-    return pinned_extra("fixtures")
 
 
 def contract_bundle_dir(module: str) -> Path:

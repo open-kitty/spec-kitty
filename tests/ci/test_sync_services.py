@@ -77,7 +77,7 @@ def _pinned_repo(tmp_path: Path, **release: Any) -> tuple[Path, ServicePin]:
 
 def _extras() -> dict[str, bytes]:
     # Extras are gzip tarballs by contract (fetch unpacks them), so the fixtures are real archives.
-    return {"contracts": _tar_gz({"bundle/mission-status/openapi.yaml": b"openapi: 3.1.0\n"}), "fixtures": _tar_gz({"conformance/manifest.json": b"{}"})}
+    return {"contracts": _tar_gz({"bundle/mission-status/openapi.yaml": b"openapi: 3.1.0\n"}), "contract_tools": _tar_gz({"conformance/manifest.json": b"{}"})}
 
 
 # --------------------------------------------------------------------------- #
@@ -178,7 +178,7 @@ def test_a_corrupted_release_asset_refuses_digest_mismatch(sync: ModuleType, tmp
 
 
 def test_a_host_without_a_native_build_takes_the_jar(sync: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sync, "host_target", lambda: ServiceTarget.MACOS_ARM64)
+    monkeypatch.setattr(sync, "host_target", lambda: None)
     repo, pin = _pinned_repo(tmp_path)
     cache = tmp_path / "cache"
 
@@ -556,7 +556,7 @@ _TOOLS_TREE = {"contracts/tools/install_tools.py": b"print('tools')\n"}
 
 
 def _archive_extras() -> dict[str, bytes]:
-    return {"fixtures": _tar_gz(_FIXTURES_TREE), "contract_tools": _tar_gz(_TOOLS_TREE)}
+    return {"contracts": _tar_gz(_FIXTURES_TREE), "contract_tools": _tar_gz(_TOOLS_TREE)}
 
 
 @pytest.mark.usefixtures("host_linux_x64")
@@ -590,7 +590,7 @@ def test_fetch_unpacks_each_extras_archive_under_its_digest(sync: ModuleType, tm
 
     assert sync.main(["--extras-only"], repo_root=repo, cache_root=cache) == 0
 
-    fixtures = pin.extras["fixtures"]
+    fixtures = pin.extras["contracts"]
     root = cached_path(pin, fixtures, cache).parent / fixtures.sha256
     assert (root / "conformance" / "manifest.json").read_bytes() == _FIXTURES_TREE["conformance/manifest.json"]
     marker = root / "leak-patterns.json"
@@ -604,7 +604,7 @@ def test_check_never_unpacks(sync: ModuleType, tmp_path: Path) -> None:
     repo, pin = _pinned_repo(tmp_path, extras=_archive_extras())
     cache = tmp_path / "cache"
     assert sync.main(["--extras-only"], repo_root=repo, cache_root=cache) == 0
-    fixtures = pin.extras["fixtures"]
+    fixtures = pin.extras["contracts"]
     root = cached_path(pin, fixtures, cache).parent / fixtures.sha256
     import shutil
 
@@ -628,7 +628,7 @@ def test_extras_root_with_no_cached_archive_fails_with_the_remedy(sync: ModuleTy
     repo, pin = _pinned_repo(tmp_path, extras=_archive_extras())
 
     with pytest.raises(sync.SyncServicesError) as raised:
-        sync.extras_root(repo, pin.service, "fixtures", cache_root=tmp_path / "empty-cache")
+        sync.extras_root(repo, pin.service, "contracts", cache_root=tmp_path / "empty-cache")
 
     assert raised.value.code == "SERVICE_BINARY_MISSING"
     assert "make sync-services" in str(raised.value)
@@ -640,18 +640,18 @@ def test_extras_root_with_a_tampered_archive_fails_with_digest_mismatch(sync: Mo
     repo, pin = _pinned_repo(tmp_path, extras=_archive_extras())
     cache = tmp_path / "cache"
     assert sync.main(["--extras-only"], repo_root=repo, cache_root=cache) == 0
-    archive = cached_path(pin, pin.extras["fixtures"], cache)
+    archive = cached_path(pin, pin.extras["contracts"], cache)
     archive.write_bytes(archive.read_bytes() + b"tampered")
 
     with pytest.raises(sync.SyncServicesError) as raised:
-        sync.extras_root(repo, pin.service, "fixtures", cache_root=cache)
+        sync.extras_root(repo, pin.service, "contracts", cache_root=cache)
 
     assert raised.value.code == "SERVICE_BINARY_DIGEST_MISMATCH"
     assert archive.exists(), "the query never evicts"
 
 
 def test_extras_root_of_an_unknown_extra_is_a_pin_error(sync: ModuleType, tmp_path: Path) -> None:
-    repo, pin = _pinned_repo(tmp_path, extras=_archive_extras())
+    repo, pin = _pinned_repo(tmp_path, extras={"contract_tools": _tar_gz(_TOOLS_TREE)})
 
     with pytest.raises(sync.SyncServicesError) as raised:
         sync.extras_root(repo, pin.service, "contracts", cache_root=tmp_path / "cache")
@@ -662,13 +662,13 @@ def test_extras_root_of_an_unknown_extra_is_a_pin_error(sync: ModuleType, tmp_pa
 @pytest.mark.parametrize("kind", ["dotdot", "absolute", "symlink", "hardlink", "device"])
 @pytest.mark.usefixtures("host_linux_x64")
 def test_an_unsafe_archive_member_refuses_the_whole_archive(sync: ModuleType, tmp_path: Path, kind: str, capsys: pytest.CaptureFixture[str]) -> None:
-    repo, pin = _pinned_repo(tmp_path, extras={"fixtures": _unsafe_tar_gz(kind)})
+    repo, pin = _pinned_repo(tmp_path, extras={"contracts": _unsafe_tar_gz(kind)})
     cache = tmp_path / "cache"
 
     assert sync.main(["--extras-only"], repo_root=repo, cache_root=cache) == 1
 
     assert "SERVICE_ASSET_ARCHIVE_UNSAFE" in capsys.readouterr().err
-    tag_dir = cached_path(pin, pin.extras["fixtures"], cache).parent
+    tag_dir = cached_path(pin, pin.extras["contracts"], cache).parent
     assert [path.name for path in tag_dir.iterdir() if path.is_dir()] == [], "no extraction directory is left behind"
     assert not (tmp_path / "escape.json").exists()
 
@@ -680,7 +680,7 @@ def test_extras_path_cli_prints_the_root(sync: ModuleType, tmp_path: Path, capsy
     assert sync.main(["--extras-only"], repo_root=repo, cache_root=cache) == 0
     capsys.readouterr()
 
-    assert sync.main(["--extras-path", f"{pin.service}:fixtures"], repo_root=repo, cache_root=cache) == 0
+    assert sync.main(["--extras-path", f"{pin.service}:contracts"], repo_root=repo, cache_root=cache) == 0
 
     printed = Path(capsys.readouterr().out.strip())
     assert (printed / "conformance" / "manifest.json").is_file()
@@ -689,7 +689,7 @@ def test_extras_path_cli_prints_the_root(sync: ModuleType, tmp_path: Path, capsy
 def test_extras_path_cli_reports_a_missing_archive(sync: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     repo, pin = _pinned_repo(tmp_path, extras=_archive_extras())
 
-    assert sync.main(["--extras-path", f"{pin.service}:fixtures"], repo_root=repo, cache_root=tmp_path / "cache") == 1
+    assert sync.main(["--extras-path", f"{pin.service}:contracts"], repo_root=repo, cache_root=tmp_path / "cache") == 1
 
     assert "SERVICE_BINARY_MISSING" in capsys.readouterr().err
 
@@ -714,7 +714,7 @@ def test_extras_only_on_a_pin_without_extras_reports_it_and_succeeds(sync: Modul
 def test_extras_path_cli_for_a_known_but_unpinned_service_is_a_pin_error(sync: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     (tmp_path / PINS_DIR).mkdir()
 
-    assert sync.main(["--extras-path", "write-service:fixtures"], repo_root=tmp_path, cache_root=tmp_path / "cache") == 1
+    assert sync.main(["--extras-path", "write-service:contracts"], repo_root=tmp_path, cache_root=tmp_path / "cache") == 1
 
     assert "SERVICE_PIN_INVALID" in capsys.readouterr().err
 
@@ -728,5 +728,5 @@ def test_unpack_without_the_data_filter_still_unpacks_the_checked_members(sync: 
 
     assert sync.main(["--extras-only"], repo_root=repo, cache_root=cache) == 0
 
-    root = sync.extras_root(repo, pin.service, "fixtures", cache_root=cache)
+    root = sync.extras_root(repo, pin.service, "contracts", cache_root=cache)
     assert (root / "conformance" / "manifest.json").read_bytes() == _FIXTURES_TREE["conformance/manifest.json"]

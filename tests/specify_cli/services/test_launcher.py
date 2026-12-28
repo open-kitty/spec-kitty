@@ -1,4 +1,4 @@
-"""``specify_cli.services.launcher``: start, reuse, health, stale recovery and stop (#6590, WP04 T021).
+"""``specify_cli.services.launcher``: start, reuse, health, stale recovery and stop of both Events services (#6590, #434, T024).
 
 Acceptance coverage for spec User Story 1 (FR-006..FR-009, NFR-001, NFR-002,
 NFR-005) against ``fake_service.py``, the stand-in written to the launch
@@ -42,16 +42,17 @@ from specify_cli.services.launcher import (
     StopOutcome,
     start_timeout_from_env,
 )
-from specify_cli.services.policies import READ_SERVICE, WRITE_SERVICE, policy_for
-from specify_cli.services.resolution import ResolvedBinary
-from specify_cli.status.write_service_protocol import (
-    ENDPOINT_DIRECTORY,
+from specify_cli.services.launch_protocol import (
+    READ_SERVICE as READ_KIND,
+    WRITE_SERVICE as WRITE_KIND,
     EndpointFileError,
     EndpointRefusalCode,
-    WriteServiceEndpoint,
-    endpoint_file_path,
+    ServiceEndpoint,
     read_endpoint_file,
 )
+from specify_cli.services.launch_protocol import endpoint_file_path as state_endpoint_file
+from specify_cli.services.policies import ServiceLayout, is_launchable, policy_for
+from specify_cli.services.resolution import ResolvedBinary
 
 pytestmark = [pytest.mark.integration]
 
@@ -59,7 +60,23 @@ FAKE_SERVICE = Path(__file__).with_name("fake_service.py")
 _MODE_ENV = "FAKE_SERVICE_MODE"
 _TEST_START_TIMEOUT_S = 10.0
 _TEST_IDLE_TIMEOUT_S = 120
+#: The contract release the tests' launcher expects (injected; the fake publishes the same by default).
+_CONTRACT_VERSION = "13.0.0-rc.1"
+WRITE_SERVICE = policy_for("write-service")
+READ_SERVICE = policy_for("read-service")
+#: The write service's state directory under the git common dir (LAUNCHER.md, "Start").
+ENDPOINT_DIRECTORY = WRITE_KIND.state_directory
 _POSIX_ONLY = pytest.mark.skipif(sys.platform == "win32", reason="POSIX mode bits; Windows relies on the service's owner-only ACL")
+
+
+def endpoint_file_path(git_common: Path, directory: str = ENDPOINT_DIRECTORY) -> Path:
+    """Where the service of *directory* (default: the write service) under *git_common* publishes its endpoint."""
+    return state_endpoint_file(git_common / directory)
+
+
+def _layout(git_common: Path) -> ServiceLayout:
+    """The layout of the test repository whose git common dir is *git_common* (a plain ``.git``)."""
+    return ServiceLayout(root=git_common.parent.resolve(), git_common_dir=git_common)
 
 
 def _alive(process: subprocess.Popen[bytes]) -> bool:
@@ -125,6 +142,7 @@ def make_launcher(resolved: ResolvedBinary, spawned: list[subprocess.Popen[bytes
         return ServiceLauncher(
             resolve=lambda service: chosen,
             spawn=recording_spawn,
+            pin_version=lambda service: _CONTRACT_VERSION,
             start_timeout=start_timeout,
             stop_timeout=stop_timeout,
             idle_timeout=idle_timeout,
@@ -135,9 +153,9 @@ def make_launcher(resolved: ResolvedBinary, spawned: list[subprocess.Popen[bytes
     return factory
 
 
-def _start_direct(git_common: Path, spawned: list[subprocess.Popen[bytes]], mode: str) -> tuple[subprocess.Popen[bytes], WriteServiceEndpoint]:
+def _start_direct(git_common: Path, spawned: list[subprocess.Popen[bytes]], mode: str) -> tuple[subprocess.Popen[bytes], ServiceEndpoint]:
     """Start the fake for *git_common* without the launcher (tracked in *spawned*) and read what it published."""
-    argv = [sys.executable, str(FAKE_SERVICE), *WRITE_SERVICE.start_args(git_common), "--idle-timeout", "60"]
+    argv = [sys.executable, str(FAKE_SERVICE), *WRITE_SERVICE.start_args(_layout(git_common)), "--idle-timeout", "60"]
     with mock.patch.dict(os.environ, {_MODE_ENV: mode}), open(os.devnull, "wb") as sink:
         process: subprocess.Popen[bytes] = launcher_module.spawn_detached(argv, sink)
     spawned.append(process)
@@ -204,7 +222,7 @@ def test_a_second_ensure_reuses_the_running_instance(make_launcher: Callable[...
 
 
 def test_two_concurrent_starters_share_one_instance(make_launcher: Callable[..., ServiceLauncher], repo: Path, spawned: list[subprocess.Popen[bytes]]) -> None:
-    results: list[WriteServiceEndpoint] = []
+    results: list[ServiceEndpoint] = []
     errors: list[BaseException] = []
     barrier = threading.Barrier(2)
 
@@ -272,6 +290,77 @@ def test_a_service_that_exits_with_an_error_is_refused_without_waiting_out_the_b
     assert time.monotonic() - started < 10.0
 
 
+def test_a_state_dir_bound_to_another_root_is_refused_by_name(make_launcher: Callable[..., ServiceLauncher], repo: Path, gcd: Path) -> None:
+    """Exit 3 is ``STATE_DIR_ROOT_MISMATCH`` (LAUNCHER.md, "The binding of a state directory"), surfaced by name with its remedy."""
+    state_dir = gcd / ENDPOINT_DIRECTORY
+    state_dir.mkdir(mode=0o700)
+    (state_dir / "binding.json").write_text(json.dumps({"service": "command-cli", "root": "/elsewhere", "storage_dir": "/elsewhere/kitty-events"}))
+
+    with pytest.raises(ServiceRefusal) as excinfo:
+        make_launcher(start_timeout=30.0).ensure("write-service", repo)
+
+    assert excinfo.value.code is ServiceRefusalCode.STATE_DIR_ROOT_MISMATCH
+    assert excinfo.value.error_code == "STATE_DIR_ROOT_MISMATCH"
+    assert str(state_dir) in excinfo.value.remedy
+    assert not endpoint_file_path(gcd).exists()
+
+
+def test_both_services_run_side_by_side_on_one_storage_directory(
+    make_launcher: Callable[..., ServiceLauncher], repo: Path, gcd: Path, spawned: list[subprocess.Popen[bytes]]
+) -> None:
+    """Each service has its own state dir, token and endpoint; both report the one storage directory, and each stops."""
+    write = launcher_module.write_endpoint_for(repo, launcher=make_launcher())
+    read = launcher_module.read_endpoint_for(repo, launcher=make_launcher())
+
+    storage = (repo.resolve() / "kitty-events").as_posix()
+    assert (write.contract_name, write.protocol_versions) == ("mission-write", WRITE_KIND.protocol_versions)
+    assert (read.contract_name, read.protocol_versions) == ("mission-status", READ_KIND.protocol_versions)
+    assert write.storage_dir == read.storage_dir == storage
+    assert write.token != read.token and write.port != read.port
+    assert endpoint_file_path(gcd, READ_KIND.state_directory).exists()
+    assert launcher_module.read_endpoint_for(repo, launcher=make_launcher()).instance_id == read.instance_id  # reused, not restarted
+    # The read service takes no protocol header on /shutdown, the write service needs its major: both stop cleanly.
+    assert make_launcher().stop("read-service", repo) is StopOutcome.STOPPED
+    assert make_launcher().stop("write-service", repo) is StopOutcome.STOPPED
+    assert len(spawned) == 2
+
+
+def test_a_running_service_of_another_contract_release_is_refused(
+    make_launcher: Callable[..., ServiceLauncher], repo: Path, gcd: Path, spawned: list[subprocess.Popen[bytes]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(_MODE_ENV, "contract:12.0.0")
+    with pytest.raises(ServiceRefusal) as excinfo:
+        make_launcher().ensure("write-service", repo)
+    assert excinfo.value.code is ServiceRefusalCode.CONTRACT_MISMATCH
+    assert "mission-write 12.0.0" in excinfo.value.message and _CONTRACT_VERSION in excinfo.value.message
+
+
+def test_a_running_service_on_another_storage_directory_is_refused(
+    make_launcher: Callable[..., ServiceLauncher], repo: Path, spawned: list[subprocess.Popen[bytes]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(_MODE_ENV, "storage:/somewhere/else")
+    with pytest.raises(ServiceRefusal) as excinfo:
+        make_launcher().ensure("read-service", repo)
+    assert excinfo.value.code is ServiceRefusalCode.STORAGE_MISMATCH
+    assert (repo.resolve() / "kitty-events").as_posix() in excinfo.value.remedy
+
+
+def test_a_linked_worktree_reaches_the_main_working_tree_service(
+    make_launcher: Callable[..., ServiceLauncher], repo: Path, spawned: list[subprocess.Popen[bytes]]
+) -> None:
+    """The root is the first entry of ``git worktree list``: a Core in a linked worktree reaches the same service."""
+    subprocess.run(["git", "-C", str(repo), "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "base"], check=True)
+    linked = repo.parent / "linked"
+    subprocess.run(["git", "-C", str(repo), "worktree", "add", "-q", str(linked)], check=True)
+
+    from_main = make_launcher().ensure("write-service", repo)
+    from_linked = make_launcher().ensure("write-service", linked)
+
+    assert from_linked.instance_id == from_main.instance_id
+    assert from_main.storage_dir == (repo.resolve() / "kitty-events").as_posix()
+    assert len(spawned) == 1
+
+
 @pytest.mark.parametrize("mode", ["wrong_repo", "wrong_protocol"])
 def test_a_mismatched_service_is_refused_and_stopped(
     make_launcher: Callable[..., ServiceLauncher], repo: Path, spawned: list[subprocess.Popen[bytes]], monkeypatch: pytest.MonkeyPatch, mode: str
@@ -288,7 +377,7 @@ def test_a_running_service_for_another_clone_is_refused_on_reuse(
     make_launcher: Callable[..., ServiceLauncher], repo: Path, gcd: Path, spawned: list[subprocess.Popen[bytes]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv(_MODE_ENV, "wrong_repo")
-    argv = [sys.executable, str(FAKE_SERVICE), *WRITE_SERVICE.start_args(gcd), "--idle-timeout", "60"]
+    argv = [sys.executable, str(FAKE_SERVICE), *WRITE_SERVICE.start_args(_layout(gcd)), "--idle-timeout", "60"]
     with open(os.devnull, "wb") as sink:
         spawned.append(launcher_module.spawn_detached(argv, sink))
     assert _wait_until(endpoint_file_path(gcd).exists)
@@ -297,7 +386,7 @@ def test_a_running_service_for_another_clone_is_refused_on_reuse(
         make_launcher().ensure("write-service", repo)
 
     assert excinfo.value.code is ServiceRefusalCode.VERSION_MISMATCH
-    assert "another clone" in excinfo.value.message
+    assert "serving another root" in excinfo.value.message
     assert len(spawned) == 1  # the reuse path refused; nothing new was started
 
 
@@ -328,7 +417,7 @@ def test_a_world_readable_endpoint_is_refused_and_never_connected_to(
         with pytest.raises(EndpointFileError) as excinfo:
             make_launcher().ensure("write-service", repo)
 
-        assert excinfo.value.error_code == "WRITE_SERVICE_ENDPOINT_EXPOSED"
+        assert excinfo.value.error_code == "SERVICE_ENDPOINT_EXPOSED"
         assert spawned == []
         readable, _, _ = select.select([listener], [], [], 0.2)
         assert readable == []  # no connection attempt reached the planted port
@@ -438,28 +527,23 @@ def test_no_token_reaches_logs_or_output(
 # -- policies and configuration ------------------------------------------------------------------
 
 
-def test_the_write_service_policy_follows_the_launch_contract(gcd: Path) -> None:
-    assert policy_for("write-service") is WRITE_SERVICE
-    assert WRITE_SERVICE.scope == "git_common_dir" and WRITE_SERVICE.launchable
-    assert WRITE_SERVICE.start_args(gcd) == ["serve", "--git-common-dir", str(gcd)]
-    assert not READ_SERVICE.launchable
-    with pytest.raises(ValueError, match="D-6"):
-        READ_SERVICE.start_args(gcd)
-
-
-def test_launching_a_non_launchable_service_is_a_programming_error(
-    make_launcher: Callable[..., ServiceLauncher], repo: Path, spawned: list[subprocess.Popen[bytes]]
-) -> None:
-    with pytest.raises(ValueError, match="D-6"):
-        make_launcher().ensure("read-service", repo)
-    with pytest.raises(ValueError, match="D-6"):
-        make_launcher().stop("read-service", repo)
-    assert spawned == []
+def test_both_policies_follow_the_launch_contract(gcd: Path) -> None:
+    """``serve --root --state-dir --storage-dir`` with sibling state dirs and one storage directory for both (LAUNCHER.md, "Start")."""
+    layout = _layout(gcd)
+    storage = str(layout.root / "kitty-events")
+    assert WRITE_SERVICE.start_args(layout) == [
+        "serve", "--root", str(layout.root), "--state-dir", str(gcd / "spec-kitty-write-service"), "--storage-dir", storage,
+    ]  # fmt: skip
+    assert READ_SERVICE.start_args(layout) == [
+        "serve", "--root", str(layout.root), "--state-dir", str(gcd / "spec-kitty-read-service"), "--storage-dir", storage,
+    ]  # fmt: skip
+    assert is_launchable("write-service") and is_launchable("read-service")
 
 
 def test_core_holds_no_launch_policy_for_charter(make_launcher: Callable[..., ServiceLauncher], repo: Path, spawned: list[subprocess.Popen[bytes]]) -> None:
     """Charter is reached through the project's pointer; Core neither starts nor stops it (WP08 T046)."""
-    with pytest.raises(ValueError, match="no launch policy for service 'charter-service'"):
+    assert not is_launchable("charter-service")
+    with pytest.raises(ValueError, match="charter-service"):
         policy_for("charter-service")
     with pytest.raises(ValueError, match="charter-service"):
         make_launcher().ensure("charter-service", repo)
@@ -617,8 +701,8 @@ def test_stop_reports_a_reused_pid_as_not_running_and_never_signals_it(
     assert _alive(process)
 
 
-def _endpoint(pid: int, started_at: str) -> WriteServiceEndpoint:
-    return WriteServiceEndpoint("127.0.0.1", 1, "t" * 43, "01INSTANCE", pid, (1,), started_at)
+def _endpoint(pid: int, started_at: str) -> ServiceEndpoint:
+    return ServiceEndpoint("127.0.0.1", 1, "t" * 43, "01INSTANCE", pid, (2,), started_at, "mission-write", _CONTRACT_VERSION, "/r/kitty-events")
 
 
 @pytest.mark.parametrize(
@@ -735,18 +819,19 @@ def test_a_live_instance_holding_the_lock_is_named_when_the_start_times_out(
 def test_a_lock_loser_with_no_live_holder_says_so(make_launcher: Callable[..., ServiceLauncher], gcd: Path) -> None:
     """The child exited 0 (lock held) but no live process is published: the reason still says why it exited."""
     launcher = make_launcher(start_timeout=0.1)
-    assert "another instance holds the lock" in launcher._timeout_reason(0, gcd)
-    assert launcher._timeout_reason(None, gcd) == "did not become ready within 0.1 s"
+    state_dir = gcd / ENDPOINT_DIRECTORY
+    assert "another instance holds the lock" in launcher._timeout_reason(0, state_dir)
+    assert launcher._timeout_reason(None, state_dir) == "did not become ready within 0.1 s"
 
 
 def test_lock_holder_reads_the_endpoint(gcd: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert launcher_module._lock_holder(gcd) is None  # no endpoint
     directory = gcd / ENDPOINT_DIRECTORY
+    assert launcher_module._lock_holder(directory) is None  # no endpoint
     directory.mkdir(mode=0o700)
     path = endpoint_file_path(gcd)
     path.write_text("not json", encoding="utf-8")
     path.chmod(0o600)
-    assert launcher_module._lock_holder(gcd) is None  # an untrusted file names no holder
+    assert launcher_module._lock_holder(directory) is None  # an untrusted file names no holder
 
 
 @pytest.mark.parametrize(("windows", "key"), [(True, "creationflags"), (False, "start_new_session")])
@@ -858,7 +943,14 @@ def test_the_default_seams(monkeypatch: pytest.MonkeyPatch, capsys: pytest.Captu
 
 
 def _launcher_with(resolved: ResolvedBinary, spawn: launcher_module.Spawner | None = None, *, start_timeout: float = _TEST_START_TIMEOUT_S) -> ServiceLauncher:
-    return ServiceLauncher(resolve=lambda service: resolved, spawn=spawn, start_timeout=start_timeout, client_timeout=2.0, warn=lambda message: None)
+    return ServiceLauncher(
+        resolve=lambda service: resolved,
+        spawn=spawn,
+        pin_version=lambda service: _CONTRACT_VERSION,
+        start_timeout=start_timeout,
+        client_timeout=2.0,
+        warn=lambda message: None,
+    )
 
 
 @pytest.mark.parametrize(
@@ -950,7 +1042,7 @@ def test_a_malformed_endpoint_read_during_start_is_retried(make_launcher: Callab
     real_read = launcher_module.read_endpoint_file
     failures: list[Path] = []
 
-    def flaky_read(path: Path) -> WriteServiceEndpoint:
+    def flaky_read(path: Path) -> ServiceEndpoint:
         endpoint = real_read(path)  # MISSING before the service publishes: passes through unchanged
         if not failures:
             failures.append(path)
@@ -970,7 +1062,7 @@ def test_a_persistently_malformed_endpoint_refuses_at_the_deadline(
 ) -> None:
     real_read = launcher_module.read_endpoint_file
 
-    def always_malformed(path: Path) -> WriteServiceEndpoint:
+    def always_malformed(path: Path) -> ServiceEndpoint:
         real_read(path)
         raise _malformed()
 
@@ -990,7 +1082,7 @@ def test_an_untrusted_endpoint_during_start_stays_fatal(
     real_read = launcher_module.read_endpoint_file
     calls: list[int] = []
 
-    def untrusted(path: Path) -> WriteServiceEndpoint:
+    def untrusted(path: Path) -> ServiceEndpoint:
         real_read(path)
         calls.append(1)
         raise EndpointFileError(code, "untrusted")
