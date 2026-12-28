@@ -2,7 +2,7 @@
   "mission": "core-consumes-only-01MA3P9W",
   "base_sha": "37ebc75699db60089e3cde51c4ca004a28c05609",
   "command": ".venv/bin/python tests/_support/base_capture.py --at 37ebc75699db60089e3cde51c4ca004a28c05609",
-  "what": "commands the Mission removes; pinned once, never regenerated (additions go to added_commands.json)",
+  "what": "commands the Mission removes; pinned once, never regenerated",
   "source": "kitty-specs/core-consumes-only-01MA3P9W/contracts/cli-surface.md, Removed",
   "commands": [
     {

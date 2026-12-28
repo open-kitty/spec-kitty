@@ -707,7 +707,7 @@ def test_real_typer_app_visible_count_within_tolerance() -> None:
     Re-pinned 2026-12-20 at 219 visible (core-consumes-only-01MA3P9W): the
     governance command groups left Core with the governance package, each
     removal pinned in ``tests/architectural/data/removed_commands.json`` and
-    ``removed_commands_post_t001.json``; the exact tree is checked by
+    ``removed_commands_post_t001.json``; that none comes back is checked by
     ``tests/architectural/test_governance_package_absent.py``.
     Re-pinned 2026-12-25 at 184 visible (orchestrator-api-retirement-01MAP9KQ,
     #8569): the drop from 219 combines the 27 paths this Mission removed (the

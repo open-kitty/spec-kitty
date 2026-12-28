@@ -13,11 +13,12 @@ It checks ``<base_sha>`` out into a temporary git worktree, places the pinned
 ``packs/built-in`` tree there (``scripts/sync_packs.py``, the ``make sync-packs``
 body, run only when that revision still pins a pack), and writes:
 
-* ``tests/architectural/data/cli_tree_base.json``: every command and group path;
 * ``tests/architectural/data/removed_commands.json``: the commands the Mission
   removes, ``{path, reason, backend_module}``, selected by :data:`REMOVAL_RULES`
-  (``contracts/cli-surface.md`` "Removed"). Pinned once, never regenerated;
-  later additions go to ``added_commands.json``;
+  (``contracts/cli-surface.md`` "Removed") from the base revision's command tree.
+  Pinned once, never regenerated. The base tree itself is not kept: the
+  ``cli_tree_base.json`` / ``added_commands.json`` inventory it fed made every
+  later command addition register there and was retired;
 * ``tests/architectural/data/deletion_set.json``: the deleted modules with their
   size, the import roots a symbol census looks for, the moves, and the build
   evidence (FR-002);
@@ -72,7 +73,6 @@ AGENTS: tuple[str, ...] = ("claude", "codex", "opencode")
 DATA_DIR = PurePosixPath("tests/architectural/data")
 GOLDEN_DIR = PurePosixPath("tests/specify_cli/assets/golden")
 OUTPUTS: dict[str, PurePosixPath] = {
-    "cli_tree": DATA_DIR / "cli_tree_base.json",
     "removed_commands": DATA_DIR / "removed_commands.json",
     "deletion_set": DATA_DIR / "deletion_set.json",
     "delivered_surface": DATA_DIR / "delivered_surface_base.json",
@@ -714,9 +714,8 @@ def capture(sha: str, repo: Path, out_root: Path, python: str) -> list[Path]:
             surface = _surface(tree, python, scratch)
             delivered, hashes, diffs = _surface_payloads(sha, tree, surface)
             payloads = {
-                "cli_tree": {**_envelope(sha, "every command and group path of the CLI"), "commands": rows},
                 "removed_commands": {
-                    **_envelope(sha, "commands the Mission removes; pinned once, never regenerated (additions go to added_commands.json)"),
+                    **_envelope(sha, "commands the Mission removes; pinned once, never regenerated"),
                     "source": "kitty-specs/core-consumes-only-01MA3P9W/contracts/cli-surface.md, Removed",
                     "commands": _removed(rows, tree),
                 },

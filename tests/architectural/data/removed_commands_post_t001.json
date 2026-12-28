@@ -426,5 +426,5 @@
       "work_package": "WP08"
     }
   ],
-  "removed_behaviours_note": "Behaviours removed from a command that stays in the tree. Kept apart from `commands` on purpose: the tree check subtracts `commands` paths from cli_tree_base.json, and `migrate` must remain in the tree."
+  "removed_behaviours_note": "Behaviours removed from a command that stays in the tree. Kept apart from `commands` on purpose: the absence check reads only `commands` paths, and `migrate` must remain in the tree."
 }

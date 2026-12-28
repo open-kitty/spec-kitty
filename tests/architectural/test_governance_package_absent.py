@@ -8,12 +8,14 @@ resolution (FR-001). Three checks, each covering a different part of NFR-001:
     deleted import roots (``census_import_roots``). It catches the package coming
     back under its old name. It cannot catch the capability coming back under a
     new name, so it is not counted as FR-001 evidence.
-(b) **Command tree.** The live CLI tree equals ``cli_tree_base.json`` minus the
-    declared removals (``removed_commands.json`` and the Operator-ruled
-    ``removed_commands_post_t001.json`` ``commands``) plus the declared additions
-    (``added_commands.json``), exactly: an undeclared loss or addition fails.
+(b) **Removed commands stay removed.** No command recorded as removed
+    (``removed_commands.json`` and the Operator-ruled
+    ``removed_commands_post_t001.json`` ``commands``) is registered in the live
+    CLI, except the ones a later ruling restored (:data:`RESTORED_COMMANDS`).
     The shipped text Core gives agents (skills, templates, shells: every tracked
-    non-Python text file under ``src/``) names no removed command.
+    non-Python text file under ``src/``) names no removed command. Commands
+    that were never removed are not inventoried here: their registration, help
+    and generated reference are checked where they are defined.
 (c) **Capability evidence (FR-001's third check, SC-004, US4 scenario 2).** A
     project holding every incumbent governance path of the fixed list
     (data-model.md) and other incumbent material, each carrying a sentinel,
@@ -140,7 +142,7 @@ def test_the_name_tripwire_flags_planted_modules_and_imports() -> None:
 
 
 # ---------------------------------------------------------------------------
-# (b) command tree and removed-command references
+# (b) removed commands: not registered, not named in shipped text
 # ---------------------------------------------------------------------------
 
 
@@ -148,12 +150,16 @@ def _paths(rows: Iterable[Mapping[str, Any]]) -> set[str]:
     return {str(row["path"]) for row in rows}
 
 
-def expected_tree() -> set[str]:
-    """``base − (removed ∪ post-T001 commands) + added``."""
-    base = _paths(_load("cli_tree_base.json")["commands"])
+#: Commands recorded as removed that a later ruling put back. ``agent profile``
+#: and ``agent profile show`` return as the thin provider read (FR-020, Operator
+#: ruling round 5, retained by ruling (a)).
+RESTORED_COMMANDS: frozenset[str] = frozenset({"agent profile", "agent profile show"})
+
+
+def removed_commands() -> set[str]:
+    """Every command path the removal records name, less the restored ones."""
     removed = _paths(_load("removed_commands.json")["commands"]) | _paths(_load("removed_commands_post_t001.json")["commands"])
-    added = _paths(_load("added_commands.json")["commands"])
-    return (base - removed) | added
+    return removed - RESTORED_COMMANDS
 
 
 def live_tree() -> set[str]:
@@ -174,29 +180,25 @@ def live_tree() -> set[str]:
     return found
 
 
-def tree_drift(live: set[str], expected: set[str]) -> list[str]:
-    return [f"undeclared loss: {path}" for path in sorted(expected - live)] + [f"undeclared addition: {path}" for path in sorted(live - expected)]
+def reregistered(live: set[str], removed: set[str]) -> list[str]:
+    return sorted(live & removed)
 
 
-def test_the_command_tree_is_the_base_less_declared_removals_plus_declared_additions() -> None:
-    expected = expected_tree()
+def test_no_removed_command_is_registered_again() -> None:
     live = live_tree()
+    removed = removed_commands()
     assert {"next", "agent action implement", "charter context"} <= live, "non-vacuity: the walk reaches nested commands"
-    drift = tree_drift(live, expected)
-    assert not drift, "the CLI tree differs from cli_tree_base.json − removed + added:\n" + "\n".join(drift)
+    assert {"charter synthesize", "glossary", "orchestrator-api next"} <= removed, "non-vacuity: the removal records are read"
+    back = reregistered(live, removed)
+    assert not back, "a command recorded as removed is registered again:\n" + "\n".join(back)
 
 
-def test_the_tree_rule_names_an_undeclared_loss_and_addition() -> None:
-    expected = expected_tree()
-    planted = (expected - {"next"}) | {"charter synthesize-again"}
-    assert tree_drift(planted, expected) == ["undeclared loss: next", "undeclared addition: charter synthesize-again"]
+def test_the_reregistration_check_names_a_planted_command() -> None:
+    assert reregistered({"next", "charter context", "charter synthesize"}, removed_commands()) == ["charter synthesize"]
 
 
 def _removed_command_pattern() -> re.Pattern[str]:
-    removed = _paths(_load("removed_commands.json")["commands"]) | _paths(_load("removed_commands_post_t001.json")["commands"])
-    # A command removed by the cut and added back (``agent profile show``, FR-020) is not removed.
-    removed -= _paths(_load("added_commands.json")["commands"])
-    alternatives = sorted((r"\s+".join(map(re.escape, path.split())) for path in removed), key=len, reverse=True)
+    alternatives = sorted((r"\s+".join(map(re.escape, path.split())) for path in removed_commands()), key=len, reverse=True)
     return re.compile(r"spec-kitty\s+(?:" + "|".join(alternatives) + r")(?![\w-])")
 
 
