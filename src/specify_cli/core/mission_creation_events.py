@@ -47,9 +47,10 @@ def _emit_create_events(
     """Write ``MissionCreated`` then ``SpecifyStarted`` to the Mission's ledger.
 
     ``MissionCreated`` is the one write that starts the ledger (FR-004), addressed by the
-    ``mission_id`` and the definition ``feature_dir`` already records. A refused or failed write
-    fails the create (:class:`MissionCreationError`); the partial scaffold is kept for the resume
-    probe. ``SpecifyStarted`` (#1067) is best-effort, as before: the specify phase entry point.
+    ``mission_id`` and the definition ``feature_dir`` already records. It runs after the local
+    create has been committed, so an earlier failure leaves no ledger behind. A refused or failed
+    write fails the create (:class:`MissionCreationError`, which the failure-atomic wrapper rolls
+    back). ``SpecifyStarted`` (#1067) is best-effort, as before: the specify phase entry point.
     """
     from specify_cli.core import mission_creation as _mc
     from specify_cli.status import SPECIFY_STARTED, _resolve_local_actor, emit_artifact_phase, emit_mission_created
@@ -71,9 +72,7 @@ def _emit_create_events(
         emit_mission_created(feature_dir, resolved_root, payload, actor=creation_actor)
     except Exception as _created_exc:  # noqa: BLE001 -- every failure of the ledger-starting write fails the create by name
         raise MissionCreationError(
-            f"MissionCreated could not be recorded for {mission_slug_formatted!r}: {_created_exc}. The partial scaffold "
-            "is retained for explicit resume-probe diagnosis; do not retry create "
-            "until it is repaired or removed."
+            f"MissionCreated could not be recorded for {mission_slug_formatted!r}, so the Mission has no ledger: {_created_exc}"
         ) from _created_exc
 
     try:

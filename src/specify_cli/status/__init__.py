@@ -16,6 +16,10 @@ if TYPE_CHECKING:
 
     from runtime.next.mission_definition import MissionDefinition
 
+    from collections.abc import Mapping, Sequence
+    from typing import Any
+
+    from .read_client import History
     from .write_client import EventsWriteClient
 
 from .models import (
@@ -533,6 +537,35 @@ from specify_cli.status.guards import (
 )
 
 
+# A Mission's own rows through the Events services (``mission_rows``): the row types are Core's
+# constants; the writer and the reader are lazy wrappers, as ``ledger_write_seam`` is.
+from .mission_rows import MissionRowRefused, MissionRowType
+from .read_client import CoreReadCode, StatusReadRefused
+
+
+def record_mission_event(
+    feature_dir: Path,
+    repo_root: Path,
+    event_type: MissionRowType,
+    payload: "Mapping[str, Any]",
+    *,
+    actor: str,
+    at: str | None = None,
+) -> str:
+    """Write one Mission-level row for the Mission in *feature_dir* (:func:`.mission_rows.record_mission_event`)."""
+    from .mission_rows import record_mission_event as _record_mission_event
+
+    event_id: str = _record_mission_event(feature_dir, repo_root, event_type, payload, actor=actor, at=at)
+    return event_id
+
+
+def mission_history(repo_root: Path, mission_id: str, event_types: "Sequence[MissionRowType]" = (), *, order: str = "asc", limit: int | None = None) -> "History":
+    """The Mission's rows as served, in record order (:func:`.mission_rows.mission_history`)."""
+    from .mission_rows import mission_history as _mission_history
+
+    return _mission_history(repo_root, mission_id, event_types, order=order, limit=limit)
+
+
 def ledger_write_seam(repo_root: Path) -> "EventsWriteClient":
     """The launcher-bound Events write seam for *repo_root* (:func:`.ledger_services.write_seam`).
 
@@ -570,6 +603,12 @@ def uninitialized_status_error(mission_slug: str, wp_id: str, feature_dir: Path)
 __all__ = [
     # PR 4 (#6195): the Events write seam and the work-package row definition, for the EventBridge adapter.
     "ledger_write_seam",
+    "record_mission_event",
+    "mission_history",
+    "MissionRowType",
+    "MissionRowRefused",
+    "CoreReadCode",
+    "StatusReadRefused",
     "work_package_row_definition",
     # lifecycle-consumption-and-legality-01MAMSVZ WP06 (R1): guard evaluation for step transitions.
     "GuardInputs",

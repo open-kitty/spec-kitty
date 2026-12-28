@@ -605,18 +605,20 @@ def _mint_owned_for_setup_plan(tmp_path: Path, *, slug: str = "001-docs") -> Any
     )
 
 
-def test_emit_spec_plan_phase_events_owned_arm_never_touches_r(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Owned arm: no lifecycle-event emission call ever resolves a repo root
-    via ``get_main_repo_root`` -- pinned with a raising monkeypatch. Confirms
-    the review-cycle-1 issue-3 residue (``status/lifecycle_events.py:340``,
-    ``_repo_root_for_lifecycle_log`` -> ``resolve_canonical_root``) is closed
-    for the owned path.
+def test_emit_spec_plan_phase_events_owned_arm_never_touches_r(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, predetermined_ledger: Any) -> None:
+    """Owned arm: both phase rows are sent for the owned Mission, and no repo root is ever
+    resolved via ``get_main_repo_root`` (pinned with a raising monkeypatch): the services are
+    reached for ``owned.repository_root`` directly.
     """
+    import json
+
     import specify_cli.core.paths as paths_module
+    from tests._support.mission_definition import record_mission_type
 
     fact = _mint_owned_for_setup_plan(tmp_path)
+    (fact.mission_dir / "meta.json").write_text(json.dumps({"mission_id": "01J6XW9KQT7M0YB3N4R5CQZ2EX", "mission_slug": "001-docs"}), encoding="utf-8")
+    record_mission_type(fact.mission_dir)
     spec_file = fact.mission_dir / "spec.md"
-    spec_file.parent.mkdir(parents=True, exist_ok=True)
     spec_file.write_text("# Spec\n", encoding="utf-8")
 
     debug_calls: list[tuple[object, ...]] = []
@@ -629,7 +631,9 @@ def test_emit_spec_plan_phase_events_owned_arm_never_touches_r(monkeypatch: pyte
 
     seam._emit_spec_plan_phase_events(fact.mission_dir, "001-docs", spec_file, fact.owned_root, owned=fact)
 
-    assert not debug_calls, f"a lifecycle emission swallowed an exception (get_main_repo_root was reached): {debug_calls}"
+    assert not debug_calls, f"a lifecycle emission swallowed an exception: {debug_calls}"
+    sent = [str(row.actual_instance.event_type) for _what, _mission, request, _key in predetermined_ledger.writes for row in request.rows]
+    assert sent == ["SpecifyCompleted", "PlanStarted"]
 
 
 # ---------------------------------------------------------------------------
@@ -958,3 +962,21 @@ def test_emit_result_human_prints_requirement_id_warning_line(capsys: pytest.Cap
     assert "Warning" in output
     assert "FR-099" in output
     assert "line 4" in output
+
+
+# ---------------------------------------------------------------------------
+# _generic_error_payload: a named error keeps its code (moved from the retired
+# tests/coordination/test_setup_plan_coord_lifecycle_3933.py).
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("exc", "expected"),
+    [
+        (RuntimeError("plain"), {"error": "plain"}),
+        (type("Coded", (RuntimeError,), {"code": "STATUS_LOCK_HELD"})("held"), {"error": "held", "error_code": "STATUS_LOCK_HELD"}),
+        (type("NonStr", (RuntimeError,), {"code": 3})("n"), {"error": "n"}),
+    ],
+)
+def test_generic_error_payload(exc: Exception, expected: dict[str, object]) -> None:
+    assert seam._generic_error_payload(exc) == expected

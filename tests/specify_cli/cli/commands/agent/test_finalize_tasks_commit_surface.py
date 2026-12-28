@@ -1263,32 +1263,10 @@ def test_commit_finalize_artifacts_raises_named_error_when_owned_candidate_escap
 
 
 # ---------------------------------------------------------------------------
-# B3 independence (fold, cycle 3): the two end-to-end B3 tests above
-# (remote-only coordination branch, coord-seed-fork-refused) make EVERY
-# ``write_dir`` call for this Mission raise, so they cannot tell which of
-# ``_emit_local_canonical_events`` and ``_emit_tasks_started`` actually
-# caught the refusal -- swallowing either call site ALONE survives them
-# (masked by the other site failing closed first); only swallowing BOTH is
-# killed. These two tests drive each function DIRECTLY and in isolation, so
-# each is sensitive to its OWN call site reverting to a swallowed refusal,
-# independent of the other.
+# B3 independence: ``_emit_tasks_started``'s own ``write_dir`` call must
+# propagate a refusal, driven directly and in isolation. (``_emit_local_canonical_events``
+# resolves no write location any more: its rows go to the Events services, WP15.)
 # ---------------------------------------------------------------------------
-
-
-def test_emit_local_canonical_events_propagates_a_write_dir_refusal(tmp_path: Path) -> None:
-    """``_emit_local_canonical_events``'s OWN ``write_dir`` call must propagate
-    a refusal -- in isolation, never relying on ``_emit_tasks_started``
-    having already failed closed first.
-    """
-    from specify_cli.cli.commands.agent.mission_finalize import _emit_local_canonical_events
-
-    mock_seam = MagicMock()
-    mock_seam.write_dir.side_effect = RuntimeError("COORDINATION_WORKTREE_UNMATERIALIZED (fixture)")
-    planning_dir = tmp_path / "kitty-specs" / "fixture"
-    planning_dir.mkdir(parents=True)
-
-    with patch("mission_runtime.placement_seam", return_value=mock_seam), pytest.raises(RuntimeError, match="COORDINATION_WORKTREE_UNMATERIALIZED"):
-        _emit_local_canonical_events(planning_dir, "fixture", tmp_path, [], json_output=True, owned=None)
 
 
 def test_emit_tasks_started_propagates_a_write_dir_refusal(tmp_path: Path) -> None:

@@ -215,8 +215,7 @@ def _resume_meta_problems(meta: dict[str, Any], feature_dir: Path) -> list[str]:
 
 def _mission_created_rows(repo_root: Path, mission_id: str) -> tuple[list[Any], str | None]:
     """The Mission's served ``MissionCreated`` rows, or a problem naming why the ledger could not be read."""
-    from specify_cli.status.mission_rows import MissionRowType, mission_history
-    from specify_cli.status.read_client import CoreReadCode, StatusReadRefused
+    from specify_cli.status import CoreReadCode, MissionRowType, StatusReadRefused, mission_history
 
     try:
         history = mission_history(repo_root, mission_id, [MissionRowType.MISSION_CREATED])

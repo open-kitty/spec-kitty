@@ -1,6 +1,7 @@
-"""Real create/refusal; only hosted effect boundary is replaced by a recorder.
+"""Real create/refusal; the Events write seam is the predetermined ledger, which records the command.
 
-No network request or sync queue mutation is performed by this test.
+The ledger-starting ``MissionCreated`` (FR-004) is written only once the local create committed: a
+create that fails earlier sends nothing (its rows could not be taken back).
 """
 
 import pytest
@@ -9,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from specify_cli.core.mission_creation import MissionCreationResult
+from tests._support.ledger_harness import PredeterminedLedger
 
 
 def _git(repo: Path, *args: str):
@@ -31,12 +33,15 @@ def _committed_in_own_worktree(log_path: Path) -> bool:
     return shown.returncode == 0
 
 
-def _assert_status_log_seeded_on_coordination(result: MissionCreationResult, emitted: list[dict[str, Any]]) -> None:
+def _sent_types(ledger: PredeterminedLedger) -> list[str]:
+    rows = [row.actual_instance for _what, _mission, request, _key in ledger.writes for row in request.rows]
+    return [str(getattr(row.event_type, "value", row.event_type)) for row in rows]
+
+
+def _assert_status_log_seeded_on_coordination(result: MissionCreationResult) -> None:
     """The disclosed bootstrap skip covers the target scaffold only; the status
     log is already committed on the (never protected) coordination branch."""
-    log_paths = {item["log_path"] for item in emitted}
-    assert len(log_paths) == 1
-    (log_path,) = log_paths
+    (log_path,) = [path for path in result.created_files if path.name == "status.events.jsonl"]
     assert ".worktrees" in log_path.parts
     assert _committed_in_own_worktree(log_path)
     assert log_path not in result.uncommitted_files
@@ -44,7 +49,7 @@ def _assert_status_log_seeded_on_coordination(result: MissionCreationResult, emi
     assert result.feature_dir / "meta.json" in result.uncommitted_files
 
 
-def test_protected_bootstrap_preserves_disclosed_local_source(tmp_path, monkeypatch):
+def test_protected_bootstrap_preserves_disclosed_local_source(tmp_path, predetermined_ledger):
     """Re-pinned (coord-artifact-single-home-01M3V4BE WP06, T032/FR-002a): the default
     (coord) topology now seeds + commits the creation events onto the coordination
     branch UNCONDITIONALLY, even when the TARGET scaffold commit itself is a
@@ -58,43 +63,35 @@ def test_protected_bootstrap_preserves_disclosed_local_source(tmp_path, monkeypa
 
     _init_git_repo(tmp_path)
     _git(tmp_path, "branch", "-M", "main")
-    emitted = []
-    monkeypatch.setattr("specify_cli.status.adapters.fire_lifecycle_fanout", lambda **kwargs: emitted.append(kwargs))
     result = create_mission_core(tmp_path, "bootstrap", allow_worktree_context=True, **{"mission": "software-dev", **_mission_summary("bootstrap")})
     assert result.feature_dir / "status.events.jsonl" not in result.uncommitted_files
     assert not (result.feature_dir / "status.events.jsonl").exists()
     coordination_branch = result.meta["coordination_branch"]
     coord_tree = _git(tmp_path, "ls-tree", "-r", "--name-only", coordination_branch).stdout.splitlines()
     assert f"kitty-specs/{result.mission_slug}/status.events.jsonl" in coord_tree
-    assert [item["envelope"]["event_type"] for item in emitted] == ["MissionCreated", "SpecifyStarted"]
-    assert all(item["log_path"].exists() for item in emitted)
-    _assert_status_log_seeded_on_coordination(result, emitted)
+    assert _sent_types(predetermined_ledger) == ["MissionCreated", "SpecifyStarted"]
+    _assert_status_log_seeded_on_coordination(result)
 
 
-def test_creation_fanout_follows_the_scaffold_commit(tmp_path, monkeypatch):
-    """Re-pinned (coord-artifact-single-home-01M3V4BE WP06, D6): for the default
-    (coord) topology the creation events are committed on the COORDINATION branch
-    (inside the coordination worktree), never the operator's current-checkout
-    ``HEAD`` -- ``git show HEAD:<path>`` was only ever a proxy for "is this really
-    committed by the time fanout fires"; checked against the coordination
-    worktree's own ``HEAD`` (its checked-out coordination branch) instead, derived
-    from ``log_path`` alone so no advance knowledge of the mission's name is
-    needed inside the fanout recorder.
-    """
+def test_mission_created_is_written_after_the_scaffold_commit(tmp_path, predetermined_ledger, monkeypatch):
+    """``MissionCreated`` reaches the write seam only once the create's status log is committed."""
     from specify_cli.core.mission_creation import create_mission_core
+    from specify_cli.status import ledger_services
     from tests.core.test_mission_create_scaffold_rollback import _init_git_repo, _mission_summary
 
     _init_git_repo(tmp_path)
-    emitted = []
+    committed_at_write: list[bool] = []
+    stand_in = predetermined_ledger.write_seam
 
-    def capture(**kwargs):
-        committed = _committed_in_own_worktree(kwargs["log_path"])
-        emitted.append((kwargs["envelope"]["event_type"], 0 if committed else 1))
+    def _write_seam(root: Path) -> Any:
+        logs = list((tmp_path / ".worktrees").rglob("status.events.jsonl"))
+        committed_at_write.append(bool(logs) and all(_committed_in_own_worktree(log) for log in logs))
+        return stand_in(root)
 
-    monkeypatch.setattr("specify_cli.status.adapters.fire_lifecycle_fanout", capture)
+    monkeypatch.setattr(ledger_services, "_seams", (_write_seam, predetermined_ledger.read_seam))
     create_mission_core(tmp_path, "committed-first", allow_worktree_context=True, **{"mission": "software-dev", **_mission_summary("committed-first")})
-    assert [event_type for event_type, _ in emitted] == ["MissionCreated", "SpecifyStarted"]
-    assert all(returncode == 0 for _, returncode in emitted), emitted
+    assert _sent_types(predetermined_ledger) == ["MissionCreated", "SpecifyStarted"]
+    assert committed_at_write and all(committed_at_write), committed_at_write
 
 
 def _install_commit_msg_hook(repo: Path, *, refuse_prefix: str, message: str) -> Path:
@@ -121,21 +118,19 @@ def _install_commit_msg_hook(repo: Path, *, refuse_prefix: str, message: str) ->
     return record
 
 
-def test_hard_commit_failure_does_not_fanout_discarded_creation(tmp_path, monkeypatch):
+def test_hard_commit_failure_sends_no_mission_created(tmp_path, predetermined_ledger):
     from specify_cli.core.mission_creation import create_mission_core
     from tests.core.test_mission_create_scaffold_rollback import _init_git_repo, _mission_summary
 
     _init_git_repo(tmp_path)
-    emitted = []
     _install_commit_msg_hook(tmp_path, refuse_prefix="Add scaffold for", message="injected scaffold commit failure")
 
-    monkeypatch.setattr("specify_cli.status.adapters.fire_lifecycle_fanout", lambda **kwargs: emitted.append(kwargs))
     with pytest.raises(RuntimeError, match="injected scaffold commit failure"):
         create_mission_core(tmp_path, "late-refusal", allow_worktree_context=True, **{"mission": "software-dev", **_mission_summary("late-refusal")})
-    assert not emitted
+    assert predetermined_ledger.writes == []
 
 
-def test_head_mismatch_bootstrap_keeps_planning_target_and_disclosure(tmp_path, monkeypatch):
+def test_head_mismatch_bootstrap_keeps_planning_target_and_disclosure(tmp_path, predetermined_ledger):
     """Re-pinned (coord-artifact-single-home-01M3V4BE WP06, T032/FR-002a): same
     shape as ``test_protected_bootstrap_preserves_disclosed_local_source`` -- the
     target scaffold commit is a disclosed bootstrap skip (HEAD/destination
@@ -148,8 +143,6 @@ def test_head_mismatch_bootstrap_keeps_planning_target_and_disclosure(tmp_path, 
 
     _init_git_repo(tmp_path)
     _git(tmp_path, "branch", "planning-work")
-    emitted = []
-    monkeypatch.setattr("specify_cli.status.adapters.fire_lifecycle_fanout", lambda **kwargs: emitted.append(kwargs))
     result = create_mission_core(
         tmp_path, "other-target", target_branch="planning-work", allow_worktree_context=True, **{"mission": "software-dev", **_mission_summary("other-target")}
     )
@@ -160,6 +153,6 @@ def test_head_mismatch_bootstrap_keeps_planning_target_and_disclosure(tmp_path, 
     coordination_branch = result.meta["coordination_branch"]
     coord_tree = _git(tmp_path, "ls-tree", "-r", "--name-only", coordination_branch).stdout.splitlines()
     assert f"kitty-specs/{result.mission_slug}/status.events.jsonl" in coord_tree
-    assert [item["envelope"]["event_type"] for item in emitted] == ["MissionCreated", "SpecifyStarted"]
-    _assert_status_log_seeded_on_coordination(result, emitted)
+    assert _sent_types(predetermined_ledger) == ["MissionCreated", "SpecifyStarted"]
+    _assert_status_log_seeded_on_coordination(result)
     assert _git(tmp_path, "branch", "--show-current").stdout.strip() == "operator-work"

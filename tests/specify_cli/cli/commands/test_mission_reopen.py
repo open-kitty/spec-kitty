@@ -3,8 +3,8 @@
 These tests pin the binding contract in
 ``kitty-specs/.../contracts/mission-lifecycle-commands.md``:
 
-* re-open clears ``merged_*`` from ``meta.json`` AND appends a ``MissionReopened``
-  lifecycle event (WP01 helper) so ``derive_mission_lifecycle`` reports the
+* re-open clears ``merged_*`` from ``meta.json`` AND sends a ``MissionReopened``
+  row to the Events write service (the stub records the command), so a served ``derive_mission_lifecycle`` reports the
   ``reopened``/actionable surface_state — the load-bearing assertion, since
   clearing ``merged_*`` alone is a no-op for the classifier (D-A2);
 * fail-closed on an unrecoverable mission (meta.json absent/corrupt OR the
@@ -29,11 +29,10 @@ from typer.testing import CliRunner
 
 from specify_cli.cli.commands import mission_type
 from specify_cli.status.lifecycle import derive_mission_lifecycle, is_mission_completed
-from specify_cli.status.lifecycle_events import (
-    MISSION_REOPENED,
-    mission_event_log_path,
-    read_lifecycle_events,
-)
+from specify_cli.status.lifecycle_events import MISSION_REOPENED, mission_event_log_path
+from tests._support.events_stub import StubbedEvents
+from tests._support.mission_definition import record_mission_type
+from tests._support.served_rows import served_wire_page
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -41,6 +40,18 @@ runner = CliRunner()
 
 _ULID = "01KV0S99ABCDEFGHJKMNPQRSTV"
 _MID8 = _ULID[:8]
+_POST_MISSION_HISTORY = f"/missions/{_ULID}/history?eventType=MissionReopened&eventType=FollowUpRecorded&order=asc&limit=500"
+
+
+def _written(stub: StubbedEvents) -> list[dict]:
+    """The Mission rows the command sent (``POST .../mission-rows``), in order."""
+    return [row for write in stub.write.writes("mission-rows") for row in write.body["rows"]]
+
+
+def _serve_reopened(stub: StubbedEvents, *, at: str = "2026-02-15T00:00:00+00:00", reason: str = "residual fix") -> None:
+    """Supply, by hand, the history a read of the Mission's post-mission rows answers after one re-open."""
+    payload = {"mission_slug": f"demo-mission-{_MID8}", "reason": reason, "reopened_by": "operator", "reopened_at": at}
+    stub.read.serve(_POST_MISSION_HISTORY, served_wire_page(_ULID, [(MISSION_REOPENED, at, payload)]))
 
 
 def _git(repo: Path, *args: str) -> None:
@@ -92,6 +103,7 @@ def _make_merged_mission(
         "merged_commit": "deadbeef",
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    record_mission_type(feature_dir)
     # A terminal WP chain in the event log so the classifier sees a completed
     # mission (no active WPs) — re-open actionability must come from the event,
     # not from clearing merged_* (D-A2). Each line is a reducer-valid StatusEvent.
@@ -150,7 +162,7 @@ def _select_completion_alternative(feature_dir: Path, mode: str) -> None:
     raise AssertionError(f"unknown completion mode: {mode}")
 
 
-def test_reopen_clears_merged_and_emits_event_and_is_actionable(tmp_path: Path, monkeypatch) -> None:
+def test_reopen_clears_merged_and_emits_event_and_is_actionable(tmp_path: Path, monkeypatch, stubbed_events: StubbedEvents) -> None:
     repo = _init_repo(tmp_path)
     feature_dir = _make_merged_mission(repo)
     monkeypatch.chdir(repo)
@@ -165,12 +177,15 @@ def test_reopen_clears_merged_and_emits_event_and_is_actionable(tmp_path: Path, 
         assert key not in meta, f"{key} should be cleared on re-open"
 
     # MissionReopened event appended (the authority for actionability)
-    events = read_lifecycle_events(mission_event_log_path(feature_dir))
+    events = _written(stubbed_events)
     reopened = [e for e in events if e.get("event_type") == MISSION_REOPENED]
     assert len(reopened) == 1
     payload = reopened[0]["payload"]
     assert payload["reason"] == "residual fix"
-    assert payload["mission_id"] == _ULID
+    assert reopened[0]["mission_id"] == _ULID
+
+    # Served the re-open (by hand: the stub derives no read from writes), the Mission is actionable.
+    _serve_reopened(stubbed_events)
 
     # derive_mission_lifecycle now reports the reopened/actionable surface_state
     lifecycle = derive_mission_lifecycle(feature_dir, now=datetime(2026, 3, 1, tzinfo=UTC))
@@ -179,7 +194,9 @@ def test_reopen_clears_merged_and_emits_event_and_is_actionable(tmp_path: Path, 
 
 
 @pytest.mark.parametrize("completion_mode", ["marker_only", "terminal_wps_only"])
-def test_reopen_supports_each_completion_alternative_without_losing_proof(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, completion_mode: str) -> None:
+def test_reopen_supports_each_completion_alternative_without_losing_proof(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, completion_mode: str, stubbed_events: StubbedEvents
+) -> None:
     """#4870: either documented proof must survive until its reopen audit fact exists."""
     repo = _init_repo(tmp_path)
     feature_dir = _make_merged_mission(repo)
@@ -203,13 +220,14 @@ def test_reopen_supports_each_completion_alternative_without_losing_proof(tmp_pa
     response = json.loads(result.output)
     assert response["result"] == "reopened"
 
-    events = read_lifecycle_events(mission_event_log_path(feature_dir))
+    events = _written(stubbed_events)
     reopened = [event for event in events if event.get("event_type") == MISSION_REOPENED]
     assert len(reopened) == 1
     assert reopened[0]["payload"]["cleared_merge"] == ({key: value for key, value in before.items() if key.startswith("merged_")} or None)
 
     after = json.loads((feature_dir / "meta.json").read_text(encoding="utf-8"))
     assert not [key for key in after if key.startswith("merged_")]
+    _serve_reopened(stubbed_events, at=reopened[0]["payload"]["reopened_at"])
     assert derive_mission_lifecycle(feature_dir).state == "reopened"
 
 
@@ -238,7 +256,7 @@ def test_reopen_does_not_mutate_wp_lanes(tmp_path: Path, monkeypatch) -> None:
     assert before_status == after_status, "re-open must NOT append WP-lane events"
 
 
-def test_reopen_fail_closed_when_meta_missing(tmp_path: Path, monkeypatch) -> None:
+def test_reopen_fail_closed_when_meta_missing(tmp_path: Path, monkeypatch, stubbed_events: StubbedEvents) -> None:
     repo = _init_repo(tmp_path)
     feature_dir = _make_merged_mission(repo)
     (feature_dir / "meta.json").unlink()
@@ -247,11 +265,11 @@ def test_reopen_fail_closed_when_meta_missing(tmp_path: Path, monkeypatch) -> No
     result = _invoke(repo, "reopen", f"{feature_dir.name}", "--reason", "x")
     assert result.exit_code != 0
     # No event written.
-    events = read_lifecycle_events(mission_event_log_path(feature_dir))
+    events = _written(stubbed_events)
     assert not [e for e in events if e.get("event_type") == MISSION_REOPENED]
 
 
-def test_reopen_fail_closed_when_branch_in_neither_local_nor_remote(tmp_path: Path, monkeypatch) -> None:
+def test_reopen_fail_closed_when_branch_in_neither_local_nor_remote(tmp_path: Path, monkeypatch, stubbed_events: StubbedEvents) -> None:
     repo = _init_repo(tmp_path)
     feature_dir = _make_merged_mission(repo, create_branch=False)
     # No branch exists locally, and there is no configured remote.
@@ -261,21 +279,21 @@ def test_reopen_fail_closed_when_branch_in_neither_local_nor_remote(tmp_path: Pa
     assert result.exit_code != 0, result.output
 
     # No event written, merged_* unchanged.
-    events = read_lifecycle_events(mission_event_log_path(feature_dir))
+    events = _written(stubbed_events)
     assert not [e for e in events if e.get("event_type") == MISSION_REOPENED]
     meta = json.loads((feature_dir / "meta.json").read_text(encoding="utf-8"))
     assert meta.get("merged_at") == "2026-02-01T00:00:00+00:00"
 
 
-def test_reopen_recoverable_when_only_worktree_missing(tmp_path: Path, monkeypatch) -> None:
+def test_reopen_recoverable_when_only_worktree_missing(tmp_path: Path, monkeypatch, stubbed_events: StubbedEvents) -> None:
     # Missing worktree dir ALONE is recoverable (branch present) — NOT fail-closed.
     repo = _init_repo(tmp_path)
-    feature_dir = _make_merged_mission(repo, create_branch=True)
+    _make_merged_mission(repo, create_branch=True)
     monkeypatch.chdir(repo)
 
     result = _invoke(repo, "reopen", _MID8, "--reason", "x")
     assert result.exit_code == 0, result.output
-    events = read_lifecycle_events(mission_event_log_path(feature_dir))
+    events = _written(stubbed_events)
     assert len([e for e in events if e.get("event_type") == MISSION_REOPENED]) == 1
 
 
@@ -330,7 +348,7 @@ def _make_uncompleted_mission(repo: Path) -> Path:
     return feature_dir
 
 
-def test_reopen_rejected_when_mission_not_completed(tmp_path: Path, monkeypatch) -> None:
+def test_reopen_rejected_when_mission_not_completed(tmp_path: Path, monkeypatch, stubbed_events: StubbedEvents) -> None:
     # #1926: a re-open is only valid once a mission has reached completion. A WIP
     # mission (no merge marker, active WPs) must be rejected fail-closed: non-zero
     # exit, no MissionReopened event, and meta.json left untouched.
@@ -344,13 +362,13 @@ def test_reopen_rejected_when_mission_not_completed(tmp_path: Path, monkeypatch)
     # Rich may wrap the message across lines; match on a contiguous fragment.
     assert "cannot re-open" in result.output
 
-    events = read_lifecycle_events(mission_event_log_path(feature_dir))
+    events = _written(stubbed_events)
     assert not [e for e in events if e.get("event_type") == MISSION_REOPENED]
     after_meta = (feature_dir / "meta.json").read_text(encoding="utf-8")
     assert before_meta == after_meta, "meta.json must be untouched on rejection"
 
 
-def test_reopen_rejected_when_reason_is_empty(tmp_path: Path, monkeypatch) -> None:
+def test_reopen_rejected_when_reason_is_empty(tmp_path: Path, monkeypatch, stubbed_events: StubbedEvents) -> None:
     # #6438: `MissionReopenedPayload.reason` is non-empty, so the command refuses
     # an empty --reason itself with a structured, retryable error instead of
     # letting the model's ValidationError escape as a traceback. Nothing is
@@ -366,13 +384,13 @@ def test_reopen_rejected_when_reason_is_empty(tmp_path: Path, monkeypatch) -> No
     assert "reason_required" in result.output or "--reason must not be empty" in result.output
     assert "Traceback" not in result.output
 
-    events = read_lifecycle_events(mission_event_log_path(feature_dir))
+    events = _written(stubbed_events)
     assert not [e for e in events if e.get("event_type") == MISSION_REOPENED]
     after_meta = (feature_dir / "meta.json").read_text(encoding="utf-8")
     assert before_meta == after_meta, "meta.json must be untouched on rejection"
 
 
-def test_second_reopen_blocked_until_recompletion(tmp_path: Path, monkeypatch) -> None:
+def test_second_reopen_blocked_until_recompletion(tmp_path: Path, monkeypatch, stubbed_events: StubbedEvents) -> None:
     # #1926 self-correcting invariant: after a re-open clears merged_* and flips
     # the state to reopened/active, the mission is NOT completed again — so a
     # second re-open (and any follow-up) is blocked until it is re-completed.
@@ -382,6 +400,7 @@ def test_second_reopen_blocked_until_recompletion(tmp_path: Path, monkeypatch) -
 
     first = _invoke(repo, "reopen", _MID8, "--reason", "first reopen")
     assert first.exit_code == 0, first.output
+    _serve_reopened(stubbed_events, reason="first reopen")
 
     # State is now reopened/active and merged_at is cleared → not completed.
     lifecycle = derive_mission_lifecycle(feature_dir, now=datetime(2026, 3, 1, tzinfo=UTC))
@@ -396,76 +415,11 @@ def test_second_reopen_blocked_until_recompletion(tmp_path: Path, monkeypatch) -
     assert "cannot record follow-up" in follow.output
 
     # Only the first re-open is recorded; the blocked attempts wrote nothing.
-    events = read_lifecycle_events(mission_event_log_path(feature_dir))
+    events = _written(stubbed_events)
     assert len([e for e in events if e.get("event_type") == MISSION_REOPENED]) == 1
 
 
-def test_format_post_mission_events_renders_reopen_and_follow_up(
-    tmp_path: Path,
-) -> None:
-    # T009: the views.py renderer produces human-readable history lines.
-    # Build the input via the CANONICAL emit path (emit_* → read back the
-    # persisted envelopes) rather than hand-rolling event dicts, so the test
-    # fixture stays in lock-step with the producer contract.
-    from specify_cli.status.lifecycle_events import (
-        emit_follow_up_recorded,
-        emit_mission_reopened,
-        mission_event_log_path,
-        read_lifecycle_events,
-    )
-    from specify_cli.status.views import format_post_mission_events
-
-    feature_dir = tmp_path / "kitty-specs" / f"demo-{_MID8}"
-    feature_dir.mkdir(parents=True)
-    # The mission must be completed for the emit helpers to accept post-mission
-    # events (#1926): a merge marker satisfies the precondition.
-    (feature_dir / "meta.json").write_text(
-        json.dumps(
-            {
-                "slug": feature_dir.name,
-                "mission_slug": feature_dir.name,
-                "friendly_name": "Demo",
-                "mission_type": "software-dev",
-                "target_branch": "main",
-                "created_at": "2026-01-01T00:00:00+00:00",
-                "mission_id": _ULID,
-                "mid8": _MID8,
-                "merged_at": "2026-02-01T00:00:00+00:00",
-                "merged_into": "main",
-            },
-            indent=2,
-            sort_keys=True,
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-
-    emit_mission_reopened(
-        feature_dir,
-        mission_id=_ULID,
-        mission_slug=feature_dir.name,
-        reason="residual fix",
-        reopened_by="operator",
-        reopened_at="2026-03-01T00:00:00+00:00",
-    )
-    emit_follow_up_recorded(
-        feature_dir,
-        mission_id=_ULID,
-        mission_slug=feature_dir.name,
-        follow_up_type="pr",
-        pr_number=42,
-        recorded_by="claude",
-        recorded_at="2026-03-02T00:00:00+00:00",
-    )
-
-    events = read_lifecycle_events(mission_event_log_path(feature_dir))
-    lines = format_post_mission_events(events)
-    assert any("re-opened by operator" in line and "residual fix" in line for line in lines)
-    assert any("follow-up PR #42 by claude" in line for line in lines)
-    assert format_post_mission_events([]) == []
-
-
-def test_reopen_post_emit_clear_failure_is_a_clean_recoverable_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_reopen_post_emit_clear_failure_is_a_clean_recoverable_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stubbed_events: StubbedEvents) -> None:
     """A post-emit ``clear_merge_metadata`` failure must not surface as an
     unhandled traceback.
 
@@ -501,7 +455,7 @@ def test_reopen_post_emit_clear_failure_is_a_clean_recoverable_error(tmp_path: P
 
     # The audit event is already durably recorded (emit happened before the
     # failing clear) — the divergence is legible, not silent.
-    events = read_lifecycle_events(mission_event_log_path(feature_dir))
+    events = _written(stubbed_events)
     reopened = [e for e in events if e.get("event_type") == MISSION_REOPENED]
     assert len(reopened) == 1
 

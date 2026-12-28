@@ -782,9 +782,9 @@ def _create_mission_core_impl(
         create_time_target = resolve_create_time_write_target(meta_build.minted_mission_branch)
 
     # D6/T031: for a coordination-routed topology, materialize + seed the
-    # coordination surface BEFORE the creation events are emitted, so they
-    # land on the coordination Mission dir from birth instead of the target
-    # branch's scaffold (#5440). Runs after ``_write_create_meta`` (the
+    # coordination surface, so its status log lives on the coordination
+    # Mission dir from birth instead of the target branch's scaffold
+    # (#5440). Runs after ``_write_create_meta`` (the
     # coordination branch must already be minted and ``meta.json`` written,
     # since ``write_dir`` reads it back) and before the target scaffold
     # commit below (D6 "create order").
@@ -796,18 +796,6 @@ def _create_mission_core_impl(
         meta_build=meta_build,
         owned=roots.owned,
         rollback_journal=_rollback_journal,
-    )
-
-    _emit_create_events(
-        feature_dir=scaffold.feature_dir,
-        mission_slug_formatted=mission_slug_formatted,
-        meta=meta_build.meta,
-        planning_branch=planning_branch,
-        resolved_root=resolved_root,
-        write_root=write_root,
-        purpose=purpose,
-        normalized_friendly_name=normalized_friendly_name,
-        spec_file=scaffold.spec_file,
     )
 
     if coord_seed.status_dir is not None:
@@ -825,6 +813,20 @@ def _create_mission_core_impl(
         mission_slug_formatted=mission_slug_formatted,
         planning_branch=planning_branch,
         meta=meta_build.meta,
+    )
+
+    # The ledger-starting write (FR-004) runs last, once the local create has succeeded and been
+    # committed: a create that fails earlier leaves no ledger behind (its rows cannot be taken back).
+    _emit_create_events(
+        feature_dir=scaffold.feature_dir,
+        mission_slug_formatted=mission_slug_formatted,
+        meta=meta_build.meta,
+        planning_branch=planning_branch,
+        resolved_root=resolved_root,
+        write_root=write_root,
+        purpose=purpose,
+        normalized_friendly_name=normalized_friendly_name,
+        spec_file=scaffold.spec_file,
     )
 
     result: MissionCreationResult = _build_create_result(
