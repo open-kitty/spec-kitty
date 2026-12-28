@@ -333,6 +333,8 @@ def test_a_running_service_of_another_contract_release_is_refused(
         make_launcher().ensure("write-service", repo)
     assert excinfo.value.code is ServiceRefusalCode.CONTRACT_MISMATCH
     assert "mission-write 12.0.0" in excinfo.value.message and _CONTRACT_VERSION in excinfo.value.message
+    # The child this launcher spawned for the refused start is stopped, not left to its idle timeout.
+    assert len(spawned) == 1 and spawned[0].poll() is not None
 
 
 def test_a_running_service_on_another_storage_directory_is_refused(
@@ -343,6 +345,7 @@ def test_a_running_service_on_another_storage_directory_is_refused(
         make_launcher().ensure("read-service", repo)
     assert excinfo.value.code is ServiceRefusalCode.STORAGE_MISMATCH
     assert (repo.resolve() / "kitty-events").as_posix() in excinfo.value.remedy
+    assert len(spawned) == 1 and spawned[0].poll() is not None
 
 
 def test_a_linked_worktree_reaches_the_main_working_tree_service(

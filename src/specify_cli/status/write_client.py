@@ -193,6 +193,9 @@ def _refusal(problem: _Problem, what: str) -> StatusWriteRefused:
     elif code in _CODE:
         core = _CODE[code]
         message = f"{what} was refused with {code}"
+    elif code == _TOKEN_INVALID:
+        core = CoreWriteCode.SERVICE_UNAVAILABLE
+        message = f"{what} was still refused with {code} after endpoint.json was read again"
     elif code in _REREAD_ENDPOINT or code == _SERVICE_BUSY:
         core = CoreWriteCode.SERVICE_UNAVAILABLE
         message = f"{what} was still refused with {code} after {MAX_ATTEMPTS} attempts"
@@ -296,13 +299,17 @@ class EventsWriteClient:
         import openkitty_events_mission_write_client as client
 
         last_transport: str | None = None
+        token_reread = False
         for attempt in range(1, MAX_ATTEMPTS + 1):
             try:
                 return call(self._apis(), self._sent_at())
             except client.ApiException as exc:
                 problem = _problem(exc)
-                if attempt == MAX_ATTEMPTS or not self._before_retry(problem):
+                # A refused token is answered by reading endpoint.json once; a second refusal is the outcome.
+                retry_token = problem.code == _TOKEN_INVALID and not token_reread
+                if attempt == MAX_ATTEMPTS or (problem.code == _TOKEN_INVALID and not retry_token) or not self._before_retry(problem):
                     raise _refusal(problem, what) from None
+                token_reread = token_reread or retry_token
             except urllib3.exceptions.HTTPError as exc:
                 # A lost response: the request may or may not have been recorded. The same key and rows
                 # are safe to resend; the service recognises the retry before its continuity checks.

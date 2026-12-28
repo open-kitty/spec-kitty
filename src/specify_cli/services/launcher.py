@@ -478,9 +478,7 @@ class ServiceLauncher:
         if endpoint is not None:
             _check_served(endpoint, target.policy, target.layout, contract_version)
             return endpoint
-        started = self._start(target)
-        _check_served(started, target.policy, target.layout, contract_version)
-        return started
+        return self._start(target, contract_version)
 
     def stop(self, service: str, repo_root: Path) -> StopOutcome:
         """Stop the running instance of *service* for the repository of *repo_root* (FR-009)."""
@@ -547,7 +545,7 @@ class ServiceLauncher:
             return None
         return endpoint
 
-    def _start(self, target: _Target) -> ServiceEndpoint:
+    def _start(self, target: _Target, contract_version: str) -> ServiceEndpoint:
         resolved = self._resolve(target.service)
         argv = [*resolved.argv_prefix, *target.policy.start_args(target.layout), *self._idle_args()]
         with self._prepared_log(target, resolved) as log:
@@ -558,7 +556,7 @@ class ServiceLauncher:
                 process = self._spawn(argv, log)
             except OSError as exc:  # no exec bit, a noexec mount, a vanished file, a foreign binary format
                 raise _spawn_refusal(target.service, argv, resolved, exc) from exc
-        return self._await_ready(target, process)
+        return self._await_ready(target, process, contract_version)
 
     @staticmethod
     def _prepared_log(target: _Target, resolved: ResolvedBinary) -> IO[bytes]:
@@ -579,8 +577,10 @@ class ServiceLauncher:
     def _idle_args(self) -> list[str]:
         return [] if self._idle_timeout is None else ["--idle-timeout", str(self._idle_timeout)]
 
-    def _await_ready(self, target: _Target, process: subprocess.Popen[bytes]) -> ServiceEndpoint:
-        """Poll until a verified endpoint is published, or stop *process* and refuse.
+    def _await_ready(self, target: _Target, process: subprocess.Popen[bytes], contract_version: str) -> ServiceEndpoint:
+        """Poll until a verified endpoint that serves the pinned contract and storage is published, or stop *process* and refuse.
+
+        A contract or storage mismatch of the endpoint found also stops the child this launcher just spawned.
 
         A ``MALFORMED`` endpoint read is "not ready yet" until the deadline (on Windows a reader can
         catch the file while the service replaces it), and is raised if it is still malformed then.
@@ -591,6 +591,7 @@ class ServiceLauncher:
             while True:
                 endpoint, malformed = self._poll_endpoint(target)
                 if endpoint is not None:
+                    _check_served(endpoint, target.policy, target.layout, contract_version)
                     return endpoint  # ours, or a concurrent starter's whose lock won
                 self._refuse_if_failed(target, process)
                 if self._clock() >= deadline:
