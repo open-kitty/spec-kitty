@@ -155,6 +155,30 @@
       "status": "resolved",
       "step_id": null,
       "summary_json": null
+    },
+    {
+      "created_at": "2026-12-28T21:34:50.236671Z",
+      "decision_id": "01MAZ97PBWPTSYPBZC634NM7D5",
+      "final_answer": "Accept as interim: keep the phase order; the record travels inside the one incorporation and is rolled back with it; the window until consolidate --resume or --abort is stated in the PR and docs; restructure with the Events 13 facts (Operator, first-hand via AskUserQuestion, 28 Dec 2026).",
+      "input_key": "pre_target_land_record",
+      "mission_id": "01MAMCBBY3QBFHXRD8MXMJ6WCW",
+      "mission_slug": "definition-driven-work-package-execution-01MAMCBB",
+      "opened_by": "claude",
+      "options": [
+        "Accept as interim",
+        "Restructure now",
+        "Record as pending"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "Coordination-backed Missions record each WP's land-carrying move on the Mission branch before it merges onto the target; accept that crash window as interim, or record the move only after the target holds the content?",
+      "rationale": null,
+      "resolved_at": "2026-12-28T21:34:53.788446Z",
+      "resolved_by": "operator",
+      "slot_key": "plan.s4.pre_target_land_record",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
     }
   ],
   "mission_id": "01MAMCBBY3QBFHXRD8MXMJ6WCW",
