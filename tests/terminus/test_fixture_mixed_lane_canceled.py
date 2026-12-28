@@ -15,11 +15,11 @@ WP02+) — this file only pins the FIXTURE's own documented behaviour.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
 
+from tests._support.status_seed import seed_status_rows
 from tests.terminus.conftest import (
     CoordMission,
     PlantedChange,
@@ -153,7 +153,7 @@ def test_event_policy_metadata_round_trips_through_read_events(tmp_path: Path) -
     event = _event(mission, "WP02", "claimed", "in_progress", policy_metadata=stamped_metadata)
     assert event["policy_metadata"] == stamped_metadata
 
-    (feature_dir / "status.events.jsonl").write_text(json.dumps(event, sort_keys=True) + "\n", encoding="utf-8")
+    seed_status_rows(feature_dir, [event])
 
     events = read_events(feature_dir)
 

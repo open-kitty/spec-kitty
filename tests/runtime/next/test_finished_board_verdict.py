@@ -25,6 +25,7 @@ from runtime.next.runtime_bridge_io import (
     mission_accepted_at,
     parse_iso_timestamp,
 )
+from tests._support.status_seed import seed_status_rows
 from tests.runtime.next._board_path import board_status_from_dir
 
 pytestmark = pytest.mark.fast
@@ -172,8 +173,7 @@ def test_newest_transition_wins_on_a_reduced_board(tmp_path: Path) -> None:
         _event("WP01", "claimed", "in_progress", 3, "2026-11-12T08:20:00+00:00"),
         _event("WP02", "claimed", "in_progress", 4, "2026-11-12T08:05:00+00:00"),
     ]
-    tmp_path.mkdir(exist_ok=True)
-    (tmp_path / "status.events.jsonl").write_text("".join(json.dumps(e, sort_keys=True) + "\n" for e in events), encoding="utf-8")
+    seed_status_rows(tmp_path, events)
     board = board_status_from_dir(tmp_path)
     assert board_latest_transition_at(board) == "2026-11-12T08:20:00+00:00"
 

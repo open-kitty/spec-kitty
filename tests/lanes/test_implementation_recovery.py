@@ -26,6 +26,7 @@ from specify_cli.lanes.recovery import (
     scan_recovery_state,
 )
 from specify_cli.lanes.worktree_allocator import _recover_lane_worktree
+from tests._support.status_seed import seed_status_rows
 
 # Mission WP09: the recovery checkout goes through the one lane-checkout helper,
 # which needs the Mission identity for the status-file exclusion.
@@ -129,30 +130,27 @@ def _setup_feature(repo: Path, mission_slug: str = "010-feat") -> Path:
         (tasks_dir / f"{wp}-task.md").write_text(f"---\nwork_package_id: {wp}\n---\n# {wp}\n")
 
     # Seed each WP out of the non-display 'genesis' state into 'planned' (as
-    # finalize-tasks does), written directly to the event log so the lane
-    # lifecycle starts at planned.
-    seed_lines = []
-    for wp in ["WP01", "WP02", "WP03"]:
-        seed_lines.append(
-            json.dumps(
-                {
-                    "actor": "seed",
-                    "at": "2026-05-31T00:00:00+00:00",
-                    "event_id": f"01HXYZ0123456789ABCDEFGS{wp[-2:]}",
-                    "evidence": None,
-                    "execution_mode": "worktree",
-                    "force": False,
-                    "from_lane": "genesis",
-                    "mission_slug": mission_slug,
-                    "reason": "seed",
-                    "review_ref": None,
-                    "to_lane": "planned",
-                    "wp_id": wp,
-                },
-                sort_keys=True,
-            )
-        )
-    (feature_dir / "status.events.jsonl").write_text("\n".join(seed_lines) + "\n", encoding="utf-8")
+    # finalize-tasks does), so the lane lifecycle starts at planned.
+    seed_status_rows(
+        feature_dir,
+        [
+            {
+                "actor": "seed",
+                "at": "2026-05-31T00:00:00+00:00",
+                "event_id": f"01HXYZ0123456789ABCDEFGS{wp[-2:]}",
+                "evidence": None,
+                "execution_mode": "worktree",
+                "force": False,
+                "from_lane": "genesis",
+                "mission_slug": mission_slug,
+                "reason": "seed",
+                "review_ref": None,
+                "to_lane": "planned",
+                "wp_id": wp,
+            }
+            for wp in ["WP01", "WP02", "WP03"]
+        ],
+    )
 
     # Create .kittify/workspaces directory
     (repo / ".kittify" / "workspaces").mkdir(parents=True, exist_ok=True)

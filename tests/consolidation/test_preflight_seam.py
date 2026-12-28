@@ -28,6 +28,7 @@ from specify_cli.status import REVIEWER_SELF_APPROVAL
 from specify_cli.status.lifecycle_events import emit_reviewer_self_approval
 from specify_cli.consolidation import entry_preflight
 from mission_runtime import Establishment, SeedReport, TopologySurface, WriteLocation
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = pytest.mark.fast
 
@@ -95,23 +96,22 @@ def _write_transition(
     from_lane: str = "planned",
     review_ref: str | None = None,
 ) -> None:
-    with (tmp_path / "status.events.jsonl").open("a", encoding="utf-8") as fh:
-        fh.write(
-            json.dumps(
-                {
-                    "event_id": event_id,
-                    "wp_id": wp_id,
-                    "to_lane": to_lane,
-                    "from_lane": from_lane,
-                    "at": at,
-                    "actor": actor,
-                    "force": False,
-                    "execution_mode": "worktree",
-                    "review_ref": review_ref,
-                }
-            )
-            + "\n"
-        )
+    seed_status_rows(
+        tmp_path,
+        [
+            {
+                "event_id": event_id,
+                "wp_id": wp_id,
+                "to_lane": to_lane,
+                "from_lane": from_lane,
+                "at": at,
+                "actor": actor,
+                "force": False,
+                "execution_mode": "worktree",
+                "review_ref": review_ref,
+            }
+        ],
+    )
 
 
 # --- hollow-review: item #9 reviewer-identity disambiguation --------------

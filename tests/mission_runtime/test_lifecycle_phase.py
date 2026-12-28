@@ -33,6 +33,7 @@ from mission_runtime.lifecycle_phase import (
 )
 from specify_cli.mission_metadata import load_meta, write_meta
 from specify_cli.consolidation.baseline import record_baseline_merge_commit
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -232,10 +233,7 @@ def test_published_when_target_ref_deleted_and_all_wps_done(repo: Path) -> None:
     mid8 = "01KYS1DD"
     mission_id = f"{mid8}0000000000000000"
     mission_slug, feature_dir, target_branch = _build_mission(repo, mid8=mid8, slug_base="widget-catalog")
-    (feature_dir / "status.events.jsonl").write_text(
-        json.dumps(_done_event(mission_slug, "WP01"), sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
+    seed_status_rows(feature_dir, [_done_event(mission_slug, "WP01")])
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", f"chore({mission_slug}): WP01 done")
     _consolidate_e1(

@@ -31,6 +31,7 @@ import pytest
 
 from kernel.clock import now_utc_iso
 from tests._meta_write_support import ACCEPTED_META_FIELDS
+from tests._support.status_seed import seed_status_rows
 from tests._support.git_cli import git_out
 
 
@@ -487,9 +488,8 @@ def _commit_status_events(mission: CoordMission, events: Sequence[dict[str, obje
     exactly the lane's own commits.
     """
     _git(mission.repo, "checkout", "-q", mission.target_branch)
-    events_path = mission.feature_dir / _STATUS_EVENTS_FILENAME
-    events_path.write_text("".join(json.dumps(ev, sort_keys=True) + "\n" for ev in events), encoding="utf-8")
-    _git(mission.repo, "add", str(events_path.relative_to(mission.repo)))
+    seed_status_rows(mission.feature_dir, events)
+    _git(mission.repo, "add", str((mission.feature_dir / _STATUS_EVENTS_FILENAME).relative_to(mission.repo)))
     _git(mission.repo, "commit", "-qm", message)
     _git(mission.repo, "branch", "-f", mission.coord_branch, mission.target_branch)
 
@@ -1281,10 +1281,7 @@ def build_coord_mission_mixed_lane_canceled(
         mission.canceled_wps.add(canceled_wp)
 
     _git(mission.repo, "checkout", "-q", mission.target_branch)
-    (mission.feature_dir / _STATUS_EVENTS_FILENAME).write_text(
-        "".join(json.dumps(ev, sort_keys=True) + "\n" for ev in events),
-        encoding="utf-8",
-    )
+    seed_status_rows(mission.feature_dir, events)
     _git(mission.repo, "add", str((mission.feature_dir / _STATUS_EVENTS_FILENAME).relative_to(mission.repo)))
     _git(mission.repo, "commit", "-qm", f"chore({slug}): mixed-lane-canceled events")
     # Fast-forward coord_branch to include the events commit; this does NOT
@@ -1650,7 +1647,7 @@ def build_coord_mission_mixed_lane_with_dependency(
     mission.lane_branches.update({"WP03": lane_a, "WP01": lane_b, "WP02": lane_b})
     mission.canceled_wps.add("WP02")
     _git(repo, "checkout", "-q", mission.target_branch)
-    (mission.feature_dir / _STATUS_EVENTS_FILENAME).write_text("".join(json.dumps(ev, sort_keys=True) + "\n" for ev in events), encoding="utf-8")
+    seed_status_rows(mission.feature_dir, events)
     _git(repo, "add", str((mission.feature_dir / _STATUS_EVENTS_FILENAME).relative_to(repo)))
     _git(repo, "commit", "-qm", f"chore({slug}): dependency-lane events")
     _git(repo, "branch", "-f", mission.coord_branch, mission.target_branch)

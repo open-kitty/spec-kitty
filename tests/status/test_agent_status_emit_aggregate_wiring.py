@@ -22,6 +22,7 @@ import pytest
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.status import app
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -116,14 +117,6 @@ def _status_event(
         "review_ref": None,
         "feature_slug": slug,
     }
-
-
-def _write_events(feature_dir: Path, events: list[dict]) -> None:
-    feature_dir.mkdir(parents=True, exist_ok=True)
-    feature_dir.joinpath("status.events.jsonl").write_text(
-        "\n".join(json.dumps(event) for event in events) + "\n",
-        encoding="utf-8",
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -571,7 +564,7 @@ def test_emit_json_reports_coord_write_target_after_worktree_materialization(
         "---\nwork_package_id: WP01\nsubtasks: []\n---\n",
         encoding="utf-8",
     )
-    _write_events(
+    seed_status_rows(
         primary_dir,
         [_status_event(slug, "WP01", "planned", "claimed", "01HXYZ0123456789ABCDEFGH40")],
     )
@@ -580,7 +573,7 @@ def test_emit_json_reports_coord_write_target_after_worktree_materialization(
 
     _git(repo, "checkout", "-b", coord_branch)
     coord_branch_dir = repo / "kitty-specs" / f"{slug}-{mid8}"
-    _write_events(
+    seed_status_rows(
         coord_branch_dir,
         [
             _status_event(slug, "WP01", "planned", "claimed", "01HXYZ0123456789ABCDEFGH41"),

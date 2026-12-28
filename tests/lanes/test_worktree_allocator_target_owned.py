@@ -27,6 +27,7 @@ from specify_cli.lanes.worktree_allocator import (
     allocate_lane_worktree,
 )
 from specify_cli.status.reducer import materialize
+from tests._support.status_seed import replace_status_rows
 from tests.integration.target_owned_fixtures import (
     LanesProject,
     build_older_version_lanes_project,
@@ -66,15 +67,15 @@ def _dependent_lane_project(tmp_path: Path, *, status_json_divergence: bool = Fa
     )
     commit_broken_upgrade_state(project)
     events_path = project.feature_dir / "status.events.jsonl"
-    kept: list[str] = []
+    kept: list[dict[str, object]] = []
     for line in events_path.read_text(encoding="utf-8").splitlines():
         event = json.loads(line)
         if event["wp_id"] != "WP02":
-            kept.append(line)
+            kept.append(event)
         elif event["to_lane"] == "claimed":
             event.update(from_lane="genesis", to_lane="planned")
-            kept.append(json.dumps(event, sort_keys=True))
-    events_path.write_text("\n".join(kept) + "\n", encoding="utf-8")
+            kept.append(event)
+    replace_status_rows(project.feature_dir, kept)
     materialize(project.feature_dir)
     _git(project.repo, "commit", "-qm", "chore: WP02 planned", "--", str(project.feature_dir))
     return project

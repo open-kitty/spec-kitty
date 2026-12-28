@@ -38,6 +38,7 @@ from specify_cli.status.models import (
     WPInnerStateDelta,
 )
 from specify_cli.status.reducer import reduce
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.fast]
 
@@ -172,7 +173,7 @@ def _write_snapshot(feature_dir: Path, wp_state: dict[str, object]) -> None:
         "force": False,
         "execution_mode": "worktree",
     }
-    (feature_dir / "status.events.jsonl").write_text(json.dumps(event) + "\n", encoding="utf-8")
+    seed_status_rows(feature_dir, [event])
 
 
 def test_check_blanked_runtime_slots_flags_empty_agent_on_active_wp() -> None:

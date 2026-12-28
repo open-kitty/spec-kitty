@@ -30,6 +30,7 @@ from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import read_lanes_json, write_lanes_json
 from specify_cli.status import read_events
 from tests._support.git_cli import git_out
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -133,12 +134,9 @@ def _event(fx: _Fixture, wp_id: str, from_lane: str, to_lane: str, actor: str) -
 
 
 def _append_events(fx: _Fixture, events: Iterable[dict[str, Any]], *, commit: str | None) -> None:
-    log = fx.feature_dir / "status.events.jsonl"
-    with log.open("a", encoding="utf-8") as handle:
-        for event in events:
-            handle.write(json.dumps(event, sort_keys=True) + "\n")
+    seed_status_rows(fx.feature_dir, events)
     if commit is not None:
-        _git(fx.repo, "add", "--", str(log.relative_to(fx.repo)))
+        _git(fx.repo, "add", "--", str((fx.feature_dir / "status.events.jsonl").relative_to(fx.repo)))
         _git(fx.repo, "commit", "-qm", commit)
 
 

@@ -19,6 +19,7 @@ pytestmark = [pytest.mark.integration]
 import typer
 
 from specify_cli.cli.commands.consolidate import _enforce_canonical_status_history
+from tests._support.status_seed import seed_status_rows
 
 
 def _write_jsonl(path: Path, entries: list[dict]) -> None:
@@ -32,9 +33,8 @@ def _write_jsonl(path: Path, entries: list[dict]) -> None:
 def test_gate_blocks_bootstrap_only_history(tmp_path: Path) -> None:
     feature_dir = tmp_path / "kitty-specs" / "demo-mission"
     feature_dir.mkdir(parents=True)
-    log = feature_dir / "status.events.jsonl"
-    _write_jsonl(
-        log,
+    seed_status_rows(
+        feature_dir,
         [
             {
                 "event_id": "01H1",
@@ -59,9 +59,8 @@ def test_gate_blocks_bootstrap_only_history(tmp_path: Path) -> None:
 def test_gate_allows_real_lane_transition(tmp_path: Path) -> None:
     feature_dir = tmp_path / "kitty-specs" / "demo-mission"
     feature_dir.mkdir(parents=True)
-    log = feature_dir / "status.events.jsonl"
-    _write_jsonl(
-        log,
+    seed_status_rows(
+        feature_dir,
         [
             {
                 "wp_id": "WP01",
@@ -137,8 +136,8 @@ def test_gate_skips_when_no_wp_ids(tmp_path: Path) -> None:
     """
     feature_dir = tmp_path / "kitty-specs" / "empty-mission"
     feature_dir.mkdir(parents=True)
-    _write_jsonl(
-        feature_dir / "status.events.jsonl",
+    seed_status_rows(
+        feature_dir,
         [
             {
                 "event_id": "01H1",

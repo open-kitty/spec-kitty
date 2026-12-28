@@ -47,6 +47,7 @@ import typer
 
 from specify_cli.consolidation import executor
 from specify_cli.consolidation.state import get_state_path, load_state
+from tests._support.status_seed import seed_status_rows
 from tests.terminus.conftest import _SRC, CoordMission, _bootstrapped_home_template, run_terminus
 from tests.terminus.lanes_fixture import build_lanes_mission
 from tests.terminus.rollback_harness import flat, ref_shas
@@ -375,9 +376,7 @@ def _cancel_wp_on_target(mission: CoordMission, wp: str) -> None:
     """Record an operator cancellation of ``wp`` on the target (so the attestation request is valid if reached)."""
     from tests.terminus.conftest import _cancel_event
 
-    log = mission.feature_dir / "status.events.jsonl"
-    with log.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(_cancel_event(mission, wp), sort_keys=True) + "\n")
+    seed_status_rows(mission.feature_dir, [_cancel_event(mission, wp)])
     (mission.feature_dir / "tasks" / f"{wp}-work.md").write_text(f"---\nwork_package_id: {wp}\ntitle: {wp}\n---\n# {wp}\n", encoding="utf-8")
     _git(mission.repo, "add", "-A", str(mission.feature_dir))
     _git(mission.repo, "commit", "-qm", f"operator cancels {wp}")

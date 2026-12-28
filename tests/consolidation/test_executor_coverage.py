@@ -41,6 +41,7 @@ from specify_cli.consolidation import (
     phase_teardown,
     run_state,
 )
+from tests._support.status_seed import seed_status_rows
 from tests.consolidation.executor_family import patch_executor_family
 
 pytestmark = pytest.mark.fast
@@ -127,9 +128,9 @@ def test_phase_gates_passes_and_prints_resume_banner(tmp_path: Path) -> None:
     # refuses (FOLD-F3's fail-closed fix), so this fixture must seed a real
     # acceptable-ending event for WP01 to reach the gate-eval/history/hollow
     # wiring this test actually targets.
-    run.feature_dir.mkdir(parents=True, exist_ok=True)
-    (run.feature_dir / "status.events.jsonl").write_text(
-        json.dumps(
+    seed_status_rows(
+        run.feature_dir,
+        [
             {
                 "actor": "reviewer-renata",
                 "at": "2026-09-19T00:00:00+00:00",
@@ -144,10 +145,7 @@ def test_phase_gates_passes_and_prints_resume_banner(tmp_path: Path) -> None:
                 "to_lane": "approved",
                 "wp_id": "WP01",
             },
-            sort_keys=True,
-        )
-        + "\n",
-        encoding="utf-8",
+        ],
     )
     gate = SimpleNamespace(verdict="pass", blocking=False, gate_name="g", details="ok")
     gate_eval = SimpleNamespace(gates=[gate], overall_pass=True)

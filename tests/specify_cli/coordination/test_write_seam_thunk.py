@@ -35,6 +35,7 @@ from specify_cli.core.paths import get_main_repo_root
 from specify_cli.git.protection_policy import ProtectionPolicy
 from specify_cli.consolidation.baseline import record_baseline_merge_commit
 from specify_cli.mission_metadata import load_meta, write_meta
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox]
 
@@ -186,7 +187,7 @@ def _build_e2_mission(repo: Path, *, mid8: str, slug_prefix: str, mission_number
         target_branch=target_branch,
     )
     wp_path = _write_wp_file(feature_dir, wp_id)
-    (feature_dir / "status.events.jsonl").write_text(json.dumps(_done_event(mission_slug, wp_id), sort_keys=True) + "\n", encoding="utf-8")
+    seed_status_rows(feature_dir, [_done_event(mission_slug, wp_id)])
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", f"chore({mission_slug}): mission scaffold")
 
@@ -366,7 +367,7 @@ def _build_off_checkout_fixture(repo: Path) -> tuple[str, str]:
         target_branch=target_branch,
     )
     _write_wp_file(feature_dir, wp_id)
-    (feature_dir / "status.events.jsonl").write_text(json.dumps(_done_event(mission_slug, wp_id), sort_keys=True) + "\n", encoding="utf-8")
+    seed_status_rows(feature_dir, [_done_event(mission_slug, wp_id)])
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", f"chore({mission_slug}): mission scaffold")
 

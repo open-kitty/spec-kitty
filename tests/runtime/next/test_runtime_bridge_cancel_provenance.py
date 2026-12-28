@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
 import pytest
+
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = pytest.mark.fast
 
@@ -43,11 +44,7 @@ def _write_canceled_wp(feature_dir: Path, *, reason_source: str) -> None:
             "wp_id": "WP01",
         },
     ]
-    events_path = feature_dir / "status.events.jsonl"
-    events_path.write_text(
-        "".join(json.dumps(event) + "\n" for event in events),
-        encoding="utf-8",
-    )
+    seed_status_rows(feature_dir, events)
 
 
 @pytest.fixture()

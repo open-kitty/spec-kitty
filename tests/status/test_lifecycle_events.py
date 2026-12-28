@@ -53,6 +53,7 @@ from specify_cli.status.lifecycle_events import (
     fanout_lifecycle_event,
     persist_lifecycle_event_local,
 )
+from tests._support.status_seed import seed_status_rows
 
 
 @pytest.fixture()
@@ -512,9 +513,8 @@ def _write_jsonl(path: Path, entries: list[dict]) -> None:
 def test_has_non_bootstrap_status_history_false_when_only_bootstrap(
     feature_dir: Path,
 ) -> None:
-    log = mission_event_log_path(feature_dir)
-    _write_jsonl(
-        log,
+    seed_status_rows(
+        feature_dir,
         [
             {
                 "event_id": "01H1",
@@ -548,9 +548,8 @@ def test_has_non_bootstrap_status_history_false_for_genesis_seed(
     force=False. The merge guard must still recognise it as bootstrap (not real
     history), otherwise every seeded log looks like it has advanced past planned.
     """
-    log = mission_event_log_path(feature_dir)
-    _write_jsonl(
-        log,
+    seed_status_rows(
+        feature_dir,
         [
             {
                 "event_id": "01H1",
@@ -570,9 +569,8 @@ def test_has_non_bootstrap_status_history_false_for_genesis_seed(
 def test_has_non_bootstrap_status_history_true_for_real_transition(
     feature_dir: Path,
 ) -> None:
-    log = mission_event_log_path(feature_dir)
-    _write_jsonl(
-        log,
+    seed_status_rows(
+        feature_dir,
         [
             {
                 "event_id": "01H1",
@@ -620,10 +618,9 @@ def test_has_non_bootstrap_status_history_false_for_lifecycle_plus_bootstrap(
         mission_type="software-dev",
         target_branch="main",
     )
-    _write_jsonl(
-        mission_event_log_path(feature_dir),
+    seed_status_rows(
+        feature_dir,
         [
-            *read_lifecycle_events(mission_event_log_path(feature_dir)),
             {
                 "event_id": "01H1",
                 "wp_id": "WP01",

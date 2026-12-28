@@ -32,6 +32,7 @@ from specify_cli.lanes.worktree_allocator import allocate_lane_worktree
 from specify_cli.workspace.context import ResolvedWorkspace
 from tests._support.ansi import strip_ansi
 from tests._support.git_cli import git_out
+from tests._support.status_seed import seed_status_rows
 from tests.specify_cli.cli.commands._implement_fixtures import (
     activate_repo,
     build_mission,
@@ -162,10 +163,7 @@ def coord_repo_with_divergent_base(tmp_path: Path) -> Path:
         "to_lane": "planned",
         "wp_id": WP_ID,
     }
-    (feature_dir / "status.events.jsonl").write_text(
-        json.dumps(seed_event, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
+    seed_status_rows(feature_dir, [seed_event])
     (repo / "README.md").write_text("seed\n")
 
     git_out(repo, "add", ".")

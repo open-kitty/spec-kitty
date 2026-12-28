@@ -30,6 +30,7 @@ from specify_cli.status import WindowGapReason
 from specify_cli.review.wp_range import FileChange, RangeSource, RangeStatus, WpReviewRange, resolve_wp_review_range
 from tests.consolidation import characterization_support as cs
 from tests.integration import single_branch_window_support as sb
+from tests._support.status_seed import replace_status_rows
 from specify_cli.review.context_block import render_review_context
 from tests.integration.review.review_range_fixtures import run_printed_command, strip_single_branch_stamps, submitted_planning_lane_wp
 
@@ -108,7 +109,8 @@ def _adapt_topology(mission: cs.ShapeMission, topology: str) -> None:
     if topology == "lanes":
         meta.pop("coordination_branch", None)
         coord_log = next(log for log in cs._event_logs(mission.repo) if log.parent != mission.feature_dir)
-        shutil.copyfile(coord_log, mission.feature_dir / _EVENTS)
+        coord_rows = [json.loads(line) for line in coord_log.read_text(encoding="utf-8").splitlines() if line.strip()]
+        replace_status_rows(mission.feature_dir, coord_rows)
     meta_path.write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     cs._git(mission.repo, "add", "-A", "kitty-specs")
     cs._git(mission.repo, "commit", "-qm", f"test: declare the Mission {topology}")

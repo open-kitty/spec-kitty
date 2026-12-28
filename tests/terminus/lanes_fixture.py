@@ -32,6 +32,7 @@ from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.lanes.worktree_allocator import allocate_lane_worktree
 from tests._meta_write_support import ACCEPTED_META_FIELDS
+from tests._support.status_seed import seed_status_rows
 from tests.terminus import conftest as _harness
 from tests.terminus.conftest import CoordMission, PlantedChange, git_rev, pin_planning_commit
 
@@ -220,9 +221,10 @@ def build_lanes_mission(
             events.extend(_stamped_approve_events(m, wp, claim_head=heads[wp][0], approved_head=heads[wp][1]))
         elif approve_planning_wp:
             events.extend(_harness._approve_events(m, wp))
-    (m.feature_dir / _STATUS_EVENTS_FILENAME).write_text("".join(json.dumps(e, sort_keys=True) + "\n" for e in events))
+    seed_status_rows(m.feature_dir, events)
     _git(repo, "add", ".")
-    _git(repo, "commit", "-qm", f"chore({slug}): approve lanes mission WPs")
+    # A Mission with no work package seeds no status: the commit is then empty.
+    _git(repo, "commit", "-qm", f"chore({slug}): approve lanes mission WPs", "--allow-empty")
     _git(repo, "branch", "-f", mission_branch, target_branch)
     return m
 
@@ -339,8 +341,7 @@ def build_lanes_mission_canceled_dependency(
             m.canceled_wps.add("WP01")
         m.lane_branches.update({"WP01": branch_a, "WP02": branch_b})
 
-    events_path = m.feature_dir / _STATUS_EVENTS_FILENAME
-    events_path.write_text("".join(json.dumps(e, sort_keys=True) + "\n" for e in events))
+    seed_status_rows(m.feature_dir, events)
     _git(m.repo, "add", ".")
     _git(m.repo, "commit", "-qm", f"chore({slug}): canceled-dependency events")
     _git(m.repo, "branch", "-f", mission_branch, m.target_branch)

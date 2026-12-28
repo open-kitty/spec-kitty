@@ -18,7 +18,6 @@ no local lane exists), so ``v2`` is what is reviewed and what lands.
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -26,6 +25,7 @@ import pytest
 
 from specify_cli.review.lock import ReviewLock
 from tests.terminus import conftest as harness
+from tests._support.status_seed import replace_status_rows, seed_status_rows
 from tests.terminus.conftest import CoordMission, git_rev, run_terminus
 from tests.terminus.lanes_fixture import build_lanes_mission
 from tests._support.two_clone import attach_and_push, clone_from, isolated_git_env, make_bare_remote
@@ -77,7 +77,7 @@ def _make_for_review(m: CoordMission) -> None:
     chain = harness._APPROVE_CHAIN[:3]
     claim_head = git_rev(m.repo, m.lane_branches["WP01"])
     events = [harness._event(m, "WP01", frm, to, policy_metadata={"lane_head": claim_head}) for frm, to in chain]
-    (m.feature_dir / "status.events.jsonl").write_text("".join(json.dumps(e, sort_keys=True) + "\n" for e in events))
+    replace_status_rows(m.feature_dir, events)
     (m.repo / ".gitignore").write_text(".worktrees/\n")
     harness._git(m.repo, "add", ".")
     harness._git(m.repo, "commit", "-qm", "chore: WP01 for_review")
@@ -139,8 +139,7 @@ def test_consolidate_lands_the_reviewed_fix(two_clone: TwoClone) -> None:
 
     ReviewLock.release(two_clone.lane_worktree)  # approval releases the reviewer's lock
     approved = harness._event(m, "WP01", "in_review", "approved", policy_metadata={"lane_head": git_rev(m.repo, two_clone.lane)})
-    log = m.feature_dir / "status.events.jsonl"
-    log.write_text(log.read_text() + json.dumps(approved, sort_keys=True) + "\n")
+    seed_status_rows(m.feature_dir, [approved])
     harness._git(m.repo, "add", "-A", "kitty-specs")
     harness._git(m.repo, "commit", "-qm", "chore: WP01 approved at the reviewed tip")
 

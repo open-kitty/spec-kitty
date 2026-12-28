@@ -26,6 +26,7 @@ from specify_cli.status.doctor import (
     run_doctor,
 )
 from specify_cli.status.lifecycle_events import emit_reviewer_self_approval
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = pytest.mark.fast
 
@@ -42,24 +43,23 @@ def _create_events_file(
 
     Prevents doctor from flagging 'status.json exists but events file missing'.
     """
-    events = []
-    for wp_id, lane in wp_states.items():
-        events.append(
-            json.dumps(
-                {
-                    "event_id": f"01EVT{wp_id}",
-                    "mission_slug": mission_slug,
-                    "wp_id": wp_id,
-                    "from_lane": "planned",
-                    "to_lane": lane,
-                    "at": timestamp,
-                    "actor": "agent",
-                    "force": False,
-                    "execution_mode": "worktree",
-                }
-            )
-        )
-    (feature_dir / "status.events.jsonl").write_text("\n".join(events) + "\n", encoding="utf-8")
+    seed_status_rows(
+        feature_dir,
+        [
+            {
+                "event_id": f"01EVT{wp_id}",
+                "mission_slug": mission_slug,
+                "wp_id": wp_id,
+                "from_lane": "planned",
+                "to_lane": lane,
+                "at": timestamp,
+                "actor": "agent",
+                "force": False,
+                "execution_mode": "worktree",
+            }
+            for wp_id, lane in wp_states.items()
+        ],
+    )
     if create_prompts:
         for wp_id in wp_states:
             _create_wp_prompt(feature_dir, wp_id)
@@ -797,34 +797,30 @@ class TestRunDoctor:
         (feature_dir / "status.json").write_text(json.dumps(status_data), encoding="utf-8")
         # Doctor checks for events file existence alongside status.json
         events = [
-            json.dumps(
-                {
-                    "event_id": "01AAA",
-                    "mission_slug": "034-test",
-                    "wp_id": "WP01",
-                    "from_lane": "planned",
-                    "to_lane": "claimed",
-                    "at": recent,
-                    "actor": "agent",
-                    "force": False,
-                    "execution_mode": "worktree",
-                }
-            ),
-            json.dumps(
-                {
-                    "event_id": "01ABC",
-                    "mission_slug": "034-test",
-                    "wp_id": "WP01",
-                    "from_lane": "claimed",
-                    "to_lane": "in_progress",
-                    "at": recent,
-                    "actor": "agent",
-                    "force": False,
-                    "execution_mode": "worktree",
-                }
-            ),
+            {
+                "event_id": "01AAA",
+                "mission_slug": "034-test",
+                "wp_id": "WP01",
+                "from_lane": "planned",
+                "to_lane": "claimed",
+                "at": recent,
+                "actor": "agent",
+                "force": False,
+                "execution_mode": "worktree",
+            },
+            {
+                "event_id": "01ABC",
+                "mission_slug": "034-test",
+                "wp_id": "WP01",
+                "from_lane": "claimed",
+                "to_lane": "in_progress",
+                "at": recent,
+                "actor": "agent",
+                "force": False,
+                "execution_mode": "worktree",
+            },
         ]
-        (feature_dir / "status.events.jsonl").write_text("\n".join(events) + "\n", encoding="utf-8")
+        seed_status_rows(feature_dir, events)
         _create_wp_prompt(feature_dir, "WP01")
 
         result = run_doctor(
@@ -859,21 +855,19 @@ class TestRunDoctor:
         (feature_dir / "status.json").write_text(json.dumps(status_data), encoding="utf-8")
         # Create events file so doctor doesn't flag missing events
         events = [
-            json.dumps(
-                {
-                    "event_id": "01ABC",
-                    "mission_slug": "034-test",
-                    "wp_id": "WP01",
-                    "from_lane": "planned",
-                    "to_lane": "claimed",
-                    "at": old,
-                    "actor": "agent",
-                    "force": False,
-                    "execution_mode": "worktree",
-                }
-            ),
+            {
+                "event_id": "01ABC",
+                "mission_slug": "034-test",
+                "wp_id": "WP01",
+                "from_lane": "planned",
+                "to_lane": "claimed",
+                "at": old,
+                "actor": "agent",
+                "force": False,
+                "execution_mode": "worktree",
+            },
         ]
-        (feature_dir / "status.events.jsonl").write_text("\n".join(events) + "\n", encoding="utf-8")
+        seed_status_rows(feature_dir, events)
         _create_wp_prompt(feature_dir, "WP01")
 
         result = run_doctor(
@@ -1002,8 +996,7 @@ class TestRunDoctor:
             "force": False,
             "execution_mode": "worktree",
         }
-        events_file = feature_dir / "status.events.jsonl"
-        events_file.write_text(json.dumps(event) + "\n", encoding="utf-8")
+        seed_status_rows(feature_dir, [event])
 
         result = run_doctor(
             feature_dir=feature_dir,

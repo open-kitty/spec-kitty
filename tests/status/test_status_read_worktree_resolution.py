@@ -16,13 +16,13 @@ Bug reproduction:
 
 from __future__ import annotations
 
-import json
 import subprocess
 from pathlib import Path
 
 import pytest
 
 from specify_cli.core.paths import get_status_read_root
+from tests._support.status_seed import seed_status_rows
 
 
 pytestmark = pytest.mark.git_repo
@@ -52,13 +52,6 @@ def _add_worktree(main_path: Path, worktree_path: Path, branch: str) -> None:
         check=True,
         capture_output=True,
     )
-
-
-def _write_events(feature_dir: Path, events_json: list[dict]) -> None:
-    """Write a status.events.jsonl file in *feature_dir*."""
-    feature_dir.mkdir(parents=True, exist_ok=True)
-    events_file = feature_dir / "status.events.jsonl"
-    events_file.write_text("\n".join(json.dumps(e, sort_keys=True) for e in events_json) + "\n")
 
 
 def _make_event(wp_id: str, to_lane: str, mission_slug: str = "test-mission") -> dict:
@@ -118,8 +111,8 @@ def two_worktree_setup(tmp_path: Path) -> dict:
     main_events = [_make_event("WP01", "done", mission_slug)]
     wt_events = [_make_event("WP01", "in_progress", mission_slug)]
 
-    _write_events(main_feature_dir, main_events)
-    _write_events(wt_feature_dir, wt_events)
+    seed_status_rows(main_feature_dir, main_events)
+    seed_status_rows(wt_feature_dir, wt_events)
 
     # Commit the events in the main repo so the worktree can see them via git
     subprocess.run(

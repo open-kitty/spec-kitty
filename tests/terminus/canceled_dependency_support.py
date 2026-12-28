@@ -24,6 +24,7 @@ from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import read_lanes_json, write_lanes_json
 from specify_cli.lanes.worktree_allocator import allocate_lane_worktree
 from specify_cli.status.models import ReviewResult
+from tests._support.status_seed import replace_status_rows
 from tests.terminus.conftest import (
     CoordMission,
     _cut_coord_branch,
@@ -259,16 +260,17 @@ def strip_lane_head_stamps(mission: CoordMission, wp_id: str) -> None:
         if _STATUS_EVENTS_FILENAME not in files:
             continue
         log = Path(directory) / _STATUS_EVENTS_FILENAME
-        rewritten: list[str] = []
+        rewritten: list[dict[str, object]] = []
         for line in log.read_text(encoding="utf-8").splitlines():
             if not line.strip():
-                continue  # a log copy that is empty must stay empty: a second call must not find a blank line
+                continue
             event = json.loads(line)
             if event.get("wp_id") == wp_id:
                 metadata = event.get("policy_metadata") or {}
                 metadata.pop("lane_head", None)
                 event["policy_metadata"] = metadata or None
-            rewritten.append(json.dumps(event, sort_keys=True))
-        log.write_text("".join(f"{line}\n" for line in rewritten), encoding="utf-8")
+            rewritten.append(event)
+        if rewritten:  # a log copy that is empty stays as it is
+            replace_status_rows(log.parent, rewritten)
         _git(log.parent, "add", str(log))
         _git(log.parent, "commit", "-qm", f"test: strip lane_head stamps of {wp_id}", "--allow-empty")

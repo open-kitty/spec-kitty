@@ -32,6 +32,7 @@ from specify_cli.status import ResolvedBinding, emit_resolved_binding
 from specify_cli.status.emit import _build_resolved_actor
 from specify_cli.status.reducer import materialize_snapshot
 from specify_cli.status.resolved_binding import RESOLVED_MODEL_ABSENT
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -543,7 +544,7 @@ def _build_binding_mission(root: Path) -> Path:
         "force": False,
         "execution_mode": "worktree",
     }
-    (feature_dir / "status.events.jsonl").write_text(json.dumps(claim, sort_keys=True) + "\n", encoding="utf-8")
+    seed_status_rows(feature_dir, [claim])
     return feature_dir
 
 

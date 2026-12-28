@@ -833,6 +833,7 @@ def _build_approved_prefix_coord_mission(tmp_path: Path) -> tuple[CoordMission, 
 
     from mission_runtime import MissionTopology
     from tests._factories.coord_mission import make_prefix_coord_mission
+    from tests._support.status_seed import seed_status_rows
     from tests.terminus.conftest import (
         CoordMission as TerminusMission,
     )
@@ -865,9 +866,7 @@ def _build_approved_prefix_coord_mission(tmp_path: Path) -> tuple[CoordMission, 
     meta_path.write_text(
         json.dumps({**json.loads(meta_path.read_text(encoding="utf-8")), **ACCEPTED_META_FIELDS}, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
-    with (mission.feature_dir / "status.events.jsonl").open("a", encoding="utf-8") as log:
-        for event in _approve_events(mission, "WP01"):
-            log.write(json.dumps(event, sort_keys=True) + "\n")
+    seed_status_rows(mission.feature_dir, _approve_events(mission, "WP01"))
     _commit_planning_artifacts(mission, f"chore({mission.slug}): approve WP01")
 
     def _plant_code(repo: Path) -> None:

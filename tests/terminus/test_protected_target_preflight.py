@@ -34,6 +34,7 @@ import pytest
 
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
+from tests._support.status_seed import seed_status_rows
 from tests.terminus.conftest import CoordMission, _approve_events, _event, _now_iso, blob_present_at, build_coord_mission, git_rev, run_terminus
 from tests.terminus.conftest import _git as git
 from tests.terminus.lanes_fixture import build_lanes_mission
@@ -173,11 +174,8 @@ def test_control_coordination_mission_on_main_is_not_refused(tmp_path: Path) -> 
 def test_control_all_done_mission_is_not_refused(tmp_path: Path) -> None:
     """An all-done run writes no ``done`` bookkeeping, so there is nothing for the policy to refuse."""
     mission = build_lanes_mission(tmp_path, wps=("WP01", "WP02"), target_branch="main", mid8="01M5385A")
-    events_path = mission.feature_dir / "status.events.jsonl"
-    with events_path.open("a", encoding="utf-8") as fh:
-        for wp in ("WP01", "WP02"):
-            fh.write(json.dumps(_event(mission, wp, "approved", "done"), sort_keys=True) + "\n")
-    git(mission.repo, "add", str(events_path))
+    seed_status_rows(mission.feature_dir, [_event(mission, wp, "approved", "done") for wp in ("WP01", "WP02")])
+    git(mission.repo, "add", str(mission.feature_dir / "status.events.jsonl"))
     git(mission.repo, "commit", "-qm", "chore: record WP01/WP02 done")
 
     result = _consolidate(mission)
@@ -234,8 +232,7 @@ def _build_commit_to_target_single_branch(tmp_path: Path, mid8: str) -> CoordMis
     (mission.feature_dir / "tasks" / "WP01-work.md").write_text(
         "---\nwork_package_id: WP01\ntitle: WP01 work\nowned_files:\n  - src/pkg/wp01.py\n---\n# WP01\n", encoding="utf-8"
     )
-    events = [json.dumps(e, sort_keys=True) + "\n" for e in _approve_events(mission, "WP01")]
-    (mission.feature_dir / "status.events.jsonl").write_text("".join(events), encoding="utf-8")
+    seed_status_rows(mission.feature_dir, _approve_events(mission, "WP01"))
     code = mission.repo / "src" / "pkg" / "wp01.py"
     code.parent.mkdir(parents=True, exist_ok=True)
     code.write_text("def wp01() -> int:\n    return 1\n", encoding="utf-8")

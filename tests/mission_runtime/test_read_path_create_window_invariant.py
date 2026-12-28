@@ -121,7 +121,6 @@ def _build_declared_unmaterialised_coord(repo_root: Path) -> tuple[Path, Path]:
       <repo_root>/
         kitty-specs/<slug>/           ← primary dir (EXISTS; bare slug name)
           meta.json                   ← declares coordination_branch + mission_id
-          status.events.jsonl        ← status data lives here in the create window
         .worktrees/<slug>-<mid8>-coord/  ← DOES NOT EXIST (not yet materialised)
     """
     primary_dir = repo_root / "kitty-specs" / _BARE_SLUG
@@ -134,8 +133,6 @@ def _build_declared_unmaterialised_coord(repo_root: Path) -> tuple[Path, Path]:
         "mission_type": "software-dev",
     }
     (primary_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
-    # Status data lives in the primary during the create window.
-    (primary_dir / "status.events.jsonl").write_text("", encoding="utf-8")
 
     # Coord worktree root is INTENTIONALLY absent.
     coord_root = repo_root / ".worktrees" / f"{_MISSION_DIR}-coord"

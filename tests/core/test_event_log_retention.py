@@ -20,6 +20,7 @@ from pathlib import Path
 import pytest
 
 from tests._support.mission_definition import record_mission_type
+from tests._support.status_seed import seed_status_rows
 from kernel.clock import UTC, datetime, now_utc, timedelta
 from kernel.event_log_append import event_log_lock_path
 from kernel.locks import LockNotAcquired, machine_file_lock
@@ -277,7 +278,7 @@ def _all_wps_done_unmerged_mission(repo: Path) -> Path:
         "to_lane": "done",
         "wp_id": "WP01",
     }
-    _write(feature_dir / "status.events.jsonl", json.dumps(event) + "\n")
+    seed_status_rows(feature_dir, [event])
     return feature_dir
 
 

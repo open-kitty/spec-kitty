@@ -14,7 +14,6 @@
 
 from __future__ import annotations
 
-import json
 import shutil
 import subprocess
 from collections.abc import Callable
@@ -26,6 +25,7 @@ import pytest
 from mission_runtime import MissionTopology
 from runtime.next import board_status as board_status_module
 from runtime.next.board_status import BoardStatus, board_status_from_surface
+from tests._support.status_seed import seed_status_rows
 from tests.runtime.next._board_path import board_status_from_dir
 from specify_cli.status import (
     Lane,
@@ -66,8 +66,7 @@ def _event(wp_id: str, from_lane: str, to_lane: str, n: int) -> dict[str, Any]:
 
 def _write_log(mission_dir: Path, events: list[dict[str, Any]]) -> Path:
     mission_dir.mkdir(parents=True, exist_ok=True)
-    log = mission_dir / _EVENTS
-    log.write_text("".join(json.dumps(event, sort_keys=True) + "\n" for event in events), encoding="utf-8")
+    seed_status_rows(mission_dir, events)
     return mission_dir
 
 
@@ -136,7 +135,9 @@ def test_no_log(tmp_path: Path) -> None:
 
 
 def test_empty_log(tmp_path: Path) -> None:
-    mission_dir = _write_log(tmp_path / "kitty-specs" / "empty-log", [])
+    mission_dir = tmp_path / "kitty-specs" / "empty-log"
+    mission_dir.mkdir(parents=True)
+    (mission_dir / _EVENTS).write_text("", encoding="utf-8")  # the edge is the empty log file itself
 
     board = board_status_from_dir(mission_dir)
 

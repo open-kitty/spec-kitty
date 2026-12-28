@@ -129,6 +129,7 @@ from tests.consolidation.test_issue_2711_merge_rollback_resume_coherence import 
 )
 from tests.terminus.conftest import implementer_claim_events, record_evidence_prerequisites
 from tests._meta_write_support import ACCEPTED_META_FIELDS
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.git_repo, pytest.mark.non_sandbox]
 
@@ -241,17 +242,14 @@ def _bootstrap_two_wp_coord_mission(repo: Path) -> Path:
     # #6715: each approval is preceded by a claim event naming a different implementer identity.
     _stranded_approved = _approved_event(STRANDED_WP, "01HXAPPR0000000000000000W1")
     _coherent_approved = _approved_event(COHERENT_WP, "01HXAPPR0000000000000000W2")
-    (feature_dir / "status.events.jsonl").write_text(
-        "".join(
-            json.dumps(event, sort_keys=True) + "\n"
-            for event in [
-                *implementer_claim_events(_stranded_approved),
-                *implementer_claim_events(_coherent_approved),
-                _stranded_approved,
-                _coherent_approved,
-            ]
-        ),
-        encoding="utf-8",
+    seed_status_rows(
+        feature_dir,
+        [
+            *implementer_claim_events(_stranded_approved),
+            *implementer_claim_events(_coherent_approved),
+            _stranded_approved,
+            _coherent_approved,
+        ],
     )
 
     _git(repo, "add", ".")

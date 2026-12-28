@@ -18,11 +18,11 @@ Provenance: #5296.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
 
+from tests._support.status_seed import seed_status_rows
 from tests.terminus.conftest import CoordMission, blob_present_at, git_rev, run_terminus
 from tests.terminus.conftest import _event  # noqa: PLC2701 -- shared harness event shape (fixture adapter)
 from tests.terminus.conftest import _git as git
@@ -50,8 +50,7 @@ def _wire_planning_dependency(m: CoordMission) -> None:
         f"execution_mode: planning_artifact\nowned_files:\n  - kitty-specs/**\n---\n# {_PLANNING_WP}\n"
     )
     # Canonical bootstrap seed (what finalize-tasks writes): the planning WP starts `planned`.
-    with (m.feature_dir / "status.events.jsonl").open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(_event(m, _PLANNING_WP, "planned", "planned"), sort_keys=True) + "\n")
+    seed_status_rows(m.feature_dir, [_event(m, _PLANNING_WP, "planned", "planned")])
     for name, text in (("spec.md", "# Spec\n\nFR-001.\n"), ("plan.md", "# Plan\n"), ("tasks.md", "# Tasks\n")):
         (m.feature_dir / name).write_text(text)
     git(m.repo, "add", "kitty-specs")
@@ -103,10 +102,10 @@ def test_planning_claim_does_not_merge_code_lanes_onto_target(tmp_path: Path) ->
     git(m.repo, "add", str(m.feature_dir / "research.md"))
     git(m.repo, "commit", "-qm", "docs: planning output")
     # Approve WP02 (claim already recorded planned -> claimed -> in_progress).
-    events = m.feature_dir / "status.events.jsonl"
-    with events.open("a", encoding="utf-8") as fh:
-        for frm, to in (("in_progress", "for_review"), ("for_review", "in_review"), ("in_review", "approved")):
-            fh.write(json.dumps(_event(m, _PLANNING_WP, frm, to), sort_keys=True) + "\n")
+    seed_status_rows(
+        m.feature_dir,
+        [_event(m, _PLANNING_WP, frm, to) for frm, to in (("in_progress", "for_review"), ("for_review", "in_review"), ("in_review", "approved"))],
+    )
     git(m.repo, "add", "kitty-specs")
     git(m.repo, "commit", "-qm", "chore: approve planning WP")
 

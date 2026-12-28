@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -37,6 +38,7 @@ from specify_cli.coordination.surface_resolver import resolve_status_surface
 from specify_cli.lanes.persistence import read_lanes_json
 from specify_cli.status import read_events
 from tests.consolidation.reconciliation_family import setattr_reconciliation_family
+from tests._support.status_seed import seed_status_rows
 from tests.terminus.canceled_dependency_support import (
     LANE_A,
     LANE_B,
@@ -209,15 +211,14 @@ def test_attestation_lifts_the_unstamped_refusal_only_while_no_stamp_is_overrida
 def _add_unstamped_sibling(mission: CoordMission, wp_id: str, *, like: str) -> None:
     """Append *wp_id* to the event log as a copy of *like*'s lifecycle without any ``lane_head`` stamp."""
     log = _status_dir(mission) / "status.events.jsonl"
-    copies: list[str] = []
+    copies: list[dict[str, Any]] = []
     for line in log.read_text(encoding="utf-8").splitlines():
         event = json.loads(line)
         if event.get("wp_id") != like:
             continue
         event.update(wp_id=wp_id, event_id=f"{event['event_id'][:-3]}ZZZ", policy_metadata=None)
-        copies.append(json.dumps(event, sort_keys=True))
-    with log.open("a", encoding="utf-8") as handle:
-        handle.write("\n".join(copies) + "\n")
+        copies.append(event)
+    seed_status_rows(log.parent, copies)
 
 
 def test_attesting_an_unstamped_wp_never_lifts_a_stamped_sibling_of_the_same_canceled_lane(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -40,6 +40,7 @@ from specify_cli.lanes.persistence import read_lanes_json, write_lanes_json
 from specify_cli.status import materialize_snapshot, read_events
 from specify_cli.status.models import Lane
 from tests._support.git_cli import git_out
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -104,11 +105,8 @@ def _event(fx: _Fixture, wp_id: str, from_lane: str, to_lane: str, actor: str) -
 
 def _transition(fx: _Fixture, wp_id: str, hops: Sequence[tuple[str, str, str]], message: str) -> None:
     """Append the hops as status events and commit them in one commit, as the Mission branch carries them."""
-    log = fx.feature_dir / "status.events.jsonl"
-    with log.open("a", encoding="utf-8") as handle:
-        for from_lane, to_lane, actor in hops:
-            handle.write(json.dumps(_event(fx, wp_id, from_lane, to_lane, actor), sort_keys=True) + "\n")
-    _git(fx.repo, "add", "--", str(log.relative_to(fx.repo)))
+    seed_status_rows(fx.feature_dir, [_event(fx, wp_id, from_lane, to_lane, actor) for from_lane, to_lane, actor in hops])
+    _git(fx.repo, "add", "--", str((fx.feature_dir / "status.events.jsonl").relative_to(fx.repo)))
     _git(fx.repo, "commit", "-qm", message)
 
 

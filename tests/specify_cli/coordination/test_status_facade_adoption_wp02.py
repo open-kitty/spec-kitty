@@ -29,6 +29,7 @@ from specify_cli.coordination.status_transition import (
 )
 from specify_cli.coordination.workspace import CoordinationWorkspace
 from specify_cli.status.models import Lane, TransitionRequest
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -73,26 +74,23 @@ def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def _status_event(wp_id: str, from_lane: str, to_lane: str, event_id: str, at: str) -> str:
-    return json.dumps(
-        {
-            "actor": "fixture",
-            "at": at,
-            "event_id": event_id,
-            "evidence": None,
-            "execution_mode": "worktree",
-            "force": True,
-            "from_lane": from_lane,
-            "mission_id": _MISSION_ID,
-            "mission_slug": _MISSION_SLUG,
-            "policy_metadata": None,
-            "reason": "fixture",
-            "review_ref": None,
-            "to_lane": to_lane,
-            "wp_id": wp_id,
-        },
-        sort_keys=True,
-    )
+def _status_event(wp_id: str, from_lane: str, to_lane: str, event_id: str, at: str) -> dict[str, object]:
+    return {
+        "actor": "fixture",
+        "at": at,
+        "event_id": event_id,
+        "evidence": None,
+        "execution_mode": "worktree",
+        "force": True,
+        "from_lane": from_lane,
+        "mission_id": _MISSION_ID,
+        "mission_slug": _MISSION_SLUG,
+        "policy_metadata": None,
+        "reason": "fixture",
+        "review_ref": None,
+        "to_lane": to_lane,
+        "wp_id": wp_id,
+    }
 
 
 @pytest.fixture
@@ -118,14 +116,14 @@ def sparse_lane_repo(tmp_path: Path) -> tuple[Path, Path]:
     (feature_dir / "tasks").mkdir(parents=True)
     (feature_dir / "meta.json").write_text(_META, encoding="utf-8")
     (feature_dir / "tasks" / "WP01.md").write_text(_WP01_MD, encoding="utf-8")
-    events = "\n".join(
+    seed_status_rows(
+        feature_dir,
         [
             _status_event("WP01", "genesis", "planned", "01KTFACADE000000000000P01", "2026-06-09T10:00:00+00:00"),
             _status_event("WP01", "planned", "claimed", "01KTFACADE000000000000C01", "2026-06-09T10:00:01+00:00"),
             _status_event("WP01", "claimed", "in_progress", "01KTFACADE000000000000I01", "2026-06-09T10:00:02+00:00"),
-        ]
+        ],
     )
-    (feature_dir / "status.events.jsonl").write_text(events + "\n", encoding="utf-8")
     (feature_dir / "status.json").write_text(json.dumps({"event_count": 0, "work_packages": {}}), encoding="utf-8")
 
     _git(repo, "add", ".")
