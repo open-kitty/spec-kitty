@@ -15,6 +15,7 @@ All subcommands output JSON to stdout and exit 0 on success, 1 on structured err
 
 from __future__ import annotations
 
+from specify_cli.core.errors import StructuredError
 from specify_cli.core.paths import locate_project_root
 from specify_cli.missions._read_path_resolver import (
     StatusReadPathNotFound,
@@ -289,6 +290,19 @@ def _handle_status_read_path_error(exc: StatusReadPathNotFound) -> None:
     raise typer.Exit(1)
 
 
+def _handle_events_refusal(exc: StructuredError) -> NoReturn:
+    """Render a decision row the Events side refused (or could not take) as a structured diagnostic.
+
+    WP15: a decision row is a write to the Mission's Events ledger. A refusal carries a stable
+    ``error_code`` -- ``MISSION_LEDGER_NOT_FOUND`` for a Mission whose ledger was never started (FR-004:
+    only ``agent mission create`` starts one), or the write client's named outcome -- and nothing was
+    written. It is ``{error, code}`` on stderr and exit 1, never a traceback.
+    """
+    payload = {"error": str(exc), "code": exc.error_code}
+    typer.echo(json.dumps(payload, sort_keys=True), err=True)
+    raise typer.Exit(1)
+
+
 def _handle_index_read_error(exc: DecisionIndexReadError) -> None:
     """Render a corrupt ``decisions/index.json`` as a structured diagnostic.
 
@@ -411,6 +425,8 @@ def cmd_open(  # noqa: PLR0913
         return  # unreachable — _handle_status_read_path_error raises
     except ActionContextError as exc:
         _handle_action_context_error(exc, owned)
+    except StructuredError as exc:
+        _handle_events_refusal(exc)
 
     _echo_decision_payload(
         _open_response_to_dict(resp, origin_flow=origin_flow, mission_slug=mission_slug, step_id=step_id, slot_key=slot_key, input_key=input_key),
@@ -468,6 +484,8 @@ def cmd_resolve(  # noqa: PLR0913
         return  # unreachable — _handle_status_read_path_error raises
     except ActionContextError as exc:
         _handle_action_context_error(exc, owned)
+    except StructuredError as exc:
+        _handle_events_refusal(exc)
 
     _echo_decision_payload(_terminal_response_to_dict(resp), owned)
 
@@ -527,6 +545,8 @@ def cmd_defer(
         return  # unreachable — _handle_status_read_path_error raises
     except ActionContextError as exc:
         _handle_action_context_error(exc, owned)
+    except StructuredError as exc:
+        _handle_events_refusal(exc)
 
     _echo_decision_payload(_terminal_response_to_dict(resp), owned)
 
@@ -586,6 +606,8 @@ def cmd_cancel(
         return  # unreachable — _handle_status_read_path_error raises
     except ActionContextError as exc:
         _handle_action_context_error(exc, owned)
+    except StructuredError as exc:
+        _handle_events_refusal(exc)
 
     _echo_decision_payload(_terminal_response_to_dict(resp), owned)
 
@@ -674,12 +696,16 @@ def _ledger_divergence_findings(repo_root: Path, mission_slug: str, ledger_dir: 
 
     Reuses the reconciliation ``spec-kitty doctor decisions`` runs (``_decisions_doctor._diagnose``),
     so ``verify`` and the doctor judge the same ledger by the same rule. A Mission the Events
-    service holds no ledger for is not judged: every decision would read as orphaned.
+    services hold no ledger for (``MISSION_LEDGER_NOT_FOUND``, FR-004) has no ledger divergence to
+    judge; ``verify`` still checks its markers, and ``doctor decisions`` refuses it by name.
     """
     from specify_cli.cli.commands import _decisions_doctor  # noqa: PLC0415 — cold-import discipline
 
-    report, _grouped = _decisions_doctor._diagnose(repo_root, ledger_dir, mission_slug, ledger_home=False)
-    if report.ledger_absent:
+    try:
+        report, _grouped = _decisions_doctor._diagnose(repo_root, ledger_dir, mission_slug, ledger_home=False)
+    except StructuredError as exc:
+        if not _decisions_doctor.is_ledger_not_found(exc):
+            raise
         return []
     repair = f"Run `spec-kitty doctor decisions --mission {mission_slug}` to see the divergence, and `--repair` to rebuild the index from the ledger."
     findings: list[dict[str, str | None]] = []

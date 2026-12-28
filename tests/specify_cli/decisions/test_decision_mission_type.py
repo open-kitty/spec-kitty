@@ -48,6 +48,12 @@ def _open(repo_root: Path) -> str:
     ).decision_id
 
 
+@pytest.fixture(autouse=True)
+def _ledger(decision_ledger: PredeterminedLedger) -> None:
+    """The Mission was made by `agent mission create`: its ledger exists."""
+    decision_ledger.started(MISSION_ID)
+
+
 def test_a_research_missions_opened_event_says_research(tmp_path: Path, decision_ledger: PredeterminedLedger) -> None:
     _setup(tmp_path, mission_type="research")
     record_mission_type(_mission_dir(tmp_path), "research")

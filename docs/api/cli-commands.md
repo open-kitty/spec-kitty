@@ -82,10 +82,11 @@ record is the 2026-10-01 amendment of
   only on the coordination branch is reported as `DECISION_LEDGER_ONLY_ON_COORDINATION`, and
   `--repair` copies it into the PRIMARY partition without committing (commit it with
   `spec-commit` or `accept`).
-- **No ledger.** A Mission the Events service holds no ledger for (its decisions were recorded
-  in a local file before Events 13) is reported with `ledger_absent: true`: no index entry is
-  judged orphaned, and `--repair` rebuilds nothing. `agent decision verify` judges no ledger
-  divergence for it.
+- **No ledger.** Only `agent mission create` starts a Mission's Events ledger. For a Mission
+  with none (its decisions were recorded in a local file before Events 13), `doctor decisions`
+  and `doctor decisions --repair` refuse with `MISSION_LEDGER_NOT_FOUND` (exit 1) and judge and
+  delete nothing; `agent decision open`, `resolve`, `defer` and `cancel` refuse the same way.
+  `agent decision verify` judges no ledger divergence for it.
 - **Decision-index merge driver.** `.gitattributes` registers `merge=spec-kitty-decision-index`
   for `kitty-specs/**/decisions/index.json`, so concurrent additions on lane branches union
   by `decision_id` instead of conflicting. Projects initialised earlier get the driver from the
@@ -1412,17 +1413,17 @@ _Project health diagnostics; a bare invocation runs the default check set_
  decision_id whose rows cannot be folded at all (e.g. two openings that
  differ, or a closing row that cannot follow the one before it), and an
  index entry whose status disagrees with the folded rows (a stale entry).
- A Mission the Events service holds no ledger for is reported as such
- (``ledger_absent`` under ``--json``) and nothing is judged. It also reports
- a decisions ledger committed only on the coordination branch. Always
- exits 0 (report only).
+ It also reports a decisions ledger committed only on the coordination
+ branch. Always exits 0 (report only). A Mission the Events services hold no
+ ledger for is refused ``MISSION_LEDGER_NOT_FOUND`` (only ``agent mission
+ create`` starts a ledger), exit 1, and nothing is judged or deleted.
 
  ``--repair``: rebuilds ``index.json`` from the ledger via the single
  canonical ``rows -> IndexEntry`` fold
  (:mod:`specify_cli.decisions.index_fold`) under the same sidecar lock the
  write path uses — never invents an entry absent from the ledger, never
- drops a ledger-backed entry, and rebuilds nothing for a Mission with no
- ledger. A no-op (no write) when the ledger and index already agree. The
+ drops a ledger-backed entry. A no-op (no write) when the ledger and index
+ already agree. The
  rows are folded in the order the service records them: a decision's
  documented ``open -> defer -> resolve`` flow folds to ``resolved``. When
  a decision cannot be reconciled, ``--repair`` leaves it unchanged (never

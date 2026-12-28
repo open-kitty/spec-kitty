@@ -7,12 +7,16 @@ through the ``decision_ledger`` fixture (the same ledger, also when a wider auto
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import pytest
 
+from tests._support.decision_rows import ledger_for_missions
 from tests._support.ledger_harness import PredeterminedLedger, predetermined_ledger  # noqa: F401 -- pytest fixture re-export
 
 
 @pytest.fixture(autouse=True)
-def decision_ledger(predetermined_ledger: PredeterminedLedger) -> PredeterminedLedger:  # noqa: F811 -- the imported fixture, requested by name
-    """The predetermined ledger every decision write of the test goes to."""
-    return predetermined_ledger
+def decision_ledger(predetermined_ledger: PredeterminedLedger) -> Iterator[PredeterminedLedger]:  # noqa: F811 -- the imported fixture, requested by name
+    """The predetermined ledger every decision write of the test goes to; Missions made by ``decision_mission`` have started it."""
+    with ledger_for_missions(predetermined_ledger):
+        yield predetermined_ledger

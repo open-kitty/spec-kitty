@@ -338,6 +338,8 @@ def test_decision_open_persists_canonical_slug_across_handle_forms(
     from specify_cli.status import ledger_services
 
     monkeypatch.setattr(ledger_services, "_seams", None)
+    meta = json.loads((repo / "kitty-specs" / _FULL_SLUG / "meta.json").read_text(encoding="utf-8"))
+    stubbed_events.read.serve_ledger(meta["mission_id"])
     monkeypatch.chdir(repo)
     result = CliRunner().invoke(
         decision_app,

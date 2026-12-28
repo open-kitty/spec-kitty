@@ -30,7 +30,7 @@ from specify_cli.decisions import store as _store
 from specify_cli.decisions.models import DecisionIndex, DecisionStatus, IndexEntry, OriginFlow
 from specify_cli.decisions.service import open_decision
 from tests._factories.coord_mission import make_fork_fixture
-from tests._support.decision_rows import decision_mission, opened_payload, served_history, served_row
+from tests._support.decision_rows import decision_mission, opened_payload, served_history, served_row, started_ledger
 from tests._support.ledger_harness import PredeterminedLedger
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -122,7 +122,9 @@ def _seed(repo_root: Path, ledger: PredeterminedLedger, *, indexed: list[_Decisi
     """The Mission, its index (``indexed``) and the rows its ledger serves (``served``; ``None``: no ledger)."""
     decision_mission(repo_root, MISSION_SLUG, mission_id=MISSION_ID)
     _store.save_index(_mission_dir(repo_root), DecisionIndex(mission_id=MISSION_ID, entries=tuple(d.entry() for d in indexed)))
-    if served is not None:
+    if served is None:
+        ledger.served.pop(("mission_overview", MISSION_ID), None)  # a Mission made before Events 13: never started
+    else:
         ledger.serve("mission_history", MISSION_ID, served_history(*served))
 
 
@@ -207,16 +209,16 @@ def test_diagnose_reports_an_unfoldable_decision(tmp_path: Path, decision_ledger
     assert report.malformed_folds == [bad.decision_id] and not report.clean
 
 
-def test_a_mission_with_no_ledger_is_reported_and_nothing_is_judged(tmp_path: Path, decision_ledger: PredeterminedLedger) -> None:
-    """A Mission the service holds no ledger for (decisions recorded before Events 13): no entry reads as orphaned."""
-    _seed(tmp_path, decision_ledger, indexed=[_Decision(_did(1))], served=None)
+def test_repair_on_a_mission_without_a_ledger_is_refused_and_deletes_nothing(tmp_path: Path, decision_ledger: PredeterminedLedger) -> None:
+    """FR-004: a Mission with no ledger (its decisions recorded before Events 13) is refused by name.
 
-    report = _diagnose(tmp_path)
+    With no ledger every indexed decision would read as orphaned; ``--repair`` must not drop them.
+    """
+    _seed(tmp_path, decision_ledger, indexed=[_Decision(_did(1)), _Decision(_did(2), input_key="k2")], served=None)
+    before = _store.index_path(_mission_dir(tmp_path)).read_bytes()
 
-    assert report.ledger_absent is True
-    assert report.orphaned_in_index == [] and report.missing_from_index == []
-    assert _repair(tmp_path) == 0
-    assert set(_index(tmp_path)) == {_did(1)}
+    assert _repair(tmp_path) == 1
+    assert _store.index_path(_mission_dir(tmp_path)).read_bytes() == before
 
 
 def test_diagnose_without_repair_leaves_index_unchanged(tmp_path: Path, decision_ledger: PredeterminedLedger) -> None:
@@ -405,11 +407,14 @@ def _invoke_doctor_decisions(cwd: Path, mission: str, *, repair: bool, json_outp
     return result.exit_code, result.output, result.exception
 
 
-def test_doctor_reports_and_repairs_coord_only_ledger(tmp_path: Path) -> None:
+def test_doctor_reports_and_repairs_coord_only_ledger(tmp_path: Path, decision_ledger: PredeterminedLedger) -> None:
     """R16: the ledger committed only on the coordination branch is reported, and ``--repair`` copies it additively, without a commit."""
     import subprocess
 
     fixture = make_fork_fixture(tmp_path, "ledger_only_on_coordination", MissionTopology.COORD)
+    # The Mission's ledger exists and holds no decision row: the decision lives only in the coordination copy.
+    mission_id = started_ledger(decision_ledger, fixture.root_mission_dir)
+    decision_ledger.serve("mission_history", mission_id, served_history())
 
     exit_code, output, _ = _invoke_doctor_decisions(fixture.repo_root, fixture.mission_dir_name, repair=False)
     payload = json.loads(output)
@@ -580,13 +585,17 @@ def test_a_refused_first_phase_carries_no_rebuild_note(tmp_path: Path, monkeypat
     assert "index rebuild finished" not in json.loads(output)["error"]["message"]
 
 
-def test_doctor_decisions_json_names_an_absent_ledger(tmp_path: Path, decision_ledger: PredeterminedLedger) -> None:
+@pytest.mark.parametrize("repair", [False, True])
+def test_doctor_decisions_json_refuses_a_mission_without_a_ledger(tmp_path: Path, decision_ledger: PredeterminedLedger, repair: bool) -> None:
+    """``doctor decisions [--repair] --json`` answers one C2 refusal naming both FR-004 routes; the index is untouched."""
     _seed(tmp_path, decision_ledger, indexed=[_Decision(_did(1))], served=None)
     (tmp_path / ".kittify").mkdir(exist_ok=True)
+    before = _store.index_path(_mission_dir(tmp_path)).read_bytes()
 
-    exit_code, output, _ = _invoke_doctor_decisions(tmp_path, MISSION_SLUG, repair=False)
+    exit_code, output, _ = _invoke_doctor_decisions(tmp_path, MISSION_SLUG, repair=repair)
 
-    payload = json.loads(output)
-    assert exit_code == 0
-    assert payload["ledger_absent"] is True and payload["orphaned_in_index"] == []
-    assert "unreadable_lines" not in payload and "duplicate_openings_tolerated" not in payload and "streams" not in payload
+    error = json.loads(output)["error"]
+    assert exit_code == 1
+    assert error["code"] == "MISSION_LEDGER_NOT_FOUND"
+    assert "agent mission create" in error["message"] and "kitty-events/" in error["message"]
+    assert _store.index_path(_mission_dir(tmp_path)).read_bytes() == before

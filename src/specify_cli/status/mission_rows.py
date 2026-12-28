@@ -38,6 +38,7 @@ __all__ = [
     "mission_row",
     "record_mission_event",
     "record_mission_rows",
+    "require_mission_ledger",
 ]
 
 #: The contract's bound on one write's rows.
@@ -132,13 +133,13 @@ def record_mission_rows(
         raise ValueError(f"one write carries 1 to {MAX_ROWS_PER_WRITE} rows, not {len(rows)}")
     first = rows[0].actual_instance
     if first is None or first.event_type != MissionRowType.MISSION_CREATED.value:
-        _require_ledger(repo_root, mission_id)
+        require_mission_ledger(repo_root, mission_id)
     request = MissionRowsRequest(context=RequestContext(actor=actor), rows=list(rows), expectedPreviousEventId=expected_previous_event_id)
     ids: tuple[str, ...] = write_seam(repo_root).record_mission_rows(mission_id, request, idempotency_key=idempotency_key)
     return ids
 
 
-def _require_ledger(repo_root: Path, mission_id: str) -> None:
+def require_mission_ledger(repo_root: Path, mission_id: str) -> None:
     """Refuse by name when the read service holds no ledger for *mission_id*; any other read refusal propagates."""
     from specify_cli.status.read_client import CoreReadCode, StatusReadRefused
 

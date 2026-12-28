@@ -59,6 +59,8 @@ from typing import Any
 
 import typer
 
+from specify_cli.core.errors import StructuredError
+
 from specify_cli.decisions import fork as _fork
 from specify_cli.decisions import index_fold as _index_fold
 from specify_cli.decisions import store as _store
@@ -123,10 +125,6 @@ class DecisionsReconciliationReport:
     #: WP17: ``--repair`` copied a coordination-only ledger into the PRIMARY
     #: ledger dir (additive, no commit -- FR-009b).
     ledger_copied: bool = False
-    #: The Events service holds no ledger for the Mission (a Mission whose decisions
-    #: were recorded only in a local file before Events 13): nothing is reconciled
-    #: and ``--repair`` writes nothing.
-    ledger_absent: bool = False
 
     @property
     def clean(self) -> bool:
@@ -134,23 +132,25 @@ class DecisionsReconciliationReport:
         return base and not self.findings
 
 
-def _read_decision_rows(repo_root: Path, mission_slug: str) -> _Grouped | None:
+def _read_decision_rows(repo_root: Path, mission_slug: str) -> _Grouped:
     """The Mission's decision rows from the Events read service, grouped by decision (record order).
 
-    ``None`` when the service holds no ledger for the Mission (``MISSION_LEDGER_NOT_FOUND``); any
-    other refusal propagates, named by the read client.
+    A Mission with no ledger is refused ``MISSION_LEDGER_NOT_FOUND`` by the status door's own refusal
+    (``require_mission_ledger``, FR-004: only ``agent mission create`` starts a ledger), so nothing is
+    judged or rebuilt against a ledger that does not exist; any other refusal propagates, named by the
+    read client.
     """
-    from specify_cli.core.errors import StructuredError
-    from specify_cli.status import mission_history
+    from specify_cli.status import mission_history, require_mission_ledger
 
     mission_id = _resolve_mission_id(repo_root, mission_slug)
-    try:
-        history = mission_history(repo_root, mission_id, _index_fold.DECISION_ROW_TYPES)
-    except StructuredError as exc:
-        if getattr(exc, "code", None) == _LEDGER_NOT_FOUND:
-            return None
-        raise
+    require_mission_ledger(repo_root, mission_id)
+    history = mission_history(repo_root, mission_id, _index_fold.DECISION_ROW_TYPES)
     return _index_fold.group_decision_rows(history.rows)
+
+
+def is_ledger_not_found(exc: BaseException) -> bool:
+    """True for the ``MISSION_LEDGER_NOT_FOUND`` refusal, and nothing else."""
+    return isinstance(exc, StructuredError) and exc.error_code == _LEDGER_NOT_FOUND
 
 
 def _is_unrecoverable_slot_key_origin(entry: IndexEntry) -> bool:
@@ -339,8 +339,7 @@ def _diagnose(
     where the decision ledger lives and records
     ``DECISION_LEDGER_ONLY_ON_COORDINATION``.
     """
-    rows = _read_decision_rows(repo_root, mission_slug)
-    grouped: _Grouped = rows if rows is not None else {}
+    grouped = _read_decision_rows(repo_root, mission_slug)
     index = _store.load_index(ledger_dir)
     log_ids = set(grouped)
     index_ids = {e.decision_id for e in index.entries}
@@ -362,14 +361,12 @@ def _diagnose(
         log_decision_ids=sorted(log_ids),
         index_decision_ids=sorted(index_ids),
         missing_from_index=sorted(log_ids - index_ids),
-        # A Mission with no ledger has nothing to back any entry: no entry is judged orphaned.
-        orphaned_in_index=sorted(index_ids - log_ids) if rows is not None else [],
+        orphaned_in_index=sorted(index_ids - log_ids),
         malformed_folds=sorted(malformed_ids),
         status_mismatch=status_mismatch,
         ledger=ledger,
         reconcile_steps=reconcile_steps,
         findings=findings,
-        ledger_absent=rows is None,
     )
     return report, grouped
 
@@ -378,7 +375,7 @@ def _repair(
     repo_root: Path,
     ledger_dir: Path,
     mission_slug: str,
-) -> tuple[list[str], list[str]] | None:
+) -> tuple[list[str], list[str]]:
     """Rebuild ``index.json`` from a FRESH in-lock read of the ledger, under the
     sidecar lock (I8: the SAME lock the write path uses, T010) — a concurrent
     open/resolve cannot race a repair, and a repair cannot race a concurrent
@@ -388,13 +385,11 @@ def _repair(
     lock is acquired, so this re-reads BOTH the ledger and the current index
     INSIDE the lock rather than accepting either as a pre-lock argument.
 
-    Returns ``(lossy_ids, malformed_ids)``, or ``None`` when the service holds
-    no ledger for the Mission (nothing is saved).
+    Returns ``(lossy_ids, malformed_ids)``. A Mission with no ledger is refused
+    ``MISSION_LEDGER_NOT_FOUND`` by the read, before anything is saved.
     """
     with _lock.decisions_lock(_lock.lock_path(ledger_dir), timeout_s=_lock.ACQUIRE_TIMEOUT_S, mission_slug=mission_slug, decision_id=None):
         grouped = _read_decision_rows(repo_root, mission_slug)
-        if grouped is None:
-            return None
         current = _store.load_index(ledger_dir)
         rebuilt, lossy_ids, malformed_ids = _rebuild_index_from_log(current, grouped)
         _store.save_index(ledger_dir, rebuilt)
@@ -508,9 +503,7 @@ def _emit_ledger_home_human(report: DecisionsReconciliationReport) -> None:
 
 
 def _emit_human(report: DecisionsReconciliationReport) -> None:
-    if report.ledger_absent:
-        console.print(f"[yellow]no ledger[/yellow]: {report.mission_slug} -- the Events service holds no ledger for this Mission, so nothing is reconciled.")
-    elif report.clean:
+    if report.clean:
         suffix = " (repaired)" if report.repaired else ""
         console.print(f"[green]ok[/green]: {report.mission_slug} -- decisions index matches the ledger ({len(report.log_decision_ids)} decision(s)){suffix}.")
     else:
@@ -539,8 +532,7 @@ def _emit_json(report: DecisionsReconciliationReport) -> None:
     -- so a ``--json`` refusal is not silently poorer than the human one.
 
     WP17: ``ledger`` and ``reconcile_steps`` are present when the ledger home
-    was computed. ``ledger_absent`` says the Events service holds no ledger
-    for the Mission.
+    was computed.
     """
     payload: dict[str, object] = {
         "mission_slug": report.mission_slug,
@@ -553,7 +545,6 @@ def _emit_json(report: DecisionsReconciliationReport) -> None:
         "lossy_attribution": report.lossy_attribution,
         "malformed_folds": report.malformed_folds,
         "status_mismatch": report.status_mismatch,
-        "ledger_absent": report.ledger_absent,
         "remedy": _malformed_fold_remedy_text(report),
         "findings": report.findings,
         "ledger_copied": report.ledger_copied,
@@ -582,17 +573,12 @@ def _run_repair_phases(
 ) -> tuple[list[str], list[str], bool]:
     """Run ``--repair``'s two locked phases; return ``(lossy, malformed, ledger_copied)``.
 
-    When the in-lock read finds no ledger for the Mission, the index is not
-    rebuilt (nothing would back any entry); the coordination-only ledger copy
-    still runs.
-
     Each phase takes the decisions lock through ``decisions/lock.py`` and may
     raise its refusal. ``progress["index_rebuilt"]`` turns true once the first
     phase has saved, so the caller can say so if the second phase is refused.
     """
-    repaired = _repair(repo_root, ledger_dir, mission_slug)
-    lossy_ids, malformed_ids = repaired if repaired is not None else ([], [])
-    progress["index_rebuilt"] = repaired is not None
+    lossy_ids, malformed_ids = _repair(repo_root, ledger_dir, mission_slug)
+    progress["index_rebuilt"] = True
     ledger_only_coord = report.ledger is not None and _fork.ledger_is_coordination_only(report.ledger)
     if ledger_only_coord:
         # FR-009c / contract rule 4: additive-only copy of a coordination-only ledger.
@@ -608,18 +594,22 @@ def _emit_report(report: DecisionsReconciliationReport, json_output: bool) -> No
         _emit_human(report)
 
 
-def _emit_lock_refusal(exc: DecisionError, json_output: bool, *, index_rebuilt: bool) -> None:
-    """Render the decisions-lock refusal as this family's ONE document (#6763).
+def _emit_refusal(code: str, message: str, json_output: bool) -> None:
+    """Render a refusal as this family's ONE document, in place of any report (#6763).
 
-    It lands BEFORE any report is emitted, so ``--json`` callers get exactly one
-    C2 document and human callers exactly one error line, in the same
-    ``Error: [CODE] message`` shape the owned-refusal path uses (#5445).
+    ``--json`` callers get exactly one C2 document and human callers exactly one
+    error line, in the same ``Error: [CODE] message`` shape the owned-refusal
+    path uses (#5445).
     """
-    message = str(exc) + (_INDEX_REBUILT_NOTE if index_rebuilt else "")
     if json_output:
-        console.emit_json(_json_error(exc.code.value, message))
+        console.emit_json(_json_error(code, message))
     else:
-        console.print(f"[red]Error:[/red] [{exc.code.value}] {message}")
+        console.print(f"[red]Error:[/red] [{code}] {message}")
+
+
+def _emit_lock_refusal(exc: DecisionError, json_output: bool, *, index_rebuilt: bool) -> None:
+    """Render the decisions-lock refusal (#6763); it lands BEFORE any report is emitted."""
+    _emit_refusal(exc.code.value, str(exc) + (_INDEX_REBUILT_NOTE if index_rebuilt else ""), json_output)
 
 
 def run_decisions_reconciliation(
@@ -636,10 +626,14 @@ def run_decisions_reconciliation(
     decisions in the Mission's ledger (the Events read service) missing from
     the index, index entries with no backing row, a decision_id whose rows
     cannot be folded at all (``malformed_folds``), and an index entry whose
-    status disagrees with the folded rows (``status_mismatch``). A Mission the
-    service holds no ledger for is reported as such (``ledger_absent``) and
-    nothing is judged. Always exits 0, even when the report is not clean
-    (report-only, matching the ``doctor review-cycle-reconcile`` precedent).
+    status disagrees with the folded rows (``status_mismatch``). Always exits 0,
+    even when the report is not clean (report-only, matching the ``doctor
+    review-cycle-reconcile`` precedent).
+
+    A Mission the Events services hold no ledger for (FR-004: only ``agent
+    mission create`` starts one) is refused ``MISSION_LEDGER_NOT_FOUND``, with
+    the status door's own message naming both routes, and exits 1; nothing is
+    judged, rebuilt or deleted.
 
     ``--repair``: rebuild ``index.json`` from the ledger via the canonical
     fold, under the sidecar lock. A no-op (no write) when the ledger and index
@@ -674,6 +668,30 @@ def run_decisions_reconciliation(
     mission_slug = mission_root.name
     ledger_dir = _ledger_dir(repo_root, mission_slug)
 
+    try:
+        report = _diagnose_and_repair(repo_root, ledger_dir, mission_slug, json_output=json_output, repair=repair)
+    except StructuredError as exc:
+        if not is_ledger_not_found(exc):
+            raise
+        _emit_refusal(exc.error_code, str(exc), json_output)
+        raise typer.Exit(1) from exc
+
+    _emit_report(report, json_output)
+
+    # #4919: --repair exits non-zero when it could not reconcile every
+    # decision (a malformed decision that remains after the rebuild attempt).
+    # The read-only diagnose path (repair=False) always exits 0 (report-only).
+    if repair and report.malformed_folds:
+        raise typer.Exit(1)
+
+    raise typer.Exit(0)
+
+
+def _diagnose_and_repair(repo_root: Path, ledger_dir: Path, mission_slug: str, *, json_output: bool, repair: bool) -> DecisionsReconciliationReport:
+    """Diagnose, and with *repair* run the locked phases and diagnose again; the report to emit.
+
+    A decisions-lock refusal is rendered here and exits 1; ``MISSION_LEDGER_NOT_FOUND`` propagates.
+    """
     report, _grouped = _diagnose(repo_root, ledger_dir, mission_slug)
 
     if repair and not report.clean:
@@ -693,13 +711,4 @@ def run_decisions_reconciliation(
         report.lossy_attribution = sorted(lossy_ids)
         report.malformed_folds = sorted(malformed_ids)
         report.ledger_copied = ledger_only_coord
-
-    _emit_report(report, json_output)
-
-    # #4919: --repair exits non-zero when it could not reconcile every
-    # decision (a malformed decision that remains after the rebuild attempt).
-    # The read-only diagnose path (repair=False) always exits 0 (report-only).
-    if repair and report.malformed_folds:
-        raise typer.Exit(1)
-
-    raise typer.Exit(0)
+    return report

@@ -53,6 +53,7 @@ def _events(stubbed_events: StubbedEvents, monkeypatch: pytest.MonkeyPatch) -> S
     from specify_cli.status import ledger_services
 
     monkeypatch.setattr(ledger_services, "_seams", None)
+    stubbed_events.read.serve_ledger(MISSION_ID)  # the Mission was made by `agent mission create`
     return stubbed_events
 
 
@@ -1250,7 +1251,7 @@ def test_a_refused_row_write_leaves_the_decision_open_and_the_retry_sends_the_sa
 
     assert refused.exit_code == 1
     payload = json.loads(refused.stderr)
-    assert payload["code"] == DecisionErrorCode.EVENT_REPAIR_FAILED.value
+    assert payload["code"] == "MISSION_ROW_MOVED", "the write client's refusal is surfaced by its own name"
     assert _store.index_path(mission_dir).read_bytes() == index_before, "a refused write must not move the index"
     refused_keys = [w.headers["Idempotency-Key"] for w in _events.write.writes("mission-rows")]
 
@@ -1261,3 +1262,25 @@ def test_a_refused_row_write_leaves_the_decision_open_and_the_retry_sends_the_sa
     keys = [w.headers["Idempotency-Key"] for w in _events.write.writes("mission-rows")]
     assert keys[: len(refused_keys)] == refused_keys
     assert keys[len(refused_keys) :] == [f"{MISSION_ID}:{decision_id}:DecisionPointOpened", f"{MISSION_ID}:{decision_id}:DecisionPointResolved"]
+
+
+def test_a_decision_on_a_mission_without_a_ledger_is_refused_by_name(tmp_path: Path, _events: StubbedEvents) -> None:
+    """FR-004: only `agent mission create` starts a ledger, so a Mission made before Events 13 has none.
+
+    ``decision open`` refuses ``MISSION_LEDGER_NOT_FOUND`` as a structured diagnostic naming both routes,
+    sends no row, and leaves no traceback.
+    """
+    _setup_mission(tmp_path)
+    _events.read.served.clear()  # this Mission's ledger was never started
+
+    result = _invoke(
+        ["decision", "open", "--mission", MISSION_SLUG, "--flow", "specify", "--step-id", "s1", "--input-key", "k", "--question", "Q?"],
+        cwd=tmp_path,
+    )
+
+    assert result.exit_code == 1
+    assert "Traceback" not in result.output + result.stderr
+    payload = json.loads(result.stderr)
+    assert payload["code"] == "MISSION_LEDGER_NOT_FOUND"
+    assert "agent mission create" in payload["error"] and "12.x" in payload["error"] and "kitty-events/" in payload["error"]
+    assert _events.write.writes("mission-rows") == []

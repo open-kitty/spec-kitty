@@ -18463,6 +18463,24 @@
       "reason": "renamed test_event_id_optional (the field is event_id)",
       "mission": "authored-states-and-asset-guards-01MAPJKZ",
       "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_a_mission_with_no_ledger_is_reported_and_nothing_is_judged",
+      "kind": "retired",
+      "subject": "doctor decisions reports a Mission with no ledger as ledger_absent and judges nothing",
+      "reason": "FR-004: a Mission with no ledger is now refused MISSION_LEDGER_NOT_FOUND; re-aimed as test_repair_on_a_mission_without_a_ledger_is_refused_and_deletes_nothing",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
+    },
+    {
+      "file": "tests/decisions/test_decisions_reconciler.py",
+      "test": "test_doctor_decisions_json_names_an_absent_ledger",
+      "kind": "retired",
+      "subject": "doctor decisions --json names ledger_absent",
+      "reason": "ledger_absent is removed (FR-004 refusal); re-aimed as test_doctor_decisions_json_refuses_a_mission_without_a_ledger",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15"
     }
   ]
 }

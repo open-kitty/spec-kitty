@@ -39,6 +39,7 @@ from specify_cli.decisions.models import (
     IndexEntry,
     OriginFlow,
 )
+from specify_cli.core.errors import StructuredError
 from specify_cli.core.paths import MissionMetaReadError, load_meta_fail_closed
 
 __all__ = [
@@ -278,12 +279,16 @@ def _send_opening(
     persisted opening actor (a legacy entry the row cannot be rebuilt from).
 
     Raises:
-        DecisionError(EVENT_REPAIR_FAILED): the write was refused or failed.
+        StructuredError: refused by name (``MISSION_LEDGER_NOT_FOUND``, or the write client's
+            outcome); nothing was written.
+        DecisionError(EVENT_REPAIR_FAILED): the write failed otherwise.
     """
     if entry.opened_by is None:
         return None
     try:
         return _emit.emit_decision_opened(repo_root, mission_slug, decision_id=entry.decision_id, entry=entry, actor=entry.opened_by, owned=owned)
+    except StructuredError:
+        raise  # a refusal by name (e.g. MISSION_LEDGER_NOT_FOUND): nothing was written
     except Exception as exc:
         raise DecisionError(
             code=DecisionErrorCode.EVENT_REPAIR_FAILED,
@@ -382,6 +387,8 @@ def _send_terminal(
         if not artifact.exists() or artifact.read_text(encoding="utf-8") != _store._render_artifact(entry):
             _store.write_artifact(mission_dir, entry)
         return _emit.emit_decision_resolved(repo_root, mission_slug, decision_id=entry.decision_id, entry=entry, actor=actor, owned=owned)
+    except StructuredError:
+        raise  # a refusal by name: nothing was written
     except Exception as exc:
         raise DecisionError(
             code=DecisionErrorCode.EVENT_REPAIR_FAILED,

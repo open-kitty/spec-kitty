@@ -40,6 +40,7 @@ def test_decision_lock_is_never_tracked_or_dirt_on_a_coordination_topology(
     mission = coord_mission
     # Every 4.0 Mission records the definition its rows name (the decision row carries it).
     record_mission_type(mission.feature_dir)
+    stubbed_events.read.serve_ledger(mission.mission_id)  # its ledger began at create (MissionCreated)
     opened = run_terminus(
         mission,
         [

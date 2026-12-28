@@ -28,7 +28,7 @@ import pytest
 from typer.testing import CliRunner
 
 from mission_runtime import MissionTopology
-from tests._support.decision_rows import opened_payload, served_history, served_row
+from tests._support.decision_rows import every_mission_started, opened_payload, served_history, served_row
 from tests._support.ledger_harness import PredeterminedLedger, predetermined_ledger  # noqa: F401 -- pytest fixture re-export
 from specify_cli.cli.commands.agent import app as agent_app
 from tests.integration.test_placement_partition_golden_path import (
@@ -141,6 +141,12 @@ def _open_args(mission: str) -> list[str]:
 # ---------------------------------------------------------------------------
 # T020 Case A — decision open resolves a valid coord-aware handle (success)
 # ---------------------------------------------------------------------------
+
+
+@pytest.fixture(autouse=True)
+def _ledgers(predetermined_ledger: PredeterminedLedger) -> PredeterminedLedger:  # noqa: F811
+    """Every Mission here was made by `agent mission create`, so its ledger exists (decision rows go to stand-ins)."""
+    return every_mission_started(predetermined_ledger)
 
 
 def test_open_resolves_coord_aware_handle(tmp_path: Path) -> None:
@@ -342,6 +348,7 @@ def _list_args(mission: str) -> list[str]:
 
 def test_verify_and_list_read_ledger_via_primary_on_materialized_status_only_husk(
     tmp_path: Path,
+    predetermined_ledger: PredeterminedLedger,  # noqa: F811
 ) -> None:
     """#4966/FR-003: ``decision list``/``decision verify`` must read the
     decision ledger from the SAME PRIMARY partition ``open``/``defer`` already
@@ -377,6 +384,9 @@ def test_verify_and_list_read_ledger_via_primary_on_materialized_status_only_hus
     assert list_payload["decisions"][0]["decision_id"] == decision_id
     assert list_payload["decisions"][0]["status"] == "deferred"
 
+    # The ledger holds the opening only (the deferral's row was never sent).
+    mission_id = json.loads(next(tmp_path.rglob(f"kitty-specs/{slug}/meta.json")).read_text(encoding="utf-8"))["mission_id"]
+    predetermined_ledger.serve("mission_history", mission_id, served_history(served_row("DecisionPointOpened", mission_id, opened_payload(decision_id, mission_slug=slug))))
     verify_result = _invoke(
         ["decision", "verify", "--mission", slug, "--no-fail-on-stale", "--json"],
         cwd=tmp_path,
@@ -439,9 +449,10 @@ def test_verify_refuses_a_ledger_whose_index_got_ahead_of_its_ledger_rows(tmp_pa
 
 
 def test_verify_judges_nothing_for_a_mission_without_a_ledger(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:  # noqa: F811
-    """A Mission the Events service holds no ledger for is not reported as diverged (every entry would read as orphaned)."""
+    """``verify`` judges no ledger divergence for a Mission without a ledger (MISSION_LEDGER_NOT_FOUND); its markers are still checked."""
     slug = _husk_materialized_coord_mission(tmp_path)
     decision_id = _parse_json_lines(_invoke(_open_args(slug), cwd=tmp_path).output)[-1]["decision_id"]  # type: ignore[attr-defined]
+    predetermined_ledger.served = dict(predetermined_ledger.served)  # from here the Mission has no ledger
 
     result = _invoke(["decision", "verify", "--mission", slug, "--no-fail-on-stale", "--json"], cwd=tmp_path)
 

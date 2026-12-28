@@ -45,7 +45,8 @@ import pytest
 from mission_runtime import MissionTopology
 from mission_runtime.artifacts import kind_for_mission_file, kind_is_coordination_residue
 from specify_cli.consolidation.forecast import TARGET_BRANCH_CONTENT_CONFLICT
-from tests._support.events_stub import StubbedEvents, stubbed_events  # noqa: F401 -- pytest fixture re-export
+from specify_cli.services.launch_protocol import API_PREFIX
+from tests._support.events_stub import EventsStub, StubbedEvents, stubbed_events  # noqa: F401 -- pytest fixture re-export
 from tests._factories.coord_mission import CoordMission, event_ids, index_entry_ids, make_coord_mission
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -365,13 +366,29 @@ def _accept_commits_uncommitted_ledger(run: _Run) -> None:
     _assert_ledger_committed_at_tip(run, [f"{run.rel}/{_LEDGER_INDEX}", f"{run.rel}/decisions/DM-{decision_id}.md"])
 
 
-def _assert_fresh_clone_durable(run: _Run, name: str) -> None:
-    """T119: a fresh clone carries the whole decision ledger, and the decision commands read it clean."""
+#: The query ``doctor decisions`` reads a Mission's decision rows with (the four decision row types, in record order).
+_DECISION_HISTORY_QUERY = "&".join(
+    [*(f"eventType={t}" for t in ("DecisionPointOpened", "DecisionPointResolved", "DecisionPointDeferred", "DecisionPointCanceled")), "order=asc", "limit=500"]
+)
+
+
+def _assert_fresh_clone_durable(run: _Run, name: str, read: EventsStub) -> None:
+    """T119: a fresh clone carries the whole decision ledger, and the decision commands read it clean.
+
+    ``doctor decisions`` reads the Mission's decision rows; for that call only, none are served (the stub never
+    answers reads from what was sent): this leg judges where the ledger lives and what the index holds.
+    """
     clone = run.repo.parent / name
     subprocess.run(["git", "clone", "-q", str(run.repo), str(clone)], check=True, capture_output=True)
     verify = _json_payload(_cli(clone, "agent", "decision", "verify", "--mission", run.handle, "--json"))
     assert verify["status"] == "clean" and verify["findings"] == [], verify
-    doctor = _json_payload(_cli(clone, "doctor", "decisions", "--mission", run.handle, "--json"))
+    mission_id = json.loads((run.repo / run.rel / "meta.json").read_text(encoding="utf-8"))["mission_id"]
+    history = f"{API_PREFIX}/missions/{mission_id}/history?{_DECISION_HISTORY_QUERY}"
+    read.serve(history, {"missionId": mission_id, "rows": [], "anomalies": [], "next": None})
+    try:
+        doctor = _json_payload(_cli(clone, "doctor", "decisions", "--mission", run.handle, "--json"))
+    finally:
+        read.served.pop(history)
     assert doctor["ledger"]["state"] == "primary", doctor["ledger"]
     expected = set(run.decision_ids)
     assert expected <= set(doctor["index_decision_ids"]), (expected, doctor["index_decision_ids"])
@@ -441,16 +458,18 @@ def test_coord_single_home_workflow(tmp_path: Path, shape: _Shape, base_mode: st
     """
     mission = make_coord_mission(tmp_path, shape.topology, via=shape.via, slug="e2e")
     run = _Run(mission)
+    mission_id = json.loads((mission.root_mission_dir / "meta.json").read_text(encoding="utf-8"))["mission_id"]
+    stubbed_events.read.serve_ledger(mission_id)
     (run.repo / ".git" / "info" / "exclude").write_text(".worktrees/\n.kittify/derived/\n.kittify/workspaces/\n*.lock\n")
 
     _plant_batch_one(run)
-    _assert_fresh_clone_durable(run, "fresh-clone-batch-one")
+    _assert_fresh_clone_durable(run, "fresh-clone-batch-one", stubbed_events.read)
     _plan_and_tasks(run)
     _implement_wp01(run)
     if base_mode == "moved_merge_base":
         _move_merge_base(run)
     _decide_mid_flight(run)
-    _assert_fresh_clone_durable(run, "fresh-clone-mid-flight")
+    _assert_fresh_clone_durable(run, "fresh-clone-mid-flight", stubbed_events.read)
     _approve_wp01(run)
     _accept_commits_uncommitted_ledger(run)
 

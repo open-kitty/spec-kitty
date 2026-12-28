@@ -40,6 +40,7 @@ from typing import Any
 import pytest
 
 from specify_cli.decisions import emit as _emit
+from specify_cli.decisions import fork as _fork
 from specify_cli.decisions import lock as _lock
 from specify_cli.decisions import store as _store
 from specify_cli.decisions.models import DecisionErrorCode, DecisionStatus, DecisionTerminalResponse, OriginFlow
@@ -258,7 +259,9 @@ def _run_coexistence(tmp_path: Path, *, slow_hold_s: float = 0.0) -> None:
     barrier = threading.Barrier(3, timeout=_WAIT_S)
 
     def doctor_repair() -> None:
-        doctor._repair(tmp_path, doctor._ledger_dir(tmp_path, MISSION_SLUG), MISSION_SLUG)
+        # The doctor's locked copy phase: the one ``--repair`` step that holds the decisions lock with no ledger
+        # read (its index rebuild reads the Events service; what it reads is the stand-in's, not this ratchet's).
+        doctor._copy_coordination_only_ledger(tmp_path, MISSION_SLUG, doctor._ledger_dir(tmp_path, MISSION_SLUG))
 
     def gated(fn: Callable[[], Any]) -> Callable[[], Any]:
         def run() -> Any:
@@ -277,6 +280,7 @@ def _run_coexistence(tmp_path: Path, *, slow_hold_s: float = 0.0) -> None:
     # sibling test in the same xdist worker never inherits an unbounded acquire.
     with pytest.MonkeyPatch.context() as pinned:
         pinned.setattr(_lock, "ACQUIRE_TIMEOUT_S", None)
+        pinned.setattr(_fork, "read_coordination_ledger_raw", lambda _root, _slug: (None, {}))
         if slow_hold_s:
             real_save_index = _store.save_index
 

@@ -19,11 +19,13 @@ runner = CliRunner()
 
 
 @pytest.fixture(autouse=True)
-def events(stubbed_events: StubbedEvents, monkeypatch: pytest.MonkeyPatch) -> StubbedEvents:  # noqa: F811 -- the imported fixture
-    """Decision rows go to the recording stub through the production address variables."""
+def events(stubbed_events: StubbedEvents, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> StubbedEvents:  # noqa: F811 -- the imported fixture
+    """Decision rows go to the recording stub through the production address variables; the Mission has its ledger."""
     from specify_cli.status import ledger_services
 
     monkeypatch.setattr(ledger_services, "_seams", None)
+    if "owned_checkouts" in request.fixturenames:
+        stubbed_events.read.serve_ledger(request.getfixturevalue("owned_checkouts").mission_id)
     return stubbed_events
 
 

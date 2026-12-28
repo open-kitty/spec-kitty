@@ -49,6 +49,8 @@ from specify_cli.coordination.coherence import (
 from specify_cli.decisions.models import OriginFlow
 from specify_cli.decisions.service import open_decision
 from tests._factories.coord_mission import make_coord_mission
+from tests._support.decision_rows import started_ledger
+from tests._support.ledger_harness import PredeterminedLedger, predetermined_ledger  # noqa: F401 -- pytest fixture re-export
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -202,7 +204,11 @@ def _make_spec_commit_app() -> typer.Typer:
     return app
 
 
-def test_spec_commit_commits_ledger_on_target_branch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_spec_commit_commits_ledger_on_target_branch(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    predetermined_ledger: PredeterminedLedger,  # noqa: F811 -- the imported fixture; the decision is setup
+) -> None:
     """#5501 / US3.4: ``spec-kitty spec-commit`` lands the ledger on the target branch.
 
     Opens a real decision through the production service (so the ledger files
@@ -213,6 +219,7 @@ def test_spec_commit_commits_ledger_on_target_branch(tmp_path: Path, monkeypatch
     branch gains no commit touching ``decisions/``.
     """
     coord = make_coord_mission(tmp_path, MissionTopology.COORD, materialized=True)
+    started_ledger(predetermined_ledger, coord.root_mission_dir)
     response = open_decision(
         coord.repo_root,
         coord.mission_dir_name,
