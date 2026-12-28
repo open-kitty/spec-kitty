@@ -132,6 +132,7 @@ def test_a_preset_refusal_reaches_core_as_its_named_outcome(stubbed_events: Stub
 
     stubbed_events.write.refuse("mission-rows", 409, "TRANSITION_REJECTED", reason="stale_previous_event")
     mission = new_mission_id()
+    stubbed_events.read.serve_ledger(mission)
     row = mission_row(
         MissionRowType.SPECIFY_STARTED,
         mission_id=mission,

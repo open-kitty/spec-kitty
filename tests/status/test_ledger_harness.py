@@ -33,10 +33,25 @@ def _started(mission_id: str) -> object:
     )
 
 
+def _created(mission_id: str) -> object:
+    definition = mission_row_definition(None, marker=DefinitionMarkerKind.UNGOVERNED)
+    payload = {
+        "friendly_name": "Demo",
+        "mission_number": None,
+        "mission_slug": "demo",
+        "mission_type": "software-dev",
+        "purpose_context": "A demo Mission.",
+        "purpose_tldr": "Demo.",
+        "target_branch": "main",
+        "wp_count": 0,
+    }
+    return mission_row(MissionRowType.MISSION_CREATED, mission_id=mission_id, at="2026-12-28T10:00:00+00:00", definition=definition, payload=payload)
+
+
 @pytest.mark.integration
 def test_the_project_root_gets_its_own_services_through_production_addressing(project_services: ProjectServices) -> None:  # noqa: F811
     mission = new_mission_id()
-    ids = record_mission_rows(project_services.root, mission, [_started(mission)], actor="claude", idempotency_key=f"{mission}:1")
+    ids = record_mission_rows(project_services.root, mission, [_created(mission), _started(mission)], actor="claude", idempotency_key=f"{mission}:1")
 
     assert [row.event_id for row in mission_history(project_services.root, mission).rows] == list(ids)
     assert service_processes(project_services.root), "the pair serving this root is running during the test"
@@ -51,6 +66,7 @@ def test_no_service_process_outlives_the_test_that_started_it() -> None:
 
 def test_predetermined_writes_are_acknowledged_one_id_per_row_and_recorded(predetermined_ledger: PredeterminedLedger, tmp_path: Path) -> None:  # noqa: F811
     mission = new_mission_id()
+    predetermined_ledger.started(mission)
     ids = record_mission_rows(tmp_path, mission, [_started(mission), _started(mission)], actor="claude", idempotency_key="k")
 
     assert len(ids) == len(set(ids)) == 2
@@ -59,6 +75,7 @@ def test_predetermined_writes_are_acknowledged_one_id_per_row_and_recorded(prede
 
 def test_a_predetermined_read_is_only_what_the_test_supplied(predetermined_ledger: PredeterminedLedger, tmp_path: Path) -> None:  # noqa: F811
     mission = new_mission_id()
+    predetermined_ledger.started(mission)
     record_mission_rows(tmp_path, mission, [_started(mission)], actor="claude", idempotency_key="k")
     with pytest.raises(StatusReadRefused) as excinfo:
         mission_history(tmp_path, mission)
