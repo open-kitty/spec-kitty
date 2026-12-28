@@ -1,17 +1,18 @@
 ---
 title: 'ADR: Core runs pack-supplied guard code only under a project grant'
 description: 'An asset guard runs only under a project grant, from the Mission''s fingerprinted copy, under guard/1, as a bounded child process; its four outcomes stay distinct.'
-status: Proposed
+status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-12-28'
-updated: '2026-12-28T12:00:00Z'
+updated: '2026-12-28T18:40:00Z'
 ---
 
 # Core runs pack-supplied guard code only under a project grant
 
-**Status:** Proposed (2026-12-28). The decision it records is already in force on `main`: the
-Operator accepted merging PR #8626 without this record and asked for it afterwards.
+**Status:** Accepted (2026-12-28; proposed 2026-12-28). The Operator accepted it at the landing review
+of PR #8640. The decision it records was already in force on `main`: the Operator accepted merging
+PR #8626 without this record and asked for it afterwards.
 
 **Date:** 2026-12-28
 
