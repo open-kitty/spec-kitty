@@ -24,7 +24,7 @@ import pytest
 from typer.testing import CliRunner
 
 import specify_cli
-from specify_cli.retrospective.cli import app
+from specify_cli.cli.commands.retrospect import app
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -162,24 +162,24 @@ def _setup_simple_project(tmp_path: Path) -> Path:
 class TestExitCodes:
     def test_empty_project_exit_1(self, tmp_path: Path) -> None:
         """No .kittify/ and no kitty-specs/ → exit 1."""
-        result = RUNNER.invoke(app, ["--project", str(tmp_path)])
+        result = RUNNER.invoke(app, ["summary", "--project", str(tmp_path)])
         assert result.exit_code == 1
 
     def test_kittify_only_no_missions_exit_0(self, tmp_path: Path) -> None:
         """.kittify/ exists but no missions → exit 0 (empty corpus is valid)."""
         (tmp_path / ".kittify" / "missions").mkdir(parents=True)
-        result = RUNNER.invoke(app, ["--project", str(tmp_path)])
+        result = RUNNER.invoke(app, ["summary", "--project", str(tmp_path)])
         assert result.exit_code == 0
 
     def test_kitty_specs_only_exit_0(self, tmp_path: Path) -> None:
         """kitty-specs/ exists (no .kittify/) → exit 0."""
         (tmp_path / "kitty-specs").mkdir()
-        result = RUNNER.invoke(app, ["--project", str(tmp_path)])
+        result = RUNNER.invoke(app, ["summary", "--project", str(tmp_path)])
         assert result.exit_code == 0
 
     def test_normal_project_exit_0(self, tmp_path: Path) -> None:
         project = _setup_simple_project(tmp_path)
-        result = RUNNER.invoke(app, ["--project", str(project)])
+        result = RUNNER.invoke(app, ["summary", "--project", str(project)])
         assert result.exit_code == 0
 
 
@@ -224,7 +224,7 @@ class TestSinceFilter:
 
         result = RUNNER.invoke(
             app,
-            ["--project", str(tmp_path), "--since", "2026-01-01", "--json"],
+            ["summary", "--project", str(tmp_path), "--since", "2026-01-01", "--json"],
         )
         assert result.exit_code == 0
         data = json.loads(result.output)
@@ -235,7 +235,7 @@ class TestSinceFilter:
         (tmp_path / ".kittify" / "missions").mkdir(parents=True)
         result = RUNNER.invoke(
             app,
-            ["--project", str(tmp_path), "--since", "not-a-date"],
+            ["summary", "--project", str(tmp_path), "--since", "not-a-date"],
         )
         assert result.exit_code == 1
 
@@ -267,7 +267,7 @@ class TestLimitTruncation:
 
         result = RUNNER.invoke(
             app,
-            ["--project", str(tmp_path), "--limit", "5", "--json"],
+            ["summary", "--project", str(tmp_path), "--limit", "5", "--json"],
         )
         assert result.exit_code == 0
         data = json.loads(result.output)
@@ -284,7 +284,7 @@ class TestJsonSchema:
     def test_json_envelope_schema(self, tmp_path: Path) -> None:
         """--json output has required envelope keys and correct schema_version."""
         project = _setup_simple_project(tmp_path)
-        result = RUNNER.invoke(app, ["--project", str(project), "--json"])
+        result = RUNNER.invoke(app, ["summary", "--project", str(project), "--json"])
         assert result.exit_code == 0
 
         data = json.loads(result.output)
@@ -295,7 +295,7 @@ class TestJsonSchema:
 
     def test_json_result_has_required_fields(self, tmp_path: Path) -> None:
         project = _setup_simple_project(tmp_path)
-        result = RUNNER.invoke(app, ["--project", str(project), "--json"])
+        result = RUNNER.invoke(app, ["summary", "--project", str(project), "--json"])
         assert result.exit_code == 0
 
         snap = json.loads(result.output)["result"]
@@ -323,7 +323,7 @@ class TestJsonSchema:
 
     def test_proposal_acceptance_has_subfields(self, tmp_path: Path) -> None:
         project = _setup_simple_project(tmp_path)
-        result = RUNNER.invoke(app, ["--project", str(project), "--json"])
+        result = RUNNER.invoke(app, ["summary", "--project", str(project), "--json"])
         assert result.exit_code == 0
 
         pa = json.loads(result.output)["result"]["proposal_acceptance"]
@@ -342,12 +342,12 @@ class TestRichJsonEquivalence:
         project = _setup_simple_project(tmp_path)
 
         # Get JSON result
-        json_result = RUNNER.invoke(app, ["--project", str(project), "--json"])
+        json_result = RUNNER.invoke(app, ["summary", "--project", str(project), "--json"])
         assert json_result.exit_code == 0
         snap = json.loads(json_result.output)["result"]
 
         # Get Rich result
-        rich_result = RUNNER.invoke(app, ["--project", str(project)])
+        rich_result = RUNNER.invoke(app, ["summary", "--project", str(project)])
         assert rich_result.exit_code == 0
 
         # Verify counts visible in Rich output text
@@ -359,11 +359,11 @@ class TestRichJsonEquivalence:
         """Top-N URNs from JSON appear in Rich output."""
         project = _setup_simple_project(tmp_path)
 
-        json_result = RUNNER.invoke(app, ["--project", str(project), "--json"])
+        json_result = RUNNER.invoke(app, ["summary", "--project", str(project), "--json"])
         assert json_result.exit_code == 0
         snap = json.loads(json_result.output)["result"]
 
-        rich_result = RUNNER.invoke(app, ["--project", str(project)])
+        rich_result = RUNNER.invoke(app, ["summary", "--project", str(project)])
         assert rich_result.exit_code == 0
 
         for tc in snap["not_helpful_top"]:
@@ -382,7 +382,7 @@ class TestJsonOut:
 
         result = RUNNER.invoke(
             app,
-            ["--project", str(project), "--json-out", str(out_file)],
+            ["summary", "--project", str(project), "--json-out", str(out_file)],
         )
         assert result.exit_code == 0
         assert out_file.exists()
@@ -398,7 +398,7 @@ class TestJsonOut:
 
         result = RUNNER.invoke(
             app,
-            ["--project", str(project), "--json", "--json-out", str(out_file)],
+            ["summary", "--project", str(project), "--json", "--json-out", str(out_file)],
         )
         assert result.exit_code == 0
         assert out_file.exists()
@@ -419,8 +419,8 @@ class TestIncludeMalformed:
         bad_dir.mkdir()
         (bad_dir / "retrospective.yaml").write_text("{ not valid yaml: [unclosed\n", encoding="utf-8")
 
-        result_without = RUNNER.invoke(app, ["--project", str(tmp_path)])
-        result_with = RUNNER.invoke(app, ["--project", str(tmp_path), "--include-malformed"])
+        result_without = RUNNER.invoke(app, ["summary", "--project", str(tmp_path)])
+        result_with = RUNNER.invoke(app, ["summary", "--project", str(tmp_path), "--include-malformed"])
         assert result_without.exit_code == 0
         assert result_with.exit_code == 0
 
@@ -436,7 +436,7 @@ class TestIncludeMalformed:
         bad_dir.mkdir()
         (bad_dir / "retrospective.yaml").write_text("{ not valid yaml: [unclosed\n", encoding="utf-8")
 
-        json_result = RUNNER.invoke(app, ["--project", str(tmp_path), "--json"])
+        json_result = RUNNER.invoke(app, ["summary", "--project", str(tmp_path), "--json"])
         assert json_result.exit_code == 0
         snap = json.loads(json_result.output)["result"]
         assert len(snap["malformed"]) == 1
@@ -461,7 +461,7 @@ from pathlib import Path
 
 import typer
 
-from specify_cli.retrospective.cli import summary_cmd
+from specify_cli.cli.commands.retrospect import summary_cmd
 
 try:
     summary_cmd(project=Path(sys.argv[1]), json_only=True)

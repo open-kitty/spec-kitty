@@ -1208,7 +1208,7 @@ def backfill_cmd(  # noqa: C901
 
 
 # ---------------------------------------------------------------------------
-# summary command — re-exported from retrospective.cli with 4-state extension
+# summary command — renders through retrospective.summary_render, with the 4-state extension
 # ---------------------------------------------------------------------------
 
 
@@ -1260,7 +1260,7 @@ def summary_cmd(  # noqa: C901
     READ-ONLY: no filesystem mutation is performed.
     """
     from kernel.clock import date as date_type
-    from specify_cli.retrospective.cli import (
+    from specify_cli.retrospective.summary_render import (
         _build_json_envelope as _base_json_envelope,
         _render_rich as _base_render_rich,
     )
