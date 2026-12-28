@@ -2409,6 +2409,7 @@ pages:
     - {slug: "decision-2", text: "Decision", level: 3}
     - {slug: "consequences-2", text: "Consequences", level: 3}
     - {slug: "amendment-2026-12-25-the-shrink-only-coverage-honesty-guard-is-retired", text: "Amendment 2026-12-25 — the shrink-only coverage-honesty guard is retired", level: 2}
+    - {slug: "amendment-2026-12-27-escalation-triage-keeps-a-human-s-priority-and-sets-no-milestone", text: "Amendment 2026-12-27 — escalation triage keeps a human's priority and sets no milestone", level: 2}
   - path: "docs/adr/3.x/2026-09-26-2-lane-naming-keyed-on-creation-input.md"
     title: "ADR: Lane Naming Is Keyed on Creation Input, Never on Mission Identity"
     divio_type: "none"
@@ -6773,7 +6774,7 @@ pages:
     - {slug: "a-test-with-the-wrong-marker-contributes-zero-ci-coverage", text: "A test with the wrong marker contributes zero CI coverage", level: 3}
     - {slug: "a-file-with-two-markers-can-fall-between-two-shards", text: "A file with two markers can fall between two shards", level: 3}
     - {slug: "a-new-test-file-must-declare-a-marker", text: "A new test file must declare a marker", level: 3}
-    - {slug: "moving-a-slow-stress-quarantine-test-can-red-the-marker-baseline", text: "Moving a slow / stress / quarantine test can red the marker baseline", level: 3}
+    - {slug: "moving-a-slow-stress-test-can-red-the-marker-baseline", text: "Moving a slow / stress test can red the marker baseline", level: 3}
     - {slug: "new-contracts-md-yaml-blocks-need-a-round-trip-skip-marker", text: "New `contracts/*.md` YAML blocks need a round-trip skip marker", level: 3}
     - {slug: "the-pre-review-gate-can-run-the-full-suite-and-hang", text: "The pre-review gate can run the full suite and hang", level: 3}
     - {slug: "the-architectural-gate-battery", text: "The architectural gate battery", level: 2}
@@ -7071,7 +7072,7 @@ pages:
     - {slug: "the-three-tiers", text: "The three tiers", level: 2}
     - {slug: "detection-confirm-a-flake-before-you-treat-it", text: "Detection: confirm a flake before you treat it", level: 2}
     - {slug: "tooling-decision", text: "Tooling decision", level: 2}
-    - {slug: "quarantine-built-env-gated-non-blocking", text: "`quarantine` — built, env-gated, non-blocking", level: 3}
+    - {slug: "quarantine-retired-27-december-2026", text: "`quarantine` — retired (27 December 2026)", level: 3}
     - {slug: "audit-disposition-of-known-flake-surfaces", text: "Audit + disposition of known flake surfaces", level: 2}
     - {slug: "adding-a-new-test-avoid-the-common-root-causes", text: "Adding a new test? Avoid the common root causes", level: 2}
     - {slug: "test-run-baseline-red-gotcha", text: "Test-run baseline-red gotcha", level: 2}
