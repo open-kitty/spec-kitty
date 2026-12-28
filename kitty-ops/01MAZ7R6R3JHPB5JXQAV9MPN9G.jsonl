@@ -1,0 +1,3 @@
+{"event": "started", "invocation_id": "01MAZ7R6R3JHPB5JXQAV9MPN9G", "profile_id": "python-pedro", "action": "generate", "request_text": "Retire the acceptance evidence bundle and the unread result formats (Operator, 28 Dec 2026)", "actor": "claude", "mode_of_work": "task_execution", "governance_context_hash": "512f0dfba3d46194", "governance_context_available": true, "started_at": "2026-12-28T21:08:57.557960+00:00"}
+{"event": "completed", "invocation_id": "01MAZ7R6R3JHPB5JXQAV9MPN9G", "completed_at": "2026-12-28T21:28:13.880183+00:00", "outcome": "done", "closed_by": "agent"}
+{"event": "commit_link", "invocation_id": "01MAZ7R6R3JHPB5JXQAV9MPN9G", "at": "2026-12-28T21:28:13.882000+00:00", "sha": "b699eddc1625fe58421dab4fbf78511cb323d88e"}
