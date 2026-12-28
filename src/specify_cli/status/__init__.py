@@ -7,8 +7,16 @@ WP state. No frontmatter reads or writes occur in this module.
 """
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from specify_cli.frontmatter import FrontmatterError
+
+if TYPE_CHECKING:
+    from openkitty_events_mission_write_client import DefinitionReference
+
+    from runtime.next.mission_definition import MissionDefinition
+
+    from .write_client import EventsWriteClient
 
 from .models import (
     AgentAssignment,
@@ -504,6 +512,24 @@ from specify_cli.status.guards import (
 )
 
 
+def ledger_write_seam(repo_root: Path) -> "EventsWriteClient":
+    """The launcher-bound Events write seam for *repo_root* (:func:`.ledger_services.write_seam`).
+
+    Lazy: ``ledger_services`` reaches the service launcher, whose protocol module imports this package.
+    """
+    from .ledger_services import write_seam
+
+    return write_seam(repo_root)
+
+
+def work_package_row_definition(definition: "MissionDefinition") -> "DefinitionReference":
+    """The ``definition`` of a work-package row (:func:`.row_definition.work_package_row_definition`)."""
+    from .row_definition import work_package_row_definition as _work_package_row_definition
+
+    reference: DefinitionReference = _work_package_row_definition(definition)
+    return reference
+
+
 def uninitialized_status_error(mission_slug: str, wp_id: str, feature_dir: Path) -> str:
     """Return the cycle-aware missing-status message without eager dependency-graph imports."""
     from .uninitialized_hint import uninitialized_status_error as _uninitialized_status_error
@@ -521,6 +547,9 @@ def uninitialized_status_error(mission_slug: str, wp_id: str, feature_dir: Path)
 # 8 consumer call sites) was retired.
 
 __all__ = [
+    # PR 4 (#6195): the Events write seam and the work-package row definition, for the EventBridge adapter.
+    "ledger_write_seam",
+    "work_package_row_definition",
     # lifecycle-consumption-and-legality-01MAMSVZ WP06 (R1): guard evaluation for step transitions.
     "GuardInputs",
     "GuardOutcome",

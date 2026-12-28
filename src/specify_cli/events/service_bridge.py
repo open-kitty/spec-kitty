@@ -42,7 +42,7 @@ from specify_cli.core.errors import StructuredError
 if TYPE_CHECKING:
     from openkitty_events_mission_write_client import AnnotationDelta, AuthorityRecord, DefinitionReference, TransitionRow, TransitionUnitRequest
 
-    from specify_cli.status.models import InnerStateChanged, StatusEvent
+    from specify_cli.status import InnerStateChanged, StatusEvent
 
 __all__ = [
     "INTERIM_POLICY_METADATA",
@@ -154,7 +154,7 @@ def transition_unit(transition: WorkPackageTransition, *, definition: Definition
     """The ``(mission_id, TransitionUnitRequest, idempotency key)`` of one port unit: a transition and at most one annotation."""
     from openkitty_events_mission_write_client import TransitionUnitRequest
 
-    from specify_cli.status.models import InnerStateChanged, StatusEvent
+    from specify_cli.status import InnerStateChanged, StatusEvent
 
     first, *rest = transition.rows
     if not isinstance(first, StatusEvent):
@@ -183,7 +183,7 @@ def _with_claim_facts(event: StatusEvent, annotation: AnnotationDelta | None) ->
 
 def _recorded_definition(write_location: Path) -> DefinitionReference:
     from runtime.next.mission_definition import frozen_definition
-    from specify_cli.status.row_definition import work_package_row_definition
+    from specify_cli.status import work_package_row_definition
 
     definition = frozen_definition(write_location)
     if definition is None:
@@ -196,10 +196,10 @@ class ServiceEventBridge:
     """Send each work-package transition unit to the Events write service."""
 
     def record_work_package_transition(self, transition: WorkPackageTransition) -> None:
-        from specify_cli.status.ledger_services import write_seam
+        from specify_cli.status import ledger_write_seam
 
         mission_id, unit, key = transition_unit(transition, definition=_recorded_definition(transition.write_location))
-        write_seam(transition.write_location).record_transition_unit(mission_id, unit, idempotency_key=key)
+        ledger_write_seam(transition.write_location).record_transition_unit(mission_id, unit, idempotency_key=key)
 
 
 def bind_service_event_bridge() -> ServiceEventBridge:
