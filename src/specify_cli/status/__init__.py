@@ -12,12 +12,12 @@ from typing import TYPE_CHECKING
 from specify_cli.frontmatter import FrontmatterError
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+    from typing import Any
+
     from openkitty_events_mission_write_client import DefinitionReference
 
     from runtime.next.mission_definition import MissionDefinition
-
-    from collections.abc import Mapping, Sequence
-    from typing import Any
 
     from .read_client import History
     from .write_client import EventsWriteClient
@@ -536,34 +536,10 @@ from specify_cli.status.guards import (
     run_asset_guard_on,
 )
 
-
-# A Mission's own rows through the Events services (``mission_rows``): the row types are Core's
-# constants; the writer and the reader are lazy wrappers, as ``ledger_write_seam`` is.
-from .mission_rows import MissionRowRefused, MissionRowType
-from .read_client import CoreReadCode, StatusReadRefused
-
-
-def record_mission_event(
-    feature_dir: Path,
-    repo_root: Path,
-    event_type: MissionRowType,
-    payload: "Mapping[str, Any]",
-    *,
-    actor: str,
-    at: str | None = None,
-) -> str:
-    """Write one Mission-level row for the Mission in *feature_dir* (:func:`.mission_rows.record_mission_event`)."""
-    from .mission_rows import record_mission_event as _record_mission_event
-
-    event_id: str = _record_mission_event(feature_dir, repo_root, event_type, payload, actor=actor, at=at)
-    return event_id
-
-
-def mission_history(repo_root: Path, mission_id: str, event_types: "Sequence[MissionRowType]" = (), *, order: str = "asc", limit: int | None = None) -> "History":
-    """The Mission's rows as served, in record order (:func:`.mission_rows.mission_history`)."""
-    from .mission_rows import mission_history as _mission_history
-
-    return _mission_history(repo_root, mission_id, event_types, order=order, limit=limit)
+# authored-states-and-asset-guards WP15: the Mission-level row types, for the writers and readers
+# of Mission rows (record_mission_event, mission_history below).
+from specify_cli.status.mission_rows import MissionRowRefused, MissionRowType
+from specify_cli.status.read_client import CoreReadCode, StatusReadRefused
 
 
 def ledger_write_seam(repo_root: Path) -> "EventsWriteClient":
@@ -582,6 +558,24 @@ def work_package_row_definition(definition: "MissionDefinition") -> "DefinitionR
 
     reference: DefinitionReference = _work_package_row_definition(definition)
     return reference
+
+
+def record_mission_event(
+    feature_dir: Path, repo_root: Path, event_type: "MissionRowType", payload: "Mapping[str, Any]", *, actor: str, at: str | None = None
+) -> str:
+    """Write one Mission-level row for the Mission in *feature_dir* (:func:`.mission_rows.record_mission_event`)."""
+    from .mission_rows import record_mission_event as _record_mission_event
+
+    event_id: str = _record_mission_event(feature_dir, repo_root, event_type, payload, actor=actor, at=at)
+    return event_id
+
+
+def mission_history(repo_root: Path, mission_id: str, event_types: "Sequence[MissionRowType]" = (), *, order: str = "asc", limit: int | None = None) -> "History":
+    """The Mission's rows as served, in record order (:func:`.mission_rows.mission_history`)."""
+    from .mission_rows import mission_history as _mission_history
+
+    history: History = _mission_history(repo_root, mission_id, event_types, order=order, limit=limit)
+    return history
 
 
 def uninitialized_status_error(mission_slug: str, wp_id: str, feature_dir: Path) -> str:
@@ -603,9 +597,10 @@ def uninitialized_status_error(mission_slug: str, wp_id: str, feature_dir: Path)
 __all__ = [
     # PR 4 (#6195): the Events write seam and the work-package row definition, for the EventBridge adapter.
     "ledger_write_seam",
-    "record_mission_event",
-    "mission_history",
+    # authored-states-and-asset-guards WP15: Mission-level rows, written and read through the Events services.
     "MissionRowType",
+    "mission_history",
+    "record_mission_event",
     "MissionRowRefused",
     "CoreReadCode",
     "StatusReadRefused",
