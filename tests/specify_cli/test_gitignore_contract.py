@@ -190,10 +190,11 @@ def _is_ignored(repo_root: Path, path: str) -> bool:
 
 
 def test_derived_views_dir_is_gitignored():
-    """#2369: .kittify/derived/ (regenerable materialize output) must be in the
-    runtime gitignore set so `spec-kitty materialize` never dirties the tree /
-    fails accept's git_dirty check. Registry-driven — the derived_mission_views
-    StateSurface (root=PROJECT, git_class=IGNORED) collapses to this entry."""
+    """#2369: .kittify/derived/ must stay in the runtime gitignore set. Nothing
+    writes it any more, but a copy an upgraded project carries must not dirty
+    the tree or fail accept's git_dirty check. Registry-driven — the
+    derived_mission_views StateSurface (root=PROJECT, git_class=IGNORED)
+    collapses to this entry."""
     from specify_cli.state.contract import get_runtime_gitignore_entries
 
     entries = get_runtime_gitignore_entries()

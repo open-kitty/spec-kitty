@@ -817,9 +817,8 @@ def _arm_get_main_repo_root(monkeypatch: pytest.MonkeyPatch) -> tuple[list[str],
 # is minted, in order of attribution (a pass-through read is attributed to the
 # OUTERMOST of these frames on its stack). Each is a coordination/topology or
 # placement resolver whose repository-root read is by design (the coordination
-# branch and its topology record live at R), or the drain-posture read.
+# branch and its topology record live at R).
 _RESOLVER_ENTRY_FRAMES = (
-    "ledger_posture",
     "coord_read_dir_for",
     "_resolve_group_placement",
     "candidate_feature_dir_for_mission",
@@ -866,12 +865,10 @@ _RESOLVER_ENTRY_FRAMES = (
 #                                    (two transactions -> 2). Same entry frame, same WHERE
 #                                    lookup (which directory), no content read; the dependency
 #                                    content and R-unchanged assertions below still hold.
-#   ledger_posture                   the fan-out drain posture read
 _RESOLVER_READ_LEDGER = {
     ("mission_has_coordination_branch", "_compose_primary_feature_dir"): 18,
     ("mission_has_coordination_branch", "resolve_topology"): 2,
     ("mission_has_coordination_branch", "canonical_status_read_root"): 2,
-    ("ledger_posture", "resolve_canonical_root"): 2,
 }
 
 

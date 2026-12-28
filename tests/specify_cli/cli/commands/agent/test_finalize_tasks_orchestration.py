@@ -69,8 +69,6 @@ def _branch_setup(h: Harness) -> seam._FinalizeBranchSetup:
         meta_original_text="{}",
         target_branch_persist=seam.TargetBranchPersistOutcome(persisted=h.meta_persisted),
         meta_json_persisted=h.meta_persisted,
-        owned_derived_dir=None,
-        owned_derived_snapshot={},
     )
 
 

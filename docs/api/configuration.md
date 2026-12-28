@@ -225,22 +225,6 @@ artifacts:
 
 ---
 
-## ledger (local execution-state projection refresh)
-
-`.kittify/config.yaml` → `ledger.projection` (bool, default `true`): gates only the automatic
-refresh of the derived, gitignored execution-state projection under
-`.kittify/derived/<mission>/` — a local read-side query source. It never gates the lane ledger
-(`status.events.jsonl`), its commit, the committed status snapshot, the decision ledger
-(`decisions/`), the runtime run journal, or invocation records — those are a non-optional floor
-under every setting (FR-010).
-
-```yaml
-ledger:
-  projection: false  # stop automatic projection refresh; the committed record is unaffected
-```
-
----
-
 ## VCS configuration
 
 Spec Kitty uses Git as the version control backend. Configuration options control VCS detection and behavior.

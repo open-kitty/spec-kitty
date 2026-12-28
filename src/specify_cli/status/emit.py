@@ -47,14 +47,12 @@ from typing import TYPE_CHECKING, Any, cast
 import ulid as _ulid_mod
 
 from kernel.clock import now_utc, now_utc_iso, timedelta
-from specify_cli.core import ledger_posture
 from specify_cli.core.constants import KITTY_SPECS_DIR
 from specify_cli.core.wp_task_files import match_wp_task_files, non_regular
 from specify_cli.mission_metadata import load_meta
 from specify_cli.frontmatter import FrontmatterError, read_frontmatter
 from specify_cli.core import authority
 from specify_cli.workspace import canonicalize_feature_dir
-from .views import refresh_execution_projection
 from .wp_metadata import coerce_legacy_dependencies
 
 from .models import (
@@ -791,25 +789,6 @@ def _legacy_alias_collapses_to_current_lane(
     return normalized != resolved_lane and resolved_lane == from_lane
 
 
-def _refresh_projection_if_ledger_on(feature_dir: Path, repo_root: Path | None) -> None:
-    """F-3 flat-path hook: refresh the derived execution-state projection.
-
-    Independent of the ``fan_out`` flag (FR-009 refreshes on every durably
-    persisted transition regardless of whether fan-out ran) and gated
-    on :func:`ledger_posture.ledger_posture`. Reached through the MODULE
-    ATTRIBUTE (``ledger_posture.ledger_posture(...)``, never a local
-    binding) so a test's monkeypatch of the module attribute stays
-    effective (see ledger_posture's own docstring).
-    Skipped entirely -- no posture check, no I/O -- when ``repo_root`` is
-    ``None``: there is no repository root to derive ``.kittify/derived/``
-    against.
-    """
-    if repo_root is None:
-        return
-    if ledger_posture.ledger_posture(repo_root).enabled:
-        refresh_execution_projection(feature_dir, repo_root)
-
-
 def _feature_status_lock_root(feature_dir: Path, repo_root: Path | None) -> Path:
     """Resolve the repo root used for per-feature status locking.
 
@@ -1002,7 +981,6 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
     policy_metadata: dict[str, Any] | None = None,
     review_result: Any = None,
     fan_out: bool = True,
-    refresh_projection: bool = True,
 ) -> StatusEvent:
     """Flat/primary composition shell over :func:`prepare_transition`.
 
@@ -1038,20 +1016,6 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
             skipped and the persisted event is returned as-is. The coord
             fallback arm uses this to fan out only after its commit succeeds
             (FR-008 / SC-002); the default preserves immediate fan-out.
-        refresh_projection: When False, the F-3 execution-state projection
-            refresh (independent of ``fan_out``) is skipped entirely. The
-            coord fallback arm's flat shell (``_fallback_emit_single``/
-            ``_fallback_emit_batch``'s ``_coord`` arm) passes ``False`` here
-            because that call runs BEFORE the coord commit, under the
-            fallback's bounded L1 (``_emit_on_coord_then_commit``) -- an
-            unconditional refresh there would run twice on success (once
-            pre-commit, once from the post-commit ``_fan_out_committed_coord_
-            tail`` hook) and leave a phantom projection (a rolled-back event
-            visible in the derived ``status.json``) on a commit failure,
-            the same hazard class SC-002 forbids for status fan-out. This is
-            deliberately NOT keyed on ``fan_out``: FR-009 requires the
-            refresh to run regardless of the status fan-out setting, so the
-            two flags are independent.
 
     Returns:
         The persisted StatusEvent.
@@ -1145,12 +1109,6 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
         # Step 5: persist -> materialize, still under the lock.
         _persist_prepared(canonical_feature_dir, prepared, prepared.event)
         authority.settle_step(decisions)
-
-    # F-3: refresh the derived execution-state projection on every durably
-    # persisted transition, independent of `fan_out`. Skipped when
-    # refresh_projection=False (the coord fallback's pre-commit flat shell).
-    if refresh_projection:
-        _refresh_projection_if_ledger_on(canonical_feature_dir, request.repo_root)
 
     # Step 7: fan-out after release (never blocks canonical persistence).
     if fan_out:
@@ -1260,7 +1218,6 @@ def emit_status_transition_batch(
     requests: list[TransitionRequest],
     *,
     fan_out: bool = True,
-    refresh_projection: bool = True,
 ) -> list[StatusEvent]:
     """Validate and persist a same-WP transition sequence atomically.
 
@@ -1272,9 +1229,7 @@ def emit_status_transition_batch(
     atomic append, and the materialize; fan-out follows the
     release. The full sequence is validated before any write -- a refused
     member persists nothing. ``fan_out=False`` skips step 7 for
-    the coord fallback arm (FR-008). ``refresh_projection=False`` skips the
-    F-3 projection refresh (see :func:`emit_status_transition`'s docstring
-    for why the coord fallback's flat shell needs this independent flag).
+    the coord fallback arm (FR-008).
     """
     if not requests:
         return []
@@ -1318,13 +1273,6 @@ def emit_status_transition_batch(
                 "Materialization failed after batch ending in event %s was persisted; run 'status materialize' to recover",
                 events[-1].event_id,
             )
-
-    # F-3: refresh once per persisted batch (not once per event -- the whole
-    # batch belongs to one feature_dir/repo_root), independent of `fan_out`.
-    # Skipped when refresh_projection=False (the coord fallback's pre-commit
-    # flat shell -- see emit_status_transition's docstring for why).
-    if refresh_projection:
-        _refresh_projection_if_ledger_on(feature_dir, requests[0].repo_root)
 
     if fan_out:
         for event, _prepared, request in built:

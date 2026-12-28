@@ -217,9 +217,6 @@ from .lane_reader import (
 )
 from .views import (
     git_operation_in_progress,
-    materialize_if_stale,
-    refresh_execution_projection,
-    write_derived_views,
 )
 from .progress import (
     DEFAULT_LANE_WEIGHTS,
@@ -228,7 +225,6 @@ from .progress import (
     WPProgress,
     compute_done_percentage,
     compute_weighted_progress,
-    generate_progress_json,
 )
 from .adapters import (
     fire_lifecycle_fanout,
@@ -269,13 +265,11 @@ from .preflight import (
     is_dossier_snapshot,
 )
 from .lifecycle import (
-    DERIVED_LIFECYCLE_FILENAME,
     MISSION_ABANDONED_THRESHOLD_DAYS,
     MISSION_RECENT_COMPLETION_WINDOW_DAYS,
     MISSION_STALE_THRESHOLD_DAYS,
     MissionLifecycleResult,
     derive_mission_lifecycle,
-    generate_lifecycle_json,
     is_mission_completed,
     is_mission_merged,
     merge_marker_at,
@@ -771,7 +765,6 @@ __all__ = [
     "CanonicalStatusNotFoundError",
     "LEGACY_UNINITIALIZED_SENTINEL",
     "DEFAULT_LANE_WEIGHTS",
-    "DERIVED_LIFECYCLE_FILENAME",
     "InvalidTransitionError",
     "MISSION_ABANDONED_THRESHOLD_DAYS",
     "MISSION_RECENT_COMPLETION_WINDOW_DAYS",
@@ -786,12 +779,9 @@ __all__ = [
     "compute_done_percentage",
     "compute_weighted_progress",
     "derive_mission_lifecycle",
-    "generate_lifecycle_json",
-    "generate_progress_json",
     "is_mission_completed",
     "is_mission_merged",
     "merge_marker_at",
-    "materialize_if_stale",
     "CANONICAL_LANES",
     "DoneEvidence",
     "EVENTS_FILENAME",
@@ -857,7 +847,6 @@ __all__ = [
     "get_all_wp_snapshots",
     "get_wp_lane",
     "git_operation_in_progress",
-    "refresh_execution_projection",
     "has_event_log",
     "is_terminal",
     "materialize",
@@ -905,7 +894,6 @@ __all__ = [
     "wp_state_for",
     "registered_worktree_paths",
     "scan_workspace_husks",
-    "write_derived_views",
     # concurrent-mission-writers-01M4BT23 WP01 (#5819): Mission write primitive.
     "CHECKOUT_CLAIM_LOCK_TIMEOUT_SECONDS",
     "MISSION_WRITE_LOCK_TIMEOUT_SECONDS",

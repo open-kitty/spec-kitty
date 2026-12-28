@@ -1,9 +1,8 @@
-"""Materialize command — regenerate all derived views from the event log.
+"""Materialize command — rebuild each Mission's ``status.json`` from its event log.
 
-Derived views (status.json, board-summary.json, progress.json, lifecycle.json)
-are output-only artefacts stored under ``.kittify/derived/<mission_slug>/``.
-This command forces full regeneration for one or all features, which is
-useful for CI pipelines, debugging, and external consumers.
+For one or all Missions, resolves the status surface (creating a coordination
+worktree that is not checked out yet) and rewrites the ``status.json`` snapshot
+beside ``status.events.jsonl``.
 """
 
 from __future__ import annotations
@@ -77,8 +76,8 @@ def _resolve_selected_dir(repo_root: Path, mission_slug: str, json_output: bool)
 def _mission_dirs_to_process(repo_root: Path, specs_dir: Path, errors: list[str]) -> list[tuple[str, Path]]:
     """``(slug, status_dir)`` for every Mission under *specs_dir*, in slug order.
 
-    The slug is the repository root checkout's dir name (it names
-    ``.kittify/derived/<slug>``), never the name of the coordination path. A
+    The slug is the repository root checkout's dir name, never the name of the
+    coordination path. A
     per-Mission refusal (remote-only or deleted coordination branch, seed fork,
     held status lock) becomes an ``errors[]`` entry and the loop continues.
 
@@ -115,15 +114,10 @@ def materialize(
         typer.Option("--json", help="Output a machine-readable JSON summary"),
     ] = False,
 ) -> None:
-    """Regenerate all derived views from the canonical event log.
+    """Rebuild ``status.json`` from the canonical event log.
 
-    For each feature (or a single feature when --mission is given),
-    writes the following files to ``.kittify/derived/<slug>/``:
-
-    - ``status.json`` — full StatusSnapshot
-    - ``board-summary.json`` — lane counts and WP lists
-    - ``progress.json`` — lane-weighted progress percentage
-    - ``lifecycle.json`` — canonical active/recent/stale/abandoned mission state
+    For each Mission (or a single Mission when --mission is given), rewrites
+    the ``status.json`` snapshot beside its ``status.events.jsonl``.
 
     A coordination-routed Mission is reduced from its coordination surface's
     event log. To find that log this command may create the coordination
@@ -140,9 +134,7 @@ def materialize(
         spec-kitty materialize --mission 034-my-feature
         spec-kitty materialize --json
     """
-    from specify_cli.status import write_derived_views
-    from specify_cli.status import generate_lifecycle_json
-    from specify_cli.status import generate_progress_json
+    from specify_cli.status import materialize as materialize_status
 
     repo_root = locate_project_root()
     if repo_root is None:
@@ -153,8 +145,6 @@ def materialize(
         raise typer.Exit(1)
 
     specs_dir = repo_root / KITTY_SPECS_DIR
-    derived_dir = repo_root / ".kittify" / "derived"
-    derived_dir.mkdir(parents=True, exist_ok=True)
 
     # Resolve the Missions to process. Normalize whitespace to preserve
     # the prior resolve_selector() behavior (` 034-foo ` must resolve the same as
@@ -163,10 +153,9 @@ def materialize(
     errors: list[str] = []
 
     if mission_slug:
-        # WP09/FR-001 (kind-correct): ``write_derived_views`` /
-        # ``generate_progress_json`` / ``generate_lifecycle_json`` all read the
-        # append-only ``status.events.jsonl`` log via ``materialize()`` — the
-        # STATUS-namespace surface. Route through the seam on ``STATUS_STATE``
+        # WP09/FR-001 (kind-correct): ``materialize()`` reads the append-only
+        # ``status.events.jsonl`` log — the STATUS-namespace surface. Route
+        # through the seam on ``STATUS_STATE``
         # (coordination-aware, WRITE accessor) rather than the kind-blind slug
         # resolver (NFR-001).
         selected_dir = _resolve_selected_dir(repo_root, mission_slug, json_output)
@@ -183,29 +172,22 @@ def materialize(
     processed: list[dict[str, Any]] = []
 
     for slug, feature_dir in targets:
-        files_written: list[str] = []
         try:
-            write_derived_views(feature_dir, derived_dir)
-            files_written += ["status.json", "board-summary.json"]
-            generate_progress_json(feature_dir, derived_dir)
-            files_written.append("progress.json")
-            generate_lifecycle_json(feature_dir, derived_dir)
-            files_written.append("lifecycle.json")
+            materialize_status(feature_dir)
             processed.append(
                 {
                     "mission_slug": slug,
-                    "files_written": files_written,
+                    "files_written": ["status.json"],
                     "timestamp": now_utc_iso(),
                 }
             )
-        except Exception as exc:  # noqa: BLE001 — per-mission derived-view failure must not abort the full materialize pass
+        except Exception as exc:  # noqa: BLE001 — per-mission failure must not abort the full materialize pass
             errors.append(f"{slug}: {exc}")
 
     summary = {
         "processed": len(processed),
         "errors": errors,
         "missions": processed,
-        "derived_dir": str(derived_dir),
     }
 
     if json_output:
@@ -226,6 +208,6 @@ def materialize(
             for err in errors:
                 console.print(f"[red]ERR[/red] {err}")
         else:
-            console.print(f"\n[dim]{len(processed)} mission(s) materialised to {derived_dir}[/dim]")
+            console.print(f"\n[dim]{len(processed)} mission(s) materialised[/dim]")
 
     raise typer.Exit(0 if not errors else 1)

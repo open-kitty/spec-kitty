@@ -798,8 +798,6 @@ class _FinalizeBranchSetup:
     meta_original_text: str | None
     target_branch_persist: TargetBranchPersistOutcome
     meta_json_persisted: bool
-    owned_derived_dir: Path | None
-    owned_derived_snapshot: dict[Path, bytes]
 
 
 def _run_finalize_branch_setup(
@@ -877,8 +875,6 @@ def _run_finalize_branch_setup(
     meta_path_for_revert: Path | None = None
     meta_original_text: str | None = None
     target_branch_persist = TargetBranchPersistOutcome(persisted=False)
-    owned_derived_dir: Path | None = None
-    owned_derived_snapshot: dict[Path, bytes] = {}
     # A --refresh-planning-commit run writes only lanes.json, through its own
     # compare-and-swap restore (``_restore_planning_pin_candidate``), and never
     # persists meta.json -- so neither the snapshot nor the persist applies.
@@ -887,16 +883,6 @@ def _run_finalize_branch_setup(
         # ``--validate-only`` performs none, so this is skipped there).
         mission_write_scope_dir = ctx.planning_dir
         mission_write_scope_snapshot = _snapshot_mission_write_scope(ctx.planning_dir)
-        if ctx.owned is not None:
-            # FR-015/NFR-001 (T070): the ignored, non-authoritative status
-            # derived-cache view (``.kittify/derived/<slug>/``,
-            # ``status/views.py``'s ``materialize()`` output) lives OUTSIDE
-            # planning_dir -- at the owned checkout's OWN root, not under
-            # ``kitty-specs/`` -- so it needs its own snapshot/restore pass;
-            # reuses the same generic byte-guard primitives (harmless: no
-            # ``meta.json`` ever lives here).
-            owned_derived_dir = ctx.owned.owned_root / ".kittify" / "derived" / ctx.mission_slug
-            owned_derived_snapshot = _snapshot_mission_write_scope(owned_derived_dir)
         meta_path_for_revert = ctx.primary_dir / META_JSON_FILENAME
         meta_original_text = meta_path_for_revert.read_text(encoding="utf-8") if meta_path_for_revert.exists() else None
         if ctx.owned is None:
@@ -913,8 +899,6 @@ def _run_finalize_branch_setup(
         merge_target_branch=merge_target_branch,
         mission_write_scope_snapshot=mission_write_scope_snapshot,
         mission_write_scope_dir=mission_write_scope_dir,
-        owned_derived_dir=owned_derived_dir,
-        owned_derived_snapshot=owned_derived_snapshot,
         meta_path_for_revert=meta_path_for_revert,
         meta_original_text=meta_original_text,
         target_branch_persist=target_branch_persist,
@@ -1192,8 +1176,8 @@ class _FinalizeUndoState:
       ``lanes_with_coord``, the current branch for ``lanes`` /
       ``single_branch``, P's branch for an owned run) -- branch tip
       restored by compare-and-swap, index by ``read-tree``, status files by
-      bytes, see ``finalize_status_surface.StatusSurfaceGuard``; owned runs
-      only, P's ``.kittify/derived/<slug>``; and the topology settlement
+      bytes, see ``finalize_status_surface.StatusSurfaceGuard``; and the
+      topology settlement
       (S7, #7282) when this run applied one.
     * NOT UNDONE, REPORTED: status commits on a branch that gained a
       commit the run did not make -- after its last status write (a
@@ -1213,8 +1197,7 @@ class _FinalizeUndoState:
     * NOT COVERED (tracked in #5343): a status surface the guard cannot
       capture at the run's first status write -- a coordination worktree
       the run itself materializes, a detached HEAD -- whose status commits
-      are then neither undone nor reported (logged only); and the
-      non-owned ``R/.kittify/derived/<slug>`` view (untracked).
+      are then neither undone nor reported (logged only).
     * Like any restore-on-failure guard it does not survive a hard process
       kill mid-run (nor would a literal plan/apply without git-object
       staging); it also never runs once ``commit_landed`` is set.
@@ -1267,8 +1250,6 @@ def _undo_refused_finalize(undo: _FinalizeUndoState, write_ledger: FinalizeWrite
         undo.status_surface,
         setup.mission_write_scope_snapshot,
         setup.mission_write_scope_dir,
-        owned_derived_snapshot=setup.owned_derived_snapshot,
-        owned_derived_dir=setup.owned_derived_dir,
     )
     return _FinalizeUndoOutcome(revert_error=revert_error, status_leftover=status_leftover, kept_files=kept_files)
 

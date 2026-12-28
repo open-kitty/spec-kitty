@@ -10,18 +10,13 @@ inside ``compute_weighted_progress``.
 
 from __future__ import annotations
 
-import json
-import os
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 
-from kernel.atomic import notify_written
 from specify_cli.identity.aliases import with_tracked_mission_slug_aliases
 from specify_cli.mission_metadata import mission_identity_fields
 
 from .models import Lane, StatusSnapshot
-from .reducer import materialize
 
 # Full-roster weight map covering all 11 Lane enum members (defensive
 # completeness — see test_default_lane_weights_present). ``genesis`` and
@@ -205,39 +200,3 @@ def compute_weighted_progress(
         mission_number=snapshot.mission_number,
         mission_type=snapshot.mission_type,
     )
-
-
-def generate_progress_json(
-    feature_dir: Path,
-    derived_dir: Path,
-    *,
-    snapshot: StatusSnapshot | None = None,
-) -> None:
-    """Materialise snapshot, compute progress, and write ``progress.json``.
-
-    Writes to ``derived_dir / <mission_slug> / progress.json`` atomically
-    (write-to-temp then ``os.replace``). The output directory is created
-    if it does not exist.
-
-    Args:
-        feature_dir: Path to the feature directory
-            (e.g. ``kitty-specs/034-feature/``).
-        derived_dir: Root directory for derived artefacts.
-        snapshot: When given, use this write-free snapshot instead of
-            calling the *writing* :func:`materialize` (F-4, campsite fix).
-            Omitted, this preserves the exact prior behaviour.
-    """
-    if snapshot is None:
-        snapshot = materialize(feature_dir)
-    mission_slug = snapshot.mission_slug or feature_dir.name
-    result = compute_weighted_progress(snapshot)
-
-    output_dir = derived_dir / mission_slug
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    json_str = json.dumps(result.to_dict(), sort_keys=True, indent=2, ensure_ascii=False) + "\n"
-    out_path = output_dir / "progress.json"
-    tmp_path = out_path.with_suffix(".json.tmp")
-    tmp_path.write_text(json_str, encoding="utf-8")
-    os.replace(str(tmp_path), str(out_path))
-    notify_written(out_path, json_str.encode("utf-8"))

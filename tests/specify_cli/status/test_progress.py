@@ -13,7 +13,6 @@ from specify_cli.status.progress import (
     ProgressResult,
     WPProgress,
     compute_weighted_progress,
-    generate_progress_json,
 )
 from specify_cli.status.reducer import reduce
 from tests._support.status_seed import seed_status_event
@@ -319,65 +318,3 @@ def test_progress_result_to_dict_empty_state_has_zero_done_and_weighted_percenta
     assert payload["progress_semantics"] == "weighted_readiness"
     assert payload["weighted_percentage"] == 0.0
     assert payload["done_percentage"] == 0.0
-
-
-# ---------------------------------------------------------------------------
-# generate_progress_json integration
-# ---------------------------------------------------------------------------
-
-
-def test_generate_progress_json_writes_file(tmp_path):
-    """generate_progress_json writes progress.json to derived_dir/<slug>/."""
-    feature_dir = tmp_path / "kitty-specs" / "001-test-feature"
-    feature_dir.mkdir(parents=True)
-
-    # Add events so reducer has data
-    event = _make_event("001-test-feature", "WP01", "planned", "done", "01TESTAAAAAAAAAAAAAAAAAAA1")
-    seed_status_event(feature_dir, event)
-
-    derived_dir = tmp_path / ".kittify" / "derived"
-    generate_progress_json(feature_dir, derived_dir)
-
-    progress_file = derived_dir / "001-test-feature" / "progress.json"
-    assert progress_file.exists()
-    data = json.loads(progress_file.read_text())
-    assert data["mission_slug"] == "001-test-feature"
-    assert data["percentage"] == pytest.approx(100.0)
-
-
-def test_generate_progress_json_empty_feature(tmp_path):
-    """generate_progress_json handles features with no events (0%)."""
-    feature_dir = tmp_path / "kitty-specs" / "002-empty"
-    feature_dir.mkdir(parents=True)
-
-    derived_dir = tmp_path / ".kittify" / "derived"
-    generate_progress_json(feature_dir, derived_dir)
-
-    progress_file = derived_dir / "002-empty" / "progress.json"
-    assert progress_file.exists()
-    data = json.loads(progress_file.read_text())
-    assert data["percentage"] == 0.0
-    assert data["total_count"] == 0
-
-
-def test_generate_progress_json_falls_back_to_feature_dir_name_when_snapshot_slug_empty(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    import specify_cli.status.progress as progress_module
-
-    feature_dir = tmp_path / "kitty-specs" / "064-complete-mission-identity-cutover"
-    feature_dir.mkdir(parents=True)
-    derived_dir = tmp_path / ".kittify" / "derived"
-
-    snapshot = StatusSnapshot(
-        mission_slug="",
-        materialized_at="2026-01-01T00:00:00+00:00",
-        event_count=0,
-        last_event_id=None,
-        work_packages={},
-        summary={lane.value: 0 for lane in Lane},
-    )
-    monkeypatch.setattr(progress_module, "materialize", lambda _: snapshot)
-
-    generate_progress_json(feature_dir, derived_dir)
-
-    progress_file = derived_dir / "064-complete-mission-identity-cutover" / "progress.json"
-    assert progress_file.exists()

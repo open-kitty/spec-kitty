@@ -10,7 +10,6 @@ import pytest
 from kernel.clock import UTC, datetime, timedelta
 from specify_cli.status.lifecycle import (
     derive_mission_lifecycle,
-    generate_lifecycle_json,
     is_mission_completed,
 )
 from specify_cli.status.models import Lane, StatusEvent
@@ -169,7 +168,7 @@ def test_derive_recoverable_state_from_meta_when_event_log_missing(tmp_path: Pat
     assert result.total_wps == 0
 
 
-def test_generate_lifecycle_json_writes_machine_facing_file(tmp_path: Path) -> None:
+def test_lifecycle_result_serializes_slug_and_state(tmp_path: Path) -> None:
     feature_dir = tmp_path / "kitty-specs" / "040-derived"
     _write_meta(feature_dir)
     _append_event(
@@ -180,14 +179,8 @@ def test_generate_lifecycle_json_writes_machine_facing_file(tmp_path: Path) -> N
         event_id="01TESTDERIVED0000000000001",
     )
 
-    derived_dir = tmp_path / ".kittify" / "derived"
-    generate_lifecycle_json(
-        feature_dir,
-        derived_dir,
-        now=datetime(2026, 4, 22, 12, 0, tzinfo=UTC),
-    )
+    data = derive_mission_lifecycle(feature_dir, now=datetime(2026, 4, 22, 12, 0, tzinfo=UTC)).to_dict()
 
-    data = json.loads((derived_dir / "040-derived" / "lifecycle.json").read_text(encoding="utf-8"))
     assert data["mission_slug"] == "040-derived"
     assert data["state"] == "active"
     assert data["surface_state"] == "active"
@@ -240,8 +233,7 @@ def test_is_mission_completed_false_for_recoverable_no_events(tmp_path: Path) ->
 
 
 def test_lifecycle_carries_mission_id(tmp_path: Path) -> None:
-    """#2331: the derived lifecycle + lifecycle.json expose the canonical ULID,
-    so a consumer can re-link a mission to its identity from a materialized view."""
+    """#2331: the derived lifecycle and its serialized form expose the canonical ULID."""
     ulid = "01KWN9D0MJ79NK1T90RWYY2Y7R"
     feature_dir = tmp_path / "kitty-specs" / "054-carries-id"
     _write_meta(feature_dir, mission_id=ulid)
@@ -249,8 +241,3 @@ def test_lifecycle_carries_mission_id(tmp_path: Path) -> None:
     result = derive_mission_lifecycle(feature_dir, now=datetime(2026, 4, 22, 12, 0, tzinfo=UTC))
     assert result.mission_id == ulid
     assert result.to_dict()["mission_id"] == ulid
-
-    derived_dir = tmp_path / ".kittify" / "derived"
-    generate_lifecycle_json(feature_dir, derived_dir, now=datetime(2026, 4, 22, 12, 0, tzinfo=UTC))
-    written = json.loads((derived_dir / "054-carries-id" / "lifecycle.json").read_text(encoding="utf-8"))
-    assert written["mission_id"] == ulid

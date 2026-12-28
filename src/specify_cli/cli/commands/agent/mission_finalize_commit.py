@@ -1348,11 +1348,9 @@ def _undo_finalize_write_scope(
     snapshot: dict[Path, bytes],
     mission_dir: Path,
     *,
-    owned_derived_snapshot: dict[Path, bytes],
-    owned_derived_dir: Path | None,
     ledger: FinalizeWriteLedger | None = None,
 ) -> tuple[StatusSurfaceLeftover | None, list[Path]]:
-    """Undo a refused run's writes: the status commits first, then the Mission directory (and the owned derived view).
+    """Undo a refused run's writes: the status commits first, then the Mission directory.
 
     The restore acts only on what the run's write ledger (the active one unless *ledger* is given) says
     finalize wrote, as a compare-and-swap inside the Mission write lock (plan A8, FR-003): a file finalize
@@ -1362,8 +1360,6 @@ def _undo_finalize_write_scope(
     ledger = ledger or active_write_ledger() or FinalizeWriteLedger()
     leftover = _restore_status_surface(guard)
     kept = _restore_mission_write_scope_beside_status(guard, snapshot, mission_dir, written=ledger.written)
-    if owned_derived_dir is not None:
-        kept.extend(_restore_mission_write_scope(owned_derived_snapshot, owned_derived_dir, written=ledger.written, lock_dir=mission_dir))
     return leftover, kept
 
 
@@ -1372,9 +1368,6 @@ def _undo_finalize_with_settlement(
     guard: StatusSurfaceGuard,
     snapshot: dict[Path, bytes],
     mission_dir: Path,
-    *,
-    owned_derived_snapshot: dict[Path, bytes],
-    owned_derived_dir: Path | None,
 ) -> tuple[StatusSurfaceLeftover | None, list[Path]]:
     """:func:`_undo_finalize_write_scope`, undoing this run's topology settlement in between (S7, NFR-003).
 
@@ -1385,15 +1378,13 @@ def _undo_finalize_with_settlement(
     pre-settlement Mission directory writes in the repository root checkout.
     """
     if settlement is None:
-        return _undo_finalize_write_scope(guard, snapshot, mission_dir, owned_derived_snapshot=owned_derived_snapshot, owned_derived_dir=owned_derived_dir)
+        return _undo_finalize_write_scope(guard, snapshot, mission_dir)
     ledger = active_write_ledger() or FinalizeWriteLedger()
     leftover = guard.restore()
     failed = settlement.compensate()
     if failed:
         logger.warning("topology settlement compensation could not undo: %s", ", ".join(failed))
     kept = _restore_mission_write_scope(snapshot, mission_dir, written=ledger.written)
-    if owned_derived_dir is not None:
-        kept.extend(_restore_mission_write_scope(owned_derived_snapshot, owned_derived_dir, written=ledger.written, lock_dir=mission_dir))
     return leftover, kept
 
 

@@ -23,7 +23,6 @@ from kernel.git_anchor import AnchorKind, find_git_anchor
 from specify_cli.bootstrap.env_file import _find_repo_root as env_file_repo_root
 from specify_cli.coordination import legacy_resolution
 from specify_cli.core.checkout_identity import Intent, resolve_checkout_identity
-from specify_cli.core.ledger_posture import _walk_up_to_kittify_marker
 from specify_cli.core.paths import (
     WorkspaceRootNotFound,
     get_status_read_root,
@@ -207,19 +206,3 @@ def test_coordination_legacy_resolution_does_not_adopt_a_worktree_above_the_ceil
     monkeypatch.setenv(CEILING_ENV, str(outer / "ceiling"))
     with pytest.raises(legacy_resolution.BookkeepingLegacyResolutionFailed):
         legacy_resolution._resolve_legacy_lane_destination(work)
-
-
-# --- the marker-only walks -------------------------------------------------
-
-
-def test_ledger_posture_does_not_adopt_a_project_above_the_ceiling(ambient_repo: tuple[Path, Path]) -> None:
-    _outer, work = ambient_repo
-
-    assert _walk_up_to_kittify_marker(work) is None
-
-
-def test_ledger_posture_still_finds_a_project_below_the_ceiling(ambient_repo: tuple[Path, Path]) -> None:
-    _outer, work = ambient_repo
-    (work / ".kittify").mkdir()
-
-    assert _walk_up_to_kittify_marker(work) == work

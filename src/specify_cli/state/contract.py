@@ -342,13 +342,16 @@ STATE_SURFACES: tuple[StateSurface, ...] = (
         format=StateFormat.JSON,
         authority=AuthorityClass.DERIVED,
         git_class=GitClass.IGNORED,
-        owner_module="status/lifecycle + status/views",
-        creation_trigger="spec-kitty materialize",
+        owner_module="legacy",
+        creation_trigger="historical",
         notes=(
-            "Regenerable machine-facing views (lifecycle.json / status.json / "
-            "board-summary.json / progress.json) under .kittify/derived/<slug>/. "
-            "Ignored: materialize output must not dirty the tree or gate accept "
-            "(#2369). Collapses to the .kittify/derived/ gitignore entry."
+            "Historical residue: views (lifecycle.json / status.json / "
+            "board-summary.json / progress.json) that earlier releases wrote "
+            "under .kittify/derived/<slug>/ on every status write and from "
+            "`spec-kitty materialize`. Nothing writes or reads them now; a copy "
+            "an upgraded project carries is stale. Still ignored, so it never "
+            "dirties the tree or gates accept (#2369), and still reclaimed by "
+            "the cleanup command. Collapses to the .kittify/derived/ gitignore entry."
         ),
         cleanup_policy=CleanupPolicy(RetentionRule.REBUILDABLE, CLEANUP_EVENT_LOGS_COMMAND),
     ),

@@ -489,7 +489,7 @@ def test_a_failed_finalize_keeps_notes_written_during_the_run_and_reports_them(m
     with _finalize_run() as ledger:
         bootstrap._flush_frontmatter_writes(_bootstrap_state(repo, wp01), validate_only=False, repo_root=repo)
         wp02.write_text(wp02.read_text(encoding="utf-8") + "\nreviewer note on WP02\n", encoding="utf-8")  # a file finalize never wrote
-        _, kept = finalize_commit._undo_finalize_write_scope(guard, before, primary, owned_derived_snapshot={}, owned_derived_dir=None, ledger=ledger)
+        _, kept = finalize_commit._undo_finalize_write_scope(guard, before, primary, ledger=ledger)
 
     assert "reviewer note on WP02" in wp02.read_text(encoding="utf-8")
     assert kept == [wp02]
@@ -504,7 +504,7 @@ def test_a_failed_finalize_keeps_a_note_added_to_a_file_it_wrote(mission: tuple[
     with _finalize_run() as ledger:
         bootstrap._flush_frontmatter_writes(_bootstrap_state(repo, wp01), validate_only=False, repo_root=repo)
         wp01.write_text(wp01.read_text(encoding="utf-8") + "\nnote added after the flush\n", encoding="utf-8")
-        _, kept = finalize_commit._undo_finalize_write_scope(guard, before, primary, owned_derived_snapshot={}, owned_derived_dir=None, ledger=ledger)
+        _, kept = finalize_commit._undo_finalize_write_scope(guard, before, primary, ledger=ledger)
 
     assert "note added after the flush" in wp01.read_text(encoding="utf-8")
     assert kept == [wp01]

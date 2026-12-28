@@ -19,9 +19,7 @@ from specify_cli.core.worktree_topology import FeatureTopology, WPTopologyEntry,
 from specify_cli.policy.config import MergeGateConfig
 from specify_cli.policy.merge_gates import evaluate_merge_gates
 from specify_cli.status.models import Lane, StatusEvent
-from specify_cli.status.progress import generate_progress_json
 from specify_cli.status.reducer import materialize
-from specify_cli.status.views import write_derived_views
 from specify_cli.verify_enhanced import run_enhanced_verify
 from tests._support.status_seed import seed_status_event
 
@@ -97,35 +95,6 @@ def test_status_snapshot_emits_canonical_mission_fields(tmp_path: Path) -> None:
     # canonical int 64, which mission_identity_fields stringifies as "64"
     # (no leading zeros at the payload boundary). Canonical identity is
     # mission_id (ULID), not mission_number.
-    assert payload["mission_number"] == "64"
-    assert payload["mission_type"] == "software-dev"
-
-
-def test_board_summary_emits_canonical_mission_fields(tmp_path: Path) -> None:
-    _repo_root, mission_dir = _make_mission(tmp_path)
-    _append_lane_event(mission_dir, to_lane="claimed")
-    derived_dir = tmp_path / ".kittify" / "derived"
-
-    write_derived_views(mission_dir, derived_dir)
-    payload = json.loads((derived_dir / mission_dir.name / "board-summary.json").read_text(encoding="utf-8"))
-
-    assert payload["mission_slug"] == mission_dir.name
-    # board-summary.json serializes mission_number as an int after WP02:
-    # resolve_mission_identity coerces legacy "064" to int 64.
-    assert payload["mission_number"] == 64
-    assert payload["mission_type"] == "software-dev"
-
-
-def test_progress_json_emits_canonical_mission_fields(tmp_path: Path) -> None:
-    _repo_root, mission_dir = _make_mission(tmp_path)
-    _append_lane_event(mission_dir)
-    derived_dir = tmp_path / ".kittify" / "derived"
-
-    generate_progress_json(mission_dir, derived_dir)
-    payload = json.loads((derived_dir / mission_dir.name / "progress.json").read_text(encoding="utf-8"))
-
-    assert payload["mission_slug"] == mission_dir.name
-    # Display string form (no leading zeros) — see status_snapshot test above.
     assert payload["mission_number"] == "64"
     assert payload["mission_type"] == "software-dev"
 

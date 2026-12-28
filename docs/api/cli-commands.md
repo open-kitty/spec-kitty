@@ -2195,15 +2195,10 @@ _Issue-matrix commands (structured issue-matrix.json)._
 ```
  Usage: spec-kitty materialize [OPTIONS]
 
- Regenerate all derived views from the canonical event log.
+ Rebuild ``status.json`` from the canonical event log.
 
- For each feature (or a single feature when --mission is given),
- writes the following files to ``.kittify/derived/<slug>/``:
-
- - ``status.json`` — full StatusSnapshot
- - ``board-summary.json`` — lane counts and WP lists
- - ``progress.json`` — lane-weighted progress percentage
- - ``lifecycle.json`` — canonical active/recent/stale/abandoned mission state
+ For each Mission (or a single Mission when --mission is given), rewrites
+ the ``status.json`` snapshot beside its ``status.events.jsonl``.
 
  A coordination-routed Mission is reduced from its coordination surface's
  event log. To find that log this command may create the coordination

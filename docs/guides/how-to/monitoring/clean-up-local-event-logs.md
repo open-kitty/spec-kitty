@@ -51,7 +51,7 @@ When the command stops with exit code 2, `--json` prints an error envelope inste
 | `past retention; no Mission recorded` | A candidate: a run that names no Mission at all, so it is judged on age alone. |
 | `past retention; Op completed` | A candidate: an Op-scoped glossary log whose Op is completed. |
 | `past retention; no Op recorded` | A candidate: an Op-scoped glossary log whose Op has no record in this checkout, so it is judged on age alone. |
-| `rebuildable cache` | A candidate: a derived Mission view under `.kittify/derived/`. It is rebuildable: Spec Kitty rebuilds it the next time it is read. |
+| `rebuildable cache` | A candidate: a derived Mission view under `.kittify/derived/`, left by an earlier release. Nothing writes or reads these files now, so a copy on disk is stale and safe to delete. |
 | `within keep_runs` | Kept: one of the newest `keep_runs` items of its kind. |
 | `younger than max_age_days` | Kept: modified within the last `max_age_days` days. |
 | `Mission is open` | Kept: its work is not over yet (see below). |

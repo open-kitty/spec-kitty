@@ -22,15 +22,12 @@ AST-discovered set) are removed from this file. The two-section split
 - `src/specify_cli/cli/commands/decision.py`         # CLI-arg, load_meta read
 - `src/specify_cli/cli/commands/merge.py`            # CLI-arg, .read_text()
 - `src/specify_cli/mission_metadata.py`              # FR-009 meta.json write-path (WP02)
-- `src/specify_cli/status/views.py`                  # _stale_check_slug → meta read (WP02)
 
 ## Surfaces already routed-through-seam (regression-guard targets)
 
 - `src/specify_cli/missions/_read_path_resolver.py`
 - `src/specify_cli/review/cycle.py`
 - `src/specify_cli/status/aggregate.py`
-- `src/specify_cli/status/lifecycle.py`
-- `src/specify_cli/status/progress.py`
 - `src/specify_cli/status/store.py`
 
 ## Surfaces with only trusted-source / unreachable rows (no fix; keep dispositioned)

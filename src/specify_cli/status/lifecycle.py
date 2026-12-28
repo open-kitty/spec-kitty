@@ -7,15 +7,12 @@ states that can be shared by CLI UX, migrations, and downstream consumers.
 
 from __future__ import annotations
 
-import json
-import os
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from kernel.clock import UTC, Clock, DEFAULT_CLOCK, datetime, from_epoch, parse_iso, timedelta
-from kernel.atomic import notify_written
 from specify_cli.mission_metadata import resolve_mission_identity
 from specify_cli.status.lifecycle_events import (
     FOLLOW_UP_RECORDED,
@@ -29,7 +26,6 @@ from specify_cli.status.progress import compute_weighted_progress
 from specify_cli.status.store import EVENTS_FILENAME, read_events
 from specify_cli.status.wp_state import wp_state_for
 
-DERIVED_LIFECYCLE_FILENAME = "lifecycle.json"
 
 MISSION_RECENT_COMPLETION_WINDOW_DAYS = 3
 MISSION_STALE_THRESHOLD_DAYS = 14
@@ -68,14 +64,12 @@ class MissionLifecycleResult:
     review_wp_count: int
     terminal_wp_count: int
     has_event_log: bool
-    # Canonical mission identity (#2331). Surfaced in ``lifecycle.json`` so the
-    # derived view carries the ULID, not only the slug — letting a consumer (e.g.
-    # the dashboard registry) re-link a mission to its canonical id from a
-    # materialized view. ``None`` only for pre-3.1.1 missions without a mission_id.
+    # Canonical mission identity (#2331): the ULID, not only the slug.
+    # ``None`` only for pre-3.1.1 missions without a mission_id.
     mission_id: str | None = None
     # Post-mission lifecycle facts (WP01 / FR-002). ``post_mission_events`` holds
     # the ``MissionReopened`` + ``FollowUpRecorded`` envelopes sorted by
-    # ``(timestamp, event_id)`` so ``lifecycle.json`` stays byte-stable; rendered
+    # ``(timestamp, event_id)`` so the serialized result stays byte-stable; rendered
     # by ``status/views.py`` (WP02). ``last_follow_up_at`` is the timestamp of the
     # most recent ``FollowUpRecorded`` event (None when there are none).
     post_mission_events: tuple[dict[str, Any], ...] = ()
@@ -169,7 +163,7 @@ _POST_MISSION_EVENT_TYPES = POST_MISSION_LIFECYCLE_EVENT_TYPES
 def _event_sort_key(event: dict[str, Any]) -> tuple[str, str]:
     """Stable ordering key ``(timestamp, event_id)`` for post-mission events.
 
-    Sorting on these fields (rather than file order) keeps ``lifecycle.json``
+    Sorting on these fields (rather than file order) keeps the serialized result
     byte-stable regardless of read order (research.md R-A2).
     """
     timestamp = event.get("timestamp")
@@ -374,35 +368,18 @@ def derive_mission_lifecycle(
     *,
     now: datetime | None = None,
     clock: Clock = DEFAULT_CLOCK,
-    snapshot: StatusSnapshot | None = None,
 ) -> MissionLifecycleResult:
     """Return canonical lifecycle state for one mission directory.
 
     ``clock``: injectable :class:`kernel.clock.Clock` (kernel-clock-single-door
     FR-009); defaults to :data:`kernel.clock.DEFAULT_CLOCK`. Used only when
     ``now`` (an explicit value) is omitted.
-
-    ``snapshot``: when given, use it directly instead of building one from
-    the event log (interface symmetry with :func:`generate_progress_json`/
-    :func:`write_derived_views`'s ``snapshot=`` parameter, C1). This function
-    already builds its own snapshot write-free via ``reduce(read_events(...))``
-    -- it does NOT call the writing ``materialize()`` and so does not carry
-    the F-4 single-writer defect those two share; the parameter is added
-    purely so all three derived-view generators share one call shape.
     """
     now = (now if now is not None else clock.now()).astimezone(UTC)
     identity = resolve_mission_identity(feature_dir)
     has_event_log = (feature_dir / EVENTS_FILENAME).exists()
 
-    if snapshot is not None:
-        if not snapshot.mission_slug:
-            # N2 (review cycle 1): never mutate the caller's snapshot object --
-            # refresh_execution_projection shares ONE snapshot instance across
-            # all three generators, so writing through `snapshot.mission_slug =
-            # ...` here would leak into write_derived_views/generate_progress_json
-            # too. `replace()` gives this function its own copy to backfill.
-            snapshot = replace(snapshot, mission_slug=identity.mission_slug or feature_dir.name)
-    elif has_event_log:
+    if has_event_log:
         from specify_cli.status.reducer import reduce
 
         snapshot = reduce(read_events(feature_dir))
@@ -486,28 +463,3 @@ def derive_mission_lifecycle(
         post_mission_events=post_mission_events,
         last_follow_up_at=last_follow_up_at,
     )
-
-
-def generate_lifecycle_json(
-    feature_dir: Path,
-    derived_dir: Path,
-    *,
-    now: datetime | None = None,
-    clock: Clock = DEFAULT_CLOCK,
-    snapshot: StatusSnapshot | None = None,
-) -> None:
-    """Write ``lifecycle.json`` for one mission under ``.kittify/derived``.
-
-    ``snapshot``: threaded through to :func:`derive_mission_lifecycle` (C1).
-    """
-    lifecycle = derive_mission_lifecycle(feature_dir, now=now, clock=clock, snapshot=snapshot)
-    mission_slug = lifecycle.mission_slug or feature_dir.name
-    output_dir = derived_dir / mission_slug
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    out_path = output_dir / DERIVED_LIFECYCLE_FILENAME
-    tmp_path = out_path.with_suffix(".json.tmp")
-    lifecycle_json = json.dumps(lifecycle.to_dict(), sort_keys=True, indent=2, ensure_ascii=False) + "\n"
-    tmp_path.write_text(lifecycle_json, encoding="utf-8")
-    os.replace(str(tmp_path), str(out_path))
-    notify_written(out_path, lifecycle_json.encode("utf-8"))
