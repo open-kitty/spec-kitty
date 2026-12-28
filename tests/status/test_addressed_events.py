@@ -80,7 +80,7 @@ def test_a_write_outside_the_contracts_form_is_refused_by_the_stub(stubbed_event
     form = {"Spec-Kitty-Write-Protocol": "2", "Sent-At": "2026-12-28T10:00:00+00:00", "Idempotency-Key": "k"}
     empty = {"context": {"actor": "claude"}, "rows": []}
     assert post(empty, form)["code"] == "REQUEST_MALFORMED", "no rows: outside the request model"
-    assert post(empty, {**form, "Spec-Kitty-Write-Protocol": "1"})["code"] == "PROTOCOL_UNSUPPORTED"
+    assert post(empty, {**form, "Spec-Kitty-Write-Protocol": "1"})["code"] == "PROTOCOL_VERSION_UNSUPPORTED"
     assert post(empty, {k: v for k, v in form.items() if k != "Idempotency-Key"})["code"] == "REQUEST_MALFORMED"
 
 

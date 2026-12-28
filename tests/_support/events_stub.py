@@ -7,7 +7,9 @@ service stubbed out. The service is responsible for working correctly." So the s
 * checks every write against the pinned contract's *request* form: the generated client's request model
   for the route, the bearer token, ``Spec-Kitty-Write-Protocol: 2``, ``Sent-At`` and, where the contract
   requires it, ``Idempotency-Key``. A write outside the form is answered as the contract answers it
-  (``422 REQUEST_MALFORMED``);
+  (``400 REQUEST_MALFORMED``, ``400 PROTOCOL_VERSION_UNSUPPORTED``, ``401 WRITE_TOKEN_INVALID``; the read
+  service's ``401 token_invalid`` and ``404 not_found``). Every answer is checked against the pinned bundles
+  in ``tests/status/test_events_stub_fidelity.py``;
 * records each request (method, path, the headers above, the decoded body) and acknowledges a write with
   one minted ULID per row (``DurabilityAck`` / ``BatchDurabilityAck``);
 * answers a read only with the wire body the test supplied for that path; any other read is the contract's
@@ -109,19 +111,19 @@ def _write_answer(stub: EventsStub, route: str, headers: Mapping[str, str], body
 
     known = _write_routes().get(route)
     if known is None:
-        return _problem(404, "not_found", f"no write route {route!r}")
+        return _problem(404, "MISSION_NOT_FOUND", f"no write route {route!r}")
     model_name, needs_key = known
     if headers.get(WRITE_PROTOCOL_HEADER) != str(WRITE_SERVICE.protocol_versions[-1]):
-        return _problem(400, "PROTOCOL_UNSUPPORTED", f"{WRITE_PROTOCOL_HEADER} must be {WRITE_SERVICE.protocol_versions[-1]}")
+        return _problem(400, "PROTOCOL_VERSION_UNSUPPORTED", f"{WRITE_PROTOCOL_HEADER} must be {WRITE_SERVICE.protocol_versions[-1]}")
     if (needs_key and not headers.get("Idempotency-Key")) or (route != "status-log-repairs" and not headers.get("Sent-At")):
-        return _problem(422, "REQUEST_MALFORMED", "Idempotency-Key and Sent-At are required on this write")
+        return _problem(400, "REQUEST_MALFORMED", "Idempotency-Key and Sent-At are required on this write")
     try:
         request = getattr(client, model_name).from_dict(body)
     except Exception as exc:  # noqa: BLE001 -- any validation failure is the contract's REQUEST_MALFORMED
-        return _problem(422, "REQUEST_MALFORMED", f"{model_name}: {exc}")
+        return _problem(400, "REQUEST_MALFORMED", f"{model_name}: {exc}")
     if route == "status-log-repairs":
         served = stub.served.get(f"POST {route}")
-        return (200, served) if served is not None else _problem(404, "not_found", "no repair answer was supplied")
+        return (200, served) if served is not None else _problem(404, "MISSION_NOT_FOUND", "no repair answer was supplied")
     if route == "work-package-transitions/batch":
         return 201, {"units": [{"eventIds": [str(ULID()) for _ in range(1 + (unit.annotation is not None))]} for unit in request.units]}
     rows = len(request.rows) if route == "mission-rows" else 1 + (getattr(request, "annotation", None) is not None)
@@ -144,7 +146,8 @@ def _handler(stub: EventsStub) -> type[BaseHTTPRequestHandler]:
         def _authorized(self) -> bool:
             if self.headers.get("Authorization") == f"Bearer {stub.token}":
                 return True
-            self._answer(*_problem(401, "token_invalid", "the bearer token is not this service's"))
+            code = "WRITE_TOKEN_INVALID" if stub.kind is WRITE_SERVICE else "token_invalid"
+            self._answer(*_problem(401, code, "the bearer token is not this service's"))
             return False
 
         def do_GET(self) -> None:  # noqa: N802 -- the stdlib's name
@@ -167,7 +170,7 @@ def _handler(stub: EventsStub) -> type[BaseHTTPRequestHandler]:
             try:
                 body = json.loads(raw) if raw else None
             except ValueError:
-                self._answer(*_problem(422, "REQUEST_MALFORMED", "the body is not JSON"))
+                self._answer(*_problem(400, "REQUEST_MALFORMED", "the body is not JSON"))
                 return
             headers = {name: self.headers[name] for name in _RECORDED_HEADERS if self.headers.get(name) is not None}
             recorded = Recorded("POST", self.path, headers, body)
