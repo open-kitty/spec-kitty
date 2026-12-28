@@ -1,0 +1,293 @@
+"""The read seam: the only caller of the Events read service's ledger routes (T029, Option C).
+
+Core reads status only as the projections the read service serves (``contracts/mission-status``),
+through the generated client ``openkitty_events_mission_status_client``, and only from here. It
+re-folds nothing: it pages what is served and names what goes wrong.
+
+* :meth:`EventsReadClient.mission_overview` -- ``MissionOverview`` with ``workPackages``;
+* :meth:`EventsReadClient.work_package` -- one ``WorkPackageState``;
+* :meth:`EventsReadClient.wp_history` -- every served work-package record in record order
+  (``event_id``), one Mission or one work package, with the anomalies;
+* :meth:`EventsReadClient.mission_history` -- the Mission-level rows, with the anomalies.
+
+History pages through the **opaque** cursor the service issues: ``next`` is passed back as ``after``
+unchanged until it is null; Core never builds a cursor from an ``event_id``. Every id is taken as
+given. Records that share an ``event_id`` are served as one record (JCS-equal duplicates) or as none
+(a conflicting identity, reported as an anomaly): this applies the contract's stated rule, it is no fold.
+
+A refusal is never read as emptiness: a ``404`` is ``MISSION_LEDGER_NOT_FOUND`` on every accessor,
+never an empty overview, zero work packages or an empty history. ``409 ledger_unparseable`` is
+``STATUS_LEDGER_UNPARSEABLE`` with the count of unparseable lines the overview reports. Codes and
+anomaly reasons are open enums: one Core does not know is carried by its own name.
+
+One overview is read per Mission per seam instance (the seam lives for one CLI invocation);
+:meth:`EventsReadClient.forget` drops it after a write.
+"""
+
+from __future__ import annotations
+
+import enum
+import functools
+import json
+from collections.abc import Callable, Iterator, Sequence
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, TypeVar
+
+import urllib3
+
+from specify_cli.core.errors import StructuredError
+from specify_cli.services.launch_protocol import ServiceEndpoint
+
+if TYPE_CHECKING:
+    from openkitty_events_mission_status_client import (
+        FoldAnomaly,
+        MissionHistoryItem,
+        MissionOverview,
+        WorkPackageHistoryItem,
+        WorkPackageState,
+    )
+
+__all__ = ["Anomaly", "CoreReadCode", "EventsReadClient", "History", "StatusReadRefused", "anomaly_name"]
+
+#: Per-request timeouts (connect, read).
+REQUEST_TIMEOUT_S = (3.05, 30.0)
+#: The page size history asks for (the contract's maximum is the service's to enforce).
+HISTORY_PAGE_LIMIT = 500
+#: The Core name of the one anomaly reason it interprets (FR-036): a transition that did not continue the state held.
+DISCONTINUOUS = "STATUS_LOG_DISCONTINUOUS"
+
+T = TypeVar("T")
+EndpointProvider = Callable[[], ServiceEndpoint]
+
+
+class CoreReadCode(enum.StrEnum):
+    """The named Core outcome of each read refusal (the contract's ``ReadRefusalCode``)."""
+
+    #: ``not_found`` (404): no ledger of the Mission (or, on a work-package route, no line of the work package).
+    LEDGER_NOT_FOUND = "MISSION_LEDGER_NOT_FOUND"
+    #: ``ledger_unparseable`` (409): a ledger line needs repair by hand; the count comes with it.
+    LEDGER_UNPARSEABLE = "STATUS_LEDGER_UNPARSEABLE"
+    #: ``ledger_unreadable`` (500): the ledger exists and could not be read.
+    LEDGER_UNREADABLE = "STATUS_LEDGER_UNREADABLE"
+    #: ``mission_dir_unreadable`` (500): the Mission's folder in the storage cannot be searched.
+    MISSION_DIR_UNREADABLE = "STATUS_MISSION_DIR_UNREADABLE"
+    #: ``internal_error`` (500): a defect of the service.
+    SERVICE_FAULT = "EVENTS_SERVICE_FAULT"
+    #: A cursor or request the service refused (``invalid_history_cursor``, ``invalid_page_cursor``, ...): a Core defect.
+    REQUEST_REFUSED = "EVENTS_REQUEST_REFUSED"
+    #: ``token_invalid`` still answered after ``endpoint.json`` was read again.
+    SERVICE_UNAVAILABLE = "EVENTS_SERVICE_UNAVAILABLE"
+    #: The read service could not be reached.
+    SERVICE_UNREACHABLE = "EVENTS_SERVICE_UNREACHABLE"
+    #: A code Core does not know (open enum), carried as written.
+    UNKNOWN_REFUSAL = "EVENTS_READ_REFUSAL_UNKNOWN"
+
+
+_CODE: dict[str, CoreReadCode] = {
+    "not_found": CoreReadCode.LEDGER_NOT_FOUND,
+    "ledger_unparseable": CoreReadCode.LEDGER_UNPARSEABLE,
+    "ledger_unreadable": CoreReadCode.LEDGER_UNREADABLE,
+    "mission_dir_unreadable": CoreReadCode.MISSION_DIR_UNREADABLE,
+    "internal_error": CoreReadCode.SERVICE_FAULT,
+    "invalid_history_cursor": CoreReadCode.REQUEST_REFUSED,
+    "invalid_page_cursor": CoreReadCode.REQUEST_REFUSED,
+    "invalid_stream_cursor": CoreReadCode.REQUEST_REFUSED,
+    "cursor_without_mission": CoreReadCode.REQUEST_REFUSED,
+    "request_refused": CoreReadCode.REQUEST_REFUSED,
+    "token_invalid": CoreReadCode.SERVICE_UNAVAILABLE,
+}
+_TOKEN_INVALID = "token_invalid"  # noqa: S105 -- a refusal code name, not a credential
+
+
+class StatusReadRefused(StructuredError):
+    """A read the service refused, as one named Core outcome; ``unparseable_lines`` is set for ``STATUS_LEDGER_UNPARSEABLE``."""
+
+    def __init__(
+        self, code: CoreReadCode, message: str, *, events_code: str | None = None, status: int | None = None, unparseable_lines: int | None = None
+    ) -> None:
+        super().__init__(message)
+        self.code = code
+        self.error_code = code.value
+        self.events_code = events_code
+        self.status = status
+        self.unparseable_lines = unparseable_lines
+
+    def __str__(self) -> str:
+        return f"{self.args[0]}\nError code: {self.error_code}."
+
+
+@dataclass(frozen=True)
+class Anomaly:
+    """One anomaly the service reports, never refuses: its Core name, the raw reason and the fields it carries."""
+
+    name: str
+    reason: str
+    event_id: str
+    wp_id: str | None
+    state_held: str | None
+    path: str | None
+    value: str | None
+
+
+def anomaly_name(reason: str) -> str:
+    """The Core name of an anomaly reason: ``STATUS_LOG_DISCONTINUOUS`` for ``discontinuous``, every other reason by its own name."""
+    return DISCONTINUOUS if reason == "discontinuous" else reason
+
+
+def _anomaly(raw: FoldAnomaly) -> Anomaly:
+    reason = raw.reason.value if isinstance(raw.reason, enum.Enum) else str(raw.reason)
+    return Anomaly(anomaly_name(reason), reason, raw.event_id, raw.wp_id, raw.state_held, raw.path, raw.value)
+
+
+@dataclass(frozen=True)
+class History:
+    """Every served record of a history, in record order, with every anomaly the pages reported."""
+
+    rows: tuple[Any, ...]
+    anomalies: tuple[Anomaly, ...]
+
+
+@dataclass(frozen=True)
+class _Problem:
+    status: int
+    code: str | None
+    detail: str | None
+
+
+def _problem(exc: Any) -> _Problem:
+    body: Any = None
+    try:
+        body = json.loads(exc.body) if isinstance(exc.body, str | bytes) and exc.body else None
+    except ValueError:
+        body = None
+    fields = body if isinstance(body, dict) else {}
+    code, detail = fields.get("code"), fields.get("detail")
+    return _Problem(int(exc.status or 0), code if isinstance(code, str) else None, detail if isinstance(detail, str) else None)
+
+
+def _call_page(page: Callable[[Any, str | None], Any], after: str | None, api: Any) -> Any:
+    """One page of a history, from the cursor *after* (``None``: the first page)."""
+    return page(api, after)
+
+
+class EventsReadClient:
+    """The read seam, bound to the read service an endpoint provider names.
+
+    *endpoint* is called for the endpoint to use, and once more after ``token_invalid``; the default
+    for the CLI is ``lambda: specify_cli.services.launcher.read_endpoint_for(repo_root)``.
+    """
+
+    def __init__(self, endpoint: EndpointProvider) -> None:
+        self._endpoint_provider = endpoint
+        self._api: Any = None
+        self._overviews: dict[str, MissionOverview] = {}
+
+    # -- accessors ----------------------------------------------------------------------------------
+
+    def mission_overview(self, mission_id: str) -> MissionOverview:
+        """The Mission's overview with each work package's state (read once per seam instance)."""
+        if mission_id not in self._overviews:
+            self._overviews[mission_id] = self._read(
+                mission_id, f"the overview of Mission {mission_id}", lambda api: api.get_mission(mission_id, _request_timeout=REQUEST_TIMEOUT_S)
+            )
+        return self._overviews[mission_id]
+
+    def forget(self, mission_id: str) -> None:
+        """Drop the cached overview of *mission_id* (after a write to it)."""
+        self._overviews.pop(mission_id, None)
+
+    def work_package(self, mission_id: str, wp_id: str) -> WorkPackageState:
+        state: WorkPackageState = self._read(
+            mission_id, f"work package {wp_id} of Mission {mission_id}", lambda api: api.get_work_package(mission_id, wp_id, _request_timeout=REQUEST_TIMEOUT_S)
+        )
+        return state
+
+    def wp_history(self, mission_id: str, wp_id: str | None = None) -> History:
+        """Every served work-package record of the Mission (or of *wp_id*), in record order, paged to the end."""
+        what = f"the work-package history of Mission {mission_id}" + (f" ({wp_id})" if wp_id else "")
+
+        def page(api: Any, after: str | None) -> Any:
+            if wp_id is None:
+                return api.get_work_packages_history(mission_id, after=after, limit=HISTORY_PAGE_LIMIT, _request_timeout=REQUEST_TIMEOUT_S)
+            return api.get_work_package_history(mission_id, wp_id, after=after, limit=HISTORY_PAGE_LIMIT, _request_timeout=REQUEST_TIMEOUT_S)
+
+        return self._history(mission_id, what, page)
+
+    def mission_history(self, mission_id: str, event_types: Sequence[str] = (), order: str = "asc", limit: int | None = None) -> History:
+        """The Mission-level rows, optionally filtered by event type; *limit* bounds the rows returned (``None``: every row)."""
+        what = f"the Mission-level history of Mission {mission_id}"
+
+        def page(api: Any, after: str | None) -> Any:
+            return api.get_mission_history(
+                mission_id, event_type=list(event_types) or None, order=order, after=after, limit=HISTORY_PAGE_LIMIT, _request_timeout=REQUEST_TIMEOUT_S
+            )
+
+        history = self._history(mission_id, what, page)
+        return history if limit is None else History(history.rows[:limit], history.anomalies)
+
+    # -- paging and refusals ------------------------------------------------------------------------
+
+    def _history(self, mission_id: str, what: str, page: Callable[[Any, str | None], Any]) -> History:
+        rows: list[WorkPackageHistoryItem | MissionHistoryItem] = []
+        anomalies: list[Anomaly] = []
+        for served in self._pages(mission_id, what, page):
+            rows.extend(served.rows)
+            anomalies.extend(_anomaly(raw) for raw in served.anomalies)
+        return History(tuple(rows), tuple(anomalies))
+
+    def _pages(self, mission_id: str, what: str, page: Callable[[Any, str | None], Any]) -> Iterator[Any]:
+        after: str | None = None
+        while True:
+            served = self._read(mission_id, what, functools.partial(_call_page, page, after))
+            yield served
+            after = served.next
+            if after is None:
+                return
+
+    def _read(self, mission_id: str, what: str, call: Callable[[Any], T]) -> T:
+        import openkitty_events_mission_status_client as client
+
+        for attempt in (1, 2):
+            try:
+                return call(self._missions())
+            except client.ApiException as exc:
+                problem = _problem(exc)
+                if problem.code == _TOKEN_INVALID and attempt == 1:
+                    self._api = None  # read endpoint.json again
+                    continue
+                raise self._refusal(mission_id, what, problem) from None
+            except urllib3.exceptions.HTTPError as exc:
+                raise StatusReadRefused(
+                    CoreReadCode.SERVICE_UNREACHABLE, f"{what} could not be read: the read service did not answer ({type(exc).__name__})"
+                ) from None
+        raise AssertionError("unreachable: the second attempt returns or raises")  # pragma: no cover
+
+    def _refusal(self, mission_id: str, what: str, problem: _Problem) -> StatusReadRefused:
+        code = _CODE.get(problem.code or "", CoreReadCode.UNKNOWN_REFUSAL)
+        message = f"{what} was refused with {problem.code!r} (HTTP {problem.status})"
+        if code is CoreReadCode.LEDGER_NOT_FOUND:
+            message = f"{what}: the Events storage holds no ledger of Mission {mission_id}"
+        if problem.detail:
+            message = f"{message}: {problem.detail}"
+        count = self._unparseable_lines(mission_id) if code is CoreReadCode.LEDGER_UNPARSEABLE else None
+        if count is not None:
+            message = f"{message} ({count} unparseable line(s); repair them by hand)"
+        return StatusReadRefused(code, message, events_code=problem.code, status=problem.status, unparseable_lines=count)
+
+    def _unparseable_lines(self, mission_id: str) -> int | None:
+        """How many unparseable lines the Mission's ledgers hold, as the overview reports them (the 409 body names none)."""
+        try:
+            overview = self.mission_overview(mission_id)
+        except StatusReadRefused:
+            return None
+        counts = [count for count in (overview.unparseable_lines, overview.mission_ledger_unparseable_lines) if count is not None]
+        return sum(counts) if counts else None
+
+    def _missions(self) -> Any:
+        if self._api is None:
+            import openkitty_events_mission_status_client as client
+
+            endpoint = self._endpoint_provider()
+            configuration = client.Configuration(host=endpoint.base_url, access_token=endpoint.token, retries=False)
+            self._api = client.MissionsApi(client.ApiClient(configuration))
+        return self._api

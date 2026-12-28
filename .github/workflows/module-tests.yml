@@ -139,14 +139,16 @@ jobs:
         with:
           mode: ${{ inputs.mode }}
 
-      # #6915: the pinned service extras of spec-kitty-events (contract bundles, contract tools, conformance
-      # fixtures; ~230 KB, cached on the pin hash). The glossary shard's torn-tail goldens and any shard that
-      # collects tests/contract read them, and tests/pinned_service_assets.py fails closed without them.
-      - name: Sync the pinned service extras
+      # #6915: the pinned service extras of spec-kitty-events (contract bundles and contract tools, cached on
+      # the pin hash): any shard that collects tests/contract reads them, and tests/pinned_service_assets.py
+      # fails closed without them. Since Events 13 (Mission authored-states-and-asset-guards-01MAPJKZ, T091)
+      # the host builds of both services too: tests/_support/events_services.py runs the real pinned write
+      # and read services for the status seams' tests, and fails closed without them.
+      - name: Sync the pinned services and their extras
         uses: ./.github/actions/sync-services
         with:
           python-exe: ${{ steps.warmup.outputs.venv-path }}/bin/python
-          extras-only: 'true'
+          extras-only: 'false'
 
       - name: Compute shard identifiers
         id: shard-info

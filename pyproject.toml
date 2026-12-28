@@ -79,6 +79,12 @@ dependencies = [
     # 12.0.0 spec-kitty-events is released on GitHub only; the release index
     # (below, and the index users install the CLI from) serves those releases.
     "spec-kitty-events>=12.0.0,<13",
+    # The Events 13 generated ledger clients (Option C): the only way Core reaches the write and read
+    # services' ledger routes (status/write_client.py, status/read_client.py). Released on GitHub with
+    # the v13 services and pinned at the same Events version as pins/{write,read}-service.source.yaml
+    # (the clients are strict within a major); served by the release index below.
+    "openkitty-events-mission-status-client>=13.0.0rc1,<14",
+    "openkitty-events-mission-write-client>=13.0.0rc1,<14",
     "jsonschema>=4.0",  # JSON Schema validation for mission configs
     "python-ulid>=3.0",  # ULID generation for event IDs
     "google-re2>=1.1",  # RE2 engine for linear-time regex (ReDoS prevention)
@@ -232,7 +238,8 @@ exclude = [
 "docs/changelog/CHANGELOG.md" = "CHANGELOG.md"
 
 # The release index (ADR docs/adr/4.x/2026-12-15-1): a PEP 503 view of the GitHub Releases of
-# spec-kitty-cli and spec-kitty-events, and of Charter's generated client openkitty-charter-client
+# spec-kitty-cli and spec-kitty-events (with Events' two generated ledger clients from its v13 releases),
+# and of Charter's generated client openkitty-charter-client
 # (the `charter` extra) (scripts/release/build_simple_index.py); it also keeps serving the
 # spec-kitty-services companion wheels already published, retired in ADR 2026-10-29-1 Amendment 2026-12-19.
 # Listed before PyPI, so spec-kitty-events (GitHub-released only since 12.0.0; charter 1.12.0,

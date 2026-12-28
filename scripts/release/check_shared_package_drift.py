@@ -6,6 +6,11 @@ as a direct reference. A manifest entry that also names a ``release_index`` (spe
 since 12.0.0, which is released on GitHub only and served by core's release index) must be
 locked from that index, with every locked wheel carrying the manifest's ``artifact_sha256``
 (the line of the package's release ``SHA256SUMS``).
+
+Events' two generated ledger clients (``EVENTS_LEDGER_CLIENTS``) are shared packages of the same kind,
+and they move in lockstep with the Events services Core pins: the clients are strict within a major, so
+both clients must lock the one Events release that ``pins/write-service.source.yaml`` and
+``pins/read-service.source.yaml`` name (``v13.0.0-rc.1`` is the PEP 440 ``13.0.0rc1``).
 """
 
 from __future__ import annotations
@@ -13,6 +18,7 @@ from __future__ import annotations
 import argparse
 import importlib.metadata
 import json
+import re
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
@@ -25,12 +31,12 @@ from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
 from packaging.version import Version
 
-PACKAGES = ("spec-kitty-events",)
-#: Events' two generated ledger clients (Events 13, Option C): permitted members of the release authority
-#: set. Not required; a client named anywhere (pyproject, uv.lock or the manifest) is a member, and every
-#: check a member gets applies to it: a bounded range, the lock equal to the manifest, and, when the manifest
-#: names a release index, the lock's source and wheel hash.
-PERMITTED_PACKAGES = ("openkitty-events-mission-status-client", "openkitty-events-mission-write-client")
+#: Events' generated ledger clients, released with its services (Option C).
+EVENTS_LEDGER_CLIENTS = ("openkitty-events-mission-status-client", "openkitty-events-mission-write-client")
+PACKAGES = ("spec-kitty-events", *EVENTS_LEDGER_CLIENTS)
+#: The Events service pins the ledger clients move in lockstep with.
+EVENTS_SERVICE_PINS = ("write-service", "read-service")
+_PIN_TAG_RE = re.compile(r"^tag:\s*'?\"?(?:service-)?v([0-9][^'\"\s]*)'?\"?\s*$", re.MULTILINE)
 RETIRED_PACKAGES = ("spec-kitty-runtime",)
 #: Packages this project releases itself; an emergency override of one never ships.
 OWN_PACKAGE_PREFIXES = ("spec-kitty-", "openkitty-events-")
@@ -46,6 +52,7 @@ def parse_args() -> argparse.Namespace:
         default=".kittify/release/shared-package-compatibility.json",
         help="Machine-readable release authority for shared package ranges and locks.",
     )
+    parser.add_argument("--pins-dir", default="pins", help="The service pin directory (pins/<service>.source.yaml).")
     parser.add_argument("--runtime-pyproject")
     parser.add_argument(
         "--check-installed",
@@ -315,6 +322,32 @@ def collect_release_index_lock_issues(lockfile: dict[str, object], manifest_auth
     return issues
 
 
+def pinned_events_versions(pins_dir: Path) -> dict[str, Version | None]:
+    """The Events release each service pin names, as a PEP 440 version; ``None`` when the pin is absent or unreadable."""
+    versions: dict[str, Version | None] = {}
+    for service in EVENTS_SERVICE_PINS:
+        path = pins_dir / f"{service}.source.yaml"
+        try:
+            match = _PIN_TAG_RE.search(path.read_text(encoding="utf-8"))
+            versions[service] = Version(match.group(1)) if match else None
+        except (OSError, ValueError):
+            versions[service] = None
+    return versions
+
+
+def collect_lockstep_issues(lock_versions: dict[str, str], pinned: dict[str, Version | None]) -> list[str]:
+    """Both ledger clients lock the one Events release both service pins name (the clients are strict within a major)."""
+    issues = [f"pins/{service}.source.yaml names no readable Events release tag" for service, version in pinned.items() if version is None]
+    releases = {version for version in pinned.values() if version is not None}
+    if len(releases) > 1:
+        issues.append("the Events service pins name different releases: " + ", ".join(f"{s} {v}" for s, v in pinned.items()))
+    for client in EVENTS_LEDGER_CLIENTS:
+        locked = Version(lock_versions[client])
+        if releases and locked not in releases:
+            issues.append(f"{client} uv.lock version {locked} is not the Events release the service pins name ({', '.join(map(str, sorted(releases)))})")
+    return issues
+
+
 def collect_installed_version_issues(
     lock_versions: dict[str, str],
     *,
@@ -401,11 +434,12 @@ def main() -> int:
     lock_versions = extract_lock_versions(lockfile, packages=members)
     issues.extend(collect_manifest_alignment_issues(cli_constraints, lock_versions, manifest_authority))
     issues.extend(collect_release_index_lock_issues(lockfile, manifest_authority))
+    issues.extend(collect_lockstep_issues(lock_versions, pinned_events_versions(Path(args.pins_dir))))
 
     summary: list[str] = [
         f"release train: {manifest.get('release_train', 'unknown')}",
         f"cli spec-kitty-events: {cli_constraints['spec-kitty-events']} (uv.lock {lock_versions['spec-kitty-events']})",
-        *(f"cli {package}: {cli_constraints[package]} (uv.lock {lock_versions[package]})" for package in members if package not in PACKAGES),
+        *(f"cli {client}: {cli_constraints[client]} (uv.lock {lock_versions[client]})" for client in EVENTS_LEDGER_CLIENTS),
         "cli spec-kitty-runtime: retired / not a dependency",
     ]
     for package, version in lock_versions.items():

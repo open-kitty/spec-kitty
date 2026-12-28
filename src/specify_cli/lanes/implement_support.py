@@ -36,6 +36,7 @@ from specify_cli.lanes.worktree_allocator import (
 )
 from specify_cli.mission_metadata import set_vcs_lock
 from specify_cli.paths import RUNTIME_STATE_DIR_NAME
+from specify_cli.services.launch_protocol import STORAGE_PATH_PREFIX
 from specify_cli.workspace.context import ResolvedWorkspace
 from specify_cli.workspace.context import WorkspaceContext
 
@@ -166,6 +167,9 @@ def _owned_status_prefixes(mission_slug: str) -> tuple[str, ...]:
         ".kittify/",
         f"{RUNTIME_STATE_DIR_NAME}/",
         "kitty-ops/",
+        # The Events services' storage (T089): the write service appends the ledgers there while Core runs;
+        # the user commits it, never this claim.
+        STORAGE_PATH_PREFIX,
     )
 
 

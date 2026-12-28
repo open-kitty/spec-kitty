@@ -60,7 +60,7 @@ from kernel.service_hosts import host_target, select_build
 from kernel.service_pin import PIN_SUFFIX, PINS_DIR, ServiceAsset, ServicePin, ServicePinError, ServiceTarget, load_service_pin
 from specify_cli.services.errors import ServiceRefusal, ServiceRefusalCode, remedy_for
 from specify_cli.services.host import find_java
-from specify_cli.status import SUPPORTED_PROTOCOL_VERSIONS
+from specify_cli.services.launch_protocol import SERVICE_KINDS
 
 # The constants and ``binary_env_var`` stay public (tests, the launcher and packaging name them) but are
 # not exported: only the resolution entry points are the package's cross-module surface.
@@ -84,7 +84,6 @@ _PYPROJECT = "pyproject.toml"
 _SRC_DIR = "src"
 #: The developer opt-in; honoured only as exactly ``"1"`` and only with an explicit path.
 UNPINNED_ENV = "SPEC_KITTY_SERVICE_UNPINNED"
-_WRITE_SERVICE = "write-service"
 _JAR_FLAG = "-jar"
 #: Never created: stands for "no asset directory" so ``fetch_asset`` does not read the process env.
 _NO_ASSET_DIR = ".no-asset-dir"
@@ -178,11 +177,13 @@ def _load_pin(service: str) -> ServicePin:
 
 
 def _check_protocol(pin: ServicePin) -> None:
-    if pin.service != _WRITE_SERVICE or set(pin.protocol_versions) & set(SUPPORTED_PROTOCOL_VERSIONS):
+    """An Events service pin must name a protocol major this CLI speaks with that service (write 2, read 1)."""
+    kind = SERVICE_KINDS.get(pin.service)
+    if kind is None or set(pin.protocol_versions) & set(kind.protocol_versions):
         return
     raise ServiceRefusal(
         ServiceRefusalCode.VERSION_MISMATCH,
-        f"the pinned {pin.service} {pin.tag} speaks protocol {list(pin.protocol_versions)}; this CLI speaks {list(SUPPORTED_PROTOCOL_VERSIONS)}",
+        f"the pinned {pin.service} {pin.tag} speaks protocol {list(pin.protocol_versions)}; this CLI speaks {list(kind.protocol_versions)} with it",
         remedy_for(ServiceRefusalCode.VERSION_MISMATCH),
     )
 

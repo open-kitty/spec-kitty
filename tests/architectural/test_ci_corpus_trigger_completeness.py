@@ -117,7 +117,6 @@ _CORPUS_MARKED_MODULES = frozenset(
         "tests/architectural/test_no_unsandboxed_agent_dispatch.py",
         "tests/contract/test_example_round_trip.py",
         "tests/contract/test_mission_status_artifacts.py",
-        "tests/contract/test_mission_status_conformance.py",
         "tests/contract/test_mission_status_detail.py",
         "tests/contract/test_mission_status_drift.py",
         "tests/contract/test_mission_status_ops.py",

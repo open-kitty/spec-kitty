@@ -35,6 +35,7 @@ def _add_to_release(release_dir: Path, name: str, data: bytes) -> str:
     digest = sha256_file(path)
     with (release_dir / SUMS_FILE).open("a", encoding="utf-8") as sums:
         sums.write(f"{digest}  {name}\n")
+    (release_dir / f"{name}.sha256").write_text(f"{digest}  {name}\n", encoding="utf-8")
     return digest
 
 
@@ -61,7 +62,7 @@ def _vendor(
     tag: str = TAG,
     repository: str | None = _FROM_PIN,
     commit: str | None = FIXTURE_COMMIT,
-    protocol_versions: Sequence[int] = (1,),
+    protocol_versions: Sequence[int] | None = None,
     asset_prefix: str | None = None,
     verify_attestation: bool = True,
 ) -> vendor_module.VendorResult:
@@ -71,7 +72,7 @@ def _vendor(
         tag=tag,
         repository=pin.repository if repository == _FROM_PIN else repository,
         commit=commit,
-        protocol_versions=protocol_versions,
+        protocol_versions=pin.protocol_versions if protocol_versions is None else protocol_versions,
         asset_prefix_override=asset_prefix,
         core_version=CORE,
         verify_attestation=verify_attestation,
@@ -93,7 +94,7 @@ def test_vendor_writes_the_expected_pin(repo: Path, release: tuple[ServicePin, P
     pin, release_dir = release
     contracts = _add_to_release(release_dir, "contract-bundles-0.1.0.tar.gz", b"contracts")
     tools = _add_to_release(release_dir, "contract-tools-0.1.0.tar.gz", b"tools")
-    fixtures = _add_to_release(release_dir, "conformance-fixtures-0.1.0.tar.gz", b"fixtures")
+    _add_to_release(release_dir, "conformance-fixtures-0.1.0.tar.gz", b"fixtures")
 
     result = _vendor(repo, pin)
 
@@ -103,7 +104,6 @@ def test_vendor_writes_the_expected_pin(repo: Path, release: tuple[ServicePin, P
         extras={
             "contracts": ServiceAsset("contract-bundles-0.1.0.tar.gz", contracts),
             "contract_tools": ServiceAsset("contract-tools-0.1.0.tar.gz", tools),
-            "fixtures": ServiceAsset("conformance-fixtures-0.1.0.tar.gz", fixtures),
         },
     )
     reference = tmp_path / "reference" / "write-service.source.yaml"
@@ -111,7 +111,8 @@ def test_vendor_writes_the_expected_pin(repo: Path, release: tuple[ServicePin, P
     write_service_pin(expected, reference)
     assert pin_path(repo, "write-service").read_bytes() == reference.read_bytes()
     assert load_service_pin(pin_path(repo, "write-service")) == result.pin
-    assert result.ignored == ()
+    # Events 13 publishes no conformance-fixtures asset; one a release still carries maps to no pin field.
+    assert result.ignored == ("conformance-fixtures-0.1.0.tar.gz",)
 
 
 def test_an_existing_lockfile_keeps_its_requires_core(repo: Path, release: tuple[ServicePin, Path]) -> None:
@@ -186,14 +187,14 @@ def test_an_unknown_asset_in_sha256sums_is_ignored(repo: Path, release: tuple[Se
 
 
 def test_targets_the_service_lacks_are_omitted_never_borrowed_from_another_service(repo: Path, tmp_path: Path) -> None:
-    """The release carries both Java services; write-service has no macos-arm64 build and no jar."""
+    """The release carries both Java services; write-service has no linux-arm64 build and no jar."""
     root = tmp_path / "both"
     write_pin, _ = build_release(root, tag=TAG, assets={ServiceTarget.LINUX_X64: b"write"})
     read_pin, _ = build_release(
         root,
         service="read-service",
         tag=TAG,
-        assets={ServiceTarget.LINUX_X64: b"read", ServiceTarget.MACOS_ARM64: b"read-mac", ServiceTarget.JVM: b"read-jar"},
+        assets={ServiceTarget.LINUX_X64: b"read", ServiceTarget.LINUX_ARM64: b"read-arm", ServiceTarget.JVM: b"read-jar"},
     )
 
     result = _vendor(repo, write_pin)
@@ -219,14 +220,14 @@ def test_the_read_service_is_vendored_from_its_own_builds(repo: Path, tmp_path: 
 
 def test_a_build_of_another_version_is_ignored(repo: Path, release: tuple[ServicePin, Path]) -> None:
     pin, release_dir = release
-    _add_to_release(release_dir, "command-cli-0.2.0-macos-arm64", b"newer")
+    _add_to_release(release_dir, "command-cli-0.2.0-linux-arm64", b"newer")
     _add_to_release(release_dir, "contract-bundles-0.0.9.tar.gz", b"older")
 
     result = _vendor(repo, pin)
 
-    assert ServiceTarget.MACOS_ARM64 not in result.pin.assets
+    assert ServiceTarget.LINUX_ARM64 not in result.pin.assets
     assert result.pin.extras == {}
-    assert set(result.ignored) == {"command-cli-0.2.0-macos-arm64", "contract-bundles-0.0.9.tar.gz"}
+    assert set(result.ignored) == {"command-cli-0.2.0-linux-arm64", "contract-bundles-0.0.9.tar.gz"}
 
 
 def test_a_near_miss_name_is_ignored(repo: Path, release: tuple[ServicePin, Path]) -> None:
@@ -258,7 +259,7 @@ def test_a_pre_release_tag_maps_its_version(repo: Path, tmp_path: Path) -> None:
     assert result.pin.assets[ServiceTarget.LINUX_X64].name == "command-cli-0.1.0-rc.1-linux-x64"
 
 
-@pytest.mark.parametrize("tag", ["v0.1.0", "service-v0.1", "service-v0.1.0+build", "service-v0.1.0-"])
+@pytest.mark.parametrize("tag", ["release-v0.1.0", "0.1.0", "service-v0.1", "service-v0.1.0+build", "service-v0.1.0-"])
 def test_a_malformed_tag_is_a_usage_error(repo: Path, release: tuple[ServicePin, Path], tag: str) -> None:
     pin, _ = release
     with pytest.raises(VendorError) as excinfo:
@@ -614,4 +615,54 @@ def test_a_credentialed_repository_is_a_usage_error_without_echoing_it(repo: Pat
 def test_vendor_reports_the_native_targets_the_release_lacks(repo: Path, release: tuple[ServicePin, Path]) -> None:
     pin, _ = release
     result = _vendor(repo, pin)
-    assert result.absent_targets == (ServiceTarget.LINUX_ARM64, ServiceTarget.MACOS_ARM64, ServiceTarget.WINDOWS_X64)
+    assert result.absent_targets == (ServiceTarget.LINUX_ARM64, ServiceTarget.WINDOWS_X64)
+
+
+# -- the per-asset checksum file (spec-kitty-events 13 publishes one beside every asset) ------------
+
+
+def test_a_v_line_tag_is_vendored(repo: Path, tmp_path: Path) -> None:
+    """spec-kitty-events' one ``v*`` release line (13.0.0 on): ``<prefix>-<ver>`` is the tag without ``v``."""
+    pin, _ = build_release(tmp_path / "v-line", tag="v13.0.0-rc.1", assets={ServiceTarget.LINUX_X64: b"write", ServiceTarget.JVM: b"jar"})
+
+    result = _vendor(repo, pin, tag="v13.0.0-rc.1")
+
+    assert result.pin.tag == "v13.0.0-rc.1"
+    assert {asset.name for asset in result.pin.assets.values()} == {"command-cli-13.0.0-rc.1-linux-x64", "command-cli-13.0.0-rc.1.jar"}
+
+
+def test_a_missing_per_asset_checksum_refuses_and_writes_nothing(repo: Path, release: tuple[ServicePin, Path]) -> None:
+    pin, release_dir = release
+    before = _seed_lockfile(repo, pin)
+    (release_dir / f"{pin.assets[ServiceTarget.LINUX_X64].name}.sha256").unlink()
+
+    with pytest.raises(VendorError) as excinfo:
+        _vendor(repo, pin)
+
+    assert excinfo.value.code == "SERVICE_VENDOR_RELEASE_UNAVAILABLE"
+    assert pin_path(repo, "write-service").read_bytes() == before
+
+
+def test_a_per_asset_checksum_that_disagrees_with_sha256sums_refuses(repo: Path, release: tuple[ServicePin, Path]) -> None:
+    pin, release_dir = release
+    before = _seed_lockfile(repo, pin)
+    name = pin.assets[ServiceTarget.LINUX_X64].name
+    (release_dir / f"{name}.sha256").write_text(f"{'0' * 64}  {name}\n", encoding="utf-8")
+
+    with pytest.raises(VendorError) as excinfo:
+        _vendor(repo, pin)
+
+    assert excinfo.value.code == "SERVICE_VENDOR_DIGEST_MISMATCH"
+    assert pin_path(repo, "write-service").read_bytes() == before
+
+
+def test_a_per_asset_checksum_naming_another_asset_refuses(repo: Path, release: tuple[ServicePin, Path]) -> None:
+    pin, release_dir = release
+    name = pin.assets[ServiceTarget.LINUX_X64].name
+    digest = pin.assets[ServiceTarget.LINUX_X64].sha256
+    (release_dir / f"{name}.sha256").write_text(f"{digest}  other-file\n", encoding="utf-8")
+
+    with pytest.raises(VendorError) as excinfo:
+        _vendor(repo, pin)
+
+    assert excinfo.value.code == "SERVICE_VENDOR_RELEASE_INVALID"

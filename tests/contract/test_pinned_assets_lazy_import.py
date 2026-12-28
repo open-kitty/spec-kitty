@@ -22,7 +22,7 @@ import pytest
 pytestmark = [pytest.mark.contract, pytest.mark.fast]
 
 ROOT = Path(__file__).resolve().parents[2]
-_MARKERS = ("pinned_service_assets", "_mission_status_payloads", "_mission_status_detail", "_mission_status_artifact_goldens")
+_MARKERS = ("pinned_service_assets", "_mission_status_payloads", "_mission_status_detail")
 
 _PROBE = r"""
 import importlib, json, sys

@@ -3,9 +3,11 @@
 The resident Java write service (ADR 2026-10-22-1) is reached over loopback
 HTTP. Its contract is the ``mission-write`` module of spec-kitty-events
 ``contracts/``, bundled in the pinned ``contract-bundles`` release asset; this module is
-the CLI's typed view of it: the protocol constants, the refusal vocabulary,
-the request shapes the EventBridge client sends, the response shapes it reads,
-version negotiation and the endpoint file that names the running service.
+the CLI's Events 12 era typed view of it: the refusal vocabulary, the request shapes
+the EventBridge client sends and the response shapes it reads. WP06 of Mission
+authored-states-and-asset-guards-01MAPJKZ deletes these ledger shapes with the old write
+path. The launch shapes (handshake, health, the endpoint file, protocol negotiation) moved
+to ``specify_cli.services.launch_protocol`` and follow ``contracts/service-launch`` (T092).
 
 There is no transport here. The client adapter that sends these shapes binds
 behind the EventBridge port (``runtime.next._internal_runtime.events.
@@ -20,22 +22,14 @@ the status package gains no import cycle (issue #6675, design note 2).
 from __future__ import annotations
 
 import enum
-import errno
-import hashlib
-import json
-import os
-import re
-import stat
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 from kernel.meta_decode import MetaDecodeError, decode_meta
-from kernel.paths import is_windows
 from specify_cli.core.constants import KITTY_SPECS_DIR
-from specify_cli.core.errors import StructuredError
 from specify_cli.meta_keys import COORDINATION_BRANCH_KEY
 
 if TYPE_CHECKING:
@@ -48,40 +42,15 @@ __all__ = [
     "PROTOCOL_ONLY_CODES",
     "PROTOCOL_ONLY_REASONS",
     "REASON_CODE",
-    "WRITE_PROTOCOL_HEADER",
     "AnnotationRequest",
     "StatusLogRepairRequest",
     "TransitionBatch",
-    "endpoint_file_path",
-    "negotiate_protocol_version",
-    "read_endpoint_file",
-    "repository_id",
     "transition_unit_from",
 ]
 
-WRITE_PROTOCOL_HEADER = "Spec-Kitty-Write-Protocol"
-SUPPORTED_PROTOCOL_VERSIONS: tuple[int, ...] = (1,)
-
-# The contract's server prefix (``contracts/mission-write/openapi.yaml`` declares
-# ``servers: [{url: /api/v1}]``), so every operation is served at this prefix plus the
-# path the contract lists. It is defined once, here, and every client path is derived
-# from it (#6910); a bare path is what the real service answers with 404.
-API_PREFIX = "/api/v1"
-HANDSHAKE_PATH = f"{API_PREFIX}/handshake"
-HEALTH_PATH = f"{API_PREFIX}/health"
-SHUTDOWN_PATH = f"{API_PREFIX}/shutdown"
 
 REASON_URN_PREFIX = "urn:spec-kitty:write-refusal:"
 MAX_BATCH_UNITS = 64
-
-ENDPOINT_DIRECTORY = "spec-kitty-write-service"
-ENDPOINT_FILE = "endpoint.json"
-ENDPOINT_SCHEMA_VERSION = 1
-ENDPOINT_HOST = "127.0.0.1"
-ENDPOINT_MAX_BYTES = 64 * 1024
-TOKEN_MIN_LENGTH = 43  # 32 random bytes, URL-safe base64 without padding
-_TOKEN_ALPHABET = re.compile(r"[A-Za-z0-9_-]+")
-_PRIVATE_MODE_MASK = 0o077
 
 
 class ProtocolShapeError(ValueError):
@@ -446,14 +415,6 @@ def _string_tuple(wire: Mapping[str, Any], name: str) -> tuple[str, ...]:
     return tuple(values)
 
 
-def _versions(values: Sequence[Any], name: str) -> tuple[int, ...]:
-    if not values or not all(isinstance(value, int) and not isinstance(value, bool) and value >= 1 for value in values):
-        raise ProtocolShapeError(f"field {name!r} must be a non-empty list of positive integers")
-    if any(earlier >= later for earlier, later in zip(values, values[1:], strict=False)):
-        raise ProtocolShapeError(f"field {name!r} must be strictly ascending")
-    return tuple(values)
-
-
 @dataclass(frozen=True)
 class DurabilityAck:
     """The unit was appended in one write and synced before this answer."""
@@ -501,25 +462,6 @@ class BatchDurabilityAck:
         if fsyncs != (0 if all(unit.replayed for unit in units) else 1):
             raise ProtocolShapeError("a batch is synced once, or not at all when every unit was replayed")
         return cls(units=units, fsyncs=fsyncs)
-
-
-@dataclass(frozen=True)
-class Handshake:
-    """What the running service is, and which protocol majors it speaks."""
-
-    protocol_versions: tuple[int, ...]
-    service_version: str
-    instance_id: str
-    repository_id: str
-
-    @classmethod
-    def from_wire(cls, wire: Mapping[str, Any]) -> Handshake:
-        return cls(
-            protocol_versions=_versions(_field(wire, "protocolVersions", list), "protocolVersions"),
-            service_version=_field(wire, "serviceVersion", str),
-            instance_id=_field(wire, "instanceId", str),
-            repository_id=_field(wire, "repositoryId", str),
-        )
 
 
 class StatusLogRepairAction(enum.StrEnum):
@@ -572,24 +514,6 @@ class StatusLogRepairAck:
         )
 
 
-HEALTH_STATUSES = frozenset({"ready", "draining"})
-
-
-@dataclass(frozen=True)
-class Health:
-    """Liveness for the launcher (#6676)."""
-
-    status: str
-    instance_id: str
-
-    @classmethod
-    def from_wire(cls, wire: Mapping[str, Any]) -> Health:
-        status = _field(wire, "status", str)
-        if status not in HEALTH_STATUSES:
-            raise ProtocolShapeError(f"unknown health status {status!r}")
-        return cls(status=status, instance_id=_field(wire, "instanceId", str))
-
-
 @dataclass(frozen=True)
 class WriteRefusal:
     """A refusal: the shared problem shape with a code, its fixed status and, for a guard, a reason.
@@ -617,175 +541,3 @@ class WriteRefusal:
         reason = _REASON_BY_URN.get(type_uri) if isinstance(type_uri, str) else None
         detail = wire.get("detail")
         return cls(code=code, status=status, title=_field(wire, "title", str), detail=detail if isinstance(detail, str) else None, reason=reason)
-
-
-def negotiate_protocol_version(server_versions: Sequence[int]) -> int:
-    """The highest protocol major both sides speak, or :class:`ProtocolShapeError`."""
-    common = set(server_versions) & set(SUPPORTED_PROTOCOL_VERSIONS)
-    if not common:
-        raise ProtocolShapeError(f"no common protocol version: the service speaks {sorted(server_versions)}, the CLI {list(SUPPORTED_PROTOCOL_VERSIONS)}")
-    return max(common)
-
-
-def repository_id(git_common_dir: Path) -> str:
-    """The identity a service reports for its clone: SHA-256 of the git common dir's real path.
-
-    The path is the resolved path in forward-slash form (``Path.resolve().as_posix()``),
-    UTF-8 encoded, case as the file system reports it; ADR 2026-10-27-1 D-4.
-    """
-    return hashlib.sha256(git_common_dir.resolve().as_posix().encode("utf-8")).hexdigest()  # noqa: TID251 -- protocol identity of a clone, not a charter hash
-
-
-# -- endpoint file ------------------------------------------------------------
-
-
-class EndpointRefusalCode(enum.StrEnum):
-    """Why the endpoint file cannot be trusted; the write then refuses (fail closed)."""
-
-    MISSING = "WRITE_SERVICE_ENDPOINT_MISSING"
-    MALFORMED = "WRITE_SERVICE_ENDPOINT_MALFORMED"
-    EXPOSED = "WRITE_SERVICE_ENDPOINT_EXPOSED"
-    NOT_LOOPBACK = "WRITE_SERVICE_ENDPOINT_NOT_LOOPBACK"
-
-
-class EndpointFileError(StructuredError):
-    """The endpoint file is missing, malformed, readable by others, or names a non-loopback host.
-
-    The message never carries the token or a field value from the file.
-    """
-
-    def __init__(self, code: EndpointRefusalCode, message: str) -> None:
-        super().__init__(message)
-        self.error_code = code.value
-
-
-@dataclass(frozen=True)
-class WriteServiceEndpoint:
-    """The running service of one clone, as its endpoint file names it."""
-
-    host: str
-    port: int
-    token: str = field(repr=False)
-    instance_id: str
-    pid: int
-    protocol_versions: tuple[int, ...]
-    started_at: str
-
-
-def endpoint_file_path(git_common_dir: Path) -> Path:
-    """Where the service of the clone with this git common dir writes its endpoint file."""
-    return git_common_dir / ENDPOINT_DIRECTORY / ENDPOINT_FILE
-
-
-def _refuse_exposed(file_stat: os.stat_result, directory_stat: os.stat_result) -> None:
-    """Refuse a handle that is not a private regular file of this user in a private directory."""
-    if not stat.S_ISREG(file_stat.st_mode):
-        raise EndpointFileError(EndpointRefusalCode.EXPOSED, "the endpoint file is not a regular file")
-    if is_windows():  # an owner-only ACL is the service's duty; Windows exposes no mode bits or uid to check
-        return
-    if file_stat.st_mode & _PRIVATE_MODE_MASK or directory_stat.st_mode & _PRIVATE_MODE_MASK:
-        raise EndpointFileError(EndpointRefusalCode.EXPOSED, "the endpoint file or its directory is readable by other users")
-    if file_stat.st_uid != os.getuid():
-        raise EndpointFileError(EndpointRefusalCode.EXPOSED, "the endpoint file belongs to another user")
-
-
-def _open_private(path: Path) -> int:
-    """Open the endpoint file once, never following a final symbolic link, or refuse by name."""
-    try:
-        # Judged on lstat before any open: a FIFO or a device would block the open itself.
-        if not stat.S_ISREG(path.lstat().st_mode):
-            raise EndpointFileError(EndpointRefusalCode.EXPOSED, "the endpoint file is a symbolic link or not a regular file")
-        # O_NONBLOCK: a FIFO swapped in after the lstat opens without blocking and is refused on fstat.
-        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
-        return os.open(path, flags)
-    except FileNotFoundError:
-        raise EndpointFileError(EndpointRefusalCode.MISSING, "no write service endpoint file; the service is not running") from None
-    except OSError as exc:
-        # ELOOP is O_NOFOLLOW meeting a link swapped in after the lstat.
-        code = EndpointRefusalCode.EXPOSED if exc.errno == errno.ELOOP else EndpointRefusalCode.MALFORMED
-        raise EndpointFileError(code, f"the endpoint file cannot be opened ({exc.strerror or type(exc).__name__})") from None
-
-
-_UNDECODABLE = object()
-
-
-def _decode(raw: bytes) -> Any:
-    """Parse the endpoint file, refusing outside the handler.
-
-    A decode error carries the whole file text, token included, so the refusal is
-    raised after the ``except`` block: it has no ``__cause__`` and no ``__context__``.
-    """
-    try:
-        document: Any = json.loads(raw.decode("utf-8"))
-    except (ValueError, RecursionError):
-        # ValueError covers UnicodeDecodeError, JSONDecodeError and an integer past the digit limit;
-        # RecursionError a pathologically nested document.
-        document = _UNDECODABLE
-    if document is _UNDECODABLE:
-        raise EndpointFileError(EndpointRefusalCode.MALFORMED, "the endpoint file is not JSON")
-    return document
-
-
-def _load(path: Path) -> dict[str, Any]:
-    descriptor = _open_private(path)
-    try:
-        _refuse_exposed(os.fstat(descriptor), path.parent.lstat())
-        with os.fdopen(descriptor, "rb") as handle:
-            descriptor = -1
-            raw = handle.read(ENDPOINT_MAX_BYTES + 1)
-    except OSError as exc:
-        raise EndpointFileError(EndpointRefusalCode.MALFORMED, f"the endpoint file cannot be read ({exc.strerror or type(exc).__name__})") from None
-    finally:
-        if descriptor >= 0:
-            os.close(descriptor)
-    if len(raw) > ENDPOINT_MAX_BYTES:
-        raise EndpointFileError(EndpointRefusalCode.MALFORMED, "the endpoint file is too large")
-    document = _decode(raw)
-    if not isinstance(document, dict):
-        raise EndpointFileError(EndpointRefusalCode.MALFORMED, "the endpoint file is not a JSON object")
-    return document
-
-
-def _malformed(name: str) -> EndpointFileError:
-    return EndpointFileError(EndpointRefusalCode.MALFORMED, f"the endpoint file's {name!r} is missing or invalid")
-
-
-def _endpoint_from(document: Mapping[str, Any]) -> WriteServiceEndpoint:
-    schema_version = document.get("schema_version")
-    if type(schema_version) is not int or schema_version != ENDPOINT_SCHEMA_VERSION:
-        raise _malformed("schema_version")
-    host = document.get("host")
-    if not isinstance(host, str):
-        raise _malformed("host")
-    if host != ENDPOINT_HOST:
-        raise EndpointFileError(EndpointRefusalCode.NOT_LOOPBACK, f"the endpoint file must name {ENDPOINT_HOST}")
-    port = document.get("port")
-    if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
-        raise _malformed("port")
-    token = document.get("token")
-    if not isinstance(token, str) or len(token) < TOKEN_MIN_LENGTH or not _TOKEN_ALPHABET.fullmatch(token):
-        raise _malformed("token")
-    instance_id = document.get("instance_id")
-    pid = document.get("pid")
-    started_at = document.get("started_at")
-    versions = document.get("protocol_versions")
-    if not isinstance(instance_id, str) or not instance_id:
-        raise _malformed("instance_id")
-    if not isinstance(pid, int) or isinstance(pid, bool):
-        raise _malformed("pid")
-    if not isinstance(started_at, str):
-        raise _malformed("started_at")
-    try:
-        protocol_versions = _versions(versions if isinstance(versions, list) else [], "protocol_versions")
-    except ProtocolShapeError:
-        raise _malformed("protocol_versions") from None
-    return WriteServiceEndpoint(host, port, token, instance_id, pid, protocol_versions, started_at)
-
-
-def read_endpoint_file(path: Path) -> WriteServiceEndpoint:
-    """Read the endpoint file, refusing anything that could send a write to the wrong process.
-
-    Every refusal is an :class:`EndpointFileError` with a code; no OS error escapes and no
-    refusal chains an exception that could hold the file text.
-    """
-    return _endpoint_from(_load(path))

@@ -513,6 +513,37 @@ def test_dirty_paths_real_claim_list_accepts_next_bookkeeping(tmp_path: Path, se
     assert dirty_paths(repo, owned_prefixes=_owned_status_prefixes(_SLUG)) == []
 
 
+def _tracked_ledger_appended(repo: Path) -> None:
+    """The write service appended a row to a ledger the user committed (T089)."""
+    _commit_file(repo, "kitty-events/01M5Z6N54A59R5FVKJRAGZNTVK/status.events.jsonl")
+    _append_line(repo, "kitty-events/01M5Z6N54A59R5FVKJRAGZNTVK/status.events.jsonl")
+
+
+def _untracked_storage(repo: Path) -> None:
+    """A storage folder the user has not committed yet: git collapses it to ``kitty-events/``."""
+    _write_file(repo, "kitty-events/01M5Z6N54A59R5FVKJRAGZNTVK/status.events.jsonl")
+
+
+@pytest.mark.parametrize("setup", [_tracked_ledger_appended, _untracked_storage], ids=["ledger-tracked-modified", "storage-untracked"])
+def test_the_events_service_storage_never_refuses_a_claim(tmp_path: Path, setup: Callable[[Path], None]) -> None:
+    """The services write ``kitty-events/`` while Core runs; it is not a user edit the claim must refuse."""
+    repo = tmp_path / "repo"
+    _init_repo(repo)
+    setup(repo)
+    assert _git(repo, "status", "--porcelain"), "setup left nothing dirty"
+
+    assert _claim_dirty_paths(repo, _SLUG) == []
+
+
+def test_a_lookalike_of_the_service_storage_still_refuses_a_claim(tmp_path: Path) -> None:
+    """Control: only the repository-root ``kitty-events/`` is the storage; ``src/kitty-events/`` is user code."""
+    repo = tmp_path / "repo"
+    _init_repo(repo)
+    _write_file(repo, "src/kitty-events/notes.txt")
+
+    assert _claim_dirty_paths(repo, _SLUG) == ["src/"]
+
+
 def _lookalike_ops(repo: Path) -> str:
     _commit_file(repo, "src/kitty-ops/.keep")
     _write_file(repo, "src/kitty-ops/notes.txt")

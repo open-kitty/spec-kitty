@@ -18,7 +18,6 @@ spec-kitty-events (``make sync-services``, #6915); the bundle keeps each example
 
 from __future__ import annotations
 
-import ast
 import json
 import subprocess
 from collections.abc import Iterator, Mapping
@@ -54,7 +53,6 @@ REFUSAL_EXAMPLE_CODES = (
     "WRITE_TOKEN_INVALID",
 )
 PARITY_FILE = Path(__file__).resolve().parent / "fixtures" / "mission_write_refusal_parity.yaml"
-CLIENT_SOURCE = REPO_ROOT / "src" / "specify_cli" / "services" / "client.py"
 
 OPERATIONS = {
     ("/handshake", "get"): "handshake",
@@ -153,67 +151,8 @@ def test_every_operation_requires_the_bearer_token(tree: dict[str, Any]) -> None
         assert "security" not in operation, f"{method} {path} overrides the root security requirement"
 
 
-# -- the client's transport paths (#6910) -----------------------------------------
-
-_HTTP_METHODS = frozenset({"get", "post", "put", "patch", "delete"})
-
-
-def path_violation(tree: Mapping[str, Any], path: str) -> str:
-    """Why *path* is not the contract's server url followed by a path it declares ('' when it is)."""
-    prefix = tree["servers"][0]["url"]
-    if any(path == f"{prefix}{declared}" for declared in tree["paths"]):
-        return ""
-    if not path.startswith(f"{prefix}/"):
-        return f"{path!r} is not under the contract's server prefix {prefix!r}"
-    return f"{path!r} is not {prefix!r} followed by a path the contract declares"
-
-
-def _service_paths(tree: Mapping[str, Any]) -> set[str]:
-    """The declared paths tagged ``Service``: the operations the launcher's client sends."""
-    return {
-        path for path, item in tree["paths"].items() if any("Service" in operation.get("tags", ()) for method, operation in item.items() if method in _HTTP_METHODS)
-    }
-
-
-def test_the_client_prefix_is_the_contracts_server_url(tree: dict[str, Any]) -> None:
-    assert tree["servers"][0]["url"] == wsp.API_PREFIX
-
-
-def test_every_path_the_client_sends_is_a_declared_path_under_that_prefix(tree: dict[str, Any]) -> None:
-    sent = (wsp.HANDSHAKE_PATH, wsp.HEALTH_PATH, wsp.SHUTDOWN_PATH)
-
-    assert [path_violation(tree, path) for path in sent] == ["", "", ""]
-    assert {path.removeprefix(wsp.API_PREFIX) for path in sent} == _service_paths(tree)
-
-
-@pytest.mark.parametrize(
-    "path",
-    ["/handshake", pytest.param(f"{wsp.API_PREFIX}{wsp.HANDSHAKE_PATH}", id="doubled-prefix")],
-)
-def test_the_path_check_reports_a_path_outside_the_contract(tree: dict[str, Any], path: str) -> None:
-    assert path_violation(tree, path)
-
-
-def _client_transport_arguments() -> tuple[list[ast.expr], list[str]]:
-    """The arguments the client passes to its transport (``_get``/``_request``), and the path constants among them."""
-    module = ast.parse(CLIENT_SOURCE.read_text(encoding="utf-8"))
-    arguments = [
-        argument
-        for node in ast.walk(module)
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in {"_get", "_request"}
-        for argument in node.args
-    ]
-    constants = [argument.id for argument in arguments if isinstance(argument, ast.Name) and argument.id.endswith("_PATH")]
-    return arguments, constants
-
-
-def test_the_client_sends_the_pinned_constants_and_no_path_literal(tree: dict[str, Any]) -> None:
-    """A future operation written with a literal, or with an unpinned constant, fails here (#6910)."""
-    arguments, constants = _client_transport_arguments()
-
-    assert [argument for argument in arguments if isinstance(argument, ast.Constant) and isinstance(argument.value, str)] == []
-    assert sorted(constants) == ["HANDSHAKE_PATH", "HEALTH_PATH", "SHUTDOWN_PATH"]
-    assert [path_violation(tree, getattr(wsp, name)) for name in sorted(constants)] == ["", "", ""]
+# The launch routes (/handshake, /health, /shutdown) and the client's paths moved to contracts/service-launch
+# (Events 13, #436): tests/specify_cli/services/test_launch_protocol.py checks them.
 
 
 UNVERSIONED_OPERATIONS = frozenset({"handshake", "getHealth"})
@@ -431,10 +370,8 @@ def test_a_ref_commit_without_its_coordination_branch_is_refused_by_the_contract
         ("/missions/{missionId}/work-package-transitions", "post", "201", ("DurabilityAck", {"replayed": False, "statusCommit": None}), wsp.DurabilityAck),
         ("/missions/{missionId}/work-package-transitions", "post", "201", ("DurabilityAck", {"replayed": True}), wsp.DurabilityAck),
         ("/missions/{missionId}/work-package-transitions/batch", "post", "201", ("BatchDurabilityAck", {}), wsp.BatchDurabilityAck),
-        ("/handshake", "get", "200", ("Handshake", {}), wsp.Handshake),
-        ("/health", "get", "200", ("Health", {"status": "ready"}), wsp.Health),
     ],
-    ids=["DurabilityAck.appended", "DurabilityAck.replayed", "BatchDurabilityAck.two-units", "Handshake.example", "Health.ready"],
+    ids=["DurabilityAck.appended", "DurabilityAck.replayed", "BatchDurabilityAck.two-units"],
 )
 def test_success_examples_validate_and_the_client_reads_them(
     tree: dict[str, Any], path: str, method: str, status: str, example: tuple[str, dict[str, Any]], shape: Any

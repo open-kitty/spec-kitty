@@ -98,6 +98,9 @@ def _seed_mission(tmp_path: Path, *, topology: str) -> Path:
     (feature_dir / "spec.md").write_text("# spec\n", encoding="utf-8")
     (feature_dir / "tasks" / "WP01-test.md").write_text("---\nwork_package_id: WP01\nexecution_mode: code_change\n---\n# WP01\n", encoding="utf-8")
     (feature_dir / "status.events.jsonl").write_text(_EVENT_ROW, encoding="utf-8")
+    # The Events services' storage, committed by the user (T089): a lane checkout never carries it.
+    (repo / "kitty-events" / MISSION_ID).mkdir(parents=True)
+    (repo / "kitty-events" / MISSION_ID / "status.events.jsonl").write_text(_EVENT_ROW, encoding="utf-8")
     (feature_dir / "status.json").write_text("{}\n", encoding="utf-8")
     write_lanes_json(feature_dir, _manifest(mission_branch=mission_branch))
     (repo / "src").mkdir()
@@ -129,6 +132,7 @@ def _assert_no_status_files_on_disk(repo: Path, checkout: Path, branch: str) -> 
         assert not (mission_dir / name).exists(), f"{name} is on disk in the lane checkout {checkout}"
         # C-008: the fork-time blob stays in lane history -- no deletion commit.
         _git(repo, "cat-file", "-e", f"{branch}:kitty-specs/{MISSION_SLUG}/{name}")
+    assert not (checkout / "kitty-events").exists(), f"the Events service storage is on disk in the lane checkout {checkout}"
     assert _git(checkout, "symbolic-ref", "-q", "HEAD") == f"refs/heads/{branch}", "a lane checkout is never detached"
 
 
@@ -403,7 +407,7 @@ def test_merge_status_exclusion_keeps_patterns_and_moves_negations_last() -> Non
     from specify_cli.lanes.lane_checkout import merge_status_exclusion, status_exclusion_in_place
 
     merged = merge_status_exclusion(["!kitty-specs/m-1/status.json", "/src/", ""], "m-1")
-    assert merged == ["/src/", "!kitty-specs/m-1/status.events.jsonl", "!kitty-specs/m-1/status.json"]
+    assert merged == ["/src/", "!kitty-specs/m-1/status.events.jsonl", "!kitty-specs/m-1/status.json", "!/kitty-events/"]
     assert status_exclusion_in_place(merged, "m-1")
 
 
@@ -466,4 +470,4 @@ def test_exclusion_is_applied_in_one_sparse_checkout_call(tmp_path: Path, monkey
     assert not (checkout / "kitty-specs" / MISSION_SLUG / "status.json").exists()
     patterns = _git(checkout, "sparse-checkout", "list").splitlines()
     assert patterns[0] == "/*"
-    assert patterns[-2:] == [f"!kitty-specs/{MISSION_SLUG}/status.events.jsonl", f"!kitty-specs/{MISSION_SLUG}/status.json"]
+    assert patterns[-3:] == [f"!kitty-specs/{MISSION_SLUG}/status.events.jsonl", f"!kitty-specs/{MISSION_SLUG}/status.json", "!/kitty-events/"]

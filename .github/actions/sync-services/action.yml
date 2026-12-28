@@ -1,7 +1,7 @@
 name: "Sync services"
 description: >-
   Fetches and verifies the pinned service assets (the host's native build, or
-  the jar, plus the contract and fixture extras) named by pins/*.source.yaml
+  the jar, plus the contract extras) named by pins/*.source.yaml
   into ~/.cache/spec-kitty/services, and unpacks each verified extras archive
   under its digest (#6590, #6915). With extras-only, only the extras (about
   230 KB): the conformance and golden suites read those, and only the nightly
@@ -30,8 +30,8 @@ inputs:
     default: ""
   extras-only:
     description: >-
-      "true" fetches only the extras (contract bundles, contract tools,
-      conformance fixtures), never a service build.
+      "true" fetches only the extras (contract bundles and contract tools),
+      never a service build.
     required: false
     default: "false"
 

@@ -449,27 +449,14 @@ CANONICAL_SAMPLE: list[Any] = [
 ]
 
 
-def _conformance_module() -> ModuleType:
-    from tests.contract import _mission_status_conformance as conformance
-
-    return conformance
-
-
-def test_canonical_json_agrees_byte_for_byte_with_the_conformance_module(cc: ModuleType) -> None:
-    conformance = _conformance_module()
-    for document in CANONICAL_SAMPLE:
-        assert cc.canonical_json(document) == conformance.canonical_json(document), document
-        assert cc.canonical_bytes(document) == conformance.canonical_bytes(document), document
-
-
-def test_the_canonical_sample_tells_the_three_json_knobs_apart() -> None:
+def test_the_canonical_sample_tells_the_three_json_knobs_apart(cc: ModuleType) -> None:
     """Revert rows: a copy that drops sort_keys, ensure_ascii=False or the compact separators must differ on the sample."""
     variants = {
         "sort_keys": lambda d: json.dumps(d, ensure_ascii=False, separators=(",", ":")),
         "ensure_ascii": lambda d: json.dumps(d, sort_keys=True, separators=(",", ":")),
         "separators": lambda d: json.dumps(d, sort_keys=True, ensure_ascii=False),
     }
-    reference = _conformance_module().canonical_json
+    reference = cc.canonical_json
     for label, variant in variants.items():
         assert any(variant(document) != reference(document) for document in CANONICAL_SAMPLE), label
 

@@ -2,34 +2,28 @@
 # Bump only with `spec-kitty service vendor --service <name> --tag <tag>`; never edit by hand.
 service: read-service
 repository: https://github.com/open-kitty/spec-kitty-events
-tag: service-v0.1.0-rc.5
-commit: c4ae9879fb032518153be8c32b33fa591d7a1772
+tag: v13.0.0-rc.1
+commit: 21994b003b3d7669761df015b4cf4d693a7ebe0a
 protocol_versions:
 - 1
-requires_core: '>=4.0.0rc8,<5'
+requires_core: '>=4.0.0rc10,<5'
 assets:
   jvm:
-    name: mission-status-api-0.1.0-rc.5.jar
-    sha256: 071fd2e2e15defa1d199531e6266cb8ebf0975453be289f26bc72cbb0276e8a9
+    name: mission-status-api-13.0.0-rc.1.jar
+    sha256: b0ece545185df1ce9cea4389d2d29291c9837f8c079a759fed586fd328cbe967
   linux-arm64:
-    name: mission-status-api-0.1.0-rc.5-linux-arm64
-    sha256: 5a3456e519718b6fda890c7d1f14a3567893b8e074336db408a8570edb430731
+    name: mission-status-api-13.0.0-rc.1-linux-arm64
+    sha256: 53f446deb78807a72bd50a7a2a105ca3623972c66e7f479acad51f4c5b5fea8e
   linux-x64:
-    name: mission-status-api-0.1.0-rc.5-linux-x64
-    sha256: 1ec937082db897d54cec246472990e6e4d5b9414b2d525bec4ceb85b224dcdf2
-  macos-arm64:
-    name: mission-status-api-0.1.0-rc.5-macos-arm64
-    sha256: c2481d21c17e27418e70699e5957bb118e86a8e961c5ef67cbc9b360b7084bb2
+    name: mission-status-api-13.0.0-rc.1-linux-x64
+    sha256: 969590a08b3f013e04ccb480d7da9a171fd9b9f88aa39a1b6129cd6d4e11e25c
   windows-x64:
-    name: mission-status-api-0.1.0-rc.5-windows-x64.exe
-    sha256: e3bac74755c346c34e91ee052c039a9b0518971db5a2381b544c3c8227ab21be
+    name: mission-status-api-13.0.0-rc.1-windows-x64.exe
+    sha256: 56db28a87d5fca9a562e213f410132d3e74767b02c522c7eb70575986ac3199c
 extras:
   contract_tools:
-    name: contract-tools-0.1.0-rc.5.tar.gz
-    sha256: de7679d8cd63db05f14ff3ca175a9d906ef66e16fad917951100d839fc10b660
+    name: contract-tools-13.0.0-rc.1.tar.gz
+    sha256: 8a513fa8a8569b2e51df569eec7071c5dee760807502fff6ea0d4209d040f55b
   contracts:
-    name: contract-bundles-0.1.0-rc.5.tar.gz
-    sha256: 9d1850b1a5c5e65209e6062a8fa888f27bb030af697ffab544756a3ae94975c5
-  fixtures:
-    name: conformance-fixtures-0.1.0-rc.5.tar.gz
-    sha256: a7997a17120559b52ca11d1e79381567b6960b8a6cf7c3876fbf44df9974a708
+    name: contract-bundles-13.0.0-rc.1.tar.gz
+    sha256: 036ee68635eaa47190a728a0248bd60c8dca00c9cc3e0f7904b6726fe7c3fcf5

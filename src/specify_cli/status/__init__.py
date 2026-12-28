@@ -462,25 +462,7 @@ from .mission_write import (
 # The write-service client shapes (ADR 2026-10-27-1), promoted onto the facade so the
 # service launcher, resolution and `spec-kitty service` CLI (#6590) reach them without a
 # direct status-submodule import (test_status_module_boundary.py).
-from .write_service_protocol import (
-    API_PREFIX,
-    ENDPOINT_DIRECTORY,
-    HANDSHAKE_PATH,
-    HEALTH_PATH,
-    SHUTDOWN_PATH,
-    SUPPORTED_PROTOCOL_VERSIONS,
-    WRITE_PROTOCOL_HEADER,
-    EndpointFileError,
-    EndpointRefusalCode,
-    Handshake,
-    Health,
-    ProtocolShapeError,
-    WriteServiceEndpoint,
-    endpoint_file_path,
-    negotiate_protocol_version,
-    read_endpoint_file,
-    repository_id,
-)
+from .write_service_protocol import ProtocolShapeError
 
 # The one status read door (ADR 2026-11-06-2), re-exported so callers outside the
 # status package import it from here (status module boundary, #7276).
@@ -588,23 +570,7 @@ __all__ = [
     "stamp_of",
     "window_open_of",
     "window_opener_events",
-    "API_PREFIX",
-    "ENDPOINT_DIRECTORY",
-    "HANDSHAKE_PATH",
-    "HEALTH_PATH",
-    "SHUTDOWN_PATH",
-    "SUPPORTED_PROTOCOL_VERSIONS",
-    "WRITE_PROTOCOL_HEADER",
-    "EndpointFileError",
-    "EndpointRefusalCode",
-    "Handshake",
-    "Health",
     "ProtocolShapeError",
-    "WriteServiceEndpoint",
-    "endpoint_file_path",
-    "negotiate_protocol_version",
-    "read_endpoint_file",
-    "repository_id",
     # WP05 (verdict-seam-write-unification-01KZ9Q35, out-of-map): promoted onto
     # the facade so every verdict-authority reader (tasks_verdict_persistence,
     # agent_utils.status, tasks_parsing_validation, workflow_cores/executor)

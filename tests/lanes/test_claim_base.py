@@ -835,6 +835,20 @@ def test_progression_record_commit_is_not_qualifying_work(tmp_path: Path) -> Non
     assert _has_qualifying_commit_since_claim_base(repo, base, _MISSION_SLUG) is False
 
 
+def test_a_commit_of_the_events_service_storage_is_not_qualifying_work(tmp_path: Path) -> None:
+    """Committing the ledgers the services wrote (``kitty-events/``, T089) is never a work package's evidence."""
+    from specify_cli.lanes.for_review_gate import _has_qualifying_commit_since_claim_base
+
+    repo = tmp_path / "repo"
+    _init_repo(repo)
+    base = _git(repo, "rev-parse", "HEAD")
+    _commit_file(repo, "kitty-events/01M5Z6N54A59R5FVKJRAGZNTVK/status.events.jsonl", "{}\n")
+
+    assert _has_qualifying_commit_since_claim_base(repo, base, _MISSION_SLUG) is False
+    _commit_file(repo, "src/kitty-events/real.py", "X = 1\n")  # control: a lookalike under src/ is code
+    assert _has_qualifying_commit_since_claim_base(repo, base, _MISSION_SLUG) is True
+
+
 def test_planning_artifact_work_under_mission_dir_still_qualifies(tmp_path: Path) -> None:
     """Control: a planning_artifact WP's real work IS under ``kitty-specs/<slug>/``."""
     from specify_cli.lanes.for_review_gate import _has_qualifying_commit_since_claim_base

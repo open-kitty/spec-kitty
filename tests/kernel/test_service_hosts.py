@@ -36,7 +36,8 @@ def _pin(assets: dict[ServiceTarget, ServiceAsset]) -> ServicePin:
         ("Linux", "AMD64", ServiceTarget.LINUX_X64),
         ("Linux", "aarch64", ServiceTarget.LINUX_ARM64),
         ("Linux", "arm64", ServiceTarget.LINUX_ARM64),
-        ("Darwin", "arm64", ServiceTarget.MACOS_ARM64),
+        # No service release builds a macOS native (spec-kitty-events 13): macOS runs the jar.
+        ("Darwin", "arm64", None),
         ("Windows", "AMD64", ServiceTarget.WINDOWS_X64),
         ("Windows", "x86_64", ServiceTarget.WINDOWS_X64),
         ("Darwin", "x86_64", None),
@@ -64,11 +65,11 @@ def test_select_build_prefers_the_native_build() -> None:
     )
 
 
-@pytest.mark.parametrize("host", [ServiceTarget.MACOS_ARM64, None])
+@pytest.mark.parametrize("host", [ServiceTarget.WINDOWS_X64, None])
 def test_select_build_falls_back_to_the_jar(host: ServiceTarget | None) -> None:
     assert select_build(_pin({ServiceTarget.LINUX_X64: _NATIVE, ServiceTarget.JVM: _JAR}), host) == SelectedBuild(ServiceTarget.JVM, _JAR)
 
 
-@pytest.mark.parametrize("host", [ServiceTarget.MACOS_ARM64, None])
+@pytest.mark.parametrize("host", [ServiceTarget.WINDOWS_X64, None])
 def test_select_build_is_none_without_a_native_build_or_a_jar(host: ServiceTarget | None) -> None:
     assert select_build(_pin({ServiceTarget.LINUX_X64: _NATIVE}), host) is None

@@ -1,9 +1,11 @@
 """Service pin lockfile model (``pins/<service>.source.yaml``, #6590).
 
-A pin records **which released build of a service core runs**: the ``service-v*`` tag of the
+A pin records **which released build of a service core runs**: the release tag of the
 service's own release repository, the commit it resolves to, the protocol versions the build
 speaks, the core range it needs and, per target, the release asset's file name and SHA-256
-digest (ADR 2026-10-29-1, D-3). The schema is
+digest (ADR 2026-10-29-1, D-3). Two release tag lines are accepted: spec-kitty-events' single
+``v*`` line (``v13.0.0-rc.1``, ``v13.0.0``; its ``service-v*`` line ended at 13.0.0) and the
+``service-v*`` line spec-kitty-charter still releases its service on. The schema is
 ``kitty-specs/pinned-service-binaries-01M64N66/contracts/service-pin.schema.md``.
 
 Everything is validated once, at load or construction time, into frozen value
@@ -11,7 +13,7 @@ objects, so later code (cache, launcher, vendor) never re-validates. Every
 refusal is a :class:`ServicePinError` carrying ``SERVICE_PIN_INVALID`` and a
 message that names the offending field. Messages never echo a digest and never
 echo any value longer than a short preview. A placeholder pin (tag
-``service-v0.0.0`` or an all-zero commit) refuses (C-003).
+``service-v0.0.0`` / ``v0.0.0`` or an all-zero commit) refuses (C-003).
 
 This module mirrors ``charter.offering.packs.pack_pin`` without importing it:
 ``kernel`` is the root layer and imports neither ``charter`` nor
@@ -58,8 +60,8 @@ SERVICE_PIN_INVALID = "SERVICE_PIN_INVALID"
 PINS_DIR = "pins"
 PIN_SUFFIX = ".source.yaml"
 KNOWN_SERVICES: frozenset[str] = frozenset({"write-service", "read-service", "charter-service"})
-KNOWN_EXTRAS: frozenset[str] = frozenset({"contracts", "contract_tools", "fixtures"})
-#: The deployable asset prefix of each service's builds in a ``service-v*`` release
+KNOWN_EXTRAS: frozenset[str] = frozenset({"contracts", "contract_tools"})
+#: The deployable asset prefix of each service's builds in a release
 #: (``<prefix>-<ver><target suffix>``); ``spec-kitty service vendor --asset-prefix`` overrides it.
 DEFAULT_ASSET_PREFIXES: Mapping[str, str] = types.MappingProxyType(
     {
@@ -87,10 +89,11 @@ _OPTIONAL_KEYS: frozenset[str] = frozenset({"extras"})
 _ASSET_KEYS: frozenset[str] = frozenset({"name", "sha256"})
 
 _ALLOWED_REPOSITORY_SCHEMES = ("https", "file")
-#: The agreed release tag rule, the only one (``tag_version``): an optional
-#: ``-<pre-release>`` suffix, no ``+build`` metadata.
-_TAG_RE = re.compile(r"service-v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?)")
-_PLACEHOLDER_TAG = "service-v0.0.0"
+#: The agreed release tag rule, the only one (``tag_version``): ``v<semver>`` (spec-kitty-events'
+#: one release line since 13.0.0) or ``service-v<semver>`` (spec-kitty-charter's service line), with
+#: an optional ``-<pre-release>`` suffix and no ``+build`` metadata.
+_TAG_RE = re.compile(r"(?:service-)?v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?)")
+_PLACEHOLDER_TAGS: frozenset[str] = frozenset({"service-v0.0.0", "v0.0.0"})
 _COMMIT_RE = re.compile(r"[0-9a-f]{40}")
 _PLACEHOLDER_COMMIT = "0" * 40
 _SHA256_RE = re.compile(r"[0-9a-f]{64}")
@@ -111,11 +114,14 @@ class ServicePinError(ValueError):
 
 
 class ServiceTarget(enum.StrEnum):
-    """A release target: a native host build, or the portable jar."""
+    """A release target: a native host build, or the portable jar.
+
+    The native targets are the ones the service repositories build (spec-kitty-events 13: linux-x64,
+    linux-arm64, windows-x64); any other host, macOS included, runs the jar on Java 25.
+    """
 
     LINUX_X64 = "linux-x64"
     LINUX_ARM64 = "linux-arm64"
-    MACOS_ARM64 = "macos-arm64"
     WINDOWS_X64 = "windows-x64"
     JVM = "jvm"
 
@@ -183,16 +189,16 @@ def check_repository(repository: str) -> None:
 
 
 def tag_version(tag: str) -> str | None:
-    """The release version of *tag* (``service-v0.1.0-rc.1`` gives ``0.1.0-rc.1``), or ``None`` when it is no release tag."""
+    """The release version of *tag* (``v13.0.0-rc.1`` gives ``13.0.0-rc.1``, ``service-v0.1.0`` gives ``0.1.0``), or ``None`` when it is no release tag."""
     match = _TAG_RE.fullmatch(tag)
     return None if match is None else match.group(1)
 
 
 def _check_tag(tag: str) -> None:
     if tag_version(tag) is None:
-        raise ServicePinError(f"tag: must look like service-v<major>.<minor>.<patch>[-<pre-release>]; got {_preview(tag)}")
-    if tag == _PLACEHOLDER_TAG:
-        raise ServicePinError(f"tag: {_PLACEHOLDER_TAG} is a placeholder, not a released build")
+        raise ServicePinError(f"tag: must look like v<semver> or service-v<semver> (<major>.<minor>.<patch>[-<pre-release>]); got {_preview(tag)}")
+    if tag in _PLACEHOLDER_TAGS:
+        raise ServicePinError(f"tag: {tag} is a placeholder, not a released build")
 
 
 def _check_commit(commit: str) -> None:
