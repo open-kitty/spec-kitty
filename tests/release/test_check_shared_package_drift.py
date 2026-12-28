@@ -19,6 +19,9 @@ CLIENTS = ("openkitty-events-mission-status-client", "openkitty-events-mission-w
 CLIENT_RANGE = ">=13.0.0rc1,<14"
 CLIENT_VERSION = "13.0.0rc1"
 EVENTS_TAG = "v13.0.0-rc.1"
+#: Every shared package is served by core's release index with its release hash; the default fixtures say so.
+FIXTURE_INDEX = "https://open-kitty.github.io/spec-kitty/simple/"
+FIXTURE_SHA = "a" * 64
 
 
 def write_pins(root: Path, *, write_tag: str = EVENTS_TAG, read_tag: str = EVENTS_TAG) -> None:
@@ -64,7 +67,8 @@ def write_lockfile(path: Path, *, versions: dict[str, str], client_version: str 
                 'requires-python = ">=3.11"',
                 "",
                 *[
-                    f'[[package]]\nname = "{name}"\nversion = "{version}"\nsource = {{ registry = "https://pypi.org/simple" }}\n'
+                    f'[[package]]\nname = "{name}"\nversion = "{version}"\nsource = {{ registry = "{FIXTURE_INDEX}" }}\n'
+                    f'wheels = [\n    {{ url = "https://example.invalid/{name}.whl", hash = "sha256:{FIXTURE_SHA}" }},\n]\n'
                     for name, version in versions.items()
                 ],
             ]
@@ -90,8 +94,19 @@ def write_manifest(
                         "package": "spec-kitty-events",
                         "cli_range": events_range,
                         "locked_version": events_version,
+                        "release_index": FIXTURE_INDEX,
+                        "artifact_sha256": FIXTURE_SHA,
                     },
-                    *({"package": client, "cli_range": CLIENT_RANGE, "locked_version": CLIENT_VERSION} for client in CLIENTS),
+                    *(
+                        {
+                            "package": client,
+                            "cli_range": CLIENT_RANGE,
+                            "locked_version": CLIENT_VERSION,
+                            "release_index": FIXTURE_INDEX,
+                            "artifact_sha256": FIXTURE_SHA,
+                        }
+                        for client in CLIENTS
+                    ),
                 ],
                 "retired_packages": [
                     {
@@ -427,7 +442,11 @@ def _release_index_fixture(tmp_path: Path, *, registry: str, wheel_hash: str) ->
         'version = 1\nrevision = 3\nrequires-python = ">=3.11"\n\n'
         f'[[package]]\nname = "spec-kitty-events"\nversion = "12.0.0"\nsource = {{ registry = "{registry}" }}\n'
         f'wheels = [\n    {{ url = "{_EVENTS_WHEEL}", hash = "sha256:{wheel_hash}" }},\n]\n'
-        + "".join(f'\n[[package]]\nname = "{client}"\nversion = "{CLIENT_VERSION}"\nsource = {{ registry = "https://pypi.org/simple" }}\n' for client in CLIENTS),
+        + "".join(
+            f'\n[[package]]\nname = "{client}"\nversion = "{CLIENT_VERSION}"\nsource = {{ registry = "{FIXTURE_INDEX}" }}\n'
+            f'wheels = [\n    {{ url = "https://example.invalid/{client}.whl", hash = "sha256:{FIXTURE_SHA}" }},\n]\n'
+            for client in CLIENTS
+        ),
         encoding="utf-8",
     )
     manifest = tmp_path / ".kittify" / "release" / "shared-package-compatibility.json"
@@ -505,3 +524,62 @@ def test_an_undeclared_client_is_refused(tmp_path: Path) -> None:
     result = run_check(tmp_path, "--pyproject", str(cli), "--lockfile", str(lockfile))
     assert result.returncode != 0
     assert "openkitty-events-mission-status-client" in result.stdout + result.stderr
+
+
+# -- a required client still gets every member check (planted control, from #8671) ------------------
+
+_CLIENTS = ("openkitty-events-mission-status-client", "openkitty-events-mission-write-client")
+_CLIENT_SHA = "d" * 64
+
+
+_EVERYWHERE = frozenset({"pyproject", "lock", "manifest"})
+
+
+def _clients_fixture(tmp_path: Path, *, client_hash: str = _CLIENT_SHA, named_in: frozenset[str] = _EVERYWHERE) -> list[str]:
+    """Events served by the release index, plus both ledger clients in the places *named_in* lists (all: the Events 13 shape)."""
+    args = _release_index_fixture(tmp_path, registry=_RELEASE_INDEX, wheel_hash=_RELEASE_SHA)
+    cli, lockfile = tmp_path / "pyproject.toml", tmp_path / "uv.lock"
+    write_pyproject(
+        cli, dependencies=["spec-kitty-events>=12.0.0,<13", *([f"{c}>=13.0.0rc1,<14" for c in _CLIENTS] if "pyproject" in named_in else [])], clients=False
+    )
+    with lockfile.open("a", encoding="utf-8") as handle:
+        for client in _CLIENTS if "lock" in named_in else ():
+            handle.write(
+                f'\n[[package]]\nname = "{client}"\nversion = "13.0.0rc1"\nsource = {{ registry = "{_RELEASE_INDEX}" }}\n'
+                f'wheels = [\n    {{ url = "https://example.invalid/{client}.whl", hash = "sha256:{client_hash}" }},\n]\n'
+            )
+    manifest = tmp_path / ".kittify" / "release" / "shared-package-compatibility.json"
+    document = json.loads(manifest.read_text(encoding="utf-8"))
+    others = [entry for entry in document["packages"] if entry["package"] not in _CLIENTS]
+    document["packages"] = others + [
+        {"package": c, "cli_range": ">=13.0.0rc1,<14", "locked_version": "13.0.0rc1", "release_index": _RELEASE_INDEX, "artifact_sha256": _CLIENT_SHA}
+        for c in (_CLIENTS if "manifest" in named_in else ())
+    ]
+    manifest.write_text(json.dumps(document), encoding="utf-8")
+    return args
+
+
+def test_a_ledger_client_locked_with_other_bytes_is_refused(tmp_path: Path) -> None:
+    """Planted control: a present client gets the release-index hash check every member gets."""
+    result = run_check(tmp_path, *_clients_fixture(tmp_path, client_hash="e" * 64))
+    assert result.returncode == 1
+    assert "openkitty-events-mission-status-client uv.lock wheel hashes" in result.stdout
+
+
+@pytest.mark.parametrize("package", ["spec-kitty-events", *CLIENTS])
+def test_a_manifest_entry_without_its_release_index_and_hash_is_refused(tmp_path: Path, package: str) -> None:
+    """Landing review of #8671: an entry naming neither would let its lock's source and bytes go unchecked."""
+    cli, lockfile = tmp_path / "pyproject.toml", tmp_path / "uv.lock"
+    write_pyproject(cli, dependencies=["spec-kitty-events>=4.0.0,<5.0.0"])
+    write_lockfile(lockfile, versions={"spec-kitty-events": "4.0.0"})
+    manifest = tmp_path / ".kittify" / "release" / "shared-package-compatibility.json"
+    write_manifest(manifest)
+    document = json.loads(manifest.read_text(encoding="utf-8"))
+    for entry in document["packages"]:
+        if entry["package"] == package:
+            del entry["release_index"], entry["artifact_sha256"]
+    manifest.write_text(json.dumps(document), encoding="utf-8")
+
+    result = run_check(tmp_path, "--pyproject", str(cli), "--lockfile", str(lockfile))
+    assert result.returncode == 1
+    assert f"{package}: manifest entry names no release_index and artifact_sha256" in result.stdout + result.stderr
