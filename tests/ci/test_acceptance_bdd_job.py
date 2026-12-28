@@ -69,7 +69,15 @@ def test_evidence_step_has_no_fallback(job: dict[str, Any]) -> None:
 
 
 # The shard count per OS (#7492 follow-up, operator ruling): only the slow OSes are split.
-EXPECTED_SHARDS = {"ubuntu-24.04": 1, "macos-latest": 2, "windows-latest": 3}
+# macOS was dropped on 2026-12-28 (Operator ruling): hosted macOS arm64 runners repeatedly never
+# picked the legs up, which cancelled them and turned the nightly red with no test run.
+EXPECTED_SHARDS = {"ubuntu-24.04": 1, "windows-latest": 3}
+
+
+def test_no_nightly_job_runs_on_macos(jobs: dict[str, Any]) -> None:
+    """Operator ruling 2026-12-28: no nightly leg targets a macOS runner, whose capacity left legs unstarted."""
+    on_macos = [key for key, each in jobs.items() if "macos" in str(each.get("runs-on", "")).lower() or "macos" in str(each.get("strategy", "")).lower()]
+    assert on_macos == []
 
 
 def _legs(job: dict[str, Any]) -> list[dict[str, Any]]:
@@ -220,6 +228,16 @@ def test_wip_evidence_covers_the_wip_pass_and_records_its_step_outcome(wip_job: 
     assert "--pass wip" in run and "--pass gating" not in run
     (wip,) = _steps_running(wip_job, "-Pacceptance.pass=wip")
     assert f'--wip-step-outcome "${{{{ steps.{wip["id"]}.outcome }}}}"' in run
+
+
+def test_wip_red_is_a_warning_never_a_failure(wip_job: dict[str, Any]) -> None:
+    """Operator ruling 2026-12-28: a red or timed-out @wip pass warns on the run and never fails it."""
+    (wip,) = _steps_running(wip_job, "-Pacceptance.pass=wip")
+    (warn,) = _steps_running(wip_job, "::warning")
+    assert warn["if"] == f"always() && steps.{wip['id']}.outcome != 'success'"
+    assert warn["env"]["WIP_OUTCOME"] == f"${{{{ steps.{wip['id']}.outcome }}}}"
+    assert "exit" not in warn["run"]
+    assert wip_job["steps"].index(warn) > wip_job["steps"].index(wip)
 
 
 def test_wip_results_upload_under_a_name_the_escalation_never_reads(jobs: dict[str, Any], wip_job: dict[str, Any]) -> None:

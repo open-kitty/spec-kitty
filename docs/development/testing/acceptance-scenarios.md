@@ -1,6 +1,6 @@
 ---
 title: CLI Acceptance Scenarios (Cucumber-JVM nightly)
-description: How to write, run and read the Gherkin acceptance scenarios that check the built spec-kitty CLI every night on Linux, macOS and Windows.
+description: How to write, run and read the Gherkin acceptance scenarios that check the built spec-kitty CLI every night on Linux and Windows.
 doc_status: active
 kind: How-To
 updated: '2026-11-02T00:00:00Z'
@@ -112,7 +112,7 @@ dirty one ([#7342](https://github.com/open-kitty/spec-kitty/issues/7342)).
 | Tag | Rule |
 |-----|------|
 | `@promise:<id>` | Names the promise the scenario checks. `<id>` matches `[A-Za-z0-9][A-Za-z0-9._-]*`, for example `PR-CLI-INIT-001`. Not repeated on one scenario. |
-| `@wip` | Draft or under repair. Needs `@wip-owner:<handle>` and `@wip-since:<YYYY-MM-DD>`. Runs in the separate non-gating `acceptance-bdd-wip` nightly job, which never fails a leg and nothing waits on (#7492). |
+| `@wip` | Draft or under repair. Needs `@wip-owner:<handle>` and `@wip-since:<YYYY-MM-DD>`. Runs in the separate non-gating `acceptance-bdd-wip` nightly job, which never fails a leg and nothing waits on (#7492); a red `@wip` pass shows as a warning on the run. |
 | `@wip-owner:<handle>` | Owner of the draft. `<handle>` matches `[A-Za-z0-9][A-Za-z0-9._-]*`. |
 | `@wip-since:<YYYY-MM-DD>` | Date the scenario was marked `@wip`. |
 | `@manual` | Never runs automatically. |
@@ -191,8 +191,9 @@ gradle -p acceptance-jvm test --no-daemon -Pacceptance.pass=gating
 `@wip` scenarios. The property selects the tag filter and the output folder together.
 `-Pacceptance.shard=K/N` runs shard `K` of `N` of the pass: the scenarios the tag filter would run,
 ordered by feature path and line and dealt out round-robin, so the shards are disjoint and together
-run every scenario. The nightly runs the gating pass in three shards on Windows, two on macOS and one
-on Linux.
+run every scenario. The nightly runs the gating pass in three shards on Windows and one on Linux.
+It has no macOS leg since 28 December 2026 (Operator ruling): hosted macOS runners repeatedly
+never started the legs, which turned the nightly red with no scenario run.
 
 The runner builds a wheel from your checkout with `uv build` and installs it into a
 throwaway virtual environment, so it tests your working tree as a user would install

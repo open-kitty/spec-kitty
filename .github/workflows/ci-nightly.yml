@@ -1832,8 +1832,12 @@ jobs:
   # acceptance-bdd (WP06 -- FR-010/FR-011/FR-014/NFR-001/NFR-004/NFR-005/SC-001):
   # the FIRST multi-OS nightly job. Runs the acceptance-jvm Cucumber-JVM 7
   # runner over ../tests/scenarios (read in place) under a Java 25 toolchain on
-  # Linux, macOS and Windows. `fail-fast: false` so one OS's red never cancels
-  # the other legs (matches every other matrix in this file).
+  # Linux and Windows. `fail-fast: false` so one OS's red never cancels
+  # the other legs (matches every other matrix in this file). macOS legs were
+  # dropped on 2026-12-28 (Operator ruling, as already done in other
+  # repositories): GitHub's hosted macOS arm64 runners repeatedly never picked
+  # the legs up ("The job was not acquired by Runner of type hosted"), which
+  # cancelled them and turned the nightly red with no test run, 22-28 Dec.
   #
   # Nightly-only (NFR-004: 0 per-PR JDK cost) -- it lives ONLY here, never in
   # any pull_request workflow. A red gating pass fails this job, and so the
@@ -1867,11 +1871,11 @@ jobs:
   # ---------------------------------------------------------------------------
   acceptance-bdd:
     if: (github.repository == 'open-kitty/spec-kitty' || github.event_name == 'workflow_dispatch')
-    name: Acceptance BDD (acceptance-jvm, nightly-only, 3-OS)
+    name: Acceptance BDD (acceptance-jvm, nightly-only, Linux + Windows)
     # Sharded per OS (#7492 follow-up): each leg runs shard `shard` of `shards` of the gating pass
     # (kitty.acceptance.sharding.ShardFilter: the executable scenarios in path/line order, dealt out
     # round-robin, every scenario in exactly one shard of its OS). Sized from the unsharded gating pass
-    # (nightlies 2026-11-02..10): Windows ~47 min -> 3 shards, macOS ~16-19 min -> 2, Linux ~11-15 min
+    # (nightlies 2026-11-02..10): Windows ~47 min -> 3 shards, Linux ~11-15 min
     # -> 1. Only the slow OSes are split, so the extra per-leg setup (~3 min) is paid where it buys
     # wall-clock time. Each OS's `shard` values must be exactly 1..shards (pinned by
     # tests/ci/test_acceptance_bdd_job.py).
@@ -1880,14 +1884,12 @@ jobs:
       matrix:
         include:
           - {os: ubuntu-24.04, shard: 1, shards: 1}
-          - {os: macos-latest, shard: 1, shards: 2}
-          - {os: macos-latest, shard: 2, shards: 2}
           - {os: windows-latest, shard: 1, shards: 3}
           - {os: windows-latest, shard: 2, shards: 3}
           - {os: windows-latest, shard: 3, shards: 3}
     runs-on: ${{ matrix.os }}
-    # Measured on run 38761757042 (56 gating scenarios, four at a time): Linux 6 min, macOS
-    # 16 min, Windows over 30 min (a Mission lifecycle scenario runs dozens of CLI commands,
+    # Measured on run 38761757042 (56 gating scenarios, four at a time; the macOS figure is
+    # historical, macOS was dropped 2026-12-28): Linux 6 min, macOS 16 min, Windows over 30 min (a Mission lifecycle scenario runs dozens of CLI commands,
     # 200-450 s each on Windows). Nightlies 2026-11-02..10: Windows gating 44-48 min plus about
     # 2.5 min of setup. 60 minutes leaves headroom without hiding a hang for long; it budgets the
     # gating pass only (the @wip pass has its own job, #7492). The caps were sized for one unsharded
@@ -1999,8 +2001,9 @@ jobs:
           retention-days: 30
 
   # ---------------------------------------------------------------------------
-  # acceptance-bdd-wip (#7492, FR-014): the non-gating `@wip` scenarios, on the same three
-  # OSes, in a job of their own. A WIP scenario never fails a leg, and a slow or hung @wip pass
+  # acceptance-bdd-wip (#7492, FR-014): the non-gating `@wip` scenarios, on the same OSes as
+  # the gating legs (Linux and Windows; macOS dropped 2026-12-28), in a job of their own.
+  # A WIP scenario never fails a leg, and a slow or hung @wip pass
   # can no longer spend the gating leg's job budget: on Windows the gating pass (~47 min) plus
   # the @wip pass (~11 min) ran into the shared 60-minute cap, cancelled the leg and escalated a
   # P0 with no failing test (runs 41961190305, 42748989805). Operator ruling on #7492: split,
@@ -2010,20 +2013,23 @@ jobs:
   # nightly-summary), it never escalates, the job is continue-on-error (the release gate reads the
   # run's conclusion), and the @wip step is continue-on-error with a step cap below the job cap, so
   # a timeout fails only that step and the evidence and upload steps still run. The cap is sized from the measured @wip pass (Windows 11 min, 2026-11-02..10;
-  # Linux and macOS under 6) with ~1.8x headroom, plus the 5-minute reserve for setup and upload.
+  # Linux under 6) with ~1.8x headroom, plus the 5-minute reserve for setup and upload.
+  # A red or timed-out @wip pass is reported as a warning annotation on the run (Operator ruling
+  # 2026-12-28: WIP scenarios warn, never fail). Residual: a leg GitHub never starts (no runner
+  # acquired) still marks the run failed; no workflow setting covers a job that never ran.
   # Results go to `acceptance-bdd-wip-results-<os>` (wip/ and an evidence.json whose
   # `passes_run` is ["wip"]); the name never matches the escalation's `acceptance-bdd-results-*`.
   # ---------------------------------------------------------------------------
   acceptance-bdd-wip:
     if: (github.repository == 'open-kitty/spec-kitty' || github.event_name == 'workflow_dispatch')
-    name: Acceptance BDD @wip (non-gating, 3-OS)
+    name: Acceptance BDD @wip (non-gating, Linux + Windows)
     # Job-level as well as step-level: the release gate (scripts/ci/release_nightly_gate.py) reads the
     # run's conclusion, so a failed setup, upload or job cap here must not turn the nightly red either.
     continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest, windows-latest]
+        os: [ubuntu-24.04, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
@@ -2102,6 +2108,21 @@ jobs:
           path: acceptance-jvm/build/acceptance/
           if-no-files-found: error
           retention-days: 30
+
+      # WIP scenarios warn, never fail (Operator ruling 2026-12-28): a red or timed-out @wip pass
+      # becomes a warning annotation on the run summary, and the job itself stays green.
+      - name: Warn when the @wip pass was not green
+        if: always() && steps.wip.outcome != 'success'
+        shell: bash
+        env:
+          WIP_OUTCOME: ${{ steps.wip.outcome }}
+          WIP_OS: ${{ matrix.os }}
+        run: |
+          if [ "${WIP_OUTCOME}" = "skipped" ]; then
+            echo "::warning title=Acceptance BDD @wip (${WIP_OS})::The non-gating @wip pass did not run: a setup step failed before it. WIP scenarios never fail the nightly."
+          else
+            echo "::warning title=Acceptance BDD @wip (${WIP_OS})::The non-gating @wip pass ended '${WIP_OUTCOME}'. WIP scenarios never fail the nightly; see the acceptance-bdd-wip-results-${WIP_OS} artifact."
+          fi
 
   # ---------------------------------------------------------------------------
   # acceptance-bdd-escalation (ADR 2026-10-15-1): one deduped P0 for a red

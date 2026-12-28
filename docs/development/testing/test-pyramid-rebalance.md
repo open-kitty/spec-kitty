@@ -29,7 +29,7 @@ related:
 | Contract | `tests/contract/`, `contracts/` | every pull request | published interfaces and their tools | core |
 | Integration | `tests/integration/` | nightly only (`integration-next`) | several real components together, often with internals patched, faults injected or internal state built by hand | core |
 | End-to-end (engineering) | `tests/e2e/` | per pull request only when `tests/e2e/**` changes; nightly (`e2e`) | a CLI workflow from source (`python -m specify_cli`) on Linux | core |
-| Acceptance scenarios | `tests/scenarios/**.feature` + `acceptance-jvm/` | per pull request: contract check only; nightly: run on Linux, macOS and Windows | what a user sees from the built wheel: exit code, output, files, git state | QA and core (scenarios), core (runner) |
+| Acceptance scenarios | `tests/scenarios/**.feature` + `acceptance-jvm/` | per pull request: contract check only; nightly: run on Linux and Windows (macOS dropped 2026-12-28) | what a user sees from the built wheel: exit code, output, files, git state | QA and core (scenarios), core (runner) |
 
 The shape to aim for: many unit tests, fewer integration tests, and a thin end-to-end layer, where a test that checks a promise to users is an acceptance scenario rather than a Python e2e or integration test.
 
@@ -109,7 +109,7 @@ The two P0 reproductions (`test_p0_repro_5932_*`, `test_p0_repro_5939_*`) alread
 
 ## Risks
 
-* **Windows and macOS.** A scenario proven on Linux gates three operating systems. Run the nightly by `workflow_dispatch` on the branch before merging a wave that adds path or git-state assertions.
+* **Windows.** A scenario proven on Linux gates two operating systems (Linux and Windows; macOS was dropped from the nightly on 2026-12-28). Run the nightly by `workflow_dispatch` on the branch before merging a wave that adds path or git-state assertions.
 * **Assertions lost in translation.** The ledger proves a replacement exists, not that it asserts as much. The reviewer compares the retired test with its scenario; the row's `note` must name any difference.
 * **Function-level deletions.** Removing a test function from a kept file without a row is not detected; reviewers check it.
 * **Feedback timing.** Absorbed coverage runs nightly, as it did before. A red night files one P0 through `acceptance-bdd-escalation`.

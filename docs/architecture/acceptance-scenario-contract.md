@@ -184,6 +184,11 @@ which CLI build, on which OS, in which pass produced it. The current upload does
   shard artifact of an OS to see the whole gating pass. Every shard still lists the tag-skipped
   (`@wip`, `@manual`) scenarios as skipped, so a consumer merging the shards dedupes them. This
   changes the artifact name FR-011 and ADR `2026-10-13-1` kept; spec-kitty-qa follows it.
+- **Amendment (Operator ruling, 2026-12-28).** The nightly no longer runs on macOS: the gating
+  pass runs in three shards on Windows and one on Linux, and the `@wip` job runs on Linux and
+  Windows. Hosted macOS runners repeatedly never started the legs (22 to 28 December 2026), which
+  turned the nightly red with no scenario run. There are no `acceptance-bdd-results-macos-latest-*`
+  or `acceptance-bdd-wip-results-macos-latest` artifacts any more.
 
 ## D. Fixture builders (built)
 

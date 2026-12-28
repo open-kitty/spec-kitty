@@ -1,0 +1,1 @@
+- **CI Nightly drops its macOS legs, whose hosted runners repeatedly never started, and a red `@wip` acceptance pass, which never failed the run, is now also shown as a warning (Operator ruling, 28 December 2026).**
