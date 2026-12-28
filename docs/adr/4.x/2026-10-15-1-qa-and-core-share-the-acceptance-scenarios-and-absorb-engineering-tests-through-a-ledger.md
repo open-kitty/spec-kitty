@@ -126,7 +126,7 @@ The audit behind this ADR classified all 184 files (the [inventory](../../develo
 
 By the Operator's ruling of 28 December 2026, `tests/scenarios/absorption-ledger.json`, `scripts/ci/absorption_ledger.py` and their tests are deleted. This amends decision 3 and the first Confirmation item; decisions 1, 2, 4, 5 and 6 stand.
 
-**What stays of decision 3.** An engineering test from `tests/integration` or `tests/e2e` is retired only in the pull request that adds its replacement. The feature file's header comment names the tests its scenarios absorb, and the pull request says what replaces the test and what differs. Reviewers check that the assertions carried over, as before: a scenario change asks a QA owner and a core owner (decision 1), and that rule is still checked.
+**What stays of decision 3.** An engineering test from `tests/integration` or `tests/e2e` is retired only in the pull request that adds its replacement. The feature file's header comment names the tests its scenarios absorb, and the pull request says what replaces the test and what differs. Reviewers check that the assertions carried over, as before: a scenario change asks the owners `.github/CODEOWNERS` lists for `tests/scenarios/`, and that rule is still checked.
 
 **What goes.** The rows, the frozen baseline of 184 files, the row for every deleted baseline file, and the per-PR findings.
 
@@ -138,10 +138,12 @@ By the Operator's ruling of 28 December 2026, `tests/scenarios/absorption-ledger
 - 39 of its 103 rows recorded tests whose subject was deleted from Core. Those rows carried no coverage; they needed their own row kind, a table of Operator rulings and a pointer into a second ledger of removed tests, which the same ruling retired.
 - It protected an arbitrary set: the 42 scenarios and 34 pytest tests that once replaced something could not be tagged `@wip` or removed without a ledger edit, while every other gating scenario and test could.
 
-**What is no longer checked.** Tagging an absorbing scenario `@wip` or `@manual`, or deleting it, no longer fails a pull request. Such a change is in `tests/scenarios/`, so it asks both owners for review, and a `@wip` tag must name its owner and date (ADR 2026-10-13-1).
+**What is no longer checked.** Tagging an absorbing scenario `@wip` or `@manual`, or deleting it, no longer fails a pull request. Such a change is in `tests/scenarios/`, so it asks the owners `.github/CODEOWNERS` lists for review, and a `@wip` tag must name its owner and date (ADR 2026-10-13-1).
 
 ## More Information
 
 * [Test-pyramid rebalance plan](../../development/testing/test-pyramid-rebalance.md): layers, decision rules, waves and metrics.
 * [Integration and e2e inventory](../../development/testing/integration-e2e-inventory.md): the per-file audit of 2026-10-15.
 * [CLI acceptance scenarios](../../development/testing/acceptance-scenarios.md): how to write, run and absorb.
+
+**On decision 1.** The Operator stated on 28 December 2026 that spec-kitty-qa no longer exists. This amendment does not rewrite decision 1 or the pages that still describe spec-kitty-qa as a co-owner and as the consumer of the nightly evidence; that is a separate assessment. Until it is made, "both owners" in this record reads as the owners `.github/CODEOWNERS` lists.
