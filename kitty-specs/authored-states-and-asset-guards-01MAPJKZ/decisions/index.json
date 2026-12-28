@@ -1422,6 +1422,75 @@
       "status": "resolved",
       "step_id": null,
       "summary_json": null
+    },
+    {
+      "created_at": "2026-12-28T19:19:24.762351Z",
+      "decision_id": "01MAZ1FQATWQ1W8Z00RVJNHGJZ",
+      "final_answer": "Delete in #8630 now",
+      "input_key": "pr3-interim-checks-older-definitions",
+      "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
+      "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
+      "opened_by": "stijn",
+      "options": [
+        "Leave for PR5",
+        "Delete in #8630 now"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "Delete the interim owned-file and review-independence checks for pre-v0.6.0 definitions in #8630, or leave them for PR5?",
+      "rationale": "Operator ruling 2026-12-28 (AskUserQuestion), under the no-legacy-line direction: delete the interim checks and the tests re-aimed to witness them in PR3.",
+      "resolved_at": "2026-12-28T19:19:28.827921Z",
+      "resolved_by": "stijn",
+      "slot_key": "pr3-interim-checks-older-definitions",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-28T19:19:32.821451Z",
+      "decision_id": "01MAZ1FZ6NF3FW3B6CY3W35YKH",
+      "final_answer": "Work window now",
+      "input_key": "pr3-implementation-ready-window",
+      "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
+      "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
+      "opened_by": "stijn",
+      "options": [
+        "Land interim, name T106",
+        "Work window now"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "Land the implementation-ready guard on the interim evidence window, or narrow it to the FR-025 work window in #8630?",
+      "rationale": "Operator ruling 2026-12-28 (AskUserQuestion): the guard reads the FR-024/FR-025 work window in PR3; no planning-specific window.",
+      "resolved_at": "2026-12-28T19:19:36.420966Z",
+      "resolved_by": "stijn",
+      "slot_key": "pr3-implementation-ready-window",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-28T19:19:40.212601Z",
+      "decision_id": "01MAZ1G6DMGZCEB1THXXZ82NKB",
+      "final_answer": "Verify, fix in #8630 if real",
+      "input_key": "pr3-owned-checkout-evidence-gap",
+      "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
+      "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
+      "opened_by": "stijn",
+      "options": [
+        "Verify, fix in #8630 if real",
+        "Verify, file an issue"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "Owned checkout: implementation-ready cannot compute an owned-file change and falls back; what to do?",
+      "rationale": "Operator ruling 2026-12-28 (AskUserQuestion): reproduce; if real, the guard is indeterminate (refuses) instead of falling back.",
+      "resolved_at": "2026-12-28T19:19:43.834147Z",
+      "resolved_by": "stijn",
+      "slot_key": "pr3-owned-checkout-evidence-gap",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
     }
   ],
   "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
