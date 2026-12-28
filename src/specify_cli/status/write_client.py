@@ -33,10 +33,11 @@ import json
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, TypeVar
 
 import urllib3
+
+from kernel.clock import now_utc
 
 from specify_cli.core.errors import StructuredError
 from specify_cli.services.launch_protocol import WRITE_SERVICE, ServiceEndpoint
@@ -146,7 +147,7 @@ class StatusWriteRefused(StructuredError):
 
 def sent_at_now() -> str:
     """The ``Sent-At`` of an attempt made now: RFC 3339, UTC as ``+00:00`` (the form of ``at``)."""
-    return datetime.now(UTC).isoformat(timespec="microseconds")
+    return now_utc().isoformat(timespec="microseconds")
 
 
 @dataclass(frozen=True)
