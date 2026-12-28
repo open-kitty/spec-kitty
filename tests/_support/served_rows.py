@@ -7,7 +7,7 @@ from typing import Any
 
 from ulid import ULID
 
-__all__ = ["served_history", "served_wire_page"]
+__all__ = ["serve_mission_created", "served_history", "served_wire_page"]
 
 
 def _row(mission_id: str, event_type: str, at: str, payload: Mapping[str, Any]) -> dict[str, Any]:
@@ -31,3 +31,17 @@ def served_history(mission_id: str, rows: Iterable[tuple[str, str, Mapping[str, 
 
     page = MissionHistoryPage.from_dict(served_wire_page(mission_id, rows))
     return History(tuple(page.rows), ())
+
+
+#: The ``MissionCreated`` payload fields a Mission's ``meta.json`` records at create.
+_CREATED_FIELDS = ("mission_slug", "mission_type", "friendly_name", "purpose_tldr", "purpose_context", "target_branch", "created_at")
+
+
+def serve_mission_created(ledger: Any, meta: Mapping[str, Any]) -> None:
+    """Supply, by hand from ``meta.json``, the one ``MissionCreated`` row create wrote (the read the resume probe makes).
+
+    Built from the Mission's own creation metadata, never from what the stand-in recorded.
+    """
+    payload = {**{field: meta[field] for field in _CREATED_FIELDS}, "mission_number": None, "wp_count": 0}
+    mission_id = str(meta["mission_id"])
+    ledger.serve("mission_history", mission_id, served_history(mission_id, [("MissionCreated", str(meta["created_at"]), payload)]))

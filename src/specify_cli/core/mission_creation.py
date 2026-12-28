@@ -798,6 +798,20 @@ def _create_mission_core_impl(
         rollback_journal=_rollback_journal,
     )
 
+    # The ledger-starting write (FR-004) precedes the commits, as the creation rows always did: a
+    # create whose commit then fails keeps a scaffold the resume probe finds (#7494), with its ledger.
+    _emit_create_events(
+        feature_dir=scaffold.feature_dir,
+        mission_slug_formatted=mission_slug_formatted,
+        meta=meta_build.meta,
+        planning_branch=planning_branch,
+        resolved_root=resolved_root,
+        write_root=write_root,
+        purpose=purpose,
+        normalized_friendly_name=normalized_friendly_name,
+        spec_file=scaffold.spec_file,
+    )
+
     if coord_seed.status_dir is not None:
         # T031/T032: committed unconditionally, outside the target scaffold
         # commit's bootstrap-skip handling (FR-002a) -- a refusal here raises
@@ -813,20 +827,6 @@ def _create_mission_core_impl(
         mission_slug_formatted=mission_slug_formatted,
         planning_branch=planning_branch,
         meta=meta_build.meta,
-    )
-
-    # The ledger-starting write (FR-004) runs last, once the local create has succeeded and been
-    # committed: a create that fails earlier leaves no ledger behind (its rows cannot be taken back).
-    _emit_create_events(
-        feature_dir=scaffold.feature_dir,
-        mission_slug_formatted=mission_slug_formatted,
-        meta=meta_build.meta,
-        planning_branch=planning_branch,
-        resolved_root=resolved_root,
-        write_root=write_root,
-        purpose=purpose,
-        normalized_friendly_name=normalized_friendly_name,
-        spec_file=scaffold.spec_file,
     )
 
     result: MissionCreationResult = _build_create_result(

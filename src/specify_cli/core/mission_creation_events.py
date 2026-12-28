@@ -47,10 +47,11 @@ def _emit_create_events(
     """Write ``MissionCreated`` then ``SpecifyStarted`` to the Mission's ledger.
 
     ``MissionCreated`` is the one write that starts the ledger (FR-004), addressed by the
-    ``mission_id`` and the definition ``feature_dir`` already records. It runs after the local
-    create has been committed, so an earlier failure leaves no ledger behind. A refused or failed
-    write fails the create (:class:`MissionCreationError`, which the failure-atomic wrapper rolls
-    back). ``SpecifyStarted`` (#1067) is best-effort, as before: the specify phase entry point.
+    ``mission_id`` and the definition ``feature_dir`` already records. It runs before the create's
+    commits, so a create whose commit then fails and keeps its scaffold is resumable (#7494); a
+    create rolled back after it leaves a ledger no local Mission names (its rows cannot be taken
+    back). A refused or failed write fails the create (:class:`MissionCreationError`).
+    ``SpecifyStarted`` (#1067) is best-effort, as before: the specify phase entry point.
     """
     from specify_cli.core import mission_creation as _mc
     from specify_cli.status import SPECIFY_STARTED, _resolve_local_actor, emit_artifact_phase, emit_mission_created

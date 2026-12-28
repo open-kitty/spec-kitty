@@ -21,6 +21,9 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+
+from tests._support.ledger_harness import PredeterminedLedger
+from tests._support.served_rows import serve_mission_created
 from typer.testing import CliRunner
 
 from mission_runtime import MissionTopology
@@ -870,13 +873,12 @@ def test_resume_probe_command_rejects_unreadable_meta(tmp_path: Path) -> None:
     assert [path.name for path in (tmp_path / "kitty-specs").iterdir()] == [feature_dir.name]
 
 
-def test_explicit_research_create_keeps_scaffold_meta_and_event_type_coherent(tmp_path: Path) -> None:
+def test_explicit_research_create_keeps_scaffold_meta_and_event_type_coherent(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
     """The pre-create type selection must reach every canonical creation surface.
 
     Re-pinned (coord-artifact-single-home-01M3V4BE WP06, D6): the default
-    (coord) topology seeds the creation events onto the coordination branch,
-    not ``result.feature_dir`` (#5440) -- read them back via ``git show``
-    against the coordination branch ``meta.json`` records instead.
+    (coord) topology; the ``MissionCreated`` row is the one create sent through
+    the write seam (the predetermined ledger records it).
     """
     _init_repo(tmp_path)
 
@@ -884,22 +886,22 @@ def test_explicit_research_create_keeps_scaffold_meta_and_event_type_coherent(tm
 
     meta = json.loads((result.feature_dir / "meta.json").read_text(encoding="utf-8"))
     spec = (result.feature_dir / "spec.md").read_text(encoding="utf-8")
-    coordination_branch = meta["coordination_branch"]
-    log_content = _git(tmp_path, "show", f"{coordination_branch}:kitty-specs/{result.mission_slug}/status.events.jsonl").stdout
-    events = [json.loads(line) for line in log_content.splitlines() if line.strip()]
-    created = next(event for event in events if event["event_type"] == "MissionCreated")
+    sent = [row.actual_instance for _what, _mission, request, _key in predetermined_ledger.writes for row in request.rows]
+    created = next(row for row in sent if str(row.event_type) == "MissionCreated")
 
     assert meta["mission_type"] == "research"
     assert "# Research Specification" in spec
-    assert created["payload"]["mission_type"] == "research"
-    assert created["payload"]["mission_slug"] == meta["mission_slug"]
-    assert created["payload"]["friendly_name"] == meta["friendly_name"]
-    assert created["payload"]["purpose_tldr"] == meta["purpose_tldr"]
-    assert created["payload"]["purpose_context"] == meta["purpose_context"]
+    assert created.payload.mission_type == "research"
+    assert created.payload.mission_slug == meta["mission_slug"]
+    assert created.payload.friendly_name == meta["friendly_name"]
+    assert created.payload.purpose_tldr == meta["purpose_tldr"]
+    assert created.payload.purpose_context == meta["purpose_context"]
 
 
 @pytest.mark.parametrize("topology", [MissionTopology.COORD, MissionTopology.LANES_WITH_COORD], ids=lambda t: t.value)
-def test_resume_probe_reports_found_for_healthy_coordination_routed_create(tmp_path: Path, topology: MissionTopology) -> None:
+def test_resume_probe_reports_found_for_healthy_coordination_routed_create(
+    tmp_path: Path, topology: MissionTopology, predetermined_ledger: PredeterminedLedger
+) -> None:
     """B1 (review cycle 1, HIGH regression): a healthy coordination-routed
     create must probe ``found``/exit 0, never ``malformed``.
 
@@ -916,6 +918,7 @@ def test_resume_probe_reports_found_for_healthy_coordination_routed_create(tmp_p
     """
     _init_repo(tmp_path)
     result = _create(tmp_path, "healthy-coord", topology=topology)
+    serve_mission_created(predetermined_ledger, json.loads((result.feature_dir / "meta.json").read_text(encoding="utf-8")))
 
     runner = CliRunner()
     with (
@@ -950,7 +953,7 @@ def test_mission_created_persistence_failure_is_nonzero_and_probe_recoverable(
 
     runner = CliRunner()
     with (
-        patch("specify_cli.status.emit_mission_created_local", return_value=None),
+        patch("specify_cli.status.emit_mission_created", side_effect=RuntimeError("the write service refused the write")),
         patch("specify_cli.cli.commands.agent.mission.locate_project_root", return_value=tmp_path),
     ):
         result = runner.invoke(
@@ -981,7 +984,7 @@ def test_mission_created_persistence_failure_is_nonzero_and_probe_recoverable(
         )
 
     assert result.exit_code == 1
-    assert "Local canonical MissionCreated persistence failed" in result.output
+    assert "MissionCreated could not be recorded" in result.output
     assert _git(tmp_path, "branch", "--show-current").stdout.strip() == "main"
     assert _branch_exists(tmp_path, start_branch) is branch_preexists
     if original_start_tip is not None:
@@ -993,27 +996,9 @@ def test_mission_created_persistence_failure_is_nonzero_and_probe_recoverable(
     assert probe.exit_code == 1
     probe_payload = _json_payload_from_output(probe.output)
     assert probe_payload["resume_state"] == "malformed"
-    # Re-pinned (coord-artifact-single-home-01M3V4BE WP06, T032; corrected in
-    # review cycle 2 B1): the default (coord) topology's creation events live
-    # on the coordination surface, not the scaffold directory. The injected
-    # ``MissionCreated`` persistence failure strikes before the coordination
-    # commit, so rollback (T032) tears the just-minted coordination branch
-    # back down -- but ``meta.json`` (retained on disk for diagnosis, since
-    # this failure is NOT a disposable-refusal class) still DECLARES that now
-    # -deleted ``coordination_branch``. The probe's own B1 fix
-    # (``_status_events_log_path``) resolves the status log through the same
-    # production read authority every status read uses, so it surfaces the
-    # SPECIFIC, genuinely-diagnostic ``CoordinationBranchDeleted`` finding --
-    # never the generic "status.events.jsonl is missing" message a healthy
-    # coordination Mission would also produce if read via a hard-coded
-    # feature_dir path (the exact regression B1 fixed).
+    # The injected ``MissionCreated`` failure leaves no ledger, which is what the probe names.
     problems_text = " ".join(probe_payload["problems"])
-    assert "declared in meta.json but deleted from git" in problems_text, problems_text
-    assert "status.events.jsonl is missing" not in problems_text, (
-        "this message is now produced by EVERY coordination Mission's resume probe if the "
-        "coordination branch were ever misread as absent -- it must not mask the specific, "
-        "genuinely-diagnostic deleted-branch finding for THIS failure shape"
-    )
+    assert "the Mission has no ledger" in problems_text, problems_text
 
 
 def _install_aborting_pre_commit_hook(repo: Path) -> None:
@@ -1027,7 +1012,7 @@ def _install_aborting_pre_commit_hook(repo: Path) -> None:
 
 
 @pytest.mark.parametrize(("topology", "expected_probe"), [("coord", "not_found"), ("single_branch", "found")])
-def test_pre_commit_hook_abort_leaves_no_malformed_scaffold(tmp_path: Path, topology: str, expected_probe: str) -> None:
+def test_pre_commit_hook_abort_leaves_no_malformed_scaffold(tmp_path: Path, topology: str, expected_probe: str, predetermined_ledger: PredeterminedLedger) -> None:
     """#7494: a pre-commit hook that aborts the create commit must not leave a
     scaffold whose ``meta.json`` declares a coordination branch the rollback
     deleted. ``coord`` rolls back fully (probe ``not_found``, a retry after
@@ -1043,6 +1028,9 @@ def test_pre_commit_hook_abort_leaves_no_malformed_scaffold(tmp_path: Path, topo
             mission_app,
             ["create", "--mission-type", "software-dev", slug, "--topology", topology, "--json", *_mission_summary_args("Hook Abort")],
         )
+        # The create sent its ``MissionCreated`` before the commit failed; supply that row by hand for the probe.
+        for kept_meta in (tmp_path / "kitty-specs").glob("*/meta.json"):
+            serve_mission_created(predetermined_ledger, json.loads(kept_meta.read_text(encoding="utf-8")))
         probe = runner.invoke(
             mission_app,
             ["check-prerequisites", "--mission", slug, "--resume-probe", "--json"],

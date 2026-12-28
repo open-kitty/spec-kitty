@@ -3,8 +3,9 @@
 Pins the binding contract:
 
 * exactly one of ``--commit <full commit id, 40 or 64 hex>`` / ``--pr <int>`` (validated);
-* appends a ``FollowUpRecorded`` event attributed to ``mission_id``;
-* idempotent: re-recording the same reference is a no-op (no duplicate event);
+* sends a ``FollowUpRecorded`` row for the Mission's ``mission_id`` to the Events write service
+  (the stub records the command);
+* idempotent: when the served history already holds the reference, nothing is sent;
 * fail-closed (#1926): a follow-up is a post-mission fact — only valid once the
   mission has reached completion (merged, or all WPs terminal). A follow-up
   against a not-yet-completed mission exits non-zero and writes no event;
@@ -21,11 +22,10 @@ import pytest
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands import mission_type
-from specify_cli.status.lifecycle_events import (
-    FOLLOW_UP_RECORDED,
-    mission_event_log_path,
-    read_lifecycle_events,
-)
+from specify_cli.status.lifecycle_events import FOLLOW_UP_RECORDED
+from tests._support.events_stub import StubbedEvents
+from tests._support.mission_definition import record_mission_type
+from tests._support.served_rows import served_wire_page
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -88,6 +88,7 @@ def _make_mission(
         meta["merged_at"] = "2026-02-01T00:00:00+00:00"
         meta["merged_into"] = "main"
     (feature_dir / "meta.json").write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    record_mission_type(feature_dir)
     return feature_dir
 
 
@@ -95,51 +96,62 @@ def _invoke(repo: Path, *args: str):
     return runner.invoke(mission_type.app, list(args), env={"PWD": str(repo)})
 
 
-def _follow_ups(feature_dir: Path) -> list[dict]:
-    events = read_lifecycle_events(mission_event_log_path(feature_dir))
-    return [e for e in events if e.get("event_type") == FOLLOW_UP_RECORDED]
+def _follow_ups(stub: StubbedEvents) -> list[dict]:
+    """The ``FollowUpRecorded`` rows the command sent (``POST .../mission-rows``)."""
+    rows = [row for write in stub.write.writes("mission-rows") for row in write.body["rows"]]
+    return [row for row in rows if row.get("event_type") == FOLLOW_UP_RECORDED]
 
 
-def test_follow_up_commit_records_event(tmp_path: Path, monkeypatch) -> None:
+def test_follow_up_commit_records_event(tmp_path: Path, monkeypatch, stubbed_events: StubbedEvents) -> None:
     repo = _init_repo(tmp_path)
-    feature_dir = _make_mission(repo)
+    _make_mission(repo)
     monkeypatch.chdir(repo)
 
     result = _invoke(repo, "follow-up", _MID8, "--commit", _SHA)
     assert result.exit_code == 0, result.output
 
-    ups = _follow_ups(feature_dir)
+    ups = _follow_ups(stubbed_events)
     assert len(ups) == 1
     payload = ups[0]["payload"]
     assert payload["follow_up_type"] == "commit"
     assert payload["commit_sha"] == _SHA
-    assert payload["mission_id"] == _ULID
+    assert ups[0]["mission_id"] == _ULID
 
 
-def test_follow_up_pr_records_event(tmp_path: Path, monkeypatch) -> None:
+def test_follow_up_pr_records_event(tmp_path: Path, monkeypatch, stubbed_events: StubbedEvents) -> None:
     repo = _init_repo(tmp_path)
-    feature_dir = _make_mission(repo)
+    _make_mission(repo)
     monkeypatch.chdir(repo)
 
     result = _invoke(repo, "follow-up", _MID8, "--pr", "1234")
     assert result.exit_code == 0, result.output
 
-    ups = _follow_ups(feature_dir)
+    ups = _follow_ups(stubbed_events)
     assert len(ups) == 1
     assert ups[0]["payload"]["follow_up_type"] == "pr"
     assert ups[0]["payload"]["pr_number"] == 1234
 
 
-def test_follow_up_is_idempotent(tmp_path: Path, monkeypatch) -> None:
+def test_follow_up_is_idempotent(tmp_path: Path, monkeypatch, stubbed_events: StubbedEvents) -> None:
     repo = _init_repo(tmp_path)
-    feature_dir = _make_mission(repo)
+    _make_mission(repo)
     monkeypatch.chdir(repo)
 
     first = _invoke(repo, "follow-up", _MID8, "--commit", _SHA)
-    second = _invoke(repo, "follow-up", _MID8, "--commit", _SHA)
     assert first.exit_code == 0
+    # Supplied by hand: the history now holds that follow-up (the stub derives no read from writes).
+    path = f"/missions/{_ULID}/history?eventType=MissionReopened&eventType=FollowUpRecorded&order=asc&limit=500"
+    row = (
+        FOLLOW_UP_RECORDED,
+        "2026-02-02T00:00:00+00:00",
+        {"mission_slug": f"demo-mission-{_MID8}", "follow_up_type": "commit", "commit_sha": _SHA, "recorded_by": "t"},
+    )
+    stubbed_events.read.serve(path, served_wire_page(_ULID, [row]))
+
+    second = _invoke(repo, "follow-up", _MID8, "--commit", _SHA, "--json")
     assert second.exit_code == 0, "idempotent re-record is a successful no-op"
-    assert len(_follow_ups(feature_dir)) == 1
+    assert json.loads(second.output)["result"] == "duplicate"
+    assert len(_follow_ups(stubbed_events)) == 1
 
 
 def test_follow_up_requires_exactly_one_of_commit_or_pr(tmp_path: Path, monkeypatch) -> None:
@@ -154,41 +166,41 @@ def test_follow_up_requires_exactly_one_of_commit_or_pr(tmp_path: Path, monkeypa
 
 
 @pytest.mark.parametrize("commit", ["nothex", "a" * 39, "a" * 50, "a" * 65])
-def test_follow_up_rejects_malformed_commit(tmp_path: Path, monkeypatch, commit: str) -> None:
+def test_follow_up_rejects_malformed_commit(tmp_path: Path, monkeypatch, commit: str, stubbed_events: StubbedEvents) -> None:
     repo = _init_repo(tmp_path)
-    feature_dir = _make_mission(repo)
+    _make_mission(repo)
     monkeypatch.chdir(repo)
 
     result = _invoke(repo, "follow-up", _MID8, "--commit", commit)
     assert result.exit_code != 0
-    assert _follow_ups(feature_dir) == []
+    assert _follow_ups(stubbed_events) == []
 
 
 @pytest.mark.parametrize("commit", ["b" * 64, "AB" * 20])
-def test_follow_up_accepts_a_full_commit_id_of_either_object_format(tmp_path: Path, monkeypatch, commit: str) -> None:
+def test_follow_up_accepts_a_full_commit_id_of_either_object_format(tmp_path: Path, monkeypatch, commit: str, stubbed_events: StubbedEvents) -> None:
     """#8342: a SHA-256 repository's 64-hex commit id is a commit id; upper case stays accepted."""
     repo = _init_repo(tmp_path)
-    feature_dir = _make_mission(repo)
+    _make_mission(repo)
     monkeypatch.chdir(repo)
 
     result = _invoke(repo, "follow-up", _MID8, "--commit", commit)
     assert result.exit_code == 0, result.output
-    assert [e["payload"]["commit_sha"] for e in _follow_ups(feature_dir)] == [commit]
+    assert [e["payload"]["commit_sha"] for e in _follow_ups(stubbed_events)] == [commit]
 
 
-def test_follow_up_rejected_when_mission_not_completed(tmp_path: Path, monkeypatch) -> None:
+def test_follow_up_rejected_when_mission_not_completed(tmp_path: Path, monkeypatch, stubbed_events: StubbedEvents) -> None:
     # #1926: a follow-up is a post-mission fact. A not-yet-completed mission (no
     # merge marker, no terminal WPs, no status.events.jsonl) must be rejected
     # fail-closed: non-zero exit, no event written.
     repo = _init_repo(tmp_path)
-    feature_dir = _make_mission(repo, completed=False)
+    _make_mission(repo, completed=False)
     monkeypatch.chdir(repo)
 
     result = _invoke(repo, "follow-up", _MID8, "--pr", "7")
     assert result.exit_code != 0, result.output
     # Rich may wrap the message across lines; match on a contiguous fragment.
     assert "cannot record follow-up" in result.output
-    assert len(_follow_ups(feature_dir)) == 0, "no event must be written on rejection"
+    assert len(_follow_ups(stubbed_events)) == 0, "no event must be written on rejection"
 
 
 def test_follow_up_ambiguous_handle_emits_structured_error(tmp_path: Path, monkeypatch) -> None:

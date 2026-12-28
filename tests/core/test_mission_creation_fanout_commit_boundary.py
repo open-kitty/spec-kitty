@@ -1,13 +1,8 @@
-"""Real create/refusal; the Events write seam is the predetermined ledger, which records the command.
-
-The ledger-starting ``MissionCreated`` (FR-004) is written only once the local create committed: a
-create that fails earlier sends nothing (its rows could not be taken back).
-"""
+"""Real create on a disclosed bootstrap skip; the Events write seam is the predetermined ledger, which records the command."""
 
 import pytest
 import subprocess
 from pathlib import Path
-from typing import Any
 
 from specify_cli.core.mission_creation import MissionCreationResult
 from tests._support.ledger_harness import PredeterminedLedger
@@ -71,63 +66,6 @@ def test_protected_bootstrap_preserves_disclosed_local_source(tmp_path, predeter
     assert f"kitty-specs/{result.mission_slug}/status.events.jsonl" in coord_tree
     assert _sent_types(predetermined_ledger) == ["MissionCreated", "SpecifyStarted"]
     _assert_status_log_seeded_on_coordination(result)
-
-
-def test_mission_created_is_written_after_the_scaffold_commit(tmp_path, predetermined_ledger, monkeypatch):
-    """``MissionCreated`` reaches the write seam only once the create's status log is committed."""
-    from specify_cli.core.mission_creation import create_mission_core
-    from specify_cli.status import ledger_services
-    from tests.core.test_mission_create_scaffold_rollback import _init_git_repo, _mission_summary
-
-    _init_git_repo(tmp_path)
-    committed_at_write: list[bool] = []
-    stand_in = predetermined_ledger.write_seam
-
-    def _write_seam(root: Path) -> Any:
-        logs = list((tmp_path / ".worktrees").rglob("status.events.jsonl"))
-        committed_at_write.append(bool(logs) and all(_committed_in_own_worktree(log) for log in logs))
-        return stand_in(root)
-
-    monkeypatch.setattr(ledger_services, "_seams", (_write_seam, predetermined_ledger.read_seam))
-    create_mission_core(tmp_path, "committed-first", allow_worktree_context=True, **{"mission": "software-dev", **_mission_summary("committed-first")})
-    assert _sent_types(predetermined_ledger) == ["MissionCreated", "SpecifyStarted"]
-    assert committed_at_write and all(committed_at_write), committed_at_write
-
-
-def _install_commit_msg_hook(repo: Path, *, refuse_prefix: str, message: str) -> Path:
-    """Real hard git failure: a ``commit-msg`` hook on the operator branch.
-
-    It records every commit message it sees on ``operator-work`` and refuses the
-    commit whose message starts with ``refuse_prefix`` (the coordination branch's
-    commits pass untouched). Returns the record file.
-    """
-    record = repo / ".git" / "commit-attempts.log"
-    hooks = repo / ".git" / "hooks"
-    hooks.mkdir(parents=True, exist_ok=True)
-    hook = hooks / "commit-msg"
-    hook.write_text(
-        "#!/bin/sh\n"
-        '[ "$(git rev-parse --abbrev-ref HEAD)" = "operator-work" ] || exit 0\n'
-        f'head -n 1 "$1" >> "{record}"\n'
-        f'case "$(head -n 1 "$1")" in "{refuse_prefix}"*) echo "{message}" >&2; exit 1 ;; esac\n'
-        "exit 0\n",
-        encoding="utf-8",
-    )
-    hook.chmod(0o755)
-    _git(repo, "config", "core.hooksPath", str(hooks))
-    return record
-
-
-def test_hard_commit_failure_sends_no_mission_created(tmp_path, predetermined_ledger):
-    from specify_cli.core.mission_creation import create_mission_core
-    from tests.core.test_mission_create_scaffold_rollback import _init_git_repo, _mission_summary
-
-    _init_git_repo(tmp_path)
-    _install_commit_msg_hook(tmp_path, refuse_prefix="Add scaffold for", message="injected scaffold commit failure")
-
-    with pytest.raises(RuntimeError, match="injected scaffold commit failure"):
-        create_mission_core(tmp_path, "late-refusal", allow_worktree_context=True, **{"mission": "software-dev", **_mission_summary("late-refusal")})
-    assert predetermined_ledger.writes == []
 
 
 def test_head_mismatch_bootstrap_keeps_planning_target_and_disclosure(tmp_path, predetermined_ledger):
