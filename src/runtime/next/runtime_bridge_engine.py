@@ -137,26 +137,41 @@ def step_role_requirement(site: StepGuardSite | None, step_id: str) -> Authority
     return AuthorityRequirement(step.role, "step", step_id)
 
 
+#: How a step transition's asset guard that never ran is named: it refuses whatever ``on_indeterminate`` says.
+_STEP_NOT_EVALUATED = "not evaluated"
+
+
 def _asset_step_verdict(
     site: StepGuardSite | None, agent: str | None, edge: TransitionEdge, guard: PromptTransitionGuard
-) -> tuple[AssetVerdict, GuardDefinition | None]:
-    """Run (once per site) the asset guard *guard* on a step transition, and the guard's recorded definition."""
+) -> tuple[AssetVerdict, GuardDefinition] | str:
+    """Run (once per site) the asset guard *guard* on a step transition, with the recorded definition it is judged by.
+
+    Returns the cause it was not evaluated instead when there is no site, the recorded
+    definition cannot be read, it carries no such guard, or it implements the guard
+    otherwise than as an asset. Not evaluated is not "could not evaluate": the caller
+    refuses it whatever ``on_indeterminate`` says, as the status door does.
+    """
     from runtime.next.lifecycle_definition import GuardEntry
-    from specify_cli.status import AssetVerdict, GuardInputs, GuardResult, run_asset_guard_on
+    from specify_cli.status import GuardInputs, run_asset_guard_on
 
     if site is None:
-        return AssetVerdict(GuardResult.INDETERMINATE, cause="not evaluated: this caller names no Mission to run it in"), None
+        return "this caller names no Mission to run it in"
     definition, unreadable = site.recorded()
-    recorded = definition.guards.get(guard.ref) if definition is not None else None
+    if definition is None:
+        return unreadable or "the Mission records no definition"
+    if definition.root is None:
+        return "the Mission's recorded definition has no directory to run it in"
+    recorded = definition.guards.get(guard.ref)
+    if recorded is None:
+        return f"the recorded definition carries no guard {guard.ref!r}"
+    if recorded.asset is None:
+        return f"the recorded definition implements guard {guard.ref!r} by {recorded.implemented_by!r}, not an asset"
     key = (edge.source, edge.target, edge.event, guard.ref)
     if key not in site.memo:
-        if definition is None or definition.root is None or recorded is None:
-            site.memo[key] = AssetVerdict(GuardResult.INDETERMINATE, cause=unreadable or f"the recorded definition carries no guard {guard.ref!r}")
-        else:
-            mission_directory = definition.root.parent
-            inputs = GuardInputs(edge=edge, actor=agent, step=edge.source, repo_root=site.repo_root, mission_directory=mission_directory, definition=definition)
-            entry = GuardEntry(ref=guard.ref, config=dict(guard.config), blocking=guard.blocking)
-            site.memo[key] = run_asset_guard_on(entry, recorded, inputs)
+        mission_directory = definition.root.parent
+        inputs = GuardInputs(edge=edge, actor=agent, step=edge.source, repo_root=site.repo_root, mission_directory=mission_directory, definition=definition)
+        entry = GuardEntry(ref=guard.ref, config=dict(guard.config), blocking=guard.blocking)
+        site.memo[key] = run_asset_guard_on(entry, recorded, inputs)
     return site.memo[key], recorded
 
 
@@ -181,8 +196,11 @@ def _step_guard_findings(agent: str | None, step_id: str, event: str | None, tra
     An asset guard runs under guard/1 with the generic facts ``repository_root`` and
     ``mission_directory`` (``site``), only when the Mission's recorded copy carries the
     project's execution grant; its outcome is named as a move's is (``GUARD_FAILED``,
-    ``GUARD_UNAVAILABLE``, ``GUARD_UNAUTHORISED``). Without a ``site`` it is not run and
-    refuses the transition.
+    ``GUARD_UNAVAILABLE``, ``GUARD_UNAUTHORISED``), judged by the recorded definition's
+    guard (its ``on_indeterminate``), never the frozen template's. One that is not
+    evaluated (no ``site``, an unreadable recorded definition, a guard it does not carry or
+    implements otherwise) refuses the transition as unavailable, whatever
+    ``on_indeterminate`` says.
     """
     from runtime.next.lifecycle_definition import STEP_TRANSITION_BUILTINS, GuardDefinition, GuardEntry, GuardNotApplicableToStepError
     from runtime.next.mission_definition import asset_reference
@@ -195,9 +213,13 @@ def _step_guard_findings(agent: str | None, step_id: str, event: str | None, tra
         entry = GuardEntry(ref=guard.ref, config=dict(guard.config), blocking=guard.blocking)
         definition = GuardDefinition(id=guard.ref, implemented_by=guard.implemented_by, on_indeterminate=guard.on_indeterminate or "block")
         if asset_reference(guard.implemented_by) is not None:
-            verdict, recorded = _asset_step_verdict(site, agent, edge, guard)
-            judged = recorded if recorded is not None and recorded.implemented_by == guard.implemented_by else definition
-            outcomes.append(evaluate(entry, judged, dataclasses.replace(inputs, asset_verdicts={guard.ref: verdict})))
+            ran = _asset_step_verdict(site, agent, edge, guard)
+            if isinstance(ran, str):
+                cause = f"{_STEP_NOT_EVALUATED}: {ran}"
+                outcomes.append(GuardOutcome(guard=guard.ref, result=GuardResult.INDETERMINATE, blocking=guard.blocking, cause=cause))
+                continue
+            verdict, recorded = ran
+            outcomes.append(evaluate(entry, recorded, dataclasses.replace(inputs, asset_verdicts={guard.ref: verdict})))
             continue
         if not guard.implemented_by.startswith("builtin:") or definition.builtin not in STEP_TRANSITION_BUILTINS:
             finding = f"{GuardNotApplicableToStepError.error_code}: {guard.implemented_by} judges a Work Package, not a step transition"
