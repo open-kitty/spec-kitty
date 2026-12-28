@@ -1,0 +1,3 @@
+{"event": "started", "invocation_id": "01MAZCNN0NT2Z7VKQVS01DBS4G", "profile_id": "python-pedro", "action": "generate", "request_text": "Retire the dossier package with spec-kitty reconcile and migrate rebaseline-dossier-hashes (Operation Shattered Glass III; Operator approval 28 Dec 2026)", "actor": "claude", "mode_of_work": "task_execution", "governance_context_hash": "512f0dfba3d46194", "governance_context_available": true, "started_at": "2026-12-28T22:34:56.817266+00:00"}
+{"event": "completed", "invocation_id": "01MAZCNN0NT2Z7VKQVS01DBS4G", "completed_at": "2026-12-28T23:30:10.570337+00:00", "outcome": "done", "closed_by": "agent"}
+{"event": "commit_link", "invocation_id": "01MAZCNN0NT2Z7VKQVS01DBS4G", "at": "2026-12-28T23:30:10.572486+00:00", "sha": "ce08f0f9c2"}
