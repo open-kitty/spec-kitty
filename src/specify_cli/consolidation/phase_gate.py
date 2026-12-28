@@ -30,6 +30,7 @@ from specify_cli.consolidation.claim_inputs import ClaimInputContext, ClaimInput
 from specify_cli.consolidation.config import MergeStrategy
 from specify_cli.consolidation.git_probes import GitProbeError
 from specify_cli.consolidation.landing_invariants import judge_negative_invariants_at_landing
+from specify_cli.consolidation.reconciliation_already_landed import verify_already_landed
 from specify_cli.consolidation.reconciliation import (
     ApprovedWpCommitSet,
     MergeOutcomeVerifier,
@@ -260,6 +261,8 @@ def _phase_reconcile_before_teardown(run: _MergeRunState) -> None:
     result = _lane_recheck_verdict(run, claim)
     if result is None:
         result = MergeOutcomeVerifier(run.main_repo).verify(run.lanes_manifest.target_branch, claim)
+        if result.is_pass and run.mission_landed_nothing:
+            result = verify_already_landed(run.main_repo, run.lanes_manifest.mission_branch, claim)
     run.reconciliation_result = result
     if result.is_pass:
         _refuse_target_moved_during_verification(run, verified_sha)

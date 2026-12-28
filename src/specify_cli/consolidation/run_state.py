@@ -207,6 +207,9 @@ class _MergeRunState:
     baseline_mission_id: str | None = None
     done_marked_before_target: bool = False
     mission_already_applied: bool = False
+    # The mission->target integration of a fresh run moved nothing because the target already held
+    # the Mission's change; the gate then judges that change itself (``verify_already_landed``).
+    mission_landed_nothing: bool = False
     mission_number_meta_path: Path | None = None
     # #4900: the mission_number THIS run's mission-branch bake assigned
     # (``_bake_mission_number_into_mission_branch``'s return value, threaded

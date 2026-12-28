@@ -42,6 +42,7 @@ from specify_cli.consolidation._constants import (
     TARGET_BRANCH_CONTENT_CONFLICT_HEADER,
     TARGET_BRANCH_CONTENT_CONFLICT_REMEDIATION_UPDATE,
 )
+from specify_cli.consolidation.config import MergeStrategy
 from specify_cli.consolidation.baseline import (
     BaselineMergeCommitError,
 )
@@ -652,6 +653,15 @@ def _emit_mission_target_content_conflict(
     console.print("  remediation: Resolve the listed conflicts, then rerun `spec-kitty consolidate`.")
 
 
+def _fresh_squash(run: _MergeRunState) -> bool:
+    """A fresh run (no ``--resume``) under the squash strategy: its no-op is judged by the Mission's own change.
+
+    Only squash: a merge-strategy no-op means the Mission branch is an ancestor of the target, so
+    the Mission's change since the shared history is empty and the gate would judge nothing.
+    """
+    return not run.is_resume and run.strategy == MergeStrategy.SQUASH
+
+
 def _handle_mission_merge_result(
     run: _MergeRunState,
     mission_result: MissionConsolidationResult,
@@ -661,8 +671,13 @@ def _handle_mission_merge_result(
     """Process the mission→target result: fail-loud / retry-tolerance / success log."""
     lanes_manifest = run.lanes_manifest
     run.mission_already_applied = getattr(mission_result, "already_applied", False) is True
-    if run.mission_already_applied and not run.planning_artifact_only and (run.any_lane_had_unintegrated_code or not mission_integrated_into_target):
+    # A resume's no-op stands only on tree equality or this run's own landing (the gate's window
+    # still covers that landing). A fresh squash no-op means the target already holds the Mission's
+    # change: landing nothing is the outcome, and the gate judges that change itself.
+    already_there = mission_integrated_into_target or _fresh_squash(run)
+    if run.mission_already_applied and not run.planning_artifact_only and (run.any_lane_had_unintegrated_code or not already_there):
         _reject_zero_diff_noop_integration(run)
+    run.mission_landed_nothing = run.mission_already_applied and _fresh_squash(run) and not run.planning_artifact_only
 
     if not mission_result.success:
         # #4892: a real target-content conflict carries structured paths. NEVER
@@ -739,7 +754,9 @@ def _phase_mission_to_target(run: _MergeRunState) -> None:
         lanes_manifest.mission_branch,
         lanes_manifest.target_branch,
     ) or (run.is_resume and _target_is_this_runs_landing(run))
-    _allow_noop = run.is_resume and _mission_integrated_into_target
+    # A fresh squash may find the Mission's change already on the target (an earlier verified landing
+    # whose teardown refused, then an abort): the no-op is reported, never raised, and adjudicated below.
+    _allow_noop = _mission_integrated_into_target or _fresh_squash(run)
     # #7300: read BEFORE the integration, so every commit at or before this tip is part of the landing
     # and every commit after it (ours or another writer's) falls inside the late-teardown window.
     run.coord_landing_tip = branch_tip(run.main_repo, lanes_manifest.mission_branch)
