@@ -434,3 +434,56 @@ def test_a_release_index_package_locked_elsewhere_or_with_other_bytes_is_refused
     result = run_check(tmp_path, *_release_index_fixture(tmp_path, registry=registry, wheel_hash=wheel_hash))
     assert result.returncode == 1
     assert diagnostic in result.stdout
+
+
+# -- Events 13's ledger clients: permitted members, fully checked whenever present ------------------
+
+_CLIENTS = ("openkitty-events-mission-status-client", "openkitty-events-mission-write-client")
+_CLIENT_SHA = "d" * 64
+
+
+def _clients_fixture(tmp_path: Path, *, client_hash: str = _CLIENT_SHA, in_pyproject: bool = True) -> list[str]:
+    """Events served by the release index, plus both ledger clients served from it too (the Events 13 shape)."""
+    args = _release_index_fixture(tmp_path, registry=_RELEASE_INDEX, wheel_hash=_RELEASE_SHA)
+    cli, lockfile = tmp_path / "pyproject.toml", tmp_path / "uv.lock"
+    write_pyproject(cli, dependencies=["spec-kitty-events>=12.0.0,<13", *([f"{c}>=13.0.0rc1,<14" for c in _CLIENTS] if in_pyproject else [])])
+    with lockfile.open("a", encoding="utf-8") as handle:
+        for client in _CLIENTS:
+            handle.write(
+                f'\n[[package]]\nname = "{client}"\nversion = "13.0.0rc1"\nsource = {{ registry = "{_RELEASE_INDEX}" }}\n'
+                f'wheels = [\n    {{ url = "https://example.invalid/{client}.whl", hash = "sha256:{client_hash}" }},\n]\n'
+            )
+    manifest = tmp_path / ".kittify" / "release" / "shared-package-compatibility.json"
+    document = json.loads(manifest.read_text(encoding="utf-8"))
+    document["packages"] += [
+        {"package": c, "cli_range": ">=13.0.0rc1,<14", "locked_version": "13.0.0rc1", "release_index": _RELEASE_INDEX, "artifact_sha256": _CLIENT_SHA}
+        for c in _CLIENTS
+    ]
+    manifest.write_text(json.dumps(document), encoding="utf-8")
+    return args
+
+
+def test_the_ledger_clients_are_accepted_when_present_and_fully_checked(tmp_path: Path) -> None:
+    result = run_check(tmp_path, *_clients_fixture(tmp_path))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "cli openkitty-events-mission-write-client: openkitty-events-mission-write-client>=13.0.0rc1,<14 (uv.lock 13.0.0rc1)" in result.stdout
+
+
+def test_a_ledger_client_locked_with_other_bytes_is_refused(tmp_path: Path) -> None:
+    """Planted control: a present client gets the release-index hash check every member gets."""
+    result = run_check(tmp_path, *_clients_fixture(tmp_path, client_hash="e" * 64))
+    assert result.returncode == 1
+    assert "openkitty-events-mission-status-client uv.lock wheel hashes" in result.stdout
+
+
+def test_a_ledger_client_present_anywhere_must_be_present_everywhere(tmp_path: Path) -> None:
+    """In the lock and the manifest but not a CLI dependency: still a member, so its missing constraint is refused."""
+    result = run_check(tmp_path, *_clients_fixture(tmp_path, in_pyproject=False))
+    assert result.returncode == 1
+    assert "openkitty-events-mission-status-client: missing dependency constraint" in result.stdout + result.stderr
+
+
+def test_without_the_ledger_clients_nothing_is_required_of_them(tmp_path: Path) -> None:
+    result = run_check(tmp_path, *_release_index_fixture(tmp_path, registry=_RELEASE_INDEX, wheel_hash=_RELEASE_SHA))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "openkitty-events" not in result.stdout

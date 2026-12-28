@@ -26,6 +26,11 @@ from packaging.specifiers import SpecifierSet
 from packaging.version import Version
 
 PACKAGES = ("spec-kitty-events",)
+#: Events' two generated ledger clients (Events 13, Option C): permitted members of the release authority
+#: set. Not required; a client named anywhere (pyproject, uv.lock or the manifest) is a member, and every
+#: check a member gets applies to it: a bounded range, the lock equal to the manifest, and, when the manifest
+#: names a release index, the lock's source and wheel hash.
+PERMITTED_PACKAGES = ("openkitty-events-mission-status-client", "openkitty-events-mission-write-client")
 RETIRED_PACKAGES = ("spec-kitty-runtime",)
 INSTALLED_DRIFT_REMEDIATION = "Run `uv sync --extra test --extra lint` before collecting release evidence."
 
@@ -353,34 +358,51 @@ def collect_override_issues(overrides: Iterable[str]) -> list[str]:
     return issues
 
 
+def _named_packages(manifest: dict[str, object], dependencies: Iterable[str], lockfile: dict[str, object]) -> set[str]:
+    """Every package name the manifest, the CLI dependencies or the lock carries, lower-cased."""
+    names = {str(entry.get("package", "")).lower() for entry in manifest.get("packages", []) or [] if isinstance(entry, dict)}
+    names |= {parse_requirement(raw).name.lower() for raw in dependencies}
+    tables = lockfile.get("package")
+    names |= {str(entry.get("name", "")).lower() for entry in tables if isinstance(entry, dict)} if isinstance(tables, list) else set()
+    return names
+
+
+def authority_members(manifest: dict[str, object], dependencies: Iterable[str], lockfile: dict[str, object]) -> tuple[str, ...]:
+    """The required packages, plus each permitted package that is present anywhere (then checked like any member)."""
+    named = _named_packages(manifest, dependencies, lockfile)
+    return (*PACKAGES, *(package for package in PERMITTED_PACKAGES if package.lower() in named))
+
+
 def main() -> int:
     args = parse_args()
     manifest = load_json(args.compatibility_manifest)
-    manifest_authority = extract_manifest_package_authority(manifest, packages=PACKAGES)
+    cli_pyproject = load_toml(args.pyproject)
+    assert cli_pyproject is not None
+    cli_dependencies = extract_dependencies(cli_pyproject)
+    lockfile = load_toml(args.lockfile)
+    assert lockfile is not None
+    members = authority_members(manifest, cli_dependencies, lockfile)
+    manifest_authority = extract_manifest_package_authority(manifest, packages=members)
     manifest_retired = extract_manifest_retired_packages(manifest)
     missing_retired = sorted(set(RETIRED_PACKAGES) - manifest_retired)
     if missing_retired:
         raise SystemExit("Compatibility manifest missing retired package authority: " + ", ".join(missing_retired))
 
-    cli_pyproject = load_toml(args.pyproject)
-    assert cli_pyproject is not None
-    cli_dependencies = extract_dependencies(cli_pyproject)
-    cli_constraints = extract_constraints(cli_dependencies, packages=PACKAGES)
+    cli_constraints = extract_constraints(cli_dependencies, packages=members)
     retired = extract_absent_packages(cli_dependencies, packages=RETIRED_PACKAGES)
 
     issues = collect_override_issues(extract_overrides(cli_pyproject))
     if retired:
         issues.append("Retired runtime package must not be a CLI dependency: " + ", ".join(retired))
 
-    lockfile = load_toml(args.lockfile)
-    assert lockfile is not None
-    lock_versions = extract_lock_versions(lockfile, packages=PACKAGES)
+    lock_versions = extract_lock_versions(lockfile, packages=members)
     issues.extend(collect_manifest_alignment_issues(cli_constraints, lock_versions, manifest_authority))
     issues.extend(collect_release_index_lock_issues(lockfile, manifest_authority))
 
     summary: list[str] = [
         f"release train: {manifest.get('release_train', 'unknown')}",
         f"cli spec-kitty-events: {cli_constraints['spec-kitty-events']} (uv.lock {lock_versions['spec-kitty-events']})",
+        *(f"cli {package}: {cli_constraints[package]} (uv.lock {lock_versions[package]})" for package in members if package not in PACKAGES),
         "cli spec-kitty-runtime: retired / not a dependency",
     ]
     for package, version in lock_versions.items():
@@ -388,9 +410,9 @@ def main() -> int:
             issues.append(f"{package} uv.lock version {version} is outside CLI constraint {cli_constraints[package]}")
 
     if args.check_installed:
-        installed_versions, installed_issues = collect_installed_version_issues(lock_versions, packages=PACKAGES)
+        installed_versions, installed_issues = collect_installed_version_issues(lock_versions, packages=members)
         issues.extend(installed_issues)
-        for package in PACKAGES:
+        for package in members:
             installed_version = installed_versions.get(package, "not installed")
             summary.append(f"installed {package}: {installed_version} (uv.lock {lock_versions[package]})")
 
