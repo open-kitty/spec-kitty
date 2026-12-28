@@ -1559,9 +1559,7 @@ _Mission lifecycle commands for AI agents_
      spec-kitty agent mission setup-plan --mission 020-my-feature --json
 
  ------------------------------------------------------------------
- The SaaS-sync boundary gates this command used to enforce (FR-011 auth
- refusal, boundary preflight, dossier push) were removed with the sync
- transport (issue #5); only local planning artifacts are produced here.
+ Only local planning artifacts are produced here.
  ------------------------------------------------------------------
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮

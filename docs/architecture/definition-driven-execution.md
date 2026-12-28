@@ -210,7 +210,7 @@ Core refuses these at create, by name, and creates nothing:
 | Code | What |
 |---|---|
 | `LIFECYCLE_NOT_RECORDABLE` | at supply: states outside the nine the status log records, or an initial state other than `planned` (C-005, until S5); for example, the Crossroads `research-inquiry` lifecycle. At the move: a lifecycle edge the status log cannot record unforced is accepted at supply, and `move-task` refuses that move by name with nothing written |
-| `GUARD_ASSET_UNSUPPORTED` | every `asset:` guard (C-006, until S5) |
+| `GUARD_ASSET_MISSING` / `GUARD_ASSET_MALFORMED` | an `asset:` guard whose asset the pack does not carry, or that cannot be run as declared |
 | `GUARD_BUILTIN_UNKNOWN` | a `builtin:` outside the six above |
 | `GUARD_NOT_APPLICABLE_TO_STEP` | a step transition guarded by a built-in other than `transition-context-complete` or `review-ref` |
 | `GUARD_CONFIG_INVALID` | a guard `config` its schema rejects |
@@ -280,8 +280,9 @@ are listed under "Still to come".
   print the incumbent approve and reject commands (`mission_runtime/resolution.py`). They do not yet
   resolve through the activity rule, because `mission_runtime` may not import `runtime`. `next` names
   the work package itself and hands out only what the verbs accept. Tracked in #8538.
-- **Asset guards.** `asset:` guards are refused in this release (`GUARD_ASSET_UNSUPPORTED`, C-006).
-  The Operator has ruled that S1b runs them from trusted packs.
+- **Asset guards.** `asset:` guards run from packs the project granted execution (`--trust-assets`,
+  `mission-type grant`), in a child process with a minimal environment and a timeout. Network limits
+  are recorded, not enforced, and the guard runs with the user's file access (both reported as notices at supply).
 - **One reading policy everywhere.** Some readers still read an unreadable or altered record as a
   Mission without a lifecycle, rather than refusing it by name. Each answers a question, and a move it
   leads to is refused when it is made:

@@ -127,7 +127,8 @@ Nothing is copied when supplying refuses.
 | `LIFECYCLE_REFERENCE_UNRESOLVED` | A lifecycle or guard the definition references has no file in it, one id is named from two packs, or a step declares `work_package_moves` or `completes_when` with no lifecycle. |
 | `LIFECYCLE_INITIAL_NOT_A_STATE`, `LIFECYCLE_STATE_UNKNOWN`, `LIFECYCLE_EDGE_UNKNOWN`, `LIFECYCLE_EDGE_AMBIGUOUS`, `LIFECYCLE_TERMINAL_HAS_EXIT` | The lifecycle, or a step's moves or completion condition, contradicts itself: an initial state, state or edge that is not declared, two transitions on one edge, or a transition out of a terminal state. The message names the state or edge. |
 | `GUARD_BUILTIN_UNKNOWN` | A guard is implemented by a `builtin:` Spec Kitty does not have. |
-| `GUARD_ASSET_UNSUPPORTED` | A guard is implemented by an `asset:`. Spec Kitty runs none yet. |
+| `GUARD_ASSET_MISSING` | A guard names an `asset:` the pack does not carry. |
+| `GUARD_ASSET_MALFORMED` | A guard's `asset:` cannot be run as declared. |
 | `GUARD_NOT_APPLICABLE_TO_STEP` | A step transition names a guard other than `transition-context-complete` or `review-ref`. |
 | `GUARD_CONFIG_INVALID` | A guard entry's `config` does not match its guard's `config_schema`, or that schema is not one Spec Kitty can check. |
 
@@ -141,7 +142,8 @@ message names the supply command.
   `in_review`, `approved`, `done`, `blocked`, `canceled`), must start in `planned`, and may declare only the moves
   between them that the log records without `--force`. Anything else is refused with `LIFECYCLE_NOT_RECORDABLE`,
   so a lifecycle such as a research inquiry's (`proposed`, `investigating`, `challenged`, ...) cannot be run yet.
-  A guard implemented by an `asset:` is refused with `GUARD_ASSET_UNSUPPORTED`.
+  A guard implemented by an `asset:` runs only with an execution grant (`--trust-assets` at supply, or
+  `mission-type grant <pack> --revision <rev>`); without one, a move it guards is refused with `GUARD_UNAUTHORISED`.
 - **Open Packs foundation 4.1.0's `software-dev` needs Spec Kitty 4.0.0rc10 or later.** It references the
   `work-package` lifecycle, which Spec Kitty 4.0.0rc9 and earlier refuse with `MISSION_DEFINITION_UNSUPPORTED_FIELD`
   naming `work_package_lifecycle`. With those releases, supply `software-dev` from an earlier Open Packs release.

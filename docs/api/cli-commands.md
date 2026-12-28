@@ -2031,7 +2031,8 @@ _Event log tailing commands_
  missing per-agent skill roots (e.g. .claude/skills/) through the canonical
  installer, and exits 1 with the recovery command
  `spec-kitty agent config sync --create-missing --keep-orphaned` when shared
- command skills (codex/vibe/pi/letta/antigravity/devin) are missing or empty. An existing
+ command skills (codex/vibe/pi/letta/antigravity/devin) are missing or empty.
+ An existing
  per-agent skill file that is empty, a directory, or a symlink exits 1 naming
  its path and is preserved untouched — rename or remove it and re-run init.
 
@@ -2098,6 +2099,10 @@ _Event log tailing commands_
 │                               mission-type directory or a .tar.gz / .zip     │
 │                               archive of them. Repeatable. None is supplied  │
 │                               by default.                                    │
+│ --trust-assets                Grant the --mission-type packs' assets         │
+│                               execution in this project, at the revisions    │
+│                               supplied. Without it, their asset guards       │
+│                               refuse moves as unauthorised.                  │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -3594,6 +3599,8 @@ _Inspect mission types for this project._
 │            conventions.                                                      │
 │ add        Supply Mission Type definitions to this project                   │
 │            (copied into ``.kittify/mission-types/<id>/``).                   │
+│ grant      Grant a Charter-served pack's assets execution in                 │
+│            THIS project only, at one revision.                               │
 │ record     Record a Mission Type definition into an in-flight                │
 │            Mission (salvage after an upgrade).                               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -3632,6 +3639,10 @@ _Inspect mission types for this project._
 │                                SOURCE, with the lifecycle and guards it      │
 │                                references from the pack's lifecycles/ and    │
 │                                guards/.                                      │
+│ --trust-assets                 Grant the supplied pack's assets execution in │
+│                                this project, at the revision supplied.       │
+│                                Without it, an asset guard is recorded but    │
+│                                its move is refused as unauthorised.          │
 │ --json                         Output as JSON.                               │
 │ --help          -h             Show this message and exit.                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -3742,6 +3753,41 @@ _Inspect mission types for this project._
 │ --pr              <int>  Pull-request number of the follow-up.               │
 │ --json                   Emit a JSON envelope instead of a rich panel.       │
 │ --help    -h             Show this message and exit.                         │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+## spec-kitty mission grant
+
+```
+ Usage: spec-kitty mission grant [OPTIONS] {pack}
+
+ Grant a Charter-served pack's assets execution in THIS project only, at one
+ revision.
+
+ Charter serving a pack, or an activation putting it in force, grants nothing:
+ this
+ command is the project's own recorded act. The grant is kept in
+ ``.kittify/execution-grants.yaml`` (commit it with the project). A Mission
+ created
+ afterwards from a definition this pack serves at this revision records the
+ grant
+ with its copy; a Mission created before it, or from another revision, does
+ not.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────╮
+│ *    pack      <str>  The Charter pack whose Mission Type definition is      │
+│                       granted, as `mission-type show <id>` names it.         │
+│                       [required]                                             │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ *  --revision          <str>  The definition revision the grant covers: the  │
+│                               sha256:<digest> `mission-type show <id>`       │
+│                               prints. A later revision is not covered.       │
+│                               [required]                                     │
+│    --reason            <str>  Why the project grants it; recorded with the   │
+│                               grant.                                         │
+│    --json                     Output as JSON.                                │
+│    --help      -h             Show this message and exit.                    │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -3934,6 +3980,8 @@ _Inspect mission types for this project._
 │            conventions.                                                      │
 │ add        Supply Mission Type definitions to this project                   │
 │            (copied into ``.kittify/mission-types/<id>/``).                   │
+│ grant      Grant a Charter-served pack's assets execution in                 │
+│            THIS project only, at one revision.                               │
 │ record     Record a Mission Type definition into an in-flight                │
 │            Mission (salvage after an upgrade).                               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -3972,6 +4020,10 @@ _Inspect mission types for this project._
 │                                SOURCE, with the lifecycle and guards it      │
 │                                references from the pack's lifecycles/ and    │
 │                                guards/.                                      │
+│ --trust-assets                 Grant the supplied pack's assets execution in │
+│                                this project, at the revision supplied.       │
+│                                Without it, an asset guard is recorded but    │
+│                                its move is refused as unauthorised.          │
 │ --json                         Output as JSON.                               │
 │ --help          -h             Show this message and exit.                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -4082,6 +4134,41 @@ _Inspect mission types for this project._
 │ --pr              <int>  Pull-request number of the follow-up.               │
 │ --json                   Emit a JSON envelope instead of a rich panel.       │
 │ --help    -h             Show this message and exit.                         │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+## spec-kitty mission-type grant
+
+```
+ Usage: spec-kitty mission-type grant [OPTIONS] {pack}
+
+ Grant a Charter-served pack's assets execution in THIS project only, at one
+ revision.
+
+ Charter serving a pack, or an activation putting it in force, grants nothing:
+ this
+ command is the project's own recorded act. The grant is kept in
+ ``.kittify/execution-grants.yaml`` (commit it with the project). A Mission
+ created
+ afterwards from a definition this pack serves at this revision records the
+ grant
+ with its copy; a Mission created before it, or from another revision, does
+ not.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────╮
+│ *    pack      <str>  The Charter pack whose Mission Type definition is      │
+│                       granted, as `mission-type show <id>` names it.         │
+│                       [required]                                             │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ *  --revision          <str>  The definition revision the grant covers: the  │
+│                               sha256:<digest> `mission-type show <id>`       │
+│                               prints. A later revision is not covered.       │
+│                               [required]                                     │
+│    --reason            <str>  Why the project grants it; recorded with the   │
+│                               grant.                                         │
+│    --json                     Output as JSON.                                │
+│    --help      -h             Show this message and exit.                    │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
