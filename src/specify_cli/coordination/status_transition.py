@@ -560,6 +560,7 @@ def _emit_on_coord_then_commit(
         _refuse_flat_write_on_lost_events(coord_fd, coordination=True)
         point = _snapshot_coord_status_artifacts(coord_fd, identity.repo_root)
         pre_size = point.pre_event_size
+        stream = EventStream()
         try:
             result = emit(coord_fd)
             stream = _capture_coord_tail(coord_fd, pre_size)
@@ -578,6 +579,7 @@ def _emit_on_coord_then_commit(
             if not (isinstance(exc, SafeCommitRecoveryFailed) and exc.commit_sha is not None):
                 outcome = _restore_coord_status_artifacts(point, repo_root=identity.repo_root)
                 append_refusal_to_error(exc, outcome.message())
+                _emit._note_unrecorded(exc, stream.transitions)
             raise
     _fan_out_committed_coord_tail(
         stream,

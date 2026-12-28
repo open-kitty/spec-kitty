@@ -23,7 +23,9 @@ an incorporation. What is verified at the consumer's contract:
 
 from __future__ import annotations
 
+import errno
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -36,6 +38,7 @@ from typer.testing import CliRunner
 from runtime.next.mission_definition import freeze_definition, supplied_definition, supply_definitions
 from specify_cli.cli.commands.agent import tasks
 from specify_cli.coordination.status_transition import emit_status_transition_transactional
+from specify_cli.status import emit
 from specify_cli.core.execution_grants import supply_record
 from specify_cli.status import StatusEvent, TransitionRequest
 from specify_cli.status.models import Lane
@@ -238,6 +241,26 @@ def test_a_failed_run_action_refuses_the_progression_and_keeps_what_already_ran(
     assert read_events(feature_dir) == events_before
 
 
+def test_a_move_that_cannot_be_recorded_says_which_actions_already_ran(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The disk fills between the action and the record: the user must learn the action happened."""
+    repo, feature_dir = _in_progress_mission(tmp_path, [_run(0)])
+    events_before = read_events(feature_dir)
+    monkeypatch.chdir(repo)
+
+    def disk_full(*_args: object, **_kwargs: object) -> None:
+        raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+
+    monkeypatch.setattr(emit, "_record_work_package_transition", disk_full)
+
+    failed = _move_to_blocked()
+
+    assert failed.exit_code != 0
+    output = _flat(failed.output)
+    assert "No space left on device" in output
+    assert "Performed before the progression could be recorded, and not undone: run 'asset:record-action' succeeded" in output
+    assert len(_runs(repo)) == 1 and read_events(feature_dir) == events_before
+
+
 def test_an_ungranted_run_action_is_not_executable_and_never_runs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo, feature_dir = _in_progress_mission(tmp_path, [_run(0)], granted=False)
     events_before = read_events(feature_dir)
@@ -271,6 +294,30 @@ def test_a_land_action_with_a_config_this_core_does_not_honour_is_not_executable
         )
 
     assert refused.value.code == TRANSITION_ACTION_NOT_EXECUTABLE and "rebase" in str(refused.value)
+    assert read_events(feature_dir) == events_before
+
+
+@pytest.mark.parametrize("actions", [[_LAND, _run(0)], [_run(0), _LAND]], ids=["run-after-land", "run-before-land"])
+def test_land_beside_another_action_is_refused_before_that_action_runs(tmp_path: Path, actions: list[dict[str, Any]]) -> None:
+    """Consolidation takes the edge before its landing is final, so the other action could not be undone with it."""
+    repo, feature_dir = _in_progress_mission(tmp_path, actions)
+    events_before = read_events(feature_dir)
+
+    with pytest.raises(TransitionActionRefused) as refused:
+        emit_status_transition_transactional(
+            TransitionRequest(
+                feature_dir=feature_dir,
+                mission_slug=_PARITY_MISSION_SLUG,
+                wp_id="WP01",
+                to_lane="blocked",
+                actor="consolidate",
+                repo_root=repo,
+                incorporation=Incorporation(consolidation_id="01CONSOLIDATION00000000001", content_revision="abc123", target="main"),
+            )
+        )
+
+    assert refused.value.code == TRANSITION_ACTION_NOT_EXECUTABLE and "beside another action" in str(refused.value)
+    assert _runs(repo) == []
     assert read_events(feature_dir) == events_before
 
 

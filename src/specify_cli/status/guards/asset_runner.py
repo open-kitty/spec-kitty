@@ -425,7 +425,10 @@ def run_asset_action(
     if isinstance(result, str):
         return AssetActionOutcome(kind="failed", cause=result)
     if result.timed_out or result.returncode is None:
-        return AssetActionOutcome(kind="failed", cause=f"timed out after {timeout:g} s")
+        return AssetActionOutcome(
+            kind="failed",
+            cause=f"timed out after {timeout:g} s (an action that writes this Mission's status waits for the lock Core holds)",
+        )
     if result.truncated:
         return AssetActionOutcome(kind="failed", cause=f"output exceeds {OUTPUT_CAP_BYTES} bytes")
     if result.returncode != 0:

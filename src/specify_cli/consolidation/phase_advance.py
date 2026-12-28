@@ -575,7 +575,7 @@ def _phase_bake_and_pre_target_done(run: _MergeRunState) -> None:
                 incorporation=run_incorporation(
                     run.main_repo,
                     run.state,
-                    content_ref=lanes_manifest.mission_branch,
+                    content_branch=lanes_manifest.mission_branch,
                     target=lanes_manifest.target_branch,
                     strategy=getattr(run.strategy, "value", None),
                 ),

@@ -2213,8 +2213,6 @@ _Task workflow commands for AI agents_
      spec-kitty agent tasks move-task WP03 --to approved --note "Review passed"
      spec-kitty agent tasks move-task WP03 --to approved --reason "Review
  passed"
-     spec-kitty agent tasks move-task WP03 --to done --done-override-reason
- "Branch deleted after hotfix merge"
      spec-kitty agent tasks move-task WP03 --to planned --review-feedback-file
  feedback.md
      spec-kitty agent tasks move-task WP03 --to planned --review-feedback-file

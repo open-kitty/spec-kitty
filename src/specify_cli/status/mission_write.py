@@ -471,13 +471,15 @@ def _refuse(events_path: Path, refusal: RollbackRefusal) -> RollbackOutcome:
 def append_refusal_to_error(exc: BaseException, refusal: str) -> None:
     """Append the refused-rollback text *refusal* to *exc* so callers that print the error show it (once).
 
-    Rewrites the first string argument as ``"<message> [<refusal>]"``; an exception
-    without one carries the text as a note instead.
+    Rewrites the first string argument as ``"<message> [<refusal>]"``, or an ``OSError``'s
+    ``strerror``; an exception with neither carries the text as a note instead.
     """
     if not refusal or refusal in str(exc):
         return
     if exc.args and isinstance(exc.args[0], str):
         exc.args = (f"{exc.args[0]} [{refusal}]", *exc.args[1:])
+    elif isinstance(exc, OSError) and exc.strerror:
+        exc.strerror = f"{exc.strerror} [{refusal}]"
     else:
         exc.add_note(refusal)
 

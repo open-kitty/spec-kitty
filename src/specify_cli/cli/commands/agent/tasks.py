@@ -917,7 +917,6 @@ def move_task(
         spec-kitty agent tasks move-task WP02 --to for_review --actor claude --shell-pid $$
         spec-kitty agent tasks move-task WP03 --to approved --note "Review passed"
         spec-kitty agent tasks move-task WP03 --to approved --reason "Review passed"
-        spec-kitty agent tasks move-task WP03 --to done --done-override-reason "Branch deleted after hotfix merge"
         spec-kitty agent tasks move-task WP03 --to planned --review-feedback-file feedback.md
         spec-kitty agent tasks move-task WP03 --to planned --review-feedback-file feedback.md --reset-subtasks T002 --note "T002 regressed"
     """

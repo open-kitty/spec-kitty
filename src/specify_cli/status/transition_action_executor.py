@@ -24,6 +24,9 @@ The three kinds:
   ``land`` of each edge it takes records that one incorporation. Several land actions
   executed through one incorporation are one landing, not several. Anywhere else,
   ``land`` is not executable here: the move is refused and consolidation is named.
+  An edge that declares ``land`` beside another action is refused too: consolidation takes
+  the edge before its landing is final (interim, Operator ruling 28 Dec 2026), so the other
+  action would run on content that may be rolled back, and could not be undone with it.
 * ``run: {asset, config?}`` runs a code asset the Mission's recorded copy carries, to
   action/1 (``asset_runner.run_asset_action``), under the copy's execution grant, as an
   asset guard runs. Exit 0 is done; anything else failed.
@@ -42,6 +45,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from specify_cli.status.emit import TransitionError
+from specify_cli.status.mission_write import append_refusal_to_error
 
 if TYPE_CHECKING:
     from runtime.next.lifecycle_definition import RecordedLifecycle
@@ -211,6 +215,12 @@ def check_executable(actions: Sequence[TransitionAction], context: ActionContext
             code, why = problem
             named = f"its action {index + 1} of {len(actions)}, {action.kind} {action.operand!r}"
             raise TransitionActionRefused(code, f"{context.wp_id} cannot take {context.edge}: {named}, {why}. Nothing was run or written.")
+    if len(actions) > 1 and any(action.lands for action in actions):
+        raise TransitionActionRefused(
+            TRANSITION_ACTION_NOT_EXECUTABLE,
+            f"{context.wp_id} cannot take {context.edge}: it declares land beside another action, and this Core performs land only as an edge's one action, "
+            "because consolidation takes the edge before the landing is final and could not undo the other action. Nothing was run or written.",
+        )
 
 
 def _not_executable(action: TransitionAction, context: ActionContext) -> tuple[str, str] | None:
@@ -324,7 +334,7 @@ def _run_inputs(action: TransitionAction, context: ActionContext) -> tuple[Asset
 
 
 def note_unrecorded(error: BaseException, events: Sequence[Any]) -> None:
-    """Add to *error*, raised while recording moves whose actions already ran, what those actions did.
+    """Append to *error*, raised while recording moves whose actions already ran, what those actions did.
 
     *events* are the moves' built rows; the outcomes are read from their
     :data:`ACTIONS_RECORD_KEY` record. The actions are not undone, so the error says so.
@@ -336,7 +346,7 @@ def note_unrecorded(error: BaseException, events: Sequence[Any]) -> None:
         if isinstance(record, Mapping)
     ]
     if ran:
-        error.add_note(f"Performed before the progression could be recorded, and not undone: {'; '.join(ran)}.")
+        append_refusal_to_error(error, f"Performed before the progression could be recorded, and not undone: {'; '.join(ran)}.")
 
 
 def with_outcomes(policy_metadata: Mapping[str, Any] | None, outcomes: Sequence[ActionOutcome]) -> dict[str, Any] | None:

@@ -875,15 +875,13 @@ lane-specific test runs only verify each WP in isolation.
 
 ### Post-Merge Done Transition
 
-After merge completes, WPs move to `done` automatically. If they remain in
-`approved`, move them manually:
+`consolidate` records each landed WP as `done`. When the Mission's recorded
+lifecycle declares `land` on that move, only `consolidate` can make it:
+`move-task --to done` is refused with `LAND_REQUIRES_INCORPORATION`, also with
+`--force`. If WPs remain in `approved` after an interrupted run, finish that run:
 
 ```bash
-for wp in WP01 WP02 WP03 WP04 WP05 WP06; do
-  spec-kitty agent tasks move-task $wp --to done --force \
-    --done-override-reason "Mission merged to target branch" \
-    --mission <mission-slug>
-done
+spec-kitty consolidate --resume --mission <mission-slug>
 ```
 
 ### Post-Merge Retrospective Sequence

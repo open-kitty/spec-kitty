@@ -19,21 +19,20 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from specify_cli.core.git_ops import run_command
 from specify_cli.consolidation.state import ConsolidationState
+from specify_cli.core.vcs.git import capture_branch_tip
 from specify_cli.status import Incorporation
 
 __all__ = ["run_incorporation"]
 
 
-def run_incorporation(main_repo: Path, state: ConsolidationState, *, content_ref: str, target: str, strategy: str | None) -> Incorporation | None:
-    """This run's incorporation, its content read at *content_ref*; ``None`` when that ref cannot be read.
+def run_incorporation(main_repo: Path, state: ConsolidationState, *, content_branch: str, target: str, strategy: str | None) -> Incorporation | None:
+    """This run's incorporation, its content read at *content_branch*; ``None`` when that branch cannot be read.
 
     ``None`` leaves every ``land`` action unexecuted: the move is refused
     (``LAND_REQUIRES_INCORPORATION``) and the done check fails the run, which rolls back.
     """
-    code, out, _err = run_command(["git", "rev-parse", "--verify", "--quiet", f"{content_ref}^{{commit}}"], capture=True, check_return=False, cwd=main_repo)
-    revision = str(out).strip() if code == 0 and out else ""
+    revision = capture_branch_tip(main_repo, content_branch)
     if not revision:
         return None
     return Incorporation(

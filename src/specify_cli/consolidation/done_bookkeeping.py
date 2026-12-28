@@ -33,6 +33,7 @@ from mission_runtime import MissionArtifactKind, placement_seam
 
 if TYPE_CHECKING:
     from mission_runtime import OwnedCheckout
+    from runtime.next.lifecycle_definition import RecordedLifecycle
     from specify_cli.status import DoneEvidence, EventStream, Lane, StatusEvent
     from specify_cli.status.read_surface import StatusReadSurface
     from specify_cli.status import Incorporation
@@ -319,23 +320,15 @@ def _emit_approved_replay_if_needed(
     return _Lane.APPROVED, False
 
 
-def _land_edge_target(feature_dir: Path, state: str) -> tuple[bool, str | None]:
-    """Whether the Mission's recorded lifecycle declares ``land``, and the state its land edge from *state* enters.
+def land_edge_leaving(lifecycle: RecordedLifecycle, state: str) -> tuple[str, str] | None:
+    """The one land-carrying edge of *lifecycle* that leaves *state*; ``None`` when none, or more than one, does.
 
     Read from the recorded lifecycle (Operator ruling, 28 Dec 2026): consolidation executes
-    the ``land`` of the edges it traverses, and no state name decides which those are.
-    ``(False, None)`` when the lifecycle declares no ``land`` (an incumbent or unrecorded
-    lifecycle: the move stays ``done`` as before). ``(True, None)`` when it declares one,
-    but none, or more than one, leaves *state*.
+    the ``land`` of the edges it traverses, and no state name decides which those are. The
+    done bookkeeping takes this edge, and the preflight checks the same one.
     """
-    from specify_cli.status import mission_lifecycle
-
-    lifecycle = mission_lifecycle(feature_dir)
-    edges = lifecycle.land_edges() if lifecycle is not None else ()
-    if not edges:
-        return False, None
-    targets = {target for source, target in edges if source == state}
-    return True, (targets.pop() if len(targets) == 1 else None)
+    edges = [edge for edge in lifecycle.land_edges() if edge[0] == state]
+    return edges[0] if len(edges) == 1 else None
 
 
 def _mark_wp_merged_done(
@@ -455,12 +448,17 @@ def _mark_wp_merged_done(
         return
     lane, _force_done = replay_result
 
-    declares_land, land_target = _land_edge_target(primary_feature_dir, lane.value)
-    if declares_land:
-        if land_target is None:
+    from specify_cli.status import mission_lifecycle
+
+    # ``None`` (unreadable) or no ``land``: the move stays ``done``, and the door decides it.
+    lifecycle = mission_lifecycle(primary_feature_dir)
+    declares_land = lifecycle is not None and bool(lifecycle.land_edges())
+    if lifecycle is not None and declares_land:
+        edge = land_edge_leaving(lifecycle, lane.value)
+        if edge is None:
             console.print(f"[yellow]Warning:[/yellow] {wp_id} is in '{lane.value}', and no single land-carrying edge of its lifecycle leaves it; not landed.")
             return
-        to_state = land_target
+        to_state = edge[1]
     elif lane != _Lane.APPROVED:
         console.print(f"[yellow]Warning:[/yellow] {wp_id} is in lane '{lane.value}', not approved; skipping automatic move to done after merge.")
         return

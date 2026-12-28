@@ -188,6 +188,7 @@ from .emit import (
 )
 from .transition_action_executor import (
     ACTIONS_RECORD_KEY,
+    TRANSITION_ACTION_NOT_EXECUTABLE,
     ActionContext,
     Incorporation,
     TransitionActionRefused,
@@ -616,6 +617,7 @@ __all__ = [
     "work_package_row_definition",
     # Transition actions (Charter ADR-0096): the executor's public face for consolidation.
     "ACTIONS_RECORD_KEY",
+    "TRANSITION_ACTION_NOT_EXECUTABLE",
     "ActionContext",
     "Incorporation",
     "TransitionActionRefused",

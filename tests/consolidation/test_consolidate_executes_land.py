@@ -14,7 +14,9 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -67,25 +69,55 @@ def test_one_consolidation_executes_every_land_action_it_traverses_as_one_incorp
     assert on_target, f"the incorporated revision {revision} is on {TARGET} ({tip(mission, TARGET)})"
 
 
-def test_an_unexecutable_action_on_the_land_edge_refuses_before_anything_lands(mission: Mission, tmp_path: Path) -> None:
+_LAND_ALONE = [{"executor_action": "land"}]
+
+
+def _emit_beside_land(transitions: list[dict[str, Any]]) -> None:
+    (landing,) = [transition for transition in transitions if transition.get("on_transition") == _LAND_ALONE]
+    landing["on_transition"] = [*_LAND_ALONE, {"emit": "com.acme.work.landed.v1"}]
+
+
+def _land_on_two_edges(transitions: list[dict[str, Any]]) -> None:
+    (blocking,) = [transition for transition in transitions if transition["to"] == "blocked"]
+    blocking["on_transition"] = _LAND_ALONE
+
+
+def _land_into_another_state(transitions: list[dict[str, Any]]) -> None:
+    (landing,) = [transition for transition in transitions if transition.get("on_transition") == _LAND_ALONE]
+    del landing["on_transition"]
+    _land_on_two_edges(transitions)
+
+
+@pytest.mark.parametrize(
+    ("redefine", "named"),
+    [
+        (_emit_beside_land, "com.acme.work.landed.v1"),
+        (_land_on_two_edges, "not on exactly one edge"),
+        (_land_into_another_state, "approved -> blocked"),
+    ],
+)
+def test_a_land_edge_this_core_cannot_complete_is_refused_before_anything_lands(
+    mission: Mission, tmp_path: Path, redefine: Callable[[list[dict[str, Any]]], None], named: str
+) -> None:
     build_and_approve(mission, "WP01")
     build_and_approve(mission, "WP02")
-    _record_land_edge_with_emit(mission, tmp_path)
+    _redefine_transitions(mission, tmp_path, redefine)
     record_fixture_acceptance(mission.repo, mission.slug)  # what `consolidate` below records first, committed on the target
     target_before = tip(mission, TARGET)
 
     rc, out = consolidate(mission)
 
     assert rc != 0, out
-    assert "TRANSITION_ACTION_NOT_EXECUTABLE" in out and "com.acme.work.landed.v1" in out, out
-    assert "nothing was consolidated" in out and "Recording merged work packages" not in out, "refused before the landing, not rolled back after it"
+    flat = " ".join(out.split())
+    assert "TRANSITION_ACTION_NOT_EXECUTABLE" in flat and named in flat, out
+    assert "nothing was consolidated" in flat and "Recording merged work packages" not in out, "refused before the landing, not rolled back after it"
     assert tip(mission, TARGET) == target_before, "nothing landed"
     events = read_status_events(resolve_status_read(mission.repo, mission.slug))
     assert not [event for event in events if str(event.to_lane) == "done"], out
 
 
-def _record_land_edge_with_emit(m: Mission, scratch: Path) -> None:
-    """Re-record the Mission's definition with an ``emit`` added after ``land`` on ``approved -> done``, and commit it."""
+def _redefine_transitions(m: Mission, scratch: Path, redefine: Callable[[list[dict[str, Any]]], None]) -> None:
+    """Re-record the Mission's definition with its lifecycle's transitions changed by *redefine*, and commit it."""
     from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, freeze_definition, load_mission_definition
 
     recorded = m.repo / "kitty-specs" / m.slug / FROZEN_DEFINITION_DIRNAME
@@ -93,13 +125,11 @@ def _record_land_edge_with_emit(m: Mission, scratch: Path) -> None:
     shutil.copytree(recorded, copy)
     lifecycle_path = next((copy / "lifecycles").glob("*.lifecycle.yaml"))
     lifecycle = yaml.safe_load(lifecycle_path.read_text(encoding="utf-8"))
-    for transition in lifecycle["transitions"]:
-        if transition.get("on_transition") == [{"executor_action": "land"}]:
-            transition["on_transition"] = [{"executor_action": "land"}, {"emit": "com.acme.work.landed.v1"}]
+    redefine(lifecycle["transitions"])
     lifecycle_path.write_text(yaml.safe_dump(lifecycle, sort_keys=False), encoding="utf-8")
     provenance = yaml.safe_load((copy / "provenance.yaml").read_text(encoding="utf-8"))
     (copy / "provenance.yaml").unlink()
     shutil.rmtree(recorded)
     freeze_definition(load_mission_definition(copy), recorded.parent, {k: v for k, v in provenance.items() if k not in ("id", "sha256")})
     subprocess.run(["git", "add", "-A"], cwd=m.repo, check=True, capture_output=True)
-    subprocess.run(["git", "commit", "-qm", "record a land edge that also emits", "--no-verify"], cwd=m.repo, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-qm", "redefine the lifecycle", "--no-verify"], cwd=m.repo, check=True, capture_output=True)
