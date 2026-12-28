@@ -38,6 +38,8 @@ PACKAGES = ("spec-kitty-events", *EVENTS_LEDGER_CLIENTS)
 EVENTS_SERVICE_PINS = ("write-service", "read-service")
 _PIN_TAG_RE = re.compile(r"^tag:\s*'?\"?(?:service-)?v([0-9][^'\"\s]*)'?\"?\s*$", re.MULTILINE)
 RETIRED_PACKAGES = ("spec-kitty-runtime",)
+#: Packages this project releases itself; an emergency override of one never ships.
+OWN_PACKAGE_PREFIXES = ("spec-kitty-", "openkitty-events-")
 INSTALLED_DRIFT_REMEDIATION = "Run `uv sync --extra test --extra lint` before collecting release evidence."
 
 
@@ -386,7 +388,7 @@ def collect_override_issues(overrides: Iterable[str]) -> list[str]:
     issues: list[str] = []
     for entry in overrides:
         req = parse_requirement(entry)
-        if req.name.startswith("spec-kitty-"):
+        if req.name.lower().startswith(OWN_PACKAGE_PREFIXES):
             issues.append(f"Emergency override still present for {req.name}: {entry}. Release pins must align without tool.uv override-dependencies.")
     return issues
 
@@ -394,15 +396,17 @@ def collect_override_issues(overrides: Iterable[str]) -> list[str]:
 def main() -> int:
     args = parse_args()
     manifest = load_json(args.compatibility_manifest)
+    cli_pyproject = load_toml(args.pyproject)
+    assert cli_pyproject is not None
+    cli_dependencies = extract_dependencies(cli_pyproject)
+    lockfile = load_toml(args.lockfile)
+    assert lockfile is not None
     manifest_authority = extract_manifest_package_authority(manifest, packages=PACKAGES)
     manifest_retired = extract_manifest_retired_packages(manifest)
     missing_retired = sorted(set(RETIRED_PACKAGES) - manifest_retired)
     if missing_retired:
         raise SystemExit("Compatibility manifest missing retired package authority: " + ", ".join(missing_retired))
 
-    cli_pyproject = load_toml(args.pyproject)
-    assert cli_pyproject is not None
-    cli_dependencies = extract_dependencies(cli_pyproject)
     cli_constraints = extract_constraints(cli_dependencies, packages=PACKAGES)
     retired = extract_absent_packages(cli_dependencies, packages=RETIRED_PACKAGES)
 
@@ -410,8 +414,6 @@ def main() -> int:
     if retired:
         issues.append("Retired runtime package must not be a CLI dependency: " + ", ".join(retired))
 
-    lockfile = load_toml(args.lockfile)
-    assert lockfile is not None
     lock_versions = extract_lock_versions(lockfile, packages=PACKAGES)
     issues.extend(collect_manifest_alignment_issues(cli_constraints, lock_versions, manifest_authority))
     issues.extend(collect_release_index_lock_issues(lockfile, manifest_authority))
