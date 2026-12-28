@@ -1,0 +1,3 @@
+{"event": "started", "invocation_id": "01MAZ7PRQKVXGRW8Q68XP2TJ2Z", "profile_id": "python-pedro", "action": "generate", "request_text": "Record the spec-kitty-qa retirement; retire the promise/qa tag rules and the shared-ownership check (Operator, 28 Dec 2026)", "actor": "claude", "mode_of_work": "task_execution", "governance_context_hash": "512f0dfba3d46194", "governance_context_available": true, "started_at": "2026-12-28T21:08:10.738959+00:00"}
+{"event": "completed", "invocation_id": "01MAZ7PRQKVXGRW8Q68XP2TJ2Z", "completed_at": "2026-12-28T21:21:46.746058+00:00", "outcome": "done", "closed_by": "agent"}
+{"event": "commit_link", "invocation_id": "01MAZ7PRQKVXGRW8Q68XP2TJ2Z", "at": "2026-12-28T21:21:46.748000+00:00", "sha": "eeca9e75bc4603992a9f4b111e6182e77c277b0c"}
