@@ -23,8 +23,7 @@ content churn, not the skip-write itself.
 
 The covered surface is status.json materialize (#524 byte-equal skip). The
 charter-synthesis surface (#1912) left with the charter package in 4.0.0
-(mission core-consumes-only-01MA3P9W); its retirement is recorded in
-tests/architectural/data/removed_tests.json.
+(mission core-consumes-only-01MA3P9W).
 
 **Not yet covered (left for later phases, NOT flaked here):**
 

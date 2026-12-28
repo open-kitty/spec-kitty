@@ -2,8 +2,7 @@
 
 Guards are keyed on the step a recorded definition declares (FR-014), not on a
 Mission Type id; the former per-family table and its unregistered-family route
-are retired (WP07 of ``core-consumes-only-01MA3P9W``; records in
-``tests/architectural/data/removed_tests.json``).
+are retired (WP07 of ``core-consumes-only-01MA3P9W``).
 """
 
 from __future__ import annotations

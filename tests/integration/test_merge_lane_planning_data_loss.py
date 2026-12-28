@@ -12,8 +12,7 @@ This file holds two layers of regression pins:
    the target branch: ``_run_lane_based_consolidation`` runs against a real
    on-disk git repository and its done bookkeeping reaches the target.
 
-   The class's two code-lane cases were retired in #5749 (recorded in
-   ``tests/architectural/data/removed_tests.json``): lane code on the target is
+   The class's two code-lane cases were retired in #5749: lane code on the target is
    held by ``tests/integration/test_6715_consolidate_lane_evidence.py`` and
    ``tests/terminus/test_terminus_reconciliation_property.py``, and a
    ``kitty/mission-<slug>-lane-planning`` branch never being consolidated by

@@ -169,7 +169,7 @@ def test_retired_check_residual_option_is_absent(reference_text: str) -> None:
 
 # FR-018's ``agent profile`` skill-doc guard was retired (core-consumes-only WP05):
 # ``agent profile`` and the ``spk-charter-profile-load`` skill left Core with the
-# governance package (removed_commands.json, removed_tests.json).
+# governance package (removed_commands.json).
 
 
 # ---------------------------------------------------------------------------

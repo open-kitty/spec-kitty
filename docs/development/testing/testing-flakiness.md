@@ -98,8 +98,7 @@ the three tests it held (since 31 Aug and 1 Sep 2026) were neither fixed nor
 deleted for four months, and the weekly `performance` job skipped the
 `performance` one as well. On the Operator's ruling the three were resolved
 (see the disposition table) and the marker, its collection hook,
-`tests/_support/quarantine.py` and its wiring test were removed
-(`tests/architectural/data/removed_tests.json`). A flake is now fixed at root
+`tests/_support/quarantine.py` and its wiring test were removed. A flake is now fixed at root
 cause, tuned with evidence (Tier 1), moved to a lane that runs it, deleted with
 a recorded reason, or escalated; it is not held out of every run.
 

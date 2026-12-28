@@ -31,5 +31,4 @@ No existing core scenario or engineering test is retired here. No absorption-led
 because no test is deleted.
 
 Later (Mission `core-consumes-only-01MA3P9W`, FR-001): the charter consumer-outcome and
-charter-activation scenario suites were retired with Core's local governance; their records are
-in `tests/architectural/data/removed_tests.json`, and their promises belong to the Charter offering.
+charter-activation scenario suites were retired with Core's local governance; their promises belong to the Charter offering.

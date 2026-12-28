@@ -17,8 +17,7 @@ The pack-domain half of this gate (every recorded ``packs/built-in/missions/**``
 consumer routable, the two runtime pack pins, the planted-pack-consumer probe and the
 pin-lockfile re-key of #6480) was retired with the pack tree (mission
 core-consumes-only-01MA3P9W, FR-002): core no longer ships, pins or reads packs, so
-no diff can change pack content a test consumes. The retirements are recorded in
-tests/architectural/data/removed_tests.json.
+no diff can change pack content a test consumes.
 """
 
 from __future__ import annotations

@@ -5,7 +5,7 @@ This file used to test the canonical prompt-driven command templates under
 longer ships or reads those templates (core-consumes-only-01MA3P9W, FR-002): a
 Mission's prompts come from its recorded definition, whose cleanliness is the
 pack author's (Open Packs) concern. The template tests and their always-on lift
-were retired (``tests/architectural/data/removed_tests.json``); the codebase-wide
+were retired; the codebase-wide
 check below has a surviving subject and stays.
 """
 

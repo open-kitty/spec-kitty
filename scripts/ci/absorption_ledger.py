@@ -10,26 +10,22 @@ trees held when the ledger was started. The check fails when:
 * ``EMPTY_BASELINE``: the baseline lists no file, so the removal rule below would be vacuous;
 * ``DUPLICATE_RETIRED``: two rows retire the same test;
 * ``RETIRED_NOT_IN_BASELINE``: a row retires a test from a file the baseline does not list;
-* ``RETIRED_STILL_PRESENT``: the retired file, or the retired test function, still exists;
+* ``RETIRED_STILL_PRESENT``: the retired file, or the retired test function, still exists, or
+  the ``last_carried_by`` test of a subject-retired row does (it is then a replacement);
 * ``REPLACEMENT_MISSING``: a ``replaced_by`` entry names a scenario or a pytest test that does not
   exist;
 * ``REPLACEMENT_NOT_GATING``: a replacing scenario is ``@wip`` or ``@manual``, so it does not gate
   the nightly and the coverage would be lost;
 * ``UNLEDGERED_REMOVAL``: a baseline file is gone from disk and no row retires the whole file;
-* ``SUBJECT_RETIRED_UNREFERENCED``: a subject-retired row names no FR or Operator ruling;
-* ``REMOVED_RECORD_DANGLING``: a subject-retired row points at no record of the removed-tests
-  census (the file is missing or unreadable, or holds no record for that test file);
-* ``REMOVED_RECORD_DISAGREES``: the record it points at is about another test, is not a removal,
-  or its test file is still on disk.
+* ``SUBJECT_RETIRED_UNREFERENCED``: a subject-retired row names no FR or Operator ruling.
 
 A row is one of two kinds. A replacement row (the default) names in ``replaced_by`` what now
 carries the retired test's coverage. A subject-retired row (``"kind": "subject_retired"``) records
 a test whose subject was deliberately retired, so nothing carries it: ``replaced_by`` is empty,
 ``retired_by`` is, whole, the functional requirement or the named Operator ruling that retired
 it (``FR-001``, ``Operator ruling round 7``, ``Operator ruling (a)``; :data:`OPERATOR_RULINGS`),
-and ``removed_record`` points at the record of the removed-tests census
-that says so (``<census json>::<test file>``). The record must be for the retired file itself, or
-for ``last_carried_by``: the test that carried the coverage until it was removed in turn.
+and ``note`` says why. ``last_carried_by``, when present, names the test that carried the
+coverage until it was removed in turn.
 
 A row retires a whole file (``tests/e2e/test_x.py``) or one test (``tests/e2e/test_x.py::test_y``
 or ``...::TestClass::test_y``). A ``replaced_by`` entry is a scenario
@@ -77,8 +73,6 @@ REPLACEMENT_MISSING = "REPLACEMENT_MISSING"
 REPLACEMENT_NOT_GATING = "REPLACEMENT_NOT_GATING"
 UNLEDGERED_REMOVAL = "UNLEDGERED_REMOVAL"
 SUBJECT_RETIRED_UNREFERENCED = "SUBJECT_RETIRED_UNREFERENCED"
-REMOVED_RECORD_DANGLING = "REMOVED_RECORD_DANGLING"
-REMOVED_RECORD_DISAGREES = "REMOVED_RECORD_DISAGREES"
 
 #: The row kind that records a retired subject instead of a replacement.
 SUBJECT_RETIRED = "subject_retired"
@@ -87,8 +81,6 @@ SUBJECT_RETIRED = "subject_retired"
 OPERATOR_RULINGS: frozenset[str] = frozenset({"(a)", "(b)", "(c)"} | {f"round {n}" for n in range(3, 13)})
 #: What ``retired_by`` must be, whole: a functional requirement id, or one named ruling in force.
 RETIRED_BY = re.compile(r"^(?:FR-\d{3}|Operator ruling (?:" + "|".join(re.escape(r) for r in sorted(OPERATOR_RULINGS)) + r"))$")
-#: The census record kinds that are removals (``parked`` is not).
-REMOVAL_KINDS = frozenset({"retired", "subject_deleted"})
 
 
 @dataclass(frozen=True)
@@ -105,10 +97,9 @@ class Problem:
 
 @dataclass(frozen=True)
 class SubjectRetirement:
-    """Why a subject-retired row has no replacement, and where the census records the removal."""
+    """Why a subject-retired row has no replacement."""
 
     retired_by: str
-    removed_record: str
     last_carried_by: str | None = None
 
 
@@ -146,13 +137,11 @@ def _parse_subject_retirement(subject: str, raw: dict[str, Any]) -> tuple[Subjec
     carried = raw.get("last_carried_by")
     if carried is not None and not (isinstance(carried, str) and carried.startswith("tests/")):
         problems.append(Problem(LEDGER_SCHEMA, subject, "'last_carried_by' must be a tests/ path or pytest node id"))
-    record = raw.get("removed_record")
     retired_by = raw.get("retired_by")
     if problems:
         return None, problems
     return SubjectRetirement(
         retired_by=retired_by if isinstance(retired_by, str) else "",
-        removed_record=record if isinstance(record, str) else "",
         last_carried_by=carried,
     ), []
 
@@ -280,43 +269,13 @@ def _replacement_problem(root: Path, subject: str, reference: str) -> Problem | 
 # ---------------------------------------------------------------------------
 
 
-def _census_records(root: Path, census: str) -> list[dict[str, Any]] | None:
-    """The records of the removed-tests census at ``root / census``, or ``None`` when unreadable."""
-    try:
-        data = json.loads((root / census).read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-        return None
-    records = data.get("removed_tests") if isinstance(data, dict) else None
-    return [record for record in records if isinstance(record, dict)] if isinstance(records, list) else None
-
-
-def _record_agrees(record: dict[str, Any], names: tuple[str, ...]) -> bool:
-    """A removal record, for the whole file or naming the one retired test."""
-    if record.get("kind") not in REMOVAL_KINDS:
-        return False
-    tests = record.get("test")
-    if tests is None or not names:
-        return True
-    return isinstance(tests, str) and names[-1] in {name.strip() for name in tests.split(",")}
-
-
 def _subject_retirement_problems(root: Path, row: Row, retirement: SubjectRetirement) -> list[Problem]:
     problems = []
     if not RETIRED_BY.fullmatch(retirement.retired_by):
         problems.append(Problem(SUBJECT_RETIRED_UNREFERENCED, row.retired, "'retired_by' must be an FR id or a named Operator ruling in force"))
-    census, _, file = retirement.removed_record.partition(SEPARATOR)
-    records = _census_records(root, census) if census and file else None
-    matching = [record for record in records or [] if record.get("file") == file]
-    if not matching:
-        return [*problems, Problem(REMOVED_RECORD_DANGLING, row.retired, f"no removed-tests record {retirement.removed_record!r}")]
-    carrier = retirement.last_carried_by or row.retired
-    path, names = split_node(carrier)
-    if file != path:
-        problems.append(Problem(REMOVED_RECORD_DISAGREES, row.retired, f"the record is for {file}, not {path}"))
-    elif not any(_record_agrees(record, names) for record in matching):
-        problems.append(Problem(REMOVED_RECORD_DISAGREES, row.retired, f"no record removes {carrier}"))
-    elif node_exists(root, carrier):
-        problems.append(Problem(REMOVED_RECORD_DISAGREES, row.retired, f"{carrier} is still on disk, so it is a replacement"))
+    carrier = retirement.last_carried_by
+    if carrier is not None and node_exists(root, carrier):
+        problems.append(Problem(RETIRED_STILL_PRESENT, row.retired, f"{carrier} is still on disk, so it is a replacement"))
     return problems
 
 

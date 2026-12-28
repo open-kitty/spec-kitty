@@ -7,8 +7,7 @@ by ``tests/integration/test_coord_single_home_workflow.py``.
 Formerly the Charter epic golden path (3.2.0a6 tranche-2 capstone, WP07). Core
 4.0.0 removed the charter commands it opened with (``charter interview``,
 ``generate``, ``bundle validate``, ``synthesize``, ``status``; Mission
-core-consumes-only-01MA3P9W), so that part is retired and recorded in
-``tests/architectural/data/removed_tests.json``. The rest of the chain still
+core-consumes-only-01MA3P9W), so that part is retired. The rest of the chain still
 ships and is kept:
 
 - **#840 / FR-001** — `spec-kitty init` stamps `schema_version` and

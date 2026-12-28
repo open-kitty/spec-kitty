@@ -249,8 +249,8 @@ directive in [`AGENTS.md`](https://github.com/open-kitty/spec-kitty/blob/main/AG
 
 Before a gate's failure costs you an edit in an unrelated file, ask whether the gate is
 still needed. If you think it is not, say so in your pull request or the tracker rather than
-feeding it. Retired gates are recorded in `tests/architectural/data/removed_tests.json` with the
-reason and what still covers the guarantee.
+feeding it. When you retire a gate, say why, and what still covers its guarantee, in the pull
+request and its changelog fragment.
 
 ### Testing Unreleased Main or a Pull Request
 

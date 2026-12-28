@@ -5,7 +5,7 @@ the transitional research gate asks for). The plan judgement reads only what
 the Mission's recorded definition declares about ``plan.md``
 (``_substantive.describe_plan_gap``; Operator answer, 21 December 2026): the
 per-Mission-Type field table that once judged plans by id is retired, with its
-tests (``tests/architectural/data/removed_tests.json``).
+tests.
 
 ``TestNonVacuityFixtureMatrix`` keeps the NFR-005 obligation over the pinned
 Open Packs definitions: a real plan passes and the unfilled scaffold fails for
