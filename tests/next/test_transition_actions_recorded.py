@@ -1,15 +1,17 @@
-"""A lifecycle edge's ``on_transition`` actions are recorded with the definition, never executed (FR-016).
+"""A lifecycle edge's ``on_transition`` actions are recorded with the definition (FR-016).
 
 Operator ruling, 26 Dec 2026, "Record, don't execute" (Decision Moment
-01MARNKGS9YAJR4JMPRTN23ZGD): execution is S4's. Verified at the public entry points:
+01MARNKGS9YAJR4JMPRTN23ZGD), for the recording; executing them is verified in
+``tests/status/test_transition_action_execution.py`` (Operator rulings, 28 Dec 2026).
+Verified at the public entry points:
 
 * the released Open Packs v0.5.0 foundation software-dev, whose ``approved -> done`` edge
   carries ``executor_action: land``, stages through the public supply route unmodified;
 * ``mission-type add`` accepts one action of each kind, keeps them in authored order on
   every edge a ``from`` list expands to, and the recorded copy reads them back unchanged;
 * a malformed action is refused at supply by name, and nothing is recorded;
-* supply prints ``TRANSITION_ACTION_RECORDED``, human and ``--json``;
-* ``move-task`` across an edge with actions writes its row and runs none of them;
+* supply names each ``emit`` with ``TRANSITION_ACTION_NOT_EXECUTABLE``, human and ``--json``,
+  and gives ``land`` and ``run``, which Core executes, no notice;
 * the Charter-served path records the same actions, and a served action the reader would
   refuse is a contract mismatch.
 """
@@ -18,7 +20,6 @@ from __future__ import annotations
 
 import json
 import shutil
-import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -35,18 +36,14 @@ from runtime.next.mission_definition import (
     supplied_definition,
 )
 from specify_cli import _get_app
-from specify_cli.cli.commands.agent import tasks
 from specify_cli.core import charter_provider as cp
 from specify_cli.core import governance_provider as gp
-from specify_cli.status import Lane
-from specify_cli.status.store import read_events
 from tests._support.mission_definition import PINNED_PACKS
 from tests.core.test_charter_provider import _install, _Service, _served_foundation
 from tests.next.test_asset_carriage import FOUNDATION, build_pack
-from tests.specify_cli.cli.commands.agent.test_tasks_move_task_cli_4899 import _FEEDBACK_BODY, _PARITY_MISSION_SLUG, _build_in_review_repo
 
 # The notice code is the contract (contracts/cli.md), so it is spelled out here.
-TRANSITION_ACTION_RECORDED = "TRANSITION_ACTION_RECORDED"
+TRANSITION_ACTION_NOT_EXECUTABLE = "TRANSITION_ACTION_NOT_EXECUTABLE"
 MALFORMED = "MISSION_DEFINITION_MALFORMED"
 
 #: The released Open Packs whose foundation lifecycle first carries an action (research R-9), vendored unmodified.
@@ -54,7 +51,6 @@ _FOUNDATION_PACK = PINNED_PACKS / "foundation"
 
 _ASSET_ID = "mark-ran"
 _ENTRY = "mark_ran.py"
-_MARKER = Path(".kittify") / "runtime" / "action-ran.json"
 #: An asset that, if anything ran it, would leave a marker in the repository.
 _ASSET_SCRIPT = """\
 import json, sys
@@ -111,7 +107,8 @@ def test_open_packs_v050_software_dev_stages_through_the_supply_route(tmp_path: 
     assert definition.lifecycle is not None
     assert len(definition.lifecycle.states) == 9
     assert _actions_of(definition, ("approved", "done")) == [("executor_action", "land", {})]
-    assert {notice["subject"] for notice in notices_for(definition) if notice["code"] == TRANSITION_ACTION_RECORDED} == {"approved -> done"}
+    # Core executes `land` (inside consolidation), so supply gives it no notice.
+    assert [notice for notice in notices_for(definition) if notice["code"].startswith("TRANSITION_ACTION")] == []
 
 
 # -- supply ---------------------------------------------------------------------------
@@ -159,28 +156,28 @@ def test_mission_type_add_records_each_kind_in_order_on_every_expanded_edge(proj
 
 
 @pytest.mark.fast
-def test_mission_type_add_prints_a_recorded_notice_per_edge_and_kind(project: Path, tmp_path: Path) -> None:
+def test_mission_type_add_names_each_emit_with_a_not_executable_notice(project: Path, tmp_path: Path) -> None:
     result = _add(_pack(tmp_path, _ACTIONS))
 
     assert result.exit_code == 0, result.output
     text = " ".join(result.output.split())
-    assert text.index(f"Notice {TRANSITION_ACTION_RECORDED} (approved -> done)") > text.index("Supplied Mission Type software-dev")
-    assert "recorded, not executed until S4" in text
-    lines = [line for line in result.output.splitlines() if TRANSITION_ACTION_RECORDED in line]
-    # Two edges, three kinds each.
-    assert len(lines) == 6
+    assert text.index(f"Notice {TRANSITION_ACTION_NOT_EXECUTABLE} (approved -> done)") > text.index("Supplied Mission Type software-dev")
+    assert "com.acme.work-package.landed.v1" in text and "a move along this edge is refused" in text
+    lines = [line for line in result.output.splitlines() if TRANSITION_ACTION_NOT_EXECUTABLE in line]
+    # Two edges, one emit each; `land` and `run` are executed, so they get no notice.
+    assert len(lines) == 2
 
 
 @pytest.mark.fast
-def test_mission_type_add_json_row_carries_the_recorded_notices(project: Path, tmp_path: Path) -> None:
+def test_mission_type_add_json_row_carries_the_emit_notices(project: Path, tmp_path: Path) -> None:
     result = _add(_pack(tmp_path, _ACTIONS), "--json")
 
     assert result.exit_code == 0, result.output
     row = json.loads(result.output[result.output.index("{") :])["supplied"][0]
-    recorded = [notice for notice in row["notices"] if notice["code"] == TRANSITION_ACTION_RECORDED]
-    assert {notice["subject"] for notice in recorded} == {"approved -> done", "in_review -> done"}
-    assert all("recorded, not executed until S4" in notice["message"] for notice in recorded)
-    assert any("executor_action land" in notice["message"] for notice in recorded)
+    named = [notice for notice in row["notices"] if notice["code"] == TRANSITION_ACTION_NOT_EXECUTABLE]
+    assert {notice["subject"] for notice in named} == {"approved -> done", "in_review -> done"}
+    assert all("emits com.acme.work-package.landed.v1" in notice["message"] for notice in named)
+    assert not any(notice["code"] == "TRANSITION_ACTION_RECORDED" for notice in row["notices"])
 
 
 @pytest.mark.fast
@@ -203,39 +200,6 @@ def test_a_malformed_action_is_refused_at_supply_by_name_and_nothing_is_recorded
     text = " ".join(result.output.split())
     assert MALFORMED in text and "on_transition[0]" in text and named in text
     assert supplied_definition(project, "software-dev") is None
-
-
-# -- moves ----------------------------------------------------------------------------
-
-
-@pytest.mark.integration
-@pytest.mark.git_repo
-def test_a_move_across_an_edge_with_actions_writes_its_row_and_runs_none(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    repo, feature_dir, _sub = _build_in_review_repo(tmp_path)
-    definition = tmp_path / "supply" / "software-dev"
-    shutil.copytree(FOUNDATION / "missions" / "software-dev", definition)
-    shutil.copytree(FOUNDATION / "lifecycles", definition / "lifecycles")
-    shutil.copytree(FOUNDATION / "guards", definition / "guards")
-    _write_asset(definition)
-    actions: list[dict[str, Any]] = [{"executor_action": "land"}, {"run": {"asset": f"asset:{_ASSET_ID}"}}, {"emit": "com.acme.work-package.sent-back.v1"}]
-    _with_actions(definition / "lifecycles" / "work-package.lifecycle.yaml", ("in_review", "in_progress"), actions)
-    supplied = load_mission_definition(definition)
-    freeze_definition(supplied, feature_dir, {"source": "project", "location": ".kittify/mission-types/software-dev"})
-    (repo / ".gitignore").write_text(".kittify/runtime/\n", encoding="utf-8")
-    (repo / "feedback.md").write_text(_FEEDBACK_BODY, encoding="utf-8")
-    subprocess.run(["git", "add", "."], cwd=repo, check=True, capture_output=True)
-    subprocess.run(["git", "commit", "-m", "record the definition with actions"], cwd=repo, check=True, capture_output=True)
-    monkeypatch.chdir(repo)
-    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, check=True, capture_output=True, text=True).stdout
-
-    args = ["move-task", "WP01", "--to", "in_progress", "--mission", _PARITY_MISSION_SLUG, "--agent", "reviewer-rita", "--no-auto-commit"]
-    result = CliRunner().invoke(tasks.app, [*args, "--review-feedback-file", str(repo / "feedback.md")])
-
-    assert result.exit_code == 0, result.output
-    assert read_events(feature_dir)[-1].to_lane == Lane.IN_PROGRESS
-    # No executor exists for `land` in Core: nothing was landed or committed; the `run` asset never ran.
-    assert subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, check=True, capture_output=True, text=True).stdout == head
-    assert not (repo / _MARKER).exists()
 
 
 # -- the Charter-served path ----------------------------------------------------------

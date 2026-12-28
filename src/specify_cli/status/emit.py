@@ -39,6 +39,7 @@ pipeline ``status/transition_pipeline.py::prepare_transition`` (FR-005):
 from __future__ import annotations
 
 import logging
+import dataclasses
 from dataclasses import dataclass
 from pathlib import Path
 from collections.abc import Callable, Iterable, Mapping
@@ -638,6 +639,65 @@ def _recorded_lifecycle_or_none(mission_dir: Path) -> RecordedLifecycle | None:
     return definition.lifecycle if definition is not None else None
 
 
+def _perform_edge_actions(
+    members: Sequence[tuple[TransitionRequest, StatusEvent]],
+    *,
+    lifecycle: RecordedLifecycle,
+    read_dir: Path,
+    owned: OwnedCheckout | None = None,
+) -> list[StatusEvent]:
+    """Perform the ``on_transition`` actions of the edges *members* take; their events with the outcomes recorded.
+
+    Called once the moves are validated and their guards passed, before anything is
+    written (Operator ruling, 28 Dec 2026): first every member's actions are checked to
+    be executable, so a refusal leaves the world untouched; then they run in order,
+    member by member. A failed action raises ``TransitionActionRefused`` carrying every
+    outcome so far, and nothing is written. Members whose edge declares no action are
+    returned unchanged (``transition_action_executor``).
+    """
+    from .transition_action_executor import ActionContext, actions_on, check_executable, perform, with_outcomes  # noqa: PLC0415
+
+    planned = [(request, event, actions_on(lifecycle, str(event.from_lane), str(event.to_lane))) for request, event in members]
+    if not any(actions for _request, _event, actions in planned):
+        return [event for _request, event, _actions in planned]
+    mission_dir = _primary_planning_dir(read_dir, owned=owned)
+    needs_definition = any(action.kind == "run" for _request, _event, actions in planned for action in actions)
+    definition = _recorded_definition_or_none(mission_dir) if needs_definition else None
+    contexts = []
+    for request, event, actions in planned:
+        edge = lifecycle.edges.get((str(event.from_lane), str(event.to_lane)))
+        repo_root = _repo_root_for_lane_head(read_dir, request.repo_root)
+        context = ActionContext(
+            wp_id=event.wp_id,
+            source=str(event.from_lane),
+            target=str(event.to_lane),
+            event=edge.event if edge is not None else None,
+            lifecycle_id=lifecycle.id,
+            definition=definition,
+            repo_root=repo_root,
+            mission_directory=mission_dir,
+            workspace=_resolved_workspace(repo_root, request, owned) if actions else None,
+            incorporation=request.incorporation,
+        )
+        check_executable(actions, context)
+        contexts.append(context)
+    performed: list[StatusEvent] = []
+    for (_request, event, actions), context in zip(planned, contexts, strict=True):
+        outcomes = perform(actions, context) if actions else ()
+        performed.append(dataclasses.replace(event, policy_metadata=with_outcomes(event.policy_metadata, outcomes)) if outcomes else event)
+    return performed
+
+
+def _recorded_definition_or_none(mission_dir: Path) -> MissionDefinition | None:
+    """The Mission's recorded copy; ``None`` when it records none or it cannot be read here."""
+    from runtime.next.mission_definition import MissionDefinitionError, frozen_definition  # noqa: PLC0415
+
+    try:
+        return frozen_definition(mission_dir)
+    except (MissionDefinitionError, OSError):
+        return None
+
+
 def _asset_guarded_definition(mission_dir: Path) -> MissionDefinition | None:
     """The Mission's recorded definition when its lifecycle names an asset guard; ``None`` otherwise or when unreadable."""
     from runtime.next.mission_definition import MissionDefinitionError, frozen_definition  # noqa: PLC0415
@@ -1210,7 +1270,11 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
                 resolved_lane=prepared.resolved_lane,
             )
 
-        # Step 5: persist -> materialize, still under the lock.
+        # Step 5: the edge's actions, once its guards passed; a failure writes nothing.
+        (event,) = _perform_edge_actions([(request, prepared.event)], lifecycle=lifecycle, read_dir=canonical_feature_dir)
+        prepared = dataclasses.replace(prepared, event=event)
+
+        # Step 6: persist -> materialize, still under the lock.
         _persist_prepared(canonical_feature_dir, prepared, prepared.event)
         authority.settle_step(decisions)
 
@@ -1352,18 +1416,21 @@ def emit_status_transition_batch(
         snapshot = _reduce_write_surface(feature_dir)
         from_lane: str = str(_derive_from_lane(feature_dir, wp_id, snapshot=snapshot))
         readiness = _resolve_dependency_readiness(feature_dir, wp_id, snapshot, owned=requests[0].owned)
+        lifecycle = resolve_work_package_lifecycle(feature_dir, owned=requests[0].owned)
         built = _prepare_batch(
             requests,
             feature_dir=feature_dir,
             mission_slug=mission_slug,
             mission_id=mission_id,
             from_lane=from_lane,
-            lifecycle=resolve_work_package_lifecycle(feature_dir, owned=requests[0].owned),
+            lifecycle=lifecycle,
             readiness=readiness,
             asset_verdicts=asset_verdicts,
         )
         if not built:
             return []
+        performed = _perform_edge_actions([(request, event) for event, _prepared, request in built], lifecycle=lifecycle, read_dir=feature_dir)
+        built = [(event, dataclasses.replace(prepared, event=event), request) for event, (_old, prepared, request) in zip(performed, built, strict=True)]
 
         events = [event for event, _prepared, _request in built]
         annotations: list[InnerStateChanged] = [prepared.annotation for _event, prepared, _request in built if prepared.annotation is not None]

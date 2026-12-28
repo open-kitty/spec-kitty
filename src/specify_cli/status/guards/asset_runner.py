@@ -1,4 +1,4 @@
-"""Running one asset-backed guard to Charter's released guard/1 interface.
+"""Running one pack code asset: a guard to Charter's guard/1 interface, a ``run`` action to action/1.
 
 Contract: Charter ``contract-packs-v0.1.0-rc.6`` (``guard-1.input`` / ``guard-1.output``,
 ADR-0054 decisions 4, 5 and 7 as amended 25 Dec 2026), and the Mission's
@@ -13,7 +13,10 @@ input on stdin and a capped stdout, in its own process group, killed as a tree a
 - ``failed``: exit 1 and a valid output whose verdict is ``fail`` (its findings);
 - ``unavailable``: anything else, with a cause naming what happened.
 
-Whether the guard may run at all (``unauthorised``) is the caller's decision, made before this
+:func:`run_asset_action` runs a lifecycle transition's ``run`` action the same way, to action/1
+(``action-1.input``, ADR-0096 decision 2): exit 0 is done, any other exit failed; no output is read.
+
+Whether the asset may run at all (``unauthorised``) is the caller's decision, made before this
 runner is called. This module adds no Mission-Type-specific key or rule (C-004).
 """
 
@@ -275,6 +278,55 @@ def _interpret(result: BoundedResult, timeout_seconds: float) -> AssetGuardOutco
     return _unavailable(f"verdict {verdict!r} disagrees with exit code {code}", findings)
 
 
+def _encode_input(payload: Mapping[str, Any]) -> bytes | str:
+    """The input object as the bytes written on stdin, or why it cannot be given."""
+    try:
+        stdin_bytes = json.dumps(payload, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
+    except (TypeError, ValueError) as error:
+        return f"input is not valid JSON ({error})"
+    except RecursionError:
+        # An authored ``config`` nested deeper than the encoder can walk: the asset cannot be given its input.
+        return "input is nested too deeply to encode"
+    if len(stdin_bytes) > INPUT_CAP_BYTES:
+        return f"input exceeds {INPUT_CAP_BYTES} bytes"
+    return stdin_bytes
+
+
+def _run_entry(
+    executable: AssetExecutable,
+    payload: Mapping[str, Any],
+    timeout: float,
+    environ: Mapping[str, str] | None,
+) -> BoundedResult | str:
+    """Run *executable* with *payload* on stdin, bounded; or say why it could not be started."""
+    interpreter = _resolve_runtime(executable)
+    if isinstance(interpreter, AssetGuardOutcome):
+        return interpreter.cause or "runtime unavailable"
+    entry = _resolve_entry(executable)
+    if isinstance(entry, AssetGuardOutcome):
+        return entry.cause or "entry unavailable"
+    stdin_bytes = _encode_input(payload)
+    if isinstance(stdin_bytes, str):
+        return stdin_bytes
+    # ``-I`` (isolated mode): the entry's directory and the working directory are not put on
+    # ``sys.path``, the user site directory is not added and no ``PYTHON*`` variable is read. The
+    # fingerprint covers only the sidecar and the entry, so a module beside the entry is unverified
+    # code and must not shadow what the asset imports. An asset that imports a sibling module of its
+    # own therefore cannot find it: an asset is one self-contained entry file.
+    argv: Sequence[str] = [interpreter, "-I", str(entry), *executable.args]
+    try:
+        return run_bounded(
+            argv,
+            stdin_bytes=stdin_bytes,
+            cwd=executable.assets_dir,
+            env=guard_environment(environ),
+            timeout_s=timeout,
+            stdout_cap=OUTPUT_CAP_BYTES,
+        )
+    except OSError as error:
+        return f"could not be started ({error})"
+
+
 def run_asset_guard(
     executable: AssetExecutable,
     request: GuardRequest,
@@ -288,47 +340,108 @@ def run_asset_guard(
     is stopped within that limit plus 2 s. *environ* is the environment the minimal one is
     taken from (default: this process's).
     """
-    interpreter = _resolve_runtime(executable)
-    if isinstance(interpreter, AssetGuardOutcome):
-        return interpreter
-    entry = _resolve_entry(executable)
-    if isinstance(entry, AssetGuardOutcome):
-        return entry
-    try:
-        stdin_bytes = json.dumps(request.to_input(), separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
-    except (TypeError, ValueError) as error:
-        return _unavailable(f"input is not valid JSON ({error})")
-    except RecursionError:
-        # An authored ``config`` nested deeper than the encoder can walk: the guard cannot be given its input.
-        return _unavailable("input is nested too deeply to encode")
-    if len(stdin_bytes) > INPUT_CAP_BYTES:
-        return _unavailable(f"input exceeds {INPUT_CAP_BYTES} bytes")
     timeout = float(timeout_seconds if timeout_seconds is not None else DEFAULT_TIMEOUT_SECONDS)
-    # ``-I`` (isolated mode): the entry's directory and the working directory are not put on
-    # ``sys.path``, the user site directory is not added and no ``PYTHON*`` variable is read. The
-    # fingerprint covers only the sidecar and the entry, so a module beside the entry is unverified
-    # code and must not shadow what the guard imports. A guard that imports a sibling module of its
-    # own therefore cannot find it: an asset guard is one self-contained entry file.
-    argv: Sequence[str] = [interpreter, "-I", str(entry), *executable.args]
-    try:
-        result = run_bounded(
-            argv,
-            stdin_bytes=stdin_bytes,
-            cwd=executable.assets_dir,
-            env=guard_environment(environ),
-            timeout_s=timeout,
-            stdout_cap=OUTPUT_CAP_BYTES,
-        )
-    except OSError as error:
-        return _unavailable(f"guard could not be started ({error})")
+    result = _run_entry(executable, request.to_input(), timeout, environ)
+    if isinstance(result, str):
+        return _unavailable(result if not result.startswith("could not be started") else f"guard {result}")
     return _interpret(result, timeout)
 
 
+# ---------------------------------------------------------------------------
+# action/1: a ``run`` action of a lifecycle transition (Charter ADR-0096 decision 2)
+# ---------------------------------------------------------------------------
+
+#: The interface an action input names.
+ACTION_INTERFACE = "action/1"
+ActionOutcomeKind = Literal["done", "failed"]
+
+
+@dataclass(frozen=True)
+class ActionRequest:
+    """The transition a ``run`` action belongs to and its inputs (the action/1 input).
+
+    The guard/1 input's three parts with the run action in place of the guard
+    (``action-1.input.schema.json``): ``definition`` names the asset and the transition,
+    ``config`` is the run's authored config, ``parameters`` Core's generic execution facts.
+    """
+
+    asset: PackRef
+    mission_type: PackRef
+    lifecycle: PackRef
+    from_state: str
+    to_state: str
+    event: str
+    config: Mapping[str, Any] | None = None
+    parameters: Mapping[str, ParameterValue] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        for name, value in (("from_state", self.from_state), ("to_state", self.to_state), ("event", self.event)):
+            if not value:
+                raise ValueError(f"an action request needs a non-empty {name}")
+        for key, item in self.parameters.items():
+            _check_parameter(key, item)
+
+    def to_input(self) -> dict[str, Any]:
+        """The action/1 input object, absent facts omitted."""
+        definition: dict[str, Any] = {
+            "asset": self.asset.to_input(),
+            "mission_type": self.mission_type.to_input(),
+            "lifecycle": self.lifecycle.to_input(),
+            "from": self.from_state,
+            "to": self.to_state,
+            "event": self.event,
+        }
+        payload: dict[str, Any] = {"interface": ACTION_INTERFACE, "definition": definition}
+        if self.config is not None:
+            payload["config"] = dict(self.config)
+        payload["parameters"] = {key: list(value) if isinstance(value, tuple | list) else value for key, value in self.parameters.items()}
+        return payload
+
+
+@dataclass(frozen=True)
+class AssetActionOutcome:
+    """What running one ``run`` action came to: ``done`` (exit 0) or ``failed``, with the cause of a failure."""
+
+    kind: ActionOutcomeKind
+    cause: str | None = None
+
+
+def run_asset_action(
+    executable: AssetExecutable,
+    request: ActionRequest,
+    *,
+    timeout_seconds: int | None = None,
+    environ: Mapping[str, str] | None = None,
+) -> AssetActionOutcome:
+    """Run the action *executable* implements for *request*: exit 0 is done, anything else failed.
+
+    No verdict is read (ADR-0096 decision 2). Run like a guard: no shell, the asset's
+    directory as ``cwd``, a minimal environment, killed as a tree at the timeout
+    (*timeout_seconds*; ``None``: 30 s). An action that cannot be started, overruns or
+    exceeds the output cap has failed, with the cause named.
+    """
+    timeout = float(timeout_seconds if timeout_seconds is not None else DEFAULT_TIMEOUT_SECONDS)
+    result = _run_entry(executable, request.to_input(), timeout, environ)
+    if isinstance(result, str):
+        return AssetActionOutcome(kind="failed", cause=result)
+    if result.timed_out or result.returncode is None:
+        return AssetActionOutcome(kind="failed", cause=f"timed out after {timeout:g} s")
+    if result.truncated:
+        return AssetActionOutcome(kind="failed", cause=f"output exceeds {OUTPUT_CAP_BYTES} bytes")
+    if result.returncode != 0:
+        return AssetActionOutcome(kind="failed", cause=f"exited with code {result.returncode}{_stderr_hint(result.stderr)}")
+    return AssetActionOutcome(kind="done")
+
+
 __all__ = [
+    "ACTION_INTERFACE",
+    "ActionRequest",
+    "AssetActionOutcome",
     "AssetExecutable",
     "AssetFinding",
     "AssetGuardOutcome",
     "GuardRequest",
     "PackRef",
+    "run_asset_action",
     "run_asset_guard",
 ]

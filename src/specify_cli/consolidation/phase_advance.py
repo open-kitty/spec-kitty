@@ -46,6 +46,7 @@ from specify_cli.consolidation.config import MergeStrategy
 from specify_cli.consolidation.baseline import (
     BaselineMergeCommitError,
 )
+from specify_cli.consolidation.land_incorporation import run_incorporation
 from specify_cli.consolidation.done_bookkeeping import (
     _record_merged_wps_done_for_merge,
 )
@@ -571,6 +572,13 @@ def _phase_bake_and_pre_target_done(run: _MergeRunState) -> None:
                 merge_state=run.state,
                 all_wp_ids=run.all_wp_ids,
                 attestation=run.lost_window_attestation,
+                incorporation=run_incorporation(
+                    run.main_repo,
+                    run.state,
+                    content_ref=lanes_manifest.mission_branch,
+                    target=lanes_manifest.target_branch,
+                    strategy=getattr(run.strategy, "value", None),
+                ),
             )
         except Exception as exc:
             # Working-tree bytes + strand marker only; an orphan primary-tree bake

@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from mission_runtime import OwnedCheckout
     from specify_cli.status import DoneEvidence, EventStream, Lane, StatusEvent
     from specify_cli.status.read_surface import StatusReadSurface
+    from specify_cli.status.transition_action_executor import Incorporation
 
 # Lanes treated as "pre-approved" for the approved-replay emission.
 _PRE_APPROVED_LANE_VALUES = frozenset({"planned", "claimed", "in_progress", "for_review"})
@@ -318,14 +319,42 @@ def _emit_approved_replay_if_needed(
     return _Lane.APPROVED, False
 
 
+def _land_edge_target(feature_dir: Path, state: str) -> tuple[bool, str | None]:
+    """Whether the Mission's recorded lifecycle declares ``land``, and the state its land edge from *state* enters.
+
+    Read from the recorded lifecycle (Operator ruling, 28 Dec 2026): consolidation executes
+    the ``land`` of the edges it traverses, and no state name decides which those are.
+    ``(False, None)`` when the lifecycle declares no ``land`` (an incumbent or unrecorded
+    lifecycle: the move stays ``done`` as before). ``(True, None)`` when it declares one,
+    but none, or more than one, leaves *state*.
+    """
+    from specify_cli.status.emit import TransitionError, _resolve_work_package_lifecycle
+    from specify_cli.status.transition_action_executor import land_edges
+
+    try:
+        edges = land_edges(_resolve_work_package_lifecycle(feature_dir))
+    except TransitionError:
+        return False, None
+    if not edges:
+        return False, None
+    targets = {target for source, target in edges if source == state}
+    return True, (targets.pop() if len(targets) == 1 else None)
+
+
 def _mark_wp_merged_done(
     repo_root: Path,
     mission_slug: str,
     wp_id: str,
     target_branch: str,
     attestation: LostWindowAttestation = LostWindowAttestation(),
+    incorporation: Incorporation | None = None,
 ) -> None:
     """Record merge-complete state for a merged WP using canonical status events.
+
+    When the Mission's recorded lifecycle declares ``land``, the move is the land-carrying
+    edge that leaves the WP's state, and *incorporation* (this consolidation's) is what
+    executes its ``land`` (``transition_action_executor``). Several WPs landed by one
+    consolidation all name that one incorporation.
 
     *attestation* is the run's ``--attest-lost-window`` request; the ``done`` move of a work package it names carries it.
 
@@ -429,9 +458,17 @@ def _mark_wp_merged_done(
         return
     lane, _force_done = replay_result
 
-    if lane != _Lane.APPROVED:
+    declares_land, land_target = _land_edge_target(primary_feature_dir, lane.value)
+    if declares_land:
+        if land_target is None:
+            console.print(f"[yellow]Warning:[/yellow] {wp_id} is in '{lane.value}', and no single land-carrying edge of its lifecycle leaves it; not landed.")
+            return
+        to_state = land_target
+    elif lane != _Lane.APPROVED:
         console.print(f"[yellow]Warning:[/yellow] {wp_id} is in lane '{lane.value}', not approved; skipping automatic move to done after merge.")
         return
+    else:
+        to_state = "done"
 
     try:
         # WP07 / FR-008: tag the done transition with merge_phase=lane_integrated
@@ -453,10 +490,11 @@ def _mark_wp_merged_done(
                 feature_dir=feature_dir,
                 mission_slug=mission_slug,
                 wp_id=wp_id,
-                to_lane="done",
+                to_lane=to_state,
                 actor=build_system_actor(MERGE_ACTOR),
                 reason=(f"{wp_id} landed on {target_branch} (single_branch, no lane consolidation)" if direct_repo else f"Merged {wp_id} into {target_branch}")
                 + attestation.reason_suffix(wp_id),
+                incorporation=incorporation if declares_land else None,
                 evidence=evidence.to_dict(),
                 workspace_context=f"merge:{repo_root}",
                 repo_root=repo_root,
@@ -769,8 +807,13 @@ def _record_merged_wps_done_for_merge(
     merge_state: ConsolidationState,
     all_wp_ids: list[str],
     attestation: LostWindowAttestation = LostWindowAttestation(),
+    incorporation: Incorporation | None = None,
 ) -> None:
-    """Record done transitions for merged WPs and validate the canonical surface."""
+    """Record done transitions for merged WPs and validate the canonical surface.
+
+    *incorporation* is this consolidation's: the one landing that executes the ``land``
+    action of every WP's land-carrying edge taken here (``_mark_wp_merged_done``).
+    """
     console.print("  [dim]Recording merged work packages as done...[/dim]")
     completed_set = _reconcile_completed_wps_for_resume(
         feature_dir=feature_dir,
@@ -798,7 +841,7 @@ def _record_merged_wps_done_for_merge(
             merge_state.set_current_wp(wp_id)
             save_state(merge_state, main_repo)
 
-            _mark_wp_merged_done(main_repo, mission_slug, wp_id, target_branch, attestation)
+            _mark_wp_merged_done(main_repo, mission_slug, wp_id, target_branch, attestation, incorporation)
 
             merge_state.mark_wp_complete(wp_id)
             save_state(merge_state, main_repo)

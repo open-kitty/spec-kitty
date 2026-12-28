@@ -57,6 +57,7 @@ from specify_cli.consolidation.bookkeeping_projection import (
     coordination_alias_files,
     remove_alias_files,
 )
+from specify_cli.consolidation.land_incorporation import run_incorporation
 from specify_cli.consolidation.done_bookkeeping import (
     _assert_merged_wps_done_on_target,
     _record_merged_wps_done_for_merge,
@@ -278,6 +279,13 @@ def _phase_record_done_and_project(run: _MergeRunState) -> None:
                 merge_state=run.state,
                 all_wp_ids=run.all_wp_ids,
                 attestation=run.lost_window_attestation,
+                incorporation=run_incorporation(
+                    run.main_repo,
+                    run.state,
+                    content_ref=lanes_manifest.target_branch,
+                    target=lanes_manifest.target_branch,
+                    strategy=getattr(run.strategy, "value", None),
+                ),
             )
         except Exception as exc:
             # Site is inside ``if not run.done_marked_before_target:`` →

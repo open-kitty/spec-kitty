@@ -1728,7 +1728,9 @@ def emit_status_transition_transactional(
                 mission_id=identity.mission_id,
                 from_lane=from_lane,
             )
-        event = prepared.event
+        # The edge's actions, once its guards passed (Operator ruling, 28 Dec 2026); a failure writes nothing.
+        (event,) = _emit._perform_edge_actions([(request, prepared.event)], lifecycle=lifecycle, read_dir=identity.feature_dir, owned=identity.owned)
+        prepared = replace(prepared, event=event)
         txn.append_events(_durability_unit(prepared, event))
         _defer_fan_out(
             txn,
@@ -2001,6 +2003,7 @@ def emit_status_transition_batch_transactional(
         snapshot = _emit._reduce_write_surface(txn.feature_dir)
         from_lane = str(_emit._derive_from_lane(txn.feature_dir, first.wp_id, snapshot=snapshot))
         readiness = _emit._resolve_dependency_readiness(identity.feature_dir, first.wp_id, snapshot, owned=identity.owned)
+        lifecycle = _emit.resolve_work_package_lifecycle(identity.feature_dir, owned=identity.owned)
         built = _prepare_batch_in_transaction(
             requests,
             first_feature_dir_raw=first_feature_dir_raw,
@@ -2008,10 +2011,15 @@ def emit_status_transition_batch_transactional(
             mission_slug=mission_slug,
             mission_id=identity.mission_id,
             from_lane=from_lane,
-            lifecycle=_emit.resolve_work_package_lifecycle(identity.feature_dir, owned=identity.owned),
+            lifecycle=lifecycle,
             readiness=readiness,
             asset_verdicts=asset_verdicts,
         )
+        # The edges' actions, once every member's guards passed; a failure writes nothing.
+        performed = _emit._perform_edge_actions(
+            [(request, event) for _prepared, event, request in built], lifecycle=lifecycle, read_dir=identity.feature_dir, owned=identity.owned
+        )
+        built = [(replace(prepared, event=event), event, request) for event, (prepared, _old, request) in zip(performed, built, strict=True)]
 
         # The batch is one logical lifecycle operation. Persist every lane hop
         # and its annotations with one atomic file replacement so a hard crash

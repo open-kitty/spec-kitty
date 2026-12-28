@@ -53,7 +53,8 @@ refuses by name what this Core cannot execute, creating nothing:
 
 A key outside the contract stays ``MISSION_DEFINITION_UNSUPPORTED_FIELD``. A transition's
 ``on_transition`` actions are read by ``transition_actions`` and kept on every edge the
-transition gives, recorded and never executed (FR-016). Its ``authority`` (a role token,
+transition gives, and executed when a move takes the edge
+(``specify_cli.status.transition_action_executor``). Its ``authority`` (a role token,
 never ``generic``) is kept on every edge it gives too, and decided at the move by
 :mod:`specify_cli.core.authority` (FR-017).
 
@@ -360,7 +361,7 @@ class LifecycleState:
 class Edge:
     """One edge of the lifecycle: the event it is taken on (``None`` for ``next``), its guards and its actions, in authored order.
 
-    The actions are recorded, never executed by Core (FR-016): no move path reads them.
+    The actions are executed when a move takes the edge (``specify_cli.status.transition_action_executor``).
     ``authority`` is the kind of authority taking the edge requires (ADR-0097 decision 2),
     ``None`` when it declares none; :mod:`specify_cli.core.authority` decides it at the move.
     """

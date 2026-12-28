@@ -12,10 +12,11 @@ non-empty list whose every entry is exactly one of
 * ``emit: <event>``, an event type, written ``{namespace, type}`` or as the joined
   identifier.
 
-Core records the actions with the edge, in authored order, and executes none of them
-(Operator ruling, 26 Dec 2026, "Record, don't execute"): execution is S4's. Nothing on a
-move path reads them, so no execution grant is checked for a ``run`` asset here. Supply
-names each recorded action with the notice ``TRANSITION_ACTION_RECORDED``
+Core records the actions with the edge, in authored order, and executes them when a move
+takes the edge (``specify_cli.status.transition_action_executor``; Operator rulings, 28 Dec
+2026, superseding "Record, don't execute"): ``run`` to action/1 under the Mission's
+execution grant, ``land`` inside consolidation, and ``emit`` refused at execution. Supply
+names an ``emit`` with the notice ``TRANSITION_ACTION_NOT_EXECUTABLE``
 (``definition_notices``).
 
 :func:`read_transition_actions` reads one authored list and refuses a malformed entry by
