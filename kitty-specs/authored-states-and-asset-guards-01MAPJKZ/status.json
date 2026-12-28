@@ -167,7 +167,7 @@
     },
     "WP05": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": null,
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 1,
@@ -183,6 +183,7 @@
         "- 2026-12-28T08:35:57Z – claude – shell_pid=15324 – Follow-up a76a071c50 (Operator rulings 2026-12-28, given via AskUserQuestion, relayed by the coordinator):\n1. Retired in WP05: tests/contract/test_mission_status_{artifacts,detail,drift,ops,payloads,project,reality}.py, the eight _mission_status_* helpers, the four fixtures, tests/contract/test_mission_write_contract.py; as a consequence the nightly mission-status-corpus compare (script, its two test files, the ci-nightly job) and the audit test that compared the oracle's PROVENANCE_FIELDS with the classifier. All recorded in removed_tests.json (kind retired, WP05). `tests (contract tools)` is now the Events contract check (real-service client seams, launch protocol, pinned assets, with the service builds synced), gated on pins/lock/launchers/seams; corpus-blocking no longer runs or syncs for the retired suites; pins/** and kitty-ops/** left the corpus group.\n2. uv.lock stays as produced. The release-index change (two client projects in EXTERNAL_SOURCES) goes to main separately as open-kitty/spec-kitty#8625 (draft); `uv lock --check` on this Mission's branch turns green once #8625 merges and the index republishes.\nKnown reds not from WP05: tests/ci/test_integration_next_shard.py::test_the_committed_timings_cover_the_live_tree (25 of 236 files untimed > 23 allowed; the four over the base are new tests/next files from WP03/WP04/WP11/WP16/WP17; remedy is a timings recapture) and tests/architectural/test_docs_cli_reference_parity.py::test_visible_paths_match_reference (`mission grant`, `mission-type grant` from WP03)."
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/authored-states-and-asset-guards-01MAPJKZ/tasks/WP05-events13-rows-through-write-service/review-cycle-1.md",
         "reference": "review-cycle://authored-states-and-asset-guards-01MAPJKZ/WP05-events13-rows-through-write-service/review-cycle-1.md",
@@ -190,15 +191,15 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 19549,
-      "shell_pid_created_at": "1798447008.04",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T023": "done",
-        "T024": "done",
-        "T029": "done",
-        "T089": "done",
-        "T091": "done",
-        "T092": "done"
+        "T023": "planned",
+        "T024": "planned",
+        "T029": "planned",
+        "T089": "planned",
+        "T091": "planned",
+        "T092": "planned"
       }
     },
     "WP06": {
