@@ -1706,7 +1706,7 @@ def emit_status_transition_transactional(
         snapshot = _emit._reduce_write_surface(txn.feature_dir)
         from_lane = str(_emit._derive_from_lane(txn.feature_dir, request.wp_id, snapshot=snapshot))
         readiness = _emit._resolve_dependency_readiness(identity.feature_dir, request.wp_id, snapshot, owned=identity.owned)
-        lifecycle = _emit._resolve_work_package_lifecycle(identity.feature_dir, owned=identity.owned)
+        lifecycle = _emit.resolve_work_package_lifecycle(identity.feature_dir, owned=identity.owned)
         from specify_cli.status.lane_head import read_lane_head  # noqa: PLC0415
 
         prepared = prepare_transition(
@@ -2008,7 +2008,7 @@ def emit_status_transition_batch_transactional(
             mission_slug=mission_slug,
             mission_id=identity.mission_id,
             from_lane=from_lane,
-            lifecycle=_emit._resolve_work_package_lifecycle(identity.feature_dir, owned=identity.owned),
+            lifecycle=_emit.resolve_work_package_lifecycle(identity.feature_dir, owned=identity.owned),
             readiness=readiness,
             asset_verdicts=asset_verdicts,
         )

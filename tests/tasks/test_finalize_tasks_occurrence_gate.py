@@ -43,6 +43,7 @@ from click.testing import Result
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.mission import app
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = pytest.mark.fast
 
@@ -106,6 +107,7 @@ def _write_meta(feature_dir: Path, *, change_mode: str | None) -> None:
     if change_mode is not None:
         meta["change_mode"] = change_mode
     (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    ensure_recorded_lifecycle(feature_dir)
 
 
 def _write_occurrence_map(feature_dir: Path, content: str) -> None:

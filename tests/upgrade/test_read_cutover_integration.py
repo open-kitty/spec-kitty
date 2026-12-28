@@ -20,6 +20,7 @@ from specify_cli.status.validate import (
 )
 
 import pytest
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = pytest.mark.git_repo
 
@@ -47,6 +48,7 @@ def _setup_feature(
 
     meta = {"status_phase": phase}
     (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    ensure_recorded_lifecycle(feature_dir)
 
     # Seed each WP out of the non-display 'genesis' state into 'planned' (as
     # finalize-tasks does), written directly to the event log so the lane

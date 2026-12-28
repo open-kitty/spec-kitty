@@ -127,6 +127,7 @@ def _ft_resolve_context(st: _FinalizeState, ports: TasksPorts) -> None:
     Only the STATUS artifacts (bootstrap, event log) use the coord-aware resolver in
     phase C.
     """
+    from specify_cli.cli.commands._work_package_door import require_work_package_lifecycle
     from specify_cli.cli.commands.agent import tasks as _tasks
 
     repo_root = _tasks.locate_project_root()
@@ -140,6 +141,9 @@ def _ft_resolve_context(st: _FinalizeState, ports: TasksPorts) -> None:
     st.main_repo_root, st.target_branch = _tasks._ensure_target_branch_checked_out(repo_root, st.mission_slug, st.json_output)
     handle = MissionHandle(repo_root=st.main_repo_root, mission_slug=st.mission_slug)
     st.primary_feature_dir = ports.fs.planning_read_dir(handle, kind=MissionArtifactKind.WORK_PACKAGE_TASK)
+    # FR-005: read before the first write, so a Mission without Work Packages (or without a
+    # readable definition) refuses by name with nothing written.
+    require_work_package_lifecycle(st.primary_feature_dir, "agent tasks finalize-tasks")
     st.tasks_md = st.primary_feature_dir / TASKS_MD_FILENAME
     st.tasks_dir = st.primary_feature_dir / "tasks"
 

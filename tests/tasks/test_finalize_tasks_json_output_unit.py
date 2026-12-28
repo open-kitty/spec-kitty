@@ -26,6 +26,7 @@ from typer.testing import CliRunner
 from specify_cli.cli.commands.agent import mission_finalize
 from specify_cli.cli.commands.agent.mission import app
 from specify_cli.coordination.commit_router import CommitRouterResult
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = pytest.mark.fast
 
@@ -83,6 +84,7 @@ def _build_feature(tmp_path: Path) -> tuple[Path, Path]:
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text('{"target_branch": "main"}\n', encoding="utf-8")
+    ensure_recorded_lifecycle(feature_dir)
 
     (feature_dir / "spec.md").write_text(
         "# Spec\n"

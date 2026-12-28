@@ -708,6 +708,7 @@ def _resolve_finalize_context(
     mission_slug = owned.mission_slug if owned else _resolve_mission_slug(repo_root, mission_handle, json_output=json_output)
 
     from mission_runtime import placement_seam
+    from specify_cli.cli.commands._work_package_door import require_work_package_lifecycle
 
     # WP05/FR-005: _resolve_mission_slug may return a raw operator-supplied
     # handle (the raw_handle fast-path in _resolve_mission_dir_name_primary_anchored
@@ -723,6 +724,9 @@ def _resolve_finalize_context(
         mission_slug,
         owned=owned,
     ).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK)
+    # FR-005: read before the first write, so a Mission without Work Packages (or without a
+    # readable definition) refuses by name with nothing written.
+    require_work_package_lifecycle(primary_dir, "agent mission finalize-tasks")
     return _FinalizeContext(
         invocation_identity=invocation_identity,
         repo_root=repo_root,

@@ -356,6 +356,7 @@ def _mr_resolve_read_dirs(st: _MapReqState, ports: TasksPorts) -> None:
     ``FsReader.primary_anchor_dir`` port (its named consumer per WP02 Note A); the
     blind primitive + the C-002 fold stay co-located INSIDE that adapter method.
     """
+    from specify_cli.cli.commands._work_package_door import require_work_package_lifecycle
     from specify_cli.cli.commands.agent import tasks as _tasks
     from specify_cli.requirement_mapping import (
         find_undeclared_requirement_citations,
@@ -368,6 +369,9 @@ def _mr_resolve_read_dirs(st: _MapReqState, ports: TasksPorts) -> None:
         if st.owned
         else _tasks._map_requirements_feature_dir(st.main_repo_root, st.mission_slug)
     )
+    # FR-005: read before the first write, so a Mission without Work Packages (or without a
+    # readable definition) refuses by name with nothing written.
+    require_work_package_lifecycle(st.feature_dir, "agent tasks map-requirements")
     # PRIMARY-input invariant: ``spec.md`` is authored on PRIMARY — unchanged.
     # FR-011 / T012: fold the handle to its canonical dir NAME first so a bare
     # mid8 / human slug resolves the durable ``<slug>-<mid8>`` home (ambiguous

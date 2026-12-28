@@ -480,7 +480,7 @@ def _resolve_dependency_readiness(
     return readiness
 
 
-def _resolve_work_package_lifecycle(planning_feature_dir: Path, *, owned: OwnedCheckout | None = None) -> RecordedLifecycle:
+def resolve_work_package_lifecycle(planning_feature_dir: Path, *, owned: OwnedCheckout | None = None) -> RecordedLifecycle:
     """The lifecycle this Mission's moves are decided by, read beside the dependency verdict (FR-003).
 
     Read from the Mission's recorded definition on the PRIMARY planning surface
@@ -1183,7 +1183,7 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
         # (FR-013). The declaration reader resolves PRIMARY WP prompts even
         # when this flat shell writes a coord fallback surface.
         readiness = _resolve_dependency_readiness(canonical_feature_dir, request.wp_id, snapshot)
-        lifecycle = _resolve_work_package_lifecycle(canonical_feature_dir)
+        lifecycle = resolve_work_package_lifecycle(canonical_feature_dir)
 
         # Step 4: the status-owned pipeline (validate + build; pure).
         from .lane_head import read_lane_head  # noqa: PLC0415
@@ -1358,7 +1358,7 @@ def emit_status_transition_batch(
             mission_slug=mission_slug,
             mission_id=mission_id,
             from_lane=from_lane,
-            lifecycle=_resolve_work_package_lifecycle(feature_dir),
+            lifecycle=resolve_work_package_lifecycle(feature_dir),
             readiness=readiness,
             asset_verdicts=asset_verdicts,
         )

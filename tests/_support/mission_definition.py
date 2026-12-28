@@ -274,6 +274,25 @@ def pinned_with_outputs(directory: Path, mission_type: str, optional: Iterable[s
     return directory
 
 
+def pinned_with_work_packages(directory: Path, mission_type: str) -> Path:
+    """Copy the pinned ``mission_type`` into ``directory`` with the foundation work-package lifecycle added.
+
+    For a Mission Type that has Work Packages and is not software-dev: the pinned ones other
+    than software-dev declare no lifecycle, so their Missions have none (FR-005).
+    Returns ``directory``.
+    """
+    shutil.copytree(pinned_definitions() / mission_type, directory)
+    source = pinned_definitions() / "software-dev"
+    pinned = yaml.safe_load((source / "software-dev.mission-type.yaml").read_text(encoding="utf-8"))
+    path = directory / f"{mission_type}.mission-type.yaml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data["work_package_lifecycle"] = pinned["work_package_lifecycle"]
+    path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    for owned in ("lifecycles", "guards"):
+        shutil.copytree(source / owned, directory / owned, dirs_exist_ok=True)
+    return directory
+
+
 def pinned_as(directory: Path, mission_type: str, *, as_id: str, drop: Iterable[str] = ()) -> Path:
     """Copy the pinned ``mission_type`` into ``directory`` as the type ``as_id``, without the steps in ``drop``.
 

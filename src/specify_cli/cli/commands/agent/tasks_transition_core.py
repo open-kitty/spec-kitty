@@ -848,7 +848,7 @@ def _feedback_usable(req: MoveTaskRequest) -> bool:
 
 
 def _guard_lifecycle_edge(req: MoveTaskRequest) -> RefuseExit1 | None:
-    """Refuse an unforced move along an edge the Mission's recorded lifecycle does not declare (FR-003).
+    """Refuse a move along an edge the Mission's recorded lifecycle does not declare (FR-003).
 
     Every hop the plan would emit (:func:`_lane_targets_for_emit`) must be an edge of
     the lifecycle. It runs before any guard whose proceed arm persists anything, so a

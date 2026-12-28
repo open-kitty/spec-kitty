@@ -618,24 +618,25 @@ def ensure_workspace_materialized(
 
 
 def refuse_mission_without_work_packages(repo_root: Path, mission_slug: str, *, action: str) -> None:
-    """Refuse ``agent action <action>`` on a Mission whose recorded definition declares no lifecycle (FR-005).
+    """Refuse ``agent action <action>`` on a Mission with no work-package lifecycle to decide by (FR-005).
 
-    Such a Mission has no Work Packages: it refuses ``MISSION_HAS_NO_WORK_PACKAGES`` before
-    a Work Package is looked up, with nothing written. A record that cannot be read is left
-    to the doors that already refuse it by its own code.
+    A Mission whose recorded definition declares none has no Work Packages
+    (``MISSION_HAS_NO_WORK_PACKAGES``); one that recorded no definition, or whose record
+    cannot be read, refuses by that error's own code. All before a Work Package is looked
+    up, with nothing written. A Mission that cannot be resolved is left to the doors that
+    already refuse it.
     """
-    from runtime.next.lifecycle_definition import MissionHasNoWorkPackagesError  # noqa: PLC0415
-    from runtime.next.mission_definition import MissionDefinitionError  # noqa: PLC0415
-    from runtime.next.runtime_bridge_io import recorded_definition  # noqa: PLC0415
+    from specify_cli.cli.commands._work_package_door import require_work_package_lifecycle  # noqa: PLC0415
 
     try:
-        definition = recorded_definition(repo_root, mission_slug)
-    except (MissionDefinitionError, ActionContextError, OSError, ValueError):
+        planning_dir = placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK)
+    except (ActionContextError, OSError, ValueError):
         return
-    if definition is not None and definition.lifecycle is None:
-        refusal = MissionHasNoWorkPackagesError(mission_slug, f"`agent action {action}`")
-        print(f"Error: {refusal}")
-        raise typer.Exit(1) from refusal
+    try:
+        require_work_package_lifecycle(planning_dir, f"agent action {action}")
+    except ActionContextError as exc:
+        print(f"Error: {exc}")
+        raise typer.Exit(1) from exc
 
 
 def governance_mission_type(repo_root: Path, mission_slug: str) -> str | None:

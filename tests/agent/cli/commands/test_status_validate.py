@@ -14,6 +14,7 @@ from unittest.mock import patch
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.status import app
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = pytest.mark.fast
 
@@ -90,6 +91,7 @@ def _setup_feature(
     """
     feature_dir = tmp_path / "kitty-specs" / mission_slug
     feature_dir.mkdir(parents=True)
+    ensure_recorded_lifecycle(feature_dir)
 
     # Write events file
     if events:

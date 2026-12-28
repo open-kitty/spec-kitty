@@ -27,6 +27,7 @@ from specify_cli.cli.commands.agent.tasks import app
 from specify_cli.lanes.persistence import read_lanes_json
 from specify_cli.status.lane_reader import get_all_wp_lanes, has_event_log
 from specify_cli.status.models import Lane
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.fast, pytest.mark.regression]
 
@@ -50,6 +51,7 @@ def _build_feature_with_owned_wps(tmp_path: Path, mission_slug: str) -> Path:
         json.dumps({"mission_type": "software-dev", "mission_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV"}),
         encoding="utf-8",
     )
+    ensure_recorded_lifecycle(feature_dir)
     (feature_dir / "tasks.md").write_text(
         "## Work Package WP01\n\nSetup work.\n\n## Work Package WP02\n\n",
         encoding="utf-8",

@@ -1135,22 +1135,12 @@ def _mt_lifecycle(st: _MoveTaskState) -> RecordedLifecycle | None:
     fingerprint, or was never made refuses the move by name (the definition error's code).
     Both refuse before anything is written: no move is decided without a lifecycle.
     """
-    from runtime.next.lifecycle_definition import MissionHasNoWorkPackagesError, recorded_work_package_lifecycle
-    from runtime.next.mission_definition import MissionDefinitionError
+    from specify_cli.cli.commands._work_package_door import require_work_package_lifecycle
 
     if not st.mission_slug:
         return None
     planning_dir = placement_seam(st.main_repo_root, st.mission_slug, owned=st.owned).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK)
-    try:
-        return recorded_work_package_lifecycle(planning_dir)
-    except MissionHasNoWorkPackagesError as exc:
-        raise ActionContextError(exc.error_code, str(exc)) from exc
-    except MissionDefinitionError as exc:
-        raise ActionContextError(
-            exc.error_code,
-            f"[{exc.error_code}] Cannot move {st.task_id}: the Mission's recorded definition cannot be read, so no move is decided "
-            f"from it. Nothing was written. {exc}",
-        ) from exc
+    return require_work_package_lifecycle(planning_dir, "agent tasks move-task")
 
 
 #: #7712: ``--as-implementer`` on a move it does not apply to.

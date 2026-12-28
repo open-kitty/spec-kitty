@@ -18,9 +18,8 @@ from typing import Any
 
 import pytest
 
-from runtime.next.prompt_builder import _completion_lines, _review_command_lines
+from runtime.next.prompt_builder import _review_command_lines
 from specify_cli.status.models import Lane, StatusEvent
-from specify_cli.workspace.context import MISSION_BRANCH_CHECKOUT_KIND, is_shared_checkout_kind
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import write_single_lane_manifest
 
@@ -179,49 +178,3 @@ def test_review_commands_exclude_mission_bookkeeping_only_when_the_mission_dir_i
     assert specs[0] == f"{mission_root}**"
     assert {f":(exclude){mission_root}tasks/*", f":(exclude){mission_root}tasks.md", f":(exclude){mission_root}status.*"} <= set(specs)
     assert f"':(exclude){mission_root}tasks/*'" in planning[1], "a pathspec with glob magic is quoted for the shell"
-
-
-def test_completion_lines_carry_no_owned_checkout_flag_without_a_fact() -> None:
-    lines = _completion_lines("implement", "WP01", _SLUG, ["T001"])
-
-    assert any(line.startswith("  spec-kitty agent tasks mark-status T001 --wp WP01 --status done") for line in lines)
-    assert not any("--owned-checkout" in line for line in lines)
-
-
-def test_review_completion_lines_offer_approve_and_reject_without_a_fact() -> None:
-    lines = _completion_lines("review", "WP01", _SLUG, [])
-
-    assert any("APPROVE:" in line for line in lines)
-    assert any("REJECT:" in line for line in lines)
-    assert not any("--owned-checkout" in line for line in lines)
-
-
-def _checkout_workspace(resolution_kind: str, branch_name: str | None) -> Any:
-    """A workspace stub that answers ``is_shared_checkout`` as ``ResolvedWorkspace`` does (#7860)."""
-    return SimpleNamespace(
-        resolution_kind=resolution_kind,
-        branch_name=branch_name,
-        is_shared_checkout=is_shared_checkout_kind(resolution_kind),
-    )
-
-
-def _root_workspace(branch_name: str | None) -> Any:
-    return _checkout_workspace("repo_root", branch_name)
-
-
-def test_completion_lines_name_the_commit_step_only_where_move_task_will_not_commit(tmp_path: Path) -> None:
-    """#7510: the commit step follows ``move-task``'s own no-auto-commit condition."""
-    owned: Any = SimpleNamespace(owned_root=tmp_path)
-    commit_step = '  git status && spec-kitty safe-commit <your-files> -m "feat(WP01): <description>" --to-branch main'
-
-    root = _completion_lines("implement", "WP01", _SLUG, ["T001"], None, _root_workspace("main"))
-    owned_root = _completion_lines("implement", "WP01", _SLUG, ["T001"], owned, _root_workspace("main"))
-    lane = _completion_lines("implement", "WP01", _SLUG, ["T001"], None, _checkout_workspace("lane_workspace", "kitty/lane-a"))
-    mission_branch = _completion_lines("implement", "WP01", _SLUG, ["T001"], None, _checkout_workspace(MISSION_BRANCH_CHECKOUT_KIND, "kitty/mission-x"))
-    no_branch = _completion_lines("implement", "WP01", _SLUG, ["T001"], None, _root_workspace(None))
-    review = _completion_lines("review", "WP01", _SLUG, [], None, _root_workspace("main"))
-
-    assert root[2] == commit_step
-    assert mission_branch[2] == commit_step.replace("--to-branch main", "--to-branch kitty/mission-x")
-    for lines in (owned_root, lane, no_branch, review):
-        assert not any("safe-commit" in line for line in lines)

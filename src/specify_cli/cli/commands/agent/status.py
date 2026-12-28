@@ -903,15 +903,18 @@ def _collect_status_validation_findings(feature_dir: Path, result: Any) -> bool:
 def _transition_legality_findings(feature_dir: Path, status_events: list[dict[str, Any]]) -> list[str]:
     """Each transition checked against the Mission's recorded lifecycle; one finding when it has none to check by.
 
-    A Mission whose record cannot be read, or that has no Work Packages (FR-005), has no
-    lifecycle its rows can be legal under: that is reported by its code, never read as clean.
+    A log with no Work Package transition has none to check: a Mission without Work
+    Packages (FR-005) is clean. Transitions recorded in such a Mission, or in one whose
+    record cannot be read, have no lifecycle they can be legal under: that is reported by
+    its code, never read as clean.
     """
     from runtime.next.lifecycle_definition import MissionHasNoWorkPackagesError
-    from specify_cli.status import validate_transition_legality
-    from specify_cli.status.emit import TransitionError, _resolve_work_package_lifecycle
+    from specify_cli.status import TransitionError, resolve_work_package_lifecycle, validate_transition_legality
 
+    if not status_events:
+        return []
     try:
-        lifecycle = _resolve_work_package_lifecycle(feature_dir)
+        lifecycle = resolve_work_package_lifecycle(feature_dir)
     except (TransitionError, MissionHasNoWorkPackagesError) as exc:
         return [f"Transition legality not checked: {exc}"]
     return validate_transition_legality(status_events, lifecycle)

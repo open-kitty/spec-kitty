@@ -36,7 +36,7 @@ from typer.testing import CliRunner
 from specify_cli.cli.commands.agent.mission import app
 from specify_cli.coordination.commit_router import CommitRouterResult
 from specify_cli.core.checkout_identity import CheckoutIdentity
-from tests._support.mission_definition import record_mission_type
+from tests._support.mission_definition import pinned_with_work_packages, record_mission_type
 
 pytestmark = [pytest.mark.git_repo]
 
@@ -218,7 +218,7 @@ def test_research_kind_parity_both_gates_agree(tmp_path: Path, variant: str) -> 
     feature_dir = _seed_fixture(tmp_path, {"WP01": ["DR-001", "AR-001", "QR-001"]}, variant=variant)
     (feature_dir / "meta.json").write_text(json.dumps({"mission_slug": "001-test", "mission_type": "research"}))
     shutil.rmtree(feature_dir / "mission-type")
-    record_mission_type(feature_dir, "research")
+    record_mission_type(feature_dir, "research", source=pinned_with_work_packages(tmp_path / "research", "research"))
     (feature_dir / "spec.md").write_text(
         "# Research\n\n## Research Requirements\n\n"
         "- **DR-001**: Collect records.\n- **AR-001**: Analyze records.\n"

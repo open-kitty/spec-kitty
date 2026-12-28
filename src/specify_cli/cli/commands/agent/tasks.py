@@ -1258,6 +1258,13 @@ def add_history(
         # Ensure we operate on the target branch for this feature
         _ah_main_repo_root, _ = _ensure_target_branch_checked_out(repo_root, mission_slug, json_output)
 
+        # FR-005: a Mission without Work Packages, or without a readable definition, refuses by name.
+        from specify_cli.cli.commands._work_package_door import require_work_package_lifecycle
+
+        # The kind-aware authority: add_history writes, so a kind-blind resolver would be a coord-authority violation.
+        _ah_feature_dir = placement_seam(_ah_main_repo_root, mission_slug).read_dir(MissionArtifactKind.TASKS_INDEX)
+        require_work_package_lifecycle(_ah_feature_dir, "agent tasks add-history")
+
         # Load work package
         wp = locate_work_package(repo_root, mission_slug, task_id)
 

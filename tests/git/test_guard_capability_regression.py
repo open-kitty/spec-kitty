@@ -48,6 +48,7 @@ from tests.git.protected_target_fixtures import (  # noqa: F401 — pytest fixtu
     ProtectedTargetRepo,
     protected_target_repo,
 )
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = pytest.mark.git_repo
 
@@ -345,6 +346,7 @@ def test_mark_status_test_mode_env_lands_no_commit_on_protected_target(
     mission_dir = repo.repo_root / "kitty-specs" / slug
     mission_dir.mkdir(parents=True)
     (mission_dir / "meta.json").write_text(json.dumps({"mission_id": "01GUARDREGRESSIONMISSION00"}), encoding="utf-8")
+    ensure_recorded_lifecycle(mission_dir)
     (mission_dir / "tasks.md").write_text("# Tasks\n\n## WP01\nSubtasks: T001\n", encoding="utf-8")
 
     monkeypatch.setenv("SPEC_KITTY_TEST_MODE", "true")

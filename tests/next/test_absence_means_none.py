@@ -6,8 +6,8 @@ as Open Packs' ``cave-dev`` and ``qa`` do, and declares no ``work_package_lifecy
 step id selects a lifecycle any more, so:
 
 * ``next`` runs it on its own step transitions to its end, handing out no Work Package;
-* ``move-task`` and ``agent action implement`` on it refuse ``MISSION_HAS_NO_WORK_PACKAGES``,
-  and write nothing;
+* every command that acts on a Work Package refuses it ``MISSION_HAS_NO_WORK_PACKAGES``, and
+  writes nothing; a Mission whose record is absent or altered refuses by that error's own code;
 * a definition that declares Work Package moves without a lifecycle is insufficient and
   ``mission-type add`` refuses it ``WORK_PACKAGE_LIFECYCLE_MISSING``, naming the steps and
   what to author; the same definition with its lifecycle is supplied (positive control);
@@ -130,23 +130,100 @@ def test_a_mission_without_work_packages_runs_its_steps_to_end(mission: tuple[Pa
     assert decision["kind"] == "terminal", decision
 
 
+#: Every command that acts on a Work Package, by what follows ``spec-kitty`` (the Mission is appended).
+_WORK_PACKAGE_COMMANDS = {
+    "move-task": ("agent", "tasks", "move-task", "WP01", "--to", "claimed", "--agent", "claude", "--json"),
+    "mark-status": ("agent", "tasks", "mark-status", "T001", "--status", "done", "--json"),
+    "add-history": ("agent", "tasks", "add-history", "WP01", "--note", "n", "--json"),
+    "tasks-finalize": ("agent", "tasks", "finalize-tasks", "--json"),
+    "mission-finalize": ("agent", "mission", "finalize-tasks", "--json"),
+    "map-requirements": ("agent", "tasks", "map-requirements", "--wp", "WP01", "--refs", "FR-001", "--json"),
+    "status-emit": ("agent", "status", "emit", "WP01", "--to", "claimed", "--actor", "claude", "--json"),
+    "action-implement": ("agent", "action", "implement", "WP01", "--agent", "claude"),
+    "action-review": ("agent", "action", "review", "WP01", "--agent", "claude"),
+    "implement": ("implement", "WP01"),
+}
+_WP_FILE = """\
+---
+work_package_id: WP01
+title: One
+dependencies: []
+requirement_refs: []
+owned_files: [src/a.py]
+authoritative_surface: src/
+execution_mode: code_change
+subtasks: [T001]
+---
+# WP01
+
+- [ ] T001 do it
+"""
+
+
+def _state(repo: Path) -> tuple[str, str]:
+    """The checkout's HEAD and its uncommitted paths."""
+
+    def out(*args: str) -> str:
+        return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, check=True).stdout
+
+    return out("rev-parse", "HEAD"), out("status", "--porcelain")
+
+
+def _refusals(repo: Path, env: dict[str, str], slug: str, code: str) -> None:
+    """Every Work Package command refuses with ``code`` and leaves the checkout as it was."""
+    before = _state(repo)
+    wrong: dict[str, str] = {}
+    for name, args in _WORK_PACKAGE_COMMANDS.items():
+        proc = _run(repo, env, *args, "--mission", slug)
+        if proc.returncode == 0 or code not in proc.stdout + proc.stderr:
+            wrong[name] = proc.stdout + proc.stderr
+        if _state(repo) != before:
+            wrong[name] = f"wrote: {_state(repo)}"
+    assert not wrong, wrong
+
+
+def _author_work_package_files(repo: Path, slug: str) -> Path:
+    """Work Package files on disk, which give a Mission no Work Packages; returns the Mission directory."""
+    mission_dir = repo / "kitty-specs" / slug
+    (mission_dir / "tasks").mkdir(exist_ok=True)
+    (mission_dir / "tasks" / "WP01-one.md").write_text(_WP_FILE, encoding="utf-8")
+    (mission_dir / "tasks.md").write_text("# Tasks\n\n## WP01 One\n\n- [ ] T001 do it\n", encoding="utf-8")
+    (mission_dir / "spec.md").write_text("# Spec\n", encoding="utf-8")
+    (repo / "src").mkdir(exist_ok=True)
+    (repo / "src" / "a.py").write_text("x = 1\n", encoding="utf-8")
+    return mission_dir
+
+
 def test_work_package_commands_refuse_a_mission_without_work_packages(mission: tuple[Path, dict[str, str], str]) -> None:
     repo, env, slug = mission
-    log = repo / "kitty-specs" / slug / "status.events.jsonl"
-    log_before = log.read_text(encoding="utf-8") if log.exists() else None
-    before = subprocess.run(["git", "status", "--porcelain"], cwd=repo, capture_output=True, text=True, check=True).stdout
+    _author_work_package_files(repo, slug)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "files")
 
-    move = _run(repo, env, "agent", "tasks", "move-task", "WP01", "--to", "claimed", "--mission", slug, "--agent", "claude", "--json")
-    assert move.returncode != 0
-    assert "MISSION_HAS_NO_WORK_PACKAGES" in move.stdout + move.stderr, move.stdout + move.stderr
+    _refusals(repo, env, slug, "MISSION_HAS_NO_WORK_PACKAGES")
 
-    implement = _run(repo, env, "agent", "action", "implement", "WP01", "--mission", slug, "--agent", "claude")
-    assert implement.returncode != 0
-    assert "MISSION_HAS_NO_WORK_PACKAGES" in implement.stdout + implement.stderr, implement.stdout + implement.stderr
 
-    after = subprocess.run(["git", "status", "--porcelain"], cwd=repo, capture_output=True, text=True, check=True).stdout
-    assert after == before
-    assert (log.read_text(encoding="utf-8") if log.exists() else None) == log_before
+@pytest.mark.parametrize("record", ["absent", "altered"])
+def test_work_package_commands_refuse_a_record_they_cannot_read_by_its_own_code(mission: tuple[Path, dict[str, str], str], record: str) -> None:
+    """The unavailable-input case is kept apart from a Mission without Work Packages (FR-005)."""
+    repo, env, slug = mission
+    recorded = _author_work_package_files(repo, slug) / "mission-type"
+    if record == "absent":
+        shutil.rmtree(recorded)
+    else:
+        path = recorded / f"{_TYPE}.mission-type.yaml"
+        path.write_text(path.read_text(encoding="utf-8").replace("title: Implement", "title: Changed"), encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", record)
+
+    _refusals(repo, env, slug, "MISSION_DEFINITION_NOT_FOUND" if record == "absent" else "MISSION_DEFINITION_ALTERED")
+
+
+def test_status_validate_finds_no_illegal_transition_in_a_mission_without_work_packages(mission: tuple[Path, dict[str, str], str]) -> None:
+    repo, env, slug = mission
+    _run(repo, env, "agent", "status", "materialize", "--mission", slug, "--json")
+    proc = _run(repo, env, "agent", "status", "validate", "--mission", slug, "--json")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
 def _add(repo: Path, env: dict[str, str], source: Path) -> subprocess.CompletedProcess[str]:

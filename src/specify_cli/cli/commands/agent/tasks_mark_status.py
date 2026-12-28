@@ -279,6 +279,8 @@ def _ms_resolve_read_dir(st: _MarkStatusState, ports: TasksPorts) -> None:
     back to PRIMARY) instead of materializing/seeding the real coordination
     surface this writer must land on.
     """
+    from specify_cli.cli.commands._work_package_door import require_work_package_lifecycle
+
     handle = MissionHandle(repo_root=st.main_repo_root, mission_slug=st.mission_slug, owned=st.owned)
     st.feature_dir = ports.fs.planning_read_dir(handle, kind=MissionArtifactKind.TASKS_INDEX)
     # #3027: this TASKS_INDEX-resolved dir is also handed to
@@ -286,6 +288,9 @@ def _ms_resolve_read_dir(st: _MarkStatusState, ports: TasksPorts) -> None:
     # ``tasks/*.md`` files — see the pinning comment on that function.
     st.status_dir = ports.coord.feature_write_dir(handle)
     st.tasks_md = st.feature_dir / TASKS_MD_FILENAME
+    # FR-005: read before the first write, so a Mission without Work Packages (or without a
+    # readable definition) refuses by name with nothing written.
+    require_work_package_lifecycle(st.feature_dir, "agent tasks mark-status")
 
 
 def _ms_report_none_resolved(st: _MarkStatusState) -> None:

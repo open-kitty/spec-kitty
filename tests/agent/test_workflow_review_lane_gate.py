@@ -71,6 +71,24 @@ def _seed_submitted_by(feature_dir: Path, wp_id: str, actor: str) -> None:
         )
 
 
+def _seed_claimed_by(feature_dir: Path, wp_id: str, actor: str) -> None:
+    """Seed ``wp_id`` as claimed by *actor*, who alone may start it."""
+    seed_status_event(
+        feature_dir,
+        StatusEvent(
+            event_id=f"test-{wp_id}-claimed",
+            mission_slug=feature_dir.name,
+            wp_id=wp_id,
+            from_lane=Lane.PLANNED,
+            to_lane=Lane.CLAIMED,
+            at="2026-01-01T00:00:00+00:00",
+            actor=actor,
+            force=False,
+            execution_mode="worktree",
+        ),
+    )
+
+
 def _write_wp_file(path: Path, wp_id: str, lane: str) -> None:
     frontmatter = {
         "work_package_id": wp_id,
@@ -365,7 +383,7 @@ def test_workflow_implement_uses_main_current_lane_for_rework_from_sparse_lane(
     assert ("planned", "claimed") not in moves[-2:], moves
 
 
-def test_workflow_implement_emits_rework_to_coord_status_path(
+def test_workflow_implement_emits_the_start_to_coord_status_path(
     workflow_repo: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -390,8 +408,8 @@ def test_workflow_implement_emits_rework_to_coord_status_path(
     )
     write_single_lane_manifest(feature_dir, wp_ids=("WP01",), predicted_surfaces=("workflow",))
     _write_current_analysis_report(feature_dir, workflow_repo)
-    _write_wp_file(tasks_dir / "WP01-test.md", "WP01", lane="for_review")
-    # Primary canonical state stays at ``planned`` — proving the rework write lands
+    _write_wp_file(tasks_dir / "WP01-test.md", "WP01", lane="claimed")
+    # Primary canonical state stays at ``planned`` — proving the start lands
     # on the coord path, not primary.
     _seed_wp_lane(feature_dir, "WP01", "planned")
 
@@ -413,12 +431,12 @@ def test_workflow_implement_emits_rework_to_coord_status_path(
 
     coord_worktree = CoordinationWorkspace.resolve(workflow_repo, mission_slug, mid8)
     coord_feature_dir = coord_worktree / "kitty-specs" / mission_slug
-    # Diverge the coord canonical state to ``for_review`` and commit it on the coord
-    # branch, so ``implement`` reads (and reworks) the coord status path.
+    # Diverge the coord canonical state to ``claimed`` by the same agent and commit it on
+    # the coord branch, so ``implement`` reads (and starts from) the coord status path.
     (coord_feature_dir / "status.events.jsonl").unlink(missing_ok=True)
-    _seed_submitted_by(coord_feature_dir, "WP01", "test-agent")
+    _seed_claimed_by(coord_feature_dir, "WP01", "test-agent")
     _git(coord_worktree, "add", "-A")
-    _git(coord_worktree, "commit", "-q", "-m", "coord: WP01 for_review")
+    _git(coord_worktree, "commit", "-q", "-m", "coord: WP01 claimed")
 
     workspace = lane_worktree_path(workflow_repo, mission_slug)
     _mark_fake_worktree(workspace)
@@ -445,9 +463,7 @@ def test_workflow_implement_emits_rework_to_coord_status_path(
     from specify_cli.status.store import read_events
 
     coord_events = [event for event in read_events(coord_feature_dir) if event.wp_id == "WP01"]
-    assert coord_events[-1].from_lane == Lane.FOR_REVIEW
-    assert coord_events[-1].to_lane == Lane.IN_PROGRESS
-    assert coord_events[-1].force is True
+    assert (coord_events[-1].from_lane, coord_events[-1].to_lane) == (Lane.CLAIMED, Lane.IN_PROGRESS)
 
     primary_snapshot = reduce(read_events(feature_dir))
     assert primary_snapshot.work_packages["WP01"]["lane"] == Lane.PLANNED

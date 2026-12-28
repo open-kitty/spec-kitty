@@ -232,6 +232,7 @@ def _detect_wp_context(
     """Resolve ``(auto_commit, mission_slug, feature_dir, wp_file,
     declared_deps)`` for the ``detect`` step. Exceptions propagate to the
     caller's tracker-aware ``except`` clause unchanged."""
+    from specify_cli.cli.commands._work_package_door import require_work_package_lifecycle
     from specify_cli.core.agent_config import get_auto_commit_default
     from specify_cli.core.dependency_graph import parse_wp_dependencies
 
@@ -252,6 +253,9 @@ def _detect_wp_context(
     # kind-blind resolver's coord-husk shadowing -- the kind-correct seam
     # never returns a meta-less coord husk in the first place.
     feature_dir = placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.SPEC)
+    # FR-005: a Mission without Work Packages, or without a readable definition, refuses by
+    # name before a Work Package is looked up.
+    require_work_package_lifecycle(feature_dir, "implement")
     wp_file = workspace_context.find_wp_file(repo_root, mission_slug, wp_id)
     declared_deps = parse_wp_dependencies(wp_file)
     return auto_commit, mission_slug, feature_dir, wp_file, declared_deps

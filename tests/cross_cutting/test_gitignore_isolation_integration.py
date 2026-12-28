@@ -17,6 +17,7 @@ import pytest
 from tests.utils import REPO_ROOT
 from tests.lane_test_utils import lane_branch_name, lane_worktree_path, write_single_lane_manifest
 from specify_cli.migration.schema_version import MAX_SUPPORTED_SCHEMA, SCHEMA_CAPABILITIES
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = pytest.mark.git_repo
 
@@ -57,6 +58,7 @@ def _write_valid_meta(feature_dir: Path, slug: str, target_branch: str) -> None:
         ),
         encoding="utf-8",
     )
+    ensure_recorded_lifecycle(feature_dir)
 
 
 def _seed_status_event_log(feature_dir: Path, slug: str, wp_id: str) -> None:

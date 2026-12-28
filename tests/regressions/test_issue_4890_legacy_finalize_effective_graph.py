@@ -42,6 +42,7 @@ from typer.testing import CliRunner
 from specify_cli.coordination.commit_router import CommitRouterResult
 from specify_cli.status.bootstrap import BootstrapResult
 from specify_cli.status.lane_reader import has_event_log
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = pytest.mark.regression
 
@@ -83,6 +84,7 @@ def _build_feature(
         ),
         encoding="utf-8",
     )
+    ensure_recorded_lifecycle(feature_dir)
     for wp_id, deps in wp_deps.items():
         dep_block = "dependencies:\n" + "\n".join(f"  - {d}" for d in deps) + "\n" if deps else "dependencies: []\n"
         (tasks_dir / f"{wp_id}-test.md").write_text(

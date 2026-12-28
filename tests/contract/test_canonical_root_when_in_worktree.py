@@ -25,6 +25,7 @@ from specify_cli.workspace.root_resolver import (
     _reset_cache,
     resolve_canonical_root,
 )
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 
 pytestmark = [pytest.mark.contract, pytest.mark.git_repo]
@@ -60,6 +61,7 @@ def _bootstrap_mission(repo: Path, slug: str) -> Path:
         json.dumps({"mission_slug": slug, "target_branch": "main"}),
         encoding="utf-8",
     )
+    ensure_recorded_lifecycle(feature_dir)
     # status.events.jsonl is created on first append; nothing to seed.
     return feature_dir
 

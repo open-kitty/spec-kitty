@@ -38,6 +38,7 @@ from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.status.models import Lane, StatusEvent
 from specify_cli.workspace.context import WorkspaceContext, save_context
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -149,6 +150,7 @@ def coord_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         + "\n",
         encoding="utf-8",
     )
+    ensure_recorded_lifecycle(feature_dir)
     for wp, deps in (("WP01", "[]"), ("WP02", "[WP01]")):
         (feature_dir / "tasks" / f"{wp}.md").write_text(_WP_FILE.format(wp=wp, deps=deps, wp_lower=wp.lower()), encoding="utf-8")
     (feature_dir / "tasks.md").write_text(

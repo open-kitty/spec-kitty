@@ -184,6 +184,7 @@ from .emit import (
     emit_resolved_binding,
     emit_status_transition,
     done_move_evidence,
+    resolve_work_package_lifecycle,
 )
 from .resolved_binding import (
     ResolvedBinding,
@@ -842,6 +843,7 @@ __all__ = [
     "StoreError",
     "TERMINAL_LANES",
     "TransitionError",
+    "resolve_work_package_lifecycle",
     "ULID_PATTERN",
     "ValidationResult",
     "VerificationResult",

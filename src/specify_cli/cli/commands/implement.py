@@ -22,6 +22,7 @@ from specify_cli.mission_metadata import resolve_mission_identity
 from specify_cli.status import refuse_seed_shaped_identity
 from specify_cli.frontmatter import FrontmatterError
 from mission_runtime import (
+    ActionContextError,
     MissionArtifactKind,
     placement_seam,
 )
@@ -494,7 +495,7 @@ def implement(
         repo_root = find_repo_root()
         ctx = implement_phases.detect_context(mission, wp_id, repo_root, auto_commit, json_mode=json_output, accepts_no_auto_commit=accepts_no_auto_commit)
         tracker.complete("detect", f"Mission: {ctx.mission_slug}")
-    except (TaskCliError, FileNotFoundError, FrontmatterError, ValidationError, typer.Exit) as exc:
+    except (TaskCliError, FileNotFoundError, FrontmatterError, ValidationError, ActionContextError, typer.Exit) as exc:
         tracker.error("detect", str(exc))
         console.print(tracker.render())
         raise typer.Exit(1) from exc

@@ -352,10 +352,10 @@ def _refuse_undeclared_withdrawal(feature_dir: Path, wp_id: str, current_lane: L
     (``TransitionError``), as every move does, and a Mission without Work Packages by
     ``MISSION_HAS_NO_WORK_PACKAGES``.
     """
-    from specify_cli.status.emit import _resolve_work_package_lifecycle
+    from specify_cli.status.emit import resolve_work_package_lifecycle
     from specify_cli.status.transitions import lifecycle_allows_edge
 
-    lifecycle = _resolve_work_package_lifecycle(feature_dir)
+    lifecycle = resolve_work_package_lifecycle(feature_dir)
     if lifecycle_allows_edge(lifecycle, current_lane, Lane.IN_PROGRESS):
         return
     raise WorkPackageStartRejected(

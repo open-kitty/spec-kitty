@@ -247,21 +247,19 @@ each into a refusal or a "recorded, not executed" notice.
 
 ## Missions recorded without a lifecycle
 
-A Mission recorded before this change, or with a definition that declares no lifecycle, runs as it
-always did. One confined reading in `runtime/next/lifecycle_definition.py` handles it:
-`legacy_interpretation` for its moves, and `legacy_step_work` for its `implement` and `review` steps,
-their completion, and what `next` hands out. Like the incumbent, `next` hands out a claimable
-`planned` work package, then an `in_progress` one, and never a `claimed` one. It is the only place a
-step id selects work-package behaviour; the planning steps are the other named residual (see "Still
-to come"). S4's migration (umbrella C-013) records the foundation lifecycle into such Missions and
-deletes it.
+Core holds no work-package lifecycle of its own. A definition that declares no
+`work_package_lifecycle` has no Work Packages: its Mission runs on its own step transitions under
+`spec-kitty next`, whatever its steps are called, and every command that acts on a Work Package
+refuses it with `MISSION_HAS_NO_WORK_PACKAGES`, writing nothing. That is a legitimate Mission, not a
+broken one. A definition whose steps declare `work_package_moves` or `completes_when` without a
+lifecycle is insufficient, and is refused at supply with `WORK_PACKAGE_LIFECYCLE_MISSING`.
 
 ## Reading the recorded definition
 
-`None` means only that a Mission recorded no definition: it runs under Core's incumbent machine. A
-record that cannot be read, or no longer matches the fingerprint recorded with it, is refused by
-name, with the definition error's code (`MISSION_DEFINITION_ALTERED`, `MISSION_DEFINITION_MALFORMED`,
-and so on). It is never read as the incumbent. Every work-package move refuses it before anything is
+A Mission that recorded no definition is refused by name (`MISSION_DEFINITION_NOT_FOUND`). A record
+that cannot be read, or no longer matches the fingerprint recorded with it, is refused with the
+definition error's code (`MISSION_DEFINITION_ALTERED`, `MISSION_DEFINITION_MALFORMED`, and so on).
+Neither is read under a lifecycle of Core's. Every work-package move refuses both before anything is
 written (`move-task`, `agent status emit`, `agent action implement`), and crash
 recovery emits nothing for it and reports the refusal with its code. The readers that still fall back
 are listed under "Still to come".
@@ -294,14 +292,12 @@ are listed under "Still to come".
 - **One reading policy everywhere.** Some readers still read an unreadable or altered record as a
   Mission without a lifecycle, rather than refusing it by name. Each answers a question, and a move it
   leads to is refused when it is made:
-  - `next`'s board (`runtime/next/decision.py`, `mission_work_for`, `mission_work_at` and
+  - the step `next` goes to after the last work package (`runtime/next/decision.py`,
     `_after_work_packages_step`). The run start refuses such a Mission by name.
   - the completion guard of the step that moves work packages (`runtime/next/runtime_bridge.py`,
     `_declares_wp_iteration`).
   - the banner of `agent action implement` and `agent action review`
     (`cli/commands/agent/workflow_executor.py`, `_verb_step_title`).
-  - `finalize-tasks` refuses such a record when it seeds work packages (`status/bootstrap.py`), but
-    with the unformatted `MissionDefinitionError`, not a rendered refusal.
 - **Consolidation's forced `done`.** When the coordination surface holds no event for a work
   package, consolidation's done bookkeeping forces its move to `done` from the state the coordination
   surface reports, `planned` (`consolidation/done_bookkeeping.py`, `_force_done`), whether or not the

@@ -505,6 +505,8 @@ title: "Test Task"
 agent: "test-agent"
 shell_pid: ""
 subtasks: []
+execution_mode: "code_change"
+owned_files: ["src/a.py"]
 ---
 
 # WP01
@@ -517,10 +519,10 @@ Test content.
 """
         (tasks_dir / "WP01-test.md").write_text(task_content)
 
-        meta = {"mission": "research"}
+        meta = {"mission_type": "software-dev", "target_branch": "status-test"}
         (feature_dir / "meta.json").write_text(json.dumps(meta))
         # A Mission runs only from the definition recorded in it.
-        record_mission_type(feature_dir, "research")
+        record_mission_type(feature_dir)
         _append_status_event(
             feature_dir,
             mission_slug="017-test-feature",
@@ -536,6 +538,19 @@ Test content.
             check=True,
             capture_output=True,
         )
+        # The lane finalize-tasks records, with the implementation commit for_review counts.
+        write_single_lane_manifest(feature_dir, wp_ids=("WP01",), target_branch="status-test")
+        (repo / "src").mkdir()
+        (repo / "src" / "a.py").write_text("x = 1\n", encoding="utf-8")
+        for args in (
+            ("add", "kitty-specs"),
+            ("commit", "-m", "Finalize tasks"),
+            ("checkout", "-b", "kitty/mission-017-test-feature-lane-a"),
+            ("add", "src"),
+            ("commit", "-m", "Implement WP01"),
+            ("checkout", "status-test"),
+        ):
+            subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
         return repo
 
     @patch("specify_cli.cli.commands.agent.tasks.locate_project_root")
@@ -738,7 +753,8 @@ class TestMarkStatusAtomicCommit:
 
         feature_dir = repo / "kitty-specs" / "017-test-feature"
         feature_dir.mkdir(parents=True)
-        (feature_dir / "meta.json").write_text(json.dumps({"mission": "research"}), encoding="utf-8")
+        (feature_dir / "meta.json").write_text(json.dumps({"mission_type": "software-dev"}), encoding="utf-8")
+        record_mission_type(feature_dir)
 
         subprocess.run(["git", "add", "."], cwd=repo, check=True, capture_output=True)
         subprocess.run(

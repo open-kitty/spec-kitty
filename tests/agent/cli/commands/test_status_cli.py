@@ -66,6 +66,7 @@ def feature_dir(tmp_path: Path) -> Path:
         ),
         encoding="utf-8",
     )
+    ensure_recorded_lifecycle(fd)
     # Create a tasks directory with at least one WP file (for realism)
     tasks_dir = fd / "tasks"
     tasks_dir.mkdir()
@@ -78,6 +79,7 @@ def feature_dir(tmp_path: Path) -> Path:
 
 
 from tests.status.conftest import seed_wp_to_planned as _seed_wp_to_planned
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 
 def _seed_planned(feature_dir: Path, wp_id: str = "WP01", slug: str = "034-test-feature") -> None:
