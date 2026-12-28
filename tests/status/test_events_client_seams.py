@@ -583,10 +583,32 @@ def test_the_real_services_share_one_storage_under_the_main_working_tree(service
 
 
 # -- the boundary: the seams are the only callers of the ledger clients ----------------------------
+#
+# A caller is a module that can reach a ledger route: it imports a client's API classes, its transport
+# (``ApiClient``, ``Configuration``, ``rest``, the exceptions) or the package as a whole. Importing the
+# generated *models* is not calling: the row builders live with the writers (WP06, WP15), and the
+# ``definition`` and Mission-row builders build models only.
 
 _SRC = Path(__file__).resolve().parents[2] / "src"
 _LEDGER_CLIENTS = ("openkitty_events_mission_write_client", "openkitty_events_mission_status_client")
 _SEAMS = {"specify_cli/status/write_client.py", "specify_cli/status/read_client.py"}
+_TRANSPORT = frozenset(
+    {"ApiClient", "ApiResponse", "Configuration", "ApiException", "OpenApiException", "ApiTypeError", "ApiValueError", "ApiKeyError", "ApiAttributeError"}
+)
+
+
+def _calls_a_client(node: object) -> bool:
+    import ast
+
+    if isinstance(node, ast.Import):
+        return any(alias.name.split(".")[0] in _LEDGER_CLIENTS for alias in node.names)
+    if not isinstance(node, ast.ImportFrom) or not node.module or node.module.split(".")[0] not in _LEDGER_CLIENTS:
+        return False
+    if node.module.split(".")[1:2] == ["models"]:
+        return False
+    if "." in node.module:
+        return True  # .api, .api_client, .configuration, .rest, .exceptions
+    return any(alias.name == "*" or alias.name in _TRANSPORT or alias.name.endswith("Api") for alias in node.names)
 
 
 def _importers(source_root: Path) -> set[str]:
@@ -595,17 +617,23 @@ def _importers(source_root: Path) -> set[str]:
     found: set[str] = set()
     for path in source_root.rglob("*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"))
-        for node in ast.walk(tree):
-            names = [alias.name for alias in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
-            if any(name.split(".")[0] in _LEDGER_CLIENTS for name in names):
-                found.add(path.relative_to(source_root).as_posix())
+        if any(_calls_a_client(node) for node in ast.walk(tree)):
+            found.add(path.relative_to(source_root).as_posix())
     return found
 
 
 @pytest.mark.fast
 def test_only_the_two_seams_import_the_generated_ledger_clients(tmp_path: Path) -> None:
     assert _importers(_SRC) == _SEAMS
-    planted = tmp_path / "specify_cli" / "rogue.py"
-    planted.parent.mkdir()
-    planted.write_text("from openkitty_events_mission_status_client import MissionsApi\n", encoding="utf-8")
-    assert _importers(tmp_path) == {"specify_cli/rogue.py"}, "the scan sees a direct caller"
+    planted = tmp_path / "specify_cli"
+    planted.mkdir()
+    callers = {
+        "api.py": "from openkitty_events_mission_status_client import MissionsApi\n",
+        "transport.py": "from openkitty_events_mission_write_client import ApiClient, Configuration\n",
+        "submodule.py": "from openkitty_events_mission_write_client.api.missions_api import MissionsApi\n",
+        "whole.py": "import openkitty_events_mission_write_client as client\n",
+    }
+    builders = {"models.py": "from openkitty_events_mission_write_client import DefinitionReference, MissionRow\n"}
+    for name, text in {**callers, **builders}.items():
+        (planted / name).write_text(text, encoding="utf-8")
+    assert _importers(tmp_path) == {f"specify_cli/{name}" for name in callers}, "the scan sees every direct caller, and no model builder"
