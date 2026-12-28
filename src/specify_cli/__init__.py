@@ -520,6 +520,12 @@ def main() -> None:
 
     load_operator_env_file()
 
+    # #6195: work-package transitions are written by the Events write service. This is the one
+    # binding of the EventBridge port's transition half; the local file adapter is no longer the writer.
+    from specify_cli.events.service_bridge import bind_service_event_bridge
+
+    bind_service_event_bridge()
+
     # FR-130 / FR-131: Install the CLI logging bootstrap early — before the
     # Typer app runs — so that warnings.warn(...) calls (including
     # CharterCatalogMissWarning from charter.activation._catalog_miss) are routed through
