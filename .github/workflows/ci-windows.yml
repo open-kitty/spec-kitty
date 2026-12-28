@@ -4,10 +4,20 @@ on:
     branches: [main]
   push:
     branches: [main]
+    # Operator ruling 2026-12-28: a push that changes only the generated docs surfaces (the bot's
+    # regeneration commits; scripts/ci/generated_docs_surfaces.py) starts no run on main. Those
+    # files reach main through the bot's ci/regen-docs-index pull request, whose checks already ran.
+    paths-ignore:
+      - docs/development/docs-retrieval-index.yaml
+      - docs/development/page-inventory.yaml
+      - 'docs/adr/*.x/README.md'
+      - 'docs/adr/*.x/index.md'
 
-# Only PR evidence is superseded. Every mainline push keeps its own group.
+# Only PR evidence is superseded (cancel-in-progress). Mainline pushes share one group
+# (Operator ruling 2026-12-28): a running run is never cancelled, and GitHub keeps only the
+# newest pending run, dropping the ones in between. A dropped tip is not tested on its own.
 concurrency:
-  group: ci-windows-${{ github.event.pull_request.number || github.run_id }}
+  group: ci-windows-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # #6164: removed the windows_critical filter glob for the deleted

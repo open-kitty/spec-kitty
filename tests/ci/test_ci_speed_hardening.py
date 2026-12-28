@@ -130,7 +130,6 @@ def test_windows_cancels_only_superseded_pr_evidence() -> None:
     workflow = _workflow("ci-windows.yml")
     concurrency = workflow["concurrency"]
     assert "github.event.pull_request.number" in concurrency["group"]
-    assert "github.run_id" in concurrency["group"]
     # The cancel-in-progress expression must evaluate to true for pull_request
     # events and false for push events (only PR evidence is superseded).
     pr_ctx = github_context("pull_request")

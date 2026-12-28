@@ -60,6 +60,14 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
   push:
     branches: [main]
+    # Operator ruling 2026-12-28: a push that changes only the generated docs surfaces (the bot's
+    # regeneration commits; scripts/ci/generated_docs_surfaces.py) starts no run on main. Those
+    # files reach main through the bot's ci/regen-docs-index pull request, whose checks already ran.
+    paths-ignore:
+      - docs/development/docs-retrieval-index.yaml
+      - docs/development/page-inventory.yaml
+      - 'docs/adr/*.x/README.md'
+      - 'docs/adr/*.x/index.md'
   # Merge queue (landing-merge-queue ADR): the queue tests each PR on main plus
   # the PRs ahead of it, and this workflow's required check must report there.
   merge_group:

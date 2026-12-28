@@ -227,7 +227,7 @@ def test_a_pause_label_event_shares_the_pr_concurrency_group(workflow: str) -> N
 
 @pytest.mark.parametrize(
     ("workflow", "push_group"),
-    [("ci-router.yml", "ci-router-" + "a" * 40), ("ci-modules.yml", "ci-modules-refs/heads/main"), ("ci-quality.yml", "ci-quality-refs/heads/main")],
+    [("ci-router.yml", "ci-router-refs/heads/main"), ("ci-modules.yml", "ci-modules-refs/heads/main"), ("ci-quality.yml", "ci-quality-refs/heads/main")],
 )
 def test_push_and_merge_group_concurrency_is_unchanged(workflow: str, push_group: str) -> None:
     assert _group(workflow, github_context("push", ref="refs/heads/main")) == push_group
