@@ -564,3 +564,22 @@ def test_a_ledger_client_locked_with_other_bytes_is_refused(tmp_path: Path) -> N
     result = run_check(tmp_path, *_clients_fixture(tmp_path, client_hash="e" * 64))
     assert result.returncode == 1
     assert "openkitty-events-mission-status-client uv.lock wheel hashes" in result.stdout
+
+
+@pytest.mark.parametrize("package", ["spec-kitty-events", *CLIENTS])
+def test_a_manifest_entry_without_its_release_index_and_hash_is_refused(tmp_path: Path, package: str) -> None:
+    """Landing review of #8671: an entry naming neither would let its lock's source and bytes go unchecked."""
+    cli, lockfile = tmp_path / "pyproject.toml", tmp_path / "uv.lock"
+    write_pyproject(cli, dependencies=["spec-kitty-events>=4.0.0,<5.0.0"])
+    write_lockfile(lockfile, versions={"spec-kitty-events": "4.0.0"})
+    manifest = tmp_path / ".kittify" / "release" / "shared-package-compatibility.json"
+    write_manifest(manifest)
+    document = json.loads(manifest.read_text(encoding="utf-8"))
+    for entry in document["packages"]:
+        if entry["package"] == package:
+            del entry["release_index"], entry["artifact_sha256"]
+    manifest.write_text(json.dumps(document), encoding="utf-8")
+
+    result = run_check(tmp_path, "--pyproject", str(cli), "--lockfile", str(lockfile))
+    assert result.returncode == 1
+    assert f"{package}: manifest entry names no release_index and artifact_sha256" in result.stdout + result.stderr

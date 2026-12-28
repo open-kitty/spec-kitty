@@ -224,9 +224,13 @@ def extract_manifest_package_authority(
             "cli_range": cli_range,
             "locked_version": locked_version,
         }
-        if isinstance(release_index, str) and isinstance(artifact_sha256, str):
-            authority[package]["release_index"] = release_index
-            authority[package]["artifact_sha256"] = artifact_sha256
+        if not isinstance(release_index, str) or not isinstance(artifact_sha256, str):
+            # Every shared package is served by core's release index (12.0.0 onward); an entry without the index and
+            # the release hash would let its lock go unchecked for source and bytes (landing review of #8671).
+            issues.append(f"{package}: manifest entry names no release_index and artifact_sha256, so its lock's source and bytes go unchecked")
+            continue
+        authority[package]["release_index"] = release_index
+        authority[package]["artifact_sha256"] = artifact_sha256
 
     missing = sorted(expected - set(authority))
     if missing:
