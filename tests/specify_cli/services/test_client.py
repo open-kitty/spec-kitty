@@ -172,7 +172,7 @@ def test_windows_client_smoke(running: tuple[subprocess.Popen[bytes], ServiceEnd
     """The one ``windows_ci`` test of this file (the marker is auto-skipped elsewhere): the three calls, natively."""
     process, endpoint = running
     client = ServiceClient(endpoint, WRITE_SERVICE)
-    assert client.handshake().repository_id == repository_id(git_common_dir)
+    assert client.handshake().repository_id == repository_id(git_common_dir.parent)
     assert client.health().status == "ready"
     client.shutdown()
     assert process.wait(timeout=10) == 0
