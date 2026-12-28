@@ -255,11 +255,6 @@
        "hidden": false,
        "deprecated": false
       },
-      "migrate": {
-       "help": "[REMOVED] Frontmatter-to-event-log bootstrap migration has been removed.\n\nThe canonical status model uses the event log as sole authority.\nOne-shot bootstrap migration from frontmatter is handled by the\nupgrade migration system (``spec-kitty upgrade``), not this command.\n\nExamples:\n    spec-kitty upgrade  # applies all pending migrations",
-       "hidden": false,
-       "deprecated": false
-      },
       "validate": {
        "help": "Validate canonical status model integrity.\n\nRuns all validation checks: event schema, transition legality,\ndone-evidence completeness, materialization drift, and derived-view drift.\n\nExit code 0 for pass (no errors), exit code 1 for fail (any errors).\nWarnings do not cause failure.\n\nExamples:\n    spec-kitty agent status validate\n    spec-kitty agent status validate --mission 034-my-feature\n    spec-kitty agent status validate --json",
        "hidden": false,
@@ -986,11 +981,6 @@
   },
   "validate-encoding": {
    "help": "Validate and optionally fix file encoding in feature artifacts.\n\nScans markdown files for Windows-1252 smart quotes and other problematic\ncharacters that cause UTF-8 encoding errors. Can automatically fix issues\nby replacing problematic characters with safe alternatives.",
-   "hidden": false,
-   "deprecated": false
-  },
-  "validate-tasks": {
-   "help": "LEGACY: Validate and repair directory/frontmatter lane mismatches.\n\nThis command is for legacy projects that used directory-based lanes\n(tasks/planned/, tasks/doing/, etc.). Modern projects (3.0+) use\nflat tasks/ directories with canonical status in status.events.jsonl.\n\nFor modern projects, use `spec-kitty agent mission finalize-tasks`\nto ensure canonical status state exists.",
    "hidden": false,
    "deprecated": false
   },

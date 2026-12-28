@@ -220,33 +220,9 @@ spec-kitty agent status doctor --mission 034-feature-name
 
 Doctor reads the canonical event log before trusting `status.json`. If the log is corrupt or unreadable it reports `event_log_error` (ERROR, exit 1, JSON `healthy: false`) naming the resolved path, the reason, and the 1-based line for malformed records. Log-dependent checks (stale claims, drift, reviewer self-approval, WP reconciliation) are skipped; independent checks still run. Doctor never modifies either file: preserve both, restore trusted history or fix file access, then rerun. Backfill and materialization do not substitute for a readable log.
 
-### `spec-kitty agent status migrate`
+### How a Mission's event log starts
 
-Bootstrap canonical event logs from existing frontmatter lane state.
-
-```bash
-# Preview migration for a single feature
-spec-kitty agent status migrate --mission 034-feature-name --dry-run
-
-# Execute migration for a single feature
-spec-kitty agent status migrate --mission 034-feature-name
-
-# Migrate all features
-spec-kitty agent status migrate --all
-
-# Preview all migrations
-spec-kitty agent status migrate --all --dry-run
-```
-
-**Migration behavior** (for pre-3.0 missions):
-- Reads current frontmatter `lane` values from all WP files in the feature
-- Resolves aliases (`doing` -> `in_progress`) before creating events
-- Generates one bootstrap event per WP: `from_lane=planned, to_lane=<current_lane>`
-- WPs already at `planned` produce no events (no transition occurred)
-- Idempotent: features with existing non-empty `status.events.jsonl` are skipped
-- Verification: reads back persisted events and confirms count matches
-
-**For new missions (3.0+)**: `finalize-tasks` bootstraps WP definitions. All subsequent status transitions are validated once in the status-owned `transition_pipeline` and appended to the event log by one of its two shells — the flat/primary `emit_status_transition()` or the transactional shell in `coordination/status_transition.py`. No frontmatter lane is written.
+`finalize-tasks` bootstraps WP definitions. All subsequent status transitions are validated once in the status-owned `transition_pipeline` and appended to the event log by one of its two shells — the flat/primary `emit_status_transition()` or the transactional shell in `coordination/status_transition.py`. No frontmatter lane is written.
 
 ### Legacy Compatibility
 
@@ -458,15 +434,6 @@ The status model used a phased rollout. As of 3.0, **Phase 2 is the active and o
 **Default**: Phase 2 (event-log authority). Frontmatter lane is no longer written or read by active runtime commands.
 
 Nothing reads a phase setting any more: a `status.phase` entry in `.kittify/config.yaml` and a `status_phase` key in an older Mission's `meta.json` are ignored.
-
-### Migration Workflow
-
-To migrate existing features to the canonical event log:
-
-1. **Preview**: Run `spec-kitty agent status migrate --all --dry-run` to see what would happen
-2. **Execute**: Run `spec-kitty agent status migrate --all` to bootstrap event logs from frontmatter
-3. **Verify**: Run `spec-kitty agent status validate --mission <slug>` for each mission to confirm integrity
-4. **Optionally advance to Phase 2**: Set `status.phase: 2` in config.yaml or per-feature in meta.json
 
 ## Canonical Event Log Format
 
@@ -729,9 +696,9 @@ kitty-specs/<feature>/
 
 **Materialization drift detected**: Run `spec-kitty agent status materialize` to regenerate `status.json` from the event log.
 
-**Frontmatter lane drift** (legacy missions only): Frontmatter lane is no longer part of the active status model. For pre-3.0 missions that still have frontmatter lane values, run `spec-kitty agent status migrate --mission <slug>` to bootstrap the event log, then status is managed exclusively via events.
+**Frontmatter lane drift** (legacy missions only): Frontmatter lane is no longer part of the active status model and is not read. The `agent status migrate` bootstrap from frontmatter was removed.
 
-**"No event log found"**: Run `spec-kitty agent status migrate --mission <slug>` to bootstrap from existing frontmatter state.
+**"No event log found"**: `spec-kitty agent mission finalize-tasks` creates the event log for a Mission's work packages.
 
 **Stale claims reported by doctor**: Either continue work on the WP or release the claim by moving it back to `planned` (requires reason).
 

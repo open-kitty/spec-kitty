@@ -448,13 +448,6 @@ REGISTRY: dict[str, RegisteredSite] = {
         producer=now_utc_compact_stamp,
         prior_signature=lambda instant: instant.strftime("%Y%m%dT%H%M%SZ"),
     ),
-    # task_metadata_validation.py's persisted `tasks/WP##.md` Activity Log
-    # history-entry timestamp. Prior: `datetime.now(UTC).strftime(
-    # "%Y-%m-%dT%H:%M:%SZ")` -> now_utc_stamp().
-    "specify_cli.task_metadata_validation#history_timestamp": RegisteredSite(
-        producer=now_utc_stamp,
-        prior_signature=lambda instant: instant.strftime("%Y-%m-%dT%H:%M:%SZ"),
-    ),
     # retrospective/tracer_writer.py's coord-file entry date stamp (persisted
     # `.kittify/coordination/<category>.md`, date-only -- no time component).
     # Prior: `datetime.now(UTC).date()` -> `now_utc().date()`.

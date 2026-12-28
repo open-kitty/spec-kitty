@@ -1722,8 +1722,6 @@ _Canonical status management commands_
 │ materialize  Rebuild status.json from the canonical event log.               │
 │ doctor       Run health checks for status hygiene.                           │
 │ lifecycle    Show the canonical lifecycle state for one mission.             │
-│ migrate      [REMOVED] Frontmatter-to-event-log bootstrap migration has been │
-│              removed.                                                        │
 │ validate     Validate canonical status model integrity.                      │
 │ reconcile    [REMOVED] Cross-repo reconciliation has been removed.           │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -1865,31 +1863,6 @@ _Canonical status management commands_
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ --mission          <str>  Mission slug (required in multi-mission repos)     │
 │ --json                    Machine-readable JSON output                       │
-│ --help     -h             Show this message and exit.                        │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty agent status migrate
-
-```
- Usage: spec-kitty agent status migrate [OPTIONS]
-
- [REMOVED] Frontmatter-to-event-log bootstrap migration has been removed.
-
- The canonical status model uses the event log as sole authority.
- One-shot bootstrap migration from frontmatter is handled by the
- upgrade migration system (``spec-kitty upgrade``), not this command.
-
- Examples:
-     spec-kitty upgrade  # applies all pending migrations
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --mission          <str>  Single mission slug to migrate                     │
-│ --all                     Migrate all features in kitty-specs/               │
-│ --dry-run                 Preview migration without writing events           │
-│ --json                    Output results as JSON                             │
-│ --actor            <str>  Actor name for bootstrap events                    │
-│                           [default: migration]                               │
 │ --help     -h             Show this message and exit.                        │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```

@@ -48,7 +48,6 @@ INSCOPE_FEATURE_FREE_FILES: tuple[str, ...] = (
     # removed_commands.json).
     "src/specify_cli/cli/commands/materialize.py",
     "src/specify_cli/cli/commands/validate_encoding.py",
-    "src/specify_cli/cli/commands/validate_tasks.py",
     "src/specify_cli/cli/commands/verify.py",
     # 8 user-facing command files de-aliased in mission feature-alias-removal-
     # 01KW0N87 WP01–WP03.  Authority: spec.md FR-007.

@@ -95,7 +95,7 @@ class Member:
     """One discovered member of the ``SPEC_KITTY_HOME`` behaviour class.
 
     ``key`` is the identity and the only field every set operation in the Mission runs over.
-    ``lineno`` is **explicitly non-authoritative** (``_sole_door_scan.py:87-89``) — carried
+    ``lineno`` is **explicitly non-authoritative** — carried
     because ``normalized_token_line`` takes only four distinct values across the class, so
     without it a maintainer cannot reach the site. It is never part of ``key``.
     """
@@ -732,8 +732,7 @@ def bindings_for_site(tree: ast.Module, site: WriteSite, module_bindings: Mappin
     """Module-level bindings overlaid with the site's own outermost enclosing ``def`` scope.
 
     **One assembler, used by both consumers.** ``discover`` and the inert-registry matchers need
-    identical binding scope; two copies of this two-line merge is exactly the drift shape
-    ``_sole_door_scan.py:13-27`` records as a live incident, at the smallest possible scale.
+    identical binding scope; two copies of this two-line merge would drift apart.
     """
     chain = def_chain(tree, site.lineno)
     scope: ast.AST = chain[0] if chain else tree

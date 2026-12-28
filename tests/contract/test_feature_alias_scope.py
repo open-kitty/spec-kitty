@@ -27,10 +27,8 @@ All tests are offline / loopback — no network calls, no real git operations.
 from __future__ import annotations
 
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
-import typer
 from typer.testing import CliRunner
 
 from specify_cli import app
@@ -55,7 +53,6 @@ _INSCOPE_COMMAND_NAMES: tuple[str, ...] = (
     "charter lint",
     "materialize",
     "validate-encoding",
-    "validate-tasks",
     "verify",
 )
 
@@ -331,43 +328,13 @@ def test_inscope_files_have_no_feature_param_in_cli_introspection() -> None:
     )
 
 
-def test_validate_tasks_requires_selector_cleanly() -> None:
-    """``validate-tasks`` with no ``--mission``/``--all`` must error cleanly, not crash.
-
-    Regression guard (adversarial bug-hunt, 1060-A): the WP02 alias removal
-    deleted an *unconditional* ``resolve_selector`` call whose both-None branch
-    raised a clean "selector required" error. Without an inline guard the bare
-    ``mission_slug = mission`` passed ``None`` downstream and raised an uncaught
-    ``TypeError`` (Rich traceback) instead. Assert a clean ``Exit(1)`` and that
-    no unexpected exception (e.g. TypeError) escapes.
-    """
-    result = runner.invoke(app, ["validate-tasks"])
-    assert result.exit_code == 1, result.output
-    assert not isinstance(result.exception, TypeError), result.output
-    assert "required" in result.output.lower()
-
-
-def test_validate_tasks_direct_call_without_selector_clean_error(tmp_path: Path) -> None:
-    """Programmatic calls must not leak Typer ``OptionInfo`` into ``.strip()``."""
-    from specify_cli.cli.commands.validate_tasks import validate_tasks
-
-    with (
-        patch("specify_cli.cli.commands.validate_tasks.find_repo_root", return_value=tmp_path),
-        patch(
-            "specify_cli.cli.commands.validate_tasks.get_project_root_or_exit",
-            return_value=tmp_path,
-        ),
-        pytest.raises(typer.Exit) as excinfo,
-    ):
-        validate_tasks(check_all=False)
-
-    assert excinfo.value.exit_code == 1
-
-
 def test_validate_encoding_requires_selector_cleanly() -> None:
     """``validate-encoding`` with no selector must error cleanly, not crash.
 
-    Same regression class as ``test_validate_tasks_requires_selector_cleanly``.
+    Regression guard (adversarial bug-hunt, 1060-A): the WP02 alias removal
+    deleted an *unconditional* ``resolve_selector`` call whose both-None branch
+    raised a clean "selector required" error. Without an inline guard a ``None``
+    selector raised an uncaught ``TypeError`` instead.
     """
     result = runner.invoke(app, ["validate-encoding"])
     assert result.exit_code == 1, result.output

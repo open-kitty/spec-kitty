@@ -852,58 +852,6 @@ def lifecycle(
 
 
 # ---------------------------------------------------------------------------
-# Migration command (WP14)
-# ---------------------------------------------------------------------------
-
-
-@app.command()
-def migrate(
-    mission: Annotated[
-        str | None,
-        typer.Option("--mission", help="Single mission slug to migrate"),
-    ] = None,
-    _all_features: Annotated[
-        bool,
-        typer.Option("--all", help="Migrate all features in kitty-specs/"),
-    ] = False,
-    _dry_run: Annotated[
-        bool,
-        typer.Option("--dry-run", help="Preview migration without writing events"),
-    ] = False,
-    json_output: Annotated[
-        bool,
-        typer.Option("--json", help="Output results as JSON"),
-    ] = False,
-    _actor: Annotated[
-        str,
-        typer.Option("--actor", help="Actor name for bootstrap events"),
-    ] = "migration",
-) -> None:
-    """[REMOVED] Frontmatter-to-event-log bootstrap migration has been removed.
-
-    The canonical status model uses the event log as sole authority.
-    One-shot bootstrap migration from frontmatter is handled by the
-    upgrade migration system (``spec-kitty upgrade``), not this command.
-
-    Examples:
-        spec-kitty upgrade  # applies all pending migrations
-    """
-    if mission is not None:
-        _find_mission_slug(explicit_mission=mission, json_output=json_output)
-
-    msg = (
-        "The migrate command has been removed. "
-        "Bootstrap migration from frontmatter is handled by the upgrade system. "
-        "Run 'spec-kitty upgrade' to apply pending migrations."
-    )
-    if json_output:
-        print(json.dumps({"error": msg}))
-    else:
-        console.print(f"[red]Removed:[/red] {msg}")
-    raise typer.Exit(1)
-
-
-# ---------------------------------------------------------------------------
 # Validate command (WP11)
 # ---------------------------------------------------------------------------
 

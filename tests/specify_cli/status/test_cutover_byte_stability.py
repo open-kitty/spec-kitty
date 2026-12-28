@@ -67,7 +67,6 @@ _WP04_OWNED_SRC = (
     "src/specify_cli/core/stale_detection.py",
     "src/specify_cli/task_utils/support.py",
     "src/specify_cli/frontmatter.py",
-    "src/specify_cli/task_metadata_validation.py",
 )
 
 

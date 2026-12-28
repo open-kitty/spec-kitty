@@ -536,7 +536,6 @@ modules:
   - src/specify_cli/skills/**
   - src/specify_cli/state/**
   - src/specify_cli/status_lanes.py
-  - src/specify_cli/task_metadata_validation.py
   - src/specify_cli/task_utils/**
   - src/specify_cli/tasks/**
   - src/specify_cli/tasks_authoring/**
@@ -568,7 +567,6 @@ modules:
   - specify_cli.skills
   - specify_cli.state
   - specify_cli.status_lanes
-  - specify_cli.task_metadata_validation
   - specify_cli.task_utils
   - specify_cli.tasks
   - specify_cli.tasks_authoring
@@ -1201,7 +1199,6 @@ special_tiers:
       - {gate: tests/architectural/test_archive_root_byte_identical.py, globs: ['docs/archive/program-evidence/**', 'kitty-specs/**']}
       - {gate: tests/architectural/test_bare_prose_corpus_ratchet.py, globs: ['kitty-specs/**', 'tests/fixtures/bare_prose_corpus_baseline.json']}
       - {gate: tests/architectural/test_battery_scan_scope_routing.py, globs: ['scripts/**', 'tests/**']}
-      - {gate: tests/architectural/test_charter_sole_door_inner_reacharound.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_ci_corpus_trigger_completeness.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_ci_router_transcription_guards.py, globs: ['tests/release/ci_retirement_scrub.json']}
       - {gate: tests/architectural/test_claudemd_template_source.py, globs: ['CLAUDE.md']}

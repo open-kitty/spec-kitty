@@ -21,10 +21,10 @@ Two related defects, both under #4724:
    reads as "force" and collided with the destructive ``--discard`` path:
    ``mission close -f --discard`` bound ``--discard``'s value onto
    ``-f``/``--mission`` instead of behaving as an operator would expect. The
-   same ``-f``/``--mission`` alias existed on 3 other sites
-   (``mission_type.py:139`` / ``mission current``, ``agent/status.py:850`` /
-   ``agent status migrate``, ``agent/status.py:1052`` / ``agent status
-   reconcile``) and is swept here as one campsite class (FR-006).
+   same ``-f``/``--mission`` alias existed on other sites
+   (``mission_type.py:139`` / ``mission current``, ``agent/status.py:1052`` /
+   ``agent status reconcile``, and the since-removed ``agent status migrate``)
+   and is swept here as one campsite class (FR-006).
 
 These tests drive the real top-level Typer ``app`` through
 ``specify_cli._run_app_with_error_hook`` -- the same seam WP01's own
@@ -51,13 +51,12 @@ pytestmark = [pytest.mark.regression, pytest.mark.unit]
 
 _UNSAFE_MISSION_ERROR_FRAGMENT = "not a safe path segment"
 
-# The 4 confirmed `typer.Option("--mission", "-f", ...)` sites (research.md,
+# The confirmed `typer.Option("--mission", "-f", ...)` sites (research.md,
 # BINDING SQUAD AMENDMENTS #3) -- the `-f` alias must be gone from all of
 # them, expressed here as their real CLI argv paths.
 _MISSION_DASH_F_COMMANDS: list[tuple[str, ...]] = [
     ("mission", "current"),
     ("mission", "close"),
-    ("agent", "status", "migrate"),
     ("agent", "status", "reconcile"),
 ]
 
@@ -128,7 +127,7 @@ def test_mission_slug_commands_help_shows_no_f_alias(
     tmp_path: Path,
     argv: tuple[str, ...],
 ) -> None:
-    """FR-006: none of the 4 swept commands' ``--help`` may show a ``-f``
+    """FR-006: none of the swept commands' ``--help`` may show a ``-f``
     short alias for ``--mission`` any more."""
     exit_code = _invoke(monkeypatch, tmp_path, [*argv, "--help"])
 

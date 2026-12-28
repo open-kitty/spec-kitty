@@ -20,8 +20,8 @@ liveness-reader-scope invariants the CLI path can uniquely disturb.
 discipline — this is NOT a fabricated red).** WP05 was planned against IC-07's
 description of the codebase where ``stale_detection.py``'s
 ``_is_claiming_process_alive`` still read ``shell_pid`` directly out of WP
-frontmatter, ``task_metadata_validation.py`` carried a comparable frontmatter
-reader, and ``frontmatter.py`` was the live authoring seam for the claim
+frontmatter, ``task_metadata_validation.py`` (since removed) carried a comparable
+frontmatter reader, and ``frontmatter.py`` was the live authoring seam for the claim
 ``shell_pid``/``agent`` dual-write. By the time this WP actually executed, the
 entire reader-migration-before-retire sequence had already landed via prior,
 already-merged work predating this mission (the FR-005/#2684 and #2816
@@ -41,12 +41,6 @@ them):
   (a prior mission's own WP05, T018/T021) — this file adds the CLI-entry-point
   angle that file does not cover (a real ``implement`` claim, not a direct
   ``emit_status_transition`` call).
-* ``task_metadata_validation.py`` never had a liveness reader to migrate: its
-  only ``shell_pid`` reference is ``repair_lane_mismatch``'s parameter, which
-  is folded into a free-text Activity-Log audit note (MIGRATION-ONLY legacy
-  lane repair) and is never read back as a claim-liveness signal by
-  ``detect_lane_mismatch``/``scan_all_tasks_for_mismatches``.
-  There is no reader in this file for T022 to migrate.
 * the claim ``shell_pid``/``agent`` frontmatter write is already retired
   unconditionally — ``workflow_executor.py::_implement_write_claim_and_commit``
   documents "the WP file is NOT mutated for the claim... this function writes
@@ -76,7 +70,6 @@ call the prior mission's coverage used.
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 import pytest
@@ -88,10 +81,6 @@ from specify_cli.cli.commands.agent import workflow
 from specify_cli.core.stale_detection import LIVE_CLAIM_PROCESS_REASON, check_wp_staleness
 from specify_cli.frontmatter import read_frontmatter, write_frontmatter
 from specify_cli.status import read_events
-from specify_cli.task_metadata_validation import (
-    detect_lane_mismatch,
-    repair_lane_mismatch,
-)
 from tests.lane_test_utils import lane_worktree_path, write_single_lane_manifest
 
 pytestmark = pytest.mark.fast
@@ -306,82 +295,3 @@ class TestClaimFrontmatterWriteRetired:
         assert frontmatter.get("agent") == ""
 
         del feature_dir  # unused beyond the seeding side effect
-
-
-# ---------------------------------------------------------------------------
-# T022 — task_metadata_validation.py has no claim-liveness reader to migrate:
-# its only shell_pid reference is an inert audit-note parameter.
-# ---------------------------------------------------------------------------
-
-
-class TestTaskMetadataValidationHasNoLivenessReader:
-    def test_repair_lane_mismatch_shell_pid_is_audit_note_only_never_a_structured_field(self, tmp_path: Path) -> None:
-        """``repair_lane_mismatch``'s ``shell_pid`` parameter is folded into
-        the free-text Activity-Log note -- it is never written back as a
-        structured, re-readable frontmatter field, so there is nothing here
-        for a claim-liveness reader to consume.
-
-        **Live-evidence finding (out of WP05/FR-008 scope, noted honestly per
-        DIRECTIVE_041 rather than silently worked around):** this assertion
-        reads the repaired file's raw text rather than round-tripping it
-        through :func:`specify_cli.frontmatter.read_frontmatter`. A
-        pre-existing, unrelated bug in this function's use of
-        ``specify_cli.template.renderer.parse_frontmatter`` -- whose third
-        return value is ``raw_frontmatter_text``, not padding, but is
-        destructured here as ``padding`` and threaded into
-        ``build_document(..., padding)`` -- corrupts the closing ``---``
-        delimiter on every repair, which the strict reader then rejects as
-        malformed. This bug is orthogonal to the shell_pid claim-liveness
-        migration WP05 owns (C-002: "only these two readers + the one write
-        retirement" -- a frontmatter-parsing defect in the legacy
-        migration-only lane-repair path is neither); it is reported to the
-        orchestrator rather than fixed under this WP's scope.
-        """
-        task_file = tmp_path / "tasks" / "doing" / "WP01.md"
-        task_file.parent.mkdir(parents=True)
-        write_frontmatter(
-            task_file,
-            {"work_package_id": "WP01", "lane": "planned", "title": "Test"},
-            "\n",
-        )
-
-        was_repaired, error = repair_lane_mismatch(task_file, agent="claude", shell_pid="99999")
-
-        assert was_repaired is True
-        assert error is None
-        raw = task_file.read_text(encoding="utf-8-sig")
-        # yaml.dump line-wraps the free-text note (backslash continuation across
-        # a wrapped line), so assert both tokens are present rather than an
-        # exact contiguous substring.
-        assert "shell_pid" in raw and "99999" in raw, "the pid must land in the free-text audit note"
-        assert not re.search(r"^shell_pid\s*:", raw, flags=re.MULTILINE), (
-            "shell_pid must never be written as a standalone structured frontmatter field by the legacy repair path"
-        )
-
-    def test_detect_lane_mismatch_never_inspects_shell_pid(self, tmp_path: Path) -> None:
-        """``detect_lane_mismatch`` compares lane and directory only -- a
-        frontmatter ``shell_pid`` value (live, stale, or absent) never changes
-        its verdict, confirming there is no claim-liveness decision embedded
-        in this module."""
-        task_file = tmp_path / "tasks" / "planned" / "WP01.md"
-        task_file.parent.mkdir(parents=True)
-        write_frontmatter(
-            task_file,
-            {
-                "work_package_id": "WP01",
-                "lane": "planned",
-                "title": "Test",
-                "shell_pid": "123456",
-            },
-            "\n",
-        )
-
-        with_pid = detect_lane_mismatch(task_file)
-
-        frontmatter, body = read_frontmatter(task_file)
-        del frontmatter["shell_pid"]
-        write_frontmatter(task_file, frontmatter, body)
-        without_pid = detect_lane_mismatch(task_file)
-
-        assert with_pid == without_pid
-        assert with_pid[0] is False

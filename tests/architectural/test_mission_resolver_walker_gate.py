@@ -44,7 +44,6 @@ _LEGACY_WALKER_ALLOWLIST = frozenset(
         "src/specify_cli/missions/_read_path_resolver.py",
         "src/specify_cli/manifest.py",
         "src/specify_cli/audit/engine.py",
-        "src/specify_cli/cli/commands/validate_tasks.py",
         "src/specify_cli/cli/commands/validate_encoding.py",
         "src/specify_cli/cli/commands/mission_type.py",
         "src/specify_cli/cli/commands/migrate/charter_encoding.py",

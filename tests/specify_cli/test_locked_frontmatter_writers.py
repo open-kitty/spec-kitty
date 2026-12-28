@@ -634,24 +634,6 @@ def _probe_before(monkeypatch: pytest.MonkeyPatch, module: Any, name: str, prima
     return seen
 
 
-def test_repair_lane_mismatch_reads_and_writes_in_one_hold(monkeypatch: pytest.MonkeyPatch, mission: tuple[Path, Path, Path]) -> None:
-    from specify_cli import task_metadata_validation
-
-    repo, primary, _wp = mission
-    doing = primary / "tasks" / "doing"
-    doing.mkdir()
-    legacy = doing / "WP03-legacy.md"
-    legacy.write_text('---\nwork_package_id: "WP03"\nlane: planned\n---\n\n# WP03\n', encoding="utf-8")
-    seen = _probe_before(monkeypatch, task_metadata_validation, "parse_frontmatter", primary, repo)
-    monkeypatch.setattr(task_metadata_validation, "detect_lane_mismatch", lambda _path: (True, "doing", "planned"))
-
-    repaired, error = task_metadata_validation.repair_lane_mismatch(legacy, add_history=False)
-
-    assert (repaired, error) == (True, None)
-    assert seen == [True]
-    assert "lane: doing" in legacy.read_text(encoding="utf-8")
-
-
 def test_finalize_tasks_md_regeneration_writes_inside_the_hold(monkeypatch: pytest.MonkeyPatch, mission: tuple[Path, Path, Path]) -> None:
     from specify_cli.core.wps_manifest import WorkPackageEntry, WpsManifest
 

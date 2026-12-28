@@ -26,7 +26,7 @@ The former default-injection registry, whose only entry filled
 detectors exported for the deleted ``charter.offering.drg.org_pack_config``
 went with the pack machinery (Mission core-consumes-only-01MA3P9W, FR-002).
 
-Uses only the stdlib. Only the upward direction is gated (no import of ``charter``, ``specify_cli`` or higher layers, for all of
+Uses only the stdlib. Only the upward direction is gated (no import of ``specify_cli`` or higher layers, for all of
 ``src/kernel``, by ``tests/architectural/test_kernel_no_charter_offering_import.py``
 and the layer rules, C-EXP-5); a new third-party import here is not.
 """

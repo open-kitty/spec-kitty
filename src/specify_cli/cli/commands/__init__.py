@@ -376,12 +376,6 @@ def _register_validate_encoding(app: typer.Typer) -> None:
     app.command(name="validate-encoding")(validate_encoding_module.validate_encoding)
 
 
-def _register_validate_tasks(app: typer.Typer) -> None:
-    from . import validate_tasks as validate_tasks_module
-
-    app.command(name="validate-tasks")(validate_tasks_module.validate_tasks)
-
-
 def _register_verify(app: typer.Typer) -> None:
     from . import verify as verify_module
 
@@ -462,7 +456,6 @@ _ALL_COMMAND_REGISTRARS: tuple[_CommandRegistrar, ...] = (
     _register_session_stop,
     _register_upgrade,
     _register_validate_encoding,
-    _register_validate_tasks,
     _register_verify,
     _register_workflow,
     _register_dispatch,
@@ -514,7 +507,6 @@ _COMMAND_REGISTRARS: dict[str, _CommandRegistrar] = {
     "session-stop": _register_session_stop,
     "upgrade": _register_upgrade,
     "validate-encoding": _register_validate_encoding,
-    "validate-tasks": _register_validate_tasks,
     "verify-setup": _register_verify,
     "workflow": _register_workflow,
     "dispatch": _register_dispatch,

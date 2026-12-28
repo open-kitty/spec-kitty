@@ -1,14 +1,9 @@
-"""The governance package is gone from Core, by name, by command and by capability (T022).
+"""The governance package's commands stay removed and its files change nothing (T022).
 
 Mission ``core-consumes-only-01MA3P9W`` deleted Core's local governance
-resolution (FR-001). Three checks, each covering a different part of NFR-001:
+resolution (FR-001). Two checks:
 
-(a) **Name tripwire, not proof.** No module the built wheel ships sits at a path
-    of a deleted module (``deletion_set.json`` ``modules``) or imports one of the
-    deleted import roots (``census_import_roots``). It catches the package coming
-    back under its old name. It cannot catch the capability coming back under a
-    new name, so it is not counted as FR-001 evidence.
-(b) **Removed commands stay removed.** No command recorded as removed
+(a) **Removed commands stay removed.** No command recorded as removed
     (``removed_commands.json`` and the Operator-ruled
     ``removed_commands_post_t001.json`` ``commands``) is registered in the live
     CLI, except the ones a later ruling restored (:data:`RESTORED_COMMANDS`).
@@ -16,7 +11,7 @@ resolution (FR-001). Three checks, each covering a different part of NFR-001:
     non-Python text file under ``src/``) names no removed command. Commands
     that were never removed are not inventoried here: their registration, help
     and generated reference are checked where they are defined.
-(c) **Capability evidence (FR-001's third check, SC-004, US4 scenario 2).** A
+(b) **Capability evidence (FR-001's third check, SC-004, US4 scenario 2).** A
     project holding every incumbent governance path of the fixed list
     (data-model.md) and other incumbent material, each carrying a sentinel,
     gives the same ``next``, ``charter context`` and ``agent action implement``
@@ -24,18 +19,20 @@ resolution (FR-001). Three checks, each covering a different part of NFR-001:
     On the base revision the sentinel appears (the control, recorded in the WP05
     history): the check can see a surviving local reader.
 
+The former name tripwire over the built wheel (no module at a deleted module's
+path, no import of a deleted root) was retired: it was a completion check for a
+finished deletion and, by its own account, not FR-001 evidence.
+
 Residual: a capability reintroduced under a new name that reads none of these
-paths and touches no prompt or command is seen by none of the three checks.
+paths and touches no prompt or command is seen by neither check.
 """
 
 from __future__ import annotations
 
-import ast
 import json
 import re
 import shutil
 import subprocess
-import zipfile
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
@@ -61,88 +58,7 @@ def _load(name: str) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# (a) name tripwire over the built wheel
-# ---------------------------------------------------------------------------
-
-
-def _deleted_paths(deletion_set: Mapping[str, Any]) -> list[tuple[str, str]]:
-    """``(wheel path prefix, python name)`` of every deleted module."""
-    rows: list[tuple[str, str]] = []
-    for module in deletion_set["modules"]:
-        dotted = str(module["python_name"])
-        stem = dotted.replace(".", "/")
-        rows.append((f"{stem}/" if module["kind"] == "package" else f"{stem}.py", dotted))
-    return rows
-
-
-def _imported_names(source: str) -> set[str]:
-    names: set[str] = set()
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.Import):
-            names.update(alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
-            names.add(node.module)
-            names.update(f"{node.module}.{alias.name}" for alias in node.names)
-    return names
-
-
-def _under(name: str, root: str) -> bool:
-    return name == root or name.startswith(f"{root}.")
-
-
-def name_tripwire_violations(members: Mapping[str, str], deletion_set: Mapping[str, Any]) -> list[str]:
-    """Every wheel member at a deleted module's path, and every import of a deleted root.
-
-    ``members`` maps a wheel member name to its text (only ``.py`` members are parsed).
-    """
-    deleted = _deleted_paths(deletion_set)
-    roots = [str(root) for root in deletion_set["census_import_roots"]]
-    found: list[str] = []
-    for name, text in sorted(members.items()):
-        found.extend(f"{name}: ships deleted module {dotted}" for prefix, dotted in deleted if name.startswith(prefix))
-        if name.endswith(".py"):
-            imported = _imported_names(text)
-            found.extend(f"{name}: imports {hit}" for hit in sorted(imported) if any(_under(hit, root) for root in roots))
-    return found
-
-
-def _wheel_members(wheel: Path) -> dict[str, str]:
-    with zipfile.ZipFile(wheel) as zf:
-        return {name: zf.read(name).decode("utf-8", errors="replace") for name in zf.namelist() if not name.endswith("/")}
-
-
-@pytest.mark.integration
-@pytest.mark.slow
-def test_the_built_wheel_ships_no_deleted_module_by_name(build_artifacts: dict[str, Path]) -> None:
-    members = _wheel_members(build_artifacts["wheel"])
-    assert sum(name.endswith(".py") for name in members) > 500, "non-vacuity: the wheel carries the CLI's modules"
-    violations = name_tripwire_violations(members, _load("deletion_set.json"))
-    assert not violations, "the wheel brings a deleted governance module back by name:\n" + "\n".join(violations)
-
-
-def test_the_name_tripwire_flags_planted_modules_and_imports() -> None:
-    deletion_set = _load("deletion_set.json")
-    planted = {
-        "charter/__init__.py": "",
-        "kernel/pack_tiers.py": "",
-        "specify_cli/x.py": "from charter.activation import api\n",
-        "specify_cli/y.py": "import specify_cli.charter_runtime.loader\n",
-        "specify_cli/z.py": "from specify_cli.lanes import lane_packs\n",
-        "specify_cli/ok.py": "from specify_cli.charter_view import x\nimport charterhouse\n",
-    }
-    found = name_tripwire_violations(planted, deletion_set)
-    assert found == [
-        "charter/__init__.py: ships deleted module charter",
-        "kernel/pack_tiers.py: ships deleted module kernel.pack_tiers",
-        "specify_cli/x.py: imports charter.activation",
-        "specify_cli/x.py: imports charter.activation.api",
-        "specify_cli/y.py: imports specify_cli.charter_runtime.loader",
-        "specify_cli/z.py: imports specify_cli.lanes.lane_packs",
-    ]
-
-
-# ---------------------------------------------------------------------------
-# (b) removed commands: not registered, not named in shipped text
+# (a) removed commands: not registered, not named in shipped text
 # ---------------------------------------------------------------------------
 
 
@@ -239,7 +155,7 @@ def test_the_removed_command_scan_flags_planted_references_only() -> None:
 
 
 # ---------------------------------------------------------------------------
-# (c) capability evidence: incumbent material changes nothing
+# (b) capability evidence: incumbent material changes nothing
 # ---------------------------------------------------------------------------
 
 #: The fixed list of incumbent governance paths (data-model.md) plus other

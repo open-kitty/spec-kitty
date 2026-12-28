@@ -22,8 +22,6 @@ body, run only when that revision still pins a pack), and writes:
 * ``tests/architectural/data/deletion_set.json``: the deleted modules with their
   size, the import roots a symbol census looks for, the moves, and the build
   evidence (FR-002);
-* ``tests/architectural/data/delivered_surface_base.json``: every file ``init``
-  installs for claude, codex and opencode, by category;
 * ``tests/specify_cli/assets/golden/install_hashes.json``: a sha256 per installed
   content file, with a header naming what is hashed and what is excluded;
 * ``tests/specify_cli/assets/golden/declared_diffs.json``: the installed files the
@@ -75,7 +73,6 @@ GOLDEN_DIR = PurePosixPath("tests/specify_cli/assets/golden")
 OUTPUTS: dict[str, PurePosixPath] = {
     "removed_commands": DATA_DIR / "removed_commands.json",
     "deletion_set": DATA_DIR / "deletion_set.json",
-    "delivered_surface": DATA_DIR / "delivered_surface_base.json",
     "install_hashes": GOLDEN_DIR / "install_hashes.json",
     "declared_diffs": GOLDEN_DIR / "declared_diffs.json",
 }
@@ -663,21 +660,16 @@ def _deletion_set(tree: Path) -> dict[str, Any]:
     }
 
 
-def _surface_payloads(sha: str, tree: Path, surface: dict[str, dict[str, Path]]) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+def _surface_payloads(sha: str, tree: Path, surface: dict[str, dict[str, Path]]) -> tuple[dict[str, Any], dict[str, Any]]:
     asset_skills = _asset_skills(tree)
-    delivered: dict[str, Any] = {}
     hashes: dict[str, Any] = {}
     diffs: dict[tuple[str, str, str], list[str]] = {}
     for agent, files in surface.items():
-        delivered[agent] = [{"path": rel, "category": _category(rel, asset_skills)} for rel in sorted(files)]
         hashes[agent] = {rel: _sha256(path) for rel, path in sorted(files.items()) if not _is_state(rel)}
         for rel in sorted(files):
             rule = _diff_kind(rel, _category(rel, asset_skills))
             if rule is not None:
                 diffs.setdefault((rule.kind, rule.pattern, rule.reason), []).append(f"{agent}:{rel}")
-    delivered_payload = _envelope(sha, "every file `init --ai <agent> --non-interactive` installs, per agent, by category")
-    delivered_payload["roots"] = {"project": "the directory init ran in", "home": "the isolated HOME (user-global installs)"}
-    delivered_payload["agents"] = delivered
     hash_payload = _envelope(sha, "sha256 of every installed content file, per agent")
     hash_payload["header"] = {
         "hashed": "every regular file init writes under the project directory and the isolated HOME, byte for byte (no normalisation)",
@@ -690,7 +682,7 @@ def _surface_payloads(sha: str, tree: Path, surface: dict[str, dict[str, Path]])
     hash_payload["agents"] = hashes
     diff_payload = _envelope(sha, "installed files the cut is declared to lose; every other hashed file must stay byte-identical")
     diff_payload["diffs"] = [{"kind": kind, "selector": pattern, "reason": reason, "files": files} for (kind, pattern, reason), files in sorted(diffs.items())]
-    return delivered_payload, hash_payload, diff_payload
+    return hash_payload, diff_payload
 
 
 def _place_pack_tree(tree: Path, python: str, scratch: Path) -> None:
@@ -712,7 +704,7 @@ def capture(sha: str, repo: Path, out_root: Path, python: str) -> list[Path]:
             _place_pack_tree(tree, python, scratch)
             rows = _cli_tree(tree, python, scratch)
             surface = _surface(tree, python, scratch)
-            delivered, hashes, diffs = _surface_payloads(sha, tree, surface)
+            hashes, diffs = _surface_payloads(sha, tree, surface)
             payloads = {
                 "removed_commands": {
                     **_envelope(sha, "commands the Mission removes; pinned once, never regenerated"),
@@ -720,7 +712,6 @@ def capture(sha: str, repo: Path, out_root: Path, python: str) -> list[Path]:
                     "commands": _removed(rows, tree),
                 },
                 "deletion_set": {**_envelope(sha, "modules the cut deletes, census roots, moves and build evidence"), **_deletion_set(tree)},
-                "delivered_surface": delivered,
                 "install_hashes": hashes,
                 "declared_diffs": diffs,
             }

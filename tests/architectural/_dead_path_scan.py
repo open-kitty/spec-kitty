@@ -19,7 +19,7 @@ This module carries the machinery both of the above import so nothing is
 duplicated: the ``Site`` dataclass, the repo-root constants, the text-file
 reader, and the shared error-message renderer. Mirrors the existing
 convention of underscore-prefixed shared modules in this directory
-(``_gate_coverage.py``, ``_sole_door_scan.py``). **Not a test module** --
+(``_gate_coverage.py``, ``_clock_gate_scan.py``). **Not a test module** --
 pytest collects zero tests from it (no ``def test_`` functions, no ``Test*``
 classes).
 """

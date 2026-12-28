@@ -4886,30 +4886,6 @@ _Emit the open-Ops reminder for the Claude Code Stop hook._
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
-## spec-kitty validate-tasks
-
-```
- Usage: spec-kitty validate-tasks [OPTIONS]
-
- LEGACY: Validate and repair directory/frontmatter lane mismatches.
-
- This command is for legacy projects that used directory-based lanes
- (tasks/planned/, tasks/doing/, etc.). Modern projects (3.0+) use
- flat tasks/ directories with canonical status in status.events.jsonl.
-
- For modern projects, use `spec-kitty agent mission finalize-tasks`
- to ensure canonical status state exists.
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --mission            <str>  Mission slug to validate                         │
-│ --fix                       Automatically repair metadata inconsistencies    │
-│ --all                       Check all features, not just one                 │
-│ --agent              <str>  Agent name for activity log                      │
-│ --shell-pid          <str>  Shell PID for activity log                       │
-│ --help       -h             Show this message and exit.                      │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
 ## spec-kitty verify-setup
 
 ```

@@ -1,7 +1,7 @@
 """Shared scan scope + AST detector for the OS-detection ban gate (FR-012).
 
 Not a test module (mirrors the existing underscore-prefixed non-test helpers
-already in this directory -- ``_clock_gate_scan.py``, ``_sole_door_scan.py``):
+already in this directory -- ``_clock_gate_scan.py``, ``_dead_path_scan.py``):
 pytest never collects it, so it carries no ``pytestmark``.
 
 **Scan scope -- ``src/`` ONLY (deliberate divergence, post-tasks squad

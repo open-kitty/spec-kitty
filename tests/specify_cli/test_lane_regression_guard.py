@@ -12,7 +12,6 @@ Two categories of guard:
    - ``upgrade/migrations/``
    - ``migration/``
    - ``status/history_parser.py``
-   - ``task_metadata_validation.py``
 
    Legitimate canonical reads from materialized state (``wp["lane"]``,
    ``state.get("lane")``, ``snapshot.lane``) are NOT flagged.
@@ -95,10 +94,7 @@ _EXCLUDED_PREFIXES = [
     "upgrade/migrations/",
     "migration/",
 ]
-_EXCLUDED_FILES = [
-    "task_metadata_validation.py",
-    "cli/commands/validate_tasks.py",  # legacy command (migration-only)
-]
+_EXCLUDED_FILES: list[str] = []
 
 
 def _is_excluded(rel_path: str) -> bool:

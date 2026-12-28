@@ -169,7 +169,6 @@ PARSEABLE: dict[str, tuple[tuple[str, ...], int, str]] = {
     "agent mission setup-plan": ((), 1, "outside"),
     "agent status emit": (("missing", "--to", "missing", "--actor", "missing"), 1, "outside"),
     "agent status materialize": ((), 1, "outside"),
-    "agent status migrate": ((), 1, "outside"),
     "agent status reconcile": ((), 1, "outside"),
     "agent status validate": ((), 1, "outside"),
     "agent tasks add-history": (("missing", "--note", "missing"), 1, "outside"),

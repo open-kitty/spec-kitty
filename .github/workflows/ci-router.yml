@@ -525,7 +525,6 @@ jobs:
               - 'src/specify_cli/skills/**'
               - 'src/specify_cli/state/**'
               - 'src/specify_cli/status_lanes.py'
-              - 'src/specify_cli/task_metadata_validation.py'
               - 'src/specify_cli/task_utils/**'
               - 'src/specify_cli/tasks/**'
               - 'src/specify_cli/tasks_authoring/**'

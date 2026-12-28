@@ -48,7 +48,6 @@ These matchers predate this module and still hand-roll their own matching.
 Adopting this module changes their semantics (set to multiset, 2-tuple to
 3-tuple keys), so each needs its own red-first change:
 
-* ``tests/architectural/_sole_door_scan.py`` (``resolve_exclusion_keys``)
 * ``tests/architectural/test_trio_seam_only.py`` (import-time descriptor block)
 * ``tests/architectural/test_single_mission_surface_resolver.py``
 * ``tests/architectural/test_no_read_side_bypass.py``

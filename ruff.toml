@@ -38,7 +38,6 @@ extend-exclude = [
 "src/specify_cli/cli/commands/ops.py" = ["B904"]
 "src/specify_cli/cli/commands/research.py" = ["B904", "C901"]
 "src/specify_cli/cli/commands/validate_encoding.py" = ["F841"]
-"src/specify_cli/cli/commands/validate_tasks.py" = ["B904", "C901", "F841"]
 "src/specify_cli/cli/commands/verify.py" = ["SIM108"]
 "src/specify_cli/cli/step_tracker.py" = ["SIM108"]
 "src/specify_cli/core/stale_detection.py" = ["F401"]
