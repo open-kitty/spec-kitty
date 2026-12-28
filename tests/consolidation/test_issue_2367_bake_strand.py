@@ -93,7 +93,7 @@ import json
 from collections.abc import Callable, Iterator
 from kernel.clock import now_utc_iso
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 from unittest.mock import patch
 
 import pytest
@@ -302,10 +302,11 @@ def _bake_failure_on_second_wp() -> Iterator[list[str]]:
     calls: list[str] = []
 
     def fake_mark(repo_root: Path, mission_slug: str, wp_id: str, target_branch: str, attestation: object) -> None:
+    def fake_mark(repo_root: Path, mission_slug: str, wp_id: str, target_branch: str, incorporation: Any = None) -> None:
         calls.append(wp_id)
         if wp_id == COHERENT_WP:
             raise RuntimeError(_INJECTED_BAKE_FAILURE)
-        real_mark(repo_root, mission_slug, wp_id, target_branch)
+        real_mark(repo_root, mission_slug, wp_id, target_branch, incorporation)
 
     with patch(
         "specify_cli.consolidation.done_bookkeeping._mark_wp_merged_done",
