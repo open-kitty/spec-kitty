@@ -357,5 +357,5 @@ them.
 * Arch-gate enforcement:
   `tests/architectural/test_expected_artifacts_loader_gate.py` (deleted with the dossier package).
 * C-001 boundary enforcement:
-  [`tests/architectural/test_charter_no_specify_cli_import.py`](../../../tests/architectural/test_charter_no_specify_cli_import.py).
+  `tests/architectural/test_charter_no_specify_cli_import.py` (deleted with the gates over the removed `src/charter` package).
 * Prior built-in-tier fail-loud fix (symmetry baseline): commit `1763bf2ae3`.
