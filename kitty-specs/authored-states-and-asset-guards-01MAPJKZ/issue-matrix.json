@@ -84,6 +84,18 @@
       "verdict": "deferred-with-followup",
       "wp": "WP12"
     },
+    "#393": {
+      "evidence_ref": "spec-kitty-events #393: Events-side change consumed by S1b-alpha through the Events 13.0.0 contract (cited for context in WP05/WP06/WP15)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#396": {
       "evidence_ref": "spec-kitty-events #396, another repository: S1b-alpha consumes its released 13.0.0 contract (spec C-001); no Core work owed",
       "fr": null,
