@@ -49,7 +49,6 @@ from spec_kitty_events.decision_moment import TerminalOutcome
 from spec_kitty_events.decisionpoint import (
     DECISION_POINT_OPENED,
     DECISION_POINT_RESOLVED,
-    DECISION_POINT_TERMINAL_REOPEN,
 )
 
 from specify_cli.decisions.models import (
@@ -59,6 +58,7 @@ from specify_cli.decisions.models import (
 )
 
 __all__ = [
+    "TERMINAL_REOPEN",
     "FoldError",
     "is_allowed_terminal_reopen",
     "build_opened_entry",
@@ -79,17 +79,20 @@ _OUTCOME_TO_STATUS: dict[TerminalOutcome, DecisionStatus] = {
 }
 
 
-#: The legal terminal-to-terminal reopens as ``(current, target)`` status
-#: pairs: a status-level view of ``spec_kitty_events``'
-#: ``DECISION_POINT_TERMINAL_REOPEN`` outcome pairs (#6412), never a local copy
-#: of the rule. Shared by BOTH the write path
+#: The legal terminal-to-terminal reopens of a decision, as ``(current, target)``
+#: status values. Core's rule, defined once here (FR-009): the events package
+#: carried it as ``DECISION_POINT_TERMINAL_REOPEN`` up to 12.x, and 13.0.0 no
+#: longer holds it. The only legal reopen is a deferred decision later being
+#: explicitly resolved; resolved and canceled stay terminal (the service's
+#: TERMINAL_CONFLICT refusal covers those).
+TERMINAL_REOPEN: frozenset[tuple[str, str]] = frozenset({(DecisionStatus.DEFERRED.value, DecisionStatus.RESOLVED.value)})
+
+#: :data:`TERMINAL_REOPEN` as status pairs. Shared by BOTH the write path
 #: (:func:`specify_cli.decisions.service._is_allowed_terminal_reopen`
 #: delegates here) and the read-side fold below (:func:`_select_terminal_event`)
-#: (#4919). Today the only legal reopen is a deferred decision later being
-#: explicitly resolved; resolved/canceled stay terminal (the service's
-#: TERMINAL_CONFLICT refusal covers those, unchanged).
+#: (#4919), so the two cannot disagree.
 _TERMINAL_REOPEN_STATUSES: frozenset[tuple[DecisionStatus, DecisionStatus]] = frozenset(
-    (_OUTCOME_TO_STATUS[current], _OUTCOME_TO_STATUS[target]) for current, target in DECISION_POINT_TERMINAL_REOPEN
+    (DecisionStatus(current), DecisionStatus(target)) for current, target in TERMINAL_REOPEN
 )
 
 
@@ -260,8 +263,7 @@ def _select_terminal_event(
         first_status = _OUTCOME_TO_STATUS[TerminalOutcome(first["payload"]["terminal_outcome"])]
         second_status = _OUTCOME_TO_STATUS[TerminalOutcome(second["payload"]["terminal_outcome"])]
         # Single-authority check (#4919, #6412): derive foldability from the
-        # SAME reopen rule (``spec_kitty_events``'
-        # ``DECISION_POINT_TERMINAL_REOPEN``) the write path
+        # SAME reopen rule (:data:`TERMINAL_REOPEN`) the write path
         # (`service._is_allowed_terminal_reopen`) enforces -- never a second,
         # independently-maintained outcome-set literal here.
         # A pair the write path would accept as a reopen (current -> target)
