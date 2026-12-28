@@ -3,7 +3,7 @@ title: Contributing to Spec Kitty
 description: The full contributor guide for Spec Kitty — developer setup, running tests, submitting pull requests, AI-assistance disclosure, and the release process.
 doc_status: active
 kind: How-To
-updated: '2026-12-27T00:00:00Z'
+updated: '2026-12-28T00:00:00Z'
 audience:
 - profile: internal/lead-developer
   guidance_text: Written for the Lead Developer reader.
@@ -22,11 +22,11 @@ Hi there! We're thrilled that you'd like to contribute to Spec Kitty. Contributi
 
 Inbound equals outbound: the project is licensed under the [EUPL-1.2 or later](https://github.com/open-kitty/spec-kitty/blob/main/LICENSE), and by contributing you license your contribution under the EUPL-1.2 or later and confirm that you have the right to do so. A contribution to a bundled third-party component that [NOTICE](https://github.com/open-kitty/spec-kitty/blob/main/NOTICE) lists is made under that component's license. Keep existing copyright and author lines as they are.
 
-Every commit carries a `Signed-off-by:` line with your real name and email, made with `git commit -s`. By signing off you certify the [Developer Certificate of Origin 1.1](https://github.com/open-kitty/spec-kitty/blob/main/DCO) for that commit; the pull request template asks you to confirm it.
+Every commit carries a `Signed-off-by:` line, made with `git commit -s`. By signing off you certify the [Developer Certificate of Origin 1.1](https://github.com/open-kitty/spec-kitty/blob/main/DCO) for that commit; the pull request template asks you to confirm it. Sign off with the name you are known by in the project (no anonymous contributions); a [GitHub no-reply address](https://docs.github.com/en/account-and-profile/setting-up-and-managing-your-personal-account-on-github/managing-email-preferences/setting-your-commit-email-address) is fine if you'd rather not publish your email. The organisation's [contributing guide](https://github.com/open-kitty/.github/blob/main/CONTRIBUTING.md#developer-certificate-of-origin) explains what the certification means, how to add a missing sign-off, and how sign-offs are kept when work lands.
 
 Spec Kitty is inspired by GitHub's [Spec Kit](https://github.com/github/spec-kit). Please preserve upstream attribution when referencing historical work or documentation.
 
-Please note that this project is released with a [Contributor Code of Conduct](https://github.com/open-kitty/spec-kitty/blob/main/CODE_OF_CONDUCT.md). By participating in this project you agree to abide by its terms.
+The Open Kitty [Code of Conduct](https://github.com/open-kitty/.github/blob/main/CODE_OF_CONDUCT.md) applies here, as in every Open Kitty space; it says how to report a concern privately. Report security vulnerabilities privately, as the [security policy](https://github.com/open-kitty/.github/blob/main/SECURITY.md) describes.
 
 ## Ways to contribute (no code required)
 

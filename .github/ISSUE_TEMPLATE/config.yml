@@ -12,3 +12,9 @@ contact_links:
   - name: 📡 Event contracts and the events services
     url: https://github.com/open-kitty/spec-kitty-events/issues
     about: Event schemas, reducers, the mission-status/mission-write contracts and the Java services live in spec-kitty-events.
+  - name: 🔒 Report a security vulnerability
+    url: https://github.com/open-kitty/.github/blob/main/SECURITY.md
+    about: Report privately, never in a public issue. The security policy says how.
+  - name: 🛡️ Report a conduct concern
+    url: https://github.com/open-kitty/.github/blob/main/CODE_OF_CONDUCT.md#how-to-report
+    about: Report harassment or other conduct concerns privately, as the Code of Conduct describes.

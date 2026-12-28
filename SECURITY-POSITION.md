@@ -1,6 +1,6 @@
 # Security Position: Spec Kitty
 
-**Last updated**: 2026-12-25
+**Last updated**: 2026-12-28
 
 ## Executive Summary
 
@@ -31,3 +31,7 @@ Spec Kitty ships no autonomous orchestrator and no external orchestration interf
 ## Clarification
 
 Historic concerns about bundled autonomous paths in earlier implementations are addressed: core host workflow lives in `spec-kitty`, which bundles no autonomous runtime and no external orchestration interface. The former external provider in `spec-kitty-orchestrator` is archived, and any autonomous driver you run is a separately governed component.
+
+## Reporting a vulnerability
+
+Report security issues privately, never in a public issue, discussion or pull request. Follow the [Open Kitty security policy](https://github.com/open-kitty/.github/blob/main/SECURITY.md#reporting-a-vulnerability): it gives the private route, what to include and what to expect.
