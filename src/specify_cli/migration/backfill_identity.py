@@ -1,11 +1,5 @@
-"""Assign immutable identity fields to all entities in a legacy project.
+"""Assign immutable identity fields to Missions and work packages.
 
-Three legacy entry points (preserved for backward compatibility):
-
-- :func:`backfill_project_uuid` – write ``spec_kitty.project_uuid`` to
-  ``.kittify/metadata.yaml``.
-- :func:`backfill_mission_ids` – write ``mission_id`` to every feature
-  ``meta.json`` under ``kitty-specs/``.
 - :func:`backfill_wp_ids` – write ``work_package_id``, ``wp_code``, and
   ``mission_id`` to each WP frontmatter file under ``tasks/``.
 
@@ -22,7 +16,6 @@ overwritten.
 
 from __future__ import annotations
 
-import io
 import logging
 import re
 from dataclasses import dataclass
@@ -30,12 +23,10 @@ from pathlib import Path
 from typing import Any, Literal
 
 import ulid as _ulid_mod
-from ruamel.yaml import YAML
 
-from specify_cli.mission_metadata import _coerce_mission_number, locked_update_meta, write_meta
+from specify_cli.mission_metadata import _coerce_mission_number, write_meta
 from specify_cli.status import mission_write_lock
 from specify_cli.meta_keys import MISSION_ID_KEY, MISSION_NUMBER_KEY
-from specify_cli.core.atomic import atomic_write
 
 logger = logging.getLogger(__name__)
 
@@ -48,15 +39,6 @@ def _generate_ulid() -> str:
     if hasattr(_ulid_mod, "new"):
         return str(_ulid_mod.new().str)
     return str(_ulid_mod.ULID())
-
-
-def _make_yaml() -> YAML:
-    """Return a ruamel.yaml instance configured for round-trip editing."""
-    y = YAML()
-    y.preserve_quotes = True
-    y.width = 4096
-    y.indent(mapping=2, sequence=2, offset=0)
-    return y
 
 
 # ---------------------------------------------------------------------------
@@ -322,104 +304,6 @@ def backfill_repo(
         results.append(result)
 
     return results
-
-
-def backfill_project_uuid(repo_root: Path) -> str:
-    """Assign ``spec_kitty.project_uuid`` to ``.kittify/metadata.yaml``.
-
-    If the field already exists the existing value is returned unchanged.
-
-    Args:
-        repo_root: Absolute path to the project root.
-
-    Returns:
-        The project UUID (ULID string), whether newly generated or pre-existing.
-
-    Raises:
-        FileNotFoundError: If ``.kittify/metadata.yaml`` does not exist.
-    """
-    metadata_path = repo_root / ".kittify" / "metadata.yaml"
-    if not metadata_path.exists():
-        raise FileNotFoundError(f"metadata.yaml not found: {metadata_path}")
-
-    y = _make_yaml()
-    with open(metadata_path, encoding="utf-8") as fh:
-        data = y.load(fh)
-
-    if data is None:
-        data = {}
-
-    spec_kitty: dict[str, Any] = data.setdefault("spec_kitty", {})
-
-    if "project_uuid" in spec_kitty:
-        existing: str = spec_kitty["project_uuid"]
-        logger.debug("project_uuid already set: %s (skipping)", existing)
-        return existing
-
-    new_uuid = _generate_ulid()
-    spec_kitty["project_uuid"] = new_uuid
-    logger.info("Assigned project_uuid=%s", new_uuid)
-
-    buf = io.StringIO()
-    y.dump(data, buf)
-    atomic_write(metadata_path, buf.getvalue())
-
-    return new_uuid
-
-
-def backfill_mission_ids(repo_root: Path) -> dict[str, str]:
-    """Assign ``mission_id`` to every feature ``meta.json`` under ``kitty-specs/``.
-
-    Scans ``<repo_root>/kitty-specs/`` for directories that contain a
-    ``meta.json`` file.  Each feature directory whose ``meta.json`` does not
-    yet have a ``mission_id`` key receives a freshly generated ULID.
-
-    Args:
-        repo_root: Absolute path to the project root.
-
-    Returns:
-        Mapping of ``feature_slug → mission_id`` for every feature processed.
-        Features that already had a ``mission_id`` appear in the mapping with
-        their existing value.
-    """
-    kitty_specs = repo_root / "kitty-specs"
-    mapping: dict[str, str] = {}
-
-    if not kitty_specs.is_dir():
-        logger.warning("kitty-specs/ not found at %s — no mission IDs backfilled", repo_root)
-        return mapping
-
-    for feature_dir in sorted(kitty_specs.iterdir()):
-        if not feature_dir.is_dir():
-            continue
-
-        from specify_cli.core.paths import load_meta_fail_closed
-
-        meta = load_meta_fail_closed(feature_dir)
-        if meta is None:
-            logger.debug("Skipping %s (no meta.json)", feature_dir.name)
-            continue
-
-        if "mission_id" in meta:
-            mapping[feature_dir.name] = meta["mission_id"]
-            logger.debug("mission_id already set for %s: %s", feature_dir.name, meta["mission_id"])
-            continue
-
-        new_id = _generate_ulid()
-
-        def assign(fresh: dict[str, Any], candidate: str = new_id) -> bool:
-            # Re-checked on the fresh read under the lock: a concurrent minter wins.
-            if "mission_id" in fresh:
-                return False
-            fresh[MISSION_ID_KEY] = candidate
-            return True
-
-        recorded = locked_update_meta(feature_dir, assign, validate=False, fallback_to_dir_name=True)
-        mapping[feature_dir.name] = recorded["mission_id"]
-        if recorded["mission_id"] == new_id:
-            logger.info("Assigned mission_id=%s to feature %s", new_id, feature_dir.name)
-
-    return mapping
 
 
 def backfill_wp_ids(feature_dir: Path, mission_id: str) -> dict[str, str]:

@@ -1,10 +1,6 @@
 """WP12 / #1757 acceptance tests — ATDD-first (charter C-011).
 
-These prove the end-to-end #1757 scenario and the three sub-fixes:
-
-  (T046-1, FR-028) Re-running ``backfill_ownership`` on an *already
-      fully-backfilled* WP that has since gained ``scope: codebase-wide``
-      persists the ``scope`` field instead of silently dropping it.
+These prove two of the #1757 sub-fixes (T046-1 left with the ownership backfill):
 
   (T046-2, FR-030) ``OwnershipManifest.from_frontmatter`` is symmetric for a
       present-but-``None`` ``authoritative_surface`` across the ``WPMetadata``
@@ -24,8 +20,6 @@ from pathlib import Path
 
 import pytest
 
-from specify_cli.frontmatter import FrontmatterManager
-from specify_cli.migration.backfill_ownership import backfill_ownership
 from specify_cli.ownership.models import (
     SCOPE_CODEBASE_WIDE,
     OwnershipManifest,
@@ -33,60 +27,6 @@ from specify_cli.ownership.models import (
 from specify_cli.status.wp_metadata import WPMetadata
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
-
-
-def _read_frontmatter(wp_file: Path) -> dict:
-    fm = FrontmatterManager()
-    frontmatter, _ = fm.read(wp_file)
-    return frontmatter
-
-
-# ---------------------------------------------------------------------------
-# T046-1 / FR-028 — backfill re-run persists scope on already-backfilled WP
-# ---------------------------------------------------------------------------
-
-
-class TestBackfillScopeAwareness:
-    def test_rerun_persists_codebase_wide_scope(self, tmp_path: Path) -> None:
-        """A WP that is already fully backfilled, then gains scope on disk,
-        must have that scope preserved (not stripped) on the next run."""
-        feature_dir = tmp_path / "kitty-specs" / "001-alpha"
-        tasks_dir = feature_dir / "tasks"
-        tasks_dir.mkdir(parents=True)
-        wp_file = tasks_dir / "WP01-audit.md"
-        # Already fully backfilled (execution_mode + owned_files +
-        # authoritative_surface present) AND a human has now added
-        # scope: codebase-wide.
-        wp_file.write_text(
-            "---\n"
-            "title: WP01 Audit\n"
-            "dependencies: []\n"
-            "execution_mode: code_change\n"
-            "owned_files:\n"
-            "- src/**\n"
-            "authoritative_surface: src/\n"
-            "scope: codebase-wide\n"
-            "---\n\n"
-            "Audit src/ across the whole tree.\n"
-        )
-
-        backfill_ownership(feature_dir, "001-alpha")
-
-        frontmatter = _read_frontmatter(wp_file)
-        assert frontmatter.get("scope") == SCOPE_CODEBASE_WIDE
-
-    def test_rerun_does_not_invent_scope(self, tmp_path: Path) -> None:
-        """Scope is human-authored only — backfill must never synthesise it."""
-        feature_dir = tmp_path / "kitty-specs" / "001-alpha"
-        tasks_dir = feature_dir / "tasks"
-        tasks_dir.mkdir(parents=True)
-        wp_file = tasks_dir / "WP02-narrow.md"
-        wp_file.write_text("---\ntitle: WP02 Narrow\ndependencies: []\n---\n\nImplement src/specify_cli/foo.py\n")
-
-        backfill_ownership(feature_dir, "001-alpha")
-
-        frontmatter = _read_frontmatter(wp_file)
-        assert "scope" not in frontmatter
 
 
 # ---------------------------------------------------------------------------

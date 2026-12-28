@@ -6,11 +6,9 @@ Covers:
 - T017-3: All 7 CLI-driven commands produce correct canonical calls
 - T017-4: "accept" is in ACTION_NAMES
 - T017-5: spec-kitty agent shim CLI subcommand no longer registered
-- T017-6: rewrite_agent_shims() produces direct commands
 - T017-7: .claude/commands/ has direct calls
 - T017-8: .codex/prompts/ has direct calls
 - T017-9: .opencode/command/ has direct calls
-- T017-10: Migration is idempotent
 """
 
 from __future__ import annotations
@@ -173,28 +171,6 @@ class TestShimCliRemoved:
 
 
 # ---------------------------------------------------------------------------
-# T017-6: rewrite_agent_shims produces direct commands
-# ---------------------------------------------------------------------------
-
-
-class TestRewriteProducesDirectCommands:
-    def test_rewrite_produces_direct_commands(self, tmp_path: Path) -> None:
-        from specify_cli.migration.rewrite_shims import rewrite_agent_shims
-
-        _setup_project(tmp_path, ["claude"])
-        result = rewrite_agent_shims(tmp_path)
-        assert len(result.files_written) > 0
-
-        # Check that CLI-driven command files use direct commands
-        cmd_dir = tmp_path / ".claude" / "commands"
-        for command in CLI_DRIVEN_COMMANDS:
-            shim_file = cmd_dir / f"spec-kitty.{command}.md"
-            if shim_file.exists():
-                content = shim_file.read_text()
-                assert "agent shim" not in content, f"{command} still uses old shim dispatch"
-
-
-# ---------------------------------------------------------------------------
 # T017-7/8/9: Agent surface verification (.claude, .codex, .opencode)
 # ---------------------------------------------------------------------------
 
@@ -239,31 +215,3 @@ class TestAgentSurfaces:
         content = impl.read_text()
         assert "spec-kitty agent action implement" in content
         assert "agent shim" not in content
-
-
-# ---------------------------------------------------------------------------
-# T017-10: Migration is idempotent
-# ---------------------------------------------------------------------------
-
-
-class TestMigrationIdempotent:
-    def test_migration_idempotent(self, tmp_path: Path) -> None:
-        from specify_cli.migration.rewrite_shims import rewrite_agent_shims
-
-        _setup_project(tmp_path, ["claude"])
-
-        result1 = rewrite_agent_shims(tmp_path)
-        result2 = rewrite_agent_shims(tmp_path)
-
-        # Same number of files written both times
-        assert len(result1.files_written) == len(result2.files_written)
-        # No files deleted on second run
-        assert len(result2.files_deleted) == 0
-
-        # Content is identical after both runs
-        cmd_dir = tmp_path / ".claude" / "commands"
-        for command in CLI_DRIVEN_COMMANDS:
-            f = cmd_dir / f"spec-kitty.{command}.md"
-            if f.exists():
-                content = f.read_text()
-                assert "agent shim" not in content

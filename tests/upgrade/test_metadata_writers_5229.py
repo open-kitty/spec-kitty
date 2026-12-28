@@ -11,7 +11,6 @@ from pathlib import Path
 import pytest
 import yaml
 
-from specify_cli.migration import backfill_identity
 from specify_cli.migration import schema_version as schema_version_module
 from specify_cli.migration.schema_version import CURRENT_SCHEMA_CAPABILITIES, CURRENT_SCHEMA_VERSION
 from kernel.clock import now_utc
@@ -297,6 +296,34 @@ def test_stamp_is_idempotent_and_does_not_touch_the_file(tmp_path: Path) -> None
     assert path.stat().st_mtime_ns == 1_000_000_000
 
 
+def test_stamp_interrupted_before_the_swap_keeps_the_old_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Kills: an in-place ``open('w')`` stamp, which truncates the file on a crash."""
+    kdir = tmp_path / ".kittify"
+    path = _write(kdir, {"spec_kitty": _base_block(), "operator_note": "keep-me"})
+    before = path.read_bytes()
+
+    def crash(*_args: object, **_kwargs: object) -> None:
+        raise OSError("simulated crash")
+
+    monkeypatch.setattr(os, "replace", crash)
+    with pytest.raises(OSError, match="simulated crash"):
+        _stamp(kdir)
+
+    assert path.read_bytes() == before
+
+
+def test_stamp_leaves_an_unparseable_file_untouched(tmp_path: Path) -> None:
+    """Kills: a stamp that treats corrupt YAML as empty and writes over the operator's file."""
+    kdir = tmp_path / ".kittify"
+    kdir.mkdir()
+    path = kdir / "metadata.yaml"
+    path.write_text("spec_kitty: [unclosed\n", encoding="utf-8")
+
+    _stamp(kdir)
+
+    assert path.read_text(encoding="utf-8") == "spec_kitty: [unclosed\n"
+
+
 def test_stamp_leaves_an_init_written_file_byte_identical(tmp_path: Path) -> None:
     """#6416: a stamp that changes no value does not re-serialize another emitter's YAML.
 
@@ -377,28 +404,3 @@ def test_failed_run_after_a_mid_run_save_still_drops_the_added_map(tmp_path: Pat
     # writes no migrations block, so the restored file carries none -- the
     # ledger owns applied state.
     assert "migrations" not in data
-
-
-# --------------------------------------------------------------------------- backfill_project_uuid
-
-
-def test_backfill_project_uuid_writes_through_the_atomic_seam(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Kills: the plain ``open(..., 'w')`` write that truncates the file on a crash."""
-    kdir = tmp_path / ".kittify"
-    path = _write(kdir, {"spec_kitty": _base_block(custom_flag=True), "operator_note": "keep-me"})
-    calls: list[Path] = []
-    real = backfill_identity.atomic_write
-
-    def spy(target: Path, content: str, **kwargs: object) -> None:
-        calls.append(Path(target))
-        real(target, content, **kwargs)  # type: ignore[arg-type]
-
-    monkeypatch.setattr(backfill_identity, "atomic_write", spy)
-
-    new_uuid = backfill_identity.backfill_project_uuid(tmp_path)
-
-    assert calls == [path]
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    assert data["spec_kitty"]["project_uuid"] == new_uuid
-    assert data["spec_kitty"]["custom_flag"] is True
-    assert data["operator_note"] == "keep-me"

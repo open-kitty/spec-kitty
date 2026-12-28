@@ -554,11 +554,11 @@ STATE_SURFACES: tuple[StateSurface, ...] = (
         format=StateFormat.DIRECTORY,
         authority=AuthorityClass.LOCAL_RUNTIME,
         git_class=GitClass.IGNORED,
-        owner_module="migration/runner",
-        creation_trigger="schema migration backup; agent-skills installer backup",
+        owner_module="skills/installer",
+        creation_trigger="agent-skills installer backup",
         notes=(
-            "Local pre-migration copies of .kittify/, kitty-specs/ and .gitignore, and "
-            "replaced agent-skill files. Never commit: an upgrade that commits its churn "
+            "Local copies of replaced agent-skill files; earlier releases' schema migration "
+            "also left copies of .kittify/, kitty-specs/ and .gitignore here. Never commit: an upgrade that commits its churn "
             "would otherwise sweep the backup into the commit. Init emits it through "
             "get_runtime_gitignore_entries(); the 4.0.0rc9_migration_backup_gitignore_backfill "
             "migration heals existing projects."

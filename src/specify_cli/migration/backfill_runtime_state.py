@@ -61,7 +61,7 @@ Verify (:func:`verify_backfill`) — **fail-closed**
     ``at``, or the pre-#2985 full-payload carrier) while keeping a tampered seed a
     hard mismatch. Legitimate later events remain authoritative.
     The proof reads the **un-stripped** frontmatter:
-    :func:`strip_mutable_fields` MUST NOT run before verify. The verifier also
+    the runtime keys MUST NOT be stripped before verify. The verifier also
     checks WP/count integrity, rejects corrupt deterministic seed rows, and raises
     :class:`MigrationOrderingError`. Any mismatch, ordering violation, or corrupt
     seed **aborts before reader cutover** — never a warning.
@@ -172,7 +172,7 @@ class MigrationOrderingError(RuntimeError):
     """Fail-closed abort: verify was asked to run against stripped frontmatter.
 
     The pinned order is ``backfill -> verify(pre-strip) -> cutover -> strip``.
-    If :func:`strip_mutable_fields` has already removed a frontmatter key whose
+    If a frontmatter key has already been removed whose
     value the snapshot still carries, the OLD reader would read empty and yield a
     vacuous false green. Detecting that is itself fail-closed.
     """
@@ -1712,7 +1712,7 @@ def _assert_unstripped(
 
     Non-vacuous ordering guard: if the reduced snapshot carries a
     frontmatter-sourced slot for this WP but the WP file no longer carries the
-    corresponding frontmatter key, ``strip_mutable_fields`` ran before verify and
+    corresponding frontmatter key, it was stripped before verify and
     the OLD reader would read empty -> vacuous false green. Fail closed.
     """
     for slot in sorted(seeded_slots):
@@ -1720,7 +1720,7 @@ def _assert_unstripped(
         if key not in runtime.frontmatter_keys:
             raise MigrationOrderingError(
                 f"{wp_id}: deterministic seed carries {slot!r} but frontmatter key {key!r} is absent — "
-                "strip_mutable_fields ran before verify (pinned order is backfill -> verify(pre-strip) -> cutover -> strip)"
+                "the frontmatter was stripped before verify (pinned order is backfill -> verify(pre-strip) -> cutover -> strip)"
             )
 
 
@@ -2163,7 +2163,7 @@ def verify_backfill(
         mismatch is the checkout-naming refusal message.
 
     Raises:
-        MigrationOrderingError: if verify is run after ``strip_mutable_fields``.
+        MigrationOrderingError: if the frontmatter was stripped before verify.
     """
     refusal = _invocation_write_refusal(feature_dir, intent, owned=owned)
     if refusal is not None:
@@ -2297,7 +2297,7 @@ def find_field_readers(
     read patterns — ``["field"]`` / ``['field']`` / ``.get("field")`` / ``.field``
     attribute access. Write-only markers (``set_scalar``/``add_history_entry``/
     ``del``/``pop``) and the field-registry declarations
-    (``MUTABLE_FIELDS``/``STATIC_FIELDS``/…) are NOT counted — this proves *no
+    (``MUTABLE_FIELDS``/``ZERO_READER_FIELDS``) are NOT counted — this proves *no
     live reader*, not *no mention*. ``exclude_basenames`` drops whole files (e.g.
     the ``history`` writer seams WP07/T028 owns) from the audit.
 
@@ -2318,8 +2318,6 @@ def find_field_readers(
         "del ",
         ".pop(",
         "MUTABLE_FIELDS",
-        "STATIC_FIELDS",
-        "RETIRED_FIELDS",
         "ZERO_READER_FIELDS",
     )
 

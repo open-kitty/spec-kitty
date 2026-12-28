@@ -1,8 +1,7 @@
 """#6669 / FR-003: the shared migration walkers leave ``kitty-specs/`` residue folders untouched.
 
 Covers ``backfill_runtime_state._mission_dirs`` (behind ``migrate backfill-runtime-state``
-and ``migrate backfill-wp-status``), ``runner._move_derived_files`` and
-``runtime_state_cutover.cutover_repo``. Residue skips are reported through the log only
+and ``migrate backfill-wp-status``) and ``runtime_state_cutover.cutover_repo``. Residue skips are reported through the log only
 (``residue_notice``), so upgrade output never names a folder twice. Non-git projects keep
 the file-presence rule (a tasks-only folder is processed there).
 """
@@ -22,7 +21,6 @@ from specify_cli.migration.backfill_runtime_state import (
     apply_wp_status_backfill_repo,
     backfill_runtime_state_repo,
 )
-from specify_cli.migration.runner import _move_derived_files
 from specify_cli.migration.runtime_state_cutover import cutover_repo
 
 pytestmark = [pytest.mark.git_repo]
@@ -97,13 +95,6 @@ def test_backfill_walkers_leave_residue_untouched(tracked_project: Path) -> None
     assert _snapshot(tracked_project) == before
 
 
-def test_move_derived_files_skips_residue(tracked_project: Path) -> None:
-    moved = _move_derived_files(tracked_project)
-    assert len(moved) == 1 and _REAL in moved[0]
-    derived = tracked_project / ".kittify" / "derived"
-    assert sorted(p.name for p in derived.iterdir()) == [_REAL]
-
-
 def test_cutover_repo_reports_residue_without_writing(tracked_project: Path) -> None:
     before = _snapshot(tracked_project)
     results = {r.slug: r for r in cutover_repo(tracked_project, dry_run=True)}
@@ -118,14 +109,6 @@ def test_skip_is_logged_once_per_folder(tracked_project: Path, caplog: pytest.Lo
     for slug in (_STATUS_ONLY, _TASKS_ONLY):
         notice = residue_notice(f"kitty-specs/{slug}")
         assert sum(notice in record.getMessage() for record in caplog.records) == 1
-
-
-def test_move_derived_files_non_git_keeps_the_file_presence_rule(plain_project: Path) -> None:
-    """Control: with no git, a status.json-only folder holds Mission content, so it is not residue and is copied."""
-    moved = _move_derived_files(plain_project)
-    assert len(moved) == 2
-    derived = plain_project / ".kittify" / "derived"
-    assert sorted(p.name for p in derived.iterdir()) == [_REAL, _STATUS_ONLY]
 
 
 def test_non_git_fallback_processes_the_tasks_only_folder(plain_project: Path) -> None:
@@ -170,14 +153,6 @@ def test_mission_dirs_probes_git_once_per_walk(tracked_project: Path, git_count:
     _add_bulk_residue(tracked_project)
     git_count.calls = 0
     assert [d.name for d in _mission_dirs(tracked_project, None)] == [_REAL]
-    assert 1 <= git_count.calls <= 2
-
-
-def test_move_derived_files_probes_git_once_per_walk(tracked_project: Path, git_count: _GitCount) -> None:
-    _add_bulk_residue(tracked_project)
-    git_count.calls = 0
-    moved = _move_derived_files(tracked_project)
-    assert len(moved) == 1 and _REAL in moved[0]
     assert 1 <= git_count.calls <= 2
 
 

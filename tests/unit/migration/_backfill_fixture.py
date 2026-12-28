@@ -14,7 +14,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from specify_cli.frontmatter import FrontmatterManager
 from specify_cli.migration.mission_state import deterministic_ulid
+from specify_cli.migration.strip_frontmatter import MUTABLE_FIELDS
 
 MISSION_ID = "01JMISSIONULID0000000000AA"
 SLUG = "042-demo"
@@ -86,6 +88,23 @@ def _transition(*, event_id: str, slug: str, mission_id: str, wp: str, frm: str,
         "force": False,
         "execution_mode": "worktree",
     }
+
+
+def strip_runtime_frontmatter(feature_dir: Path) -> int:
+    """Remove every runtime key from the work-package files, as an earlier release's migration did.
+
+    Returns how many keys were removed, so a caller can prove the strip happened.
+    """
+    manager = FrontmatterManager()
+    removed = 0
+    for wp_file in sorted((feature_dir / "tasks").glob("WP*.md")):
+        frontmatter, body = manager.read(wp_file)
+        present = MUTABLE_FIELDS & frontmatter.keys()
+        for name in present:
+            del frontmatter[name]
+        manager.write(wp_file, frontmatter, body)
+        removed += len(present)
+    return removed
 
 
 def build_mission(

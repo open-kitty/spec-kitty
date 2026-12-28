@@ -2706,8 +2706,8 @@ class MissionEventRebuildResult:
     """Count-shaped outcome of rebuilding one mission's canonical event log.
 
     This is the single canonical reporting contract for per-mission event
-    rebuild (FR-032). It preserves the per-feature counts the migration runner
-    and lifecycle normalizer depend on (``events_generated`` /
+    rebuild (FR-032). It preserves the per-feature counts the lifecycle
+    normalizer depends on (``events_generated`` /
     ``events_corrected``) plus the ``errors`` / ``warnings`` channels, without
     leaking the richer internal :class:`RebuildResult` shape across the seam.
     """
@@ -2729,9 +2729,8 @@ def rebuild_mission_event_log(
     """Rebuild one mission's canonical ``status.events.jsonl`` from legacy state.
 
     This is the **single canonical** per-mission event-rebuild entry point
-    (FR-032, NFR-002). Both live legacy-migration callers — the one-shot
-    migration runner (Step 4) and the lifecycle normalizer — route through here
-    instead of importing the underlying rebuild symbol directly.
+    (FR-032, NFR-002). The lifecycle normalizer routes through here instead of
+    importing the underlying rebuild symbol directly.
 
     The rebuild logic itself lives once in
     :mod:`specify_cli.migration.rebuild_state`; this entry adapts its richer

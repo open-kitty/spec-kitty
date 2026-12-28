@@ -1,0 +1,2 @@
+{"event": "started", "invocation_id": "01MAZ0BP556YDRBT9ESS847XPN", "profile_id": "python-pedro", "action": "generate", "request_text": "Retire the v3 migration runner that nothing calls", "actor": "claude", "mode_of_work": "task_execution", "governance_context_hash": "512f0dfba3d46194", "governance_context_available": true, "started_at": "2026-12-28T18:59:49.180413+00:00"}
+{"event": "completed", "invocation_id": "01MAZ0BP556YDRBT9ESS847XPN", "completed_at": "2026-12-28T19:24:29.550514+00:00", "outcome": "done", "closed_by": "agent"}

@@ -52,8 +52,8 @@ _TEXT_SHAPES: tuple[re.Pattern[str], ...] = (
     re.compile(r"name: spec-kitty[.\-]\{\}"),
     re.compile(r"^(?:\$|/skill:)spec-kitty[.\-]\{\}"),
     # The canonical name itself. The bare dotted f-string stays ungated: the slash-command
-    # file producers (``runtime/agent_commands.py``, ``migration/rewrite_shims.py``) build
-    # ``spec-kitty.<cmd>`` file stems with exactly that shape (C-001, #6471).
+    # file producer (``runtime/agent_commands.py``) builds ``spec-kitty.<cmd>``
+    # file stems with exactly that shape (C-001, #6471).
     re.compile(r"^spec-kitty-\{\}$"),
 )
 _BARE_NAME = re.compile(r"^spec-kitty[.\-]\{\}$")
