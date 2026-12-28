@@ -11,8 +11,10 @@ be passed.
 One launcher serves the process (a CLI invocation). :func:`bound_launcher` replaces it for a scope:
 tests bind the launcher of the real pinned services they started. :func:`bound_seams` replaces the
 seams themselves for a scope: a test whose Mission is only setup binds seams that answer with
-predetermined, contract-conformant responses. No other route exists. There is no fallback: when the
-services cannot be started the launcher's refusal propagates by name.
+predetermined, contract-conformant responses. A service an operator addresses
+(``SPEC_KITTY_EVENTS_WRITE_URL`` / ``SPEC_KITTY_EVENTS_READ_URL``, :mod:`specify_cli.services.addressed`)
+is used instead of launching one; Core then never launches that service. No other route exists. There is
+no fallback: an address that cannot be used, or services that cannot be started, are refused by name.
 """
 
 from __future__ import annotations
@@ -21,6 +23,8 @@ import contextlib
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
+from specify_cli.services.addressed import addressed_endpoint
+from specify_cli.services.launch_protocol import READ_SERVICE, WRITE_SERVICE, ServiceEndpoint
 from specify_cli.services.launcher import ServiceLauncher, read_endpoint_for, write_endpoint_for
 from specify_cli.status.read_client import EventsReadClient
 from specify_cli.status.write_client import EventsWriteClient
@@ -67,11 +71,19 @@ def write_seam(repo_root: Path) -> EventsWriteClient:
     """The write seam for the repository of *repo_root*; the endpoint is resolved (and the service started) on use."""
     if _seams is not None:
         return _seams[0](repo_root)
-    return EventsWriteClient(lambda: write_endpoint_for(repo_root, launcher=ledger_launcher()))
+    return EventsWriteClient(lambda: _write_endpoint(repo_root))
 
 
 def read_seam(repo_root: Path) -> EventsReadClient:
     """A read seam for the repository of *repo_root*: one per invocation, so its overview cache never outlives a write."""
     if _seams is not None:
         return _seams[1](repo_root)
-    return EventsReadClient(lambda: read_endpoint_for(repo_root, launcher=ledger_launcher()))
+    return EventsReadClient(lambda: _read_endpoint(repo_root))
+
+
+def _write_endpoint(repo_root: Path) -> ServiceEndpoint:
+    return addressed_endpoint(WRITE_SERVICE) or write_endpoint_for(repo_root, launcher=ledger_launcher())
+
+
+def _read_endpoint(repo_root: Path) -> ServiceEndpoint:
+    return addressed_endpoint(READ_SERVICE) or read_endpoint_for(repo_root, launcher=ledger_launcher())
