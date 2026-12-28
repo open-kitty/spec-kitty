@@ -197,6 +197,23 @@ class ProfileAnswered:
 ProfileRead = NotEstablished | ProfileAnswered | ProviderRefused | Unavailable
 
 
+@dataclass(frozen=True)
+class AuthoritySourceAnswered:
+    """What the activation the pointer names says about its authority source (Charter ADR-0097 decision 3).
+
+    ``uri`` is ``ActivationConfig.authoritySource.uri`` as served by ``getActivation``, covered by
+    ``revision``; ``None`` when the activation names no source. Charter never contacts it, and
+    neither does this read: resolving a holder is :mod:`specify_cli.core.authority`'s port.
+    """
+
+    activation: str
+    revision: str
+    uri: str | None
+
+
+AuthoritySourceRead = NotEstablished | AuthoritySourceAnswered | ProviderRefused | Unavailable
+
+
 class GovernanceRefusal(StructuredError):
     """An operation that needs the provider cannot proceed; nothing has been changed."""
 
@@ -227,6 +244,8 @@ def provider_state(project_root: Path) -> ProviderState:
 
 _Question = tuple[str | None, str | None]
 _ANSWERS: ContextVar[dict[_Question, Guidance] | None] = ContextVar("governance_answers", default=None)
+#: The authority source read within the open operation, by project root (asked at most once).
+_SOURCES: ContextVar[dict[Path, AuthoritySourceRead] | None] = ContextVar("governance_authority_sources", default=None)
 
 
 @contextlib.contextmanager
@@ -242,9 +261,11 @@ def one_consultation_per_operation() -> Iterator[None]:
         yield
         return
     token = _ANSWERS.set({})
+    sources = _SOURCES.set({})
     try:
         yield
     finally:
+        _SOURCES.reset(sources)
         _ANSWERS.reset(token)
 
 
@@ -281,6 +302,31 @@ def read_profile(project_root: Path, profile_id: str) -> ProfileRead:
     if state.pointer is None:
         return Unavailable(state.activation, UnavailableCode.POINTER_UNREADABLE, state.fault or "", state.on_unavailable)
     return _read_profile(state, profile_id)
+
+
+def authority_source(project_root: Path) -> AuthoritySourceRead:
+    """The authority source the project's activation names, read through the provider (FR-018).
+
+    No pointer: :class:`NotEstablished`, so no source. An unreadable pointer or a provider
+    that gives no answer is :class:`Unavailable`, a refusal :class:`ProviderRefused`; the
+    caller decides what follows from either (:mod:`specify_cli.core.authority`). Within one
+    operation (:func:`one_consultation_per_operation`) it is read once.
+    """
+    state = provider_state(project_root)
+    if isinstance(state, NotEstablished):
+        return state
+    if state.pointer is None:
+        return Unavailable(state.activation, UnavailableCode.POINTER_UNREADABLE, state.fault or "", state.on_unavailable)
+    sources = _SOURCES.get()
+    key = project_root.resolve()
+    if sources is not None and key in sources:
+        return sources[key]
+    from specify_cli.core import charter_provider
+
+    read: AuthoritySourceRead = charter_provider.read_authority_source(state)
+    if sources is not None:
+        sources[key] = read
+    return read
 
 
 def _ask(state: Established, *, mission_type: str | None, action: str | None) -> Guidance:
@@ -395,7 +441,11 @@ def served_definition(project_root: Path, mission_type: str, *, operation: str) 
     if recorded.lifecycle_pack is not None:
         # The lifecycle may come from another pack of the type's depends_on closure; the record names it by bare id.
         provenance["lifecycle_pack"] = recorded.lifecycle_pack
-    return ServedDefinition(definition, provenance)
+    # Execution of the pack's code is granted in the project (FR-007): the activation that served it
+    # grants nothing, so the copy carries a grant only when the project recorded one for this pack and revision.
+    from specify_cli.core.execution_grants import with_project_grant
+
+    return ServedDefinition(with_project_grant(project_root, definition, recorded.pack_id), provenance)
 
 
 def offered_mission_types(project_root: Path, *, operation: str) -> OfferedMissionTypes | None:

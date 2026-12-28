@@ -354,7 +354,11 @@ from kernel.clock import now_utc_iso
 # ``mission_types`` the Mission Types the activation puts in force, never the local store; when
 # Charter refuses or cannot answer it fails with Charter's ``CHARTER_*`` code. Ungoverned projects
 # and existing Missions are unchanged. A minor bump: no field is removed or renamed.
-CONTRACT_VERSION = "3.3.0"
+# 3.4.0 (FR-017, Charter rc.12): the ``next`` verb's ``data`` (``Decision.to_dict()``) gains ``authority``
+# (``[{kind, basis, required_by, source?, notice?}]``) when leaving the issued step required the authority its
+# ``role`` names, and its ``blocked`` refusal carries ``error_code: AUTHORITY_NOT_HELD`` when a registered
+# resolver answers that the agent does not hold it. Emitted only when it applies, so purely additive.
+CONTRACT_VERSION = "3.4.0"
 MIN_PROVIDER_VERSION = "0.1.0"
 
 # Banned flags: enforced by parse_and_validate_policy() below (a policy whose

@@ -27,6 +27,8 @@ intercepts one patches it on that module.
 
 from __future__ import annotations
 
+import dataclasses
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -43,7 +45,13 @@ if TYPE_CHECKING:
     from runtime.next._internal_runtime import MissionRunRef, NextDecision, ProgressionRecorder
     from runtime.next._internal_runtime.engine import AdvancePlan, ResultType
     from runtime.next._internal_runtime.events import RuntimeEventEmitter
-    from runtime.next._internal_runtime.schema import PromptTransition
+    from mission_runtime import OwnedCheckout
+    from runtime.next._internal_runtime.schema import PromptTransition, PromptTransitionGuard
+    from runtime.next.lifecycle_definition import GuardDefinition
+    from runtime.next.mission_definition import MissionDefinition
+    from specify_cli.core.authority import AuthorityRequirement
+    from specify_cli.status import GuardOutcome, TransitionEdge
+    from specify_cli.status.guards import AssetVerdict
 
 # ---------------------------------------------------------------------------
 # T011 — engine/planner private-access wrappers (reads and planning)
@@ -82,10 +90,81 @@ def plan_next(
 # ---------------------------------------------------------------------------
 
 
-def _step_guard_findings(agent: str | None, step_id: str, event: str | None, transition: PromptTransition) -> tuple[str, ...]:
+@dataclass
+class StepGuardSite:
+    """Where a ``next`` runs a step transition's asset guards, and what it has already run.
+
+    ``memo`` keeps each asset guard's verdict for one ``next`` call, keyed by step, target,
+    event and guard, so the event check and the advance plan run a guard once between them.
+    The plan is made outside the run-cursor lock and committed under it with a
+    compare-and-swap on the issued step (``commit_advance``, ``StaleAdvancePlan``), so a
+    guard is run before the lock and a run that moved meanwhile is refused, not retried.
+    """
+
+    repo_root: Path
+    mission_slug: str
+    owned: OwnedCheckout | None = None
+    memo: dict[tuple[str, str, str | None, str], AssetVerdict] = field(default_factory=dict)
+    _definition: tuple[MissionDefinition | None, str | None] | None = None
+
+    def recorded(self) -> tuple[MissionDefinition | None, str | None]:
+        """The Mission's recorded definition, or the cause it cannot be read (read once)."""
+        if self._definition is None:
+            from runtime.next.mission_definition import MissionDefinitionError
+            from runtime.next.runtime_bridge_io import recorded_definition
+
+            try:
+                self._definition = (recorded_definition(self.repo_root, self.mission_slug, self.owned), None)
+            except (MissionDefinitionError, OSError) as exc:
+                self._definition = (None, f"the Mission's recorded definition cannot be read ({exc})")
+        return self._definition
+
+
+def step_role_requirement(site: StepGuardSite | None, step_id: str) -> AuthorityRequirement | None:
+    """The authority the recorded step ``step_id`` requires (its ``role``, ADR-0097 decision 1); ``None`` when it declares none.
+
+    Read from the Mission's recorded definition (``site``); a record that cannot be read
+    here requires nothing here, and the advance's own reads report it.
+    """
+    from specify_cli.core.authority import AuthorityRequirement
+
+    if site is None:
+        return None
+    definition, _unreadable = site.recorded()
+    step = definition.step(step_id) if definition is not None else None
+    if step is None or not step.role:
+        return None
+    return AuthorityRequirement(step.role, "step", step_id)
+
+
+def _asset_step_verdict(
+    site: StepGuardSite | None, agent: str | None, edge: TransitionEdge, guard: PromptTransitionGuard
+) -> tuple[AssetVerdict, GuardDefinition | None]:
+    """Run (once per site) the asset guard *guard* on a step transition, and the guard's recorded definition."""
+    from runtime.next.lifecycle_definition import GuardEntry
+    from specify_cli.status import GuardInputs, GuardResult
+    from specify_cli.status.guards import AssetVerdict, run_asset_guard_on
+
+    if site is None:
+        return AssetVerdict(GuardResult.INDETERMINATE, cause="not evaluated: this caller names no Mission to run it in"), None
+    definition, unreadable = site.recorded()
+    recorded = definition.guards.get(guard.ref) if definition is not None else None
+    key = (edge.source, edge.target, edge.event, guard.ref)
+    if key not in site.memo:
+        if definition is None or definition.root is None or recorded is None:
+            site.memo[key] = AssetVerdict(GuardResult.INDETERMINATE, cause=unreadable or f"the recorded definition carries no guard {guard.ref!r}")
+        else:
+            mission_directory = definition.root.parent
+            inputs = GuardInputs(edge=edge, actor=agent, step=edge.source, repo_root=site.repo_root, mission_directory=mission_directory, definition=definition)
+            entry = GuardEntry(ref=guard.ref, config=dict(guard.config), blocking=guard.blocking)
+            site.memo[key] = run_asset_guard_on(entry, recorded, inputs)
+    return site.memo[key], recorded
+
+
+def _step_guard_findings(agent: str | None, step_id: str, event: str | None, transition: PromptTransition, site: StepGuardSite | None = None) -> tuple[str, ...]:
     """Why ``transition`` of ``step_id`` may not be taken, by its guards (empty when it may).
 
-    The guards are evaluated by Core's builtins (``specify_cli.status.guards``:
+    Built-in guards are evaluated by Core's builtins (``specify_cli.status.guards``:
     ``evaluate``, then ``decide``) against what a step transition supplies. That is
     deliberately minimal:
 
@@ -96,37 +175,61 @@ def _step_guard_findings(agent: str | None, step_id: str, event: str | None, tra
     Nothing else: ``next`` carries no workspace, reason or review reference. So
     ``transition-context-complete`` asks for the actor, and also fails a transition on
     an event named ``start`` (no workspace) or ``reset`` (no reason); ``review-ref``
-    fails unless it is non-blocking. A guard a step transition may not carry
+    fails unless it is non-blocking. A built-in a step transition may not carry
     (``GUARD_NOT_APPLICABLE_TO_STEP``, which the definition loader refuses at create)
     is counted as failing, so a hand-edited frozen template never takes it unjudged.
+
+    An asset guard runs under guard/1 with the generic facts ``repository_root`` and
+    ``mission_directory`` (``site``), only when the Mission's recorded copy carries the
+    project's execution grant; its outcome is named as a move's is (``GUARD_FAILED``,
+    ``GUARD_UNAVAILABLE``, ``GUARD_UNAUTHORISED``). Without a ``site`` it is not run and
+    refuses the transition.
     """
     from runtime.next.lifecycle_definition import STEP_TRANSITION_BUILTINS, GuardDefinition, GuardEntry, GuardNotApplicableToStepError
+    from runtime.next.mission_definition import asset_reference
     from specify_cli.status import GuardInputs, GuardOutcome, GuardResult, TransitionEdge, decide, evaluate
 
-    inputs = GuardInputs(edge=TransitionEdge(source=step_id, target=transition.to, event=event), actor=agent, step=step_id)
+    edge = TransitionEdge(source=step_id, target=transition.to, event=event)
+    inputs = GuardInputs(edge=edge, actor=agent, step=step_id)
     outcomes: list[GuardOutcome] = []
     for guard in transition.guards:
+        entry = GuardEntry(ref=guard.ref, config=dict(guard.config), blocking=guard.blocking)
         definition = GuardDefinition(id=guard.ref, implemented_by=guard.implemented_by, on_indeterminate=guard.on_indeterminate or "block")
+        if asset_reference(guard.implemented_by) is not None:
+            verdict, recorded = _asset_step_verdict(site, agent, edge, guard)
+            judged = recorded if recorded is not None and recorded.implemented_by == guard.implemented_by else definition
+            outcomes.append(evaluate(entry, judged, dataclasses.replace(inputs, asset_verdicts={guard.ref: verdict})))
+            continue
         if not guard.implemented_by.startswith("builtin:") or definition.builtin not in STEP_TRANSITION_BUILTINS:
             finding = f"{GuardNotApplicableToStepError.error_code}: {guard.implemented_by} judges a Work Package, not a step transition"
             outcomes.append(GuardOutcome(guard=guard.ref, result=GuardResult.FAIL, findings=(finding,), blocking=guard.blocking))
             continue
-        entry = GuardEntry(ref=guard.ref, config=dict(guard.config), blocking=guard.blocking)
         outcomes.append(evaluate(entry, definition, inputs))
     _allowed, refusals = decide(outcomes)
-    return tuple(f"guard {outcome.guard!r} {outcome.result.value}" + (f" ({'; '.join(outcome.findings)})" if outcome.findings else "") for outcome in refusals)
+    assets = {guard.ref for guard in transition.guards if asset_reference(guard.implemented_by) is not None}
+    return tuple(_named(outcome, coded=outcome.guard in assets) for outcome in refusals)
 
 
-def step_guard_check(agent: str | None) -> Callable[[str, str | None, PromptTransition], tuple[str, ...]]:
+def _named(outcome: GuardOutcome, *, coded: bool) -> str:
+    """One refusing guard; an asset guard's is led by its outcome's code: ``[GUARD_FAILED] guard 'x' fail (...)``."""
+    detail = f"guard {outcome.guard!r} {outcome.result.value}"
+    reasons = [part for part in (outcome.cause, *outcome.findings) if part]
+    if reasons:
+        detail += f" ({'; '.join(reasons)})"
+    return f"[{outcome.refusal_code}] {detail}" if coded and outcome.refusal_code else detail
+
+
+def step_guard_check(agent: str | None, site: StepGuardSite | None = None) -> Callable[[str, str | None, PromptTransition], tuple[str, ...]]:
     """The guard check a ``next`` by ``agent`` injects into the engine (``guard_check``).
 
     The engine takes the one transition on the reported event whose guards pass under
     it; none passing is ``STEP_TRANSITION_NO_GUARD_PASSES``, more than one
-    ``STEP_TRANSITION_AMBIGUOUS``; both are raised before anything is written.
+    ``STEP_TRANSITION_AMBIGUOUS``; both are raised before anything is written. ``site``
+    is where asset guards run (:class:`StepGuardSite`); one site shares their verdicts.
     """
 
     def check(step_id: str, event: str | None, transition: PromptTransition) -> tuple[str, ...]:
-        return _step_guard_findings(agent, step_id, event, transition)
+        return _step_guard_findings(agent, step_id, event, transition, site)
 
     return check
 
@@ -150,6 +253,7 @@ def plan_advance(
     *,
     expected_issued_step: str | None = None,
     event: str | None = None,
+    site: StepGuardSite | None = None,
 ) -> AdvancePlan:
     """Wrap ``_internal_runtime.engine.plan_advance`` (live attribute lookup) --
     the engine's single, pure "apply the result and plan the next step"
@@ -166,7 +270,7 @@ def plan_advance(
         cast("ResultType", result),
         expected_issued_step=expected_issued_step,
         event=event,
-        guard_check=step_guard_check(agent_id),
+        guard_check=step_guard_check(agent_id, site),
     )
 
 
@@ -187,11 +291,11 @@ def commit_advance(
     return _engine.commit_advance(run_ref, plan, agent_id, emitter, before_run_completed=before_run_completed, record=record)
 
 
-def check_reported_event(run_dir: Path, result: str, event: str | None, *, agent: str | None = None) -> None:
+def check_reported_event(run_dir: Path, result: str, event: str | None, *, agent: str | None = None, site: StepGuardSite | None = None) -> None:
     """Wrap ``_internal_runtime.engine.check_reported_event`` (live attribute lookup): refuse,
     writing nothing, a result whose event selects no transition of the run's issued step,
     a guarded branch judged as :func:`plan_advance` judges it for ``agent``."""
-    _engine.check_reported_event(run_dir, result, event, step_guard_check(agent))
+    _engine.check_reported_event(run_dir, result, event, step_guard_check(agent, site))
 
 
 def declared_events(run_dir: Path, step_id: str) -> list[dict[str, str]] | None:

@@ -179,6 +179,10 @@ class Decision:
     # (``governance_provider.gap_record``): the stderr warning, machine-readable. Additive: emitted
     # by ``to_dict`` only when set, so every payload without a gap stays byte-identical.
     governance_gap: dict[str, str] | None = None
+    # FR-017: the authority the issued step's ``role`` required to leave it, ``[{kind, basis, required_by,
+    # source?, notice?}]`` (``authority.AuthorityDecision.to_output``). Additive: emitted by ``to_dict`` only
+    # when set. Shown here until Events 13.0.0 records it on the Mission-level row (FR-019, WP05).
+    authority: list[dict[str, object]] | None = None
     # INTERNAL ONLY -- never serialized (``to_dict`` does not emit it). A never-rewind gate answer
     # sets it so ``next_cmd`` does not pair a stale issued step as completed (FR-003).
     suppress_step_pairing: bool = False
@@ -254,6 +258,9 @@ class Decision:
         # #8455: additive-only, like ``next_command``.
         if self.governance_gap is not None:
             payload["governance_gap"] = self.governance_gap
+        # FR-017: additive-only, like ``governance_gap``.
+        if self.authority is not None:
+            payload["authority"] = self.authority
         return payload
 
 
