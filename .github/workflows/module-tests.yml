@@ -142,13 +142,15 @@ jobs:
       # #6915: the pinned service extras of spec-kitty-events (contract bundles and contract tools, cached on
       # the pin hash): any shard that collects tests/contract reads them, and tests/pinned_service_assets.py
       # fails closed without them. Since Events 13 (Mission authored-states-and-asset-guards-01MAPJKZ, T091)
-      # the host builds of both services too: tests/_support/events_services.py runs the real pinned write
-      # and read services for the status seams' tests, and fails closed without them.
+      # the `status` shard also needs the host builds of both services (about 185 MB on linux-x64):
+      # tests/_support/events_services.py runs the real pinned write and read services for
+      # tests/status/test_events_client_seams.py, and fails closed without them. Every other shard fetches
+      # the extras only.
       - name: Sync the pinned services and their extras
         uses: ./.github/actions/sync-services
         with:
           python-exe: ${{ steps.warmup.outputs.venv-path }}/bin/python
-          extras-only: 'false'
+          extras-only: ${{ inputs.module == 'status' && 'false' || 'true' }}
 
       - name: Compute shard identifiers
         id: shard-info
