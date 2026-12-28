@@ -2309,8 +2309,6 @@ _Migration commands: backfill and repair state in legacy projects and Missions, 
 │                              backs into legacy ``meta.json`` (rc3 M0).       │
 │ backfill-provenance          FR-014: backfill provenance onto legacy         │
 │                              acceptance-matrix.json invariants.              │
-│ normalize-lifecycle          Normalize legacy ``kitty-specs`` missions for   │
-│                              the MVP lifecycle model.                        │
 │ backfill-runtime-state       Seed legacy runtime state as events, verify     │
 │                              fail-closed, and flip status_phase.             │
 │ backfill-wp-status           Seed the lane events a Mission's WP files lack, │
@@ -3365,56 +3363,6 @@ _Migration commands: backfill and repair state in legacy projects and Missions, 
 │ --json            Emit the recorded setup steps and summary as structured    │
 │                   JSON (the same shape the human summary renders).           │
 │ --help  -h        Show this message and exit.                                │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty migrate normalize-lifecycle
-
-```
- Usage: spec-kitty migrate normalize-lifecycle [OPTIONS]
-
- Normalize legacy ``kitty-specs`` missions for the MVP lifecycle model.
-
- This command repairs enough historical mission state to make the canonical
- lifecycle model reliable across old repositories. It backfills identity
- where needed, rebuilds missing event logs from legacy state, and regenerates
- status/progress/lifecycle projections used by the CLI.
-
- Exit codes:
-
- - ``0`` — all targeted missions normalized or skipped cleanly
- - ``1`` — one or more missions hit an unrecoverable error
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --json                   Emit a structured per-mission normalization report  │
-│ --dry-run                Preview lifecycle normalization without modifying   │
-│                          the filesystem                                      │
-│ --mission          SLUG  Scope to a single mission slug (e.g. 083-foo-bar).  │
-│                          Omit to process all.                                │
-│ --help     -h            Show this message and exit.                         │
-╰──────────────────────────────────────────────────────────────────────────────╯
-
- Usage: spec-kitty migrate normalize-lifecycle [OPTIONS]
-
- Normalize legacy ``kitty-specs`` missions for the MVP lifecycle model.
-
- This command repairs enough historical mission state to make the canonical
- lifecycle model reliable across old repositories. It backfills identity
- where needed, rebuilds missing event logs from legacy state, and regenerates
- status/progress/lifecycle projections used by the CLI.
-
- Exit codes:
-
- - ``0`` — all targeted missions normalized or skipped cleanly
- - ``1`` — one or more missions hit an unrecoverable error
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --json                   Emit a structured per-mission normalization report  │
-│ --dry-run                Preview lifecycle normalization without modifying   │
-│                          the filesystem                                      │
-│ --mission          SLUG  Scope to a single mission slug (e.g. 083-foo-bar).  │
-│                          Omit to process all.                                │
-│ --help     -h            Show this message and exit.                         │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 

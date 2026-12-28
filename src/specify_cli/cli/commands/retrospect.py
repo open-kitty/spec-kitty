@@ -1062,7 +1062,10 @@ def backfill_cmd(  # noqa: C901
                 }
             )
         except FileNotFoundError as exc:
-            remediation = f"Mission lacks required artifacts; rebuild via `spec-kitty migrate normalize-lifecycle --mission {mslug}`."
+            remediation = (
+                f"The Mission's directory kitty-specs/{mslug}, or a file in it, was not found on this checkout, so no retrospective was written. "
+                f"Restore it (for example, check out the branch that holds it), then run `spec-kitty retrospect backfill --mission {mslug}`."
+            )
             failed_entry: dict[str, object] = {
                 "mission_id": mid,
                 "mission_slug": mslug,

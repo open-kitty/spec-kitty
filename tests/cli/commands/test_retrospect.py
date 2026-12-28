@@ -2496,7 +2496,8 @@ class TestBackfillHarness:
         assert failure["mission_slug"] == orphan_slug
         assert failure["failure_category"] == "missing_artifacts"
         assert f"Mission '{orphan_slug}' not found under" in failure["missing"][0]
-        assert failure["remediation_hint"] == (f"Mission lacks required artifacts; rebuild via `spec-kitty migrate normalize-lifecycle --mission {orphan_slug}`.")
+        assert f"kitty-specs/{orphan_slug}, or a file in it, was not found on this checkout" in failure["remediation_hint"]
+        assert f"`spec-kitty retrospect backfill --mission {orphan_slug}`" in failure["remediation_hint"]
         orphan_log = RetrospectProject(repo=project.repo, feature_dir=project.repo / "kitty-specs" / orphan_slug)
         rows = orphan_log.rows("RetrospectiveCaptureFailed")
         if emit_failures:

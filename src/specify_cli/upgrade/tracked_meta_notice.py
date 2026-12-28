@@ -1,8 +1,7 @@
 """The one operator notice for a Mission whose tracked ``meta.json`` is missing from the working tree (#6673).
 
-Three upgrade seams can write a ``meta.json`` for a ``kitty-specs/`` folder: the ``2.0.6``
-consistency sweep's baseline repair, the ``3.2.0a4`` lifecycle normalization and the
-``3.2.6rc1`` runtime-state cutover's phase flip. Each has to say the same thing about a
+Two seams can write a ``meta.json`` for a ``kitty-specs/`` folder: the identity backfill
+and the ``3.2.6rc1`` runtime-state cutover's phase flip. Each has to say the same thing about a
 Mission whose ``meta.json`` git tracks but the working tree has lost, so the text lives
 here once and no seam can drift into a second wording.
 

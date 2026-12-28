@@ -1,6 +1,6 @@
 """Migration helpers for Spec Kitty canonical context architecture.
 
-Provides the schema version gate (WP11) and the identity and lifecycle repair
+Provides the schema version gate (WP11) and the identity repair
 helpers behind ``spec-kitty migrate``.
 """
 
@@ -17,10 +17,6 @@ from .gate import check_schema_version
 
 # WP12: migration helpers
 from .backfill_identity import backfill_wp_ids
-from .normalize_mission_lifecycle import (
-    NormalizeMissionLifecycleResult,
-    normalize_repo as normalize_mission_lifecycle_repo,
-)
 
 # The per-mission event rebuild is exposed through the canonical
 # ``mission_state.rebuild_mission_event_log`` entry (#1754); the underlying
@@ -38,7 +34,4 @@ __all__ = [
     "check_schema_version",
     # identity backfill (WP12)
     "backfill_wp_ids",
-    # lifecycle normalization
-    "NormalizeMissionLifecycleResult",
-    "normalize_mission_lifecycle_repo",
 ]

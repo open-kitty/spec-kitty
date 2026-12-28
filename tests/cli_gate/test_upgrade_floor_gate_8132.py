@@ -206,7 +206,7 @@ def test_a_recorded_version_still_binds_when_another_metadata_key_is_malformed(p
     _git(root, "commit", "-qam", "a null sibling key")
 
     created = _sk(root, env, *_CREATE)
-    repair = _sk(root, env, "migrate", "normalize-lifecycle")
+    repair = _sk(root, env, "migrate", "backfill-topology")
     (root / ".kittify" / "config.yaml").unlink()
     _git(root, "commit", "-qam", "no config.yaml: the shape init used to launder")
     init = _sk(root, env, "init", ".", "--ai", "claude", "--non-interactive")

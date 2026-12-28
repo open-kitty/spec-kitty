@@ -337,11 +337,6 @@ DEFERRED: dict[str, tuple[tuple[str, ...], str, str]] = {
         "outside",
         "migrate_cmd.py:570; empty stdout; human diagnostic on stderr; Follow-up: #4664",
     ),
-    "migrate normalize-lifecycle": (
-        (),
-        "outside",
-        "migrate_cmd.py:935; empty stdout; human diagnostic on stderr; Follow-up: #4664",
-    ),
     "migrate rebaseline-dossier-hashes": (
         (),
         "outside",

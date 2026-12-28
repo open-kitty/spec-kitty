@@ -131,12 +131,13 @@ def test_remediation_hint_record_exists() -> None:
 
 @pytest.mark.unit
 def test_remediation_hint_file_not_found() -> None:
-    """_remediation_hint returns migrate hint for FileNotFoundError."""
+    """_remediation_hint says the Mission directory is missing and names the command to re-run."""
     from runtime.next.runtime_bridge_retrospective import _remediation_hint
 
     hint = _remediation_hint(FileNotFoundError("missing"), {})
     assert hint is not None
-    assert "normalize-lifecycle" in hint or "migrate" in hint
+    assert "was not found on this checkout" in hint
+    assert "spec-kitty retrospect create" in hint
 
 
 @pytest.mark.unit

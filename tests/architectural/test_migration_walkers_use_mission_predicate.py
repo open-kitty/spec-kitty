@@ -67,7 +67,6 @@ _WALKER_INVENTORY: dict[tuple[str, str], str] = {
     ("src/specify_cli/migration/backfill_runtime_state.py", "_partition_mission_dirs"): _FILTERS,
     ("src/specify_cli/migration/backfill_topology.py", "_kitty_specs_mission_dirs"): _REQUIRES_META,
     ("src/specify_cli/migration/mission_state.py", "_select_mission_dirs"): _FILTERS,
-    ("src/specify_cli/migration/normalize_mission_lifecycle.py", "_discover_candidates"): _GUARDED_DOWNSTREAM,
     # Was _GUARDED_DOWNSTREAM; cutover_repo now calls the predicate itself before cutover_mission.
     ("src/specify_cli/migration/runtime_state_cutover.py", "cutover_repo"): _FILTERS,
 }
@@ -77,7 +76,6 @@ _PREDICATES = frozenset({"is_mission_dir", "is_kitty_specs_residue"})
 
 #: Shared seams that write (or mint an identity into) a directory a walker hands them; each must decide residue.
 _GUARDED_SEAMS = (
-    ("src/specify_cli/migration/normalize_mission_lifecycle.py", "normalize_repo"),
     ("src/specify_cli/migration/runtime_state_cutover.py", "cutover_mission"),
     ("src/specify_cli/migration/mission_state.py", "_select_mission_dirs"),
     ("src/specify_cli/context/mission_resolver.py", "is_kitty_specs_residue"),
@@ -231,7 +229,7 @@ def test_override_dropping_its_predicate_call_fails_the_gate() -> None:
     keeps = legacy.format("") + seam.format("is_kitty_specs_residue(p)")
     drops_seam_body = legacy.format("") + seam.format("False")
     drops_call = "def _is_legacy_format(self, p):\n    return p\n\n" + seam.format("is_kitty_specs_residue(p)")
-    imports_seam = "from specify_cli.migration.normalize_mission_lifecycle import normalize_repo\ndef walk(p):\n    return normalize_repo(p)\n"
+    imports_seam = "from specify_cli.migration.runtime_state_cutover import cutover_mission\ndef walk(p):\n    return cutover_mission(p)\n"
     assert _reaches_predicate(*_parse_fn(keeps, "_is_legacy_format"))
     assert not _reaches_predicate(*_parse_fn(drops_call, "_is_legacy_format"))
     assert not _reaches_predicate(*_parse_fn(drops_seam_body, "_is_legacy_format"))

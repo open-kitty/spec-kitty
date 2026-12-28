@@ -425,7 +425,11 @@ def _remediation_hint(exc: Exception, source_map: dict[str, str]) -> str | None:
     if isinstance(exc, RecordExistsError):
         return "Re-run with --overwrite to replace the existing record."
     if isinstance(exc, (FileNotFoundError, IsADirectoryError)):
-        return "Run `spec-kitty migrate normalize-lifecycle` to repair missing artifacts."
+        return (
+            "The Mission's directory under kitty-specs/, or a file in it, was not found on this checkout, so no retrospective "
+            "was captured. Restore it (for example, check out the branch that holds it), then run "
+            "`spec-kitty retrospect create --mission <handle>`."
+        )
     # Any other failure: name the policy sources it ran under.
     sources = ", ".join(sorted(set(source_map.values()))) if source_map else "unknown"
     return f"Check policy configuration at: {sources}"
