@@ -39,6 +39,7 @@ pipeline ``status/transition_pipeline.py::prepare_transition`` (FR-005):
 from __future__ import annotations
 
 import logging
+import contextlib
 import dataclasses
 from dataclasses import dataclass
 from pathlib import Path
@@ -84,7 +85,7 @@ from .mission_write import mission_lock_key
 from .transition_pipeline import PreparedTransition, prepare_transition
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterator, Sequence
 
     from mission_runtime import OwnedCheckout
 
@@ -655,7 +656,7 @@ def _perform_edge_actions(
     outcome so far, and nothing is written. Members whose edge declares no action are
     returned unchanged (``transition_action_executor``).
     """
-    from .transition_action_executor import ActionContext, actions_on, check_executable, perform, with_outcomes  # noqa: PLC0415
+    from .transition_action_executor import ActionContext, ActionOutcome, actions_on, check_executable, perform, with_outcomes  # noqa: PLC0415
 
     planned = [(request, event, actions_on(lifecycle, str(event.from_lane), str(event.to_lane))) for request, event in members]
     if not any(actions for _request, _event, actions in planned):
@@ -682,10 +683,34 @@ def _perform_edge_actions(
         check_executable(actions, context)
         contexts.append(context)
     performed: list[StatusEvent] = []
+    ran: list[ActionOutcome] = []
     for (_request, event, actions), context in zip(planned, contexts, strict=True):
-        outcomes = perform(actions, context) if actions else ()
+        outcomes = perform(actions, context, earlier=ran) if actions else ()
+        ran.extend(outcomes)
         performed.append(dataclasses.replace(event, policy_metadata=with_outcomes(event.policy_metadata, outcomes)) if outcomes else event)
     return performed
+
+
+def _note_unrecorded(error: BaseException, events: Sequence[StatusEvent]) -> None:
+    """Name, on an error raised while recording *events*, the transition actions they ran (``note_unrecorded``)."""
+    from .transition_action_executor import note_unrecorded  # noqa: PLC0415
+
+    note_unrecorded(error, events)
+
+
+@contextlib.contextmanager
+def _actions_until_recorded() -> Iterator[list[StatusEvent]]:
+    """Collect the built rows whose actions ran; an error raised before they are recorded names those actions.
+
+    For a door whose record is committed when its transaction closes: enter it outside the
+    transaction, and append the rows :func:`_perform_edge_actions` returns.
+    """
+    performed: list[StatusEvent] = []
+    try:
+        yield performed
+    except BaseException as exc:
+        _note_unrecorded(exc, performed)
+        raise
 
 
 def _recorded_definition_or_none(mission_dir: Path) -> MissionDefinition | None:
@@ -1275,7 +1300,11 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
         prepared = dataclasses.replace(prepared, event=event)
 
         # Step 6: persist -> materialize, still under the lock.
-        _persist_prepared(canonical_feature_dir, prepared, prepared.event)
+        try:
+            _persist_prepared(canonical_feature_dir, prepared, prepared.event)
+        except BaseException as exc:
+            _note_unrecorded(exc, [prepared.event])
+            raise
         authority.settle_step(decisions)
 
     # Step 7: fan-out after release (never blocks canonical persistence).
@@ -1434,7 +1463,11 @@ def emit_status_transition_batch(
 
         events = [event for event, _prepared, _request in built]
         annotations: list[InnerStateChanged] = [prepared.annotation for _event, prepared, _request in built if prepared.annotation is not None]
-        _record_work_package_transition(feature_dir, [*events, *annotations])
+        try:
+            _record_work_package_transition(feature_dir, [*events, *annotations])
+        except BaseException as exc:
+            _note_unrecorded(exc, events)
+            raise
         authority.settle_step(decisions)
 
         try:

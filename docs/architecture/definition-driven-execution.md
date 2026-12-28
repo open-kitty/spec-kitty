@@ -260,13 +260,17 @@ takes the edge, in the order the Operator ruled on 28 December 2026:
 
 | Action | What Core does |
 |---|---|
-| `executor_action: land` | Performed by consolidation, which is the incorporation boundary. It takes the land-carrying edge from each work package's state, read from the recorded lifecycle and never from the names `approved` or `done`. Every land outcome names the run's one incorporation (`consolidation_id`, the content revision and the target), so one run is one landing. Whether undertakings land whole or in parts is still open (Wayfinder SA-1). Any other move along that edge is refused with `LAND_REQUIRES_INCORPORATION`. |
-| `run: {asset, config?}` | Runs a code asset carried in the Mission's recorded copy to `action/1`, under that copy's execution grant, the same way an asset guard runs. Exit 0 means done and anything else means failed. Without a grant, or when the asset is not carried, the move is refused with `TRANSITION_ACTION_NOT_EXECUTABLE`. |
+| `executor_action: land` | Performed by consolidation, which is the incorporation boundary. It takes the land-carrying edge from each work package's state, read from the recorded lifecycle and never from the names `approved` or `done`. Every land outcome names the run's one incorporation (`consolidation_id`, the content revision and the target), so one run is one landing. Whether undertakings land whole or in parts is still open (Wayfinder SA-1). Any other move along that edge is refused with `LAND_REQUIRES_INCORPORATION`. A `land` with a `config` is refused with `TRANSITION_ACTION_NOT_EXECUTABLE`, because this Core's landing honours none. Before anything moves, consolidation checks the other actions on each land-carrying edge it will take, so an action it cannot perform refuses the run before any content lands. |
+| `run: {asset, config?}` | Runs a code asset carried in the Mission's recorded copy to `action/1`, under that copy's execution grant, the same way an asset guard runs. Exit 0 means done and anything else means failed. Without a grant, when the asset is not carried, or when it is named by a pack-qualified reference (`<pack>::asset:<id>`), the move is refused with `TRANSITION_ACTION_NOT_EXECUTABLE`. |
 | `emit: <event>` | Refused with `TRANSITION_ACTION_NOT_EXECUTABLE`, naming the event. Supply still accepts the definition and names the edge with the same code. No Events capability Core uses can carry an authored event; the gap is referred to Events. |
 
 Consolidation records done on the Mission branch before it lands on a coordination topology. A
 landing that fails is rolled back together with those records, so a land outcome never outlives the
-landing it names.
+landing it names. A refused move's outcomes are reported, not yet recorded: a refused progression
+is recorded once Events 13's `progression_outcome` fact is consumed. If the record cannot be
+written after the actions ran, the error names what they did. Consolidation's completion checks
+still read the state `done`, so a land edge that enters another state fails the run, which rolls
+back.
 
 ## Missions recorded without a lifecycle
 

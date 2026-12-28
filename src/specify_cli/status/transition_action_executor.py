@@ -62,6 +62,7 @@ __all__ = [
     "actions_on",
     "check_executable",
     "land_edges",
+    "note_unrecorded",
     "perform",
     "with_outcomes",
 ]
@@ -217,6 +218,8 @@ def _not_executable(action: TransitionAction, context: ActionContext) -> tuple[s
     if action.kind == "executor_action":
         if action.operand != LAND:
             return TRANSITION_ACTION_NOT_EXECUTABLE, "is not an executor action this Core performs"
+        if action.config:
+            return TRANSITION_ACTION_NOT_EXECUTABLE, f"declares the config {dict(action.config)!r}, which this Core's landing does not honour"
         if context.incorporation is None:
             return (
                 LAND_REQUIRES_INCORPORATION,
@@ -227,11 +230,13 @@ def _not_executable(action: TransitionAction, context: ActionContext) -> tuple[s
     return (TRANSITION_ACTION_NOT_EXECUTABLE, prepared) if isinstance(prepared, str) else None
 
 
-def perform(actions: Sequence[TransitionAction], context: ActionContext) -> tuple[ActionOutcome, ...]:
+def perform(actions: Sequence[TransitionAction], context: ActionContext, *, earlier: Sequence[ActionOutcome] = ()) -> tuple[ActionOutcome, ...]:
     """Perform *actions* in authored order, after :func:`check_executable`; their outcomes when all succeeded.
 
     Raises :class:`TransitionActionRefused` (``TRANSITION_ACTION_FAILED``) at the first
     failure, carrying the outcomes so far, the failed one last; no later action runs.
+    *earlier* are outcomes of the same operation's earlier moves (a batch): a refusal
+    carries them too, ahead of this edge's.
     """
     check_executable(actions, context)
     outcomes: list[ActionOutcome] = []
@@ -239,12 +244,12 @@ def perform(actions: Sequence[TransitionAction], context: ActionContext) -> tupl
         outcome = _perform_one(action, context)
         outcomes.append(outcome)
         if outcome.result == "failed":
-            done = [earlier.describe() for earlier in outcomes[:-1]]
+            done = [ran.describe() for ran in (*earlier, *outcomes[:-1])]
             kept = f" Already performed, and not undone: {'; '.join(done)}." if done else ""
             raise TransitionActionRefused(
                 TRANSITION_ACTION_FAILED,
                 f"{context.wp_id} did not take {context.edge}: {outcome.describe()}.{kept} The progression was not recorded.",
-                outcomes,
+                (*earlier, *outcomes),
             )
     return tuple(outcomes)
 
@@ -285,9 +290,10 @@ def _run_inputs(action: TransitionAction, context: ActionContext) -> tuple[Asset
     grant = recorded_grant(definition) if definition is not None else None
     if definition is None or definition.root is None or grant is None:
         return "runs a code asset, and the project has not granted this Mission's pack execution"
-    pack, _, _ = action.operand.rpartition("::")
-    if pack and pack != grant.pack:
-        return f"runs an asset of the pack {pack!r}, and the project granted execution to {grant.pack!r} only"
+    if "::" in action.operand:
+        # Supply records only the assets the Mission's own copy carries, under a bare reference;
+        # a pack-qualified one is never fingerprinted with the copy, so it is not run.
+        return "names its asset by a pack-qualified reference, and this Core runs only assets the Mission's recorded copy carries (asset:<id>)"
     asset_id = asset_reference(action.operand)
     if asset_id is None:
         return "names no asset"
@@ -311,6 +317,22 @@ def _run_inputs(action: TransitionAction, context: ActionContext) -> tuple[Asset
         return f"cannot be given its action/1 input ({exc})"
     executable = AssetExecutable(runtime=spec.runtime, min_version=spec.min_version, entry=spec.entry, assets_dir=assets_dir, args=spec.args)
     return executable, request
+
+
+def note_unrecorded(error: BaseException, events: Sequence[Any]) -> None:
+    """Add to *error*, raised while recording moves whose actions already ran, what those actions did.
+
+    *events* are the moves' built rows; the outcomes are read from their
+    :data:`ACTIONS_RECORD_KEY` record. The actions are not undone, so the error says so.
+    """
+    ran = [
+        f"{record.get('kind')} {record.get('operand')!r} {record.get('result')}: {record.get('detail')}"
+        for event in events
+        for record in ((getattr(event, "policy_metadata", None) or {}).get(ACTIONS_RECORD_KEY) or ())
+        if isinstance(record, Mapping)
+    ]
+    if ran:
+        error.add_note(f"Performed before the progression could be recorded, and not undone: {'; '.join(ran)}.")
 
 
 def with_outcomes(policy_metadata: Mapping[str, Any] | None, outcomes: Sequence[ActionOutcome]) -> dict[str, Any] | None:

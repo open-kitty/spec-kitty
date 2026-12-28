@@ -1692,12 +1692,15 @@ def emit_status_transition_transactional(
     # FR-017: before the lock and before any guard runs; the held state is read from this door's own surface.
     decisions = _emit._decide_authority([request], read_dir=identity.feature_dir, owned=identity.owned, held=_held_lane(request), repo_root=identity.repo_root)
     asset_verdicts = _emit._asset_guard_verdicts([request], read_dir=identity.feature_dir, owned=identity.owned, held=_held_lane(request))
-    with _acquire_status_transaction(
-        identity,
-        mission_slug,
-        operation=operation or f"status transition {request.wp_id}",
-        capability=capability,
-    ) as txn:
+    with (
+        _emit._actions_until_recorded() as performed,
+        _acquire_status_transaction(
+            identity,
+            mission_slug,
+            operation=operation or f"status transition {request.wp_id}",
+            capability=capability,
+        ) as txn,
+    ):
         # WP04: identity.mission_id is str | None; None means no ULID (legacy).
         # One reduce of the transaction's write surface (NFR-004) feeds both
         # ``from_lane`` and the dependency verdict, which is resolved INSIDE the
@@ -1731,6 +1734,7 @@ def emit_status_transition_transactional(
         # The edge's actions, once its guards passed (Operator ruling, 28 Dec 2026); a failure writes nothing.
         (event,) = _emit._perform_edge_actions([(request, prepared.event)], lifecycle=lifecycle, read_dir=identity.feature_dir, owned=identity.owned)
         prepared = replace(prepared, event=event)
+        performed.append(event)
         txn.append_events(_durability_unit(prepared, event))
         _defer_fan_out(
             txn,
@@ -1991,12 +1995,15 @@ def emit_status_transition_batch_transactional(
     decisions = _emit._decide_authority(requests, read_dir=identity.feature_dir, owned=identity.owned, held=_held_lane(first), repo_root=identity.repo_root)
     # Asset guards run before the lock (FR-006, research R-5).
     asset_verdicts = _emit._asset_guard_verdicts(requests, read_dir=identity.feature_dir, owned=identity.owned, held=_held_lane(first))
-    with _acquire_status_transaction(
-        identity,
-        mission_slug,
-        operation=operation or f"status transition batch {first.wp_id}",
-        capability=capability,
-    ) as txn:
+    with (
+        _emit._actions_until_recorded() as performed,
+        _acquire_status_transaction(
+            identity,
+            mission_slug,
+            operation=operation or f"status transition batch {first.wp_id}",
+            capability=capability,
+        ) as txn,
+    ):
         # One reduce of the coord write surface (NFR-004); the dependency
         # verdict is resolved in-transaction against ``txn.feature_dir``
         # (FR-013) with the declared deps from the primary WP file.
@@ -2016,10 +2023,11 @@ def emit_status_transition_batch_transactional(
             asset_verdicts=asset_verdicts,
         )
         # The edges' actions, once every member's guards passed; a failure writes nothing.
-        performed = _emit._perform_edge_actions(
+        ran = _emit._perform_edge_actions(
             [(request, event) for _prepared, event, request in built], lifecycle=lifecycle, read_dir=identity.feature_dir, owned=identity.owned
         )
-        built = [(replace(prepared, event=event), event, request) for event, (prepared, _old, request) in zip(performed, built, strict=True)]
+        performed.extend(ran)
+        built = [(replace(prepared, event=event), event, request) for event, (prepared, _old, request) in zip(ran, built, strict=True)]
 
         # The batch is one logical lifecycle operation. Persist every lane hop
         # and its annotations with one atomic file replacement so a hard crash

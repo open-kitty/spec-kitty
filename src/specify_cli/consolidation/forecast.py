@@ -61,6 +61,7 @@ from specify_cli.consolidation.preflight import (
     _check_mission_branch,
     mission_branch_check_required,
     refuse_protected_status_target,
+    refuse_unexecutable_land_actions,
 )
 from specify_cli.consolidation.preflight_retarget import (
     merge_record_key,
@@ -292,11 +293,16 @@ def _refuse_protected_status_target_in_forecast(
     #5385 probe RE-POINTED at the new target (``retarget_to``), never skipped.
     """
     if retarget_pair is None:
-        verdict = refuse_protected_status_target(main_repo, mission_slug, lanes_manifest)
+        verdict = refuse_unexecutable_land_actions(main_repo, mission_slug, lanes_manifest) or refuse_protected_status_target(
+            main_repo, mission_slug, lanes_manifest
+        )
     else:
         verdict = retarget_write_branch_refusal(
             mission_branch=lanes_manifest.mission_branch, recorded_target=retarget_pair[0], effective_target=retarget_pair[1]
-        ) or refuse_protected_status_target(main_repo, mission_slug, lanes_manifest, retarget_to=retarget_pair[1])
+        ) or (
+            refuse_unexecutable_land_actions(main_repo, mission_slug, lanes_manifest)
+            or refuse_protected_status_target(main_repo, mission_slug, lanes_manifest, retarget_to=retarget_pair[1])
+        )
     if verdict is None:
         return
     _emit_dry_run_error(

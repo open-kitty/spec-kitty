@@ -76,8 +76,8 @@ def _run(exit_code: int = 0) -> dict[str, Any]:
     return {"run": {"asset": "asset:record-action", "config": {"exit": exit_code}}}
 
 
-def _definition(root: Path, actions: list[dict[str, Any]]) -> Path:
-    """The foundation software-dev, its ``block`` transition carrying *actions*, with the action asset."""
+def _definition(root: Path, actions: list[dict[str, Any]], *, cancel: list[dict[str, Any]] | None = None) -> Path:
+    """The foundation software-dev, its ``block`` transition carrying *actions* (and ``cancel`` its own), with the action asset."""
     definition = root / "supply" / "software-dev"
     shutil.copytree(_FOUNDATION / "missions" / "software-dev", definition)
     shutil.copytree(_FOUNDATION / "lifecycles", definition / "lifecycles")
@@ -91,11 +91,14 @@ def _definition(root: Path, actions: list[dict[str, Any]]) -> Path:
     lifecycle = yaml.safe_load(lifecycle_path.read_text(encoding="utf-8"))
     (block,) = [transition for transition in lifecycle["transitions"] if transition["to"] == "blocked"]
     block["on_transition"] = actions
+    if cancel is not None:
+        (canceling,) = [transition for transition in lifecycle["transitions"] if transition["to"] == "canceled"]
+        canceling["on_transition"] = cancel
     lifecycle_path.write_text(yaml.safe_dump(lifecycle, sort_keys=False), encoding="utf-8")
     return definition
 
 
-def _in_progress_mission(root: Path, actions: list[dict[str, Any]], *, granted: bool = True) -> tuple[Path, Path]:
+def _in_progress_mission(root: Path, actions: list[dict[str, Any]], *, granted: bool = True, cancel: list[dict[str, Any]] | None = None) -> tuple[Path, Path]:
     """The #4899 repository, its WP sent back to ``in_progress``, its Mission recording the definition with *actions*."""
     repo, feature_dir, _sub = _build_in_review_repo(root)
     seed_status_event(
@@ -114,7 +117,7 @@ def _in_progress_mission(root: Path, actions: list[dict[str, Any]], *, granted: 
             execution_mode="worktree",
         ),
     )
-    supply_definitions(repo, [_definition(root, actions)], record=supply_record(trust_assets=granted, actor="qa"))
+    supply_definitions(repo, [_definition(root, actions, cancel=cancel)], record=supply_record(trust_assets=granted, actor="qa"))
     supplied = supplied_definition(repo, "software-dev")
     assert supplied is not None
     freeze_definition(supplied, feature_dir, {"source": "project", "location": ".kittify/mission-types/software-dev"})
@@ -246,4 +249,58 @@ def test_an_ungranted_run_action_is_not_executable_and_never_runs(tmp_path: Path
     output = _flat(refused.stdout)
     assert f"[{TRANSITION_ACTION_NOT_EXECUTABLE}]" in output and "has not granted" in output
     assert _runs(repo) == []
+    assert read_events(feature_dir) == events_before
+
+
+def test_a_land_action_with_a_config_this_core_does_not_honour_is_not_executable(tmp_path: Path) -> None:
+    repo, feature_dir = _in_progress_mission(tmp_path, [{"executor_action": "land", "config": {"strategy": "rebase"}}])
+    incorporation = Incorporation(consolidation_id="01CONSOLIDATION00000000001", content_revision="abc123", target="main")
+    events_before = read_events(feature_dir)
+
+    with pytest.raises(TransitionActionRefused) as refused:
+        emit_status_transition_transactional(
+            TransitionRequest(
+                feature_dir=feature_dir,
+                mission_slug=_PARITY_MISSION_SLUG,
+                wp_id="WP01",
+                to_lane="blocked",
+                actor="consolidate",
+                repo_root=repo,
+                incorporation=incorporation,
+            )
+        )
+
+    assert refused.value.code == TRANSITION_ACTION_NOT_EXECUTABLE and "rebase" in str(refused.value)
+    assert read_events(feature_dir) == events_before
+
+
+def test_a_run_action_naming_a_pack_qualified_asset_is_not_executable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo, feature_dir = _in_progress_mission(tmp_path, [{"run": {"asset": "software-dev::asset:record-action"}}])
+    events_before = read_events(feature_dir)
+    monkeypatch.chdir(repo)
+
+    refused = _move_to_blocked()
+
+    assert refused.exit_code != 0
+    assert f"[{TRANSITION_ACTION_NOT_EXECUTABLE}]" in _flat(refused.stdout) and "pack-qualified" in _flat(refused.stdout)
+    assert _runs(repo) == []
+    assert read_events(feature_dir) == events_before
+
+
+def test_a_batch_whose_later_action_fails_keeps_what_its_earlier_members_ran(tmp_path: Path) -> None:
+    from specify_cli.coordination.status_transition import emit_status_transition_batch_transactional
+
+    repo, feature_dir = _in_progress_mission(tmp_path, [_run(0)], cancel=[_run(4)])
+    events_before = read_events(feature_dir)
+    batch = [
+        TransitionRequest(feature_dir=feature_dir, mission_slug=_PARITY_MISSION_SLUG, wp_id="WP01", to_lane=to, actor="claude", repo_root=repo, reason="batch")
+        for to in ("blocked", "canceled")
+    ]
+
+    with pytest.raises(TransitionActionRefused) as refused:
+        emit_status_transition_batch_transactional(batch)
+
+    assert [outcome.result for outcome in refused.value.outcomes] == ["succeeded", "failed"]
+    assert "Already performed, and not undone: run 'asset:record-action' succeeded" in str(refused.value)
+    assert [run["config"]["exit"] for run in _runs(repo)] == [0, 4]
     assert read_events(feature_dir) == events_before

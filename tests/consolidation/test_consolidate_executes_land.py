@@ -17,9 +17,11 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 from specify_cli.status import read_status_events, resolve_status_read
 from specify_cli.status.transition_action_executor import ACTIONS_RECORD_KEY
+from tests._meta_write_support import record_fixture_acceptance
 from tests.consolidation.characterization_support import _ensure_bootstrapped_home
 from tests.consolidation.test_commit_to_target_stamp_characterization import consolidate
 from tests.integration.single_branch_window_support import TARGET, Mission, build_and_approve, build_template, cli_env, tip
@@ -63,3 +65,41 @@ def test_one_consolidation_executes_every_land_action_it_traverses_as_one_incorp
     revision = incorporations[0]["content_revision"]
     on_target = subprocess.run(["git", "merge-base", "--is-ancestor", revision, TARGET], cwd=mission.repo, check=False).returncode == 0
     assert on_target, f"the incorporated revision {revision} is on {TARGET} ({tip(mission, TARGET)})"
+
+
+def test_an_unexecutable_action_on_the_land_edge_refuses_before_anything_lands(mission: Mission, tmp_path: Path) -> None:
+    build_and_approve(mission, "WP01")
+    build_and_approve(mission, "WP02")
+    _record_land_edge_with_emit(mission, tmp_path)
+    record_fixture_acceptance(mission.repo, mission.slug)  # what `consolidate` below records first, committed on the target
+    target_before = tip(mission, TARGET)
+
+    rc, out = consolidate(mission)
+
+    assert rc != 0, out
+    assert "TRANSITION_ACTION_NOT_EXECUTABLE" in out and "com.acme.work.landed.v1" in out, out
+    assert "nothing was consolidated" in out and "Recording merged work packages" not in out, "refused before the landing, not rolled back after it"
+    assert tip(mission, TARGET) == target_before, "nothing landed"
+    events = read_status_events(resolve_status_read(mission.repo, mission.slug))
+    assert not [event for event in events if str(event.to_lane) == "done"], out
+
+
+def _record_land_edge_with_emit(m: Mission, scratch: Path) -> None:
+    """Re-record the Mission's definition with an ``emit`` added after ``land`` on ``approved -> done``, and commit it."""
+    from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, freeze_definition, load_mission_definition
+
+    recorded = m.repo / "kitty-specs" / m.slug / FROZEN_DEFINITION_DIRNAME
+    copy = scratch / "redefined" / "software-dev"
+    shutil.copytree(recorded, copy)
+    lifecycle_path = next((copy / "lifecycles").glob("*.lifecycle.yaml"))
+    lifecycle = yaml.safe_load(lifecycle_path.read_text(encoding="utf-8"))
+    for transition in lifecycle["transitions"]:
+        if transition.get("on_transition") == [{"executor_action": "land"}]:
+            transition["on_transition"] = [{"executor_action": "land"}, {"emit": "com.acme.work.landed.v1"}]
+    lifecycle_path.write_text(yaml.safe_dump(lifecycle, sort_keys=False), encoding="utf-8")
+    provenance = yaml.safe_load((copy / "provenance.yaml").read_text(encoding="utf-8"))
+    (copy / "provenance.yaml").unlink()
+    shutil.rmtree(recorded)
+    freeze_definition(load_mission_definition(copy), recorded.parent, {k: v for k, v in provenance.items() if k not in ("id", "sha256")})
+    subprocess.run(["git", "add", "-A"], cwd=m.repo, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-qm", "record a land edge that also emits", "--no-verify"], cwd=m.repo, check=True, capture_output=True)

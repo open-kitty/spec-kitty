@@ -1276,6 +1276,64 @@ def pending_done_wp_ids(
     return [wp_id for lane in lanes_manifest.lanes for wp_id in lane.wp_ids if wp_id not in excluded_canceled_wp_ids and lanes.get(wp_id) != _DONE_LANE]
 
 
+def refuse_unexecutable_land_actions(main_repo: Path, mission_slug: str, lanes_manifest: LanesManifest) -> Refused | None:
+    """The refusal the done bookkeeping's land-carrying moves would meet, decided before anything moves; else ``None``.
+
+    Consolidation takes, for each pending WP, the land-carrying edge its recorded
+    lifecycle declares from the WP's state (``done_bookkeeping._mark_wp_merged_done``).
+    An action on that edge this Core cannot perform (an ``emit``, an ungranted or
+    uncarried ``run``) would refuse the move only after the content reached the target,
+    so each such edge's actions are checked here, as the executor checks them, with the
+    incorporation the run will perform standing in (Operator ruling, 28 Dec 2026: an
+    action is established executable before any runs). Nothing runs.
+    """
+    from mission_runtime import MissionArtifactKind, placement_seam
+    from specify_cli.coordination.types import Refused as _Refused
+    from specify_cli.status.emit import TransitionError, _recorded_definition_or_none, _resolve_work_package_lifecycle
+    from specify_cli.status.transition_action_executor import ActionContext, Incorporation, TransitionActionRefused, actions_on, check_executable, land_edges
+
+    feature_dir = placement_seam(main_repo, mission_slug).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK)
+    try:
+        lifecycle = _resolve_work_package_lifecycle(feature_dir)
+    except TransitionError:
+        return None  # the move itself refuses an unreadable record by name
+    edges = land_edges(lifecycle)
+    if not edges:
+        return None
+    lanes = _current_lanes_or_empty(main_repo, mission_slug)
+    pending = [wp_id for lane in lanes_manifest.lanes for wp_id in lane.wp_ids]
+    standing_in = Incorporation(consolidation_id="preflight", content_revision="preflight", target=lanes_manifest.target_branch)
+    definition = _recorded_definition_or_none(feature_dir)
+    checked: set[tuple[str, str]] = set()
+    for wp_id in pending:
+        for edge in edges:
+            if edge[0] != lanes.get(wp_id) or edge in checked:
+                continue
+            checked.add(edge)
+            declared = lifecycle.edges[edge]
+            context = ActionContext(
+                wp_id=wp_id,
+                source=edge[0],
+                target=edge[1],
+                event=declared.event,
+                lifecycle_id=lifecycle.id,
+                definition=definition,
+                repo_root=main_repo,
+                mission_directory=feature_dir,
+                incorporation=standing_in,
+            )
+            try:
+                check_executable(actions_on(lifecycle, *edge), context)
+            except TransitionActionRefused as refusal:
+                return _Refused(
+                    error_code=refusal.code,
+                    message=f"{refusal} Consolidation would land the content and then be refused this move, so nothing was consolidated.",
+                    destination_ref=lanes_manifest.target_branch,
+                    next_step="Supply a definition whose land-carrying edge declares only actions this Core performs, or grant its pack execution for a run.",
+                )
+    return None
+
+
 def refuse_protected_status_target(
     main_repo: Path,
     mission_slug: str,
