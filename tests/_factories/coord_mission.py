@@ -94,6 +94,7 @@ from specify_cli.status.models import Lane, StatusEvent
 from specify_cli.status.store import append_raw_rows_atomic
 from tests._factories import provision_test_charter
 from tests._support.git_template import clone_template
+from tests._support.served_rows import state_created_ledger
 from tests._support.status_seed import seed_status_event
 
 # Explicitly re-annotated: ``specify_cli.*`` is configured ``follow_imports =
@@ -288,6 +289,9 @@ def _coord_mission_from_meta(
     creation_base_sha: str,
 ) -> CoordMission:
     """Build a :class:`CoordMission` from a create outcome's ``meta.json``, asserting *topology*."""
+    # The Mission was really created: its MissionCreated went through the write seam. State that
+    # for the stateless in-process stand-in, so its later lifecycle rows find the ledger (FR-004).
+    state_created_ledger(str(meta["mission_id"]))
     topology_value = meta["topology"]
     if not isinstance(topology_value, str):
         raise AssertionError(f"meta.json topology is not a string: {topology_value!r}")

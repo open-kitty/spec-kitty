@@ -746,6 +746,10 @@ def _emit_tasks_started(
             actor=FINALIZE_TASKS_COMMAND_NAME,
         )
     except Exception as tasks_started_exc:  # noqa: BLE001 — non-blocking emission call (not the write-location resolution above)
+        from specify_cli.status import is_missing_ledger_refusal
+
+        if is_missing_ledger_refusal(tasks_started_exc):
+            raise
         logger.debug("TasksStarted emission skipped: %s", tasks_started_exc)
 
 

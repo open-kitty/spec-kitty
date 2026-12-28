@@ -214,6 +214,17 @@ def _resolve_local_actor() -> str:
     return "cli"
 
 
+def is_missing_ledger_refusal(exc: BaseException) -> bool:
+    """Whether *exc* refuses a lifecycle write because the Mission has no ledger (``MISSION_LEDGER_NOT_FOUND``, FR-004).
+
+    A Mission recorded before Events 13 has none, and only ``agent mission create`` starts one. Callers
+    whose phase writes are otherwise non-blocking let this refusal through, so the command names it.
+    """
+    from specify_cli.status.mission_rows import MissionRowRefused
+
+    return isinstance(exc, MissionRowRefused) and exc.error_code == MissionRowRefused.LEDGER_NOT_FOUND
+
+
 def _record(feature_dir: Path, repo_root: Path, event_type: MissionRowType, payload: Any, *, actor: str, at: str | None = None) -> str:
     """Write one lifecycle row through the Mission-level writers' one door; its minted ``event_id``."""
     from specify_cli.status.mission_rows import record_mission_event
@@ -228,14 +239,37 @@ def emit_mission_created(
     payload: MissionCreatedPayload,
     *,
     actor: str,
+    specify_started: Any | None = None,
 ) -> str:
     """Write the Mission's ``MissionCreated`` row: the one write that starts its ledger (FR-004). Returns its ``event_id``.
 
     *feature_dir* is the Mission directory holding ``meta.json`` (its ``mission_id`` addresses the ledger)
     and the recorded definition. *payload* comes from
-    :func:`specify_cli.core.mission_payload.build_mission_created_payload`.
+    :func:`specify_cli.core.mission_payload.build_mission_created_payload`. *specify_started* (a
+    ``SpecifyStartedPayload``) rides the same write, after ``MissionCreated``: one ordered group, all or
+    nothing, so the specify phase is open from the ledger's first write (#1067).
     """
-    return _record(feature_dir, repo_root, MissionRowType.MISSION_CREATED, payload, actor=actor)
+    from ulid import ULID
+
+    from runtime.next.mission_definition import frozen_definition
+    from specify_cli.mission_metadata import resolve_mission_identity
+    from specify_cli.status.mission_rows import MissionRowRefused, mission_row, record_mission_rows
+    from specify_cli.status.row_definition import mission_row_definition
+
+    mission_id = resolve_mission_identity(feature_dir).mission_id
+    if not mission_id:
+        raise MissionRowRefused(MissionRowRefused.NO_MISSION_ID, f"{feature_dir.name}: meta.json names no mission_id, so the Mission has no ledger")
+    recorded = frozen_definition(feature_dir)
+    if recorded is None:
+        raise MissionRowRefused(MissionRowRefused.NO_DEFINITION, f"{feature_dir.name}: the Mission recorded no definition, so its rows cannot name one")
+    definition = mission_row_definition(recorded)
+    at = now_utc_iso()
+    rows = [mission_row(MissionRowType.MISSION_CREATED, mission_id=mission_id, at=at, definition=definition, payload=payload.to_dict())]
+    if specify_started is not None:
+        rows.append(mission_row(MissionRowType.SPECIFY_STARTED, mission_id=mission_id, at=at, definition=definition, payload=specify_started.to_dict()))
+    event_ids = record_mission_rows(repo_root, mission_id, rows, actor=actor, idempotency_key=f"{mission_id}:{ULID()}")
+    created_id: str = event_ids[0]
+    return created_id
 
 
 #: The phase rows :func:`emit_artifact_phase` writes, by ``event_type``.
@@ -261,6 +295,14 @@ def _phase_payload(event_type: str, fields: dict[str, Any]) -> Any:
         TASKS_COMPLETED: TasksCompletedPayload,
     }
     return models[event_type](**fields)
+
+
+def specify_started_payload(mission_slug: str, *, actor: str, artifact_path: str | None, at: str | None = None) -> Any:
+    """The generated client's ``SpecifyStartedPayload`` (for the create, which sends it with ``MissionCreated``)."""
+    fields: dict[str, Any] = {"mission_slug": mission_slug, "actor": actor, "at": at or now_utc_iso()}
+    if artifact_path is not None:
+        fields["artifact_path"] = artifact_path
+    return _phase_payload(SPECIFY_STARTED, fields)
 
 
 def emit_artifact_phase(
@@ -547,6 +589,8 @@ __all__ = [
     "MISSION_EVENTS_FILENAME",
     "mission_event_log_path",
     "emit_mission_created",
+    "is_missing_ledger_refusal",
+    "specify_started_payload",
     "emit_artifact_phase",
     "emit_wp_created",
     "emit_reviewer_self_approval",

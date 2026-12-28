@@ -618,6 +618,7 @@ def test_emit_spec_plan_phase_events_owned_arm_never_touches_r(monkeypatch: pyte
     fact = _mint_owned_for_setup_plan(tmp_path)
     (fact.mission_dir / "meta.json").write_text(json.dumps({"mission_id": "01J6XW9KQT7M0YB3N4R5CQZ2EX", "mission_slug": "001-docs"}), encoding="utf-8")
     record_mission_type(fact.mission_dir)
+    predetermined_ledger.started("01J6XW9KQT7M0YB3N4R5CQZ2EX")
     spec_file = fact.mission_dir / "spec.md"
     spec_file.write_text("# Spec\n", encoding="utf-8")
 
@@ -962,6 +963,29 @@ def test_emit_result_human_prints_requirement_id_warning_line(capsys: pytest.Cap
     assert "Warning" in output
     assert "FR-099" in output
     assert "line 4" in output
+
+
+def test_setup_plan_phase_rows_of_a_mission_without_a_ledger_are_refused_by_name(tmp_path: Path, predetermined_ledger: Any) -> None:
+    """A Mission recorded before Events 13 has no ledger, and only create starts one (FR-004): setup-plan's
+    phase rows are refused ``MISSION_LEDGER_NOT_FOUND``, raised to the command's error arm, never a debug line."""
+    import json
+
+    from specify_cli.status import MissionRowRefused
+    from tests._support.mission_definition import record_mission_type
+
+    mission_dir = tmp_path / "kitty-specs" / "001-old"
+    mission_dir.mkdir(parents=True)
+    (mission_dir / "meta.json").write_text(json.dumps({"mission_id": "01J6XW9KQT7M0YB3N4R5CQZ2EX", "mission_slug": "001-old"}), encoding="utf-8")
+    record_mission_type(mission_dir)
+    spec_file = mission_dir / "spec.md"
+    spec_file.write_text("# Spec\n", encoding="utf-8")
+
+    with pytest.raises(MissionRowRefused) as refused:
+        seam._emit_spec_plan_phase_events(mission_dir, "001-old", spec_file, tmp_path)
+
+    assert refused.value.error_code == MissionRowRefused.LEDGER_NOT_FOUND
+    assert predetermined_ledger.writes == []
+    assert seam._generic_error_payload(refused.value)["error_code"] == "MISSION_LEDGER_NOT_FOUND"
 
 
 # ---------------------------------------------------------------------------

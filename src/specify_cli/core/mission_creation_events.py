@@ -44,17 +44,18 @@ def _emit_create_events(
     normalized_friendly_name: str,
     spec_file: Path,
 ) -> None:
-    """Write ``MissionCreated`` then ``SpecifyStarted`` to the Mission's ledger.
+    """Write ``MissionCreated`` then ``SpecifyStarted`` to the Mission's ledger, as one write.
 
     ``MissionCreated`` is the one write that starts the ledger (FR-004), addressed by the
     ``mission_id`` and the definition ``feature_dir`` already records. It runs before the create's
     commits, so a create whose commit then fails and keeps its scaffold is resumable (#7494); a
     create rolled back after it leaves a ledger no local Mission names (its rows cannot be taken
-    back). A refused or failed write fails the create (:class:`MissionCreationError`).
-    ``SpecifyStarted`` (#1067) is best-effort, as before: the specify phase entry point.
+    back). ``SpecifyStarted`` (#1067, the specify phase entry point) rides the same write: only
+    ``MissionCreated`` starts a ledger, so it goes first. A refused or failed write fails the create
+    (:class:`MissionCreationError`).
     """
     from specify_cli.core import mission_creation as _mc
-    from specify_cli.status import SPECIFY_STARTED, _resolve_local_actor, emit_artifact_phase, emit_mission_created
+    from specify_cli.status import _resolve_local_actor, emit_mission_created, specify_started_payload
 
     creation_actor = _resolve_local_actor()
     try:
@@ -70,23 +71,16 @@ def _emit_create_events(
             created_at=str(meta[_META_KEY_CREATED_AT]) if meta.get(_META_KEY_CREATED_AT) else None,
             actor=creation_actor,
         )
-        emit_mission_created(feature_dir, resolved_root, payload, actor=creation_actor)
+        specify = specify_started_payload(
+            mission_slug_formatted,
+            actor="spec-kitty mission create",
+            artifact_path=(str(spec_file.relative_to(write_root)) if spec_file.is_relative_to(write_root) else "spec.md"),
+        )
+        emit_mission_created(feature_dir, resolved_root, payload, actor=creation_actor, specify_started=specify)
     except Exception as _created_exc:  # noqa: BLE001 -- every failure of the ledger-starting write fails the create by name
         raise MissionCreationError(
             f"MissionCreated could not be recorded for {mission_slug_formatted!r}, so the Mission has no ledger: {_created_exc}"
         ) from _created_exc
-
-    try:
-        emit_artifact_phase(
-            feature_dir,
-            resolved_root,
-            event_type=SPECIFY_STARTED,
-            mission_slug=mission_slug_formatted,
-            actor="spec-kitty mission create",
-            artifact_path=(str(spec_file.relative_to(write_root)) if spec_file.is_relative_to(write_root) else "spec.md"),
-        )
-    except Exception as _phase_evt_exc:  # noqa: BLE001
-        logger.debug("SpecifyStarted was not recorded for %s: %s", mission_slug_formatted, _phase_evt_exc)
 
 
 def _commit_coord_create_events(

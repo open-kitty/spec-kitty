@@ -749,6 +749,7 @@ def _emit_spec_plan_phase_events(
     try:
         from specify_cli.status import (
             emit_artifact_phase,
+            is_missing_ledger_refusal,
             SPECIFY_COMPLETED,
             PLAN_STARTED,
         )
@@ -769,6 +770,8 @@ def _emit_spec_plan_phase_events(
             actor=SETUP_PLAN_COMMAND_NAME,
         )
     except Exception as _phase_exc:  # noqa: BLE001
+        if is_missing_ledger_refusal(_phase_exc):
+            raise
         logger.debug("Lifecycle phase emission skipped: %s", _phase_exc)
 
 
@@ -820,7 +823,7 @@ def _commit_plan_if_substantive(
     plan_gap = describe_plan_gap(plan_file, frozen_definition(planning_dir))
     if plan_file.exists() and plan_gap is None:
         try:
-            from specify_cli.status import emit_artifact_phase, PLAN_COMPLETED
+            from specify_cli.status import emit_artifact_phase, is_missing_ledger_refusal, PLAN_COMPLETED
 
             emit_artifact_phase(
                 planning_dir,
@@ -831,6 +834,8 @@ def _commit_plan_if_substantive(
                 artifact_path=_mission._branch_tree_relative_path(plan_file, repo_root),
             )
         except Exception as _plan_exc:  # noqa: BLE001
+            if is_missing_ledger_refusal(_plan_exc):
+                raise
             logger.debug("PlanCompleted emission skipped: %s", _plan_exc)
         commit_result = _mission._commit_to_branch(plan_file, mission_slug, "plan", repo_root, target_branch, json_output, owned=owned)
         return commit_result, None, False

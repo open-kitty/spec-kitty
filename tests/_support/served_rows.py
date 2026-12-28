@@ -7,7 +7,7 @@ from typing import Any
 
 from ulid import ULID
 
-__all__ = ["serve_mission_created", "served_history", "served_wire_page"]
+__all__ = ["serve_mission_created", "served_history", "served_wire_page", "state_created_ledger"]
 
 
 def _row(mission_id: str, event_type: str, at: str, payload: Mapping[str, Any]) -> dict[str, Any]:
@@ -45,3 +45,18 @@ def serve_mission_created(ledger: Any, meta: Mapping[str, Any]) -> None:
     payload = {**{field: meta[field] for field in _CREATED_FIELDS}, "mission_number": None, "wp_count": 0}
     mission_id = str(meta["mission_id"])
     ledger.serve("mission_history", mission_id, served_history(mission_id, [("MissionCreated", str(meta["created_at"]), payload)]))
+
+
+def state_created_ledger(mission_id: str) -> None:
+    """State, for the in-process stand-in bound now, that the Mission's ledger exists: its create sent ``MissionCreated``.
+
+    For a factory or test whose Mission was really created (``MissionCreated`` went through the write seam);
+    the stateless stand-in cannot know it. Under the recording stub or the real services it does nothing.
+    """
+    from specify_cli.status import ledger_services
+    from tests._support.ledger_harness import PredeterminedLedger
+
+    seams = ledger_services._seams
+    ledger = getattr(seams[1], "__self__", None) if seams is not None else None
+    if isinstance(ledger, PredeterminedLedger):
+        ledger.started(mission_id)

@@ -30,8 +30,9 @@ REOPENED_AT = "2026-05-01T09:00:00+00:00"
 
 
 @pytest.fixture()
-def completed(tmp_path: Path) -> Path:
-    """A Mission that has merged, so the post-mission guards let an emit through."""
+def completed(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> Path:
+    """A Mission that has merged (and whose ledger exists), so the post-mission guards let an emit through."""
+    predetermined_ledger.started(MISSION_ID)
     feature_dir = tmp_path / "kitty-specs" / "071-completed"
     feature_dir.mkdir(parents=True)
     meta = {"mission_id": MISSION_ID, "mission_slug": feature_dir.name, "slug": feature_dir.name, "merged_at": "2026-04-02T10:00:00+00:00"}

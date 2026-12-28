@@ -123,7 +123,8 @@ def _recorded(ledger: PredeterminedLedger) -> list[Any]:
 
 
 @pytest.fixture()
-def merged(tmp_path: Path) -> Path:
+def merged(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> Path:
+    predetermined_ledger.started(MISSION_ID)
     feature_dir = _merged_mission(tmp_path, merged_at="2026-04-03T10:00:00+00:00")
     record_mission_type(feature_dir)
     return feature_dir

@@ -92,6 +92,12 @@ def _make_mission(
     return feature_dir
 
 
+@pytest.fixture(autouse=True)
+def _ledger_exists(stubbed_events: StubbedEvents) -> None:
+    """The Mission was created under Events 13: its ledger exists, so a later lifecycle row is sent (FR-004)."""
+    stubbed_events.read.serve_ledger(_ULID)
+
+
 def _invoke(repo: Path, *args: str):
     return runner.invoke(mission_type.app, list(args), env={"PWD": str(repo)})
 

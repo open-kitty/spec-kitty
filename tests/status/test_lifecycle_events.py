@@ -73,8 +73,11 @@ _MISSION_ID = "01J6XW9KQT7M0YB3N4R5CQZ2EX"
 
 
 @pytest.fixture()
-def mission_dir(tmp_path: Path) -> Path:
+def mission_dir(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> Path:
+    """A created Mission: its ledger exists (stated for the stand-in), so its later lifecycle rows are sent (FR-004)."""
     from tests._support.mission_definition import record_mission_type
+
+    predetermined_ledger.started(_MISSION_ID)
 
     fd = tmp_path / "kitty-specs" / "demo-mission"
     fd.mkdir(parents=True)

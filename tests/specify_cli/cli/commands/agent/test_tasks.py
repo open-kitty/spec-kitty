@@ -370,6 +370,7 @@ def test_move_task_self_review_fallback_without_agent_records_operator(tmp_path:
     # The self-approval row is addressed by the Mission's id and names its recorded definition.
     (feature_dir / "meta.json").write_text(json.dumps({"mission_id": "01J6XW9KQT7M0YB3N4R5CQZ2EX", "mission_slug": mission_slug}), encoding="utf-8")
     record_mission_type(feature_dir)
+    predetermined_ledger.started("01J6XW9KQT7M0YB3N4R5CQZ2EX")
 
     with setup_mocked_env(
         tmp_path,

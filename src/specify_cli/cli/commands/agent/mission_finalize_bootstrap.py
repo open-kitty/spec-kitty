@@ -1002,5 +1002,9 @@ def _emit_local_canonical_events(
             wp_count=len(work_packages),
         )
     except Exception as local_wp_exc:  # noqa: BLE001 — non-blocking emission
+        from specify_cli.status import is_missing_ledger_refusal
+
+        if is_missing_ledger_refusal(local_wp_exc):
+            raise
         if not json_output:
             _mf.console.print(f"[yellow]Warning:[/yellow] WPCreated/TasksCompleted were not recorded: {local_wp_exc}")
