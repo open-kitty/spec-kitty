@@ -9,23 +9,26 @@ launcher resolves the repository's main working tree itself, so any checkout of 
 be passed.
 
 One launcher serves the process (a CLI invocation). :func:`bound_launcher` replaces it for a scope:
-tests bind the launcher of the real pinned services they started, and no other route exists. There
-is no fallback: when the services cannot be started the launcher's refusal propagates by name.
+tests bind the launcher of the real pinned services they started. :func:`bound_seams` replaces the
+seams themselves for a scope: a test whose Mission is only setup binds seams that answer with
+predetermined, contract-conformant responses. No other route exists. There is no fallback: when the
+services cannot be started the launcher's refusal propagates by name.
 """
 
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from specify_cli.services.launcher import ServiceLauncher, read_endpoint_for, write_endpoint_for
 from specify_cli.status.read_client import EventsReadClient
 from specify_cli.status.write_client import EventsWriteClient
 
-__all__ = ["bound_launcher", "ledger_launcher", "read_seam", "write_seam"]
+__all__ = ["bound_launcher", "bound_seams", "ledger_launcher", "read_seam", "write_seam"]
 
 _launcher: ServiceLauncher | None = None
+_seams: tuple[Callable[[Path], EventsWriteClient], Callable[[Path], EventsReadClient]] | None = None
 
 
 def ledger_launcher() -> ServiceLauncher:
@@ -48,11 +51,27 @@ def bound_launcher(launcher: ServiceLauncher) -> Iterator[ServiceLauncher]:
         _launcher = previous
 
 
+@contextlib.contextmanager
+def bound_seams(write: Callable[[Path], EventsWriteClient], read: Callable[[Path], EventsReadClient]) -> Iterator[None]:
+    """Make *write* and *read* the seam factories for the scope (by repository root), restoring the previous ones after."""
+    global _seams
+    previous = _seams
+    _seams = (write, read)
+    try:
+        yield
+    finally:
+        _seams = previous
+
+
 def write_seam(repo_root: Path) -> EventsWriteClient:
     """The write seam for the repository of *repo_root*; the endpoint is resolved (and the service started) on use."""
+    if _seams is not None:
+        return _seams[0](repo_root)
     return EventsWriteClient(lambda: write_endpoint_for(repo_root, launcher=ledger_launcher()))
 
 
 def read_seam(repo_root: Path) -> EventsReadClient:
     """A read seam for the repository of *repo_root*: one per invocation, so its overview cache never outlives a write."""
+    if _seams is not None:
+        return _seams[1](repo_root)
     return EventsReadClient(lambda: read_endpoint_for(repo_root, launcher=ledger_launcher()))
