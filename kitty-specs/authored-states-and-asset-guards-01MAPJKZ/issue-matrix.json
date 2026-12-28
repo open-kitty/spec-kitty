@@ -12,6 +12,18 @@
       "verdict": "not-applicable",
       "wp": null
     },
+    "#261": {
+      "evidence_ref": "spec-kitty-events #261: Events-side change consumed by S1b-alpha through the Events 13.0.0 contract (cited for context in WP05/WP06/WP15)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#352": {
       "evidence_ref": "spec-kitty-events #352, another repository: macOS natives dropped; cited by WP12 (macOS needs Java 25)",
       "fr": null,
