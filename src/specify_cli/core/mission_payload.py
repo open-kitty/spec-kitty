@@ -69,6 +69,7 @@ def build_mission_created_payload(
     display_name = (friendly_name or "").strip() or default_mission_display_name(mission_slug)
     tldr = (purpose_tldr or "").strip() or display_name
     context = (purpose_context or "").strip() or default_mission_purpose_context(display_name, target_branch)
+    optional = {"actor": actor} if actor is not None else {}
     return MissionCreatedPayload(
         mission_slug=mission_slug,
         mission_number=mission_number,
@@ -79,5 +80,5 @@ def build_mission_created_payload(
         purpose_tldr=tldr,
         purpose_context=context,
         created_at=created_at or now_utc_iso(),
-        actor=actor,
+        **optional,
     )

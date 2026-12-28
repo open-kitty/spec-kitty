@@ -89,6 +89,7 @@ from specify_cli.core.mission_creation import create_mission_core
 from specify_cli.decisions import store as decision_store
 from specify_cli.decisions.models import DecisionStatus, IndexEntry, OriginFlow
 from specify_cli.missions._read_path_resolver import CoordState, probe_coord_state
+from specify_cli.status.lifecycle_events import MISSION_CREATED, SPECIFY_STARTED
 from specify_cli.status.models import Lane, StatusEvent
 from specify_cli.status.store import append_raw_rows_atomic
 from tests._factories import provision_test_charter
@@ -542,11 +543,41 @@ def _ensure_root_log_committed(coord: CoordMission) -> None:
         return
 
     content = _read_coordination_log_blob(coord)
-    if content is None:
-        raise AssertionError("neither the root checkout nor the coordination branch carries the creation events")
+    if not content or not content.strip():
+        # Creation rows now go to the Events services (WP15), so create leaves no row in
+        # either log. A pre-fix Mission is one an earlier release made, which wrote them here.
+        content = _legacy_creation_rows(coord)
     root_log.parent.mkdir(parents=True, exist_ok=True)
     root_log.write_text(content, encoding="utf-8")
     _commit_root_events(coord, f"chore({coord.mission_dir_name}): fixture root log (carried from coordination)")
+
+
+def _legacy_creation_rows(coord: CoordMission) -> str:
+    """``MissionCreated`` and ``SpecifyStarted`` as releases before Events 13 wrote them to the status log."""
+    mission_id = _read_mission_id(coord)
+    at = now_utc_iso()
+    rows = [
+        (MISSION_CREATED, {"mission_slug": coord.mission_dir_name, "mission_type": "software-dev", "target_branch": coord.target_branch, "wp_count": 0}),
+        (SPECIFY_STARTED, {"mission_slug": coord.mission_dir_name, "actor": "spec-kitty mission create", "at": at}),
+    ]
+    lines = [
+        json.dumps(
+            {
+                "event_id": str(_ulid_mod.ULID()),
+                "event_type": event_type,
+                "aggregate_id": mission_id,
+                "aggregate_type": "Mission",
+                "schema_version": "5.0.0",
+                "timestamp": at,
+                "payload": payload,
+                "project_uuid": None,
+                "project_slug": None,
+            },
+            sort_keys=True,
+        )
+        for event_type, payload in rows
+    ]
+    return "".join(line + "\n" for line in lines)
 
 
 def _reset_coordination_branch_to_precreate(coord: CoordMission) -> None:

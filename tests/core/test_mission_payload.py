@@ -1,9 +1,8 @@
 """Tests for the canonical ``MissionCreated`` payload builder (#2270).
 
-The local lifecycle emitter and (historically) the sync emitter both build
-through :mod:`specify_cli.core.mission_payload` so their wire shapes cannot
-drift. These tests pin that shape directly at the builder, including the
-optional 8.0.0 ``actor`` WHO field (#75).
+Mission creation builds the payload through :mod:`specify_cli.core.mission_payload`, as the
+generated Events client's ``MissionCreatedPayload``. These tests pin its sent shape
+(``to_dict()``, what the row carries) at the builder, including the optional ``actor`` WHO field (#75).
 """
 
 from __future__ import annotations
@@ -25,11 +24,10 @@ def _build(**overrides):
         "target_branch": "main",
         "mission_type": "software-dev",
         "wp_count": 2,
-        "mission_id": "01ULIDEXAMPLE0000000000000",
         "mission_number": None,
     }
     kwargs.update(overrides)
-    return build_mission_created_payload(**kwargs)
+    return build_mission_created_payload(**kwargs).to_dict()
 
 
 def test_actor_absent_from_wire_shape_when_not_given() -> None:
@@ -56,8 +54,8 @@ def test_defaults_are_derived_when_optionals_omitted() -> None:
 def test_empty_actor_is_rejected_at_the_builder_boundary() -> None:
     """An empty-string actor is not a valid identity: the model rejects it.
 
-    ``MissionCreatedPayload.actor`` carries ``min_length=1`` — the same
-    producer-time validation every other field gets (#1198/#1200). The emit
+    The contract's ``MissionCreatedPayload.actor`` carries ``minLength: 1``, so the
+    generated model refuses it before anything is sent. The emit
     site never produces this shape (its fallback is ``"cli"``); this pins the
     builder against emitting an unrenderable WHO.
     """
