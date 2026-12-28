@@ -32,6 +32,8 @@ PACKAGES = ("spec-kitty-events",)
 #: names a release index, the lock's source and wheel hash.
 PERMITTED_PACKAGES = ("openkitty-events-mission-status-client", "openkitty-events-mission-write-client")
 RETIRED_PACKAGES = ("spec-kitty-runtime",)
+#: Packages this project releases itself; an emergency override of one never ships.
+OWN_PACKAGE_PREFIXES = ("spec-kitty-", "openkitty-events-")
 INSTALLED_DRIFT_REMEDIATION = "Run `uv sync --extra test --extra lint` before collecting release evidence."
 
 
@@ -353,14 +355,15 @@ def collect_override_issues(overrides: Iterable[str]) -> list[str]:
     issues: list[str] = []
     for entry in overrides:
         req = parse_requirement(entry)
-        if req.name.startswith("spec-kitty-"):
+        if req.name.lower().startswith(OWN_PACKAGE_PREFIXES):
             issues.append(f"Emergency override still present for {req.name}: {entry}. Release pins must align without tool.uv override-dependencies.")
     return issues
 
 
 def _named_packages(manifest: dict[str, object], dependencies: Iterable[str], lockfile: dict[str, object]) -> set[str]:
     """Every package name the manifest, the CLI dependencies or the lock carries, lower-cased."""
-    names = {str(entry.get("package", "")).lower() for entry in manifest.get("packages", []) or [] if isinstance(entry, dict)}
+    entries = manifest.get("packages")
+    names = {str(entry.get("package", "")).lower() for entry in entries if isinstance(entry, dict)} if isinstance(entries, list) else set()
     names |= {parse_requirement(raw).name.lower() for raw in dependencies}
     tables = lockfile.get("package")
     names |= {str(entry.get("name", "")).lower() for entry in tables if isinstance(entry, dict)} if isinstance(tables, list) else set()

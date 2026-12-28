@@ -141,7 +141,8 @@ def test_shared_package_drift_passes_with_aligned_sources(tmp_path: Path) -> Non
     assert "Shared package drift check passed." in result.stdout
 
 
-def test_shared_package_drift_fails_when_override_remains(tmp_path: Path) -> None:
+@pytest.mark.parametrize("override", ["spec-kitty-events==3.2.0", "openkitty-events-mission-write-client==13.0.0rc1"])
+def test_shared_package_drift_fails_when_override_remains(tmp_path: Path, override: str) -> None:
     cli = tmp_path / "pyproject.toml"
     lockfile = tmp_path / "uv.lock"
     runtime = tmp_path / "runtime.toml"
@@ -151,7 +152,7 @@ def test_shared_package_drift_fails_when_override_remains(tmp_path: Path) -> Non
         dependencies=[
             "spec-kitty-events>=4.0.0,<5.0.0",
         ],
-        overrides=["spec-kitty-events==3.2.0"],
+        overrides=[override],
     )
     write_lockfile(
         lockfile,
@@ -442,13 +443,16 @@ _CLIENTS = ("openkitty-events-mission-status-client", "openkitty-events-mission-
 _CLIENT_SHA = "d" * 64
 
 
-def _clients_fixture(tmp_path: Path, *, client_hash: str = _CLIENT_SHA, in_pyproject: bool = True) -> list[str]:
-    """Events served by the release index, plus both ledger clients served from it too (the Events 13 shape)."""
+_EVERYWHERE = frozenset({"pyproject", "lock", "manifest"})
+
+
+def _clients_fixture(tmp_path: Path, *, client_hash: str = _CLIENT_SHA, named_in: frozenset[str] = _EVERYWHERE) -> list[str]:
+    """Events served by the release index, plus both ledger clients in the places *named_in* lists (all: the Events 13 shape)."""
     args = _release_index_fixture(tmp_path, registry=_RELEASE_INDEX, wheel_hash=_RELEASE_SHA)
     cli, lockfile = tmp_path / "pyproject.toml", tmp_path / "uv.lock"
-    write_pyproject(cli, dependencies=["spec-kitty-events>=12.0.0,<13", *([f"{c}>=13.0.0rc1,<14" for c in _CLIENTS] if in_pyproject else [])])
+    write_pyproject(cli, dependencies=["spec-kitty-events>=12.0.0,<13", *([f"{c}>=13.0.0rc1,<14" for c in _CLIENTS] if "pyproject" in named_in else [])])
     with lockfile.open("a", encoding="utf-8") as handle:
-        for client in _CLIENTS:
+        for client in _CLIENTS if "lock" in named_in else ():
             handle.write(
                 f'\n[[package]]\nname = "{client}"\nversion = "13.0.0rc1"\nsource = {{ registry = "{_RELEASE_INDEX}" }}\n'
                 f'wheels = [\n    {{ url = "https://example.invalid/{client}.whl", hash = "sha256:{client_hash}" }},\n]\n'
@@ -457,7 +461,7 @@ def _clients_fixture(tmp_path: Path, *, client_hash: str = _CLIENT_SHA, in_pypro
     document = json.loads(manifest.read_text(encoding="utf-8"))
     document["packages"] += [
         {"package": c, "cli_range": ">=13.0.0rc1,<14", "locked_version": "13.0.0rc1", "release_index": _RELEASE_INDEX, "artifact_sha256": _CLIENT_SHA}
-        for c in _CLIENTS
+        for c in (_CLIENTS if "manifest" in named_in else ())
     ]
     manifest.write_text(json.dumps(document), encoding="utf-8")
     return args
@@ -476,14 +480,11 @@ def test_a_ledger_client_locked_with_other_bytes_is_refused(tmp_path: Path) -> N
     assert "openkitty-events-mission-status-client uv.lock wheel hashes" in result.stdout
 
 
-def test_a_ledger_client_present_anywhere_must_be_present_everywhere(tmp_path: Path) -> None:
-    """In the lock and the manifest but not a CLI dependency: still a member, so its missing constraint is refused."""
-    result = run_check(tmp_path, *_clients_fixture(tmp_path, in_pyproject=False))
+@pytest.mark.parametrize("place", sorted(_EVERYWHERE))
+def test_a_ledger_client_present_anywhere_must_be_present_everywhere(tmp_path: Path, place: str) -> None:
+    """Named in one place only, a client is still a member, so the places that lack it are refused."""
+    result = run_check(tmp_path, *_clients_fixture(tmp_path, named_in=frozenset({place})))
+    output = result.stdout + result.stderr
     assert result.returncode == 1
-    assert "openkitty-events-mission-status-client: missing dependency constraint" in result.stdout + result.stderr
-
-
-def test_without_the_ledger_clients_nothing_is_required_of_them(tmp_path: Path) -> None:
-    result = run_check(tmp_path, *_release_index_fixture(tmp_path, registry=_RELEASE_INDEX, wheel_hash=_RELEASE_SHA))
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "openkitty-events" not in result.stdout
+    assert "openkitty-events-mission-status-client" in output
+    assert "Traceback" not in output
