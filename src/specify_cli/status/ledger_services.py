@@ -1,0 +1,58 @@
+"""The composition root of Core's ledger seams: the write and read seams bound to the service launcher (#6195).
+
+Every Core writer and reader of a Mission's ledger asks here for its seam; nothing else constructs an
+:class:`~specify_cli.status.write_client.EventsWriteClient` or
+:class:`~specify_cli.status.read_client.EventsReadClient` for production use. The seams reach the
+services through :class:`~specify_cli.services.launcher.ServiceLauncher`, which starts or reuses the
+repository's instance and returns only an endpoint that passed its ready and identity checks; the
+launcher resolves the repository's main working tree itself, so any checkout of the repository may
+be passed.
+
+One launcher serves the process (a CLI invocation). :func:`bound_launcher` replaces it for a scope:
+tests bind the launcher of the real pinned services they started, and no other route exists. There
+is no fallback: when the services cannot be started the launcher's refusal propagates by name.
+"""
+
+from __future__ import annotations
+
+import contextlib
+from collections.abc import Iterator
+from pathlib import Path
+
+from specify_cli.services.launcher import ServiceLauncher, read_endpoint_for, write_endpoint_for
+from specify_cli.status.read_client import EventsReadClient
+from specify_cli.status.write_client import EventsWriteClient
+
+__all__ = ["bound_launcher", "ledger_launcher", "read_seam", "write_seam"]
+
+_launcher: ServiceLauncher | None = None
+
+
+def ledger_launcher() -> ServiceLauncher:
+    """The process's launcher: the bound one, else one created on first use."""
+    global _launcher
+    if _launcher is None:
+        _launcher = ServiceLauncher()
+    return _launcher
+
+
+@contextlib.contextmanager
+def bound_launcher(launcher: ServiceLauncher) -> Iterator[ServiceLauncher]:
+    """Bind *launcher* as the process's launcher for the scope, restoring the previous one after."""
+    global _launcher
+    previous = _launcher
+    _launcher = launcher
+    try:
+        yield launcher
+    finally:
+        _launcher = previous
+
+
+def write_seam(repo_root: Path) -> EventsWriteClient:
+    """The write seam for the repository of *repo_root*; the endpoint is resolved (and the service started) on use."""
+    return EventsWriteClient(lambda: write_endpoint_for(repo_root, launcher=ledger_launcher()))
+
+
+def read_seam(repo_root: Path) -> EventsReadClient:
+    """A read seam for the repository of *repo_root*: one per invocation, so its overview cache never outlives a write."""
+    return EventsReadClient(lambda: read_endpoint_for(repo_root, launcher=ledger_launcher()))
