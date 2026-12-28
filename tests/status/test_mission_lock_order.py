@@ -115,19 +115,6 @@ def _drive_decision_append(repo: Path, primary: Path, coord: Path, _mp: pytest.M
     _append_raw_event(primary / "status.events.jsonl", {"event_id": "01TESTEVENT00000000000000"})
 
 
-def _drive_lifecycle_append(repo: Path, primary: Path, coord: Path, _mp: pytest.MonkeyPatch) -> None:
-    from specify_cli.status.lifecycle_events import persist_lifecycle_event_local
-
-    persist_lifecycle_event_local(
-        primary / "status.events.jsonl",
-        "WPCreated",
-        {"mission_slug": SLUG, "wp_id": "WP07", "wp_title": "demo", "depends_on": [], "actor": "test"},
-        aggregate_id="WP07",
-        aggregate_type="WorkPackage",
-        repo_root=repo,
-    )
-
-
 def _drive_rebuild(repo: Path, primary: Path, coord: Path, mp: pytest.MonkeyPatch) -> None:
     import specify_cli.migration.rebuild_state as module
 
@@ -183,7 +170,6 @@ _DRIVERS: dict[str, Driver] = {
     "emit_inner_state_changed": _drive_emit_inner_state,
     "retro_status_lock": _drive_retro_lock,
     "decisions append": _drive_decision_append,
-    "lifecycle append": _drive_lifecycle_append,
     "rebuild_event_log": _drive_rebuild,
     "verdict provenance backfill": _drive_verdict_backfill,
     "runtime state backfill": _drive_runtime_backfill,

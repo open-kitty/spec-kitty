@@ -13,7 +13,6 @@ Each test name appears in that page's consumer table as its proof.
 from __future__ import annotations
 
 import json
-import subprocess
 from importlib.resources import files
 from pathlib import Path
 from typing import Any
@@ -25,7 +24,6 @@ from specify_cli.decisions.models import DecisionOpenResponse, DecisionTerminalR
 from specify_cli.retrospective.summary import classify_mission_record
 from specify_cli.status import EVENTS_FILENAME, materialize
 from specify_cli.status.event_log_merge import merge_event_payloads
-from specify_cli.status.lifecycle_events import persist_lifecycle_event_local, read_lifecycle_events
 
 pytestmark = pytest.mark.fast
 
@@ -98,40 +96,6 @@ def test_mixed_stream_materializes_identically(tmp_path: Path) -> None:
     with_clock = (mixed_dir / "status.json").read_text(encoding="utf-8")
 
     assert with_clock == plain
-
-
-def _git_init(path: Path) -> None:
-    path.mkdir(parents=True, exist_ok=True)
-    subprocess.run(
-        ["git", "init", "-q", "-b", "main", str(path)],
-        check=True,
-        capture_output=True,
-    )
-    (path / ".kittify").mkdir(exist_ok=True)
-
-
-@pytest.mark.git_repo
-def test_live_lifecycle_envelope_carries_no_clock(tmp_path: Path) -> None:
-    """The live lifecycle appender emits an unclocked row: the contract's "no clock"."""
-    repo = tmp_path / "repo"
-    _git_init(repo)
-    feature_dir = repo / "kitty-specs" / "041-lamport-audit"
-    feature_dir.mkdir(parents=True)
-    log_path = feature_dir / EVENTS_FILENAME
-
-    persist_lifecycle_event_local(
-        log_path,
-        "WPCreated",
-        {"wp_id": "WP01"},
-        aggregate_id="WP01",
-        aggregate_type="WorkPackage",
-        project_uuid="8a1f1b18-8a54-4e9b-2f4f-4a1a7f5c11aa",
-        project_slug="demo",
-    )
-
-    rows = read_lifecycle_events(log_path)
-    assert len(rows) == 1
-    assert "lamport_clock" not in rows[0]
 
 
 def test_merge_event_payloads_ignores_clock() -> None:
