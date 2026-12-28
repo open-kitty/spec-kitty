@@ -1,7 +1,7 @@
 # CLI acceptance scenarios
 
-Gherkin scenarios that check what the `spec-kitty` CLI promises its users. They run
-every night against the CLI built from the commit, on Linux, macOS and Windows, through
+Gherkin scenarios that check what the `spec-kitty` CLI does for its users. They run
+every night against the CLI built from the commit, on Linux and Windows, through
 the Cucumber-JVM runner in [`acceptance-jvm/`](../../acceptance-jvm/README.md).
 
 How to write, run and debug them:
@@ -145,9 +145,10 @@ CLI-managed state (ADR 2026-10-15-1, decision 6). A planned Mission lives on the
 
 ## Ownership
 
-QA (spec-kitty-qa) and core share this folder: a change here asks both for review
-(`.github/CODEOWNERS`). The runner, step definitions and driver in `acceptance-jvm/` are
-core's. See [ADR 2026-10-15-1](../../docs/adr/4.x/2026-10-15-1-qa-and-core-share-the-acceptance-scenarios-and-absorb-engineering-tests-through-a-ledger.md).
+Core owns this folder, and the runner, step definitions and driver in `acceptance-jvm/`.
+spec-kitty-qa, which shared the scenarios, is retired (Operator, 28 December 2026). A change
+here asks the people `.github/CODEOWNERS` lists for review; that review is advisory and no test
+checks the rows. See [ADR 2026-10-15-1](../../docs/adr/4.x/2026-10-15-1-qa-and-core-share-the-acceptance-scenarios-and-absorb-engineering-tests-through-a-ledger.md).
 
 ## Absorbed engineering tests
 
@@ -160,20 +161,20 @@ move a test: [test-pyramid rebalance plan](../../docs/development/testing/test-p
 
 | Tag | Rule |
 |-----|------|
-| `@promise:<id>` | Names the product promise the scenario checks. `<id>` matches `[A-Za-z0-9][A-Za-z0-9._-]*`, for example `PR-CLI-INIT-001`. Not repeated on one scenario. This repository checks the shape only. |
 | `@wip` | Scenario is being drafted or fixed. Needs `@wip-owner:<handle>` and `@wip-since:<YYYY-MM-DD>` (a valid date). |
 | `@wip-owner:<handle>` | Who owns the draft. `<handle>` matches `[A-Za-z0-9][A-Za-z0-9._-]*`. |
 | `@wip-since:<YYYY-MM-DD>` | Date the scenario was marked `@wip`. |
 | `@manual` | Never runs automatically. |
 | `@defect:<issue>` | Links a known defect. `<issue>` is a positive integer. |
-| `@qa:<ref>` | Reference for the QA repository. `<ref>` uses the identifier character set above. |
+| `@qa:<ref>` | The source a draft was converted from. Kept only for the three S7 drafts (issue #8674); nothing reads it and no new scenario takes it. `<ref>` uses the identifier character set above. |
 | `@<bare>` | Any bare tag matching `[A-Za-z0-9][A-Za-z0-9_-]*`, with no `:`. |
 
-Any other tag containing `:` is an unknown prefixed tag and is an error.
+Any other tag containing `:` is an unknown prefixed tag and is an error. That includes
+`@promise:<id>`, retired with spec-kitty-qa; no scenario carried one.
 
 Every scenario except those tagged `@wip` or `@manual` gates the nightly. `@wip`
 scenarios run without failing it. Tags on a `Feature` or `Rule` apply to all scenarios
 under it; tags on an `Examples:` block apply to the rows of that table.
 
 The per-PR check in `tests/architectural/test_scenario_contract.py` enforces this
-vocabulary and the ownership rules.
+vocabulary.

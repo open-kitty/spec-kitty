@@ -16,7 +16,7 @@ related:
 
 # Test-pyramid rebalance plan
 
-**Status:** proposed with [ADR 2026-10-15-1](../../adr/4.x/2026-10-15-1-qa-and-core-share-the-acceptance-scenarios-and-absorb-engineering-tests-through-a-ledger.md); QA and core agree it there. Epic [#6101](https://github.com/open-kitty/spec-kitty/issues/6101).
+**Status:** governed by [ADR 2026-10-15-1](../../adr/4.x/2026-10-15-1-qa-and-core-share-the-acceptance-scenarios-and-absorb-engineering-tests-through-a-ledger.md); that record is Accepted as amended on 28 December 2026 (spec-kitty-qa is retired, Core alone owns the scenarios). Epic [#6101](https://github.com/open-kitty/spec-kitty/issues/6101).
 
 **Reader:** anyone adding, moving or deleting a test, who needs to know which layer it belongs in and what has to happen before an end-to-end test may be deleted.
 
@@ -40,7 +40,7 @@ Ask in order and stop at the first yes.
 1. **Does it check one function, class or file transformation, with no git and no CLI process?** Unit test, in the module's tree.
 2. **Does it check a rule about the code base or CI config?** Architectural gate.
 3. **Does it need internals:** a monkeypatch or fake collaborator, an injected fault, a race, an internal module called directly, a private environment flag, or state files written by hand (`meta.json`, `status.events.jsonl`, `lanes.json`, anything under `.kittify/`)? Integration test. It stays pytest.
-4. **Can a user reach the arrange with the CLI and plain git, and see the outcome as exit code, output, files or git state?** Acceptance scenario. If it restates a promise, QA can tag it `@promise:<id>`.
+4. **Can a user reach the arrange with the CLI and plain git, and see the outcome as exit code, output, files or git state?** Acceptance scenario.
 5. **Otherwise** (it needs the source tree, an older wheel, a concurrency barrier, timing): engineering e2e test.
 
 Two rules from the ADRs bound step 4:

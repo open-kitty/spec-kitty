@@ -17,35 +17,33 @@ related:
 
 # CLI Acceptance Scenarios (Cucumber-JVM nightly)
 
-The acceptance scenarios check what the `spec-kitty` CLI promises its users, from the
+The acceptance scenarios check what the `spec-kitty` CLI does for its users, from the
 outside. They run the CLI built from the commit as a separate process and look only at
-what a user would see: files, exit codes and git state. A broken promise turns the
-nightly red on every supported operating system.
+what a user would see: files, exit codes and git state. A broken behaviour turns the
+nightly red on every operating system it runs on.
 
 | Part | Location |
 |------|----------|
 | Scenarios (Gherkin) | `tests/scenarios/<area>/*.feature` |
 | Runner, step definitions, driver | `acceptance-jvm/` (Gradle, Cucumber-JVM 7, Java 25) |
 | Nightly job | `acceptance-bdd` in `.github/workflows/ci-nightly.yml` |
-| Decision records | ADR `2026-10-11-3` (acceptance testing and BDD support), ADR `2026-10-13-1` (promise links, per-PR check, evidence), ADR `2026-10-15-1` (ownership and absorption) |
+| Decision records | ADR `2026-10-11-3` (acceptance testing and BDD support), ADR `2026-10-13-1` (tag vocabulary, per-PR check, evidence), ADR `2026-10-15-1` (ownership, absorption, escalation); each carries an amendment of 28 December 2026 |
 | Absorbed engineering tests | the `Absorbs` line in each feature file's header comment |
 
 ## Who owns what
 
-| Part | Owners | Review |
-|------|--------|--------|
-| Scenarios, this guide | QA (spec-kitty-qa) and core | a scenario change asks a QA owner and a core owner (`.github/CODEOWNERS`) |
-| Runner, step definitions, driver, fixture builders (`acceptance-jvm/`) | core | core |
-| Promise pages, promise index, trace lint, Allure report | spec-kitty-qa | spec-kitty-qa |
+Core owns all of it: the scenarios, this guide, the runner, the step definitions, the driver and
+the fixture builders. The scenarios were shared with spec-kitty-qa until it was retired (Operator,
+28 December 2026; ADR `2026-10-15-1`, amendment of that date). Core reads the results itself: a
+red gating pass fails the nightly run, which the release gate reads, and files one P0 issue.
 
-QA drafts a scenario from a promise and lands it as `@wip`; an engineer binds its steps and adds
-a positive control; `@wip` comes off in a pull request a QA owner and a core owner reviewed.
-`tests/architectural/test_scenario_contract.py` checks the CODEOWNERS rules on every pull
-request. Requiring code-owner review on GitHub is a repository setting, not set today.
+An engineer writes a scenario, binds its steps and adds a positive control. A scenario that is
+not ready lands as `@wip`. A change under `tests/scenarios/` asks the people `.github/CODEOWNERS`
+lists for review; that review is advisory, and no test checks the rows.
 
 ## Write a scenario
 
-1. Pick a promise the CLI makes to its users, such as a sentence from a command's
+1. Pick a behaviour the CLI offers its users, such as a sentence from a command's
    `--help` text. Name it in the scenario file's maintainer notes.
 2. Write the scenario from the user's point of view: what they have, what they run,
    what they get. Leave test mechanics out of the `Feature` and `Scenario` text.
@@ -80,7 +78,7 @@ an agent authors, the code a work package's implementer writes, a reviewer's fee
 outside the repository, and plain files a user edits in git. It never writes CLI-managed
 state.
 
-There is one narrow, documented exception, for a promise whose subject *is* the state the
+There is one narrow, documented exception, for a behaviour whose subject *is* the state the
 CLI reduces: a scenario that checks how the status log's ordering is honoured may plant a
 row as a teammate's `git pull` delivers it. `MissionLifecycle.plantFutureStampedApproval`
 restamps a work package's `approved` row to a fixed ten minutes into the future and commits
@@ -111,38 +109,24 @@ dirty one ([#7342](https://github.com/open-kitty/spec-kitty/issues/7342)).
 
 | Tag | Rule |
 |-----|------|
-| `@promise:<id>` | Names the promise the scenario checks. `<id>` matches `[A-Za-z0-9][A-Za-z0-9._-]*`, for example `PR-CLI-INIT-001`. Not repeated on one scenario. |
 | `@wip` | Draft or under repair. Needs `@wip-owner:<handle>` and `@wip-since:<YYYY-MM-DD>`. Runs in the separate non-gating `acceptance-bdd-wip` nightly job, which never fails a leg and nothing waits on (#7492); a red `@wip` pass shows as a warning on the run. |
 | `@wip-owner:<handle>` | Owner of the draft. `<handle>` matches `[A-Za-z0-9][A-Za-z0-9._-]*`. |
 | `@wip-since:<YYYY-MM-DD>` | Date the scenario was marked `@wip`. |
 | `@manual` | Never runs automatically. |
 | `@defect:<issue>` | Links a known defect. `<issue>` is a positive integer. |
-| `@qa:<ref>` | Reference for the QA repository. `<ref>` uses the identifier character set. |
+| `@qa:<ref>` | The source a draft was converted from. Kept only for the three S7 drafts (issue #8674); nothing reads it and no new scenario takes it. `<ref>` matches `[A-Za-z0-9][A-Za-z0-9._-]*`. |
 | `@<bare>` | Bare tag matching `[A-Za-z0-9][A-Za-z0-9_-]*`, with no `:`. |
 | none | Runs in the gating nightly. A failure fails that OS leg. |
 
-Any other tag containing `:` is an error. Tags on a `Feature` or `Rule` apply to every
+Any other tag containing `:` is an error (`UNKNOWN_PREFIXED_TAG`); that includes `@promise:<id>`, which was retired with spec-kitty-qa and which no scenario carried. Tags on a `Feature` or `Rule` apply to every
 scenario under it, and tags on an `Examples:` block apply to the rows of that table. Everything except `@wip` and `@manual` gates the nightly.
-
-### Linking a scenario to a promise
-
-A scenario links to a promise by identifier only, with `@promise:<id>`. The scenario
-carries no promise wording, rationale or status. This repository checks the shape of the
-identifier and nothing more; resolving it to a promise happens in the QA repository.
 
 ### Drafted scenarios
 
-A scenario drafted from a promise page lands as `@wip`, with its `@promise:<id>` tag,
-`@wip-owner` and `@wip-since`. It may use steps that have no binding yet. An engineer
-then binds the steps, adds a positive control and removes `@wip`. Tooling never invents
-an identifier.
-
-Removing `@wip` and adding `@promise:<id>` are separate steps. The engineer's pull
-request binds the steps, adds the positive control and drops `@wip`; the identifier comes
-from the QA promise registry, so if it is not assigned yet the scenario gates without it
-(the contract check validates the identifier's shape only when the tag is present) and a
-QA owner adds the tag in review. Never hold a bound scenario in `@wip` until an identifier
-arrives: an unbound promise that nobody executes is the worse outcome.
+A scenario that is not ready lands as `@wip`, with `@wip-owner` and `@wip-since`. It may use
+steps that have no binding yet. An engineer then binds the steps, adds a positive control and
+removes `@wip`. Do not hold a bound scenario in `@wip`: a scenario that nobody executes protects
+nothing.
 
 ### Per-PR check
 
@@ -248,5 +232,5 @@ dependency pins; the sha256 `verification-metadata.xml` covers those.
 
 The `acceptance-bdd` job runs once per OS and shard. Open the failed leg, then download its
 `acceptance-bdd-results-<os>-shard-<k>` artifact. The JUnit XML under `gating/junit/` names the
-failed scenario and carries the failed step's assertion message, including the command's output. The spec-kitty-qa
-nightly also collects these results.
+failed scenario and carries the failed step's assertion message, including the command's output. Nothing
+outside this repository collects these results.

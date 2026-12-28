@@ -5,10 +5,10 @@ status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-10-11'
-updated: '2026-10-11T00:00:00Z'
+updated: '2026-12-28T00:00:00Z'
 ---
 
-**Status:** Accepted — Amended 2026-10-11 — see [Amendment](#amendment-2026-10-11-owner-ruling); the promise-machinery paragraphs below are narrowed by it (never built in core).
+**Status:** Accepted — Amended 2026-10-11 — see [Amendment](#amendment-2026-10-11-owner-ruling); the promise-machinery paragraphs below are narrowed by it (never built in core). Amended 2026-12-28, see [Amendment 2026-12-28](#amendment-2026-12-28-spec-kitty-qa-is-retired): spec-kitty-qa is retired.
 
 **Date:** 2026-10-11
 
@@ -117,3 +117,33 @@ never-built plan**, not the deletion of code.
   Only `@wip` and `@manual` carry meaning: each excludes a scenario from the gating nightly
   run (`not @wip and not @manual`). `@manual` is an allowed tag, reserved for heavy or
   on-demand scenarios.
+
+## Amendment 2026-12-28: spec-kitty-qa is retired
+
+**Author:** the Operator (owner), first-hand ruling. **Date:** 2026-12-28.
+
+The Operator stated on 28 December 2026 that spec-kitty-qa no longer exists. The text above stays
+as the record of what was accepted. This amendment says what its QA-facing parts mean now.
+
+**What stands.** Gherkin scenarios live in `tests/scenarios/<area>/`. The Cucumber-JVM runner in
+`acceptance-jvm/` drives the built CLI as a black box. The nightly `acceptance-bdd` job runs the
+gating scenarios, and the per-PR scenario check of ADR 2026-10-13-1 stays. They are Core's own
+tests: Core owns them and reads their results itself, through the nightly run's conclusion, the
+release gate and the escalation of ADR 2026-10-15-1.
+
+**What has no owner and is not planned.** The four items the 2026-10-11 amendment gave to
+spec-kitty-qa (the promise index, the promise-tag check against it, the index sync token and
+the mapping from a promise to a scenario), the promise pages, the trace lint, the QA acceptance
+nightly and its report. None was built in this repository.
+
+**How to read the rest.**
+
+- "Uploaded for the spec-kitty-qa acceptance nightly": the uploaded results have no reader
+  outside this repository.
+- The first Consequence (the release robot needs two nightlies green on one commit): a release
+  needs Core's nightly only.
+- The third Consequence and both Open Questions are closed without an answer.
+- "One source of promise coverage": nothing computes promise coverage. `@promise:<id>` is no
+  longer a tag of the vocabulary; the per-PR check reports it as an unknown prefixed tag, and no
+  scenario carried one. `@qa:<ref>` stays valid only as the source reference on the three S7
+  drafts (issue #8674); no new scenario takes it.

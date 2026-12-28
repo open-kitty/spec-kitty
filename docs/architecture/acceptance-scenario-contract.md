@@ -1,9 +1,9 @@
 ---
 title: The acceptance scenario contract
-description: 'How CLI acceptance scenarios link to product promises by identifier only, what a pull request checks about them, and what evidence each nightly run hands on.'
+description: 'What a CLI acceptance scenario may carry, what a pull request checks about it, what each nightly run records, and how fixture builders reach a Mission state.'
 doc_status: active
 kind: Explanation
-updated: '2026-10-15T00:00:00Z'
+updated: '2026-12-28T00:00:00Z'
 audience:
 - profile: internal/lead-developer
   guidance_text: Written for the Lead Developer reader.
@@ -26,61 +26,44 @@ external_references:
 > the scenario contract (A), the per-pull-request check (B) and the fixture builders (D) are
 > built; the evidence bundle (C) was built and is retired. Ownership and the absorption of engineering tests are in
 > [ADR 2026-10-15-1](../adr/4.x/2026-10-15-1-qa-and-core-share-the-acceptance-scenarios-and-absorb-engineering-tests-through-a-ledger.md).
+>
+> **spec-kitty-qa is retired** (Operator, 28 December 2026; the three ADRs each carry an amendment
+> of that date). Core alone owns the scenarios and reads its own gating results. The promise link
+> this page first designed is gone, and the evidence bundle has no consumer.
 
 **Reader:** a maintainer or contributor who writes, reviews or generates scenarios under
 `tests/scenarios/`, or who changes the `acceptance-jvm/` runner or the nightly job.
 
-## Two layers, one link
+## Who owns what
 
-Verification has two layers with different owners, formats and tooling.
+The acceptance scenarios are Core's own black-box regression tests of the built CLI. Core owns
+the scenarios, the runner, the per-pull-request check and the nightly, and reads the results
+itself.
 
 | Layer | What it holds | Where it lives | Format |
 |---|---|---|---|
-| **Product promises** | What a user can rely on, at product level, with its owner, status and history | spec-kitty-qa (outside this repository) | Markdown pages with structured front matter |
-| **Acceptance scenarios** | Executable examples that check the CLI does what a promise says | `tests/scenarios/<area>/*.feature` in this repository | Gherkin, run by Cucumber-JVM |
+| **Acceptance scenarios** | Executable examples that check what the CLI does for a user | `tests/scenarios/<area>/*.feature` | Gherkin, run by Cucumber-JVM |
 | **Engineering tests** | Unit, integration, acceptance-gate and e2e tests | `tests/` | pytest |
 
-The promise layer and the scenario layer are deliberately **not** one format. Each repository
-picks the scenario tooling that suits its stack, and promise pages stay readable by people who
-never open a repository. Nothing in this repository reads, parses or copies promise pages.
-
-The **only** link between the layers is the promise identifier, carried as a tag:
-
-```gherkin
-@promise:PR-CLI-INIT-001
-Scenario: Re-running init keeps the project's files
-```
-
-The identifier is opaque here. This repository checks that the tag is well formed and nothing
-else: it does not know whether the identifier exists, what it says, or whether it is ratified.
-spec-kitty-qa resolves identifiers, computes coverage and reports gaps. The identifier is the
-persistent one, never the human-readable slug, so renaming a promise page never touches a
-scenario.
-
-This keeps the open-core repository free of product-planning content: a scenario says what the
-CLI does, and an identifier is meaningless without the promise store.
+The design first had a third layer outside this repository: product promise pages in
+spec-kitty-qa, linked to a scenario only by a `@promise:<id>` tag, with spec-kitty-qa resolving
+the identifiers and reading each nightly's evidence. That layer no longer exists. Nothing here
+resolved an identifier, so the tag is removed from the vocabulary, and no scenario carried one.
 
 ```mermaid
 flowchart LR
-  subgraph QA["spec-kitty-qa"]
-    P["Promise pages<br/>(identifier, slug, owner, status)"]
-    G["Scenario drafting<br/>(operator-driven)"]
-    R["Trace lint + Allure report"]
-  end
-  subgraph Core["spec-kitty (this repository)"]
-    S["tests/scenarios/**.feature<br/>@promise:&lt;id&gt;"]
-    C["Per-PR scenario check<br/>(Python, no JVM)"]
-    N["Nightly acceptance-bdd<br/>(Cucumber-JVM, 3 OS)"]
-    E["Evidence bundle<br/>per OS"]
-  end
-  P --> G -->|"pull request: @wip scenarios"| S
+  S["tests/scenarios/**.feature"]
+  C["Per-PR scenario check<br/>(Python, no JVM)"]
+  N["Nightly acceptance-bdd<br/>(Cucumber-JVM, Linux and Windows)"]
+  G["Nightly run conclusion<br/>(release gate)"]
+  X["acceptance-bdd-escalation<br/>(one deduplicated P0)"]
   S --> C
-  S --> N --> E -->|"artifact download"| R
-  R -.->|"resolves identifiers"| P
+  S --> N --> G
+  N -->|"JUnit XML"| X
 ```
 
-*Figure: promise pages stay in spec-kitty-qa; scenarios, the per-PR check, the nightly and its
-evidence live here; spec-kitty-qa reads the evidence back and resolves the identifiers.*
+*Figure: a pull request checks that the scenarios parse and bind; the nightly runs them against
+the built wheel; a red gating pass fails the nightly run and files one P0 issue.*
 
 ## A. The scenario contract
 
@@ -91,22 +74,21 @@ files per folder. The runner reads them in place.
 
 | Tag | Meaning in this repository | Rule the check enforces |
 |---|---|---|
-| `@promise:<id>` | Links the scenario to a promise. Inert at run time. | `<id>` matches `[A-Za-z0-9][A-Za-z0-9._-]*`; no tag repeats on one scenario. |
 | `@wip` | Steps are not bound yet, or the scenario is not trusted yet. Runs in the non-gating pass. | Needs `@wip-owner:<handle>` and `@wip-since:<YYYY-MM-DD>`. |
 | `@manual` | Never runs automatically (heavy or on-demand). | None. |
 | `@defect:<issue>` | Reproduces a tracked bug. | `<issue>` is a positive integer. |
-| `@qa:<ref>` | Traceability to a QA-corpus scenario it was converted from. | `<ref>` uses the identifier character set. |
+| `@qa:<ref>` | The source a draft was converted from. Kept only for the three S7 drafts (issue #8674); nothing reads it and no new scenario takes it. | `<ref>` matches `[A-Za-z0-9][A-Za-z0-9._-]*`. |
 | `@<area>` and other bare tags | Free-form selection tags. | None. |
 
-Untagged and `@promise`-only scenarios gate the nightly, as today. How old a `@wip` scenario may
-be is a reporting rule for spec-kitty-qa's trace lint, not a check here: the per-PR check only
-requires the date to be present and valid.
+Any other prefixed tag, `@promise:<id>` included, is reported as `UNKNOWN_PREFIXED_TAG`.
 
-**Drafted scenarios.** A scenario drafted from a promise, by hand or with AI help, lands as
-`@wip` with the promise tag, an owner and a date. It may use step text that has no binding yet.
-An engineer binds or rewords the steps, adds the positive control
-([acceptance scenarios guide](../development/testing/acceptance-scenarios.md)) and removes
-`@wip`. The tag is added by a person; tooling never invents a promise identifier.
+Every scenario without `@wip` or `@manual` gates the nightly. Nothing checks how old a `@wip`
+scenario may be: the per-PR check only requires the owner and a valid date.
+
+**Drafted scenarios.** A scenario that is not ready lands as `@wip` with an owner and a date. It
+may use step text that has no binding yet. An engineer binds or rewords the steps, adds the
+positive control ([acceptance scenarios guide](../development/testing/acceptance-scenarios.md))
+and removes `@wip`.
 
 ## B. The per-pull-request scenario check (built)
 
@@ -170,7 +152,7 @@ carried a schema version; no reader of it remains, so no successor version exist
 ## D. Fixture builders (built)
 
 Today's Arrange steps can set up an initialised project and a git repository with history. The
-promises that matter next (mission creation, the status lane walk, review and consolidation)
+behaviours that matter next (mission creation, the status lane walk, review and consolidation)
 need a project with a mission in a known state.
 
 - **Builders stay black-box.** A builder in `kitty.acceptance.environment` reaches a state only by
@@ -195,9 +177,6 @@ need a project with a mission in a known state.
 
 ## What this design does not cover
 
-- Where promise pages live, their format, who ratifies them, and how they are versioned.
-- Drafting scenarios from promises, and the QA docs site.
-- Building the Allure report, keeping its history, and the trace lint.
-
-All of these belong to spec-kitty-qa. This repository's side of that boundary is the tag
-vocabulary in section A and the evidence bundle in section C.
+- Product promise pages, a promise index and a trace lint. They belonged to spec-kitty-qa, were
+  never built here, and are not planned.
+- A report built from the results (Allure or other). Core reads the job result and the JUnit XML.

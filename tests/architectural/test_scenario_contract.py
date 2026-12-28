@@ -3,11 +3,6 @@
 Runs ``scripts/ci/scenario_contract.py`` over the real ``tests/scenarios`` tree against the
 real Java step definitions, and over broken fixtures (one rule each) to prove every rule can
 fail. The step vocabulary is read from the Java sources; nothing here duplicates it.
-
-Also checks, per ADR 2026-10-15-1, the ownership rules: ``.github/CODEOWNERS`` gives the
-scenarios to QA and core together and the runner to core, resolved with the last-matching-rule
-semantics of ``codeowners_check.py`` of the pinned ``contract-tools`` extra (reused, not
-re-implemented; ``make sync-services`` fetches it, #6915).
 """
 
 from __future__ import annotations
@@ -20,8 +15,6 @@ import pytest
 from runtime.next._tmp_namespace import SPEC_KITTY_PROMPT_NAMESPACE
 from scripts.ci import scenario_contract as contract
 from specify_cli.review.pre_review_gate import GATE_LOCK_DIRECTORY
-from tests.contract._loader import load_tool
-from tests.pinned_service_assets import contract_tools_dir
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = Path(__file__).parent / "fixtures" / "scenarios"
@@ -46,8 +39,6 @@ EXPECTED_ERRORS = {
     "parse_error.feature": ["PARSE_ERROR"],
     "no_steps.feature": ["NO_STEPS"],
     "no_scenarios.feature": ["NO_SCENARIOS"],
-    "bad_promise.feature": ["BAD_PROMISE_ID"],
-    "duplicate_promise.feature": ["DUPLICATE_PROMISE"],
     "wip_missing_owner.feature": ["WIP_MISSING_OWNER"],
     "wip_missing_since.feature": ["WIP_MISSING_SINCE"],
     "bad_wip_since.feature": ["BAD_WIP_SINCE"],
@@ -113,49 +104,6 @@ def test_cli_exit_codes(capsys):
     assert "UNBOUND_STEP" in capsys.readouterr().out
     good = contract.main(["--features", str(REAL_FEATURES), "--steps", str(REAL_STEPS)])
     assert good == 0
-
-
-# --- ownership (ADR 2026-10-15-1, decision 1) ----------------------------------------------------
-
-CODEOWNERS = REPO_ROOT / ".github" / "CODEOWNERS"
-SHARED_OWNERS = ("@stijn-dejongh", "@kentonium3", "@Ivan-Melck")
-ENGINEERING_OWNERS = ("@stijn-dejongh",)
-EXPECTED_OWNERS = {
-    "tests/scenarios/init/init.feature": SHARED_OWNERS,
-    "docs/development/testing/acceptance-scenarios.md": SHARED_OWNERS,
-    "docs/development/testing/test-pyramid-rebalance.md": SHARED_OWNERS,
-    "acceptance-jvm/src/test/java/kitty/acceptance/steps/ArrangeSteps.java": ENGINEERING_OWNERS,
-    "acceptance-jvm/build.gradle": ENGINEERING_OWNERS,
-}
-
-
-@pytest.fixture(scope="module")
-def owners_tool():
-    tools = contract_tools_dir()  # fails closed (never skips) when the pinned contract-tools extra is not fetched
-    with pytest.MonkeyPatch.context() as mp:
-        yield load_tool(mp, tools / "codeowners_check.py", "codeowners_check_for_scenarios", syspath=tools)
-
-
-def ownership_mismatches(tool, text: str) -> dict[str, tuple[str, ...]]:
-    """Paths whose last matching CODEOWNERS rule does not name exactly the expected owners."""
-    rules = tool.parse_rules(text)
-    mismatches = {}
-    for path, expected in EXPECTED_OWNERS.items():
-        matching = [rule for rule in rules if tool.pattern_covers(rule.pattern, path)]
-        owners = matching[-1].owners if matching else ()
-        if sorted(owners) != sorted(expected):
-            mismatches[path] = owners
-    return mismatches
-
-
-def test_codeowners_shares_the_scenarios_and_gives_the_runner_to_core(owners_tool):
-    assert ownership_mismatches(owners_tool, CODEOWNERS.read_text(encoding="utf-8")) == {}
-
-
-def test_ownership_check_fails_when_a_later_rule_overrides_the_scenarios(owners_tool):
-    planted = CODEOWNERS.read_text(encoding="utf-8") + "\n/tests/ @stijn-dejongh\n"
-    mismatches = ownership_mismatches(owners_tool, planted)
-    assert set(mismatches) == {"tests/scenarios/init/init.feature"}
 
 
 def test_real_home_fingerprint_constants_match_java_literals() -> None:

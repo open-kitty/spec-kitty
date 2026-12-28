@@ -65,7 +65,6 @@ NO_FEATURES = "NO_FEATURES"
 NO_GATING_SCENARIOS = "NO_GATING_SCENARIOS"
 UNKNOWN_PREFIXED_TAG = "UNKNOWN_PREFIXED_TAG"
 BAD_BARE_TAG = "BAD_BARE_TAG"
-DUPLICATE_PROMISE = "DUPLICATE_PROMISE"
 WIP_MISSING_OWNER = "WIP_MISSING_OWNER"
 WIP_MISSING_SINCE = "WIP_MISSING_SINCE"
 
@@ -464,7 +463,6 @@ def _matches(pattern: re.Pattern[str]) -> Callable[[str], bool]:
 
 # prefix -> (value check, problem code, expectation shown to the author)
 _VALUE_RULES: dict[str, tuple[Callable[[str], bool], str, str]] = {
-    "promise": (_matches(_ID_RE), "BAD_PROMISE_ID", f"an id matching {_ID_PATTERN}"),
     "wip-owner": (_matches(_ID_RE), "BAD_WIP_OWNER", f"a handle matching {_ID_PATTERN}"),
     "wip-since": (_valid_date, "BAD_WIP_SINCE", "a valid date as YYYY-MM-DD"),
     "defect": (_matches(_ISSUE_RE), "BAD_DEFECT", "a positive integer issue number"),
@@ -501,18 +499,6 @@ def _values(tags: Sequence[str], prefix: str) -> list[str]:
     return [t.partition(":")[2] for t in tags if t.partition(":")[0] == prefix and ":" in t]
 
 
-def _check_duplicate_promises(scenario: Scenario) -> list[Problem]:
-    seen: set[str] = set()
-    reported: set[str] = set()
-    problems: list[Problem] = []
-    for value in _values(scenario.tags, "promise"):
-        if value in seen and value not in reported:
-            reported.add(value)
-            problems.append(_tag_problem(scenario, DUPLICATE_PROMISE, f"@promise:{value} is repeated"))
-        seen.add(value)
-    return problems
-
-
 def _check_wip(scenario: Scenario) -> list[Problem]:
     if "wip" not in scenario.tags:
         return []
@@ -527,7 +513,7 @@ def _check_wip(scenario: Scenario) -> list[Problem]:
 def validate_tags(scenario: Scenario) -> list[Problem]:
     """Check ``scenario.tags`` (own plus inherited) against the documented vocabulary."""
     problems = [p for p in (_check_one_tag(scenario, t) for t in scenario.tags) if p is not None]
-    return problems + _check_duplicate_promises(scenario) + _check_wip(scenario)
+    return problems + _check_wip(scenario)
 
 
 # ---------------------------------------------------------------------------

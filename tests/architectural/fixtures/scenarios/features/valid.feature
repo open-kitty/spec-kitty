@@ -1,5 +1,5 @@
 # A comment before the Feature line.
-@promise:PR-FIX-001 @smoke
+@defect:1 @smoke
 Feature: A valid feature that exercises every supported construct
   Free-form description line one.
   Free-form description line two.
@@ -31,7 +31,7 @@ Feature: A valid feature that exercises every supported construct
       | a    | 1     |
 
   Rule: A rule groups scenarios
-    @promise:PR-FIX-002
+    @defect:2
     Scenario Outline: Outline expands per examples row
       Given a thing named "<who>"
       When I count <n> things

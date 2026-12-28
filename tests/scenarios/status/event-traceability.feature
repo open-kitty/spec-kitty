@@ -18,11 +18,8 @@
 #   tests/consolidation/test_wall_clock_claim_p0_repro.py (spec-kitty#4941); this
 #   scenario is the customer-facing promise the same fix satisfies, not a second
 #   regression guard, so it carries no clock/skew/defect wording.
-# - No @promise tag yet: resolving this behaviour to a promise identifier is a
-#   QA-team concern (the id lives in the QA promise registry) and tooling never
-#   invents a promise id. QA assigns it from the registry; the scenario gates
-#   without it (the contract check validates the shape only when the tag is
-#   present).
+# - No @promise tag: the tag was retired with spec-kitty-qa (28 December 2026);
+#   the scenario gates untagged.
 
 @lifecycle
 Feature: Recorded work-package decisions are honoured in the order they happen

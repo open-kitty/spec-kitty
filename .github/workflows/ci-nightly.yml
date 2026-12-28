@@ -1612,8 +1612,9 @@ jobs:
       - name: Sync dev environment
         shell: bash
         run: uv sync --frozen --all-extras
-      # #6915: tests/architectural/test_scenario_contract.py runs the pinned contract-tools' codeowners_check.py
-      # (tests/pinned_service_assets.py fails closed without it); ~230 KB, cached on the pin hash.
+      # Every nightly pytest job syncs the pinned service extras first (the blanket rule of
+      # tests/ci/test_sync_services.py); ~230 KB, cached on the pin hash. No test under
+      # tests/architectural reads them since the CODEOWNERS check of test_scenario_contract.py was retired.
       - name: Sync the pinned service extras
         uses: ./.github/actions/sync-services
         with:
@@ -1843,7 +1844,8 @@ jobs:
   # so their red is escalated like
   # the suites it replaced: the `acceptance-bdd-escalation` job below files one
   # deduped P0 for all three legs, and both jobs are in nightly-summary.needs.
-  # spec-kitty-qa still consumes the uploaded artifacts cross-repo (US-3).
+  # The uploaded results have no reader outside this repository: spec-kitty-qa is retired
+  # (Operator, 28 December 2026); the escalation job below is their consumer.
   #
   # Gradle is the pinned 8.14.5 distribution (acceptance-jvm/tools/pins.json),
   # downloaded + sha256-checked + $GITHUB_PATH-wired by the shared, reused
@@ -2109,9 +2111,8 @@ jobs:
   # break usually reds every leg and must file one issue, and the escalation
   # script runs under a bare `python3`, which the Windows leg does not provide.
   # Fail-closed: only an explicit `success` of the matrix closes the P0; a
-  # failed, cancelled or skipped acceptance-bdd run escalates. ADR 2026-10-15-1
-  # (decision 5, proposed) asks the spec-kitty-qa acceptance nightly to reuse
-  # this suite key when it files into this repository, so one red opens one issue.
+  # failed, cancelled or skipped acceptance-bdd run escalates (ADR 2026-10-15-1,
+  # decision 5). No other nightly files under this suite key: spec-kitty-qa is retired.
   # ---------------------------------------------------------------------------
   acceptance-bdd-escalation:
     if: (github.repository == 'open-kitty/spec-kitty' || github.event_name == 'workflow_dispatch') && always()

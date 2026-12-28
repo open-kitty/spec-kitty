@@ -254,12 +254,7 @@ def scen(*tags: str):
     "tags,expected",
     [
         ((), []),
-        (("promise:PR-1.a_b",), []),
-        (("promise:PR-1.a",), []),
-        (("promise:",), ["BAD_PROMISE_ID"]),
-        (("promise:-x",), ["BAD_PROMISE_ID"]),
-        (("promise:A", "promise:A"), ["DUPLICATE_PROMISE"]),
-        (("promise:A", "promise:B"), []),
+        (("promise:PR-1.a",), ["UNKNOWN_PREFIXED_TAG"]),
         (("wip", "wip-owner:pedro", "wip-since:2026-10-13"), []),
         (("wip",), ["WIP_MISSING_OWNER", "WIP_MISSING_SINCE"]),
         (("wip", "wip-owner:p"), ["WIP_MISSING_SINCE"]),

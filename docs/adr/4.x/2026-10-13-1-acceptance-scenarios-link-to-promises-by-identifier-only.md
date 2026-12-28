@@ -5,10 +5,10 @@ status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-10-13'
-updated: '2026-10-13T00:00:00Z'
+updated: '2026-12-28T00:00:00Z'
 ---
 
-**Status:** Accepted, accepted by the owner on 2026-10-13. Amended 2026-10-15, see [Amendment](#amendment-2026-10-15-authored-files-in-fixture-builders).
+**Status:** Accepted, accepted by the owner on 2026-10-13. Amended 2026-10-15, see [Amendment](#amendment-2026-10-15-authored-files-in-fixture-builders). Amended 2026-12-28, see [Amendment 2026-12-28](#amendment-2026-12-28-spec-kitty-qa-is-retired): spec-kitty-qa is retired.
 
 **Date:** 2026-10-13
 
@@ -139,3 +139,29 @@ authors: the planning files of `specify`, `plan` and `tasks` (`spec.md`, `plan.m
 plain files a user edits in git. It still reaches every state through the CLI and never writes
 CLI-managed state (`meta.json`, the status log, `lanes.json`, review-cycle records, `.kittify/`).
 
+## Amendment 2026-12-28: spec-kitty-qa is retired
+
+The Operator stated on 28 December 2026 that spec-kitty-qa no longer exists, and ruled that the
+`@promise` and `@qa` tag rules go. The text above stays as the record of what was accepted. Per
+decision:
+
+1. **The promise link (decision 1) is retired.** No promise store exists to resolve an
+   identifier, so `@promise:<id>` is removed from the tag vocabulary: the per-PR check has no
+   shape rule and no duplicate rule for it, and reports such a tag as `UNKNOWN_PREFIXED_TAG`. No
+   scenario carried one.
+2. **Tag vocabulary (decision 2).** `@wip` with its owner and date, `@manual`, `@defect:<issue>`
+   and free-form bare tags stand. `@qa:<ref>` is kept as the one allowance the three S7 drafts
+   need (`@qa:SC-A-004`, `@qa:SC-A-006`, `@qa:SC-A-013`, issue #8674): it records the source a
+   draft was converted from, nothing reads it, and no new scenario takes it. Its shape rule
+   stays only because removing it would refuse those drafts; it goes when they are bound or
+   deleted.
+3. **The per-PR scenario check (decision 3) stands**, less the two promise rules.
+4. **The evidence bundle (decision 4) has no consumer.** Core reads the gating pass through the
+   job's result and its JUnit XML (the escalation of ADR 2026-10-15-1). Whether `evidence.json`
+   and the Allure and Cucumber JSON results stay is settled by the change that removes them, not
+   by this amendment.
+5. **Black-box fixture builders (decision 5) stand**, as amended on 2026-10-15.
+
+In the Consequences and Confirmation, the lines about what spec-kitty-qa can attribute, its trace
+lint and its Allure report describe a reader that no longer exists. The third Confirmation item
+now reads: `tests/scenarios` holds no `@promise` tag.

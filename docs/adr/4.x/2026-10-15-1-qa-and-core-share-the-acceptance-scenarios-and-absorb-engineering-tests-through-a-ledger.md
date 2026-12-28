@@ -1,14 +1,14 @@
 ---
 title: 'ADR: QA and core share ownership of the acceptance scenarios, and engineering tests move into them only through a checked ledger'
 description: 'QA and core co-own tests/scenarios and core owns the runner; integration and e2e tests retire into gating scenarios via a checked ledger, and red nights escalate.'
-status: Proposed
+status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-10-15'
 updated: '2026-12-28T00:00:00Z'
 ---
 
-**Status:** Proposed, 2026-10-15. Needs the owner's acceptance. Decision 5 also needs the agreement of the spec-kitty-qa lead, because it settles open item 3 of spec-kitty-qa ADR-0001.
+**Status:** Accepted on the Operator's authority, 2026-12-28, as amended on that date (see [the ledger amendment](#amendment-2026-12-28-the-absorption-ledger-and-its-check-are-retired) and [the retirement amendment](#amendment-2026-12-28-spec-kitty-qa-is-retired-and-this-record-is-accepted)). Proposed 2026-10-15; the agreement of the spec-kitty-qa lead that decision 5 waited for is no longer needed, because spec-kitty-qa is retired.
 
 **Date:** 2026-10-15
 
@@ -126,7 +126,7 @@ The audit behind this ADR classified all 184 files (the [inventory](../../develo
 
 By the Operator's ruling of 28 December 2026, `tests/scenarios/absorption-ledger.json`, `scripts/ci/absorption_ledger.py` and their tests are deleted. This amends decision 3 and the first Confirmation item; decisions 1, 2, 4, 5 and 6 stand.
 
-**What stays of decision 3.** An engineering test from `tests/integration` or `tests/e2e` is retired only in the pull request that adds its replacement. The feature file's header comment names the tests its scenarios absorb, and the pull request says what replaces the test and what differs. Reviewers check that the assertions carried over, as before: a scenario change asks the owners `.github/CODEOWNERS` lists for `tests/scenarios/`, and that rule is still checked.
+**What stays of decision 3.** An engineering test from `tests/integration` or `tests/e2e` is retired only in the pull request that adds its replacement. The feature file's header comment names the tests its scenarios absorb, and the pull request says what replaces the test and what differs. Reviewers check that the assertions carried over, as before: a scenario change asks the owners `.github/CODEOWNERS` lists for `tests/scenarios/`.
 
 **What goes.** The rows, the frozen baseline of 184 files, the row for every deleted baseline file, and the per-PR findings.
 
@@ -140,10 +140,42 @@ By the Operator's ruling of 28 December 2026, `tests/scenarios/absorption-ledger
 
 **What is no longer checked.** Tagging an absorbing scenario `@wip` or `@manual`, or deleting or renaming it, no longer fails a pull request. Such a change is in `tests/scenarios/`, so it asks the owners `.github/CODEOWNERS` lists for review, and a `@wip` tag must name its owner and date (ADR 2026-10-13-1). Deleting a baseline test file from `tests/integration` or `tests/e2e`, or deleting or renaming a pytest test that carries retired coverage, no longer fails either; ordinary review covers those.
 
+## Amendment 2026-12-28: spec-kitty-qa is retired, and this record is Accepted
+
+The Operator stated on 28 December 2026 that spec-kitty-qa no longer exists, and accepted this
+record on his own authority, with this amendment. The text above stays as the record of what was
+proposed. Per decision:
+
+1. **Ownership (decision 1): Core alone owns the scenarios.** The scenarios, the
+   scenario-writing guide, the rebalance plan, the runner, the step definitions, the driver and
+   the fixture builders are Core's. The third bullet (promise pages, promise index, trace lint,
+   Allure report) names things that have no owner and are not planned. The CODEOWNERS check in
+   `tests/architectural/test_scenario_contract.py` is deleted: it asserted that three named
+   people stay listed for `tests/scenarios/`, on behalf of a party that is gone, and enforced
+   no review (CODEOWNERS review is advisory). The rows of `.github/CODEOWNERS` are unchanged;
+   who they list is the Operator's to change, unchecked like every other row of that file.
+   With the check gone, the per-pull-request architectural battery no longer fetches the
+   pinned spec-kitty-events extras, which only that check read.
+2. **Authoring and review (decision 2).** A Core engineer writes a scenario, binds its steps and
+   adds a positive control. No QA draft and no QA review exist; "a QA owner and a core owner"
+   reads as the owners `.github/CODEOWNERS` lists. A scenario may still land as `@wip` with its
+   owner and date. The three S7 drafts that waited for a QA review are tracked in issue #8674.
+3. **Absorption (decision 3)** stands as the ledger amendment above leaves it. Where that
+   amendment says a scenario change asks the listed owners for review, the request is advisory
+   and no test checks the rows.
+4. **Eligibility (decision 4) stands** as a rule for reviewers.
+5. **Signal parity (decision 5) stays in force.** A red `acceptance-bdd` run on `main` files one
+   deduplicated P0 under the suite key `acceptance-bdd` and closes it on the next green run. The
+   proposal to spec-kitty-qa ADR-0001 falls away: no other nightly files under that key.
+6. **Authored content in Arrange (decision 6) stays in force**, unchanged.
+
+In the Consequences, "a scenario change asks QA and core for review, and the ownership rule
+cannot drift silently" no longer holds, and the second Confirmation item (the planted CODEOWNERS
+line) is retired with the check. "Three operating systems" reads as the legs the nightly runs
+today.
+
 ## More Information
 
 * [Test-pyramid rebalance plan](../../development/testing/test-pyramid-rebalance.md): layers, decision rules, waves and metrics.
 * [Integration and e2e inventory](../../development/testing/integration-e2e-inventory.md): the per-file audit of 2026-10-15.
 * [CLI acceptance scenarios](../../development/testing/acceptance-scenarios.md): how to write, run and absorb.
-
-**On decision 1.** The Operator stated on 28 December 2026 that spec-kitty-qa no longer exists. This amendment does not rewrite decision 1 or the pages that still describe spec-kitty-qa as a co-owner and as the consumer of the nightly evidence; that is a separate assessment. Until it is made, "both owners" in this record reads as the owners `.github/CODEOWNERS` lists.

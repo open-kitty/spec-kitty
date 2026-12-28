@@ -11,9 +11,10 @@
 # spec-kitty-events, #6915).
 /contracts/fixtures/ @stijn-dejongh @MOES-Media
 
-# Acceptance scenarios (ADR 2026-10-15-1). The Gherkin scenarios and the scenario-writing guide
-# are shared by QA (spec-kitty-qa) and core: a scenario change asks both for review. The Cucumber-JVM runner, its step definitions and its driver are engineering code,
-# owned by core. tests/architectural/test_scenario_contract.py checks these rules.
+# Acceptance scenarios (ADR 2026-10-15-1, Amendment 2026-12-28). Core owns the Gherkin scenarios, the
+# scenario-writing guide, the Cucumber-JVM runner, its step definitions and its driver: spec-kitty-qa is
+# retired. The rows below still list the people named when the scenarios were shared; who is listed is
+# the Operator's to change. No test checks these rows.
 /tests/scenarios/ @stijn-dejongh @kentonium3 @Ivan-Melck
 /docs/development/testing/acceptance-scenarios.md @stijn-dejongh @kentonium3 @Ivan-Melck
 /docs/development/testing/test-pyramid-rebalance.md @stijn-dejongh @kentonium3 @Ivan-Melck
