@@ -23,8 +23,8 @@ external_references:
 > the nightly job exist ([ADR 2026-10-11-3](../adr/4.x/2026-10-11-3-acceptance-testing-and-bdd-support.md)).
 > This page designs the four additions in
 > [ADR 2026-10-13-1](../adr/4.x/2026-10-13-1-acceptance-scenarios-link-to-promises-by-identifier-only.md):
-> the scenario contract (A), the per-pull-request check (B), the evidence bundle (C) and the
-> fixture builders (D) are built. Ownership and the absorption of engineering tests are in
+> the scenario contract (A), the per-pull-request check (B) and the fixture builders (D) are
+> built; the evidence bundle (C) was built and is retired. Ownership and the absorption of engineering tests are in
 > [ADR 2026-10-15-1](../adr/4.x/2026-10-15-1-qa-and-core-share-the-acceptance-scenarios-and-absorb-engineering-tests-through-a-ledger.md).
 
 **Reader:** a maintainer or contributor who writes, reviews or generates scenarios under
@@ -135,60 +135,37 @@ a JDK.
   groups in `ci-router.yml` start gating the job that runs this file. Contributors still need no
   JDK.
 
-## C. The evidence bundle (built)
+## C. The nightly results (the evidence bundle is retired)
 
-Each nightly leg hands its results to spec-kitty-qa. A result is only useful there if it says
-which CLI build, on which OS, in which pass produced it. The current upload does not.
+The evidence bundle of ADR `2026-10-13-1` decision 4 was built and is retired (Operator,
+28 December 2026): the `evidence.json` file per leg, the Allure results with their
+`environment.properties` and `executor.json`, and the Cucumber JSON report. They existed for a
+reader outside this repository, and nothing in this repository read them. `evidence.json`
+carried a schema version; no reader of it remains, so no successor version exists.
 
-**Problems it fixed** (the job had these before the bundle was built):
-
-- The gating pass and the `@wip` pass write into the same `build/` folders, and the second pass
-  runs with `--rerun-tasks`, so it **overwrites the gating pass's Cucumber JSON and JUnit XML**
-  and mixes both passes' Allure results before the upload.
-- The Allure results folder is not set, so the upload lists two possible folders and only warns
-  if both are empty.
-- Nothing records the CLI version, the commit, the OS or the pass.
-- The artifact has no explicit retention.
-- The job's `if:` mentions `pull_request`, an event `ci-nightly.yml` never receives.
-
-**Design:**
+**What the nightly keeps:**
 
 - Each pass writes to its own folder, `acceptance-jvm/build/acceptance/<pass>/` with `<pass>` set
-  to `gating` or `wip`, holding `allure-results/` (set through `allure.results.directory`),
-  `cucumber.json` and `junit/`. A Gradle property selects the pass, and the tag filter comes from
-  the pass, so CI cannot pair a pass name with the wrong filter.
-- Before the scenarios run, the runner writes:
-  - `allure-results/environment.properties`: CLI version (from the wheel it built), commit SHA,
-    OS, JDK version, pass;
-  - `allure-results/executor.json`: the CI run URL and run number, when present.
-- After both passes, the job writes `acceptance-jvm/build/acceptance/evidence.json`:
-  `schema_version`, commit SHA, CLI version, OS, the run URL, and per pass the outcome, scenario
-  counts and the result paths. spec-kitty-qa reads this file first; a field it does not know
-  never breaks it, and a `schema_version` it does not know makes it refuse.
-- The upload keeps the name `acceptance-bdd-results-<os>` (since the #7492 follow-up below:
-  `acceptance-bdd-results-<os>-shard-<k>`, one per shard), uploads only
-  `acceptance-jvm/build/acceptance/`, fails when the gating results are missing
-  (`if-no-files-found: error`), and sets `retention-days: 30`.
-- The job's `if:` drops the `pull_request` clause.
-- **Amendment (#7492, 2026-11-10).** The `@wip` pass moved to its own non-gating job,
-  `acceptance-bdd-wip`: on Windows the gating pass and the `@wip` pass together ran into the
-  leg's 60-minute cap, and the canceled leg escalated a P0 with no failing test. Each job now
-  writes its own `evidence.json` (schema version 1 unchanged: both passes are present, the one
-  the job did not run is `missing`, and the additive `passes_run` field names the one it ran).
-  The gating bundle stays in `acceptance-bdd-results-<os>-shard-<k>`; the `@wip` bundle is uploaded as
-  `acceptance-bdd-wip-results-<os>`. spec-kitty-qa reads the `@wip` results from that artifact.
-- **Amendment (#7492 follow-up, 2026-11-10).** The gating pass runs in shards, three on Windows,
-  two on macOS and one on Linux (`-Pacceptance.shard=K/N`, `kitty.acceptance.sharding.ShardFilter`), to cut the Windows leg's
-  ~47-minute critical path. Each shard uploads `acceptance-bdd-results-<os>-shard-<k>`, and its
-  `evidence.json` adds `shard: "K/N"` (additive; `null` when unsharded). A consumer reads every
-  shard artifact of an OS to see the whole gating pass. Every shard still lists the tag-skipped
-  (`@wip`, `@manual`) scenarios as skipped, so a consumer merging the shards dedupes them. This
-  changes the artifact name FR-011 and ADR `2026-10-13-1` kept; spec-kitty-qa follows it.
-- **Amendment (Operator ruling, 2026-12-28).** The nightly no longer runs on macOS: the gating
-  pass runs in three shards on Windows and one on Linux, and the `@wip` job runs on Linux and
-  Windows. Hosted macOS runners repeatedly never started the legs (22 to 28 December 2026), which
-  turned the nightly red with no scenario run. There are no `acceptance-bdd-results-macos-latest-*`
-  or `acceptance-bdd-wip-results-macos-latest` artifacts any more.
+  to `gating` or `wip`, holding `junit/` (JUnit XML, the one result format) and Gradle's
+  `binary/` results. A Gradle property selects the pass, and the tag filter comes from the pass,
+  so CI cannot pair a pass name with the wrong filter.
+- A leg's verdict is the Gradle run's own exit status: a failed scenario fails it, and the
+  zero-scenario guard in `acceptance-jvm/build.gradle` fails a gating pass that ran nothing.
+- Each gating leg uploads `acceptance-jvm/build/acceptance/` as
+  `acceptance-bdd-results-<os>-shard-<k>` (`if-no-files-found: error`, `retention-days: 30`).
+  The `acceptance-bdd-escalation` job reads `gating/junit/` from those artifacts to name the
+  failed scenarios in the P0 it files for a red run on `main`; a leg without that folder is
+  named in a warning and the P0 is filed without its list.
+- The `@wip` pass runs in its own non-gating job, `acceptance-bdd-wip` (#7492, 2026-11-10: on
+  Windows the two passes together ran into the leg's 60-minute cap, and the canceled leg
+  escalated a P0 with no failing test). It uploads `acceptance-bdd-wip-results-<os>`, a name the
+  escalation never reads.
+- The gating pass runs in shards (#7492 follow-up, 2026-11-10), three on Windows and one on Linux
+  (`-Pacceptance.shard=K/N`, `kitty.acceptance.sharding.ShardFilter`). Every shard's JUnit XML
+  still lists the tag-skipped (`@wip`, `@manual`) scenarios as skipped.
+- The nightly does not run on macOS (Operator ruling, 2026-12-28): hosted macOS runners
+  repeatedly never started the legs (22 to 28 December 2026), which turned the nightly red with
+  no scenario run.
 
 ## D. Fixture builders (built)
 

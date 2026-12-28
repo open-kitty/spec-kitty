@@ -203,18 +203,10 @@ mutable state across scenarios. The test task never resolves UP-TO-DATE: the whe
 every run, so a change under `src/` is always tested.
 
 Each pass writes only under `acceptance-jvm/build/acceptance/<pass>/`, so running `wip`
-after `gating` leaves the gating results untouched:
-
-- JUnit XML: `acceptance-jvm/build/acceptance/<pass>/junit/`
-- Cucumber JSON: `acceptance-jvm/build/acceptance/<pass>/cucumber.json`
-- Allure results: `acceptance-jvm/build/acceptance/<pass>/allure-results/`
-
-The nightly's evidence script also writes `acceptance-jvm/build/acceptance/evidence.json`,
-counted from the JUnit XML of the passes. The nightly runs the two passes in separate jobs
-(`acceptance-bdd` for gating, `acceptance-bdd-wip` for `@wip`, #7492), so each job's bundle
-lists the pass it ran in `passes_run` and reports the other pass as `missing`. It is also given
-the outcome of the step that ran each pass, so a run that stopped after writing some passing
-JUnit XML is recorded as failed. Only a gating pass that did not pass fails the evidence step.
+after `gating` leaves the gating results untouched. The one result format is JUnit XML, in
+`acceptance-jvm/build/acceptance/<pass>/junit/`. The nightly runs the two passes in separate
+jobs (`acceptance-bdd` for gating, `acceptance-bdd-wip` for `@wip`, #7492) and uploads each
+pass's folder.
 
 A gating run fails if no scenario ran, so a mistyped tag filter or a wrong feature path
 cannot pass as green. Only the `@wip` run may find none.
@@ -234,36 +226,6 @@ so the nightly always keeps the whole-tree comparison, and each scenario runs a 
 that proves a write outside the two skipped subtrees still fails it — the narrowing can never
 quietly become a check that cannot fail. `kitty/acceptance/environment/RealHomeFingerprint.java`
 is the single owner of that list; this page only points at it.
-
-## View the Allure report
-
-`acceptance-jvm/build/acceptance/gating/allure-results/` holds raw result JSON, not a report you can open in a
-browser. Turn it into the HTML report with the Allure command-line tool. If you have it
-installed, `serve` builds the report into a temporary directory and opens it:
-
-```bash
-allure serve acceptance-jvm/build/acceptance/gating/allure-results
-```
-
-Without a local install, run the same tool through `npx` (it needs a JDK on `PATH`):
-
-```bash
-npx allure-commandline serve acceptance-jvm/build/acceptance/gating/allure-results
-```
-
-To keep the report rather than serve it from a temporary directory, generate it into a
-folder and open that folder:
-
-```bash
-allure generate acceptance-jvm/build/acceptance/gating/allure-results --clean -o acceptance-jvm/allure-report
-allure open acceptance-jvm/allure-report
-```
-
-The nightly does not build this report; it uploads the raw Allure results inside the
-`acceptance-bdd-results-<os>-shard-<k>` artifacts, one per shard (the `@wip` pass in
-`acceptance-bdd-wip-results-<os>`).
-To view a nightly run as a report, download that artifact and run one of these commands on its
-`gating/allure-results/` (or `wip/allure-results/`) directory.
 
 ## Change a dependency
 
@@ -285,6 +247,6 @@ dependency pins; the sha256 `verification-metadata.xml` covers those.
 ## Read a nightly failure
 
 The `acceptance-bdd` job runs once per OS and shard. Open the failed leg, then download its
-`acceptance-bdd-results-<os>-shard-<k>` artifact. The Cucumber JSON and JUnit XML name the failed
-step and carry its assertion message, including the command's output. The spec-kitty-qa
+`acceptance-bdd-results-<os>-shard-<k>` artifact. The JUnit XML under `gating/junit/` names the
+failed scenario and carries the failed step's assertion message, including the command's output. The spec-kitty-qa
 nightly also collects these results.

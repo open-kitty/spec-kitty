@@ -1,4 +1,4 @@
-"""Pin the nightly ``acceptance-bdd`` job shape (WP03, FR-010/FR-011, NFR-004)."""
+"""Pin the nightly ``acceptance-bdd`` job shape (WP03, FR-010, NFR-004)."""
 
 from __future__ import annotations
 
@@ -58,12 +58,6 @@ def _assert_no_retry(step: dict[str, Any]) -> None:
 
 def test_gating_step_has_pass_property_and_no_retry(job: dict[str, Any]) -> None:
     (step,) = _steps_running(job, "-Pacceptance.pass=gating")
-    assert not step.get("continue-on-error")
-    _assert_no_retry(step)
-
-
-def test_evidence_step_has_no_fallback(job: dict[str, Any]) -> None:
-    (step,) = _steps_running(job, "scripts.ci.acceptance_evidence")
     assert not step.get("continue-on-error")
     _assert_no_retry(step)
 
@@ -146,18 +140,6 @@ def test_no_step_uses_cucumber_filter_tags(job: dict[str, Any], wip_job: dict[st
         assert len(_steps_running(each, "-Pacceptance.pass=")) == 1
 
 
-def test_evidence_step_runs_always(job: dict[str, Any]) -> None:
-    (step,) = _steps_running(job, "scripts.ci.acceptance_evidence")
-    assert step["if"] == "always()"
-    run = step["run"]
-    assert "--root acceptance-jvm/build/acceptance" in run
-    assert '--os "${{ matrix.os }}"' in run
-    assert "--pass gating" in run and "--pass wip" not in run
-    assert '--shard "${{ matrix.shard }}/${{ matrix.shards }}"' in run
-    (gating,) = _steps_running(job, "-Pacceptance.pass=gating")
-    assert f'--gating-step-outcome "${{{{ steps.{gating["id"]}.outcome }}}}"' in run
-
-
 def test_upload_is_strict_and_single_path(job: dict[str, Any]) -> None:
     uploads = [s for s in job["steps"] if str(s.get("uses") or "").startswith("actions/upload-artifact@")]
     (step,) = uploads
@@ -166,13 +148,6 @@ def test_upload_is_strict_and_single_path(job: dict[str, Any]) -> None:
     assert str(step["with"]["path"]).strip() == UPLOAD_PATH
     assert step["with"]["if-no-files-found"] == "error"
     assert step["with"]["retention-days"] == 30
-
-
-def test_evidence_runs_before_upload(job: dict[str, Any]) -> None:
-    names = [s.get("run", s.get("uses", "")) for s in job["steps"]]
-    evidence = next(i for i, n in enumerate(names) if "acceptance_evidence" in n)
-    upload = next(i for i, n in enumerate(names) if n.startswith("actions/upload-artifact@"))
-    assert evidence < upload
 
 
 @pytest.fixture(scope="module")
@@ -184,7 +159,7 @@ def jobs() -> dict[str, Any]:
 
 WIP_JOB = "acceptance-bdd-wip"
 WIP_ARTIFACT = "acceptance-bdd-wip-results-${{ matrix.os }}"
-# Minutes the @wip step cap leaves under its job cap (setup before it, evidence and upload after),
+# Minutes the @wip step cap leaves under its job cap (setup before it, upload after),
 # the same reserve tests/ci/test_nightly_suite_step_timeout.py requires of a suite step.
 _STEP_RESERVE_MINUTES = 5
 
@@ -202,7 +177,7 @@ def test_wip_job_runs_on_every_gating_os_without_fail_fast(job: dict[str, Any], 
 
 
 def test_wip_step_is_non_gating_and_bounded_below_its_job_cap(wip_job: dict[str, Any]) -> None:
-    """A slow @wip pass fails only its own continue-on-error step; the evidence and upload still run."""
+    """A slow @wip pass fails only its own continue-on-error step; the upload still runs."""
     (step,) = _steps_running(wip_job, "-Pacceptance.pass=wip")
     assert step["continue-on-error"] is True
     assert isinstance(step.get("timeout-minutes"), int)
@@ -219,15 +194,6 @@ def test_wip_job_never_gates_anything(jobs: dict[str, Any], wip_job: dict[str, A
     assert dependants == []
     assert _escalation_keys(wip_job) == []
     assert "permissions" not in wip_job
-
-
-def test_wip_evidence_covers_the_wip_pass_and_records_its_step_outcome(wip_job: dict[str, Any]) -> None:
-    (step,) = _steps_running(wip_job, "scripts.ci.acceptance_evidence")
-    assert step["if"] == "always()"
-    run = step["run"]
-    assert "--pass wip" in run and "--pass gating" not in run
-    (wip,) = _steps_running(wip_job, "-Pacceptance.pass=wip")
-    assert f'--wip-step-outcome "${{{{ steps.{wip["id"]}.outcome }}}}"' in run
 
 
 def test_wip_red_is_a_warning_never_a_failure(wip_job: dict[str, Any]) -> None:

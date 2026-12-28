@@ -23,7 +23,6 @@ java {
 // extra of spec-kitty-events (scripts/sync_services.py --extras-path read-service:contract_tools).
 def cucumberVersion = '7.20.1'
 def junitBomVersion = '5.11.4'
-def allureVersion = '2.29.1'
 def assertjVersion = '3.27.7'
 
 dependencies {
@@ -41,9 +40,6 @@ dependencies {
 
     // Fluent assertions with readable failure messages.
     testImplementation "org.assertj:assertj-core:${assertjVersion}"
-
-    // Allure reporting for the Cucumber 7 run.
-    testImplementation "io.qameta.allure:allure-cucumber7-jvm:${allureVersion}"
 }
 
 // Acceptance pass selection (#6136). One Gradle property picks the pass and, with it, the Cucumber
@@ -88,24 +84,10 @@ test {
     // glue and the driver port under acceptance-jvm/src/**.
     systemProperty 'cucumber.features', layout.projectDirectory.dir('../tests/scenarios').asFile.absolutePath
 
-    // Per-pass output root. Absolute paths: the test JVM's working directory is the project dir.
-    def passRootPath = passRoot.get().asFile.absolutePath
-    def cucumberJson = passRoot.get().file('cucumber.json').asFile.absolutePath
-
-    // Emit all three result formats the nightly uploads for the spec-kitty-qa handoff (FR-011):
-    //   Allure results (allure-cucumber7-jvm), Cucumber JSON, and JUnit XML (JUnit Platform native).
-    // The json: formatter ships inside cucumber-core (already a transitive dep) - no new dependency.
-    systemProperty 'cucumber.plugin',
-        "io.qameta.allure.cucumber7jvm.AllureCucumber7Jvm, json:${cucumberJson}"
-    // allure-java-commons 2.29.1 overlays System properties on allure.properties and reads
-    // allure.results.directory from the result (verified in AllureLifecycle.getDefaultWriter).
-    systemProperty 'allure.results.directory', passRoot.get().dir('allure-results').asFile.absolutePath
+    // The one result format is JUnit XML (JUnit Platform native), per pass. The nightly uploads it
+    // and its escalation job names the failing scenarios from it.
     reports.junitXml.outputLocation = passRoot.get().dir('junit')
     binaryResultsDirectory = passRoot.get().dir('binary')
-
-    // RunMetadata (steps/RunHooks) stamps these into the pass's Allure results.
-    systemProperty 'acceptance.pass', acceptancePass
-    systemProperty 'acceptance.pass.root', passRootPath
 
     if (requestedShard != null) {
         systemProperty 'acceptance.shard', requestedShard

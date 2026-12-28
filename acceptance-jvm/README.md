@@ -2,7 +2,7 @@
 
 The CLI acceptance runner. It executes the Cucumber-JVM 7 scenarios in
 `../tests/scenarios` on the JUnit Platform, under a **Java 25** toolchain, and
-publishes an Allure report. The step definitions (one class per Arrange, Assume, Act
+writes JUnit XML. The step definitions (one class per Arrange, Assume, Act
 and Assert group) and the driver port that runs the real `spec-kitty` CLI live under
 `src/test/java/kitty/acceptance/`.
 
@@ -104,13 +104,10 @@ Each pass writes only under `build/acceptance/<pass>/`, so running `wip` after `
 
 | Path | Content |
 |------|---------|
-| `allure-results/` | Allure results, plus `environment.properties` and (in GitHub Actions) `executor.json` |
-| `cucumber.json` | Cucumber JSON report |
 | `junit/` | JUnit XML |
 | `binary/` | Gradle binary results |
 
-`environment.properties` carries `cli.version`, `commit.sha`, `os.name`, `java.version` and
-`acceptance.pass`. An unknown pass value fails the build. Only the `wip` pass may run zero scenarios.
+An unknown pass value fails the build. Only the `wip` pass may run zero scenarios.
 
 To run one shard of a pass, add `-Pacceptance.shard=K/N` (for example
 `gradle test -Pacceptance.pass=gating -Pacceptance.shard=2/3 --no-daemon`). `ShardFilter`

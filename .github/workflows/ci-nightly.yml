@@ -1962,32 +1962,20 @@ jobs:
       # NO retry wrapper. A flake here fails the leg -- that IS the signal (NFR-005).
       - name: Run the gating acceptance scenarios (no retries)
         id: gating
-        # #6787: below the job cap, so a timeout fails this step and the if: always() evidence and upload steps still run.
+        # #6787: below the job cap, so a timeout fails this step and the if: always() upload step still runs.
         timeout-minutes: 55
         shell: bash
         run: gradle -p acceptance-jvm test --no-daemon -Pacceptance.pass=gating "-Pacceptance.shard=${{ matrix.shard }}/${{ matrix.shards }}"
 
-      # Evidence bundle (FR-011): one versioned evidence.json per leg, counted from
-      # the JUnit XML of each pass folder (not from step outcomes). if: always() so
-      # a red gating step still produces it; it is written under the uploaded root.
-      # The script writes evidence.json first, then exits non-zero unless the gating pass passed (no
-      # JUnit XML, failures, or no scenario executed), so a gating pass that never ran is a red leg.
-      # --gating-step-outcome hands it the gating step's outcome: a gating run that died after
-      # writing some green JUnit XML is recorded as failed, never passed. --pass gating: this job
-      # runs the gating pass only, so `passes_run` is ["gating"] and the wip entry is `missing`
-      # (the wip bundle is in the acceptance-bdd-wip-results-<os> artifact, #7492).
-      - name: Write the acceptance evidence bundle
-        if: always()
-        shell: bash
-        run: uv run --frozen --no-sync python -m scripts.ci.acceptance_evidence --root acceptance-jvm/build/acceptance --os "${{ matrix.os }}" --shard "${{ matrix.shard }}/${{ matrix.shards }}" --pass gating --gating-step-outcome "${{ steps.gating.outcome }}"
-
-      # Hand the per-pass results (allure-results, cucumber.json, junit) and
-      # evidence.json to the spec-kitty-qa nightly under an OS- and shard-qualified name so
-      # the legs never collide. if: always() so a red gating run still
-      # uploads. The single path is the whole per-pass tree. The evidence step always
-      # writes evidence.json there, so if-no-files-found: error only fires when that
-      # step could not run at all (for example the Python environment failed to build).
-      - name: Upload acceptance-bdd results (per-pass results and evidence.json)
+      # The leg's verdict is the gating step's own: Gradle fails on a red scenario, and the
+      # zero-scenario guard in acceptance-jvm/build.gradle fails a gating pass that ran nothing.
+      #
+      # Upload the gating pass's results (gating/junit, gating/binary) under an OS- and
+      # shard-qualified name so the legs never collide; acceptance-bdd-escalation reads
+      # gating/junit from it. if: always() so a red gating run still uploads. The single path is
+      # the whole per-pass tree, so if-no-files-found: error only fires when Gradle never started
+      # the pass (a setup step failed), on a leg that is already red.
+      - name: Upload acceptance-bdd results (the gating pass's JUnit XML)
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -2008,13 +1996,13 @@ jobs:
   # Non-gating end to end: nothing `needs:` this job (not acceptance-bdd-escalation, not
   # nightly-summary), it never escalates, the job is continue-on-error (the release gate reads the
   # run's conclusion), and the @wip step is continue-on-error with a step cap below the job cap, so
-  # a timeout fails only that step and the evidence and upload steps still run. The cap is sized from the measured @wip pass (Windows 11 min, 2026-11-02..10;
+  # a timeout fails only that step and the upload step still runs. The cap is sized from the measured @wip pass (Windows 11 min, 2026-11-02..10;
   # Linux under 6) with ~1.8x headroom, plus the 5-minute reserve for setup and upload.
   # A red or timed-out @wip pass is reported as a warning annotation on the run (Operator ruling
   # 2026-12-28: WIP scenarios warn, never fail). Residual: a leg GitHub never starts (no runner
   # acquired) still marks the run failed; no workflow setting covers a job that never ran.
-  # Results go to `acceptance-bdd-wip-results-<os>` (wip/ and an evidence.json whose
-  # `passes_run` is ["wip"]); the name never matches the escalation's `acceptance-bdd-results-*`.
+  # Results go to `acceptance-bdd-wip-results-<os>` (the wip/ folder); the name never matches
+  # the escalation's `acceptance-bdd-results-*`.
   # ---------------------------------------------------------------------------
   acceptance-bdd-wip:
     if: (github.repository == 'open-kitty/spec-kitty' || github.event_name == 'workflow_dispatch')
@@ -2078,7 +2066,7 @@ jobs:
 
       # NON-GATING run: the @wip scenarios, in their own build/acceptance/wip/ folder.
       # continue-on-error so a WIP scenario never fails the job (FR-014); the step cap sits below
-      # the job cap so a slow pass fails this step only and the evidence and upload still run.
+      # the job cap so a slow pass fails this step only and the upload still runs.
       # --rerun-tasks is kept on purpose: it guarantees the wip results are fresh and never
       # resolved UP-TO-DATE from a cached run.
       - name: Run the non-gating @wip scenarios (never fails the job)
@@ -2088,15 +2076,7 @@ jobs:
         shell: bash
         run: gradle -p acceptance-jvm test --no-daemon --rerun-tasks -Pacceptance.pass=wip
 
-      # Evidence bundle (FR-011) for the wip pass only: `passes_run` is ["wip"], the gating
-      # entry is `missing` (it lives in acceptance-bdd-results-<os>-shard-<k>), and the script exits 0
-      # whatever the wip outcome. --wip-step-outcome records a timed-out pass as failed.
-      - name: Write the acceptance evidence bundle
-        if: always()
-        shell: bash
-        run: uv run --frozen --no-sync python -m scripts.ci.acceptance_evidence --root acceptance-jvm/build/acceptance --os "${{ matrix.os }}" --pass wip --wip-step-outcome "${{ steps.wip.outcome }}"
-
-      - name: Upload acceptance-bdd @wip results (wip pass and evidence.json)
+      - name: Upload acceptance-bdd @wip results (the wip pass's JUnit XML)
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
