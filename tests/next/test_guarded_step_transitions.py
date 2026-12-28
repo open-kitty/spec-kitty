@@ -133,7 +133,7 @@ class _Mission:
 
     def progression(self) -> list[tuple[str, dict[str, Any]]]:
         rows = [json.loads(line) for line in self.record_path.read_text(encoding="utf-8").splitlines() if line.strip()]
-        return [(row["type"], row["payload"]) for row in rows if row["type"] != "MissionNextInvoked"]
+        return [(row["type"], row["payload"]) for row in rows]
 
     def journal(self) -> str:
         (run_dir,) = (self.repo / ".kittify" / "runtime" / "runs").iterdir()
@@ -213,9 +213,7 @@ def test_a_guarded_branch_that_does_not_choose_exactly_one_is_refused_with_nothi
     assert (refused["kind"], refused["error_code"]) == ("blocked", code), refused
     assert "'decide'" in refused["reason"] and "'revisit'" in refused["reason"] and "'conclude'" in refused["reason"]
     assert mission.journal() == journal, "the run did not advance"
-    progression_after = [row for row in mission.progression() if row[0] != "MissionNextInvoked"]
-    progression_before = [
-        (row["type"], row["payload"]) for row in (json.loads(line) for line in record.splitlines() if line.strip()) if row["type"] != "MissionNextInvoked"
-    ]
+    progression_after = mission.progression()
+    progression_before = [(row["type"], row["payload"]) for row in (json.loads(line) for line in record.splitlines() if line.strip())]
     assert progression_after == progression_before, "no progression row was recorded"
     assert mission.query()["step_id"] == "decide"

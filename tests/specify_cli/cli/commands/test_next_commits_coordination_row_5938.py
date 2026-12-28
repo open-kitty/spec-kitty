@@ -1,7 +1,8 @@
-"""#5938: ``next`` commits the event row it writes into the coordination worktree.
+"""#5938: ``next`` commits the Mission event log it writes into the coordination worktree.
 
-Every ``spec-kitty next --result success`` appends a ``MissionNextInvoked`` row
-to ``kitty-specs/<mission>/mission-events.jsonl``. On a coordination Mission that
+An advance (``spec-kitty next --result success``) appends its progression rows
+to ``kitty-specs/<mission>/mission-events.jsonl`` (until Decision Moment
+01MASGC7MC7G20RYWWD1AMAYW4 also a ``MissionNextInvoked`` row, now retired). On a coordination Mission that
 file lives in the coordination worktree, and ``next`` left it untracked there,
 so ``consolidate`` later refused ``MERGE_UNSAFE_WORKTREE_DIRTY`` on a file the
 tool itself wrote. The #5669 ruling keeps the log real dirt for every gate, so
@@ -10,6 +11,7 @@ the fix is that ``next`` commits it; it is never exempted.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -40,6 +42,11 @@ def test_next_leaves_the_coordination_worktree_clean(mission) -> None:
     committed = git(coord, "show", "--name-only", "--format=%s", "HEAD").splitlines()
     assert committed[0].startswith("chore(next): record next invocation")
     assert f"kitty-specs/{mission.slug}/mission-events.jsonl" in committed
+    # MissionNextInvoked is retired (Decision Moment 01MASGC7MC7G20RYWWD1AMAYW4): the log holds progression rows only.
+    log = coord / "kitty-specs" / mission.slug / "mission-events.jsonl"
+    row_types = {json.loads(line)["type"] for line in log.read_text(encoding="utf-8").splitlines() if line.strip()}
+    assert row_types
+    assert "MissionNextInvoked" not in row_types
 
 
 def test_next_never_commits_an_operator_file_in_the_coordination_worktree(mission) -> None:
@@ -98,7 +105,7 @@ def test_commit_mission_event_log_stages_only_the_log(tmp_path: Path) -> None:
     mission = create_mission(repo, env, "epsilon", topology="coord")
     coord = mission.coordination_worktree()
     log = coord / "kitty-specs" / mission.slug / "mission-events.jsonl"
-    log.write_text('{"type": "MissionNextInvoked"}\n', encoding="utf-8")
+    log.write_text('{"type": "NextStepIssued"}\n', encoding="utf-8")
     (coord / "operator-notes.md").write_text("mine\n", encoding="utf-8")
 
     assert commit_mission_event_log(repo, mission.slug, log, coord) is None
@@ -135,9 +142,9 @@ def test_next_commits_its_row_in_the_repository_root_checkout_too(tmp_path: Path
 
 @pytest.mark.parametrize(("landed", "expected"), [(False, True), (True, False)])
 def test_a_landed_missions_row_is_never_committed(tmp_path: Path, landed: bool, expected: bool) -> None:
-    from runtime.next.next_invocation_lifecycle import MissionNextInvokedWrite
+    from runtime.next.next_invocation_lifecycle import MissionEventLogWrite
 
-    write = MissionNextInvokedWrite(tmp_path / "mission-events.jsonl", tmp_path, in_coordination_worktree=False, mission_landed=landed)
+    write = MissionEventLogWrite(tmp_path / "mission-events.jsonl", tmp_path, in_coordination_worktree=False, mission_landed=landed)
 
     assert write.should_commit is expected
 
@@ -156,7 +163,7 @@ def test_a_landed_missions_row_is_never_committed(tmp_path: Path, landed: bool, 
 def test_commit_event_row_surfaces_a_recovery_failure_with_its_stash_ref(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, raised: str, in_coordination: bool, expected_substrings: list[str]
 ) -> None:
-    from runtime.next.next_invocation_lifecycle import MissionNextInvokedWrite
+    from runtime.next.next_invocation_lifecycle import MissionEventLogWrite
     from specify_cli.git.commit_helpers import SafeCommitRecoveryFailed
     from specify_cli.mission_v1 import events
 
@@ -166,7 +173,7 @@ def test_commit_event_row_surfaces_a_recovery_failure_with_its_stash_ref(
         return "could not commit the row"
 
     monkeypatch.setattr(events, "commit_mission_event_log", _commit)
-    write = MissionNextInvokedWrite(tmp_path / "mission-events.jsonl", tmp_path, in_coordination_worktree=in_coordination)
+    write = MissionEventLogWrite(tmp_path / "mission-events.jsonl", tmp_path, in_coordination_worktree=in_coordination)
     warnings: list[str] = []
 
     events.commit_event_row(tmp_path, "m", write, warn=warnings.append)
@@ -185,11 +192,11 @@ def test_a_log_holding_progression_is_committed_or_reported_as_not_committed(
     """The Mission's progression record (Architect ruling of 23 Dec 2026) is never left uncommitted
     quietly: with ``required`` a refused commit is always reported and answers ``False``, in every
     checkout. Without it the earlier rule holds (reported only for the coordination worktree)."""
-    from runtime.next.next_invocation_lifecycle import MissionNextInvokedWrite
+    from runtime.next.next_invocation_lifecycle import MissionEventLogWrite
     from specify_cli.mission_v1 import events
 
     monkeypatch.setattr(events, "commit_mission_event_log", lambda *_a: "could not commit the row" if refused else None)
-    write = MissionNextInvokedWrite(tmp_path / "mission-events.jsonl", tmp_path, in_coordination_worktree=in_coordination)
+    write = MissionEventLogWrite(tmp_path / "mission-events.jsonl", tmp_path, in_coordination_worktree=in_coordination)
     warnings: list[str] = []
 
     assert events.commit_event_row(tmp_path, "m", write, warn=warnings.append, required=required) is committed
@@ -201,12 +208,12 @@ def test_next_dispatch_surfaces_a_recovery_failure_with_its_stash_ref_on_stderr(
 ) -> None:
     """Wiring: ``next``'s advancing path commits through ``commit_event_row``, so the orphan stash ref reaches stderr."""
     from runtime.next.decision import Decision, DecisionKind
-    from runtime.next.next_invocation_lifecycle import MissionNextInvokedWrite
+    from runtime.next.next_invocation_lifecycle import MissionEventLogWrite
     from specify_cli.cli.commands import next_cmd
     from specify_cli.git.commit_helpers import SafeCommitRecoveryFailed
     from specify_cli.mission_v1 import events
 
-    write = MissionNextInvokedWrite(tmp_path / "mission-events.jsonl", tmp_path, in_coordination_worktree=False)
+    write = MissionEventLogWrite(tmp_path / "mission-events.jsonl", tmp_path, in_coordination_worktree=False)
 
     def _commit(*_args: object) -> str:
         raise SafeCommitRecoveryFailed("restore failed", orphan_stash_ref="refs/stash-orphan-next", commit_sha="abc123")
@@ -228,7 +235,7 @@ def test_next_dispatch_surfaces_a_recovery_failure_with_its_stash_ref_on_stderr(
         prompt_file=str(prompt),
     )
     monkeypatch.setattr(next_cmd, "decide_next", lambda *a, **k: decision)
-    monkeypatch.setattr(next_cmd, "_emit_mission_next_invoked", lambda *a, **k: write)
+    monkeypatch.setattr(next_cmd, "_mission_event_log_write", lambda *a, **k: write)
     monkeypatch.setattr(next_cmd, "_write_issuance_lifecycle_record", lambda *a, **k: None)
     monkeypatch.setattr(next_cmd, "_print_decision", lambda *a, **k: None)
 

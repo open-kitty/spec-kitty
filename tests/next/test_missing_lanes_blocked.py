@@ -7,7 +7,7 @@ now answers ``kind=blocked`` ``LANES_MANIFEST_MISSING`` carrying the error's own
 the one runnable remedy: ``finalize-tasks`` before execution has begun, ``doctor
 mission-state --fix`` once any WP has left ``planned``. Where the never-rewind gate applies
 (no run, an untouched run, a stale planning run) the answer starts or advances no run and
-records only the CLI's one ``MissionNextInvoked`` row.
+records nothing (the CLI's ``MissionNextInvoked`` row is retired).
 """
 
 from __future__ import annotations

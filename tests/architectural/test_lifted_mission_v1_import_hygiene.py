@@ -6,8 +6,8 @@ SC-001, mission ``dead-port-disposition-01M1TZVN`` WP01), a
 ``.github/ci-module-registry.yml`` — no per-PR lane selects it (#4374
 disposition ledger, disposition 2 — lift-invariant).
 
-``mission_v1.events`` sits on a hot path (``runtime/next/next_invocation_lifecycle.py``
-emits the ``MissionNextInvoked`` observability event through it), so importing
+``mission_v1.events`` sits on a hot path (``runtime/next/progression_record.py`` and
+``next`` name and commit the Mission event log through it), so importing
 it must never drag the retired mission-DSL v1 runtime (``compat`` / ``runner``
 / ``guards`` / ``schema``) — or its transitive ``transitions``/``six``
 dependency — back into the process. Checked in an isolated subprocess so the

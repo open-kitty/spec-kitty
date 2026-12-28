@@ -171,7 +171,7 @@ KNOWN_TOP_LEVEL_KEYS_BY_ARTIFACT: dict[str, frozenset[str]] = {
             "tags",
         }
     ),
-    # mission-events.jsonl rows (MissionNextInvoked and similar mission-level events)
+    # mission-events.jsonl rows (the progression record; rows earlier releases wrote keep this shape)
     "mission_event_row": frozenset(
         {
             "mission",

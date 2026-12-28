@@ -17326,6 +17326,49 @@
       "reason": "Deleted with its subject: the lock guarded only .kittify/canonical-events.jsonl, whose one row ProjectInitialized is retired (Operator ruling, Decision Moment 01MASGC2E0CR4T75DPBNMESCCK). The shared re-entrancy contract stays covered through feature_status_lock in the same file.",
       "mission": "authored-states-and-asset-guards-01MAPJKZ",
       "work_package": "WP15 (T090)"
+    },
+    {
+      "file": "tests/missions/test_mission_v1_events_unit.py",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.mission_v1.events.emit_event and _read_events (the provisional mission-events.jsonl writer and its test reader)",
+      "reason": "Deleted with its subject: emit_event's only caller wrote the MissionNextInvoked row, which has no Events 13 variant and is retired with its writer and readers (Operator ruling, Decision Moment 01MASGC7MC7G20RYWWD1AMAYW4). The log's progression rows are appended by runtime.next.progression_record through kernel.event_log_append.",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15 (T090)"
+    },
+    {
+      "file": "tests/specify_cli/mission_v1/test_events_locked_append.py",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.mission_v1.events.emit_event and _write_event (the MissionNextInvoked writer's locked append)",
+      "reason": "Deleted with its subject: the writer appended only the MissionNextInvoked row, retired (Operator ruling, Decision Moment 01MASGC7MC7G20RYWWD1AMAYW4). The interim lock and torn-tail refusal belong to kernel.event_log_append, which the progression record still uses.",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15 (T090)"
+    },
+    {
+      "file": "tests/contract/test_next_no_implicit_success.py",
+      "test": "TestBareNextDoesNotAdvance::test_bare_next_does_not_emit_mission_next_invoked",
+      "kind": "subject_deleted",
+      "subject": "next_cmd._emit_mission_next_invoked (not called on a bare next)",
+      "reason": "Deleted with its subject: no next writes a MissionNextInvoked row any more (Operator ruling, Decision Moment 01MASGC7MC7G20RYWWD1AMAYW4). That a bare next does not advance stays covered in the same class.",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15 (T090)"
+    },
+    {
+      "file": "tests/specify_cli/next/test_next_invocation_lifecycle_seam.py",
+      "test": "TestSeamFunctionsOwnedFork::test_emit_mission_next_invoked_uses_the_owned_fact, TestMissionNextInvokedWriteSeam::test_materialized_coordination_mission_row_is_readable, TestMissionNextInvokedWriteSeam::test_single_branch_mission_row_is_readable, TestMissionNextInvokedWriteSeam::test_unmaterialized_coordination_mission_row_is_persisted",
+      "kind": "subject_deleted",
+      "subject": "runtime.next.next_invocation_lifecycle.emit_mission_next_invoked (the MissionNextInvoked row and where it is written)",
+      "reason": "Deleted with its subject: the MissionNextInvoked row is retired with its writer and readers (Operator ruling, Decision Moment 01MASGC7MC7G20RYWWD1AMAYW4). That an advance writes no such row is asserted by assert_lifecycle_seam_effects in the same file and by test_next_leaves_the_coordination_worktree_clean in tests/specify_cli/cli/commands/test_next_commits_coordination_row_5938.py; where next commits the log stays covered by tests/runtime/next/test_next_invoked_row_asks_the_door_7539.py.",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15 (T090)"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_next_owned_fact.py",
+      "test": "test_lifecycle_wrappers_pass_the_fact_never_a_bare_root[_emit_mission_next_invoked-emit_mission_next_invoked-args2]",
+      "kind": "subject_deleted",
+      "subject": "next_cmd._emit_mission_next_invoked (the owned fact reaching the MissionNextInvoked writer)",
+      "reason": "Deleted with its subject: the MissionNextInvoked writer is retired (Operator ruling, Decision Moment 01MASGC7MC7G20RYWWD1AMAYW4), and an owned checkout commits its own changeset without locating the log. The other two wrappers' cases stay in the same test.",
+      "mission": "authored-states-and-asset-guards-01MAPJKZ",
+      "work_package": "WP15 (T090)"
     }
   ]
 }
