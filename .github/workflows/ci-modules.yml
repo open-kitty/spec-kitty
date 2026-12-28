@@ -96,8 +96,11 @@ on:
 # Push to main (Operator ruling 2026-12-28): a running run is never cancelled (cancel-in-progress
 # is false for push), so GitHub keeps it plus only the newest pending run and drops the pending
 # runs in between; the push base below makes the newest run cover the dropped commits' changes.
+# A dispatched run gets a group of its own: on `refs/heads/main` it would otherwise cancel a
+# running push run, and a newer push could drop it while pending. (The nightly's full matrix
+# calls module-tests.yml directly, not this workflow, so it never shares this group.)
 concurrency:
-  group: ci-modules-${{ github.ref }}${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && (github.event.label.name != 'pr:pause-ci' || github.event.pull_request.state != 'open') && format('-label-no-op-{0}', github.run_id) || '' }}
+  group: ci-modules-${{ github.ref }}${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && (github.event.label.name != 'pr:pause-ci' || github.event.pull_request.state != 'open') && format('-label-no-op-{0}', github.run_id) || '' }}${{ github.event_name == 'workflow_dispatch' && format('-run-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name != 'push' }}
 
 permissions:
