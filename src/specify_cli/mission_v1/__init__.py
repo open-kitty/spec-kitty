@@ -1,13 +1,10 @@
-"""``specify_cli.mission_v1`` -- the surviving mission-event observability module.
+"""``specify_cli.mission_v1`` -- the Mission event log module.
 
-Only :mod:`specify_cli.mission_v1.events` lives here now. Its
-:func:`emit_event` is the provisional JSONL mission event log written by the
-runtime loop (``runtime/next/next_invocation_lifecycle.py`` emits the
-``MissionNextInvoked`` observability event through it). The companion reader
-:func:`specify_cli.mission_v1.events._read_events` has no production caller
-since ``runtime/next/decision.py``'s legacy readers were deleted (WP04 of the
-same mission); it stays on the ``events`` module, underscore-private, for the
-event-log tests.
+Only :mod:`specify_cli.mission_v1.events` lives here now: the name of a
+Mission's ``mission-events.jsonl`` and its commit. The provisional
+``emit_event`` writer and its ``MissionNextInvoked`` row are retired
+(Operator ruling, Decision Moment 01MASGC7MC7G20RYWWD1AMAYW4); the log holds
+the Mission's progression record (``runtime/next/progression_record.py``).
 
 The mission-DSL v1 state machine that used to share this package
 (``compat`` / ``runner`` / ``guards`` / ``schema``, backed by the
@@ -22,7 +19,3 @@ Importing this package must stay side-effect free and must never pull the
 retired stack (or its transitive ``six``) back in --
 ``tests/specify_cli/mission_v1/test_import_hygiene.py`` pins that invariant.
 """
-
-from specify_cli.mission_v1.events import emit_event
-
-__all__ = ["emit_event"]

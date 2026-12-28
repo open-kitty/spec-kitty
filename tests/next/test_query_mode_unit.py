@@ -245,7 +245,7 @@ class TestResultSuccessStillAdvances:
             patch("specify_cli.cli.commands.next_cmd._resolve_mission_slug", return_value="069-test"),
             patch("specify_cli.cli.commands.next_cmd.decide_next", return_value=mock_decision) as mock_decide,
             patch("runtime.next.runtime_bridge.query_current_state") as mock_query,
-            patch("specify_cli.mission_v1.events.emit_event"),
+            patch("specify_cli.cli.commands.next_cmd._mission_event_log_write", return_value=None),
         ):
             result = runner.invoke(
                 cli_app,

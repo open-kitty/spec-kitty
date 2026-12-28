@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from specify_cli.core.paths import locate_project_root
-from specify_cli.status.locking import feature_status_lock, feature_status_lock_path, project_event_log_lock
+from specify_cli.status.locking import feature_status_lock, feature_status_lock_path
 from specify_cli.status.mission_write import mission_write_lock
 from tests._support.git_ceiling import GIT_CEILING_ENV
 
@@ -28,7 +28,7 @@ _KEY = "001-mission"
 def test_bare_tree_locks_under_a_non_marker_home(tmp_path: Path) -> None:
     lock_path = feature_status_lock_path(tmp_path, _KEY)
     assert lock_path == tmp_path / ".spec-kitty" / "spec-kitty-locks" / f"{_KEY}.status.lock"
-    with feature_status_lock(tmp_path, _KEY, timeout=2), project_event_log_lock(tmp_path, timeout=2):
+    with feature_status_lock(tmp_path, _KEY, timeout=2):
         pass
     assert not (tmp_path / ".kittify").exists()
     assert not (tmp_path / ".git").exists()

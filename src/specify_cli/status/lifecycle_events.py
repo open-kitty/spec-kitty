@@ -6,10 +6,11 @@ Events services by :func:`specify_cli.status.mission_rows.record_mission_event`,
 client's payload models; each writer returns the minted ``event_id``. Nothing here writes them to a
 local file. ``MissionCreated`` is the one write that starts a Mission's ledger (FR-004).
 
+The former project-level ``ProjectInitialized`` row and its log are retired (Operator ruling,
+Decision Moment 01MASGC2E0CR4T75DPBNMESCCK); with it went the last local appender.
+
 What stays local:
 
-* ``ProjectInitialized`` is a project-level event in ``<repo_root>/.kittify/canonical-events.jsonl``
-  (:func:`emit_project_initialized` and the appender behind it); it is not a Mission row.
 * The event-type registry (:data:`LIFECYCLE_EVENT_TYPES`, :data:`AUTHORITATIVE_NON_LANE_EVENT_TYPES`)
   lets the readers and repairs of ``status.events.jsonl`` skip the lifecycle rows earlier releases
   wrote there. Those files stay as they are; nothing reads their lifecycle rows.
@@ -19,20 +20,14 @@ from __future__ import annotations
 
 import json
 import logging
-from contextlib import AbstractContextManager, nullcontext
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from collections.abc import Iterable, Mapping
 
-from kernel.clock import datetime, now_utc, now_utc_iso, parse_iso
-from spec_kitty_events import PROJECT_INITIALIZED
-from specify_cli.workspace.root_resolver import WorkspaceRootNotFound, resolve_canonical_root
+from kernel.clock import now_utc_iso
 
-from .locking import feature_status_lock, project_event_log_lock
-from .mission_write import mission_lock_key
 from .models import Lane as _Lane
 from .mission_rows import MissionRowType
-from .store import append_raw_rows_atomic
 
 if TYPE_CHECKING:
     from openkitty_events_mission_write_client import MissionCreatedPayload
@@ -82,7 +77,6 @@ POST_MISSION_LIFECYCLE_EVENT_TYPES = frozenset({MISSION_REOPENED, FOLLOW_UP_RECO
 
 LIFECYCLE_EVENT_TYPES = frozenset(
     {
-        PROJECT_INITIALIZED,
         MISSION_CREATED,
         SPECIFY_STARTED,
         SPECIFY_COMPLETED,
@@ -97,7 +91,6 @@ LIFECYCLE_EVENT_TYPES = frozenset(
     }
 )
 
-PROJECT_EVENTS_FILENAME = "canonical-events.jsonl"
 MISSION_EVENTS_FILENAME = "status.events.jsonl"
 
 
@@ -186,387 +179,14 @@ def is_authoritative_non_lane_event_type(event_type: object) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def project_event_log_path(repo_root: Path) -> Path:
-    """Return the canonical project-level event log path for *repo_root*."""
-    return repo_root / ".kittify" / PROJECT_EVENTS_FILENAME
-
-
 def mission_event_log_path(feature_dir: Path) -> Path:
     """Return the canonical mission-level event log path for *feature_dir*."""
     return feature_dir / MISSION_EVENTS_FILENAME
 
 
 # ---------------------------------------------------------------------------
-# Reading & writing
+# The Mission lifecycle writers (Events services)
 # ---------------------------------------------------------------------------
-
-
-def _iso_str_to_datetime(iso: str | None) -> datetime | None:
-    """Parse an ISO-8601 string to a timezone-aware datetime, or return None.
-
-    Used at payload-construction boundaries where callers pass ``str | None``
-    but the ``spec_kitty_events`` 6.0.0 Pydantic models expect ``datetime | None``.
-    ``datetime.fromisoformat`` handles the full RFC 3339 / ISO 8601 subset that
-    Python's own ``datetime.isoformat()`` produces, so round-trips are lossless.
-    """
-    if iso is None:
-        return None
-    return parse_iso(iso)
-
-
-def _generate_event_id() -> str:
-    try:
-        from ulid import ULID
-
-        return str(ULID())
-    except Exception:  # pragma: no cover — fallback for stripped envs
-        import uuid
-
-        return uuid.uuid4().hex
-
-
-def _read_lifecycle_lines(path: Path) -> list[dict[str, Any]]:
-    """Best-effort read of lifecycle event dicts from a JSONL file.
-
-    Tolerates missing files, blank lines, and corrupted lines (the
-    bad lines are skipped with a debug log). Only entries that carry
-    a top-level ``event_type`` are returned: any sibling format (e.g.
-    ``WPStatusChanged`` payloads written by the status reducer) is
-    filtered out so callers can scan lifecycle history in isolation.
-    """
-    if not path.exists():
-        return []
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError as exc:
-        logger.debug("Could not read lifecycle log %s: %s", path, exc)
-        return []
-    return _lifecycle_events_from_text(text)
-
-
-def _lifecycle_events_from_text(text: str) -> list[dict[str, Any]]:
-    """Lifecycle event dicts from raw JSONL text: blank and non-JSON lines skipped, only rows with a string ``event_type``."""
-    out: list[dict[str, Any]] = []
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line:
-            continue
-        try:
-            obj = json.loads(line)
-        except json.JSONDecodeError:
-            logger.debug("Skipping non-JSON lifecycle line")
-            continue
-        if isinstance(obj, dict) and isinstance(obj.get("event_type"), str):
-            out.append(obj)
-    return out
-
-
-def _atomic_append(path: Path, line: str) -> None:
-    """Append a single serialized JSON line to *path*, crash-safely.
-
-    F2-T1 (F2.md section 2.2/3.3): this used to be a plain ``O_APPEND``
-    write with no locking and no temp-file+rename, structurally different
-    from -- and racing against -- ``status/store.py``'s crash-safe primitive
-    that also writes this same file. It now delegates to the shared
-    write-ahead-then-atomic-rename primitive
-    (:func:`specify_cli.status.store.append_raw_rows_atomic`) instead, so
-    both writers of ``status.events.jsonl`` / ``.kittify/canonical-events.jsonl``
-    use the identical durability mechanism. Locking is the caller's
-    responsibility (:func:`append_lifecycle_event` acquires the lock that
-    owns *path* before calling this). Kept as a named, single-line-oriented
-    seam (rather than inlining) so existing write-failure tests can keep
-    monkeypatching this exact name (compatibility, F2.md section 3.4).
-
-    Behavior change, explicitly named (F2.md section 3.4 review follow-up):
-    because this now delegates to ``append_raw_rows_atomic``, every lifecycle
-    row is run through ``store.sanitize_event_for_log`` before it hits disk,
-    same as ``StatusEvent`` rows. Previously lifecycle rows were never
-    sanitized. No lifecycle payload field currently collides with the PII
-    field set that helper strips (``machine_name``, ``hostname``,
-    ``workspace_path``, ``developer_name``, ``developer_email``) or its
-    ``session_started_at``/``session_ended_at`` rewrite, so there is no
-    observed behavior change today -- but a future lifecycle payload field
-    that happens to share one of those names will now be silently stripped,
-    and that is intentional, not an oversight.
-    """
-    append_raw_rows_atomic(path, [json.loads(line)])
-
-
-def _lifecycle_write_lock(repo_root: Path | None, mission_dir: Path | None) -> AbstractContextManager[Path | None]:
-    """Return the lock context that guards a lifecycle log writer.
-
-    Mission-scoped writes (``mission_dir`` provided, i.e. every appender
-    except ``ProjectInitialized``) use the SAME mission-keyed
-    :func:`feature_status_lock` that ``status/emit.py``'s
-    ``emit_status_transition`` uses for ``status.events.jsonl`` -- this is
-    what closes the F2-T1 lost-write race, since both writers now serialize
-    on one lock file. Project-scoped writes (``ProjectInitialized``) use the
-    sibling :func:`project_event_log_lock`. When *repo_root* cannot be
-    resolved (the log path is not inside any git repo -- an edge case for
-    ad-hoc/non-repo callers) locking is skipped, matching this module's
-    pre-existing best-effort, never-raise contract; the write itself still
-    goes through the crash-safe primitive either way.
-    """
-    if repo_root is None:
-        return nullcontext()
-    lock: AbstractContextManager[Path | None] = (
-        feature_status_lock(repo_root, mission_lock_key(mission_dir, repo_root=repo_root)) if mission_dir is not None else project_event_log_lock(repo_root)
-    )
-    return lock
-
-
-# canonical-producer-exempt: #1198 -- local lifecycle JSONL envelope.
-def _build_envelope(
-    event_type: str,
-    payload: Mapping[str, Any],
-    *,
-    aggregate_id: str,
-    aggregate_type: str,
-    project_uuid: str | None = None,
-    project_slug: str | None = None,
-    schema_version: str = "5.0.0",
-) -> dict[str, Any]:
-    return {  # canonical-producer-exempt: #1198 — see function-level comment above
-        "event_id": _generate_event_id(),
-        "event_type": event_type,
-        "aggregate_id": aggregate_id,
-        "aggregate_type": aggregate_type,
-        "schema_version": schema_version,
-        "timestamp": now_utc_iso(),
-        "payload": dict(payload),
-        "project_uuid": project_uuid,
-        "project_slug": project_slug,
-    }
-
-
-def _repo_root_for_lifecycle_log(log_path: Path | None) -> Path | None:
-    """Resolve the canonical repo root for *log_path* via ``resolve_canonical_root``.
-
-    Routes to the existing public pure resolver (D-12 / FR-001) — CWD-invariant
-    across primary checkout, coord worktree, and submodule topologies.  Returns
-    ``None`` when the log path is absent or not inside any git repo.
-    """
-    if log_path is None:
-        return None
-    try:
-        return Path(resolve_canonical_root(log_path.parent))
-    except WorkspaceRootNotFound:
-        return None
-
-
-def fanout_lifecycle_event(
-    envelope: Mapping[str, Any],
-    *,
-    log_path: Path | None,
-) -> None:
-    """Offer a persisted lifecycle *envelope* to registered fan-out handlers.
-
-    This is the explicit fan-out half of lifecycle emission. It never
-    writes the local JSONL log; callers that need the traditional composed
-    behavior should continue to use :func:`append_lifecycle_event`.
-
-    Passes *log_path*'s directory straight through as the fan-out ``repo_root``
-    rather than pre-resolving it with :func:`_repo_root_for_lifecycle_log`
-    (git-only, no ``.kittify`` fallback), so an unresolvable log path is not
-    collapsed to ``None`` here (#5181/m2). Registered handlers receive only
-    ``envelope`` and ``log_path``; ``repo_root`` is absorbed by the adapter.
-    """
-    from specify_cli.status.adapters import fire_lifecycle_fanout
-
-    repo_root = log_path.parent if log_path is not None else None
-    fire_lifecycle_fanout(envelope=envelope, log_path=log_path, repo_root=repo_root)
-
-
-def _match_lifecycle_event(
-    candidate: Mapping[str, Any],
-    *,
-    event_type: str,
-    dedup_keys: Mapping[str, Any],
-) -> bool:
-    if candidate.get("event_type") != event_type:
-        return False
-    payload = candidate.get("payload") or {}
-    if not isinstance(payload, Mapping):
-        return False
-    return all(_dedup_value_matches(key, payload.get(key), expected) for key, expected in dedup_keys.items())
-
-
-def _dedup_value_matches(key: str, actual: Any, expected: Any) -> bool:
-    if actual == expected:
-        return True
-    if key == "artifact_path" and isinstance(actual, str) and isinstance(expected, str):
-        return Path(actual).name == Path(expected).name
-    return False
-
-
-def has_lifecycle_event(
-    log_path: Path,
-    *,
-    event_type: str,
-    dedup_keys: Mapping[str, Any],
-) -> bool:
-    """Return True if the log already contains a matching lifecycle event."""
-    return any(_match_lifecycle_event(entry, event_type=event_type, dedup_keys=dedup_keys) for entry in _read_lifecycle_lines(log_path))
-
-
-def persist_lifecycle_event_local(
-    log_path: Path,
-    event_type: str,
-    payload: Mapping[str, Any],
-    *,
-    aggregate_id: str,
-    aggregate_type: str,
-    project_uuid: str | None = None,
-    project_slug: str | None = None,
-    dedup_keys: Mapping[str, Any] | None = None,
-    mission_slug: str | None = None,
-    repo_root: Path | None = None,
-) -> dict[str, Any] | None:
-    """Persist a lifecycle event locally without invoking fan-out handlers.
-
-    Returns the persisted event envelope, or ``None`` when the append was
-    skipped because an event with the same ``(event_type, dedup_keys)``
-    tuple is already on disk. Failures fall back to a debug log; the
-    function never raises so callers can chain it safely behind a
-    fire-and-forget ``contextlib.suppress`` if they choose.
-
-    ``mission_slug`` (F2-T1, F2.md section 3.3): pass the mission's slug for
-    every mission-scoped appender (all of them except
-    :func:`emit_project_initialized`) so the write is serialized under the
-    SAME lock ``status/emit.py``'s ``emit_status_transition`` uses for that
-    mission's ``status.events.jsonl`` -- closing the lost-write race between
-    the two writers of that file. Leave it ``None`` for project-scoped
-    writes (``.kittify/canonical-events.jsonl``), which lock on the sibling
-    :func:`specify_cli.status.locking.project_event_log_lock` instead. The
-    external return-value/never-raises contract is unchanged either way.
-
-    ``repo_root`` (owned-checkout-lifecycle-authority WP09, review cycle 1
-    issue 3, out-of-map declared edit): an optional caller-supplied lock
-    root that skips :func:`_repo_root_for_lifecycle_log`'s
-    ``resolve_canonical_root``/``get_main_repo_root`` walk when given. The
-    lock itself resolves via the git COMMON dir either way
-    (``feature_status_lock``/``project_event_log_lock``), which an owned
-    checkout shares with its repository root by construction, so this is
-    behaviour-preserving for every existing caller (default ``None`` keeps
-    the resolve-from-``log_path`` path unchanged) -- it only lets an owned
-    caller supply ``owned.repository_root`` directly instead of an owned
-    checkout's write ever calling ``get_main_repo_root`` (the "the fact is
-    the single internal representation" rule).
-    """
-    if event_type not in LIFECYCLE_EVENT_TYPES:
-        logger.debug("Refusing to append unknown lifecycle event type %r", event_type)
-        return None
-
-    if dedup_keys and has_lifecycle_event(log_path, event_type=event_type, dedup_keys=dedup_keys):
-        logger.debug(
-            "Lifecycle event %s already present in %s; skipping append",
-            event_type,
-            log_path,
-        )
-        return None
-
-    envelope = _build_envelope(
-        event_type,
-        payload,
-        aggregate_id=aggregate_id,
-        aggregate_type=aggregate_type,
-        project_uuid=project_uuid,
-        project_slug=project_slug,
-    )
-    resolved_repo_root = repo_root if repo_root is not None else _repo_root_for_lifecycle_log(log_path)
-    try:
-        with _lifecycle_write_lock(resolved_repo_root, log_path.parent if mission_slug is not None else None):
-            _atomic_append(log_path, json.dumps(envelope, sort_keys=True))
-    except OSError as exc:
-        logger.warning("Could not persist %s event to %s: %s", event_type, log_path, exc)
-        return None
-    return envelope
-
-
-def append_lifecycle_event(
-    log_path: Path,
-    event_type: str,
-    payload: Mapping[str, Any],
-    *,
-    aggregate_id: str,
-    aggregate_type: str,
-    project_uuid: str | None = None,
-    project_slug: str | None = None,
-    dedup_keys: Mapping[str, Any] | None = None,
-    mission_slug: str | None = None,
-    repo_root: Path | None = None,
-) -> dict[str, Any] | None:
-    """Persist locally, then offer the same envelope to the lifecycle fan-out.
-
-    This preserves the historical composed behavior for existing callers.
-    Local persistence remains authoritative: a skipped or failed local write
-    returns ``None`` and does not invoke a fan-out handler.
-
-    ``repo_root``: see :func:`persist_lifecycle_event_local` -- passed
-    straight through (owned-checkout-lifecycle-authority WP13, out-of-map
-    declared edit).
-    """
-    envelope = persist_lifecycle_event_local(
-        log_path,
-        event_type,
-        payload,
-        aggregate_id=aggregate_id,
-        aggregate_type=aggregate_type,
-        project_uuid=project_uuid,
-        project_slug=project_slug,
-        dedup_keys=dedup_keys,
-        mission_slug=mission_slug,
-        repo_root=repo_root,
-    )
-    if envelope is not None:
-        fanout_lifecycle_event(envelope, log_path=log_path)
-    return envelope
-
-
-# ---------------------------------------------------------------------------
-# Convenience helpers (per event type)
-# ---------------------------------------------------------------------------
-
-
-def emit_project_initialized(
-    repo_root: Path,
-    *,
-    project_uuid: str,
-    project_slug: str | None,
-    actor: str = "cli",
-    runtime_version: str | None = None,
-    initialized_at: str | None = None,
-) -> dict[str, Any] | None:
-    """Record a local ``ProjectInitialized`` event for *repo_root*.
-
-    Idempotent on ``project_uuid``: re-running ``spec-kitty init`` (or any
-    bootstrap flow) on an already-initialized project is a no-op.
-
-    The payload is constructed via the canonical
-    :class:`spec_kitty_events.project_lifecycle.ProjectInitializedPayload`
-    so producer-time validation rejects any field that drifts from the
-    contract (issues Priivacy-ai/spec-kitty#1198 / #1200).
-    """
-    from spec_kitty_events.project_lifecycle import ProjectInitializedPayload
-
-    log_path = project_event_log_path(repo_root)
-    payload = ProjectInitializedPayload(
-        project_uuid=project_uuid,
-        project_slug=project_slug,
-        actor=actor,
-        runtime_version=runtime_version,
-        initialized_at=_iso_str_to_datetime(initialized_at) or now_utc(),
-    ).model_dump(mode="json", exclude_none=False)
-    return append_lifecycle_event(
-        log_path,
-        PROJECT_INITIALIZED,
-        payload,
-        aggregate_id=project_uuid,
-        aggregate_type="Project",
-        project_uuid=project_uuid,
-        project_slug=project_slug,
-        dedup_keys={"project_uuid": project_uuid},
-    )
 
 
 def _resolve_local_actor() -> str:
@@ -909,7 +529,6 @@ def has_non_bootstrap_status_history(feature_dir: Path) -> bool:
 
 
 __all__ = [
-    "PROJECT_INITIALIZED",
     "MISSION_CREATED",
     "SPECIFY_STARTED",
     "SPECIFY_COMPLETED",
@@ -926,12 +545,7 @@ __all__ = [
     "is_authoritative_non_lane_event_type",
     "is_rewritten_lifecycle_envelope",
     "MISSION_EVENTS_FILENAME",
-    "project_event_log_path",
     "mission_event_log_path",
-    "fanout_lifecycle_event",
-    "append_lifecycle_event",
-    "has_lifecycle_event",
-    "emit_project_initialized",
     "emit_mission_created",
     "emit_artifact_phase",
     "emit_wp_created",

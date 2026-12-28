@@ -12,9 +12,9 @@ no direct ``time.sleep`` call of its own anywhere. ``--once`` calls
 streaming case is a plain ``for`` loop over ``tail_events()`` (optionally
 bounded via ``itertools.islice`` when ``--max-events`` is given).
 
-C-001 scope lock (#6611): this module tails ONLY the seven canonical ledgers
+C-001 scope lock (#6611): this module tails ONLY the canonical ledgers
 -- ``--log`` is a closed choice over ``status`` (default), ``decisions``,
-``mission``, ``run``, ``glossary``, ``ops`` and ``canonical``. Path
+``mission``, ``run``, ``glossary`` and ``ops``. Path
 resolution lives in the private helper ``_events_tail_logs.py`` (WP01);
 no daemon, no socket/SSE endpoint, no network listener, no fleet
 aggregation.
@@ -160,7 +160,8 @@ def _resolve_event_log_dir(repo_root: Path, resolved: ResolvedMission) -> Path:
             f"{ref_source_remedy(surface, resolved.mission_slug)}",
             1,
         )
-    return surface.path
+    surface_dir: Path = surface.path
+    return surface_dir
 
 
 @app.command("tail")
@@ -174,9 +175,7 @@ def tail_command(
         _LOG_KIND_DEFAULT,
         "--log",
         help=(
-            "Which canonical ledger to tail: status (default, status.events.jsonl), "
-            "decisions, mission, run (the mission's latest run journal), glossary, "
-            "ops, or canonical."
+            "Which canonical ledger to tail: status (default, status.events.jsonl), decisions, mission, run (the mission's latest run journal), glossary, or ops."
         ),
     ),
     json_output: bool = typer.Option(

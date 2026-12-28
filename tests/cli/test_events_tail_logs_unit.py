@@ -48,8 +48,8 @@ def _resolved(tmp_path: Path) -> ResolvedMission:
 # ---------------------------------------------------------------------------
 
 
-def test_supported_log_kinds_is_the_closed_seven_kind_set() -> None:
-    """C-001: exactly the seven kinds, no more, no less."""
+def test_supported_log_kinds_is_the_closed_kind_set() -> None:
+    """C-001: exactly these kinds, no more, no less (``canonical`` retired with ProjectInitialized)."""
     assert SUPPORTED_LOG_KINDS == (
         "status",
         "decisions",
@@ -57,7 +57,6 @@ def test_supported_log_kinds_is_the_closed_seven_kind_set() -> None:
         "run",
         "glossary",
         "ops",
-        "canonical",
     )
 
 
@@ -69,7 +68,6 @@ def test_supported_log_kinds_is_the_closed_seven_kind_set() -> None:
         ("mission", Path("kitty-specs") / MISSION_SLUG / "mission-events.jsonl"),
         ("glossary", Path(".kittify") / "events" / "glossary" / f"{MISSION_ID}.events.jsonl"),
         ("ops", Path("kitty-ops") / "lifecycle.jsonl"),
-        ("canonical", Path(".kittify") / "canonical-events.jsonl"),
     ],
 )
 def test_resolve_log_path_per_kind(tmp_path: Path, kind: str, expected: Path) -> None:
@@ -92,7 +90,6 @@ def test_resolve_log_path_status_uses_surface_dir_not_feature_dir(tmp_path: Path
         ("mission", Path("kitty-specs") / MISSION_SLUG / "mission-events.jsonl"),
         ("glossary", Path(".kittify") / "events" / "glossary" / f"{MISSION_ID}.events.jsonl"),
         ("ops", Path("kitty-ops") / "lifecycle.jsonl"),
-        ("canonical", Path(".kittify") / "canonical-events.jsonl"),
     ],
 )
 def test_project_scoped_kinds_do_not_require_a_surface(tmp_path: Path, kind: str, expected: Path) -> None:

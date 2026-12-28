@@ -91,7 +91,7 @@ def _drive_dispatch(fact: OwnedCheckout, monkeypatch: pytest.MonkeyPatch, *, jso
     monkeypatch.setattr(next_cmd, "_pair_previous_lifecycle_record", lambda *a, **k: None)
     decision = _stub_decision(fact)
     monkeypatch.setattr(next_cmd, "decide_next", lambda *a, **k: decision)
-    monkeypatch.setattr(next_cmd, "_emit_mission_next_invoked", lambda *a, **k: None)
+    monkeypatch.setattr(next_cmd, "_mission_event_log_write", lambda *a, **k: None)
     monkeypatch.setattr(next_cmd, "_write_issuance_lifecycle_record", lambda *a, **k: None)
     monkeypatch.setattr(next_cmd, "_print_decision", lambda *_a, **_k: printed.append("printed"))
 

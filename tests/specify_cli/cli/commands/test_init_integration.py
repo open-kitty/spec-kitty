@@ -486,6 +486,31 @@ def test_no_charter_dir_created(
     assert (tmp_path / "no-charter" / ".kittify").is_dir()
 
 
+def test_init_mints_identity_without_a_project_event_log(
+    cli_app: tuple[Typer, Console],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Init persists the project identity but writes no ``.kittify/canonical-events.jsonl``.
+
+    ProjectInitialized, that log's only row, has no Events 13 variant and is
+    retired (Operator ruling, Decision Moment 01MASGC2E0CR4T75DPBNMESCCK).
+    """
+    from specify_cli.identity.project import load_identity
+
+    app, _console = cli_app
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(init_module, "get_local_repo_root", lambda override_path=None: None)
+    monkeypatch.setattr(init_module, "copy_specify_base_from_package", _fake_copy_package)
+
+    result = _run(app, ["init", "no-project-log", "--ai", "claude", "--non-interactive"])
+
+    assert result.exit_code == 0, result.output
+    kittify = tmp_path / "no-project-log" / ".kittify"
+    assert not (kittify / "canonical-events.jsonl").exists()
+    assert load_identity(kittify / "config.yaml").project_uuid is not None
+
+
 # ---------------------------------------------------------------------------
 # FR-015: ensure_dashboard_running is NOT called (dashboard decoupled)
 # ---------------------------------------------------------------------------

@@ -1912,13 +1912,13 @@ _Event log tailing commands_
 │                                                      C-003).                 │
 │                                                      [required]              │
 │    --log                     <status|decisions|miss  Which canonical ledger  │
-│                              ion|run|glossary|ops|c  to tail: status         │
-│                              anonical>               (default,               │
+│                              ion|run|glossary|ops>   to tail: status         │
+│                                                      (default,               │
 │                                                      status.events.jsonl),   │
 │                                                      decisions, mission, run │
 │                                                      (the mission's latest   │
 │                                                      run journal), glossary, │
-│                                                      ops, or canonical.      │
+│                                                      or ops.                 │
 │                                                      [default: status]       │
 │    --json                                            Emit one JSON line per  │
 │                                                      event (byte-identical   │

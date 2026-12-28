@@ -377,7 +377,6 @@ def test_run_query_mode_hands_the_fact_to_the_runtime_only_when_owned(tmp_path: 
     [
         ("_pair_previous_lifecycle_record", "pair_previous_lifecycle_record", ("claude", _SLUG, "success", None)),
         ("_write_issuance_lifecycle_record", "write_issuance_lifecycle_record", ("claude", _SLUG, None, object())),
-        ("_emit_mission_next_invoked", "emit_mission_next_invoked", ("claude", "success", _SLUG, None, object())),
     ],
 )
 def test_lifecycle_wrappers_pass_the_fact_never_a_bare_root(

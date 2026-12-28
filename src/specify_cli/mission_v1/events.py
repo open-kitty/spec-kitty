@@ -1,31 +1,27 @@
-"""Provisional emit_event interface for mission event logging.
+"""A Mission's event log, ``<feature_dir>/mission-events.jsonl``: its name and its commit.
 
-This is a Phase 1B provisional interface. Phase 2 will replace the JSONL
-backend with a proper event store. Events are written to
-``<feature_dir>/mission-events.jsonl``, one JSON object per line.
+The log holds the Mission's progression record, appended by
+:mod:`runtime.next.progression_record`. ``next`` commits it where it is
+written (:func:`commit_event_row`).
 
-Key design constraints:
-- emit_event failures log a warning but NEVER raise or block.
-- Single-process CLI -- no file locking needed, use append mode.
-- Keep interface minimal; do not add features Phase 2 won't need.
+The provisional ``emit_event`` writer that appended ``MissionNextInvoked``
+rows here is retired: the Events 13 contract has no variant for that row
+(Operator ruling, Decision Moment 01MASGC7MC7G20RYWWD1AMAYW4). Rows already
+in a log are left as they are; the progression reader skips them.
 """
 
 from __future__ import annotations
 
 import json
-import logging
 from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
-from kernel.event_log_append import append_event_log_lines
-from kernel.clock import now_utc_iso
 from kernel.paths import to_posix
 
 if TYPE_CHECKING:
-    from runtime.next.next_invocation_lifecycle import MissionNextInvokedWrite
+    from runtime.next.next_invocation_lifecycle import MissionEventLogWrite
 
-logger = logging.getLogger(__name__)
 
 MISSION_EVENTS_FILE = "mission-events.jsonl"
 
@@ -49,7 +45,7 @@ def is_mission_event_log_path(path: str | Path) -> bool:
 def commit_mission_event_log(repo_root: Path, mission_slug: str, log_path: Path, surface_root: Path, extra_paths: tuple[Path, ...] = ()) -> str | None:
     """Commit a Mission's event log where it was appended, staging that one file only (#5938).
 
-    ``spec-kitty next`` appends a ``MissionNextInvoked`` row to the coordination worktree's copy
+    ``spec-kitty next`` appends progression rows to the coordination worktree's copy
     of the log; nothing else ever committed it, so ``consolidate`` refused to tear
     the worktree down (``MERGE_UNSAFE_WORKTREE_DIRTY``). The #5669 ruling keeps
     the log real dirt for every gate, so the writer commits it instead of any
@@ -129,7 +125,7 @@ def has_uncommitted_progression(log_path: Path, surface_root: Path) -> bool:
     """Whether ``log_path`` holds progression rows (the Events ``mission_next`` types) its checkout has not committed.
 
     An earlier advance wrote them and its commit failed. Compares the working file
-    with its committed copy (``HEAD:<path>``); a ``MissionNextInvoked`` row alone does
+    with its committed copy (``HEAD:<path>``); a row of any other type does
     not count. A committed copy that cannot be read while the file exists counts every
     row as pending: it is never read as "nothing to commit".
     """
@@ -185,13 +181,13 @@ def end_of_run_paths(log_path: Path, surface_root: Path) -> tuple[Path, ...]:
 def commit_event_row(
     repo_root: Path,
     mission_slug: str,
-    event_row: MissionNextInvokedWrite,
+    event_row: MissionEventLogWrite,
     *,
     warn: Callable[[str], None],
     required: bool = False,
     extra_paths: tuple[Path, ...] = (),
 ) -> bool:
-    """Commit the row ``next`` wrote and hand every message the operator needs to ``warn``.
+    """Commit the Mission's event log where ``next`` wrote it and hand every message the operator needs to ``warn``.
 
     ``extra_paths`` are other files of the same Mission directory the same call wrote
     (the end of a run's retrospective record), committed with the log.
@@ -226,77 +222,3 @@ def commit_event_row(
     if warning is not None and (event_row.in_coordination_worktree or required):
         warn(warning)
     return warning is None or not required
-
-
-def emit_event(
-    event_type: str,
-    payload: dict,
-    mission_name: str = "",
-    feature_dir: Path | None = None,
-) -> None:
-    """Emit a mission event to the local JSONL log.
-
-    This is a provisional interface for Phase 1B. Phase 2 will replace
-    the backend with a proper event store.
-
-    Args:
-        event_type: Event type (e.g., "phase_entered", "guard_failed").
-        payload: Event-specific data.
-        mission_name: Name of the mission.
-        feature_dir: Feature directory for the JSONL file location.
-            If ``None``, the event is not persisted (debug-logged only).
-    """
-    event = {
-        "type": event_type,
-        "timestamp": now_utc_iso(),
-        "mission": mission_name,
-        "payload": payload,
-    }
-
-    if feature_dir is None:
-        logger.debug("No feature_dir -- event not persisted: %s", event_type)
-        return
-
-    try:
-        _write_event(feature_dir, event)
-    except Exception:
-        logger.warning("Failed to emit event: %s", event_type, exc_info=True)
-
-
-def _write_event(feature_dir: Path, event: dict) -> None:
-    """Append event as a JSON line to the mission events log."""
-    events_file = feature_dir / MISSION_EVENTS_FILE
-    # interim-locked-append: retires at the #6193 handover (kernel.event_log_append).
-    append_event_log_lines(events_file, [json.dumps(event, sort_keys=True)])
-
-
-def _read_events(feature_dir: Path) -> list[dict]:
-    """Read all events from the mission events log (test/tooling helper).
-
-    No production caller remains since the legacy DSL readers in
-    ``runtime/next/decision.py`` were deleted (mission
-    ``dead-port-disposition-01M1TZVN``, WP04); kept underscore-private for the
-    event-log tests.
-
-    Returns empty list if the log does not exist.
-
-    Args:
-        feature_dir: Feature directory containing the JSONL file.
-
-    Returns:
-        List of event dicts parsed from each JSONL line.
-    """
-    events_file = feature_dir / MISSION_EVENTS_FILE
-    if not events_file.exists():
-        return []
-
-    events: list[dict] = []
-    with open(events_file, encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if line:
-                try:
-                    events.append(json.loads(line))
-                except json.JSONDecodeError:
-                    logger.warning("Corrupt event line: %s", line[:100])
-    return events

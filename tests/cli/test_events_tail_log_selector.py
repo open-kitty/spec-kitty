@@ -203,7 +203,6 @@ def test_status_kind_json_is_byte_identical_to_prechange_shape(tmp_path: Path) -
         ("mission", Path("kitty-specs") / MISSION_SLUG / "mission-events.jsonl"),
         ("glossary", Path(".kittify") / "events" / "glossary" / f"{MISSION_ID}.events.jsonl"),
         ("ops", Path("kitty-ops") / "lifecycle.jsonl"),
-        ("canonical", Path(".kittify") / "canonical-events.jsonl"),
     ],
 )
 def test_every_kind_tails_its_canonical_path(tmp_path: Path, kind: str, relative: Path) -> None:
@@ -321,7 +320,7 @@ def test_decisions_kind_still_refuses_on_failing_status_surface(tmp_path: Path) 
     assert stderr_body["error"] == "status_surface_unavailable"
 
 
-@pytest.mark.parametrize("kind", ["glossary", "ops", "canonical"])
+@pytest.mark.parametrize("kind", ["glossary", "ops"])
 def test_missing_log_prints_nothing_and_exits_zero(tmp_path: Path, kind: str) -> None:
     """Contract row 6: an absent ledger is an empty stream, not an error
     (each project-scoped kind asserted, mission-review finding 3a)."""
@@ -442,10 +441,16 @@ def test_from_invariant_alone_is_a_usage_error_for_any_kind() -> None:
     assert json.loads(result.stderr)["error"] == "usage_error"
 
 
-def test_unknown_log_kind_is_a_usage_error_before_any_file_access(tmp_path: Path) -> None:
-    """Contract row 8: `--log bogus` → Typer choice violation, exit 2."""
+@pytest.mark.parametrize("kind", ["bogus", "canonical"])
+def test_unknown_log_kind_is_a_usage_error_before_any_file_access(tmp_path: Path, kind: str) -> None:
+    """Contract row 8: `--log bogus` → Typer choice violation, exit 2.
+
+    ``canonical`` (``.kittify/canonical-events.jsonl``) is retired with its only
+    row, ProjectInitialized (Decision Moment 01MASGC2E0CR4T75DPBNMESCCK): no
+    longer a kind, so it is refused the same way.
+    """
     with patch.object(events_cli, "resolve_mission_handle", side_effect=AssertionError("must not resolve")):
-        result = _invoke("tail", "--mission", MISSION_SLUG, "--log", "bogus", "--once")
+        result = _invoke("tail", "--mission", MISSION_SLUG, "--log", kind, "--once")
     assert result.exit_code == 2
     assert result.stdout == ""
 

@@ -41,9 +41,9 @@ says it takes the same OS lock files with ``flock(2)`` semantics.
 
 It validates line framing only, never row content. The write service is the
 validation authority (operator ruling 2026-10-25, #6117), so each caller keeps
-serialising its own row bytes. ``status.events.jsonl`` and
-``canonical-events.jsonl`` are not appended here: they keep the Mission status
-lock and the ``status.store`` primitives.
+serialising its own row bytes. ``status.events.jsonl`` is
+not appended here: it keeps the Mission status lock and the ``status.store``
+primitives.
 
 Every refusal subclasses :class:`OSError`, so a caller that already treats an
 I/O failure as non-fatal keeps doing so.

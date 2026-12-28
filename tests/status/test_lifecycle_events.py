@@ -1,4 +1,4 @@
-"""Tests for the lifecycle writers: ``ProjectInitialized`` (local), the Mission lifecycle rows (Events services).
+"""Tests for the Mission lifecycle writers (Events services) and the local-row helpers that remain.
 
 The Mission rows are checked as the command sent through the write seam (#1067, #1068),
 with the predetermined ledger standing in for the service; plus the diagnostic
@@ -32,24 +32,17 @@ from specify_cli.status.lifecycle_events import (
     LIFECYCLE_EVENT_TYPES,
     MISSION_CREATED,
     PLAN_COMPLETED,
-    PROJECT_INITIALIZED,
     REVIEWER_SELF_APPROVAL,
     SPECIFY_COMPLETED,
     TASKS_COMPLETED,
     WP_CREATED,
     SPECIFY_STARTED,
-    append_lifecycle_event,
     emit_artifact_phase,
     emit_mission_created,
-    emit_project_initialized,
     emit_reviewer_self_approval,
     emit_wp_created,
-    has_lifecycle_event,
     has_non_bootstrap_status_history,
     mission_event_log_path,
-    project_event_log_path,
-    fanout_lifecycle_event,
-    persist_lifecycle_event_local,
 )
 from tests._support.ledger_harness import PredeterminedLedger
 from tests._support.status_seed import seed_status_rows
@@ -68,48 +61,6 @@ def feature_dir(tmp_path: Path) -> Path:
     fd = tmp_path / "kitty-specs" / "demo-mission"
     fd.mkdir(parents=True)
     return fd
-
-
-# ---------------------------------------------------------------------------
-# ProjectInitialized
-# ---------------------------------------------------------------------------
-
-
-def test_project_initialized_persists_and_dedupes(repo: Path) -> None:
-    env1 = emit_project_initialized(
-        repo,
-        project_uuid="proj-123",
-        project_slug="demo",
-        actor="test",
-    )
-    env2 = emit_project_initialized(
-        repo,
-        project_uuid="proj-123",
-        project_slug="demo",
-        actor="test",
-    )
-
-    log = project_event_log_path(repo)
-    assert log.exists(), "project event log was not created"
-    assert env1 is not None and env1["event_type"] == PROJECT_INITIALIZED
-    assert env2 is None, "duplicate ProjectInitialized for the same UUID must be skipped"
-
-    entries = _lifecycle_rows(log)
-    assert len(entries) == 1
-    payload = entries[0]["payload"]
-    assert payload["project_uuid"] == "proj-123"
-    assert payload["project_slug"] == "demo"
-    assert payload["actor"] == "test"
-
-
-def test_project_initialized_writes_canonical_jsonl(repo: Path) -> None:
-    emit_project_initialized(repo, project_uuid="abc", project_slug="x", actor="t")
-    log = project_event_log_path(repo)
-    raw = log.read_text(encoding="utf-8").strip().splitlines()
-    assert len(raw) == 1
-    payload = json.loads(raw[0])
-    assert payload["event_type"] == PROJECT_INITIALIZED
-    assert payload["aggregate_type"] == "Project"
 
 
 # ---------------------------------------------------------------------------
@@ -445,7 +396,6 @@ def test_has_non_bootstrap_status_history_false_when_log_read_fails(feature_dir:
 
 def test_lifecycle_event_types_complete() -> None:
     assert {
-        PROJECT_INITIALIZED,
         MISSION_CREATED,
         SPECIFY_COMPLETED,
         TASKS_COMPLETED,
@@ -454,188 +404,8 @@ def test_lifecycle_event_types_complete() -> None:
     } <= LIFECYCLE_EVENT_TYPES
 
 
-def test_has_lifecycle_event_matches_dedup_keys(feature_dir: Path) -> None:
-    log = mission_event_log_path(feature_dir)
-    append_lifecycle_event(
-        log,
-        WP_CREATED,
-        {
-            "mission_slug": "demo-mission",
-            "wp_id": "WP07",
-            "wp_title": "demo",
-            "depends_on": [],
-            "actor": "test",
-        },
-        aggregate_id="WP07",
-        aggregate_type="WorkPackage",
-        dedup_keys={"mission_slug": "demo-mission", "wp_id": "WP07"},
-    )
-    assert has_lifecycle_event(log, event_type=WP_CREATED, dedup_keys={"mission_slug": "demo-mission", "wp_id": "WP07"})
-    assert not has_lifecycle_event(log, event_type=WP_CREATED, dedup_keys={"mission_slug": "demo-mission", "wp_id": "WP99"})
+def test_project_initialized_is_not_a_lifecycle_event() -> None:
+    """ProjectInitialized is retired (Decision Moment 01MASGC2E0CR4T75DPBNMESCCK): no writer accepts it."""
+    from spec_kitty_events import PROJECT_INITIALIZED
 
-
-def test_has_lifecycle_event_ignores_non_mapping_payload(feature_dir: Path) -> None:
-    log = mission_event_log_path(feature_dir)
-    _write_jsonl(log, [{"event_type": WP_CREATED, "payload": ["not", "a", "mapping"]}])
-
-    assert not has_lifecycle_event(log, event_type=WP_CREATED, dedup_keys={"mission_slug": "demo-mission"})
-
-
-def test_append_lifecycle_event_rejects_unknown_type(feature_dir: Path) -> None:
-    assert (
-        append_lifecycle_event(
-            mission_event_log_path(feature_dir),
-            "NotARealLifecycleEvent",
-            {},
-            aggregate_id="x",
-            aggregate_type="Unknown",
-        )
-        is None
-    )
-
-
-def test_append_lifecycle_event_returns_none_when_write_fails(feature_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    def _raise(path: Path, line: str) -> None:
-        raise OSError("disk full")
-
-    monkeypatch.setattr(lifecycle, "_atomic_append", _raise)
-
-    assert (
-        append_lifecycle_event(
-            mission_event_log_path(feature_dir),
-            WP_CREATED,
-            {"mission_slug": "demo-mission", "wp_id": "WP01"},
-            aggregate_id="WP01",
-            aggregate_type="WorkPackage",
-        )
-        is None
-    )
-
-
-def test_persist_local_then_explicit_hosted_fanout_uses_same_envelope(
-    feature_dir: Path,
-) -> None:
-    from specify_cli.status import adapters
-
-    adapters.reset_handlers()
-    captured: list[dict[str, object]] = []
-    adapters.register_lifecycle_fanout_handler(lambda **kwargs: captured.append(dict(kwargs)))
-    log_path = mission_event_log_path(feature_dir)
-    try:
-        envelope = persist_lifecycle_event_local(
-            log_path,
-            WP_CREATED,
-            {"mission_slug": "demo-mission", "wp_id": "WP01"},
-            aggregate_id="WP01",
-            aggregate_type="WorkPackage",
-            mission_slug="demo-mission",
-        )
-
-        assert envelope is not None
-        assert _lifecycle_rows(log_path) == [envelope]
-        assert captured == []
-
-        fanout_lifecycle_event(envelope, log_path=log_path)
-
-        assert captured == [{"envelope": envelope, "log_path": log_path}]
-        assert captured[0]["envelope"] is envelope
-        assert _lifecycle_rows(log_path) == [envelope]
-    finally:
-        adapters.reset_handlers()
-
-
-def test_append_lifecycle_event_composes_local_write_and_hosted_fanout(
-    feature_dir: Path,
-) -> None:
-    from specify_cli.status import adapters
-
-    adapters.reset_handlers()
-    captured: list[dict[str, object]] = []
-    adapters.register_lifecycle_fanout_handler(lambda **kwargs: captured.append(dict(kwargs)))
-    log_path = mission_event_log_path(feature_dir)
-    try:
-        envelope = append_lifecycle_event(
-            log_path,
-            WP_CREATED,
-            {"mission_slug": "demo-mission", "wp_id": "WP01"},
-            aggregate_id="WP01",
-            aggregate_type="WorkPackage",
-            mission_slug="demo-mission",
-        )
-
-        assert envelope is not None
-        assert _lifecycle_rows(log_path) == [envelope]
-        assert captured == [{"envelope": envelope, "log_path": log_path}]
-    finally:
-        adapters.reset_handlers()
-
-
-def test_local_write_failure_returns_none_without_hosted_fanout(
-    feature_dir: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from specify_cli.status import adapters
-
-    adapters.reset_handlers()
-    captured: list[dict[str, object]] = []
-    adapters.register_lifecycle_fanout_handler(lambda **kwargs: captured.append(dict(kwargs)))
-
-    def fail_write(path: Path, line: str) -> None:
-        raise OSError("disk full")
-
-    monkeypatch.setattr(lifecycle, "_atomic_append", fail_write)
-    try:
-        envelope = persist_lifecycle_event_local(
-            mission_event_log_path(feature_dir),
-            WP_CREATED,
-            {"mission_slug": "demo-mission", "wp_id": "WP01"},
-            aggregate_id="WP01",
-            aggregate_type="WorkPackage",
-            mission_slug="demo-mission",
-        )
-
-        assert envelope is None
-        assert captured == []
-    finally:
-        adapters.reset_handlers()
-
-
-def test_lifecycle_repo_root_resolution_handles_supported_logs(repo: Path) -> None:
-    """FR-001 adoption: ``_repo_root_for_lifecycle_log`` routes to
-    ``resolve_canonical_root`` so it is CWD-invariant (D-12).
-
-    Any log path INSIDE a git repo resolves to the canonical root.  The old
-    structural path-name filter (project vs mission log pattern check) is
-    replaced by the public resolver, so ``unknown_log`` (a path inside the
-    same git repo) also resolves correctly.  A path not inside any git repo,
-    and ``None``, still returns ``None`` (fail-closed).
-    """
-    project_log = project_event_log_path(repo)
-    mission_log = repo / "kitty-specs" / "demo-mission" / "status.events.jsonl"
-    # Any path inside the same git repo resolves to the canonical root.
-    other_log = repo / "other" / "status.events.jsonl"
-
-    assert lifecycle._repo_root_for_lifecycle_log(None) is None
-    assert lifecycle._repo_root_for_lifecycle_log(project_log) == repo
-    assert lifecycle._repo_root_for_lifecycle_log(mission_log) == repo
-    # After adoption: other paths inside the git repo also resolve (no path-name filter).
-    assert lifecycle._repo_root_for_lifecycle_log(other_log) == repo
-
-
-def test_lifecycle_repo_root_resolution_fails_closed_outside_git(
-    repo: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A path the resolver cannot anchor to a git root returns ``None``.
-
-    Fail-closed branch: when ``resolve_canonical_root`` raises
-    ``WorkspaceRootNotFound`` (path not inside any git repo), the helper
-    swallows it and returns ``None`` rather than guessing a root.
-    """
-    from specify_cli.workspace.root_resolver import WorkspaceRootNotFound
-
-    def _raise(_start: Path) -> Path:
-        raise WorkspaceRootNotFound("no git root")
-
-    monkeypatch.setattr(lifecycle, "resolve_canonical_root", _raise)
-    assert lifecycle._repo_root_for_lifecycle_log(repo / "anywhere.jsonl") is None
+    assert PROJECT_INITIALIZED not in LIFECYCLE_EVENT_TYPES

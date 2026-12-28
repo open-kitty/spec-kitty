@@ -1,13 +1,15 @@
 """Shared regression test for the FR-014 next-invocation lifecycle seam.
 
-Mission ``design-phase-orchestrator-api-01M1HE6M``, WP02. The three side effects
-of a ``next`` invocation -- ``pair_previous_lifecycle_record``,
-``emit_mission_next_invoked``, ``write_issuance_lifecycle_record`` -- live in one
-extracted, shared seam (``runtime.next.next_invocation_lifecycle``).
+Mission ``design-phase-orchestrator-api-01M1HE6M``, WP02. The side effects of a
+``next`` invocation -- ``pair_previous_lifecycle_record`` and
+``write_issuance_lifecycle_record`` -- live in one extracted, shared seam
+(``runtime.next.next_invocation_lifecycle``), beside ``mission_event_log_write``,
+which locates the Mission event log ``next`` commits. The third effect, a
+``MissionNextInvoked`` row, is retired (Decision Moment 01MASGC7MC7G20RYWWD1AMAYW4).
 
 :func:`assert_lifecycle_seam_effects` is a caller-agnostic regression helper
-that fails if a caller stops writing the mission-events log or the
-issuance-lifecycle-record store. Its answer-path callers (``next --answer`` and
+that fails if a caller stops writing the issuance-lifecycle-record store, or
+writes a ``MissionNextInvoked`` row again. Its answer-path callers (``next --answer`` and
 the orchestrator-api ``answer-decision`` verb) were retired with the runtime
 decision-input mechanism (ruling (c), 20 December 2026); the advancing
 ``next --result`` path drives it now.
@@ -25,16 +27,15 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from mission_runtime import TopologySurface
 from runtime.next.next_invocation_lifecycle import (
-    emit_mission_next_invoked,
+    mission_event_log_write,
     pair_previous_lifecycle_record,
     write_issuance_lifecycle_record,
 )
 
 from specify_cli import app as cli_app
 from specify_cli.invocation.lifecycle import read_lifecycle_records
-from specify_cli.mission_v1.events import _read_events
+from specify_cli.mission_v1.events import MISSION_EVENTS_FILE
 
 from tests.runtime._next_mission_scaffold import direct_on_main_meta
 from tests._factories import provision_test_charter
@@ -48,11 +49,20 @@ runner = CliRunner()
 # and so ruff does not flag the seam import as unused.
 _SEAM_FUNCTIONS: tuple[Callable[..., Any], ...] = (
     pair_previous_lifecycle_record,
-    emit_mission_next_invoked,
+    mission_event_log_write,
     write_issuance_lifecycle_record,
 )
 
 _MISSION_SLUG = "042-lifecycle-seam-feature"
+
+
+def _event_log_rows(feature_dir: Path) -> list[dict[str, Any]]:
+    log = feature_dir / MISSION_EVENTS_FILE
+    if not log.is_file():
+        return []
+    return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
 _MISSION_TYPE = "lifecycle-seam-mission"
 
 
@@ -62,7 +72,7 @@ def assert_lifecycle_seam_effects(
     mission_slug: str,
     run_action: Callable[[], None],
 ) -> None:
-    """Assert ``run_action`` exercised all three lifecycle-seam side effects.
+    """Assert ``run_action`` exercised the lifecycle-seam side effects, and wrote no retired row.
 
     ``run_action``: zero-arg callable performing the action under test.
 
@@ -70,36 +80,36 @@ def assert_lifecycle_seam_effects(
     before and after ``run_action()``, then asserts (via plain ``assert`` --
     this repo's pytest-native style, no bool return) that:
 
-    1. A ``MissionNextInvoked`` entry was appended to ``mission-events.jsonl``
-       (``emit_mission_next_invoked``).
+    1. ``mission-events.jsonl`` gained rows (the progression record), none of
+       them a retired ``MissionNextInvoked`` row.
     2. The count of paired (``completed``/``failed``) lifecycle records
        increased (``pair_previous_lifecycle_record`` paired an outstanding
        ``started`` record).
     3. The count of ``started`` lifecycle records increased
        (``write_issuance_lifecycle_record`` wrote a new issuance record).
 
-    A failing assertion here points directly at which of the three seam
-    functions regressed -- mission_slug is accepted for symmetry with a
+    A failing assertion here points directly at which seam effect regressed -- mission_slug is accepted for symmetry with a
     future caller that needs it to scope its own read, even though the CLI
     path here reads via ``repo_root``/``feature_dir`` alone.
     """
     del mission_slug  # accepted for shape-symmetry
 
-    events_before = _read_events(feature_dir)
+    events_before = _event_log_rows(feature_dir)
     records_before = read_lifecycle_records(repo_root)
     paired_before = sum(1 for r in records_before if r.phase != "started")
     started_before = sum(1 for r in records_before if r.phase == "started")
 
     run_action()
 
-    events_after = _read_events(feature_dir)
+    events_after = _event_log_rows(feature_dir)
     records_after = read_lifecycle_records(repo_root)
     paired_after = sum(1 for r in records_after if r.phase != "started")
     started_after = sum(1 for r in records_after if r.phase == "started")
 
     new_events = events_after[len(events_before) :]
-    assert any(e.get("type") == "MissionNextInvoked" for e in new_events), (
-        f"expected emit_mission_next_invoked to append a MissionNextInvoked entry; new mission-events.jsonl entries: {new_events!r}"
+    assert new_events, "expected the advance to append its progression rows to mission-events.jsonl"
+    assert not any(e.get("type") == "MissionNextInvoked" for e in new_events), (
+        f"MissionNextInvoked is retired (Decision Moment 01MASGC7MC7G20RYWWD1AMAYW4); new mission-events.jsonl entries: {new_events!r}"
     )
     assert paired_after > paired_before, (
         f"expected pair_previous_lifecycle_record to pair an outstanding `started` record (paired count {paired_before} -> {paired_after})"
@@ -244,31 +254,13 @@ class _FakeMissionContext:
         return _FakeArtifact(self._read_dir)
 
 
-class _FakeWriteSeam:
-    """Stands in for ``mission_runtime.PlacementSeam``.
-
-    ``.read_dir(PRIMARY_METADATA)`` answers the landed check (an unlanded Mission here) and
-    ``.write_dir(kind).path`` is where the row is written.
-    """
-
-    def __init__(self, path: Path) -> None:
-        self._path = path
-
-    def read_dir(self, _kind: object) -> Path:
-        return self._path
-
-    def write_dir(self, _kind: object) -> SimpleNamespace:
-        # #5938: the row's checkout root and surface ride along so ``next`` can commit it.
-        return SimpleNamespace(path=self._path, surface_root=self._path.parent.parent, surface=TopologySurface.PRIMARY)
-
-
 def _owned_stand_in(store_root: Path, mission_dir: Path | None = None) -> Any:
     """A stand-in fact whose owned root is the record store under test.
 
     These tests exercise the seam functions, not the validator, so a
     ``SimpleNamespace`` carrying the fields the seam reads is enough: the owned
     root and Mission directory, plus the topology and repository root the
-    status read door reads for the ``MissionNextInvoked`` row (#7539).
+    status read door reads (#7539).
     """
     from mission_runtime import MissionTopology
 
@@ -338,40 +330,6 @@ class TestSeamFunctionsOwnedFork:
 
         records = read_lifecycle_records(tmp_path)
         assert any(r.phase == "started" for r in records), f"expected a started record via the owned fork; records={records!r}"
-
-    def test_emit_mission_next_invoked_uses_the_owned_fact(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        mission_slug = "042-effective-root-mission-3"
-        feature_dir = _setup_mission_dir(tmp_path, mission_slug=mission_slug, mission_id="01HSEAMEFFECTIVEROOTULID03")
-        owned = _owned_stand_in(tmp_path, feature_dir)
-        seam_owned: list[object] = []
-
-        def _fake_seam(*_a: object, **kwargs: object) -> _FakeWriteSeam:
-            seam_owned.append(kwargs.get("owned"))
-            return _FakeWriteSeam(feature_dir)
-
-        # WP06 (FR-009): re-pinned from ``mission_context_for(...).read_dir`` to the status
-        # write seam; the domain assertion (the owned fact reaches the resolver) is unchanged.
-        monkeypatch.setattr("runtime.next.next_invocation_lifecycle.placement_seam", _fake_seam)
-        decision = SimpleNamespace(
-            kind="step",
-            action="step_one",
-            wp_id=None,
-            mission_state="step_one",
-            mission=mission_slug,
-        )
-
-        emit_mission_next_invoked(
-            "wp02-direct",
-            "success",
-            mission_slug,
-            tmp_path,
-            decision,
-            owned=owned,
-        )
-
-        assert seam_owned == [owned]
-        events = _read_events(feature_dir)
-        assert any(e.get("type") == "MissionNextInvoked" for e in events), f"expected the owned fork to still emit the event; events={events!r}"
 
 
 class TestOwnedArm:
@@ -514,87 +472,13 @@ class TestSeamFunctionsFailClosedBranches:
         # Must not raise -- the lifecycle log is observability only.
         write_issuance_lifecycle_record("agent", mission_slug, tmp_path, decision)
 
-    def test_emit_mission_next_invoked_degrades_feature_dir_to_none_on_exception(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        # WP06 (FR-009): re-pinned to the status write seam; still degrades to None.
+    def test_mission_event_log_write_degrades_to_none_on_exception(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        # WP06 (FR-009): resolved through the status write seam; an unresolvable Mission degrades to None.
         monkeypatch.setattr(
             "runtime.next.next_invocation_lifecycle.placement_seam",
             lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("boom")),
         )
         decision = SimpleNamespace(kind="query", action=None, wp_id=None, mission_state=None, mission="no-such-mission")
 
-        # Must not raise -- degrades to an un-persisted (feature_dir=None)
-        # emit_event call rather than propagating.
-        emit_mission_next_invoked("agent", "success", "no-such-mission", tmp_path, decision)
-
-
-# ---------------------------------------------------------------------------
-# runtime-status-read-door-01M73HHB WP06 (T029, FR-009): the
-# ``MissionNextInvoked`` row is written through the status WRITE seam, so a
-# later read of the same directory finds it. The read below is the one the
-# composition guards use: ``<status dir> / "mission-events.jsonl"``.
-# ---------------------------------------------------------------------------
-
-
-def _next_invoked_rows(mission_dir: Path) -> list[dict[str, Any]]:
-    return [e for e in _read_events(mission_dir) if e.get("type") == "MissionNextInvoked"]
-
-
-def _invoked_decision(mission_slug: str) -> SimpleNamespace:
-    return SimpleNamespace(kind="step", action="implement", wp_id="WP01", mission_state="implement", mission=mission_slug)
-
-
-def _coordination_mission(tmp_path: Path, *, unmaterialized: bool) -> tuple[Path, str, Path]:
-    """A non-owned ``coord`` Mission with its status log committed on the coordination branch.
-
-    Returns ``(repo, slug, coord_mission_dir)``. With ``unmaterialized`` the
-    coordination worktree is removed (the #7507 UNMATERIALIZED cell).
-    """
-    from mission_runtime import MissionTopology
-
-    from tests.runtime._next_mission_scaffold import scaffold_coord_software_dev
-
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    feature_dir, coord_mission_dir = scaffold_coord_software_dev(repo, "seam-write-coord", MissionTopology.COORD, wps={"WP01": "planned"})
-    coord_root = coord_mission_dir.parent.parent
-    subprocess.run(["git", "-C", str(coord_root), "add", "-A"], capture_output=True, check=True)
-    subprocess.run(["git", "-C", str(coord_root), "commit", "-q", "-m", "seed coordination log"], capture_output=True, check=True)
-    if unmaterialized:
-        subprocess.run(["git", "-C", str(repo), "worktree", "remove", "--force", str(coord_root)], capture_output=True, check=True)
-        assert not coord_root.exists()
-    return repo, feature_dir.name, coord_mission_dir
-
-
-class TestMissionNextInvokedWriteSeam:
-    """FR-009: read-after-write of the ``MissionNextInvoked`` row."""
-
-    def test_materialized_coordination_mission_row_is_readable(self, tmp_path: Path) -> None:
-        """Control: a materialized coordination worktree already receives the row."""
-        repo, slug, coord_mission_dir = _coordination_mission(tmp_path, unmaterialized=False)
-
-        emit_mission_next_invoked("pedro", "success", slug, repo, _invoked_decision(slug))
-
-        assert len(_next_invoked_rows(coord_mission_dir)) == 1
-
-    def test_single_branch_mission_row_is_readable(self, tmp_path: Path) -> None:
-        from tests.runtime._next_mission_scaffold import scaffold_software_dev
-
-        repo = tmp_path / "repo"
-        repo.mkdir()
-        scaffold_software_dev(repo, "seam-write-single", wps={"WP01": "planned"})
-
-        emit_mission_next_invoked("pedro", "success", "seam-write-single", repo, _invoked_decision("seam-write-single"))
-
-        assert len(_next_invoked_rows(repo / "kitty-specs" / "seam-write-single")) == 1
-
-    def test_unmaterialized_coordination_mission_row_is_persisted(self, tmp_path: Path) -> None:
-        """R-6 open check: the write seam materializes the worktree, so the row is no longer dropped.
-
-        Before WP06 the row went to the read projection (the composed coordination
-        directory, absent here) and ``emit_event`` dropped it with a warning.
-        """
-        repo, slug, coord_mission_dir = _coordination_mission(tmp_path, unmaterialized=True)
-
-        emit_mission_next_invoked("pedro", "success", slug, repo, _invoked_decision(slug))
-
-        assert len(_next_invoked_rows(coord_mission_dir)) == 1
+        # Must not raise -- locating the log never breaks ``next``.
+        assert mission_event_log_write("no-such-mission", tmp_path, decision) is None

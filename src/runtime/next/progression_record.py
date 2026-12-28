@@ -33,8 +33,9 @@ history but no run of its own rebuilds that run from it
 (:func:`recorded_run_rows`), instead of silently starting a new history.
 
 Rows use the log's existing envelope (``type``, ``timestamp``, ``mission``,
-``payload``), beside the ``MissionNextInvoked`` rows ``next`` already writes
-there; the payload is the canonical Events model, dumped.
+``payload``); the payload is the canonical Events model, dumped. ``next`` writes
+no other row there (``MissionNextInvoked`` is retired, Decision Moment
+01MASGC7MC7G20RYWWD1AMAYW4); rows an earlier release wrote are skipped.
 """
 
 from __future__ import annotations
@@ -199,7 +200,7 @@ def recorded_run_rows(
     """The recorded rows of the Mission's latest run, from its ``MissionRunStarted`` on; empty when none.
 
     Only progression rows (the Events ``mission_next`` types) of this Mission are
-    read: ``MissionNextInvoked`` and other rows of the log, rows of another
+    read: other rows of the log (an earlier release's ``MissionNextInvoked``), rows of another
     Mission and blank lines are skipped. A missing log means no recorded history.
 
     Two refusals, both :class:`~runtime.next._internal_runtime.engine.RecordedHistoryError`
