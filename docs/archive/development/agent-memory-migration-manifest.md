@@ -80,7 +80,7 @@ Each row below carries exactly one resolution token:
 | `reference_prbound_coord_topology_splitbrain` | **home:** [`docs/operations/start-branch-coord-divergence.md`](../../operations/start-branch-coord-divergence.md) |
 | `reference_lane_seed_splitbrain_and_sparse_guard` | **home:** [`docs/operations/stale-lane-seed.md`](../../operations/stale-lane-seed.md) |
 | `project_flatten_mission_coord_worktree_missing` | **home:** [`docs/operations/coord-worktree-missing.md`](../../operations/coord-worktree-missing.md) |
-| `reference_cutover_flip_fails_in_linked_worktree` | **home:** [`docs/operations/cutover-flip-linked-worktree.md`](../../operations/cutover-flip-linked-worktree.md) |
+| `reference_cutover_flip_fails_in_linked_worktree` | **retired** — its home, `docs/operations/cutover-flip-linked-worktree.md`, described a failure of the runtime-state cut-over's `status_phase` flip; the cut-over and that page were removed (Operation Shattered Glass III). |
 | `reference_coord_branch_base_strand_fix` | **home:** [`docs/operations/coord-branch-base-strand.md`](../../operations/coord-branch-base-strand.md) |
 
 ## G4 — Discoverable commands (WP04, commit `d0ee639f6`)
