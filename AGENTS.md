@@ -350,6 +350,7 @@ Both make targets set `PWHEADLESS=1` themselves and need the synced dev environm
 
 - **`make test-fast`** is the shared baseline for ordinary changes. It runs the fast tier (`(fast or unit)`, with every slow tier deselected by marker) over the subsystem directories a blast radius typically covers: `tests/unit tests/status tests/cli tests/specify_cli/runtime`.
 - **Run targeted module tests as well.** The fast tier is a baseline, not a substitute for the tests that directly cover the files and behavior you changed.
+- **Where to draw a test's boundary, and what it may substitute:** Open Packs' foundation directive [`DIRECTIVE_054`](https://github.com/open-kitty/open-packs/blob/c85044eebf/packs/foundation/directives/054-mock-only-at-the-responsibility-boundary.directive.yaml) (mock only at the responsibility boundary) and the testing pack's `test-desiderata-and-boundaries` styleguide. For example, a CLI test may run Core's real client against a contract-faithful stub of a service Core does not own, such as the Events services.
 - **`make test-full`** runs everything in three passes: one `-n auto --dist loadfile` parallel pass over `tests/` with the parallel-unsafe `stress`/`timing` families deselected by marker, then two dedicated `-n0` serial passes — `-m "stress and not windows_ci"`, then `-m timing`. Use it for release-level changes or when a narrow blast radius cannot establish safety. The former fixed-port sync pass no longer exists.
 
 **Computing your blast radius — run this in addition to `make test-fast`:**
