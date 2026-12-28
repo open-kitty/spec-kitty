@@ -2410,6 +2410,7 @@ pages:
     - {slug: "consequences-2", text: "Consequences", level: 3}
     - {slug: "amendment-2026-12-25-the-shrink-only-coverage-honesty-guard-is-retired", text: "Amendment 2026-12-25 — the shrink-only coverage-honesty guard is retired", level: 2}
     - {slug: "amendment-2026-12-27-escalation-triage-keeps-a-human-s-priority-and-sets-no-milestone", text: "Amendment 2026-12-27 — escalation triage keeps a human's priority and sets no milestone", level: 2}
+    - {slug: "amendment-2026-12-28-shards-are-balanced-by-count-the-shard-timings-are-retired", text: "Amendment 2026-12-28 — shards are balanced by count; the shard timings are retired", level: 2}
   - path: "docs/adr/3.x/2026-09-26-2-lane-naming-keyed-on-creation-input.md"
     title: "ADR: Lane Naming Is Keyed on Creation Input, Never on Mission Identity"
     divio_type: "none"
@@ -6795,7 +6796,7 @@ pages:
     - {slug: "nightly-equivalence-job", text: "Nightly equivalence job", level: 3}
     - {slug: "run-it-locally", text: "Run it locally", level: 3}
     - {slug: "what-a-scope-only-leg-skips", text: "What a scope-only leg skips", level: 3}
-    - {slug: "scheduled-shard-timings-recapture", text: "Scheduled shard-timings recapture", level: 2}
+    - {slug: "how-shards-are-balanced", text: "How shards are balanced", level: 2}
     - {slug: "docs-freshness-and-registration-gates", text: "Docs-freshness and registration gates", level: 2}
     - {slug: "a-new-docs-page-needs-triple-registration-plus-a-description-band", text: "A new docs page needs triple registration plus a description band", level: 3}
     - {slug: "docs-lint", text: "`docs-lint`", level: 3}
@@ -7016,7 +7017,7 @@ pages:
     anchors:
     - {slug: "one-owner-for-each-check", text: "One owner for each check", level: 2}
     - {slug: "cache-candidates-are-not-verdicts", text: "Cache candidates are not verdicts", level: 2}
-    - {slug: "timings-describe-test-identities", text: "Timings describe test identities", level: 2}
+    - {slug: "shards-are-balanced-by-count", text: "Shards are balanced by count", level: 2}
     - {slug: "failure-and-coverage-truthfulness", text: "Failure and coverage truthfulness", level: 2}
     - {slug: "validate-a-performance-change", text: "Validate a performance change", level: 2}
   - path: "docs/development/testing/integration-e2e-inventory.md"
