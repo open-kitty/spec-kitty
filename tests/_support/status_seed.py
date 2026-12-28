@@ -41,9 +41,27 @@ from specify_cli.status.models import StatusEvent
 __all__ = ["replace_status_rows", "seed_status_event", "seed_status_events", "seed_status_rows"]
 
 
-def seed_status_events(feature_dir: Path, events: Iterable[StatusEvent]) -> None:
-    """Append *events* to ``feature_dir``'s status log as one atomic write."""
+def seed_status_events(feature_dir: Path, events: Iterable[StatusEvent], *, record_definition: bool = True) -> None:
+    """Append *events* to ``feature_dir``'s status log as one atomic write.
+
+    A Mission with Work Package status has Work Packages, so it records the lifecycle its
+    moves are decided by (FR-005): when ``feature_dir`` records no definition, the pinned
+    software-dev is recorded first (:func:`~tests._support.mission_definition.ensure_recorded_lifecycle`).
+    A status surface inside a worktree (``.worktrees/``: a coordination or lane checkout)
+    records none: the definition is the PRIMARY Mission's, which its fixture records.
+    ``record_definition=False`` seeds a Mission as an earlier release left it, with no
+    recorded definition (the upgrade's in-flight fixtures).
+    """
+    if record_definition:
+        _record_lifecycle_unless_worktree(feature_dir)
     store.append_events_atomic(feature_dir, list(events))
+
+
+def _record_lifecycle_unless_worktree(feature_dir: Path) -> None:
+    from tests._support.mission_definition import ensure_recorded_lifecycle
+
+    if ".worktrees" not in feature_dir.parts:
+        ensure_recorded_lifecycle(feature_dir)
 
 
 def seed_status_event(feature_dir: Path, event: StatusEvent) -> None:
@@ -51,14 +69,19 @@ def seed_status_event(feature_dir: Path, event: StatusEvent) -> None:
     seed_status_events(feature_dir, [event])
 
 
-def seed_status_rows(feature_dir: Path, rows: Iterable[Mapping[str, Any]]) -> None:
+def seed_status_rows(feature_dir: Path, rows: Iterable[Mapping[str, Any]], *, record_definition: bool = True) -> None:
     """Append raw status *rows* to ``feature_dir``'s status log as one atomic write.
 
     Each row is serialized by ``store.serialize_event_line`` (sorted keys). The
     Mission directory is created when missing. An empty *rows* writes nothing and
-    creates no log.
+    creates no log. As :func:`seed_status_events`, a Mission dir outside a worktree
+    that records no definition records the pinned software-dev first, unless
+    ``record_definition`` is false.
     """
-    store.append_raw_rows_atomic(feature_dir / store.EVENTS_FILENAME, [dict(row) for row in rows])
+    rows = [dict(row) for row in rows]
+    if rows and record_definition:
+        _record_lifecycle_unless_worktree(feature_dir)
+    store.append_raw_rows_atomic(feature_dir / store.EVENTS_FILENAME, rows)
 
 
 def replace_status_rows(feature_dir: Path, rows: Iterable[Mapping[str, Any]]) -> None:

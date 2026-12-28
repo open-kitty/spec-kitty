@@ -29,6 +29,7 @@ import pytest
 
 from mission_runtime import ActionContextError
 from runtime.next.lifecycle_definition import mission_work
+from runtime.next.mission_definition import load_mission_definition
 from runtime.next.runtime_bridge_decision_log import DecisionGitLogUnavailable, _wrap_with_decision_git_log
 from runtime.next.runtime_bridge_decision_mapping import (
     _WP_BOARD_DECLINE,
@@ -43,6 +44,7 @@ from specify_cli.coordination.workspace import CoordinationWorkspaceUnavailable
 from specify_cli.status import Lane
 from specify_cli.status.models import StatusEvent
 from tests._owned_fixtures import mint_test_fact
+from tests._support.mission_definition import PINNED_DEFINITIONS, record_mission_type
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import write_single_lane_manifest
 
@@ -130,6 +132,7 @@ def test_wp_board_action_declines_a_finished_board(monkeypatch: pytest.MonkeyPat
 
     feature_dir = tmp_path / "kitty-specs" / _MISSION
     _all_done_board(feature_dir)
+    record_mission_type(feature_dir)
     assert _finalized_task_board_override_step(feature_dir, _compute_wp_progress(feature_dir), status_dir=feature_dir) == "done"
     contexts: list[str] = []
 
@@ -154,7 +157,7 @@ def test_wp_board_review_action_blocks_when_reviewable_wp_vanished_on_reread(tmp
     board = tmp_path / "tasks"
     board.mkdir()
 
-    work = mission_work(None)
+    work = mission_work(load_mission_definition(PINNED_DEFINITIONS / "software-dev"))
     review = work.step("review")
     assert review is not None
     action = _resolve_wp_board_step_action(review, work, _MISSION, tmp_path, board, tmp_path)

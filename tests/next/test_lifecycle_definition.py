@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 import yaml
 
-from runtime.next.lifecycle_definition import legacy_interpretation, work_package_lifecycle
+from runtime.next.lifecycle_definition import work_package_lifecycle
 from runtime.next.mission_definition import (
     SUPPLIED_DEFINITIONS_DIR,
     MissionDefinitionAlteredError,
@@ -29,8 +29,6 @@ from runtime.next.mission_definition import (
     load_mission_definition,
     supply_definitions,
 )
-from specify_cli.status.models import Lane
-from specify_cli.status.wp_state import wp_state_for
 from tests._support.mission_definition import PINNED_DEFINITIONS, strip_lifecycle
 
 pytestmark = pytest.mark.unit
@@ -345,7 +343,7 @@ _PLANTED: dict[str, tuple[Plant, str, str]] = {
         "LIFECYCLE_REFERENCE_UNRESOLVED",
         "'dependency-ready'",
     ),
-    "moves with no lifecycle": (_in_definition(lambda data: data.pop("work_package_lifecycle")), "LIFECYCLE_REFERENCE_UNRESOLVED", "work_package_moves"),
+    "moves with no lifecycle": (_in_definition(lambda data: data.pop("work_package_lifecycle")), "WORK_PACKAGE_LIFECYCLE_MISSING", "work_package_moves"),
     "initial not a state": (_in_lifecycle(lambda data: data.update(initial="nowhere")), "LIFECYCLE_INITIAL_NOT_A_STATE", "'nowhere'"),
     "transition to an undeclared state": (_in_lifecycle(_add_transition({"from": "planned", "to": "nowhere"})), "LIFECYCLE_STATE_UNKNOWN", "'nowhere'"),
     "completes_when names an undeclared state": (
@@ -490,37 +488,24 @@ def test_the_research_inquiry_specimen_is_not_recordable(tmp_path: Path) -> None
     assert "'proposed'" in str(refused.value)
 
 
-# -- the legacy seam (US4, NFR-002) --------------------------------------------
+# -- absence means none (FR-005) -------------------------------------------------
 
 
 def test_the_pinned_software_dev_runs_under_its_recorded_lifecycle() -> None:
-    """The released software-dev authors the foundation ``work-package`` lifecycle: that decides, not the legacy reading."""
+    """The released software-dev authors the foundation ``work-package`` lifecycle, and that decides its moves."""
     definition = load_mission_definition(PINNED_DEFINITIONS / "software-dev")
 
     assert definition.lifecycle is not None
     assert definition.lifecycle.id == "work-package"
-    assert legacy_interpretation(definition) is None
     assert work_package_lifecycle(definition) is definition.lifecycle
+    assert definition.code_producing()
 
 
-def test_a_definition_recorded_without_a_lifecycle_runs_under_the_incumbent_machine(tmp_path: Path) -> None:
-    """The legacy seam's ratchet (WP09 deletes the reading): the pinned software-dev with its lifecycle removed."""
-    directory = strip_lifecycle(Path(shutil.copytree(PINNED_DEFINITIONS / "software-dev", tmp_path / "software-dev")))
-    legacy = legacy_interpretation(load_mission_definition(directory))
+@pytest.mark.parametrize("mission_type", ["software-dev", "research", "plan", "documentation"])
+def test_a_definition_without_a_lifecycle_has_no_work_packages(mission_type: str, tmp_path: Path) -> None:
+    """No step id selects a lifecycle: with the declaration removed, even software-dev's ``implement`` has none."""
+    directory = strip_lifecycle(Path(shutil.copytree(PINNED_DEFINITIONS / mission_type, tmp_path / mission_type)), mission_type)
+    definition = load_mission_definition(directory)
 
-    assert legacy is not None
-    assert legacy.initial == Lane.PLANNED.value
-    for state in legacy.states:
-        incumbent = wp_state_for(state.id)
-        assert state.terminal == incumbent.is_terminal
-        assert {target for source, target in legacy.edges if source == state.id} == {lane.value for lane in incumbent.allowed_targets()}
-    assert Lane.GENESIS.value not in legacy.state_ids
-
-
-@pytest.mark.parametrize("mission_type", ["research", "plan", "documentation"])
-def test_a_definition_without_work_package_steps_has_no_legacy_lifecycle(mission_type: str) -> None:
-    assert legacy_interpretation(load_mission_definition(PINNED_DEFINITIONS / mission_type)) is None
-
-
-def test_a_definition_that_declares_a_lifecycle_has_no_legacy_one(tmp_path: Path) -> None:
-    assert legacy_interpretation(load_mission_definition(_self_contained(tmp_path))) is None
+    assert work_package_lifecycle(definition) is None
+    assert not definition.code_producing()

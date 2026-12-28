@@ -5,10 +5,12 @@ The defect: `agent status emit WP01 --to in_progress --force --reason ...` on a 
 reported success, while ``agent status validate`` refuses exactly that row. The log is
 append-only, so the malformed row was permanent.
 
-``for_review`` has no backward structural edge, so force is the only route into
-``in_progress`` from it, and the force gate used to check nothing but actor + reason. The
-requirement now lives in the work-package state machine (``status.wp_state``), which every
-write door reaches before any append, so a refusal leaves the ledger byte-identical.
+``for_review`` has no backward edge in the foundation lifecycle, so force is the only route
+into ``in_progress`` from it, and the force gate used to check nothing but actor + reason.
+The requirement is Core's integrity check (``status.wp_state.integrity_refusal``), which every
+write door reaches before any append, so a refusal leaves the ledger byte-identical. On an
+edge the lifecycle declares (``in_review`` / ``approved -> in_progress``) a forced rewind
+yields to the authored ``review-ref`` guard, which force bridges (Operator ruling, 26 Dec 2026).
 
 Every refusal assertion here is paired with a pointer-carrying request on the SAME fixture
 that must append — without that positive control "nothing was written" cannot be
@@ -26,14 +28,21 @@ import pytest
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.status import app
-from specify_cli.status.models import GuardContext, Lane
-from specify_cli.status.wp_state import REVIEW_REF_REQUIRED_EDGES, wp_state_for
+from specify_cli.status.models import GuardContext
+from specify_cli.status.transitions import validate_transition
+from specify_cli.status.wp_state import REVIEW_REF_REQUIRED_EDGES
+from tests._support.mission_definition import foundation_lifecycle
 
 pytestmark = pytest.mark.fast
 
 runner = CliRunner()
 
 _MISSION_SLUG = "017-test-feature"
+
+
+def _decide(from_lane: str, to_lane: str, ctx: GuardContext) -> tuple[bool, str | None]:
+    """The move's decision under the foundation lifecycle the pinned software-dev records."""
+    return validate_transition(from_lane, to_lane, ctx, lifecycle=foundation_lifecycle())
 
 
 @pytest.fixture(autouse=True)
@@ -235,26 +244,22 @@ def repo_in_gated_lane(request: pytest.FixtureRequest, tmp_path: Path) -> tuple[
 
 
 @pytest.mark.regression
-def test_pointerless_gated_rewind_is_refused_before_append(repo_in_gated_lane: tuple[Path, str]) -> None:
-    """#6955/#7080: no ``review_ref`` on a gated ``-> in_progress`` rewind ⇒ refused, no bytes written."""
+def test_a_forced_gated_rewind_on_a_declared_edge_yields_to_its_authored_guard(repo_in_gated_lane: tuple[Path, str]) -> None:
+    """The lifecycle declares ``-> in_progress`` from this lane under its ``review-ref`` guard: force bridges that guard,
+    and Core re-imposes no review_ref of its own. The auditor still names the pointerless row."""
     repo, lane = repo_in_gated_lane
     feature_dir = repo / "kitty-specs" / _MISSION_SLUG
-    log_path = feature_dir / "status.events.jsonl"
-    snapshot_path = feature_dir / "status.json"
-    log_before, snapshot_before = _digest(log_path), _digest(snapshot_path)
     rows_before = len(_rows(feature_dir))
 
     result = _forced_rewind(repo)
 
-    assert result.exit_code != 0, f"the pointerless {lane} rewind was accepted: {result.stdout}"
-    assert _digest(log_path) == log_before, "the refused rewind appended to status.events.jsonl"
-    assert _digest(snapshot_path) == snapshot_before, "the refused rewind rematerialized status.json"
-    assert len(_rows(feature_dir)) == rows_before
-    payload = json.loads(result.stdout)
-    assert "error" in payload, payload
-    assert "event_id" not in payload, "a refused transition must not claim an event id"
-    assert "review_ref" in payload["error"], payload["error"]
-    assert "--review-ref" in payload["error"], "the refusal must name the flag that supplies the pointer"
+    assert result.exit_code == 0, result.stdout
+    assert len(_rows(feature_dir)) == rows_before + 1
+    appended = _lane_rows(_rows(feature_dir))[-1]
+    assert (appended["from_lane"], appended["to_lane"], appended["force"]) == (lane, "in_progress", True)
+    assert not appended.get("review_ref")
+    payload = json.loads(_invoke(repo, ["validate", "--mission", _MISSION_SLUG, "--json"]).stdout)
+    assert f"{lane}->in_progress without review_ref" in " ".join(payload["errors"]), payload
 
 
 @pytest.mark.regression
@@ -277,21 +282,6 @@ def test_pointer_carrying_gated_rewind_still_appends(repo_in_gated_lane: tuple[P
     _assert_validate_clean(repo)
 
 
-@pytest.mark.regression
-@pytest.mark.parametrize("blank", ["", "   "])
-def test_blank_review_ref_is_refused_on_the_gated_family(repo_in_gated_lane: tuple[Path, str], blank: str) -> None:
-    """A blank pointer is no pointer on the whole family, not just ``for_review``."""
-    repo, _lane = repo_in_gated_lane
-    log_path = repo / "kitty-specs" / _MISSION_SLUG / "status.events.jsonl"
-    digest_before = _digest(log_path)
-
-    result = _forced_rewind(repo, "--review-ref", blank)
-
-    assert result.exit_code != 0, f"a blank review_ref was accepted: {result.stdout}"
-    assert _digest(log_path) == digest_before
-    assert "review_ref" in json.loads(result.stdout)["error"]
-
-
 # ---------------------------------------------------------------------------
 # Unit pins: the requirement lives on the FSM edge, and only on that edge
 # ---------------------------------------------------------------------------
@@ -303,12 +293,6 @@ def _ctx(**overrides: object):
     base: dict[str, object] = {"force": True, "actor": "codex", "reason": "source boundary changed"}
     base.update(overrides)
     return GuardContext(**base)  # type: ignore[arg-type]
-
-
-def _in_progress():
-    from specify_cli.status.models import Lane
-
-    return Lane.IN_PROGRESS
 
 
 @pytest.mark.parametrize(
@@ -354,9 +338,8 @@ def test_requires_review_ref_excludes_every_other_edge(from_lane: str, to_lane: 
 
 
 def test_force_cannot_override_the_review_ref_requirement() -> None:
-    from specify_cli.status.wp_state import wp_state_for
-
-    ok, error = wp_state_for("for_review").check_transition(_in_progress(), _ctx())
+    """Across an edge the lifecycle does not declare there is no authored guard to yield to: Core's check holds."""
+    ok, error = _decide("for_review", "in_progress", _ctx())
 
     assert ok is False
     assert error is not None
@@ -367,29 +350,22 @@ def test_force_cannot_override_the_review_ref_requirement() -> None:
 
 @pytest.mark.parametrize("review_ref", ["force-override", "review-cycle://WP01/1"])
 def test_a_forced_rewind_with_a_pointer_is_admitted(review_ref: str) -> None:
-    from specify_cli.status.wp_state import wp_state_for
-
-    assert wp_state_for("for_review").check_transition(_in_progress(), _ctx(review_ref=review_ref)) == (True, None)
+    assert _decide("for_review", "in_progress", _ctx(review_ref=review_ref)) == (True, None)
 
 
 @pytest.mark.parametrize("review_ref", ["", "   ", None])
 def test_a_blank_pointer_does_not_satisfy_the_requirement(review_ref: str | None) -> None:
-    from specify_cli.status.wp_state import wp_state_for
-
-    ok, _ = wp_state_for("for_review").check_transition(_in_progress(), _ctx(review_ref=review_ref))
+    ok, _ = _decide("for_review", "in_progress", _ctx(review_ref=review_ref))
 
     assert ok is False
 
 
 def test_unforced_attempt_keeps_the_historical_refusal_text() -> None:
-    """Contract C-5: the new message only appears on the force path."""
-    from specify_cli.status.models import GuardContext
-    from specify_cli.status.wp_state import wp_state_for
-
-    ok, error = wp_state_for("for_review").check_transition(_in_progress(), GuardContext(actor="codex", reason="why"))
+    """Contract C-5: the force message (naming ``--review-ref``) only appears on the force path."""
+    ok, error = _decide("for_review", "in_progress", GuardContext(actor="codex", reason="why"))
 
     assert ok is False
-    assert error == "Illegal transition: for_review -> in_progress"
+    assert error == "Transition requires review_ref (review feedback reference)"
 
 
 @pytest.mark.parametrize(
@@ -397,32 +373,11 @@ def test_unforced_attempt_keeps_the_historical_refusal_text() -> None:
     sorted((from_lane.value, to_lane.value) for from_lane, to_lane in REVIEW_REF_REQUIRED_EDGES),
 )
 def test_every_gated_edge_refuses_an_unforced_pointerless_attempt(from_lane: str, to_lane: str) -> None:
-    """The unforced early return in ``check_transition`` is safe on every gated edge.
+    """An unforced, pointerless attempt on every member of ``REVIEW_REF_REQUIRED_EDGES`` is refused, declared edge or not."""
+    ok, error = _decide(from_lane, to_lane, GuardContext(actor="codex"))
 
-    ``check_transition`` returns ``self.guard_for(target, ctx)`` before the
-    force-insurmountable ``review_ref`` requirement whenever the move is unforced
-    (the #6955 parity baseline), so that requirement never runs on the unforced
-    path. The early return is behaviour-preserving only because every member of
-    ``REVIEW_REF_REQUIRED_EDGES`` already refuses an unforced, pointerless attempt
-    some other way: either the edge is force-only (the source state's
-    ``allowed_targets`` excludes the target, so the earlier ``Illegal transition``
-    return fires first) or the state's own guard refuses a pointerless context.
-    Pin that invariant so a future member cannot silently rely on the gated
-    check running unforced.
-    """
-    state = wp_state_for(from_lane)
-    target = Lane(to_lane)
-
-    if state.may_transition_to(target):
-        ok, _ = state.guard_for(target, GuardContext())
-        assert ok is False, (
-            f"{from_lane} -> {to_lane} is structurally allowed but its guard admits a "
-            "pointerless unforced context, so the unforced early return would let the move through"
-        )
-
-    # Either way (force-only edge or pointerless-refusing guard), the composed
-    # unforced decision still refuses.
-    assert state.check_transition(target, GuardContext())[0] is False
+    assert ok is False
+    assert error is not None and "review_ref" in error
 
 
 def test_validator_reads_the_same_requirement() -> None:
@@ -478,10 +433,10 @@ def test_move_task_plan_supplies_the_sentinel_on_the_auto_promoted_rewind() -> N
 def test_a_non_string_pointer_is_not_a_pointer(review_ref: object) -> None:
     """A corrupt log must produce a finding, never a crash, in both authorities."""
     from specify_cli.status.validate import validate_event_schema
-    from specify_cli.status.wp_state import has_review_ref, wp_state_for
+    from specify_cli.status.wp_state import has_review_ref
 
     assert has_review_ref(review_ref) is False
-    ok, _ = wp_state_for("for_review").check_transition(_in_progress(), _ctx(review_ref=review_ref))
+    ok, _ = _decide("for_review", "in_progress", _ctx(review_ref=review_ref))
     assert ok is False
 
     findings = validate_event_schema(
@@ -526,14 +481,12 @@ def test_force_elsewhere_is_unchanged(from_lane: str, to_lane: str) -> None:
     ``in_progress -> planned`` stay: they are review-rejection edges, not the gated
     rewind family.
     """
-    from specify_cli.status.models import GuardContext, Lane
-    from specify_cli.status.wp_state import requires_review_ref, wp_state_for
+    from specify_cli.status.wp_state import requires_review_ref
 
-    target = Lane(to_lane)
     assert requires_review_ref(from_lane, to_lane) is False
     ctx = GuardContext(force=True, actor="admin", reason="operator override")
 
-    ok, error = wp_state_for(from_lane).check_transition(target, ctx)
+    ok, error = _decide(from_lane, to_lane, ctx)
 
     assert (ok, error) == (True, None), f"{from_lane} -> {to_lane} changed: {error}"
 
@@ -541,24 +494,17 @@ def test_force_elsewhere_is_unchanged(from_lane: str, to_lane: str) -> None:
 @pytest.mark.parametrize("target", ["planned", "blocked", "canceled"])
 def test_forced_exits_from_done_still_work(target: str) -> None:
     """The terminal-exit ratchet: ``done`` stays force-only and force still admits it."""
-    from specify_cli.status.models import GuardContext, Lane
-    from specify_cli.status.wp_state import wp_state_for
-
-    ok, error = wp_state_for("done").check_transition(Lane(target), GuardContext(force=True, actor="admin", reason="reopen"))
+    ok, error = _decide("done", target, GuardContext(force=True, actor="admin", reason="reopen"))
 
     assert (ok, error) == (True, None), error
     # ... and still refuses without force, as before.
-    assert wp_state_for("done").check_transition(Lane(target), GuardContext(actor="admin", reason="reopen"))[0] is False
+    assert _decide("done", target, GuardContext(actor="admin", reason="reopen"))[0] is False
 
 
 def test_migration_actor_is_exempt_from_the_requirement() -> None:
     """A ``migration:`` actor reconstructs state; it follows the #5446 exemption, an operator does not."""
-    from specify_cli.status.wp_state import wp_state_for
-
-    state = wp_state_for("for_review")
-
-    assert state.check_transition(_in_progress(), _ctx(actor="migration:backfill")) == (True, None)
-    assert state.check_transition(_in_progress(), _ctx(actor="codex"))[0] is False
+    assert _decide("for_review", "in_progress", _ctx(actor="migration:backfill")) == (True, None)
+    assert _decide("for_review", "in_progress", _ctx(actor="codex"))[0] is False
 
 
 def test_move_task_for_review_to_planned_is_not_given_the_sentinel_by_the_edge_rule() -> None:
@@ -601,6 +547,7 @@ def _plan(old_lane: str, target_lane: str = "in_progress", *, pointer: str | Non
         review_feedback_pointer=pointer,
         arb_review_ref=None,
         note_text=None,
+        lifecycle=foundation_lifecycle(),
     )
 
 
@@ -725,37 +672,11 @@ def test_the_planner_reads_no_io_on_the_gated_family(old_lane: str, monkeypatch:
 
 
 @pytest.mark.parametrize("from_lane", ["in_review", "approved"])
-def test_force_cannot_override_the_requirement_on_the_added_edges(from_lane: str) -> None:
-    """The family's requirement is force-insurmountable on the two added edges."""
-    from specify_cli.status.wp_state import wp_state_for
-
-    ok, error = wp_state_for(from_lane).check_transition(_in_progress(), _ctx())
-
-    assert ok is False
-    assert error is not None
-    assert "review_ref" in error
-    assert "--review-ref" in error
-
-
-@pytest.mark.parametrize("from_lane", ["in_review", "approved"])
-@pytest.mark.parametrize(
-    ("review_ref", "accepted"),
-    [("force-override", True), ("review-cycle://WP01/1", True), ("   ", False), (None, False)],
-)
-def test_the_added_edges_follow_the_same_pointer_rule(from_lane: str, review_ref: str | None, accepted: bool) -> None:
-    from specify_cli.status.wp_state import wp_state_for
-
-    ok, error = wp_state_for(from_lane).check_transition(_in_progress(), _ctx(review_ref=review_ref))
-
-    assert ok is accepted, f"{from_lane} with review_ref={review_ref!r}: {error}"
-
-
-@pytest.mark.parametrize("from_lane", ["in_review", "approved"])
-def test_migration_actor_is_exempt_on_the_added_edges(from_lane: str) -> None:
-    """A reconstruction actor restates history; the writer admits it (#5446 precedent)."""
-    from specify_cli.status.wp_state import wp_state_for
-
-    assert wp_state_for(from_lane).check_transition(_in_progress(), _ctx(actor="migration:backfill")) == (True, None)
+def test_force_bridges_the_authored_review_ref_guard_on_the_added_edges(from_lane: str) -> None:
+    """On an edge the lifecycle declares, a forced rewind yields to its authored ``review-ref`` guard, which force bridges."""
+    assert _decide(from_lane, "in_progress", _ctx()) == (True, None)
+    # ... while the unforced, pointerless twin is refused.
+    assert _decide(from_lane, "in_progress", GuardContext(actor="codex", reason="why"))[0] is False
 
 
 @pytest.mark.parametrize("from_lane", ["in_review", "approved"])

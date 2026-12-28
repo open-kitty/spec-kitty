@@ -31,7 +31,12 @@ import pytest
 
 from runtime.next.decision import DecisionKind
 from runtime.next import runtime_bridge_decision_mapping as decision_mapping
-from tests._support.mission_definition import record_mission_type
+from runtime.next.lifecycle_definition import mission_work
+from runtime.next.mission_definition import load_mission_definition
+from tests._support.mission_definition import PINNED_DEFINITIONS, record_mission_type
+
+#: The pinned software-dev's step reading, read before ``Path.is_file`` is patched to fail every read.
+_WORK = mission_work(load_mission_definition(PINNED_DEFINITIONS / "software-dev"))
 
 pytestmark = pytest.mark.fast
 
@@ -316,6 +321,8 @@ class TestDecideNextViaRuntimeGuardFailureBlocked:
             # Every is_file() reads False here, so the recorded definition cannot be read;
             # the capability it declares is not what this test is about.
             patch("runtime.next.runtime_bridge_io.mission_is_code_producing", return_value=True),
+            patch.object(rb, "mission_work_for", return_value=_WORK),
+            patch.object(decision_mapping, "mission_work_for", return_value=_WORK),
             patch("pathlib.Path.is_file", return_value=False),
             patch(
                 "runtime.next._internal_runtime.engine._read_snapshot",
@@ -442,6 +449,7 @@ class TestResolvedPromptRaceFallbacks:
                 "runtime.next.runtime_bridge_decision_mapping._build_prompt_or_error",
                 return_value=(str(prompt_path), None, None),
             ) as build_prompt,
+            patch.object(decision_mapping, "mission_work_for", return_value=_WORK),
             patch("pathlib.Path.is_file", return_value=False),
         ):
             decision = _map_runtime_decision(
@@ -482,6 +490,7 @@ class TestResolvedPromptRaceFallbacks:
                 "runtime.next.runtime_bridge_decision_mapping._build_prompt_or_error",
                 return_value=(str(prompt_path), None, None),
             ) as build_prompt,
+            patch.object(decision_mapping, "mission_work_for", return_value=_WORK),
             patch("pathlib.Path.is_file", return_value=False),
         ):
             decision = _map_runtime_decision(

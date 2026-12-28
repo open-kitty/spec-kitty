@@ -35,7 +35,7 @@ from specify_cli import app as cli_app
 from specify_cli.status.models import Lane, StatusEvent
 from tests._support.status_seed import seed_status_events
 from tests.next.test_finalized_task_routing import _scaffold
-from tests._support.mission_definition import record_mission_type, write_definition
+from tests._support.mission_definition import PINNED_DEFINITIONS, record_mission_type, write_definition
 from tests.runtime._next_mission_scaffold import analysis_is_current
 
 if TYPE_CHECKING:
@@ -723,8 +723,12 @@ def test_human_output_prints_the_next_command(renderer: str, fields: dict[str, A
 def test_issued_step_scope_split_by_use(step_id: str | None, gate: bool, board_dispatch: bool) -> None:
     from runtime.next import runtime_bridge as bridge
 
-    assert bridge._issued_step_is_rewindable(step_id, bridge._GATE_SCOPE) is gate
-    assert bridge._issued_step_is_rewindable(step_id, bridge._BOARD_DISPATCH_SCOPE) is board_dispatch
+    from runtime.next.lifecycle_definition import mission_work
+    from runtime.next.mission_definition import load_mission_definition
+
+    work = mission_work(load_mission_definition(PINNED_DEFINITIONS / "software-dev"))
+    assert bridge._issued_step_is_rewindable(step_id, bridge._GATE_SCOPE, work) is gate
+    assert bridge._issued_step_is_rewindable(step_id, bridge._BOARD_DISPATCH_SCOPE, work) is board_dispatch
 
 
 def test_unreadable_run_snapshot_is_authoritative(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
@@ -766,7 +770,11 @@ def test_not_dispatchable_answer_without_a_named_wp_points_at_the_board(monkeypa
 def test_busy_wp_lookup_names_nothing_for_a_step_without_busy_lanes(tmp_path: Path) -> None:
     from runtime.next import runtime_bridge_decision_mapping as mapping
 
-    assert mapping._board_step_busy_wp("accept", tmp_path, cast("BoardStatus", None)) is None  # no lane is read for this step
+    from runtime.next.lifecycle_definition import mission_work
+    from runtime.next.mission_definition import load_mission_definition
+
+    work = mission_work(load_mission_definition(PINNED_DEFINITIONS / "software-dev"))
+    assert mapping._board_step_busy_wp("accept", tmp_path, cast("BoardStatus", None), work) is None  # no lane is read for this step
 
 
 def _unresolvable_error(name: str) -> Exception:

@@ -22,12 +22,17 @@ from runtime.next import runtime_bridge_decision_log as decision_log
 from runtime.next import runtime_bridge_decision_mapping as decision_mapping
 from runtime.next import runtime_bridge_guards as bridge_guards
 from runtime.next.decision import DecisionKind
-from tests._support.mission_definition import record_mission_type
+from runtime.next.lifecycle_definition import mission_work
+from runtime.next.mission_definition import load_mission_definition
+from tests._support.mission_definition import PINNED_DEFINITIONS, record_mission_type
 from tests._perf_helpers import assert_timing_budget
 from tests.lane_test_utils import write_single_lane_manifest
 from tests.runtime._next_mission_scaffold import analysis_is_current
 from tests._support.requirement_kinds import SOFTWARE_DEV_KINDS
 from tests.runtime._next_mission_scaffold import direct_on_main_meta, recorded_walk
+
+#: The pinned software-dev's step reading.
+_WORK = mission_work(load_mission_definition(PINNED_DEFINITIONS / "software-dev"))
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -666,15 +671,17 @@ class TestWPStepHelpers:
     def test_is_wp_iteration_step(self) -> None:
         from runtime.next.runtime_bridge_decision_mapping import _is_wp_iteration_step
 
-        assert _is_wp_iteration_step("implement") is True
-        assert _is_wp_iteration_step("review") is True
-        assert _is_wp_iteration_step("specify") is False
-        assert _is_wp_iteration_step("discovery") is False
+        assert _is_wp_iteration_step("implement", _WORK) is True
+        assert _is_wp_iteration_step("review", _WORK) is True
+        assert _is_wp_iteration_step("specify", _WORK) is False
+        assert _is_wp_iteration_step("discovery", _WORK) is False
+        # No step reading: no step id selects Work Package moves (FR-005).
+        assert _is_wp_iteration_step("implement") is False
 
     def test_should_advance_no_tasks_dir(self, tmp_path: Path) -> None:
         from runtime.next.runtime_bridge_guards import _should_advance_wp_step
 
-        assert _should_advance_wp_step("implement", tmp_path) is True
+        assert _should_advance_wp_step("implement", tmp_path, work=_WORK) is True
 
     @pytest.mark.git_repo
     def test_should_advance_hardfails_without_canonical_status(self, tmp_path: Path) -> None:
@@ -764,7 +771,7 @@ class TestWPStepHelpers:
         )
         assert decision_mapping._count_wp_endings(feature_dir)[1] == 0
         assert snapshot_reads, "the unknown-lane snapshot fake must be the one _count_wp_endings read"
-        assert bridge_guards._should_advance_wp_step("implement", feature_dir) is False
+        assert bridge_guards._should_advance_wp_step("implement", feature_dir, work=_WORK) is False
 
 
 # ---------------------------------------------------------------------------

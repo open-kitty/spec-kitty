@@ -16,8 +16,7 @@ import pytest
 from runtime.next.lifecycle_definition import BUILTIN_GUARDS, GuardBuiltinUnknownError, GuardDefinition, GuardEntry
 from specify_cli.core.dependency_graph import DependencyReadiness
 from specify_cli.status.guards import BUILTINS, AssetVerdict, GuardInputs, GuardOutcome, GuardResult, TransitionEdge, decide, evaluate
-from specify_cli.status.models import DoneEvidence, GuardContext, ReviewApproval, ReviewResult
-from specify_cli.status.wp_state import wp_state_for
+from specify_cli.status.models import DoneEvidence, ReviewApproval, ReviewResult
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -29,14 +28,6 @@ def _run(builtin: str, edge: tuple[str, str, str | None], **facts: Any) -> Guard
     definition = GuardDefinition(id=builtin, implemented_by=f"builtin:{builtin}")
     inputs = GuardInputs(edge=TransitionEdge(*edge), **facts)
     return evaluate(GuardEntry(ref=builtin), definition, inputs)
-
-
-def _incumbent_allows(edge: tuple[str, str, str | None], **facts: Any) -> bool:
-    """Today's machine on the same edge and facts (``GuardContext`` is its input shape)."""
-    readiness = facts.pop("dependency_readiness", None)
-    context = GuardContext(dependency_ready=None if readiness is None else readiness.satisfied, **facts)
-    allowed, _ = wp_state_for(edge[0]).guard_for(wp_state_for(edge[1]).lane, context)
-    return bool(allowed)
 
 
 def test_core_evaluates_exactly_the_builtins_the_loader_admits() -> None:
@@ -109,7 +100,7 @@ CASES: list[tuple[str, tuple[str, str, str | None], dict[str, Any], dict[str, An
 
 
 @pytest.mark.parametrize(("builtin", "edge", "passing", "failing"), CASES, ids=[f"{c[0]}:{c[1][0]}->{c[1][1]}" for c in CASES])
-def test_builtin_passes_and_fails_as_todays_machine_does(builtin: str, edge: tuple[str, str, str | None], passing: dict[str, Any], failing: dict[str, Any]) -> None:
+def test_builtin_passes_and_fails_on_its_facts(builtin: str, edge: tuple[str, str, str | None], passing: dict[str, Any], failing: dict[str, Any]) -> None:
     passed = _run(builtin, edge, **passing)
     failed = _run(builtin, edge, **failing)
 
@@ -117,9 +108,6 @@ def test_builtin_passes_and_fails_as_todays_machine_does(builtin: str, edge: tup
     assert passed.findings == ()
     assert failed.result is GuardResult.FAIL
     assert failed.findings, "a failure says why"
-    # Parity with the incumbent guard on the same edge (US1).
-    assert _incumbent_allows(edge, **passing) is True
-    assert _incumbent_allows(edge, **failing) is False
 
 
 def test_dependency_ready_passes_when_no_verdict_is_supplied() -> None:

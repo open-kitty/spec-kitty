@@ -195,7 +195,7 @@ def scaffold_custom_analyze_mission(
     feature_dir = repo_root / "kitty-specs" / mission_slug
     feature_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text(json.dumps(direct_on_main_meta(family)), encoding="utf-8")
-    record_mission_type(feature_dir, family, source=write_definition(repo_root.parent / f"{family}-definition", family, steps))
+    record_mission_type(feature_dir, family, source=write_definition(repo_root.parent / f"{family}-definition", family, steps, work_packages=True))
     write_spec_md(feature_dir, ["FR-001"])
     (feature_dir / "plan.md").write_text("# Plan\n", encoding="utf-8")
     (feature_dir / "tasks.md").write_text("# Tasks\n", encoding="utf-8")

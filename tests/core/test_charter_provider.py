@@ -27,7 +27,7 @@ from openkitty_charter_client import models
 from runtime.next.lifecycle_definition import (
     GuardNotApplicableToStepError,
     LifecycleNotRecordableError,
-    LifecycleReferenceUnresolvedError,
+    WorkPackageLifecycleMissingError,
 )
 from runtime.next.mission_definition import DEFINITION_SUFFIX, load_mission_definition, uncarried_assets
 from specify_cli.core import charter_provider as cp
@@ -650,8 +650,8 @@ def _builtin_guard(guard_id: str) -> Any:
     ("served", "refusal", "named"),
     [
         ({"lifecycle": _lifecycle()}, LifecycleNotRecordableError, "'proposed'"),
-        ({"moves": {"plan": [models.MissionWorkPackageMove(var_from="proposed", to="investigating")]}}, LifecycleReferenceUnresolvedError, "'work_package_moves'"),
-        ({"completes": {"plan": models.MissionCompletesWhen(work_packages_in=["accepted"])}}, LifecycleReferenceUnresolvedError, "'completes_when'"),
+        ({"moves": {"plan": [models.MissionWorkPackageMove(var_from="proposed", to="investigating")]}}, WorkPackageLifecycleMissingError, "'work_package_moves'"),
+        ({"completes": {"plan": models.MissionCompletesWhen(work_packages_in=["accepted"])}}, WorkPackageLifecycleMissingError, "'completes_when'"),
         (
             {
                 "transitions": {"plan": [models.MissionStepTransition(to="end", event="next", guards=[_served_entry("dependency-ready", "xbase")], implicit=True)]},

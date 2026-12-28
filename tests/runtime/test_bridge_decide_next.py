@@ -44,6 +44,7 @@ from runtime.next import runtime_bridge_decision_log as decision_log
 from tests._support.mission_definition import record_mission_type
 from runtime.next import runtime_bridge_guards as bridge_guards
 from runtime.next import runtime_bridge_identity as identity_seam
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -94,6 +95,7 @@ def _make_ctx(
     feature_dir = tmp_path / "kitty-specs" / "042-mission"
     feature_dir.mkdir(parents=True, exist_ok=True)
     (feature_dir / "meta.json").write_text(json.dumps({"mission_type": "software-dev"}), encoding="utf-8")
+    ensure_recorded_lifecycle(feature_dir)
     resolved_run_dir = run_dir if run_dir is not None else (tmp_path / "run")
     resolved_run_dir.mkdir(parents=True, exist_ok=True)
     return rb.DecideNextContext(

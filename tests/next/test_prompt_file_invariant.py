@@ -30,8 +30,19 @@ from runtime.next.decision import (
     DecisionKind,
     _build_prompt_or_error,
 )
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = pytest.mark.fast
+
+
+@pytest.fixture(autouse=True)
+def _recorded_definition(tmp_path: Path) -> None:
+    """The Mission records a definition, in its home and in the ``feature_dir`` these tests pass: there is no
+    step reading without one (FR-005)."""
+    record_mission_type(tmp_path)
+    home = tmp_path / "kitty-specs" / "042-test"
+    home.mkdir(parents=True)
+    record_mission_type(home)
 
 
 # ---------------------------------------------------------------------------

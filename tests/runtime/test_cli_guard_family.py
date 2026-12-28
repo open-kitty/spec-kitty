@@ -17,6 +17,7 @@ from runtime.next import runtime_bridge as rb
 from runtime.next.runtime_bridge import _check_cli_guards
 from specify_cli.status.models import Lane, StatusEvent
 from tests._support.status_seed import seed_status_event
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -55,6 +56,7 @@ def _seed_wp(feature_dir: Path, wp_id: str, lane: str) -> None:
 def test_review_of_a_mission_without_work_package_steps_does_not_wait_on_work_packages(tmp_path: Path) -> None:
     feature_dir = tmp_path / "kitty-specs" / "042-plan-feature"
     _write_meta(feature_dir, "plan")
+    record_mission_type(feature_dir, "plan")
     _seed_wp(feature_dir, "WP01", "planned")
 
     failures = _check_cli_guards("review", feature_dir)

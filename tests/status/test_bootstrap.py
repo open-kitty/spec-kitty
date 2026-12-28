@@ -20,6 +20,7 @@ from specify_cli.status.bootstrap import (
 from specify_cli.status.store import EVENTS_FILENAME, read_events
 from specify_cli.status.models import StatusEvent
 from tests._support.status_seed import seed_status_rows
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 
 # ---------------------------------------------------------------------------
@@ -101,6 +102,7 @@ class TestBootstrapCoordinationBranchPersistence:
         feature_dir = repo / "kitty-specs" / mission_dirname
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
+        ensure_recorded_lifecycle(feature_dir)
         (feature_dir / "meta.json").write_text(
             json.dumps(
                 {
@@ -141,6 +143,7 @@ class TestBootstrapSeedsUninitialized:
         feature_dir = tmp_path / "kitty-specs" / "060-test-feature"
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
+        ensure_recorded_lifecycle(feature_dir)
 
         _write_wp_file(tasks_dir, "WP01")
         _write_wp_file(tasks_dir, "WP02")
@@ -178,6 +181,7 @@ class TestBootstrapSeedsUninitialized:
         feature_dir = tmp_path / "kitty-specs" / "060-test"
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
+        ensure_recorded_lifecycle(feature_dir)
 
         _write_wp_file(tasks_dir, "WP01")
         _write_wp_file(tasks_dir, "WP02")
@@ -195,6 +199,7 @@ class TestBootstrapSkipsInitialized:
         feature_dir = tmp_path / "kitty-specs" / "060-test-feature"
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
+        ensure_recorded_lifecycle(feature_dir)
 
         _write_wp_file(tasks_dir, "WP01")
         _write_wp_file(tasks_dir, "WP02")
@@ -218,6 +223,7 @@ class TestBootstrapSkipsInitialized:
         feature_dir = tmp_path / "kitty-specs" / "060-test"
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
+        ensure_recorded_lifecycle(feature_dir)
 
         _write_wp_file(tasks_dir, "WP01")
         _write_wp_file(tasks_dir, "WP02")
@@ -235,6 +241,7 @@ class TestBootstrapSkipsInitialized:
         feature_dir = tmp_path / "kitty-specs" / "060-test"
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
+        ensure_recorded_lifecycle(feature_dir)
 
         _write_wp_file(tasks_dir, "WP01")
 
@@ -279,6 +286,7 @@ class TestBootstrapDryRun:
         feature_dir = tmp_path / "kitty-specs" / "060-test"
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
+        ensure_recorded_lifecycle(feature_dir)
 
         _write_wp_file(tasks_dir, "WP01")
         _write_wp_file(tasks_dir, "WP02")
@@ -312,6 +320,7 @@ class TestBootstrapDryRun:
         feature_dir = repo / "kitty-specs" / mission_dirname
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
+        ensure_recorded_lifecycle(feature_dir)
         (feature_dir / "meta.json").write_text(
             json.dumps(
                 {
@@ -341,6 +350,7 @@ class TestBootstrapDryRun:
         feature_dir = tmp_path / "kitty-specs" / "060-test"
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
+        ensure_recorded_lifecycle(feature_dir)
 
         _write_wp_file(tasks_dir, "WP01")
         _write_wp_file(tasks_dir, "WP02")
@@ -365,6 +375,7 @@ class TestBootstrapEmptyTasks:
     def test_no_tasks_directory(self, tmp_path: Path) -> None:
         feature_dir = tmp_path / "kitty-specs" / "060-test"
         feature_dir.mkdir(parents=True)
+        ensure_recorded_lifecycle(feature_dir)
         # No tasks/ subdirectory at all
 
         result = bootstrap_canonical_state(feature_dir, "060-test")
@@ -378,6 +389,7 @@ class TestBootstrapEmptyTasks:
         feature_dir = tmp_path / "kitty-specs" / "060-test"
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
+        ensure_recorded_lifecycle(feature_dir)
         # tasks/ exists but has no WP files
 
         result = bootstrap_canonical_state(feature_dir, "060-test")
@@ -390,6 +402,7 @@ class TestBootstrapEmptyTasks:
         feature_dir = tmp_path / "kitty-specs" / "060-test"
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
+        ensure_recorded_lifecycle(feature_dir)
 
         # These should NOT be picked up by the WP*.md glob
         (tasks_dir / "notes.md").write_text("# Notes\n", encoding="utf-8")
@@ -406,6 +419,7 @@ class TestBootstrapMalformedFrontmatter:
         feature_dir = tmp_path / "kitty-specs" / "060-test"
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
+        ensure_recorded_lifecycle(feature_dir)
 
         # Valid WP
         _write_wp_file(tasks_dir, "WP01")
@@ -429,6 +443,7 @@ class TestBootstrapMalformedFrontmatter:
         feature_dir = tmp_path / "kitty-specs" / "060-test"
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
+        ensure_recorded_lifecycle(feature_dir)
 
         # Valid WP
         _write_wp_file(tasks_dir, "WP01")
@@ -448,6 +463,7 @@ class TestBootstrapMalformedFrontmatter:
         feature_dir = tmp_path / "kitty-specs" / "060-test"
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
+        ensure_recorded_lifecycle(feature_dir)
 
         # Valid WP
         _write_wp_file(tasks_dir, "WP01")
@@ -468,6 +484,7 @@ class TestBootstrapMalformedFrontmatter:
         feature_dir = tmp_path / "kitty-specs" / "060-test"
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
+        ensure_recorded_lifecycle(feature_dir)
 
         # Two WP files, both malformed
         (tasks_dir / "WP01.md").write_text("no frontmatter\n", encoding="utf-8")
@@ -515,6 +532,7 @@ def test_bootstrap_threads_owned_fact_into_per_wp_requests(tmp_path: Path, monke
     feature_dir = tmp_path / "kitty-specs" / "060-test"
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
+    ensure_recorded_lifecycle(feature_dir)
     _write_wp_file(tasks_dir, "WP01")
     _write_wp_file(tasks_dir, "WP02")
 
@@ -557,6 +575,7 @@ def test_final_snapshot_skipped_when_feature_dir_holds_no_event_log(tmp_path: Pa
     feature_dir = tmp_path / "kitty-specs" / "coord-feature"
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
+    ensure_recorded_lifecycle(feature_dir)
     _write_wp_file(tasks_dir, "WP01")
     seeded: list[str] = []
     monkeypatch.setattr("specify_cli.coordination.status_transition.read_events_transactional", lambda **_kwargs: [])

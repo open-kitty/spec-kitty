@@ -24,10 +24,10 @@ from specify_cli.lanes.recovery import (
 )
 from specify_cli.status.models import GuardContext, Lane
 from specify_cli.status.transitions import validate_transition
-from runtime.next.lifecycle_definition import work_package_lifecycle
+from tests._support.mission_definition import ensure_recorded_lifecycle, foundation_lifecycle
 
-#: The lifecycle a Mission recorded without one is decided by: Core's incumbent machine (NFR-002 ratchet).
-LEGACY_LIFECYCLE = work_package_lifecycle(None)
+#: The lifecycle these moves are decided by: the foundation work-package lifecycle the pinned software-dev records.
+LIFECYCLE = foundation_lifecycle()
 
 pytestmark = [pytest.mark.non_sandbox, pytest.mark.integration, pytest.mark.git_repo]
 # ---------------------------------------------------------------------------
@@ -121,7 +121,7 @@ def test_recovery_transitions_align_with_canonical_matrix() -> None:
         Lane.PLANNED.value,
         Lane.CLAIMED.value,
         GuardContext(actor=RECOVERY_ACTOR, workspace_context="recovery"),
-        lifecycle=LEGACY_LIFECYCLE,
+        lifecycle=LIFECYCLE,
     )
     assert ok_pc, "planned -> claimed must be in canonical transition matrix"
 
@@ -130,7 +130,7 @@ def test_recovery_transitions_align_with_canonical_matrix() -> None:
         Lane.CLAIMED.value,
         Lane.IN_PROGRESS.value,
         GuardContext(actor=RECOVERY_ACTOR, workspace_context="recovery"),
-        lifecycle=LEGACY_LIFECYCLE,
+        lifecycle=LIFECYCLE,
     )
     assert ok_ci, "claimed -> in_progress must be in canonical transition matrix"
 
@@ -250,6 +250,7 @@ def test_reconcile_status_returns_zero_for_non_recovery_lane(tmp_path: Path, mon
     mission_slug = "080-test"
     feature_dir = tmp_path / "kitty-specs" / mission_slug
     feature_dir.mkdir(parents=True)
+    ensure_recorded_lifecycle(feature_dir)
 
     result = reconcile_status(tmp_path, mission_slug, state)
     assert result == 0, "for_review lane should return 0 (not in recovery progression)"
@@ -276,6 +277,7 @@ def test_reconcile_status_returns_zero_for_done_lane(
     mission_slug = "080-test"
     feature_dir = tmp_path / "kitty-specs" / mission_slug
     feature_dir.mkdir(parents=True)
+    ensure_recorded_lifecycle(feature_dir)
 
     result = reconcile_status(tmp_path, mission_slug, state)
     assert result == 0, "done lane should return 0 (terminal, above recovery ceiling)"
@@ -302,6 +304,7 @@ def test_reconcile_status_returns_zero_when_no_commits_and_no_context(
     mission_slug = "080-test"
     feature_dir = tmp_path / "kitty-specs" / mission_slug
     feature_dir.mkdir(parents=True)
+    ensure_recorded_lifecycle(feature_dir)
 
     result = reconcile_status(tmp_path, mission_slug, state)
     assert result == 0, "no commits + no context → cannot determine target → return 0"
@@ -317,6 +320,7 @@ def test_reconcile_status_refuses_an_altered_record_by_name_and_emits_nothing(tm
     mission_slug = "080-test"
     feature_dir = tmp_path / "kitty-specs" / mission_slug
     feature_dir.mkdir(parents=True)
+    ensure_recorded_lifecycle(feature_dir)
     record_mission_type(feature_dir)
     recorded = next((feature_dir / "mission-type").rglob("*.mission-type.yaml"))
     recorded.write_text(recorded.read_text(encoding="utf-8") + "# altered\n", encoding="utf-8")

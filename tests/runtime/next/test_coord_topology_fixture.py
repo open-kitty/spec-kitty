@@ -63,6 +63,14 @@ from specify_cli.missions._read_path_resolver import (
 from specify_cli.status.models import Lane, StatusEvent
 from specify_cli.status.wp_state import wp_state_for
 from tests._support.status_seed import seed_status_event
+from tests._support.mission_definition import record_mission_type
+from runtime.next.lifecycle_definition import mission_work
+from runtime.next.mission_definition import load_mission_definition
+from tests._support.mission_definition import PINNED_DEFINITIONS
+
+#: The ``implement`` step as the pinned software-dev records it (its moves and ``completes_when``).
+_IMPLEMENT = mission_work(load_mission_definition(PINNED_DEFINITIONS / "software-dev")).step("implement")
+assert _IMPLEMENT is not None
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -188,6 +196,8 @@ def build_coord_topology_fixture(tmp_path: Path, *, wp_events: list[dict[str, An
     primary_dir = repo_root / "kitty-specs" / _MISSION_SLUG
     primary_dir.mkdir(parents=True)
     (primary_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    # The PRIMARY Mission records its definition beside meta.json, as create does (FR-003, FR-005).
+    record_mission_type(primary_dir)
     tasks_dir = primary_dir / "tasks"
     tasks_dir.mkdir()
     (tasks_dir / f"{_DEFAULT_WP_ID}-sample.md").write_text(
@@ -306,7 +316,7 @@ class TestT003Fr009IsolatedReproduction:
         weak link for this particular lane."""
         state = wp_state_for(Lane.IN_PROGRESS)
 
-        assert _wp_blocks_step("implement", state, has_provenance=False) is True
+        assert _wp_blocks_step(_IMPLEMENT, state) is True
 
     def test_should_advance_wp_step_wrongly_permits_advancement_for_coord_feature_dir(self, tmp_path: Path) -> None:
         """RED, pre-fix as originally authored (unmodified production code,
@@ -330,7 +340,7 @@ class TestT003Fr009IsolatedReproduction:
         fixture = build_coord_topology_fixture(tmp_path, wp_events=claim_and_start_events())
         assert not (fixture.coord_feature_dir / "tasks").is_dir()  # the precondition this bug needs
 
-        result = _should_advance_wp_step("implement", fixture.coord_feature_dir)
+        result = _should_advance_wp_step("implement", fixture.coord_feature_dir, work=mission_work(load_mission_definition(PINNED_DEFINITIONS / "software-dev")))
 
         assert result is True, (
             "pre-fix RED: _should_advance_wp_step wrongly permitted advancement "

@@ -53,7 +53,8 @@ from specify_cli.cli.commands.agent.tasks_transition_core import (
     decide_transition,
     override_persist_signal,
 )
-from specify_cli.status import GENERIC_IMPLEMENTATION_ACTORS, latest_implementer_actor, wp_state_for
+from specify_cli.status import GENERIC_IMPLEMENTATION_ACTORS, latest_implementer_actor
+from tests._support.mission_definition import foundation_lifecycle
 from specify_cli.status.models import (
     InnerStateChanged,
     Lane,
@@ -637,7 +638,7 @@ def test_planned_rollback_from_blocked_names_resume_path(force: bool) -> None:
 
 
 def test_blocked_resume_hint_is_fsm_gated_not_hardcoded(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The ``blocked`` resume hint is derived from the FSM, not hardcoded.
+    """The ``blocked`` resume hint is derived from the Mission's lifecycle, not hardcoded.
 
     Drift proof (paula-patterns, #4689 landing): if ``blocked``'s forward edge is
     ever re-pointed away from ``in_progress``, the hint must vanish rather than keep
@@ -646,20 +647,14 @@ def test_blocked_resume_hint_is_fsm_gated_not_hardcoded(monkeypatch: pytest.Monk
     resume line is gone while the generic legal-targets line still renders from the
     (simulated) adjacency.
     """
+    import dataclasses
+
     import specify_cli.cli.commands.agent.tasks_transition_core as core
 
-    real_wp_state_for = wp_state_for
+    lifecycle = foundation_lifecycle()
+    without_resume = dataclasses.replace(lifecycle, edges={edge: value for edge, value in lifecycle.edges.items() if edge != ("blocked", "in_progress")})
 
-    class _BlockedWithoutResume:
-        def allowed_targets(self) -> set[Lane]:
-            return {Lane.CANCELED}
-
-    def _fake_wp_state_for(source: Lane) -> Any:
-        return _BlockedWithoutResume() if source == Lane.BLOCKED else real_wp_state_for(source)
-
-    monkeypatch.setattr(core, "wp_state_for", _fake_wp_state_for)
-
-    message = core._planned_rollback_message("WP01", "blocked", "planned")
+    message = core._planned_rollback_message("WP01", "blocked", "planned", without_resume)
     assert "--to in_progress" not in message
     assert "Legal targets from 'blocked': --to canceled." in message
 
@@ -672,6 +667,10 @@ def test_planned_rollback_from_terminal_reports_not_reachable(source_lane: str, 
     outcome = _planned_rollback_no_feedback(source_lane, force)
     assert isinstance(outcome, RefuseExit1)
     assert "requires review feedback" not in outcome.error
+    if not force:
+        # Unforced, the Mission's lifecycle refuses the undeclared edge first, naming no onward move.
+        assert f"Moves from '{source_lane}': none." in outcome.error
+        return
     assert "not reachable" in outcome.error
     assert "terminal" in outcome.error
 
@@ -996,6 +995,7 @@ def test_for_review_to_in_progress_force_sets_force_override_ref() -> None:
         review_feedback_pointer=None,
         arb_review_ref=None,
         note_text=None,
+        lifecycle=foundation_lifecycle(),
     )
     assert plan.emit_force is True
     assert plan.emit_review_ref == "force-override"
@@ -1018,6 +1018,7 @@ def test_non_force_backward_with_evidence_is_force_free() -> None:
         review_feedback_pointer=None,
         arb_review_ref="feedback://arbiter/WP01/review-cycle-1.md",
         note_text=None,
+        lifecycle=foundation_lifecycle(),
     )
     # Evidence-gated backward edge is force-free (honest provenance), not forced.
     assert plan.emit_force is False
@@ -1036,6 +1037,7 @@ def test_approved_reopen_preserves_supplied_feedback_without_force() -> None:
         review_feedback_pointer="review-feedback.md",
         arb_review_ref=None,
         note_text="Reopen for correction",
+        lifecycle=foundation_lifecycle(),
     )
     assert plan.emit_force is False
     assert plan.emit_review_ref == "review-feedback.md"
@@ -1053,6 +1055,7 @@ def test_non_force_backward_without_evidence_stays_forced() -> None:
         review_feedback_pointer=None,
         arb_review_ref=None,
         note_text=None,
+        lifecycle=foundation_lifecycle(),
     )
     assert plan.emit_force is True
     assert plan.emit_reason is not None
@@ -1073,6 +1076,7 @@ def test_in_progress_to_planned_is_force_promoted_for_wire_contract() -> None:
         review_feedback_pointer="feedback://WP01/review-cycle-1.md",
         arb_review_ref=None,
         note_text=None,
+        lifecycle=foundation_lifecycle(),
     )
     assert plan.emit_force is True
     assert plan.transition_targets == ["planned"]
@@ -1091,6 +1095,7 @@ def test_approved_to_planned_is_force_promoted_and_carries_review_ref() -> None:
         review_feedback_pointer="feedback://WP01/review-cycle-1.md",
         arb_review_ref=None,
         note_text=None,
+        lifecycle=foundation_lifecycle(),
     )
     assert plan.emit_force is True
     assert plan.transition_targets == ["planned"]
@@ -1108,6 +1113,7 @@ def test_in_review_backward_without_review_result_stays_forced() -> None:
         review_feedback_pointer=None,
         arb_review_ref=None,
         note_text=None,
+        lifecycle=foundation_lifecycle(),
     )
     assert plan.emit_force is True
 
@@ -1128,6 +1134,7 @@ def test_in_review_backward_with_review_result_seam_is_force_free() -> None:
             verdict="rejected",
             reference="feedback://WP01/review-cycle-1.md",
         ),
+        lifecycle=foundation_lifecycle(),
     )
     assert plan.emit_force is False
     assert plan.transition_targets == ["in_progress"]
@@ -1154,6 +1161,7 @@ def test_genuine_force_backward_without_explicit_force_stays_forced() -> None:
         review_feedback_pointer=None,
         arb_review_ref=None,
         note_text=None,
+        lifecycle=foundation_lifecycle(),
     )
     assert plan.emit_force is True
 
@@ -1166,6 +1174,7 @@ def test_backward_reason_appends_user_note() -> None:
         review_feedback_pointer=None,
         arb_review_ref=None,
         note_text="operator: rewind for rework",
+        lifecycle=foundation_lifecycle(),
     )
     assert plan.emit_reason is not None
     assert plan.emit_reason.startswith("backward rewind: approved -> in_progress")
@@ -1180,6 +1189,7 @@ def test_planned_backward_reason_includes_feedback_pointer() -> None:
         review_feedback_pointer="feedback://WP01/review-cycle-1.md",
         arb_review_ref=None,
         note_text=None,
+        lifecycle=foundation_lifecycle(),
     )
     assert plan.emit_review_ref == "feedback://WP01/review-cycle-1.md"
     assert "feedback://WP01/review-cycle-1.md" in (plan.emit_reason or "")
@@ -1193,6 +1203,7 @@ def test_arbiter_ref_fills_review_ref_when_base_absent() -> None:
         review_feedback_pointer=None,
         arb_review_ref="feedback://arbiter/WP01/review-cycle-1.md",
         note_text=None,
+        lifecycle=foundation_lifecycle(),
     )
     assert plan.emit_review_ref == "feedback://arbiter/WP01/review-cycle-1.md"
 
@@ -1205,6 +1216,7 @@ def test_non_force_forward_hops_through_intermediate_lanes() -> None:
         review_feedback_pointer=None,
         arb_review_ref=None,
         note_text=None,
+        lifecycle=foundation_lifecycle(),
     )
     assert plan.transition_targets == ["claimed", "in_progress", "for_review"]
     assert plan.emit_force is False
@@ -1218,6 +1230,7 @@ def test_force_move_reason_defaults_to_force_shape() -> None:
         review_feedback_pointer=None,
         arb_review_ref=None,
         note_text=None,
+        lifecycle=foundation_lifecycle(),
     )
     assert plan.emit_reason == "Force move to for_review"
 
@@ -1559,9 +1572,10 @@ def test_forced_exit_from_done_to_approved_keeps_the_note_as_reason() -> None:
 
 
 def test_done_to_planned_without_feedback_keeps_the_planned_rollback_text() -> None:
-    outcome = decide_transition(_base_request(old_lane="done", target_lane="planned"))
+    # No Mission resolved (no lifecycle): the planned-rollback guard is what answers.
+    outcome = decide_transition(_base_request(old_lane="done", target_lane="planned", lifecycle=None))
     assert isinstance(outcome, RefuseExit1)
-    assert outcome.error == _planned_rollback_message("WP01", "done", "planned")
+    assert outcome.error == _planned_rollback_message("WP01", "done", "planned", None)
 
 
 @pytest.mark.parametrize(
@@ -1573,7 +1587,7 @@ def test_done_to_planned_without_feedback_keeps_the_planned_rollback_text() -> N
     ],
 )
 def test_done_to_planned_with_unusable_feedback_keeps_the_feedback_errors(facts: dict[str, Any], expected: str) -> None:
-    req = _done_exit_request("planned", **facts)
+    req = _done_exit_request("planned", lifecycle=None, **facts)  # no Mission resolved: the feedback guards answer
     assert _guard_done_exit(req) is None
     outcome = decide_transition(req)
     assert isinstance(outcome, RefuseExit1)
@@ -1619,6 +1633,7 @@ def test_planner_never_promotes_an_unforced_done_source(target: str) -> None:
         review_feedback_pointer=None,
         arb_review_ref=None,
         note_text=None,
+        lifecycle=foundation_lifecycle(),
     )
     assert plan.emit_force is False
     assert not (plan.emit_reason or "").startswith("backward rewind")
@@ -1632,6 +1647,7 @@ def test_planner_forced_done_exit_keeps_force_shape() -> None:
         review_feedback_pointer=None,
         arb_review_ref=None,
         note_text=None,
+        lifecycle=foundation_lifecycle(),
     )
     assert plan.emit_force is True
     assert plan.emit_reason == "Force move to in_progress"

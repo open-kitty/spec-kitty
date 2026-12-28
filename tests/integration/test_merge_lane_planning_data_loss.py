@@ -785,6 +785,9 @@ def _seed_wp_approved(feature_dir: Path, mission_slug: str, wp_id: str) -> None:
     from specify_cli.status.emit import emit_status_transition
     from specify_cli.status.models import ReviewResult, TransitionRequest
 
+    from tests._support.mission_definition import ensure_recorded_lifecycle
+
+    ensure_recorded_lifecycle(feature_dir)  # its moves are decided by the recorded lifecycle (FR-005)
     # Seed out of the non-display 'genesis' state into 'planned' (as
     # finalize-tasks does) before walking the lane lifecycle.
     emit_status_transition(

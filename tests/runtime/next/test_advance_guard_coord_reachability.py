@@ -28,6 +28,12 @@ from runtime.next._internal_runtime import MissionRunRef
 from runtime.next.decision import DecisionKind
 from tests.runtime.next.test_coord_topology_fixture import build_coord_topology_fixture
 from runtime.next import runtime_bridge_guards as bridge_guards
+from runtime.next.lifecycle_definition import mission_work
+from runtime.next.mission_definition import load_mission_definition
+from tests._support.mission_definition import PINNED_DEFINITIONS, record_mission_type
+
+#: The pinned software-dev's step reading, for calls whose subject is anchoring, not the Mission's definition.
+_WORK = mission_work(load_mission_definition(PINNED_DEFINITIONS / "software-dev"))
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -108,7 +114,7 @@ class TestT010JointFixIsolation:
     def test_unanchored_call_against_the_same_coord_fixture_wrongly_permits(self, tmp_path: Path) -> None:
         fixture = build_coord_topology_fixture(tmp_path)
 
-        result = bridge_guards._should_advance_wp_step("implement", fixture.coord_feature_dir)
+        result = bridge_guards._should_advance_wp_step("implement", fixture.coord_feature_dir, work=_WORK)
 
         assert result is True, (
             "isolation check: WITHOUT T008's anchoring, the unanchored 2-arg "
@@ -169,6 +175,7 @@ def _build_ambiguous_slug_fixture(tmp_path: Path) -> tuple[Path, str]:
             ),
             encoding="utf-8",
         )
+        record_mission_type(mission_dir)
 
     _git(repo_root, "add", ".")
     _git(repo_root, "commit", "-q", "-m", "WP01 fixture: ambiguous-slug repro")
@@ -246,12 +253,14 @@ class TestT012NoOpRegressionPins:
         this_feature_dir = this_repo_root / "kitty-specs" / "runtime-advance-guard-topology-wp-completion-01M1W6VZ"
         assert (this_feature_dir / "tasks").is_dir()
 
-        unanchored = bridge_guards._should_advance_wp_step("implement", this_feature_dir)
+        # The dogfood Mission recorded no definition: the step reading is given, so only anchoring differs.
+        unanchored = bridge_guards._should_advance_wp_step("implement", this_feature_dir, work=_WORK)
         anchored = bridge_guards._should_advance_wp_step(
             "implement",
             this_feature_dir,
             repo_root=this_repo_root,
             mission_slug=this_feature_dir.name,
+            work=_WORK,
         )
 
         assert anchored == unanchored
@@ -296,6 +305,7 @@ class TestT012NoOpRegressionPins:
             feature_dir,
             repo_root=repo_root,
             mission_slug=mission_slug,
+            work=_WORK,
         )
 
         assert result is True
@@ -314,4 +324,4 @@ class TestAnchoringRequiresExplicitMissionSlug:
 
     def test_unanchored_call_is_unaffected(self, tmp_path: Path) -> None:
         # No repo_root -> no anchoring -> no raise (an empty dir has no tasks/).
-        assert bridge_guards._should_advance_wp_step("implement", tmp_path) is True
+        assert bridge_guards._should_advance_wp_step("implement", tmp_path, work=_WORK) is True

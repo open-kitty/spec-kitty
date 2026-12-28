@@ -21,6 +21,10 @@ from specify_cli.status.validate import (
     validate_timestamp_continuity,
     validate_transition_legality,
 )
+from tests._support.mission_definition import foundation_lifecycle
+
+#: The lifecycle a Mission's rows are legal under: the foundation one the pinned software-dev records.
+LIFECYCLE = foundation_lifecycle()
 
 
 pytestmark = [pytest.mark.fast]
@@ -250,12 +254,10 @@ class TestValidateTransitionLegality:
     def test_all_legal_transitions(self):
         """Legal transitions should produce zero findings.
 
-        Uses the complete derived transition matrix from ALLOWED_TRANSITIONS
-        (27 canonical-lane pairs + 2 genesis seed edges).
+        Every edge of the foundation lifecycle the Mission records, plus the
+        ``genesis`` seed into its initial state.
         """
-        from specify_cli.status.transitions import ALLOWED_TRANSITIONS
-
-        legal_pairs = sorted(ALLOWED_TRANSITIONS)
+        legal_pairs = sorted({*LIFECYCLE.edges, ("genesis", LIFECYCLE.initial)})
         events = [
             _make_event(
                 event_id=f"01HXYZ012345678{i:09d}ABCDE",
@@ -265,7 +267,7 @@ class TestValidateTransitionLegality:
             )
             for i, (f, t) in enumerate(legal_pairs)
         ]
-        findings = validate_transition_legality(events)
+        findings = validate_transition_legality(events, LIFECYCLE)
         assert findings == []
 
     def test_illegal_transition(self):
@@ -273,7 +275,7 @@ class TestValidateTransitionLegality:
         events = [
             _make_event(from_lane="planned", to_lane="done"),
         ]
-        findings = validate_transition_legality(events)
+        findings = validate_transition_legality(events, LIFECYCLE)
         assert len(findings) == 1
         assert "illegal transition planned -> done" in findings[0]
 
@@ -287,7 +289,7 @@ class TestValidateTransitionLegality:
                 reason="emergency",
             ),
         ]
-        findings = validate_transition_legality(events)
+        findings = validate_transition_legality(events, LIFECYCLE)
         assert findings == []
 
     def test_events_sorted_before_check(self):
@@ -306,13 +308,13 @@ class TestValidateTransitionLegality:
                 at="2026-02-08T12:00:00Z",
             ),
         ]
-        findings = validate_transition_legality(events)
+        findings = validate_transition_legality(events, LIFECYCLE)
         assert findings == []
 
     def test_missing_lanes_skipped(self):
         """Events with missing lane fields are skipped (schema catches them)."""
         events = [{"event_id": "01HXYZ0123456789ABCDEFGHJK"}]
-        findings = validate_transition_legality(events)
+        findings = validate_transition_legality(events, LIFECYCLE)
         assert findings == []
 
 

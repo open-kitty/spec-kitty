@@ -288,35 +288,6 @@ def test_steps_named_gathering_and_output_need_no_hand_written_events(tmp_path: 
     )
 
 
-_IMPLEMENT_WITHOUT_WORK_PACKAGES = """\
-schema_version: '1.0'
-id: framing
-title: Framing
-steps:
-- id: frame
-  title: Frame
-  prompt_path: steps/frame.prompt.md
-- id: implement
-  title: Implement
-  prompt_path: steps/implement.prompt.md
-- id: conclude
-  title: Conclude
-  prompt_path: steps/conclude.prompt.md
-"""
-
-
-def test_a_work_package_step_with_no_work_package_is_never_recorded_completed(tmp_path: Path) -> None:
-    """#8454 A4: an ``implement`` step that hands out no action stays where it is."""
-    mission = _create(tmp_path, "framing", _IMPLEMENT_WITHOUT_WORK_PACKAGES)
-    assert mission.advance()["step_id"] == "frame"
-    first = mission.advance(expect_rc=1)
-    assert first["kind"] == "blocked"
-    again = mission.advance(expect_rc=1)
-    assert again["kind"] == "blocked" and again.get("step_id") != "conclude", again
-    completed = [row["payload"]["step_id"] for row in mission.journal() if row["event_type"] == "NextStepAutoCompleted"]
-    assert completed == ["frame"]
-
-
 def _progression(log: Path) -> list[tuple[str, dict[str, Any]]]:
     rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
     return [(row["type"], row["payload"]) for row in rows if row["type"] != "MissionNextInvoked"]

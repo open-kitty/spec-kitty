@@ -43,12 +43,12 @@ import yaml
 
 from mission_runtime import MissionTopology
 from runtime.next.decision import DecisionKind
-from runtime.next.lifecycle_definition import LifecycleNotRecordableError, _incumbent_lifecycle
+from runtime.next.lifecycle_definition import LifecycleNotRecordableError
 from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, load_mission_definition
 from specify_cli.status import GuardContext, Lane, StatusEvent, validate_transition
 from specify_cli.status.models import ReviewResult
 from specify_cli.status.store import read_events
-from tests._support.mission_definition import record_mission_type, record_without_lifecycle
+from tests._support.mission_definition import record_mission_type
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import write_single_lane_manifest
 from tests.runtime._next_mission_scaffold import advance_to_step, analysis_is_current, direct_on_main_meta, scaffold_coord_software_dev
@@ -100,9 +100,8 @@ def _seed(feature_dir: Path, mission_slug: str, wp_id: str, lane: Lane) -> None:
     )
 
 
-def _mission(repo: Path, wps: dict[str, Lane], mission_type: str | None, *, mission_slug: str = "001-definition-driven") -> tuple[Path, str]:
-    """A single_branch Mission on ``main`` with a finalized board, recording ``mission_type`` from the
-    lifecycle fixtures (``None``: the pinned definition with its lifecycle removed, as recorded before Core read lifecycles)."""
+def _mission(repo: Path, wps: dict[str, Lane], mission_type: str, *, mission_slug: str = "001-definition-driven") -> tuple[Path, str]:
+    """A single_branch Mission on ``main`` with a finalized board, recording ``mission_type`` from the lifecycle fixtures."""
     _git(repo, "init", "-b", "main")
     _git(repo, "config", "user.email", "test@example.com")
     _git(repo, "config", "user.name", "Test User")
@@ -110,11 +109,8 @@ def _mission(repo: Path, wps: dict[str, Lane], mission_type: str | None, *, miss
     feature_dir = repo / "kitty-specs" / mission_slug
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
-    (feature_dir / "meta.json").write_text(json.dumps(direct_on_main_meta(mission_type or _SOFTWARE_DEV)), encoding="utf-8")
-    if mission_type is None:
-        record_without_lifecycle(feature_dir)
-    else:
-        record_mission_type(feature_dir, mission_type, source=_supply(repo.parent, mission_type))
+    (feature_dir / "meta.json").write_text(json.dumps(direct_on_main_meta(mission_type)), encoding="utf-8")
+    record_mission_type(feature_dir, mission_type, source=_supply(repo.parent, mission_type))
     (feature_dir / "spec.md").write_text("# Spec\n\n## Functional Requirements\n- FR-001: x\n", encoding="utf-8")
     (feature_dir / "plan.md").write_text("# Plan\n", encoding="utf-8")
     (feature_dir / "tasks.md").write_text("# Tasks\n", encoding="utf-8")
@@ -181,17 +177,17 @@ def test_a_board_every_step_has_completed_goes_to_acceptance(tmp_path: Path, mis
     assert decision.mission_state == "accept"
 
 
-@pytest.mark.parametrize("mission_type", [_SOFTWARE_DEV, _RENAMED, None], ids=["software-dev", "renamed-dev", "no-lifecycle"])
-def test_a_blocked_work_package_is_not_handed_out(tmp_path: Path, mission_type: str | None) -> None:
+@pytest.mark.parametrize("mission_type", [_SOFTWARE_DEV, _RENAMED], ids=["software-dev", "renamed-dev"])
+def test_a_blocked_work_package_is_not_handed_out(tmp_path: Path, mission_type: str) -> None:
     """The implementation step declares ``blocked -> in_progress``, but its verb (``agent action implement``)
     starts a package only from the initial state and refuses a blocked one, so ``next`` neither names the
     step for a blocked board nor hands the package out: the answer is the incumbent's, word for word."""
-    build = _STEP_NAMES[mission_type or _SOFTWARE_DEV][0]
+    build = _STEP_NAMES[mission_type][0]
     repo = _repo(tmp_path)
     _feature_dir, mission_slug = _mission(repo, {"WP01": Lane.BLOCKED}, mission_type)
 
     board = _query(repo, mission_slug)
-    advance_to_step(repo, mission_slug, mission_type or _SOFTWARE_DEV, build)
+    advance_to_step(repo, mission_slug, mission_type, build)
     advanced = _advance(repo, mission_slug)
 
     assert (board.mission_state, board.reason) == ("blocked", "no actionable wp")
@@ -200,31 +196,19 @@ def test_a_blocked_work_package_is_not_handed_out(tmp_path: Path, mission_type: 
     assert advanced.reason == f"No actionable work package (no actionable wp). Inspect the board: `spec-kitty agent tasks status --mission {mission_slug}`."
 
 
-@pytest.mark.parametrize("mission_type", [_SOFTWARE_DEV, _RENAMED, None], ids=["software-dev", "renamed-dev", "no-lifecycle"])
-def test_a_package_held_in_review_is_reported_in_progress(tmp_path: Path, mission_type: str | None) -> None:
+@pytest.mark.parametrize("mission_type", [_SOFTWARE_DEV, _RENAMED], ids=["software-dev", "renamed-dev"])
+def test_a_package_held_in_review_is_reported_in_progress(tmp_path: Path, mission_type: str) -> None:
     """A package the review step's own move took to ``in_review`` is held by its reviewer: the advancing
     loop says the step is in progress, as the incumbent does, never that a lost race hid the package."""
-    inspect = _STEP_NAMES[mission_type or _SOFTWARE_DEV][1]
+    inspect = _STEP_NAMES[mission_type][1]
     repo = _repo(tmp_path)
     _feature_dir, mission_slug = _mission(repo, {"WP01": Lane.IN_REVIEW}, mission_type)
-    advance_to_step(repo, mission_slug, mission_type or _SOFTWARE_DEV, inspect)
+    advance_to_step(repo, mission_slug, mission_type, inspect)
 
     decision = _advance(repo, mission_slug)
 
     assert decision.kind == DecisionKind.blocked
     assert decision.reason == f"No actionable work package ({inspect} in progress). Inspect the board: `spec-kitty agent tasks status --mission {mission_slug}`."
-
-
-def test_a_mission_recorded_without_a_lifecycle_keeps_the_incumbent_board(tmp_path: Path) -> None:
-    """NFR-002: the legacy reading holds an in-review package as the incumbent did (the positive control of the
-    recorded rows above, where the review step declares moves out of in_review)."""
-    repo = _repo(tmp_path)
-    _mission(repo, {"WP01": Lane.IN_REVIEW}, None)
-
-    decision = _query(repo, "001-definition-driven")
-
-    assert decision.mission_state == "blocked"
-    assert decision.reason == "review in progress"
 
 
 def test_the_coordination_topology_reads_the_board_from_its_lifecycle(tmp_path: Path) -> None:
@@ -273,18 +257,6 @@ def test_implementation_is_left_once_every_work_package_is_handed_off(tmp_path: 
 
     assert decision.kind == DecisionKind.step
     assert (decision.step_id, decision.action, decision.wp_id) == (inspect, inspect, "WP01")
-
-
-def test_the_incumbent_implement_is_not_left_while_a_package_is_in_review(tmp_path: Path) -> None:
-    """C-004's difference, by its positive control: the incumbent reading keeps implement while a
-    package is in review; the foundation's authored ``completes_when`` (above) does not."""
-    repo = _repo(tmp_path)
-    _feature_dir, mission_slug = _mission(repo, {"WP01": Lane.FOR_REVIEW, "WP02": Lane.IN_REVIEW}, None)
-    advance_to_step(repo, mission_slug, _SOFTWARE_DEV, "implement")
-
-    decision = _advance(repo, mission_slug)
-
-    assert decision.step_id == "implement"
 
 
 @pytest.mark.parametrize("mission_type", [_SOFTWARE_DEV, _RENAMED])
@@ -357,6 +329,7 @@ def test_move_task_decides_from_the_renamed_definitions_lifecycle(tmp_path: Path
     )
 
     repo, feature_dir, _sub = _build_in_review_repo(tmp_path)
+    shutil.rmtree(feature_dir / FROZEN_DEFINITION_DIRNAME, ignore_errors=True)  # the fixture's own record
     record_mission_type(feature_dir, _RENAMED, source=_supply(tmp_path, _RENAMED, _without_in_review_to_planned if removed else None))
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", "record the renamed definition")
@@ -376,7 +349,7 @@ def test_move_task_decides_from_the_renamed_definitions_lifecycle(tmp_path: Path
 
 
 # ---------------------------------------------------------------------------
-# The foundation lifecycle accepts every move the incumbent machine accepts
+# The foundation lifecycle decides every move along its edges on their evidence
 # ---------------------------------------------------------------------------
 
 
@@ -398,15 +371,12 @@ def _complete_context(source: str, target: str) -> GuardContext:
     )
 
 
-def test_the_foundation_lifecycle_accepts_every_move_the_incumbent_machine_accepts(tmp_path: Path) -> None:
+def test_the_foundation_lifecycle_accepts_every_move_along_its_edges_given_their_evidence(tmp_path: Path) -> None:
     foundation = load_mission_definition(_supply(tmp_path, _SOFTWARE_DEV)).lifecycle
-    incumbent = _incumbent_lifecycle()
     assert foundation is not None
-    assert set(foundation.edges) == set(incumbent.edges)
 
-    for source, target in incumbent.edges:
+    for source, target in foundation.edges:
         context = _complete_context(source, target)
-        assert validate_transition(source, target, context, lifecycle=incumbent) == (True, None), (source, target)
         assert validate_transition(source, target, context, lifecycle=foundation) == (True, None), (source, target)
 
 
@@ -421,7 +391,7 @@ def test_the_foundation_lifecycle_accepts_every_move_the_incumbent_machine_accep
     ],
     ids=["claim-unready", "start-unready", "submit-incomplete", "approve-unreviewed", "reopen-unreferenced"],
 )
-def test_the_foundation_refuses_what_the_incumbent_refuses(tmp_path: Path, source: str, target: str, missing: dict[str, object]) -> None:
+def test_the_foundation_refuses_a_move_without_its_evidence(tmp_path: Path, source: str, target: str, missing: dict[str, object]) -> None:
     import dataclasses
 
     from specify_cli.core.dependency_graph import DependencyReadiness
@@ -429,11 +399,9 @@ def test_the_foundation_refuses_what_the_incumbent_refuses(tmp_path: Path, sourc
     foundation = load_mission_definition(_supply(tmp_path, _SOFTWARE_DEV)).lifecycle
     assert foundation is not None
     context = dataclasses.replace(_complete_context(source, target), **missing)
-    # The shell gives the incumbent machine its dependency verdict on the context and the
-    # recorded lifecycle's ``dependency-ready`` guard the same verdict as ``readiness``.
+    # The shell gives the recorded lifecycle's ``dependency-ready`` guard its verdict as ``readiness``.
     readiness = DependencyReadiness(wp_id="WP01", dependencies=("WP00",), unsatisfied=("WP00",)) if missing.get("dependency_ready") is False else None
 
-    assert validate_transition(source, target, context, lifecycle=_incumbent_lifecycle())[0] is False
     assert validate_transition(source, target, context, lifecycle=foundation, readiness=readiness)[0] is False
 
 

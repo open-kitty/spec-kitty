@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from tests._support.mission_definition import record_without_lifecycle
+from tests._support.mission_definition import record_mission_type
 from runtime.next.decision import DecisionKind
 from specify_cli.status.models import Lane, StatusEvent
 from tests._support.status_seed import seed_status_event
@@ -37,8 +37,7 @@ def _scaffold(
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text(json.dumps(direct_on_main_meta("software-dev")), encoding="utf-8")
-    # A legacy-reading ratchet (test_definition_driven_steps.py): recorded without a lifecycle; WP09 deletes the reading.
-    record_without_lifecycle(feature_dir)
+    record_mission_type(feature_dir)
     (feature_dir / "spec.md").write_text("# Spec\n", encoding="utf-8")
     (feature_dir / "plan.md").write_text("# Plan\n", encoding="utf-8")
     (feature_dir / "tasks.md").write_text("# Tasks\n", encoding="utf-8")
@@ -98,7 +97,7 @@ def test_query_routes_finalized_for_review_wps_to_review(tmp_path: Path) -> None
     assert decision.preview_step == "review"
 
 
-def test_query_blocks_finalized_in_review_wps_without_discovery(tmp_path: Path) -> None:
+def test_query_stands_finalized_in_review_wps_at_review_not_discovery(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
     _, mission_slug = _scaffold(repo, {"WP01": Lane.IN_REVIEW})
@@ -107,10 +106,10 @@ def test_query_blocks_finalized_in_review_wps_without_discovery(tmp_path: Path) 
 
     decision = query_current_state("codex", mission_slug, repo)
 
+    # The recorded foundation lifecycle's review step declares moves out of in_review, so the
+    # board stands at review: never at discovery.
     assert decision.kind == DecisionKind.query
-    assert decision.mission_state == "blocked"
-    assert decision.preview_step is None
-    assert decision.reason == "review in progress"
+    assert decision.mission_state == "review"
 
 
 def test_query_marks_all_done_finalized_wps_terminal_without_discovery(tmp_path: Path) -> None:
@@ -150,7 +149,7 @@ def test_finalized_done_is_terminal(tmp_path: Path) -> None:
     assert _finalized_task_board_override_step(feature_dir, _compute_wp_progress(feature_dir)) == "done"
 
 
-def test_finalized_in_review_is_blocked_not_discovery(tmp_path: Path) -> None:
+def test_finalized_in_review_stands_at_review_not_discovery(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
     feature_dir, _ = _scaffold(repo, {"WP01": Lane.IN_REVIEW})
@@ -158,7 +157,7 @@ def test_finalized_in_review_is_blocked_not_discovery(tmp_path: Path) -> None:
     from runtime.next.decision import _compute_wp_progress
     from runtime.next.runtime_bridge_decision_mapping import _finalized_task_board_override_step
 
-    assert _finalized_task_board_override_step(feature_dir, _compute_wp_progress(feature_dir)) == "blocked:review_in_progress"
+    assert _finalized_task_board_override_step(feature_dir, _compute_wp_progress(feature_dir)) == "review"
 
 
 def test_finalized_override_ignores_missing_progress(tmp_path: Path) -> None:
@@ -321,7 +320,7 @@ def test_advance_authority_matches_finalized_step_for_active_implementation_lane
     assert result.board_step == "implement"
 
 
-def test_advance_authority_blocks_on_in_review_with_named_recovery(tmp_path: Path) -> None:
+def test_advance_authority_stands_at_review_for_an_in_review_wp(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
     _, mission_slug = _scaffold(repo, {"WP01": Lane.IN_REVIEW})
@@ -330,11 +329,8 @@ def test_advance_authority_blocks_on_in_review_with_named_recovery(tmp_path: Pat
 
     result = _resolve_wp_board_action(mission_slug=mission_slug, repo_root=repo)
 
-    assert result.board_step == "blocked:review_in_progress"
-    assert result.action is None
-    assert result.wp_id is None
-    assert result.blocked_reason is not None
-    assert f"spec-kitty agent tasks status --mission {mission_slug}" in result.blocked_reason
+    # The recorded review step declares moves out of in_review: the board stands at review.
+    assert result.board_step == "review"
 
 
 def test_advance_authority_blocks_on_no_actionable_wp_with_named_recovery(tmp_path: Path) -> None:

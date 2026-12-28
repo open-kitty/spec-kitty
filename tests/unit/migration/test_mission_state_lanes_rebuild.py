@@ -38,6 +38,7 @@ from specify_cli.migration.mission_state import (
 )
 from specify_cli.status.bootstrap import bootstrap_canonical_state
 from specify_cli.status.emit import emit_status_transition
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.unit]
 
@@ -102,6 +103,7 @@ def _seed_wedged_events(feature_dir: Path, mission_slug: str, *, claim_wp: str =
     cannot have produced through its own guarded path; it models an earlier
     bug/interruption that left the event log ahead of ``lanes.json``).
     """
+    ensure_recorded_lifecycle(feature_dir)  # bootstrap seeds into the recorded lifecycle (FR-005)
     bootstrap_canonical_state(feature_dir, mission_slug, repo_root=feature_dir.parent.parent)
     emit_status_transition(
         feature_dir,
@@ -191,6 +193,7 @@ def test_repair_does_not_rebuild_lanes_when_execution_has_not_begun(tmp_path: Pa
     tasks_dir = feature_dir / "tasks"
     _write_meta(feature_dir, mission_slug)
     _write_owned_wp_files(tmp_path, tasks_dir, ("WP01",))
+    ensure_recorded_lifecycle(feature_dir)
     bootstrap_canonical_state(feature_dir, mission_slug, repo_root=tmp_path)
 
     report = repair_repo(tmp_path, mission=mission_slug)

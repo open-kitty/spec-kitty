@@ -105,18 +105,19 @@ def test_code_producing_mission_gate_fails_then_passes(tmp_path: Path, capsys: p
     assert metadata["blocked"] is False
 
 
-def test_research_mission_is_not_gated(tmp_path: Path) -> None:
-    """A Mission whose recorded definition declares no work-package steps is not gated, as today."""
+def test_research_mission_is_not_gated(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """A Mission whose recorded definition declares no work-package lifecycle is not gated: it has no
+    Work Packages, so the move is refused by name before any gate runs (FR-005)."""
     repo, feature_dir, failing_nodeid = _mission_with_failing_work(tmp_path, "research")
     binding = resolve_gate_bindings_for_transition(feature_dir, _EDGE)
     assert binding.coverage is GateCoverage.NO_BINDING
 
     ports, router = _fake_ports(feature_dir)
-    _run_move(repo, ports=ports, workspace_resolution=_fixture_workspace(repo))
+    with pytest.raises(typer.Exit):
+        _run_move(repo, ports=ports, workspace_resolution=_fixture_workspace(repo))
 
-    # The same failing work, block mode on: the move is recorded and no test ran.
-    assert len(router.status_calls) == 1
-    metadata = _gate_metadata(router.status_calls[0])
-    assert metadata["outcome"] == "no_coverage", metadata
-    assert metadata["blocked"] is False
-    assert failing_nodeid not in json.dumps(metadata)
+    # The same failing work, block mode on: nothing is recorded and no test ran.
+    assert router.status_calls == []
+    output = capsys.readouterr().out
+    assert "MISSION_HAS_NO_WORK_PACKAGES" in output
+    assert failing_nodeid not in output

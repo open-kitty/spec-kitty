@@ -27,6 +27,7 @@ from specify_cli.audit.models import AuditOptions, Severity
 from specify_cli.cli.commands.agent import mission_check_prerequisites as resume_seam
 from specify_cli.status import emit_mission_created_local, emit_status_transition, is_rewritten_lifecycle_envelope
 from specify_cli.status.reducer import materialize
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -59,6 +60,7 @@ def _mission(repo_root: Path) -> Path:
     """A Mission with its ``MissionCreated`` row and one lane transition, as the current release writes them."""
     feature_dir = repo_root / "kitty-specs" / _SLUG
     feature_dir.mkdir(parents=True)
+    ensure_recorded_lifecycle(feature_dir)
     meta = {
         "mission_id": _MISSION_ID,
         "mission_number": None,

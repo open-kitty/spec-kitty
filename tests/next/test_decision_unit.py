@@ -8,15 +8,13 @@ No quarantined ``spec_kitty_runtime`` references are needed.
 from __future__ import annotations
 
 import json
-import shutil
 from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 
-from tests._support.mission_definition import record_mission_type, record_without_lifecycle
+from tests._support.mission_definition import record_mission_type
 from runtime.next._internal_runtime.schema import NextDecision
-from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME
 from runtime.next.decision import (
     Decision,
     DecisionKind,
@@ -547,53 +545,6 @@ class TestInReviewLaneDecision:
 
         # No WP assigned — in_review WPs are not available for pickup
         assert wp_id is None
-
-
-class TestLegacyImplementHandout:
-    """NFR-002: a Mission recorded without a lifecycle hands out what the incumbent did.
-
-    The incumbent ``implement`` handed out a claimable ``planned`` Work Package, then an
-    ``in_progress`` one, and never a ``claimed`` one: a claim is agent A's, and agent B
-    must not be handed it.
-
-    A ratchet of the legacy reading: the Mission records the pinned software-dev with its
-    lifecycle removed (the released definition authors one, under which its implement step
-    declares ``claimed -> in_progress``). WP09 deletes the reading and this class with it.
-    """
-
-    @pytest.fixture
-    def feature_dir(self, feature_dir: Path) -> Path:
-        shutil.rmtree(feature_dir / FROZEN_DEFINITION_DIRNAME)
-        record_without_lifecycle(feature_dir)
-        return feature_dir
-
-    @staticmethod
-    def _board(feature_dir: Path, lanes: dict[str, str]) -> Path:
-        tasks_dir = feature_dir / "tasks"
-        tasks_dir.mkdir()
-        for wp_id, lane in lanes.items():
-            (tasks_dir / f"{wp_id}.md").write_text(f"---\nwork_package_id: {wp_id}\nlane: {lane}\n---\nContent\n", encoding="utf-8")
-            _seed_wp_lane(feature_dir, wp_id, lane)
-        write_single_lane_manifest(feature_dir, wp_ids=tuple(lanes))
-        return feature_dir
-
-    def test_a_claimed_work_package_is_not_handed_out(self, feature_dir: Path) -> None:
-        board = self._board(feature_dir, {"WP01": "claimed"})
-
-        action, wp_id, _ws = _state_to_action("implement", board.name, board, board.parent.parent)
-
-        assert (action, wp_id) == (None, None)
-
-    def test_an_in_progress_work_package_is_still_handed_out_past_a_claimed_one(self, feature_dir: Path) -> None:
-        from types import SimpleNamespace
-        from unittest.mock import patch
-
-        board = self._board(feature_dir, {"WP01": "claimed", "WP02": "in_progress"})
-
-        with patch("runtime.next.decision.resolve_workspace_for_wp", return_value=SimpleNamespace(worktree_path=Path("/nonexistent"))):
-            action, wp_id, _ws = _state_to_action("implement", board.name, board, board.parent.parent)
-
-        assert (action, wp_id) == ("implement", "WP02")
 
 
 # ---------------------------------------------------------------------------

@@ -40,10 +40,10 @@ from specify_cli.status.models import (
 )
 from specify_cli.status.transition_pipeline import PreparedTransition, prepare_transition
 from tests.status.conftest import seed_wp_to_planned as _seed_planned
-from runtime.next.lifecycle_definition import work_package_lifecycle
+from tests._support.mission_definition import foundation_lifecycle
 
-#: The lifecycle a Mission recorded without one is decided by: Core's incumbent machine (NFR-002 ratchet).
-LEGACY_LIFECYCLE = work_package_lifecycle(None)
+#: The lifecycle these moves are decided by: the foundation work-package lifecycle the pinned software-dev records.
+LIFECYCLE = foundation_lifecycle()
 
 pytestmark = pytest.mark.fast
 
@@ -115,7 +115,7 @@ def _prepare(feature_dir: Path, request: TransitionRequest, from_lane: str, **ex
         mission_id=_MISSION_ID,
         from_lane=from_lane,
         **extra,
-        lifecycle=LEGACY_LIFECYCLE,
+        lifecycle=LIFECYCLE,
     )
 
 
@@ -307,8 +307,9 @@ class TestDefaultWorkspaceContextKnob:
     knob rather than as shell-side logic. ``True`` (the default every other
     door relies on) synthesises ``<execution_mode>:<repo_root or feature_dir>``
     when the request omits ``workspace_context``; ``False`` leaves it ``None``
-    so the ``claimed -> in_progress`` guard refuses with the historical
-    message. Operator decision 2026-09-07 reverted WP02's parity change.
+    (the foundation lifecycle authors no workspace guard on ``claimed -> in_progress``,
+    so the move is decided by its own guards). Operator decision 2026-09-07 reverted
+    WP02's parity change.
     """
 
     def test_true_synthesises_the_default_for_claimed_to_in_progress(self, feature_dir: Path, tmp_path: Path) -> None:
@@ -320,15 +321,6 @@ class TestDefaultWorkspaceContextKnob:
         )
         assert prepared.event is not None
         assert prepared.event.to_lane == Lane.IN_PROGRESS
-
-    def test_false_refuses_claimed_to_in_progress_without_a_context(self, feature_dir: Path, tmp_path: Path) -> None:
-        with pytest.raises(TransitionError, match="requires workspace context"):
-            _prepare(
-                feature_dir,
-                _request(to_lane="in_progress", repo_root=tmp_path),
-                Lane.CLAIMED,
-                default_workspace_context=False,
-            )
 
     def test_false_honours_an_explicit_context(self, feature_dir: Path) -> None:
         prepared = _prepare(
@@ -730,13 +722,16 @@ class TestWireReviewRefDerivation:
 
     @pytest.mark.parametrize("reference", [None, "", "   "])
     def test_a_blank_structured_reference_is_not_a_pointer(self, feature_dir: Path, reference: str | None) -> None:
-        """A blank/non-string reference leaves the pointer absent, so a forced rewind is refused."""
+        """A blank/non-string reference leaves the pointer absent, so the rewind is refused.
+
+        Unforced: on this edge, which the lifecycle declares, a forced rewind yields to the authored
+        ``review-ref`` guard, which force bridges (Operator ruling, 26 Dec 2026)."""
         verdict = ReviewResult(reviewer="reviewer-renata", verdict="changes_requested", reference=reference)  # type: ignore[arg-type]
 
         with pytest.raises(TransitionError, match="requires review_ref"):
             _prepare(
                 feature_dir,
-                _request(feature_dir=feature_dir, to_lane="in_progress", review_result=verdict, force=True, reason="operator rewind"),
+                _request(feature_dir=feature_dir, to_lane="in_progress", review_result=verdict, reason="operator rewind"),
                 Lane.IN_REVIEW,
             )
 

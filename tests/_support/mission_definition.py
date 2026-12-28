@@ -36,8 +36,12 @@ import shutil
 import tempfile
 from collections.abc import Iterable, Mapping
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import yaml
+
+if TYPE_CHECKING:
+    from runtime.next.lifecycle_definition import RecordedLifecycle
 
 #: The Open Packs release the vendored definitions were copied from.
 OPEN_PACKS_RELEASE = "v0.6.0"
@@ -167,18 +171,37 @@ def supply_mission_types(project: Path, mission_types: Iterable[str] = ("softwar
     return tuple(supplied)
 
 
-def write_definition(directory: Path, mission_type: str, step_ids: Iterable[str]) -> Path:
+def write_definition(directory: Path, mission_type: str, step_ids: Iterable[str], *, work_packages: bool = False) -> Path:
     """Write a minimal definition of ``mission_type`` whose steps run in ``step_ids`` order.
 
-    Each step carries a one-line prompt and nothing else; returns ``directory``.
+    Each step carries a one-line prompt and nothing else; returns ``directory``. A definition
+    without a ``work_package_lifecycle`` has no Work Packages, whatever its steps are called
+    (FR-005). ``work_packages`` authors one: the foundation ``work-package`` lifecycle (with its
+    guards), and, on each step the pinned software-dev authors moves for, those moves and its
+    ``completes_when``.
     """
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "steps").mkdir(exist_ok=True)
-    lines = ["schema_version: '1.0'", f"id: {mission_type}", f"title: {mission_type}", "steps:"]
+    step_ids = tuple(step_ids)
+    data: dict[str, object] = {"schema_version": "1.0", "id": mission_type, "title": mission_type}
+    authored: dict[str, dict[str, object]] = {}
+    if work_packages:
+        source = pinned_definitions() / "software-dev"
+        pinned = yaml.safe_load((source / "software-dev.mission-type.yaml").read_text(encoding="utf-8"))
+        data["work_package_lifecycle"] = pinned["work_package_lifecycle"]
+        authored = {step["id"]: step for step in pinned["steps"]}
+        for owned in ("lifecycles", "guards"):
+            shutil.copytree(source / owned, directory / owned, dirs_exist_ok=True)
+    steps: list[dict[str, object]] = []
     for step_id in step_ids:
         (directory / "steps" / f"{step_id}.md").write_text(f"# {step_id}\n\nDo the {step_id} step.\n", encoding="utf-8")
-        lines += [f"  - id: {step_id}", f"    title: {step_id}", f"    prompt_path: steps/{step_id}.md"]
-    (directory / f"{mission_type}.mission-type.yaml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        step: dict[str, object] = {"id": step_id, "title": step_id, "prompt_path": f"steps/{step_id}.md"}
+        for key in _STEP_LIFECYCLE_KEYS:
+            if key in authored.get(step_id, {}):
+                step[key] = authored[step_id][key]
+        steps.append(step)
+    data["steps"] = steps
+    (directory / f"{mission_type}.mission-type.yaml").write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
     return directory
 
 
@@ -192,6 +215,35 @@ def record_mission_type(feature_dir: Path, mission_type: str = "software-dev", *
     # The provenance ``agent mission create`` records for a project-supplied definition (#8334).
     provenance = {"source": "project", "location": f".kittify/mission-types/{mission_type}"}
     freeze_definition(load_mission_definition(source or pinned_definitions() / mission_type), feature_dir, provenance)
+
+
+@functools.cache
+def foundation_lifecycle() -> RecordedLifecycle:
+    """The foundation ``work-package`` lifecycle, as the pinned software-dev records it.
+
+    For tests that decide a move under a Mission's lifecycle without recording a
+    Mission: Core holds no lifecycle of its own (FR-005).
+    """
+    from runtime.next.mission_definition import load_mission_definition
+
+    lifecycle = load_mission_definition(pinned_definitions() / "software-dev").lifecycle
+    assert lifecycle is not None, "the pinned software-dev authors the foundation work-package lifecycle"
+    return lifecycle
+
+
+def ensure_recorded_lifecycle(feature_dir: Path, mission_type: str = "software-dev") -> None:
+    """Record the pinned ``mission_type`` in ``feature_dir`` unless it already records a definition.
+
+    A Mission's Work Package moves are decided by the lifecycle its recorded definition
+    authors, and one that records none has no Work Packages (FR-005). A fixture that moves
+    Work Packages therefore records one; the pinned software-dev authors the foundation
+    ``work-package`` lifecycle.
+    """
+    from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME
+
+    if not (feature_dir / FROZEN_DEFINITION_DIRNAME).is_dir():
+        feature_dir.mkdir(parents=True, exist_ok=True)
+        record_mission_type(feature_dir, mission_type)
 
 
 def pinned_with_outputs(directory: Path, mission_type: str, optional: Iterable[str], *, deliverables: str | None = None) -> Path:
@@ -346,11 +398,9 @@ _STEP_LIFECYCLE_KEYS = ("work_package_moves", "completes_when")
 def strip_lifecycle(directory: Path, mission_type: str = "software-dev") -> Path:
     """Remove ``directory``'s work-package lifecycle declaration, in place; returns ``directory``.
 
-    What is left is the definition as recorded before Core read lifecycles: no
-    ``work_package_lifecycle``, no step ``work_package_moves`` or ``completes_when``,
-    and no ``lifecycles/`` or ``guards/``. Core's legacy reading
-    (``legacy_interpretation``) is the only thing that reads such a definition; the
-    tests that use this are that reading's ratchets, and go when WP09 deletes it.
+    What is left has no ``work_package_lifecycle``, no step ``work_package_moves`` or
+    ``completes_when``, and no ``lifecycles/`` or ``guards/``: a definition whose Mission
+    has no Work Packages, whatever its steps are called (FR-005).
     """
     path = directory / f"{mission_type}.mission-type.yaml"
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -365,9 +415,9 @@ def strip_lifecycle(directory: Path, mission_type: str = "software-dev") -> Path
 
 
 def record_without_lifecycle(feature_dir: Path, mission_type: str = "software-dev") -> None:
-    """Record the pinned ``mission_type`` in ``feature_dir`` as a Mission recorded before Core read lifecycles.
+    """Record the pinned ``mission_type`` in ``feature_dir`` without its lifecycle (:func:`strip_lifecycle`).
 
-    For the legacy reading's ratchets (see :func:`strip_lifecycle`); WP09 deletes them with it.
+    Such a Mission has no Work Packages (FR-005).
     """
     import tempfile
 

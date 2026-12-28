@@ -527,21 +527,6 @@ def test_start_implementation_refuses_other_actor_on_for_review(tmp_path: Path) 
     assert len(read_events(feature_dir)) == before
 
 
-def test_implementer_of_record_withdraws_for_review_with_honest_reason(tmp_path: Path) -> None:
-    feature_dir = _feature_dir(tmp_path)
-    _seed_review_lane(feature_dir, Lane.FOR_REVIEW)
-
-    result = _start_wp(feature_dir, tmp_path, review_lane_exit=True)
-
-    assert (result.from_lane, result.to_lane) == (Lane.FOR_REVIEW, Lane.IN_PROGRESS)
-    last = read_events(feature_dir)[-1]
-    assert last.reason == "Implementer of record withdrew WP01 from for_review to continue implementation"
-    assert last.force is True
-    # #6514: a forced for_review -> in_progress event must carry a review_ref or the
-    # status schema refuses it; this withdrawal cites the force-override sentinel.
-    assert last.review_ref == "force-override"
-
-
 def test_generic_only_implementer_is_refused_on_for_review(tmp_path: Path) -> None:
     feature_dir = _feature_dir(tmp_path)
     _seed_review_lane(feature_dir, Lane.FOR_REVIEW, implementer="user")
@@ -1123,9 +1108,10 @@ def test_review_lane_resume_admits_the_real_implementer_past_an_appended_seed(tm
     _seed_review_lane(feature_dir, Lane.FOR_REVIEW)
     _append_backfill_seed(feature_dir)
 
-    result = _start_wp(feature_dir, tmp_path, actor="claude", review_lane_exit=True)
-
-    assert (result.from_lane, result.to_lane) == (Lane.FOR_REVIEW, Lane.IN_PROGRESS)
+    # Admitted as the implementer of record (no claim conflict); the withdrawal is then decided by the
+    # Mission's lifecycle, which declares no for_review -> in_progress edge.
+    with pytest.raises(WorkPackageStartRejected, match="not an edge of this Mission's lifecycle"):
+        _start_wp(feature_dir, tmp_path, actor="claude", review_lane_exit=True)
 
 
 @pytest.mark.regression

@@ -6,10 +6,7 @@ scan, not a tautology:
 1. **NFR-001** — actor/role in the claim-resolution surface come ONLY from the
    canonical reduction, never from WP-file frontmatter (scoped to actor/role;
    the ``get_wp_lane`` lane-genesis fallback is permitted and out of scope).
-2. **T006(b)** — ``_check_no_review_conflict`` is allow-only: its body contains
-   NO reject / ``return False`` branch (a dormant reject branch is invisible to
-   behavioural tests when ``current_actor`` is ``None``).
-3. **T006(a)** — no guard/FSM test re-asserts the role-free distinct-actor block
+2. **T006(a)** — no guard/FSM test re-asserts the role-free distinct-actor block
    (the "already claimed for review" message on the ``validate_transition`` /
    ``can_transition_to`` surface).
 """
@@ -83,41 +80,6 @@ def test_nfr001_detector_fires_on_planted_frontmatter_read() -> None:
     """Negative control: the detector MUST fire on a planted frontmatter read."""
     planted = 'self.role = frontmatter.get("role")\nactor = wp_frontmatter["actor"]'
     assert _frontmatter_actor_role_reads(planted), "NFR-001 detector is vacuous — it did not fire on a planted frontmatter actor/role read"
-
-
-# ---------------------------------------------------------------------------
-# T006(b) — _check_no_review_conflict has no reject / return False branch.
-# ---------------------------------------------------------------------------
-
-
-def _check_no_review_conflict_body() -> str:
-    return _function_source(_SRC / "status" / "wp_state.py", "_check_no_review_conflict")
-
-
-def test_check_no_review_conflict_is_allow_only_no_reject_branch() -> None:
-    body = _check_no_review_conflict_body()
-    # Split off the docstring so prose describing the removed behaviour does not
-    # trip the literal scan.
-    module = ast.parse(body)
-    func = module.body[0]
-    assert isinstance(func, ast.FunctionDef)
-    executable = [n for n in func.body if not (isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant))]
-    code = "\n".join(ast.unparse(n) for n in executable)
-    # ``ast.unparse`` renders a tuple return as ``return (True, None)`` — scan for
-    # the bare ``False`` literal (a reject verdict) rather than a source spelling.
-    assert "False" not in code, f"_check_no_review_conflict must be allow-only (no reject/False branch); found in:\n{code}"
-    assert "already claimed" not in code, "_check_no_review_conflict must not carry the old block message"
-    # It must actually return an allow tuple.
-    assert "True, None" in code
-
-
-def test_allow_only_detector_fires_on_planted_reject_branch() -> None:
-    """Negative control: the reject-branch scan MUST fire on a planted block."""
-    planted = ast.parse("def f(ctx):\n    if ctx.current_actor:\n        return False, 'already claimed'\n    return True, None\n")
-    func = planted.body[0]
-    assert isinstance(func, ast.FunctionDef)
-    code = "\n".join(ast.unparse(n) for n in func.body)
-    assert "False" in code and "already claimed" in code
 
 
 # ---------------------------------------------------------------------------

@@ -1,0 +1,186 @@
+"""Absence means none (FR-005, SC-005): a definition without a work-package lifecycle has no Work Packages.
+
+Driven through Spec Kitty's own commands in an isolated HOME. The Mission Type has the
+step ids Core once read as its incumbent work-package steps (``implement``, ``review``),
+as Open Packs' ``cave-dev`` and ``qa`` do, and declares no ``work_package_lifecycle``. No
+step id selects a lifecycle any more, so:
+
+* ``next`` runs it on its own step transitions to its end, handing out no Work Package;
+* ``move-task`` and ``agent action implement`` on it refuse ``MISSION_HAS_NO_WORK_PACKAGES``,
+  and write nothing;
+* a definition that declares Work Package moves without a lifecycle is insufficient and
+  ``mission-type add`` refuses it ``WORK_PACKAGE_LIFECYCLE_MISSING``, naming the steps and
+  what to author; the same definition with its lifecycle is supplied (positive control);
+* Core's incumbent lifecycle is gone: its symbols no longer import.
+"""
+
+from __future__ import annotations
+
+import importlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from tests._support.mission_definition import PINNED_DEFINITIONS
+
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.slow, pytest.mark.timeout(600)]
+
+_CLI = [sys.executable, "-m", "specify_cli"]
+_TYPE = "incumbent-shaped"
+_STEPS = ("specify", "implement", "review", "accept")
+_DEFINITION = f"""\
+schema_version: '1.0'
+id: {_TYPE}
+title: Incumbent-shaped
+description: Steps named as Core's old work-package steps, and no work-package lifecycle.
+steps:
+""" + "".join(f"- id: {step}\n  title: {step.title()}\n  prompt_path: steps/{step}.prompt.md\n" for step in _STEPS)
+
+
+def _env(base: Path) -> dict[str, str]:
+    env = dict(os.environ)
+    for key in ("home", "xc", "xcache", "xd"):
+        (base / key).mkdir(parents=True, exist_ok=True)
+    env.update(
+        HOME=str(base / "home"),
+        XDG_CONFIG_HOME=str(base / "xc"),
+        XDG_CACHE_HOME=str(base / "xcache"),
+        XDG_DATA_HOME=str(base / "xd"),
+        SPEC_KITTY_NO_UPGRADE_CHECK="1",
+        SPEC_KITTY_NON_INTERACTIVE="1",
+        COLUMNS="500",
+        NO_COLOR="1",
+    )
+    return env
+
+
+def _git(repo: Path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True)
+
+
+def _run(repo: Path, env: dict[str, str], *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run([*_CLI, *args], cwd=repo, env=env, capture_output=True, text=True, check=False)
+
+
+def _json(text: str) -> dict[str, Any]:
+    loaded: dict[str, Any] = json.JSONDecoder().raw_decode(text[text.index("{") :])[0]
+    return loaded
+
+
+def _project(tmp_path: Path) -> tuple[Path, dict[str, str]]:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    env = _env(tmp_path)
+    for args in (
+        ("init", "-q", "-b", "trunk"),
+        ("config", "user.name", "QA"),
+        ("config", "user.email", "qa@example.invalid"),
+        ("config", "commit.gpgsign", "false"),
+        ("commit", "-q", "--allow-empty", "-m", "root"),
+    ):
+        _git(repo, *args)
+    (repo / ".kittify").mkdir()
+    (repo / ".gitignore").write_text(".kittify/runtime/\n", encoding="utf-8")
+    return repo, env
+
+
+def _write_type(directory: Path, definition: str) -> Path:
+    (directory / "steps").mkdir(parents=True)
+    type_id = yaml.safe_load(definition)["id"]
+    (directory / f"{type_id}.mission-type.yaml").write_text(definition, encoding="utf-8")
+    for step in yaml.safe_load(definition)["steps"]:
+        (directory / step["prompt_path"]).write_text(f"# {step['id']}\n\nDo this step.\n", encoding="utf-8")
+    return directory
+
+
+@pytest.fixture
+def mission(tmp_path: Path) -> tuple[Path, dict[str, str], str]:
+    repo, env = _project(tmp_path)
+    _write_type(repo / ".kittify" / "mission-types" / _TYPE, _DEFINITION)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "supply")
+    proc = _run(repo, env, "agent", "mission", "create", "plain", "--mission-type", _TYPE, "--json")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    slug = str(_json(proc.stdout)["mission_slug"])
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "create")
+    return repo, env, slug
+
+
+def test_a_mission_without_work_packages_runs_its_steps_to_end(mission: tuple[Path, dict[str, str], str]) -> None:
+    repo, env, slug = mission
+    issued = []
+    for _ in range(len(_STEPS) + 1):
+        proc = _run(repo, env, "next", "--agent", "claude", "--mission", slug, "--json", "--result", "success")
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        decision = _json(proc.stdout)
+        if decision["kind"] == "terminal":
+            break
+        assert decision["kind"] == "step", decision
+        assert not decision.get("wp_id"), decision  # no Work Package is ever handed out
+        issued.append(decision["step_id"])
+    assert issued == list(_STEPS)
+    assert decision["kind"] == "terminal", decision
+
+
+def test_work_package_commands_refuse_a_mission_without_work_packages(mission: tuple[Path, dict[str, str], str]) -> None:
+    repo, env, slug = mission
+    log = repo / "kitty-specs" / slug / "status.events.jsonl"
+    log_before = log.read_text(encoding="utf-8") if log.exists() else None
+    before = subprocess.run(["git", "status", "--porcelain"], cwd=repo, capture_output=True, text=True, check=True).stdout
+
+    move = _run(repo, env, "agent", "tasks", "move-task", "WP01", "--to", "claimed", "--mission", slug, "--agent", "claude", "--json")
+    assert move.returncode != 0
+    assert "MISSION_HAS_NO_WORK_PACKAGES" in move.stdout + move.stderr, move.stdout + move.stderr
+
+    implement = _run(repo, env, "agent", "action", "implement", "WP01", "--mission", slug, "--agent", "claude")
+    assert implement.returncode != 0
+    assert "MISSION_HAS_NO_WORK_PACKAGES" in implement.stdout + implement.stderr, implement.stdout + implement.stderr
+
+    after = subprocess.run(["git", "status", "--porcelain"], cwd=repo, capture_output=True, text=True, check=True).stdout
+    assert after == before
+    assert (log.read_text(encoding="utf-8") if log.exists() else None) == log_before
+
+
+def _add(repo: Path, env: dict[str, str], source: Path) -> subprocess.CompletedProcess[str]:
+    return _run(repo, env, "mission-type", "add", str(source), "--json")
+
+
+def test_a_definition_with_moves_and_no_lifecycle_is_refused_at_supply(tmp_path: Path) -> None:
+    repo, env = _project(tmp_path)
+    lifecycle_free = tmp_path / "staging" / "software-dev"
+    shutil.copytree(PINNED_DEFINITIONS / "software-dev", lifecycle_free)
+    path = lifecycle_free / "software-dev.mission-type.yaml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    del data["work_package_lifecycle"]
+    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    declaring = [step["id"] for step in data["steps"] if step.get("work_package_moves") or step.get("completes_when")]
+    assert declaring, "the pinned software-dev declares Work Package moves"
+
+    refused = _add(repo, env, lifecycle_free)
+    assert refused.returncode != 0
+    payload = _json(refused.stdout)
+    assert payload["error"]["code"] == "WORK_PACKAGE_LIFECYCLE_MISSING", payload
+    message = payload["error"]["message"]
+    assert all(repr(step) in message for step in declaring), message
+    assert "work_package_lifecycle" in message
+    assert "foundation" not in message and "::" not in message  # names no pack
+    assert not (repo / ".kittify" / "mission-types" / "software-dev").exists()
+
+    supplied = _add(repo, env, PINNED_DEFINITIONS / "software-dev")
+    assert supplied.returncode == 0, supplied.stdout + supplied.stderr
+    assert (repo / ".kittify" / "mission-types" / "software-dev" / "software-dev.mission-type.yaml").is_file()
+
+
+@pytest.mark.parametrize("name", ["LegacyLifecycle", "legacy_interpretation", "legacy_step_work", "INCUMBENT_STEP_IDS", "_incumbent_lifecycle"])
+def test_core_holds_no_incumbent_lifecycle(name: str) -> None:
+    importlib.import_module("runtime.next.lifecycle_definition")  # the module itself still imports
+    with pytest.raises(ImportError):
+        exec(f"from runtime.next.lifecycle_definition import {name}", {})

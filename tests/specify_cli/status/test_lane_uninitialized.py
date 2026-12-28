@@ -84,37 +84,18 @@ class TestFsmImportSafety:
         state = wp_state_for(Lane.UNINITIALIZED)
         assert state.lane is Lane.UNINITIALIZED
 
-    def test_uninitialized_state_has_no_allowed_targets(self) -> None:
-        """Non-transitionable: allowed_targets() is EMPTY (no injected edges)."""
-        from specify_cli.status.wp_state import wp_state_for
+    def test_uninitialized_is_not_a_state_of_the_foundation_lifecycle(self) -> None:
+        """Harden (#2675): ``UNINITIALIZED`` is never a from- or to-lane of a move.
 
-        state = wp_state_for(Lane.UNINITIALIZED)
-        assert state.allowed_targets() == frozenset()
-
-    def test_transition_matrix_edge_count_unchanged(self) -> None:
-        """Empty allowed_targets() must add ZERO edges — count stays 29."""
-        from specify_cli.status.transitions import ALLOWED_TRANSITIONS
-
-        assert len(ALLOWED_TRANSITIONS) == 29
-
-    def test_uninitialized_is_unreachable_as_a_transition_endpoint(self) -> None:
-        """Harden (#2675): ``UNINITIALIZED`` must never be a from- or to-lane
-        of any allowed transition.
-
-        This is what makes it safe for ``_CANONICAL_LANE_VALUES``
-        (``sync/emitter.py``), ``VALID_LANES``
-        (``migration/mission_state.py``) to admit ``"uninitialized"`` merely
-        by deriving from ``get_all_lane_values()`` / full ``Lane`` iteration
-        — those whitelists stay inert only as long as no transition can ever
-        emit with ``from_lane`` or ``to_lane`` equal to ``"uninitialized"``.
-        If a future edge ever targets or originates from ``UNINITIALIZED``,
-        those widened whitelists stop being inert and this test must fail
-        first.
+        The lifecycle a move is decided by (the foundation one here) does not declare it,
+        so no transition can emit with ``from_lane`` or ``to_lane`` equal to it, and the
+        whitelists that admit ``"uninitialized"`` by full ``Lane`` iteration stay inert.
         """
-        from specify_cli.status.transitions import ALLOWED_TRANSITIONS
+        from tests._support.mission_definition import foundation_lifecycle
 
-        endpoints = {lane for edge in ALLOWED_TRANSITIONS for lane in edge}
-        assert Lane.UNINITIALIZED.value not in endpoints
+        lifecycle = foundation_lifecycle()
+        assert Lane.UNINITIALIZED.value not in lifecycle.state_ids
+        assert Lane.UNINITIALIZED.value not in {lane for edge in lifecycle.edges for lane in edge}
 
 
 class TestGetWpLaneEmptyEventLog:

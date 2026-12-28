@@ -16,7 +16,7 @@ from specify_cli.status.models import (
     StatusSnapshot,
     VerificationResult,
 )
-from specify_cli.status.wp_state import wp_state_for
+from tests._support.mission_definition import ensure_recorded_lifecycle
 from tests._support.status_seed import seed_status_event
 
 _THIS_DIR = Path(__file__).parent
@@ -47,17 +47,14 @@ def seed_wp_to_planned(
     no git transaction, and no emit side-effects are triggered. This mirrors
     what ``finalize-tasks`` does before the lane lifecycle begins.
 
-    T029 (FR-017) — validates the source state via the operator-mandated FSM
-    API (``wp_state_for(...).current_lane`` / ``.may_transition_to()``) before
-    writing, locking those methods in as real callers.
+    The Mission records the pinned software-dev definition when it records none, so
+    its Work Package moves are decided by the foundation lifecycle (FR-005: a Mission
+    without a recorded lifecycle has no Work Packages).
 
     Importable directly from this module for test files that prefer plain
     function calls over the pytest fixture form.
     """
-    # T029: validate via the mandated FSM interface before writing.
-    genesis_state = wp_state_for(Lane.GENESIS)
-    assert genesis_state.current_lane == Lane.GENESIS
-    assert genesis_state.may_transition_to(Lane.PLANNED)
+    ensure_recorded_lifecycle(feature_dir)
 
     # A finalized WP always has an authored roster surface. Most lifecycle
     # tests exercise lane mechanics rather than subtask completion, so seed an

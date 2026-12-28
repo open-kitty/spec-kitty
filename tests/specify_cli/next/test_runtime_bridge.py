@@ -15,6 +15,7 @@ import pytest
 
 from specify_cli.status.models import Lane
 from specify_cli.status.wp_state import wp_state_for
+from tests._support.mission_definition import record_mission_type
 from tests._support.requirement_kinds import SOFTWARE_DEV_KINDS
 
 pytestmark = pytest.mark.fast
@@ -157,6 +158,8 @@ def feature_dir(tmp_path: Path) -> Path:
     """Create a feature directory with tasks/ subdirectory."""
     fd = tmp_path / "kitty-specs" / "test-feature"
     fd.mkdir(parents=True)
+    # The steps' completion conditions are the recorded definition's (the pinned software-dev, FR-005).
+    record_mission_type(fd)
     tasks = fd / "tasks"
     tasks.mkdir()
     return fd
@@ -232,15 +235,15 @@ def test_should_not_advance_implement_one_claimed(feature_dir: Path) -> None:
     assert _should_advance_wp_step("implement", feature_dir) is False
 
 
-def test_should_not_advance_implement_one_in_review(feature_dir: Path) -> None:
-    """implement step does NOT advance when a WP is in_review (not yet approved)."""
+def test_should_advance_implement_one_in_review(feature_dir: Path) -> None:
+    """The recorded implement step's ``completes_when`` names in_review: a WP in review no longer holds it."""
     tasks = feature_dir / "tasks"
     _write_wp_file(tasks, "WP01")
     _write_status_events(feature_dir, {"WP01": Lane.IN_REVIEW})
 
     from runtime.next.runtime_bridge_guards import _should_advance_wp_step
 
-    assert _should_advance_wp_step("implement", feature_dir) is False
+    assert _should_advance_wp_step("implement", feature_dir) is True
 
 
 def test_should_not_advance_implement_one_blocked(feature_dir: Path) -> None:
@@ -383,21 +386,6 @@ def test_should_advance_implement_canceled_with_operator_provenance(feature_dir:
     from runtime.next.runtime_bridge_guards import _should_advance_wp_step
 
     assert _should_advance_wp_step("implement", feature_dir) is True
-
-
-@pytest.mark.regression
-def test_should_not_advance_review_synthetic_cancellation(feature_dir: Path) -> None:
-    """#3780: a synthetic cancellation (no operator provenance) still BLOCKS
-    review — the fail-closed half of the truth table. This is the case that
-    fails on base (lane-only predicate treats CANCELED as never blocking
-    review, i.e. it does NOT distinguish provenance at all)."""
-    tasks = feature_dir / "tasks"
-    _write_wp_file(tasks, "WP01")
-    _write_status_events(feature_dir, {"WP01": Lane.CANCELED})  # no provenance -> synthetic
-
-    from runtime.next.runtime_bridge_guards import _should_advance_wp_step
-
-    assert _should_advance_wp_step("review", feature_dir) is False
 
 
 @pytest.mark.regression

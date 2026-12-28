@@ -17,6 +17,7 @@ from unittest.mock import Mock
 import pytest
 
 from specify_cli.status.actor import build_system_actor
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.git_repo]
 
@@ -31,6 +32,7 @@ def _bootstrap(tmp_path: Path, _mp: pytest.MonkeyPatch) -> list[Any]:
     feature_dir = tmp_path / "kitty-specs" / "060-test-feature"
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
+    ensure_recorded_lifecycle(feature_dir)
     for wp_id in ("WP01", "WP02"):
         (tasks_dir / f"{wp_id}.md").write_text(f"---\nwork_package_id: {wp_id}\ntitle: T\n---\n\n# T\n", encoding="utf-8")
     assert bootstrap_canonical_state(feature_dir, "060-test-feature").newly_seeded == 2

@@ -33,6 +33,7 @@ from kernel.clock import now_utc_iso
 from tests._meta_write_support import ACCEPTED_META_FIELDS
 from tests._support.status_seed import seed_status_rows
 from tests._support.git_cli import git_out
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 
 def _now_iso() -> str:
@@ -581,6 +582,10 @@ def _init_fixture_repo(
         base_file.parent.mkdir(parents=True, exist_ok=True)
         base_file.write_text(content, encoding="utf-8")
         staged.append(rel_path)
+    # The PRIMARY Mission records its definition, as create does: its Work Package moves are
+    # decided by the lifecycle that definition authors (FR-005).
+    ensure_recorded_lifecycle(mission.feature_dir)
+    staged.append(str(mission.feature_dir.relative_to(repo)))
     _git(repo, "add", *staged)
     _git(repo, "commit", "-qm", "init")
     return mission

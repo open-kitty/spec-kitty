@@ -1,4 +1,7 @@
-"""Contract: the WP-state FSM's review-rejection backward edges are force-free.
+"""Contract: the foundation lifecycle's review-rejection backward edges are force-free.
+
+Decided through the public ``validate_transition`` under the foundation work-package
+lifecycle the pinned software-dev records (Core holds no lifecycle of its own, FR-005).
 
 WP03 (mission ``sync-batch-400-poison-isolation``) pins question-2's decision:
 the CLI transition FSM in ``specify_cli.status.wp_state`` is the *authoritative*
@@ -12,7 +15,7 @@ That "the CLI command layer never emits ``force``" invariant is a *caller-side*
 property and belongs in an explicitly-named CLI-command-layer test; it cannot be
 observed from this status-FSM file, so it is recorded here only as this note.
 What this file *does* pin, objectively, via the public transition API
-(:meth:`WPState.check_transition` / :meth:`WPState.can_transition_to`), is:
+(``status.transitions.validate_transition``), is:
 
   * these backward edges are legal with a no-force, evidence-only context, and
   * the guard verdict is **force-independent** — identical whether ``ctx.force``
@@ -43,9 +46,15 @@ from dataclasses import replace
 import pytest
 
 from specify_cli.status.models import GuardContext, Lane, ReviewResult
-from specify_cli.status.wp_state import wp_state_for
+from specify_cli.status.transitions import lifecycle_allows_edge, validate_transition
+from tests._support.mission_definition import foundation_lifecycle
 
 pytestmark = pytest.mark.fast
+
+
+def _decide(from_lane: str, target: Lane, ctx: GuardContext) -> tuple[bool, str | None]:
+    return validate_transition(from_lane, target.value, ctx, lifecycle=foundation_lifecycle())
+
 
 # --- Evidence-only, no-force contexts (force defaults to False on GuardContext) ---
 
@@ -95,7 +104,7 @@ def test_t012_in_progress_to_planned_is_force_free_legal() -> None:
     """``in_progress -> planned`` is legal with a reason-only, no-force context."""
     ctx = _reason_only()
     assert ctx.force is False  # evidence-only context carries no force override
-    assert wp_state_for("in_progress").check_transition(Lane.PLANNED, ctx) == (True, None)
+    assert _decide("in_progress", Lane.PLANNED, ctx) == (True, None)
 
 
 # ---------------------------------------------------------------------------
@@ -108,10 +117,7 @@ def test_t013_approved_review_ref_only_backward_edges_are_force_free_legal(targe
     """``approved -> {in_progress, planned}`` legal with review_ref only, no force."""
     ctx = _review_ref_only()
     assert ctx.force is False
-    state = wp_state_for("approved")
-    assert state.check_transition(target, ctx) == (True, None)
-    # Guard-aware boolean check is force-free by contract and agrees.
-    assert state.can_transition_to(target, ctx) is True
+    assert _decide("approved", target, ctx) == (True, None)
 
 
 @pytest.mark.parametrize("target", [Lane.IN_PROGRESS, Lane.PLANNED])
@@ -119,9 +125,7 @@ def test_t013_in_review_backward_edges_are_force_free_with_review_result(target:
     """``in_review -> {in_progress, planned}`` legal with a review_result, no force."""
     ctx = _review_result()
     assert ctx.force is False
-    state = wp_state_for("in_review")
-    assert state.check_transition(target, ctx) == (True, None)
-    assert state.can_transition_to(target, ctx) is True
+    assert _decide("in_review", target, ctx) == (True, None)
 
 
 @pytest.mark.parametrize("target", [Lane.IN_PROGRESS, Lane.PLANNED])
@@ -133,8 +137,7 @@ def test_t013_in_review_rejection_needs_review_evidence_not_force(target: Lane) 
     makes the edge legal (that would be a guard bypass). This pins that the
     gate is review evidence, aligning with the force-free contract.
     """
-    state = wp_state_for("in_review")
-    ok, error = state.check_transition(target, _review_ref_only())
+    ok, error = _decide("in_review", target, _review_ref_only())
     assert ok is False
     assert error is not None
     assert "review_result" in error
@@ -146,10 +149,9 @@ def test_t013_for_review_has_no_backward_edge() -> None:
     Pinned so a phantom ``for_review -> {planned, in_progress}`` edge (which no
     context, force-free or otherwise, currently satisfies) is caught as drift.
     """
-    state = wp_state_for("for_review")
     for target in (Lane.PLANNED, Lane.IN_PROGRESS):
-        assert state.may_transition_to(target) is False
-        ok, _ = state.check_transition(target, _review_ref_only())
+        assert lifecycle_allows_edge(foundation_lifecycle(), "for_review", target.value) is False
+        ok, _ = _decide("for_review", target, _review_ref_only())
         assert ok is False
 
 
@@ -178,11 +180,7 @@ def test_t014_review_rejection_edges_are_force_independent(
     assert ctx_unset.force is False  # unset -> GuardContext default
     ctx_false = replace(ctx_unset, force=False)
 
-    state = wp_state_for(from_lane)
-    verdict_unset = state.check_transition(target, ctx_unset)
-    verdict_false = state.check_transition(target, ctx_false)
+    verdict_unset = _decide(from_lane, target, ctx_unset)
+    verdict_false = _decide(from_lane, target, ctx_false)
 
     assert verdict_unset == verdict_false == (True, None)
-    # can_transition_to is force-free by contract and agrees on both contexts.
-    assert state.can_transition_to(target, ctx_unset) is True
-    assert state.can_transition_to(target, ctx_false) is True

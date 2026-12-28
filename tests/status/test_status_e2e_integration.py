@@ -33,6 +33,7 @@ def _setup_feature(tmp_path: Path, mission_slug: str = "099-test") -> Path:
     feature_dir = repo_root / "kitty-specs" / mission_slug
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
+    ensure_recorded_lifecycle(feature_dir)
 
     for wp_id in ("WP01", "WP02"):
         wp_file = tasks_dir / f"{wp_id}-task.md"
@@ -48,6 +49,7 @@ def _setup_feature(tmp_path: Path, mission_slug: str = "099-test") -> Path:
 
 
 from tests.status.conftest import seed_wp_to_planned as _seed_planned_shared
+from tests._support.mission_definition import ensure_recorded_lifecycle, foundation_lifecycle
 
 
 def _seed_planned(feature_dir: Path, slug: str, wp_id: str, repo_root: Path) -> None:  # noqa: ARG001 — repo_root kept for call-site compat; shared fixture writes directly
@@ -139,7 +141,7 @@ class TestE2EFullPipeline:
         assert len(all_schema_findings) == 0
 
         # Validate: all transitions are legal
-        transition_findings = validate_transition_legality(raw_events)
+        transition_findings = validate_transition_legality(raw_events, foundation_lifecycle())
         assert len(transition_findings) == 0
 
 

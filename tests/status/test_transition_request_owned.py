@@ -38,6 +38,7 @@ from tests.integration.conftest import (
     owned_checkouts,
     r_snapshot,
 )
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 __all__ = ["claim_counter", "make_owned_checkouts", "make_r_snapshot", "owned_checkouts", "r_snapshot"]
 
@@ -131,6 +132,7 @@ def _mint_owned_git(tmp_path: Path, *, slug: str = "owned-git-01M1A900") -> Owne
     _init_git_repo(repository_root)
     mission_dir = owned_root / "kitty-specs" / slug
     mission_dir.mkdir(parents=True)
+    ensure_recorded_lifecycle(mission_dir)
     return OwnedCheckout._mint(
         repository_root=repository_root,
         owned_root=owned_root,
@@ -163,6 +165,7 @@ def _mint_owned_linked_worktree(tmp_path: Path, *, slug: str = "owned-linked-01M
     )
     mission_dir = owned_root / "kitty-specs" / slug
     mission_dir.mkdir(parents=True)
+    ensure_recorded_lifecycle(mission_dir)
     return OwnedCheckout._mint(
         repository_root=repository_root,
         owned_root=owned_root,

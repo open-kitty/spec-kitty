@@ -35,6 +35,7 @@ from specify_cli.cli.commands.agent_retrospect import app as agent_retrospect_ap
 
 from tests._support.ansi import strip_ansi
 from tests._support.eacces import deny_path_method
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -2191,6 +2192,7 @@ def _build_retrospect_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *
     (feature_dir / "tasks" / "WP01-the-thing.md").write_text(
         "---\nwork_package_id: WP01\ntitle: The thing\nsubtasks: []\n---\n# WP01\n\nCovers FR-001.\n", encoding="utf-8"
     )
+    ensure_recorded_lifecycle(feature_dir)  # its Work Package moves are decided by the recorded lifecycle (FR-005)
     _walk_wp01_to_done(feature_dir, repo)
     _git(repo, "add", "--", ".kittify", "kitty-specs")
     _git(repo, "commit", "-q", "-m", "init")

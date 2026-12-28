@@ -28,6 +28,13 @@ import pytest
 from runtime.next.runtime_bridge_guards import _should_advance_wp_step, _wp_blocks_step
 from specify_cli.status.models import Lane
 from specify_cli.status.wp_state import UninitializedState, wp_state_for
+from runtime.next.lifecycle_definition import mission_work
+from runtime.next.mission_definition import load_mission_definition
+from tests._support.mission_definition import PINNED_DEFINITIONS, record_mission_type
+
+#: The ``implement`` step as the pinned software-dev records it (its moves and ``completes_when``).
+_IMPLEMENT = mission_work(load_mission_definition(PINNED_DEFINITIONS / "software-dev")).step("implement")
+assert _IMPLEMENT is not None
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -44,6 +51,7 @@ def _build_non_coord_fixture(tmp_path: Path, *, with_tasks_dir: bool = True) -> 
     """
     feature_dir = tmp_path / "feature"
     feature_dir.mkdir()
+    record_mission_type(feature_dir)
     (feature_dir / "status.events.jsonl").touch()
     if with_tasks_dir:
         tasks_dir = feature_dir / "tasks"
@@ -61,7 +69,7 @@ class TestT007DirectCallReproduction:
     def test_wp_blocks_step_blocks_uninitialized_for_implement(self) -> None:
         state = UninitializedState()
 
-        assert _wp_blocks_step("implement", state, has_provenance=False) is True
+        assert _wp_blocks_step(_IMPLEMENT, state) is True
 
 
 class TestT007EndToEndReproduction:
@@ -122,10 +130,10 @@ class TestGenesisLaneBlocksImplement:
 
         assert state.is_blocked is False
         assert state.is_run_affecting is False
-        assert _wp_blocks_step("implement", state, has_provenance=False) is True
+        assert _wp_blocks_step(_IMPLEMENT, state) is True
 
     def test_genesis_still_advances_when_handed_off_partners_do_not_regress(self) -> None:
         # Guard-rail: the fold widens only the never-lifecycled case; genuinely
         # handed-off / accepted lanes must still NOT block (no over-blocking).
         for lane in ("for_review", "approved"):
-            assert _wp_blocks_step("implement", wp_state_for(lane)) is False
+            assert _wp_blocks_step(_IMPLEMENT, wp_state_for(lane)) is False

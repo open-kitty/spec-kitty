@@ -96,15 +96,16 @@ def _mission_with_failing_work(tmp_path: Path, definition: Definition) -> tuple[
     source = definition(tmp_path)
     mission_type = source.name if source is not None else "software-dev"
     write_mission_meta(feature_dir, mission_type=mission_type)
-    shutil.rmtree(feature_dir / "mission-type", ignore_errors=True)
-    if source is not None:
-        record_mission_type(feature_dir, source=source)
     (feature_dir / "tasks" / "WP01-test.md").write_text(
         "---\nwork_package_id: WP01\ntitle: Test WP01\nexecution_mode: code_change\nagent: testbot\n"
         "owned_files:\n  - src/specify_cli/git/**\nauthoritative_surface: src/specify_cli/git/\n---\n\n# WP01\n\n## Activity Log\n",
         encoding="utf-8",
     )
     _seed_wp_event(feature_dir, "WP01", "in_progress")
+    # The definition the case names, recorded after the seed (which records the pinned one when none is).
+    shutil.rmtree(feature_dir / "mission-type", ignore_errors=True)
+    if source is not None:
+        record_mission_type(feature_dir, source=source)
     _seed_baseline(feature_dir, "WP01-test", failed=0)
     command = f"{shlex.quote(sys.executable)} -m pytest tests/git -q --junitxml={{output_file}}"
     (repo / ".kittify").mkdir(exist_ok=True)
@@ -118,19 +119,24 @@ def _mission_with_failing_work(tmp_path: Path, definition: Definition) -> tuple[
 
 
 def _assert_move_outcome(repo: Path, feature_dir: Path, failing_nodeid: str, capsys: pytest.CaptureFixture[str], *, gated: bool) -> None:
-    """A gated Mission's move is refused naming the new failure; an ungated one is recorded unverified."""
+    """A gated Mission's move is refused naming the new failure.
+
+    An ungated one here declares no work-package lifecycle (the steps go with it), so it has no
+    Work Packages and the move is refused by name before any gate (FR-005).
+    """
     ports, router = _fake_ports(feature_dir)
-    if gated:
+    if not gated:
         with pytest.raises(typer.Exit) as refused:
             _run_move(repo, ports=ports, workspace_resolution=_fixture_workspace(repo))
         assert refused.value.exit_code == 1
         assert router.status_calls == []
-        assert failing_nodeid in json.loads(capsys.readouterr().out)["error"]
+        assert "MISSION_HAS_NO_WORK_PACKAGES" in capsys.readouterr().out
         return
-    _run_move(repo, ports=ports, workspace_resolution=_fixture_workspace(repo))
-    assert len(router.status_calls) == 1
-    metadata = _gate_metadata(router.status_calls[0])
-    assert metadata["outcome"] == "no_coverage" and metadata["blocked"] is False, metadata
+    with pytest.raises(typer.Exit) as refused:
+        _run_move(repo, ports=ports, workspace_resolution=_fixture_workspace(repo))
+    assert refused.value.exit_code == 1
+    assert router.status_calls == []
+    assert failing_nodeid in json.loads(capsys.readouterr().out)["error"]
 
 
 @pytest.mark.parametrize(

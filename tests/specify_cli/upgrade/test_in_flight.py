@@ -71,7 +71,7 @@ def _write_mission(project: Path, slug: str, lanes: Mapping[str, str], *, merged
         for wp, lane in lanes.items()
     ]
     if events:
-        seed_status_events(mission_dir, events)
+        seed_status_events(mission_dir, events, record_definition=False)  # as an earlier release left it
     return mission_dir
 
 

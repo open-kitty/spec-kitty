@@ -42,6 +42,7 @@ from specify_cli.status import emit as _emit_module
 from specify_cli.status.emit import emit_status_transition
 from specify_cli.status.models import TransitionRequest
 from tests._support.status_seed import seed_status_rows
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = pytest.mark.fast
 
@@ -73,6 +74,7 @@ def _enable_status_fanout_for_this_module(
 def feature_dir(tmp_path: Path) -> Path:
     fd = tmp_path / "kitty-specs" / "test-1141-feature"
     fd.mkdir(parents=True)
+    ensure_recorded_lifecycle(fd)
     return fd
 
 

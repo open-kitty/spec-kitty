@@ -4,10 +4,15 @@ from dataclasses import replace
 from typing import Any
 
 from specify_cli.cli.commands.agent.tasks_transition_core import MoveTaskRequest
+from tests._support.mission_definition import foundation_lifecycle
 
 
 def base_request(**overrides: Any) -> MoveTaskRequest:
-    """A passing in-progress -> review request, perturbed only by the caller."""
+    """A passing in-progress -> review request, perturbed only by the caller.
+
+    Its Mission records the foundation work-package lifecycle (``move-task`` reads the
+    Mission's recorded one; Core holds none of its own, FR-005).
+    """
     req = MoveTaskRequest(
         task_id="WP01",
         target_lane="for_review",
@@ -45,5 +50,6 @@ def base_request(**overrides: Any) -> MoveTaskRequest:
         is_arbiter_override=False,
         effective_reviewer=None,
         effective_approval_ref=None,
+        lifecycle=foundation_lifecycle(),
     )
     return replace(req, **overrides)

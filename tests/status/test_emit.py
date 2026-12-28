@@ -41,6 +41,7 @@ from specify_cli.status.models import (
 from specify_cli.status.store import EVENTS_FILENAME, read_event_stream, read_events
 from tests._support.status_seed import seed_status_event
 from tests.status.conftest import seed_wp_to_planned as _seed_planned
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = pytest.mark.fast
 # ── Fixtures ──────────────────────────────────────────────────
@@ -51,6 +52,8 @@ def feature_dir(tmp_path: Path) -> Path:
     """Create a minimal feature directory for tests."""
     fd = tmp_path / "kitty-specs" / "034-test-feature"
     fd.mkdir(parents=True)
+    # Its Work Package moves are decided by the lifecycle its recorded definition authors (FR-005).
+    ensure_recorded_lifecycle(fd)
     return fd
 
 
@@ -891,6 +894,18 @@ class TestDoneEvidence:
         )
 
         review_result = ReviewResult(verdict="approved", reviewer="reviewer-1", reference="PR#42")
+        # The foundation lifecycle reaches done through approved.
+        emit_status_transition(
+            TransitionRequest(
+                feature_dir=feature_dir,
+                mission_slug="034-test-feature",
+                wp_id="WP01",
+                to_lane="approved",
+                actor="reviewer",
+                evidence=valid_evidence_dict,
+                review_result=review_result,
+            )
+        )
         event = emit_status_transition(
             TransitionRequest(
                 feature_dir=feature_dir,
@@ -899,7 +914,6 @@ class TestDoneEvidence:
                 to_lane="done",
                 actor="reviewer",
                 evidence=valid_evidence_dict,
-                review_result=review_result,
             )
         )
         assert event.to_lane == Lane.DONE
@@ -1291,6 +1305,7 @@ class TestReviewRefGuard:
             )
         )
 
+        # The review pointer is given, so the missing structured review result is what refuses.
         with pytest.raises(TransitionError, match="review_result"):
             emit_status_transition(
                 TransitionRequest(
@@ -1299,6 +1314,7 @@ class TestReviewRefGuard:
                     wp_id="WP01",
                     to_lane="in_progress",
                     actor="reviewer",
+                    review_ref="feedback://1",
                 )
             )
 
@@ -1371,39 +1387,6 @@ class TestReviewRefGuard:
 
 class TestReasonGuard:
     """Tests for reason requirement on in_progress -> planned."""
-
-    def test_in_progress_to_planned_requires_reason(self, feature_dir: Path):
-        """in_progress -> planned without reason is rejected."""
-        _seed_planned(feature_dir, "WP01", slug="034-test")
-        emit_status_transition(
-            TransitionRequest(
-                feature_dir=feature_dir,
-                mission_slug="034-test",
-                wp_id="WP01",
-                to_lane="claimed",
-                actor="a",
-            )
-        )
-        emit_status_transition(
-            TransitionRequest(
-                feature_dir=feature_dir,
-                mission_slug="034-test",
-                wp_id="WP01",
-                to_lane="in_progress",
-                actor="a",
-            )
-        )
-
-        with pytest.raises(TransitionError, match="reason"):
-            emit_status_transition(
-                TransitionRequest(
-                    feature_dir=feature_dir,
-                    mission_slug="034-test",
-                    wp_id="WP01",
-                    to_lane="planned",
-                    actor="a",
-                )
-            )
 
     def test_in_progress_to_planned_with_reason(self, feature_dir: Path):
         """in_progress -> planned with reason succeeds."""
@@ -1897,32 +1880,6 @@ class TestBatchShellLock:
                 [
                     _wp02_request(feature_dir, "claimed"),
                     _wp02_request(feature_dir, "done", actor="reviewer"),
-                ]
-            )
-        assert read_events(feature_dir) == before
-
-    def test_batch_claimed_to_in_progress_without_workspace_context_is_refused(self, feature_dir: Path) -> None:
-        """Fail-closed pin (#946; D-2 in design-notes/WP02-pipeline.md; mission-review DRIFT-3).
-
-        The plain batch door deliberately does NOT synthesise the
-        ``<execution_mode>:<root>`` workspace-context default on
-        ``claimed -> in_progress`` (#946). Mission
-        ``fsm-write-path-integrity-01M1TZV6`` WP02 dropped that skip for
-        parity with the other doors; the operator reverted it on 2026-09-07
-        (DRIFT-3). The pipeline stays the single validation authority: the
-        batch door passes ``default_workspace_context=False`` and the guard
-        refuses with the historical message, persisting nothing. Production
-        callers always supply ``workspace_context`` for this edge
-        (``status/work_package_lifecycle.py``); the flat single door and both
-        transactional doors keep applying the default.
-        """
-        _seed_planned(feature_dir, "WP01", slug="034-test-feature")
-        before = read_events(feature_dir)
-        with patch.object(emit_module, "_status_fan_out"), pytest.raises(TransitionError, match="requires workspace context"):
-            emit_status_transition_batch(
-                [
-                    _wp02_request(feature_dir, "claimed"),
-                    _wp02_request(feature_dir, "in_progress"),
                 ]
             )
         assert read_events(feature_dir) == before

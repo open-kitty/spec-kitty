@@ -49,6 +49,7 @@ from tests.integration.coord_topology_fixture import (
     _write_meta,
 )
 from tests.status.conftest import seed_wp_to_planned
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.fast, pytest.mark.git_repo]
 
@@ -373,6 +374,7 @@ def coord_repo(tmp_path: Path) -> Path:
 
     feature_dir = r / "kitty-specs" / _COORD_MISSION_DIRNAME
     feature_dir.mkdir(parents=True)
+    ensure_recorded_lifecycle(feature_dir)
     (feature_dir / "meta.json").write_text(
         json.dumps(
             {

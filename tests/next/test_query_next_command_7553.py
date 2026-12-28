@@ -179,8 +179,8 @@ def test_in_flight_board_names_the_advance_command(tmp_path: Path) -> None:
 
 
 def test_blocked_board_names_the_advance_command(tmp_path: Path) -> None:
-    """A ``blocked:*`` finalized board (review in progress) names the advance command."""
-    repo, _ = _board(tmp_path, {"WP01": Lane.IN_REVIEW})
+    """A ``blocked:*`` finalized board (no actionable work package) names the advance command."""
+    repo, _ = _board(tmp_path, {"WP01": Lane.BLOCKED})
 
     payload = _query_board(repo)
 

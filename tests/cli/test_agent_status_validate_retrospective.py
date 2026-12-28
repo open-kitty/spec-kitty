@@ -11,6 +11,7 @@ import pytest
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.status import app
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = pytest.mark.fast
 
@@ -32,6 +33,7 @@ def test_validate_ignores_retrospective_events_in_shared_status_log(tmp_path: Pa
     mission_slug = "034-test-feature"
     feature_dir = tmp_path / "kitty-specs" / mission_slug
     feature_dir.mkdir(parents=True)
+    ensure_recorded_lifecycle(feature_dir)
 
     lane_event = {
         "actor": "claude-opus",

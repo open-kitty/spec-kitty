@@ -26,10 +26,10 @@ import pytest
 
 from specify_cli.missions._read_path_resolver import resolve_subtasks_gate_dir
 from specify_cli.status.models import Lane, TransitionRequest
-from runtime.next.lifecycle_definition import work_package_lifecycle
+from tests._support.mission_definition import foundation_lifecycle
 
-#: The lifecycle a Mission recorded without one is decided by: Core's incumbent machine (NFR-002 ratchet).
-LEGACY_LIFECYCLE = work_package_lifecycle(None)
+#: The lifecycle these moves are decided by: the foundation work-package lifecycle the pinned software-dev records.
+LIFECYCLE = foundation_lifecycle()
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -148,7 +148,7 @@ def test_prepare_transition_recovers_primary_when_repo_root_none(tmp_path: Path)
         mission_slug=slug,
         mission_id="01ABCDEF1234567890123456",
         from_lane=str(Lane.IN_PROGRESS),
-        lifecycle=LEGACY_LIFECYCLE,
+        lifecycle=LIFECYCLE,
     )
 
     assert prepared.resolved_lane == str(Lane.FOR_REVIEW)

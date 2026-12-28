@@ -33,6 +33,7 @@ from specify_cli.lanes.worktree_allocator import allocate_lane_worktree
 from specify_cli.status.emit import emit_status_transition
 from specify_cli.status.models import ReviewResult, TransitionRequest
 from tests._meta_write_support import ACCEPTED_META_FIELDS
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 _TARGET_BRANCH = "main"
 _CLAIM_LANES: tuple[str, ...] = ("claimed", "in_progress")
@@ -100,6 +101,7 @@ def _seed_wp_claimed(feature_dir: Path, mission_slug: str, wp_id: str) -> None:
     work package's window (ADR 2026-11-08-2) at the lane head the work then builds on. Committing
     first would put the work before its own window, which tier 2 refuses.
     """
+    ensure_recorded_lifecycle(feature_dir)  # its moves are decided by the recorded lifecycle (FR-005)
     emit_status_transition(
         TransitionRequest(
             feature_dir=feature_dir,

@@ -15,6 +15,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -28,6 +29,7 @@ def _make_mission_dir(root: Path, slug: str) -> Path:
     """Create a minimal legacy mission directory in tmp_path."""
     mission_dir = root / "kitty-specs" / slug
     mission_dir.mkdir(parents=True)
+    ensure_recorded_lifecycle(mission_dir)  # its Work Package moves are decided by the recorded lifecycle (FR-005)
     return mission_dir
 
 

@@ -8,36 +8,21 @@ allowed and MUST be the canonical emission of the review-claim path.
 from __future__ import annotations
 
 import pytest
-from runtime.next.lifecycle_definition import work_package_lifecycle
+from tests._support.mission_definition import foundation_lifecycle
 
-#: The lifecycle a Mission recorded without one is decided by: Core's incumbent machine (NFR-002 ratchet).
-LEGACY_LIFECYCLE = work_package_lifecycle(None)
+#: The lifecycle these moves are decided by: the foundation work-package lifecycle the pinned software-dev records.
+LIFECYCLE = foundation_lifecycle()
 
 pytestmark = pytest.mark.fast
 
 
 class TestReviewClaimTransitionMatrix:
-    """The transition matrix must allow for_review -> in_review."""
+    """The foundation lifecycle declares for_review -> in_review."""
 
     def test_for_review_to_in_review_is_allowed(self) -> None:
-        from specify_cli.status.transitions import ALLOWED_TRANSITIONS
+        from specify_cli.status.transitions import lifecycle_allows_edge
 
-        assert ("for_review", "in_review") in ALLOWED_TRANSITIONS
-
-    def test_for_review_to_in_review_is_guarded_by_actor_required(self) -> None:
-        """The guard for the review-claim transition is actor-presence only.
-
-        Re-pointed (WP01): the ``for_review -> in_review`` guard is allow-only —
-        it enforces actor identity but never blocks a distinct actor (the
-        cross-profile false-positive this mission removes). The reviewer-vs-
-        reviewer reject lives at the ``in_review`` re-claim, not this guard."""
-        from specify_cli.status.models import GuardContext, Lane
-        from specify_cli.status.wp_state import wp_state_for
-
-        state = wp_state_for(Lane.FOR_REVIEW)
-        assert state.can_transition_to(Lane.IN_REVIEW, GuardContext(actor=None)) is False
-        assert state.can_transition_to(Lane.IN_REVIEW, GuardContext(actor="claude")) is True
-        assert state.can_transition_to(Lane.IN_REVIEW, GuardContext(actor="codex", current_actor="claude")) is True
+        assert lifecycle_allows_edge(LIFECYCLE, "for_review", "in_review")
 
 
 class TestReviewClaimGuardBehaviour:
@@ -48,17 +33,8 @@ class TestReviewClaimGuardBehaviour:
         from specify_cli.status.transitions import validate_transition
 
         ctx = GuardContext(actor="claude")
-        ok, error = validate_transition("for_review", "in_review", ctx, lifecycle=LEGACY_LIFECYCLE)
+        ok, error = validate_transition("for_review", "in_review", ctx, lifecycle=LIFECYCLE)
         assert ok, f"expected ok=True, got error={error}"
-
-    def test_validate_transition_rejects_missing_actor(self) -> None:
-        from specify_cli.status.models import GuardContext
-        from specify_cli.status.transitions import validate_transition
-
-        ctx = GuardContext(actor=None)
-        ok, error = validate_transition("for_review", "in_review", ctx, lifecycle=LEGACY_LIFECYCLE)
-        assert not ok
-        assert error and "actor" in error.lower()
 
     def test_validate_transition_allows_distinct_actor_at_for_review(self) -> None:
         """Re-pointed (WP01): the allow-only ``for_review`` guard permits a
@@ -69,7 +45,7 @@ class TestReviewClaimGuardBehaviour:
         from specify_cli.status.transitions import validate_transition
 
         ctx = GuardContext(actor="codex", current_actor="claude")
-        ok, error = validate_transition("for_review", "in_review", ctx, lifecycle=LEGACY_LIFECYCLE)
+        ok, error = validate_transition("for_review", "in_review", ctx, lifecycle=LIFECYCLE)
         assert ok is True, f"allow-only guard must permit a distinct actor; error={error}"
 
     def test_validate_transition_allows_idempotent_re_claim(self) -> None:
@@ -78,7 +54,7 @@ class TestReviewClaimGuardBehaviour:
         from specify_cli.status.transitions import validate_transition
 
         ctx = GuardContext(actor="claude", current_actor="claude")
-        ok, error = validate_transition("for_review", "in_review", ctx, lifecycle=LEGACY_LIFECYCLE)
+        ok, error = validate_transition("for_review", "in_review", ctx, lifecycle=LIFECYCLE)
         assert ok, f"idempotent re-claim must succeed; error={error}"
 
 

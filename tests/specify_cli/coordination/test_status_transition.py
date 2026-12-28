@@ -43,6 +43,7 @@ from specify_cli.status.models import (
     TransitionRequest,
     WPInnerStateDelta,
 )
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytest_plugins = ("tests.conftest_fanout_sink",)
 
@@ -75,6 +76,7 @@ def repo(tmp_path: Path) -> Path:
     _git(r, "config", "commit.gpgsign", "false")
     feature_dir = r / "kitty-specs" / MISSION_DIRNAME
     feature_dir.mkdir(parents=True)
+    ensure_recorded_lifecycle(feature_dir)
     (feature_dir / "meta.json").write_text(
         json.dumps(
             {
@@ -616,6 +618,7 @@ def test_transactional_emit_worktree_missing_message_has_no_doubled_identity(
     _git(r, "config", "commit.gpgsign", "false")
     feature_dir = r / "kitty-specs" / embedded_slug
     feature_dir.mkdir(parents=True)
+    ensure_recorded_lifecycle(feature_dir)
     (feature_dir / "meta.json").write_text(
         json.dumps(
             {
@@ -1031,6 +1034,7 @@ def _meta_less_legacy_repo(tmp_path: Path) -> Path:
     _git(r, "config", "user.name", "Test")
     _git(r, "config", "commit.gpgsign", "false")
     (r / "kitty-specs" / "099-lifecycle-test").mkdir(parents=True)
+    ensure_recorded_lifecycle(r / "kitty-specs" / "099-lifecycle-test")
     return r
 
 
@@ -1220,6 +1224,7 @@ def _flat_mission(tmp_path: Path) -> Path:
     """The same mission as ``repo`` but coord-less and outside git: the plain door's home."""
     feature_dir = tmp_path / "flat" / "kitty-specs" / MISSION_DIRNAME
     feature_dir.mkdir(parents=True)
+    ensure_recorded_lifecycle(feature_dir)
     (feature_dir / "meta.json").write_text(
         json.dumps({"mission_slug": MISSION_SLUG, "mission_id": MISSION_ID, "mid8": MID8}) + "\n",
         encoding="utf-8",
@@ -1522,7 +1527,7 @@ def test_batch_door_threads_the_second_requests_own_owned_fact(repo: Path, tmp_p
 
     from specify_cli.core.dependency_graph import DependencyReadiness
     from specify_cli.core.subtask_rows import SubtaskRosterResolutionError
-    from runtime.next.lifecycle_definition import work_package_lifecycle
+    from tests._support.mission_definition import foundation_lifecycle
     from specify_cli.coordination.status_transition import _prepare_batch_in_transaction
     from specify_cli.status import transition_pipeline
     from specify_cli.status.emit import TransitionError
@@ -1561,7 +1566,7 @@ def test_batch_door_threads_the_second_requests_own_owned_fact(repo: Path, tmp_p
             mission_slug=MISSION_SLUG,
             mission_id=MISSION_ID,
             from_lane=Lane.CLAIMED,
-            lifecycle=work_package_lifecycle(None),
+            lifecycle=foundation_lifecycle(),
             readiness=readiness,
         )
 

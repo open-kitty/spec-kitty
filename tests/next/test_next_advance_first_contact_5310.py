@@ -80,7 +80,7 @@ def test_advance_agrees_with_query_on_blocked_finalized_board_5310(tmp_path: Pat
     """A named ``blocked:*`` board verdict is surfaced by advance too, not
     swallowed by a fresh discovery run."""
     repo = tmp_path / "repo"
-    _, mission_slug = _finalized_board(repo, {"WP01": Lane.IN_REVIEW})
+    _, mission_slug = _finalized_board(repo, {"WP01": Lane.BLOCKED})
 
     advance, query = _advance_and_query(repo, mission_slug)
 
