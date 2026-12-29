@@ -71,6 +71,7 @@ from specify_cli.status import Lane, StatusEvent
 from tests.terminus.conftest import implementer_claim_events, record_evidence_prerequisites
 from tests._meta_write_support import ACCEPTED_META_FIELDS
 from tests._support.status_seed import seed_status_rows
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox]
 
@@ -532,6 +533,7 @@ def _f1_write_meta(feature_dir: Path) -> None:
         "purpose_context": ("a real primary-tree bake commit on target must not defeat the pre-target rollback baseline guard"),
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    ensure_recorded_lifecycle(feature_dir)
 
 
 def _f1_write_manifest(feature_dir: Path) -> LanesManifest:

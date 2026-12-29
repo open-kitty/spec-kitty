@@ -43,6 +43,7 @@ from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.consolidation.config import MergeStrategy
 from tests.terminus.conftest import record_evidence_prerequisites
 from tests._meta_write_support import ACCEPTED_META_FIELDS
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.git_repo, pytest.mark.non_sandbox]
 
@@ -88,6 +89,7 @@ def _write_meta(feature_dir: Path, slug: str) -> None:
         "purpose_context": "user meta.json regression fixture",
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    ensure_recorded_lifecycle(feature_dir)
 
 
 def _write_lanes_manifest(feature_dir: Path, slug: str) -> LanesManifest:

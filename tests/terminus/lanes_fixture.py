@@ -33,6 +33,7 @@ from tests._meta_write_support import ACCEPTED_META_FIELDS
 from tests._support.status_seed import seed_status_rows
 from tests.terminus import conftest as _harness
 from tests.terminus.conftest import CoordMission, PlantedChange, git_rev, pin_planning_commit
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 # --- single adapter over the conftest private helpers (#5359 rename => one edit) ---
 _run = _harness._run
@@ -109,6 +110,7 @@ def _write_meta(m: CoordMission, target_branch: str) -> None:
         **ACCEPTED_META_FIELDS,
     }
     (m.feature_dir / "meta.json").write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n")
+    ensure_recorded_lifecycle(m.feature_dir)
 
 
 def _cut_lane_branches(m: CoordMission, wps: Sequence[str], target_branch: str) -> dict[str, tuple[str, str]]:

@@ -42,6 +42,7 @@ from specify_cli.lanes.lane_tip import read_tip
 from specify_cli.policy.lane_tip_recorder import install_lane_tip_recorder
 
 from tests._support.wp_ownership import work_package_owning
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -251,6 +252,7 @@ def _write_code_lane_meta_and_lanes(repo: Path, mission_slug: str) -> None:
         ),
         encoding="utf-8",
     )
+    ensure_recorded_lifecycle(feature_dir)
     lanes_payload = {
         "version": 1,
         "mission_slug": mission_slug,

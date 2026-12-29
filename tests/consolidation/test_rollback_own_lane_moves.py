@@ -61,6 +61,7 @@ from tests.terminus.canceled_dependency_support import ACTOR, REVIEWER
 from tests.terminus.conftest import CoordMission, git_rev, pin_planning_commit, run_terminus
 from tests.terminus.mixed_lane_support import transition
 from tests._meta_write_support import ACCEPTED_META_FIELDS
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -160,6 +161,7 @@ def _write_meta(mission: CoordMission) -> None:
         "purpose_context": "rollback own lane moves fixture",
     }
     (mission.feature_dir / "meta.json").write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    ensure_recorded_lifecycle(mission.feature_dir)
 
 
 def _approval_stamp(mission: CoordMission, wp: str) -> str | None:

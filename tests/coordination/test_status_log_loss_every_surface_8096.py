@@ -28,6 +28,7 @@ from tests.specify_cli.cli.commands.agent.test_finalize_topology_settlement impo
     make_default_mission,
     run_finalize,
 )
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox]
 __all__ = ["_quiet_status_fanout"]
@@ -445,6 +446,7 @@ def _bare_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rows: tuple[d
     (root / ".kittify" / "config.yaml").write_text("{}\n", encoding="utf-8")
     meta = {"mission_id": _BARE_MISSION_ID, "mission_slug": _BARE_SLUG, "mission_type": "software-dev", "status_phase": "1"}
     (mission_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    ensure_recorded_lifecycle(mission_dir)
     (mission_dir / "tasks.md").write_text("# Tasks\n\n## WP01 Demo\n- [x] T001 first subtask\n", encoding="utf-8")
     (mission_dir / "tasks" / "WP01-demo.md").write_text(_BARE_WP, encoding="utf-8")
     log = mission_dir / "status.events.jsonl"

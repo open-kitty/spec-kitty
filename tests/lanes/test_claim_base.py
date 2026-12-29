@@ -20,6 +20,7 @@ from specify_cli.lanes.claim_base import (
     read_claim_base,
     record_claim_base,
 )
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.fast, pytest.mark.git_repo]
 
@@ -290,6 +291,7 @@ def _coord_repo_for_transaction(tmp_path: Path) -> Path:
         + "\n",
         encoding="utf-8",
     )
+    ensure_recorded_lifecycle(feature_dir)
     write_wp(repo, _TXN_MISSION_DIRNAME, "planned", _TXN_WP_ID, seed_canonical=False)
     _git(repo, "add", "kitty-specs")
     _git(repo, "commit", "-q", "-m", "seed mission")
@@ -670,6 +672,7 @@ def _build_lanes_fixture_for_tip_clear(repo: Path, mission_slug: str, wp_ids: tu
         f'{{"mission_id": "{mission_slug}", "mission_slug": "{mission_slug}", "topology": "lanes", "target_branch": "main"}}\n',
         encoding="utf-8",
     )
+    ensure_recorded_lifecycle(feature_dir)
     manifest = LanesManifest(
         version=1,
         mission_slug=mission_slug,

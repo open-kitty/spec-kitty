@@ -389,6 +389,9 @@ def _write_meta(mission: CoordMission) -> None:
         **ACCEPTED_META_FIELDS,
     }
     (mission.feature_dir / "meta.json").write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    # Create records the Mission's definition beside its identity: its Work Package moves are
+    # decided by the lifecycle that definition authors (FR-005).
+    ensure_recorded_lifecycle(mission.feature_dir)
 
 
 def _write_manifest(mission: CoordMission, wp_ids: Sequence[str]) -> None:
@@ -582,10 +585,6 @@ def _init_fixture_repo(
         base_file.parent.mkdir(parents=True, exist_ok=True)
         base_file.write_text(content, encoding="utf-8")
         staged.append(rel_path)
-    # The PRIMARY Mission records its definition, as create does: its Work Package moves are
-    # decided by the lifecycle that definition authors (FR-005).
-    ensure_recorded_lifecycle(mission.feature_dir)
-    staged.append(str(mission.feature_dir.relative_to(repo)))
     _git(repo, "add", *staged)
     _git(repo, "commit", "-qm", "init")
     return mission

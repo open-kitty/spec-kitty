@@ -44,6 +44,7 @@ from specify_cli.status.models import Lane, StatusEvent
 from specify_cli.status.reducer import reduce
 from specify_cli.status.store import read_events
 from tests._support.status_seed import seed_status_event
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.fast, pytest.mark.git_repo]
 
@@ -101,6 +102,7 @@ def _write_meta_and_lanes(repo: Path) -> None:
         ),
         encoding="utf-8",
     )
+    ensure_recorded_lifecycle(feature_dir)
     lanes_payload = {
         "version": 1,
         "mission_slug": _MISSION_SLUG,
