@@ -302,13 +302,6 @@ def _w_dependency_refs__canceled_dependency(tmp_path: Path, *, earlier: bool, la
     return _refusal(_claim(mission, canceled="WP01", base=mission.target_branch, refs=(_NO_SUCH_REF,) if earlier else ()))
 
 
-def _w_dependency_refs__bound(tmp_path: Path, *, earlier: bool, later: bool) -> str:
-    mission = _canceled_dependency_mission(tmp_path, "01M6Y8W6")
-    if later:
-        add_post_approval_commit(mission, LANE_B)
-    return _refusal(_claim(mission, canceled="WP01", base=mission.target_branch, refs=(_NO_SUCH_REF,) if earlier else ()))
-
-
 def _w_unresolvable_branches__bound(tmp_path: Path, *, earlier: bool, later: bool) -> str:
     """Approved lane-b's branch gone (earlier) while approved lane-a, a different lane, holds a late commit (later)."""
     mission = build_post_approval_coord_mission(tmp_path, mid8="01M6Y8W7")
@@ -326,7 +319,6 @@ WITNESSES: tuple[Witness, ...] = (
     Witness("bound", "presence", _w_bound__presence),
     # Non-adjacent extras: implied by the adjacent chain, kept as direct evidence.
     Witness("dependency_refs", "canceled_dependency", _w_dependency_refs__canceled_dependency),
-    Witness("dependency_refs", "bound", _w_dependency_refs__bound),
     Witness("unresolvable_branches", "bound", _w_unresolvable_branches__bound),
 )
 

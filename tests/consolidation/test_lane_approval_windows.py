@@ -260,7 +260,10 @@ def _stray_fixture(templates: _Templates, tmp_path: Path, *, wp01: str = "record
 
 
 def test_stray_commit_between_two_approvals_refuses(templates: _Templates, tmp_path: Path) -> None:
-    """US2-1: X, committed between WP01's approval and WP02's window, refuses naming X and WP01; no branch moves."""
+    """US2-1: X, committed between WP01's approval and WP02's window, refuses naming X and WP01; no branch moves.
+
+    US2-7, WW-2a: X is an ancestor of WP02's approval stamp (the fixture requires it), and the lane's OWN stamp exempts nothing.
+    """
     mission, stray = _stray_fixture(templates, tmp_path)
     before = _refs(mission)
 
@@ -299,19 +302,6 @@ def test_stray_commit_between_two_approvals_forecast_refuses(templates: _Templat
     assert result.exit_code == 1, result.output
     assert payload.get("error_code") == FORECAST_REFUSED, payload
     _assert_refusal_names(str(payload.get("error", "")), stray, "WP01")
-    assert _refs(mission) == before
-
-
-def test_own_lane_approval_stamp_does_not_exempt(templates: _Templates, tmp_path: Path) -> None:
-    """US2-7, WW-2a: X is an ancestor of S2, the lane's OWN approval stamp; that stamp exempts nothing."""
-    mission, stray = _stray_fixture(templates, tmp_path)
-    require(_is_ancestor(mission, stray, _approval_stamp(mission, "WP02")), "X must be reachable from the own-lane stamp S2")
-    before = _refs(mission)
-
-    result = _fresh(mission)
-
-    assert result.exit_code == 1, result.output
-    _assert_refusal_names(result.output, stray, "WP01")
     assert _refs(mission) == before
 
 

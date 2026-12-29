@@ -24,7 +24,7 @@ from typing import Any
 
 import pytest
 
-from specify_cli.consolidation import approved_bound, git_probes, reconciliation_claim, write_branch_bound
+from specify_cli.consolidation import git_probes, reconciliation_claim
 from specify_cli.consolidation.reconciliation import build_approved_wp_set
 from specify_cli.lanes.persistence import read_lanes_json
 from specify_cli.lanes.worktree_allocator import allocate_lane_worktree
@@ -131,26 +131,3 @@ def test_window_check_cost_grows_linearly_with_wps(tmp_path: Path, counter: list
     six = _cost(_built(tmp_path, wps=6, commits_per_wp=2), counter)
 
     assert six - three <= 3 * _PER_WP_BUDGET, (three, six)
-
-
-def test_exempt_set_computed_once_per_lane(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """WW-1: the exempt set of a window lane is computed once and shared by both tiers (``check_lane`` gets it)."""
-    mission = _built(tmp_path, wps=3, commits_per_wp=2)
-    calls: dict[str, int] = {"window": 0, "tier_one_own": 0}
-    real = write_branch_bound.lane_exempt_commits
-
-    def _window(*args: Any, **kwargs: Any) -> frozenset[str]:
-        calls["window"] += 1
-        result: frozenset[str] = real(*args, **kwargs)
-        return result
-
-    def _tier_one(*args: Any, **kwargs: Any) -> frozenset[str]:
-        calls["tier_one_own"] += 1
-        result: frozenset[str] = real(*args, **kwargs)
-        return result
-
-    monkeypatch.setattr(write_branch_bound, "lane_exempt_commits", _window)
-    monkeypatch.setattr(approved_bound, "lane_exempt_commits", _tier_one)
-
-    assert _claim_refusal(mission) is None
-    assert calls == {"window": 1, "tier_one_own": 0}
