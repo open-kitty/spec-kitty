@@ -690,6 +690,7 @@ def _move_attempts(
     read_dir: Path,
 ) -> list[MoveAttempt]:
     """The attempt each member makes, refused by name before any action runs when its facts could not be recorded."""
+    from .ledger_services import project_activation  # noqa: PLC0415
     from .mission_rows import require_mission_ledger  # noqa: PLC0415
     from .outcome_facts import MoveAttempt, new_attempt_id  # noqa: PLC0415
     from .row_definition import work_package_row_definition  # noqa: PLC0415
@@ -699,6 +700,7 @@ def _move_attempts(
         missing = "recorded no definition" if definition is None else "names no mission_id"
         raise TransitionError(f"{first.wp_id}: the Mission {missing}, so what the actions of its move do could not be recorded. None of them ran.")
     require_mission_ledger(read_dir, first.mission_id)
+    project_activation(read_dir)  # an unreadable Charter pointer refuses every write, so it refuses before an action runs
     reference = work_package_row_definition(definition)
     return [
         MoveAttempt(
