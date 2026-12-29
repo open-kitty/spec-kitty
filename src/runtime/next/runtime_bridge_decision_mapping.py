@@ -836,13 +836,16 @@ def _nothing_left_to_hand_out(
     owned: OwnedCheckout | None = None,
     status_read: StatusBoardRead | None = None,
 ) -> bool:
-    """Whether every work package is finished and completes ``step_id``: the step is confirmed, not performed."""
-    from runtime.next.runtime_bridge_guards import _should_advance_wp_step  # lazy: it imports this module
+    """Whether the Mission has work packages and each one completes ``step_id``: the step is confirmed, not performed.
 
+    A Mission with no work package at all is never asked to confirm (#8454 A4): its step stays blocked.
+    """
     resolved = _resolve_board_work(mission_slug=mission_slug, repo_root=repo_root, owned=owned, status_read=status_read)
-    if isinstance(resolved, _WpBoardAction) or resolved.board_step is not None or not resolved.board.has_log:
+    if isinstance(resolved, _WpBoardAction) or resolved.board_step is not None:
         return False
-    return _should_advance_wp_step(step_id, resolved.task_board_dir, work=mission_work_at(resolved.task_board_dir), board=resolved.board)
+    step = mission_work_at(resolved.task_board_dir).step(step_id)
+    lanes = resolved.board.lanes
+    return step is not None and step.completes_when is not None and bool(lanes) and all(step.holds(str(lane)) for lane in lanes.values())
 
 
 def _wp_step_prompt(
