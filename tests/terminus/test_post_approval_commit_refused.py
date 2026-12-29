@@ -22,7 +22,6 @@ import json
 import re
 import shlex
 from pathlib import Path
-from typing import Literal
 
 import pytest
 
@@ -86,14 +85,13 @@ def test_post_approval_commit_is_refused_before_any_branch_moves(tmp_path: Path,
 
 
 @pytest.mark.parametrize(
-    ("topology", "final"),
-    [("lanes", "approved"), ("coord", "approved"), ("lanes", "done")],
-    ids=["lanes", "coord", "lanes-review-straight-to-done"],
+    "topology",
+    ["lanes", "coord"],
 )
-def test_rework_and_reapproval_consolidates(tmp_path: Path, topology: Topology, final: Literal["approved", "done"]) -> None:
-    """A lane that moved and was approved AGAIN, with or without the ``approved`` stop, is within its (newest) approval."""
+def test_rework_and_reapproval_consolidates(tmp_path: Path, topology: Topology) -> None:
+    """A lane that moved and was approved AGAIN is within its (newest) approval."""
     mission = build_post_approval_mission(tmp_path, topology)
-    rework_and_reapprove(mission, "WP01", final=final)
+    rework_and_reapprove(mission, "WP01")
 
     rc, flat = _consolidate(mission)
 

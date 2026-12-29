@@ -18,6 +18,7 @@ from specify_cli.core.wps_manifest import (
 )
 
 import pytest
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 runner = CliRunner()
@@ -41,6 +42,7 @@ def _write_mission(
     if status_phase is not None:
         meta["status_phase"] = status_phase
     (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    ensure_recorded_lifecycle(mission_dir)
     (mission_dir / "tasks.md").write_text(tasks_content, encoding="utf-8")
     tasks_dir = mission_dir / "tasks"
     tasks_dir.mkdir()

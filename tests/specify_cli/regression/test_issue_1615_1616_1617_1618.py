@@ -84,6 +84,7 @@ def test_implement_finalization_gate_reads_the_resolved_coordination_status_surf
     from specify_cli.cli.commands.implement import implement
     from mission_runtime import MissionTopology
     from specify_cli.status import StatusReadSource, StatusReadSurface
+    from tests._support.mission_definition import ensure_recorded_lifecycle
     from tests.specify_cli.cli.commands._implement_fixtures import create_meta_json, seed_planned
 
     monkeypatch.setenv("SPEC_KITTY_ALLOW_PROTECTED_BRANCH_COMMITS", "1")
@@ -100,6 +101,7 @@ def test_implement_finalization_gate_reads_the_resolved_coordination_status_surf
     (tmp_path / ".kittify").mkdir()
     primary = tmp_path / "kitty-specs" / "010-feature"
     meta_path = create_meta_json(primary)
+    ensure_recorded_lifecycle(primary)
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
     meta["mission_id"] = "01KVCPCHMCA5GSGF6NBAEE5E17"
     meta_path.write_text(json.dumps(meta), encoding="utf-8")

@@ -38,6 +38,7 @@ import typer
 from mission_runtime import MissionArtifactKind
 from specify_cli.cli.commands.agent import tasks, tasks_finalize
 from specify_cli.cli.commands.agent.tasks_finalize import _FinalizeState
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = pytest.mark.fast
 
@@ -78,6 +79,7 @@ def test_resolve_context_routes_resolution_seams_through_tasks(tmp_path: Path) -
     kind (FR-010 guard-only read migration), and the tasks.md-missing error
     leg routes ``tasks._output_error``."""
     st = _make_state()
+    ensure_recorded_lifecycle(tmp_path)
     ports = MagicMock()
     ports.fs.planning_read_dir.return_value = tmp_path  # no tasks.md inside
     with (

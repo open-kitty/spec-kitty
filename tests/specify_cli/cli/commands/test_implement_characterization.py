@@ -49,6 +49,7 @@ from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.status import TransitionError, WorkPackageClaimConflict, actor_identity_str
 from tests.specify_cli.cli.commands._implement_dispatch import original, patch_collaborator
 from tests.utils import _seed_canonical_wp_state
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 TARGET = "trunk"
 FIXED_TIME = "2026-10-04T00:00:00Z"
@@ -213,6 +214,7 @@ def build_mission(
     }
     meta.update(meta_extra or {})
     (feature_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    ensure_recorded_lifecycle(feature_dir)
     if spec_text is not None:
         (feature_dir / "spec.md").write_text(spec_text, encoding="utf-8")
     for wp_id, (kind, deps) in wps.items():

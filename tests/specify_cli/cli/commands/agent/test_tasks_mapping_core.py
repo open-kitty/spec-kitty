@@ -30,7 +30,7 @@ from specify_cli.cli.commands.agent.tasks_mapping_core import (
     MappingRequest,
     plan_mapping,
 )
-from tests._support.mission_definition import record_mission_type
+from tests._support.mission_definition import pinned_with_work_packages, record_mission_type, with_work_packages
 from tests._support.requirement_kinds import SOFTWARE_DEV_KINDS
 from tests.mocked_env import setup_mocked_env
 
@@ -362,6 +362,8 @@ def _mapping_mission(root: Path, slug: str, *, mission_type: str = "software-dev
         "# Spec\n\n## Functional Requirements\n\n- FR-001: do a thing.\n- FR-002: do another.\n",
         encoding="utf-8",
     )
+    if definition is None:
+        definition = pinned_with_work_packages(root / "definitions" / mission_type, mission_type)
     record_mission_type(feature_dir, mission_type, source=definition)
     return feature_dir
 
@@ -539,7 +541,7 @@ def test_map_requirements_coverage_counts_only_the_declared_gated_kinds(tmp_path
     from tests._support.mission_definition import UNFAMILIAR_MISSION_TYPE
     from tests._support.requirement_kinds import unfamiliar_definition
 
-    definition = unfamiliar_definition(tmp_path / "definitions" / UNFAMILIAR_MISSION_TYPE)
+    definition = with_work_packages(unfamiliar_definition(tmp_path / "definitions" / UNFAMILIAR_MISSION_TYPE))
     fd = _mapping_mission(tmp_path, f"survey-coverage-{_MID8}", mission_type=UNFAMILIAR_MISSION_TYPE, definition=definition)
     spec = "# Survey\n\n- RISK-001: Flooded sites.\n- RISK-002: Permits.\n- OBS-001: Water level.\n- FR-001: Not a kind here.\n"
     (fd / "spec.md").write_text(spec, encoding="utf-8")

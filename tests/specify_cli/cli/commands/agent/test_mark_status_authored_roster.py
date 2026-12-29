@@ -56,6 +56,7 @@ from specify_cli.cli.commands.agent.tasks_mark_status import (
     _resolve_authored_roster,
     owning_wp_from_authored_roster,
 )
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 # Pure-logic resolution over a tmp_path fixture: no subprocess, no git, no network.
 # Without a tier marker no CI job's ``-m`` expression selects this file, so it would
@@ -245,6 +246,7 @@ def test_map_shaped_roster_refuses_mark_status_for_the_whole_mission(tmp_path: P
     tasks = mission_dir / "tasks"
     tasks.mkdir(parents=True)
     (mission_dir / "meta.json").write_text(json.dumps({"mission_id": "01TESTMISSION", "status_phase": "1"}), encoding="utf-8")
+    ensure_recorded_lifecycle(mission_dir)
     (mission_dir / "tasks.md").write_text("# Tasks\n", encoding="utf-8")
     (tasks / "WP01-good.md").write_text("---\nwork_package_id: WP01\ntitle: WP01\nsubtasks:\n  - T001\n---\n\n# WP01\n", encoding="utf-8")
     (tasks / "WP02-maps.md").write_text(

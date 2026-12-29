@@ -27,6 +27,7 @@ from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.tasks import app
 from specify_cli.cli.commands.agent.tasks_mark_status import _MarkStatusState, _ms_emit_subtask_state
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 runner = CliRunner()
@@ -42,6 +43,7 @@ def _write_mission(
     mission_dir = repo / "kitty-specs" / slug
     (mission_dir / "tasks").mkdir(parents=True)
     (mission_dir / "meta.json").write_text(json.dumps({"mission_id": "01TESTMISSION", "status_phase": "1"}), encoding="utf-8")
+    ensure_recorded_lifecycle(mission_dir)
     (mission_dir / "tasks.md").write_text(tasks_content, encoding="utf-8")
     for wp_id, roster in rosters.items():
         body = f"---\nwork_package_id: {wp_id}\ntitle: {wp_id}\n"

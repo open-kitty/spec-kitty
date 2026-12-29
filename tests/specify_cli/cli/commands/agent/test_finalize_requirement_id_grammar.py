@@ -32,7 +32,7 @@ from specify_cli.cli.commands.agent.mission import app
 from specify_cli.coordination.commit_router import CommitRouterResult
 from specify_cli.core.checkout_identity import CheckoutIdentity
 from specify_cli.status import read_wp_frontmatter
-from tests._support.mission_definition import record_mission_type
+from tests._support.mission_definition import pinned_with_work_packages, record_mission_type, with_work_packages
 from tests._support.requirement_kinds import SOFTWARE_DEV_KINDS
 
 pytestmark = [pytest.mark.fast]
@@ -99,6 +99,8 @@ def _seed_mission(tmp_path: Path, *, spec_md: str, wp_refs: dict[str, list[str]]
         )
 
     (feature_dir / "meta.json").write_text(json.dumps({"mission_slug": "001-test", "mission_type": mission_type}), encoding="utf-8")
+    if definition is None:
+        definition = pinned_with_work_packages(tmp_path / "definitions" / mission_type, mission_type)
     record_mission_type(feature_dir, mission_type, source=definition)
     return feature_dir
 
@@ -576,7 +578,7 @@ def _unfamiliar(tmp_path: Path) -> Path:
     from tests._support.mission_definition import UNFAMILIAR_MISSION_TYPE
     from tests._support.requirement_kinds import unfamiliar_definition
 
-    return unfamiliar_definition(tmp_path / "definitions" / UNFAMILIAR_MISSION_TYPE)
+    return with_work_packages(unfamiliar_definition(tmp_path / "definitions" / UNFAMILIAR_MISSION_TYPE))
 
 
 def test_a_gated_id_no_work_package_maps_refuses_finalize(tmp_path: Path) -> None:

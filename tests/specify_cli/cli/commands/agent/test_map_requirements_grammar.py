@@ -30,7 +30,7 @@ from specify_cli.cli.commands.agent.tasks_map_requirements import (
 )
 from specify_cli.frontmatter import read_frontmatter
 from specify_cli.requirement_mapping import grammar
-from tests._support.mission_definition import record_mission_type
+from tests._support.mission_definition import pinned_with_work_packages, record_mission_type
 from tests._support.requirement_kinds import SOFTWARE_DEV_KINDS
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -125,7 +125,7 @@ def test_research_kind_is_accepted_only_for_research_mission(mock_locate: Mock, 
 
     (feature_dir / "meta.json").write_text(json.dumps({"mission_type": "research"}))
     shutil.rmtree(feature_dir / "mission-type")
-    record_mission_type(feature_dir, "research")
+    record_mission_type(feature_dir, "research", source=pinned_with_work_packages(tmp_path / "research", "research"))
     accepted = _invoke("--wp", "WP01", "--refs", "dr-001")
     assert accepted.exit_code == 0, accepted.stdout
     assert _raw_refs(feature_dir, "WP01") == ["DR-001"]

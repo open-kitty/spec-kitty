@@ -51,6 +51,7 @@ from unittest.mock import patch
 import pytest
 
 from specify_cli import _run_app_with_error_hook, app
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 
 def _invoke(monkeypatch: pytest.MonkeyPatch, argv: list[str], *, json_mode: bool = False) -> int:
@@ -296,6 +297,7 @@ def _seed_wps_manifest_feature(tmp_path: Path, wps_yaml_content: str) -> Path:
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text('{"target_branch": "main"}\n', encoding="utf-8")
+    ensure_recorded_lifecycle(feature_dir)
     (feature_dir / "spec.md").write_text(
         "# Spec\n"
         "## Functional Requirements\n"

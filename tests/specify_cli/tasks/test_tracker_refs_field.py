@@ -19,6 +19,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
 from specify_cli.frontmatter import write_frontmatter
 from specify_cli.status.wp_metadata import WPMetadata, read_wp_frontmatter
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 
 def _make_wp_file(path: Path, **extra: object) -> None:
@@ -112,6 +113,7 @@ def _make_mission_repo(tmp_path: Path, mission_slug: str = "test-tracker-mission
         '{"mission_slug": "' + mission_slug + '", "mission_id": "01TESTMISSION0000000000000"}',
         encoding="utf-8",
     )
+    ensure_recorded_lifecycle(kitty)
 
     wp_file = kitty / "tasks" / "WP01.md"
     _make_wp_file(wp_file)

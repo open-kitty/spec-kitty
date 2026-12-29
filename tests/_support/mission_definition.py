@@ -282,9 +282,14 @@ def pinned_with_work_packages(directory: Path, mission_type: str) -> Path:
     Returns ``directory``.
     """
     shutil.copytree(pinned_definitions() / mission_type, directory)
+    return with_work_packages(directory)
+
+
+def with_work_packages(directory: Path) -> Path:
+    """Declare the foundation work-package lifecycle in the definition at ``directory``; returns ``directory``."""
     source = pinned_definitions() / "software-dev"
     pinned = yaml.safe_load((source / "software-dev.mission-type.yaml").read_text(encoding="utf-8"))
-    path = directory / f"{mission_type}.mission-type.yaml"
+    (path,) = directory.glob("*.mission-type.yaml")
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     data["work_package_lifecycle"] = pinned["work_package_lifecycle"]
     path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")

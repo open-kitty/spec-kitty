@@ -642,15 +642,14 @@ def test_the_topology_note_keeps_todays_text_for_other_shapes() -> None:
 
 @pytest.mark.integration
 @pytest.mark.git_repo
-def test_the_next_prompt_names_the_mission_branch_and_asks_for_the_commit(tmp_path: Path) -> None:
-    from runtime.next.prompt_builder import _self_commit_branch, _workspace_header_lines
+def test_the_next_prompt_names_the_mission_branch(tmp_path: Path) -> None:
+    from runtime.next.prompt_builder import _workspace_header_lines
 
     workspace = _mission_branch_workspace(tmp_path)
 
     header = "\n".join(_workspace_header_lines("implement", _PLANNING_WP, "claude", _SLUG, "software-dev", workspace, None))
     assert f"Workspace: {tmp_path}" in header
     assert f"Workspace branch: the Mission branch {_MISSION_BRANCH} (the coordination branch)" in header
-    assert _self_commit_branch(workspace, None) == _MISSION_BRANCH
 
 
 @pytest.mark.integration

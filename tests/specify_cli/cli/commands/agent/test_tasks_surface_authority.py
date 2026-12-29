@@ -46,6 +46,7 @@ from tests.git.protected_target_fixtures import (  # noqa: F401 — pytest fixtu
     ProtectedTargetRepo,
     protected_target_repo,
 )
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -275,6 +276,7 @@ def test_mark_status_is_frozen_no_commit(
     mission_dir = repo.repo_root / "kitty-specs" / slug
     (mission_dir / "tasks").mkdir(parents=True)
     (mission_dir / "meta.json").write_text(json.dumps({"mission_id": "01FROZENNOCOMMITMISSION000"}), encoding="utf-8")
+    ensure_recorded_lifecycle(mission_dir)
     (mission_dir / "tasks.md").write_text("# Tasks\n\n## WP01\nSubtasks: T001\n", encoding="utf-8")
     (mission_dir / "tasks" / "WP01-thing.md").write_text("---\nwork_package_id: WP01\nsubtasks:\n- T001\n---\n# WP01\n", encoding="utf-8")
 

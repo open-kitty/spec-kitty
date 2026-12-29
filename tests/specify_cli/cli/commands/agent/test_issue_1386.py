@@ -17,6 +17,7 @@ import pytest
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.tasks import app as tasks_app
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.git_repo]
 
@@ -58,6 +59,7 @@ def _seed_mission(repo: Path) -> Path:
         ),
         encoding="utf-8",
     )
+    ensure_recorded_lifecycle(feature_dir)
     (feature_dir / "tasks.md").write_text(
         "# Tasks\n\n## WP01\n- [ ] T001 First task\n",
         encoding="utf-8",

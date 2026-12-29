@@ -369,9 +369,15 @@ def _mr_resolve_read_dirs(st: _MapReqState, ports: TasksPorts) -> None:
         if st.owned
         else _tasks._map_requirements_feature_dir(st.main_repo_root, st.mission_slug)
     )
+    # #2107 / FR-004 (gate-read-surface-completion WP04): the WP ``tasks/*.md``
+    # files are WORK_PACKAGE_TASK — a PRIMARY-partition kind. Resolve the read dir
+    # through the kind-aware seam (the SAME single authority WP01 routed the rest
+    # of the gate reads onto) instead of the topology-routed ``feature_dir``.
+    planning_dir = placement_seam(st.main_repo_root, st.mission_slug, owned=st.owned).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK)
+    st.tasks_dir = planning_dir / "tasks"
     # FR-005: read before the first write, so a Mission without Work Packages (or without a
     # readable definition) refuses by name with nothing written.
-    require_work_package_lifecycle(st.feature_dir, "agent tasks map-requirements")
+    require_work_package_lifecycle(planning_dir, "agent tasks map-requirements")
     # PRIMARY-input invariant: ``spec.md`` is authored on PRIMARY — unchanged.
     # FR-011 / T012: fold the handle to its canonical dir NAME first so a bare
     # mid8 / human slug resolves the durable ``<slug>-<mid8>`` home (ambiguous
@@ -400,12 +406,6 @@ def _mr_resolve_read_dirs(st: _MapReqState, ports: TasksPorts) -> None:
     st.spec_content = spec_content
 
     _mr_build_new_mappings(st)
-
-    # #2107 / FR-004 (gate-read-surface-completion WP04): the WP ``tasks/*.md``
-    # files are WORK_PACKAGE_TASK — a PRIMARY-partition kind. Resolve the read dir
-    # through the kind-aware seam (the SAME single authority WP01 routed the rest
-    # of the gate reads onto) instead of the topology-routed ``feature_dir``.
-    st.tasks_dir = placement_seam(st.main_repo_root, st.mission_slug, owned=st.owned).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK) / "tasks"
     _mr_unknown_wp_gate(st)
 
 

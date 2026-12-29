@@ -58,6 +58,7 @@ from specify_cli.cli.commands.agent.tasks_outline import (
     TaskIdResolutionOutcome,
     TaskIdResult,
 )
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = pytest.mark.fast
 
@@ -188,6 +189,7 @@ def test_resolve_read_dir_routes_tasks_index_kind_through_fs_port(tmp_path: Path
     injected ``FsReader`` port (#2154 kind-aware WRITE-leg authority)."""
     st = _make_state()
     st.main_repo_root = tmp_path
+    ensure_recorded_lifecycle(tmp_path)
     st.mission_slug = "034-feature"
     ports = MagicMock()
     ports.fs.planning_read_dir.return_value = tmp_path
