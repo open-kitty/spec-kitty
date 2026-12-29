@@ -80,6 +80,11 @@ ENV_EXCLUDED_NAMES: frozenset[str] = frozenset(
         "SPEC_KITTY_REAL_HOME_FOR_TESTS",
         # tests/conftest.py session fixture that builds the isolated test venv.
         "SPEC_KITTY_TEST_VENV",
+        # tests/_support/default_ledger.py: the worker's stand-in Events services, for the CLI children a test starts.
+        "SPEC_KITTY_EVENTS_READ_TOKEN_FILE",
+        "SPEC_KITTY_EVENTS_READ_URL",
+        "SPEC_KITTY_EVENTS_WRITE_TOKEN_FILE",
+        "SPEC_KITTY_EVENTS_WRITE_URL",
         # ``scripts/docs/*.py`` do ``os.environ.setdefault`` on import; an architectural module
         # (``test_no_retired_subsystems.py``) imports them, so every worker that collects it has
         # the variable, and a plain pre-step process does not.

@@ -222,7 +222,6 @@ extend-exclude = [
 "tests/specify_cli/tool_surface/providers/test_native_config.py" = ["PT011"]
 "tests/specify_cli/tool_surface/test_operations.py" = ["PT011"]
 "tests/specify_cli/tool_surface/test_surface_repair_wiring.py" = ["PT011"]
-"tests/status/test_lifecycle_events.py" = ["PT011"]
 "tests/status/test_models.py" = ["PT011"]
 "tests/tasks/test_tasks_support.py" = ["PT011"]
 "tests/test_template/test_asset_generator.py" = ["PT017"]

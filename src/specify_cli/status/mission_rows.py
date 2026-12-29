@@ -171,7 +171,7 @@ def created_missions(repo_root: Path, mid8: str) -> tuple[Any, ...]:
     """
     created: list[Any] = []
     for mission_id in read_seam(repo_root).mission_ids():
-        if mission_id[:8] == mid8:
+        if mission_id.startswith(mid8):
             history = mission_history(repo_root, mission_id, [MissionRowType.MISSION_CREATED])
             created.extend(item.row.actual_instance for item in history.rows)
     return tuple(created)

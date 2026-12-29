@@ -394,7 +394,7 @@ def _send_terminal(
     """
     try:
         artifact = _store.artifact_path(mission_dir, entry.decision_id)
-        if not artifact.exists() or artifact.read_text(encoding="utf-8") != _store._render_artifact(entry):
+        if not artifact.exists() or read_guarded(artifact, str) != _store._render_artifact(entry):
             _store.write_artifact(mission_dir, entry)
         return _emit.emit_decision_resolved(repo_root, mission_slug, decision_id=entry.decision_id, entry=entry, actor=actor, owned=owned)
     except StructuredError:

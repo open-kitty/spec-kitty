@@ -832,7 +832,11 @@ def _collect_log_dependent_findings(
         findings.extend(_guard_log_read(lambda: check_drift(feature_dir)))
         findings.extend(check_blanked_runtime_slots(snapshot))
     # The coordination status dir may hold no meta.json: the Mission is addressed through its PRIMARY dir then.
-    identity_dir = feature_dir if (feature_dir / "meta.json").exists() else repo_root / "kitty-specs" / mission_slug
+    identity_dir = feature_dir
+    if not (feature_dir / "meta.json").exists():
+        from mission_runtime import MissionArtifactKind, placement_seam
+
+        identity_dir = placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.PRIMARY_METADATA)
     findings.extend(check_reviewer_self_approval(identity_dir, repo_root))
 
     membership: list[Finding] = []

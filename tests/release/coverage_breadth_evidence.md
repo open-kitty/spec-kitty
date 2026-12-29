@@ -217,17 +217,16 @@ the set difference between the retiring step's selection and the slices' selecti
 directories**, reading both marker expressions from their own authorities (the `Makefile`'s
 `FAST_TIER_MARKERS`; `module-tests.yml`'s `-m "not performance"`) — no literal is transcribed.
 
-Current output — **5 tests, all in `tests/status`**, confirming the planning count:
+Current output — **4 tests, all in `tests/status`** (the planning count was 5; WP15 of #8538 removed one with the lifecycle hook):
 
 ```
 tests/status/test_emit_durability.py::TestT015Responsiveness::test_verdict_recording_completes_under_two_seconds
 tests/status/test_fanout_timeout.py::test_hanging_handler_returns_within_three_seconds
-tests/status/test_fanout_timeout.py::test_hanging_lifecycle_handler_does_not_block
 tests/status/test_locking_key.py::test_contended_bounded_take_stays_under_five_seconds
 tests/status/test_tail_reader.py::test_tail_events_zero_real_sleep_stays_under_budget
 ```
 
-All five carry the `performance` marker, which the retiring step's expression does not exclude and
+All four carry the `performance` marker, which the retiring step's expression does not exclude and
 every slice does.
 
 ### T006 verdict: zero unexplained per-file regressions

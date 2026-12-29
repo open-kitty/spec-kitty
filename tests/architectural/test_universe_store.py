@@ -206,6 +206,10 @@ def test_key_changes_with_the_value_of_a_switch(repo: Path) -> None:
         "HOME",
         "SPEC_KITTY_REAL_HOME_FOR_TESTS",
         "SPEC_KITTY_TEST_VENV",
+        "SPEC_KITTY_EVENTS_READ_TOKEN_FILE",
+        "SPEC_KITTY_EVENTS_READ_URL",
+        "SPEC_KITTY_EVENTS_WRITE_TOKEN_FILE",
+        "SPEC_KITTY_EVENTS_WRITE_URL",
     ],
 )
 def test_key_ignores_per_process_and_session_variables(repo: Path, name: str) -> None:

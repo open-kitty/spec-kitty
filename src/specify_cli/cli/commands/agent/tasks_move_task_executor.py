@@ -699,10 +699,13 @@ def _mt_record_self_approval(st: _MoveTaskState) -> None:
     Addressed through the Mission's PRIMARY directory (``meta.json`` and the recorded definition),
     never the coordination status directory the transition was written to. A refusal propagates by name.
     """
-    from specify_cli.core.constants import KITTY_SPECS_DIR
+    from mission_runtime import MissionArtifactKind, placement_seam
     from specify_cli.status import emit_reviewer_self_approval
 
-    mission_dir = st.owned.mission_dir if st.owned is not None else st.main_repo_root / KITTY_SPECS_DIR / st.mission_slug
+    if st.owned is not None:
+        mission_dir = st.owned.mission_dir
+    else:
+        mission_dir = placement_seam(st.main_repo_root, st.mission_slug).read_dir(MissionArtifactKind.PRIMARY_METADATA)
     emit_reviewer_self_approval(
         mission_dir,
         st.owned.repository_root if st.owned is not None else st.main_repo_root,
