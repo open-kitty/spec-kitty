@@ -255,11 +255,14 @@ def test_initialized_clone_explicit_vibe_restores_pointer_only(monkeypatch, tmp_
     assert result.exit_code == 0, buf.getvalue()
     assert (tmp_path / ".vibe/config.toml").is_file()
     after = _tree(tmp_path)
-    # The pointer is the only managed-surface addition; init also converges the
-    # project's .gitignore and .gitattributes, which this seeded clone lacks.
-    git_files = (Path(".gitignore"), Path(".gitattributes"))
-    assert set(after) - set(before) <= {Path(".vibe/config.toml"), *git_files}
-    assert {k: v for k, v in after.items() if k not in (Path(".vibe/config.toml"), *git_files)} == {k: v for k, v in before.items() if k not in git_files}
+    # No file that was present is rewritten. Beside the pointer, init adds what this
+    # seeded clone lacks: .gitignore and .gitattributes, and the generated skills and
+    # agent file `spec-kitty upgrade` would add (the seed holds command skills only).
+    assert {k: after.get(k) for k in before} == before
+    added = set(after) - set(before)
+    assert Path(".vibe/config.toml") in added
+    generated = {Path(".gitignore"), Path(".gitattributes"), Path(".vibe/config.toml"), Path("AGENTS.md"), Path(".kittify/skills-manifest.json")}
+    assert {path for path in added if path not in generated and path.parts[:2] != (".agents", "skills")} == set()
 
 
 @pytest.mark.parametrize("agent", ["claude", "qwen", "kilocode"])

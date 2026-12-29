@@ -262,6 +262,13 @@ _UPGRADE_HINT = (
     "This re-run brought the project to this Spec Kitty release. [cyan]spec-kitty upgrade[/cyan]\nstill runs the upgrade steps a re-run of init leaves out."
 )
 
+#: What the re-run did to the generated agent files, for a project whose agents Spec Kitty manages.
+_SURFACES_REFRESHED = (
+    "Generated skills, command skills and agent files (AGENTS.md, .claude/CLAUDE.md)\n"
+    "were brought to this release: stale ones updated, missing ones added, retired\n"
+    "ones removed. A file you edited is kept and named above, never overwritten.\n"
+)
+
 
 def _already_initialized_message(stated_empty: bool, requested_agents: list[str] | None) -> str:
     """Render the Already-Initialized panel body for the project's agent-list shape (#6493).
@@ -279,7 +286,7 @@ def _already_initialized_message(stated_empty: bool, requested_agents: list[str]
             "naming the affected paths — shared command skills with the recovery command\n"
             "[cyan]spec-kitty agent config sync --create-missing --keep-orphaned[/cyan];\n"
             "an unusable per-agent skill file is preserved untouched, so rename or\n"
-            "remove it and re-run init.\n" + _UPGRADE_HINT
+            "remove it and re-run init.\n" + _SURFACES_REFRESHED + _UPGRADE_HINT
         )
     body = (
         "[yellow]Already initialized.[/yellow]\n"
@@ -640,13 +647,17 @@ def _finish_existing_project_convergence(project_path: Path) -> None:
       ``charter`` command skill) are removed where a manifest proves them unchanged;
     * generated project-local command files (written before 3.1.2) are removed where
       they carry Spec Kitty's version marker;
-    * ``.kittify/metadata.yaml`` records this CLI's version.
+    * generated skills and agent files are brought to this release
+      (:func:`_refresh_generated_agent_surfaces`);
+    * ``.kittify/metadata.yaml`` records this CLI's version, last, so a run that could
+      not finish does not record the release.
 
     Anything Spec Kitty cannot prove it wrote is kept and named.
 
     Raises:
         ValueError: a proven copy could not be removed, the Codex home could not be
-            excluded, or ``metadata.yaml`` is not valid YAML.
+            excluded, the generated agent files could not be refreshed, or
+            ``metadata.yaml`` is not valid YAML.
     """
     from specify_cli.agent_utils.codex_home_exclusion import exclude_project_local_codex_home
     from specify_cli.agent_utils.project_command_files import remove_generated_project_command_files
@@ -672,10 +683,85 @@ def _finish_existing_project_convergence(project_path: Path) -> None:
     errors = (*codex_home.errors, *copies.errors)
     if errors:
         raise ValueError("; ".join(errors))
+    _refresh_generated_agent_surfaces(project_path)
     stamped = _record_cli_version(project_path)
     if stamped is not None:
         note = f"Recorded Spec Kitty {stamped[1]} in .kittify/metadata.yaml (was {stamped[0]}). Commit it with the other changes."
         _console.print(note, style="dim", markup=False, soft_wrap=True)
+
+
+_SURFACE_REFRESH_FAILED = "Generated skills and agent files could not be refreshed: "
+
+
+def _refresh_generated_agent_surfaces(project_path: Path) -> None:
+    """Bring the generated skills and agent files of the configured agents to this release.
+
+    A project an earlier release set up holds that release's skill text, skills since
+    retired, none of the skills added since, and that release's ``AGENTS.md`` /
+    ``.claude/CLAUDE.md`` block. This runs the repair ``spec-kitty upgrade`` runs
+    (``upgrade.assessment``), with the same consent: a file is replaced or removed only
+    where its manifest proves Spec Kitty wrote the bytes on disk. A file the user edited
+    is kept and named, whether Spec Kitty still ships it or not. It also refreshes the
+    user-level copies (``~/.claude/commands``, ``~/.agents/skills``), as ``upgrade`` and
+    a first ``init`` do.
+
+    Optional plugin bundles (``dist/spec-kitty-plugins/``) are not staged: this repair
+    selects none, unlike an unfiltered ``spec-kitty doctor tool-surfaces --fix``.
+
+    A project that states it manages no agents through the CLI is left alone (#6493).
+    A second run finds nothing to change and prints only the kept files.
+
+    Raises:
+        ValueError: the repair could not be prepared or was not applied in full.
+        AgentConfigError: the agent configuration cannot be read.
+    """
+    from specify_cli.gitignore_manager import refresh_agent_block
+    from specify_cli.skills.installer import RETIRED_EDITED_COPY_REASON, retired_edited_copy_warning
+    from specify_cli.tool_surface.operations import ApplyConsent
+    from specify_cli.tool_surface.providers.command_skills import warning_message
+    from specify_cli.upgrade.assessment import apply_upgrade_repairs, preflight_upgrade_repairs, prepare_upgrade_repairs
+
+    assert _console is not None
+    if no_cli_managed_agents(load_agent_config(project_path)):
+        return
+    prepared = prepare_upgrade_repairs(project_path, consent=ApplyConsent(automatic=True))
+    with preflight_upgrade_repairs(prepared) as blocking:
+        if blocking:
+            raise ValueError(_SURFACE_REFRESH_FAILED + "; ".join(d.message for d in blocking))
+        results = apply_upgrade_repairs(prepared)
+    problems = [d.message for result in results for d in result.diagnostics if d.severity == "error"]
+    problems += [f"{result.owner_key} was not applied ({result.outcome})" for result in results if result.outcome not in {"applied", "skipped"}]
+    if problems:
+        raise ValueError(_SURFACE_REFRESH_FAILED + "; ".join(dict.fromkeys(problems)))
+    done = {effect_id for result in results for effect_id in result.succeeded}
+    in_project = [effect for effect in prepared.effects if effect.id in done and effect.root.scope == "project" and effect.after.kind != "directory"]
+    if in_project:
+        removed = sum(effect.action == "delete" for effect in in_project)
+        added = sum(effect.action == "create" for effect in in_project)
+        note = (
+            f"Brought this project's generated skills and agent files to this release: {len(in_project) - added - removed} updated, "
+            f"{added} added, {removed} removed (retired, or replaced under a new name)."
+        )
+        _console.print(note, style="dim", markup=False, soft_wrap=True)
+    kept: list[str] = []
+    for owner in prepared.owners:
+        for disposition in owner.dispositions:
+            if disposition.path is None:
+                continue
+            if disposition.reason == RETIRED_EDITED_COPY_REASON:
+                kept.append(retired_edited_copy_warning(disposition.path))
+            elif disposition.state == "consent_required":
+                kept.append(
+                    f"Kept {disposition.path}: you edited it, so it was not updated. To take this release's version, delete it and re-run `spec-kitty init`."
+                )
+            elif (warning := warning_message(disposition)) is not None:
+                kept.append(warning)
+    for line in dict.fromkeys(kept):
+        _console.print(line, style="yellow", markup=False, soft_wrap=True)
+    # Skill folders installed above are listed in the .gitignore agent-files block (#6474).
+    warning = refresh_agent_block(project_path)
+    if warning:
+        _console.print(warning, style="yellow", markup=False, soft_wrap=True)
 
 
 def _record_cli_version(project_path: Path) -> tuple[str, str] | None:

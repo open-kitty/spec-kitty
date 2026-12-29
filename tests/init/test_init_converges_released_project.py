@@ -14,6 +14,8 @@ and knew seven merge drivers. Re-running ``init`` there must, with no upgrade:
 * remove the agent-profile copies that release generated from the pack it bundled,
   where the manifest proves them unchanged, and keep and name an edited one;
 * record this CLI's version in ``.kittify/metadata.yaml``;
+* bring the generated skills and agent files to what ``spec-kitty upgrade`` leaves,
+  keep and name a skill file the team edited, and stage no plugin bundle;
 * change nothing on a second run.
 
 Three further states are written by hand in the shape an earlier stable release left
@@ -87,9 +89,9 @@ def _released_project(tmp_path: Path) -> tuple[Path, dict[str, str]]:
     return project, env
 
 
-def _init(project: Path, env: Mapping[str, str]) -> subprocess.CompletedProcess[str]:
+def _cli(project: Path, env: Mapping[str, str], *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, "-m", "specify_cli", "init", ".", "--ai", "claude", "--non-interactive"],
+        [sys.executable, "-m", "specify_cli", *args],
         cwd=project,
         env=dict(env),
         text=True,
@@ -97,6 +99,10 @@ def _init(project: Path, env: Mapping[str, str]) -> subprocess.CompletedProcess[
         timeout=300,
         check=False,
     )
+
+
+def _init(project: Path, env: Mapping[str, str]) -> subprocess.CompletedProcess[str]:
+    return _cli(project, env, "init", ".", "--ai", "claude", "--non-interactive")
 
 
 def _ignored(project: Path, env: Mapping[str, str], path: str) -> bool:
@@ -172,6 +178,79 @@ def test_init_converges_a_released_3_2_7_project_and_a_second_run_changes_nothin
     assert "Removed" not in second_output
     assert "Recorded Spec Kitty" not in second_output
     assert _profile_copies(project) == {_EDITED_PROFILE}
+
+
+#: A skill this release still ships and one it retired, both present in the 3.2.7 fixture.
+#: The team edits one file of each: neither is provably Spec Kitty's any more.
+_EDITED_SKILL = ".claude/skills/spk-start-here/SKILL.md"
+_EDITED_RETIRED_SKILL = ".claude/skills/spk-team-sync/SKILL.md"
+#: What an agent reads: the generated skills and the two files that carry Spec Kitty's block.
+_AGENT_FILES = ("AGENTS.md", ".claude/CLAUDE.md")
+_TEAM_EDIT = b"\nOur team's own note.\n"
+
+
+def _agent_surface(project: Path) -> dict[str, bytes]:
+    """Every generated skill file and agent file of *project*, by relative path."""
+    files = [path for path in (project / ".claude" / "skills").rglob("*") if path.is_file()]
+    files += [project / name for name in _AGENT_FILES if (project / name).is_file()]
+    return {path.relative_to(project).as_posix(): path.read_bytes() for path in files}
+
+
+def _skill_names(surface: Mapping[str, bytes]) -> set[str]:
+    return {name.split("/")[2] for name in surface if name.startswith(".claude/skills/")}
+
+
+def test_init_leaves_the_skills_and_agent_files_that_upgrade_leaves(tmp_path: Path) -> None:
+    """The generated agent files after one ``init`` are the ones ``spec-kitty upgrade`` produces.
+
+    ``upgrade`` on a second copy of the same project is the reference, so the check holds
+    whatever this release ships. Both copies carry the same two team edits.
+    """
+    arms: dict[str, tuple[Path, dict[str, str]]] = {}
+    for arm in ("init", "upgrade"):
+        (tmp_path / arm).mkdir()
+        project, env = _released_project(tmp_path / arm)
+        for name in (_EDITED_SKILL, _EDITED_RETIRED_SKILL):
+            with (project / name).open("ab") as skill:
+                skill.write(_TEAM_EDIT)
+        arms[arm] = (project, env)
+    project, env = arms["init"]
+    before = _agent_surface(project)
+
+    first = _init(project, env)
+    assert first.returncode == 0, first.stdout + first.stderr
+    reference_project, reference_env = arms["upgrade"]
+    # `upgrade` exits 1 to report the kept edit, so its result is read from the project.
+    upgraded = _cli(reference_project, reference_env, "upgrade", "--yes")
+    assert _recorded_version(reference_project) == get_version(), upgraded.stdout + upgraded.stderr
+
+    after = _agent_surface(project)
+    reference = _agent_surface(reference_project)
+    assert sorted(after) == sorted(reference)
+    assert {name for name in after if after[name] != reference[name]} == set()
+    # The comparison means something: skills were retired, added and rewritten since 3.2.7.
+    assert _skill_names(before) - _skill_names(after), "no retired skill was removed"
+    assert _skill_names(after) - _skill_names(before), "no new skill was added"
+    assert any(after[name] != before[name] for name in after.keys() & before.keys() if name != _EDITED_SKILL), "no skill text was updated"
+
+    # The team's edits survive in both files and each is named.
+    output = " ".join(first.stdout.split())
+    for name in (_EDITED_SKILL, _EDITED_RETIRED_SKILL):
+        assert after[name] == before[name]
+        assert after[name].endswith(_TEAM_EDIT)
+        assert name in output, f"{name} was kept without being named"
+    # Optional plugin bundles are staged only on request, never by this step.
+    assert not (project / "dist").exists()
+
+    status = git(project, env, "status", "--porcelain", "--untracked-files=all").stdout
+    second = _init(project, env)
+    assert second.returncode == 0, second.stdout + second.stderr
+    assert _agent_surface(project) == after
+    assert git(project, env, "status", "--porcelain", "--untracked-files=all").stdout == status
+    assert not (project / "dist").exists()
+    second_output = " ".join(second.stdout.split())
+    assert "Brought this project's generated skills" not in second_output
+    assert _EDITED_SKILL in second_output
 
 
 #: Files Codex writes into its home; ``config.toml`` is the one the committed ignore block cannot cover.
