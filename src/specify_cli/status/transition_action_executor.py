@@ -189,10 +189,10 @@ def actions_on(lifecycle: RecordedLifecycle | None, source: str, target: str) ->
 
 def mission_lifecycle(feature_dir: Path) -> RecordedLifecycle | None:
     """The lifecycle a Mission's moves are decided by; ``None`` when its record cannot be read (a move refuses that by name)."""
-    from specify_cli.status.emit import _resolve_work_package_lifecycle  # noqa: PLC0415
+    from specify_cli.status.emit import resolve_work_package_lifecycle  # noqa: PLC0415
 
     try:
-        return _resolve_work_package_lifecycle(feature_dir)
+        return resolve_work_package_lifecycle(feature_dir)
     except TransitionError:
         return None
 
