@@ -371,10 +371,10 @@ def _resolve_planning_base_commit(main_repo: Path, mission_slug: str, target_bra
     """The target-branch commit immediately before this Mission's directory appeared (#7209).
 
     ``--skip-lanes`` synthesizes a manifest for a direct-on-target Mission that never recorded a
-    planning commit, so the evidence window (``planning_commit..target``) needs a base read from git.
+    planning commit, so the range of its own history (``planning_commit..target``) needs a base read from git.
     The one authority is :func:`specify_cli.lanes.planning_base.resolve_planning_base_commit`,
     anchored here on ``kitty-specs/<slug>/`` (``finalize-tasks`` anchors it on the WP task files,
-    #7210). Returns ``None`` when no base can be resolved, which keeps the fail-closed refusal.
+    #7210). Returns ``None`` when no base can be resolved.
     """
     from specify_cli.lanes.planning_base import mission_dir_pathspec, resolve_planning_base_commit
 
@@ -411,11 +411,8 @@ def _synthesize_no_lane_manifest(
     precondition will evaluate), never re-derived from a different source.
 
     ``planning_commit_sha`` is resolved from the target branch's own history
-    (:func:`_resolve_planning_base_commit`, #7209): without it
-    ``wp_evidence.lane_evidence_window`` returns ``None`` and the #6715 evidence
-    axis refuses ``EVIDENCE_WINDOW_UNCOMPUTABLE`` for every approved work package
-    on the one topology this flag exists to serve. An unresolvable base stays
-    ``None`` -- the axis then keeps refusing, fail closed.
+    (:func:`_resolve_planning_base_commit`, #7209), as ``finalize-tasks`` records it
+    for a Mission that has a ``lanes.json``. An unresolvable base stays ``None``.
     """
     from specify_cli.lanes.compute import PLANNING_LANE_ID
     from specify_cli.lanes.models import ExecutionLane, LanesManifest

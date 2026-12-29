@@ -23,7 +23,6 @@ from specify_cli.consolidation import wp_evidence
 from specify_cli.consolidation.entry_preflight import _synthesize_no_lane_manifest
 from specify_cli.lanes.compute import is_planning_lane
 from specify_cli.lanes.models import LanesManifest
-from specify_cli.status import materialize_snapshot, read_events
 from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox]
@@ -179,17 +178,6 @@ def _synthesized_manifest(fixture: DirectOnTarget) -> LanesManifest:
     )
 
 
-def _evaluate(repo: Path, feature_dir: Path, manifest: LanesManifest) -> wp_evidence.EvidenceReport:
-    snapshot = materialize_snapshot(feature_dir)
-    return wp_evidence.evaluate_evidence(
-        repo,
-        feature_dir,
-        manifest,
-        snapshot.work_packages or {},
-        events=lambda: read_events(feature_dir),
-    )
-
-
 # ---------------------------------------------------------------------------------------------
 # The base, and the window it produces
 # ---------------------------------------------------------------------------------------------
@@ -211,10 +199,8 @@ def test_synthesized_manifest_records_the_mission_start_boundary(tmp_path: Path)
     assert manifest.target_branch == TARGET_BRANCH
     planning_lane = manifest.lanes[0]
     assert is_planning_lane(planning_lane)
-    assert wp_evidence.lane_evidence_window(manifest, planning_lane) == (fixture.base_commit, TARGET_BRANCH)
 
-    window = wp_evidence.lane_evidence_window(manifest, planning_lane)
-    assert window is not None
+    window = (fixture.base_commit, TARGET_BRANCH)
     paths = wp_evidence.evidence_paths(fixture.repo, window, MISSION_SLUG)
     assert "src/impl.py" in paths  # the positive control: the probe sees real implementation
 
@@ -254,8 +240,7 @@ def test_synthesized_manifest_base_survives_a_single_commit_mission(tmp_path: Pa
     )
 
     assert manifest.planning_commit_sha == base_commit
-    window = wp_evidence.lane_evidence_window(manifest, manifest.lanes[0])
-    assert window is not None
+    window = (base_commit, TARGET_BRANCH)
     assert "src/impl.py" in wp_evidence.evidence_paths(repo, window, MISSION_SLUG)
 
 
@@ -268,13 +253,3 @@ def test_resolved_base_is_deterministic(tmp_path: Path) -> None:
 
     assert first.planning_commit_sha == second.planning_commit_sha
     assert first.planning_commit_sha != fixture.implementation_commit
-
-
-# ---------------------------------------------------------------------------------------------
-# The evidence axis through that window: admits the owned change, refuses everything else
-# ---------------------------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------------------------
-# Fail closed: no base, no window, no silence
-# ---------------------------------------------------------------------------------------------

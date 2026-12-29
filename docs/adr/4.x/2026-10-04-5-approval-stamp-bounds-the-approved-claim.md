@@ -652,6 +652,14 @@ commit is not on the branch any more:
   branch's commits;
 - a planning work package claimed before planning moves were stamped.
 
+The guard also refuses where no window was ever recorded: a claim whose capture failed, a claim made
+before the lane branch existed, and a Mission with no `lanes.json`, which `consolidate --skip-lanes`
+serves. Such a work package can be forced into review and approved, and `consolidate` then judges its
+content by the approval-stamp bound and lists the gap, as before. But `consolidate` records
+`approved -> done` unforced, so under a lifecycle that declares the guard on that edge (Open Packs
+v0.6.0) the run stops there and rolls back. Move the work package to `done` first, with
+`move-task <WP> --to done --force --note "<why>" --done-override-reason "<why>"`, then consolidate. A Mission recorded from an earlier definition is not affected.
+
 The routes are those the refusal prints: claim the work package again and commit its change after that
 claim, or move it with `--force` and a note. Force bridges the guard on a declared edge only, is
 recorded, and does not stand in for a review.

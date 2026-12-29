@@ -28,12 +28,14 @@ regression is scoped entirely to whether the SECOND claim carries a fresh
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
 from specify_cli.acceptance import collect_feature_summary
+from specify_cli.status.actor import compose_status_actor
 from specify_cli.status.emit import (
     build_claim_policy_metadata,
     emit_inner_state_changed,
@@ -98,7 +100,28 @@ def _reset_to_planned(ctx: FlatTopologyContext) -> None:
     ctx.status_events_path.write_text(json.dumps(seed) + "\n", encoding="utf-8")
 
 
+#: The structured actors a real writer records: ``review-independent`` reads the role and the tool.
+_IMPLEMENTER = compose_status_actor(role="implementer", tool="impl-alice", binding=None)
+_REVIEWER = compose_status_actor(role="reviewer", tool="reviewer-carl", binding=None)
+
+
+def _declare_owned_files(ctx: FlatTopologyContext) -> None:
+    """WP01 owns ``src/wp01/**``, declared before its claim, as ``finalize-tasks`` leaves it."""
+    task = ctx.primary_feature_dir / "tasks" / f"{_WP_ID}.md"
+    task.write_text(task.read_text(encoding="utf-8").replace("subtasks: []\n", "subtasks: []\nowned_files:\n  - src/wp01/**\n", 1), encoding="utf-8")
+
+
+def _commit_owned_change(ctx: FlatTopologyContext, content: str) -> None:
+    """The implementer's work after the claim, on the branch a commit-to-target Mission writes to."""
+    path = ctx.repo / "src" / "wp01" / "impl.py"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"# {content}\n", encoding="utf-8")
+    for command in (["add", "src"], ["commit", "-qm", f"feat(WP01): {content}"]):
+        subprocess.run(["git", "-C", str(ctx.repo), *command], check=True, capture_output=True)
+
+
 def _drive_from_planned(ctx: FlatTopologyContext, feature_dir: Path, slug: str) -> None:
+    _declare_owned_files(ctx)
     # 1. planned -> claimed: the ORIGINAL implementer claim — carries --agent.
     emit_status_transition(
         TransitionRequest(
@@ -106,7 +129,7 @@ def _drive_from_planned(ctx: FlatTopologyContext, feature_dir: Path, slug: str) 
             mission_slug=slug,
             wp_id=_WP_ID,
             to_lane="claimed",
-            actor="impl-alice",
+            actor=_IMPLEMENTER,
             policy_metadata=build_claim_policy_metadata(11111, "2026-09-20T00:00:01+00:00", "impl-alice"),
         )
     )
@@ -117,10 +140,11 @@ def _drive_from_planned(ctx: FlatTopologyContext, feature_dir: Path, slug: str) 
             mission_slug=slug,
             wp_id=_WP_ID,
             to_lane="in_progress",
-            actor="impl-alice",
+            actor=_IMPLEMENTER,
             workspace_context="worktree",
         )
     )
+    _commit_owned_change(ctx, "first")
     # 3. in_progress -> for_review
     emit_status_transition(
         TransitionRequest(
@@ -128,7 +152,7 @@ def _drive_from_planned(ctx: FlatTopologyContext, feature_dir: Path, slug: str) 
             mission_slug=slug,
             wp_id=_WP_ID,
             to_lane="for_review",
-            actor="impl-alice",
+            actor=_IMPLEMENTER,
             implementation_evidence_present=True,
         )
     )
@@ -139,7 +163,7 @@ def _drive_from_planned(ctx: FlatTopologyContext, feature_dir: Path, slug: str) 
             mission_slug=slug,
             wp_id=_WP_ID,
             to_lane="in_review",
-            actor="reviewer-carl",
+            actor=_REVIEWER,
         )
     )
     # 5. in_review -> planned: REJECT with review feedback (a real, forced rollback).
@@ -149,7 +173,7 @@ def _drive_from_planned(ctx: FlatTopologyContext, feature_dir: Path, slug: str) 
             mission_slug=slug,
             wp_id=_WP_ID,
             to_lane="planned",
-            actor="reviewer-carl",
+            actor=_REVIEWER,
             force=True,
             reason="review-feedback: needs rework before approval",
             review_result=ReviewResult(
@@ -166,7 +190,7 @@ def _drive_from_planned(ctx: FlatTopologyContext, feature_dir: Path, slug: str) 
         feature_dir,
         _WP_ID,
         WPInnerStateDelta(release_runtime_claim=True),
-        actor="reviewer-carl",
+        actor=_REVIEWER,
         mission_slug=slug,
     )
     # 6. Re-review: planned -> claimed -> in_progress -> for_review, NO --agent
@@ -177,7 +201,7 @@ def _drive_from_planned(ctx: FlatTopologyContext, feature_dir: Path, slug: str) 
             mission_slug=slug,
             wp_id=_WP_ID,
             to_lane="claimed",
-            actor="impl-alice",
+            actor=_IMPLEMENTER,
         )
     )
     emit_status_transition(
@@ -186,17 +210,18 @@ def _drive_from_planned(ctx: FlatTopologyContext, feature_dir: Path, slug: str) 
             mission_slug=slug,
             wp_id=_WP_ID,
             to_lane="in_progress",
-            actor="impl-alice",
+            actor=_IMPLEMENTER,
             workspace_context="worktree",
         )
     )
+    _commit_owned_change(ctx, "rework")
     emit_status_transition(
         TransitionRequest(
             feature_dir=feature_dir,
             mission_slug=slug,
             wp_id=_WP_ID,
             to_lane="for_review",
-            actor="impl-alice",
+            actor=_IMPLEMENTER,
             implementation_evidence_present=True,
         )
     )
@@ -206,7 +231,7 @@ def _drive_from_planned(ctx: FlatTopologyContext, feature_dir: Path, slug: str) 
             mission_slug=slug,
             wp_id=_WP_ID,
             to_lane="in_review",
-            actor="reviewer-carl",
+            actor=_REVIEWER,
         )
     )
     # 7. Approve: in_review -> approved, NO --agent.
@@ -216,7 +241,7 @@ def _drive_from_planned(ctx: FlatTopologyContext, feature_dir: Path, slug: str) 
             mission_slug=slug,
             wp_id=_WP_ID,
             to_lane="approved",
-            actor="reviewer-carl",
+            actor=_REVIEWER,
             review_result=ReviewResult(
                 reviewer="reviewer-carl",
                 verdict="approved",

@@ -15,6 +15,7 @@ import subprocess
 
 import json
 import logging
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -404,7 +405,7 @@ def test_planning_lane_records_its_wp_window_at_its_write_branch(flat_mission: F
     seed_wp_to_planned(flat_mission.primary_feature_dir, "WP01", slug=flat_mission.slug)
     head = subprocess.run(["git", "-C", str(flat_mission.repo), "rev-parse", "refs/heads/main"], check=True, capture_output=True, text=True).stdout.strip()
 
-    assert read_lane_head(repo_root=flat_mission.repo, mission_slug=flat_mission.slug, wp_id="WP01") == LaneHeadReading.of_sha(head)
+    assert read_lane_head(repo_root=flat_mission.repo, mission_slug=flat_mission.slug, wp_id="WP01") == replace(LaneHeadReading.of_sha(head), planning_lane=True)
     event = _emit(flat_mission, "claimed")
 
     assert event.policy_metadata is not None and event.policy_metadata[WP_WINDOW_KEY] == {"schema_version": 1, "open_sha": head}

@@ -191,7 +191,8 @@ def test_unstamped_single_branch_approval_warns(minted_template: tuple[Path, str
 
     _implement(repo, slug, "WP01", "m1", "T1")
     _to_claimed_review(slug, "WP01")
-    code, out = _emit(slug, "WP01", "approved", "bob", "--review-result-json", _REVIEW)
+    # Without a recorded window ``implementation-ready`` refuses the unforced verdict, so the reviewer forces it.
+    code, out = _emit(slug, "WP01", "approved", "bob", "--review-result-json", _REVIEW, "--force", "--reason", "reviewed; no window was recorded")
     assert code == 0, out
     assert _UNSTAMPED.format(wp="WP01") in out
 

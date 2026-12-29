@@ -12,6 +12,7 @@ fixture ERRORS instead of reading as a verdict.
 from __future__ import annotations
 
 import json
+import subprocess
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -19,6 +20,7 @@ from typing import Any
 import pytest
 
 from specify_cli.lanes.persistence import read_lanes_json
+from tests._support.mission_definition import record_without_guards
 from tests.consolidation import characterization_support as cs
 from tests.consolidation.resume_frozen_anchors_support import fixture_phase, require
 from tests.terminus.rollback_harness import ref_shas
@@ -30,10 +32,23 @@ MOVED = "LANE_MOVED_AFTER_APPROVAL"
 FORECAST_REFUSED = "CLAIM_REFUSED_FORECAST"
 LANE = "lane-a"
 
+
+def _single_branch_without_the_evidence_guard(directory: Path) -> cs.ShapeMission:
+    """A Mission recorded before Open Packs v0.6.0 declared ``implementation-ready``, the kind that carries window gaps.
+
+    That guard refuses ``approved -> done`` without a recorded window, so under v0.6.0 the run would
+    stop there; the gap report and the bound's verdict are the subject here.
+    """
+    mission = cs.build_shape(directory, "single_branch")
+    record_without_guards(mission.repo / "kitty-specs" / mission.slug, ("implementation-ready",))
+    subprocess.run(["git", "-C", str(mission.repo), "commit", "-qam", "test: record the earlier definition"], check=True, capture_output=True)
+    return mission
+
+
 _TEMPLATES: dict[str, Callable[[Path], cs.ShapeMission]] = {
     "plain": lambda d: cs.build_two_wp_lane(d, mid8="01M6YBA0"),
     "stray": lambda d: cs.build_two_wp_lane(d, mid8="01M6YBA1", stray_between=True),
-    "single_branch": lambda d: cs.build_shape(d, "single_branch"),
+    "single_branch": _single_branch_without_the_evidence_guard,
 }
 
 
