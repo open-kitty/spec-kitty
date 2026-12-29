@@ -18,6 +18,7 @@ from runtime.next.decision import DecisionKind
 from runtime.next.runtime_bridge import decide_next_via_runtime
 from specify_cli import app as cli_app
 from specify_cli.consolidation.entry_preflight import _refuse_unreadable_charter_pointer
+from tests._support.default_mission_journey import Journey, git, start_default_mission
 from tests.runtime._next_mission_scaffold import advance_to_step, scaffold_custom_analyze_mission
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -86,3 +87,33 @@ def test_consolidate_refuses_in_its_entry_preflight(tmp_path: Path, capsys: pyte
 
     assert refused.value.exit_code == 1
     assert _CODE in capsys.readouterr().out
+
+
+def _refs_and_checkouts(journey: Journey) -> tuple[str, str]:
+    """Every branch tip and the checkouts git knows, with what is uncommitted in the repository root checkout."""
+    return git(journey.repo, "for-each-ref", "refs/heads"), git(journey.repo, "worktree", "list") + git(journey.repo, "status", "--porcelain")
+
+
+def test_implement_and_move_task_change_nothing(tmp_path: Path) -> None:
+    """Each records its move after a commit or a new checkout, so neither may start work it could not record."""
+    journey = start_default_mission(tmp_path, {"WP01": "src/one/**"})
+    pointer = journey.repo / ".kittify" / "charter" / "charter-service.json"
+
+    _break_pointer(journey.repo)
+    before = _refs_and_checkouts(journey)
+    refused = journey.sk("implement", "WP01", "--mission", journey.slug)
+    assert refused.returncode == 1 and _CODE in refused.stdout, refused.stdout + refused.stderr
+    assert _refs_and_checkouts(journey) == before
+    pointer.unlink()
+    assert journey.lanes() == {"WP01": "planned"}
+
+    journey.sk("agent", "action", "implement", "WP01", "--agent", "claude", "--mission", journey.slug, check=True)
+    feedback = tmp_path / "feedback.md"
+    feedback.write_text("Rework the module.\n", encoding="utf-8")
+    _break_pointer(journey.repo)
+    before = _refs_and_checkouts(journey)
+    refused = journey.sk("agent", "tasks", "move-task", "WP01", "--to", "planned", "--review-feedback-file", str(feedback), "--mission", journey.slug)
+    assert refused.returncode == 1 and _CODE in refused.stdout + refused.stderr, refused.stdout + refused.stderr
+    assert _refs_and_checkouts(journey) == before
+    pointer.unlink()
+    assert journey.lanes() == {"WP01": "in_progress"}

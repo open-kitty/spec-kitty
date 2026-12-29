@@ -49,10 +49,7 @@ fragment-level proof), separate from the transaction's HEAD-based legacy overrid
 from __future__ import annotations
 
 import json
-import subprocess
-from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -68,7 +65,6 @@ from specify_cli.coordination.surface_resolver import (
 )
 from specify_cli.core.paths import get_main_repo_root, resolve_canonical_root
 from specify_cli.lanes.persistence import resolve_lanes_dir
-from specify_cli.status.aggregate import MissionStatus
 from specify_cli.status.store import _SlugResolver
 from specify_cli.workspace.root_resolver import resolve_status_lock_root
 
@@ -186,111 +182,6 @@ def _stage_flat_status_event(primary: PrimaryTopology) -> Path:
 # ---------------------------------------------------------------------------
 # The keystone: full MissionStatus.save end-to-end path on the flat topology
 # ---------------------------------------------------------------------------
-
-
-def test_flat_save_writes_target_branch_via_full_save_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """KEYSTONE (NFR-006 / SC-008): the full save path commits to base == target_branch.
-
-    Drives ``MissionStatus.load(...).save(...)`` end-to-end on a real
-    single-branch repo (full ULID, no coord, no lanes), from the repo root with
-    HEAD on ``main`` (the base) — i.e. ``git HEAD == target_branch == base``.
-
-    This is the test that reveals whether the simple case genuinely writes
-    ``target_branch``: it observes the value spec-kitty actually commits via the
-    ``BookkeepingTransaction`` legacy path (the seam that bypasses
-    ``_identity_for_request``). In the pure flat case the legacy-override reading
-    HEAD SHOULD yield ``target_branch`` because HEAD == base — and we assert it
-    does, plus that the committed artifact lands on ``target_branch`` itself.
-
-    If the receipt's ``destination_ref`` were to DIVERGE from ``target_branch``
-    here, that would be a real NFR-006 failure (the flat case is the one place it
-    must NOT diverge) — this assertion is the binding guard for that.
-    """
-    primary = _build_flat_save_mission(tmp_path)
-    # The flat invariant: the single working branch IS the base; HEAD == base ==
-    # target_branch (no separate lane/coord branch — the flat collapse).
-    _stage_flat_status_event(primary)
-    # Drive WITHOUT cd-ing anywhere off-target and WITHOUT an explicit repo_root
-    # threading (paula's trap): the operator stands in the flat checkout on base.
-    monkeypatch.chdir(primary.repo_root)
-
-    ms = MissionStatus.load(repo_root=primary.repo_root, mission_slug=primary.mission_slug)
-    # The flat mission is legacy-topology (no coordination_branch) — the same
-    # topology that exercises the BookkeepingTransaction HEAD-reading override.
-    assert ms.topology == "legacy"
-    assert ms.coordination_branch is None
-    assert ms.mission_id == primary.mission_id  # full 26-char ULID, no fabrication
-
-    receipt = ms.save(operation="keystone-flat-save")
-
-    # The write/merge-target == target_branch (the base) — NOT a coord/lane ref.
-    # In the flat case HEAD == base, so the legacy-override (which reads
-    # ``git symbolic-ref HEAD``) yields the base too: byte-identical to the
-    # historical pre-lane flat path (NFR-006/SC-008). It is NOT a coord branch.
-    assert receipt.destination_ref == primary.target_branch
-    assert "-coord" not in receipt.destination_ref
-    assert "-lane-" not in receipt.destination_ref
-    # The artifact really committed onto target_branch (observable, not a vibe):
-    committed = subprocess.run(
-        [
-            "git",
-            "-C",
-            str(primary.repo_root),
-            "show",
-            f"{primary.target_branch}:{KITTY_SPECS}/{primary.mission_slug}/status.events.jsonl",
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
-    # The committed event carries the pre-lane flat shape (the observable baseline).
-    persisted = json.loads(committed.strip())
-    assert persisted["event_id"] == _KEYSTONE_EVENT_ID
-    assert persisted["to_lane"] == "claimed"
-    # Pre-lane flat event shape: no coordination/lane routing fields leaked in.
-    assert "coordination_branch" not in persisted
-    assert "lane" not in persisted
-
-    # The write landed in the primary checkout worktree — NOT a coord worktree.
-    assert receipt.worktree_root.resolve() == primary.repo_root.resolve()
-    assert ".worktrees" not in receipt.worktree_root.resolve().parts
-
-
-def test_flat_save_touches_zero_worktree_or_coord_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """KEYSTONE (NFR-006 / SC-007): the captured path-set has ZERO coord/lane entries.
-
-    Renata S-1 — "byte-identical to pre-lane" needs an OBSERVABLE baseline, not a
-    spot-check. We capture the SET of filesystem paths the full save path opens
-    for writing (via ``pathlib.Path.open`` interception) and assert NONE is under
-    ``.worktrees/`` or any coordination surface. The flat topology must touch
-    only the primary checkout.
-    """
-    primary = _build_flat_save_mission(tmp_path)
-    _stage_flat_status_event(primary)
-    monkeypatch.chdir(primary.repo_root)
-
-    opened_for_write: list[Path] = []
-    # ``Path.open`` is heavily overloaded; capture it as a plain callable so the
-    # pass-through wrapper does not have to satisfy every typed overload.
-    real_open: Callable[..., Any] = Path.open
-
-    def _tracking_open(self: Path, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
-        if any(flag in mode for flag in ("w", "a", "x", "+")):
-            opened_for_write.append(self.resolve())
-        return real_open(self, mode, *args, **kwargs)
-
-    monkeypatch.setattr(Path, "open", _tracking_open)
-
-    ms = MissionStatus.load(repo_root=primary.repo_root, mission_slug=primary.mission_slug)
-    ms.save(operation="keystone-flat-pathset")
-
-    # Assert on the captured path-SET (not a spot-check): zero coord/lane writes.
-    worktree_writes = [p for p in opened_for_write if ".worktrees" in p.parts]
-    assert worktree_writes == [], f"flat-topology save must touch ZERO .worktrees/coord paths; got: {worktree_writes}"
-    # And every write that DID happen lives under the primary checkout root.
-    repo_root = primary.repo_root.resolve()
-    stray = [p for p in opened_for_write if repo_root not in p.parents and p != repo_root]
-    assert stray == [], f"flat-topology save wrote outside the primary checkout: {stray}"
 
 
 # ---------------------------------------------------------------------------

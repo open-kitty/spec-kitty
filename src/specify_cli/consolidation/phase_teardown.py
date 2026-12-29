@@ -72,10 +72,8 @@ from specify_cli.consolidation.bookkeeping_projection import (
     _post_checkpoint_mission_paths,
     _project_status_bookkeeping_to_target,
     _resolve_ref_sha,
-    AliasStatusEventsNotPreserved,
     LateProjectionRefusalKind,
     LateProjectionRefused,
-    assert_alias_events_preserved,
     assert_late_window_landed,
     project_late_gate_matrix_commits,
     unlanded_topic_primary_paths,
@@ -897,41 +895,6 @@ def _late_projection_refusal(branch: str, target: str, refused: LateProjectionRe
     )
 
 
-COORD_STATUS_FOLD_SUBJECT = "chore({slug}): fold coordination status before flatten (#3272)"
-
-
-def _fold_coord_status_before_flatten(run: _MergeRunState) -> None:
-    """Commit every coord status event to the primary corpus before deleting its branch.
-
-    Reads the coordination worktree's WORKING-TREE log (``run.feature_dir``), not the
-    committed coordination tip, so uncommitted seed events are folded too. A git, alias-proof or
-    I/O failure is wrapped as :class:`CoordinationTeardownError` (branch kept);
-    any other error, notably a workflow-mutation policy refusal, propagates unchanged.
-    """
-    source = run.feature_dir / "status.events.jsonl"
-    target = run.target_feature_dir / "status.events.jsonl"
-    if source == target or not source.is_file() or not source.read_bytes().strip():
-        return
-    target_branch = run.lanes_manifest.target_branch
-    try:
-        events_path, status_path = _project_status_bookkeeping_to_target(
-            main_repo=run.main_repo,
-            mission_slug=run.mission_slug,
-            status_feature_dir=run.feature_dir,
-        )
-        assert_alias_events_preserved(alias_events_path=source, primary_events_path=events_path)
-        paths = [events_path, status_path]
-        if _paths_have_status_changes(run.main_repo, paths):
-            _commit_projection_and_carry(run, paths, COORD_STATUS_FOLD_SUBJECT.format(slug=run.mission_slug))
-            console.print(f"  Folded the coordination status onto {target_branch} before teardown")
-    except (GitCommandError, AliasStatusEventsNotPreserved, OSError) as exc:
-        raise CoordinationTeardownError(
-            f"coordination status could not be folded onto {target_branch!r} ({escape(str(exc))}); "
-            f"branch {run.lanes_manifest.mission_branch!r} was NOT deleted and the mission's coordination marker was left intact. "
-            "Re-run `spec-kitty consolidate --resume` once the cause is fixed."
-        ) from exc
-
-
 def _teardown_coord_worktree(run: _MergeRunState) -> str | None:
     """Coordination worktree teardown (WP07/FR-016/SC-10).
 
@@ -1171,7 +1134,6 @@ def _teardown_coordination_triple(run: _MergeRunState) -> None:
     # the persist/worktree-destroy legs. A commit landing in between survives.
     _refuse_unlanded_topic_primary(run)
     _land_late_coordination_commits(run)
-    _fold_coord_status_before_flatten(run)
     _refuse_unlanded_pre_landing_commits_clearing_landed_ref(run)
     pre_teardown_tip = _mission_branch_tip(run)
     approved_tip = _teardown_coord_worktree(run) or pre_teardown_tip

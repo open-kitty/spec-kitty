@@ -50,7 +50,6 @@ from specify_cli.status.read_client import History
 from tests._perf_helpers import assert_timing_budget
 from tests._support.ledger_harness import PredeterminedLedger
 from tests._support.served_rows import serve_self_approvals
-from tests._support.status_seed import seed_status_rows
 
 # ---------------------------------------------------------------------------
 # Fixture helpers
@@ -274,18 +273,6 @@ class TestFindingsClassification:
         (evidence,) = [ref for ref in record.evidence_refs if ref.id in finding.evidence_refs]
         assert (evidence.kind, evidence.path) == ("event_range", None), "the row is in the Mission's ledger, not in a file"
         assert evidence.range
-
-    def test_a_missing_ledger_is_a_gap_in_the_self_review_evidence(self, tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
-        feature_dir = tmp_path / "kitty-specs" / "demo"
-        feature_dir.mkdir(parents=True)
-        (feature_dir / "meta.json").write_text(json.dumps({"mission_id": "01J6XW9KQT7M0YB3N4R5CQZ2EX", "mission_slug": "demo"}), encoding="utf-8")
-        record_mission_type(feature_dir)
-        seed_status_rows(feature_dir, [{"wp_id": "WP01", "from_lane": "in_review", "to_lane": "approved", "actor": "user", "event_id": "e1"}])
-
-        record = generate_retrospective("demo", default_policy(), tmp_path)
-
-        (gap,) = [f for f in record.gaps if f.summary == "Self-review evidence is unavailable"]
-        assert gap.details is not None and "cannot be determined" in gap.details
 
     def test_single_arbiter_override_details_do_not_read_as_recurring(self) -> None:
         """#4065: a first and only arbiter override must not read as a

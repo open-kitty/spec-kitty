@@ -221,9 +221,9 @@ def _seed_companions(feature_dir: Path, wp_id: str, *, agent: str, model: str, p
     regression observable end to end.
     """
     from specify_cli.status.models import InnerStateChanged, WPInnerStateDelta
-    from specify_cli.status.store import append_annotations_atomic_verified
+    from tests._support.status_seed import seed_status_events
 
-    append_annotations_atomic_verified(
+    seed_status_events(
         feature_dir,
         [
             InnerStateChanged(

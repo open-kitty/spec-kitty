@@ -569,7 +569,7 @@ def test_accept_diagnose_json_refuses_corrupt_status_log(feature_repo: Path, mis
 
     assert result.exit_code == 1, result.output
     payload = json.loads(result.stdout)
-    assert "Status event log is corrupted" in payload["error"], payload
+    assert "could not be read" in payload["error"], payload
     assert "skipped_checks" not in payload, "no partial readiness report is promised for an unreadable log"
     assert run(["git", "rev-parse", "HEAD"], cwd=feature_repo).stdout == before_head
     assert run(["git", "status", "--short"], cwd=feature_repo).stdout == ""

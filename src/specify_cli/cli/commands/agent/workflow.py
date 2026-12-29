@@ -62,12 +62,11 @@ import logging
 import subprocess
 import contextlib
 from pathlib import Path
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Annotated, NamedTuple
 
 import typer
 
-from kernel.git import GitCommandError, status_entries
 
 if TYPE_CHECKING:
     from rich.console import Console
@@ -75,29 +74,21 @@ if TYPE_CHECKING:
     from mission_runtime import PlacementSeam
     from specify_cli.bulk_edit.gate import DiffCheckResult
     from specify_cli.review.wp_range import WpReviewRange
-    from specify_cli.coordination.transaction import BookkeepingTransaction
     from specify_cli.git.origin_freshness import ReviewLaneAction
     from specify_cli.invocation.record import OpStartedEvent
 
 from specify_cli.cli.commands._owned_checkout import owned_checkout_option
-from specify_cli.cli.commands.agent.tasks import _collect_status_artifacts  # noqa: F401 -- late-bound via workflow_executor._wf() / patched by tests
 from specify_cli.cli.commands.implement import implement as top_level_implement
 from specify_cli.cli.commands.implement_claim import dispatched_claim_identity
 from specify_cli.cli.selector_resolution import resolve_mission_handle
 from specify_cli.core.governance_provider import one_consultation_per_operation
-from specify_cli.coordination.types import CommitReceipt
 from specify_cli.core.paths import get_feature_target_branch, get_main_repo_root, is_worktree_context, locate_project_root  # noqa: F401 -- late-bound via workflow_executor._wf() / patched by tests
-from mission_runtime import CommitTarget, MissionArtifactKind, is_primary_artifact_kind, kind_for_mission_file
-from specify_cli.core.commit_guard import GuardCapability
-from specify_cli.git import safe_commit
-from specify_cli.git.commit_helpers import SafeCommitRecoveryFailed, SafeCommitStagedTreeUnchanged
-from specify_cli.git.merge_conclusion import run_committing_op
+from mission_runtime import CommitTarget, MissionArtifactKind
 from specify_cli.lanes.incorporate import INCORPORATE_CONFLICT_EXIT, IncorporateOutcome, IncorporateRefused, SiblingStamp
 from specify_cli.mission_metadata import resolve_mission_identity
 from specify_cli.review.cycle import next_review_feedback_source_path
 from specify_cli.status import feature_status_lock  # noqa: F401 -- late-bound via workflow_executor._wf() / patched by tests
 from specify_cli.status import FeatureStatusLockTimeoutError, Lane
-from specify_cli.status import RollbackOutcome, RollbackPoint, rollback_io_failure, rollback_status_artifacts
 from specify_cli.status import (
     ResolvedBinding,
     read_wp_frontmatter,
@@ -115,10 +106,9 @@ from specify_cli.workspace.context import (
 
 # WP02 (coord-authority-trio-degod-01KX7094, T013): pieces of the former god
 # functions now live in workflow_cores.py / workflow_executor.py and are
-# imported from there directly. Only five names are still re-exported here,
-# each marked ``noqa: F401``: ``_collect_status_artifacts``,
-# ``is_worktree_context``, ``feature_status_lock``, ``locate_work_package`` and
-# ``_commit_workflow_change``. workflow_executor reads them late through
+# imported from there directly. Only three names are still re-exported here,
+# each marked ``noqa: F401``: ``is_worktree_context``, ``feature_status_lock``
+# and ``locate_work_package``. workflow_executor reads them late through
 # ``_wf()``, so ``monkeypatch.setattr(workflow, "<name>", ...)`` intercepts
 # them. Everything else is imported frozen by workflow_executor, so patching
 # it on this module would be vacuous: import and patch it at its home module.
@@ -131,7 +121,6 @@ from specify_cli.cli.commands.agent.workflow_cores import (
     wp_owned_files,
 )
 from specify_cli.cli.commands.agent.workflow_executor import (
-    commit_workflow_change as _commit_workflow_change,  # noqa: F401 -- late-bound via workflow_executor._wf() / patched by tests
     ensure_workspace_materialized as _ensure_workspace_materialized,
     guard_repo_root_claim as _guard_repo_root_claim,
 )
@@ -142,25 +131,6 @@ from specify_cli.cli.commands.agent.workflow_executor import (
 from specify_cli.cli.commands.agent import workflow_executor as _executor
 
 logger = logging.getLogger(__name__)
-
-_STATUS_EVENTS_FILENAME = "status.events.jsonl"
-_STATUS_FILENAME = "status.json"
-
-
-# ---------------------------------------------------------------------------
-# WP06 T027/T029 -- BookkeepingTransaction routing helpers
-# ---------------------------------------------------------------------------
-#
-# These small helpers centralize the policy: when the mission has a
-# coordination_branch in meta.json (post-WP03 missions), every lifecycle
-# write is routed through BookkeepingTransaction so the event-log append
-# is atomically reversible on commit failure (FR-010, fixes #1348).
-# Legacy missions fall back to the bare safe_commit path that WP08 will
-# replace.
-
-# Module-level accumulator of CommitReceipts for the T029 terminal
-# summary. Reset by each top-level invocation.
-_WORKFLOW_COMMIT_RECEIPTS: list[dict[str, object]] = []
 
 
 class _GateTopology(NamedTuple):
@@ -174,8 +144,6 @@ class _GateTopology(NamedTuple):
     #: The lane branch's (or ``single_branch`` write branch's) live head, ``None`` when it has none.
     live_head: str | None
     mission_dir_name: str
-    #: The planning write branch when the status events sit on another branch (ruling Q10's case), else ``None``.
-    planning_branch_apart: str | None
 
 
 class _GateWindow(NamedTuple):
@@ -261,9 +229,6 @@ def _bulk_edit_review_window(repo_root: Path, mission_slug: str, wp_id: str) -> 
     # range touches, and the unscoped commit listing (bookkeeping excluded) is what "empty" means.
     review_range = resolve_wp_review_range(repo_root, mission_slug, wp_id, owned_files=())
     topology = _review_gate_topology(repo_root, mission_slug, wp_id)
-    planning_branch = _planning_branch_without_range(review_range, topology)
-    if planning_branch is not None and topology is not None:
-        return _planning_lane_window(repo_root, topology.mission_dir_name, planning_branch, mission_slug, wp_id)
     facts = ReviewRangeFacts(
         base=review_range.base,
         tip=review_range.tip,
@@ -303,19 +268,6 @@ def _status_surface_unreadable_refusal(wp_id: str, mission_slug: str) -> str:
     )
 
 
-def _planning_branch_without_range(review_range: WpReviewRange, topology: _GateTopology | None) -> str | None:
-    """The planning branch in exactly ruling Q10's case (an unstamped work package, events apart from its work, no range), else ``None``.
-
-    Every other missing range keeps the range owner's own refusal (``no_submission``, an
-    unresolvable SHA, ...), so this never stands in for a range that should exist.
-    """
-    if topology is None or topology.single_branch or topology.lane_stamped:
-        return None
-    if review_range.base is not None or review_range.gap != "not_recorded":
-        return None
-    return topology.planning_branch_apart
-
-
 def _review_gate_topology(repo_root: Path, mission_slug: str, wp_id: str) -> _GateTopology | None:
     """The Mission facts the gate reads beside the range, or ``None`` when the status surface cannot be read.
 
@@ -324,7 +276,6 @@ def _review_gate_topology(repo_root: Path, mission_slug: str, wp_id: str) -> _Ga
     from mission_runtime import is_single_branch
     from specify_cli.lanes.single_branch_landing import is_commit_to_target_meta
     from specify_cli.mission_metadata import load_meta_or_empty
-    from specify_cli.review.wp_range import planning_branch_apart_from_status
     from specify_cli.status import read_lane_head, resolve_status_read
 
     try:
@@ -339,87 +290,7 @@ def _review_gate_topology(repo_root: Path, mission_slug: str, wp_id: str) -> _Ga
         lane_stamped=bool(reading.on_own_branch),
         live_head=reading.sha,
         mission_dir_name=surface.mission_dir_name,
-        planning_branch_apart=planning_branch_apart_from_status(surface),
     )
-
-
-def _planning_lane_window(repo_root: Path, mission_dir_name: str, branch: str, mission_slug: str, wp_id: str) -> _GateWindow | str:
-    """A planning-lane work package's window in ruling Q10's case (#7726): claim base .. *branch* head.
-
-    Its work is committed on its planning write branch *branch*, named from ``meta.json`` (never
-    whatever the reviewer has checked out), from its recorded claim base (``refs/spec-kitty/wp-base/
-    <mission>/<wp>``, written where the work package was claimed). Others commit to that branch
-    too, so only the non-merge first-parent commits' paths are judged (ruling B). No wider base
-    stands in for a missing claim base: the refusal names what is missing.
-    """
-    from specify_cli.bulk_edit.gate import BULK_EDIT_REVIEW_RANGE_EMPTY, BULK_EDIT_REVIEW_RANGE_UNAVAILABLE
-    from specify_cli.lanes.claim_base import read_claim_base
-    from specify_cli.review.wp_range import bookkeeping_pathspecs, mission_bookkeeping_pathspecs
-
-    prefix = f"{BULK_EDIT_REVIEW_RANGE_UNAVAILABLE}: the bulk-edit review gate cannot judge planning-lane work package {wp_id}:"
-    base = read_claim_base(repo_root, mission_dir_name, wp_id)
-    if base is None:
-        return (
-            f"{prefix} no claim base is recorded in this clone (it is written where the work package was claimed). "
-            f"Review it in the clone that claimed it, or claim it here with "
-            f"`spec-kitty agent action implement {wp_id} --mission {mission_slug}` before its work, then retry."
-        )
-    head = _commit_of(repo_root, f"refs/heads/{branch}")
-    if head is None or not _is_ancestor(repo_root, base, head):
-        return (
-            f"{prefix} its planning branch {branch!r} is absent here or does not descend from its claim base "
-            f"{base[:12]}. Fetch or check out {branch!r} with the work package's commits, then retry."
-        )
-    excludes = bookkeeping_pathspecs(mission_dir_name)
-    count = _count_commits(repo_root, base, head, excludes)
-    if count is None:
-        return f"{prefix} the commits of {base[:12]}..{head[:12]} on {branch!r} could not be listed. Check that the repository is readable, then retry."
-    if count == 0:
-        return (
-            f"{BULK_EDIT_REVIEW_RANGE_EMPTY}: the bulk-edit review gate has nothing to judge for {wp_id}: "
-            f"{base[:12]}..{head[:12]} on {branch!r} holds no commit outside Mission bookkeeping."
-        )
-    # Count with the full bookkeeping set (EMPTY), judge with the Mission's own files only, so a
-    # ``.kittify/`` edit the occurrence map forbids is still judged.
-    return _GateWindow(base=base, head=head, excludes=mission_bookkeeping_pathspecs(mission_dir_name), first_parent_only=True)
-
-
-def _commit_of(repo_root: Path, ref: str) -> str | None:
-    """*ref* as a commit SHA, ``None`` when it does not resolve."""
-    result = subprocess.run(
-        ["git", "-C", str(repo_root), "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
-    )
-    if result.returncode != 0:
-        return None
-    return result.stdout.strip() or None
-
-
-def _is_ancestor(repo_root: Path, ancestor: str, descendant: str) -> bool:
-    result = subprocess.run(
-        ["git", "-C", str(repo_root), "merge-base", "--is-ancestor", ancestor, descendant],
-        capture_output=True,
-        check=False,
-        timeout=30,
-    )
-    return result.returncode == 0
-
-
-def _count_commits(repo_root: Path, base: str, head: str, excludes: tuple[str, ...]) -> int | None:
-    """Commits in ``base..head`` that touch a path outside *excludes*; ``None`` on a git failure."""
-    result = subprocess.run(
-        ["git", "-C", str(repo_root), "rev-list", "--count", f"{base}..{head}", "--", ".", *excludes],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
-    )
-    if result.returncode != 0:
-        return None
-    return int(result.stdout.strip() or "0")
 
 
 def _unjudged_commit_notes(review_range: WpReviewRange, wp_id: str, mission_slug: str) -> tuple[str, ...]:
@@ -495,102 +366,6 @@ def _print_paths(console: Console, label: str, paths: list[str], *, limit: int |
         console.print(f"    … and {len(paths) - len(shown)} more")
 
 
-def _reset_workflow_receipts() -> None:
-    """Clear the per-invocation commit-receipt accumulator."""
-    _WORKFLOW_COMMIT_RECEIPTS.clear()
-
-
-def _record_receipt(
-    destination_ref: str,
-    message: str,
-    outcome: str,
-    *,
-    sha: str | None = None,
-    wp_id: str | None = None,
-) -> None:
-    """Record a single workflow commit receipt for the T029 summary.
-
-    FR-013 (#5440): a ``committed`` receipt should name the commit that
-    actually carries the change whenever one can be verified. A call site
-    may legitimately pass ``sha=None`` when it genuinely cannot verify a
-    commit (see :func:`_already_present_receipt_sha` for the legacy no-op
-    arm, cycle-2 correction: an honest absence beats a fabricated id). This
-    guard only observes and logs that case -- an UNEXPLAINED ``sha=None`` on
-    a ``committed`` receipt is exactly the misleading evidence #5440 read as
-    "implement leaks status" -- it never raises, so a caller that genuinely
-    cannot resolve one does not crash the workflow.
-    """
-    if outcome == "committed" and not sha:
-        logger.warning(
-            "_record_receipt: committed receipt for %r (wp_id=%r) carries no commit sha -- every committed receipt must name a real commit (FR-013)",
-            destination_ref,
-            wp_id,
-        )
-    _WORKFLOW_COMMIT_RECEIPTS.append(
-        {
-            "destination_ref": destination_ref,
-            "message": message,
-            "outcome": outcome,  # "committed" or "refused"
-            "sha": sha,
-            "wp_id": wp_id,
-        }
-    )
-
-
-def _mark_receipt_refused(*, commit_sha: str) -> None:
-    """Mark a previously committed receipt refused after rollback."""
-    for receipt in reversed(_WORKFLOW_COMMIT_RECEIPTS):
-        if receipt.get("sha") == commit_sha:
-            receipt["outcome"] = "refused"
-            return
-
-
-def _restore_status_artifacts(
-    *,
-    rollback_point: RollbackPoint,
-    repo_root: Path | None = None,
-    expected_event_ids: Sequence[str] | None = None,
-) -> RollbackOutcome:
-    """Roll the canonical status files back to *rollback_point* after a failed workflow commit.
-
-    Cuts only the rows this operation appended and refuses (``STATUS_ROLLBACK_REFUSED``,
-    files left byte-identical) when the tail is not exactly that, e.g. because it is
-    already committed (#5819, #5804), or when the filesystem fails mid-rollback (``IO_ERROR``).
-    The caller reports the returned outcome.
-    """
-    try:
-        return rollback_status_artifacts(rollback_point, repo_root=repo_root, expected_event_ids=expected_event_ids)
-    except OSError as exc:
-        # The caller is already surfacing the original commit failure; a filesystem error here
-        # must not replace it with a traceback.
-        return rollback_io_failure(rollback_point, exc)
-
-
-def _safe_commit_recovery_commit_sha(exc: BaseException) -> str | None:
-    """Return commit SHA when a chained safe_commit recovery failure committed."""
-    current: BaseException | None = exc
-    while current is not None:
-        if isinstance(current, SafeCommitRecoveryFailed) and current.commit_sha is not None:
-            return current.commit_sha
-        current = current.__cause__
-    return None
-
-
-def _transaction_path_for(
-    *,
-    source_path: Path,
-    repo_root: Path,
-    worktree_root: Path,
-) -> Path:
-    """Map a canonical-repo path to the same relative path in a worktree."""
-    source_path = source_path.resolve()
-    try:
-        relative_path = source_path.relative_to(repo_root.resolve())
-    except ValueError as exc:
-        raise ValueError(f"Refusing to mirror path outside repo/worktree scope: {source_path}") from exc
-    return worktree_root / relative_path
-
-
 def _load_coord_branch_meta(feature_dir: Path) -> tuple[str | None, str | None, str | None]:
     """Read (coordination_branch, mission_id, mid8) from meta.json.
 
@@ -637,221 +412,6 @@ def _canonical_status_feature_dir(main_repo_root: Path, mission_slug: str) -> Pa
     return resolve_handle_to_read_path(main_repo_root, mission_slug)
 
 
-def _merge_event_log_bytes(existing: bytes, incoming: bytes) -> bytes:
-    """Compatibility wrapper for the explicit coordination merge contract."""
-    from specify_cli.coordination.status_service import (
-        merge_append_preserving_coordination_event_log_bytes,
-    )
-
-    return merge_append_preserving_coordination_event_log_bytes(existing, incoming)
-
-
-def _partition_paths_by_primary_kind(paths: list[Path], *, mission_slug: str) -> tuple[list[Path], list[Path]]:
-    """Split staged paths into (primary_bound, coord_bound) by artifact kind.
-
-    coord-staging-partition (#4905): a PRIMARY-partition path (``WORK_
-    PACKAGE_TASK``, spec/plan/tasks) must never be written into the
-    coordination worktree / committed to the coordination branch — only
-    coordination records (``STATUS_STATE`` bookkeeping, tracer files, ...) stay on
-    coord. Classification reuses the ONE classifier authority
-    (:func:`mission_runtime.kind_for_mission_file`) + the ONE partition authority
-    (:func:`mission_runtime.is_primary_artifact_kind`) rather than re-deriving the
-    partition here — the same pair ``coherence.is_coordination_kind_file`` wraps.
-    A path is coord-bound IFF it classifies to a recognised, non-primary mission
-    artifact; a path that does not classify (``kind is None`` — e.g. a repo-root
-    ``meta.json``/config file some callers also stage) is primary-bound (#5697),
-    matching the #2533 write-side authority: an unclassified kind is "not a
-    coordination record". ``mission_slug`` is unused for classification (the
-    classifier keys on basename/dir, not the mission-dir segment, so a
-    ``<slug>-<mid8>`` directory is handled with no slug-precision coupling) and is
-    retained only for the call-site signature.
-    """
-    del mission_slug  # classification is slug-independent (basename/dir-keyed); kept for signature stability
-    primary_bound: list[Path] = []
-    coord_bound: list[Path] = []
-    for path in paths:
-        kind = kind_for_mission_file(path)
-        if kind is not None and not is_primary_artifact_kind(kind):
-            coord_bound.append(path)
-        else:
-            primary_bound.append(path)
-    return primary_bound, coord_bound
-
-
-def _stage_transaction_paths(txn: BookkeepingTransaction, paths: list[Path], *, repo_root: Path) -> None:
-    """Stage every existing path into *txn*'s worktree.
-
-    Extracted from :func:`_commit_via_coordination_transaction` (#4905) so
-    both the coord-bound and the primary-bound transaction below share one
-    staging loop. When ``commit_to_primary_target=True`` (the primary-bound
-    caller), ``txn.worktree_root`` is ``repo_root`` (see
-    ``BookkeepingTransaction.acquire``'s docstring), so every path here
-    already lives under it and takes the ``stage_path`` fast path below --
-    except for a ``topology_source: default`` Mission that has not landed
-    (FR-061, #7372): its PRIMARY target is its topic branch and
-    ``txn.worktree_root`` is the checkout holding it. Paths inside that
-    holder take the fast path; any other path is remapped into it through
-    ``_transaction_path_for``.
-    """
-    for path in paths:
-        if not path.exists():
-            continue
-        if path.resolve().is_relative_to(txn.worktree_root.resolve()):
-            txn.stage_path(path)
-            continue
-        txn_path = _transaction_path_for(
-            source_path=path,
-            repo_root=repo_root,
-            worktree_root=txn.worktree_root,
-        )
-        if txn_path.resolve() == path.resolve():
-            txn.stage_path(path)
-        else:
-            incoming = path.read_bytes()
-            # #1602: the canonical event log is append-only. Never let a
-            # main-checkout copy overwrite (clobber) the coordination
-            # branch's lane history — union-merge instead so existing
-            # coord events always survive.
-            if path.name == _STATUS_EVENTS_FILENAME and txn_path.exists():
-                incoming = _merge_event_log_bytes(txn_path.read_bytes(), incoming)
-            txn.write_artifact(txn_path, incoming)
-
-
-def _commit_primary_partition_group(
-    *,
-    repo_root: Path,
-    mission_slug: str,
-    mission_id: str,
-    mid8: str,
-    paths: list[Path],
-    message: str,
-    operation: str,
-    wp_id: str,
-) -> None:
-    """Commit the PRIMARY-bound path group to the mission's primary target ref.
-
-    coord-staging-partition (#4905): the SECOND sanctioned
-    ``commit_to_primary_target=True`` caller of ``BookkeepingTransaction.
-    acquire`` (``coordination/transaction.py:248``'s docstring names the
-    first: ``implement_planning_commit.py::_run_planning_artifact_commit``), so a
-    ``WORK_PACKAGE_TASK`` (or other PRIMARY-partition) path lands on the
-    mission's own PRIMARY target branch instead of being redirected onto the
-    coordination branch. Resolves the destination via the same placement
-    seam :func:`commit_workflow_change` already uses for ``STATUS_STATE`` —
-    every PRIMARY kind resolves to the identical ref for a given mission.
-    """
-    from specify_cli.coordination.transaction import (
-        BookkeepingPolicyRefused,
-        BookkeepingTransaction,
-    )
-
-    primary_ref = _resolve_workflow_placement(repo_root=repo_root, mission_slug=mission_slug, kind=MissionArtifactKind.WORK_PACKAGE_TASK).ref
-
-    try:
-        with BookkeepingTransaction.acquire(
-            repo_root=repo_root,
-            mission_id=mission_id,
-            mission_slug=mission_slug,
-            mid8=mid8,
-            destination_ref=primary_ref,
-            operation=operation,
-            commit_to_primary_target=True,
-        ) as txn:
-            _stage_transaction_paths(txn, paths, repo_root=repo_root)
-            receipt = txn.commit_idempotent(message)
-    except BookkeepingPolicyRefused as policy_exc:
-        _record_receipt(primary_ref, message, "refused", wp_id=wp_id)
-        print(f"Error: Bookkeeping policy refused {operation}: {policy_exc.verdict.error_code}: {policy_exc.verdict.message}")
-        raise typer.Exit(1) from policy_exc
-
-    _record_receipt(primary_ref, message, "committed", sha=receipt.commit_sha, wp_id=wp_id)
-
-
-def _commit_via_coordination_transaction(
-    *,
-    coord_branch: str,
-    repo_root: Path,
-    mission_slug: str,
-    paths: list[Path],
-    message: str,
-    operation: str,
-    mission_id: str,
-    mid8: str,
-    wp_id: str,
-) -> CommitReceipt:
-    """Commit workflow changes via BookkeepingTransaction.
-
-    coord-staging-partition (#4905): every claim / resume-refresh /
-    review-claim staging site funnels through this ONE sink, so ``paths`` is
-    partitioned by artifact kind here, by construction, before anything is
-    staged: a PRIMARY-partition path (``WORK_PACKAGE_TASK``, spec/plan/tasks)
-    routes to the mission's PRIMARY target branch via a second,
-    ``commit_to_primary_target=True`` transaction (:func:`
-    _commit_primary_partition_group`) and NEVER reaches the coordination
-    worktree; only ``STATUS_STATE`` bookkeeping (status.events.jsonl /
-    status.json) is committed to ``coord_branch`` here, exactly as before.
-    This closes the class of add/add conflicts a later lane's FR-009
-    planning merge hit when cut from a coord tip that carried a WP file. The
-    returned receipt is always the COORD-branch commit — the only one
-    downstream callers (lane auto-rebase revert/sync) consume; the PRIMARY
-    commit's receipt is recorded for the T029 summary but not otherwise
-    surfaced.
-    """
-    from specify_cli.coordination.transaction import (
-        BookkeepingPolicyRefused,
-        BookkeepingTransaction,
-    )
-
-    primary_paths, coord_paths = _partition_paths_by_primary_kind(paths, mission_slug=mission_slug)
-
-    if primary_paths:
-        _commit_primary_partition_group(
-            repo_root=repo_root,
-            mission_slug=mission_slug,
-            mission_id=mission_id,
-            mid8=mid8,
-            paths=primary_paths,
-            message=message,
-            operation=operation,
-            wp_id=wp_id,
-        )
-
-    try:
-        with BookkeepingTransaction.acquire(
-            repo_root=repo_root,
-            mission_id=mission_id,
-            mission_slug=mission_slug,
-            mid8=mid8,
-            destination_ref=coord_branch,
-            operation=operation,
-        ) as txn:
-            _stage_transaction_paths(txn, coord_paths, repo_root=repo_root)
-            # WP04/T015 (FR-004, #2861): the transactional status emit already
-            # committed this lane transition to the coord worktree, so the
-            # staged paths are byte-identical to HEAD. Use the idempotent commit
-            # so that empty second commit is a clean no-op (pinned at HEAD)
-            # instead of the "nothing to commit" refusal that blocked #2861.
-            receipt = txn.commit_idempotent(message)
-    except BookkeepingPolicyRefused as policy_exc:
-        _record_receipt(
-            coord_branch,
-            message,
-            "refused",
-            wp_id=wp_id,
-        )
-        print(f"Error: Bookkeeping policy refused {operation}: {policy_exc.verdict.error_code}: {policy_exc.verdict.message}")
-        raise typer.Exit(1) from policy_exc
-
-    _record_receipt(
-        coord_branch,
-        message,
-        "committed",
-        sha=receipt.commit_sha,
-        wp_id=wp_id,
-    )
-    return receipt
-
-
 def _render_lane_auto_rebase_failure(exc: BaseException) -> None:
     from specify_cli.lanes.lifecycle_sync import LaneAutoRebaseSyncError
 
@@ -885,33 +445,6 @@ def _sync_lane_after_coordination_commit(
         wp_id=wp_id,
         coordination_branch=coord_branch,
     )
-
-
-def _revert_coordination_commit(receipt: CommitReceipt) -> None:
-    """Undo a lifecycle coordination commit after lane sync refusal."""
-    # WP04/T015 (FR-004, #2861): a no-op receipt means THIS transaction created
-    # no commit — the transition commit belongs to the prior transactional emit
-    # (single write authority). ``receipt.commit_sha`` merely pins that
-    # pre-existing HEAD, so reverting it would wrongly undo a durable, separate
-    # commit. Nothing to roll back here.
-    if receipt.is_noop:
-        return
-    head_result = subprocess.run(
-        ["git", "rev-parse", "HEAD"],
-        cwd=receipt.worktree_root,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if head_result.returncode != 0:
-        raise RuntimeError(f"could not inspect coordination worktree HEAD before rollback: {(head_result.stderr or head_result.stdout).strip()}")
-    if head_result.stdout.strip() != receipt.commit_sha:
-        raise RuntimeError(f"refusing to rollback lifecycle commit because coordination branch advanced from {receipt.commit_sha} to {head_result.stdout.strip()}")
-
-    # env=None: the rollback inherits the caller's environment, as it always has.
-    revert_result = run_committing_op(Path(receipt.worktree_root), "revert", ["--no-edit", receipt.commit_sha], env=None)
-    if revert_result.returncode != 0:
-        raise RuntimeError(f"failed to rollback lifecycle coordination commit after lane sync refusal: {(revert_result.stderr or revert_result.stdout).strip()}")
 
 
 def _workflow_placement_seam(repo_root: Path, mission_slug: str) -> PlacementSeam:
@@ -963,272 +496,6 @@ def _resolve_workflow_read_dir(*, repo_root: Path, mission_slug: str, kind: Miss
     """
     read_dir: Path = _workflow_placement_seam(repo_root, mission_slug).read_dir(kind)
     return read_dir
-
-
-def _legacy_commit_checkout(repo_root: Path, mission_slug: str | None, target_branch: str) -> Path:
-    """The checkout the legacy leaf commits in, and where its pre-check asks git (#7633).
-
-    The placement seam's status checkout when the Mission is known (the checkout the status
-    read door reads and the transactional emit committed in), else *repo_root*. A leftover
-    ``.worktrees/<slug>-coord`` directory never redirects it: no directory is probed.
-    """
-    if not mission_slug:
-        return repo_root
-    from specify_cli.coordination.transaction import seam_commit_checkout
-
-    return seam_commit_checkout(repo_root, mission_slug, target_branch, MissionArtifactKind.STATUS_STATE)
-
-
-def _paths_inside_checkout(checkout: Path, paths: list[Path]) -> bool:
-    """Whether every path lives in *checkout* itself, not in a nested or sibling checkout (#2684)."""
-    from kernel.git_anchor import checkout_root_in_spelling
-
-    resolved = checkout.resolve()
-    for path in paths:
-        holder = checkout_root_in_spelling(path if path.is_absolute() else checkout / path)
-        if holder is None or holder.resolve() != resolved:
-            return False
-    return True
-
-
-def _legacy_paths_already_committed(root: Path, paths: list[Path]) -> bool:
-    """True when git positively reports nothing pending for *paths* in *root*.
-
-    No ``--untracked-files`` flag, as before. Advisory: this pre-check only lets
-    an already-committed state skip the commit; when git cannot answer, report
-    ``False`` so ``safe_commit`` (which guards and reports its own failure)
-    runs, rather than skip a commit or record a receipt for state that never
-    landed.
-    """
-    try:
-        return not status_entries(root, pathspecs=[str(p) for p in paths], untracked=None)
-    except GitCommandError:
-        return False
-
-
-def _paths_tracked_at_commit(porcelain_root: Path, sha: str, paths: list[Path]) -> bool:
-    """Whether every path in *paths* is a tracked blob at commit *sha*.
-
-    A path outside ``porcelain_root`` cannot be expressed as a ``<sha>:<rel>``
-    pathspec, so it is treated as untracked (fail closed, never raise).
-
-    Cycle-3 (reviewer-renata N6): a relative ``path`` is anchored on
-    ``porcelain_root`` -- not resolved against the process cwd -- before the
-    ``relative_to`` check, matching the ``cwd=porcelain_root`` every git
-    subprocess in this module already runs with. Every current caller passes
-    absolute paths, so this was latent, not reachable; a future relative-path
-    caller would otherwise silently reject a genuinely in-scope path.
-    """
-    for path in paths:
-        anchored = path if path.is_absolute() else porcelain_root / path
-        try:
-            relpath = anchored.resolve().relative_to(porcelain_root.resolve())
-        except ValueError:
-            return False
-        probe = subprocess.run(
-            ["git", "cat-file", "-e", f"{sha}:{relpath.as_posix()}"],
-            cwd=porcelain_root,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if probe.returncode != 0:
-            return False
-    return True
-
-
-def _already_present_receipt_sha(*, porcelain_root: Path, target_branch: str, paths: list[Path]) -> str | None:
-    """Resolve the VERIFIED commit that already carries *paths* on *target_branch*.
-
-    WP19/T104 (FR-013/US6, D17). **Cycle-2 correction (reviewer B1):** the
-    cycle-1 version anchored on ``git log -1 <target_branch> -- <paths>`` and
-    fell back to ``git rev-parse <target_branch>`` (the branch tip) whenever
-    that history walk found nothing. Both were wrong in ways a reviewer
-    reproduced against the real function:
-
-    1. **Ignored / never-committed path.** When ``paths`` is gitignored or
-       was never committed, the history walk finds nothing and the tip
-       fallback fires -- naming a commit that does NOT contain the path at
-       all (``git cat-file -e <tip>:<path>`` fails).
-    2. **``porcelain_root``'s checked-out HEAD differs from ``target_branch``.**
-       ``git log -1 <target_branch> -- <paths>`` searches ``target_branch``'s
-       OWN history, which can be stale relative to what the porcelain
-       pre-check actually just proved clean at ``porcelain_root`` (its
-       checked-out HEAD, not necessarily ``target_branch`` --
-       ``_commit_workflow_change``'s own debug branch documents this
-       divergence as a real, not merely theoretical, case).
-
-    The fix anchors on what the porcelain check actually proved -- the tip of
-    whatever ``porcelain_root`` has checked out (``HEAD``) -- and verifies it
-    two ways before trusting it: the candidate commit must (a) actually track
-    every path in ``paths`` (:func:`_paths_tracked_at_commit`), and (b) be an
-    ancestor of ``target_branch`` (so the receipt's named branch truthfully
-    contains it). There is NO unverified fallback: when no candidate passes
-    both checks, this returns ``None`` so :func:`_record_receipt`'s warning
-    fires -- an honest absence beats a plausible but wrong commit id.
-    """
-    log_result = subprocess.run(
-        ["git", "log", "-1", "--format=%H", "HEAD", "--", *[str(p) for p in paths]],
-        cwd=porcelain_root,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    sha = log_result.stdout.strip()
-    if log_result.returncode != 0 or not sha:
-        logger.debug(
-            "_already_present_receipt_sha: no HEAD history match for %r at %r",
-            paths,
-            porcelain_root,
-        )
-        return None
-
-    if not _paths_tracked_at_commit(porcelain_root, sha, paths):
-        logger.debug(
-            "_already_present_receipt_sha: candidate %r does not track %r at %r",
-            sha,
-            paths,
-            porcelain_root,
-        )
-        return None
-
-    ancestor_check = subprocess.run(
-        ["git", "merge-base", "--is-ancestor", sha, target_branch],
-        cwd=porcelain_root,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if ancestor_check.returncode != 0:
-        logger.debug(
-            "_already_present_receipt_sha: candidate %r is not an ancestor of %r",
-            sha,
-            target_branch,
-        )
-        return None
-
-    return sha
-
-
-def _commit_via_legacy_safe_commit(
-    *,
-    repo_root: Path,
-    target_branch: str,
-    paths: list[Path],
-    message: str,
-    wp_id: str,
-    mission_slug: str | None = None,
-) -> None:
-    """Commit workflow changes directly on legacy mission branches."""
-    # #2684: nothing-to-commit is a benign no-op, not a hard failure. When the
-    # phase-1 snapshot authority is ON, the claim's status transition is emitted
-    # AND committed by the transactional emit path (``start_implementation_status``)
-    # *before* this legacy follow-up commit runs, and the WP-file dual-write is
-    # disabled — so every requested path is already byte-identical to HEAD and
-    # there is genuinely nothing left to stage. Pre-#2684 the redundant ``git
-    # commit`` merely warned; the mission's stricter transactional emit now makes
-    # the empty commit hard-fail (and rolls the event log back), refusing an
-    # already-persisted claim. Detect the no-op and return successfully WITHOUT
-    # rolling back the (correctly-persisted) event log. ``git status --porcelain``
-    # reports both modified AND untracked paths, so a genuine first-time write
-    # (new status.json) still has a non-empty pending set and proceeds to commit.
-    #
-    # #7633: the pre-check asks the checkout the commit runs in (the seam's status checkout),
-    # and answers only for paths inside that checkout: a path in a nested or sibling checkout
-    # (a gitignored ``.worktrees/`` file) reads clean from here, so it never short-cuts (#2684).
-    commit_root = _legacy_commit_checkout(repo_root, mission_slug, target_branch)
-    if _paths_inside_checkout(commit_root, paths) and _legacy_paths_already_committed(commit_root, paths):
-        # State already present at HEAD (persisted by the transactional emit).
-        # FR-013/US6 (#5440): name the VERIFIED commit that actually carries
-        # it when one can be confirmed; otherwise an honest ``None`` (which
-        # makes ``_record_receipt`` warn) rather than a fabricated id -- see
-        # :func:`_already_present_receipt_sha`.
-        _record_receipt(
-            target_branch,
-            message,
-            "committed",
-            sha=_already_present_receipt_sha(porcelain_root=commit_root, target_branch=target_branch, paths=paths),
-            wp_id=wp_id,
-        )
-        return
-
-    # Legacy mission-branch workflow commits land on ``target_branch`` (a lane /
-    # mission branch), which is normally not protected. STANDARD asserts no
-    # protected-branch flow: a protected ``target_branch`` (legacy missions
-    # tracking ``main``) is REFUSED by the guard, never waived (FR-008).
-    try:
-        result = safe_commit(
-            repo_root=repo_root,
-            worktree_root=commit_root,
-            target=CommitTarget(ref=target_branch),
-            message=message,
-            paths=tuple(paths),
-            capability=GuardCapability.STANDARD,
-        )
-    except SafeCommitStagedTreeUnchanged:
-        # #7589: the pre-check above is advisory and can fail to answer (git cannot
-        # read the checkout, or a path is not inside the commit checkout, #7633).
-        # ``safe_commit``'s index authority then finds the staged tree
-        # equal to HEAD: the paths are already committed, the benign no-op the
-        # type names. Record the commit that carries them, as the pre-check would.
-        _record_receipt(
-            target_branch,
-            message,
-            "committed",
-            sha=_already_present_receipt_sha(porcelain_root=commit_root, target_branch=target_branch, paths=paths),
-            wp_id=wp_id,
-        )
-        return
-    _record_receipt(
-        target_branch,
-        message,
-        "committed",
-        sha=getattr(result, "sha", None),
-        wp_id=wp_id,
-    )
-
-
-#: Short-sha display width (FR-013/T105), matching the repo's existing
-#: ``sha[:7]`` convention (e.g. ``workflow_executor.py``'s baseline summary).
-_SHORT_SHA_LEN = 7
-#: Placeholder printed in place of a short sha when a receipt carries none
-#: (a ``refused`` entry never committed, so it has no commit to name).
-_NO_SHA_PLACEHOLDER = "-------"
-
-
-def _print_commit_summary(*, command_name: str, json_output: bool = False) -> None:
-    """T029: render the accumulated commit summary to the terminal.
-
-    Human format::
-
-        [implement] Commits recorded:
-          - <branch>  <short sha>  <message>  [ok]
-          - <branch>  -------  <message>  [refused]
-
-    FR-013/T105: an ``[ok]`` line carries the short commit id whenever one
-    could be verified, so an operator can resolve it with
-    ``git branch --contains <sha>``. An UNEXPLAINED ``committed`` receipt
-    with no sha was the #5440 misleading-receipt defect this closes --
-    :func:`_record_receipt`'s warning guard makes that case observable
-    instead of silently printing a blank id or a fabricated one.
-
-    JSON format: prints ``{"commits": [...]}`` on its own line so
-    machine consumers can parse the trailing record. Every existing key is
-    kept unchanged.
-    """
-    if not _WORKFLOW_COMMIT_RECEIPTS:
-        return
-    if json_output:
-        import json as _json
-
-        print(_json.dumps({"commits": list(_WORKFLOW_COMMIT_RECEIPTS)}))
-        return
-    print(f"[{command_name}] Commits recorded:")
-    for receipt in _WORKFLOW_COMMIT_RECEIPTS:
-        glyph = "[ok]" if receipt.get("outcome") == "committed" else "[refused]"
-        sha = receipt.get("sha")
-        short_sha = str(sha)[:_SHORT_SHA_LEN] if sha else _NO_SHA_PLACEHOLDER
-        print(f"  - {receipt['destination_ref']}  {short_sha}  {receipt['message']}  {glyph}")
 
 
 app = typer.Typer(name="action", help="Mission action commands that display prompts and instructions for agents", no_args_is_help=True)
@@ -1764,8 +1031,6 @@ def implement(
         base=base,
     )
 
-    # WP06 T029: reset the commit-receipt accumulator for this invocation.
-    _reset_workflow_receipts()
     # #5796: the write-checkout claim lock of a single_branch repo-root claim is entered
     # on this stack at the guard below and released when the command finishes.
     claim_stack = contextlib.ExitStack()
@@ -2019,7 +1284,7 @@ def implement(
         mission_type, deliverables_path = _executor.implement_resolve_mission_type(repo_root, mission_slug)
 
         # #6062: baseline capture is NOT run here. A claim must return promptly
-        # after materializing the lane worktree and moving the WP to ``doing``;
+        # after materializing the lane worktree and moving the WP to ``in_progress``;
         # running the project's test suite synchronously on the claim path is
         # what wedged ``agent action implement`` (and made it hold a lock scoped
         # to the ``for_review`` transition). The baseline is now captured lazily,
@@ -2059,32 +1324,19 @@ def implement(
         _exit_if_incorporate_conflict(incorporation)
 
     except typer.Exit:
-        with contextlib.suppress(Exception):
-            _print_commit_summary(command_name="implement")
         raise
     except IncorporateRefused as e:
-        with contextlib.suppress(Exception):
-            _print_commit_summary(command_name="implement")
         print(f"Error: {e.code}: {e.message}")
         raise typer.Exit(1) from e
     except FeatureStatusLockTimeoutError as e:
         # A claim lock held past its bound is retryable and has its own code.
-        with contextlib.suppress(Exception):
-            _print_commit_summary(command_name="implement")
         print(f"Error: {e.error_code}: {e}. Another writer holds the lock; retry the claim.")
         raise typer.Exit(1)
     except Exception as e:
-        # WP06 T029: surface any partial commit summary before exiting,
-        # so operators see what got recorded vs. refused.
-        with contextlib.suppress(Exception):
-            _print_commit_summary(command_name="implement")
         print(f"Error: {e}")
         raise typer.Exit(1)
     finally:
         claim_stack.close()
-
-    # WP06 T029: terminal commit summary for the implement command.
-    _print_commit_summary(command_name="implement")
 
 
 def _resolve_review_context(
@@ -2207,14 +1459,10 @@ def _find_first_for_review_wp(repo_root: Path, mission_slug: str) -> str | None:
     _fr_events = []
     try:
         from specify_cli.status import read_events as _fr_read_events
-        from specify_cli.status import reduce as _fr_reduce
+        from specify_cli.status import materialize_snapshot
 
         _fr_events = _fr_read_events(_status_feature_dir)
-        _fr_snapshot = _fr_reduce(_fr_events) if _fr_events else None
-        _fr_lanes: dict = {}
-        if _fr_snapshot:
-            for _fr_wp_id, _fr_state in _fr_snapshot.work_packages.items():
-                _fr_lanes[_fr_wp_id] = Lane(_fr_state.get("lane", Lane.PLANNED))
+        _fr_lanes: dict = {wp_id: Lane(state.get("lane", Lane.PLANNED)) for wp_id, state in materialize_snapshot(_status_feature_dir).work_packages.items()}
     except Exception:
         _fr_lanes = {}
 
@@ -2405,7 +1653,7 @@ def _reconcile_review_lane(workspace: ResolvedWorkspace, main_repo_root: Path, w
 
     Runs before the bulk-edit gate and the review claim, so a refusal leaves the
     WP status untouched. A workspace that is a checkout root (planning lane,
-    ``single_branch``) is skipped: its branch is the status evidence branch.
+    ``single_branch``) is skipped: it is not a lane branch.
     """
     from specify_cli.git.origin_freshness import ReviewLaneKind, plan_review_lane, resolve_origin_check_mode
 
@@ -2632,8 +1880,6 @@ def review(
     # T010: the raw CLI-option surface, unresolved.
     request = ReviewRequest(wp_id=wp_id, mission=mission, agent=agent)
 
-    # WP06 T029: reset the commit-receipt accumulator for this invocation.
-    _reset_workflow_receipts()
     try:
         # Get repo root and feature slug
         repo_root = locate_project_root()
@@ -2820,14 +2066,7 @@ def review(
         )
 
     except typer.Exit:
-        with contextlib.suppress(Exception):
-            _print_commit_summary(command_name="review")
         raise
     except Exception as e:
-        with contextlib.suppress(Exception):
-            _print_commit_summary(command_name="review")
         print(f"Error: {e}")
         raise typer.Exit(1)
-
-    # WP06 T029: terminal commit summary for the review command.
-    _print_commit_summary(command_name="review")

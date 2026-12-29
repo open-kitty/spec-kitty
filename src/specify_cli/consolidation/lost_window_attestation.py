@@ -55,14 +55,13 @@ def _done_move_evidence(
     """
     from mission_runtime import MissionArtifactKind, placement_seam
 
-    from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
     from specify_cli.status import TransitionError, done_move_evidence
 
     planning_dir = placement_seam(main_repo, mission_slug).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK)
     wp_ids = [wp_id for lane in lanes_manifest.lanes for wp_id in lane.wp_ids if wp_id not in excluded_canceled_wp_ids]
     try:
         found: dict[str, DoneMoveEvidence] = done_move_evidence(main_repo, mission_slug, planning_dir, wp_ids)
-    except (TransitionError, FileNotFoundError, StoreError, StatusSurfaceRefUnreadable):
+    except (TransitionError, FileNotFoundError, StoreError):
         return {}
     return found
 

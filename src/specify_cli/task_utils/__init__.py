@@ -4,7 +4,6 @@ Re-exports the public surface of task_utils.support for convenience.
 """
 
 from specify_cli.task_utils.support import (
-    LANE_ALIASES,
     LANES,
     TIMESTAMP_FORMAT,
     TaskCliError,
@@ -29,7 +28,6 @@ from specify_cli.task_utils.support import (
 )
 
 __all__ = [
-    "LANE_ALIASES",
     "LANES",
     "TIMESTAMP_FORMAT",
     "TaskCliError",

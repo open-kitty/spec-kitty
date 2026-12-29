@@ -76,7 +76,7 @@ from specify_cli.status.models import (
     WPInnerStateDelta,
 )
 from specify_cli.status.reducer import event_sourced_review_result
-from specify_cli.status.store import append_annotations_atomic_verified
+from tests._support.status_seed import seed_status_events
 from tests._perf_helpers import assert_timing_budget
 from tests._support.status_seed import seed_status_event
 from tests.mocked_env import setup_mocked_env
@@ -2064,7 +2064,7 @@ def test_json_ownership_refusal_is_typed_and_writes_no_verdict_authority(tmp_pat
     """A policy-valid refusal remains nonzero and proves it wrote nothing."""
     repo = tmp_path
     feature_dir = _setup_fixture(repo)
-    append_annotations_atomic_verified(
+    seed_status_events(
         feature_dir,
         [
             InnerStateChanged(

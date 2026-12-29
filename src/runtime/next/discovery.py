@@ -33,9 +33,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from specify_cli.core.dependency_graph import build_dependency_graph, dependency_readiness_for_wp
-from specify_cli.status import Lane
-from specify_cli.status import reduce as _reduce_events
-from specify_cli.status import read_events as _read_events
+from specify_cli.status import Lane, materialize_snapshot
 from specify_cli.task_utils.support import extract_scalar, split_frontmatter
 
 if TYPE_CHECKING:
@@ -96,21 +94,13 @@ def _read_candidate_wp_ids(tasks_dir: Path) -> list[str]:
 
 
 def _load_wp_states(feature_dir: Path) -> dict[str, Mapping[str, Any]]:
-    """Reduced per-WP snapshot states (lane **and** provenance), best-effort.
+    """Each work package's current state (lane **and** provenance), as the read service serves it.
 
-    Returns the raw reduced ``work_packages`` state dicts so callers can derive
-    the lane map *and* thread per-dependency provenance (``reason_source``) into
-    :func:`dependency_readiness_for_wp` (FR-009). On any read/reduce failure the
-    map is empty — discovery is best-effort and must never raise.
+    The raw state dicts let callers derive the lane map *and* thread per-dependency provenance
+    (``reason_source``) into :func:`dependency_readiness_for_wp` (FR-009). A refused read raises: an empty map
+    would report a finalized Mission as not finalized.
     """
-    try:
-        events = _read_events(feature_dir)
-        if not events:
-            return {}
-        snapshot = _reduce_events(events)
-    except Exception:  # noqa: BLE001 — discovery is best-effort; on read failure return empty
-        return {}
-    return dict(snapshot.work_packages)
+    return dict(materialize_snapshot(feature_dir).work_packages)
 
 
 def _wp_lanes_from_states(states: Mapping[str, Mapping[str, Any]]) -> dict[str, Lane]:
@@ -214,13 +204,13 @@ def preview_claimable_wp(
             **planning artifacts** (``tasks/``, dependency graph).  Under
             coord topology this is the PRIMARY checkout dir (not the coord
             husk, which carries STATUS-only files).
-        status_dir: Absolute path to the directory that holds the canonical
-            ``status.events.jsonl`` for lane state.  When ``None`` (default),
+        status_dir: Mission directory whose served status supplies lane
+            state.  When ``None`` (default),
             ``feature_dir`` is used for both planning and status reads — the
             existing single-arg callers (``runtime_bridge``, existing tests)
             keep working unchanged.  Pass a distinct coord-aware path here
-            when the caller operates under coord topology so events come from
-            the authoritative coord husk rather than a primary decoy.
+            when the caller operates under coord topology so the
+            Mission is identified by its authoritative directory.
             Kept for outside callers (``workflow.py``) and tests; ``board=``
             is the preferred form. Ignored when ``board`` is given.
         board: The preferred form (#7310, FR-008): a :class:`BoardStatus`
@@ -259,8 +249,6 @@ def preview_claimable_wp(
     # Load the reduced states once and reuse them for both the lane map and the
     # provenance map (FR-009) so a dependent of a canceled-with-operator-provenance
     # WP is surfaced as claimable, mirroring the primary claim gates.
-    # The Path form keeps its own best-effort read (``_load_wp_states`` swallows
-    # every failure); a corrupt log degrades here instead of raising.
     wp_states: Mapping[str, Mapping[str, Any]] = board.wp_states if board is not None else _load_wp_states(_status_dir)
     return _preview_from_candidates(
         candidates,

@@ -13,12 +13,11 @@ test files replace names via ``monkeypatch.setattr(workflow, "<name>",
 ``unittest.mock.patch("specify_cli.cli.commands.agent.workflow.<name>",
 ...)`` / ``patch.object(workflow_module, "<name>", ...)`` (catalogued by an
 exhaustive repo-wide grep across ALL FOUR patch idioms before this split):
-``_commit_via_coordination_transaction``, ``_commit_workflow_change``,
 ``feature_status_lock``, ``get_main_repo_root``,
 ``is_worktree_context``, ``_load_coord_branch_meta``, ``locate_project_root``,
 ``locate_work_package``, ``resolve_planning_read_dir``,
-``resolve_workspace_for_wp``, ``_revert_coordination_commit``,
-``safe_commit``, ``_sync_lane_after_coordination_commit``,
+``resolve_workspace_for_wp``,
+``_sync_lane_after_coordination_commit``,
 ``top_level_implement``. A bare
 ``from specify_cli.cli.commands.agent.workflow import <name>`` at this
 module's top level would FREEZE a reference to the pre-patch function
@@ -42,7 +41,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
-from typing import TYPE_CHECKING, Any, NoReturn, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import typer
 
@@ -51,7 +50,7 @@ from kernel.git import GitCommandError, status_entries
 from mission_runtime import ActionContextError, MissionArtifactKind, OwnedCheckout, placement_seam
 from specify_cli.cli.commands._commit_recipes import safe_commit_recipe
 from specify_cli.core.commit_recipe import implementation_commit_step
-from specify_cli.cli.commands.implement_claim import DispatchedClaimIdentity, claim_status_pair_paths
+from specify_cli.cli.commands.implement_claim import DispatchedClaimIdentity
 from specify_cli.cli.commands.agent.workflow_cores import (
     has_prior_rejection,
     is_missing_canonical_status_error,
@@ -77,13 +76,12 @@ from specify_cli.review.lane_test_invocation import (
 )
 from specify_cli.mission import get_deliverables_path, get_mission_type
 from specify_cli.status import FORCE_NOTE_HINT, ActorRole, Lane, StoreError, WorkPackageClaimConflict, WorkPackageStartRejected, read_wp_frontmatter
-from specify_cli.status import RollbackOutcome, RollbackPoint, RollbackRefusal, UNBOUNDED_LOCK_WAIT, appended_event_ids, capture_rollback_point, mission_write_lock
+from specify_cli.status import UNBOUNDED_LOCK_WAIT, mission_write_lock
 from specify_cli import status as _status_facade
 from specify_cli.workspace.context import MISSION_BRANCH_CHECKOUT_KIND, ResolvedWorkspace, husk_resolution_error
 
 if TYPE_CHECKING:
     from runtime.next.mission_definition import DefinitionStep
-    from specify_cli.coordination.types import CommitReceipt
     from specify_cli.status import AgentAssignment
     from specify_cli.status.resolved_binding import ResolvedBinding
     from specify_cli.status.wp_metadata import WPMetadata
@@ -126,317 +124,32 @@ def _locate_wp(repo_root: Path, mission_slug: str, normalized_wp_id: str) -> Wor
 # ---------------------------------------------------------------------------
 
 
-@dataclass(frozen=True, slots=True)
-class _CommitFailureContext:
-    """The status-artifact rollback inputs threaded to :func:`_handle_commit_failure`.
+def sync_lane_after_claim(*, repo_root: Path, mission_slug: str, wp_id: str) -> None:
+    """Merge the coordination branch into the claimed work package's lane; a no-op without one.
 
-    The rollback point is captured under the Mission write lock before the claim's
-    first status write; ``repo_root`` locates that lock for the rollback itself.
-    """
-
-    rollback_point: RollbackPoint
-    repo_root: Path
-
-
-def _committed_receipt_sha(repo_root: Path, ref: str) -> str | None:
-    """Tip of *ref* (the commit that carries an already-committed claim), or ``None`` when unreadable."""
-    from kernel.git import run_git
-
-    result = run_git(repo_root, "rev-parse", "--verify", "--quiet", ref, check=False)
-    if result.returncode != 0:
-        return None
-    return result.stdout.decode("utf-8", "replace").strip() or None
-
-
-def _report_refused_rollback(outcome: RollbackOutcome, *, wp_id: str, operation: str, exc: BaseException | None, failed_step: str | None = None) -> bool:
-    """Print the truthful account of a rollback that left the files alone; return ``True`` when the claim was committed.
-
-    *failed_step* names what failed after the claim was committed; it defaults to the follow-up
-    commit of *operation* (the lane-sync caller names the lane sync instead).
-    """
-    if outcome.refusal is RollbackRefusal.TAIL_ALREADY_COMMITTED:
-        cause = f": {exc}" if exc is not None else ""
-        step = failed_step or f"follow-up {operation} commit"
-        print(f"{wp_id} claim was committed; the {step} failed{cause}")
-        return True
-    print(outcome.message())
-    return False
-
-
-def _handle_commit_failure(
-    *,
-    exc: Exception,
-    receipt_ref: str,
-    message: str,
-    wp_id: str,
-    operation: str,
-    rollback: _CommitFailureContext,
-    error_prefix: str,
-    include_recovery_note: bool,
-) -> NoReturn:
-    """Roll back status artifacts, record the receipt, surface, exit.
-
-    coord-commit-integrity WP01/T002 (campsite): the shared body of the two
-    copy-paste ``except`` arms in :func:`commit_workflow_change` (the
-    BookkeepingTransaction arm and the legacy ``safe_commit`` arm).
-
-    When a chained ``safe_commit`` recovery already created a commit
-    (``_safe_commit_recovery_commit_sha`` returns a SHA) the status artifacts
-    are NOT rolled back (the commit is real). Otherwise the rows this operation
-    appended are cut under the Mission write lock; a rollback that refuses
-    (``STATUS_ROLLBACK_REFUSED``) leaves the files untouched, and when the rows
-    are already committed the claim is reported as committed (#5819, #5804) and
-    its receipt recorded as ``committed``. ``error_prefix`` is the arm-specific
-    message head (``": {exc}"`` is always appended); the legacy arm additionally
-    appends a recovery note (``include_recovery_note``).
-    """
-    w = _wf()
-    recovery_commit_sha = w._safe_commit_recovery_commit_sha(exc)
-    outcome: RollbackOutcome | None = None
-    if recovery_commit_sha is None:
-        outcome = w._restore_status_artifacts(rollback_point=rollback.rollback_point, repo_root=rollback.repo_root)
-    if outcome is not None and outcome.refusal is RollbackRefusal.TAIL_ALREADY_COMMITTED:
-        w._record_receipt(receipt_ref, message, "committed", sha=_committed_receipt_sha(rollback.repo_root, receipt_ref), wp_id=wp_id)
-        _report_refused_rollback(outcome, wp_id=wp_id, operation=operation, exc=exc)
-        raise typer.Exit(1) from exc
-    w._record_receipt(receipt_ref, message, "refused", sha=recovery_commit_sha, wp_id=wp_id)
-    error_text = f"{error_prefix}: {exc}"
-    if outcome is not None and not outcome.rolled_back:
-        error_text = f"{error_text}. {outcome.message()}"
-    elif include_recovery_note:
-        recovery_note = (
-            "Commit was created before staging recovery failed; status artifacts were not rolled back."
-            if recovery_commit_sha is not None
-            else "Event log rolled back to pre-emit state."
-        )
-        error_text = f"{error_text}. {recovery_note}"
-    print(error_text)
-    raise typer.Exit(1) from exc
-
-
-def _sync_lane_or_revert(
-    *,
-    receipt: CommitReceipt,
-    repo_root: Path,
-    mission_slug: str,
-    coord_branch: str,
-    wp_id: str,
-    operation: str,
-    rollback_point: RollbackPoint,
-    claim_event_ids: list[str] | None,
-) -> None:
-    """Auto-rebase the lane after a coordination commit; on refusal revert the commit and roll back.
-
-    The revert and the rollback run under a re-acquired Mission write lock (the caller
-    may have released it for the sync), and the rollback cuts only *claim_event_ids*,
-    so a row another writer appended meanwhile makes it refuse instead of cutting it.
-    """
-    w = _wf()
-    try:
-        w._sync_lane_after_coordination_commit(
-            repo_root=repo_root,
-            mission_slug=mission_slug,
-            wp_id=wp_id,
-            coord_branch=coord_branch,
-        )
-    except Exception as exc:  # noqa: BLE001 — structured sync refusal
-        try:
-            with mission_write_lock(mission_write_lock_dir(repo_root, mission_slug), repo_root=repo_root, timeout=UNBOUNDED_LOCK_WAIT):
-                w._revert_coordination_commit(receipt)
-                # The real revert already removed the claim's rows from the log. An empty tail
-                # is the finished state (still restore status.json); a non-empty one must be
-                # exactly the claim's rows, so a foreign row makes the rollback refuse.
-                reverted = appended_event_ids(rollback_point) == []
-                if reverted or claim_event_ids is not None:
-                    outcome = w._restore_status_artifacts(
-                        rollback_point=rollback_point, repo_root=repo_root, expected_event_ids=None if reverted else claim_event_ids
-                    )
-                else:
-                    # The claim's rows could not be read as whole rows while the lock was held, so
-                    # there is no ownership proof for what follows the capture point: cut nothing.
-                    outcome = RollbackOutcome(rolled_back=False, refusal=RollbackRefusal.TAIL_UNPARSEABLE, events_path=rollback_point.events_path)
-            # A rows-still-committed tail means the revert left the claim in place: the
-            # output says "committed", so the receipt stays committed too.
-            if outcome.refusal is not RollbackRefusal.TAIL_ALREADY_COMMITTED:
-                w._mark_receipt_refused(commit_sha=receipt.commit_sha)
-            if not outcome.rolled_back:
-                _report_refused_rollback(outcome, wp_id=wp_id, operation=operation, exc=exc, failed_step=f"lane sync after the {operation} commit")
-        except Exception as rollback_exc:  # noqa: BLE001 — rollback is best-effort; the original sync error is rendered and re-raised below
-            print(f"Error: Failed to rollback lifecycle state after lane sync refusal: {rollback_exc}")
-            print(
-                f"  {wp_id} stays claimed and its lane was not synced. Resolve the lane conflict, then run "
-                f"`spec-kitty agent action implement {wp_id}` again to re-sync, or move it back with "
-                f"`spec-kitty agent tasks move-task {wp_id} --to planned --mission {mission_slug}`."
-            )
-        w._render_lane_auto_rebase_failure(exc)
-        raise typer.Exit(1) from exc
-
-
-def commit_workflow_change(
-    *,
-    repo_root: Path,
-    mission_slug: str,
-    target_branch: str,
-    paths: list[Path],
-    message: str,
-    operation: str,
-    wp_id: str,
-    rollback_point: RollbackPoint,
-    auto_rebase_lane_after_commit: bool = False,
-    before_lane_sync: Callable[[], None] | None = None,
-) -> None:
-    """Commit a workflow change with atomic event-log rollback on failure.
-
-    For modern (post-WP03) missions with ``coordination_branch`` in
-    meta.json, routes through :class:`BookkeepingTransaction` so the
-    event-log append is atomically reversible (FR-010, FR-011) and the
-    commit lands on the coordination branch (FR-005).
-
-    For legacy missions without ``coordination_branch``, falls back to
-    the bare :func:`safe_commit` path but still truncates the event log
-    on commit failure to ``rollback_point``. WP08 will replace this
-    fallback with a proper legacy bridge.
-
-    Records the outcome via ``_record_receipt`` so the T029 terminal
-    summary can render it.
-
-    ``before_lane_sync`` runs once the commit has landed and before the lane
-    auto-rebase (which may run ``uv lock``); a claim caller passes the release of
-    its Mission write lock so the slow sync never holds the lock. A lane-sync
-    refusal reverts the commit and rolls the log back under a re-acquired lock,
-    cutting only the rows read from the log while the lock was still held.
+    Run after the claim is recorded and its lock released (the merge may run ``uv lock``). The
+    claim is a row in the Mission's ledger and stays recorded when the lane cannot be merged: the
+    refusal says so and names both ways on.
 
     Raises:
-        typer.Exit(1): On commit failure (after rollback).
+        typer.Exit(1): the lane could not be merged.
     """
     w = _wf()
-
-    # #2508 fix (FR-010, the #2160-class read-source bug): ``feature_dir`` is
-    # the STATUS_STATE-partition read (a coord-topology mission's coord
-    # WORKTREE, per ``_canonical_status_feature_dir``) -- but ``meta.json`` is
-    # ``PRIMARY_METADATA``, a PRIMARY-partition kind that lives ONLY on the
-    # primary checkout (mirrors ``worktree_allocator._read_coordination_branch``
-    # and the dozen other ``MissionArtifactKind.PRIMARY_METADATA`` read sites).
-    # A coord worktree's checked-out ``meta.json`` snapshot can be stale, absent,
-    # or predate the ``coordination_branch`` field -- reading identity off it
-    # silently returns ``(None, None, None)`` and misfires the legacy
-    # ``safe_commit`` fallback below even for a genuine coord-topology mission.
-    # Anchor this read on the primary surface via the same kind-aware seam
-    # every other identity read in this module already uses.
-    primary_meta_dir = w._resolve_workflow_read_dir(repo_root=repo_root, mission_slug=mission_slug, kind=MissionArtifactKind.PRIMARY_METADATA)
-    coord_branch, mission_id, mid8 = w._load_coord_branch_meta(primary_meta_dir)
-    rollback_ctx = _CommitFailureContext(rollback_point=rollback_point, repo_root=repo_root)
-    # T017: the seam-resolved STATUS_STATE placement. The MECHANISM choice
-    # below (BookkeepingTransaction vs. the legacy safe_commit fallback) still
-    # keys off ``_load_coord_branch_meta`` — it needs the concrete
-    # ``mission_id``/``mid8`` identity fields the transaction requires, which
-    # the seam's ref-only CommitTarget does not carry. But the legacy leaf's
-    # DESTINATION ref is threaded from this ONE resolution rather than the
-    # raw, un-seam-resolved ``target_branch`` parameter (C-001).
-    placement = w._resolve_workflow_placement(repo_root=repo_root, mission_slug=mission_slug, kind=MissionArtifactKind.STATUS_STATE)
-    if placement.ref != target_branch:
-        # Diagnostic only (never authoritative): the seam is the single
-        # placement authority (C-001); ``target_branch`` is whatever ref the
-        # caller had checked out (:func:`_ensure_target_branch_checked_out`
-        # tracks the user's CURRENT branch, not necessarily the mission's
-        # canonical target). A divergence here is exactly the ad hoc-vs-seam
-        # drift this mission exists to surface.
-        logger.debug(
-            "_commit_workflow_change: seam-resolved STATUS_STATE placement %r diverges from the caller-supplied target_branch %r for mission %r",
-            placement.ref,
-            target_branch,
-            mission_slug,
-        )
-
-    if coord_branch and mission_id and mid8:
-        try:
-            receipt = w._commit_via_coordination_transaction(
-                coord_branch=str(coord_branch),
-                repo_root=repo_root,
-                mission_id=str(mission_id),
-                mission_slug=mission_slug,
-                mid8=str(mid8),
-                paths=paths,
-                message=message,
-                operation=operation,
-                wp_id=wp_id,
-            )
-        except typer.Exit:
-            outcome = w._restore_status_artifacts(rollback_point=rollback_point, repo_root=repo_root)
-            if not outcome.rolled_back and _report_refused_rollback(outcome, wp_id=wp_id, operation=operation, exc=None):
-                w._record_receipt(str(coord_branch), message, "committed", sha=_committed_receipt_sha(repo_root, str(coord_branch)), wp_id=wp_id)
-            raise
-        except Exception as exc:  # noqa: BLE001 — surface + exit
-            _handle_commit_failure(
-                exc=exc,
-                receipt_ref=str(coord_branch),
-                message=message,
-                wp_id=wp_id,
-                operation=operation,
-                rollback=rollback_ctx,
-                error_prefix=f"Error: Failed to record {operation} via BookkeepingTransaction",
-                include_recovery_note=False,
-            )
-        if auto_rebase_lane_after_commit:
-            claim_event_ids = appended_event_ids(rollback_point)
-            if before_lane_sync is not None:
-                before_lane_sync()
-            _sync_lane_or_revert(
-                receipt=receipt,
-                repo_root=repo_root,
-                mission_slug=mission_slug,
-                coord_branch=str(coord_branch),
-                wp_id=wp_id,
-                operation=operation,
-                rollback_point=rollback_point,
-                claim_event_ids=claim_event_ids,
-            )
+    # ``meta.json`` is PRIMARY-partition: a coordination checkout's copy can be stale or absent (#2508).
+    meta_dir = w._resolve_workflow_read_dir(repo_root=repo_root, mission_slug=mission_slug, kind=MissionArtifactKind.PRIMARY_METADATA)
+    coord_branch, _mission_id, _mid8 = w._load_coord_branch_meta(meta_dir)
+    if not coord_branch:
         return
-
-    # FR-002(a) misroute-to-legacy guard (WP01/T003, #2861). We only reach here
-    # when the modern branch above was NOT taken, i.e. the identity triple is
-    # incomplete (``mission_id``/``mid8`` unresolved). If ``coord_branch`` is
-    # nonetheless present, this is a COORD-routed topology with a corrupt/partial
-    # identity: falling through to ``_commit_via_legacy_safe_commit`` would commit
-    # coordination artifacts from ``repo_root`` (whose HEAD is the caller's target
-    # branch, not the coord branch) — the silent-misroute class behind #2861
-    # (either a ``SafeCommitHeadMismatch`` or, worse, a phantom "already
-    # committed" no-op over gitignored ``.worktrees/`` paths). Fail loud instead;
-    # never route coord paths through the legacy repo_root leaf.
-    if coord_branch:
-        print(
-            f"Error: coord-commit misroute prevented for {wp_id}: mission "
-            f"{mission_slug!r} declares coordination_branch {str(coord_branch)!r} but "
-            f"its identity triple is incomplete (mission_id/mid8 unresolved). Refusing "
-            f"to commit coordination artifacts from the repository root. Repair "
-            f"meta.json (mission_id/mid8) and retry."
-        )
-        raise typer.Exit(1)
-
-    # Legacy fallback (TODO(WP08): replace with the legacy bridge). Genuinely
-    # coord-less (no coordination_branch); ``_commit_via_legacy_safe_commit``
-    # commits, and runs its pre-check, in the placement seam's status checkout
-    # for ``mission_slug`` (#7633).
     try:
-        w._commit_via_legacy_safe_commit(
-            repo_root=repo_root,
-            target_branch=placement.ref,
-            paths=paths,
-            message=message,
-            wp_id=wp_id,
-            mission_slug=mission_slug,
+        w._sync_lane_after_coordination_commit(repo_root=repo_root, mission_slug=mission_slug, wp_id=wp_id, coord_branch=str(coord_branch))
+    except Exception as exc:  # noqa: BLE001 -- any refusal is rendered, then exits 1
+        w._render_lane_auto_rebase_failure(exc)
+        print(
+            f"  {wp_id} stays claimed and its lane was not updated. Resolve the lane conflict, then run "
+            f"`spec-kitty agent action implement {wp_id} --mission {mission_slug} --agent <agent>` to update the lane, or move it back with "
+            f"`spec-kitty agent tasks move-task {wp_id} --to planned --mission {mission_slug}`."
         )
-    except Exception as exc:  # noqa: BLE001 — surface + truncate + exit
-        _handle_commit_failure(
-            exc=exc,
-            receipt_ref=placement.ref,
-            message=message,
-            wp_id=wp_id,
-            operation=operation,
-            rollback=rollback_ctx,
-            error_prefix=f"Error: Failed to commit workflow status update for {wp_id}",
-            include_recovery_note=True,
-        )
+        raise typer.Exit(1) from exc
 
 
 def claim_status_dir(main_repo_root: Path, mission_slug: str) -> Path:
@@ -819,13 +532,12 @@ def implement_check_dependency_gate(main_repo_root: Path, mission_slug: str, nor
     re-invocations as no-op resumes, not new claims.
     """
     from specify_cli.core.dependency_graph import dependency_readiness_for_wp
-    from specify_cli.status import read_events as dep_read_events
-    from specify_cli.status import reduce as dep_reduce_events
+    from specify_cli.status import materialize_snapshot
     from specify_cli.status import resolve_lane_alias as dep_resolve_alias
 
     w = _wf()
     dependency_feature_dir = w._canonical_status_feature_dir(main_repo_root, mission_slug)
-    dependency_snapshot = dep_reduce_events(dep_read_events(dependency_feature_dir))
+    dependency_snapshot = materialize_snapshot(dependency_feature_dir)
     dependency_lanes = {wp_id: state.get("lane", Lane.PLANNED) for wp_id, state in dependency_snapshot.work_packages.items()}
     if normalized_wp_id not in dependency_snapshot.work_packages:
         print(f"Error: {missing_canonical_status_message(normalized_wp_id, mission_slug)}")
@@ -1057,60 +769,6 @@ def _implement_start_claim(
     return shell_pid
 
 
-def _implement_write_claim_and_commit(
-    *,
-    agent: str | None,
-    main_repo_root: Path,
-    feature_dir: Path,
-    mission_slug: str,
-    normalized_wp_id: str,
-    target_branch: str,
-    rollback_point: RollbackPoint,
-    release_lock: Callable[[], None],
-) -> None:
-    """Auto-commit the claim's event-log/status artifacts (enables instant
-    status sync). The WP file is not mutated for the claim (byte-stable, SC-004);
-    reload is the caller's responsibility."""
-    w = _wf()
-
-    # ``agent`` is guaranteed truthy here (#2675 T054): the caller only
-    # reaches this helper inside the ``if current_lane != Lane.IN_PROGRESS or
-    # needs_agent_assignment or agent:`` branch, and only after the
-    # `--agent required` guard (`if not agent and not (current_lane ==
-    # Lane.IN_PROGRESS and not needs_agent_assignment): raise`) has passed.
-    # The only way to satisfy both is ``agent`` truthy -- the falsy-agent
-    # disjunct of that guard (``current_lane == IN_PROGRESS and not
-    # needs_agent_assignment``) is exactly the case the outer ``if`` already
-    # excludes. Narrow explicitly rather than widen ``set_scalar``'s
-    # parameter type.
-    assert agent, "agent must be non-empty; caller validates this before calling _implement_write_claim_and_commit"
-
-    # WP04/T015 (FR-004/NFR-003/SC-004): the claim triple rides the
-    # transition's policy_metadata sidecar (see _implement_start_claim) -- the
-    # WP file is NOT mutated for the claim. The former frontmatter dual-write
-    # mirror (agent/shell_pid/activity-log) was removed in the #2816 unconditional
-    # cutover, so this function writes 0 runtime bytes to the WP file.
-
-    # Auto-commit to target branch (enables instant status sync)
-    # #5673: exactly the paths the claim wrote -- the status pair. This claim never stamps the WP prompt
-    # (workspace allocation is ``implement``'s) and never rewrites ``tasks.md``, so neither joins the commit.
-    # WP06 T027: route through BookkeepingTransaction when the
-    # mission has a coordination branch, fall back to safe_commit
-    # with surgical event-log truncate on failure otherwise.
-    w._commit_workflow_change(
-        repo_root=main_repo_root,
-        mission_slug=mission_slug,
-        target_branch=target_branch,
-        paths=claim_status_pair_paths(w._collect_status_artifacts(feature_dir)),
-        message=f"chore: Start {normalized_wp_id} implementation [{agent}]",
-        operation=f"planned -> claimed for {normalized_wp_id}",
-        wp_id=normalized_wp_id,
-        rollback_point=rollback_point,
-        auto_rebase_lane_after_commit=True,
-        before_lane_sync=release_lock,
-    )
-
-
 def _implementer_actor(
     agent: str | None,
     wp_agent_assignment: AgentAssignment,
@@ -1238,10 +896,9 @@ def implement_claim_transition(
 ) -> ImplementClaimResult:
     """Claim a WP for ``agent action implement`` inside ONE Mission write-lock hold (#5819).
 
-    The lane read, the rollback-point capture, the claim emit, the commit and any
-    rollback all run under the lock keyed on the status write surface
+    The lane read and the claim run under the lock keyed on the status write surface
     (``wf_feature_dir``; the coordination worktree's Mission directory on a coord
-    Mission), so no other writer can append between the capture and the rollback.
+    Mission), so no other writer can move the work package in between.
     The wait is unbounded, like the review window.
     """
     wf_feature_dir = claim_status_dir(main_repo_root, mission_slug)
@@ -1297,17 +954,11 @@ def _implement_claim_transition_body(
     not already ``in_progress`` with an assigned agent.
     """
     from specify_cli.status import get_wp_lane as wf_get_wp_lane
-    from specify_cli.status import read_events as wf_read_events
-    from specify_cli.status import reduce as wf_reduce
-
-    w = _wf()
+    from specify_cli.status import wp_snapshot_state
 
     # Move to in_progress lane if not already there, and ensure agent is recorded
     # Lane is event-log-only; read from canonical event log (no frontmatter fallback)
-    wf_events = wf_read_events(wf_feature_dir)
-    wf_snapshot = wf_reduce(wf_events) if wf_events else None
-    wf_has_canonical = wf_snapshot is not None and normalized_wp_id in wf_snapshot.work_packages
-    if not wf_has_canonical:
+    if wp_snapshot_state(wf_feature_dir, normalized_wp_id) is None:
         raise RuntimeError(missing_canonical_status_message(normalized_wp_id, mission_slug, wf_feature_dir))
     current_lane = wf_get_wp_lane(wf_feature_dir, normalized_wp_id)
 
@@ -1317,11 +968,6 @@ def _implement_claim_transition_body(
     needs_agent_assignment = wp_agent_assignment.tool == "unknown"
     wp_slug = wp.path.stem
     fix_mode_active = has_prior_rejection(feature_dir, wp_slug, normalized_wp_id)
-
-    # Capture before every status mutation, including the bare-resume path, so
-    # commit failure can restore both authoritative artifacts. The capture refuses
-    # unless the caller holds the Mission write lock for ``wf_feature_dir``.
-    rollback_point = capture_rollback_point(wf_feature_dir, repo_root=main_repo_root)
 
     if current_lane != Lane.IN_PROGRESS or needs_agent_assignment or agent:
         # Require --agent parameter to track who is working
@@ -1357,16 +1003,8 @@ def _implement_claim_transition_body(
                 resolved_binding=resolved_binding,
                 repo_root=main_repo_root,
             )
-        _implement_write_claim_and_commit(
-            agent=agent,
-            main_repo_root=main_repo_root,
-            feature_dir=wf_feature_dir,
-            mission_slug=mission_slug,
-            normalized_wp_id=normalized_wp_id,
-            target_branch=target_branch,
-            rollback_point=rollback_point,
-            release_lock=release_lock,
-        )
+        release_lock()
+        sync_lane_after_claim(repo_root=main_repo_root, mission_slug=mission_slug, wp_id=normalized_wp_id)
 
         print(f"✓ Claimed {normalized_wp_id} (agent: {agent}, PID: {shell_pid}, target: {target_branch})")
         _warn_profileless_claim(normalized_wp_id, implementer_claim_identity(agent, wp_agent_assignment, resolved_binding).actor)
@@ -1383,18 +1021,8 @@ def _implement_claim_transition_body(
             repo_root=main_repo_root,
             resolved_binding=resolved_binding,
         )
-        w._commit_workflow_change(
-            repo_root=main_repo_root,
-            mission_slug=mission_slug,
-            target_branch=target_branch,
-            paths=claim_status_pair_paths(w._collect_status_artifacts(wf_feature_dir)),
-            message=f"chore: Refresh {normalized_wp_id} implementation liveness",
-            operation=f"refresh implementation liveness for {normalized_wp_id}",
-            wp_id=normalized_wp_id,
-            rollback_point=rollback_point,
-            auto_rebase_lane_after_commit=True,
-            before_lane_sync=release_lock,
-        )
+        release_lock()
+        sync_lane_after_claim(repo_root=main_repo_root, mission_slug=mission_slug, wp_id=normalized_wp_id)
 
     return ImplementClaimResult(
         wp=wp,
@@ -1581,7 +1209,7 @@ def capture_and_commit_baseline(
 
     #6062: this no longer runs on the ``agent action implement`` claim path —
     a claim must return promptly after materializing the lane worktree and
-    moving the WP to ``doing``, never running the project's test suite
+    moving the WP to ``in_progress``, never running the project's test suite
     synchronously. It is now invoked lazily (capture-if-missing) on the
     ``in_progress -> for_review`` edge, where the gate consumes the baseline
     and where blocking on a suite run is acceptable
@@ -2013,7 +1641,7 @@ def review_resolve_wp_and_lane_gate(repo_root: Path, main_repo_root: Path, missi
     from specify_cli.cli.commands.agent.workflow_cores import event_is_review_claim
     from specify_cli.status import get_wp_lane as rv_get_wp_lane
     from specify_cli.status import read_events as rv_read_events
-    from specify_cli.status import reduce as rv_reduce
+    from specify_cli.status import wp_snapshot_state
 
     w = _wf()
 
@@ -2029,9 +1657,7 @@ def review_resolve_wp_and_lane_gate(repo_root: Path, main_repo_root: Path, missi
     # Lane is event-log-only; read from canonical event log (no frontmatter fallback)
     feature_dir = w._canonical_status_feature_dir(main_repo_root, mission_slug)
     rv_events = rv_read_events(feature_dir)
-    rv_snapshot = rv_reduce(rv_events) if rv_events else None
-    rv_has_canonical = rv_snapshot is not None and normalized_wp_id in rv_snapshot.work_packages
-    if not rv_has_canonical:
+    if wp_snapshot_state(feature_dir, normalized_wp_id) is None:
         raise RuntimeError(missing_canonical_status_message(normalized_wp_id, mission_slug, feature_dir))
     current_lane = rv_get_wp_lane(feature_dir, normalized_wp_id)
     # Seam-B (WP03, #3128 / FR-005): the review WP-execution write chokepoint,
@@ -2125,8 +1751,6 @@ def review_claim_transition(
     from specify_cli.status import WPInnerStateDelta
     from specify_cli.status import build_status_actor
 
-    w = _wf()
-
     if current_lane != Lane.FOR_REVIEW and not (current_lane == Lane.IN_REVIEW and agent):
         print(f"⚠️  {normalized_wp_id} is already in lane: {current_lane}. Workflow review will not move it to in_review.")
         return wp
@@ -2144,7 +1768,7 @@ def review_claim_transition(
     import os
 
     shell_pid = str(os.getppid())  # Parent process ID (the shell running this command)
-    claim_policy_metadata = _status_facade.claim_policy_metadata(int(shell_pid), agent)
+    claim_policy_metadata = _status_facade.claim_policy_metadata(int(shell_pid), agent, implements=False)
     claim_delta_values: dict[str, Any] = {
         "shell_pid": int(shell_pid),
         "shell_pid_created_at": claim_policy_metadata.get("shell_pid_created_at"),
@@ -2170,8 +1794,6 @@ def review_claim_transition(
     # coordination worktree's Mission directory on a coord Mission (A15).
     with ExitStack() as hold:
         hold.enter_context(mission_write_lock(feature_dir, repo_root=main_repo_root, timeout=UNBOUNDED_LOCK_WAIT))
-        # Capture inside the hold so a failed commit rolls back only this claim's rows.
-        rollback_point_rev = capture_rollback_point(feature_dir, repo_root=main_repo_root)
         try:
             start_review_status(
                 feature_dir=feature_dir,
@@ -2216,25 +1838,7 @@ def review_claim_transition(
         # unconditional cutover, so this claim writes 0 runtime bytes to the WP
         # file (byte-stable across the claim).
 
-        # #7637 (as the implement claim, #5673): commit exactly the paths the claim wrote, the
-        # status pair. The claim writes no WP-file byte (#2816), and passing the unchanged
-        # PRIMARY-partition WP file sent a second commit to the Mission's target branch, which a
-        # protected target refuses before any content check.
-        # WP06 T027: route through BookkeepingTransaction (modern
-        # path) or surgical-truncate fallback (legacy path).
-        w._commit_workflow_change(
-            repo_root=main_repo_root,
-            mission_slug=mission_slug,
-            target_branch=target_branch,
-            paths=claim_status_pair_paths(w._collect_status_artifacts(feature_dir)),
-            message=f"chore: Start {normalized_wp_id} review [{agent}]",
-            operation=f"for_review -> in_review for {normalized_wp_id}",
-            wp_id=normalized_wp_id,
-            rollback_point=rollback_point_rev,
-            auto_rebase_lane_after_commit=True,
-            before_lane_sync=hold.close,
-        )
-
+    sync_lane_after_claim(repo_root=main_repo_root, mission_slug=mission_slug, wp_id=normalized_wp_id)
     print(f"✓ Claimed {normalized_wp_id} for review (agent: {agent}, PID: {shell_pid}, target: {target_branch})")
 
     # Reload to get updated content
@@ -2261,20 +1865,15 @@ def review_compute_dependents_warning(repo_root: Path, mission_slug: str, normal
     # The status resolution lives INSIDE the best-effort guard on purpose. Under
     # the DELETED coord-branch shape the door fails loud with
     # ``CoordinationBranchDeleted`` (a ``StatusReadPathNotFound`` subclass, hence
-    # an ``Exception`` subclass that the handler below catches), and an unreadable
-    # ref raises ``StatusSurfaceRefUnreadable``. This helper only computes an
+    # an ``Exception`` subclass that the handler below catches), and a read the
+    # services refuse raises ``StatusReadRefused``. This helper only computes an
     # advisory warning, so an unreadable status surface must degrade to "no
     # dependents' lanes known" — it must never abort ``agent workflow review``.
     try:
-        from specify_cli.status import read_status_events, resolve_status_read
-        from specify_cli.status import reduce as rw_reduce
+        from specify_cli.status import materialize_status, resolve_status_read
 
-        rw_events = read_status_events(resolve_status_read(repo_root, mission_slug))
-        rw_snapshot = rw_reduce(rw_events) if rw_events else None
-        rw_lanes: dict[str, Lane] = {}
-        if rw_snapshot:
-            for rw_wp_id, rw_state in rw_snapshot.work_packages.items():
-                rw_lanes[rw_wp_id] = Lane(rw_state.get("lane", Lane.PLANNED))
+        rw_snapshot = materialize_status(resolve_status_read(repo_root, mission_slug))
+        rw_lanes: dict[str, Lane] = {wp_id: Lane(state.get("lane", Lane.PLANNED)) for wp_id, state in rw_snapshot.work_packages.items()}
     except Exception:
         rw_lanes = {}
 

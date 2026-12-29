@@ -120,10 +120,10 @@ def _assert_lag_shape(mission: CoordMission) -> Path:
 
 
 def _wp_lanes(mission: CoordMission) -> dict[str, str]:
-    """Current lane per WP, reduced from the mission's status log on the primary checkout."""
-    from specify_cli.status.reducer import materialize
+    """Current lane per WP, as recorded."""
+    from specify_cli.status.reducer import materialize_snapshot
 
-    snapshot = materialize(mission.feature_dir)
+    snapshot = materialize_snapshot(mission.feature_dir)
     return {wp_id: str(wp.get("lane", "")) for wp_id, wp in snapshot.work_packages.items()}
 
 

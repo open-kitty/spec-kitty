@@ -26,8 +26,7 @@ from __future__ import annotations
 import logging
 import shutil
 import subprocess
-from collections.abc import Collection, Iterator, Mapping
-from contextlib import ExitStack, contextmanager
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
@@ -789,7 +788,6 @@ def _commit_partition_group(
         )
         return replace(refusal, surfaces=(refused_surface,))
 
-    is_holder_checkout = False
     try:
         if use_coord:
             # NOTE (reviewer ruling L1, WP05 cycle 1): ``owned`` is NOT
@@ -832,11 +830,11 @@ def _commit_partition_group(
             # A PRIMARY-partition commit of a flattened or unprotected Mission, or of a
             # settled default Mission whose PRIMARY and coordination partitions share one
             # ref (#7551): commit in the checkout the seam names.
-            worktree_root, commit_paths, is_holder_checkout = _primary_commit_paths(repo_root, mission_slug, files, kind=kind)
+            worktree_root, commit_paths = _primary_commit_paths(repo_root, mission_slug, files, kind=kind)
     except _OwningSurfaceRefused as exc:
         # T029: a named write_dir refusal (PROTECTED_BRANCH_REFUSED /
         # COORDINATION_BRANCH_DELETED / COORDINATION_WORKTREE_UNMATERIALIZED /
-        # COORD_SEED_FORK_REFUSED / its siblings / PATH_UNROUTABLE / WRONG_SURFACE)
+        # PATH_UNROUTABLE / WRONG_SURFACE)
         # resolving a path's owning surface — never swallowed, always a named
         # refused surfaces[*] entry.
         return _owning_surface_refusal(exc, surface_name=surface_name, placement=placement)
@@ -868,7 +866,6 @@ def _commit_partition_group(
         owned=owned,
         expected_parent_sha=expected_parent_sha,
         expected_path_bytes=expected_path_bytes,
-        is_holder_checkout=is_holder_checkout,
     )
     if isinstance(commit_result, CommitRouterResult):
         return _refine_unchanged_for_root_checkout_dirt(commit_result, repo_root, files, use_coord=routes_coord, surface_name=surface_name, placement=placement)
@@ -922,71 +919,6 @@ def _owning_surface_refusal(
     return CommitRouterResult(status=status, placement_ref=placement.ref, diagnostic=exc.diagnostic, surfaces=(refused_surface,))
 
 
-def _coord_status_dirs(worktree_root: Path, commit_paths: tuple[Path, ...]) -> list[Path]:
-    """The coord feature dirs of the STATUS_STATE files in a coord commit, sorted (stable lock order)."""
-    dirs: set[Path] = set()
-    for path in commit_paths:
-        try:
-            rel = path.relative_to(worktree_root)
-        except ValueError:
-            continue
-        if kind_for_mission_file(rel) is MissionArtifactKind.STATUS_STATE:
-            dirs.add(path.parent)
-    return sorted(dirs)
-
-
-def _hold_coord_status_dir(stack: ExitStack, repo_root: Path, coord_feature_dir: Path) -> None:
-    """Hold the Mission lock of *coord_feature_dir* on *stack*; the key is ``mission_lock_key`` of that directory."""
-    from specify_cli.coordination.status_transition import coord_status_lock
-
-    stack.enter_context(coord_status_lock(repo_root, coord_feature_dir))
-
-
-@contextmanager
-def _coord_status_locks(
-    repo_root: Path,
-    worktree_root: Path,
-    commit_paths: tuple[Path, ...],
-    *,
-    use_coord: bool,
-    is_holder_checkout: bool = False,
-) -> Iterator[None]:
-    """Hold the status lock (L1) of every coord-resident status log this commit carries.
-
-    A coord-resident ``status.events.jsonl`` / ``status.json`` is the log the
-    transactional status shell appends to and commits under L1
-    (``status_transition._emit_on_coord_then_commit``). Committing it outside
-    that lock sweeps a concurrent transition's appended-but-uncommitted row: the
-    transition's own commit then finds an empty changeset and its rollback
-    truncates a row that already landed (#5353). The lock is taken through the
-    shell's own :func:`~specify_cli.coordination.status_transition.coord_status_lock`
-    so both sides hold the identical lock; it is re-entrant, so a caller that
-    already holds it is not deadlocked.
-
-    The lock engages for a commit on the coordination partition's own branch (``use_coord``,
-    which here includes an owned checkout's coordination-kind commit, #8617) and for a
-    commit in a holder checkout away from the repository root checkout
-    (``is_holder_checkout``, #7607): a settled default Mission's coordination branch
-    IS its topic branch, so ``use_coord`` is False for every kind while its status
-    log still lives in, and is committed from, the coordination worktree. A
-    commit in the repository root checkout, or an owned checkout's commit on its own
-    write branch, never takes it.
-
-    The owned seed already holds this lock: ``coord_seed._seed_coord_surface`` takes
-    ``feature_status_lock`` on the Mission's lock key, and the coordination directory is
-    named by that same key, so this acquire resolves the same lock file and re-enters it
-    on the same thread rather than waiting on it.
-    """
-    if not (use_coord or is_holder_checkout):
-        yield
-        return
-
-    with ExitStack() as stack:
-        for status_dir in _coord_status_dirs(worktree_root, commit_paths):
-            _hold_coord_status_dir(stack, repo_root, status_dir)
-        yield
-
-
 def _safe_commit_error_result(
     repo_root: Path,
     placement: CommitTarget,
@@ -1033,31 +965,20 @@ def _safe_commit_group(
     owned: OwnedCheckout | None,
     expected_parent_sha: str | None,
     expected_path_bytes: Mapping[Path, bytes] | None,
-    is_holder_checkout: bool = False,
 ) -> object:
-    """Run ``safe_commit`` for one group; a failure or no-op comes back as a :class:`CommitRouterResult`.
-
-    A status-lock timeout is an ``error`` result naming the contended lock, so a
-    caller reports it like any other failed commit. WP05 (T029): the lock
-    timeout's ``surfaces[*].refused`` reason is the lock's own
-    ``error_code`` (``STATUS_LOCK_HELD``, WP03) rather than a generic string.
-    """
+    """Run ``safe_commit`` for one group; a failure or no-op comes back as a :class:`CommitRouterResult`."""
     surface_name: Literal["primary", "coordination"] = "coordination" if use_coord else "primary"
     try:
-        with _coord_status_locks(repo_root, worktree_root, commit_paths, use_coord=use_coord, is_holder_checkout=is_holder_checkout):
-            return safe_commit(
-                repo_root=repo_root,
-                worktree_root=worktree_root,
-                target=placement,
-                message=message,
-                paths=commit_paths,
-                owned=owned,
-                **({"expected_parent_sha": expected_parent_sha} if expected_parent_sha is not None else {}),
-                **({"expected_path_bytes": expected_path_bytes} if expected_path_bytes is not None else {}),
-            )
-    except FeatureStatusLockTimeoutError as exc:
-        reason = getattr(exc, "error_code", None) or commit_outcome.STATUS_LOCK_HELD
-        return _safe_commit_error_result(repo_root, placement, surface_name, commit_paths, reason=reason, diagnostic=str(exc))
+        return safe_commit(
+            repo_root=repo_root,
+            worktree_root=worktree_root,
+            target=placement,
+            message=message,
+            paths=commit_paths,
+            owned=owned,
+            **({"expected_parent_sha": expected_parent_sha} if expected_parent_sha is not None else {}),
+            **({"expected_path_bytes": expected_path_bytes} if expected_path_bytes is not None else {}),
+        )
     except subprocess.CalledProcessError as exc:
         stderr = getattr(exc, "stderr", "") or ""
         if "nothing to commit" in stderr or "nothing added to commit" in stderr:
@@ -1345,13 +1266,12 @@ def _primary_commit_paths(
     files: tuple[Path, ...],
     *,
     kind: MissionArtifactKind,
-) -> tuple[Path, tuple[Path, ...], bool]:
-    """The checkout, paths and holder flag of a non-owned PRIMARY-arm commit (#7551, #7607).
+) -> tuple[Path, tuple[Path, ...]]:
+    """The checkout and paths of a non-owned PRIMARY-arm commit (#7551, #7607).
 
-    Returns ``(worktree_root, commit_paths, is_holder_checkout)``: the checkout from
-    :func:`_primary_commit_root`, the *files* re-expressed in it by
-    :func:`_reanchor_primary_paths`, and whether that checkout is a holder away
-    from the repository root checkout (the status-lock input, T008). One
+    Returns ``(worktree_root, commit_paths)``: the checkout from
+    :func:`_primary_commit_root` and the *files* re-expressed in it by
+    :func:`_reanchor_primary_paths`. One
     ``write_dirs`` memo serves the checkout lookup and every re-anchored path.
     Raises :class:`_OwningSurfaceRefused` (a seam refusal, or a root-only copy).
 
@@ -1359,20 +1279,20 @@ def _primary_commit_paths(
     else :data:`_FALLBACK_PRIMARY_KIND`): this arm commits on the primary target
     ref, whose checkout the declared-PRIMARY ``write_dir`` names without side
     effects. Asking ``write_dir`` for a COORD kind here would run
-    ``establish_coord_write_location``, whose own seed commit re-enters this router
-    (unbounded recursion on an undeclared coordination branch). A re-anchored file
+    ``establish_coord_write_location``, which may materialize a worktree this arm does
+    not commit in. A re-anchored file
     is still translated with its OWN kind.
     """
     if not files:
-        return repo_root, files, False
+        return repo_root, files
     write_dirs: dict[MissionArtifactKind, WriteLocation] = {}
     label = Path(_relpath(repo_root, files[0]))
     checkout_kind = kind if is_primary_artifact_kind(kind) else _FALLBACK_PRIMARY_KIND
     checkout = _primary_commit_root(repo_root, mission_slug, kind=checkout_kind, write_dirs=write_dirs, label=label)
     if not checkout.is_holder:
-        return checkout.root, files, False
+        return checkout.root, files
     commit_paths = _reanchor_primary_paths(repo_root, checkout.root, files, mission_slug=mission_slug, write_dirs=write_dirs)
-    return checkout.root, commit_paths, True
+    return checkout.root, commit_paths
 
 
 class _PrimaryCheckout(NamedTuple):
@@ -1854,7 +1774,7 @@ def _resolve_owning_write_dir(
     """Resolve *kind*'s owning :class:`~mission_runtime.WriteLocation` via ``write_dir`` (T027).
 
     ``write_dir`` may materialise an UNMATERIALIZED local-head coordination
-    worktree, or seed/restore a pre-/post-fix EMPTY surface (WP03/WP04) — that
+    worktree, or restore an EMPTY surface (WP03/WP04) — that
     is intended (single home): a commit of a COORD record must land on its
     one true surface. Every NAMED failure ``write_dir`` can raise is
     translated here into :class:`_OwningSurfaceRefused` instead of
@@ -1866,15 +1786,13 @@ def _resolve_owning_write_dir(
       :class:`~specify_cli.missions._read_path_resolver.StatusReadPathNotFound`
       subclasses, NOT :class:`~mission_runtime.ActionContextError` (WP04
       reviewer note) — caught explicitly, first.
-    - :class:`~specify_cli.coordination.coord_seed.CoordSeedForkRefused` and its
-      siblings (``COORD_SEED_EVENT_LOG_MALFORMED`` / ``COORD_SEED_DUPLICATE_EVENT_ID``
-      / ``COORD_SEED_GIT_PROBE_FAILED``) arrive as plain
+    - The accessor's own refusals (``COORD_BRANCH_UNDECLARED_AND_ABSENT``,
+      ``COORD_GIT_PROBE_FAILED``) arrive as plain
       :class:`~mission_runtime.ActionContextError` with a ``.code``.
     - :class:`~specify_cli.status.locking.FeatureStatusLockTimeoutError` carries
       its own stable ``.error_code`` (``STATUS_LOCK_HELD``, WP03).
     """
     from mission_runtime import ActionContextError, placement_seam
-    from specify_cli.coordination.coord_seed import CoordSeedForkRefused
     from specify_cli.coordination.surface_resolver import (
         CoordinationBranchDeleted,
         CoordinationWorktreeUnmaterialized,
@@ -1885,8 +1803,7 @@ def _resolve_owning_write_dir(
         location: WriteLocation = placement_seam(repo_root, mission_slug, owned=owned).write_dir(kind)
         return location
     # Order matters: both subclass StatusReadPathNotFound (WP04 reviewer
-    # note) and CoordSeedForkRefused subclasses ActionContextError, so the
-    # NAMED subclasses are caught before their generic base.
+    # note), so the NAMED subclasses are caught before their generic base.
     except CoordinationBranchDeleted as exc:
         raise _OwningSurfaceRefused(path=rel.as_posix(), reason=commit_outcome.COORDINATION_BRANCH_DELETED, diagnostic=str(exc)) from exc
     except CoordinationWorktreeUnmaterialized as exc:
@@ -1897,8 +1814,6 @@ def _resolve_owning_write_dir(
     except FeatureStatusLockTimeoutError as exc:
         reason = getattr(exc, "error_code", None) or commit_outcome.STATUS_LOCK_HELD
         raise _OwningSurfaceRefused(path=rel.as_posix(), reason=reason, diagnostic=str(exc)) from exc
-    except CoordSeedForkRefused as exc:
-        raise _OwningSurfaceRefused(path=rel.as_posix(), reason=commit_outcome.COORD_SEED_FORK_REFUSED, diagnostic=str(exc)) from exc
     except ActionContextError as exc:
         raise _OwningSurfaceRefused(path=rel.as_posix(), reason=exc.code, diagnostic=str(exc)) from exc
 

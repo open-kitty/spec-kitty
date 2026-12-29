@@ -9,7 +9,6 @@ lane through auto-rebase.
 
 from __future__ import annotations
 
-import ast
 import re
 import subprocess
 from pathlib import Path
@@ -127,20 +126,6 @@ def test_reentry_refreshes_stale_lane(tmp_path: Path) -> None:
     assert report is not None
     assert report.succeeded is True
     assert check_lane_staleness(_lane(), LANE_BRANCH, COORD_BRANCH, repo).is_stale is False
-
-
-def _commit_workflow_change_calls(func: ast.FunctionDef) -> list[ast.Call]:
-    return [node for node in ast.walk(func) if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "_commit_workflow_change"]
-
-
-def test_implement_resume_path_runs_the_lane_sync_point() -> None:
-    """A-10: re-running ``implement`` on an in_progress WP commits with ``auto_rebase_lane_after_commit=True``."""
-    tree = ast.parse(WORKFLOW_EXECUTOR.read_text(encoding="utf-8"))
-    body = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "_implement_claim_transition_body")
-    calls = _commit_workflow_change_calls(body)
-    assert calls, "the resume path no longer commits through _commit_workflow_change"
-    flags = [kw.value for call in calls for kw in call.keywords if kw.arg == "auto_rebase_lane_after_commit"]
-    assert any(isinstance(flag, ast.Constant) and flag.value is True for flag in flags)
 
 
 # --- WP07 ratchet (US1 AS3): without a sibling lane, the remedy text is unchanged byte for byte ----

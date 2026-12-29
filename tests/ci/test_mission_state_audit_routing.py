@@ -1,11 +1,10 @@
 """Pin the CI routing of Mission state files under ``kitty-specs/`` (spec-kitty#5864).
 
-A Mission that lands with a ``status.json`` its event log no longer materializes to
-(``SNAPSHOT_DRIFT``, #5862) used to land green: the router's ``corpus`` group names only
+A Mission that lands with a damaged status file used to land green (#5862): the router's ``corpus`` group names only
 ``spec.md``, ``plan.md``, ``tasks/**``, ``contracts/**`` and ``acceptance-matrix.json``, so a
-diff that changes only status files selected no job, and the drift surfaced on the next
+diff that changes only status files selected no job, and the damage surfaced on the next
 unrelated PR that ran the upgrade witness. The ``corpus`` jobs would not have caught it either:
-the reality check passes on a drifted snapshot. The router's ``mission_state`` group therefore
+the reality check does not read it. The router's ``mission_state`` group therefore
 gates one cheap job, ``mission-state-audit``, that runs the same audit and gate as the upgrade
 witness (``doctor mission-state --audit --fail-on blocker``) over the checkout's own
 ``kitty-specs/``.
@@ -144,11 +143,11 @@ def test_scrub_documentation_copy_equals_the_router_group() -> None:
 
 NIGHTLY = ROOT / ".github" / "workflows" / "ci-nightly.yml"
 ALIGNMENT = ROOT / ".github" / "workflows" / "check-spec-kitty-events-alignment.yml"
-# The dependency manifests that carry the reducer (spec-kitty-events): the drift workflow fires on them, and a bump of
+# The dependency manifests: the events-alignment workflow fires on them, and a bump of
 # any of them changes what the audit reports (commit 2e97550eb), so the router group must match every one.
 MANIFESTS = frozenset({"pyproject.toml", "uv.lock", ".kittify/release/shared-package-compatibility.json"})
 
-# The 5 files of commit 2e97550eb (the reducer bump that turned main red unseen): none was a Mission file.
+# The 5 files of commit 2e97550eb (a dependency bump that turned main red unseen): none was a Mission file.
 BUMP_PATHS = (
     ".kittify/release/shared-package-compatibility.json",
     "docs/changelog/CHANGELOG.md",
@@ -161,7 +160,7 @@ BUMP_PATHS = (
 # not hand copied (#6090). These are the remaining trigger inputs the audit depends on that a
 # call-frame trace of the real `doctor mission-state --audit` command cannot observe, so they stay an
 # explicit (small) list:
-#   - the dependency manifests that carry the reducer (spec-kitty-events);
+#   - the dependency manifests;
 #   - the router workflow itself and the report renderer (CI machinery, not src modules the audit runs);
 #   - a module-level-only constant source the audit imports but calls no function in (core/constants.py);
 #   - the git-repository classifier mission_metadata uses only after a failed git query, which this fixture
@@ -185,7 +184,7 @@ def _alignment_trigger_paths(event: str) -> set[str]:
     return set(triggers[event]["paths"])
 
 
-def test_the_reducer_bump_commit_selects_the_audit_job() -> None:
+def test_the_dependency_bump_commit_selects_the_audit_job() -> None:
     selection = select_gates(list(BUMP_PATHS), router=load_router())
 
     assert JOB in selection.selected_jobs
@@ -200,7 +199,7 @@ def test_non_derivable_trigger_inputs_match_the_group(path: str) -> None:
 
     assert GROUP in selection.matched_groups, f"{path} can change the audit verdict but misses the {GROUP} group"
     assert JOB in selection.selected_jobs
-    if path in MANIFESTS:  # alignment: the drift workflow fires on the same files the audit group matches
+    if path in MANIFESTS:  # alignment: the events-alignment workflow fires on the same files the audit group matches
         assert path in _alignment_trigger_paths("pull_request") and path in _alignment_trigger_paths("push")
 
 
@@ -219,14 +218,14 @@ def test_the_audit_modules_are_not_spelled_src() -> None:
 _AUDIT_ANCHOR_MODULES = frozenset(
     {
         "src/specify_cli/audit/engine.py",
-        "src/specify_cli/status/reducer.py",
+        "src/specify_cli/audit/classifiers/status_json.py",
     }
 )
 
-# One mission whose persisted status.json drifts from its event log, so the audit's reducer
-# SNAPSHOT_DRIFT / findings-rendering path (the #6058 surface) runs. A clean mission derives the
+# One mission whose stored status.json is not a JSON object, so the findings-rendering path
+# (the #6058 surface) runs. A clean mission derives the
 # identical module set (measured), so it is not planted.
-_FIXTURE_SLUG = "001-audit-trigger-drift"
+_FIXTURE_SLUG = "001-audit-trigger-corrupt"
 _FIXTURE_MISSION_ID = "01KQHRB9GCFJAX7HM4ZY52AQGR"
 
 
@@ -251,10 +250,9 @@ def _fixture_event(event_id: str, at: str, from_lane: str, to_lane: str) -> dict
 
 
 def _write_fixture_mission(specs_dir: Path, slug: str, mission_id: str) -> None:
-    """Write one modern (``mission_id``-keyed) fixture mission whose ``status.json`` drifts.
+    """Write one modern (``mission_id``-keyed) fixture mission whose ``status.json`` is not an object.
 
-    The valid-but-mismatching ``status.json`` makes the reducer's ``SNAPSHOT_DRIFT`` check
-    produce a finding, so the findings-rendering path runs. Modern events only: a legacy
+    The ``status.json`` makes the ``CORRUPT_JSON`` check produce a finding, so the findings-rendering path runs. Modern events only: a legacy
     ``feature_slug`` would route the audit through a slug-resolution module the real corpus
     never runs (#6090 grounding).
     """
@@ -281,14 +279,14 @@ def _write_fixture_mission(specs_dir: Path, slug: str, mission_id: str) -> None:
     (mission / "spec.md").write_text("# Spec\n\nFixture mission.\n", encoding="utf-8")
     (mission / "tasks").mkdir()
     (mission / "tasks" / "WP01.md").write_text("---\nwp_id: WP01\n---\n\n# WP01\n", encoding="utf-8")
-    # Valid JSON object that does not match the reduced snapshot → SNAPSHOT_DRIFT.
-    (mission / "status.json").write_text(json.dumps({"work_packages": {}}) + "\n", encoding="utf-8")
+    # Valid JSON, but not an object → CORRUPT_JSON.
+    (mission / "status.json").write_text("[]\n", encoding="utf-8")
 
 
 def _build_audit_fixture(repo_root: Path) -> None:
-    """Create a small git repo with one modern mission whose ``status.json`` drifts from its event log.
+    """Create a small git repo with one modern mission whose ``status.json`` is not an object.
 
-    The classifier path and the reducer / findings-rendering path (the #6058 surface) both
+    The classifier path and the findings-rendering path (the #6058 surface) both
     execute. Committed so git-tracked mission detection runs.
     """
     _git(repo_root, "init", "-q")
@@ -429,7 +427,7 @@ def test_every_executed_audit_module_matches_the_group(executed_audit_modules: _
 
     Scope and blind spots (deliberate): this is an ongoing drift *tripwire*, not a corpus-wide
     completeness proof. It guards the ``src/`` modules whose functions the audit **calls** over
-    this modern, drifting fixture mission (37 at landing; the grounding corpus scan of 604 real
+    this modern, damaged fixture mission (37 at landing; the grounding corpus scan of 604 real
     missions found the same in-audit set). A call-frame profile cannot see purely declarative
     modules (constants, regexes, frozensets, enums, models without validators) or
     dataclass-generated methods: such an input can change the verdict (``core/constants.py``
@@ -448,11 +446,11 @@ def test_every_executed_audit_module_matches_the_group(executed_audit_modules: _
     assert modules >= _AUDIT_ANCHOR_MODULES, (
         f"the audit fixture did not exercise the anchor modules {sorted(_AUDIT_ANCHOR_MODULES)}; derived set was {sorted(modules)}"
     )
-    # The gate CI runs (`--fail-on blocker`) fires on the planted drift: exit 1, never swallowed.
-    assert run.exit_code == 1, f"the audit gate must exit 1 over the drifting fixture, got {run.exit_code}"
-    # The fixture's purpose: the audit reported the mission and produced the SNAPSHOT_DRIFT finding.
+    # The gate CI runs (`--fail-on blocker`) fires on the planted damage: exit 1, never swallowed.
+    assert run.exit_code == 1, f"the audit gate must exit 1 over the damaged fixture, got {run.exit_code}"
+    # The fixture's purpose: the audit reported the mission and produced the CORRUPT_JSON finding.
     findings = {(m["mission_slug"], f["code"]) for m in run.report["missions"] for f in m["findings"]}
-    assert (_FIXTURE_SLUG, "SNAPSHOT_DRIFT") in findings, f"the planted drift was not reported; findings were {sorted(findings)}"
+    assert (_FIXTURE_SLUG, "CORRUPT_JSON") in findings, f"the planted damage was not reported; findings were {sorted(findings)}"
 
     uncovered = sorted(module for module in modules if GROUP not in select_gates([module], router=router).matched_groups)
     assert not uncovered, (

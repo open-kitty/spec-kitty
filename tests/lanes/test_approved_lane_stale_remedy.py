@@ -34,6 +34,7 @@ from specify_cli.lanes.incorporate import IncorporateRefused, SiblingStamp
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import read_lanes_json, write_lanes_json
 from specify_cli.lanes.worktree_allocator import allocate_lane_worktree
+from tests._support.status_seed import start_ledger
 from tests.consolidation.stale_sibling_lane_support import (
     IMPLEMENTER,
     IMPLEMENTER_ACTOR,
@@ -48,7 +49,6 @@ from tests.consolidation.stale_sibling_lane_support import (
     commit_in,
 )
 from tests.terminus.conftest import (
-    _STATUS_EVENTS_FILENAME,
     CoordMission,
     _commit_planning_artifacts,
     _cut_coord_branch,
@@ -455,7 +455,7 @@ def _build_route_mission(tmp_path: Path, *, mid8: str = "01M7WW07") -> tuple[Coo
     pin_planning_commit(mission.repo, mission.feature_dir)
     for wp in ("WP01", "WP02"):
         (mission.feature_dir / "tasks" / f"{wp}-work.md").write_text(_route_wp_file(wp), encoding="utf-8")
-    (mission.feature_dir / _STATUS_EVENTS_FILENAME).write_text("", encoding="utf-8")
+    start_ledger(mission.feature_dir)
     _commit_planning_artifacts(mission, f"chore({slug}): bootstrap approved-lane route mission")
     _cut_coord_branch(mission)
     _finish_coord_mission(mission)

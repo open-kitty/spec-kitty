@@ -216,15 +216,14 @@ Core refuses these at create, by name, and creates nothing:
 
 | Code | What |
 |---|---|
-| `LIFECYCLE_NOT_RECORDABLE` | at supply: states outside the nine the status log records, or an initial state other than `planned` (C-005, until S5); for example, the Crossroads `research-inquiry` lifecycle. At the move: a lifecycle edge the status log cannot record unforced is accepted at supply, and `move-task` refuses that move by name with nothing written |
+| `LIFECYCLE_NOT_RECORDABLE` | states outside the nine Core's own state type holds, or an initial state other than `planned` (C-005, until S5); for example, the Crossroads `research-inquiry` lifecycle. Any edge a lifecycle declares between those states is recorded |
 | `GUARD_ASSET_MISSING` / `GUARD_ASSET_MALFORMED` | an `asset:` guard whose asset the pack does not carry, or that cannot be run as declared |
 | `GUARD_BUILTIN_UNKNOWN` | a `builtin:` outside the seven above |
 | `GUARD_NOT_APPLICABLE_TO_STEP` | a step transition guarded by a built-in other than `transition-context-complete` or `review-ref` |
 | `GUARD_CONFIG_INVALID` | a guard `config` its schema rejects; a `builtin:review-independent` guard that declares a `config_schema`, or an entry of it with no config or naming an event no transition of the lifecycle is taken on |
 | `MISSION_DEFINITION_UNSUPPORTED_FIELD` | any field outside the contract |
 
-These limits exist because this release's status log (Events 12) records only the nine incumbent
-states. A lifecycle it cannot record would be decided by Core and then lost.
+The state limit is Core's, not the Events services': a ledger records any state and any edge.
 
 ## Accepted but not acted on in this release
 

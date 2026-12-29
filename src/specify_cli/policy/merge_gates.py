@@ -170,10 +170,10 @@ def _evaluate_evidence_gate(
     of that softenable path.
     """
     try:
-        from specify_cli.status import read_events, reduce
+        from specify_cli.status import materialize_snapshot
         from specify_cli.status_lanes import mission_terminal_acceptability
 
-        snapshot = reduce(read_events(feature_dir))
+        snapshot = materialize_snapshot(feature_dir)
         work_packages = snapshot.work_packages if hasattr(snapshot, "work_packages") else {}
         relevant = {wp_id: work_packages[wp_id] for wp_id in wp_ids if wp_id in work_packages}
 
@@ -289,15 +289,13 @@ def _evaluate_dependency_gate(
         from mission_runtime import MissionArtifactKind, placement_seam
 
         from specify_cli.core.dependency_graph import build_dependency_graph, dependency_readiness_for_wp
-        from specify_cli.status import reduce
-        from specify_cli.status import read_events
+        from specify_cli.status import materialize_snapshot
 
         work_package_task_dir = placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK)
         graph = build_dependency_graph(work_package_task_dir)
-        # Merge gate evaluation must remain read-only. Writing status.json here
-        # dirties the repo and can block repeated merge attempts. STATUS_STATE
+        # Merge gate evaluation must remain read-only. STATUS_STATE
         # stays on the coord-aware feature_dir (C-002).
-        snapshot = reduce(read_events(feature_dir))
+        snapshot = materialize_snapshot(feature_dir)
 
         wp_lanes: dict[str, str] = {}
         wp_states: dict[str, dict[str, Any]] = {}

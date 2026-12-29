@@ -1,8 +1,5 @@
 """Claim recording for ``spec-kitty implement``: the pre-lane protected-branch refusal, the claim status
-transition and the claimed->doing auto-commit. The auto-commit carries exactly the paths the claim wrote (#5673).
-
-Stays in the command package because the claim commit imports
-``cli.commands.agent.tasks._collect_status_artifacts`` (C-004).
+transition and the claimed->in_progress auto-commit. The auto-commit carries exactly the paths the claim wrote (#5673).
 """
 
 from __future__ import annotations
@@ -31,11 +28,6 @@ from mission_runtime import (
     ActionContextError,
     MissionArtifactKind,
     placement_seam,
-    resolve_topology,
-    routes_through_coordination,
-)
-from specify_cli.coordination.coherence import (
-    is_status_state_path,
 )
 from specify_cli.coordination.surface_resolver import StatusReadPathNotFound
 from specify_cli.status import TransitionError
@@ -287,54 +279,17 @@ def _raise_if_claim_commit_head_mismatch(
     raise mismatch
 
 
-def claim_status_pair_paths(artifacts: Iterable[Path]) -> list[Path]:
-    """The claim-written status pair (``status.events.jsonl``, ``status.json``) among collected status artifacts (#5673).
+def claim_commit_paths(*, feature_dir: Path, meta_written: bool, wp_file: Path | None = None, wp_stamped: bool = False) -> list[Path]:
+    """Return the exact ordered list of files the claim wrote, which the claim commit carries (#5673).
 
-    The one selection both claim entry points (``implement`` and ``agent action implement``) commit through:
-    ``tasks.md`` is collected beside the pair but no claim rewrites it, and neither claim rewrites the WP prompt
-    except where :func:`claim_commit_paths` is told allocation stamped it.
+    The Mission's ``meta.json`` iff ``meta_written`` (the first claim's VCS lock changed it and it was
+    clean before), then the claimed WP prompt iff ``wp_stamped`` (workspace allocation stamped
+    ``base_branch``/``base_commit``/``created_at`` into it in this claim and it was clean before; lanes
+    and coord topologies). Never another WP's prompt, ``tasks.md`` or ``.kittify/config.yaml`` (no claim
+    path writes them); the claim itself is a row in the Mission's ledger, not a file. The caller decides
+    both flags from what the claim observed, never from ``exists()``.
     """
-    return [path.resolve() for path in artifacts if is_status_state_path(path)]
-
-
-def _primary_surface_status_paths(artifacts: Iterable[Path], *, routes_through_coord: bool) -> list[Path]:
-    """Filter collected status artifacts down to the status pair a PRIMARY-root claim commit may carry.
-
-    Only the two STATUS_STATE files (``status.events.jsonl``, ``status.json``) are
-    claim-written (#5673): ``tasks.md`` is collected beside them but the claim never
-    rewrites it, so it never enters the bundle, on any topology.
-
-    #2155 / #3784 invariant: NO ``.worktrees/``-nested path may enter a
-    primary-root ``safe_commit`` bundle. On coord topology ``feature_dir`` is
-    the coordination worktree, so every coord-owned artifact lives under
-    ``.worktrees/`` and the transactional emitter already committed the status
-    pair to the coordination branch: nothing is left for the primary claim commit.
-    On flat/legacy missions the pair is canonical on PRIMARY and stays.
-    """
-    if routes_through_coord:
-        return []
-    return claim_status_pair_paths(artifacts)
-
-
-def claim_commit_paths(
-    *,
-    feature_dir: Path,
-    status_artifacts: Iterable[Path],
-    routes_through_coord: bool,
-    meta_written: bool,
-    wp_file: Path | None = None,
-    wp_stamped: bool = False,
-) -> list[Path]:
-    """Return the exact ordered list of paths the claim wrote, which the claim commit carries (#5673).
-
-    Order: ``status.events.jsonl``, ``status.json``, the mission's ``meta.json`` iff ``meta_written``
-    (the first claim's VCS lock changed it and it was clean before), then the claimed WP prompt iff
-    ``wp_stamped`` (workspace allocation stamped ``base_branch``/``base_commit``/``created_at`` into it in
-    this claim and it was clean before; lanes and coord topologies). Never another WP's prompt,
-    ``tasks.md`` or ``.kittify/config.yaml`` (no claim path writes them). The caller decides both
-    flags from what the claim observed, never from ``exists()``.
-    """
-    paths = _primary_surface_status_paths(status_artifacts, routes_through_coord=routes_through_coord)
+    paths: list[Path] = []
     if meta_written:
         paths.append((feature_dir / "meta.json").resolve())
     if wp_stamped and wp_file is not None:
@@ -375,9 +330,9 @@ def _stage_claim_writes(
             run_git(checkout, "add", "--force", "--", *rel_paths)
     except Exception as exc:  # staging is best-effort: the claim's status write already landed
         console.print(f"[yellow]Warning:[/yellow] Could not stage the claim's changes: {exc}")
-        console.print(f"[cyan]→ {wp_id} moved to 'doing' (auto-commit disabled, changes left unstaged)[/cyan]")
+        console.print(f"[cyan]→ {wp_id} moved to 'in_progress' (auto-commit disabled, changes left unstaged)[/cyan]")
         return
-    console.print(f"[cyan]→ {wp_id} moved to 'doing' (auto-commit disabled, changes staged only)[/cyan]")
+    console.print(f"[cyan]→ {wp_id} moved to 'in_progress' (auto-commit disabled, changes staged only)[/cyan]")
 
 
 def _commit_wp_claim_status(
@@ -394,10 +349,10 @@ def _commit_wp_claim_status(
     wp_stamped: bool = False,
     wp_dirty_before: bool = False,
 ) -> None:
-    """Auto-commit (or staged-only) side effect for a WP's claimed->'doing'
+    """Auto-commit (or staged-only) side effect for a WP's claimed->'in_progress'
     transition. A no-op when *status_result* shows no lane change occurred.
 
-    The commit carries exactly what the claim wrote (#5673): the status pair, plus
+    The commit carries exactly the files the claim wrote (#5673):
     ``meta.json`` when ``meta_written`` and it was not ``meta_dirty_before`` (an
     operator-modified ``meta.json`` stays uncommitted and a warning names it).
     The claimed WP prompt (*wp_file*) joins it the same way when allocation stamped it in this claim
@@ -412,8 +367,6 @@ def _commit_wp_claim_status(
     """
     if status_result is None or not status_result.status_changed:
         return
-    from specify_cli.cli.commands.agent.tasks import _collect_status_artifacts
-
     # Decided from what the claim observed, never from ``exists()``: a ``meta.json``
     # the operator had already modified is left as it is (#5673).
     commit_meta = meta_written and not meta_dirty_before
@@ -427,8 +380,6 @@ def _commit_wp_claim_status(
     def gather() -> list[Path]:
         return claim_commit_paths(
             feature_dir=feature_dir,
-            status_artifacts=_collect_status_artifacts(feature_dir),
-            routes_through_coord=routes_through_coordination(resolve_topology(repo_root, mission_slug)),
             meta_written=commit_meta,
             wp_file=wp_file,
             wp_stamped=commit_wp,
@@ -442,20 +393,12 @@ def _commit_wp_claim_status(
 
     files_to_commit = gather()
     if not files_to_commit:
-        # Coord topology: the transactional emitter already committed the status pair to the
-        # coordination branch and the claim wrote nothing else; there is nothing to commit.
-        console.print(f"[cyan]→ {wp_id} moved to 'doing'[/cyan]")
+        # The claim is recorded in the ledger and wrote no file; there is nothing to commit.
+        console.print(f"[cyan]→ {wp_id} moved to 'in_progress'[/cyan]")
         return
 
     commit_msg = f"chore: {wp_id} claimed for implementation"
-    # #2155 (FR-002 / T011) + #3784: the list holds ONLY primary-surface paths the claim wrote.
-    # The status transition was already committed to the coordination branch by
-    # ``start_implementation_status`` under coord topology, so ``claim_commit_paths``
-    # returns no status path there; on a flat/legacy mission the pair is canonical on PRIMARY.
-
-    # #610: every file gathered above is, by construction, primary-surface
-    # (the coord-owned status pair is filtered out above under coord
-    # topology; nothing coord-residue is ever collected here). The claim
+    # #610: every file gathered above is, by construction, primary-surface. The claim
     # commit therefore always targets the PRIMARY write home -- resolved
     # through the canonical seam (``placement_seam(...).write_target(kind)``,
     # never a hand-built ``CommitTarget``, per contracts/seam-api.md) --
@@ -478,7 +421,7 @@ def _commit_wp_claim_status(
             message=commit_msg,
             paths=tuple(files_to_commit),
         )
-        console.print(f"[cyan]→ {wp_id} moved to 'doing'[/cyan]")
+        console.print(f"[cyan]→ {wp_id} moved to 'in_progress'[/cyan]")
     except SafeCommitPathPolicyError:
         # #2155 (FR-002 / T011): a wrong-surface guard refusal is a real
         # defect, not an "Auto-commit skipped" warning — re-raise so it

@@ -9,11 +9,6 @@ prints the same verdicts as warnings and lets the run continue. This module
 renders nothing itself: it returns the warnings or raises
 :class:`~specify_cli.git.origin_freshness.OriginFreshnessRefused`, and the
 executor prints and exits.
-
-A coordination mission whose coordination branch exists only on the remote
-(evidence ``local_missing``) is not refused here: the existing
-``COORDINATION_WORKTREE_UNMATERIALIZED`` path owns that case (ADR 2026-09-24-2)
-and the fetch the check performed makes its remedy work.
 """
 
 from __future__ import annotations
@@ -21,11 +16,16 @@ from __future__ import annotations
 from pathlib import Path
 
 from mission_runtime import MissionArtifactKind, PlacementSeam
-from specify_cli.consolidation.entry_preflight import merge_record_may_exist
 from specify_cli.consolidation.state import ConsolidationStateReadError, MergeAmbiguousStateError, load_state
 from specify_cli.core.paths import MissionMetaReadError
-from specify_cli.git.origin_freshness import approved_lane_branches, resolve_origin_check_mode
-from specify_cli.git.origin_gate import run_origin_gate
+from specify_cli.git.origin_freshness import (
+    OriginCheckMode,
+    approved_lane_branches,
+    check_branches,
+    enforce_merge_gate,
+    origin_not_checked_warning,
+    resolve_origin_check_mode,
+)
 from specify_cli.lanes.persistence import CorruptLanesError, read_lanes_json
 from specify_cli.mission_metadata import resolve_mission_identity
 
@@ -69,19 +69,15 @@ def check_origin_before_status_dir(main_repo: Path, seam: PlacementSeam, origin_
     """Run the origin freshness check once; return the warnings, or raise on a refusal.
 
     Reads nothing that mutates, and must run before the status directory is
-    resolved. The check itself is the shared
-    :func:`specify_cli.git.origin_gate.run_origin_gate`; this wrapper only
-    selects lanes and reads the resume record.
+    resolved. ``off`` contacts nothing and returns the one not-checked warning.
 
     Raises:
         OriginFreshnessRefused: a verdict refuses in ``enforce`` mode; ``str(exc)``
             is the operator text the caller prints before exiting 1.
     """
-    warnings: list[str] = run_origin_gate(
-        main_repo,
-        seam.mission_slug,
-        setting=resolve_origin_check_mode(origin_check),
-        lane_branches=origin_lane_branches(seam, resume=True),
-        merge_record_exists=merge_record_may_exist(seam),
-    )
+    setting = resolve_origin_check_mode(origin_check)
+    if setting.mode is OriginCheckMode.OFF:
+        return [origin_not_checked_warning(setting)]
+    lanes = check_branches(main_repo, origin_lane_branches(seam, resume=True))
+    warnings: list[str] = enforce_merge_gate(lanes, setting)
     return warnings

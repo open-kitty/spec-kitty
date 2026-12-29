@@ -1,9 +1,13 @@
-"""The one status read door: a declared source per topology and coordination state.
+"""The one status read door: which checkout holds a Mission's files, per topology and coordination state.
 
 ADR ``docs/adr/4.x/2026-11-06-2-one-status-read-contract.md`` (FR-001, FR-003, FR-004, FR-061,
 NFR-001). :func:`resolve_status_read` is the only way a status read finds its source; readers
 consume the returned :class:`StatusReadSurface` through :func:`read_status_events`,
-:func:`read_status_stream`, :func:`read_status_text` and :func:`materialize_status`. Writers keep the write seam.
+:func:`read_status_stream` and :func:`materialize_status`. Writers keep the write seam.
+
+The status itself comes from the Events read service, one ledger per ``mission_id`` whatever checkout
+asks (C-008): the source below never selects it. It names where Core's own files of the Mission
+(``meta.json``, ``tasks/``) are read, and whether a checkout holds them.
 
 Sources (checked in this order):
 
@@ -18,8 +22,7 @@ Sources (checked in this order):
    committed topic branch, ``MISSION_BRANCH_REF``;
 3. ``coord`` / ``lanes_with_coord``:
    - materialized coordination worktree -> ``COORD_WORKTREE``;
-   - empty or unmaterialized -> ``COORD_BRANCH_REF`` (one ``git cat-file --batch``);
-   - the branch holds no log yet (pre-seed) -> ``WRITE_CHECKOUT`` with ``fallback_reason`` set;
+   - empty or unmaterialized -> ``COORD_BRANCH_REF``;
    - deleted without landing -> ``CoordinationBranchDeleted`` (unchanged).
 
 Every input root is normalized first: a lane root (and a coordination worktree root) re-anchors
@@ -34,7 +37,7 @@ from __future__ import annotations
 
 import enum
 from collections.abc import Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -43,7 +46,6 @@ from mission_runtime import MissionTopology, routes_through_coordination
 if TYPE_CHECKING:
     from mission_runtime import OwnedCheckout
 
-    from specify_cli.coordination.status_service import RefRead
     from specify_cli.coordination.surface_resolver import CoordinationWorktreeUnmaterialized
     from specify_cli.status.models import EventStream, StatusEvent, StatusSnapshot
 
@@ -51,9 +53,6 @@ __all__ = [
     "materialize_status",
     "read_status_events",
     "read_status_stream",
-    "read_status_text",
-    "ref_source_remedy",
-    "resolve_committed_status_read",
     "resolve_consolidated_target_read",
     "resolve_landing_evidence_read",
     "resolve_primary_partition_dir",
@@ -65,16 +64,12 @@ _KITTY_SPECS = "kitty-specs"
 _HEADS_PREFIX = "refs/heads/"
 _TOPOLOGY_SOURCE_DEFAULT = "default"
 
-PRE_SEED_FALLBACK_REASON = (
-    "pre-seed: the coordination branch {branch!r} holds no {events} for this Mission yet, so the write checkout is read (declared fallback, ADR 2026-11-06-2)"
-)
-
 
 class StatusReadSource(enum.StrEnum):
     """The declared source of a status read (data model §2)."""
 
     WRITE_CHECKOUT = "write_checkout"
-    """``single_branch``, ``lanes``, provisional; also the declared pre-seed fallback."""
+    """``single_branch``, ``lanes``, provisional."""
     COORD_WORKTREE = "coord_worktree"
     """``coord`` / ``lanes_with_coord``, coordination worktree materialized."""
     COORD_BRANCH_REF = "coord_branch_ref"
@@ -89,8 +84,7 @@ class StatusReadSource(enum.StrEnum):
 class UnmaterializedCoordination:
     """The door's fact that a coordination worktree is not materialized (``CoordState.UNMATERIALIZED``).
 
-    The door still reads the committed branch (or the declared pre-seed fallback) for such a
-    Mission; this fact lets a caller that must refuse the cell (the ``next`` board selector,
+    The status is read all the same; this fact lets a caller that must refuse the cell (the ``next`` board selector,
     FR-002) do so without probing the placement seam again. ``mission_slug`` is the PRIMARY
     Mission directory name, the name the coordination worktree is composed from.
     """
@@ -110,13 +104,9 @@ class StatusReadSurface:
     """One declared status source (data model §2).
 
     Invariants (checked on construction): exactly one of ``path`` and ``ref`` is set; ``path``
-    exists whenever it is set; the path sources carry a path and the ref sources a ref;
-    ``fallback_reason`` is set only for a coordination topology read from ``WRITE_CHECKOUT``.
-    ``path`` is the Mission directory (``status.events.jsonl`` lives inside it).
-
-    ``prefetched`` is the ref read the door already made to decide the source, reused by the
-    read functions so a ref-sourced read costs one object-read subprocess (NFR-001). It is not
-    part of the value's identity.
+    exists whenever it is set; the path sources carry a path and the ref sources a ref.
+    ``path`` is the Mission directory. ``primary_dir`` is the Mission's PRIMARY directory: its
+    ``meta.json`` names the ledger, whichever checkout the surface names.
     """
 
     topology: MissionTopology
@@ -125,8 +115,7 @@ class StatusReadSurface:
     path: Path | None
     repo_root: Path
     ref: str | None
-    fallback_reason: str | None = None
-    prefetched: RefRead | None = field(default=None, compare=False, repr=False)
+    primary_dir: Path | None = field(default=None, compare=False, repr=False)
     unmaterialized: UnmaterializedCoordination | None = field(default=None, compare=False, repr=False)
     """Set when the coordination worktree is not materialized; not part of the value's identity."""
 
@@ -139,13 +128,21 @@ class StatusReadSurface:
             raise ValueError(f"{self.source} reads a path, not a ref")
         if self.source in _REF_SOURCES and self.ref is None:
             raise ValueError(f"{self.source} reads a ref, not a path")
-        if self.fallback_reason is not None and not (self.source is StatusReadSource.WRITE_CHECKOUT and routes_through_coordination(self.topology)):
-            raise ValueError("fallback_reason is set only for a coordination topology read from the write checkout")
 
     @property
     def parser_dir(self) -> Path:
-        """The Mission directory the event parser anchors legacy identity lookups on."""
-        return self.path if self.path is not None else self.repo_root / _KITTY_SPECS / self.mission_dir_name
+        """The Mission directory this surface names: its own, or the PRIMARY one when no checkout holds it."""
+        if self.path is not None:
+            return self.path
+        return self.primary_dir if self.primary_dir is not None else self.repo_root / _KITTY_SPECS / self.mission_dir_name
+
+    @property
+    def ledger_dir(self) -> Path:
+        """The Mission directory whose ``meta.json`` names the ledger the reads address.
+
+        A coordination worktree carries no ``meta.json``, and an owned Mission's exists only in its owned checkout.
+        """
+        return self.primary_dir if self.primary_dir is not None else self.parser_dir
 
     def unmaterialized_refusal(self) -> CoordinationWorktreeUnmaterialized | None:
         """The placement seam's refusal for a surface whose coordination worktree is not materialized.
@@ -186,8 +183,6 @@ class _Decision:
     ref: str | None
     legacy_path: Path
     primary_anchor: Path
-    fallback_reason: str | None = None
-    prefetched: RefRead | None = None
     unmaterialized: UnmaterializedCoordination | None = None
 
     def surface(self) -> StatusReadSurface:
@@ -198,8 +193,7 @@ class _Decision:
             path=self.path,
             repo_root=self.repo_root,
             ref=self.ref,
-            fallback_reason=self.fallback_reason,
-            prefetched=self.prefetched,
+            primary_dir=self.primary_anchor,
             unmaterialized=self.unmaterialized,
         )
 
@@ -231,7 +225,6 @@ def resolve_status_read(repo_root: Path, mission: str, *, owned: OwnedCheckout |
     Raises:
         WorktreeRegistryUnavailable: the worktree registry cannot be read (root normalization).
         CoordinationBranchDeleted: a coordination branch was deleted without landing.
-        StatusSurfaceRefUnreadable: the coordination ref cannot be read (never an empty history).
         StatusReadPathNotFound / FileNotFoundError: the Mission cannot be found.
     """
     if owned is not None and not routes_through_coordination(owned.topology):
@@ -245,48 +238,11 @@ def resolve_status_read(repo_root: Path, mission: str, *, owned: OwnedCheckout |
         )
     if owned is not None:
         # An owned coordination Mission (FR-007, ADR 2026-11-06-2 Amendment 2026-11-11): its
-        # Mission directory, meta.json, landed check and pre-seed fallback come from the owned
+        # Mission directory, meta.json and landed check come from the owned
         # checkout; the coordination state is probed under the repository root, where the
         # coordination worktree is registered.
         return decide_status_read(owned.repository_root, mission, primary_dir=owned.mission_dir).surface()
     return decide_status_read(repo_root, mission).surface()
-
-
-def resolve_committed_status_read(repo_root: Path, mission: str) -> StatusReadSurface | None:
-    """The committed coordination ref of *mission*, read explicitly (never the worktree file).
-
-    For a durable-history reader (consolidation resume progress, FR-007) that must not count
-    roll-backable worktree bytes. Returns a ``COORD_BRANCH_REF`` surface whatever the
-    coordination worktree's state, or ``None`` when there is no committed history to read:
-    no readable ``meta.json``, a topology without coordination, or a coordination ref that
-    names no object (absent branch, or *repo_root* not a git repository). A ref that exists but
-    cannot be read raises ``StatusSurfaceRefUnreadable`` from the read functions (FR-004).
-    """
-    from specify_cli.coordination.status_service import ref_names_object
-    from specify_cli.coordination.surface_resolver import _coord_mid8
-    from specify_cli.core.paths import load_meta_fail_closed
-    from specify_cli.missions._read_path_resolver import coord_feature_dir, normalized_status_read_root
-
-    with normalized_status_read_root(_reanchor_coordination_worktree(repo_root)) as root:
-        _candidate, dir_name, primary_dir = _locate_mission(root, mission)
-        meta = load_meta_fail_closed(primary_dir) if primary_dir.is_dir() else None
-        if meta is None:
-            return None
-        facts = _facts(root, dir_name, primary_dir, meta, None)
-        if not routes_through_coordination(facts.topology) or facts.coord_branch is None:
-            return None
-        ref = f"{_HEADS_PREFIX}{facts.coord_branch}"
-        if not ref_names_object(root, ref):
-            return None
-        coord_dir: Path = coord_feature_dir(root, dir_name, _coord_mid8(dict(meta), dir_name, root))
-        return StatusReadSurface(
-            topology=facts.topology,
-            source=StatusReadSource.COORD_BRANCH_REF,
-            mission_dir_name=coord_dir.name,
-            path=None,
-            repo_root=root,
-            ref=ref,
-        )
 
 
 def resolve_consolidated_target_read(repo_root: Path, primary_dir: Path) -> StatusReadSurface:
@@ -330,11 +286,10 @@ def decide_status_read(
     """The door's decision, shared with the legacy path projection of the surface resolver.
 
     ``topology`` is a caller-threaded stored topology (the legacy resolver signature);
-    ``for_write`` skips the landed check and the pre-seed probe (a write never reads the
-    target's copy and never falls back to the write checkout). ``primary_dir`` is the owned
+    ``for_write`` skips the landed check (a write never reads the target's copy). ``primary_dir`` is the owned
     checkout's Mission directory (``OwnedCheckout.mission_dir``): when given, the Mission is not
     located under *repo_root*; that directory is its PRIMARY directory (meta.json, the landed
-    check, the pre-seed fallback), while the coordination state is still probed under
+    check), while the coordination state is still probed under
     *repo_root*. The legacy projection never passes it.
     """
     from specify_cli.missions._read_path_resolver import normalized_status_read_root
@@ -355,7 +310,7 @@ def _decide(root: Path, mission: str, topology: MissionTopology | None, *, for_w
     facts = _facts(root, dir_name, primary_dir, meta, topology)
     if not routes_through_coordination(facts.topology) or facts.coord_branch is None:
         return _write_checkout_decision(facts)
-    return _coordination_decision(facts, for_write=for_write)
+    return _coordination_decision(facts)
 
 
 # ---------------------------------------------------------------------------
@@ -465,7 +420,6 @@ def _path_decision(
     topology: MissionTopology,
     *,
     anchor: Path | None = None,
-    fallback_reason: str | None = None,
 ) -> _Decision:
     return _Decision(
         topology=topology,
@@ -476,7 +430,6 @@ def _path_decision(
         ref=None,
         legacy_path=path / _EVENTS_FILENAME,
         primary_anchor=anchor if anchor is not None else path,
-        fallback_reason=fallback_reason,
     )
 
 
@@ -535,8 +488,8 @@ def _write_checkout_decision(facts: _MissionFacts) -> _Decision:
     )
 
 
-def _coordination_decision(facts: _MissionFacts, *, for_write: bool) -> _Decision:
-    """``coord`` / ``lanes_with_coord``: worktree file, committed branch, or declared pre-seed fallback."""
+def _coordination_decision(facts: _MissionFacts) -> _Decision:
+    """``coord`` / ``lanes_with_coord``: the coordination worktree, or its branch when none is materialized."""
     from specify_cli.coordination.surface_resolver import CoordinationBranchDeleted, _coord_mid8
     from specify_cli.missions._read_path_resolver import CoordState, coord_feature_dir, probe_coord_state
 
@@ -562,56 +515,17 @@ def _coordination_decision(facts: _MissionFacts, *, for_write: bool) -> _Decisio
             coordination_branch=facts.coord_branch,
             primary_dir=facts.primary_dir,
         )
-    decision = _coord_ref_decision(facts, coord_dir, for_write=for_write, worktree_present=state is CoordState.EMPTY)
-    return replace(decision, unmaterialized=unmaterialized)
-
-
-def _coord_ref_decision(facts: _MissionFacts, coord_dir: Path, *, for_write: bool, worktree_present: bool) -> _Decision:
-    """Empty or unmaterialized: read the committed branch unless it holds no log yet (pre-seed).
-
-    The legacy path projection of the pre-seed window keeps the path it named before the door
-    (WP05): the repository root checkout for an EMPTY worktree, the composed coordination path
-    for an unmaterialized one, so path-classifying callers (e.g. the WP status backfill's
-    live-coordination refusal) keep their answer until WP06/WP07 move them onto the door.
-    """
-    assert facts.coord_branch is not None
-    ref = f"{_HEADS_PREFIX}{facts.coord_branch}"
-    prefetched = None
-    if not for_write:
-        prefetched = _read_ref_or_refuse(
-            facts.repo_root,
-            ref,
-            _ref_events_path(coord_dir.name),
-            follow_up=_coordination_follow_up(facts.mission_dir_name),
-        )
-        if prefetched.absent and facts.primary_dir.exists():
-            reason = PRE_SEED_FALLBACK_REASON.format(branch=facts.coord_branch, events=_EVENTS_FILENAME)
-            decision = _path_decision(
-                facts.repo_root,
-                facts.mission_dir_name,
-                facts.primary_dir,
-                StatusReadSource.WRITE_CHECKOUT,
-                facts.topology,
-                fallback_reason=reason,
-            )
-            if worktree_present:
-                return decision
-            return replace(decision, legacy_path=coord_dir / _EVENTS_FILENAME)
     return _Decision(
         topology=facts.topology,
         source=StatusReadSource.COORD_BRANCH_REF,
         mission_dir_name=coord_dir.name,
         repo_root=facts.repo_root,
         path=None,
-        ref=ref,
+        ref=f"{_HEADS_PREFIX}{facts.coord_branch}",
         legacy_path=coord_dir / _EVENTS_FILENAME,
         primary_anchor=facts.primary_dir,
-        prefetched=prefetched,
+        unmaterialized=unmaterialized,
     )
-
-
-def _ref_events_path(mission_dir_name: str) -> str:
-    return f"{_KITTY_SPECS}/{mission_dir_name}/{_EVENTS_FILENAME}"
 
 
 # ---------------------------------------------------------------------------
@@ -640,7 +554,8 @@ def _checkout_holding_branch(repo_root: Path, branch: str) -> Path | None:
     listing: WorktreeCheckouts = worktree_checkouts(repo_root)
     if listing.failure is not None:
         return None
-    return listing.holder_of(f"{_HEADS_PREFIX}{branch}")
+    holder: Path | None = listing.holder_of(f"{_HEADS_PREFIX}{branch}")
+    return holder
 
 
 def _topic_holder_mission_dir(repo_root: Path, topic: str, mission_dir_name: str) -> Path | None:
@@ -704,131 +619,22 @@ def resolve_primary_partition_dir(repo_root: Path, mission: str) -> Path | None:
 # ---------------------------------------------------------------------------
 
 
-_RERUN_FOLLOW_UP = "re-run the command"
-
-
-def _read_ref_or_refuse(repo_root: Path, ref: str, path: str, *, follow_up: str) -> RefRead:
-    """Read *path* at *ref*; a failed read of a branch no checkout here holds may be remote-only (#5287).
-
-    The classification runs only after the read failed (NFR-001: a readable ref costs
-    nothing more), and only for a ``refs/heads/`` ref whose local head does not resolve
-    (a local ref naming a missing object still resolves, so corruption keeps the plain
-    ``StatusSurfaceRefUnreadable``). The refusal is ``StatusSurfaceRefRemoteOnly``, with
-    the canonical remedy ending in *follow_up*, only when this clone holds a
-    remote-tracking ref proving a remote has the branch. Without one nothing local proves
-    it (the coordination probe may have answered "present" on an inconclusive remote; a
-    topic branch is not probed at all; the branch may be gone everywhere), so the plain
-    error stands with a hedged "if the branch still exists on a remote" hint from the same
-    builder. No remote is contacted, and the remote-tracking ref is never read as status
-    (ADR 2026-11-06-2, Amendment 2026-11-20).
-    """
-    from specify_cli.coordination import status_service
-
-    try:
-        return status_service.read_status_ref(repo_root, ref, path)
-    except status_service.StatusSurfaceRefUnreadable as exc:
-        if not ref.startswith(_HEADS_PREFIX) or status_service.ref_names_object(repo_root, ref):
-            raise
-        from mission_runtime import remote_only_branch, remote_only_steps
-
-        branch = ref.removeprefix(_HEADS_PREFIX)
-        facts = remote_only_branch(repo_root, branch)
-        steps = remote_only_steps(facts, repo_root, follow_up)
-        if not facts.tracking_ref_present:
-            raise status_service.StatusSurfaceRefUnreadable(
-                repo_root=repo_root,
-                ref=ref,
-                path=path,
-                detail=f"{exc.detail}. If the branch still exists on a remote: {steps[:1].lower()}{steps[1:].removesuffix('.')}",
-            ) from exc
-        raise status_service.StatusSurfaceRefRemoteOnly(repo_root=repo_root, ref=ref, path=path, branch=branch, remedy=steps) from exc
-
-
-def _coordination_follow_up(mission_dir_name: str) -> str:
-    from mission_runtime import coordination_doctor_command
-
-    return coordination_doctor_command(mission_dir_name)
-
-
-def _ref_text(surface: StatusReadSurface) -> str | None:
-    """The log text at the surface's ref, or ``None`` when the file is absent there."""
-    assert surface.ref is not None
-    result = surface.prefetched
-    if result is None:
-        topic_branch = surface.source is StatusReadSource.MISSION_BRANCH_REF
-        follow_up = _RERUN_FOLLOW_UP if topic_branch else _coordination_follow_up(surface.mission_dir_name)
-        result = _read_ref_or_refuse(surface.repo_root, surface.ref, _ref_events_path(surface.mission_dir_name), follow_up=follow_up)
-    return None if result.data is None else result.data.decode("utf-8", errors="replace")
-
-
-def read_status_text(surface: StatusReadSurface) -> str | None:
-    """The raw log text at the surface's declared source, or ``None`` when there is no log.
-
-    For readers that need every line of ``status.events.jsonl``, not only lane transitions and
-    annotations (e.g. the retrospective gate's ``retrospective.*`` events). Read only; a ref read
-    reuses the door's prefetched read (NFR-001) and an unreadable ref raises
-    ``StatusSurfaceRefUnreadable`` (never an empty history).
-    """
-    if surface.path is None:
-        return _ref_text(surface)
-    events_path = surface.path / _EVENTS_FILENAME
-    return events_path.read_text(encoding="utf-8") if events_path.is_file() else None
-
-
 def read_status_stream(surface: StatusReadSurface) -> EventStream:
-    """Transitions and annotations from the surface's declared source (read only)."""
-    from specify_cli.status import EventStream, read_event_stream, read_event_stream_from_text
+    """The Mission's transitions and annotations, as the read service serves them."""
+    from specify_cli.status import read_event_stream
 
-    if surface.path is not None:
-        stream: EventStream = read_event_stream(surface.path)
-        return stream
-    text = _ref_text(surface)
-    if text is None:
-        return EventStream()
-    parsed: EventStream = read_event_stream_from_text(surface.parser_dir, text)
-    return parsed
+    stream: EventStream = read_event_stream(surface.ledger_dir)
+    return stream
 
 
 def read_status_events(surface: StatusReadSurface) -> list[StatusEvent]:
-    """Lane transitions from the surface's declared source (read only)."""
+    """The Mission's transitions, as the read service serves them."""
     return list(read_status_stream(surface).transitions)
 
 
-def ref_source_remedy(surface: StatusReadSurface, mission_slug: str) -> str:
-    """How an operator gives a ref-sourced status a checkout, for a command that needs a file.
-
-    ``COORD_BRANCH_REF``: ``spec-kitty materialize`` materializes the coordination worktree
-    (it adds an absent one and restores an empty one from the branch tip), after which the door
-    reads ``COORD_WORKTREE``. ``MISSION_BRANCH_REF``: no checkout holds the Mission topic
-    branch, so the operator checks it out; when this checkout has no local branch for it and a
-    remote-tracking ref proves a remote holds it, the canonical remote-only steps create it
-    first (#5287). A path source needs no remedy
-    (``ValueError``).
-    """
-    if surface.ref is None:
-        raise ValueError(f"{surface.source} reads a path; it needs no checkout remedy")
-    if surface.source is StatusReadSource.MISSION_BRANCH_REF:
-        from specify_cli.coordination import status_service
-
-        branch = surface.ref.removeprefix(_HEADS_PREFIX)
-        if not status_service.ref_names_object(surface.repo_root, surface.ref):
-            from mission_runtime import remote_only_branch, remote_only_steps
-
-            facts = remote_only_branch(surface.repo_root, branch)
-            if facts.tracking_ref_present:
-                return remote_only_steps(facts, surface.repo_root, _RERUN_FOLLOW_UP)
-        return f"Check out the Mission branch with 'git switch {branch}' (or 'git worktree add <path> {branch}'), then re-run."
-    return f"Materialize the coordination worktree with 'spec-kitty materialize --mission {mission_slug}', then re-run."
-
-
 def materialize_status(surface: StatusReadSurface) -> StatusSnapshot:
-    """The reduced snapshot of the surface's log (transitions and annotations), never written.
+    """The current status of the surface's Mission, as the read service projects it."""
+    from specify_cli.status import materialize_snapshot
 
-    Read only: writers use the write seam, and the on-disk ``status.json`` projection stays the
-    write seam's (``status.reducer.materialize``).
-    """
-    from specify_cli.status import reduce
-
-    stream = read_status_stream(surface)
-    reduced: StatusSnapshot = reduce(stream.transitions, stream.annotations)
-    return reduced
+    snapshot: StatusSnapshot = materialize_snapshot(surface.ledger_dir)
+    return snapshot

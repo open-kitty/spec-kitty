@@ -243,7 +243,7 @@ class TestLoadCoordUnavailableFailsClosed:
     def test_bare_modern_slug_uses_composed_primary_dir_before_coord_materialized(self, tmp_path: Path) -> None:
         """Bare slug mirrors read resolvers: primary dir is ``<slug>-<mid8>``."""
         bare_slug = "demo-feature"
-        mission_id = "01ABCDEF1234567890123456"
+        mission_id = "01ABCDEF123456789012345678"
         mid8 = mission_id[:8]
         full_slug = f"{bare_slug}-{mid8}"
         primary_mission_dir = _make_mission_dir(tmp_path, full_slug)
@@ -714,7 +714,7 @@ class TestTransitionHappyPath:
     def test_transition_validates_against_coord_branch_when_worktree_absent(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """Pre-validation reads coord branch state when no coord worktree exists."""
         slug = "coord-ahead"
-        mission_id = "01ABCDEF1234567890123456"
+        mission_id = "01ABCDEF123456789012345678"
         mid8 = mission_id[:8]
         coord_branch = f"kitty/mission-{slug}-{mid8}"
         repo = _make_git_repo(tmp_path)
@@ -918,9 +918,9 @@ class TestTransitionHappyPath:
             Status,
             WPInnerStateDelta,
         )
-        from specify_cli.status._unsafe import append_annotations_atomic_verified
+        from tests._support.status_seed import seed_status_events
 
-        append_annotations_atomic_verified(
+        seed_status_events(
             mission_dir,
             [
                 InnerStateChanged(
@@ -949,107 +949,6 @@ class TestTransitionHappyPath:
 
         assert str(event.to_lane) == "for_review"
         assert event.event_id in (mission_dir / "status.events.jsonl").read_text(encoding="utf-8")
-
-
-class TestSaveReturnType:
-    def test_save_uses_real_bookkeeping_transaction_and_returns_commit_receipt(self, tmp_path: Path) -> None:
-        """save() commits status artifacts through the real BookkeepingTransaction."""
-        slug = "save-modern"
-        mission_id = "01SAVE12345678901234567890"
-        mid8 = mission_id[:8]
-        coord_branch = f"kitty/mission-{slug}-{mid8}"
-        repo = _make_git_repo(tmp_path)
-
-        from specify_cli.status.aggregate import MissionStatus
-        from specify_cli.coordination.workspace import CoordinationWorkspace
-
-        primary_dir = _make_mission_dir(repo, slug)
-        _write_meta(primary_dir, mission_id=mission_id, coordination_branch=coord_branch)
-        _git(repo, "add", ".")
-        _git(repo, "commit", "-m", "add mission meta")
-        _git(repo, "branch", coord_branch)
-
-        coord_root = CoordinationWorkspace.resolve(repo, slug, mid8)
-        coord_dir = coord_root / "kitty-specs" / f"{slug}-{mid8}"
-        coord_dir.mkdir(parents=True)
-        events_path = coord_dir / "status.events.jsonl"
-        events_path.write_text(
-            json.dumps(_make_event(slug, "WP01", "planned", "claimed")) + "\n",
-            encoding="utf-8",
-        )
-
-        ms = MissionStatus.load(repo_root=repo, mission_slug=slug)
-        receipt = ms.save(operation="test-save")
-
-        assert receipt.destination_ref == coord_branch
-        assert receipt.commit_sha
-        committed = _git(repo, "show", f"{coord_branch}:kitty-specs/{slug}-{mid8}/status.events.jsonl")
-        assert "WP01" in committed
-
-    def test_save_supports_identity_bearing_legacy_mission(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Legacy mission (mission_id, no coord branch) commits on the legacy lane.
-
-        WP05 / FR-004 before→after rationale (the prompt flagged this as one of
-        the "two tests the write-target flip touches"). Live investigation while
-        implementing WP05 established that the ``destination_ref == "legacy-lane"``
-        here is NOT produced by the seam WP05 adopts. ``MissionStatus.save`` →
-        ``BookkeepingTransaction.acquire`` detects the legacy topology (no
-        ``coordination_branch``) and **overrides** the caller-supplied
-        ``destination_ref`` with ``_resolve_legacy_lane_destination`` — which
-        reads ``git symbolic-ref HEAD`` of the operator's current worktree
-        (``transaction.py``). That override is a ``BookkeepingTransaction``
-        internal, explicitly OUT of WP05's scope (C-004: "BookkeepingTransaction
-        internals are NOT changed"), and it dominates the receipt regardless of
-        what ``_identity_for_request`` computes.
-
-        The FR-004 write-target flip WP05 lands is in
-        ``coordination/status_transition.py::_identity_for_request`` (routed
-        through ``resolve_placement_only(...).ref``); its CWD-invariant
-        ``target_branch`` behaviour is proven directly in
-        ``tests/specify_cli/coordination/test_status_transition_adoption.py``
-        (``test_write_target_flat_arm_yields_target_branch_not_head``) and in the
-        WP01 net oracle. This legacy aggregate path therefore correctly STILL
-        commits to ``legacy-lane`` post-WP05 — the value is the transaction's
-        legacy-lane resolution, not the adopted ``_identity_for_request`` target.
-        """
-        base_slug = "save-legacy"
-        mission_id = "01LEGACY45678901234567890"
-        mid8 = mission_id[:8]
-        slug = f"{base_slug}-{mid8}"
-        repo = _make_git_repo(tmp_path)
-        _git(repo, "checkout", "-b", "legacy-lane")
-        monkeypatch.chdir(repo)
-
-        mission_dir = _make_mission_dir(repo, slug)
-        _write_meta(mission_dir, mission_id=mission_id)
-        events_path = mission_dir / "status.events.jsonl"
-        events_path.write_text(
-            json.dumps(_make_event(slug, "WP02", "planned", "claimed")) + "\n",
-            encoding="utf-8",
-        )
-
-        from specify_cli.status.aggregate import MissionStatus
-
-        ms = MissionStatus.load(repo_root=repo, mission_slug=slug)
-        receipt = ms.save(operation="test-save-legacy")
-
-        # Unchanged post-WP05: the legacy-topology BookkeepingTransaction override
-        # (C-004 internal, NOT the adopted _identity_for_request seam) resolves the
-        # destination to the operator's current lane branch.
-        assert receipt.destination_ref == "legacy-lane"
-        committed = _git(repo, "show", f"legacy-lane:kitty-specs/{slug}/status.events.jsonl")
-        assert "WP02" in committed
-
-    def test_save_fails_closed_without_mission_identity(self, tmp_path: Path) -> None:
-        """No-meta missions cannot be persisted through BookkeepingTransaction."""
-        slug = "034-save-test"
-        _make_mission_dir(tmp_path, slug)
-
-        from specify_cli.status.aggregate import MissionMetadataUnavailable, MissionStatus
-
-        ms = MissionStatus.load(repo_root=tmp_path, mission_slug=slug)
-        with pytest.raises(MissionMetadataUnavailable, match="mission_id is required"):
-            ms.save(operation="test-save")
 
 
 # ---------------------------------------------------------------------------

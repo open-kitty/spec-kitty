@@ -1,4 +1,4 @@
-"""``agent status doctor/lifecycle/validate/materialize`` refuse a status surface cleanly (WP06, FR-004).
+"""``agent status doctor/lifecycle/validate`` refuse a status surface cleanly (WP06, FR-004).
 
 Mission lane-worktree-model-hardening; ADR ``2026-11-06-2-one-status-read-contract``.
 
@@ -29,8 +29,8 @@ from tests.status.test_status_read_matrix import (
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
-COMMANDS = ("doctor", "lifecycle", "validate", "materialize")
-PATH_CHECKS = ("doctor", "lifecycle", "validate")
+COMMANDS = ("doctor", "lifecycle", "validate")
+PATH_CHECKS = COMMANDS
 
 
 def _break_coordination_ref(repo: Path) -> None:
@@ -86,5 +86,5 @@ def test_path_check_on_a_ref_source_names_a_remedy_that_leads_to_a_checkout(tmp_
     assert result.exit_code == 1, result.output
     payload = _first_json(result.output)
     assert payload["error_code"] == "status_surface_on_ref"
-    assert f"spec-kitty materialize --mission {SLUG}" in str(payload["remedy"])
+    assert f"spec-kitty doctor coordination --mission {SLUG} --fix" in str(payload["remedy"])
     assert "agent status materialize" not in str(payload["error"])

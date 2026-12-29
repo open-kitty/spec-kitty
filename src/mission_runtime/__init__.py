@@ -59,17 +59,6 @@ from mission_runtime.artifacts import (
     mission_file_basenames_for_kind,
 )
 
-# owned-checkout-lifecycle-authority WP12 (FR-025): the one claim-commit authority
-# every review path shares; on the package root because MR-1/MR-2 forbid
-# submodule imports from outside the package.
-from mission_runtime.claim_commit import (
-    ClaimCommitUnresolved,
-    StatusRef,
-    claim_commit_for_wp,
-    # review-context-wp-diff-01M774QF (#7578, IC-03): the general event-commit lookup the
-    # review range shares with the claim-commit wrapper (one ``-S`` authority).
-    commit_introducing_status_event,
-)
 from mission_runtime.checkout_identity import (
     CheckoutIdentityError,
     enforce_checkout_identity,
@@ -144,11 +133,10 @@ from mission_runtime.write_target_degrade import (
 
 # coord-artifact-single-home-01M3V4BE WP03 (FR-003a/FR-004): the write-location
 # accessor's value objects. MR-1/MR-2 forbid submodule imports, so both live on
-# the package root -- ``specify_cli.coordination.coord_seed`` (and WP04's
+# the package root -- ``specify_cli.coordination.coord_write_location`` (and WP04's
 # ``PlacementSeam.write_dir``) import them from here only.
 from mission_runtime.write_location import (
     Establishment,
-    SeedReport,
     WriteLocation,
 )
 
@@ -169,7 +157,6 @@ __all__ = [
     # #8149: consolidate's runtime-record file name; its one home is ``landing.py``.
     "CONSOLIDATION_RECORD_FILENAME",
     "CheckoutIdentityError",
-    "ClaimCommitUnresolved",
     # ``refusals.py`` (#8149): a closed Mission's coordination write cannot land in the invoking checkout.
     "ClosedPhaseWriteRefused",
     "CommitTarget",
@@ -198,13 +185,8 @@ __all__ = [
     "PlanningWriteRefUnavailable",
     "ReadDegradeStrategy",
     "ReadDirDecision",
-    # coord-artifact-single-home-01M3V4BE WP03: the seed-operation result value
-    # object (``write_location.py``) -- referenced by ``WriteLocation.seed``.
-    "SeedReport",
     # ``refusals.py``: no surface carries the requested Mission directory.
     "StatusReadPathNotFound",
-    # #7578 (IC-03): the ref-sourced status surface of ``commit_introducing_status_event``.
-    "StatusRef",
     "TopologyManifestMismatch",
     "TopologySurface",
     # coord-artifact-single-home-01M3V4BE WP03: the write-location accessor's
@@ -214,13 +196,7 @@ __all__ = [
     "assert_consolidated_write_checkout",
     "assert_coord_write_materialized",
     "assert_topology_matches_manifest",
-    # owned-checkout-lifecycle-authority WP07 review cycle 2 MEDIUM: the ONE
-    # canonical "does this legacy bare root name the same checkout as this
-    # validated fact" predicate -- see its own docstring in owned_checkout.py.
-    "claim_commit_for_wp",
     "classify_topology",
-    # #7578 (IC-03): the general event-commit lookup (``claim_commit.py``).
-    "commit_introducing_status_event",
     # #8149: the one home of consolidate's runtime-record layout (the lifecycle-phase probe and
     # ``specify_cli.consolidation.workspace`` both read it).
     # #8149: marks a consolidate run as consolidation's open window for the phase probe.

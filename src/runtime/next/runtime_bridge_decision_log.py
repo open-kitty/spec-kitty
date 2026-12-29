@@ -387,8 +387,7 @@ def _wrap_with_decision_git_log(
             raise
         if coord_routing_topology:
             # Review cycle 1 (N2, fold): a non-owned ``write_dir(DECISION_LOG)``
-            # refusal such as ``CoordSeedForkRefused`` (``.code ==
-            # "COORD_SEED_FORK_REFUSED"``) is intentionally folded into this
+            # refusal such as ``CoordinationBranchDeleted`` is intentionally folded into this
             # fail-closed ``DecisionGitLogUnavailable`` rather than propagated
             # (no owned-style typed-code routing exists on this arm) -- but
             # the typed code is still worth an operator's eyes, so it is

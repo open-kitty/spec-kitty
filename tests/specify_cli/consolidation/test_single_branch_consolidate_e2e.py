@@ -25,7 +25,7 @@ from specify_cli import app as root_app
 from tests.core.test_mission_create_protected_single_branch import _finalized_protected_mission
 from tests._meta_write_support import record_fixture_acceptance
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 runner = CliRunner()
 
@@ -72,8 +72,6 @@ def _approved_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
         evidence={"review": review},
         review_result=ReviewResult(**review),
     )
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-m", "chore: approve WP01")
     record_fixture_acceptance(repo, slug)  # #8241: consolidate refuses an unaccepted Mission
     assert _git(repo, "branch", "--show-current") == minted
     return repo, slug, minted

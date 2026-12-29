@@ -56,7 +56,7 @@ from specify_cli.consolidation.conflict_classifier import (
     validate_resolution,
 )
 from specify_cli.state.contract import is_target_owned_path
-from specify_cli.status import EventLogMergeError, materialize, merge_event_log_texts, review_presync_ref, sits_on_through_merges
+from specify_cli.status import EventLogMergeError, merge_event_log_texts, review_presync_ref, sits_on_through_merges
 from specify_cli.coordination.coherence import CheckoutRole, ResidueContext, is_coord_residue_churn
 from specify_cli.consolidation.git_probes import LagResidueContext
 from specify_cli.consolidation.merge_attribute_guard import assert_registered_merge_behaviour, committed_attributes_source, pinned_merge_env
@@ -74,9 +74,9 @@ __all__ = [
 ]
 
 _UV_LOCK_FILENAME = "uv.lock"
-_STATUS_JSON_FILENAME = "status.json"
 RULE_ID_STATUS_EVENTS = "R-STATUS-EVENTS-JSONL-UNION"
-RULE_ID_STATUS_JSON = "R-STATUS-JSON-REMATERIALIZE"
+#: A stored ``status.json`` is an archive Core no longer writes: the incoming side is nearer the target.
+RULE_ID_STATUS_JSON = "R-STATUS-JSON-KEEP-TARGET-SIDE"
 RULE_ID_COORDINATION_ARTIFACT = "R-COORDINATION-ARTIFACT-THEIRS"
 #: Whole-file take-theirs for a target-owned project-global bookkeeping path
 #: (``is_target_owned_path``, e.g. ``.kittify/metadata.yaml``): the incoming
@@ -118,7 +118,7 @@ RULE_ID_TARGET_OWNED = "R-TARGET-OWNED-BOOKKEEPING"
 # authored drift): ``plan.md`` (``FINALIZED_EXECUTION_PLAN``) and ``tasks.md``
 # (``TASKS_INDEX``) — narrative planning docs whose conflicts are author-owned —
 # and the planning SOURCE docs (``spec.md`` / ``data-model.md`` / ``research.md`` /
-# ``checklists/``). Status artifacts have their own union / rematerialize rules.
+# ``checklists/``). Status artifacts have their own rules.
 _AUTO_REBASE_MANAGED_LAYOUT_KINDS: frozenset[MissionArtifactKind] = frozenset(
     {
         MissionArtifactKind.LANE_STATE,
@@ -222,7 +222,7 @@ def _is_status_events_path(rel_path: str) -> bool:
 
 def _is_status_json_path(rel_path: str) -> bool:
     parts = _path_parts(rel_path)
-    return len(parts) >= 3 and parts[0] == KITTY_SPECS_DIR and parts[-1] == _STATUS_JSON_FILENAME
+    return len(parts) >= 3 and parts[0] == KITTY_SPECS_DIR and parts[-1] == "status.json"
 
 
 def _is_coordination_owned_artifact(rel_path: str) -> bool:
@@ -409,56 +409,6 @@ def _resolve_take_theirs(
     return _managed_classification(file_path, rule_id), None
 
 
-def _resolve_status_json(
-    file_path: Path,
-    worktree: Path,
-) -> tuple[ConflictClassification | None, str | None]:
-    rel_path = _relative_path(file_path, worktree)
-    event_log_error = _hydrate_status_events_from_index(file_path.parent, worktree)
-    if event_log_error is not None:
-        return None, event_log_error
-
-    try:
-        materialize(file_path.parent)
-    except Exception as exc:  # noqa: BLE001 - surface reducer/store failures to operator
-        return None, f"{RULE_ID_STATUS_JSON}: could not materialize {rel_path}: {exc!r}"
-
-    ok, message = _stage_sparse(worktree, rel_path)
-    if not ok:
-        return None, f"{RULE_ID_STATUS_JSON}: git add {rel_path} failed: {message}"
-    return _managed_classification(file_path, RULE_ID_STATUS_JSON), None
-
-
-def _hydrate_status_events_from_index(feature_dir: Path, worktree: Path) -> str | None:
-    """Ensure materialize() can read event rows hidden by sparse checkout."""
-    events_path = feature_dir / "status.events.jsonl"
-    if events_path.exists():
-        return None
-
-    rel_path = _relative_path(events_path, worktree)
-    index_text = _git_show_stage(worktree, rel_path, 0)
-    if index_text is None:
-        return f"{RULE_ID_STATUS_JSON}: missing authoritative {rel_path}"
-
-    events_path.parent.mkdir(parents=True, exist_ok=True)
-    # Exclusive create (#5883): hydrate the authoritative log only when it is
-    # genuinely absent. An exclusive create cannot clobber an existing log, so if
-    # a concurrent writer created it between the existence check above and here,
-    # keep theirs rather than overwriting it with the index snapshot.
-    try:
-        with open(events_path, "x", encoding="utf-8") as handle:
-            handle.write(index_text)
-    except FileExistsError:
-        return None
-    except OSError as exc:
-        return f"{RULE_ID_STATUS_JSON}: could not hydrate {rel_path}: {exc!r}"
-
-    ok, message = _stage_sparse(worktree, rel_path)
-    if not ok:
-        return f"{RULE_ID_STATUS_JSON}: git add {rel_path} failed: {message}"
-    return None
-
-
 def _resolve_managed_artifact_conflicts(
     conflicted: list[Path],
     worktree: Path,
@@ -468,11 +418,9 @@ def _resolve_managed_artifact_conflicts(
     """Resolve Spec Kitty-owned planning artifacts before generic text rules.
 
     A conflicted status artifact of a Mission that is not the lane's own (#7887) is resolved
-    take-theirs: no union, no re-materialize, so it keeps the bytes the merged branch committed.
+    take-theirs, without a union, so it keeps the bytes the merged branch committed.
     """
     remaining: list[Path] = []
-    status_json_paths_by_dir: dict[Path, Path] = {}
-    status_refresh_dirs: set[Path] = set()
 
     for file_path in conflicted:
         rel_path = _relative_path(file_path, worktree)
@@ -485,11 +433,8 @@ def _resolve_managed_artifact_conflicts(
             classification, halt_reason = _resolve_take_theirs(file_path, worktree, rule_id=RULE_ID_OTHER_MISSION_STATUS)
         elif _is_status_events_path(rel_path):
             classification, halt_reason = _resolve_status_events(file_path, worktree)
-            status_refresh_dirs.add(file_path.parent)
         elif _is_status_json_path(rel_path):
-            status_json_paths_by_dir[file_path.parent] = file_path
-            status_refresh_dirs.add(file_path.parent)
-            continue
+            classification, halt_reason = _resolve_take_theirs(file_path, worktree, rule_id=RULE_ID_STATUS_JSON)
         elif is_target_owned_path(rel_path):
             classification, halt_reason = _resolve_take_theirs(file_path, worktree, rule_id=RULE_ID_TARGET_OWNED)
         elif _is_coordination_owned_artifact(rel_path):
@@ -498,14 +443,6 @@ def _resolve_managed_artifact_conflicts(
             remaining.append(file_path)
             continue
 
-        if halt_reason is not None:
-            return remaining, halt_reason
-        assert classification is not None
-        classifications.append(classification)
-
-    for feature_dir in sorted(status_refresh_dirs, key=lambda path: path.as_posix()):
-        file_path = status_json_paths_by_dir.get(feature_dir, feature_dir / _STATUS_JSON_FILENAME)
-        classification, halt_reason = _resolve_status_json(file_path, worktree)
         if halt_reason is not None:
             return remaining, halt_reason
         assert classification is not None
@@ -624,34 +561,18 @@ def _refuse_preexisting_lane_status_deletions(
     return None
 
 
-def _staged_status_artifact_dirs(worktree: Path) -> tuple[set[Path], str | None]:
+def _staged_status_log_deletion(worktree: Path) -> str | None:
+    """Why this merge must halt: it stages the deletion of a status log, or the staged paths cannot be read."""
     try:
         staged = changed_entries(worktree, cached=True, renames=True, env=make_merge_env())
     except GitCommandError as exc:
-        # Guard: reported to the caller as an error string, which refuses.
-        return set(), exc.stderr.strip() or str(exc)
-
-    feature_dirs: set[Path] = set()
+        # Guard: reported to the caller as a halt reason, which refuses.
+        return f"{RULE_ID_STATUS_EVENTS}: could not inspect staged paths: {exc.stderr.strip() or exc}"
     for entry in staged:
-        rel_paths = [str(entry.path)] if entry.orig_path is None else [str(entry.orig_path), str(entry.path)]
-        for rel_path in rel_paths:
-            if _is_status_events_path(rel_path):
-                if entry.status.startswith(("D", "R")):
-                    return set(), (f"{RULE_ID_STATUS_EVENTS}: refusing staged deletion of {rel_path}")
-                feature_dirs.add((worktree / rel_path).parent)
-            elif _is_status_json_path(rel_path):
-                feature_dirs.add((worktree / rel_path).parent)
-    return feature_dirs, None
-
-
-def _status_json_already_classified(
-    file_path: Path,
-    classifications: list[ConflictClassification],
-) -> bool:
-    return any(
-        classification.file_path == file_path and isinstance(classification.resolution, Auto) and classification.resolution.rule_id == RULE_ID_STATUS_JSON
-        for classification in classifications
-    )
+        gone = entry.path if entry.orig_path is None else entry.orig_path
+        if entry.status.startswith(("D", "R")) and _is_status_events_path(str(gone)):
+            return f"{RULE_ID_STATUS_EVENTS}: refusing staged deletion of {gone}"
+    return None
 
 
 def _is_own_status_dir(worktree: Path, feature_dir: Path, own_dir_names: frozenset[str] | None) -> bool:
@@ -669,48 +590,11 @@ def _is_own_status_dir(worktree: Path, feature_dir: Path, own_dir_names: frozens
     return bool(parts) and parts[0] in own_dir_names
 
 
-def _own_status_dirs(worktree: Path, feature_dirs: set[Path], own_dir_names: frozenset[str] | None) -> set[Path]:
-    """The staged status directories this auto-rebase may re-materialize (#7887).
-
-    Only the lane's own Mission: another Mission's status artifacts reach the lane because they
-    landed on the merged branch, and they arrive as that branch committed them. Re-materializing
-    one rewrites a landed Mission's archive on the lane, and the squash landing then carries the
-    rewrite onto the target. ``own_dir_names`` are the Mission's directory names under
-    ``kitty-specs/`` (:func:`mission_dir_aliases`: the slug plus a coordination ``<slug>-<mid8>``
-    name). With ``None`` (a caller that does not name its Mission) every staged status directory
-    is refreshed, as before.
-    """
-    return {feature_dir for feature_dir in feature_dirs if _is_own_status_dir(worktree, feature_dir, own_dir_names)}
-
-
 def _own_mission_dir_names(repo_root: Path, mission_slug: str | None) -> frozenset[str] | None:
     """The own Mission's ``kitty-specs/`` directory names, or ``None`` when no Mission is named."""
     # The typed local keeps the type when mypy skips ``lanes.consolidation`` in a narrow run.
     names: frozenset[str] | None = own_mission_dir_names(repo_root, mission_slug)
     return names
-
-
-def _refresh_status_json_for_staged_artifacts(
-    worktree: Path,
-    classifications: list[ConflictClassification],
-    own_dir_names: frozenset[str] | None = None,
-) -> str | None:
-    feature_dirs, error = _staged_status_artifact_dirs(worktree)
-    if error is not None:
-        if error.startswith(f"{RULE_ID_STATUS_EVENTS}:"):
-            return error
-        return f"{RULE_ID_STATUS_JSON}: could not inspect staged paths: {error}"
-
-    for feature_dir in sorted(_own_status_dirs(worktree, feature_dirs, own_dir_names), key=lambda path: path.as_posix()):
-        file_path = feature_dir / _STATUS_JSON_FILENAME
-        if _status_json_already_classified(file_path, classifications):
-            continue
-        classification, halt_reason = _resolve_status_json(file_path, worktree)
-        if halt_reason is not None:
-            return halt_reason
-        assert classification is not None
-        classifications.append(classification)
-    return None
 
 
 def _split_into_regions(
@@ -1166,8 +1050,6 @@ def _finalize_auto_rebase(
     branch: str,
     context: ResidueClassifier,
     tips: _PreMergeTips,
-    *,
-    own_dir_names: frozenset[str] | None = None,
 ) -> AutoRebaseReport:
     """Run post-resolution steps: uv.lock regen, ruff fix, commit, record."""
     if uvlock_seen:
@@ -1196,7 +1078,7 @@ def _finalize_auto_rebase(
             worktree_path,
         )
 
-    halt_reason = _refresh_status_json_for_staged_artifacts(worktree_path, classifications, own_dir_names)
+    halt_reason = _staged_status_log_deletion(worktree_path)
     if halt_reason is not None:
         return _abort_with_failure(
             context,
@@ -1251,12 +1133,10 @@ def _conclude_clean_merge(
     lane_id: str,
     branch: str,
     tips: _PreMergeTips,
-    *,
-    own_dir_names: frozenset[str] | None = None,
 ) -> AutoRebaseReport:
-    """Refresh the own Mission's staged status snapshot, commit a clean merge and record it."""
+    """Commit a clean merge and record it."""
     clean_classifications: list[ConflictClassification] = []
-    halt_reason = _refresh_status_json_for_staged_artifacts(worktree_path, clean_classifications, own_dir_names)
+    halt_reason = _staged_status_log_deletion(worktree_path)
     if halt_reason is not None:
         return _abort_with_failure(context, worktree_path, lane_id, clean_classifications, halt_reason)
 
@@ -1378,7 +1258,7 @@ def attempt_auto_rebase(
         env=pinned_merge_env(),
     )
     if merge_result.returncode == 0:
-        report = _conclude_clean_merge(context, worktree_path, repo_root, lane.lane_id, branch, tips, own_dir_names=own_dir_names)
+        report = _conclude_clean_merge(context, worktree_path, repo_root, lane.lane_id, branch, tips)
         if report.succeeded:
             _record_review_presync(repo_root, worktree_path, branch, tips.before)
         return report
@@ -1444,7 +1324,6 @@ def attempt_auto_rebase(
         branch,
         context,
         tips,
-        own_dir_names=own_dir_names,
     )
     if report.succeeded:
         _record_review_presync(repo_root, worktree_path, branch, tips.before)

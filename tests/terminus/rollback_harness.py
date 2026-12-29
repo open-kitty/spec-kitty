@@ -15,6 +15,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from tests._support.status_seed import status_rows
 from tests.terminus.conftest import _SRC, CoordMission, build_coord_mission, plant_canceled_commit, restamp_approvals_at_lane_tips, run_terminus
 from tests.terminus.conftest import _git as git
 
@@ -60,27 +61,15 @@ def reflog_shas(mission: CoordMission, branch: str) -> list[str]:
     return [line for line in proc.stdout.split() if line]
 
 
-def event_log_bytes(mission: CoordMission, ref: str) -> str:
-    proc = subprocess.run(
-        ["git", "show", f"{ref}:kitty-specs/{mission.slug}/status.events.jsonl"],
-        cwd=mission.repo,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return proc.stdout
-
-
 def full_snapshot(mission: CoordMission) -> dict[str, object]:
-    """Real SHAs + bookkeeping + event-log bytes for every ref the run may move."""
+    """Real SHAs + bookkeeping for every ref the run may move, and the recorded status rows."""
     bookkeeping = state_bookkeeping(mission)
     return {
         "target": rev_or_gone(mission, mission.target_branch),
         "coord": rev_or_gone(mission, mission.coord_branch),
         "lanes": {wp: rev_or_gone(mission, branch) for wp, branch in sorted(mission.lane_branches.items())},
         "state": None if bookkeeping is None else {k: bookkeeping[k] for k in ("mission_number_baked", "completed_wps")},
-        "target_events": event_log_bytes(mission, mission.target_branch),
-        "coord_events": event_log_bytes(mission, mission.coord_branch),
+        "status": status_rows(mission.feature_dir),
     }
 
 
@@ -129,28 +118,26 @@ def failing_gate_run(tmp_path: Path, mid8: str) -> tuple[CoordMission, str, dict
     return mission, planted, before, reflog_before, result
 
 
-# Replaces the in-process rollback with a hard kill: print the original failure (the
-# traceback the operator would see), flush, and die before any ref is restored.
+# Kills the process between the squash and the reconciliation gate: the bookkeeping phase that
+# follows the squash never runs, and neither does the in-process rollback.
 _HARD_KILL = """
-import os, sys, traceback
+import os, sys
 import specify_cli
 from specify_cli.consolidation import executor
 
-def _killed_before_rollback(*_args, **_kwargs):
-    traceback.print_exc()
+def _killed_after_the_squash(*_args, **_kwargs):
     sys.stdout.flush()
     sys.stderr.flush()
     os._exit(137)
 
-executor._report_rollback = _killed_before_rollback
-executor._refuse_protected_status_target_or_continue = lambda *_a, **_k: None  # WP02 (#5385): let the protected shape reach the post-squash crash
+executor._phase_project_bookkeeping = _killed_after_the_squash
 sys.argv = ["spec-kitty", *sys.argv[1:]]
 specify_cli.main()
 """
 
 
 def run_hard_killed(mission: CoordMission, args: Sequence[str]) -> subprocess.CompletedProcess[str]:
-    """Run the REAL CLI like :func:`run_terminus`, but kill the process at the rollback door (models a SIGKILL)."""
+    """Run the REAL CLI like :func:`run_terminus`, but kill the process right after the squash (models a SIGKILL)."""
     env = os.environ.copy()
     env["PYTHONPATH"] = str(_SRC)
     env["HOME"] = str(mission.home)

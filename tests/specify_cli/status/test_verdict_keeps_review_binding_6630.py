@@ -35,11 +35,11 @@ _CLAIM_BINDING_EVENT_ID = "01H66300000000000000000001"
 def _seed_review_claim(repo: Path, mission_slug: str, feature_dir: Path) -> None:
     """Seed WP01 in ``in_review`` plus the review claim's resolved-binding annotation."""
     from specify_cli.status.models import InnerStateChanged
-    from specify_cli.status.store import append_annotations_atomic_verified
+    from tests._support.status_seed import seed_status_events
 
     _seed_canonical_wp_state(repo, mission_slug, "WP01", "in_review", actor="claude", assignee="Owner", shell_pid="1234", timestamp="2026-10-23T03:16:36Z")
     delta: WPInnerStateDelta = ResolvedBinding(agent_profile=_REVIEWER_PROFILE, agent_profile_version="1.0").to_delta(role="reviewer")
-    append_annotations_atomic_verified(
+    seed_status_events(
         feature_dir,
         [
             InnerStateChanged(

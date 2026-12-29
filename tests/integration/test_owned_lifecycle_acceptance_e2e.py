@@ -458,7 +458,7 @@ def _drive(site: _Site, *, stale: bool, where: str, monkeypatch: pytest.MonkeyPa
     check("for_review", _step_move(walk, "for_review"))
     review = _step_next_review(walk)
     # re-pin (IC-05, DIRECTIVE_041): the former claim..HEAD text is the WP review range, scoped to demo.py.
-    base, tip = recorded_window_ends(_mission_dir(walk) / "status.events.jsonl", "WP01")
+    base, tip = recorded_window_ends(_mission_dir(walk), "WP01")
     prompt = Path(review["prompt_file"]).read_text(encoding="utf-8")
     diff_line = f"  git diff {base}..{tip} -- demo.py"
     assert diff_line in prompt.splitlines(), f"the review prompt is not WP01's recorded range {base}..{tip}"

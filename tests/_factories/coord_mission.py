@@ -91,7 +91,7 @@ from specify_cli.decisions.models import DecisionStatus, IndexEntry, OriginFlow
 from specify_cli.missions._read_path_resolver import CoordState, probe_coord_state
 from specify_cli.status.lifecycle_events import MISSION_CREATED, SPECIFY_STARTED
 from specify_cli.status.models import Lane, StatusEvent
-from specify_cli.status.store import append_raw_rows_atomic
+from tests._support.stored_rows import store_rows
 from tests._factories import provision_test_charter
 from tests._support.git_template import clone_template
 from tests._support.served_rows import state_created_ledger
@@ -758,12 +758,9 @@ def _append_row(path: Path, row: dict[str, object]) -> None:
     """Append one production-shaped event dict directly to an explicit *path*.
 
     H3: the fixture, not the live surface resolver, decides where each row
-    lands. Uses the public, envelope-agnostic, atomic-write primitive
-    (``append_raw_rows_atomic``) -- the same durability mechanism production
-    code uses for both ``status.events.jsonl`` and sibling logs.
+    lands.
     """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    append_raw_rows_atomic(path, [row])
+    store_rows(path, [row])
 
 
 def _decision_point_opened_row(*, decision_id: str, mission_id: str, mission_slug: str, input_key: str, question: str, actor: str) -> dict[str, object]:

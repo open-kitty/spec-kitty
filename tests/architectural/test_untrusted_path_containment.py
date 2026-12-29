@@ -113,8 +113,7 @@ _SEAM_NAMES: frozenset[str] = frozenset(
         "resolve_handle_to_read_path",  # missions/_read_path_resolver.py → assert_safe_path_segment (#2037 decision.py)
         # Reducer delegators: these produce a pre-sanitised snapshot slug
         # that the derived-view writers consume (lifecycle/progress/views).
-        "materialize",  # calls safe_mission_slug inside reduce()
-        "reduce",  # safe_mission_slug applied at reduction boundary
+        "materialize_snapshot",  # the served snapshot carries the validated slug
     }
 )
 

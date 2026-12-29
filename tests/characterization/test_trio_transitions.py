@@ -147,7 +147,7 @@ class TestCollectSnapshotWpsAcrossTheDecisionLoop:
         (feature_dir / EVENTS_FILENAME).write_text("not-json-at-all\n", encoding="utf-8")
         activity_issues: list[str] = []
 
-        with pytest.raises(AcceptanceError, match="Status event log is corrupted"):
+        with pytest.raises(AcceptanceError, match="could not be read"):
             _collect_snapshot_wps("trio-mission", feature_dir, activity_issues)
 
     def test_empty_events_file_appends_bootstrap_hint(self, tmp_path: Path) -> None:

@@ -1,8 +1,8 @@
 """Transactional status-transition emission helpers.
 
-Production workflow callers must append status events through
-``BookkeepingTransaction`` so status/dossier fanout runs only after the
-bookkeeping commit succeeds.
+Production workflow callers record status rows through ``BookkeepingTransaction``, so
+the fan-out runs only after the move is recorded and the lock is released. The rows go
+to the Events write service: a transaction that only records commits nothing.
 
 This module is the **transactional composition shell** of the status write
 path (mission ``fsm-write-path-integrity-01M1TZV6``, contract
@@ -12,8 +12,8 @@ construction live in the status-owned pipeline
 single validation/build authority (decision Q4,
 ``01M1V80R6F6RTMR7Y3C2WBKR32``). The three doors here (single, batch,
 inner-state) own only what a shell owns: the transaction acquire (L1), the
-in-lock from-lane derivation, the append, and the fan-out timing (deferred
-behind the commit). The doors run a move's asset guards before they acquire the
+in-lock from-lane derivation, the recording call, and the fan-out timing (deferred
+behind the release). The doors run a move's asset guards before they acquire the
 transaction (``status.emit._asset_guard_verdicts``; FR-006, research R-5), so a slow
 guard holds no lock; the in-lock pipeline re-checks the state they were run from and
 refuses a move whose state moved (``GUARD_STATE_MOVED``), with no retry. ``MissionStatus`` (``status/aggregate.py``) composes the
@@ -28,7 +28,7 @@ preflight) call the inner-state emitters directly until that same migration.
 
 Fan-out timing (FR-008): every coord arm -- the ``BookkeepingTransaction``
 doors AND the non-transactional coord fallback arms -- announces an event
-only after its durable commit succeeded. A truncated event is never
+only after it was recorded. A refused event is never
 announced (SC-002; ``tests/specify_cli/coordination/test_phantom_fanout.py``).
 """
 
@@ -43,10 +43,9 @@ from dataclasses import dataclass, replace
 from kernel.clock import now_utc, now_utc_iso, timedelta
 from kernel.git.read_cache import Depends, cached_git_read
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 from mission_runtime import MissionArtifactKind, MissionTopology, TopologySurface, placement_seam
-from specify_cli.coordination.coord_seed import CoordSeedForkRefused
 from specify_cli.coordination.outbound import queue_fanout_emission
 from specify_cli.coordination.surface_resolver import (
     CoordinationBranchDeleted,
@@ -55,22 +54,21 @@ from specify_cli.coordination.surface_resolver import (
 from specify_cli.core import authority
 from specify_cli.core.commit_guard import GuardCapability
 from specify_cli.core.errors import StructuredError
-from specify_cli.git.commit_helpers import SafeCommitRecoveryFailed
 from specify_cli.coordination.status_surface_guard import committed_events_missing_from_checkout
 from specify_cli.coordination.status_service import (
     EventLogReadContract,
     read_event_log,
     read_event_stream_log,
-    wp_lane_actor_from_events,
+    current_wp_state,
+    read_status_snapshot,
 )
 from specify_cli.coordination.transaction import (
-    BookkeepingPolicyRefused,
     BookkeepingStatusSurfaceDiverged,
     BookkeepingTransaction,
     BookkeepingWorktreeMissing,
     StatusLogDropsCommittedEvents,
 )
-from specify_cli.coordination.types import PROTECTED_BRANCH_REFUSED, Refused
+from specify_cli.coordination.types import Refused
 from specify_cli.lanes._git import branch_exists as _branch_exists
 from specify_cli.lanes.branch_naming import (
     coord_mission_dir_name as _seam_coord_mission_dir_name,
@@ -82,15 +80,7 @@ from specify_cli.status.locking import (
     BOUNDED_STATUS_LOCK_TIMEOUT_SECONDS,
     FeatureStatusLockTimeoutError,
 )
-from specify_cli.status.mission_write import (
-    RollbackOutcome,
-    RollbackPoint,
-    append_refusal_to_error,
-    capture_rollback_point,
-    mission_write_lock,
-    rollback_io_failure,
-    rollback_status_artifacts,
-)
+from specify_cli.status.mission_write import mission_write_lock
 from specify_cli.status.models import (
     ActorField,
     CurrentWpState,
@@ -101,12 +91,9 @@ from specify_cli.status.models import (
     TransitionRequest,
     WPInnerStateDelta,
 )
-from specify_cli.status.reducer import reduce as _reduce_events
+from specify_cli.status.reducer import materialize_snapshot
 from specify_cli.status.store import EVENTS_FILENAME as _EVENTS_FILENAME
-from specify_cli.status.store import read_event_stream_from_text as _read_event_stream_from_text
-from specify_cli.status.store import read_events as _read_raw_events
 from specify_cli.status.transition_pipeline import PreparedTransition, prepare_transition
-from specify_cli.status.views import DERIVED_STATUS_FILENAME as _DERIVED_STATUS_FILENAME
 from specify_cli.status.transitions import is_terminal, resolve_lane_alias
 from specify_cli.status.wp_state import annotate as _annotate
 from specify_cli.workspace import canonicalize_feature_dir, delete_context
@@ -288,11 +275,11 @@ def _resolve_fallback_coord_worktree(identity: _TransactionIdentity, mission_slu
       coordination`` check did; a coord-less topology (``SINGLE_BRANCH`` /
       ``LANES`` / flat) resolves PRIMARY, so this function keeps returning
       ``None`` there (contract row 8 -- no coord path forced, no error).
-    * **MATERIALIZATION, SEEDING, REFUSAL.** For a stored-``COORD`` /
+    * **MATERIALIZATION, REFUSAL.** For a stored-``COORD`` /
       ``LANES_WITH_COORD`` mission the accessor materializes an
-      UNMATERIALIZED local-head branch, seeds or restores an EMPTY surface,
+      UNMATERIALIZED local-head branch, restores an EMPTY surface,
       or FAILS LOUD (``CoordinationWorktreeUnmaterialized`` /
-      ``CoordinationBranchDeleted`` / ``CoordSeedForkRefused`` / a
+      ``CoordinationBranchDeleted`` / a
       ``STATUS_LOCK_HELD``-coded ``FeatureStatusLockTimeoutError``) rather
       than silently degrading to a primary-uncommitted write (US1 Edge
       Case; the same fail-loud policy the ``workflow_executor`` misroute
@@ -309,7 +296,6 @@ def _resolve_fallback_coord_worktree(identity: _TransactionIdentity, mission_slu
     except (
         CoordinationWorktreeUnmaterialized,
         CoordinationBranchDeleted,
-        CoordSeedForkRefused,
         FeatureStatusLockTimeoutError,
     ) as exc:
         raise FallbackCoordWorktreeUnresolved(mission_slug=mission_slug, mid8=identity.mid8, cause=exc) from exc
@@ -347,7 +333,7 @@ def _emit_via_non_transactional_fallback(
     mission_slug: str,
     *,
     primary_emit: Callable[[], _NonTxnEmitResult],
-    coord_emit: Callable[[Path], _NonTxnEmitResult],
+    coord_emit: Callable[[], _NonTxnEmitResult],
 ) -> _NonTxnEmitResult:
     """The ``_transaction_topology_available`` False-arm write (FR-004, rows 7-8).
 
@@ -355,21 +341,19 @@ def _emit_via_non_transactional_fallback(
     batch site route through here, so neither branches in place.
 
     * **Coord topology** (stored ``COORD`` / ``LANES_WITH_COORD``): materialize/
-      target the coord worktree via ``CoordinationWorkspace.resolve`` and commit
-      the event THERE (via *coord_emit*), so a reader of the coord event log never
-      sees a stale primary-only-uncommitted write (contract row 7). If the coord
+      target the coord worktree via ``CoordinationWorkspace.resolve`` and record
+      through its Mission directory (via *coord_emit*, contract row 7). If the coord
       worktree genuinely cannot be materialized,
       :func:`_resolve_fallback_coord_worktree` FAILS LOUD
       (:class:`FallbackCoordWorktreeUnresolved`) — a stored-COORD write is never
       silently degraded to a primary-uncommitted write (US1 Edge Case).
-    * **Coord-less topology** (``SINGLE_BRANCH``/``LANES``/flat): PRESERVE the
-      primary-uncommitted write path (via *primary_emit*, contract row 8). No coord
+    * **Coord-less topology** (``SINGLE_BRANCH``/``LANES``/flat): keep the
+      primary write path (via *primary_emit*, contract row 8). No coord
       path is forced and no error is raised — a blanket delete of this arm would
       regress flat missions.
     """
-    coord_worktree = _resolve_fallback_coord_worktree(identity, mission_slug)
-    if coord_worktree is not None:
-        return coord_emit(coord_worktree)
+    if _resolve_fallback_coord_worktree(identity, mission_slug) is not None:
+        return coord_emit()
     return primary_emit()
 
 
@@ -398,193 +382,34 @@ def _refuse_flat_write_on_lost_events(feature_dir: Path, *, coordination: bool =
     raise refusal(worktree_root=root, events_path=events_path, missing_event_ids=missing)
 
 
-def _commit_status_artifacts_to_coord(*, repo_root: Path, mission_slug: str, coord_worktree: Path, coord_feature_dir: Path) -> None:
-    """Commit the just-emitted status artifacts to the coord branch (FR-004 row 7).
-
-    Composes canonical primitives only: ``CoordinationWorkspace.resolve`` already
-    chose the destination worktree; the write target is resolved through the
-    single placement seam (``resolve_placement_only`` for the ``STATUS_STATE``
-    kind — the SAME seam ``_resolve_write_target`` uses), never a checkout-derived
-    ref; ``safe_commit`` is the single low-level commit primitive (the one
-    ``BookkeepingTransaction`` uses) whose HEAD==destination guard keeps the write
-    representable on the coord branch.
-    """
-    from mission_runtime import MissionArtifactKind, resolve_placement_only  # noqa: PLC0415
-    from specify_cli.git.commit_helpers import safe_commit  # noqa: PLC0415
-
-    paths = tuple(
-        candidate
-        for candidate in (
-            coord_feature_dir / _EVENTS_FILENAME,
-            coord_feature_dir / _DERIVED_STATUS_FILENAME,
-        )
-        if candidate.exists()
-    )
-    if not paths:
-        return
-    write_target = resolve_placement_only(repo_root, mission_slug, kind=MissionArtifactKind.STATUS_STATE)
-    safe_commit(
-        repo_root=repo_root,
-        worktree_root=coord_worktree,
-        target=write_target,
-        message=f"chore(spec-kitty): status transition {coord_feature_dir.name}",
-        paths=paths,
-        capability=GuardCapability.STANDARD,
-    )
-
-
-def _snapshot_coord_status_artifacts(coord_feature_dir: Path, repo_root: Path) -> RollbackPoint:
-    """Capture the coord event-log size + derived-snapshot bytes BEFORE emit.
-
-    Paired with :func:`_restore_coord_status_artifacts` so the FR-004 coord
-    fallback arm can roll an emitted-but-uncommitted event back if the subsequent
-    coord commit fails (rollback-symmetry with the transactional True-arm). Runs
-    inside :func:`coord_status_lock`; the primitive refuses a capture made outside it.
-    """
-    return capture_rollback_point(coord_feature_dir, repo_root=repo_root)
-
-
-def _restore_coord_status_artifacts(point: RollbackPoint, *, repo_root: Path) -> RollbackOutcome:
-    """Cut the coord status rows a failed coord commit left behind, or refuse.
-
-    Mirrors ``workflow._restore_status_artifacts`` so the FR-004 coord fallback
-    arm is transactional-symmetric with the ``BookkeepingTransaction`` True-arm.
-    The Mission write primitive verifies before it cuts: a log that shrank, a tail
-    that is not whole rows, or rows already committed at HEAD are left untouched
-    (the refusal is logged by the primitive and returned for the caller).
-    """
-    try:
-        return rollback_status_artifacts(point, repo_root=repo_root)
-    except OSError as exc:
-        return rollback_io_failure(point, exc)
-
-
 @contextmanager
 def coord_status_lock(repo_root: Path, coord_feature_dir: Path) -> Iterator[Path]:
-    """Hold the mission status lock (L1) that guards a coord-resident status log.
+    """Hold the mission status lock (L1) of a coordination-routed Mission.
 
-    The ONE definition of the lock the coord arm holds across emit -> commit
-    (:func:`_emit_on_coord_then_commit`): the Mission write lock for the coord
+    The lock the coord arm holds across its check and its emit (:func:`_emit_on_coord`): the Mission write lock for the coord
     feature dir (keyed on ``mission_lock_key``, the one key the primary dir and the
     transaction share, under *repo_root*'s git common dir), bounded
-    by ``BOUNDED_STATUS_LOCK_TIMEOUT_SECONDS`` (read at call time). The commit
-    router takes it through this helper when it commits a coord-resident status
-    log, so it can never sweep a transition's appended-but-uncommitted row
-    (#5353). Re-entrant per thread. A timeout raises
+    by ``BOUNDED_STATUS_LOCK_TIMEOUT_SECONDS`` (read at call time). Re-entrant per thread. A timeout raises
     :class:`~specify_cli.status.locking.FeatureStatusLockTimeoutError`.
     """
     with mission_write_lock(coord_feature_dir, repo_root=repo_root, timeout=BOUNDED_STATUS_LOCK_TIMEOUT_SECONDS) as held:
         yield held
 
 
-def _capture_coord_tail(coord_feature_dir: Path, pre_emit_event_size: int) -> EventStream:
-    """Read this operation's appended rows while its status lock is held."""
-    events_path = coord_feature_dir / _EVENTS_FILENAME
-    if not events_path.exists():
-        return EventStream()
-    with events_path.open("rb") as fh:
-        fh.seek(pre_emit_event_size)
-        tail = fh.read().decode("utf-8")
-    return _read_event_stream_from_text(coord_feature_dir, tail)
-
-
-def _fan_out_committed_coord_tail(
-    stream: EventStream,
-    *,
-    mission_slug: str,
-    repo_root: Path | None,
-) -> None:
-    """Announce only the rows captured for the successful coord commit.
-
-    The stream is captured under L1 before the commit. Fan-out happens after
-    commit and lock release, so another writer cannot enter this operation's
-    announcements and outbound I/O cannot hold the status lock.
-    """
-    for event in stream.transitions:
-        _emit._status_fan_out(
-            event,
-            mission_slug,
-            repo_root,
-            policy_metadata=event.policy_metadata,
-        )
-    for annotation in stream.annotations:
-        _emit._resolved_binding_fan_out(annotation, mission_slug, repo_root)
-
-
-_CoordEmitResult = TypeVar("_CoordEmitResult")
-
-
-def _emit_on_coord_then_commit(
-    identity: _TransactionIdentity,
-    mission_slug: str,
-    coord_worktree: Path,
-    *,
-    emit: Callable[[Path], _CoordEmitResult],
-    repo_root: Path | None,
-) -> tuple[_CoordEmitResult, Path]:
+def _emit_on_coord(identity: _TransactionIdentity, mission_slug: str, *, emit: Callable[[Path], _NonTxnEmitResult]) -> tuple[_NonTxnEmitResult, Path]:
     """The coord fallback arm shared by the single and batch doors (FR-004 row 7).
 
-    Order is load-bearing: *emit* (the flat shell, fan-out suppressed) ->
-    ``safe_commit`` -> fan out the committed tail. A commit failure truncates
-    the just-emitted rows back (rollback-symmetry with the transactional
-    True-arm) and NO fan-out fires for them (SC-002) -- the ``finally`` only
-    restores; the deferred step 7 is reached only on the success path.
-    Returns the emit result and the coord Mission directory the write landed on.
-
-    coord-artifact-single-home-01M3V4BE WP07 (T038): the coord Mission dir
-    comes from the single write-location accessor
-    (``placement_seam(...).write_dir``), never the retired
-    ``_coord_feature_dir`` hand composition -- its only production caller.
-    ``_resolve_fallback_coord_worktree`` already resolved/seeded/restored
-    ``coord_worktree`` above; this second ``write_dir`` call lands on the
-    already-``MATERIALIZED`` fast path (contract: no side effects there
-    unless a seed is genuinely still pending), so it is a cheap probe, not a
-    second materialize/seed attempt.
+    Returns the emit result and the coord Mission directory it was recorded for.
+    ``placement_seam(...).write_dir`` is the single write-location accessor;
+    :func:`_resolve_fallback_coord_worktree` already materialized the worktree, so
+    this call is a cheap probe.
     """
     canonical_mission_slug = _canonical_coord_mission_slug(identity, mission_slug)
     coord_fd = placement_seam(identity.repo_root, canonical_mission_slug, owned=identity.owned).write_dir(MissionArtifactKind.STATUS_STATE).path
-    # The flat shell re-enters the same L1. Keep it through commit/rollback:
-    # otherwise rollback may erase another writer's successful append. This
-    # take spans safe_commit (~9 git subprocesses), so -- unlike the plain
-    # single-writer L1 takes elsewhere -- it is deliberately bounded rather
-    # than left at the lock's unbounded (-1) default: a stalled sibling
-    # writer (blocked pre-commit hook, held .git/index.lock, credential
-    # prompt) must surface as a structured FeatureStatusLockTimeoutError,
-    # not wedge every status writer for this mission forever. See
-    # NFR-001's dated amendment in
-    # kitty-specs/fsm-write-path-integrity-01M1TZV6/spec.md and
-    # design-notes/WP01-lock-rules.md for why this L1-across-git take is
-    # accepted (rollback-safety) and bounded instead of eliminated.
     with coord_status_lock(identity.repo_root, coord_fd):
-        # #8096: asked before the emit, not answered by the commit door after it.
+        # #8096: asked before the emit.
         _refuse_flat_write_on_lost_events(coord_fd, coordination=True)
-        point = _snapshot_coord_status_artifacts(coord_fd, identity.repo_root)
-        pre_size = point.pre_event_size
-        try:
-            result = emit(coord_fd)
-            stream = _capture_coord_tail(coord_fd, pre_size)
-            _commit_status_artifacts_to_coord(
-                repo_root=identity.repo_root,
-                mission_slug=mission_slug,
-                coord_worktree=coord_worktree,
-                coord_feature_dir=coord_fd,
-            )
-        except BaseException as exc:
-            # A landed commit remains authoritative even when restoring the
-            # caller's staging failed (SafeCommitRecoveryFailed with a sha). Match
-            # BookkeepingTransaction: retain its artifacts and propagate the error
-            # without fan-out. Any other failure cuts the just-emitted rows back,
-            # and a refused rollback is appended to the error that propagates.
-            if not (isinstance(exc, SafeCommitRecoveryFailed) and exc.commit_sha is not None):
-                outcome = _restore_coord_status_artifacts(point, repo_root=identity.repo_root)
-                append_refusal_to_error(exc, outcome.message())
-            raise
-    _fan_out_committed_coord_tail(
-        stream,
-        mission_slug=mission_slug,
-        repo_root=repo_root,
-    )
-    return result, coord_fd
+        return emit(coord_fd), coord_fd
 
 
 def _fallback_emit_single(
@@ -595,10 +420,8 @@ def _fallback_emit_single(
     """Single-event non-transactional fallback (FR-004 rows 7-8).
 
     ``_primary`` (coord-less: ``SINGLE_BRANCH`` / ``LANES`` / flat) is the
-    plain-door call with its uncommitted-write semantics (C-008; pinned by
-    ``tests/specify_cli/coordination/test_plain_door_semantics.py``) and, as
-    no commit exists there, immediate fan-out is correct. ``_coord`` defers
-    fan-out behind the coord commit (FR-008).
+    plain-door call; ``_coord`` is the same call through the coordination
+    Mission directory, under its lock.
     """
 
     def _primary() -> StatusEvent:
@@ -613,21 +436,14 @@ def _fallback_emit_single(
         _clear_claim_base_on_terminal(repo_root=identity.repo_root, mission_slug=mission_slug, event=event)
         return event
 
-    def _coord(coord_worktree: Path) -> StatusEvent:
+    def _coord() -> StatusEvent:
         def _flat_shell(coord_fd: Path) -> StatusEvent:
             event: StatusEvent = _emit.emit_status_transition(
                 replace(request, feature_dir=coord_fd, mission_dir=None),
-                fan_out=False,
             )
             return event
 
-        event, coord_fd = _emit_on_coord_then_commit(
-            identity,
-            mission_slug,
-            coord_worktree,
-            emit=_flat_shell,
-            repo_root=request.repo_root,
-        )
+        event, coord_fd = _emit_on_coord(identity, mission_slug, emit=_flat_shell)
         _tombstone_lane_workspace_context_on_cancel(
             repo_root=identity.repo_root,
             mission_slug=mission_slug,
@@ -647,10 +463,7 @@ def _fallback_emit_batch(
 ) -> list[StatusEvent]:
     """Same-WP batch non-transactional fallback (FR-004 rows 7-8).
 
-    Same two arms as :func:`_fallback_emit_single`; the coord arm fans the
-    committed tail out with the batch's emitting checkout root (the batch is
-    ONE lifecycle operation on one mission/WP, so ``requests[0].repo_root``
-    is the checkout every member emits from).
+    Same two arms as :func:`_fallback_emit_single`.
 
     WP02 review cycle 2 nit: neither arm here calls
     ``_clear_claim_base_on_terminal`` (unlike :func:`_fallback_emit_single`'s
@@ -671,21 +484,14 @@ def _fallback_emit_batch(
         events: list[StatusEvent] = _emit.emit_status_transition_batch(requests)
         return events
 
-    def _coord(coord_worktree: Path) -> list[StatusEvent]:
+    def _coord() -> list[StatusEvent]:
         def _flat_shell(coord_fd: Path) -> list[StatusEvent]:
             events: list[StatusEvent] = _emit.emit_status_transition_batch(
                 [replace(req, feature_dir=coord_fd, mission_dir=None) for req in requests],
-                fan_out=False,
             )
             return events
 
-        events, _coord_fd = _emit_on_coord_then_commit(
-            identity,
-            mission_slug,
-            coord_worktree,
-            emit=_flat_shell,
-            repo_root=requests[0].repo_root,
-        )
+        events, _coord_fd = _emit_on_coord(identity, mission_slug, emit=_flat_shell)
         return events
 
     return _emit_via_non_transactional_fallback(identity, mission_slug, primary_emit=_primary, coord_emit=_coord)
@@ -1102,18 +908,9 @@ def _acquire_status_transaction(
         destination_ref=identity.destination_ref,
         operation=operation,
         capability=capability,
+        records_only=True,
         owned=identity.owned,
     )
-
-
-def _durability_unit(prepared: PreparedTransition, event: StatusEvent) -> list[StatusEvent | InnerStateChanged]:
-    """A transition and its claim annotation are appended as one unit.
-
-    A resolved binding must never lag behind the claim it describes: one
-    ``txn.append_events`` call carries both rows.
-    """
-    annotation = prepared.annotation
-    return [event, *([annotation] if annotation is not None else [])]
 
 
 def _defer_fan_out(
@@ -1133,36 +930,6 @@ def _defer_fan_out(
         mission_slug=mission_slug,
         repo_root=repo_root,
     )
-
-
-def _collapse_alias_in_transaction(
-    request: TransitionRequest,
-    *,
-    mission_slug: str,
-    mission_id: str | None,
-    from_lane: str,
-) -> StatusEvent:
-    """Alias-collapse no-op arm of the single door (C-007): nothing appended.
-
-    Returns the same unpersisted synthetic same-lane event as before.
-    """
-    if request.wp_id is None:  # guarded by the pipeline; keeps the type invariant explicit
-        raise TypeError("transactional status emit requires wp_id")
-    synthetic: StatusEvent = _emit.build_status_event(
-        mission_slug=mission_slug,
-        wp_id=request.wp_id,
-        from_lane=from_lane,
-        to_lane=from_lane,
-        actor=request.actor or "unknown",
-        mission_id=mission_id,
-        force=request.force,
-        execution_mode=request.execution_mode,
-        reason=request.reason,
-        review_ref=request.review_ref,
-        review_result=request.review_result,
-        policy_metadata=request.policy_metadata,
-    )
-    return synthetic
 
 
 def _deferred_resolved_binding_fan_out(
@@ -1234,9 +1001,8 @@ def read_current_wp_state_transactional(
         for_read=True,
     )
     contract = _read_contract_from_transaction_target(identity, mission_slug)
-    stream = read_event_stream_log(contract)
-    events = stream.transitions
-    if not events and not _transaction_topology_available(identity, mission_slug):
+    snapshot = read_status_snapshot(contract)
+    if not snapshot.event_count and not _transaction_topology_available(identity, mission_slug):
         from specify_cli.status.lane_reader import (  # noqa: PLC0415
             CanonicalStatusNotFoundError,
             get_wp_lane,
@@ -1268,9 +1034,7 @@ def read_current_wp_state_transactional(
             # GENESIS, per FR-008d/R7.
             return CurrentWpState(Lane.GENESIS, None, None)
         return CurrentWpState(resolved_lane, None, None)
-    # Single in-transaction reduction (transitions + annotations) surfaces the
-    # reduced role slot alongside lane/actor on the value object (C-002).
-    return wp_lane_actor_from_events(events, wp_id, stream.annotations)
+    return current_wp_state(snapshot, wp_id)
 
 
 def _read_contract_routes_through_coordination(
@@ -1501,19 +1265,18 @@ def _clear_claim_base_on_terminal(
     *,
     repo_root: Path,
     mission_slug: str,
-    event: StatusEvent | None,
+    event: StatusEvent,
 ) -> None:
     """Clear a repo-root-lane WP's claim-base ref once it reaches ``done``/
     ``canceled`` (WP02/T007). This is the ONE terminal-transition call site
     into :func:`specify_cli.lanes.claim_base.on_wp_terminal` -- WP07 extends
     that same hook to also clear the lane-tip ref, so a second terminal call
-    site is never added here. No-op when *event* is ``None`` (the legacy
-    alias-collapse no-op arm) or the transition did not land on a terminal
+    site is never added here. No-op when the transition did not land on a terminal
     lane. ``on_wp_terminal`` itself is a no-op for a WP that never had a
     claim-base ref (a lane WP, or a WP claimed before this ref existed), so
     this call is safe to make unconditionally for every terminal transition.
     """
-    if event is None or not is_terminal(str(event.to_lane)):
+    if not is_terminal(str(event.to_lane)):
         return
 
     from specify_cli.lanes.claim_base import on_wp_terminal  # noqa: PLC0415
@@ -1526,22 +1289,20 @@ def _tombstone_lane_workspace_context_on_cancel(
     repo_root: Path,
     mission_slug: str,
     read_feature_dir: Path,
-    event: StatusEvent | None,
+    event: StatusEvent,
 ) -> None:
     """Delete a lane's ``.kittify/workspaces/<slug>-<lane>.json`` once a
     ``canceled`` transition leaves every WP sharing that lane terminal.
 
     FR-005 / C-004: additive only — this changes no validation, persistence,
-    or fan-out behavior for any other transition. No-ops when: *event* is
-    ``None`` (the legacy alias-collapse no-op arm — nothing actually
-    transitioned); the transition is not into ``canceled``; the mission has
+    or fan-out behavior for any other transition. No-ops when: the transition is not into ``canceled``; the mission has
     no ``lanes.json`` (flat/legacy execution has no lane-scoped context to
     tombstone); the WP is not lane-owned; or the lane still has a
     non-terminal WP. ``delete_context`` is a pure, order-independent unlink
     (no worktree gate) — safe to call even when the context file was never
     created (planning-artifact WPs) or was already removed.
     """
-    if event is None or event.to_lane != Lane.CANCELED:
+    if event.to_lane != Lane.CANCELED:
         return
 
     from mission_runtime import MissionArtifactKind, placement_seam  # noqa: PLC0415
@@ -1559,7 +1320,7 @@ def _tombstone_lane_workspace_context_on_cancel(
     if lane is None or not lane.wp_ids:
         return
 
-    snapshot = _reduce_events(_read_raw_events(read_feature_dir))
+    snapshot = materialize_snapshot(read_feature_dir)
     if not _lane_wp_ids_all_terminal(snapshot.work_packages, lane.wp_ids):
         return
 
@@ -1574,7 +1335,11 @@ def status_write_refusal(
     operation: str | None = None,
     retarget: tuple[str, str] | None = None,
 ) -> Refused | None:
-    """The policy ``Refused`` the transactional door would raise for ``request``, else ``None``.
+    """The workflow policy's ``Refused`` for a commit where ``request`` writes, else ``None``.
+
+    The move itself is recorded with the Events write service, commits nothing and is never
+    refused by this policy. ``consolidate`` asks this probe before a landing, so that a Mission
+    whose write branch is a protected target is refused before any branch moves.
 
     A pure probe (#5385): it takes the door's own entry
     (:func:`_resolve_transaction_entry` -- identity, write target and topology
@@ -1656,13 +1421,13 @@ def emit_status_transition_transactional(
     """The single transactional door (contract §2, transactional column).
 
     acquire (L1) -> derive ``from_lane`` once in-lock -> the status-owned
-    :func:`prepare_transition` (the tree's only validation) -> one atomic
-    append of the event and its claim annotation -> deferred fan-out -> commit
-    on exit. Failure policy (C-007): fail-closed on an unresolvable coord
+    :func:`prepare_transition` (the tree's only validation) -> one recording
+    call for the event and its claim annotation -> release -> deferred fan-out.
+    Failure policy (C-007): fail-closed on an unresolvable coord
     worktree -- ``BookkeepingWorktreeMissing`` propagates (#1848 / SC-001,
     pinned by ``test_transactional_emit_fails_closed_when_coordination_branch_
-    missing``); a pipeline refusal (``TransitionError``) raises before any
-    append; the alias-collapse no-op arm appends nothing.
+    missing``); a pipeline refusal (``TransitionError``) raises before anything
+    is recorded.
 
     ``retarget=(recorded, new)`` (#7692): a consolidate retarget's pre-claim
     operator attestations land on the new target, not the old recorded one:
@@ -1721,15 +1486,8 @@ def emit_status_transition_transactional(
             repo_root=_repo_root_for_feature(txn.feature_dir, request.repo_root),
             asset_verdicts=asset_verdicts,
         )
-        if prepared.event is None:
-            return _collapse_alias_in_transaction(
-                request,
-                mission_slug=mission_slug,
-                mission_id=identity.mission_id,
-                from_lane=from_lane,
-            )
+        prepared = prepared.as_recorded(iter(txn.append_events(prepared.rows, decisions)))
         event = prepared.event
-        txn.append_events(_durability_unit(prepared, event))
         _defer_fan_out(
             txn,
             prepared,
@@ -1760,20 +1518,6 @@ def emit_status_transition_transactional(
     # The transaction commits the move as its block exits; only then is the step's role decided.
     authority.settle_step(decisions)
     return event
-
-
-def _annotation_degrades_uncommitted(
-    identity: _TransactionIdentity,
-    annotation_topology: str | None,
-    refusal: BookkeepingPolicyRefused,
-) -> bool:
-    """Whether a policy refusal may degrade an inner-state annotation to the uncommitted write.
-
-    Only a single_branch mission (not an owned checkout) refused because it
-    records directly on a protected branch (#5655); any other refusal code is a
-    real failure and must propagate.
-    """
-    return identity.owned is None and annotation_topology == MissionTopology.SINGLE_BRANCH.value and refusal.verdict.error_code == PROTECTED_BRANCH_REFUSED
 
 
 def _annotation_transaction_topology(identity: _TransactionIdentity, mission_slug: str) -> str | None:
@@ -1815,23 +1559,13 @@ def emit_inner_state_changed_transactional(
     capability: GuardCapability = GuardCapability.STANDARD,
     owned: OwnedCheckout | None = None,
 ) -> InnerStateChanged:
-    """Persist AND commit one off-axis ``InnerStateChanged`` annotation (FR-007).
+    """Record one off-axis ``InnerStateChanged`` annotation through the transactional door (FR-007).
 
-    The commit-durable sibling of
-    :func:`specify_cli.status.emit.emit_inner_state_changed`. On a coordination
-    topology the annotation rides a ``BookkeepingTransaction`` — the SAME atomic
-    emit+commit seam :func:`emit_status_transition_transactional` uses for a lane
-    hop — so the coord ``status.events.jsonl`` / ``status.json`` are committed on
-    the coordination ref and a caller such as ``move-task`` returns a clean tree
-    (#2939) rather than one dirtied by a written-but-uncommitted annotation.
-
-    Modern stored ``LANES`` and ``SINGLE_BRANCH`` missions have no distinct
-    coordination branch, but their write branch supports the same transaction
-    as their preceding lane transition, so their annotation commits there too
-    (#5655). Genuinely flat/legacy missions still delegate to the uncommitted
-    ``emit_inner_state_changed`` for byte-identical no-op parity.
-    An explicitly owned checkout instead requires a transaction and never
-    falls back to an uncommitted write or another checkout.
+    The annotation takes the same transaction a lane move takes, so it is recorded under the
+    Mission's lock and refused where a move is. A Mission without a transaction topology
+    delegates to :func:`specify_cli.status.emit.emit_inner_state_changed`, which records it
+    with the same Events write service. An explicitly owned checkout requires a transaction
+    and never falls back to another checkout.
     The narrow :func:`_annotation_transaction_topology` predicate reads
     the stored topology before consulting transaction availability, avoiding
     the over-broad legacy-meta arm that previously made a flat mission look
@@ -1847,15 +1581,12 @@ def emit_inner_state_changed_transactional(
     annotation is auxiliary/best-effort metadata: a runtime annotation emit
     must never hard-fail ``move-task`` just because the coord worktree isn't
     materialized. So ``BookkeepingWorktreeMissing`` is caught here and degrades
-    to the same uncommitted ``emit_inner_state_changed`` write, rather than
+    to ``emit_inner_state_changed``, rather than
     propagating and hard-failing the caller (#3460). This catch is scoped to
     THIS function only — the lane-hop transition and its batch sibling keep
     raising ``BookkeepingWorktreeMissing`` unchanged (pinned by
     ``test_transactional_emit_fails_closed_when_coordination_branch_missing``
     and its batch counterpart).
-
-    ``emit_inner_state_changed`` itself is UNCHANGED and stays partition-agnostic
-    (#2939): the durability decision lives here, at the commit layer.
     """
     request = TransitionRequest(
         feature_dir=feature_dir,
@@ -1908,20 +1639,19 @@ def emit_inner_state_changed_transactional(
             operation=operation or f"inner-state annotation {wp_id}",
             capability=capability,
         ) as txn:
-            txn.append_events([annotation])
+            annotation = cast(InnerStateChanged, txn.append_events([annotation])[0])
             txn.defer_outbound(_deferred_resolved_binding_fan_out(annotation, mission_slug, txn.repo_root))
     except (
         BookkeepingWorktreeMissing,
         # WP07: the coordination arm now resolves through the single
         # write-location accessor, whose typed refusals for an unresolvable
-        # coordination surface (deleted branch, never-materialized worktree,
-        # a genuine NFR-002 fork) replace what used to always surface as
+        # coordination surface (deleted branch, never-materialized worktree)
+        # replace what used to always surface as
         # ``BookkeepingWorktreeMissing`` here. Same #3460 degrade applies:
         # an auxiliary annotation must never hard-fail move-task over any of
         # these coordination-surface refusals.
         CoordinationBranchDeleted,
         CoordinationWorktreeUnmaterialized,
-        CoordSeedForkRefused,
     ):
         if identity.owned is not None:
             raise
@@ -1929,20 +1659,6 @@ def emit_inner_state_changed_transactional(
         # ``coordination_branch`` that was deleted or never created). This
         # annotation is auxiliary — degrade to the uncommitted primary write
         # instead of hard-failing move-task (see docstring).
-        return _uncommitted_emit()
-    except BookkeepingPolicyRefused as refusal:
-        # #5655: a single_branch mission recorded directly on a protected
-        # branch (e.g. a legacy mission on ``main``) keeps its historical
-        # uncommitted annotation instead of turning an auxiliary write into a
-        # hard failure -- and says so. Every other refusal (a missing or
-        # malformed destination ref) and every other topology still surfaces.
-        if not _annotation_degrades_uncommitted(identity, annotation_topology, refusal):
-            raise
-        _logger.warning(
-            "Status annotation for %s %s was written but not committed: the mission records directly on a protected branch.",
-            mission_slug,
-            wp_id,
-        )
         return _uncommitted_emit()
     return annotation
 
@@ -2017,12 +1733,14 @@ def emit_status_transition_batch_transactional(
         # and its annotations with one atomic file replacement so a hard crash
         # cannot strand an intermediate lane without the binding that belongs
         # to the completed start operation.
-        txn.append_events([row for prepared, event, _request in built for row in _durability_unit(prepared, event)])
+        recorded = iter(txn.append_events([row for prepared, _event, _request in built for row in prepared.rows], decisions))
+        moves = [(prepared.as_recorded(recorded), request) for prepared, _event, request in built]
+        events = [prepared.event for prepared, _request in moves]
 
         # No _clear_claim_base_on_terminal call in this loop: see the
         # rationale on _fallback_emit_batch above -- this door's one caller
         # never batches a terminal to_lane.
-        for prepared, event, request in built:
+        for event, (prepared, request) in zip(events, moves, strict=True):
             _defer_fan_out(
                 txn,
                 prepared,
@@ -2034,7 +1752,7 @@ def emit_status_transition_batch_transactional(
     # The transaction commits the batch as its block exits; only then is the step's role decided.
     if built:
         authority.settle_step(decisions)
-    return [event for _prepared, event, _request in built]
+    return events
 
 
 def _prepare_batch_in_transaction(
@@ -2102,8 +1820,7 @@ def _prepare_batch_in_transaction(
             asset_verdicts=asset_verdicts,
         )
         from_lane = prepared.resolved_lane
-        if prepared.event is not None:
-            built.append((prepared, prepared.event, request))
+        built.append((prepared, prepared.event, request))
     return built
 
 

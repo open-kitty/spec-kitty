@@ -2,7 +2,7 @@
 Stale Work Package Detection
 ============================
 
-Detects work packages that are in "doing" lane but have no recent VCS activity,
+Detects work packages that are in "in_progress" lane but have no recent VCS activity,
 indicating the agent may have stopped without transitioning the WP.
 
 Uses git/jj commit timestamps as a "heartbeat" - if no commits for a threshold
@@ -266,13 +266,9 @@ def _is_claiming_process_alive(shell_pid: str | None, shell_pid_baseline: str | 
 
 
 def _read_wp_runtime_snapshot_state(feature_dir: Path, wp_id: str) -> dict[str, Any]:
-    """Read the reduced-snapshot per-WP runtime state for *wp_id* (FR-005).
+    """Read the served per-WP runtime state for *wp_id* (FR-005).
 
-    Reuses the canonical annotation-aware read seam -- ``status.store
-    .read_event_stream`` + ``status.reducer.reduce`` -- the same entry the
-    rest of the ``status`` package folds through (e.g.
-    ``status.emit._infer_subtasks_complete`` via
-    ``core.subtask_rows.unchecked_subtask_ids_from_snapshot``). No second
+    Reads through ``status.reducer.materialize_snapshot``. No second
     parser/read path is introduced (#2093 / FR-013).
 
     Returns an empty dict when the WP has no reduced snapshot entry (never
@@ -439,7 +435,7 @@ def _resolve_feature_dir_for_staleness(main_repo_root: Path, mission_slug: str) 
 
     Lazy-imported (mirrors ``task_utils.support.locate_work_package``) so this
     module does not pay for the ``missions``/``mission_runtime`` import surface
-    on every cold start -- only when a "doing" WP is actually checked. Never
+    on every cold start -- only when a "in_progress" WP is actually checked. Never
     raises: an unresolvable mission (e.g. a malformed slug) degrades to
     ``None``, which makes :func:`check_wp_staleness` fall back to the
     frontmatter-sourced legacy path (no ``feature_dir`` to read the snapshot from).
@@ -467,7 +463,7 @@ def check_doing_wps_for_staleness(
     owned: OwnedCheckout | None = None,
 ) -> dict[str, StaleCheckResult]:
     """
-    Check all WPs in "doing" lane for staleness.
+    Check all WPs in "in_progress" lane for staleness.
 
     Args:
         main_repo_root: Root of the main repository

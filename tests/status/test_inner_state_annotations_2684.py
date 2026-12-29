@@ -2,8 +2,6 @@
 
 * ``emit._infer_subtasks_complete``: an authored ``subtasks:`` roster against the
   event-sourced snapshot, fail-closed when the snapshot is silent;
-* ``store.append_annotations_atomic_verified``: success round-trip, append-failure
-  wrapping, and readback-miss fail-loud;
 * ``store.is_non_lane_event``: an annotation is never skipped;
 * ``store.read_event_stream``: a malformed annotation and an unknown kind fail loud;
 * ``wp_state.annotate``: malformed ``wp_id`` and empty delta are refused;
@@ -17,7 +15,6 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -29,14 +26,9 @@ from specify_cli.status.models import (
     StatusEvent,
     WPInnerStateDelta,
 )
-from specify_cli.status.store import (
-    StoreError,
-    append_annotations_atomic_verified,
-    is_non_lane_event,
-    read_event_stream,
-)
+from specify_cli.status.store import StoreError, is_non_lane_event, read_event_stream
 from specify_cli.status.wp_state import annotate
-from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import seed_status_event, seed_status_events
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -82,7 +74,7 @@ def _seed_wp_entry(feature_dir: Path, wp_id: str) -> None:
 
 
 def _seed_subtasks(feature_dir: Path, wp_id: str, subtasks: dict[str, Lane]) -> None:
-    append_annotations_atomic_verified(
+    seed_status_events(
         feature_dir,
         [
             InnerStateChanged(
@@ -135,63 +127,6 @@ def test_infer_subtasks_silent_snapshot_blocks_fail_closed(tmp_path: Path) -> No
     # A resolvable WP with an explicitly empty authored roster has nothing to block.
     _seed_roster(tmp_path, "WP99", [])
     assert _infer_subtasks_complete(tmp_path, "WP99") is True
-
-
-# ---------------------------------------------------------------------------
-# store.append_annotations_atomic_verified (412, 415-416, 421)
-# ---------------------------------------------------------------------------
-
-
-def test_append_annotations_round_trip(tmp_path: Path) -> None:
-    """A durably-appended annotation reads back through the annotation path."""
-    ann = InnerStateChanged(
-        event_id=_ulid("RT0"),
-        wp_id="WP01",
-        at="2026-01-01T00:00:00+00:00",
-        actor="test",
-        delta=WPInnerStateDelta(note="hello"),
-    )
-    append_annotations_atomic_verified(tmp_path, [ann])
-    stream = read_event_stream(tmp_path)
-    assert [a.event_id for a in stream.annotations] == [ann.event_id]
-
-
-def test_append_annotations_empty_is_noop(tmp_path: Path) -> None:
-    """An empty batch returns without touching the store."""
-    append_annotations_atomic_verified(tmp_path, [])
-    assert read_event_stream(tmp_path).annotations == []
-
-
-def test_append_annotations_wraps_append_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A raising serializer surfaces a StoreError with the append-failed prose."""
-    ann = InnerStateChanged(
-        event_id=_ulid("AF0"),
-        wp_id="WP01",
-        at="2026-01-01T00:00:00+00:00",
-        actor="test",
-        delta=WPInnerStateDelta(note="x"),
-    )
-
-    def _boom(_feature_dir: Path, _rows: list[dict[str, Any]]) -> None:
-        raise OSError("disk full")
-
-    monkeypatch.setattr(_store, "_append_serialized_atomic", _boom)
-    with pytest.raises(StoreError, match="annotation append failed: disk full"):
-        append_annotations_atomic_verified(tmp_path, [ann])
-
-
-def test_append_annotations_readback_miss_fails_loud(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A silent-drop store (append no-op) is caught by the readback verification."""
-    ann = InnerStateChanged(
-        event_id=_ulid("RB0"),
-        wp_id="WP01",
-        at="2026-01-01T00:00:00+00:00",
-        actor="test",
-        delta=WPInnerStateDelta(note="x"),
-    )
-    monkeypatch.setattr(_store, "_append_serialized_atomic", lambda *_a, **_k: None)
-    with pytest.raises(StoreError, match="missing after append"):
-        append_annotations_atomic_verified(tmp_path, [ann])
 
 
 # ---------------------------------------------------------------------------

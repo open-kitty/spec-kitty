@@ -17,7 +17,6 @@ from unittest.mock import patch
 import pytest
 
 import specify_cli.status.emit as emit_module
-import specify_cli.status._unsafe as _unsafe_module
 import specify_cli.status.transition_pipeline as pipeline_module
 from kernel.clock import now_utc_iso
 from specify_cli.core.dependency_graph import DependencyReadiness
@@ -431,28 +430,13 @@ def test_pipeline_performs_no_writes_locks_or_git() -> None:
     assert not any(name.startswith("append_") for name in called), called
 
 
-def test_ast_pins_are_non_vacuous() -> None:
-    """Mutation check: the scanners flag the shapes they claim to forbid."""
-    poisoned = ast.parse("from specify_cli.coordination import x\nimport subprocess\ndef f(p):\n    open(p, 'a')\n    _store.append_events_atomic(p, [])\n")
-    imported = _imported_modules(poisoned)
-    assert any(name.startswith("specify_cli.coordination") for name in imported)
-    assert "subprocess" in imported
-    called = _called_names(poisoned)
-    assert "open" in called
-    assert any(name.startswith("append_") for name in called)
-
-
 # ── T013: NFR-004 cost pin through the flat shells (contract §6) ─────────────
 
 
 class _ReadCounters:
     """Count ``_derive_from_lane`` and full-log ``read_events`` calls on the emit path.
 
-    ``reads_before_append`` snapshots the read count at the moment of the
-    atomic append: that is the emit path's own cost. Reads AFTER the append
-    are the pre-existing durability read-back (``store.verify_event_readback``,
-    one per appended event) and the materialize step -- not pipeline cost, and
-    not what NFR-004 governs.
+    ``reads_before_append`` is the read count when the unit is handed to the write service: the emit path's own cost.
     """
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -462,7 +446,7 @@ class _ReadCounters:
         self.appends = 0
         real_derive = emit_module._derive_from_lane
         real_read = emit_module._store.read_events
-        real_append = _unsafe_module.append_event_stream_atomic_verified
+        real_append = emit_module._record_work_package_transition
 
         def counting_derive(*args: Any, **kwargs: Any) -> Any:
             self.derive += 1
@@ -479,7 +463,7 @@ class _ReadCounters:
 
         monkeypatch.setattr(emit_module, "_derive_from_lane", counting_derive)
         monkeypatch.setattr(emit_module._store, "read_events", counting_read)
-        monkeypatch.setattr(_unsafe_module, "append_event_stream_atomic_verified", observing_append)
+        monkeypatch.setattr(emit_module, "_record_work_package_transition", observing_append)
 
 
 def test_emit_reads_the_log_twice(feature_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:

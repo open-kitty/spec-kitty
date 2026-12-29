@@ -23,7 +23,7 @@ import pytest
 from specify_cli.consolidation.done_bookkeeping import MERGE_ACTOR, _mark_wp_merged_done, _resolve_merge_actor
 from specify_cli.consolidation.preflight import _record_review_artifact_skip_evidence
 from specify_cli.status import InnerStateChanged, ReviewOverride, WPInnerStateDelta
-from specify_cli.status._unsafe import append_annotations_atomic_verified
+from tests._support.status_seed import seed_status_events
 from specify_cli.status.actor import build_system_actor
 
 pytestmark = pytest.mark.fast
@@ -57,7 +57,7 @@ def _write_wp(path: Path) -> None:
 
 
 def _seed_runtime(feature_dir: Path, *, review_actor: str = "reviewer-1") -> None:
-    append_annotations_atomic_verified(
+    seed_status_events(
         feature_dir,
         [
             InnerStateChanged(

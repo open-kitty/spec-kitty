@@ -105,10 +105,7 @@ def _claim(repo: Path, feature_dir: Path, *, auto_commit: bool) -> None:
 
 @pytest.fixture()
 def coord_topology_status(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Coordination topology: the claim's status pair is the emitter's, only ``meta.json`` is claim-written."""
-    import specify_cli.cli.commands.agent.tasks as tasks_module
-
-    monkeypatch.setattr(tasks_module, "_collect_status_artifacts", lambda _dir: [])
+    """Coordination topology: only ``meta.json`` is claim-written."""
     monkeypatch.setattr(implement_claim, "resolve_topology", lambda *_a, **_k: object())
     monkeypatch.setattr(implement_claim, "routes_through_coordination", lambda _t: True)
 

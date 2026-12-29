@@ -610,7 +610,6 @@ _MERGE_CLI_CONSOLE_IMPORTERS: frozenset[str] = frozenset(
         "specify_cli/consolidation/git_probes.py",
         "specify_cli/consolidation/preflight.py",
         "specify_cli/consolidation/executor.py",
-        "specify_cli/consolidation/coord_strand.py",
         "specify_cli/consolidation/phase_claim.py",
         "specify_cli/consolidation/phase_advance.py",
         "specify_cli/consolidation/phase_bookkeeping.py",

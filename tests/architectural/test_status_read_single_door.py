@@ -190,7 +190,6 @@ _WRITE_SIDE = "write-side transaction reads its own target (writer cut-over #619
 _PIN = "finalize planning pin reads the status dir as a Path (#5702 decides its fail-open polarity first)"
 _WRITES_THROUGH_READ = "writes the review override through a read_dir(STATUS_STATE) path (census hazard); must move to the write seam, not the door"
 _PARTITION = "handed-dir partition authority (#5180) consumed as a Path by verdict/feedback readers"
-_HANDED_REF = "consolidation strand authority reads the committed coordination ref the rollback handed it (no re-resolution drift)"
 _IDENTITY = "identity check compares the owned Mission dir with the STATUS_STATE dir; not a log read"
 _FAIL_LOUD = "lane-destroyed guard depends on the seam raising for an unmaterialized coordination worktree (#4889)"
 _AGGREGATE = "MissionStatus keeps a Path read dir for its create-window gate (#3462)"
@@ -201,7 +200,6 @@ LEGACY_READ_ALLOWLIST: dict[str, str] = {
     "src/mission_runtime/resolution.py::_resolve_status_surface_dir::resolve_status_surface": _SEAM_ARM,
     "src/specify_cli/acceptance/__init__.py::_status_read_feature_dir::read_dir(STATUS_STATE)": _PATH_CONSUMER,
     "src/specify_cli/agent_utils/status.py::build_kanban_status::read_dir(STATUS_STATE)": _PATH_CONSUMER,
-    "src/specify_cli/cli/commands/agent/mission_finalize_lanes.py::_missing_status_surface_cause::read_dir(STATUS_STATE)": _DOCTOR,
     "src/specify_cli/cli/commands/agent/mission_finalize_planning_pin.py::_resolve_status_read_dir::read_dir(STATUS_STATE)": _PIN,
     "src/specify_cli/cli/commands/agent/mission_finalize_planning_pin.py::_resolve_status_read_dir::resolve_status_surface_with_anchor": _PIN,
     "src/specify_cli/cli/commands/agent/tasks.py::list_tasks::read_dir(STATUS_STATE)": _PATH_CONSUMER,
@@ -210,11 +208,9 @@ LEGACY_READ_ALLOWLIST: dict[str, str] = {
     "src/specify_cli/cli/commands/agent/tasks_materialization.py::_persist_review_artifact_override::read_dir(STATUS_STATE)": _WRITES_THROUGH_READ,
     "src/specify_cli/cli/commands/agent/tasks_verdict_persistence.py::_resolve_verdict_read_feature_dir::resolve_partition_read_dir(STATUS_STATE)": _PARTITION,
     "src/specify_cli/cli/commands/agent/workflow_cores.py::_resolve_status_state_read_dir::resolve_partition_read_dir(STATUS_STATE)": _PARTITION,
-    "src/specify_cli/coordination/coherence.py::coord_incoherent_done_wps::read_event_log": _HANDED_REF,
     "src/specify_cli/coordination/status_transition.py::_canonical_primary_feature_dir::resolve_status_surface_with_anchor": _WRITE_SIDE,
     "src/specify_cli/coordination/status_transition.py::_read_event_stream_from_transaction_target::read_event_stream_log": _WRITE_SIDE,
     "src/specify_cli/coordination/status_transition.py::_read_events_from_transaction_target::read_event_log": _WRITE_SIDE,
-    "src/specify_cli/coordination/status_transition.py::read_current_wp_state_transactional::read_event_stream_log": _WRITE_SIDE,
     "src/specify_cli/coordination/surface_resolver.py::resolve_status_surface::resolve_status_surface_with_anchor": _DELEGATOR,
     "src/specify_cli/lanes/implement_support.py::reenter_lane_self_heal::read_dir(STATUS_STATE)": _PATH_CONSUMER,
     "src/specify_cli/lanes/worktree_allocator.py::_canonical_wp_lane_value::read_dir(STATUS_STATE)": _FAIL_LOUD,

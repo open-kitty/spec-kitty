@@ -12,7 +12,6 @@ as the reader's documented error type, never as a raw ``ValueError`` or
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 from typing import Any
 
@@ -24,15 +23,12 @@ from specify_cli.status.models import Lane, StatusEvent
 from specify_cli.status.store import (
     EVENTS_FILENAME,
     StoreError,
-    append_events_atomic,
-    append_raw_rows_atomic,
     read_event_stream,
     read_event_stream_from_text,
     read_events,
     read_events_from_text,
     read_events_lenient,
     read_events_raw,
-    seed_scratch_event_log,
     jsonl_lines,
     serialize_event_line,
 )
@@ -133,13 +129,6 @@ class TestSeparatorInsideRow:
         rows = read_events_raw(tmp_path)
         assert [r["event_id"] for r in rows] == [_FIRST_ID, _SECOND_ID]
 
-    def test_seed_scratch_event_log(self, tmp_path: Path, separator: str) -> None:
-        scratch = tmp_path / "scratch"
-        seed_scratch_event_log(scratch, _separator_log(separator).encode("utf-8"))
-        rows = read_events_raw(scratch)
-        assert [r["event_id"] for r in rows] == [_FIRST_ID, _SECOND_ID]
-        assert rows[0]["reason"] == f"before{separator}after"
-
 
 # ---------------------------------------------------------------------------
 # Real line breaks (regression pins for the git-text path)
@@ -217,13 +206,6 @@ class TestJsonLimitRow:
         _write_log(tmp_path, self._log(raw_value))
         assert [e.event_id for e in read_events_lenient(tmp_path)] == [_SECOND_ID]
 
-    def test_seed_scratch_event_log_raises_value_error(self, tmp_path: Path, raw_value: str) -> None:
-        scratch = tmp_path / "scratch"
-        with pytest.raises(ValueError, match="line 1") as excinfo:
-            seed_scratch_event_log(scratch, self._log(raw_value).encode("utf-8"))
-        assert not isinstance(excinfo.value, RecursionError)
-        assert not (scratch / EVENTS_FILENAME).exists()
-
 
 # ---------------------------------------------------------------------------
 # Writer byte rule (#7441): non-finite numbers refuse, LF on every OS
@@ -241,49 +223,9 @@ def _evidence_row(value: object) -> dict[str, Any]:
 
 class TestWriterByteRule:
     @pytest.mark.parametrize("value", list(_NON_FINITE.values()), ids=list(_NON_FINITE))
-    def test_append_refuses_non_finite_and_writes_nothing(self, tmp_path: Path, value: float) -> None:
-        path = tmp_path / EVENTS_FILENAME
-        append_raw_rows_atomic(path, [_row(_FIRST_ID)])
-        before = path.read_bytes()
-
-        with pytest.raises(StoreError, match="non-finite") as excinfo:
-            append_raw_rows_atomic(path, [_evidence_row(value)])
-
-        assert _SECOND_ID in str(excinfo.value)
-        assert path.read_bytes() == before
-        assert sorted(p.name for p in tmp_path.iterdir()) == [EVENTS_FILENAME]
-
-    @pytest.mark.parametrize("value", list(_NON_FINITE.values()), ids=list(_NON_FINITE))
     def test_serialize_event_line_refuses_non_finite(self, value: float) -> None:
         with pytest.raises(StoreError, match="non-finite"):
             serialize_event_line(_evidence_row(value))
-
-    def test_finite_float_positive_control(self, tmp_path: Path) -> None:
-        """Same fixture with a finite float appends and reads back."""
-        path = tmp_path / EVENTS_FILENAME
-        append_raw_rows_atomic(path, [_evidence_row(1.5)])
-        assert read_events_raw(tmp_path)[0]["evidence"] == {"x": 1.5}
-
-    def test_temp_file_is_written_with_lf_newlines(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """The write open pins ``newline="\\n"`` (CPython on Linux never writes CRLF, so the spy is the proof)."""
-        real_fdopen = os.fdopen
-        write_opens: list[dict[str, Any]] = []
-
-        def spy(fd: int, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
-            if "w" in mode:
-                write_opens.append(dict(kwargs))
-            return real_fdopen(fd, mode, *args, **kwargs)
-
-        monkeypatch.setattr("specify_cli.status.store.os.fdopen", spy)
-        append_raw_rows_atomic(tmp_path / EVENTS_FILENAME, [_row(_FIRST_ID)])
-
-        assert len(write_opens) == 1
-        assert write_opens[0].get("newline") == "\n"
-
-    def test_written_log_has_no_crlf(self, tmp_path: Path) -> None:
-        path = tmp_path / EVENTS_FILENAME
-        append_raw_rows_atomic(path, [_row(_FIRST_ID), _row(_SECOND_ID)])
-        assert b"\r\n" not in path.read_bytes()
 
     def test_row_bytes_match_the_events_contract(self) -> None:
         """Ratchet (passes on base): core's row equals spec-kitty-events' ``serialize_record``.
@@ -294,16 +236,3 @@ class TestWriterByteRule:
         row = _row(_FIRST_ID, reason="café   done")
         expected = serialize_record(sanitize_event_for_log(row)).decode("ascii")
         assert serialize_event_line(row) + "\n" == expected
-
-
-def test_appending_to_a_crlf_and_lone_cr_log_keeps_every_event(tmp_path: Path) -> None:
-    """A foreign-ended log loses no row on append, and the rewritten file is LF only."""
-    ids = [_FIRST_ID, _SECOND_ID, "01HXYZ0123456789ABCDEFGHJN"]
-    new_id = "01HXYZ0123456789ABCDEFGHJP"
-    _write_log(tmp_path, _line(_row(ids[0])) + "\r\n" + _line(_row(ids[1])) + "\r" + _line(_row(ids[2])) + "\r\n")
-
-    new_event = StatusEvent.from_dict(_row(new_id))
-    append_events_atomic(tmp_path, [new_event])
-
-    assert [e.event_id for e in read_events(tmp_path)] == [*ids, new_id]
-    assert b"\r" not in (tmp_path / EVENTS_FILENAME).read_bytes()

@@ -25,7 +25,7 @@ from specify_cli.core.constants import RETROSPECTIVE_FILENAME
 from tests.terminus.conftest import blob_present_at
 from tests.terminus.retarget_support import (
     CODE_FILE,
-    DONE_SUBJECT,
+    LANDING_SUBJECT,
     FLATTEN_SUBJECT,
     NEW,
     OLD,
@@ -35,7 +35,7 @@ from tests.terminus.retarget_support import (
     RETRO_SUBJECT,
     dry_run,
     kitty_specs_status,
-    lanes_at,
+    lanes_of,
     log_subjects,
     meta_at,
     tip,
@@ -89,7 +89,7 @@ def test_retarget_lands_every_write_on_the_new_target(tmp_path: Path, build) -> 
         # ``mission_metadata.flatten_coordination_metadata``: pops coordination_branch and topology, sets flattened.
         assert "coordination_branch" not in meta and "topology" not in meta and meta.get("flattened") is True, meta
 
-    lanes = lanes_at(mission, NEW, tmp_path / "events")
+    lanes = lanes_of(mission)
     assert lanes and set(lanes.values()) == {"done"}, lanes
     assert blob_present_at(mission.repo, NEW, f"kitty-specs/{mission.slug}/{RETROSPECTIVE_FILENAME}"), output
 
@@ -97,7 +97,7 @@ def test_retarget_lands_every_write_on_the_new_target(tmp_path: Path, build) -> 
     retarget = RETARGET_SUBJECT.format(slug=mission.slug)
     assert landed.count(retarget) == 1 and landed[0] == retarget, f"the retarget commit is the run's first. subjects={landed}"
     on_old = log_subjects(mission, OLD)
-    for template in [DONE_SUBJECT, RETRO_SUBJECT] + ([FLATTEN_SUBJECT] if coordinated else []):
+    for template in [LANDING_SUBJECT, RETRO_SUBJECT] + ([FLATTEN_SUBJECT] if coordinated else []):
         subject = template.format(slug=mission.slug)
         assert subject in landed, f"{subject!r} missing on {NEW}. subjects={landed}"
         assert subject not in on_old, f"{subject!r} reached {OLD}"

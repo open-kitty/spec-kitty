@@ -64,10 +64,9 @@ _PUBLIC_SURFACE = sorted(
         "CommitTarget",
         # coord-artifact-single-home-01M3V4BE WP03 (FR-003a/FR-004): the
         # write-location accessor's value objects (``write_location.py``) --
-        # ``specify_cli.coordination.coord_seed`` (and WP04's
-        # ``PlacementSeam.write_dir``) import them from the package root only.
+        # ``specify_cli.coordination.coord_write_location`` and
+        # ``PlacementSeam.write_dir`` import them from the package root only.
         "Establishment",
-        "SeedReport",
         "WriteLocation",
         "MissionArtifactKind",
         "MissionContext",
@@ -90,14 +89,6 @@ _PUBLIC_SURFACE = sorted(
         # package root only.
         "OwnedCheckout",
         "OwnedRefusalCode",
-        # owned-checkout-lifecycle-authority WP12 (FR-025): the topology-agnostic
-        # claim-commit authority every review path shares, plus its typed error.
-        # MR-1/MR-2 forbid submodule imports, so both live on the package root.
-        "ClaimCommitUnresolved",
-        "claim_commit_for_wp",
-        # review-context-wp-diff-01M774QF (#7578, IC-03): the general event-commit lookup and its ref surface.
-        "StatusRef",
-        "commit_introducing_status_event",
         # #5100 WP04 (T020b): the SINGLE_BRANCH-manifest fail-closed writer
         # guard, promoted off module-private status onto the root once the
         # review path (``agent/workflow.py``) became its first real src/

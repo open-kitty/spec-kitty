@@ -50,8 +50,7 @@ _CONSOLIDATION_RUN_ACTIVE: ContextVar[bool] = ContextVar("spec_kitty_consolidati
 def consolidation_run(func: Callable[_P, _R]) -> Callable[_P, _R]:
     """Mark a consolidate entry point's whole run as consolidation's open window (#8149).
 
-    The transaction record opens only at the claim, but a run's earlier steps (preflight, the
-    coord-strand heal, a re-run that finishes a refused teardown) still integrate the
+    The transaction record opens only at the claim, but a run's earlier steps (preflight, a re-run that finishes a refused teardown) still integrate the
     coordination branch, so the lifecycle-phase probe reads CONSOLIDATING for the run's whole
     duration. Applied to the CLI executor's consolidation entry point.
     """

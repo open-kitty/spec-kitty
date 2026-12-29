@@ -386,8 +386,8 @@ def _st_status_surface(st: _StatusState) -> StatusReadSurface:
     replaced the board's own ``committed_status_dir`` probe), an unmaterialized
     coordination worktree reads the committed coordination branch (where the
     board used to read the PRIMARY copy), and an owned run reads the validated
-    owned checkout. A door refusal (deleted coordination branch, unreadable ref,
-    unreadable worktree registry) fails the command closed instead of rendering
+    owned checkout. A door refusal (deleted coordination branch, unreadable
+    worktree registry) fails the command closed instead of rendering
     a board from another source.
     """
     from specify_cli.status import resolve_status_read
@@ -405,27 +405,22 @@ def _st_reduce_surface(st: _StatusState, surface: StatusReadSurface) -> None:
     ``st.events`` / ``st.snapshot`` keep their lane-transition-only shape (the
     readiness reduction); ``st.wp_states`` is the full reduction (transitions and
     annotations) the row companions, review verdict and arbiter override read.
-    A log that cannot be read or parsed fails the command closed (exit 1): an
+    A status that cannot be read fails the command closed (exit 1): an
     empty board would read as "no progress", and the board has no second source
-    to fall back to. An unreadable ref is the door's typed refusal (never an empty
-    history) and fails closed with the same message as a door refusal in
-    :func:`_st_status_surface`.
+    to fall back to.
     """
-    from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
-    from specify_cli.status import StoreError, read_status_stream, reduce
+    from specify_cli.status import StoreError, materialize_status, read_status_stream
 
     try:
         stream = read_status_stream(surface)
-    except StatusSurfaceRefUnreadable as exc:
-        _status_error(st.json_output, f"Cannot resolve the status source for {st.mission_slug}: {exc}")
-        raise typer.Exit(1) from exc
+        snapshot = materialize_status(surface)
     except (StoreError, OSError, ValueError) as exc:
-        next_step = f"Run `spec-kitty agent status validate --mission {st.mission_slug}` to find the bad entries."
-        _status_error(st.json_output, f"The status log of {st.mission_slug} cannot be read: {exc}. {next_step}")
+        next_step = "`spec-kitty service status` shows the Events services."
+        _status_error(st.json_output, f"The status of {st.mission_slug} cannot be read: {exc} {next_step}")
         raise typer.Exit(1) from exc
     st.events = list(stream.transitions)
-    st.snapshot = reduce(st.events) if st.events else None
-    st.wp_states = {wp_id: dict(state) for wp_id, state in reduce(stream.transitions, stream.annotations).work_packages.items()}
+    st.snapshot = snapshot if st.events else None
+    st.wp_states = {wp_id: dict(state) for wp_id, state in snapshot.work_packages.items()}
 
 
 def _st_config_root(st: _StatusState) -> Path:

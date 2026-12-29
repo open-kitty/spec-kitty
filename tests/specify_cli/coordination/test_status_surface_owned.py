@@ -12,21 +12,14 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 from types import ModuleType
-from typing import TYPE_CHECKING, TypeAlias
+from typing import TYPE_CHECKING
 
 import pytest
 
 from mission_runtime import OwnedCheckout
 from mission_runtime.context import MissionTopology
 from specify_cli.coordination import status_service, surface_resolver
-from specify_cli.coordination.status_service import (
-    EventLogReadContract,
-    EventLogWriteContract,
-    StatusContractError,
-    append_event_stream_log,
-    read_event_log,
-    read_event_stream_log,
-)
+from specify_cli.coordination.status_service import EventLogReadContract, StatusContractError, read_event_log, read_event_stream_log
 from specify_cli.core.owned_mission import resolve_owned_mission
 from specify_cli.status.models import Lane, StatusEvent
 
@@ -37,6 +30,7 @@ from specify_cli.status.models import Lane, StatusEvent
 # a conftest, so the explicit import is the sanctioned route -- same pattern
 # the carried commit 4ff6ff0c0 used for ``checkouts``).
 from tests.integration.conftest import make_owned_checkouts  # noqa: F401
+from tests._support.status_seed import seed_status_events
 
 __all__ = ["make_owned_checkouts"]
 
@@ -190,10 +184,7 @@ def test_owned_fact_accepts_read_and_append(make_owned_checkouts: Callable[..., 
     assert stream.transitions == []
 
     event = _status_event("wp06-t029-append")
-    append_event_stream_log(
-        EventLogWriteContract.primary_checkout_append(checkouts.mission_dir, owned=fact),
-        [event],
-    )
+    seed_status_events(checkouts.mission_dir, [event])
     events_after = read_event_log(EventLogReadContract.primary_checkout(checkouts.mission_dir, owned=fact))
     assert [written.event_id for written in events_after] == ["wp06-t029-append"]
 
@@ -207,11 +198,6 @@ def test_same_calls_without_owned_fact_still_refused(make_owned_checkouts: Calla
         read_event_log(EventLogReadContract.primary_checkout(checkouts.mission_dir))
     with pytest.raises(StatusContractError, match="primary_checkout reads must not target coordination worktree paths"):
         read_event_stream_log(EventLogReadContract.primary_checkout(checkouts.mission_dir))
-    with pytest.raises(StatusContractError, match="primary_checkout_append must not target coordination worktree paths"):
-        append_event_stream_log(
-            EventLogWriteContract.primary_checkout_append(checkouts.mission_dir),
-            [_status_event("wp06-t029-refused")],
-        )
 
 
 @pytest.mark.integration
@@ -266,11 +252,6 @@ def test_owned_fact_never_exempts_a_different_registered_coord_worktree(
         read_event_log(EventLogReadContract.primary_checkout(coord_mission_dir))
     with pytest.raises(StatusContractError, match="primary_checkout reads must not target coordination worktree paths"):
         read_event_stream_log(EventLogReadContract.primary_checkout(coord_mission_dir))
-    with pytest.raises(StatusContractError, match="primary_checkout_append must not target coordination worktree paths"):
-        append_event_stream_log(
-            EventLogWriteContract.primary_checkout_append(coord_mission_dir),
-            [_status_event("wp06-t029-coord-refused")],
-        )
 
 
 # ---------------------------------------------------------------------------
@@ -278,37 +259,18 @@ def test_owned_fact_never_exempts_a_different_registered_coord_worktree(
 # ---------------------------------------------------------------------------
 
 _OWNED_READ_REFUSED_MESSAGE = "primary_checkout reads must not target coordination worktree paths"
-_OWNED_APPEND_REFUSED_MESSAGE = "primary_checkout_append must not target coordination worktree paths"
-
-EventLogContract: TypeAlias = EventLogReadContract | EventLogWriteContract
 
 
-def _message_for(op: str) -> str:
-    return _OWNED_APPEND_REFUSED_MESSAGE if op == "append" else _OWNED_READ_REFUSED_MESSAGE
-
-
-def _run(op: str, contract: EventLogContract) -> None:
-    # N2 (review cycle 1): union type + isinstance narrowing, no suppressions.
-    # _contract_for below is the only producer and always returns the shape
-    # matching ``op``, so each assert is a real invariant, not a workaround.
+def _run(op: str, contract: EventLogReadContract) -> None:
     if op == "read":
-        assert isinstance(contract, EventLogReadContract)
         read_event_log(contract)
-    elif op == "stream":
-        assert isinstance(contract, EventLogReadContract)
-        read_event_stream_log(contract)
     else:
-        assert isinstance(contract, EventLogWriteContract)
-        append_event_stream_log(contract, [_status_event(f"wp06-t031-append-{op}")])
+        read_event_stream_log(contract)
 
 
-def _contract_for(op: str, *, feature_dir: Path, owned: OwnedCheckout | None, label: str = "primary") -> EventLogContract:
+def _contract_for(*, feature_dir: Path, owned: OwnedCheckout | None, label: str) -> EventLogReadContract:
     if label == "coordination":
-        if op == "append":
-            return EventLogWriteContract.coordination_transaction_append(feature_dir)
         return EventLogReadContract.coordination_worktree(feature_dir)
-    if op == "append":
-        return EventLogWriteContract.primary_checkout_append(feature_dir, owned=owned)
     return EventLogReadContract.primary_checkout(feature_dir, owned=owned)
 
 
@@ -374,7 +336,7 @@ def _wrap_subprocess_counters(monkeypatch: pytest.MonkeyPatch, *modules: ModuleT
 
 @pytest.mark.integration
 @pytest.mark.git_repo
-@pytest.mark.parametrize("op", ["read", "stream", "append"])
+@pytest.mark.parametrize("op", ["read", "stream"])
 @pytest.mark.parametrize("row_id", _MATRIX_ROW_IDS)
 def test_same_path_matrix(
     row_id: str,
@@ -394,11 +356,11 @@ def test_same_path_matrix(
 
     subprocess_calls = _wrap_subprocess_counters(monkeypatch, surface_resolver, status_service)
 
-    contract = _contract_for(op, feature_dir=feature_dir, owned=owned, label=label)
+    contract = _contract_for(feature_dir=feature_dir, owned=owned, label=label)
     if expected_ok:
         _run(op, contract)
     else:
-        with pytest.raises(StatusContractError, match=_message_for(op)):
+        with pytest.raises(StatusContractError, match=_OWNED_READ_REFUSED_MESSAGE):
             _run(op, contract)
 
     # NFR-002: the owned-accepted rows make 0 git calls; the shape-guard-only

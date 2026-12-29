@@ -33,7 +33,7 @@ STEP_NAME = "Audit every Mission's state"
 UPLOAD_PIN = "actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a"
 REAL_FIXTURE = Path(__file__).parent / "fixtures" / "mission_state_audit_real_trimmed.json"
 
-SNAPSHOT_DRIFT_SLUG = "drifted-mission-01AAAAAA"
+CORRUPT_JSON_SLUG = "corrupt-mission-01AAAAAA"
 WARNING_BLOCKER_SLUG = "identity-mission-01BBBBBB"
 PLAIN_WARNING_SLUG = "noisy-mission-01CCCCCC"
 
@@ -81,10 +81,10 @@ def _report(missions: list[dict[str, Any]]) -> dict[str, Any]:
 def _blocking_report() -> dict[str, Any]:
     return _report(
         [
-            _mission(SNAPSHOT_DRIFT_SLUG, [_finding("SNAPSHOT_DRIFT", "error", "status.json", "snapshot drifted")]),
+            _mission(CORRUPT_JSON_SLUG, [_finding("CORRUPT_JSON", "error", "status.json", "not an object")]),
             # A blocker code at warning severity: only the code set makes it a blocker.
             _mission(WARNING_BLOCKER_SLUG, [_finding("IDENTITY_MISSING", "warning", "meta.json", "no mission_id")]),
-            _mission(PLAIN_WARNING_SLUG, [_finding("MISSING_EVIDENCE", "warning", "tasks/x.md", "plain warning")]),
+            _mission(PLAIN_WARNING_SLUG, [_finding("ACTOR_DRIFT", "warning", "tasks/x.md", "plain warning")]),
         ]
     )
 
@@ -156,15 +156,15 @@ def test_a_failing_audit_lists_every_blocker_in_log_and_summary(tmp_path: Path) 
     proc, summary = _run_step(tmp_path, json.dumps(_blocking_report()), audit_exit=1)
 
     assert proc.returncode == 1, proc.stderr
-    for slug, code in ((SNAPSHOT_DRIFT_SLUG, "SNAPSHOT_DRIFT"), (WARNING_BLOCKER_SLUG, "IDENTITY_MISSING")):
+    for slug, code in ((CORRUPT_JSON_SLUG, "CORRUPT_JSON"), (WARNING_BLOCKER_SLUG, "IDENTITY_MISSING")):
         assert slug in proc.stdout and code in proc.stdout
-    assert "spec-kitty agent status materialize --mission " + SNAPSHOT_DRIFT_SLUG in proc.stdout
+    assert "spec-kitty doctor mission-state --audit --mission " + CORRUPT_JSON_SLUG in proc.stdout
     assert "spec-kitty doctor mission-state --audit --mission " + WARNING_BLOCKER_SLUG in proc.stdout
     assert "::error" in proc.stdout
     assert PLAIN_WARNING_SLUG not in proc.stdout
     text = _summary_text(summary)
     assert "| Mission | Code | Artifact | Detail | Remedy |" in text
-    assert SNAPSHOT_DRIFT_SLUG in text and WARNING_BLOCKER_SLUG in text
+    assert CORRUPT_JSON_SLUG in text and WARNING_BLOCKER_SLUG in text
     assert PLAIN_WARNING_SLUG not in text
 
 

@@ -268,7 +268,7 @@ def _emit_via_legacy_direct_path(repo: Path, slug: str) -> dict:
             execution_mode="worktree",
             repo_root=repo,
             # #5781: a claim records the claiming agent in its sidecar, like every claim path.
-            policy_metadata={"agent": "codex"},
+            policy_metadata={"agent": "codex", "implementer": "codex"},
         )
     )
     return event.to_dict()
@@ -333,7 +333,6 @@ def test_emit_json_output_contract_is_preserved(tmp_path: Path) -> None:
     assert payload["from_lane"] == "planned"
     assert payload["to_lane"] == "claimed"
     assert payload["actor"] == "codex"
-    assert payload["status_events_path"] == str(repo / "kitty-specs" / slug / "status.events.jsonl")
 
 
 def test_transition_helper_maps_uninitialized_lane_to_genesis(tmp_path: Path) -> None:
@@ -453,7 +452,7 @@ def test_emit_reaches_transition_when_coord_declared_before_worktree_materialize
     (repo / "kitty-specs" / slug / "meta.json").write_text(
         json.dumps(
             {
-                "mission_id": "01ABCDEF1234567890123456",
+                "mission_id": "01ABCDEF123456789012345678",
                 "coordination_branch": "kitty/mission-demo-feature-01ABCDEF",
                 "mission_slug": slug,
             }
@@ -496,7 +495,7 @@ def test_emit_resolves_bare_modern_mission_slug_before_aggregate_load(
     (repo / "kitty-specs" / full_slug / "meta.json").write_text(
         json.dumps(
             {
-                "mission_id": "01ABCDEF1234567890123456",
+                "mission_id": "01ABCDEF123456789012345678",
                 "coordination_branch": "kitty/mission-bare-fallback-01ABCDEF",
                 "mission_slug": full_slug,
             }
@@ -531,7 +530,6 @@ def test_emit_resolves_bare_modern_mission_slug_before_aggregate_load(
             full_slug,
         )
     ]
-    assert payload["status_events_path"] == str(repo / "kitty-specs" / full_slug / "status.events.jsonl")
 
 
 @patch("specify_cli.cli.commands.agent.status.locate_project_root")
@@ -541,7 +539,7 @@ def test_emit_json_reports_coord_write_target_after_worktree_materialization(
 ) -> None:
     """Coord-branch writes must report the event log actually affected."""
     slug = "coord-ahead"
-    mission_id = "01ABCDEF1234567890123456"
+    mission_id = "01ABCDEF123456789012345678"
     mid8 = mission_id[:8]
     coord_branch = f"kitty/mission-{slug}-{mid8}"
     repo = _make_git_repo(tmp_path)
@@ -609,6 +607,5 @@ def test_emit_json_reports_coord_write_target_after_worktree_materialization(
     from specify_cli.coordination.workspace import CoordinationWorkspace
 
     coord_worktree_dir = CoordinationWorkspace.worktree_path(repo, slug, mid8) / "kitty-specs" / f"{slug}-{mid8}"
-    assert payload["status_events_path"] == str(coord_worktree_dir / "status.events.jsonl")
     assert (primary_dir / "status.events.jsonl").read_text(encoding="utf-8").count("\n") == 1
     assert (coord_worktree_dir / "status.events.jsonl").read_text(encoding="utf-8").count("\n") == 3

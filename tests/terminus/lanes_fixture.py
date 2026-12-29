@@ -30,7 +30,7 @@ from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.lanes.worktree_allocator import allocate_lane_worktree
 from tests._meta_write_support import ACCEPTED_META_FIELDS
-from tests._support.status_seed import seed_status_rows
+from tests._support.status_seed import seed_status_rows, start_ledger
 from tests.terminus import conftest as _harness
 from tests.terminus.conftest import CoordMission, PlantedChange, git_rev, pin_planning_commit
 from tests._support.mission_definition import ensure_recorded_lifecycle
@@ -40,7 +40,6 @@ _run = _harness._run
 _git = _harness._git
 _stamped_approve_events = _harness._stamped_approve_events
 _now_iso = _harness._now_iso
-_STATUS_EVENTS_FILENAME = _harness._STATUS_EVENTS_FILENAME
 _event = _harness._event
 _cancel_event = _harness._cancel_event
 _plant_change = _harness._plant_change
@@ -137,7 +136,7 @@ def build_lanes_mission(
     *,
     wps: Sequence[str] = ("WP01",),
     target_branch: str = "develop",
-    mid8: str = "01M5318L",
+    mid8: str = "01M5318Z",
     with_planning_lane_wp: bool = False,
     planning_depends_on_code: bool = True,
     approve_planning_wp: bool = True,
@@ -221,8 +220,9 @@ def build_lanes_mission(
             events.extend(_harness._approve_events(m, wp))
     seed_status_rows(m.feature_dir, events)
     _git(repo, "add", ".")
-    # A Mission with no work package seeds no status: only then is the commit allowed to be empty.
-    _git(repo, "commit", "-qm", f"chore({slug}): approve lanes mission WPs", *(() if events else ("--allow-empty",)))
+    if not events:
+        start_ledger(m.feature_dir)
+    _git(repo, "commit", "-qm", f"chore({slug}): approve lanes mission WPs", "--allow-empty")
     _git(repo, "branch", "-f", mission_branch, target_branch)
     return m
 
@@ -341,6 +341,6 @@ def build_lanes_mission_canceled_dependency(
 
     seed_status_rows(m.feature_dir, events)
     _git(m.repo, "add", ".")
-    _git(m.repo, "commit", "-qm", f"chore({slug}): canceled-dependency events")
+    _git(m.repo, "commit", "-qm", f"chore({slug}): canceled-dependency events", "--allow-empty")
     _git(m.repo, "branch", "-f", mission_branch, m.target_branch)
     return m

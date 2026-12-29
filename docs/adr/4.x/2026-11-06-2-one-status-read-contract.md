@@ -483,3 +483,18 @@ Further:
   amendment.
 - Composing the remedy contacts no remote: it reads git configuration and local refs only (ADR
   `2026-10-06-3`).
+
+## Amendment 2026-12-29: the read service answers status, not a ref
+
+Mission `authored-states-and-asset-guards-01MAPJKZ` (ADR `2026-10-29-1` Amendment 2026-12-25). Core reads
+status through the Events read service, which holds one ledger per `mission_id`. That changes this record:
+
+- The door still names one declared surface per cell, but it only says which checkout holds the Mission's own
+  files. Status is the same from every checkout, so no status read goes to a git ref, and an empty or absent
+  coordination worktree both name the coordination branch.
+- The pre-seed fallback, `StatusSurfaceRefRemoteOnly` and `STATUS_SURFACE_REF_REMOTE_ONLY` (Amendment
+  2026-11-20) are retired: no status read opens a ref that could be missing.
+- What stays is the rule behind them: a read that cannot be answered is refused by name
+  (`StatusReadRefused`, with the service's code) and never reads as an empty history. A Mission without a
+  ledger is `MISSION_LEDGER_NOT_FOUND`.
+- `spec-kitty events tail --log status` follows the served ledger, and resumes with `--from-event <event_id>`.

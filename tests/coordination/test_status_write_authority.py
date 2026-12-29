@@ -264,50 +264,6 @@ def test_fallback_routes_coord_for_stored_lanes_with_coord(tmp_path: Path, monke
     assert resolved == expected
 
 
-@pytest.mark.git_repo
-def test_coord_fallback_commit_failure_rolls_back_event(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Remediation #4: the coord fallback arm is rollback-symmetric — if the coord
-    commit fails, the just-emitted event is truncated back rather than left
-    stranded uncommitted on the coord worktree.
-    """
-    repo_root, mission_slug = _build_mission_repo(
-        tmp_path,
-        monkeypatch,
-        coord=True,
-        mission_slug="write-authority-rollback",
-        wp_lane="planned",
-        materialize_coord=True,
-    )
-    feature_dir = repo_root / "kitty-specs" / mission_slug
-
-    request = _claim_request(feature_dir, repo_root, mission_slug)
-    identity = st._identity_for_request(request)
-    assert identity.coordination_branch is not None
-
-    # ``mid8`` is a non-deterministic ULID slice — read it from the resolved
-    # identity, never recompute via ``derive_mission_id``.
-    mission_dirname = st._transaction_dir_name(mission_slug, identity.mid8)
-    coord_worktree = CoordinationWorkspace.worktree_path(repo_root, mission_slug, identity.mid8)
-    coord_events = coord_worktree / "kitty-specs" / mission_dirname / "status.events.jsonl"
-    before = coord_events.read_bytes() if coord_events.exists() else b""
-
-    def _commit_boom(**_k: object) -> None:
-        raise RuntimeError("simulated: coord commit refused")
-
-    monkeypatch.setattr(st, "_commit_status_artifacts_to_coord", _commit_boom)
-
-    with pytest.raises(RuntimeError, match="coord commit refused"):
-        st._fallback_emit_single(
-            identity,
-            request,
-            mission_slug,
-        )
-
-    # The event log was truncated back to its pre-emit content (rollback).
-    after = coord_events.read_bytes() if coord_events.exists() else b""
-    assert after == before
-
-
 # ---------------------------------------------------------------------------
 # T015 campsite: auto-rebase lane-sync must not crash on an absent lane worktree.
 # ---------------------------------------------------------------------------

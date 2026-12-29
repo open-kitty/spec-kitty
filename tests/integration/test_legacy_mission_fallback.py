@@ -33,17 +33,11 @@ import pytest
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
-from specify_cli.coordination import status_service as status_service_module
-from specify_cli.coordination.status_service import (
-    EventLogWriteContract,
-    EventLogWriteTarget,
-)
 from specify_cli.coordination.transaction import (
     BookkeepingCommitFailed,
     BookkeepingPolicyRefused,
     BookkeepingTransaction,
 )
-from specify_cli.status import StatusEvent
 from specify_cli.status.emit import build_status_event
 
 
@@ -419,107 +413,6 @@ def test_legacy_warning_classification_matrix(
         # gate sits before the marker write) — otherwise a later genuine
         # backfill-then-revert could accidentally suppress a real warning.
         assert not marker.exists()
-
-
-def test_legacy_routing_unaffected_but_modern_coordinationless_routes_to_repo_root(
-    repo_root: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """FR-005/C-002/C-005 routing split, UPDATED for the #2453 write-side fix.
-
-    Genuinely-legacy (no stored topology) missions are UNCHANGED: routing
-    still resolves the operator's cwd lane worktree + its checked-out branch
-    — there is no other reliable write target for a pre-SSOT mission.
-
-    ``single_branch``/``lanes`` (modern coordination-less) missions NO LONGER
-    share that destination. Before #2453 this test pinned all three shapes
-    landing on the IDENTICAL lane-worktree destination with an IDENTICAL
-    event-log write-contract — that uniformity WAS the #2453/#2647 bug (a
-    stale lane-worktree cwd silently won), not an invariant to protect.
-    Post-fix, modern coordination-less missions route to ``repo_root`` on the
-    caller-supplied ``destination_ref`` instead, and — as a direct
-    consequence — their write-contract selection legitimately diverges from
-    the genuine-legacy family too (``PRIMARY_CHECKOUT_APPEND`` vs
-    ``COORDINATION_TRANSACTION_APPEND``, since the resolved ``feature_dir`` no
-    longer sits under a ``.worktrees/...`` path).
-    """
-    captured_targets: dict[str, EventLogWriteTarget] = {}
-    # #6603: the transaction hands its unit to the EventBridge local file
-    # adapter, which resolves the coordination wrapper on ``status_service``.
-    real_append_event_stream_log = status_service_module.append_event_stream_log
-
-    def _spy_append_event_stream_log(
-        contract: EventLogWriteContract,
-        events: list[StatusEvent],
-    ) -> None:
-        captured_targets[events[0].mission_slug] = contract.target
-        real_append_event_stream_log(contract, events)
-
-    monkeypatch.setattr(
-        status_service_module,
-        "append_event_stream_log",
-        _spy_append_event_stream_log,
-    )
-
-    # Modern coordination-less routing now lands on repo_root itself, so its
-    # destination_ref must be a REAL, existing, non-protected branch checked
-    # out THERE (the #2453 fix no longer overrides it from cwd) — mirroring
-    # the coordination-less invariant that the primary checkout stays on the
-    # mission's own branch for the mission's whole lifetime (CLAUDE.md's
-    # coord/primary partition: SINGLE_BRANCH/LANES route everything to
-    # primary).
-    modern_destination_ref = "kitty/modern-target"
-    _run(repo_root, "git", "checkout", "-q", "-b", modern_destination_ref)
-
-    scenarios = [
-        ("routing-genuine-legacy", "01KROUTE1ZZZZZZZZZZZZZZZZ", None),
-        ("routing-single-branch", "01KROUTE2ZZZZZZZZZZZZZZZZ", "single_branch"),
-        ("routing-lanes", "01KROUTE3ZZZZZZZZZZZZZZZZ", "lanes"),
-    ]
-    for mission_slug, mission_id, topology in scenarios:
-        mission = _make_legacy_mission(
-            repo_root,
-            mission_slug=mission_slug,
-            mission_id=mission_id,
-            topology=topology,
-        )
-        monkeypatch.chdir(mission["lane_worktree"])
-        caller_destination_ref = "kitty/x" if topology is None else modern_destination_ref
-        with BookkeepingTransaction.acquire(
-            repo_root=repo_root,
-            mission_id=mission["mission_id"],
-            mission_slug=mission["mission_slug"],
-            mid8=mission["mid8"],
-            destination_ref=caller_destination_ref,
-            operation="routing_invariance",
-        ) as txn:
-            if topology is None:
-                # Genuine-legacy (C-002): UNCHANGED — still the operator's
-                # cwd lane worktree, caller_destination_ref discarded.
-                assert txn.worktree_root == mission["lane_worktree"]
-                assert txn.destination_ref == mission["lane_branch"]
-            else:
-                # Modern coordination-less: THE #2453 FIX — repo_root, not
-                # the stale cwd lane worktree; caller_destination_ref kept.
-                assert txn.worktree_root == repo_root
-                assert txn.destination_ref == modern_destination_ref
-            assert txn._legacy_mode is True
-            event = build_status_event(
-                mission_slug=mission["mission_slug"],
-                mission_id=mission["mission_id"],
-                wp_id="WP01",
-                from_lane="planned",
-                to_lane="claimed",
-                actor="routing-invariance",
-            )
-            txn.append_event(event)
-
-    # Write-contract selection now legitimately DIFFERS between the two
-    # families (#2453) — never uniform across all three shapes as it was
-    # pre-fix.
-    assert captured_targets["routing-genuine-legacy"] == EventLogWriteTarget.COORDINATION_TRANSACTION_APPEND
-    assert captured_targets["routing-single-branch"] == EventLogWriteTarget.PRIMARY_CHECKOUT_APPEND
-    assert captured_targets["routing-lanes"] == EventLogWriteTarget.PRIMARY_CHECKOUT_APPEND
 
 
 def test_backfill_suppresses_future_legacy_warning(

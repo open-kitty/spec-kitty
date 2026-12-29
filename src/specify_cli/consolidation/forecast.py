@@ -395,27 +395,15 @@ def _declared_with_recorded(
     return tuple(dict.fromkeys([*recorded.dependency_refs, *cli_refs])), dict(recorded.dependency_ref_pins)
 
 
-def _forecast_claim_status_dir(main_repo: Path, mission: str, *, json_output: bool) -> Path:
+def _forecast_claim_status_dir(main_repo: Path, mission: str) -> Path:
     """The Mission dir the dry-run claim reads, from the one status read door.
 
-    Resolved read-only: the forecast never seeds or materializes a coordination surface. The
-    claim builder reads a directory, so a ref-sourced status (an empty or unmaterialized
-    coordination worktree, or a default Mission's topic branch no checkout holds) refuses with
-    the door's remedy instead of forecasting an empty history.
+    Resolved read-only: the forecast never seeds or materializes a coordination surface.
     """
-    from specify_cli.status import ref_source_remedy, resolve_status_read
+    from specify_cli.status import resolve_status_read
 
-    surface = resolve_status_read(main_repo, mission)
-    if surface.path is not None:
-        # Local annotation re-narrows to ``Path`` (the narrow-file mypy override erases the surface's type).
-        status_dir: Path = surface.path
-        return status_dir
-    _emit_dry_run_error(
-        error_msg=f"the Mission's status is read from {surface.ref}, which has no checkout for the forecast to read. {ref_source_remedy(surface, mission)}",
-        json_output=json_output,
-        error_code=CLAIM_REFUSED_FORECAST,
-    )
-    raise typer.Exit(1)
+    status_dir: Path = resolve_status_read(main_repo, mission).parser_dir
+    return status_dir
 
 
 def _forecast_landing_refs(lanes_manifest: LanesManifest, target_branch: str, excluded_canceled_wp_ids: frozenset[str]) -> tuple[str, ...]:
@@ -478,7 +466,7 @@ def _refuse_unattributable_in_forecast(
         return None
     claim: ApprovedWpCommitSet | None = None
     try:
-        status_dir = _forecast_claim_status_dir(main_repo, resolved_feature, json_output=json_output)
+        status_dir = _forecast_claim_status_dir(main_repo, resolved_feature)
         # FR-012 (WP09) / FR-013 (WP17): the LIVE source excludes the canceled work packages the
         # fresh run excludes and resolves the coordination base the fresh run resolves; it keeps its
         # own (read-door) status dir.

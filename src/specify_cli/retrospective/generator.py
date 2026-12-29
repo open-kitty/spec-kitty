@@ -23,7 +23,6 @@ from specify_cli.core.git_ops import resolve_primary_branch
 from specify_cli.core.paths import read_target_branch_from_meta
 from kernel.clock import now_utc_iso
 import contextlib
-import json
 import logging
 import re
 from collections.abc import Callable, Sequence
@@ -147,26 +146,6 @@ def _read_optional_text(path: Path) -> str | None:
         except OSError:
             return None
     return None
-
-
-def _load_events(feature_dir: Path) -> list[dict[str, Any]]:
-    """Load all status events from status.events.jsonl.
-
-    Returns a list of event dicts sorted by natural file order (append order).
-    """
-    events_path = feature_dir / "status.events.jsonl"
-    if not events_path.exists():
-        return []
-    events: list[dict[str, Any]] = []
-    for line in events_path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            events.append(json.loads(line))
-        except json.JSONDecodeError:
-            continue
-    return events
 
 
 def _load_wp_files(feature_dir: Path) -> list[tuple[str, str]]:
@@ -583,8 +562,7 @@ def _event_id_range_for(
 def _build_event_mining_findings(
     *,
     events: list[dict[str, Any]],
-    self_approvals: Sequence[PostMissionRow] | None,
-    events_rel: str,
+    self_approvals: Sequence[PostMissionRow],
     finding_id_counters: dict[str, list[int]],
     ev_reg: _EvidenceRegistry,
 ) -> tuple[list[GenFinding], list[GenFinding]]:
@@ -598,7 +576,7 @@ def _build_event_mining_findings(
     # Force overrides → not_helpful
     for wp_id, count in sorted(_detect_force_overrides(events).items()):
         range_str = _event_id_range_for(events, wp_id, _is_force_override_event)
-        ev_id = ev_reg.add_event_range(events_rel, range_str or "force_override", f"force_override_{wp_id}")
+        ev_id = ev_reg.add_ledger_range(range_str or "force_override", f"force_override_{wp_id}")
         not_helpful.append(
             GenFinding(
                 id=_next_finding_id("n", finding_id_counters),
@@ -613,21 +591,9 @@ def _build_event_mining_findings(
             )
         )
 
-    # Self-review fallback → not_helpful; approvals, but no ledger to read it from → gaps
-    if self_approvals is None and _detect_done_wps(events):
-        from specify_cli.status import SELF_APPROVALS_UNAVAILABLE
-
-        gaps.append(
-            GenFinding(
-                id=_next_finding_id("g", finding_id_counters),
-                category="process",
-                summary="Self-review evidence is unavailable",
-                details=SELF_APPROVALS_UNAVAILABLE,
-                evidence_refs=[ev_reg.add_file(events_rel)],
-            )
-        )
+    # Self-review fallback → not_helpful
     approvals_by_wp: dict[str, list[PostMissionRow]] = {}
-    for row in self_approvals or ():
+    for row in self_approvals:
         approvals_by_wp.setdefault(row.payload.wp_id, []).append(row)
     for wp_id, approvals in sorted(approvals_by_wp.items()):
         ev_id = ev_reg.add_ledger_rows([row.event_id for row in approvals], f"reviewer_self_approval_{wp_id}")
@@ -649,7 +615,7 @@ def _build_event_mining_findings(
     # Arbiter overrides → gaps
     for wp_id, count in sorted(_detect_arbiter_overrides(events).items()):
         range_str = _event_id_range_for(events, wp_id, _is_arbiter_event)
-        ev_id = ev_reg.add_event_range(events_rel, range_str or "arbiter", f"arbiter_{wp_id}")
+        ev_id = ev_reg.add_ledger_range(range_str or "arbiter", f"arbiter_{wp_id}")
         # The "recurring use" reading only holds for count > 1 — a first and
         # only override must not read as a pattern (#4065, cf. #3793 §2).
         recurring_note = " Recurring use suggests the normal review path is blocked and the underlying policy/guard may need adjustment." if count > 1 else ""
@@ -665,7 +631,7 @@ def _build_event_mining_findings(
 
     # Undocumented implementation re-entries → not_helpful
     for wp_id, count in sorted(_detect_implementation_cycles(events).items()):
-        ev_id = ev_reg.add_event_range(events_rel, "implementation_cycles", f"impl_cycles_{wp_id}")
+        ev_id = ev_reg.add_ledger_range("implementation_cycles", f"impl_cycles_{wp_id}")
         not_helpful.append(
             GenFinding(
                 id=_next_finding_id("n", finding_id_counters),
@@ -687,7 +653,6 @@ def _build_lane_friction_findings(
     *,
     events: list[dict[str, Any]],
     lane_friction_counts: dict[str, int],
-    events_rel: str,
     finding_id_counters: dict[str, list[int]],
     ev_reg: _EvidenceRegistry,
 ) -> list[GenFinding]:
@@ -701,7 +666,7 @@ def _build_lane_friction_findings(
             range_str = friction_event_ids[0]
         else:
             range_str = ""
-        ev_id = ev_reg.add_event_range(events_rel, range_str or "lane_friction", f"lane_friction_{wp_id}")
+        ev_id = ev_reg.add_ledger_range(range_str or "lane_friction", f"lane_friction_{wp_id}")
         findings.append(
             GenFinding(
                 id=_next_finding_id("n", finding_id_counters),
@@ -735,23 +700,17 @@ class _EvidenceRegistry:
             self.refs.append(GenEvidenceRef(id=eid, kind="file", path=rel_path))
         return self._map[rel_path]
 
-    def add_event_range(self, rel_path: str, range_str: str, range_key: str) -> str:
-        """Register an event range as an evidence_ref; return its id (idempotent)."""
-        key = f"{rel_path}:{range_key}"
-        if key not in self._map:
-            eid = _next_evidence_id(self._counter)
-            self._map[key] = eid
-            self.refs.append(GenEvidenceRef(id=eid, kind="event_range", path=rel_path, range=range_str))
-        return self._map[key]
-
-    def add_ledger_rows(self, event_ids: Sequence[str], range_key: str) -> str:
-        """Register rows of the Mission's Events ledger, named by ``event_id`` and by no file; return the id (idempotent)."""
+    def add_ledger_range(self, range_str: str, range_key: str) -> str:
+        """Register a range of the Mission's Events ledger, named by no file; return its id (idempotent)."""
         if range_key not in self._map:
             eid = _next_evidence_id(self._counter)
             self._map[range_key] = eid
-            range_str = event_ids[0] if len(event_ids) == 1 else f"{event_ids[0]}..{event_ids[-1]}"
             self.refs.append(GenEvidenceRef(id=eid, kind="event_range", range=range_str))
         return self._map[range_key]
+
+    def add_ledger_rows(self, event_ids: Sequence[str], range_key: str) -> str:
+        """Register rows of the Mission's Events ledger, named by ``event_id``; return the id (idempotent)."""
+        return self.add_ledger_range(event_ids[0] if len(event_ids) == 1 else f"{event_ids[0]}..{event_ids[-1]}", range_key)
 
 
 def _resolve_mission_number(raw: object) -> int | None:
@@ -1114,7 +1073,7 @@ def _build_ingestor_findings(
 def _build_findings(
     *,
     events: list[dict[str, Any]],
-    self_approvals: Sequence[PostMissionRow] | None,
+    self_approvals: Sequence[PostMissionRow],
     spec_text: str,
     research_text: str | None,
     data_model_text: str | None,
@@ -1124,7 +1083,6 @@ def _build_findings(
     traces: list[tuple[str, str]],
     wp_files: list[tuple[str, str]],
     wp_evidence_ids: dict[str, str],
-    events_rel: str,
     spec_rel: str,
     workflow_failures_rel: str,
     analysis_report_rel: str,
@@ -1168,7 +1126,7 @@ def _build_findings(
             if wp_file_name in wp_evidence_ids:
                 ev_refs = [wp_evidence_ids[wp_file_name]]
             elif events:
-                ev_refs = [ev_reg.add_file(events_rel)]
+                ev_refs = [ev_reg.add_ledger_range(_event_id_range_for(events, wp_id, lambda _event: True), f"moves_{wp_id}")]
             else:
                 ev_refs = []
 
@@ -1187,7 +1145,7 @@ def _build_findings(
     for wp_id in sorted(rejection_counts.keys()):
         count = rejection_counts[wp_id]
         range_str = _event_id_range_for(events, wp_id, _is_review_rejection_event)
-        ev_id = ev_reg.add_event_range(events_rel, range_str or "rejection", f"rejection_{wp_id}")
+        ev_id = ev_reg.add_ledger_range(range_str or "rejection", f"rejection_{wp_id}")
         not_helpful.append(
             GenFinding(
                 id=_next_finding_id("n", finding_id_counters),
@@ -1202,7 +1160,6 @@ def _build_findings(
         _build_lane_friction_findings(
             events=events,
             lane_friction_counts=lane_friction_counts,
-            events_rel=events_rel,
             finding_id_counters=finding_id_counters,
             ev_reg=ev_reg,
         )
@@ -1212,7 +1169,6 @@ def _build_findings(
     _new_not_helpful, _new_gaps = _build_event_mining_findings(
         events=events,
         self_approvals=self_approvals,
-        events_rel=events_rel,
         finding_id_counters=finding_id_counters,
         ev_reg=ev_reg,
     )
@@ -1328,10 +1284,10 @@ def generate_retrospective(
 
     Reads mission artifacts in canonical order:
     meta.json → spec.md → plan.md → research.md → data-model.md
-    → tasks.md → tasks/WP*.md → status.events.jsonl
-    → workflow-failures-log.md → analysis-report.md → mission-review-report.md
-    → mission-review.md. The reviewer self-approvals are read from the Mission's Events ledger
-    (none for a Mission with no ledger); a read service that cannot answer refuses by name.
+    → tasks.md → tasks/WP*.md → workflow-failures-log.md → analysis-report.md → mission-review-report.md
+    → mission-review.md. The work-package moves and the reviewer self-approvals are read
+    from the Mission's Events ledger; a Mission with no ledger, or a read service that cannot
+    answer, is refused by name.
 
     Missing optional artifacts become 'gaps' entries, NOT exceptions.
 
@@ -1351,7 +1307,7 @@ def generate_retrospective(
         FileNotFoundError: If the mission directory cannot be resolved.
         RecordValidationError: If the generator produces an invalid record (indicates a bug).
     """
-    from specify_cli.status import reviewer_self_approvals
+    from specify_cli.status import read_events, reviewer_self_approvals
 
     if invoked_at is None:
         invoked_at = now_utc_iso()
@@ -1397,7 +1353,8 @@ def generate_retrospective(
     traces = _load_traces(repo_root, feature_dir)
 
     wp_files = _load_wp_files(feature_dir)
-    events = _load_events(feature_dir)
+    # The Mission's work-package moves, as the read service serves them; it refuses by name when it cannot answer.
+    events = [event.to_dict() for event in read_events(feature_dir)]
     self_approvals = reviewer_self_approvals(feature_dir, repo_root)
 
     # ------------------------------------------------------------------
@@ -1407,7 +1364,6 @@ def generate_retrospective(
     spec_rel = f"kitty-specs/{feature_dir.name}/spec.md"
     plan_rel = f"kitty-specs/{feature_dir.name}/plan.md"
     tasks_rel = f"kitty-specs/{feature_dir.name}/tasks.md"
-    events_rel = f"kitty-specs/{feature_dir.name}/status.events.jsonl"
     meta_rel = f"kitty-specs/{feature_dir.name}/meta.json"
     workflow_failures_rel = f"kitty-specs/{feature_dir.name}/workflow-failures-log.md"
     analysis_report_rel = f"kitty-specs/{feature_dir.name}/analysis-report.md"
@@ -1428,9 +1384,6 @@ def generate_retrospective(
         wp_rel = f"kitty-specs/{feature_dir.name}/tasks/{wp_name}"
         wp_evidence_ids[wp_name] = ev_reg.add_file(wp_rel)
 
-    if events:
-        ev_reg.add_file(events_rel)
-
     # ------------------------------------------------------------------
     # Step 4: Classify findings (T009)
     # generate_proposals from policy gates whether proposals are populated.
@@ -1447,7 +1400,6 @@ def generate_retrospective(
         traces=traces,
         wp_files=wp_files,
         wp_evidence_ids=wp_evidence_ids,
-        events_rel=events_rel,
         spec_rel=spec_rel,
         workflow_failures_rel=workflow_failures_rel,
         analysis_report_rel=analysis_report_rel,

@@ -32,14 +32,10 @@ _REVIEW_REF_REQUIRED = "Transition requires review_ref (review feedback referenc
 #: (:func:`integrity_refusal`, on an unforced move), by the auditor
 #: (``status.validate.validate_event_schema``) and by the emitter
 #: (``tasks_transition_core.build_transition_plan``'s sentinel fill) -- see
-#: :func:`requires_review_ref`. Force may bridge a missing structural edge;
-#: it may not produce an event the shared wire contract -- the one any sync
-#: consumer of the log enforces -- calls malformed.
+#: :func:`requires_review_ref`. Force may bridge a guard; it does not record a rewind
+#: that names no review.
 #:
-#: The pinned ``spec_kitty_events`` contract gates all three ``-> in_progress``
-#: rewinds on a non-empty ``review_ref`` **whether or not** the event is forced
-#: (its "Review-Ref-Gated Rewind Family"): ``for_review``, ``in_review`` and
-#: ``approved``. Every edge in this set also needs a writer that supplies a
+#: Every edge in this set also needs a writer that supplies a
 #: pointer, or the gate refuses legitimate writes:
 #:
 #: - ``for_review -> in_progress`` (#6514): every door has a pointer to cite --
@@ -51,10 +47,6 @@ _REVIEW_REF_REQUIRED = "Transition requires review_ref (review feedback referenc
 #:   event's ``review_ref`` when the caller supplied none, so the gate does not
 #:   refuse the ordinary review loop. Do not remove that derivation without
 #:   removing the member.
-#:
-#: Before #6514/#6955/#7080 a pointerless row on these edges was accepted
-#: locally (and audited clean) while the contract rejected it, so the row never
-#: reached its sync consumer (the #3307 silent-sync-rejection class).
 REVIEW_REF_REQUIRED_EDGES: frozenset[tuple[Lane, Lane]] = frozenset(
     {
         (Lane.FOR_REVIEW, Lane.IN_PROGRESS),
@@ -547,16 +539,10 @@ _STATE_MAP: dict[str, type[WPState]] = {
     "canceled": CanceledState,
 }
 
-# Alias resolution for the factory (only "doing" remains; "in_review" is first-class)
-_FACTORY_ALIASES: dict[str, str] = {
-    "doing": "in_progress",
-}
-
 
 def wp_state_for(lane: Lane | str) -> WPState:
     """Instantiate the correct concrete WPState for a given lane value."""
     lane_str = str(lane)
-    lane_str = _FACTORY_ALIASES.get(lane_str, lane_str)
     cls = _STATE_MAP.get(lane_str)
     if cls is None:
         raise ValueError(f"Unknown lane: {lane_str!r}")

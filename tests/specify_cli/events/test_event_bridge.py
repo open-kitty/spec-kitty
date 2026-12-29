@@ -1,8 +1,8 @@
 """The EventBridge port behind the three work package transition doors (#6603).
 
 ADR 2026-10-14-1 D-2 and open question 6: the transition goes through the
-port. With no adapter bound, the local file adapter writes what the doors
-wrote before. A bound adapter receives every unit, and nothing else writes it.
+port. With no adapter bound, the write-service client records it. A bound
+adapter receives every unit, and nothing else records it.
 """
 
 from __future__ import annotations
@@ -23,38 +23,38 @@ from runtime.next.event_bridge import (
     bound_work_package_transition_port,
     _reset_work_package_transition_port,
 )
-from specify_cli.coordination.status_service import EventLogWriteContract
-from specify_cli.events.event_bridge import LocalFileEventBridge, work_package_transition_port
-from specify_cli.status.emit import emit_status_transition, emit_status_transition_batch
+from specify_cli.events.event_bridge import work_package_transition_port
+from specify_cli.events.service_bridge import ServiceEventBridge
+from specify_cli.coordination.transaction import BookkeepingTransaction
+from specify_cli.status.emit import build_status_event, emit_status_transition, emit_status_transition_batch
 from specify_cli.status.models import TransitionRequest
-from specify_cli.status.store import EVENTS_FILENAME, read_events
+from specify_cli.status.store import read_events
 from tests.status.conftest import seed_wp_to_planned
-from tests.status.test_mission_write import (
-    TXN_COORD_BRANCH,
-    TXN_MISSION_ID,
-    TXN_SLUG,
-    _commit_all,
-    _event as _txn_event,
-    _git,
-    _init_repo,
-    _txn,
-)
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 _SLUG = "bridge-mission"
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 
+TXN_MID8 = "01J6XW9K"
+TXN_MISSION_ID = "01J6XW9K00000000000000000P"
+TXN_SLUG = f"txn-mission-{TXN_MID8}"
+TXN_COORD_BRANCH = f"kitty/mission-{TXN_SLUG}"
+
+
+def _git(repo: Path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True)
+
 
 class _RecordingPort:
-    """Records each unit, then persists it through the local file adapter."""
+    """Notes each unit, then records it with the write-service client."""
 
     def __init__(self) -> None:
         self.calls: list[WorkPackageTransition] = []
 
-    def record_work_package_transition(self, transition: WorkPackageTransition) -> None:
+    def record_work_package_transition(self, transition: WorkPackageTransition) -> tuple[Any, ...]:
         self.calls.append(transition)
-        LocalFileEventBridge().record_work_package_transition(transition)
+        return ServiceEventBridge().record_work_package_transition(transition)
 
 
 @pytest.fixture(autouse=True)
@@ -72,14 +72,19 @@ def _no_fan_out(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def txn_repo(tmp_path: Path) -> Path:
-    """A repository with a coordination branch, as ``test_mission_write.txn_repo`` builds it."""
+    """A repository with a Mission on a coordination branch, whose WP01 is planned."""
     repo = tmp_path / "txn-repo"
-    mission_dir = _init_repo(repo).parent / TXN_SLUG
-    mission_dir.mkdir()
+    mission_dir = repo / "kitty-specs" / TXN_SLUG
+    mission_dir.mkdir(parents=True)
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "config", "user.email", "t@example.invalid")
+    _git(repo, "config", "user.name", "t")
     meta = {"mission_id": TXN_MISSION_ID, "mission_slug": TXN_SLUG, "target_branch": "main", "coordination_branch": TXN_COORD_BRANCH}
     (mission_dir / "meta.json").write_text(json.dumps(meta) + "\n", encoding="utf-8")
     _git(repo, "config", "commit.gpgsign", "false")
-    _commit_all(repo, "seed mission")
+    seed_wp_to_planned(mission_dir, "WP01", slug=TXN_SLUG)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "seed mission")
     _git(repo, "branch", TXN_COORD_BRANCH)
     return repo
 
@@ -116,7 +121,6 @@ def test_flat_shell_goes_through_the_port(feature_dir: Path, recorder: _Recordin
     assert len(recorder.calls) == 1
     unit = recorder.calls[0]
     assert unit.write_location == feature_dir
-    assert unit.write_contract is None
     assert unit.rows[0].event_id == event.event_id
     assert read_events(feature_dir)[-1].event_id == event.event_id
 
@@ -130,51 +134,28 @@ def test_batch_door_hands_one_unit_to_the_port(feature_dir: Path, recorder: _Rec
 
 
 def test_coordination_transaction_goes_through_the_port(txn_repo: Path, recorder: _RecordingPort) -> None:
-    txn = _txn(txn_repo)
+    txn = BookkeepingTransaction.acquire(
+        repo_root=txn_repo,
+        mission_id=TXN_MISSION_ID,
+        mission_slug=TXN_SLUG,
+        mid8=TXN_MID8,
+        destination_ref=TXN_COORD_BRANCH,
+        operation="through-the-port",
+    )
     with txn:
-        txn.append_event(_txn_event("WP01"))
+        txn.append_event(
+            build_status_event(mission_slug=TXN_SLUG, mission_id=TXN_MISSION_ID, wp_id="WP01", from_lane="planned", to_lane="claimed", actor="implementer-ivan")
+        )
         txn.commit("status: through the port")
     assert len(recorder.calls) == 1
     unit = recorder.calls[0]
-    assert isinstance(unit.write_contract, EventLogWriteContract)
-    assert unit.write_contract.feature_dir == unit.write_location
     assert unit.write_location.name == TXN_SLUG
 
 
-def test_unbound_flat_shell_writes_the_same_row(feature_dir: Path) -> None:
+def test_unbound_flat_shell_records_with_the_write_service(feature_dir: Path) -> None:
     assert bound_work_package_transition_port() is None
     event = emit_status_transition(_request(feature_dir, "claimed"))
-    last_line = (feature_dir / EVENTS_FILENAME).read_text(encoding="utf-8").splitlines()[-1]
-    assert json.loads(last_line)["event_id"] == event.event_id
-
-
-# ---------------------------------------------------------------------------
-# The local file adapter
-# ---------------------------------------------------------------------------
-
-
-def test_adapter_refuses_a_row_it_cannot_persist(tmp_path: Path) -> None:
-    class _Row:
-        event_id = "01X"
-
-        def to_dict(self) -> dict[str, Any]:
-            return {}
-
-    with pytest.raises(TypeError, match="persists StatusEvent"):
-        LocalFileEventBridge().record_work_package_transition(WorkPackageTransition(write_location=tmp_path, rows=(_Row(),)))
-
-
-def test_adapter_refuses_an_unknown_write_contract(feature_dir: Path) -> None:
-    rows = tuple(read_events(feature_dir)[:1])
-    with pytest.raises(TypeError, match="unsupported write contract"):
-        LocalFileEventBridge().record_work_package_transition(WorkPackageTransition(write_location=feature_dir, rows=rows, write_contract="nope"))
-
-
-def test_adapter_refuses_a_contract_for_another_location(feature_dir: Path, tmp_path: Path) -> None:
-    rows = tuple(read_events(feature_dir)[:1])
-    other = EventLogWriteContract.primary_checkout_append(tmp_path / "elsewhere")
-    with pytest.raises(ValueError, match="write contract targets"):
-        LocalFileEventBridge().record_work_package_transition(WorkPackageTransition(write_location=feature_dir, rows=rows, write_contract=other))
+    assert read_events(feature_dir)[-1].event_id == event.event_id
 
 
 def test_a_transition_needs_a_row(tmp_path: Path) -> None:
@@ -191,7 +172,7 @@ def test_binding_rejects_a_different_adapter() -> None:
     bind_work_package_transition_port(_RecordingPort())
     bind_work_package_transition_port(_RecordingPort())  # same class: rebinds
     with pytest.raises(RuntimeError, match="already bound"):
-        bind_work_package_transition_port(LocalFileEventBridge())
+        bind_work_package_transition_port(ServiceEventBridge())
 
 
 def test_bound_port_is_returned(recorder: _RecordingPort) -> None:

@@ -244,7 +244,6 @@ def claim_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         lambda repo_root, mission_slug: (repo_root, "main"),
     )
     monkeypatch.setattr("specify_cli.cli.commands.agent.workflow.safe_commit", lambda **kwargs: True)
-    monkeypatch.setattr(workflow, "_commit_workflow_change", lambda **kwargs: None)
     return repo_root
 
 

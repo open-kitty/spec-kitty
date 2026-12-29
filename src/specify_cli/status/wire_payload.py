@@ -14,7 +14,7 @@ Wire-shape policy
 ``reason``, ``review_ref`` and ``evidence`` survive as explicit ``null``: the
 package's canonical 3.0.0 ``WPStatusChanged`` conformance fixture
 (``producer_contract/fixtures/upcast/cases/conformance/mission_lifecycle.WPStatusChanged.136.json``)
-carries them that way, and so does every local ``status.events.jsonl`` row. Every
+carries them that way, and so did every row of an earlier release's ``status.events.jsonl``. Every
 other unset optional is dropped, which means ``mission_id`` appears exactly when
 the event has one and ``summary`` (a display-only, producer-supplied field) never
 appears for a local transition.

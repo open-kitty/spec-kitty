@@ -1,15 +1,15 @@
-"""JSONL event store for status events.
+"""Served status history, and the text parser for archived status logs.
 
-Provides append-only persistence of StatusEvent records to a JSONL file
-(status.events.jsonl). Each line is a JSON object with deterministic
-(sorted) key ordering.
+:func:`read_events` and :func:`read_event_stream` return the history the Events
+read service serves. Nothing here writes. The text parser reads a
+``status.events.jsonl`` an earlier release committed (as git blobs or in repairs).
 
-Back-compat reader (T024, FR-023):
+Earlier rows (T024, FR-023):
     Events written before WP05 carry only ``mission_slug`` for mission
     identity. Events written after WP05 carry both ``mission_slug`` AND
     ``mission_id`` (a ULID from meta.json).
 
-    The :func:`read_events` reader tolerates both shapes and resolves the
+    The text parser tolerates both shapes and resolves the
     ``mission_id`` for legacy events by reading the corresponding
     ``meta.json`` file. The slug→mission_id mapping is cached per call
     inside ``_SlugResolver`` to avoid repeated disk reads.
@@ -19,15 +19,11 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import re
-import tempfile
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
-from kernel.paths import is_windows
-from kernel.atomic import notify_written
 from specify_cli.core.constants import KITTY_SPECS_DIR
 from specify_cli.core.paths import (
     MissionMetaReadError,
@@ -40,7 +36,7 @@ from specify_cli.events import sanitize_event_for_log
 from .models import WP_ID_PATTERN, EventStream, InnerStateChanged, StatusEvent
 
 #: Wire discriminator for off-axis runtime-state annotation events
-#: (``InnerStateChanged``). These are surfaced to ``reduce()`` — never
+#: (``InnerStateChanged``). These are never
 #: skip-and-dropped — and are decoded by ``InnerStateChanged.from_dict``,
 #: never ``StatusEvent.from_dict``.
 ANNOTATION_KIND = "annotation"
@@ -61,55 +57,6 @@ _LINE_BREAK = re.compile(r"\r\n|\n|\r")
 
 class StoreError(Exception):
     """Raised when the event store encounters corruption or I/O errors."""
-
-
-class EventPersistenceError(StoreError):
-    """Raised when an appended transition cannot be verified by readback."""
-
-    def __init__(
-        self,
-        *,
-        problem: str,
-        feature_dir: Path,
-        expected: StatusEvent,
-    ) -> None:
-        self.problem = problem
-        self.feature_dir = feature_dir
-        self.event_path = _events_path(feature_dir)
-        self.expected_event_id = expected.event_id
-        self.mission_slug = expected.mission_slug
-        self.mission_id = expected.mission_id
-        self.wp_id = expected.wp_id
-        self.target_lane = str(expected.to_lane)
-        mission_id_text = self.mission_id or "unknown"
-        super().__init__(
-            "Status transition event persistence verification failed: "
-            f"{problem}; mission_slug={self.mission_slug}; "
-            f"mission_id={mission_id_text}; wp_id={self.wp_id}; "
-            f"target_lane={self.target_lane}; event_id={self.expected_event_id}; "
-            f"event_path={self.event_path}"
-        )
-
-    def to_diagnostic(self) -> dict[str, str | None]:
-        """Return the contract-required structured diagnostic payload."""
-        return {
-            "error": str(self),
-            "diagnostic_code": "STATUS_EVENT_PERSISTENCE_VERIFICATION_FAILED",
-            "violated_invariant": "STA-002",
-            "remediation": (
-                "Inspect status_events_path for filesystem errors or event log "
-                "corruption, then rerun the transition command after local "
-                "status persistence is healthy."
-            ),
-            "mission_slug": self.mission_slug,
-            "mission_id": self.mission_id,
-            "work_package_id": self.wp_id,
-            "wp_id": self.wp_id,
-            "to_lane": self.target_lane,
-            "requested_lane": self.target_lane,
-            "event_id": self.expected_event_id,
-            "status_events_path": str(self.event_path),
-        }
 
 
 def _events_path(feature_dir: Path) -> Path:
@@ -345,294 +292,9 @@ def _decode_json_line(line: str, line_number: int) -> Any:
         raise StoreError(f"Invalid JSON on line {line_number}: {exc}") from exc
 
 
-def _event_matches_expected(actual: StatusEvent, expected: StatusEvent) -> bool:
-    """Return True when *actual* is durable evidence for *expected*."""
-    if actual.event_id != expected.event_id:
-        return False
-    if actual.mission_slug != expected.mission_slug:
-        return False
-    if expected.mission_id is not None and actual.mission_id != expected.mission_id:
-        return False
-    return bool(actual.wp_id == expected.wp_id and actual.to_lane == expected.to_lane)
-
-
-def verify_event_readback(feature_dir: Path, expected: StatusEvent) -> None:
-    """Fail unless the expected event can be read back from JSONL."""
-    try:
-        events = read_events(feature_dir)
-    except Exception as exc:
-        raise EventPersistenceError(
-            problem=f"readback failed: {exc}",
-            feature_dir=feature_dir,
-            expected=expected,
-        ) from exc
-
-    if not any(_event_matches_expected(actual, expected) for actual in events):
-        raise EventPersistenceError(
-            problem="expected event missing after append",
-            feature_dir=feature_dir,
-            expected=expected,
-        )
-
-
-def append_raw_rows_atomic(path: Path, rows: list[dict[str, Any]]) -> None:
-    """Atomically append pre-serialized event dicts as sanitized JSONL lines.
-
-    Public, envelope-agnostic promotion of the write-ahead-then-atomic-rename
-    primitive (F2-T1, F2.md section 3.3): read existing text, append the new
-    sanitized rows, and ``os.replace`` a temp file so crash recovery never
-    observes a half-written batch. Takes an explicit *path* rather than a
-    ``feature_dir`` so the lifecycle appenders
-    (:mod:`specify_cli.status.lifecycle_events`) share it with the
-    ``StatusEvent`` writer as the single durability mechanism for
-    ``status.events.jsonl``.
-
-    No behavior change for existing ``StatusEvent`` callers: they continue to
-    call the private :func:`_append_serialized_atomic` wrapper below, which
-    computes the identical ``feature_dir / EVENTS_FILENAME`` path and
-    delegates here.
-    """
-    if not rows:
-        return
-
-    path.parent.mkdir(parents=True, exist_ok=True)
-
-    existing = _read_text_without_following_symlinks(path)
-    if existing and not existing.endswith("\n"):
-        existing += "\n"
-
-    additions = "".join(serialize_event_line(row) + "\n" for row in rows)
-    fd, raw_tmp_path = tempfile.mkstemp(
-        prefix=f".{path.name}.",
-        suffix=".tmp",
-        dir=path.parent,
-    )
-    tmp_path = Path(raw_tmp_path)
-    replaced = False
-    try:
-        # newline="\n": the log is LF-framed on every OS (#7441).
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(existing)
-            fh.write(additions)
-            fh.flush()
-            os.fsync(fh.fileno())
-        os.replace(tmp_path, path)
-        replaced = True
-        notify_written(path, (existing + additions).encode("utf-8"))
-        _fsync_directory(path.parent)
-    finally:
-        if not replaced:
-            tmp_path.unlink(missing_ok=True)
-
-
-def seed_scratch_event_log(feature_dir: Path, raw: bytes) -> None:
-    """Seed a throwaway scratch Mission directory's event log from *raw* JSONL bytes.
-
-    For in-memory reductions of a log that lives only in a git index or tree
-    (e.g. the lane consolidation's ``status.json`` regeneration, #7276): the
-    caller owns a temporary *feature_dir* outside every checkout and reduces it
-    with :func:`~specify_cli.status.materialize_snapshot`. Every non-blank line
-    is decoded as one row and written through :func:`append_raw_rows_atomic`,
-    the one event-log write primitive.
-
-    Raises:
-        ValueError: a line is not valid JSON or not a JSON object (the caller
-            fails closed); nothing is written.
-    """
-    rows: list[dict[str, Any]] = []
-    for line_number, line in jsonl_lines(raw.decode("utf-8")):
-        if not line.strip():
-            continue
-        try:
-            row = _decode_json_line(line, line_number)
-        except StoreError as exc:
-            raise ValueError(str(exc)) from exc
-        if not isinstance(row, dict):
-            raise ValueError(f"event log line is not a JSON object: {line[:80]!r}")
-        rows.append(row)
-    append_raw_rows_atomic(_events_path(feature_dir), rows)
-
-
-def _append_serialized_atomic(feature_dir: Path, rows: list[dict[str, Any]]) -> None:
-    """Thin, behavior-preserving wrapper over :func:`append_raw_rows_atomic`.
-
-    Existing ``StatusEvent``/``InnerStateChanged`` callers keep calling this
-    private name with a ``feature_dir``; it resolves the identical
-    ``feature_dir / EVENTS_FILENAME`` path :func:`_events_path` always
-    computed and delegates to the public, path-parameterized primitive. No
-    on-disk behavior change (F2-T1, F2.md section 3.3).
-    """
-    append_raw_rows_atomic(_events_path(feature_dir), rows)
-
-
-def _fsync_directory(directory: Path) -> None:
-    """Persist an atomic rename's directory entry on supported platforms."""
-    if is_windows():
-        return
-    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
-    dir_fd = os.open(directory, flags)
-    try:
-        os.fsync(dir_fd)
-    finally:
-        os.close(dir_fd)
-
-
-def _read_text_without_following_symlinks(path: Path) -> str:
-    """Read an existing event log without following its final path component."""
-    no_follow = getattr(os, "O_NOFOLLOW", 0)
-    if no_follow == 0 and path.is_symlink():
-        raise StoreError(f"Refusing to read symbolic link event log: {path}")
-    try:
-        fd = os.open(path, os.O_RDONLY | no_follow)
-    except FileNotFoundError:
-        return ""
-    except OSError as exc:
-        if path.is_symlink():
-            raise StoreError(f"Refusing to read symbolic link event log: {path}") from exc
-        raise
-    with os.fdopen(fd, "r", encoding="utf-8") as fh:
-        return fh.read()
-
-
-def append_events_atomic(feature_dir: Path, events: list[StatusEvent]) -> None:
-    """Atomically persist a batch of StatusEvents as JSONL lines.
-
-    Composite lifecycle operations use this helper so crash recovery never
-    observes only half of a logical operation such as
-    ``planned -> claimed -> in_progress``.
-    """
-    _append_serialized_atomic(feature_dir, [event.to_dict() for event in events])
-
-
-def append_annotations_atomic_verified(
-    feature_dir: Path,
-    annotations: list[InnerStateChanged],
-) -> None:
-    """Durably append off-axis ``InnerStateChanged`` annotations and verify.
-
-    Mirrors :func:`append_events_atomic_verified` (the durability-verified
-    path) for the annotation partition: it appends atomically, then requires
-    every annotation to read back through :func:`read_event_stream` (the
-    annotation-aware read path — ``StatusEvent``'s ``to_lane``-keyed readback
-    cannot see an annotation). Raises :class:`StoreError` if the batch cannot
-    be appended or an appended annotation is missing on readback.
-    """
-    if not annotations:
-        return
-    try:
-        _append_serialized_atomic(feature_dir, [a.to_dict() for a in annotations])
-    except Exception as exc:
-        raise StoreError(f"annotation append failed: {exc}") from exc
-
-    persisted_ids = {a.event_id for a in read_event_stream(feature_dir).annotations}
-    for annotation in annotations:
-        if annotation.event_id not in persisted_ids:
-            raise StoreError(f"annotation {annotation.event_id} missing after append (readback failed)")
-
-
-def append_event_stream_atomic_verified(
-    feature_dir: Path,
-    events: list[StatusEvent | InnerStateChanged],
-) -> None:
-    """Atomically append a mixed transition/annotation unit and verify it.
-
-    Claim operations use this seam when a lane transition and its resolved
-    binding annotation must become durable together. A single ``os.replace``
-    prevents observers from seeing the claim without its actual binding.
-    """
-    if not events:
-        return
-    expected_transition = next(
-        (event for event in events if isinstance(event, StatusEvent)),
-        None,
-    )
-    try:
-        _append_serialized_atomic(feature_dir, [event.to_dict() for event in events])
-    except Exception as exc:
-        if expected_transition is not None:
-            raise EventPersistenceError(
-                problem=f"append failed: {exc}",
-                feature_dir=feature_dir,
-                expected=expected_transition,
-            ) from exc
-        raise StoreError(f"event-stream append failed: {exc}") from exc
-
-    stream = read_event_stream(feature_dir)
-    persisted_annotation_ids = {annotation.event_id for annotation in stream.annotations}
-    for event in events:
-        if isinstance(event, StatusEvent):
-            verify_event_readback(feature_dir, event)
-        elif event.event_id not in persisted_annotation_ids:
-            raise StoreError(f"annotation {event.event_id} missing after mixed append (readback failed)")
-
-
-def append_events_atomic_verified(feature_dir: Path, events: list[StatusEvent]) -> None:
-    """Atomically append a batch and require every event to be readable."""
-    if not events:
-        return
-    try:
-        append_events_atomic(feature_dir, events)
-    except Exception as exc:
-        raise EventPersistenceError(
-            problem=f"append failed: {exc}",
-            feature_dir=feature_dir,
-            expected=events[0],
-        ) from exc
-    for event in events:
-        verify_event_readback(feature_dir, event)
-
-
-def append_primary_checkout_events_atomic_verified(
-    feature_dir: Path,
-    events: list[StatusEvent],
-) -> None:
-    """Append a batch to the primary-checkout event log."""
-    append_events_atomic_verified(feature_dir, events)
-
-
-def read_events_raw(feature_dir: Path) -> list[dict[str, Any]]:
-    """Read raw JSON dicts from the events file.
-
-    Returns an empty list when the file does not exist.
-    Blank lines are silently skipped.
-    Raises :class:`StoreError` on invalid JSON, including the 1-based
-    line number in the message.
-    """
-    path = _events_path(feature_dir)
-    if not path.exists():
-        return []
-
-    results: list[dict[str, Any]] = []
-    with path.open("r", encoding="utf-8") as fh:
-        for line_number, raw_line in enumerate(fh, start=1):
-            stripped = raw_line.strip()
-            if not stripped:
-                continue
-            obj = _decode_json_line(stripped, line_number)
-            if not isinstance(obj, dict):
-                raise StoreError(f"Invalid event structure on line {line_number}: expected JSON object")
-            results.append(obj)
-    return results
-
-
-def read_events_raw_from_text(content: str) -> list[dict[str, Any]]:
-    """Raw JSON dicts of JSONL *content*: :func:`read_events_raw` for text already in hand."""
-    results: list[dict[str, Any]] = []
-    for line_number, raw_line in jsonl_lines(content):
-        stripped = raw_line.strip()
-        if not stripped:
-            continue
-        obj = _decode_json_line(stripped, line_number)
-        if not isinstance(obj, dict):
-            raise StoreError(f"Invalid event structure on line {line_number}: expected JSON object")
-        results.append(obj)
-    return results
-
-
 # Registration point: any new non-lane lifecycle event that uses the "type"
-# envelope shape MUST be added here, or both read_events and
-# `doctor mission-state --fix` will fail loudly on that mission with
-# "missing required to_lane" (the SNAPSHOT_DRIFT symptom from issue #1782).
+# envelope shape MUST be added here, or the text parser fails loudly on a
+# stored log that holds one, with "missing required to_lane" (issue #1782).
 _RETROSPECTIVE_LIFECYCLE_EVENT_TYPES: frozenset[str] = frozenset(
     {
         "RetrospectiveCaptured",
@@ -679,9 +341,6 @@ def is_non_lane_event(obj: Mapping[str, Any]) -> bool:
     # registry migration/mission_state.py's `_is_preserved_non_lane_row` now
     # consults, so a DecisionPoint* row (or any LIFECYCLE_EVENT_TYPES row)
     # can never again be treated as non-lane HERE but prunable THERE.
-    # Imported lazily: lifecycle_events.py imports append_raw_rows_atomic
-    # from this module at its own top level, so a module-level import here
-    # would be circular.
     from .lifecycle_events import is_authoritative_non_lane_event_type
 
     if is_authoritative_non_lane_event_type(obj.get("event_type")):
@@ -797,77 +456,20 @@ def read_event_stream_from_text(feature_dir: Path, content: str) -> EventStream:
 
 
 def read_events(feature_dir: Path) -> list[StatusEvent]:
-    """Read and deserialize lane ``StatusEvent`` objects from the events file.
+    """The served lane moves of the Mission in *feature_dir*, in receipt order.
 
-    Backward-compatible transitions-only view (off-axis ``annotation`` events
-    are partitioned out). Use :func:`read_event_stream` when the reducer needs
-    the annotations too.
-
-    Handles both legacy events (``mission_slug`` only) and new events
-    (``mission_slug`` + ``mission_id``).  For legacy events, the
-    ``mission_id`` is resolved from the corresponding ``meta.json`` via
-    the slug resolver (cached per call).
-
-    Returns an empty list when the file does not exist.
-    Blank lines are silently skipped.
-    Raises :class:`StoreError` on invalid JSON **or** invalid event
-    structure, including the 1-based line number in the message.
+    The transitions-only view of :func:`read_event_stream`. Raises :class:`StoreError`
+    when the read service refuses or the Mission has no ledger.
     """
-    path = _events_path(feature_dir)
-    if not path.exists():
-        return []
-
-    return read_events_from_text(feature_dir, path.read_text(encoding="utf-8"))
-
-
-#: Neutral values :func:`read_events_lenient` supplies for fields a minimal or hand-written record omits.
-_LENIENT_DEFAULTS: dict[str, Any] = {"event_id": "", "at": "", "actor": "", "force": False, "execution_mode": ""}
-
-
-def _lenient_lane_event(line_number: int, raw_line: str) -> StatusEvent | None:
-    """One lane ``StatusEvent`` decoded through :meth:`StatusEvent.from_dict`, or ``None`` when the line is no lane event or cannot be decoded."""
-    try:
-        obj = _decode_json_line(raw_line, line_number)
-    except StoreError:
-        return None
-    if not isinstance(obj, dict) or is_non_lane_event(obj) or obj.get("kind") == ANNOTATION_KIND:
-        return None
-    data = {**obj, **{key: value for key, value in _LENIENT_DEFAULTS.items() if obj.get(key) is None}}
-    try:
-        return StatusEvent.from_dict(data)
-    except (KeyError, ValueError, TypeError):
-        return None
-
-
-def read_events_lenient(feature_dir: Path) -> list[StatusEvent]:
-    """Read the lane ``StatusEvent`` objects of *feature_dir*'s log in append order, never raising.
-
-    For advisory readers (the consolidation hollow-review check) that must not fail on a
-    damaged or hand-written log, unlike :func:`read_events`: each line decodes through
-    :meth:`StatusEvent.from_dict` (so a structured actor and the review fields survive),
-    a missing ``event_id`` / ``at`` / ``actor`` / ``force`` / ``execution_mode`` takes a
-    neutral default, and a line that still cannot be decoded (bad JSON, no lane, an
-    unknown lane, a malformed actor) is skipped. Annotations and non-lane rows are
-    skipped; no ``mission_id`` back-fill. An absent or unreadable file yields ``[]``.
-    """
-    try:
-        text = _events_path(feature_dir).read_text(encoding="utf-8")
-    except OSError:
-        return []
-    events = (_lenient_lane_event(number, line) for number, line in jsonl_lines(text) if line.strip())
-    return [event for event in events if event is not None]
+    return list(read_event_stream(feature_dir).transitions)
 
 
 def read_event_stream(feature_dir: Path) -> EventStream:
-    """Read the events file into an :class:`EventStream`.
+    """The served history of the Mission in *feature_dir*: lane moves and annotations, in receipt order.
 
-    This is the annotation-aware read path the reducer uses: it surfaces both
-    lane ``transitions`` and off-axis ``annotations`` to ``reduce()`` without
-    changing the on-disk file. Returns an empty stream when the file does not
-    exist.
+    Raises :class:`StoreError` when the read service refuses or the Mission has no ledger.
     """
-    path = _events_path(feature_dir)
-    if not path.exists():
-        return EventStream(transitions=[], annotations=[])
+    from .served_status import served_stream  # noqa: PLC0415 -- served_status loads the clients
 
-    return read_event_stream_from_text(feature_dir, path.read_text(encoding="utf-8"))
+    stream: EventStream = served_stream(feature_dir)
+    return stream

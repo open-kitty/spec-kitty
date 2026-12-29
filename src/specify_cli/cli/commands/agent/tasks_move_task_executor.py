@@ -548,9 +548,7 @@ def _mt_emit_runtime_state(st: _MoveTaskState, ports: TasksPorts) -> None:
     True) the post-transition annotation is emitted through the commit-durable
     ``emit_inner_state_changed_transactional`` — the sibling of the lane hop's
     own ``emit_status_transition_transactional`` — so on a coordination
-    topology the coord ``status.events.jsonl`` / ``status.json`` are committed in
-    their OWN atomic status transaction (mirroring the transition), leaving no
-    dirty status tree when ``move-task`` returns. On a coord-less topology it
+    topology it is recorded in its own status transaction, like the transition. On a coord-less topology it
     degrades to the same uncommitted write the pre-fix path used (no-op parity).
 
     ``st.resolved_auto_commit`` False (``--no-auto-commit`` / a caller that
@@ -715,14 +713,13 @@ def _mt_require_self_approval_ledger(st: _MoveTaskState) -> None:
     if not st.self_review_fallback:
         return
     from specify_cli.mission_metadata import resolve_mission_identity
-    from specify_cli.status import MissionRowRefused, require_mission_ledger, require_project_activation
+    from specify_cli.status import MissionRowRefused, require_mission_ledger
 
     mission_dir, repository_root = _mt_ledger_address(st)
     mission_id = resolve_mission_identity(mission_dir).mission_id
     if not mission_id:
         raise MissionRowRefused(MissionRowRefused.NO_MISSION_ID, f"{mission_dir.name}: meta.json names no mission_id, so the Mission has no ledger")
     require_mission_ledger(repository_root, mission_id)
-    require_project_activation(repository_root)
 
 
 def _mt_record_self_approval(st: _MoveTaskState) -> None:

@@ -65,14 +65,6 @@ COORD_MOVED_AFTER_LANDING_EXIT_CODE = 75
 # elsewhere (75 is the code above); the operator commits inside ``kitty-specs/<mission>/`` or
 # moves the files out, then runs ``spec-kitty consolidate --resume``. Not added to ``__all__``
 # (its set is pinned); import it from ``coordination.teardown``.
-# Stable code of the FR-006 / #5651 refusal: the coordination seed commit was refused
-# (a rejecting git hook, a protection policy, a transient git failure), so the seeded
-# status files sit uncommitted in the coordination worktree. ``spec-kitty consolidate``
-# stops before any branch moves with exit 1. Nothing is deleted: the files are kept and
-# the next run retries the commit (I-SEED-10). Rendered as a SUFFIX, like the code above.
-COORD_SEED_COMMIT_REFUSED = "COORD_SEED_COMMIT_REFUSED"
-COORD_SEED_COMMIT_REFUSED_SUFFIX = f" Error code: {COORD_SEED_COMMIT_REFUSED}."
-
 # Stable code of the #6791 refusal: a ``--resume`` found a coordination record in the late window
 # (everything the coordination branch changed since the merge began) that it cannot prove landed on
 # the target, so it kept the coordination branch, worktree and marker and did NOT roll the verified

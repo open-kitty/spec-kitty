@@ -62,7 +62,8 @@ from specify_cli.status.models import (
     SubtaskValue,
     WPInnerStateDelta,
 )
-from specify_cli.status.store import append_annotations_atomic_verified, read_event_stream
+from specify_cli.status.store import read_event_stream
+from tests._support.status_seed import seed_status_events
 from tests._support.status_seed import seed_status_event
 from tests._support.tasks_transition_request import base_request as _base_request
 from tests.mocked_env import setup_mocked_env
@@ -796,7 +797,7 @@ def _phase1_feature_dir(
         ),
     )
     if subtasks is not None:
-        append_annotations_atomic_verified(
+        seed_status_events(
             feature_dir,
             [
                 InnerStateChanged(

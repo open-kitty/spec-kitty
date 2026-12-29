@@ -58,7 +58,7 @@ persistent mission directory under `kitty-specs/<mission-slug>/` with `spec.md`,
 `mission_id`. Work packages move through the 9-lane status state machine
 (`planned` → `claimed` → `in_progress` → `for_review` → `in_review` → `approved`
 → `done`, with `blocked`/`canceled` as side states), each transition is an
-append-only event in `status.events.jsonl`, and `spec-kitty implement` prepares
+append-only row in the Mission's ledger, and `spec-kitty implement` prepares
 the work package's workspace: a lane worktree and branch per execution lane for a
 lanes topology, or the write checkout for a `single_branch` Mission. A Mission is designed to
 survive across many sessions, multiple agents, and a review/consolidation gate; an Op is

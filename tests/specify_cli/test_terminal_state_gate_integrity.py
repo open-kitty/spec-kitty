@@ -42,7 +42,7 @@ from specify_cli.status.models import (
     WPInnerStateDelta,
 )
 from specify_cli.status.reducer import materialize
-from specify_cli.status.store import append_annotations_atomic_verified
+from tests._support.status_seed import seed_status_events
 from specify_cli.task_utils import LANES
 from tests._support.mission_definition import pinned_with_outputs, record_mission_type
 from tests._support.status_seed import seed_status_event
@@ -120,7 +120,7 @@ def _append_cancellation(feature_dir: Path, wp_id: str, *, operator: bool) -> No
     )
     # Stamp ``agent`` so the strict metadata gate is satisfied for the terminal
     # canceled WP (no claim leg ran to write it).
-    append_annotations_atomic_verified(
+    seed_status_events(
         feature_dir,
         [
             InnerStateChanged(

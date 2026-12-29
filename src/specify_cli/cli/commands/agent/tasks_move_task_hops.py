@@ -548,9 +548,9 @@ def _build_claim_review_override(st: _MoveTaskState, ports: TasksPorts) -> dict[
       back to ``planned`` -- means that prior "superseded by approval" note
       no longer describes the WP's state, so it is released here alongside
       the claim triple: an all-empty ``ReviewOverride`` sentinel, which
-      ``_apply_annotation_delta`` (reducer) folds to a cleared (``None``)
+      the service folds to a cleared (``None``)
       snapshot slot rather than persisting an empty override. Without this a
-      reader of ``status.json`` could see a withdrawn "approved" verdict on a
+      reader of the served status could see a withdrawn "approved" verdict on a
       WP that is actually back in ``planned`` awaiting rework.
     """
     from specify_cli.cli.commands.agent.tasks_move_task_executor import _mt_prepare_rollback_reset

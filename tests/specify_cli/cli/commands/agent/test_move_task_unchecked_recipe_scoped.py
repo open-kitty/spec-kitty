@@ -16,7 +16,7 @@ from ulid import ULID
 from specify_cli.cli.commands.agent.tasks import app
 from specify_cli.cli.commands.agent.tasks_transition_core import Emit, _guard_subtasks, decide_transition
 from specify_cli.status import InnerStateChanged, Lane, StatusEvent, WPInnerStateDelta, wp_snapshot_state
-from specify_cli.status.store import append_annotations_atomic_verified
+from tests._support.status_seed import seed_status_events
 from tests._support.status_seed import seed_status_event
 from tests._support.tasks_transition_request import base_request
 
@@ -65,7 +65,7 @@ def _write_shared_id_mission(repo: Path, slug: str) -> Path:
                 reason="incomplete shared-id fixture",
             ),
         )
-        append_annotations_atomic_verified(
+        seed_status_events(
             mission_dir,
             [
                 InnerStateChanged(

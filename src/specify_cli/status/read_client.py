@@ -44,6 +44,7 @@ import urllib3
 
 from specify_cli.core.errors import StructuredError
 from specify_cli.services.launch_protocol import ServiceEndpoint
+from specify_cli.status.store import StoreError
 
 if TYPE_CHECKING:
     from openkitty_events_mission_status_client import (
@@ -118,7 +119,7 @@ class _Route(enum.Enum):
     MISSION = "mission"
 
 
-class StatusReadRefused(StructuredError):
+class StatusReadRefused(StructuredError, StoreError):
     """A read the service refused, as one named Core outcome; ``unparseable_lines`` is set for ``STATUS_LEDGER_UNPARSEABLE``."""
 
     def __init__(

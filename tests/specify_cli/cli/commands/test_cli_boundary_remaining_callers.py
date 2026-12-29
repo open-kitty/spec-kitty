@@ -2,16 +2,14 @@
 
 from __future__ import annotations
 import json
-from collections.abc import Callable
-from typing import Any
 from pathlib import Path
 import pytest
 import typer
 from typer.testing import CliRunner
-from specify_cli.cli.commands import archive, materialize, verify
+from specify_cli.cli.commands import archive, verify
 
 
-@pytest.mark.parametrize("name", ["archive-create", "archive-list", "materialize", "verify"])
+@pytest.mark.parametrize("name", ["archive-create", "archive-list", "verify"])
 def test_missing_project_json(name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     if name.startswith("archive"):
@@ -19,8 +17,7 @@ def test_missing_project_json(name: str, tmp_path: Path, monkeypatch: pytest.Mon
         args = ["create", "missing", "--by", "test", "--reason", "test"] if name == "archive-create" else ["list"]
     else:
         app = typer.Typer()
-        commands: dict[str, Callable[..., Any]] = {"materialize": materialize.materialize, "verify": verify.verify_setup}
-        app.command()(commands[name])
+        app.command()(verify.verify_setup)
         args = []
     result = CliRunner().invoke(app, [*args, "--json"])
     assert result.exit_code == (2 if name.startswith("archive") else 1), result.output
@@ -30,22 +27,14 @@ def test_missing_project_json(name: str, tmp_path: Path, monkeypatch: pytest.Mon
     assert result.stderr == ""
 
 
-@pytest.mark.parametrize("name", ["archive", "materialize"])
-def test_missing_mission_json(name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_missing_mission_json(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import subprocess
 
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     (tmp_path / ".kittify").mkdir()
     monkeypatch.chdir(tmp_path)
-    if name == "archive":
-        app = archive.app
-        args = ["create", "missing", "--by", "test", "--reason", "test"]
-    else:
-        app = typer.Typer()
-        app.command()(materialize.materialize)
-        args = ["--mission", "missing"]
-    result = CliRunner().invoke(app, [*args, "--json"])
-    assert result.exit_code == (2 if name == "archive" else 1)
+    result = CliRunner().invoke(archive.app, ["create", "missing", "--by", "test", "--reason", "test", "--json"])
+    assert result.exit_code == 2
     assert json.loads(result.stdout)["error"]["code"] == "mission_not_found"
 
 
@@ -65,31 +54,9 @@ def test_archive_nonterminal_refusal_json(tmp_path: Path, monkeypatch: pytest.Mo
     assert payload["error"]["code"] == "AM-1"
 
 
-def test_materialize_partial_failure_json(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    import subprocess
-
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    (tmp_path / ".kittify").mkdir()
-    mission = tmp_path / "kitty-specs" / "broken"
-    mission.mkdir(parents=True)
-    # A meta.json with a mission_id keeps "broken" a Mission: materialize skips
-    # read-side residue (a folder Mission selection does not list) since #6758.
-    (mission / "meta.json").write_text(json.dumps({"mission_id": "01KV0S99" + "C" * 18, "mission_slug": "broken"}), encoding="utf-8")
-    (mission / "status.events.jsonl").write_text("not json\n", encoding="utf-8")
-    monkeypatch.chdir(tmp_path)
-    app = typer.Typer()
-    app.command()(materialize.materialize)
-    result = CliRunner().invoke(app, ["--json"])
-    assert result.exit_code == 1, result.output
-    payload = json.loads(result.stdout)
-    assert payload["ok"] is False
-    assert payload["error"]["code"] == "materialize_failed"
-    assert payload["errors"]
-
-
 @pytest.mark.integration
 @pytest.mark.git_repo
-@pytest.mark.parametrize("name", ["archive", "materialize", "verify", "verify-diagnostics"])
+@pytest.mark.parametrize("name", ["archive", "verify", "verify-diagnostics"])
 def test_ambiguous_selector_is_controlled_json(name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import subprocess
 
@@ -107,7 +74,7 @@ def test_ambiguous_selector_is_controlled_json(name: str, tmp_path: Path, monkey
         args = ["create", "01KV0S99", "--by", "test", "--reason", "test"]
     else:
         app = typer.Typer()
-        app.command()(materialize.materialize if name == "materialize" else verify.verify_setup)
+        app.command()(verify.verify_setup)
         args = ["--mission", "01KV0S99"]
         if name == "verify-diagnostics":
             args.append("--diagnostics")

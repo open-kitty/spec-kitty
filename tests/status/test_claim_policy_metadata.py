@@ -26,13 +26,14 @@ def test_baseline_captured_yields_full_triple(monkeypatch: pytest.MonkeyPatch) -
         "shell_pid": 4242,
         "shell_pid_created_at": _BASELINE,
         "agent": "claude",
+        "implementer": "claude",
     }
 
 
 def test_no_baseline_omits_created_at_instead_of_fabricating(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(_CAPTURE_BASELINE, lambda pid: None)
 
-    assert status.claim_policy_metadata(4242, "claude") == {"shell_pid": 4242, "agent": "claude"}
+    assert status.claim_policy_metadata(4242, "claude") == {"shell_pid": 4242, "agent": "claude", "implementer": "claude"}
 
 
 def test_baseline_is_captured_for_the_given_pid(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -52,7 +53,7 @@ def test_baseline_is_captured_for_the_given_pid(monkeypatch: pytest.MonkeyPatch)
 def test_full_triple_matches_the_shape_authority(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(_CAPTURE_BASELINE, lambda pid: _BASELINE)
 
-    assert status.claim_policy_metadata(9, "a") == status.build_claim_policy_metadata(9, _BASELINE, "a")
+    assert status.claim_policy_metadata(9, "a", implements=False) == status.build_claim_policy_metadata(9, _BASELINE, "a")
 
 
 def test_facade_and_owner_are_the_same_definition() -> None:

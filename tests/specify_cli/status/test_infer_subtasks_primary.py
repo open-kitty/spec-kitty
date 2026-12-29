@@ -113,9 +113,9 @@ def _seed_snapshot_subtasks(feature_dir: Path, wp_id: str, subtasks: dict[str, o
     """Append an ``InnerStateChanged`` annotation so the reduced snapshot's
     ``subtasks`` slot reports *subtasks* (the sole completion authority)."""
     from specify_cli.status.models import InnerStateChanged, WPInnerStateDelta
-    from specify_cli.status.store import append_annotations_atomic_verified
+    from tests._support.status_seed import seed_status_events
 
-    append_annotations_atomic_verified(
+    seed_status_events(
         feature_dir,
         [
             InnerStateChanged(
@@ -149,7 +149,7 @@ def _build_coord_mission(
     artifacts, so a pre-cutover read through the coord husk would find nothing --
     the PRIMARY-surface threading this gate must preserve.
     """
-    mission_id = "01ABCDEF1234567890123456"
+    mission_id = "01ABCDEF123456789012345678"
     mid8 = mission_id[:8]
     coord_branch = f"kitty/mission-{slug}-{mid8}"
     repo = _make_git_repo(tmp_path)
@@ -388,7 +388,7 @@ def _build_flat_mission(
     PRIMARY dir carries BOTH the event log and the authored roster, so the whole
     frontmatter-roster + snapshot resolution runs against one surface.
     """
-    mission_id = "01FLAT7654321098765432109"
+    mission_id = "01F1AT76543210987654321090"
     repo = _make_git_repo(tmp_path)
     primary_dir = repo / "kitty-specs" / slug
     primary_dir.mkdir(parents=True)

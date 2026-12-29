@@ -19,9 +19,9 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.status_seed import status_rows, edit_status_rows
 from specify_cli.consolidation.approved_attestation import record_approved_reviewed_attestation
 from specify_cli.consolidation.approved_bound import APPROVED_REVIEWED, ATTEST_APPROVED_FLAG
-from specify_cli.coordination.surface_resolver import resolve_status_surface
 from tests.terminus.canceled_dependency_support import LANE_A
 from tests.terminus.conftest import CoordMission, blob_present_at, git_rev, run_terminus
 from tests.terminus.conftest import _git as run_git
@@ -55,8 +55,7 @@ def _attest(wp_id: str, reason: str = _REASON) -> tuple[str, ...]:
 
 
 def _status_log(mission: CoordMission) -> list[dict[str, object]]:
-    log = resolve_status_surface(mission.repo, mission.slug)
-    return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return status_rows(mission.feature_dir)
 
 
 def _is_approval_of(line: str, wp_id: str) -> bool:
@@ -248,14 +247,13 @@ def test_done_without_an_approval_refuses_as_unstamped(tmp_path: Path) -> None:
     No writer makes this move now (FR-009); the row is one an earlier release could leave in the log.
     """
     mission = build_post_approval_mission(tmp_path, "lanes")
-    log = resolve_status_surface(mission.repo, mission.slug)
-    rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
-    for row in rows:
-        if _is_approval_of(json.dumps(row), "WP01"):
-            row.update(to_lane="done", force=True, reason="forced to done with no approval")
-    log.write_text("".join(json.dumps(row, sort_keys=True) + "\n" for row in rows), encoding="utf-8")
-    for command in (["add", str(log)], ["commit", "-qm", "test: WP01 is done with no approval"]):
-        run_git(mission.repo, *command)
+
+    def forced_to_done(row: dict[str, object]) -> dict[str, object]:
+        if row["wp_id"] == "WP01" and row["to_lane"] == "approved":
+            return {**row, "to_lane": "done", "force": True, "reason": "forced to done with no approval"}
+        return row
+
+    edit_status_rows(mission.feature_dir, forced_to_done)
 
     rc, flat = _consolidate(mission)
 

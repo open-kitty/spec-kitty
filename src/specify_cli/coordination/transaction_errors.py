@@ -14,7 +14,6 @@ from pathlib import Path
 from typing import ClassVar
 
 from specify_cli.coordination.types import Refused
-from specify_cli.status import SNAPSHOT_FILENAME
 
 
 class BookkeepingError(Exception):
@@ -54,20 +53,12 @@ class BookkeepingStatusSurfaceDiverged(BookkeepingError):
         self.missing_event_ids = missing_event_ids
         status_dir = events_path.parent.relative_to(worktree_root).as_posix()
         shown = ", ".join(missing_event_ids[:3]) + (f" (+{len(missing_event_ids) - 3} more)" if len(missing_event_ids) > 3 else "")
-        mission = events_path.parent.name  # the mission directory name is the slug `--mission` takes
         super().__init__(
             f"{self.error_code}: the coordination worktree {worktree_root} has {events_path.name} bytes that drop "
             f"{len(missing_event_ids)} event(s) its branch HEAD has committed ({shown}), e.g. after a rolled-back "
-            f"consolidation. Writing now would silently lose them; nothing was written. Choose deliberately: "
-            f"`spec-kitty doctor coordination --fix --mission {mission}` heals the strand AWAY (it reverts the stranded "
-            f"`done`, so the mission is no longer recorded as done), and `spec-kitty consolidate --resume --mission "
-            f"{mission}` does the same heal and then completes the consolidation, whereas "
-            f"`git -C {worktree_root} checkout HEAD -- {status_dir}/{events_path.name} {status_dir}/{SNAPSHOT_FILENAME}` "
-            f"KEEPS the committed events (the stranded `done` stays recorded) and only discards the stale "
-            f"working-tree bytes. Once a later status write lands on top of the kept events, `consolidate --resume` "
-            f"and `doctor coordination --fix` decline the automatic heal (the status log holds a commit the marker "
-            f"did not record) and ask you to reconcile manually. Name the Mission: `doctor coordination --fix` "
-            f"refuses without `--mission` (or `--all-missions`, which repairs every Mission). Then retry "
+            f"consolidation. Writing now would silently lose them; nothing was written. "
+            f"`git -C {worktree_root} checkout HEAD -- {status_dir}/{events_path.name}` keeps the committed events and "
+            f"discards the stale working-tree bytes. Then retry "
             f"the status write."
         )
 
@@ -94,7 +85,7 @@ class StatusLogDropsCommittedEvents(BookkeepingError):
             f"silently lose them. Restore the committed log with "
             f"`git -C {shlex.quote(str(worktree_root))} checkout HEAD -- {log}` "
             f"(this also discards any uncommitted rows; copy the file first if you need them), "
-            f"then retry. The next status write rebuilds {SNAPSHOT_FILENAME}."
+            f"then retry."
         )
 
 

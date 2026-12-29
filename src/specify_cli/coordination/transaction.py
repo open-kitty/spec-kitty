@@ -5,10 +5,12 @@ This module implements the contract in
 
 It is the single owner of writes that target the coordination branch:
 
-    acquire → policy gate → append → materialize → commit → outbound → release
+    acquire → policy gate → record or write → commit → outbound → release
 
-On exception, performs **surgical truncate** rollback of the event log
-(FR-010) and byte-snapshot rollback of any other artifact written via
+A status move is recorded with the Events write service (``append_events``) and is not
+part of the commit; a transaction acquired with ``records_only`` commits nothing at all.
+
+On exception, restores the byte snapshot of every artifact written via
 :meth:`BookkeepingTransaction.write_artifact`. It NEVER uses
 ``git checkout --`` (C-009 prohibits it for any rollback path).
 
@@ -21,7 +23,7 @@ from __future__ import annotations
 from specify_cli.core.constants import WORKTREES_DIR
 import logging
 import subprocess
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from kernel.clock import now_utc
 from kernel.git import GitCommandError, status_entries
@@ -33,24 +35,19 @@ from specify_cli.coordination.policy import (
     WorkflowMutationPolicy,
     _normalize_ref,
 )
-from specify_cli.coordination.status_service import EventLogWriteContract, refuse_status_write_into_lane_checkout
+from specify_cli.coordination.status_service import refuse_status_write_into_lane_checkout
 from specify_cli.coordination.types import (
-    Allowed,
     CommitReceipt,
     PolicyVerdict,
     DESTINATION_REF_NOT_FOUND,
     GitChangeSet,
-    PendingEventHandle,
     PROTECTED_BRANCH_REFUSED,
     Refused,
     STATUS_WRITE_CHECKOUT_NOT_ON_WRITE_BRANCH,
 )
 from specify_cli.coordination.workspace import CoordinationWorkspace
-from specify_cli.events.event_bridge import work_package_transition_port
-from runtime.next.event_bridge import WorkPackageTransition
 from mission_runtime import CommitTarget, MissionArtifactKind, OwnedCheckout, placement_seam
 from specify_cli.core.commit_guard import GuardCapability
-from specify_cli.coordination.coord_seed import CoordSeedForkRefused
 from specify_cli.missions import _read_path_resolver
 from specify_cli.coordination.surface_resolver import (
     CoordinationBranchDeleted,
@@ -64,15 +61,9 @@ from specify_cli.git.commit_helpers import (
     safe_commit,
 )
 from specify_cli.lanes.branch_naming import coord_mission_dir_name
-from specify_cli.status import reducer as _reducer
-from specify_cli.status.mission_write import (
-    STATUS_ROLLBACK_REFUSED,
-    RollbackPoint,
-    append_refusal_to_error,
-    appended_event_ids,
-    registered_hold,
-    rollback_events_log,
-)
+from specify_cli.core.authority import AuthorityDecision
+from specify_cli.status import emit as _emit
+from specify_cli.status.mission_write import registered_hold
 from specify_cli.status.locking import (
     FeatureStatusLockTimeoutError,
     feature_status_lock,
@@ -332,7 +323,6 @@ class _CoordWriteTarget(NamedTuple):
 
     worktree_root: Path
     feature_dir: Path
-    seed_committed: bool
 
 
 def _resolve_coord_worktree_root_for_transaction(
@@ -342,7 +332,7 @@ def _resolve_coord_worktree_root_for_transaction(
     mid8: str,
     owned: OwnedCheckout | None,
 ) -> _CoordWriteTarget:
-    """Materialize/seed the coordination write location for the coordination arm.
+    """Materialize the coordination write location for the coordination arm.
 
     coord-artifact-single-home-01M3V4BE WP07 (T039): replaces the bare
     ``CoordinationWorkspace.resolve`` call, which only materializes an
@@ -374,30 +364,12 @@ def _resolve_coord_worktree_root_for_transaction(
     dir-name agreement).
 
     The accessor's own typed refusals (``CoordinationWorktreeUnmaterialized``,
-    ``CoordinationBranchDeleted``, ``CoordSeedForkRefused``, a
+    ``CoordinationBranchDeleted``, a
     ``STATUS_LOCK_HELD``-coded ``FeatureStatusLockTimeoutError``) propagate
     UNCHANGED -- callers that render coordination-specific recovery hints for
     these types must keep catching them. Only a genuinely unexpected
     materialization failure is wrapped into :class:`BookkeepingWorktreeMissing`,
     matching the exception this call site always raised for that case.
-
-    coord-artifact-single-home-01M3V4BE WP07 (review cycle 2 R1), corrected by
-    WP09 (review cycle 3 follow-up): also returns whether THIS call's own
-    ``write_dir`` resolution just committed a genuine seed commit onto the
-    coordination branch (``location.seed is not None and
-    location.seed.coord_commit is not None``) -- the caller (``_acquire_locked``)
-    threads this onto the transaction as ``seed_committed_this_txn`` so
-    :meth:`BookkeepingTransaction.commit_idempotent` can tell "this
-    transaction's OWN seed just committed content I never staged" apart from
-    "this Mission merely has pre-existing history" (``events_path.exists()``
-    alone cannot -- it is true for both). Gating on ``establishment`` alone
-    (the WP07 shape) is WRONG: a ``RESTORED_FROM_BRANCH`` establishment can
-    restore COORD-kind paths from the tip without producing a new commit (the
-    restored content already matches the tip byte-for-byte, so the follow-up
-    seed-commit attempt is a genuine git no-op, ``coord_commit=None``) --
-    that acquire committed nothing, so the branch tip never moved and a
-    caller that staged nothing must still see the empty-changeset
-    :class:`BookkeepingCommitFailed`, not a silent no-op receipt.
     """
     seam_repo_root = owned.repository_root if owned is not None else repo_root
     canonical_mission_slug = _canonical_coord_mission_slug(seam_repo_root, mission_slug, mid8, owned=owned)
@@ -406,7 +378,6 @@ def _resolve_coord_worktree_root_for_transaction(
     except (
         CoordinationWorktreeUnmaterialized,
         CoordinationBranchDeleted,
-        CoordSeedForkRefused,
         FeatureStatusLockTimeoutError,
     ):
         raise
@@ -418,26 +389,9 @@ def _resolve_coord_worktree_root_for_transaction(
         # that only expect this module's own error hierarchy.
         identity = coord_mission_dir_name(mission_slug, mid8=mid8)
         raise BookkeepingWorktreeMissing(f"Failed to resolve coordination worktree for {identity}: {exc}") from exc
-    # coord-artifact-single-home-01M3V4BE WP09 (review-cycle-3 follow-up on
-    # WP07): a RESTORED_FROM_BRANCH establishment does not, by itself, mean
-    # THIS acquire committed anything -- ``_handle_empty_post_fix`` restores
-    # the COORD-kind paths from the branch tip first (a worktree checkout,
-    # no commit) and only THEN seeds any root-only records; when the root
-    # checkout carries nothing new the resulting ``_commit_and_restore`` seed
-    # commit is a genuine git no-op (``coord_commit=None``) because the
-    # restored content already matches the coordination tip byte-for-byte.
-    # Gating on ``establishment`` alone made ``commit_idempotent`` treat that
-    # case as "this acquire's own seed already committed my content", so a
-    # caller that staged nothing got a silent no-op receipt pinned at a HEAD
-    # the branch tip never actually moved to, instead of the genuinely empty
-    # changeset ``BookkeepingCommitFailed`` base behaviour. Gate on the
-    # ``SeedReport`` itself: only a seed that actually produced a commit this
-    # call (``location.seed.coord_commit is not None``) counts.
-    seed_committed_this_txn = location.seed is not None and location.seed.coord_commit is not None
     return _CoordWriteTarget(
         worktree_root=location.surface_root,
         feature_dir=location.path,
-        seed_committed=seed_committed_this_txn,
     )
 
 
@@ -564,6 +518,40 @@ def _preflight_policy_verdict(
     return WorkflowMutationPolicy.assert_allowed(change_set, coord_available=coord_available, owned=owned)
 
 
+def _commit_refusal(
+    *,
+    repo_root: Path,
+    worktree_root: Path,
+    mission_slug: str,
+    destination_ref: str,
+    status_paths: tuple[Path, Path],
+    operation: str,
+    capability: GuardCapability,
+    owned: OwnedCheckout | None,
+    checkout_must_hold_ref: bool,
+) -> Refused | None:
+    """Why this transaction's commit may not run, else ``None``.
+
+    The workflow mutation policy answers first, so a protected-branch refusal stays the first
+    answer. With *checkout_must_hold_ref* (the coordination-less arm, #7633) the checkout must
+    then hold the write branch.
+    """
+    verdict = _preflight_policy_verdict(
+        repo_root=repo_root,
+        primary_root=None,
+        worktree_root=worktree_root,
+        mission_slug=mission_slug,
+        destination_ref=destination_ref,
+        status_paths=status_paths,
+        operation=operation,
+        capability=capability,
+        owned=owned,
+    )
+    if isinstance(verdict, Refused):
+        return verdict
+    return _write_checkout_refusal(repo_root, worktree_root, destination_ref, operation) if checkout_must_hold_ref else None
+
+
 @contextmanager
 def _transaction_hold(lock_root: Path, key: str, mission_slug: str, timeout: float, *, main_root: Path | None = None) -> Iterator[Path]:
     """The transaction's Mission lock hold, registered like ``mission_write_lock`` so a nested entry keeps the key.
@@ -619,12 +607,7 @@ class BookkeepingTransaction(AbstractContextManager["BookkeepingTransaction"]):
         operation: str,
         worktree_root: Path,
         feature_dir: Path,
-        events_path: Path,
-        snapshot_path: Path,
-        pre_emit_size: int,
-        pre_emit_events_existed: bool,
         lock_cm: AbstractContextManager[Path],
-        seed_committed_this_txn: bool = False,
     ) -> None:
         # Note: most attributes are public-but-immutable-by-convention.
         # ``mypy --strict`` is satisfied because we do not annotate them
@@ -638,21 +621,11 @@ class BookkeepingTransaction(AbstractContextManager["BookkeepingTransaction"]):
         self.operation = operation
         self.worktree_root = worktree_root
         self.feature_dir = feature_dir
-        self._events_path = events_path
-        self._snapshot_path = snapshot_path
-        self._pre_emit_size = pre_emit_size
-        self._pre_emit_events_existed = pre_emit_events_existed
-        self._seed_committed_this_txn = seed_committed_this_txn
         self._lock_cm = lock_cm
 
         # Per-transaction mutable state.
         self._event_ids: list[str] = []
         self._seen_event_ids: set[str] = set()
-        # Ids of every unit this transaction tried to append, recorded BEFORE the append: a
-        # failure after the rows landed (readback, materialise) leaves them in the log, and
-        # the rollback must still recognise them as its own. Units whose rows never landed
-        # are pruned again (``_prune_unlanded_attempt``).
-        self._attempted_event_ids: list[str] = []
         # Snapshot of every artifact ever written via write_artifact().
         # None ⇒ file did not exist pre-write (rollback unlinks it).
         self._snapshots: dict[Path, bytes | None] = {}
@@ -660,18 +633,12 @@ class BookkeepingTransaction(AbstractContextManager["BookkeepingTransaction"]):
         # enroll_subprocess_byproducts() (C3). None ⇒ absent pre-transaction, so
         # rollback unlinks the child-created file instead of abandoning it.
         self._byproduct_snapshots: dict[Path, bytes | None] = {}
-        # Snapshot of status.json pre-emit (used to restore exact bytes
-        # on rollback, NOT re-materialise — keeps SHA-256 identical).
-        self._pre_emit_snapshot_existed: bool | None = None
-        self._pre_emit_snapshot_bytes: bytes | None = None
         # Paths we will pass to safe_commit() on commit().
         self._staged_paths: list[Path] = []
         # Outbound side-effects deferred until commit succeeds.
         self._deferred: list[Callable[[], None]] = []
         self._committed = False
         self._commit_recovery_failed_after_commit = False
-        # Operator text of the last refused log rollback (empty when it succeeded).
-        self._rollback_refusal = ""
         self._explicit_commit_message: str | None = None
         self._explicit_commit_receipt: CommitReceipt | None = None
         self._capability: GuardCapability = GuardCapability.STANDARD
@@ -692,6 +659,7 @@ class BookkeepingTransaction(AbstractContextManager["BookkeepingTransaction"]):
         timeout: float = 30.0,
         capability: GuardCapability = GuardCapability.STANDARD,
         commit_to_primary_target: bool = False,
+        records_only: bool = False,
         owned: OwnedCheckout | None = None,
     ) -> BookkeepingTransaction:
         """Construct, lock, and run the pre-flight policy gate.
@@ -718,6 +686,11 @@ class BookkeepingTransaction(AbstractContextManager["BookkeepingTransaction"]):
         caller (``implement_planning_commit.py::_run_planning_artifact_commit``) sets it;
         every other caller keeps the default, so no status/coord write path
         changes behaviour.
+
+        ``records_only``: the caller only records status rows with the Events write service. That
+        commits nothing (C-008), so the two checks on the commit are skipped: the workflow mutation
+        policy on the destination ref, and the check that the write checkout holds that ref. A path
+        staged on such a transaction is still judged by ``safe_commit``'s own protection gate.
 
         On a lock-acquire timeout, raises :class:`BookkeepingLockTimeout`.
 
@@ -759,6 +732,7 @@ class BookkeepingTransaction(AbstractContextManager["BookkeepingTransaction"]):
                 lock_cm=lock_cm,
                 capability=capability,
                 commit_to_primary_target=commit_to_primary_target,
+                records_only=records_only,
                 owned=owned,
             )
         except Exception:
@@ -777,7 +751,7 @@ class BookkeepingTransaction(AbstractContextManager["BookkeepingTransaction"]):
         capability: GuardCapability = GuardCapability.STANDARD,
         owned: OwnedCheckout | None = None,
     ) -> Refused | None:
-        """The ``Refused`` :meth:`acquire` would raise as ``BookkeepingPolicyRefused``, else ``None``.
+        """The ``Refused`` a committing :meth:`acquire` would raise as ``BookkeepingPolicyRefused``, else ``None``.
 
         A lock-free probe (#5385): no feature-status lock, no coordination worktree
         creation, no writes. It selects the write arm with the SAME classifiers
@@ -876,6 +850,7 @@ class BookkeepingTransaction(AbstractContextManager["BookkeepingTransaction"]):
         lock_cm: AbstractContextManager[Path],
         capability: GuardCapability = GuardCapability.STANDARD,
         commit_to_primary_target: bool = False,
+        records_only: bool = False,
         owned: OwnedCheckout | None = None,
     ) -> BookkeepingTransaction:
         safe_mission_slug = _validate_safe_segment("mission_slug", mission_slug)
@@ -886,7 +861,6 @@ class BookkeepingTransaction(AbstractContextManager["BookkeepingTransaction"]):
         # True (it is the one arm that calls write_dir); every other arm
         # (legacy, commit_to_primary_target) never seeds a coordination
         # surface, so it stays False for them.
-        seed_committed_this_txn = False
         # Set ONLY by the coordination arm: ``WriteLocation.path`` as returned
         # by ``write_dir`` (never re-composed here). ``None`` for the
         # non-coordination checkouts (legacy lane worktree, primary checkout).
@@ -986,14 +960,18 @@ class BookkeepingTransaction(AbstractContextManager["BookkeepingTransaction"]):
                 checkout_must_hold_ref = True
         else:
             coord_branch = CoordinationWorkspace.branch_name(safe_mission_slug, safe_mid8)
-            caller_refusal = _caller_ref_refusal(
-                repo_root=repo_root,
-                mission_slug=safe_mission_slug,
-                mid8=safe_mid8,
-                destination_ref=effective_destination_ref,
-                operation=operation,
-                capability=capability,
-                owned=owned,
+            caller_refusal = (
+                None
+                if records_only
+                else _caller_ref_refusal(
+                    repo_root=repo_root,
+                    mission_slug=safe_mission_slug,
+                    mid8=safe_mid8,
+                    destination_ref=effective_destination_ref,
+                    operation=operation,
+                    capability=capability,
+                    owned=owned,
+                )
             )
             if caller_refusal is not None:
                 raise BookkeepingPolicyRefused(caller_refusal)
@@ -1036,7 +1014,6 @@ class BookkeepingTransaction(AbstractContextManager["BookkeepingTransaction"]):
                 )
                 worktree_root = coord_target.worktree_root
                 coord_feature_dir = coord_target.feature_dir
-                seed_committed_this_txn = coord_target.seed_committed
                 # Status events must be committed to the coordination branch,
                 # not the caller-supplied destination (which may be "main").
                 # Mirror the legacy path's destination_ref override (lines above).
@@ -1055,31 +1032,22 @@ class BookkeepingTransaction(AbstractContextManager["BookkeepingTransaction"]):
         events_path = feature_dir / _EVENTS_FILENAME
         snapshot_path = feature_dir / _SNAPSHOT_FILENAME
 
-        # 4. Build the change set and run the pre-flight policy gate.
-        # This still happens before any bookkeeping write; the lock is
-        # already held only to serialize first-time coord worktree setup.
-        verdict = _preflight_policy_verdict(
-            repo_root=repo_root,
-            primary_root=None,
-            worktree_root=worktree_root,
-            mission_slug=safe_mission_slug,
-            destination_ref=effective_destination_ref,
-            status_paths=(events_path, snapshot_path),
-            operation=operation,
-            capability=capability,
-            owned=owned,
-        )
-        if isinstance(verdict, Refused):
-            raise BookkeepingPolicyRefused(verdict)
-        # ``Allowed`` — fall through.
-        assert isinstance(verdict, Allowed)  # noqa: S101 — defensive
-        # 4a. (#7633) The coordination-less arm's checkout must hold the write branch; checked
-        # after the policy gate (a protected-branch refusal stays the first answer) and before
-        # any write.
-        if checkout_must_hold_ref:
-            checkout_refusal = _write_checkout_refusal(repo_root, worktree_root, effective_destination_ref, operation)
-            if checkout_refusal is not None:
-                raise BookkeepingPolicyRefused(checkout_refusal)
+        # 4. The gate on the commit, before any bookkeeping write; a transaction that only
+        # records status rows commits nothing and has none.
+        if not records_only:
+            refusal = _commit_refusal(
+                repo_root=repo_root,
+                worktree_root=worktree_root,
+                mission_slug=safe_mission_slug,
+                destination_ref=effective_destination_ref,
+                status_paths=(events_path, snapshot_path),
+                operation=operation,
+                capability=capability,
+                owned=owned,
+                checkout_must_hold_ref=checkout_must_hold_ref,
+            )
+            if refusal is not None:
+                raise BookkeepingPolicyRefused(refusal)
 
         # 4b. (#5613, #8096) Refuse to build on a checkout whose status log lost events its
         # branch HEAD has committed -- the status write would drop them silently. The
@@ -1095,15 +1063,6 @@ class BookkeepingTransaction(AbstractContextManager["BookkeepingTransaction"]):
                 diverged = BookkeepingStatusSurfaceDiverged if coord_feature_dir is not None else StatusLogDropsCommittedEvents
                 raise diverged(worktree_root=worktree_root, events_path=events_path, missing_event_ids=missing)
 
-        # 5. Capture the pre-emit size of the event log (FR-010) and
-        # snapshot of status.json (so rollback is byte-identical, not
-        # "re-materialised approximately the same").
-        pre_emit_events_existed = events_path.exists()
-        pre_emit_size = events_path.stat().st_size if pre_emit_events_existed else 0
-
-        # Construct + return. The pre-emit status.json snapshot is read
-        # lazily on first append_event() — many transactions never
-        # write events.
         txn = cls(
             repo_root=repo_root,
             mission_id=mission_id,
@@ -1113,11 +1072,6 @@ class BookkeepingTransaction(AbstractContextManager["BookkeepingTransaction"]):
             operation=operation,
             worktree_root=worktree_root,
             feature_dir=feature_dir,
-            events_path=events_path,
-            snapshot_path=snapshot_path,
-            pre_emit_size=pre_emit_size,
-            pre_emit_events_existed=pre_emit_events_existed,
-            seed_committed_this_txn=seed_committed_this_txn,
             lock_cm=lock_cm,
         )
         txn._capability = capability
@@ -1160,7 +1114,7 @@ class BookkeepingTransaction(AbstractContextManager["BookkeepingTransaction"]):
                     return
                 # Happy path: implicit commit if the caller did not call
                 # commit() explicitly. Then run deferred outbound.
-                if not self._committed and (self._event_ids or self._staged_paths):
+                if not self._committed and self._staged_paths:
                     msg = self._explicit_commit_message or self._implicit_commit_subject()
                     try:
                         self.commit(msg)
@@ -1177,7 +1131,7 @@ class BookkeepingTransaction(AbstractContextManager["BookkeepingTransaction"]):
                 if not recovery_after_commit:
                     self._rollback()
                     if exc is not None:
-                        append_refusal_to_error(exc, self._rollback_refusal)
+                        _append_note_to_error(exc, self._recorded_note())
         finally:
             self._release_lock()
         # Do not suppress exceptions (implicit None return).
@@ -1187,19 +1141,20 @@ class BookkeepingTransaction(AbstractContextManager["BookkeepingTransaction"]):
     def append_event(
         self,
         event: StatusEvent | InnerStateChanged,
-    ) -> PendingEventHandle:
-        """Append one ``event`` to ``status.events.jsonl`` + re-materialise."""
+    ) -> StatusEvent | InnerStateChanged:
+        """Record one ``event`` with the Events write service."""
         return self.append_events([event])[0]
 
     def append_events(
         self,
         events: list[StatusEvent | InnerStateChanged],
-    ) -> list[PendingEventHandle]:
-        """Atomically append a mixed event unit and re-materialise once.
+        decisions: Sequence[AuthorityDecision] = (),
+    ) -> list[StatusEvent | InnerStateChanged]:
+        """Record one unit of rows with the Events write service, all or none.
 
-        On first call within the transaction, also snapshots the
-        pre-emit ``status.json`` bytes so rollback can restore them
-        byte-identically.
+        The service owns the record: nothing is staged or committed for it (C-008), and a
+        recorded row stays recorded when a later step of this transaction fails. Returns the
+        rows under the ids the service minted; *decisions* are the moves' authority decisions.
 
         Raises:
             BookkeepingDoubleEventId: Any event id is duplicated within this
@@ -1213,79 +1168,14 @@ class BookkeepingTransaction(AbstractContextManager["BookkeepingTransaction"]):
             duplicate = sorted(duplicate_ids)[0]
             raise BookkeepingDoubleEventId(f"event_id {duplicate!r} appended twice in one transaction")
 
-        # Capture the pre-emit status.json on first event so rollback
-        # restores exact bytes (not "approximately re-materialised").
-        if self._pre_emit_snapshot_existed is None:
-            self._pre_emit_snapshot_existed = self._snapshot_path.exists()
-            self._pre_emit_snapshot_bytes = self._snapshot_path.read_bytes() if self._pre_emit_snapshot_existed else None
-
-        # Ensure parent directories exist (the feature_dir may be new
-        # if this is the first emission for this mission).
-        self.feature_dir.mkdir(parents=True, exist_ok=True)
-
-        # Append + verify readback (matches existing emit pipeline).
-        write_contract = self._resolve_write_contract()
-        self._attempted_event_ids.extend(unit_ids)
-        try:
-            # #6603: the unit goes through the EventBridge port; the local file
-            # adapter verifies ``write_contract`` and appends through
-            # ``status_service.append_event_stream_log``, as this door did before.
-            work_package_transition_port().record_work_package_transition(
-                WorkPackageTransition(write_location=self.feature_dir, rows=tuple(events), write_contract=write_contract)
-            )
-            # Re-materialise status.json so an external observer sees
-            # consistent state immediately after the event is durable.
-            _reducer.materialize(self.feature_dir)
-        except BaseException:
-            self._prune_unlanded_attempt(unit_ids)
-            raise
-
-        self._event_ids.extend(unit_ids)
+        # An owned checkout and a legacy Mission write where they declare; every other target
+        # must be a registered coordination worktree (FR-041).
+        if self._owned is None and not self._legacy_mode:
+            _require_registered_coordination_target(self.feature_dir, self.worktree_root)
+        recorded = _emit._record_work_package_transition(self.feature_dir, events, decisions)
+        self._event_ids.extend(row.event_id for row in recorded)
         self._seen_event_ids.update(unit_ids)
-        # Both status files are now part of the changeset that commit()
-        # will stage.
-        for path in (self._events_path, self._snapshot_path):
-            if path not in self._staged_paths:
-                self._staged_paths.append(path)
-        return [PendingEventHandle(event_id=event_id) for event_id in unit_ids]
-
-    def _resolve_write_contract(self) -> EventLogWriteContract:
-        """The write contract for this transaction's append, after the FR-041 registry check.
-
-        The lane-checkout refusal lives here, where the transaction already
-        pays for git, so the contract validator in ``status_service`` stays
-        git-free (NFR-002). A genuinely-legacy Mission (``_legacy_mode`` with a
-        cwd-derived lane destination) predates the coordination topology: its
-        lane checkout is its declared write target, so it keeps that write.
-        """
-        # C-SEAM-1: the raw ".worktrees" in parts idiom is retired in favour of
-        # the blessed shape primitive (WP06 T030), imported lazily to avoid a
-        # module-level cycle back through mission_runtime (mirrors
-        # status_service._is_coordination_worktree_path's prior lazy import).
-        from specify_cli.coordination.surface_resolver import (  # noqa: PLC0415
-            is_under_worktrees_segment,
-        )
-
-        if self._owned is not None:
-            return EventLogWriteContract.primary_checkout_append(self.feature_dir, owned=self._owned)
-        if self._legacy_mode:
-            if is_under_worktrees_segment(self.feature_dir):
-                return EventLogWriteContract.coordination_transaction_append(self.feature_dir)
-            return EventLogWriteContract.primary_checkout_append(self.feature_dir)
-        _require_registered_coordination_target(self.feature_dir, self.worktree_root)
-        return EventLogWriteContract.coordination_transaction_append(self.feature_dir)
-
-    def _prune_unlanded_attempt(self, unit_ids: list[str]) -> None:
-        """Forget *unit_ids* again when the failed append never put their rows in the log.
-
-        Called while the transaction still holds the lock. An unreadable tail keeps
-        the ids (the rollback then refuses rather than guesses).
-        """
-        landed = appended_event_ids(self._rollback_point())
-        if landed is None:
-            return
-        gone = {event_id for event_id in unit_ids if event_id not in landed}
-        self._attempted_event_ids = [event_id for event_id in self._attempted_event_ids if event_id not in gone]
+        return recorded
 
     def write_artifact(self, path: Path, content: bytes) -> None:
         """Write ``content`` to ``path`` under snapshot-and-restore tracking.
@@ -1392,51 +1282,15 @@ class BookkeepingTransaction(AbstractContextManager["BookkeepingTransaction"]):
         commit and by adversarial rollback callers), which must still surface an
         empty/failed changeset as :class:`BookkeepingCommitFailed`.
 
-        coord-artifact-single-home-01M3V4BE WP07 (review cycle 2 R1,
-        corrected again by WP09 review cycle 3): the no-op guard no longer
-        requires ``self._staged_paths`` to be non-empty -- but ONLY when THIS
-        transaction's OWN acquire just produced a genuine seed commit on the
-        coordination branch (``self._seed_committed_this_txn``, set from
-        ``location.seed.coord_commit is not None`` at acquire time -- NOT
-        merely from the ``Establishment`` being ``SEEDED`` or
-        ``RESTORED_FROM_BRANCH``, since a ``RESTORED_FROM_BRANCH`` establishment
-        can restore COORD-kind paths from the tip without committing anything
-        new, a genuine git no-op that must NOT be treated as "my content is
-        already on the branch"). Cycle 1's first attempt used
-        ``self._pre_emit_events_existed`` (``events_path.exists()`` at
-        acquire) instead, which is true for ANY Mission with existing status
-        history -- not only one whose SEED just committed content THIS
-        transaction never staged -- so it kept masking a genuinely empty
-        changeset against an existing-log Mission (review cycle 2 R1: the
-        reviewer's own probe, pinned by
-        ``test_commit_idempotent_still_raises_when_an_existing_log_mission_stages_nothing_new``).
-        ``seed_committed_this_txn`` answers the narrower, correct question:
-        did resolving WHERE to write, for THIS acquire, already commit the
-        caller's intended content onto the coordination branch before the
-        caller ever decided whether it still needed to ``write_artifact`` at
-        all -- exactly as idempotent-safe as a caller whose staged paths
-        already match HEAD.
-
-        It does NOT cover a caller whose ``_staged_paths`` is empty because
-        nothing was ever written AND this acquire's own write_dir resolution
-        did not seed anything either (e.g. ``implement.py``'s planning-
-        artifact commit skips every requested source that does not exist on
-        disk, per its own ``continue``, against a Mission whose coordination
-        surface was already ``MATERIALIZED`` with no pending seed -- or
-        whose log already exists from an EARLIER, unrelated transaction) --
-        that remains a genuine empty changeset and still falls through to
-        :meth:`commit`, which raises :class:`BookkeepingCommitFailed` for it,
-        unchanged from base.
+        A caller that staged and recorded nothing gets no receipt: that is a genuine empty changeset,
+        which still raises :class:`BookkeepingCommitFailed`.
         """
         if self._committed:
             if self._explicit_commit_receipt is None:
                 raise BookkeepingCommitFailed("commit_idempotent(): transaction marked committed but no commit receipt was recorded")
             return self._explicit_commit_receipt
-        if not self._staged_paths and not self._seed_committed_this_txn:
-            # Genuinely nothing was ever written AND this transaction's own
-            # acquire did not seed anything either -- delegate to the strict
-            # path so an empty changeset still raises BookkeepingCommitFailed,
-            # regardless of whether the Mission has UNRELATED prior history.
+        if not self._staged_paths and not self._event_ids:
+            # Nothing was ever written: the strict path raises for the empty changeset.
             return self.commit(message)
         if not self._worktree_has_pending_changes():
             return self._record_noop_commit(message)
@@ -1459,8 +1313,10 @@ class BookkeepingTransaction(AbstractContextManager["BookkeepingTransaction"]):
         Returns a :class:`CommitReceipt` carrying the new commit SHA
         and the list of event_ids appended in this transaction.
 
-        On commit failure: rolls back the event log + every
-        :meth:`write_artifact` path, then raises
+        With status rows recorded and no path staged there is nothing to
+        commit: the receipt is a no-op pinned at HEAD.
+
+        On commit failure: restores every :meth:`write_artifact` path, then raises
         :class:`BookkeepingCommitFailed` chaining the original error.
         An unchanged staged tree is a failure here (the #2861 contract).
         """
@@ -1481,6 +1337,8 @@ class BookkeepingTransaction(AbstractContextManager["BookkeepingTransaction"]):
             raise BookkeepingCommitFailed("commit() cannot be retried: safe_commit already created a commit but failed to restore caller staging")
 
         if not self._staged_paths:
+            if self._event_ids:
+                return self._record_noop_commit(message)
             raise BookkeepingCommitFailed("commit() called with no events or artifacts to commit")
 
         try:
@@ -1497,19 +1355,19 @@ class BookkeepingTransaction(AbstractContextManager["BookkeepingTransaction"]):
             if unchanged_is_noop:
                 return self._record_noop_commit(message)
             self._rollback()
-            raise BookkeepingCommitFailed(f"safe_commit failed on {self.destination_ref!r}: {exc}{self._refusal_suffix()}") from exc
+            raise BookkeepingCommitFailed(f"safe_commit failed on {self.destination_ref!r}: {exc}{self._recorded_suffix()}") from exc
         except SafeCommitRecoveryFailed as exc:
             if exc.commit_sha is None:
                 self._rollback()
             else:
                 self._commit_recovery_failed_after_commit = True
-            raise BookkeepingCommitFailed(f"safe_commit recovery failed on {self.destination_ref!r}: {exc}{self._refusal_suffix()}") from exc
+            raise BookkeepingCommitFailed(f"safe_commit recovery failed on {self.destination_ref!r}: {exc}{self._recorded_suffix()}") from exc
         except Exception as exc:  # noqa: BLE001 — wrap as domain error
             # Rollback before re-raising. ``_rollback`` is intentionally
             # tolerant: it logs but does not raise so the caller sees
             # the original commit failure, not a rollback failure.
             self._rollback()
-            raise BookkeepingCommitFailed(f"safe_commit failed on {self.destination_ref!r}: {exc}{self._refusal_suffix()}") from exc
+            raise BookkeepingCommitFailed(f"safe_commit failed on {self.destination_ref!r}: {exc}{self._recorded_suffix()}") from exc
 
         receipt = CommitReceipt(
             commit_sha=result.sha,
@@ -1579,50 +1437,18 @@ class BookkeepingTransaction(AbstractContextManager["BookkeepingTransaction"]):
 
     # ---- private ----
 
-    def _refusal_suffix(self) -> str:
-        """The refused-rollback message appended to a commit failure (empty when the rollback succeeded)."""
-        return f" [{self._rollback_refusal}]" if self._rollback_refusal else ""
+    def _recorded_note(self) -> str:
+        """What a failure after a recorded status row must say: the row stands (empty when none was recorded)."""
+        if not self._event_ids:
+            return ""
+        return "the status change itself is recorded in the Events services and stays recorded; only this operation's files were restored"
 
-    def _rollback_point(self) -> RollbackPoint:
-        # Built here rather than captured: ``_acquire_locked`` already took the pre-emit
-        # measurements inside this transaction's own lock hold, which is still held.
-        return RollbackPoint.measured_under_held_lock(
-            events_path=self._events_path,
-            status_path=self._snapshot_path,
-            pre_event_size=self._pre_emit_size,
-            events_existed=self._pre_emit_events_existed,
-        )
-
-    def _cut_event_log(self) -> bool:
-        """Cut the rows this transaction attempted to append; return whether the log was rolled back.
-
-        Goes through the Mission write primitive: it re-enters this transaction's lock,
-        refuses (leaving the log byte-identical) when the tail is not exactly the rows
-        this transaction attempted or is already committed, and never extends the file.
-        The refusal text lands in ``_rollback_refusal``.
-        """
-        try:
-            outcome = rollback_events_log(
-                self._rollback_point(),
-                expected_event_ids=self._attempted_event_ids or None,
-                repo_root=self.repo_root,
-            )
-        except (OSError, FeatureStatusLockTimeoutError) as exc:
-            # Tolerant like every other step: surface the failure on the commit error, keep going.
-            logger.error("BookkeepingTransaction rollback: cut of %s failed: %s", self._events_path, exc)
-            self._rollback_refusal = (
-                f"{STATUS_ROLLBACK_REFUSED}: could not cut {self._events_path}: {exc}; "
-                f"{self._events_path} may be unchanged. Inspect with: git diff HEAD -- {self._events_path}"
-            )
-            return False
-        self._rollback_refusal = outcome.message()
-        # ``outcome`` comes from a mypy-skipped status module (#7334): the typed
-        # local keeps the return honest instead of leaking ``Any``.
-        rolled_back: bool = outcome.rolled_back
-        return rolled_back
+    def _recorded_suffix(self) -> str:
+        note = self._recorded_note()
+        return f" [{note}]" if note else ""
 
     def _rollback(self) -> None:
-        """Surgical rollback: truncate event log; restore artifacts.
+        """Restore this transaction's files. Recorded status rows stay recorded.
 
         C-009: never uses ``git checkout --``. Every restore is from
         in-process byte snapshots.
@@ -1631,38 +1457,7 @@ class BookkeepingTransaction(AbstractContextManager["BookkeepingTransaction"]):
         guarded so a failing restore on one path still attempts the
         others.
         """
-        # 1. Surgical, verified cut of status.events.jsonl (FR-010); see _cut_event_log.
-        log_rolled_back = self._cut_event_log()
-
-        # 2. Restore status.json from the byte snapshot captured at
-        # first append_event() (NOT a re-materialise — preserves SHA).
-        # If no event was ever appended, _pre_emit_snapshot_existed is
-        # None and we leave status.json alone.
-        # A refused log rollback leaves the snapshot alone too: it must keep
-        # matching the log it was derived from.
-        if self._pre_emit_snapshot_existed is not None and log_rolled_back:
-            try:
-                if self._pre_emit_snapshot_existed:
-                    assert self._pre_emit_snapshot_bytes is not None  # noqa: S101
-                    self._snapshot_path.parent.mkdir(
-                        parents=True,
-                        exist_ok=True,
-                    )
-                    self._snapshot_path.write_bytes(
-                        self._pre_emit_snapshot_bytes,
-                    )
-                else:
-                    # Pre-emit, the file did not exist. Remove the
-                    # re-materialised one.
-                    self._snapshot_path.unlink(missing_ok=True)
-            except OSError as exc:
-                logger.error(
-                    "BookkeepingTransaction rollback: restore of %s failed: %s",
-                    self._snapshot_path,
-                    exc,
-                )
-
-        # 3. Snapshot-restore each tracked write_artifact path AND every enrolled
+        # Snapshot-restore each tracked write_artifact path AND every enrolled
         # subprocess byproduct (C3), through the single compensator (TAO-3). The
         # confined fd-relative write/unlink is injected so restore stays inside the
         # worktree (C-009: no ``git checkout --``).
@@ -1697,6 +1492,20 @@ class BookkeepingTransaction(AbstractContextManager["BookkeepingTransaction"]):
                 "BookkeepingTransaction: lock release failed: %s",
                 exc,
             )
+
+
+def _append_note_to_error(exc: BaseException, note: str) -> None:
+    """Append the refused-rollback text *note* to *exc* so callers that print the error show it (once).
+
+    Rewrites the first string argument as ``"<message> [<note>]"``; an exception
+    without one carries the text as a note instead.
+    """
+    if not note or note in str(exc):
+        return
+    if exc.args and isinstance(exc.args[0], str):
+        exc.args = (f"{exc.args[0]} [{note}]", *exc.args[1:])
+    else:
+        exc.add_note(note)
 
 
 def _require_registered_coordination_target(feature_dir: Path, worktree_root: Path) -> None:

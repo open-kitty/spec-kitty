@@ -35,7 +35,7 @@ def _git(repo: Path, *args: str) -> str:
 
 
 def _mission(tmp_path: Path) -> CoordMission:
-    mission = build_lanes_mission(tmp_path, wps=("WP01", "WP02"), mid8="01M5334L")
+    mission = build_lanes_mission(tmp_path, wps=("WP01", "WP02"), mid8="01M5334Z")
     (mission.repo / _UNRELATED).write_text("the target moved on\n", encoding="utf-8")
     _git(mission.repo, "add", _UNRELATED)
     _git(mission.repo, "commit", "-qm", "an unrelated commit on the target")

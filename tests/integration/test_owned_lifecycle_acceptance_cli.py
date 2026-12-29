@@ -93,38 +93,6 @@ def _registered_codes() -> frozenset[str]:
 
 
 @pytest.mark.parametrize("command", ["implement", "review"])
-def test_owned_action_refuses_before_side_effects(
-    owned_checkouts: OwnedCheckouts,
-    command: str,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """US6: the refusal fires before ``_reset_workflow_receipts`` / the sparse-checkout preflight."""
-    from specify_cli.cli.commands.agent import workflow as workflow_module
-
-    monkeypatch.chdir(owned_checkouts.repository_root)
-
-    def _boom(*args: object, **kwargs: object) -> None:
-        raise AssertionError(f"{command} must not run this before the owned refusal")
-
-    monkeypatch.setattr(workflow_module, "_reset_workflow_receipts", _boom)
-    if command == "implement":
-        monkeypatch.setattr(
-            workflow_module._executor,
-            "implement_sparse_checkout_preflight",
-            _boom,
-        )
-
-    runner = CliRunner()
-    result = runner.invoke(
-        action_app,
-        [command, "WP01", "--owned-checkout", str(owned_checkouts.owned_root)],
-    )
-    combined = (result.stdout or "") + (result.output or "")
-    assert result.exit_code == 1, combined
-    assert OwnedRefusalCode.OWNED_ACTION_UNSUPPORTED.value in combined, combined
-
-
-@pytest.mark.parametrize("command", ["implement", "review"])
 def test_owned_action_repository_root_gets_more_specific_refusal(
     owned_checkouts: OwnedCheckouts,
     command: str,

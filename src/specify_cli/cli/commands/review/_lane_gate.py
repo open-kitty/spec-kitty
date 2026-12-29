@@ -16,7 +16,7 @@ from specify_cli.post_merge.review_artifact_consistency import (
     format_review_artifact_finding,
     review_artifact_finding_diagnostic,
 )
-from specify_cli.status import materialize
+from specify_cli.status import materialize_snapshot
 
 
 def check_wp_lanes(
@@ -37,7 +37,7 @@ def check_wp_lanes(
     consults the event-sourced answer too, with no separate reader call
     needed in this module (traced, not assumed).
     """
-    snapshot = materialize(feature_dir)
+    snapshot = materialize_snapshot(feature_dir)
     non_done = [wp_id for wp_id, state in snapshot.work_packages.items() if state.get("lane") != "done"]
     if non_done:
         console.print(f"  [red]✗[/red]  WP lane check: {len(non_done)} WP(s) not in done")

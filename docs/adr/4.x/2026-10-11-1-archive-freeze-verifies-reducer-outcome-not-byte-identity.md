@@ -5,7 +5,7 @@ status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-10-11'
-updated: '2026-10-11T00:00:00Z'
+updated: '2026-12-29T00:00:00Z'
 ---
 
 **Status:** Accepted
@@ -46,3 +46,11 @@ Concretely, guarantee (2) is relaxed from raw byte-equality to an outcome-equali
 
 - **Re-materialise the frozen snapshots to the new reducer output.** Rejected: mutates archived artifacts and breaks the reviewed `RECOVERED`-blob / receipt provenance pins (those commits are immutable), trading a strong historical guarantee for churn on every future reducer fix.
 - **Add the path to `_OPERATOR_SANCTIONED_CORRECTIONS`.** Rejected: that allowlist is consulted only by the ordinary-history violations loop, *after* `_check_snapshot`'s hard pins run, so it cannot lift the reducer-replay assertion for a pinned snapshot; and it is for sanctioned *byte corrections*, not for a derived-snapshot reducer evolution.
+
+## Amendment 2026-12-29 (the gate no longer replays)
+
+Core folds no status log: status is recorded in and read from the Events services (ADR [`2026-10-29-1`](2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md), Amendment 2026-12-25). There is no current reducer in Core to replay an archived log with, so guarantee (2) is retired, and `_assert_replay_preserves_outcome` and `_EVENT_POINTER_KEYS` go with it. Guarantees (1), frozen bytes, and (3), terminal-state preservation, are unchanged.
+
+What this gives up: a change to the read service's fold that would alter an archived Mission's outcome is no longer noticed here. The archive itself cannot change unseen, because its bytes stay pinned.
+
+The gate's admission of a landing changes for the same reason. A landing commits no status file, so it admits only the Mission's `meta.json`, and only when `mission_number` and `baseline_merge_commit` are recorded for the first time and nothing else in that file changed.

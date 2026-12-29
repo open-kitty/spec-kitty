@@ -329,7 +329,7 @@ def _coord_git(repo: Path, *args: str) -> str:
 @pytest.fixture
 def coord_mission(tmp_path: Path) -> Path:
     """A coordination Mission recording a granted asset guard on ``planned -> claimed``, its evidence present; WP01 in ``planned``."""
-    from specify_cli.coordination.status_service import EventLogWriteContract, append_event_stream_log
+    from tests._support.status_seed import seed_status_events
 
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -366,7 +366,7 @@ def coord_mission(tmp_path: Path) -> Path:
     )
     worktree = repo / ".worktrees" / "seed-genesis"
     _coord_git(repo, "worktree", "add", "-q", str(worktree), _COORD_BRANCH)
-    append_event_stream_log(EventLogWriteContract.coordination_transaction_append(worktree / "kitty-specs" / _COORD_DIRNAME), [seed])
+    seed_status_events(worktree / "kitty-specs" / _COORD_DIRNAME, [seed])
     _coord_git(worktree, "add", "kitty-specs")
     _coord_git(worktree, "commit", "-q", "-m", "seed genesis->planned")
     _coord_git(repo, "worktree", "remove", "-f", str(worktree))

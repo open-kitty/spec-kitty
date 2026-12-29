@@ -15,8 +15,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 _SRC = _REPO_ROOT / "src"
 
 EVENTS_LOG = "status.events.jsonl"
-STORE_MODULE = "specify_cli.status.store"
-_EVENTS_CONST_HOMES = frozenset({"specify_cli.status", "specify_cli.status.store", "specify_cli.status._unsafe"})
+_EVENTS_CONST_HOMES = frozenset({"specify_cli.status", "specify_cli.status.store"})
 _EVENTS_CONST_NAME = "EVENTS_FILENAME"
 _WRITE_FLAG_TOKENS = ("O_WRONLY", "O_RDWR", "O_APPEND", "O_TRUNC", "O_CREAT")
 _RENAME_KINDS = frozenset({"os.replace", "os.rename", "shutil.move"})

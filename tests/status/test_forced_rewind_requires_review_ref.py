@@ -255,32 +255,6 @@ def test_every_gated_edge_refuses_an_unforced_pointerless_attempt(from_lane: str
     assert error is not None and "review_ref" in error
 
 
-def test_validator_reads_the_same_requirement() -> None:
-    """The auditor's finding appears exactly when the writer's rule refuses."""
-    from specify_cli.status.validate import validate_event_schema
-
-    base = {
-        "event_id": "01M68J63NCYKK6X90EG8HYNE6K",
-        "mission_slug": _MISSION_SLUG,
-        "wp_id": "WP01",
-        "from_lane": "for_review",
-        "to_lane": "in_progress",
-        "at": "2026-10-31T08:00:00+00:00",
-        "actor": "codex",
-        "force": True,
-        "reason": "source boundary changed",
-        "execution_mode": "worktree",
-    }
-
-    blank = validate_event_schema(dict(base, review_ref=None))
-    spaced = validate_event_schema(dict(base, review_ref="   "))
-    cited = validate_event_schema(dict(base, review_ref="review-cycle://WP01/1"))
-
-    assert blank == ["Event 01M68J63NCYKK6X90EG8HYNE6K: for_review->in_progress without review_ref"]
-    assert spaced == blank, "a whitespace-only pointer must not satisfy the auditor either"
-    assert cited == []
-
-
 def test_move_task_plan_supplies_the_sentinel_on_the_auto_promoted_rewind() -> None:
     """#6514: the backward move is promoted to a forced rewind, so it must cite one.
 
@@ -539,30 +513,6 @@ def test_force_bridges_the_authored_review_ref_guard_on_the_added_edges(from_lan
     assert _decide(from_lane, "in_progress", _ctx()) == (True, None)
     # ... while the unforced, pointerless twin is refused.
     assert _decide(from_lane, "in_progress", GuardContext(actor="codex", reason="why"))[0] is False
-
-
-@pytest.mark.parametrize("from_lane", ["in_review", "approved"])
-def test_auditor_reports_a_pointerless_family_row(from_lane: str) -> None:
-    """`FR-002`: the auditor reads the same set, so the stored row is reported."""
-    from specify_cli.status.validate import validate_event_schema
-
-    event = {
-        "event_id": "01M68J63NCYKK6X90EG8HYNE6K",
-        "mission_slug": _MISSION_SLUG,
-        "wp_id": "WP01",
-        "from_lane": from_lane,
-        "to_lane": "in_progress",
-        "at": "2026-10-31T08:00:00+00:00",
-        "actor": "codex",
-        "force": True,
-        "reason": "operator rewind",
-        "execution_mode": "worktree",
-        "review_ref": None,
-    }
-
-    assert validate_event_schema(event) == [f"Event 01M68J63NCYKK6X90EG8HYNE6K: {from_lane}->in_progress without review_ref"]
-    # Positive control on the same row: the sentinel-carrying twin is clean.
-    assert validate_event_schema({**event, "review_ref": "force-override"}) == []
 
 
 # ---------------------------------------------------------------------------

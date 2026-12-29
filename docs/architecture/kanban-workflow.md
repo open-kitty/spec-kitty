@@ -77,8 +77,6 @@ canceled   (reachable from planned, claimed, in_progress, for_review, in_review,
 - Makes commits to the lane branch backing the current workspace
 - Only ONE agent should have a WP in `in_progress` at a time
 
-**Alias**: `doing` is accepted as input and resolved to `in_progress` at input boundaries. The alias is never persisted in events or frontmatter.
-
 #### for_review
 
 **Meaning**: Implementation is complete, waiting for review.
@@ -289,36 +287,36 @@ When review finds issues:
    lane: in_progress (resumes work)
 ```
 
-## Event Log (Canonical Status Tracking)
+## The Mission's ledger (status authority)
 
-Lane transitions are tracked in an append-only event log stored at `kitty-specs/<feature>/status.events.jsonl`. Each line is a JSON object representing one `StatusEvent`:
+Every move of a work package is recorded in the Mission's ledger, which the Events services hold. Core checks the move, sends it to the write service, and reads the resulting status from the read service. `spec-kitty events tail --log status` shows the moves:
 
 ```json
-{"actor":"claude","at":"2026-02-08T12:00:00+00:00","event_id":"01HXYZ...","evidence":null,"execution_mode":"worktree","feature_slug":"034-feature","force":false,"from_lane":"planned","reason":null,"review_ref":null,"to_lane":"claimed","wp_id":"WP01"}
+{"actor":{"model":null,"profile":null,"role":"implementer","tool":"claude"},"at":"2026-02-08T12:00:00+00:00","event_id":"01HXYZ...","evidence":null,"execution_mode":"worktree","mission_slug":"034-mission","force":false,"from_lane":"planned","reason":null,"review_ref":null,"to_lane":"claimed","wp_id":"WP01"}
 ```
 
-### StatusEvent fields
+### Fields of a move
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `event_id` | string | ULID (globally unique, time-sortable) |
-| `feature_slug` | string | Feature identifier (e.g., "034-feature-name") |
+| `event_id` | string | ULID, minted by the write service; it gives the ledger its order |
+| `mission_slug` | string | Mission slug (e.g., "034-mission-name") |
 | `wp_id` | string | work package ID (e.g., "WP01") |
-| `from_lane` | string | Lane before transition (canonical name) |
+| `from_lane` | string | Lane before the move; absent on a work package's first move |
 | `to_lane` | string | Lane after transition (canonical name) |
-| `at` | string | ISO 8601 UTC timestamp |
-| `actor` | string | Who made the transition (agent name or "system") |
+| `at` | string | ISO 8601 UTC timestamp of the writer. It never decides which of two moves holds |
+| `actor` | object | Who made the transition: tool, role, profile and model |
 | `force` | boolean | Whether force override was used |
 | `execution_mode` | string | "worktree" or "direct_repo" |
 | `reason` | string/null | Reason for forced or rollback transitions |
 | `review_ref` | string/null | Review feedback reference |
 | `evidence` | object/null | DoneEvidence payload (for done transitions) |
 
-### Why an event log?
+### Why a ledger?
 
 **Immutability**: Events are append-only. No event is ever modified or deleted.
 
-**Deterministic replay**: The `reduce()` function replays all events to produce a `StatusSnapshot` (materialized as `status.json`). Same events always produce the same snapshot.
+**One order**: The write service orders the moves as it receives them and refuses a move that does not continue the recorded state. Every reader sees the same status.
 
 **Debugging**: If something goes wrong, you can trace the full history of transitions.
 
@@ -328,15 +326,11 @@ Lane transitions are tracked in an append-only event log stored at `kitty-specs/
 
 **Coordination**: Multiple agents can see what others are doing.
 
-### Materialization
-
-The current state of all WPs is derived from the event log by the deterministic reducer:
+### Reading the current state
 
 ```bash
-spec-kitty agent status materialize
+spec-kitty agent tasks status
 ```
-
-This produces `status.json` (the `StatusSnapshot`), which contains the current lane, actor, and timestamp for every WP.
 
 ## Lane Status in Frontmatter
 

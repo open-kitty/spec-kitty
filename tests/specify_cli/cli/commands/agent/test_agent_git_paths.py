@@ -449,7 +449,6 @@ def test_owned_failure_envelope_reports_dirty_unknown_when_the_probe_fails(
         raise GitCommandError(argv=("status",), cwd=tmp_path, returncode=128, stderr="fatal: not a git repository")
 
     monkeypatch.setattr(tasks_mark_status, "status_entries", _boom)
-    monkeypatch.setattr(tasks_mark_status, "_reconstruct_applied_events", lambda *_a, **_k: [])
 
     with pytest.raises(typer.Exit):
         tasks_mark_status._ms_report_owned_failure(st, owned, RuntimeError("boom"))

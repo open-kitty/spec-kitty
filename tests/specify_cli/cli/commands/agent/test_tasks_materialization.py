@@ -17,10 +17,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from specify_cli.cli.commands.agent.tasks_materialization import (
-    TASKS_MD_FILENAME,
     TaskIdResolutionFormat,
     TaskIdResolutionOutcome,
-    _collect_status_artifacts,
     _persist_review_artifact_override,
     _persist_review_feedback,
     _resolve_checkbox,
@@ -163,28 +161,6 @@ class TestResolvePipeTable:
         _resolve_pipe_table("T001", lines, "done")
         assert "[D]" in lines[2]
         assert "WP01" in lines[2]
-
-
-# ---------------------------------------------------------------------------
-# _collect_status_artifacts
-# ---------------------------------------------------------------------------
-
-
-class TestCollectStatusArtifacts:
-    def test_empty_when_no_artifacts(self, tmp_path: Path) -> None:
-        assert _collect_status_artifacts(tmp_path) == []
-
-    def test_returns_only_existing_artifacts(self, tmp_path: Path) -> None:
-        from specify_cli.status import EVENTS_FILENAME
-
-        (tmp_path / EVENTS_FILENAME).write_text("{}\n", encoding="utf-8")
-        (tmp_path / TASKS_MD_FILENAME).write_text("# tasks\n", encoding="utf-8")
-        collected = _collect_status_artifacts(tmp_path)
-        names = {p.name for p in collected}
-        assert EVENTS_FILENAME in names
-        assert TASKS_MD_FILENAME in names
-        # status.json was never created -> excluded.
-        assert all(p.exists() for p in collected)
 
 
 # ---------------------------------------------------------------------------

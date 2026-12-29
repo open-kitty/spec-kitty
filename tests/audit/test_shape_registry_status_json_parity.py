@@ -15,15 +15,11 @@ carries the same guard in ``test_shape_registry_writer_parity.py``).
 
 from __future__ import annotations
 
-import json
 from dataclasses import fields
-from pathlib import Path
 
 import pytest
 
-from specify_cli.audit.classifiers.status_json import classify_status_json
 from specify_cli.audit.shape_registry import KNOWN_TOP_LEVEL_KEYS_BY_ARTIFACT
-from specify_cli.status import materialize, seed_scratch_event_log
 from specify_cli.status.models import StatusSnapshot
 
 pytestmark = [pytest.mark.fast]
@@ -46,25 +42,6 @@ def _seed_event() -> dict[str, object]:
         "to_lane": "planned",
         "wp_id": "WP01",
     }
-
-
-def test_freshly_reduced_status_json_audits_with_no_unknown_shape(tmp_path: Path) -> None:
-    """A reducer-written ``status.json`` carries no key the audit calls unknown (#6111).
-
-    ``materialize`` is the writer; ``classify_status_json`` is the audit read.
-    The reducer stamps ``schema_version`` on the snapshot, so a snapshot the
-    audit calls malformed is the audit drifting from its own writer.
-    """
-    mission_dir = tmp_path / _MISSION_SLUG
-    mission_dir.mkdir()
-    seed_scratch_event_log(mission_dir, (json.dumps(_seed_event()) + "\n").encode("utf-8"))
-    materialize(mission_dir)
-
-    written = json.loads((mission_dir / "status.json").read_text(encoding="utf-8"))
-    assert "schema_version" in written, "the reducer no longer stamps schema_version; re-derive the audit keys"
-
-    findings = [finding for finding in classify_status_json(mission_dir) if finding.code == "UNKNOWN_SHAPE"]
-    assert findings == [], "the audit reports the reducer's own keys as UNKNOWN_SHAPE: " + ", ".join(finding.detail for finding in findings)
 
 
 def test_every_snapshot_writer_key_is_a_known_audit_key() -> None:

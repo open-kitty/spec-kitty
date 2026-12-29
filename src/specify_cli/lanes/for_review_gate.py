@@ -226,17 +226,14 @@ def _out_of_window_refusal(main_repo_root: Path, mission_slug: str, wp_id: str, 
 
     A ``single_branch`` Mission branch is bounded at consolidate by per-WP approval windows; a commit
     made before *wp_id*'s claim and after every earlier approval lies in none of them however the
-    review goes, and was found only after both reviews. Read from the status surface's Mission
-    directory; a ref-sourced surface is left to consolidate, which keeps the guarantee. Only a
+    review goes, and was found only after both reviews. Only a
     ``single_branch`` Mission that lands a minted Mission branch is judged here.
     """
     from specify_cli.consolidation.reconciliation_bound import submission_window_refusal
     from specify_cli.status import resolve_status_read
 
     surface = resolve_status_read(main_repo_root, mission_slug)
-    if surface.path is None:
-        return None
-    refusal: str | None = submission_window_refusal(main_repo_root, surface.path, manifest, wp_id)
+    refusal: str | None = submission_window_refusal(main_repo_root, surface.parser_dir, manifest, wp_id)
     return refusal
 
 

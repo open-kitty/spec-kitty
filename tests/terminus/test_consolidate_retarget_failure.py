@@ -73,9 +73,3 @@ def test_abort_after_a_failed_retarget_restores_and_a_plain_override_is_refused_
     plain = _consolidate(mission, "--target", NEW)
 
     _assert_refused_before_any_mutation(mission, plain, before, reflogs_before)
-
-
-def _attestations(mission, ref: str) -> int:  # type: ignore[no-untyped-def]
-    from tests.terminus.retarget_support import events_at
-
-    return sum(1 for event in events_at(mission, ref) if (event.get("policy_metadata") or {}).get("attestation") == "no_implementation")

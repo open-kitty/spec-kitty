@@ -711,21 +711,6 @@ def test_collect_self_approval_skips_non_matching(tmp_path: Path, predetermined_
     assert warnings == {}
 
 
-@pytest.mark.parametrize("has_ledger", [True, False])
-def test_collect_self_approval_says_when_the_evidence_is_unavailable(
-    tmp_path: Path, predetermined_ledger: PredeterminedLedger, capsys: pytest.CaptureFixture[str], has_ledger: bool
-) -> None:
-    """No ledger is not "no self-approval": the run says it cannot tell. A ledger with no such row says nothing."""
-    if has_ledger:
-        serve_self_approvals(predetermined_ledger, tmp_path, [])
-    else:
-        (tmp_path / "meta.json").write_text(json.dumps({"mission_id": "01J6XW9KQT7M0YB3N4R5CQZ2EX"}), encoding="utf-8")
-    warnings: HollowReviewWarnings = {}
-    preflight._collect_self_approval_warnings(tmp_path, {"WP01"}, warnings)
-    assert warnings == {}
-    assert ("cannot be determined" in capsys.readouterr().out) is not has_ledger
-
-
 def test_collect_force_count_warnings_non_dict_work_packages(tmp_path: Path) -> None:
     (tmp_path / "status.json").write_text(json.dumps({"work_packages": ["not", "a", "dict"]}), encoding="utf-8")
     warnings: HollowReviewWarnings = {}

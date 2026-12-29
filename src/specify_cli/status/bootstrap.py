@@ -1,9 +1,8 @@
 """Bootstrap canonical status state for work packages in a feature.
 
-Scans WP files in a feature directory, checks the canonical event log
+Scans WP files in a feature directory, checks the served status
 for existing state, and emits initial ``planned`` events for any WP
-that lacks one.  After seeding, materializes ``status.json`` so the
-snapshot is immediately consistent.
+that lacks one.
 
 This module uses the transactional status-transition pipeline; it does
 not reimplement event emission or validation.
@@ -22,8 +21,6 @@ from specify_cli.core.commit_guard import GuardCapability
 from specify_cli.frontmatter import FrontmatterError
 from specify_cli.status.actor import build_system_actor
 from specify_cli.status.models import TransitionRequest
-from specify_cli.status.reducer import materialize
-from specify_cli.status.store import EVENTS_FILENAME
 from specify_cli.status.wp_metadata import read_wp_frontmatter, wp_task_files
 
 if TYPE_CHECKING:
@@ -113,9 +110,6 @@ def bootstrap_canonical_state(
     the canonical event log for existing events.  Uninitialized WPs
     receive a ``planned`` event via the transactional status emitter.
 
-    After all events are emitted (unless *dry_run*), calls
-    :func:`materialize` to write a fresh ``status.json``.
-
     Args:
         feature_dir: Path to the kitty-specs feature directory.
         mission_slug: Feature identifier (e.g. ``"060-feature-name"``).
@@ -203,16 +197,5 @@ def bootstrap_canonical_state(
         )
         result.newly_seeded += 1
         result.wp_details[wp_id] = _INITIALIZED
-
-    # Materialize snapshot after all events are emitted.
-    # The transactional emitter materializes per event, but
-    # we call it once more to guarantee the final snapshot is coherent
-    # across all newly seeded WPs. Only when ``feature_dir`` holds the event
-    # log: for a coordination-routed mission the log (and the snapshot the
-    # emitter already wrote) lives on the coordination surface, and reducing
-    # an absent primary log would strand a stray ``status.json`` in the
-    # primary checkout (#5440).
-    if wps_to_seed and (feature_dir / EVENTS_FILENAME).exists():
-        materialize(feature_dir)
 
     return result

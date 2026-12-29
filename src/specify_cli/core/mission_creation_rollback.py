@@ -26,7 +26,7 @@ from specify_cli.core.mission_creation_decisions import (
 )
 from kernel.git import GitCommandError, changed_paths, tracked_paths
 from specify_cli.core.git_ops import get_current_branch
-from specify_cli.core.mission_creation_errors import CoordCreateEventsCommitError, ProtectedMintRefusedError, ScaffoldCommitFailedError
+from specify_cli.core.mission_creation_errors import ProtectedMintRefusedError, ScaffoldCommitFailedError
 from specify_cli.coordination.coherence import CheckoutRole, ResidueContext
 from specify_cli.git.destructive_guard import guarded_branch_delete, guarded_tree_delete, guarded_worktree_prune
 from specify_cli.git.ref_advance import RefRestoreError, restore_branch_ref
@@ -134,7 +134,7 @@ def _failure_is_create_commit_rejection(exc: BaseException) -> bool:
     (:func:`_coord_rollback_orphans_scaffold`); otherwise the scaffold stays
     for the resume probe.
     """
-    return _failure_chain_has(exc, (CoordCreateEventsCommitError, ScaffoldCommitFailedError))
+    return _failure_chain_has(exc, (ScaffoldCommitFailedError,))
 
 
 def _failure_chain_has(exc: BaseException, types: tuple[type[BaseException], ...]) -> bool:

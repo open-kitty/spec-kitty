@@ -20,7 +20,6 @@ from unittest import mock
 import pytest
 
 from specify_cli.consolidation import (
-    coord_strand,
     entry_preflight,
     executor,
     phase_advance,
@@ -36,7 +35,6 @@ from specify_cli.consolidation import (
 EXECUTOR_FAMILY: tuple[ModuleType, ...] = (
     executor,
     run_state,
-    coord_strand,
     phase_claim,
     phase_advance,
     phase_bookkeeping,

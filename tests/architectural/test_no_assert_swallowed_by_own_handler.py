@@ -16,9 +16,7 @@ excluded because they do not run there), with a handler that names
 introduction there are two: one in ``tests/`` records the failure in a worker
 thread and re-raises it in the test thread, and one in ``src/``
 (``mission_finalize.py``) wraps type-narrowing asserts. A ``try`` that catches ``AssertionError`` raised by a *called*
-helper (no ``assert`` in its own body) is also allowed, for example
-``_terminal_lifecycle_paths`` in the archive-root gate, which uses that as
-skip control flow.
+helper (no ``assert`` in its own body) is also allowed.
 
 The gate is deliberately stricter than "swallowed": it also flags a handler
 that re-raises, because whether an ``assert`` fails should not depend on what

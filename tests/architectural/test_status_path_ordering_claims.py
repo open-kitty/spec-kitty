@@ -1,11 +1,9 @@
-"""Guard: the CLI status path is described as wall-clock ordered, never as Lamport.
+"""Guard: the CLI status path is never described as Lamport ordered.
 
-Issue #6604. Since #4941 (PR #6261, ``spec-kitty-events`` 10.5.1) every CLI status
-read reaches ONE fold, ``spec_kitty_events.diary.reduce_parsed``, which orders lane
-transitions by the writer's ``at`` and then ``event_id``, with the approved-departure
-lift. CLI lane rows carry no Lamport clock, and
-``spec_kitty_events.status.reduce_status_events`` (the Lamport reducer) is not on the
-CLI path.
+Issue #6604. The Events read service folds a Mission's ledger in the order the write
+service received it, and Core reads the result. CLI lane rows carry no Lamport clock,
+and ``spec_kitty_events.status.reduce_status_events`` (the Lamport reducer) is not on
+the CLI path.
 
 Before #6604 a number of living pages, the agent guidelines and one docstring still
 claimed the status path was Lamport-ordered (some of them also claimed two reducers
@@ -123,14 +121,10 @@ ADR_HISTORICAL_SENTENCE = "moves them onto the Lamport reducer"
 ADR_AMENDMENT_HEADING = "## Amendment 2026-10-30 (Accepted)"
 ADR_AMENDMENT_MARKERS: tuple[str, ...] = ("(at, event_id)", "lift", "#6609")
 
-#: Where the surviving, narrower residual must stay visible.
-RESIDUAL_PATH = "AGENTS.md"
-RESIDUAL_MARKERS: tuple[str, ...] = ("non-approval", "clock be")
 REMEDY = (
-    "State the current fact instead: the status path is ordered by wall clock "
-    "`(at, event_id)` with the approved-departure lift; `status.reducer.reduce` and "
-    "`materialize_snapshot` both reach `spec_kitty_events.diary.reduce_parsed`; CLI lane "
-    "rows carry no Lamport clock (ADR 2026-02-09-3 Amendment 2026-10-22)."
+    "State the current fact instead: the Events read service folds and serves a Mission's "
+    "ledger in the order the write service received it; Core has no reducer, and CLI lane "
+    "rows carry no Lamport clock (ADR 2026-10-29-1 Amendment 2026-12-25)."
 )
 
 _SENTENCE_RE = re.compile(r"[^.!?\n]*(?:[.!?]+|$)")
@@ -223,13 +217,3 @@ def test_read_api_adr_keeps_history_and_records_the_amendment() -> None:
     amendment = _normalize(text.split(ADR_AMENDMENT_HEADING, 1)[1])
     missing = [marker for marker in ADR_AMENDMENT_MARKERS if marker not in amendment]
     assert not missing, f"the ADR amendment does not record: {missing}"
-
-
-def test_residual_stays_visible() -> None:
-    residual = _normalize(_read(RESIDUAL_PATH))
-    missing = [marker for marker in RESIDUAL_MARKERS if marker not in residual]
-    assert not missing, (
-        "AGENTS.md must keep the narrower, surviving residual (a non-approval transition "
-        f"minted on a clock behind the event it follows sorts before it); missing {missing}. "
-        "Deleting the caveat is not a fix for the retired claim."
-    )

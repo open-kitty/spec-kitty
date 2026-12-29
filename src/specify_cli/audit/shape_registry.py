@@ -61,31 +61,16 @@ _META_WRITER_KEYS: frozenset[str] = frozenset(MissionMetaRequired.__annotations_
 _META_KNOWN_KEYS: frozenset[str] = _META_WRITER_KEYS | META_COORDINATION_KEYS | _META_IDENTITY_KEYS
 
 # ---------------------------------------------------------------------------
-# status.json known-key set — DERIVED from the snapshot serializer, the single
-# ``status.json`` writer (#6111), for the same reason the ``meta.json`` set
-# above is derived from its writer TypedDicts. A hand-written key list drifted:
-# it lacked ``schema_version``, which ``materialize`` stamps on every snapshot
-# since #4786, so ``doctor mission-state --audit`` reported Spec Kitty's own key
-# as an info-level ``UNKNOWN_SHAPE`` finding across the corpus.
-#
-#   ``StatusSnapshot`` (``specify_cli.status``, defined in ``status.models``) is the dataclass whose
-#   ``to_dict`` is what ``materialize_to_json`` serializes, so its field names
-#   are exactly the keys the writer can emit.
-#
-#   ``feature_slug`` is a READ-COMPAT key, not a writer key: snapshots written
-#   before the Mission rename carry it (``StatusSnapshot.from_dict`` still reads
-#   it), while today's writer emits ``mission_slug`` only.
-#
-# ``tests/audit/test_shape_registry_status_json_parity.py`` asserts a freshly
-# reduced ``status.json`` audits clean and that the writer keys stay inside this
-# set, so the two can never re-drift.
+# status.json known-key set. Nothing writes the file any more: a copy is the archive of an earlier
+# release, which carried ``StatusSnapshot``'s fields, ``schema_version`` (#4786), the
+# ``retrospective`` block and, before the Mission rename, ``feature_slug``.
 # ---------------------------------------------------------------------------
 
-#: Every top-level key the snapshot writer can emit.
+#: The snapshot's own top-level keys.
 _STATUS_SNAPSHOT_WRITER_KEYS: frozenset[str] = frozenset(field_.name for field_ in fields(StatusSnapshot))
 
-#: Pre-rename snapshots carry ``feature_slug``; the writer never emits it.
-_STATUS_SNAPSHOT_READ_COMPAT_KEYS: frozenset[str] = frozenset({"feature_slug"})
+#: Keys only stored snapshots carry.
+_STATUS_SNAPSHOT_READ_COMPAT_KEYS: frozenset[str] = frozenset({"feature_slug", "retrospective", "schema_version"})
 
 _STATUS_SNAPSHOT_KNOWN_KEYS: frozenset[str] = _STATUS_SNAPSHOT_WRITER_KEYS | _STATUS_SNAPSHOT_READ_COMPAT_KEYS
 

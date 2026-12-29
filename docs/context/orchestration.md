@@ -171,7 +171,7 @@ Mission topology terms (the four topologies, write checkout, repo-root lane, cod
 
 | | |
 |---|---|
-| **Definition** | Status lane: a work package's state position in the canonical lifecycle FSM. The nine canonical lanes are `planned`, `claimed`, `in_progress`, `for_review`, `in_review`, `approved`, `done`, `blocked`, `canceled`. The happy path is `planned` -> `claimed` -> `in_progress` -> `for_review` -> `in_review` -> `approved` -> `done`; `blocked` is reachable from every non-terminal lane and `canceled` from every lane. Alias: `doing` -> `in_progress`. |
+| **Definition** | Status lane: a work package's state position in the canonical lifecycle FSM. The nine canonical lanes are `planned`, `claimed`, `in_progress`, `for_review`, `in_review`, `approved`, `done`, `blocked`, `canceled`. The happy path is `planned` -> `claimed` -> `in_progress` -> `for_review` -> `in_review` -> `approved` -> `done`; `blocked` is reachable from every non-terminal lane and `canceled` from every lane. |
 | **Context** | Orchestration |
 | **Status** | canonical |
 | **Applicable to** | `1.x`, `2.x` |
@@ -750,7 +750,7 @@ Mission topology terms (the four topologies, write checkout, repo-root lane, cod
 | **Status** | canonical |
 | **Applicable to** | `4.x` |
 | **Do NOT use when** | The concept is the end of a Mission's life — "terminus" already names that, so never "terminus gate". The concept is the reconciliation gate that verifies a consolidation landed approved content (`MergeOutcomeVerifier`) — that is one step *inside* `consolidate`, not the gate itself. The concept is the comparison against the remote — use [origin freshness check](#origin-freshness-check); never "origin reconciliation" or "sync". |
-| **Related terms** | [origin freshness check](#origin-freshness-check), [status evidence branch](#status-evidence-branch), [Lane Consolidation](#lane-consolidation) |
+| **Related terms** | [origin freshness check](#origin-freshness-check), [Lane Consolidation](#lane-consolidation) |
 
 ---
 
@@ -758,25 +758,12 @@ Mission topology terms (the four topologies, write checkout, repo-root lane, cod
 
 | | |
 |---|---|
-| **Definition** | Refreshing the remote's view of a branch in the current invocation and classifying the local branch against it. The verdict is one of `up_to_date`, `behind`, `ahead`, `diverged`, `local_missing`, `remote_missing`, `unreachable`, `no_remote`, `remote_ambiguous` or `compare_failed`; `not_checked` is recorded when the check is `off` and nothing was contacted (`FreshnessState`, `src/specify_cli/git/origin_freshness.py`). A landing-path gate (`consolidate`, `accept`) refuses on `ORIGIN_STATUS_STALE`, `ORIGIN_LANE_STALE`, `ORIGIN_UNREACHABLE`, `ORIGIN_REMOTE_AMBIGUOUS` or `ORIGIN_COMPARE_FAILED` unless the operator passes `--origin-check warn` (default `SPEC_KITTY_ORIGIN_CHECK`); `off` contacts nothing and accepts stale evidence. `ORIGIN_LANE_DIVERGED` is `agent action review` only, which has no flag: only `SPEC_KITTY_ORIGIN_CHECK=warn` lifts it. Owned by `specify_cli.git.origin_freshness`; every remote read (listing, fetch, clone, `remote show`) belongs to `kernel.git.remote`, while push is excluded (FR-015, #5858). See ADR [2026-10-06-3](../adr/4.x/2026-10-06-3-evidence-gates-check-origin-freshness.md). |
+| **Definition** | Refreshing the remote's view of a branch in the current invocation and classifying the local branch against it. The verdict is one of `up_to_date`, `behind`, `ahead`, `diverged`, `local_missing`, `remote_missing`, `unreachable`, `no_remote`, `remote_ambiguous` or `compare_failed`; `not_checked` is recorded when the check is `off` and nothing was contacted (`FreshnessState`, `src/specify_cli/git/origin_freshness.py`). `consolidate` refuses an approved lane on `ORIGIN_LANE_STALE`, `ORIGIN_UNREACHABLE`, `ORIGIN_REMOTE_AMBIGUOUS` or `ORIGIN_COMPARE_FAILED` unless the operator passes `--origin-check warn` (default `SPEC_KITTY_ORIGIN_CHECK`); `off` contacts nothing and accepts a stale lane. No branch carries status, so status is never checked this way. `ORIGIN_LANE_DIVERGED` is `agent action review` only, which has no flag: only `SPEC_KITTY_ORIGIN_CHECK=warn` lifts it. Owned by `specify_cli.git.origin_freshness`; every remote read (listing, fetch, clone, `remote show`) belongs to `kernel.git.remote`, while push is excluded (FR-015, #5858). See ADR [2026-10-06-3](../adr/4.x/2026-10-06-3-evidence-gates-check-origin-freshness.md). |
 | **Context** | Orchestration |
 | **Status** | canonical |
 | **Applicable to** | `4.x` |
 | **Do NOT use when** | The concept is the check that a push will be accepted (`is_safe_to_push` in `push_preflight`) — that is push safety, which this check does not replace. The concept is the consolidation reconciliation gate — use [Evidence gate](#evidence-gate) and name the gate; do not say "origin reconciliation". The retired transport vocabulary ("sync", "in sync") is never used for this: say `up_to_date`. |
-| **Related terms** | [Evidence gate](#evidence-gate), [status evidence branch](#status-evidence-branch), [Publish to origin/main](#publish-to-originmain) |
-
----
-
-### Status evidence branch
-
-| | |
-|---|---|
-| **Definition** | The branch whose copy of a Mission's `status.events.jsonl` an [evidence gate](#evidence-gate) reads: the coordination branch for a coordination topology, the write branch for `single_branch` (`kitty/mission-...` for a protected target, the target itself with `--commit-to-target`), and the target branch for `lanes`. The origin freshness check judges it only on commits that change this Mission's status log, under every directory alias of the Mission. A gate never moves it; it refuses and names the pull command. |
-| **Context** | Orchestration |
-| **Status** | canonical |
-| **Applicable to** | `4.x` |
-| **Do NOT use when** | The concept is the [COORD partition](#coord-partition) (a placement rule over artifact kinds), or "coord" generally: a `lanes` or `single_branch` Mission has no coordination branch but still has a status evidence branch. The concept is a lane's code branch — use [Lane](#lane). |
-| **Related terms** | [Evidence gate](#evidence-gate), [origin freshness check](#origin-freshness-check), [COORD partition](#coord-partition), [PRIMARY partition](#primary-partition) |
+| **Related terms** | [Evidence gate](#evidence-gate), [Publish to origin/main](#publish-to-originmain) |
 
 ---
 

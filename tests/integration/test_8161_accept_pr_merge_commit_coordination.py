@@ -26,7 +26,7 @@ import pytest
 from tests._support.mission_definition import supply_mission_types
 from tests.integration.test_6715_consolidate_lane_evidence import _CLI, _commit_specs, _env, _git, _Mission, _sk, _wp_file, drive
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1500)]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1500)]
 
 _WPS = ("WP01", "WP02", "WP03")
 

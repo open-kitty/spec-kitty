@@ -16,8 +16,8 @@ Design invariants (mission ``events-tail-multi-log-and-json-01M66F8A``):
 - C-002: NO new resolution code — every rule is a join over ``repo_root``,
   the resolved mission, or the caller-provided ``surface_dir``. The shell
   keeps owning the topology-aware surface resolution and its failure modes;
-  it resolves the status surface LAZILY (only the COORD-partition kinds
-  ``status``/``decisions`` consume it), so a broken coordination surface
+  it resolves the status surface LAZILY (only the COORD-partition kind
+  ``decisions`` consumes it), so a broken coordination surface
   never blocks a project-scoped or primary-partition kind.
 - The runs directory comes from the canonical
   ``runtime.next.run_index.runs_root()`` helper (single canonical authority).
@@ -42,15 +42,18 @@ from typing import Any
 from runtime.next.run_index import runs_root as _runs_root
 
 from specify_cli.context.mission_resolver import ResolvedMission
-from specify_cli.status import mission_event_log_path
 
 __all__ = [
+    "SERVED_KIND",
     "SUPPORTED_LOG_KINDS",
     "COORD_LOG_KINDS",
     "RunLogUnavailable",
     "render_event_line",
     "resolve_log_path",
 ]
+
+#: The one kind that is no file: the Mission's ledger, which only the Events read service reads.
+SERVED_KIND = "status"
 
 #: C-001 scope lock — the closed set of tail-able ledgers, in help-text order.
 SUPPORTED_LOG_KINDS = (
@@ -65,7 +68,7 @@ SUPPORTED_LOG_KINDS = (
 #: The COORD-partition kinds that consume the resolved status surface (#5466).
 #: Exported so the shell (events.py) does not redefine it (single authority,
 #: mission-review finding 1).
-COORD_LOG_KINDS = frozenset({"status", "decisions"})
+COORD_LOG_KINDS = frozenset({"decisions"})
 
 #: ``state.json`` (the ``MissionRunSnapshot`` shape) back-reference fields.
 _RUN_STATE_FILENAME = "state.json"
@@ -92,18 +95,17 @@ def resolve_log_path(
     """Resolve ``kind`` to its canonical log path (C-002: joins only).
 
     ``surface_dir`` is the resolved status-surface directory (#5466) and is
-    consumed ONLY by the COORD-partition kinds (``status``/``decisions``);
+    consumed ONLY by the COORD-partition kind ``decisions``;
     every other kind ignores it, so the shell resolves it lazily.
     """
+    if kind == SERVED_KIND:
+        raise ValueError(f"log kind {kind!r} has no file: the Events read service serves it")
     if kind not in SUPPORTED_LOG_KINDS:
         raise ValueError(f"unknown log kind: {kind!r} (supported: {', '.join(SUPPORTED_LOG_KINDS)})")
 
     if kind in COORD_LOG_KINDS:
         if surface_dir is None:
             raise ValueError(f"log kind {kind!r} requires a resolved status surface")
-        if kind == "status":
-            status_path: Path = mission_event_log_path(surface_dir)
-            return status_path
         return surface_dir / "decisions.events.jsonl"
 
     if kind == "mission":
@@ -198,12 +200,12 @@ def render_event_line(event: Mapping[str, Any]) -> str:
         return line if len(line) <= _HUMAN_LINE_MAX else line[:_HUMAN_LINE_MAX] + _HUMAN_ELLIPSIS
 
     timestamp = _first_present(event, ("timestamp", "at"))
-    kind = _first_present(event, ("event_type", "type"))
+    kind = _first_present(event, ("event_type", "type", "kind"))
     payload = event.get("payload")
     if isinstance(payload, Mapping):
         remainder: Mapping[str, Any] = payload
     else:
-        remainder = {key: value for key, value in event.items() if key not in _CURSOR_KEYS and key not in ("timestamp", "at", "event_type", "type")}
+        remainder = {key: value for key, value in event.items() if key not in _CURSOR_KEYS and key not in ("timestamp", "at", "event_type", "type", "kind")}
     remainder_json = json.dumps(remainder, sort_keys=True, default=str)
     line = f"{timestamp} {kind} {remainder_json}"
     if len(line) <= _HUMAN_LINE_MAX:

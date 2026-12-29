@@ -34,7 +34,6 @@ from specify_cli.status.models import (
 )
 from specify_cli.status.reducer import reduce
 from specify_cli.status.review_roles import latest_implementer_event
-from specify_cli.status.validate import validate_timestamp_continuity
 from specify_cli.status.work_package_lifecycle import _actor_key
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -205,31 +204,6 @@ def test_reducer_seed_arm_is_shape_blind() -> None:
         seed = _claim_event(actor, event_id="01SEED00000000000000000002", at="2026-01-01T00:00:05+00:00", policy_metadata={"agent": "migration"})
         snapshot = reduce([real_claim, seed])
         assert snapshot.work_packages["WP01"]["implementer_of_record"] == "claude"
-
-
-def test_timestamp_continuity_exemption_is_shape_blind() -> None:
-    """The #6271 exemption is on the identity, so a dict seed is exempt too."""
-    for actor in (_SEED_IDENTITY, build_system_actor(_SEED_IDENTITY)):
-        rows = [
-            {
-                "event_id": "01A00000000000000000000001",
-                "wp_id": "WP01",
-                "from_lane": "planned",
-                "to_lane": "in_progress",
-                "at": "2026-01-01T00:00:00+00:00",
-                "actor": "claude",
-            },
-            {
-                "event_id": "01A00000000000000000000002",
-                "wp_id": "WP01",
-                # Skewed: claims to come from `planned` while the lane is `in_progress`.
-                "from_lane": "planned",
-                "to_lane": "claimed",
-                "at": "2026-01-01T00:00:01+00:00",
-                "actor": actor,
-            },
-        ]
-        assert validate_timestamp_continuity(rows) == []
 
 
 def test_mixed_shape_log_reduces_to_the_all_string_snapshot() -> None:

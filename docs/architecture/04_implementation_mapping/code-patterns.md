@@ -65,7 +65,7 @@ Three flavors are in use, distinguished by what each rule produces:
   `ReferenceIntegrityChecker`, each with `run(drg, scope) -> list[LintFinding]`.
 - Transformer: `src/specify_cli/migration/canonicalization.py::CanonicalRule`
   (Protocol + `apply_rules` runner). Consumed by
-  `src/specify_cli/migration/mission_state.py::_canonicalize_status_row`.
+  `src/specify_cli/migration/mission_state.py`.
 - Scorer: `charter.offering.agent_profiles.repository::_score_profile` —
   DDR-011 weighted-signal profile matching.
 
@@ -86,23 +86,22 @@ see `_auth_doctor.render_report`), orchestrators with side effects.
 canonical specs in
 `kitty-specs/034-feature-status-status-state-model-remediation/data-model.md`.
 
-Per-mission state is persisted as an append-only JSONL event log
-(`status.events.jsonl`). A deterministic reducer (`materialize()`) replays
-the events to produce a current-state snapshot (`status.json`). The event log
-is the sole authority; the snapshot is derived.
+A Mission's state is an append-only ledger. The Events services hold it: the write
+service records each move and orders the ledger by receipt, and the read service folds
+it into the current status. Core keeps no reducer. The ledger is the sole authority;
+every served status is derived from it.
 
 Properties:
 
 - **Immutable history.** Events are never edited or deleted; corrections are
   represented as new events with a `from_lane` reflecting the prior state.
-- **Deterministic projection.** Same event sequence always produces the same
-  snapshot. The reducer is a pure function.
+- **Deterministic projection.** The same ledger always gives the same status.
 - **Single entry point for mutation.** `emit_status_transition()` validates
-  the (from, to) transition, persists the event, regenerates the snapshot,
-  and pushes views. No code path bypasses it.
+  the (from, to) transition and sends it to the write service. No code path bypasses it.
 
 **Canonical implementation:** `src/specify_cli/status/` —
-`store.py` (JSONL I/O), `reducer.py` (event → snapshot),
+`write_client.py` and `read_client.py` (the services' clients), `served_status.py`
+(served status and history),
 `transitions.py` (legality matrix), `emit.py` (orchestration).
 Per-merge state at `src/specify_cli/consolidation/state.py` uses the same event-log
 shape for resumable merge operations.
@@ -181,7 +180,7 @@ modules. The shape is uniform:
 ```
 @dataclass(frozen=True)
 class XxxFinding:
-    code: str           # machine-readable category (LEGACY_KEY, MISSING_EVIDENCE, ...)
+    code: str           # machine-readable category (LEGACY_KEY, UNKNOWN_SHAPE, ...)
     severity: Severity  # info | warning | error
     artifact_path: str  # forward-slash relative path
     detail: str         # short human-readable explanation

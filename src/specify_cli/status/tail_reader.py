@@ -251,9 +251,7 @@ def poll_once(path: Path, cursor: TailCursor) -> PollResult:
     not dropped -- and is retried from the same starting position on the next call. An
     *interior*, already-`\n`-terminated chunk that fails to parse is corruption, not a
     tear (appends only ever extend the file at the end) -- this is left to raise
-    `json.JSONDecodeError` un-caught, mirroring `read_events_raw()`'s existing "raise on
-    bad JSON" precedent (`src/specify_cli/status/store.py:554`) rather than inventing new
-    silent-tolerance behaviour.
+    `json.JSONDecodeError` un-caught rather than being tolerated silently.
 
     FR-008 (wait for a not-yet-created log file): the single `path.open("rb")` call is
     wrapped in `try`/`except FileNotFoundError` -- there is no separate existence probe
@@ -297,7 +295,7 @@ def poll_once(path: Path, cursor: TailCursor) -> PollResult:
     for chunk in complete_chunks:
         parsed = json.loads(chunk)
         if not isinstance(parsed, dict):
-            # Mirror store.read_events_raw()'s corruption contract: a valid-JSON but
+            # A valid-JSON but
             # non-object line (a scalar or array) is a corrupt event, not a tolerated
             # tear. Raise the canonical StoreError here rather than let the
             # reader-key injection below fail with an opaque TypeError.

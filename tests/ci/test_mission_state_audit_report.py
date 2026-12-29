@@ -25,7 +25,7 @@ pytestmark = pytest.mark.fast
 PARITY_CODES = sorted(BLOCKER_CODES | {"UNKNOWN_SHAPE"})
 
 
-def _finding(code: str = "SNAPSHOT_DRIFT", severity: str = "error", detail: str = "d") -> dict[str, Any]:
+def _finding(code: str = "CORRUPT_JSON", severity: str = "error", detail: str = "d") -> dict[str, Any]:
     return {"code": code, "severity": severity, "artifact_path": "status.json", "detail": detail}
 
 
@@ -44,10 +44,10 @@ def _report(missions: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
     ("severity", "code", "expected"),
     [
         ("error", "UNKNOWN_SHAPE", True),
-        ("error", "SNAPSHOT_DRIFT", True),
-        ("warning", "SNAPSHOT_DRIFT", True),
+        ("error", "CORRUPT_JSON", True),
+        ("warning", "CORRUPT_JSON", True),
         ("warning", "UNKNOWN_SHAPE", False),
-        ("info", "MISSING_EVIDENCE", False),
+        ("info", "ACTOR_DRIFT", False),
     ],
 )
 def test_is_blocking_truth_table(severity: str, code: str, expected: bool) -> None:
@@ -62,27 +62,27 @@ def test_is_blocking_matches_the_canonical_predicate(code: str, severity: Severi
     assert is_blocking(canonical.to_dict()) == is_blocker(canonical)
 
 
-def test_render_counts_lists_only_blockers_and_picks_the_remedy_per_code() -> None:
+def test_render_counts_lists_only_blockers_and_names_the_remedy() -> None:
     report = _report(
         {
-            "m-drift": [_finding("SNAPSHOT_DRIFT"), _finding("MISSING_EVIDENCE", "warning")],
+            "m-corrupt": [_finding("CORRUPT_JSON"), _finding("ACTOR_DRIFT", "warning")],
             "m-ident": [_finding("IDENTITY_MISSING", "warning")],
         }
     )
 
     log, summary = render(report, 1)
 
-    assert "SNAPSHOT_DRIFT x1" in log and "IDENTITY_MISSING x1" in log
+    assert "CORRUPT_JSON x1" in log and "IDENTITY_MISSING x1" in log
     assert log.count("::error title=mission-state audit::") == 2
-    assert "spec-kitty agent status materialize --mission m-drift" in log
+    assert "spec-kitty doctor mission-state --audit --mission m-corrupt" in log
     assert "spec-kitty doctor mission-state --audit --mission m-ident" in log
     assert report_mod.REPAIR_DOC in log
-    assert "MISSING_EVIDENCE" not in log and "MISSING_EVIDENCE" not in summary
+    assert "ACTOR_DRIFT" not in log and "ACTOR_DRIFT" not in summary
     assert "exit 1" in summary and "FAILED" in summary
 
 
 def test_render_of_a_clean_report_says_no_blockers() -> None:
-    log, summary = render(_report({"m": [_finding("MISSING_EVIDENCE", "warning")]}), 0)
+    log, summary = render(_report({"m": [_finding("ACTOR_DRIFT", "warning")]}), 0)
 
     assert "No blockers" in log and "No blockers" in summary
     assert "::error" not in log
@@ -124,18 +124,6 @@ def test_annotations_escape_newlines_so_a_blocker_stays_one_line() -> None:
     assert report_mod._annotation_escape("hint\n::set-env name=A::b") == "hint%0A::set-env name=A::b"
 
 
-def test_many_unrelated_drifts_get_the_reducer_hint() -> None:
-    many = _report({f"m{i}": [_finding()] for i in range(report_mod.MANY_DRIFT_THRESHOLD + 1)})
-    few = _report({f"m{i}": [_finding()] for i in range(report_mod.MANY_DRIFT_THRESHOLD)})
-
-    many_log, many_summary = render(many, 1)
-    few_log, few_summary = render(few, 1)
-
-    assert any(line.startswith("::warning title=mission-state audit::") and "#6058" in line for line in many_log.splitlines())
-    assert "#6058" in many_log and "#6058" in many_summary
-    assert "#6058" not in few_log and "#6058" not in few_summary
-
-
 def test_every_blocker_is_listed_when_under_the_size_budget() -> None:
     missions = {f"mission-{i:04d}": [_finding(detail="y" * 200)] for i in range(500)}
 
@@ -173,7 +161,7 @@ def test_main_prints_and_appends_to_the_summary_when_set_and_returns_zero(
 
     assert main([str(source), "1"]) == 0
 
-    assert "::error title=mission-state audit::m SNAPSHOT_DRIFT" in capsys.readouterr().out
+    assert "::error title=mission-state audit::m CORRUPT_JSON" in capsys.readouterr().out
     text = summary.read_text(encoding="utf-8")
     if with_summary_env:
         assert text.startswith("earlier\n") and "| `m` |" in text
@@ -190,7 +178,7 @@ def test_main_survives_an_unwritable_summary_path(tmp_path: Path, monkeypatch: p
     assert main([str(source), "1"]) == 0
 
     out = capsys.readouterr().out
-    assert "::error title=mission-state audit::m SNAPSHOT_DRIFT" in out
+    assert "::error title=mission-state audit::m CORRUPT_JSON" in out
     assert "summary could not be written" in out
 
 
@@ -266,7 +254,7 @@ def test_a_report_without_repo_summary_still_lists_blockers_and_writes_the_summa
     assert main([str(source), "1"]) == 0
 
     out = capsys.readouterr().out
-    assert "::error title=mission-state audit::m SNAPSHOT_DRIFT" in out and "::warning::" not in out
+    assert "::error title=mission-state audit::m CORRUPT_JSON" in out and "::warning::" not in out
     text = summary.read_text(encoding="utf-8")
     assert "| `m` |" in text and "? Missions, ? with blockers, ? errors." in text
     assert "None" not in text

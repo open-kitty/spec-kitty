@@ -96,17 +96,11 @@ def _seed_event() -> StatusEvent:
 
 def _seed_planned_on_coord(repo: Path) -> None:
     """Coord topology: the status log is seeded on the coordination branch."""
-    from specify_cli.coordination.status_service import (
-        EventLogWriteContract,
-        append_event_stream_log,
-    )
+    from tests._support.status_seed import seed_status_events
 
     worktree = repo / ".worktrees" / "seed-coord"
     _git(repo, "worktree", "add", "-q", str(worktree), COORD_BRANCH)
-    append_event_stream_log(
-        EventLogWriteContract.coordination_transaction_append(worktree / "kitty-specs" / MISSION_DIRNAME),
-        [_seed_event()],
-    )
+    seed_status_events(worktree / "kitty-specs" / MISSION_DIRNAME, [_seed_event()])
     _git(worktree, "add", "-A")
     _git(worktree, "commit", "-q", "-m", "seed genesis->planned")
     _git(repo, "worktree", "remove", "-f", str(worktree))
@@ -114,15 +108,9 @@ def _seed_planned_on_coord(repo: Path) -> None:
 
 def _seed_planned_on_primary(repo: Path) -> None:
     """Branch-flat topology: the status log is committed on the mission branch."""
-    from specify_cli.coordination.status_service import (
-        EventLogWriteContract,
-        append_event_stream_log,
-    )
+    from tests._support.status_seed import seed_status_events
 
-    append_event_stream_log(
-        EventLogWriteContract.primary_checkout_append(repo / "kitty-specs" / MISSION_DIRNAME),
-        [_seed_event()],
-    )
+    seed_status_events(repo / "kitty-specs" / MISSION_DIRNAME, [_seed_event()])
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "seed genesis->planned")
 

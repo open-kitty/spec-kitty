@@ -50,7 +50,7 @@ from tests.integration.test_accept_consolidate_canceled_lane_7881 import (
     _setup,
 )
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1200)]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1200)]
 
 _DEFERRED = "CLEANUP_DEFERRED_TO_CONSOLIDATE"
 

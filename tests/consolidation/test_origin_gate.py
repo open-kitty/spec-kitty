@@ -1,8 +1,7 @@
 """Rendering and wiring units of ``consolidation.origin_gate`` (#5780).
 
 The verdict engine and policy are covered by ``tests/specify_cli/git/test_origin_freshness.py``;
-these pin what the executor-side wrapper adds: lane selection inputs, the
-coordination ``local_missing`` pass-through, the refusal it raises and the warnings
+these pin what the executor-side wrapper adds: lane selection inputs, the refusal it raises and the warnings
 it returns; the executor's ``_enforce_origin_gate`` prints them and exits 1. The wrapper is exercised at its own boundary (the
 freshness check and the seam are replaced), never by reordering assertions.
 """
@@ -16,17 +15,14 @@ from typing import Any
 import pytest
 import typer
 
-from mission_runtime import MissionTopology
 from specify_cli.consolidation import executor, origin_gate
-from specify_cli.git import origin_gate as shared_gate
 from specify_cli.consolidation.state import ConsolidationState, MergeAmbiguousStateError
-from specify_cli.git.origin_freshness import FreshnessState, FreshnessVerdict, MissionFreshness, OriginFreshnessRefused
+from specify_cli.git.origin_freshness import FreshnessState, FreshnessVerdict, OriginFreshnessRefused
 from specify_cli.lanes.persistence import CorruptLanesError
 
 pytestmark = pytest.mark.fast
 
 _SLUG = "terminus-01M5001A"
-_COORD = "kitty/mission-terminus-01M5001A"
 _LANE = "kitty/mission-terminus-01M5001A-lane-a"
 
 
@@ -57,31 +53,25 @@ def console() -> _Outcome:
 
 @pytest.fixture
 def stub(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> SimpleNamespace:
-    """Boundary stubs: the freshness check result, topology, record presence and checkout holder."""
+    """Boundary stubs: the lanes selected and their freshness verdicts."""
     state = SimpleNamespace(
-        freshness=MissionFreshness(evidence=_verdict(_COORD, FreshnessState.UP_TO_DATE), lanes=[]),
-        coordination=False,
-        record=False,
-        holders=[],
+        verdicts=[_verdict(_LANE, FreshnessState.UP_TO_DATE)],
         calls=[],
         resume_flags=[],
     )
 
-    def fake_check(repo: Path, slug: str, *, lane_branches: list[str], owned: object = None) -> MissionFreshness:
-        state.calls.append(list(lane_branches))
-        result: MissionFreshness = state.freshness
-        return result
+    def fake_check(repo: Path, branches: list[str]) -> list[FreshnessVerdict]:
+        state.calls.append(list(branches))
+        verdicts: list[FreshnessVerdict] = state.verdicts
+        return verdicts
 
-    monkeypatch.setattr(shared_gate, "check_mission_branches", fake_check)
+    monkeypatch.setattr(origin_gate, "check_branches", fake_check)
 
     def fake_lane_branches(seam: object, *, resume: bool) -> list[str]:
         state.resume_flags.append(resume)
         return [_LANE]
 
     monkeypatch.setattr(origin_gate, "origin_lane_branches", fake_lane_branches)
-    monkeypatch.setattr(shared_gate, "resolve_topology", lambda repo, slug: MissionTopology.COORD if state.coordination else MissionTopology.LANES)
-    monkeypatch.setattr(origin_gate, "merge_record_may_exist", lambda seam: state.record)
-    monkeypatch.setattr(shared_gate, "worktrees_with_branch_checked_out", lambda repo, branch: state.holders)
     monkeypatch.delenv("SPEC_KITTY_ORIGIN_CHECK", raising=False)
     return state
 
@@ -101,47 +91,23 @@ def test_up_to_date_checks_once_and_prints_nothing(stub: SimpleNamespace, consol
     assert console.lines == []
 
 
-def test_stale_status_evidence_refusal_names_the_pull_in_the_holding_checkout(stub: SimpleNamespace, console: _Outcome, tmp_path: Path) -> None:
-    stub.freshness = MissionFreshness(evidence=_verdict(_COORD, FreshnessState.BEHIND, behind=2), lanes=[])
-    stub.holders = [tmp_path / "coord-wt"]
+def test_a_stale_lane_refuses(stub: SimpleNamespace, console: _Outcome, tmp_path: Path) -> None:
+    stub.verdicts = [_verdict(_LANE, FreshnessState.BEHIND, behind=2)]
     _run(tmp_path, console)
     assert console.refused
-    assert console.text.startswith("ORIGIN_STATUS_STALE")
-    assert f"git -C {tmp_path / 'coord-wt'} pull origin {_COORD}" in console.text
+    assert console.text.startswith(f"ORIGIN_LANE_STALE: {_LANE}")
 
 
-def test_a_persisted_merge_record_is_threaded_into_the_remedy(stub: SimpleNamespace, console: _Outcome, tmp_path: Path) -> None:
-    stub.freshness = MissionFreshness(evidence=_verdict(_COORD, FreshnessState.BEHIND, behind=1), lanes=[])
-    stub.record = True
-    _run(tmp_path, console)
-    assert console.refused
-    assert "spec-kitty consolidate --abort" in console.text
-
-
-def test_non_coordination_evidence_missing_locally_refuses(stub: SimpleNamespace, console: _Outcome, tmp_path: Path) -> None:
-    stub.freshness = MissionFreshness(evidence=_verdict("develop", FreshnessState.LOCAL_MISSING), lanes=[])
-    stub.coordination = False
-    _run(tmp_path, console)
-    assert console.refused
-    assert "ORIGIN_STATUS_STALE" in console.text
-
-
-def test_coordination_pass_through_still_refuses_a_stale_lane(stub: SimpleNamespace, console: _Outcome, tmp_path: Path) -> None:
-    stub.freshness = MissionFreshness(
-        evidence=_verdict(_COORD, FreshnessState.LOCAL_MISSING),
-        lanes=[_verdict(_LANE, FreshnessState.DIVERGED, behind=1)],
-    )
-    stub.coordination = True
-    _run(tmp_path, console)
-    assert console.refused
-    assert "ORIGIN_LANE_STALE" in console.text
-    assert "ORIGIN_STATUS_STALE" not in console.text
+def test_off_contacts_nothing_and_says_so(stub: SimpleNamespace, console: _Outcome, tmp_path: Path) -> None:
+    _run(tmp_path, console, "off")
+    assert stub.calls == []
+    assert len(console.lines) == 1 and "no remote was contacted" in console.text
 
 
 def test_the_origin_check_flag_is_threaded_through_to_the_policy(stub: SimpleNamespace, console: _Outcome, tmp_path: Path) -> None:
-    stub.freshness = MissionFreshness(evidence=_verdict(_COORD, FreshnessState.BEHIND, behind=3), lanes=[])
+    stub.verdicts = [_verdict(_LANE, FreshnessState.BEHIND, behind=3)]
     _run(tmp_path, console, "warn")
-    assert "ORIGIN_STATUS_STALE" in console.text
+    assert "ORIGIN_LANE_STALE" in console.text
     assert "source: flag" in console.text
     assert "continuing" in console.text
 
@@ -230,7 +196,7 @@ def printer(monkeypatch: pytest.MonkeyPatch) -> _Printer:
 
 
 def test_executor_prints_the_refusal_and_exits_one(monkeypatch: pytest.MonkeyPatch, printer: _Printer, tmp_path: Path) -> None:
-    refusal = OriginFreshnessRefused("ORIGIN_STATUS_STALE", ["ORIGIN_STATUS_STALE"], [], "ORIGIN_STATUS_STALE: develop is behind")
+    refusal = OriginFreshnessRefused("ORIGIN_LANE_STALE", ["ORIGIN_LANE_STALE"], [], "ORIGIN_LANE_STALE: lane-a is behind")
 
     def refuse(*_: object) -> list[str]:
         raise refusal
@@ -239,7 +205,7 @@ def test_executor_prints_the_refusal_and_exits_one(monkeypatch: pytest.MonkeyPat
     with pytest.raises(typer.Exit) as raised:
         executor._enforce_origin_gate(tmp_path, _seam(tmp_path), None)
     assert raised.value.exit_code == 1
-    assert printer.lines == ["ORIGIN_STATUS_STALE: develop is behind"]
+    assert printer.lines == ["ORIGIN_LANE_STALE: lane-a is behind"]
 
 
 def test_executor_prints_warnings_and_continues(monkeypatch: pytest.MonkeyPatch, printer: _Printer, tmp_path: Path) -> None:

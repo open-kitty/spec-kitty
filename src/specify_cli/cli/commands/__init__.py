@@ -254,12 +254,6 @@ def _register_lint(app: typer.Typer) -> None:
     app.command(name="lint")(lint_module.lint_command)
 
 
-def _register_materialize(app: typer.Typer) -> None:
-    from . import materialize as materialize_module
-
-    app.command(name="materialize")(materialize_module.materialize)
-
-
 def _register_consolidate(app: typer.Typer) -> None:
     from . import consolidate as consolidate_module
 
@@ -441,7 +435,6 @@ _ALL_COMMAND_REGISTRARS: tuple[_CommandRegistrar, ...] = (
     _register_issue_matrix,
     _register_lifecycle,
     _register_lint,
-    _register_materialize,
     _register_consolidate,
     _register_commit_guard_hook,
     _register_merge_driver,
@@ -485,7 +478,6 @@ _COMMAND_REGISTRARS: dict[str, _CommandRegistrar] = {
     "plan": _register_lifecycle,
     "tasks": _register_lifecycle,
     "lint": _register_lint,
-    "materialize": _register_materialize,
     "consolidate": _register_consolidate,
     "commit-guard-hook": _register_commit_guard_hook,
     "merge-driver-event-log": _register_merge_driver,

@@ -24,11 +24,11 @@ if TYPE_CHECKING:
     # ``from __future__ import annotations``) needs no runtime binding.
     from specify_cli.missions._read_path_resolver import CoordState
 
-__all__ = ["Establishment", "SeedReport", "WriteLocation"]
+__all__ = ["Establishment", "WriteLocation"]
 
 
 class Establishment(enum.Enum):
-    """What :func:`~specify_cli.coordination.coord_seed.establish_coord_write_location` did.
+    """What :func:`~specify_cli.coordination.coord_write_location.establish_coord_write_location` did.
 
     Named ``WORKTREE_MATERIALIZED`` rather than bare ``MATERIALIZED`` so it
     never collides, by name, with
@@ -38,57 +38,20 @@ class Establishment(enum.Enum):
     correction "Value objects" in the WP03 prompt).
     """
 
-    #: No side effect was needed (PRIMARY kind, non-coordination topology, or
-    #: an already-MATERIALIZED surface with no pending seed).
+    #: No side effect was needed (PRIMARY kind, non-coordination topology, an
+    #: already-MATERIALIZED surface, or one whose branch holds no Mission directory yet).
     NONE = "none"
     #: An ``UNMATERIALIZED`` local-head coordination worktree was created.
     WORKTREE_MATERIALIZED = "worktree_materialized"
-    #: A pre-fix ``EMPTY`` surface was seeded from the repository-root checkout.
-    SEEDED = "seeded"
-    #: A post-fix ``EMPTY`` surface was restored from the coordination branch tip.
+    #: An ``EMPTY`` surface was restored from the coordination branch tip.
     RESTORED_FROM_BRANCH = "restored_from_branch"
-
-
-@dataclass(frozen=True, kw_only=True)
-class SeedReport:
-    """Outcome of one coordination-surface seed attempt (``specify_cli.coordination.coord_seed``, module-private).
-
-    See data-model.md section 3.
-    """
-
-    #: Mission-relative paths copied from the repository-root checkout into
-    #: the coordination Mission dir this call.
-    carried: tuple[str, ...] = ()
-    #: Repository-relative root-checkout paths reset to their committed state
-    #: (dirty-tracked) or removed (untracked) after a successful carry.
-    restored_root: tuple[str, ...] = ()
-    #: Mission-relative paths restored from the coordination branch tip
-    #: (post-fix ``EMPTY`` regression only).
-    restored_from_branch: tuple[str, ...] = ()
-    #: The commit id of the seed commit on the coordination branch, or
-    #: ``None`` when nothing was carried or the commit was refused.
-    coord_commit: str | None = None
-    #: Why the seed commit was refused: a short reason built from the commit
-    #: router result (its status and, when present, its reason). ``None`` when
-    #: the commit was applied, unchanged or not attempted.
-    commit_refused: str | None = None
-    #: Repository-relative (posix) paths, in the coordination checkout, of the
-    #: files a refused seed commit left uncommitted. Empty whenever
-    #: ``commit_refused`` is ``None``.
-    uncommitted_paths: tuple[str, ...] = ()
-    #: Human-readable warnings (conflicting non-log copies, a refused seed
-    #: commit, …) -- always logged at ``WARNING`` by the caller too.
-    warnings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, kw_only=True)
 class WriteLocation:
     """Where a write of one :class:`~mission_runtime.MissionArtifactKind` must land.
 
-    See ``contracts/write-location-accessor.md``. ``kw_only=True`` (binding
-    correction): a later field (``surface_root``, post-tasks squad P-M3)
-    after a defaulted one (``seed``) would otherwise be a ``TypeError`` under
-    plain positional dataclass field ordering.
+    See ``contracts/write-location-accessor.md``.
     """
 
     #: Absolute Mission directory to write ``kind`` files into.
@@ -102,9 +65,3 @@ class WriteLocation:
     #: ``None`` for PRIMARY-partition kinds / non-coordination topologies.
     coord_state_before: CoordState | None
     establishment: Establishment
-    #: Set whenever a seed actually ran -- ``establishment`` is then ``SEEDED``
-    #: or ``RESTORED_FROM_BRANCH``, but a seed that ran alongside a worktree
-    #: materialization (or one that carried nothing) can leave ``establishment``
-    #: at ``WORKTREE_MATERIALIZED`` or ``NONE`` with ``seed`` still populated.
-    #: ``None`` only when no seed ran.
-    seed: SeedReport | None = None

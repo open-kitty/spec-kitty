@@ -49,7 +49,7 @@ _CODE = OwnedRefusalCode.OWNED_CHECKOUT_IS_REPOSITORY_ROOT.value
 _SLUG = "owned-c2-01M5ZC20"
 _MISSION_ID = "01M5ZC20000000000000000001"
 _TARGET = "codex/owned"
-_MARK_STATUS_CONTEXT_KEYS = frozenset({"state_applied", "event_ids", "applied_wps", "destination_ref", "status_events_path", "status_snapshot_path", "dirty"})
+_MARK_STATUS_CONTEXT_KEYS = frozenset({"state_applied", "event_ids", "applied_wps", "destination_ref", "dirty"})
 
 
 def _git(root: Path, *args: str) -> str:

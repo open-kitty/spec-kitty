@@ -1107,68 +1107,6 @@ def _commit_log_via_router(mission: CoordMission, log: Path) -> CommitRouterResu
 
 
 @pytest.mark.git_repo
-def test_router_does_not_commit_a_status_row_while_a_transition_holds_the_status_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A transition holding L1 across emit -> commit keeps its row; the router refuses with an error result.
-
-    The holder takes the lock exactly as ``_emit_on_coord_then_commit`` does:
-    ``feature_status_lock(repo_root, <coord feature dir name>)``.
-    """
-    import threading
-
-    from specify_cli.coordination import status_transition as st
-    from specify_cli.status.locking import feature_status_lock
-
-    from mission_runtime import MissionArtifactKind, placement_seam
-
-    mission, log, coord = _coord_mission_with_clean_status_log(tmp_path)
-    # WP07 re-pin (coord-artifact-single-home-01M3V4BE, T038): ``status_transition.
-    # _coord_feature_dir`` is retired; the single write-location accessor is its
-    # successor.
-    coord_fd = placement_seam(mission.repo, mission.slug).write_dir(MissionArtifactKind.STATUS_STATE).path
-    assert coord_fd == log.parent
-    monkeypatch.setattr(st, "BOUNDED_STATUS_LOCK_TIMEOUT_SECONDS", 0.2)
-    head_before = _coord_head(coord)
-    ready = threading.Event()
-    release = threading.Event()
-    outcome: dict[str, str] = {}
-
-    def _transition() -> None:
-        with feature_status_lock(mission.repo, coord_fd.name, timeout=5):
-            with log.open("a", encoding="utf-8") as fh:
-                fh.write(_PENDING_TRANSITION_ROW)
-            ready.set()
-            release.wait(timeout=10)
-            try:
-                st._commit_status_artifacts_to_coord(
-                    repo_root=mission.repo,
-                    mission_slug=mission.slug,
-                    coord_worktree=coord,
-                    coord_feature_dir=coord_fd,
-                )
-                outcome["transition"] = "committed"
-            except Exception as exc:  # recorded, asserted below
-                outcome["transition"] = type(exc).__name__
-
-    holder = threading.Thread(target=_transition, name="status-transition-holder")
-    holder.start()
-    try:
-        assert ready.wait(timeout=5), "the transition never took the status lock"
-        result = _commit_log_via_router(mission, log)
-        head_while_held = _coord_head(coord)
-    finally:
-        release.set()
-        holder.join(timeout=10)
-
-    assert not holder.is_alive()
-    assert result.status == "error"
-    assert ".status.lock" in (result.diagnostic or "")
-    assert head_while_held == head_before, "the router committed the transition's row while it held the lock"
-    assert outcome["transition"] == "committed"
-    committed_log = subprocess.run(["git", "show", f"HEAD:{log.relative_to(coord).as_posix()}"], cwd=coord, check=True, capture_output=True, text=True).stdout
-    assert committed_log.endswith(_PENDING_TRANSITION_ROW)
-
-
-@pytest.mark.git_repo
 def test_router_commits_a_status_row_when_its_own_thread_already_holds_the_status_lock(tmp_path: Path) -> None:
     """The lock is re-entrant: a caller that already holds L1 is not deadlocked by the router."""
     from specify_cli.status.locking import feature_status_lock

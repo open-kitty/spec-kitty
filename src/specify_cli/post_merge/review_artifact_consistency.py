@@ -191,13 +191,6 @@ def find_rejected_review_artifact_conflicts(
     dry-run preview handed a PRIMARY dir, so the reduce read an empty status
     log and every WP looked stateless, passing a rejected review by default).
 
-    Reduces via the read-only :func:`materialize_snapshot`, NOT :func:`materialize`
-    (#2934): this is a merge-readiness *check*, so it must not mutate the working
-    tree. ``materialize`` writes ``status.json`` as a side effect; on a mission
-    whose event log is empty/absent that write orphans a derived ``status.json``
-    with no backing ``status.events.jsonl`` (the invalid state ``validate`` flags),
-    which the merge then commits alone. A gate reads; it does not persist.
-
     ``cli/commands/review/_lane_gate.py``'s ``check_wp_lanes`` (Gate 1) calls
     this same function, so it consults the event-sourced answer too, with no
     separate call needed there.

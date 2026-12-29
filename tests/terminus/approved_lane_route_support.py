@@ -64,6 +64,7 @@ from specify_cli.lanes.persistence import read_lanes_json, write_lanes_json
 from specify_cli.lanes.worktree_allocator import allocate_lane_worktree
 from specify_cli.status import StatusEvent, read_status_events, resolve_status_read
 from specify_cli.status.models import ReviewResult
+from tests._support.status_seed import start_ledger
 from tests.terminus.conftest import CoordMission, git_rev, pin_planning_commit, run_terminus
 from tests.terminus.mixed_lane_support import collapse, recorded_actor, transition
 from tests.terminus.rollback_harness import reflog_shas, state_path
@@ -308,7 +309,7 @@ def _bootstrap(tmp_path: Path, topology: Topology, mid8: str) -> tuple[CoordMiss
         (feature_dir / "tasks" / f"{wp}-work.md").write_text(_wp_file(wp), encoding="utf-8")
     for name, text in (("spec.md", "# Spec\n\nFR-001.\n"), ("plan.md", "# Plan\n"), ("tasks.md", "# Tasks\n")):
         (feature_dir / name).write_text(text, encoding="utf-8")
-    (feature_dir / "status.events.jsonl").write_text("", encoding="utf-8")
+    start_ledger(feature_dir)
     git(mission.repo, "add", f"kitty-specs/{mission.slug}")
     git(mission.repo, "commit", "-qm", f"chore({mission.slug}): bootstrap approved-lane route mission")
     git(mission.repo, "branch", mission.coord_branch)

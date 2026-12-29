@@ -963,9 +963,8 @@ def coordination_health(
             "--fix",
             help=(
                 "Repair coordination topology: materialize a missing coordination "
-                "worktree whose branch exists, remove stale `coordination_branch` "
-                "keys for never-created branches (then `migrate backfill-topology`), "
-                "and revert stranded coordination state."
+                "worktree whose branch exists, and remove stale `coordination_branch` "
+                "keys for never-created branches (then `migrate backfill-topology`)."
             ),
         ),
     ] = False,
@@ -1027,8 +1026,7 @@ def coordination_health(
     With ``--check-staleness``, also reports Gap-1 coord-branch-vs-target
     staleness (FR-008) — non-blocking either way.
 
-    With ``--mission <handle>``, scopes every per-mission check, the
-    stranded-revert markers and every ``--fix`` repair to the single mission the
+    With ``--mission <handle>``, scopes every per-mission check and every ``--fix`` repair to the single mission the
     shared resolver maps the handle to (a Mission only its Mission branch carries
     is found too). An unresolvable / ambiguous handle fails closed with exit 1.
 

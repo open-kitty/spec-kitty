@@ -269,7 +269,7 @@ def coord_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A Mission with a coordination branch (its status surface), recording the foundation software-dev whose
     ``claimed -> in_progress`` edge declares ``authority: operator``; WP01 stands in ``planned`` on the coordination branch.
     """
-    from specify_cli.coordination.status_service import EventLogWriteContract, append_event_stream_log
+    from tests._support.status_seed import seed_status_events
 
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -304,7 +304,7 @@ def coord_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     )
     worktree = repo / ".worktrees" / "seed-genesis"
     _git(repo, "worktree", "add", "-q", str(worktree), _COORD_BRANCH)
-    append_event_stream_log(EventLogWriteContract.coordination_transaction_append(worktree / "kitty-specs" / _COORD_DIRNAME), [seed])
+    seed_status_events(worktree / "kitty-specs" / _COORD_DIRNAME, [seed])
     _git(worktree, "add", "kitty-specs")
     _git(worktree, "commit", "-q", "-m", "seed genesis->planned")
     _git(repo, "worktree", "remove", "-f", str(worktree))

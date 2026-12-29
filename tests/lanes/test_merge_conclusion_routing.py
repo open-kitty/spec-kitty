@@ -19,7 +19,6 @@ from pathlib import Path
 import pytest
 
 from kernel.clock import now_utc
-from specify_cli.cli.commands.agent.workflow import _revert_coordination_commit
 from specify_cli.consolidation.config import MergeStrategy
 from specify_cli.coordination.coherence import _revert_recorded_sha
 from specify_cli.coordination.types import CommitReceipt
@@ -334,37 +333,6 @@ def test_recorded_strand_revert_honours_signing(tmp_path: Path) -> None:
 
 def _receipt(repo: Path, sha: str) -> CommitReceipt:
     return CommitReceipt(commit_sha=sha, committed_at=now_utc(), destination_ref=TARGET, worktree_root=repo, event_ids=())
-
-
-def test_lifecycle_rollback_reverts_the_commit(tmp_path: Path) -> None:
-    repo, sha = _coord_repo(tmp_path)
-
-    _revert_coordination_commit(_receipt(repo, sha))
-
-    assert _subject(repo) == 'Revert "status: recorded strand"'
-    assert _parents(repo) == [sha]
-
-
-def test_lifecycle_rollback_honours_signing(tmp_path: Path) -> None:
-    """#5197: the rollback revert no longer forces signing off; a broken signer refuses it and nothing moves."""
-    repo, sha = _coord_repo(tmp_path)
-    _break_signing(repo)
-
-    with pytest.raises(RuntimeError, match=r"commit\.gpgsign"):
-        _revert_coordination_commit(_receipt(repo, sha))
-
-    assert _out(repo, "rev-parse", "HEAD") == sha
-
-
-def test_lifecycle_rollback_failure_raises_and_keeps_the_index(tmp_path: Path) -> None:
-    repo, sha = _coord_repo(tmp_path)
-    _write(repo, "stray.txt", "operator work\n")
-
-    with pytest.raises(RuntimeError, match="failed to rollback lifecycle coordination commit after lane sync refusal"):
-        _revert_coordination_commit(_receipt(repo, sha))
-
-    assert _out(repo, "rev-parse", "HEAD") == sha
-    assert _staged(repo) == {"stray.txt"}
 
 
 # 7: worktree_allocator._merge_dependency_lane_tips -------------------------------

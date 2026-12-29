@@ -23,7 +23,7 @@ from pathlib import Path
 import pytest
 
 from specify_cli.coordination import status_transition as st
-from specify_cli.coordination.status_service import EventLogWriteContract, append_event_stream_log
+from tests._support.status_seed import seed_status_events
 from specify_cli.status.models import Lane, StatusEvent, TransitionRequest
 from tests._support.mission_definition import ensure_recorded_lifecycle
 
@@ -88,10 +88,7 @@ def _seed_planned_on_coord(repo: Path) -> None:
     worktree = repo / ".worktrees" / "seed-genesis"
     _git(repo, "worktree", "add", "-q", str(worktree), _COORD_BRANCH)
     coord_feature_dir = worktree / "kitty-specs" / _DIRNAME
-    append_event_stream_log(
-        EventLogWriteContract.coordination_transaction_append(coord_feature_dir),
-        [seed],
-    )
+    seed_status_events(coord_feature_dir, [seed])
     _git(worktree, "add", "kitty-specs")
     _git(worktree, "commit", "-q", "-m", "seed genesis->planned")
     _git(repo, "worktree", "remove", "-f", str(worktree))

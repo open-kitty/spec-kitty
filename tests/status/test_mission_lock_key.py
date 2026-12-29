@@ -26,7 +26,7 @@ from specify_cli.mission_metadata import flatten_coordination_metadata
 from specify_cli.missions._read_path_resolver import mission_write_lock_dir
 from specify_cli.status import FeatureStatusLockTimeoutError, extend_mission_write_lock_to_moved_key, mission_lock_key
 from specify_cli.status.locking import feature_status_lock, feature_status_lock_path
-from specify_cli.status.mission_write import capture_rollback_point, mission_write_lock
+from specify_cli.status.mission_write import mission_write_lock
 
 pytestmark = [pytest.mark.unit]
 
@@ -104,16 +104,6 @@ def test_write_lock_on_the_coordination_dir_takes_the_same_lock_file_as_the_prim
     with mission_write_lock(coord, repo_root=repo) as via_coord:
         pass
     assert via_primary == via_coord
-
-
-def test_capture_rollback_point_accepts_a_hold_taken_through_the_other_directory(
-    bare_coord_mission: tuple[Path, Path, Path],
-) -> None:
-    """A capture on the coordination dir under a hold on the primary dir is a hold of the same Mission (A2)."""
-    repo, primary, coord = bare_coord_mission
-    with mission_write_lock(primary, repo_root=repo):
-        point = capture_rollback_point(coord, repo_root=repo)
-    assert point.events_path.parent == coord
 
 
 # ---------------------------------------------------------------------------

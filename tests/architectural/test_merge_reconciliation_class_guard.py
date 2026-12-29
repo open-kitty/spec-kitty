@@ -112,8 +112,7 @@ def _arg_is_raw_foreign_read(call: ast.Call) -> bool:
 
     A ``source_*`` bare name, an inline ``_read_optional_bytes(...)`` call, or an
     inline ``<path>.read_bytes()/​.read_text()`` call passed straight to the write
-    is a blind copy. A reconciler call (``_union_event_logs(...)``,
-    ``_rematerialize_status_snapshot(...)``, …) is NOT one of these, so reconciled
+    is a blind copy. A reconciler call (``_union_event_logs(...)``, …) is NOT one of these, so reconciled
     writes are permitted.
     """
     if not call.args:

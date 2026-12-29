@@ -188,10 +188,10 @@ def _rolled_back_first_run(tmp_path: Path, mid8: str, monkeypatch: pytest.Monkey
     route = build_clean_lanes_mission(tmp_path, mid8)
     lane_b = route.lane_branches[LANE_B]
     before = git_rev(route.repo, lane_b)
-    calls = one_shot_gate_fail(monkeypatch)
-    seen = _observe_moves_at_gate(route, monkeypatch)
-
-    code, text = consolidate_in_process(route, "squash", monkeypatch)
+    with monkeypatch.context() as patch:
+        calls = one_shot_gate_fail(patch)
+        seen = _observe_moves_at_gate(route, patch)
+        code, text = consolidate_in_process(route, "squash", patch)
 
     assert calls == [1] and code != 0, text
     assert RECONCILIATION_VERIFIED not in text, text
@@ -200,9 +200,6 @@ def _rolled_back_first_run(tmp_path: Path, mid8: str, monkeypatch: pytest.Monkey
     assert recorded_before == before and after != before, seen
     parents = _parents(route, after)
     assert len(parents) == 2 and parents[0] == before, f"precondition: the move is a two-parent merge from before: {parents}"
-    monkeypatch.undo()
-    for key in _HARNESS_VARIABLES:
-        monkeypatch.delenv(key, raising=False)
     return route, before, after
 
 
@@ -468,7 +465,7 @@ def test_three_lane_dependent_stamp_does_not_excuse_unreviewed_merge(tmp_path: P
 @_STRATEGIES
 def test_route_lands_after_independent_re_review_lanes_topology(tmp_path: Path, strategy: Strategy) -> None:
     started = time.monotonic()
-    route = build_conflicting_lanes_mission(tmp_path, "lanes", mid8=f"01M7XL{strategy[0].upper()}T")
+    route = build_conflicting_lanes_mission(tmp_path, "lanes", mid8=f"01M7XZ{strategy[0].upper()}T")
     assert route.topology == "lanes"
     assert "coordination_branch" not in json.loads((route.mission.feature_dir / "meta.json").read_text(encoding="utf-8")), "fixture: no coordination branch"
 
@@ -489,7 +486,7 @@ def test_route_lands_after_independent_re_review_lanes_topology(tmp_path: Path, 
 
 
 def test_n1_unreviewed_hand_resolution_is_refused_lanes_topology(tmp_path: Path) -> None:
-    route = build_conflicting_lanes_mission(tmp_path, "lanes", mid8="01M7XLN1")
+    route = build_conflicting_lanes_mission(tmp_path, "lanes", mid8="01M7XZN1")
     merge = hand_merge(route, lane=LANE_B, sibling=LANE_A)
     assert SHARED_PATH in merge_own_paths(route, merge), "precondition: the merge carries content of its own"
     assert lane_of(route, "WP02") == "approved", "fixture: WP02 was never sent back"

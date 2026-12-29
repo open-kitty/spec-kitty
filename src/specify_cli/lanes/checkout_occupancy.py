@@ -230,8 +230,7 @@ def _writers_in_write_checkout(
     """The occupancy scan of :func:`in_progress_wps_in_write_checkout`, generalised to any *lanes*."""
     from specify_cli.context.mission_resolver import FsMissionResolver
     from specify_cli.core.git_ops import get_current_branch
-    from specify_cli.status import read_status_events, resolve_status_read
-    from specify_cli.status import reduce as _reduce_events
+    from specify_cli.status import materialize_status, resolve_status_read
 
     write_checkout_resolved = write_checkout.resolve()
     if write_checkout_resolved != repo_root.resolve():
@@ -252,7 +251,7 @@ def _writers_in_write_checkout(
 
         # single_branch has no coordination partition: the one status read door
         # (ADR 2026-11-06-2, #7310) reads the write checkout's log.
-        snapshot = _reduce_events(read_status_events(resolve_status_read(repo_root, mission_slug)))
+        snapshot = materialize_status(resolve_status_read(repo_root, mission_slug))
         for wp_id, wp_state in snapshot.work_packages.items():
             if wp_id not in repo_root_wp_ids or exclude == (mission_slug, wp_id):
                 continue
@@ -275,13 +274,12 @@ def _lane_mates_writing(repo_root: Path, mission_slug: str, wp_id: str, lane_wp_
     subclass ``CoordinationBranchDeleted``, a deleted coordination branch) escapes the
     advisory, as it did before the door.
     """
-    from specify_cli.status import read_status_events, resolve_status_read
-    from specify_cli.status import reduce as _reduce_events
+    from specify_cli.status import materialize_status, resolve_status_read
 
     mates = [other for other in lane_wp_ids if other != wp_id]
     if not mates:
         return []
-    snapshot = _reduce_events(read_status_events(resolve_status_read(repo_root, mission_slug)))
+    snapshot = materialize_status(resolve_status_read(repo_root, mission_slug))
     writers: list[SharedWorkspaceWriter] = []
     for other in mates:
         state = snapshot.work_packages.get(other)

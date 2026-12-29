@@ -300,7 +300,7 @@ def _coord_repo_for_transaction(tmp_path: Path) -> Path:
 
 
 def _seed_genesis_to_planned_on_coord(repo: Path) -> None:
-    from specify_cli.coordination.status_service import EventLogWriteContract, append_event_stream_log
+    from tests._support.status_seed import seed_status_events
     from specify_cli.status.models import Lane, StatusEvent
 
     seed_event = StatusEvent(
@@ -319,10 +319,7 @@ def _seed_genesis_to_planned_on_coord(repo: Path) -> None:
     worktree = repo / ".worktrees" / "seed-genesis"
     _git(repo, "worktree", "add", "-q", str(worktree), _TXN_COORD_BRANCH)
     coord_feature_dir = worktree / "kitty-specs" / _TXN_MISSION_DIRNAME
-    append_event_stream_log(
-        EventLogWriteContract.coordination_transaction_append(coord_feature_dir),
-        [seed_event],
-    )
+    seed_status_events(coord_feature_dir, [seed_event])
     _git(worktree, "add", "kitty-specs")
     _git(worktree, "commit", "-q", "-m", "seed genesis->planned")
     _git(repo, "worktree", "remove", "-f", str(worktree))

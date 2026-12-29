@@ -55,7 +55,6 @@ the parity contract).
 
 from __future__ import annotations
 
-import contextlib
 import json
 import re
 import subprocess
@@ -623,11 +622,8 @@ def _ms_emit_subtask_state(st: _MarkStatusState) -> None:
             mission_slug=st.mission_slug,
             repo_root=st.main_repo_root,
         )
-        # Same two conditions as ``emit_runtime_annotation``'s first two branches (owned, then
-        # auto_commit): exactly when it takes a transactional path the event is durable here.
-        if st.owned is not None or commit_annotation:
-            st.applied_event_ids.append(event.event_id)
-            st.applied_wps.append(wp_id)
+        st.applied_event_ids.append(event.event_id)
+        st.applied_wps.append(wp_id)
 
 
 def _ms_output(st: _MarkStatusState) -> None:
@@ -649,8 +645,6 @@ def _ms_output(st: _MarkStatusState) -> None:
                 "owned_checkout": str(st.owned.owned_root),
                 "destination_ref": st.owned.write_branch,
                 "commit_sha": head.stdout.strip() if head.returncode == 0 else None,
-                "status_events_path": str(st.status_dir / "status.events.jsonl"),
-                "status_snapshot_path": str(st.status_dir / "status.json"),
                 "event_ids": list(st.applied_event_ids),
                 "applied_wps": list(st.applied_wps),
                 "state_applied": bool(st.applied_event_ids),
@@ -667,79 +661,11 @@ def _ms_output(st: _MarkStatusState) -> None:
     _tasks._output_result(st.json_output, result, success_msg)
 
 
-def _recovery_commit_sha(error: BaseException) -> str | None:
-    """Return the first ``commit_sha`` riding *error*'s cause/context chain.
-
-    A transactional owned-mode emit may commit a recovery commit before the
-    failure surfaces, stamping the commit sha on the exception it raises —
-    possibly one or more ``raise … from`` hops down the chain. The walk is
-    cycle-safe (an exception graph that loops back on itself terminates) and
-    ignores non-string/empty ``commit_sha`` attributes.
-    """
-    cause: BaseException | None = error
-    visited_causes: set[int] = set()
-    while cause is not None and id(cause) not in visited_causes:
-        visited_causes.add(id(cause))
-        candidate_sha = getattr(cause, "commit_sha", None)
-        if isinstance(candidate_sha, str) and candidate_sha:
-            return candidate_sha
-        cause = cause.__cause__ or cause.__context__
-    return None
-
-
-def _reconstruct_applied_events(
-    owned: OwnedCheckout,
-    error: BaseException,
-    events_path: Path | None,
-) -> list[dict[str, object]]:
-    """Reconstruct which status events a failed owned mark-status applied (#3865).
-
-    Diffs the ``status.events.jsonl`` blob recorded in the recovery commit named
-    by *error*'s cause chain against the same blob in that commit's parent, so
-    the error payload reports exactly the events this command landed — never a
-    concurrent writer's. Returns ``[]`` when no recovery commit sha rides the
-    chain or *events_path* is unknown; a malformed or key-incomplete log row
-    suppresses detection wholesale rather than crashing the error path.
-    """
-    recovery_commit_sha = _recovery_commit_sha(error)
-    if recovery_commit_sha is None or events_path is None:
-        return []
-    relative_events = events_path.relative_to(owned.owned_root).as_posix()
-    committed_log = subprocess.run(
-        ["git", "show", f"{recovery_commit_sha}:{relative_events}"],
-        cwd=owned.owned_root,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        check=False,
-    )
-    parent_log = subprocess.run(
-        ["git", "show", f"{recovery_commit_sha}^:{relative_events}"],
-        cwd=owned.owned_root,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        check=False,
-    )
-    with contextlib.suppress(ValueError, KeyError):
-        parent_ids = {str(row["event_id"]) for line in parent_log.stdout.splitlines() if parent_log.returncode == 0 and line.strip() for row in (json.loads(line),)}
-        return [
-            row
-            for line in committed_log.stdout.splitlines()
-            if committed_log.returncode == 0 and line.strip()
-            for row in (json.loads(line),)
-            if str(row["event_id"]) not in parent_ids
-        ]
-    return []
-
-
 def _ms_failure_context(
     *,
     event_ids: list[str] | None = None,
     applied_wps: list[str] | None = None,
     destination_ref: str | None = None,
-    status_events_path: Path | None = None,
-    status_snapshot_path: Path | None = None,
     dirty: bool | None = None,
 ) -> dict[str, object]:
     """The owned ``mark-status`` failure ``context`` (#3865): the ONE builder of its key set.
@@ -756,8 +682,6 @@ def _ms_failure_context(
         "event_ids": event_ids,
         "applied_wps": applied_wps or [],
         "destination_ref": destination_ref,
-        "status_events_path": str(status_events_path) if status_events_path is not None else None,
-        "status_snapshot_path": str(status_snapshot_path) if status_snapshot_path is not None else None,
         "dirty": dirty,
     }
 
@@ -770,11 +694,6 @@ def _ms_report_owned_failure(st: _MarkStatusState, owned: OwnedCheckout, error: 
     ``emit_owned_refusal``: this path keeps its ``MARK_STATUS_FAILED`` fallback
     code, which the owned-refusal registry does not list.
     """
-    status_dir = st.status_dir if st.status_dir != Path() else owned.mission_dir
-    events_path = status_dir / "status.events.jsonl"
-    detected = _reconstruct_applied_events(owned, error, events_path)
-    event_ids = list(dict.fromkeys([*st.applied_event_ids, *(str(row["event_id"]) for row in detected)]))
-    applied_wps = list(dict.fromkeys([*st.applied_wps, *(str(row["wp_id"]) for row in detected if row.get("wp_id"))]))
     dirty: bool | None
     try:
         dirty = bool(status_entries(owned.owned_root, untracked=None))
@@ -784,11 +703,9 @@ def _ms_report_owned_failure(st: _MarkStatusState, owned: OwnedCheckout, error: 
         dirty = None
     error_code = getattr(error, "code", None) or getattr(error, "error_code", None) or "MARK_STATUS_FAILED"
     context = _ms_failure_context(
-        event_ids=event_ids,
-        applied_wps=applied_wps,
+        event_ids=list(st.applied_event_ids),
+        applied_wps=list(st.applied_wps),
         destination_ref=owned.write_branch,
-        status_events_path=events_path,
-        status_snapshot_path=st.status_dir / "status.json" if st.status_dir != Path() else None,
         dirty=dirty,
     )
     # Unified owned-refusal output (#5445, ADR 2026-10-27-2): human mode on

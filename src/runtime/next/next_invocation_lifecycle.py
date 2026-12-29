@@ -291,14 +291,13 @@ def _consolidated_target_dir(repo_root: Path, mission_slug: str, owned: OwnedChe
     ``None`` too: the status write seam then gives the row its own outcome, as it did before the
     door answered the landed question (#7539).
     """
-    from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
     from specify_cli.coordination.surface_resolver import WorktreeRegistryUnavailable
     from mission_runtime import StatusReadPathNotFound
     from specify_cli.status import StatusReadSource, resolve_status_read
 
     try:
         surface: StatusReadSurface = resolve_status_read(repo_root, mission_slug, owned=owned)
-    except (StatusReadPathNotFound, FileNotFoundError, StatusSurfaceRefUnreadable, WorktreeRegistryUnavailable) as exc:
+    except (StatusReadPathNotFound, FileNotFoundError, WorktreeRegistryUnavailable) as exc:
         logger.debug("event log of %r: the read door cannot answer (%s); using the write seam", mission_slug, exc)
         return None
     landed_dir: Path | None = surface.path if surface.source is StatusReadSource.CONSOLIDATED_TARGET else None
@@ -405,8 +404,7 @@ def mission_event_log_write(
     from specify_cli.mission_v1.events import MISSION_EVENTS_FILE
 
     # WP09/FR-001 (kind-correct): ``mission-events.jsonl`` is an append-only
-    # per-mission event log, the same coord-aware STATUS-namespace shape as
-    # ``status.events.jsonl`` -- routed through the seam on ``STATUS_STATE``
+    # per-mission event log, a coordination-kind file -- routed through the seam on ``STATUS_STATE``
     # rather than the kind-blind resolver (NFR-001).
     repo_root_path = Path(str(repo_root)) if not isinstance(repo_root, Path) else repo_root
     try:

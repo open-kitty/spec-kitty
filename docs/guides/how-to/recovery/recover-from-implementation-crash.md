@@ -18,7 +18,7 @@ Learn how to restore a work package that is stuck in `in_progress` after an agen
 
 A WP is stuck if:
 
-- Its lane is `in_progress` in `status.events.jsonl` but no agent is running
+- Its lane is `in_progress` in `spec-kitty agent tasks status` but no agent is running
 - The worktree for the WP exists on disk but has no active process
 - `spec-kitty doctor` reports a stale claim
 

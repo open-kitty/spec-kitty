@@ -210,21 +210,29 @@ class _ClaimEventLog:
         self._feature_dir = feature_dir
         self._lanes_manifest = lanes_manifest
         self._events: Sequence[Any] | None = None
+        self._recorded: Sequence[Any] | None = None
         self._error: Exception | None = None
 
     def read(self) -> Sequence[Any] | None:
         """The events in append order, or ``None`` when the log cannot be read (then use :meth:`unreadable`)."""
         if self._events is None and self._error is None:
             # Lazy import: keeps this module import-light, as in ``build_approved_wp_set``.
-            from specify_cli.consolidation.commit_to_target_stamps import consolidation_events
-            from specify_cli.status import StoreError
+            from specify_cli.consolidation.commit_to_target_stamps import without_shared_branch_stamps
+            from specify_cli.status import StoreError, read_events
 
             try:
-                # #7578 (ruling Q8): window stamps of a shared branch are not consolidation input.
-                self._events = consolidation_events(self._feature_dir, self._lanes_manifest)
+                self._recorded = read_events(self._feature_dir)
             except StoreError as exc:
                 self._error = exc
+            else:
+                # #7578 (ruling Q8): window stamps of a shared branch are not consolidation input.
+                self._events = without_shared_branch_stamps(self._recorded, self._feature_dir, self._lanes_manifest)
         return self._events
+
+    def read_recorded(self) -> Sequence[Any] | None:
+        """The same events with every stamp as recorded, or ``None``: the planning lane's credit window is read from its own stamps (#7860)."""
+        self.read()
+        return self._recorded
 
     def unreadable(self, lane_id: str, wp_id: str) -> Unattributable:
         """The ``events_unreadable`` outcome naming *lane_id* / *wp_id* and the store error."""

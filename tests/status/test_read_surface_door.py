@@ -2,23 +2,20 @@
 
 Mission lane-worktree-model-hardening, FR-001, FR-003, FR-004, FR-061, NFR-001; ADR
 ``2026-11-06-2-one-status-read-contract``. Every fixture is a real git repository built by the
-WP04 matrix builder (no resolver is patched): the repository root checkout carries a stale
-decoy log (``planned``), the coordination branch carries the authority (three events, ending
-``in_progress``), and a registered lane worktree carries its fork-time copy.
+WP04 matrix builder (no resolver is patched). The Mission has one ledger, ending ``in_progress``,
+which every surface reads whichever checkout it names.
 """
 
 from __future__ import annotations
 
 import json
 import shutil
-import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from mission_runtime import MissionTopology
-from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
 from specify_cli.coordination.surface_resolver import CoordinationBranchDeleted
 from specify_cli.status.read_surface import (
     StatusReadSource,
@@ -34,7 +31,6 @@ from tests.status.test_status_read_matrix import (
     CWD_COORD,
     CWD_LANE,
     CWD_ROOT,
-    EMPTY,
     KITTY_SPECS,
     LANES,
     LANES_WITH_COORD,
@@ -83,7 +79,7 @@ def _empty_the_coord_worktree(mission: MatrixMission) -> None:
 
 @pytest.mark.parametrize("cwd", [CWD_ROOT, CWD_LANE])
 def test_unmaterialized_coord_reads_branch_events(tmp_path: Path, cwd: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """No coordination worktree: the door reads the 3 committed events, never the root's stale copy."""
+    """No coordination worktree: the door names the coordination branch and the status is the Mission's."""
     mission = build_matrix_mission(tmp_path, LANES_WITH_COORD, UNMATERIALIZED)
     root = _cwd_root(mission, cwd)
     monkeypatch.chdir(root)
@@ -93,7 +89,6 @@ def test_unmaterialized_coord_reads_branch_events(tmp_path: Path, cwd: str, monk
     assert surface.source is StatusReadSource.COORD_BRANCH_REF
     assert surface.ref == COORD_REF
     assert surface.path is None
-    assert surface.fallback_reason is None
     assert surface.repo_root.resolve() == mission.repo.resolve()
     assert surface.mission_dir_name == SLUG
     assert surface.topology is MissionTopology.LANES_WITH_COORD
@@ -101,7 +96,7 @@ def test_unmaterialized_coord_reads_branch_events(tmp_path: Path, cwd: str, monk
 
 
 def test_empty_coord_worktree_reads_branch(tmp_path: Path) -> None:
-    """A checked-out coordination worktree without the Mission directory still reads the branch."""
+    """A checked-out coordination worktree without the Mission directory names the branch."""
     mission = build_matrix_mission(tmp_path, LANES_WITH_COORD, UNMATERIALIZED)
     _empty_the_coord_worktree(mission)
 
@@ -114,8 +109,8 @@ def test_empty_coord_worktree_reads_branch(tmp_path: Path) -> None:
     assert snapshot.work_packages["WP01"]["lane"] == "in_progress"
 
 
-def test_materialized_coord_reads_the_worktree_file(tmp_path: Path) -> None:
-    """A materialized coordination worktree is read from its file (uncommitted appends count)."""
+def test_materialized_coord_names_the_worktree(tmp_path: Path) -> None:
+    """A materialized coordination worktree is the Mission directory the door names."""
     mission = build_matrix_mission(tmp_path, LANES_WITH_COORD, MATERIALIZED)
 
     surface = resolve_status_read(mission.repo, SLUG)
@@ -125,24 +120,6 @@ def test_materialized_coord_reads_the_worktree_file(tmp_path: Path) -> None:
     assert surface.path.resolve() == mission.coord_mission_dir.resolve()
     assert surface.ref is None
     assert _lanes(read_status_events(surface)) == ["planned", "claimed", "in_progress"]
-
-
-@pytest.mark.parametrize("coord_state", [EMPTY, UNMATERIALIZED])
-def test_preseed_window_declares_write_checkout_source(tmp_path: Path, coord_state: str) -> None:
-    """The branch exists but holds no log yet: the declared, stamped WRITE_CHECKOUT fallback."""
-    mission = build_matrix_mission(tmp_path, LANES_WITH_COORD, EMPTY)
-    if coord_state == UNMATERIALIZED:
-        assert mission.coord_worktree is not None
-        git(mission.repo, "worktree", "remove", "-f", str(mission.coord_worktree))
-
-    surface = resolve_status_read(mission.repo, SLUG)
-
-    assert surface.source is StatusReadSource.WRITE_CHECKOUT
-    assert surface.fallback_reason
-    assert surface.ref is None
-    assert surface.path is not None
-    assert surface.path.resolve() == mission.root_mission_dir.resolve()
-    assert _lanes(read_status_events(surface)) == ["planned"]
 
 
 def test_deleted_coordination_branch_raises(tmp_path: Path) -> None:
@@ -181,7 +158,6 @@ def test_write_checkout_topologies_read_the_write_checkout(tmp_path: Path, topol
     surface = resolve_status_read(_cwd_root(mission, cwd), SLUG)
 
     assert surface.source is StatusReadSource.WRITE_CHECKOUT
-    assert surface.fallback_reason is None
     assert surface.path is not None
     assert surface.path.resolve() == mission.root_mission_dir.resolve()
     assert _lanes(read_status_events(surface))[-1] == "in_progress"
@@ -233,72 +209,6 @@ def test_owned_single_branch_reads_the_owned_mission_dir(tmp_path: Path) -> None
 
 
 # ---------------------------------------------------------------------------
-# NFR-001: one batched object read per Mission per command
-# ---------------------------------------------------------------------------
-
-
-def test_ref_read_spawns_one_subprocess(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Resolving and then reading events, stream and snapshot spawns ONE ``git cat-file``."""
-    mission = build_matrix_mission(tmp_path, LANES_WITH_COORD, UNMATERIALIZED)
-    real_run = subprocess.run
-    object_reads: list[list[str]] = []
-
-    def _counting_run(args: Any, *pargs: Any, **kwargs: Any) -> Any:
-        if isinstance(args, (list, tuple)) and "cat-file" in [str(arg) for arg in args]:
-            object_reads.append([str(arg) for arg in args])
-        return real_run(args, *pargs, **kwargs)
-
-    monkeypatch.setattr(subprocess, "run", _counting_run)
-
-    surface = resolve_status_read(mission.repo, SLUG)
-    events = read_status_events(surface)
-    stream = read_status_stream(surface)
-    snapshot = materialize_status(surface)
-
-    assert surface.source is StatusReadSource.COORD_BRANCH_REF
-    assert len(events) == len(stream.transitions) == 3
-    assert snapshot.work_packages["WP01"]["lane"] == "in_progress"
-    assert len(object_reads) == 1, object_reads
-    assert "--batch" in object_reads[0]
-
-
-# ---------------------------------------------------------------------------
-# FR-004: a bad ref is not an absent file
-# ---------------------------------------------------------------------------
-
-
-def test_unreadable_ref_raises_never_reads_as_genesis(tmp_path: Path) -> None:
-    mission = build_matrix_mission(tmp_path, LANES_WITH_COORD, UNMATERIALIZED)
-    surface = StatusReadSurface(
-        topology=MissionTopology.LANES_WITH_COORD,
-        source=StatusReadSource.COORD_BRANCH_REF,
-        mission_dir_name=SLUG,
-        path=None,
-        repo_root=mission.repo,
-        ref="refs/heads/no-such-coordination-branch",
-        fallback_reason=None,
-    )
-
-    with pytest.raises(StatusSurfaceRefUnreadable):
-        read_status_events(surface)
-
-
-def test_absent_log_on_a_readable_ref_is_an_empty_history(tmp_path: Path) -> None:
-    mission = build_matrix_mission(tmp_path, LANES_WITH_COORD, EMPTY)
-    surface = StatusReadSurface(
-        topology=MissionTopology.LANES_WITH_COORD,
-        source=StatusReadSource.COORD_BRANCH_REF,
-        mission_dir_name=SLUG,
-        path=None,
-        repo_root=mission.repo,
-        ref=COORD_REF,
-        fallback_reason=None,
-    )
-
-    assert read_status_events(surface) == []
-
-
-# ---------------------------------------------------------------------------
 # Value-object invariants (data model §2)
 # ---------------------------------------------------------------------------
 
@@ -312,7 +222,6 @@ def test_surface_requires_exactly_one_of_path_and_ref(tmp_path: Path) -> None:
             path=tmp_path,
             repo_root=tmp_path,
             ref="refs/heads/x",
-            fallback_reason=None,
         )
     with pytest.raises(ValueError, match="exactly one"):
         StatusReadSurface(
@@ -322,7 +231,6 @@ def test_surface_requires_exactly_one_of_path_and_ref(tmp_path: Path) -> None:
             path=None,
             repo_root=tmp_path,
             ref=None,
-            fallback_reason=None,
         )
 
 
@@ -335,27 +243,6 @@ def test_surface_path_must_exist(tmp_path: Path) -> None:
             path=tmp_path / "missing",
             repo_root=tmp_path,
             ref=None,
-            fallback_reason=None,
-        )
-
-
-@pytest.mark.parametrize(
-    ("topology", "source"),
-    [
-        (MissionTopology.LANES, StatusReadSource.WRITE_CHECKOUT),
-        (MissionTopology.LANES_WITH_COORD, StatusReadSource.COORD_WORKTREE),
-    ],
-)
-def test_fallback_reason_only_on_a_coordination_write_checkout(tmp_path: Path, topology: MissionTopology, source: StatusReadSource) -> None:
-    with pytest.raises(ValueError, match="fallback_reason"):
-        StatusReadSurface(
-            topology=topology,
-            source=source,
-            mission_dir_name=SLUG,
-            path=tmp_path,
-            repo_root=tmp_path,
-            ref=None,
-            fallback_reason="pre-seed",
         )
 
 
@@ -394,9 +281,8 @@ def test_never_returns_nonexistent_path(
     elif coord_state == MATERIALIZED:
         assert surface.source is StatusReadSource.COORD_WORKTREE
     else:
-        # The EMPTY matrix cell's branch holds no log: the declared pre-seed fallback.
-        expected = StatusReadSource.WRITE_CHECKOUT if coord_state == EMPTY else StatusReadSource.COORD_BRANCH_REF
-        assert surface.source is expected
+        assert surface.source is StatusReadSource.COORD_BRANCH_REF
+        assert surface.parser_dir.resolve() == mission.root_mission_dir.resolve()
 
 
 # ---------------------------------------------------------------------------
@@ -438,8 +324,6 @@ def test_default_mission_off_its_topic_branch_reads_the_topic_branch(tmp_path: P
     mission = build_matrix_mission(tmp_path, SINGLE_BRANCH)
     _make_default(mission)
     git(mission.repo, "checkout", "-q", "-b", "second-default-create")
-    decoy = mission.root_mission_dir / "status.events.jsonl"
-    decoy.write_text("", encoding="utf-8")
 
     surface = resolve_status_read(mission.repo, SLUG)
 
@@ -470,11 +354,10 @@ def test_default_mission_topic_branch_in_another_checkout_reads_that_checkout(tm
 
 
 def _hold_topic_branch_elsewhere(mission: MatrixMission, holder: Path) -> None:
-    """Root checkout back on ``main`` with a decoy copy; *holder* checks the topic branch out."""
+    """Root checkout back on ``main`` with a leftover copy; *holder* checks the topic branch out."""
     git(mission.repo, "checkout", "-q", "main")
     git(mission.repo, "worktree", "add", "-q", str(holder), MISSION_BRANCH)
     shutil.copytree(holder / KITTY_SPECS / SLUG, mission.root_mission_dir, dirs_exist_ok=True)
-    (mission.root_mission_dir / "status.events.jsonl").write_text("", encoding="utf-8")
 
 
 def test_default_mission_topic_branch_held_by_a_lane_worktree_reads_the_branch(tmp_path: Path) -> None:
@@ -499,8 +382,7 @@ def test_default_mission_topic_branch_held_by_a_lane_worktree_reads_the_branch(t
 def test_default_mission_holder_without_mission_dir_reads_the_branch(tmp_path: Path) -> None:
     """Review cycle 1, N3: a holder with no Mission directory never falls back to the root's copy.
 
-    The root checkout carries an emptied decoy log; the declared source is the committed topic
-    branch, so the read sees its history, not the decoy's empty one.
+    The declared source is the topic branch, which no checkout holds with the Mission in it.
     """
     mission = build_matrix_mission(tmp_path, SINGLE_BRANCH)
     _make_default(mission)

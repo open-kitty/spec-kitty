@@ -77,10 +77,8 @@ it so), so the proof costs no legitimate restore; a move that reported none
 would be unprovable, reported ``NOT_RESTORED`` and refused at the next attempt,
 never adopted (fail closed, never restored over). The same holds for a nested
 recorder that MOVES a branch an enclosing phase already advanced: it clears the
-chain, so the enclosing phase's later advance is unproven and not recorded; the
-only nested recorder (``coord_strand._restore_and_guard_coord_coherence``) moves
-no ref. A pre-#8030 persisted ``attestation_undo`` record stays trusted as
-written. The pre-claim step windows (attestations, the coord-strand heal) are
+chain, so the enclosing phase's later advance is unproven and not recorded. A pre-#8030 persisted ``attestation_undo`` record stays trusted as
+written. The pre-claim step windows (the attestations) are
 judged by :func:`begin_attempt`, not by the phase recorder.
 
 This module takes primitives (repo root, ``ConsolidationState``, manifest) --
@@ -663,9 +661,9 @@ def _classify_live(state: ConsolidationState, branch: str, live: str, unsettled:
 
 
 def _classify_own_move(state: ConsolidationState, branch: str, own: OwnMove, live: str, unsettled: bool) -> _AttemptStart:
-    """A branch this process moved itself before the claim (heal, attestations), judged by its pre-move tip.
+    """A branch this process moved itself before the claim (attestations), judged by its pre-move tip.
 
-    Only an intent-proven attestation move is an own move (#8030); the coord-strand heal never is.
+    Only an intent-proven attestation move is an own move (#8030).
     An undoable own move (``own.undo``, #7692) is run content: from the restore target it keeps
     the target and carries the live tip as this run's post, so the rollback undoes it.
     """
@@ -1071,7 +1069,7 @@ class _RunResidue:
     """The run's :class:`ResidueContext` plus the one exemption a rollback of THIS run is owed.
 
     A rollback undoes the run's own bookkeeping, so the Mission's own status log and snapshot
-    (``status.events.jsonl`` / ``status.json``, regenerated from the events the rollback restores)
+    (``status.events.jsonl`` / ``status.json``, stored by an earlier release)
     are disposable in whatever checkout the rollback resets, under every topology. Everything else
     is the context's verdict, so another Mission's files, and every coordination-kind file of this
     Mission in a coordination worktree, still refuse (#5965 / #5966). Satisfies the
@@ -1288,11 +1286,8 @@ def _settle_outcomes(state: ConsolidationState, outcomes: Iterable[BranchOutcome
     _set_unsettled(state, unsettled)
 
 
-def _clear_bookkeeping(state: ConsolidationState, outcomes: Iterable[BranchOutcome]) -> None:
+def _clear_bookkeeping(state: ConsolidationState) -> None:
     """Reset per-attempt progress after a FULL restore; the snapshot and restore targets stay."""
-    coord_ref = state.pre_mutation_coord_ref
-    if any(o.branch == coord_ref and o.kind is BranchOutcomeKind.RESTORED for o in outcomes):
-        state.pending_coord_reconcile = None
     state.mission_number_baked = False
     state.completed_wps = []
     state.clear_reconciliation_pass()
@@ -1359,7 +1354,7 @@ def rebaseline_after_full_restore(state: ConsolidationState, outcomes: Iterable[
     """
     outcomes = tuple(outcomes)
     kept_moves = _kept_lane_moves(state, outcomes)
-    _clear_bookkeeping(state, outcomes)
+    _clear_bookkeeping(state)
 
     changed = False
     if state.pre_mutation_target_sha is not None:
@@ -1420,13 +1415,10 @@ def _coord_anchor_is_the_target(state: ConsolidationState) -> bool:
 def _resync_kept_coord_checkout(repo_root: Path, state: ConsolidationState, outcomes: Iterable[BranchOutcome], context: _RunResidue | None) -> str | None:
     """Bring the checkout of a coordination branch the rollback left in place back to its tip (#5638).
 
-    The bookkeeping byte-restore writes the pre-``done`` status bytes into the
-    coordination worktree. A RESTORED coordination branch is resynced by its
-    restore; one left in place (NOT_RESTORED, or kept by the operator) still
-    carries the committed ``done``, so its checkout would stay dirty against its
-    own HEAD and every later status write would refuse. Only toolchain residue
-    is discarded; any other change refuses the resync and the checkout is left
-    as found. The committed strand stays, recorded by the reconcile marker.
+    A RESTORED coordination branch is resynced by its restore; one left in place
+    (NOT_RESTORED, or kept by the operator) may have a checkout that lags its own
+    HEAD. Only toolchain residue is discarded; any other change refuses the resync
+    and the checkout is left as found.
 
     Residue is decided by the run's own :class:`ResidueContext` (this Mission's slug
     and stored topology, judged against each checkout's own role). Its status log and
@@ -1488,6 +1480,6 @@ def rollback_to_snapshot(repo_root: Path, state: ConsolidationState, *, target_b
         landed_ref_kept=landed_ref_kept,
     )
     if report.fully_restored:
-        _clear_bookkeeping(state, outcomes)
+        _clear_bookkeeping(state)
     save_state(state, repo_root)
     return report

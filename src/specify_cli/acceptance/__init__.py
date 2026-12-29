@@ -24,7 +24,7 @@ from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, MissionDe
 from specify_cli.mission_metadata import locked_update_meta, record_acceptance, resolve_mission_identity
 from specify_cli.status import CanonicalStatusNotFoundError
 from specify_cli.core.constants import PLAN_FILENAME, SPEC_FILENAME, TASKS_FILENAME
-from specify_cli.status import EVENTS_FILENAME, SNAPSHOT_FILENAME, StoreError
+from specify_cli.status import StoreError
 
 from specify_cli.task_utils import (
     LANES,
@@ -143,7 +143,7 @@ _DECISION_ID_MARKER = "decision_id:"
 # module constant is retired onto the single acceptable-ending authority
 # (``specify_cli.status_lanes.is_acceptable_ending``, FR-005 / directive 044).
 
-_LEGACY_NOT_DONE_LANES = ("planned", "claimed", "doing", "in_progress", "for_review")
+_LEGACY_NOT_DONE_LANES = ("planned", "claimed", "in_progress", "for_review")
 # The ``canceled`` hint (FR-003) names the WP and states that operator-authored
 # cancellation provenance is required — a synthetic cancellation (``--force``
 # with no operator ``--note``) cannot be used to skip work silently. The trailing
@@ -159,57 +159,19 @@ _ACTIONABLE_LANE_BLOCKER_HINTS = {
 
 
 def _is_accept_pipeline_own_write(path: str, *, mission_slug: str) -> bool:
-    """True when *path* is one of the accept pipeline's own convergence writes.
+    """True when *path* is ``acceptance-matrix.json`` of this Mission, the one artifact the accept pipeline writes.
 
-    Retires the former accept-owned-paths filename frozenset (IC-07g / R-014)
-    onto the shared :func:`mission_runtime.kind_for_mission_file` owner
-    classifier. The accept pipeline itself writes exactly two mission-artifact
-    files — ``acceptance-matrix.json`` (the ``ACCEPTANCE_MATRIX`` kind, written
-    by ``_check_lane_gates`` when ``mutate_matrix=True``) and ``status.json``
-    (the daemon-materialized view) — and must ignore its own writes,
-    UNCONDITIONALLY (every topology, not only under coordination), for the
-    accept ∘ accept convergence guarantee to hold (#1883).
-
-    ``status.json`` is deliberately matched by its OWN basename, not by the
-    coarse ``STATUS_STATE`` kind: that kind also carries ``status.events.jsonl``
-    (the append-only lane-state log, ``mission_runtime/artifacts.py``'s
-    ``_MISSION_FILE_KIND_BY_BASENAME``). The accept pipeline only *reads*
-    ``status.events.jsonl`` — it never appends to it (the writer is
-    ``status/store.py`` via ``move-task`` / ``mark-status``) — so it is NOT an
-    accept-pipeline own-write, and a dirty one is real, uncommitted lane-state
-    the accept gate must still block (review-cycle-1 BLOCKER 1; the retired
-    accept-owned-paths filename set never contained it either). Matching the
-    coarse kind here would silently widen the exemption past what was ever
-    excluded and reintroduce exactly the false pass this retirement must not
-    make (C6).
-
-    Also deliberately NOT the wider ``is_toolchain_generated_churn`` union:
-    that union's coord-residue leg is hardcoded to project against
-    ``MissionTopology.COORD``, so calling it unconditionally here would ALSO
-    make ``issue-matrix.md`` (the third ``ACCEPTANCE_MATRIX``-adjacent
-    placement kind, ``ISSUE_MATRIX``) benign on a FLAT mission — the same class
-    of widening, one level up. The wider, topology-gated ``ISSUE_MATRIX``
-    residue exclusion stays exactly where it was:
-    :func:`_filter_coordination_residue` below. ``mission_slug`` scopes the
-    match to the CURRENT mission only — another mission's ``status.json`` is
-    not this pipeline's own write and must still block.
+    ``_check_lane_gates`` writes it (``mutate_matrix=True``), and the pipeline must ignore its own
+    write on every topology for a repeated accept to converge (#1883). Deliberately not the wider
+    ``is_toolchain_generated_churn`` union: its coordination leg projects against
+    ``MissionTopology.COORD`` and would make ``issue-matrix.md`` benign on a flat Mission too; that
+    topology-gated exclusion stays in :func:`_filter_coordination_residue`. ``mission_slug`` scopes the
+    match to the current Mission: another Mission's file still blocks.
     """
     from mission_runtime import MissionArtifactKind, kind_for_mission_file
 
     kind = kind_for_mission_file(path, mission_slug=mission_slug)
-    if kind is MissionArtifactKind.ACCEPTANCE_MATRIX:
-        return True
-    if kind is MissionArtifactKind.STATUS_STATE:
-        basename = to_posix(path).rsplit("/", 1)[-1]
-        # Explicit ``bool`` annotation re-narrows the comparison: under this
-        # project's ``follow_imports = "skip"`` mypy config,
-        # ``SNAPSHOT_FILENAME`` (imported from the cross-module status facade)
-        # is seen as ``Any``, and ``str == Any`` types as ``Any`` rather than
-        # ``bool`` — the same cross-module-boundary pattern documented on
-        # ``mission_runtime.resolution.PlacementSeam.read_dir``.
-        is_status_snapshot: bool = basename == SNAPSHOT_FILENAME
-        return is_status_snapshot
-    return False
+    return kind is MissionArtifactKind.ACCEPTANCE_MATRIX
 
 
 def _encoding_backup_scope_prefix(
@@ -343,7 +305,7 @@ def _accept_dirty_gate(
     Six filters compose:
 
     1. **Accept-owned convergence (#1883):** the accept gate's own writes
-       (``acceptance-matrix.json`` + ``status.json``) are excluded via
+       (``acceptance-matrix.json``) are excluded via
        :func:`_is_accept_pipeline_own_write`, the shared
        :func:`mission_runtime.kind_for_mission_file` owner classifier scoped to
        exactly those two kinds (IC-07g retired the former accept-owned-paths
@@ -1191,42 +1153,40 @@ def _collect_snapshot_wps(
     implementers: dict[str, str | None] | None = None,
     generic_claimants: dict[str, str] | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """Load canonical WP states from status.events.jsonl; append issues on failure.
+    """Load the WP states the read service serves; append issues on failure.
 
     When *implementers* is given it is filled with each WP's implementer of record,
     projected by :mod:`specify_cli.status.review_roles` from the same transitions
     (#5781), so the strict gate costs no second read of the log.
     """
-    events_path = feature_dir / EVENTS_FILENAME
     _missing_msg = (
         f"No canonical state found for mission '{feature}'. "
-        "Cannot validate acceptance without status.events.jsonl. "
-        f"Run 'spec-kitty agent mission finalize-tasks --mission {feature}' to bootstrap the event log."
+        "Cannot validate acceptance without the Mission's ledger. "
+        f"Run 'spec-kitty agent mission finalize-tasks --mission {feature}' to record the work packages."
     )
-    if not events_path.exists():
-        activity_issues.append(_missing_msg)
-        return {}
-    try:
-        from specify_cli.status import reduce
-        from specify_cli.status import read_event_stream
+    from specify_cli.status import has_event_log, materialize_snapshot, read_event_stream
 
-        event_stream = read_event_stream(feature_dir)
-        snapshot = reduce(event_stream.transitions, event_stream.annotations)
+    try:
+        if not has_event_log(feature_dir):
+            activity_issues.append(_missing_msg)
+            return {}
+        snapshot = materialize_snapshot(feature_dir)
     except StoreError as exc:
-        raise AcceptanceError(f"Status event log is corrupted for mission '{feature}': {exc}") from exc
+        raise AcceptanceError(f"The status of mission '{feature}' could not be read: {exc}") from exc
     # ``snapshot`` comes from mypy-skipped status modules (#7334): the typed
     # local keeps the return honest instead of leaking ``Any``.
     work_packages: dict[str, dict[str, Any]] = snapshot.work_packages
     if not work_packages:
         activity_issues.append(_missing_msg)
+    transitions = read_event_stream(feature_dir).transitions if implementers is not None or generic_claimants is not None else []
     if implementers is not None:
         from specify_cli.status import latest_implementer_identity
 
-        implementers.update({wp_id: latest_implementer_identity(event_stream.transitions, wp_id) for wp_id in work_packages})
+        implementers.update({wp_id: latest_implementer_identity(transitions, wp_id) for wp_id in work_packages})
     if generic_claimants is not None:
         from specify_cli.status import generic_implementation_claimants
 
-        generic_claimants.update(generic_implementation_claimants(event_stream.transitions))
+        generic_claimants.update(generic_implementation_claimants(transitions))
     return work_packages
 
 
@@ -1296,7 +1256,7 @@ def _planning_read_dir(repo_root: Path, feature: str, *, owned: OwnedCheckout | 
     resolver (C-001 forbids a NEW resolver, not consuming the existing one): it is a
     thin caller of the shared chokepoint, mirroring ``mission.py::_planning_read_dir``.
 
-    The STATUS/acceptance reads (``status.events.jsonl``, acceptance-matrix) keep
+    The STATUS/acceptance reads (the served status, acceptance-matrix) keep
     using ``status_feature_dir`` with its leniency (C-002) — they are NOT routed here.
 
     coord-primary-partition-lock WP01 (T004): the final resolve routes through
@@ -1455,7 +1415,6 @@ def _primary_anchor_feature_dir(
 def _validate_wp_readiness(
     expected_wp_ids: list[str],
     snapshot_wps: dict[str, dict[str, Any]],
-    events_path: Path,
     activity_issues: list[str],
 ) -> None:
     """WPs must be at an acceptable ending for acceptance (FR-005).
@@ -1469,12 +1428,12 @@ def _validate_wp_readiness(
     cancellation provenance required" diagnostic is surfaced by
     :meth:`AcceptanceSummary.outstanding`'s lane blockers.
     """
-    if not (events_path.exists() and snapshot_wps):
+    if not snapshot_wps:
         return
     for wp_id in expected_wp_ids:
         wp_snapshot = snapshot_wps.get(wp_id)
         if wp_snapshot is None:
-            activity_issues.append(f"{wp_id}: no canonical state found in status.events.jsonl")
+            activity_issues.append(f"{wp_id}: no recorded status")
             continue
         lane = wp_snapshot.get("lane")
         if not is_acceptable_ending(str(lane), has_provenance=has_operator_provenance(wp_snapshot)):
@@ -1575,7 +1534,7 @@ def _gather_work_packages(
         if canceled_entry is not None:
             gathered.canceled_wps.append(canceled_entry)
 
-    _validate_wp_readiness(expected_wp_ids, snapshot_wps, status_feature_dir / EVENTS_FILENAME, activity_issues)
+    _validate_wp_readiness(expected_wp_ids, snapshot_wps, activity_issues)
 
     # Provenance-aware terminality for the FR-009 unchecked-task normalization
     # (T007): the lane-only view cannot see whether a ``canceled`` WP is
@@ -1657,7 +1616,7 @@ def collect_feature_summary(
 
     # FR-002 (#2085): PLANNING reads (spec/plan/tasks/research/data-model/quickstart)
     # resolve the PRIMARY surface via the WP01 kind-aware seam; the STATUS reads above
-    # (status.events.jsonl) and below (acceptance-matrix via _check_lane_gates) stay on
+    # (the served status) and below (acceptance-matrix via _check_lane_gates) stay on
     # the coord-aware status_feature_dir (C-002). The single status_feature_dir variable
     # is split per-partition WITHOUT renaming it (additive: a new planning_read_dir).
     planning_read_dir = _planning_read_dir(repo_root, primary_slug, owned=owned)

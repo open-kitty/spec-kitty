@@ -347,7 +347,6 @@ class TestMoveTaskGitValidation:
         assert output["event_id"]
         assert output["work_package_id"] == "WP01"
         assert output["to_lane"] == "for_review"
-        assert output["status_events_path"] == str(repo_root / "kitty-specs" / "017-test-feature" / "status.events.jsonl")
 
         events = read_events(repo_root / "kitty-specs" / "017-test-feature")
         assert any(event.wp_id == "WP01" and event.to_lane == Lane.FOR_REVIEW for event in events)
@@ -386,7 +385,6 @@ class TestMoveTaskGitValidation:
         assert output["work_package_id"] == "WP01"
         assert output["wp_id"] == "WP01"
         assert output["to_lane"] == "for_review"
-        assert output["status_events_path"] == str(repo_root / "kitty-specs" / "017-test-feature" / "status.events.jsonl")
         assert "persistence verification failed" in output["error"]
         assert "mission_slug=017-test-feature" in output["error"]
         assert "wp_id=WP01" in output["error"]

@@ -219,7 +219,7 @@ def _create_mission(root: Path) -> tuple[str, str]:
 def _set_lanes(root: Path, slug: str, *lanes: tuple[str, str]) -> None:
     """Record each work package's lane history (``planned`` up to the named lane) and commit it."""
     from specify_cli.status.models import Lane, StatusEvent
-    from specify_cli.status.store import append_events_atomic
+    from tests._support.status_seed import seed_status_events
 
     chain = ["planned", "claimed", "in_progress", "for_review", "in_review", "approved"]
     events: list[StatusEvent] = []
@@ -242,7 +242,7 @@ def _set_lanes(root: Path, slug: str, *lanes: tuple[str, str]) -> None:
                 )
             )
             previous = step
-    append_events_atomic(root / "kitty-specs" / slug, events)
+    seed_status_events(root / "kitty-specs" / slug, events)
     _git(root, "add", "-A")
     _git(root, "commit", "-q", "-m", "work package status")
 

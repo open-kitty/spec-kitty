@@ -10,11 +10,8 @@ import pytest
 from kernel.clock import now_utc, now_utc_iso, timedelta
 from specify_cli.status.models import InnerStateChanged, Lane, StatusEvent, WPInnerStateDelta
 from specify_cli.status.reducer import materialize_snapshot, reduce
-from specify_cli.status.store import (
-    append_annotations_atomic_verified,
-    read_event_stream,
-    read_events,
-)
+from specify_cli.status.store import read_event_stream, read_events
+from tests._support.status_seed import seed_status_events
 from specify_cli.status.work_package_lifecycle import (
     GENERIC_IMPLEMENTATION_ACTORS,
     WorkPackageClaimConflict,
@@ -60,7 +57,7 @@ def _event(
         wp_id=wp_id,
         from_lane=from_lane,
         to_lane=to_lane,
-        at=at or f"2026-04-26T10:00:0{event_id[-1]}+00:00",
+        at=at or f"2026-04-26T10:00:{int(event_id[-1], 36):02d}+00:00",
         actor=actor,
         force=False,
         execution_mode="worktree",
@@ -77,7 +74,7 @@ def _seed_reviewer_role_annotation(feature_dir: Path, *, actor: str, event_id: s
     fire; a binding-less holder (no such annotation) leaves ``role=None`` and
     degrades to ALLOW (best-effort collision).
     """
-    append_annotations_atomic_verified(
+    seed_status_events(
         feature_dir,
         [
             InnerStateChanged(

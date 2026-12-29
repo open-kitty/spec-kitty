@@ -2,28 +2,27 @@
 
 The one "has this Mission landed" signal is the reopen-aware ``merged_at`` marker
 (:func:`mission_runtime.mission_has_landed`). A Mission that landed before consolidation wrote it
-(#4090) has none. This module answers, from the Mission's own records, whether its
-status log shows a landing; the ``merged_at`` backfill and the ``COORDINATION_BRANCH_DELETED``
+(#4090) has none. This module answers, from the Mission's recorded status only, whether it
+shows a landing; the ``merged_at`` backfill and the ``COORDINATION_BRANCH_DELETED``
 remedy both ask it, so the rule exists once (operator ruling 2026-11-08):
 
-* **Holds** when every work package in the log is terminal (``done`` or ``canceled``), at least
-  one is ``done``, and no ``MissionReopened`` row is recorded, neither in that log (where Core
-  up to 3.2.7 wrote it; such a Mission has no ledger) nor in the Mission's ledger (where Core
-  writes it now, read through the Events services).
-* **Date** is the ``at`` of the latest transition to ``done`` in that log, as an aware-UTC
+* **Holds** when every recorded work package is terminal (``done`` or ``canceled``), at least
+  one is ``done``, and the Mission's ledger (read through the Events services) records no
+  ``MissionReopened`` row.
+* **Date** is the ``at`` of the latest transition to ``done``, as an aware-UTC
   ISO-8601 string (naive stamps are read as UTC).
 
 ``mission_number`` is not evidence: ``doctor mission-state --fix`` assigns it to Missions that
 never landed (#5471). Nothing here reads git history.
 
-The log is read through the status read door (:func:`~specify_cli.status.read_surface.
+The status is read through the status read door (:func:`~specify_cli.status.read_surface.
 resolve_landing_evidence_read`): the coordination surface when it still exists, the write checkout
 for a coordination-less Mission, and the target's copy once the coordination branch is gone.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -67,7 +66,7 @@ _REASONS: Mapping[LandingVerdict, str] = {
     LandingVerdict.UNFINISHED: "not every work package is done or canceled",
     LandingVerdict.NO_DONE: "no work package is done (all canceled)",
     LandingVerdict.NO_DONE_DATE: "no transition to done carries a readable timestamp",
-    LandingVerdict.UNREADABLE: "the status log or the Mission's ledger cannot be read",
+    LandingVerdict.UNREADABLE: "the status log cannot be read",
 }
 
 
@@ -137,57 +136,29 @@ def _has_done(work_packages: Mapping[str, Any]) -> bool:
     return any(isinstance(state, Mapping) and str(state.get("lane", "")) == _DONE for state in work_packages.values())
 
 
-def _is_reopened(surface: StatusReadSurface, text: str) -> bool:
-    """Whether a ``MissionReopened`` row is recorded in the log *text* or in the Mission's ledger (the module's *Holds* rule)."""
+def _is_reopened(surface: StatusReadSurface) -> bool:
+    """Whether the Mission's ledger records a ``MissionReopened`` row (read through the Events services)."""
     from specify_cli.core.constants import KITTY_SPECS_DIR
     from specify_cli.status.lifecycle import post_mission_rows
     from specify_cli.status.lifecycle_events import MISSION_REOPENED
-    from specify_cli.status.store import read_events_raw_from_text
 
-    if any(row.get("event_type") == MISSION_REOPENED for row in read_events_raw_from_text(text)):
-        return True
     mission_dir = surface.repo_root / KITTY_SPECS_DIR / surface.mission_dir_name
     return any(row.event_type == MISSION_REOPENED for row in post_mission_rows(mission_dir, surface.repo_root))
 
 
-def _evidence_from_text(parser_dir: Path, text: str | None, is_reopened: Callable[[str], bool]) -> LandingEvidence:
-    from specify_cli.status.reducer import reduce
-    from specify_cli.status.store import read_event_stream_from_text
-
-    if text is None or not text.strip():
-        return LandingEvidence(LandingVerdict.NO_STATUS_LOG)
-    if is_reopened(text):
-        return LandingEvidence(LandingVerdict.REOPENED)
-    stream = read_event_stream_from_text(parser_dir, text)
-    work_packages = reduce(stream.transitions, stream.annotations).work_packages
-    if not work_packages:
-        return LandingEvidence(LandingVerdict.NO_WORK_PACKAGES)
-    unfinished = _unfinished(work_packages)
-    if unfinished:
-        return LandingEvidence(LandingVerdict.UNFINISHED, detail=", ".join(unfinished))
-    if not _has_done(work_packages):
-        return LandingEvidence(LandingVerdict.NO_DONE)
-    merged_at = _latest_done_at(stream.transitions)
-    if merged_at is None:
-        return LandingEvidence(LandingVerdict.NO_DONE_DATE)
-    return LandingEvidence(LandingVerdict.LANDED, merged_at=merged_at)
-
-
 def _read_errors() -> tuple[type[BaseException], ...]:
     """The failures that mean "this log cannot be read", never "this Mission landed"."""
-    from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
     from specify_cli.coordination.surface_resolver import WorktreeRegistryUnavailable
-    from specify_cli.core.errors import StructuredError
     from specify_cli.core.paths import MissionMetaReadError
     from specify_cli.missions._read_path_resolver import StatusReadPathNotFound
+    from specify_cli.status.read_client import StatusReadRefused
     from specify_cli.status.store import StoreError
 
     return (
-        StatusSurfaceRefUnreadable,
         WorktreeRegistryUnavailable,
         MissionMetaReadError,
         StatusReadPathNotFound,
-        StructuredError,  # the Events services refused: launcher, address or read
+        StatusReadRefused,
         StoreError,
         OSError,
         ValueError,
@@ -195,10 +166,29 @@ def _read_errors() -> tuple[type[BaseException], ...]:
 
 
 def landing_evidence_from_surface(surface: StatusReadSurface) -> LandingEvidence:
-    """The verdict on the log at *surface* (raises the door's read errors)."""
-    from specify_cli.status.read_surface import read_status_text
+    """The verdict on the Mission at *surface* (raises the read errors, except a ledger that does not exist)."""
+    from specify_cli.status.read_client import CoreReadCode, StatusReadRefused
+    from specify_cli.status.read_surface import materialize_status, read_status_events
 
-    return _evidence_from_text(surface.parser_dir, read_status_text(surface), lambda text: _is_reopened(surface, text))
+    try:
+        work_packages = materialize_status(surface).work_packages
+    except StatusReadRefused as refusal:
+        if refusal.code is CoreReadCode.LEDGER_NOT_FOUND:
+            return LandingEvidence(LandingVerdict.NO_STATUS_LOG)
+        raise
+    if _is_reopened(surface):
+        return LandingEvidence(LandingVerdict.REOPENED)
+    if not work_packages:
+        return LandingEvidence(LandingVerdict.NO_WORK_PACKAGES)
+    unfinished = _unfinished(work_packages)
+    if unfinished:
+        return LandingEvidence(LandingVerdict.UNFINISHED, detail=", ".join(unfinished))
+    if not _has_done(work_packages):
+        return LandingEvidence(LandingVerdict.NO_DONE)
+    merged_at = _latest_done_at(read_status_events(surface))
+    if merged_at is None:
+        return LandingEvidence(LandingVerdict.NO_DONE_DATE)
+    return LandingEvidence(LandingVerdict.LANDED, merged_at=merged_at)
 
 
 def read_landing_evidence(repo_root: Path, mission: str) -> LandingEvidence:

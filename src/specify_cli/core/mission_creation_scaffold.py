@@ -24,9 +24,6 @@ from mission_runtime import (
 )
 from specify_cli.core.commit_guard import GuardCapability
 from specify_cli.git import preflight_commit
-from specify_cli.core.mission_creation_decisions import (
-    is_coordination_routed,
-)
 from specify_cli.core.owned_mission import OwnedCreateMission, OwnedCreateRoot
 from specify_cli.core.mission_creation_errors import _BOOTSTRAP_META_COMMIT_SKIPS
 from specify_cli.core.mission_creation_protected_mint import _ProtectionProbe
@@ -70,7 +67,7 @@ tasks/
 `-- README.md
 ```
 
-All WP files are stored flat in `tasks/`. Status is tracked in `status.events.jsonl`, not in WP frontmatter.
+All WP files are stored flat in `tasks/`. Status is tracked in the Mission's ledger, not in WP frontmatter.
 
 ## Work Package File Format
 
@@ -104,7 +101,7 @@ history:
 
 ## Status Tracking
 
-Status is tracked via the canonical event log (`status.events.jsonl`), not in WP frontmatter.
+Status is tracked in the Mission's ledger, not in WP frontmatter.
 Use `spec-kitty agent tasks move-task` to change WP status:
 
 ```bash
@@ -113,7 +110,7 @@ spec-kitty agent tasks move-task <WPID> --to <lane>
 
 Example:
 ```bash
-spec-kitty agent tasks move-task WP01 --to doing
+spec-kitty agent tasks move-task WP01 --to in_progress
 ```
 
 ## File Naming
@@ -177,42 +174,7 @@ def _scaffold_mission_dir(
         protection=protection,
     )
     owned_mission = owned.bind_mission(feature_dir) if owned is not None else None
-    # D6 / T031: for a coordination-routed topology, ``status.events.jsonl``
-    # (a COORD-partition kind) is never scaffolded on the target branch at
-    # all -- the coordination surface carries it from birth (see
-    # ``_materialize_and_commit_coord_create_events``). ``lanes`` /
-    # ``single_branch`` keep today's root-checkout scaffolding byte-identical
-    # (C-008).
-    #
-    # ``owned is None`` (review cycle 2, B5' ruling reversed): an OWNED
-    # coordination-topology create is a supported, ratcheted path (FR-022,
-    # ``TestFr022CoordinationTwin`` -- an owned sibling-checkout
-    # ``create --topology lanes_with_coord`` followed by ``next`` must be a
-    # non-error decision), NOT merely an operator override to refuse. An
-    # ``OwnedCreateMission`` does not satisfy the ``mission_runtime.
-    # OwnedCheckout`` contract ``placement_seam``/the coordination
-    # write-location accessor require, so ``_seed_coord_surface_for_create``
-    # already never seeds the coordination surface for an owned create
-    # (``owned is not None`` short-circuits it to ``status_dir=None``) --
-    # its ``MissionCreated``/``SpecifyStarted`` events land on
-    # ``feature_dir`` in the owned checkout instead (``_emit_create_events``'s
-    # own ``status_dir`` default). The scaffold step must therefore ALSO
-    # treat an owned create as non-coordination-routed, so
-    # ``status.events.jsonl`` is scaffolded AND included in the owned
-    # checkout's own scaffold commit exactly as at base (``e7b085d26c``) --
-    # otherwise it is written by the event emitter but never committed,
-    # leaving the owned checkout with an uncommitted/untracked log. This is
-    # a known, named residual (INV-COORD-HOME): an owned coordination
-    # create's status log lives in the owned PRIMARY dir, never the
-    # coordination surface -- follow-up tracked separately, not fixed here.
-    from specify_cli.missions._create import topology_mints_coordination_branch
-
-    coordination_routed = is_coordination_routed(mints_coordination=topology_mints_coordination_branch(topology), owned=owned is not None)
-    scaffold_paths = (
-        (feature_dir / "meta.json",)
-        + (() if coordination_routed else (feature_dir / "status.events.jsonl",))
-        + (feature_dir / "tasks" / "README.md", feature_dir / "tasks" / ".gitkeep")
-    )
+    scaffold_paths: tuple[Path, ...] = (feature_dir / "meta.json", feature_dir / "tasks" / "README.md", feature_dir / "tasks" / ".gitkeep")
     scaffold_paths += frozen_paths(definition, feature_dir)
     # Validate before scaffold writes using the same authority as safe_commit.
     # Main permits these bootstrap refusals and discloses the uncommitted
@@ -239,17 +201,6 @@ def _scaffold_mission_dir(
     tasks_dir.mkdir(exist_ok=True)
 
     (tasks_dir / ".gitkeep").touch()
-
-    # Initialize empty event log so the feature has canonical status from
-    # birth -- ONLY for a non-coordination-routed create (``is_coordination_
-    # routed`` already folds in ``owned is None`` above). An unowned
-    # coordination-routed Mission's status log is seeded straight into the
-    # coordination Mission dir instead (D6); touching one here would
-    # resurrect #5440 by giving the target-branch scaffold commit a (now
-    # stale, empty) copy to carry. An OWNED coordination-routed create keeps
-    # today's root-checkout-shaped scaffolding (INV-COORD-HOME residual).
-    if not coordination_routed:
-        (feature_dir / "status.events.jsonl").touch(exist_ok=True)
 
     tasks_readme = tasks_dir / "README.md"
     tasks_readme.write_text(

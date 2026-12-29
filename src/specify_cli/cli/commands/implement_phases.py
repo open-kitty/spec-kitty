@@ -357,7 +357,10 @@ def claim_preflight(ctx: ImplementContext, wp_id: str) -> ClaimPreflight:
         repo_root, planning_branch, auto_commit, mission_slug, ctx.mission_dir, accepts_no_auto_commit=ctx.accepts_no_auto_commit
     )
 
-    from specify_cli.status import materialize_status, resolve_status_read
+    from specify_cli.status import materialize_status, require_project_activation, resolve_status_read
+
+    # The claim's ledger row names the project; refuse before any commit or workspace.
+    require_project_activation(repo_root)
 
     # FR-003 layer 4 / FR-005: read WP-lane status through the one status read door
     # (ADR 2026-11-06-2), the declared source the status WRITE path also commits to: the

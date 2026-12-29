@@ -96,10 +96,6 @@ class Harness:
     root: Path
     calls: list[str] = field(default_factory=list)
     perform_kwargs: dict[str, Any] = field(default_factory=dict)
-    origin_gate_owned: list[object] = field(default_factory=list)
-    #: Cross-collaborator order of the origin gate and the acceptance reads.
-    #: Kept apart from ``calls``, whose exact contents other tests pin.
-    events: list[str] = field(default_factory=list)
     choose_mode_requests: list[str] = field(default_factory=list)
     verify_kwargs: dict[str, Any] = field(default_factory=dict)
     summary: SimpleNamespace = field(default_factory=lambda: _fake_summary(ok=True))
@@ -134,12 +130,10 @@ class Harness:
         return "local" if requested == "auto" else requested
 
     def collect(self, *_args: object, **_kwargs: object) -> SimpleNamespace:
-        self.events.append("collect")
         _raise_if(self.collect_error)
         return self.summary
 
     def verify(self, *_args: object, **kwargs: Any) -> SimpleNamespace:
-        self.events.append("verify")
         self.verify_kwargs = kwargs
         _raise_if(self.verify_error)
         return SimpleNamespace(baseline_merge_commit="base0", pr_merge_commit=_MERGE_COMMIT, anchor_evidence="attested")
@@ -164,13 +158,6 @@ class Harness:
         self.calls.append("residual")
         _raise_if(self.residual_error)
         return self.residual_result
-
-    def origin_gate(self, *_args: object, **kwargs: Any) -> list[str]:
-        # #5888: accept checks origin freshness before any acceptance read
-        # (#5780); a clean verdict here, so the characterised paths are unchanged.
-        self.events.append("origin_gate")
-        self.origin_gate_owned.append(kwargs.get("owned"))
-        return []
 
     def validate_ownership(self, *_args: object, **_kwargs: object) -> object | None:
         _raise_if(self.entry_error)
@@ -216,7 +203,7 @@ def harness(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Harness:
     # so it can thread the ``CommitRouterResult`` through to ``--json``/text
     # rendering; patch that name instead.
     monkeypatch.setattr(accept_module, "_run_residual_acceptance_commit", h.residual)
-    monkeypatch.setattr(accept_module, "run_origin_gate", h.origin_gate)
+    monkeypatch.setattr(accept_module, "_refuse_without_a_record_checkout", lambda _run: None)
     _patch_owned_entry(monkeypatch, h)
     return h
 
@@ -326,7 +313,6 @@ class TestReportModes:
         assert result.exit_code == 0
         payload = json.loads(result.output)
         assert payload["diagnose"] is True
-        assert payload["advisories"] == []
         assert harness.calls == []
 
     def test_diagnose_human(self, harness: Harness) -> None:
@@ -342,7 +328,7 @@ class TestReportModes:
         result = harness.invoke("--mission", _SLUG, "--mode", "checklist", json_output=json_output)
         assert result.exit_code == exit_code
         if json_output:
-            assert {"ok", "advisories"} <= _json_keys(result.output)
+            assert "ok" in _json_keys(result.output)
         assert harness.calls == []
 
     @pytest.mark.parametrize(("extra", "exit_code"), [([], 1), (["--allow-fail"], 0)], ids=["strict", "allow-fail"])
@@ -353,7 +339,7 @@ class TestReportModes:
         result = harness.invoke("--mission", _SLUG, *extra, json_output=json_output)
         assert result.exit_code == exit_code
         if json_output:
-            assert {"ok", "advisories"} <= _json_keys(result.output)
+            assert "ok" in _json_keys(result.output)
         assert harness.calls == []
 
 
@@ -365,7 +351,7 @@ class TestPerformAndFinalize:
         assert result.exit_code == 0, result.output
         assert harness.calls == ["perform_acceptance", "record_pr_merge", "residual"]
         assert harness.perform_kwargs["auto_commit"] is True
-        assert {"accepted_by", "notes", "advisories"} <= _json_keys(result.output)
+        assert {"accepted_by", "notes"} <= _json_keys(result.output)
 
     def test_happy_path_human(self, harness: Harness) -> None:
         result = harness.invoke("--mission", _SLUG, json_output=False)
@@ -661,15 +647,6 @@ class TestPerformAndFinalize:
 @pytest.mark.unit
 @pytest.mark.fast
 class TestOwnedEntry:
-    def test_origin_gate_receives_the_cli_edge_fact(self, harness: Harness, tmp_path: Path) -> None:
-        harness.owned = _fake_owned(tmp_path)
-        result = harness.invoke("--mission", _SLUG, "--owned-checkout", str(tmp_path))
-        assert result.exit_code == 0, result.output
-        assert harness.origin_gate_owned == [harness.owned]
-        # The gate runs before the first acceptance read (#5780).
-        assert harness.events[:2] == ["origin_gate", "collect"]
-        assert harness.events.count("origin_gate") == 1
-
     def test_diagnose_with_normalize_encoding_is_refused_in_owned_mode(self, harness: Harness, tmp_path: Path) -> None:
         harness.owned = _fake_owned(tmp_path)
         result = harness.invoke("--mission", _SLUG, "--owned-checkout", str(tmp_path), "--diagnose", "--normalize-encoding")

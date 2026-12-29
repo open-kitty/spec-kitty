@@ -30,7 +30,7 @@ from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import read_lanes_json
 from specify_cli.lanes.worktree_allocator import allocate_lane_worktree
 from specify_cli.status import emit_status_transition
-from specify_cli.status import store as status_store
+from specify_cli.status import emit as status_emit
 from tests._factories import make_mission
 
 __all__ = [
@@ -292,20 +292,17 @@ def wrap_everywhere(monkeypatch: pytest.MonkeyPatch, original: Callable[..., obj
 def spy_writers(monkeypatch: pytest.MonkeyPatch) -> WriteSpy:
     """Record every status-event append and every ``write_lanes_json`` call.
 
-    The status sink is the physical writer of ``status.events.jsonl``:
-    ``append_raw_rows_atomic`` (the atomic batch writer every
-    ``append_*_atomic*`` helper delegates to).
+    The status sink is the one door to the write service, ``_record_work_package_transition``.
     """
     spy = WriteSpy()
 
-    def _record_events_path(path: Path, *_args: object, **_kwargs: object) -> None:
-        if Path(path).name == EVENTS:
-            spy.status_dirs.append(Path(path).parent)
+    def _record_status_dir(feature_dir: Path, *_args: object, **_kwargs: object) -> None:
+        spy.status_dirs.append(Path(feature_dir))
 
     def _record_lanes_dir(planning_dir: Path, *_args: object, **_kwargs: object) -> None:
         spy.lanes_dirs.append(Path(planning_dir))
 
-    wrap_everywhere(monkeypatch, status_store.append_raw_rows_atomic, _record_events_path)
+    wrap_everywhere(monkeypatch, status_emit._record_work_package_transition, _record_status_dir)
     wrap_everywhere(monkeypatch, lanes_persistence.write_lanes_json, _record_lanes_dir)
     return spy
 

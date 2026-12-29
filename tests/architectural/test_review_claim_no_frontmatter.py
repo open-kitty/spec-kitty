@@ -4,7 +4,7 @@ Three invariants, each with a *firing* negative control so the gate is a real
 scan, not a tautology:
 
 1. **NFR-001** — actor/role in the claim-resolution surface come ONLY from the
-   canonical reduction, never from WP-file frontmatter (scoped to actor/role;
+   served status, never from WP-file frontmatter (scoped to actor/role;
    the ``get_wp_lane`` lane-genesis fallback is permitted and out of scope).
 2. **T006(a)** — no guard/FSM test re-asserts the role-free distinct-actor block
    (the "already claimed for review" message on the ``validate_transition`` /
@@ -59,12 +59,11 @@ def _function_source(path: Path, qualname: str) -> str:
 
 
 # The claim-resolution surface: the aggregate seam and the lifecycle re-claim,
-# plus the two reduction-backed reads they delegate to.
+# plus the served-status read they delegate to.
 _CLAIM_RESOLUTION_SURFACE: tuple[tuple[str, str], ...] = (
     ("status/aggregate.py", "MissionStatus.transition"),
     ("status/aggregate.py", "MissionStatus._resolve_current_lane"),
     ("status/work_package_lifecycle.py", "start_review_status"),
-    ("coordination/status_service.py", "wp_lane_actor_from_events"),
     ("coordination/status_transition.py", "read_current_wp_state_transactional"),
 )
 

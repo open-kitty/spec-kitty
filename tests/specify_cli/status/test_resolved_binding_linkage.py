@@ -32,7 +32,7 @@ from tests._support.status_seed import seed_status_rows
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 _MISSION_SLUG = "runtime-binding-linkage-01KXTEST"
-_MISSION_ID = "01KXTESTBINDINGLINKAGE00000"
+_MISSION_ID = "01KXTESTB1ND1NG11NKAGE0000"
 _WP_ID = "WP01"
 _INVOCATION_ID = "01ABCDEFGHJKMNPQRSTVWXYZ12"
 _OTHER_INVOCATION_ID = "01BCDEFGHJKMNPQRSTVWXYZ123"

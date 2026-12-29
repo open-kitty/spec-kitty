@@ -3049,7 +3049,7 @@ def _assert_durable_event_records_at_least(repo: Path, mission: str, wp_id: str,
     """SC-003/NFR-004 (WP05, T028, D-PLAN-13) re-pointed anchor: assert AT
     LEAST ``minimum`` distinct, durably-committed ``review_result`` event
     records exist for *wp_id* -- the authoritative durability count
-    (``emit_status_transition``/``append_events_atomic_verified`` appends),
+    (``emit_status_transition``/``seed_status_events`` appends),
     never a count of best-effort ``review-cycle-N.md`` files or a clean git
     working tree (the property WP05's demote retires). Counts DISTINCT
     ``event_id``s carrying a ``review_result`` for this WP, read straight
@@ -3076,7 +3076,7 @@ def test_sc003_durability_negative_control_dropped_event_reds(tmp_path: Path) ->
     naive re-point that always passes regardless of what actually landed
     would silently defeat SC-003; this proves it does not."""
     from specify_cli.status.models import ReviewResult
-    from specify_cli.status.store import append_events_atomic_verified
+    from tests._support.status_seed import seed_status_events
 
     repo = tmp_path
     mission = "sc003-negative-control"
@@ -3085,7 +3085,7 @@ def test_sc003_durability_negative_control_dropped_event_reds(tmp_path: Path) ->
 
     # Only ONE durable event lands (the second write is simulated as
     # "dropped" -- e.g. a crash between write and event-append).
-    append_events_atomic_verified(
+    seed_status_events(
         feature_dir,
         [
             StatusEvent(
@@ -3107,7 +3107,7 @@ def test_sc003_durability_negative_control_dropped_event_reds(tmp_path: Path) ->
         _assert_durable_event_records_at_least(repo, mission, _WP_ID, minimum=2)
 
     # Non-vacuity control: the SAME assertion is green when both records land.
-    append_events_atomic_verified(
+    seed_status_events(
         feature_dir,
         [
             StatusEvent(

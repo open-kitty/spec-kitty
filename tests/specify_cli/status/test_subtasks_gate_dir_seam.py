@@ -68,7 +68,7 @@ def _build_coord_mission_with_primary_tasks(tmp_path: Path, slug: str, tasks_md_
 
     Returns ``(repo_root, mid8, coord_husk_feature_dir)``.
     """
-    mission_id = "01ABCDEF1234567890123456"
+    mission_id = "01ABCDEF123456789012345678"
     mid8 = mission_id[:8]
     coord_branch = f"kitty/mission-{slug}-{mid8}"
     repo = _make_git_repo(tmp_path)
@@ -146,7 +146,7 @@ def test_prepare_transition_recovers_primary_when_repo_root_none(tmp_path: Path)
         request=request,
         feature_dir=coord_husk_feature_dir,
         mission_slug=slug,
-        mission_id="01ABCDEF1234567890123456",
+        mission_id="01ABCDEF123456789012345678",
         from_lane=str(Lane.IN_PROGRESS),
         lifecycle=LIFECYCLE,
     )

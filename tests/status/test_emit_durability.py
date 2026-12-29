@@ -50,7 +50,6 @@ from typing import Any
 import pytest
 
 import specify_cli.status.emit as emit_module
-import specify_cli.status._unsafe as _unsafe_module
 from specify_cli.status.emit import emit_status_transition
 from specify_cli.status.models import ReviewResult, TransitionRequest
 from specify_cli.status.reducer import event_sourced_review_result, materialize
@@ -204,26 +203,6 @@ class TestT013EventAppendIsAuthoritative:
         assert lookup.slot_present is True
         assert lookup.result == review_result
 
-    def test_durability_depends_on_the_append_not_on_a_tautology(self, feature_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Non-vacuity guard (mirrors WP05's own commit-removal mutation
-        pattern, ``test_matrix_is_sensitive_to_commit_removal``): if the
-        authoritative append is neutered, the verdict must NOT be
-        observable afterward -- proving the assertion above genuinely
-        exercises the append rather than re-reading a pre-existing state."""
-        _advance_to_in_review(feature_dir, "WP01", _MISSION_SLUG)
-
-        def _neutered_append(*_args: Any, **_kwargs: Any) -> None:
-            return None  # swallow the durability write entirely
-
-        monkeypatch.setattr(_unsafe_module, "append_event_stream_atomic_verified", _neutered_append)
-
-        _record_verdict(feature_dir, "WP01", _MISSION_SLUG, reference="PR#102")
-
-        lookup = event_sourced_review_result(feature_dir, "WP01")
-        assert lookup.slot_present is False, (
-            "the verdict should be unobservable once the authoritative append is neutered -- if it still appears, the positive assertion above was vacuous"
-        )
-
 
 # ── T012/SC-003 -- concurrent distinct verdicts are both durable ────────
 
@@ -357,26 +336,6 @@ class TestT014DurabilityStructuralGuarantees:
         _record_verdict(feature_dir, "WP01", _MISSION_SLUG, reference="PR#401")
 
         assert calls_while_locked == [], f"a subprocess call was made while the feature_status_lock was held (NFR-001 violation): {calls_while_locked}"
-
-    def test_exactly_one_authoritative_append_per_recorded_verdict(self, feature_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """NFR-004: exactly one authoritative ``emit_status_transition``
-        append occurs per recorded verdict. The best-effort ``.md`` render
-        commit is excluded from this count by construction -- this test
-        never calls into ``review/cycle.py``."""
-        _advance_to_in_review(feature_dir, "WP01", _MISSION_SLUG)
-
-        call_count = {"n": 0}
-        real_append = _unsafe_module.append_event_stream_atomic_verified
-
-        def _counting_append(*args: Any, **kwargs: Any) -> None:
-            call_count["n"] += 1
-            real_append(*args, **kwargs)
-
-        monkeypatch.setattr(_unsafe_module, "append_event_stream_atomic_verified", _counting_append)
-
-        _record_verdict(feature_dir, "WP01", _MISSION_SLUG, reference="PR#301")
-
-        assert call_count["n"] == 1, f"NFR-004 requires exactly one authoritative durability-append call per recorded verdict; observed {call_count['n']}"
 
 
 # ── T015 -- NFR-005 responsiveness ───────────────────────────────────────

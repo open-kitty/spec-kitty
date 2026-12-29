@@ -124,7 +124,7 @@ history:
 |-------|------|-------------|
 | `work_package_id` | string | WP identifier (e.g., "WP01") |
 | `title` | string | work package title |
-| `lane` | string | Current lane: `planned`, `claimed`, `in_progress`, `for_review`, `in_review`, `approved`, `done`, `blocked`, `canceled`. Alias: `doing` → `in_progress`. `approved` means review passed and merge pending; `done` means merged/integrated. |
+| `lane` | string | Current lane: `planned`, `claimed`, `in_progress`, `for_review`, `in_review`, `approved`, `done`, `blocked`, `canceled`. `approved` means review passed and merge pending; `done` means merged/integrated. |
 | `dependencies` | list | WP IDs this WP depends on |
 | `subtasks` | list | Task IDs belonging to this WP |
 | `phase` | string | Development phase |

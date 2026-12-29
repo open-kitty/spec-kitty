@@ -635,7 +635,7 @@ def _resolve_verdict_read_feature_dir(wp_path: Path) -> Path:
     ``wp_path.parent.parent``) onto the single handed-dir authority
     :func:`~specify_cli.missions._read_path_resolver.resolve_partition_read_dir`
     (#5180), shared with the implement/fix render reads and the post-merge
-    review-artifact gate. The event log (``status.events.jsonl``) is
+    review-artifact gate. Status is
     COORD-partition under a coordination topology, PRIMARY otherwise; resolving
     it through the kind-aware seam (rather than trusting the PRIMARY dir every
     caller holds) makes the read agree with wherever

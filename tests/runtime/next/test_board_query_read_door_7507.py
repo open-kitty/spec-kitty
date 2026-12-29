@@ -2,15 +2,14 @@
 
 Mission ``runtime-status-read-door-01M73HHB`` (FR-001, FR-002, FR-005, FR-006, FR-008).
 
-The #7507 cells: a non-owned coordination Mission with WP01 ``planned`` and WP02 ``for_review``
-committed on the coordination branch. With the coordination worktree **materialized** (the
-control), **empty** (the Mission directory removed from the worktree) or **unmaterialized** (the
-worktree removed), query mode reports the committed lanes, the same in all three cells. The board
+The #7507 cells: a non-owned coordination Mission with WP01 ``planned`` and WP02 ``for_review``. With
+the coordination worktree **materialized** (the control), **empty** (the Mission directory removed from
+the worktree) or **unmaterialized** (the worktree removed), query mode reports the same lanes. The board
 selector dispatches WP01 from a materialized or empty worktree and keeps today's named
 "materialize it" block for an unmaterialized one.
 
-The owned cells (DM-1): an owned coordination query on an empty or unmaterialized worktree reads
-the committed branch; the owned board on those cells keeps today's decline.
+The owned cells (DM-1): an owned coordination query on an empty or unmaterialized worktree reads the
+same status; the owned board on those cells keeps today's decline.
 
 FR-008: one door read per board decision and per query, proven with a counting spy.
 """
@@ -31,6 +30,7 @@ from runtime.next import runtime_bridge_decision_mapping as decision_mapping
 from runtime.next.runtime_bridge import query_current_state
 from specify_cli.coordination.surface_resolver import CoordinationWorktreeUnmaterialized
 import specify_cli.status as status_package
+from specify_cli.status import CoreReadCode, StatusReadRefused
 from tests.runtime._next_mission_scaffold import analysis_is_current, scaffold_coord_software_dev
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -67,9 +67,6 @@ def _coord_cell_mission(tmp_path: Path, topology: MissionTopology, cell: str) ->
         wps={"WP01": "planned", "WP02": "for_review"},
     )
     coord_root = coord_mission_dir.parent.parent
-    # Commit the coordination log so the coordination branch holds the authority.
-    _git(coord_root, "add", "-A")
-    _git(coord_root, "commit", "-q", "-m", "seed coordination log")
     if cell == EMPTY:
         shutil.rmtree(coord_mission_dir)
     elif cell == UNMATERIALIZED:
@@ -85,7 +82,7 @@ def _coord_cell_mission(tmp_path: Path, topology: MissionTopology, cell: str) ->
 
 @pytest.mark.parametrize("cell", CELLS)
 @pytest.mark.parametrize("topology", COORD_TOPOLOGIES, ids=lambda t: t.value)
-def test_query_reads_the_committed_lanes_in_every_cell(tmp_path: Path, topology: MissionTopology, cell: str) -> None:
+def test_query_reads_the_same_lanes_in_every_cell(tmp_path: Path, topology: MissionTopology, cell: str) -> None:
     """FR-001 / SC-001: the empty and unmaterialized cells report what the materialized control does."""
     repo, slug = _coord_cell_mission(tmp_path, topology, cell)
 
@@ -139,7 +136,7 @@ def test_board_keeps_the_named_block_for_an_unmaterialized_worktree(tmp_path: Pa
 
 
 def _owned_coordination_mission(tmp_path: Path, topology: MissionTopology, cell: str) -> tuple[Path, OwnedCheckout]:
-    """The WP02 owned matrix Mission (WP01 ``in_progress`` on the branch), with a finalized task board in P."""
+    """The WP02 owned matrix Mission (WP01 ``in_progress``), with a finalized task board in P."""
     from tests._factories import provision_test_charter
     from tests._support.mission_definition import record_mission_type
     from tests.status.test_read_surface_owned_coordination import _coord_worktree, _owned_only_coordination_mission
@@ -159,7 +156,7 @@ def _owned_coordination_mission(tmp_path: Path, topology: MissionTopology, cell:
 
 @pytest.mark.parametrize("cell", [EMPTY, UNMATERIALIZED])
 @pytest.mark.parametrize("topology", COORD_TOPOLOGIES, ids=lambda t: t.value)
-def test_owned_query_reads_the_committed_branch(tmp_path: Path, topology: MissionTopology, cell: str) -> None:
+def test_owned_query_reads_the_status(tmp_path: Path, topology: MissionTopology, cell: str) -> None:
     """FR-005: today the empty cell raises ``MissionNotFoundError`` and the unmaterialized cell shows no lanes."""
     repo, fact = _owned_coordination_mission(tmp_path, topology, cell)
 
@@ -204,26 +201,26 @@ def _counting(monkeypatch: pytest.MonkeyPatch, owner: Any, name: str) -> list[ob
 def test_query_reads_the_door_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cell: str) -> None:
     repo, slug = _coord_cell_mission(tmp_path, MissionTopology.COORD, cell)
     door_reads = _counting(monkeypatch, status_package, "resolve_status_read")
-    stream_reads = _counting(monkeypatch, board_status_mod, "read_status_stream")
+    status_reads = _counting(monkeypatch, board_status_mod, "materialize_status")
 
     decision = query_current_state("pedro", slug, repo, analysis_currency=analysis_is_current)
 
     assert decision.wp_id == "WP01"
     assert len(door_reads) == 1
-    assert len(stream_reads) == 1
+    assert len(status_reads) == 1
 
 
 @pytest.mark.parametrize("cell", [MATERIALIZED, EMPTY])
 def test_board_reads_the_door_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cell: str) -> None:
     repo, slug = _coord_cell_mission(tmp_path, MissionTopology.COORD, cell)
     door_reads = _counting(monkeypatch, status_package, "resolve_status_read")
-    stream_reads = _counting(monkeypatch, board_status_mod, "read_status_stream")
+    status_reads = _counting(monkeypatch, board_status_mod, "materialize_status")
 
     board = decision_mapping._resolve_wp_board_action(mission_slug=slug, repo_root=repo)
 
     assert board.wp_id == "WP01"
     assert len(door_reads) == 1
-    assert len(stream_reads) == 1
+    assert len(status_reads) == 1
 
 
 # ---------------------------------------------------------------------------
@@ -231,37 +228,18 @@ def test_board_reads_the_door_once(tmp_path: Path, monkeypatch: pytest.MonkeyPat
 # ---------------------------------------------------------------------------
 
 
-def test_board_names_an_unreadable_status_ref(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """An unreadable ref is a named block, never a traceback (FR-002)."""
-    from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
-
-    def _unreadable(*args: Any, **kwargs: Any) -> Any:
-        raise StatusSurfaceRefUnreadable(repo_root=tmp_path, ref="refs/heads/x", path="kitty-specs/m/status.events.jsonl", detail="bad object")
-
-    monkeypatch.setattr(status_package, "resolve_status_read", _unreadable)
-
-    board = decision_mapping._resolve_wp_board_action(mission_slug="m", repo_root=tmp_path)
-
-    assert board.action is None
-    assert board.blocked_reason is not None
-    assert board.blocked_reason.startswith("Status surface for mission 'm' is not readable: ")
+def _refused() -> StatusReadRefused:
+    return StatusReadRefused(CoreReadCode.SERVICE_UNREACHABLE, "the read service did not answer")
 
 
-def test_board_names_a_status_ref_that_fails_at_read_time(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A ref that resolves but cannot be read when the board reads it is the same named block.
-
-    The door resolved a surface (e.g. ``MISSION_BRANCH_REF`` with no prefetched read) and the
-    ref then fails at the board's own stream read: a deleted or unreadable Mission topic
-    branch. Before the fold the error escaped ``decide_next`` as a traceback.
-    """
-    from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
-
+def test_board_names_a_refused_status_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A read the services refuse is a named block, never a traceback out of ``decide_next`` (FR-002)."""
     repo, slug = _coord_cell_mission(tmp_path, MissionTopology.COORD, MATERIALIZED)
 
     def _unreadable(*args: Any, **kwargs: Any) -> Any:
-        raise StatusSurfaceRefUnreadable(repo_root=repo, ref="refs/heads/x", path="kitty-specs/m/status.events.jsonl", detail="bad object")
+        raise _refused()
 
-    monkeypatch.setattr(board_status_mod, "read_status_stream", _unreadable)
+    monkeypatch.setattr(board_status_mod, "materialize_status", _unreadable)
 
     board = decision_mapping._resolve_wp_board_action(mission_slug=slug, repo_root=repo)
 
@@ -269,7 +247,7 @@ def test_board_names_a_status_ref_that_fails_at_read_time(tmp_path: Path, monkey
     assert board.board_step is None
     assert board.blocked_reason is not None
     assert board.blocked_reason.startswith(f"Status surface for mission {slug!r} is not readable: ")
-    assert "bad object" in board.blocked_reason
+    assert "the read service did not answer" in board.blocked_reason
 
 
 def test_query_maps_a_mission_the_door_cannot_find(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -309,15 +287,14 @@ def test_board_names_an_unavailable_worktree_registry(tmp_path: Path, monkeypatc
 @pytest.mark.parametrize(
     ("error", "code"),
     [
-        ("ref", "STATUS_SURFACE_REF_UNREADABLE"),
-        ("remote_only", "STATUS_SURFACE_REF_REMOTE_ONLY"),
+        ("read", "EVENTS_SERVICE_UNREACHABLE"),
         ("registry", "WORKTREE_REGISTRY_UNAVAILABLE"),
     ],
 )
 def test_query_renders_an_unreadable_status_source_as_a_typed_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], error: str, code: str
 ) -> None:
-    """WP04 review F1: an unreadable ref or worktree registry in query mode is a typed error.
+    """WP04 review F1: a refused read or an unreadable worktree registry in query mode is a typed error.
 
     Before WP04 the query read an empty board here; after it, the door's error escaped
     ``next`` query mode as a traceback.
@@ -327,17 +304,13 @@ def test_query_renders_an_unreadable_status_source_as_a_typed_error(
     import typer
 
     from specify_cli.cli.commands import next_cmd
-    from specify_cli.coordination.status_service import StatusSurfaceRefRemoteOnly, StatusSurfaceRefUnreadable
     from specify_cli.coordination.surface_resolver import WorktreeRegistryUnavailable
 
     repo, slug = _coord_cell_mission(tmp_path, MissionTopology.COORD, MATERIALIZED)
 
     def _unreadable(*args: Any, **kwargs: Any) -> Any:
-        if error == "remote_only":
-            # #5287: the remote-only subtype keeps its own code through ``next`` query mode.
-            raise StatusSurfaceRefRemoteOnly(repo_root=repo, ref="refs/heads/x", path="kitty-specs/m/status.events.jsonl", branch="x", remedy="Run in order: ...")
-        if error == "ref":
-            raise StatusSurfaceRefUnreadable(repo_root=repo, ref="refs/heads/x", path="kitty-specs/m/status.events.jsonl", detail="bad object")
+        if error == "read":
+            raise _refused()
         raise WorktreeRegistryUnavailable(repo_root=repo, detail="injected worktree-list failure")
 
     monkeypatch.setattr(status_package, "resolve_status_read", _unreadable)

@@ -177,7 +177,7 @@ overlay is absent or invalid. See [Handoff Packet v1](../contracts/handoff-packe
 
 **What it does**:
 - If explicit slash-command args are provided, forwards the WP selection into the resolver-first action flow.
-- Step 1: `spec-kitty agent action implement WP## --agent <agent>` to show the prompt and move the WP to `doing`.
+- Step 1: `spec-kitty agent action implement WP## --agent <agent>` to show the prompt and move the WP to `in_progress`.
 - Step 2: `spec-kitty implement WP##` to create or reuse the execution workspace.
 - Implementation happens inside the resolved workspace path printed by the command.
 

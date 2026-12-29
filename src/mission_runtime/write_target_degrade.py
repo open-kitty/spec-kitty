@@ -186,13 +186,11 @@ def assert_coord_write_materialized(
     * ``MATERIALIZED`` → delegates to the single write authority (research D22,
       below), which re-commits a pending seed (data-model I-SEED-10) when one
       is outstanding and is otherwise a no-op;
-    * ``EMPTY`` → unchanged no-op (seeding an ``EMPTY`` surface is this gate's
-      caller's job once migrated onto :func:`~specify_cli.coordination.
-      coord_seed.establish_coord_write_location` directly; D22 narrows this
-      gate's own scope, it does not widen it);
+    * ``EMPTY`` → no-op: the caller establishes the write location
+      (:func:`~specify_cli.coordination.coord_write_location.establish_coord_write_location`),
+      which restores the surface from the branch;
     * ``UNMATERIALIZED`` with a *local head* → delegates to the single write
-      authority, which materializes, then seeds or restores as the state
-      machine decides (D22: the former "branch already carries the kind"
+      authority, which materializes the worktree (D22: the former "branch already carries the kind"
       refusal is deliberately REMOVED here — that state is the normal
       post-fix shape, not a stale/forked one).
 
@@ -208,11 +206,11 @@ def assert_coord_write_materialized(
     single decision locus for S-C" (FR-006 / #4970) and refused an
     ``UNMATERIALIZED`` local-head branch that already carried committed
     content, misclassifying a normal post-fix mission as a stale/forked head.
-    :func:`~specify_cli.coordination.coord_seed.establish_coord_write_location`
+    :func:`~specify_cli.coordination.coord_write_location.establish_coord_write_location`
     is now that single decision locus; this function is a thin delegate to it
     for the two states where a real decision is needed (``MATERIALIZED`` with
-    a possibly-pending seed, ``UNMATERIALIZED`` local-head). Any exception the
-    accessor raises (``CoordSeedForkRefused``, ``CoordinationBranchDeleted``,
+    a possibly-pending restore, ``UNMATERIALIZED`` local-head). Any exception the
+    accessor raises (``CoordinationBranchDeleted``,
     a remote-only ``CoordinationWorktreeUnmaterialized``, …) propagates
     unchanged to this function's own callers
     (``resolve_write_target_or_degrade``'s ``terminus_write`` mode,
@@ -250,7 +248,7 @@ def assert_coord_write_materialized(
     is_local_head = state is CoordState.UNMATERIALIZED and ensure_coord_branch_local_head(repo_root, coord_branch)
     if is_local_head:
         # D22 (research): the single write authority now owns this state --
-        # materialize/seed/restore via the sanctioned accessor instead of
+        # materialize/restore via the sanctioned accessor instead of
         # refusing a local head just because it already carries committed
         # content (the normal post-fix shape, not a stale/forked one). The
         # committed-content probe stays a live, informational caller here
@@ -307,13 +305,13 @@ def _delegate_to_write_location_accessor(
     Lazy import over the existing ``coordination`` outbound-ledger edge (the
     same edge :func:`resolve_write_target_or_degrade`'s own ``specify_cli.
     missions._read_path_resolver`` imports already use): importing
-    ``specify_cli.coordination.coord_seed`` at module level here would be a
+    ``specify_cli.coordination.coord_write_location`` at module level here would be a
     heavier eager edge than this gate needs for its other, non-coordination
     call sites. Any exception
-    :func:`~specify_cli.coordination.coord_seed.establish_coord_write_location`
+    :func:`~specify_cli.coordination.coord_write_location.establish_coord_write_location`
     raises propagates unchanged.
     """
-    from specify_cli.coordination.coord_seed import establish_coord_write_location
+    from specify_cli.coordination.coord_write_location import establish_coord_write_location
 
     establish_coord_write_location(repo_root, mission_slug, kind, owned=owned)
 

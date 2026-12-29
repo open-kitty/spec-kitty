@@ -225,13 +225,12 @@ def _why_unscoped(
             f"for {wp}: {planning_window_restart(wp, lanes_manifest.mission_slug, opener_recorded=_opener_recorded(repo_root, lanes_manifest, lane, wp, events))}"
             for wp in unproven
         )
-        return f"the commit that introduced the claim of {_named(unproven)} on the Mission branch cannot be proven. Recovery, {steps}"
+        return f"the recorded work window of {_named(unproven)} is not usable on the Mission branch. Recovery, {steps}"
     unended = [wp for wp in credited if walk._planning_window_ends(repo_root, lanes_manifest, (wp,), events) is None]
     if unended:
         return (
-            f"the commit that introduced the review approval of {_named(unended)} on the Mission branch cannot be proven, so the "
-            f"work after its approval cannot be told from the approved work. Commit the status events of the approval on the Mission "
-            f"branch (a work package approved again after rework needs its newest approval committed), {_RERUN}"
+            f"the review approval of {_named(unended)} recorded no head that is on the Mission branch, so the "
+            f"work after its approval cannot be told from the approved work. Have it reviewed and approved again, {_RERUN}"
         )
     if not any(owned.values()):
         return f"every planning work package's owned_files list is empty. List the paths each one changes in its owned_files, {_RERUN}"

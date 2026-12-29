@@ -54,7 +54,7 @@ from specify_cli.status.models import (
     StatusEvent,
     WPInnerStateDelta,
 )
-from specify_cli.status.store import append_annotations_atomic_verified
+from tests._support.status_seed import seed_status_events
 from tests._support.status_seed import seed_status_event
 
 pytestmark = [pytest.mark.fast]
@@ -96,7 +96,7 @@ def _seed_annotation(feature_dir: Path, *, event_id: str, wp_id: str, at: str) -
     An annotation adds a raw jsonl line but is filtered out before the reducer's
     transition count, so it must never contribute to ``event_count``.
     """
-    append_annotations_atomic_verified(
+    seed_status_events(
         feature_dir,
         [
             InnerStateChanged(

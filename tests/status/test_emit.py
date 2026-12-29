@@ -7,7 +7,6 @@ alias resolution, and pipeline ordering guarantees.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -17,7 +16,6 @@ from unittest.mock import patch
 import pytest
 
 import specify_cli.status.emit as emit_module
-import specify_cli.status._unsafe as _unsafe_module
 import specify_cli.status.transition_pipeline as _pipeline_module
 from specify_cli.status import adapters
 from specify_cli.status.emit import (
@@ -38,8 +36,9 @@ from specify_cli.status.models import (
     TransitionRequest,
     WPInnerStateDelta,
 )
-from specify_cli.status.store import EVENTS_FILENAME, read_event_stream, read_events
-from tests._support.status_seed import seed_status_event
+from specify_cli.status.reducer import materialize_snapshot
+from specify_cli.status.store import read_event_stream, read_events
+from tests._support.status_seed import seed_status_event, start_ledger
 from tests.status.conftest import seed_wp_to_planned as _seed_planned
 from tests._support.mission_definition import ensure_recorded_lifecycle
 
@@ -54,6 +53,7 @@ def feature_dir(tmp_path: Path) -> Path:
     fd.mkdir(parents=True)
     # Its Work Package moves are decided by the lifecycle its recorded definition authors (FR-005).
     ensure_recorded_lifecycle(fd)
+    start_ledger(fd)
     return fd
 
 
@@ -166,43 +166,6 @@ class TestDeriveFromLane:
         result = _derive_from_lane(feature_dir, "WP99")
         assert result == "genesis"
 
-    def test_uses_reduced_state_not_append_order(self, feature_dir: Path):
-        """Derivation uses canonical reducer order when log lines are out of order."""
-        from tests._support.status_seed import seed_status_event
-
-        # Write a later transition first, then an earlier one.
-        seed_status_event(
-            feature_dir,
-            StatusEvent(
-                event_id="01HXYZ0000000000000000OO02",
-                mission_slug="034-test-feature",
-                wp_id="WP01",
-                from_lane=Lane.CLAIMED,
-                to_lane=Lane.IN_PROGRESS,
-                at="2026-02-08T13:00:00Z",
-                actor="test-actor",
-                force=False,
-                execution_mode="worktree",
-            ),
-        )
-        seed_status_event(
-            feature_dir,
-            StatusEvent(
-                event_id="01HXYZ0000000000000000OO01",
-                mission_slug="034-test-feature",
-                wp_id="WP01",
-                from_lane=Lane.PLANNED,
-                to_lane=Lane.CLAIMED,
-                at="2026-02-08T12:00:00Z",
-                actor="test-actor",
-                force=False,
-                execution_mode="worktree",
-            ),
-        )
-
-        result = _derive_from_lane(feature_dir, "WP01")
-        assert result == "in_progress"
-
 
 # ── _build_done_evidence ─────────────────────────────────────
 
@@ -299,7 +262,7 @@ class TestLoadMissionId:
 
     def test_missing_meta_returns_none(self, feature_dir: Path) -> None:
         """Missing meta.json degrades to None instead of raising FileNotFoundError."""
-        assert not (feature_dir / "meta.json").exists()
+        (feature_dir / "meta.json").unlink()
 
         assert _load_mission_id(feature_dir) is None
 
@@ -371,30 +334,12 @@ class TestEmitStatusTransition:
         events = read_events(feature_dir)
         assert [(str(event.from_lane), str(event.to_lane)) for event in events] == [("genesis", "planned")]
 
-    def test_snapshot_materialized(self, feature_dir: Path):
-        """Snapshot file is written after successful emit."""
-        _seed_planned(feature_dir, "WP01", slug="034-test-feature")
-        emit_status_transition(
-            TransitionRequest(
-                feature_dir=feature_dir,
-                mission_slug="034-test-feature",
-                wp_id="WP01",
-                to_lane="claimed",
-                actor="claude-opus",
-            )
-        )
-
-        snapshot_path = feature_dir / "status.json"
-        assert snapshot_path.exists()
-        data = json.loads(snapshot_path.read_text(encoding="utf-8"))
-        assert data["work_packages"]["WP01"]["lane"] == "claimed"
-
     def test_transition_holds_feature_lock_through_canonical_mutation(
         self,
         feature_dir: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """Derive, append, and materialize must share the feature status lock."""
+        """Derive and record must share the feature status lock."""
         # Seed out of genesis before installing the tracking spies so the
         # observed sequence reflects only the claimed transition under test.
         _seed_planned(feature_dir, "WP01", slug="034-test-feature")
@@ -413,8 +358,7 @@ class TestEmitStatusTransition:
                 lock_state["held"] = False
 
         real_derive = emit_module._derive_from_lane
-        real_append = _unsafe_module.append_event_stream_atomic_verified
-        real_materialize = emit_module._reducer.materialize
+        real_append = emit_module._record_work_package_transition
 
         def tracking_derive(*args: object, **kwargs: object):
             if not lock_state["held"]:  # the operator-authority decision reads the state before the lock (FR-017)
@@ -427,19 +371,9 @@ class TestEmitStatusTransition:
             observed.append("append")
             return real_append(*args, **kwargs)
 
-        def tracking_materialize(*args: object, **kwargs: object):
-            assert lock_state["held"] is True
-            observed.append("materialize")
-            return real_materialize(*args, **kwargs)
-
         monkeypatch.setattr(emit_module, "feature_status_lock", tracking_lock, raising=False)
         monkeypatch.setattr(emit_module, "_derive_from_lane", tracking_derive)
-        monkeypatch.setattr(
-            _unsafe_module,
-            "append_event_stream_atomic_verified",
-            tracking_append,
-        )
-        monkeypatch.setattr(emit_module._reducer, "materialize", tracking_materialize)
+        monkeypatch.setattr(emit_module, "_record_work_package_transition", tracking_append)
 
         event = emit_status_transition(
             TransitionRequest(
@@ -453,7 +387,7 @@ class TestEmitStatusTransition:
         )
 
         assert event.to_lane == Lane.CLAIMED
-        assert observed == ["derive", "append", "materialize"]
+        assert observed == ["derive", "append"]
 
     def test_chained_transitions(self, feature_dir: Path):
         """Multiple transitions chain correctly, deriving from_lane."""
@@ -581,9 +515,7 @@ class TestEmitStatusTransition:
                 )
             )
 
-        # Verify nothing was persisted
-        events_path = feature_dir / EVENTS_FILENAME
-        assert not events_path.exists()
+        assert read_events(feature_dir) == []
 
     def test_invalid_lane_rejected(self, feature_dir: Path):
         """Unknown lane value raises TransitionError."""
@@ -642,10 +574,7 @@ class TestEmitStatusTransition:
         assert e2.from_lane == Lane.PLANNED
 
         # Both should show in snapshot
-        snapshot_path = feature_dir / "status.json"
-        data = json.loads(snapshot_path.read_text(encoding="utf-8"))
-        assert "WP01" in data["work_packages"]
-        assert "WP02" in data["work_packages"]
+        assert {"WP01", "WP02"} <= materialize_snapshot(feature_dir).work_packages.keys()
 
 
 # ── Force Transition Tests ───────────────────────────────────
@@ -713,8 +642,7 @@ class TestForceTransitions:
                     reason="some reason",
                 )
             )
-        events_path = feature_dir / EVENTS_FILENAME
-        assert not events_path.exists()
+        assert read_events(feature_dir) == []
 
     def test_force_to_done_without_evidence(self, feature_dir: Path):
         """Force bridges the evidence guard of the declared ``approved -> done`` edge."""
@@ -1165,32 +1093,7 @@ class TestPipelineOrder:
                 )
             )
 
-        events_path = feature_dir / EVENTS_FILENAME
-        assert not events_path.exists()
-        snapshot_path = feature_dir / "status.json"
-        assert not snapshot_path.exists()
-
-    def test_event_persisted_even_if_materialize_fails(self, feature_dir: Path):
-        """If materialize fails, the event is still in the JSONL log."""
-        _seed_planned(feature_dir, "WP01", slug="034-test-feature")
-        with patch(
-            "specify_cli.status.emit._reducer.materialize",
-            side_effect=OSError("disk error during materialize"),
-        ):
-            event = emit_status_transition(
-                TransitionRequest(
-                    feature_dir=feature_dir,
-                    mission_slug="034-test-feature",
-                    wp_id="WP01",
-                    to_lane="claimed",
-                    actor="agent-1",
-                )
-            )
-
-        # Event was persisted even though materialize failed (seed + claimed)
-        events = read_events(feature_dir)
-        assert len(events) == 2
-        assert events[-1].event_id == event.event_id
+        assert read_events(feature_dir) == []
 
     def test_no_legacy_bridge_in_emit(self):
         """Verify emit.py does not import legacy_bridge (it was deleted in WP05)."""
@@ -1464,7 +1367,7 @@ class TestBatchEmit:
         )
 
         assert events == []
-        assert len(read_events(feature_dir)) == 1
+        assert [event.to_lane for event in read_events(feature_dir)][-1] == Lane.IN_PROGRESS
 
     def test_batch_invalid_transition_is_rejected_without_persisting(self, feature_dir: Path) -> None:
         with pytest.raises(TransitionError, match="Illegal transition"):
@@ -1577,29 +1480,6 @@ class TestBatchEmit:
 
         assert done[-1].evidence is not None
         assert done[-1].to_lane == Lane.DONE
-
-    def test_batch_materialize_failure_keeps_persisted_events(self, feature_dir: Path, caplog: pytest.LogCaptureFixture) -> None:
-        _seed_planned(feature_dir, "WP01", slug="034-test-feature")
-        with (
-            patch.object(emit_module, "_status_fan_out"),
-            patch.object(emit_module._reducer, "materialize", side_effect=RuntimeError("boom")),
-        ):
-            events = emit_status_transition_batch(
-                [
-                    TransitionRequest(
-                        feature_dir=feature_dir,
-                        mission_slug="034-test-feature",
-                        wp_id="WP01",
-                        to_lane="claimed",
-                        actor="agent",
-                    )
-                ],
-            )
-
-        assert len(events) == 1
-        # Last persisted event is the claimed transition (after the seed).
-        assert read_events(feature_dir)[-1].to_lane == Lane.CLAIMED
-        assert "Materialization failed after batch" in caplog.text
 
 
 # ── Genesis seeds reach the status fan-out handlers ──────────────────────────
@@ -1782,7 +1662,7 @@ class TestFlatShellLockAndValidation:
 
 class TestBatchShellLock:
     def test_batch_holds_feature_lock_across_derive_prepare_and_append(self, feature_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """FR-018: ONE acquisition covers derive, prepare, append, materialize, mirror."""
+        """FR-018: ONE acquisition covers derive, prepare and the one ledger write."""
         _seed_planned(feature_dir, "WP01", slug="034-test-feature")
         state: dict[str, object] = {"held": False}
         acquisitions: list[tuple[Path, str]] = []
@@ -1796,8 +1676,7 @@ class TestBatchShellLock:
 
         real_derive = emit_module._derive_from_lane
         real_prepare = emit_module.prepare_transition
-        real_append = _unsafe_module.append_event_stream_atomic_verified
-        real_materialize = emit_module._reducer.materialize
+        real_append = emit_module._record_work_package_transition
 
         def spy(name: str, real: Callable[..., object]) -> Callable[..., object]:
             def wrapped(*args: object, **kwargs: object) -> object:
@@ -1812,8 +1691,7 @@ class TestBatchShellLock:
         monkeypatch.setattr(emit_module, "feature_status_lock", tracking_lock)
         monkeypatch.setattr(emit_module, "_derive_from_lane", spy("derive", real_derive))
         monkeypatch.setattr(emit_module, "prepare_transition", spy("prepare", real_prepare))
-        monkeypatch.setattr(_unsafe_module, "append_event_stream_atomic_verified", spy("append", real_append))
-        monkeypatch.setattr(emit_module._reducer, "materialize", spy("materialize", real_materialize))
+        monkeypatch.setattr(emit_module, "_record_work_package_transition", spy("append", real_append))
 
         with patch.object(emit_module, "_status_fan_out") as fan_out:
             events = emit_status_transition_batch(
@@ -1825,7 +1703,7 @@ class TestBatchShellLock:
 
         assert [event.to_lane for event in events] == [Lane.CLAIMED, Lane.IN_PROGRESS]
         assert acquisitions == [(feature_dir.parent.parent, feature_dir.name)]
-        assert observed == ["derive", "prepare", "prepare", "append", "materialize"]
+        assert observed == ["derive", "prepare", "prepare", "append"]
         # Fan-out fires after release, once per event.
         assert fan_out.call_count == 2
         assert state["held"] is False
@@ -1872,5 +1750,4 @@ class TestBatchShellLock:
         stream = read_event_stream(feature_dir)
         assert len(stream.annotations) == 1
         assert stream.annotations[0].at == events[0].at
-        snapshot = json.loads((feature_dir / "status.json").read_text(encoding="utf-8"))
-        assert snapshot["work_packages"]["WP01"]["lane"] == "in_progress"
+        assert materialize_snapshot(feature_dir).work_packages["WP01"]["lane"] == "in_progress"

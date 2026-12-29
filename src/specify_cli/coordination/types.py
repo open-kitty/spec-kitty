@@ -135,20 +135,6 @@ PolicyVerdict = Allowed | Refused
 
 
 @dataclass(frozen=True, kw_only=True)
-class PendingEventHandle:
-    """The receipt returned by ``BookkeepingTransaction.append_event``.
-
-    Carries ONLY the new event_id. The commit SHA does not exist yet
-    when this is returned (FR-033 cross-review correction).
-
-    Attributes:
-        event_id: The ULID assigned to the appended status event.
-    """
-
-    event_id: str
-
-
-@dataclass(frozen=True, kw_only=True)
 class CommitReceipt:
     """The receipt returned by ``BookkeepingTransaction.commit``.
 

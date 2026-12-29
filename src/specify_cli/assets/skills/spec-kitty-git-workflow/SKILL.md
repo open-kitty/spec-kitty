@@ -85,10 +85,10 @@ Can be disabled per-command with `--no-auto-commit`.
 
 ### 3. Lane Transition Auto-Commits
 
-When a WP moves to `doing` or `for_review`, Python uses the **safe-commit
+When a WP moves to `in_progress` or `for_review`, Python uses the **safe-commit
 pattern** to commit only the WP frontmatter file:
 
-- Moving to doing: `"chore: Start WP01 implementation [claude]"`
+- Moving to in_progress: `"chore: Start WP01 implementation [claude]"`
 - Moving to for_review: `"chore: Start WP01 review [claude]"`
 
 **The safe-commit pattern** prevents accidentally committing agent
@@ -197,7 +197,7 @@ auto_commit: true    # default
 
 When `true`, spec-kitty auto-commits:
 - Planning artifacts before worktree creation
-- WP frontmatter on lane transitions (doing, for_review)
+- WP frontmatter on lane transitions (in_progress, for_review)
 
 When `false`, agents must commit everything manually.
 

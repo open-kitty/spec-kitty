@@ -19,9 +19,8 @@ Mission lane-worktree-model-hardening WP05): the source decision of a status rea
 :func:`resolve_status_surface_with_anchor` delegates its decision there and only projects it to
 the legacy path form for the callers WP06/WP07 have not moved onto the door yet. The former
 loud repository-root fallback for an EMPTY coordination worktree (Option B, ADR
-``2026-06-19-1``) is gone for status reads: an empty or unmaterialized coordination worktree
-reads the committed coordination branch, and only a branch that holds no log yet takes the
-declared pre-seed fallback to the write checkout. (The coord-*deleted* case stays a hard-fail
+``2026-06-19-1``) is gone for status reads: the Mission's status is one ledger, the same from
+every checkout. (The coord-*deleted* case stays a hard-fail
 -- :class:`CoordinationBranchDeleted`, #1848 -- because a deleted branch carrying unmerged
 status is data loss, not a degraded read.)
 
@@ -1367,37 +1366,28 @@ def resolve_status_surface_with_anchor(
     * ``WRITE_CHECKOUT`` / ``COORD_WORKTREE`` / ``CONSOLIDATED_TARGET``: the surface's own
       ``status.events.jsonl``;
     * ``COORD_BRANCH_REF`` (empty or unmaterialized coordination worktree): the composed
-      coordination path (the ref has no path; the door reads the committed branch);
-    * the declared pre-seed fallback: the repository root checkout's log.
+      coordination path (the ref has no path);
 
     ``primary_anchor`` is the canonical PRIMARY Mission dir (a husk surface anchors on itself).
 
     ``for_write`` keeps the placement callers' commit-ref orientation
-    (coord-artifact-single-home-01M3V4BE WP04, FR-017): no landed check, no ref probe, never a
-    fallback to the write checkout, and no side effect.
+    (coord-artifact-single-home-01M3V4BE WP04, FR-017): no landed check and no side effect.
 
     Raises FileNotFoundError when meta.json is absent.
     Raises ValueError when meta.json is malformed.
     Raises CoordinationBranchDeleted when the coordination branch was deleted without landing.
     Raises StatusReadPathNotFound when the coord-worktree mid8 cannot be derived.
     """
-    from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
     from specify_cli.status import decide_status_read
 
     # The one read door decides the source (ADR 2026-11-06-2, WP05): root normalization
     # (lane and coordination worktree roots re-anchor; an unreadable registry fails closed),
     # the landed check before any coordination probe, the husk rule, the stored topology,
-    # the coordination state and the declared pre-seed fallback. This function only projects
+    # and the coordination state. This function only projects
     # that decision to the legacy path form its callers read until WP06/WP07 move them onto
     # the door. The loud repository-root fallback for an EMPTY coordination worktree is gone
     # (reverses coord-artifact-single-home-01M3V4BE#C-002 / #FR-017): an empty or
-    # unmaterialized coordination worktree whose branch holds the log projects to the composed
+    # unmaterialized coordination worktree projects to the composed
     # coordination path, never to the repository root checkout's copy.
-    try:
-        decision = decide_status_read(repo_root, mission_slug, topology, for_write=for_write)
-    except StatusSurfaceRefUnreadable:
-        # The door fails closed on an unreadable coordination ref; this legacy projection
-        # keeps the path it always returned (the composed coordination path) and lets its
-        # path reader see what is on disk, until its callers migrate (WP06/WP07).
-        decision = decide_status_read(repo_root, mission_slug, topology, for_write=True)
+    decision = decide_status_read(repo_root, mission_slug, topology, for_write=for_write)
     return ResolvedStatusSurface(surface_path=decision.legacy_path, primary_anchor=decision.primary_anchor)

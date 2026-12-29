@@ -10,23 +10,14 @@ Resolution (each derived anchor must be an ancestor of the tip, or it is skipped
 
 * **Tip**: the newest non-migration ``for_review`` event of the work package after its window
   opener (never the live head). Its ``policy_metadata.lane_head`` stamp
-  (``RECORDED_SUBMISSION``); else, where event commits are used (below), the commit that
-  introduced the event (``EVENT_COMMIT``); else unavailable.
+  (``RECORDED_SUBMISSION``); else unavailable.
 * **Base**: the recorded window open (``status.window_open_of``, ``RECORDED_WINDOW``); else the
-  opener event's own ``lane_head`` (``OPENER_LANE_HEAD``, lane Missions before #7403); else, where
-  event commits are used, the ``wp-base`` claim-base ref (``CLAIM_BASE_REF``) and then the commit
-  that introduced the opener event (``EVENT_COMMIT``); else unavailable.
-* **Event commits are used** on ``single_branch`` and for a work package no lane branch stamps
-  (``status.LaneHeadReading.on_own_branch`` is false: the planning lane of a ``lanes`` or
-  ``lanes_with_coord`` Mission, whose moves recorded no stamp before #8630, C-009, operator ruling
-  Q10, or a work package missing from ``lanes.json``, Q12), but only where its status events are committed on the branch its work is
-  written to. On a coordination topology that holds only when the coordination branch is the
-  planning lane's write branch (a default-settled Mission before its landing); otherwise the events
-  sit on the coordination branch, apart from the work, and the range is unavailable
-  (``not_recorded``) rather than an empty derived one. A derived planning-lane range whose commits
-  all touch only bookkeeping paths (the work package's own commits are on another branch, #7759) is
-  unavailable too (``planning_range_bookkeeping_only``). A code-lane work package never uses them:
-  its status log lives on the status branch, not its lane branch.
+  opener event's own ``lane_head`` (``OPENER_LANE_HEAD``); else unavailable.
+* **Planning lane.** Its moves are stamped at the branch its work is written to (FR-022), so its
+  range is read like any other. No commit introduces a status row, so none is looked up. A
+  planning-lane range whose commits all touch only bookkeeping paths is unavailable
+  (``planning_range_bookkeeping_only``, #7759). A work package missing from ``lanes.json`` has no
+  stamp and no range.
 * ``gap`` names why the recorded value was not used (the first reason seen).
 
 Listing (a constant number of git calls, NFR-002). Pathspecs use git's default wildcard matching
@@ -76,33 +67,24 @@ list empty and names the step in ``listing_gap``.
 from __future__ import annotations
 
 import logging
-import subprocess
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 
 from kernel.git import GitCommandError, empty_tree, numstat_entries, run_git
 from mission_runtime import (
-    ClaimCommitUnresolved,
     OwnedCheckout,
-    StatusRef,
-    commit_introducing_status_event,
-    default_mission_primary_ref,
     is_single_branch,
-    routes_through_coordination,
 )
 from specify_cli.git.merge_tree_probe import check_attr_source_available, remerge_diff_available
-from specify_cli.lanes.claim_base import read_claim_base
 from specify_cli.lanes.for_review_gate import mission_tasks_index_path, status_only_excluded_prefixes
 from specify_cli.mission_metadata import load_meta_or_empty
 from specify_cli.ownership.matching import matches_owned, owned_patterns
 from specify_cli.status import (
-    EVENTS_FILENAME,
     Lane,
     OpenerSelection,
     StatusEvent,
-    StatusReadSource,
     StatusReadSurface,
     WindowGapReason,
     WindowOpen,
@@ -124,7 +106,6 @@ __all__ = [
     "WpReviewRange",
     "bookkeeping_pathspecs",
     "mission_bookkeeping_pathspecs",
-    "planning_branch_apart_from_status",
     "resolve_wp_review_range",
 ]
 
@@ -140,8 +121,6 @@ class RangeSource(StrEnum):
 
     RECORDED_WINDOW = "recorded_window"
     OPENER_LANE_HEAD = "opener_lane_head"
-    CLAIM_BASE_REF = "claim_base_ref"
-    EVENT_COMMIT = "event_commit"
     RECORDED_SUBMISSION = "recorded_submission"
     NONE = "none"
 
@@ -356,17 +335,7 @@ class _Context:
     live_head: str | None
     #: Whether a lane branch stamps this work package (``False`` for the planning lane, C-009).
     lane_stamped: bool
-    #: Whether this Mission's status events are committed on the branch an unstamped work package's work is written to.
-    events_on_work_branch: bool = True
     ancestry: dict[tuple[str, str], bool] = field(default_factory=dict)
-
-    @property
-    def uses_event_commits(self) -> bool:
-        """Event commits are derived ends on ``single_branch``, and for a work package no lane branch stamps (Q10, Q12)
-        where its status events share a branch with its work."""
-        if is_single_branch(self.surface.topology):
-            return True
-        return not self.lane_stamped and self.events_on_work_branch
 
     @property
     def first_opener(self) -> StatusEvent | None:
@@ -395,21 +364,6 @@ class _Context:
                 self.ancestry[key] = result.returncode == 0
         return self.ancestry[key]
 
-    def event_surface(self) -> Path | StatusRef:
-        path: Path | None = self.surface.path
-        if path is not None:
-            return path
-        relpath = (self.surface.parser_dir / EVENTS_FILENAME).relative_to(self.surface.repo_root).as_posix()
-        return StatusRef(repo_root=self.surface.repo_root, ref=str(self.surface.ref), events_relpath=relpath)
-
-    def event_commit(self, event: StatusEvent, *, rev: str | None = None) -> str | None:
-        """The commit that introduced *event* (bounded by *rev*), or ``None`` when it cannot be proven."""
-        try:
-            return commit_introducing_status_event(self.event_surface(), self.wp_id, str(event.event_id), rev=rev)
-        except ClaimCommitUnresolved as exc:
-            logger.debug("no event commit for %s: %s", event.event_id, exc)
-            return None
-
 
 def _submission(ctx: _Context) -> StatusEvent | None:
     """The newest non-migration ``for_review`` event of the work package after its window opener (P14)."""
@@ -426,42 +380,9 @@ def _select_tip(ctx: _Context) -> tuple[str | None, RangeSource, RangeGap | None
     if submission is None:
         return None, RangeSource.NONE, RangeGap.NO_SUBMISSION
     stamped = stamp_of(submission)
-    if stamped is not None:
-        return stamped, RangeSource.RECORDED_SUBMISSION, None
-    if not ctx.uses_event_commits:
+    if stamped is None:
         return None, RangeSource.NONE, RangeGap.NOT_RECORDED
-    commit = ctx.event_commit(submission)
-    if commit is None:
-        return None, RangeSource.NONE, RangeGap.UNRESOLVABLE_SHA
-    return commit, RangeSource.EVENT_COMMIT, None
-
-
-def _claim_base(ctx: _Context) -> str | None:
-    """The ``wp-base`` claim-base ref, or ``None`` (also when git cannot be started: NFR-004, never a raise)."""
-    try:
-        sha: str | None = read_claim_base(ctx.repo_root, ctx.surface.mission_dir_name, ctx.wp_id)
-    except (OSError, subprocess.SubprocessError):
-        logger.debug("review range: claim-base ref of %s unreadable", ctx.wp_id, exc_info=True)
-        return None
-    return sha
-
-
-def _derived_bases(ctx: _Context, tip: str) -> Iterator[tuple[str, RangeSource]]:
-    """The derived base candidates, in order, each already ancestry-guarded against *tip*."""
-    opener = ctx.base_opener
-    stamped = stamp_of(opener) if opener is not None else None
-    if stamped is not None and ctx.is_ancestor(stamped, tip):
-        yield stamped, RangeSource.OPENER_LANE_HEAD
-    if not ctx.uses_event_commits:
-        return
-    claim_base = _claim_base(ctx)
-    if claim_base is not None and ctx.is_ancestor(claim_base, tip):
-        yield claim_base, RangeSource.CLAIM_BASE_REF
-    if opener is not None:
-        # ``rev=tip`` makes the lookup's own race guard the ancestry guard (one walk, no second probe).
-        commit = ctx.event_commit(opener, rev=tip)
-        if commit is not None:
-            yield commit, RangeSource.EVENT_COMMIT
+    return stamped, RangeSource.RECORDED_SUBMISSION, None
 
 
 def _select_base(ctx: _Context, tip: str) -> tuple[str | None, RangeSource, RangeGap | None]:
@@ -469,8 +390,10 @@ def _select_base(ctx: _Context, tip: str) -> tuple[str | None, RangeSource, Rang
     if isinstance(outcome, WindowOpen):
         return outcome.sha, RangeSource.RECORDED_WINDOW, None
     gap = _WINDOW_GAPS[outcome.reason]
-    for sha, source in _derived_bases(ctx, tip):
-        return sha, source, gap
+    opener = ctx.base_opener
+    stamped = stamp_of(opener) if opener is not None else None
+    if stamped is not None and ctx.is_ancestor(stamped, tip):
+        return stamped, RangeSource.OPENER_LANE_HEAD, gap
     return None, RangeSource.NONE, gap
 
 
@@ -583,48 +506,6 @@ def _listing(request: _ListingRequest) -> _Listing:
 # --------------------------------------------------------------------------- entry point
 
 
-#: The door's sources of a coordination Mission whose events are read from the coordination branch.
-_COORD_SOURCES = frozenset({StatusReadSource.COORD_WORKTREE, StatusReadSource.COORD_BRANCH_REF})
-
-
-def _coordination_and_planning(surface: StatusReadSurface) -> tuple[str, str] | None:
-    """``(coordination branch, planning write branch)`` of a coordination Mission read from it, else ``None``.
-
-    The events are on the coordination branch (``meta.coordination_branch``); the planning lane
-    writes the PRIMARY partition, whose branch is :func:`mission_runtime.default_mission_primary_ref`
-    (a default Mission's topic branch before its landing, else the target). Any other source (a
-    landed Mission, the pre-seed fallback) or a ``meta.json`` that does not name both branches reads
-    as ``None``: no git call, never a raise.
-    """
-    if surface.source not in _COORD_SOURCES:
-        return None
-    meta = load_meta_or_empty(surface.parser_dir)
-    coordination, target = meta.get("coordination_branch"), meta.get("target_branch")
-    if not (isinstance(coordination, str) and coordination and isinstance(target, str) and target):
-        return None
-    planning: str = default_mission_primary_ref(meta.get("topology_source"), meta.get("mission_branch"), False, target)
-    return coordination, planning
-
-
-def _status_shares_planning_branch(surface: StatusReadSurface) -> bool:
-    """Whether a coordination Mission's status events are committed on the branch its planning work is written to.
-
-    Only a default-settled Mission makes them one branch.
-    """
-    pair = _coordination_and_planning(surface)
-    return pair is not None and pair[0] == pair[1]
-
-
-def planning_branch_apart_from_status(surface: StatusReadSurface) -> str | None:
-    """The planning lane's write branch when the status events sit on another branch (ruling Q10's case), else ``None``.
-
-    No review range is recorded for a planning-lane work package there; the bulk-edit gate (#7726)
-    judges it on the returned branch.
-    """
-    pair = _coordination_and_planning(surface)
-    return pair[1] if pair is not None and pair[0] != pair[1] else None
-
-
 def _read_context(repo_root: Path, mission_slug: str, wp_id: str, owned: OwnedCheckout | None) -> _Context | None:
     """The door's events for *wp_id* (C-006), or ``None`` when the status surface cannot be read."""
     try:
@@ -636,7 +517,6 @@ def _read_context(repo_root: Path, mission_slug: str, wp_id: str, owned: OwnedCh
     selection = window_opener_events(events, wp_id, cycle=True)
     reading = read_lane_head(repo_root=repo_root, mission_slug=surface.mission_dir_name, wp_id=wp_id, owned=owned)
     lane_stamped = bool(reading.on_own_branch)
-    shared = lane_stamped or not routes_through_coordination(surface.topology) or _status_shares_planning_branch(surface)
     return _Context(
         repo_root=repo_root,
         wp_id=wp_id,
@@ -645,7 +525,6 @@ def _read_context(repo_root: Path, mission_slug: str, wp_id: str, owned: OwnedCh
         selection=selection,
         live_head=reading.sha,
         lane_stamped=lane_stamped,
-        events_on_work_branch=shared,
     )
 
 

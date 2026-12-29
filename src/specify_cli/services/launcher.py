@@ -152,9 +152,12 @@ def spawn_detached(argv: Sequence[str], log: IO[bytes]) -> subprocess.Popen[byte
     """Start *argv* detached, ``stdin`` from the null device and both output streams into *log*.
 
     A ``java -jar`` launch drops the ambient JVM option variables (:data:`JVM_OPTION_ENV_VARS`).
+    The service runs from the filesystem root: it outlives the CLI, so it must not hold (or need)
+    the directory the CLI happened to be started in.
     """
     return subprocess.Popen(
         list(argv),
+        cwd=Path(sys.executable).anchor,
         env=spawn_env(argv),
         stdin=subprocess.DEVNULL,
         stdout=log,

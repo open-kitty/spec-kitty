@@ -774,8 +774,6 @@ def _mr_auto_commit(st: _MapReqState, ports: TasksPorts) -> None:
         wp_file = next((f for f in st.tasks_dir.glob(f"{wp_id}*.md")), None)
         if wp_file is not None:
             written_files.append(wp_file.resolve())
-    if st.owned is not None and st.tracker_ref_values:
-        written_files.extend(p for name in ("status.events.jsonl", "status.json") if (p := st.feature_dir / name).exists())
     if not written_files:
         return
     spec_number = st.mission_slug.split("-")[0] if "-" in st.mission_slug else st.mission_slug

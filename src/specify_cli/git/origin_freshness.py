@@ -1,10 +1,12 @@
 """Origin freshness check: the ONE intent module every evidence gate calls (FR-006/007/009/010/017).
 
-An *evidence gate* (consolidate, accept, review preparation) reads a Mission's status log and approved lane
+An *evidence gate* (consolidate, review preparation) reads a Mission's approved lane
 branches from a clone. In a second clone that local copy can lag the remote
 (#5780, #5758, #5759). This module turns kernel ref facts
 (:mod:`kernel.git.remote`) into *freshness verdicts*, applies the per-gate
 policy, resolves the operator opt-out and produces the refusal data and text.
+
+Status is not checked here: it is read from the Events services, and no branch carries it.
 
 It is data-only toward rendering: it never prints, never imports
 ``consolidation.entry_preflight`` and returns plain strings for callers to render.
@@ -21,7 +23,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Literal
 
-from kernel.git import GitCommandError, run_git, tree_entry
+from kernel.git import GitCommandError, run_git
 from kernel.git.remote import (
     FETCH_TIMEOUT,
     LS_REMOTE_TIMEOUT,
@@ -33,28 +35,17 @@ from kernel.git.remote import (
     resolve_remote,
     tracking_ref,
 )
-from mission_runtime import (
-    ActionContextError,
-    MissionArtifactKind,
-    OwnedCheckout,
-    PlanningCheckoutMissing,
-    PlanningWriteRefUnavailable,
-    placement_seam,
-)
-from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
 from specify_cli.coordination.surface_resolver import WorktreeRegistryUnavailable
-from specify_cli.core.constants import KITTY_SPECS_DIR
 from specify_cli.lanes._git import branch_exists, ref_exists
 from specify_cli.lanes.compute import is_planning_lane, lane_created_branch, lane_fully_canceled
 from specify_cli.lanes.models import LanesManifest
-from specify_cli.missions._read_path_resolver import StatusReadPathNotFound, mission_dir_aliases
+from specify_cli.missions._read_path_resolver import StatusReadPathNotFound
 from specify_cli.status import StoreError, materialize_status, resolve_status_read
 
 __all__ = [
     "ORIGIN_CHECK_CHOICES",
     "ORIGIN_CHECK_ENV",
     "ORIGIN_LANE_DIVERGED",
-    "READ_ONLY_ORIGIN_CHECK",
     "FreshnessState",
     "FreshnessVerdict",
     "OriginCheckMode",
@@ -63,7 +54,7 @@ __all__ = [
     "ReviewLaneAction",
     "ReviewLaneKind",
     "approved_lane_branches",
-    "check_mission_branches",
+    "check_branches",
     "enforce_merge_gate",
     "lane_diverged_text",
     "origin_not_checked_warning",
@@ -74,14 +65,11 @@ __all__ = [
 
 ORIGIN_CHECK_ENV = "SPEC_KITTY_ORIGIN_CHECK"
 
-ORIGIN_STATUS_STALE = "ORIGIN_STATUS_STALE"
 ORIGIN_LANE_STALE = "ORIGIN_LANE_STALE"
 ORIGIN_LANE_DIVERGED = "ORIGIN_LANE_DIVERGED"
 ORIGIN_UNREACHABLE = "ORIGIN_UNREACHABLE"
 ORIGIN_REMOTE_AMBIGUOUS = "ORIGIN_REMOTE_AMBIGUOUS"
 ORIGIN_COMPARE_FAILED = "ORIGIN_COMPARE_FAILED"
-
-_STATUS_LOG = "status.events.jsonl"
 
 
 # --------------------------------------------------------------------------- mode (T014)
@@ -95,7 +83,7 @@ class OriginCheckMode(StrEnum):
     OFF = "off"
 
 
-OriginCheckSource = Literal["default", "flag", "environment", "environment-invalid", "read-only"]
+OriginCheckSource = Literal["default", "flag", "environment", "environment-invalid"]
 
 
 @dataclass(frozen=True)
@@ -107,9 +95,6 @@ class OriginCheckSetting:
     warning: str | None = None
 
 
-#: Read-only commands (``accept --no-commit`` / ``--diagnose``) always warn (plan policy table).
-READ_ONLY_ORIGIN_CHECK = OriginCheckSetting(OriginCheckMode.WARN, "read-only")
-
 _ALLOWED_MODE_VALUES: frozenset[str] = frozenset(mode.value for mode in OriginCheckMode)
 #: The values ``--origin-check`` accepts, in declaration order (the one list every command's option shares).
 ORIGIN_CHECK_CHOICES: tuple[str, ...] = tuple(mode.value for mode in OriginCheckMode)
@@ -119,7 +104,7 @@ def origin_not_checked_warning(setting: OriginCheckSetting) -> str:
     """The one warning ``off`` prints: no remote was contacted, so stale evidence is accepted."""
     return (
         f"Origin was not checked (origin check is {setting.mode.value}, source: {setting.source}): "
-        "no remote was contacted, so a teammate's newer status evidence or lane work on origin is not seen and stale evidence is accepted."
+        "no remote was contacted, so a teammate's newer lane work on origin is not seen and a stale lane is accepted."
     )
 
 
@@ -188,113 +173,69 @@ class FreshnessVerdict:
     state: FreshnessState
     behind: int = 0
     ahead: int = 0
-    scope: str | None = None
     detail: str | None = None
     remote_sha: str | None = None
     #: Seconds the contact was given when it timed out (``unreachable`` only); ``None`` for any other failure.
     timeout_seconds: float | None = None
 
 
-@dataclass(frozen=True)
-class MissionFreshness:
-    """Status-evidence verdict plus one verdict per lane branch, from one contact per remote."""
-
-    evidence: FreshnessVerdict | None
-    lanes: list[FreshnessVerdict]
-
-
-@dataclass(frozen=True)
-class _Probe:
-    """One branch to check; a non-empty *scope* path-limits the ``behind`` count (status evidence)."""
-
-    branch: str
-    scope: tuple[str, ...] = ()
-
-
-def _scope_text(probe: _Probe) -> str | None:
-    return ", ".join(probe.scope) or None
-
-
-def _classify(behind: int, ahead: int, *, scoped: bool) -> FreshnessState:
-    """Counts to state. Scoped (status evidence): local-only commits never refuse (spec US1-3)."""
+def _classify(behind: int, ahead: int) -> FreshnessState:
+    """Counts to state."""
     if behind > 0:
         return FreshnessState.DIVERGED if ahead > 0 else FreshnessState.BEHIND
-    if ahead > 0 and not scoped:
+    if ahead > 0:
         return FreshnessState.AHEAD
     return FreshnessState.UP_TO_DATE
 
 
-def _scoped_content_identical(repo_root: Path, local_ref: str, remote_ref: str, scope: Sequence[str]) -> bool:
-    """``True`` when every scoped path has the same blob on both refs (absent on both counts as the same).
-
-    Local object reads only. A squash merge rewrites the commits that touched the
-    status log without changing its content, so the commit count alone would call
-    that branch behind. Any git error answers ``False``: the commit-count verdict stands.
-    """
-    try:
-        for path in scope:
-            local, remote = tree_entry(repo_root, local_ref, path), tree_entry(repo_root, remote_ref, path)
-            if (local.oid if local else None) != (remote.oid if remote else None):
-                return False
-    except GitCommandError:
-        return False
-    return True
-
-
-def _compare(repo_root: Path, remote: str, probe: _Probe, remote_sha: str) -> FreshnessVerdict:
+def _compare(repo_root: Path, remote: str, branch: str, remote_sha: str) -> FreshnessVerdict:
     """Compare a fetched, locally present branch with its tracking ref.
 
     Both sides are fully qualified: a bare branch name would let a tag of the
     same name outrank ``refs/heads`` and hide that the branch is behind.
     """
-    local_ref = f"refs/heads/{probe.branch}"
-    remote_ref = tracking_ref(remote, probe.branch)
+    local_ref = f"refs/heads/{branch}"
+    remote_ref = tracking_ref(remote, branch)
     try:
         total = divergence(repo_root, local_ref, remote_ref)
-        behind = divergence(repo_root, local_ref, remote_ref, paths=probe.scope).behind if probe.scope else total.behind
     except GitCommandError as exc:
         # Fail closed: a comparison git cannot make is never read as "up to date".
-        return FreshnessVerdict(probe.branch, remote, FreshnessState.COMPARE_FAILED, scope=_scope_text(probe), detail=str(exc), remote_sha=remote_sha)
-    if behind > 0 and probe.scope and _scoped_content_identical(repo_root, local_ref, remote_ref, probe.scope):
-        behind = 0
+        return FreshnessVerdict(branch, remote, FreshnessState.COMPARE_FAILED, detail=str(exc), remote_sha=remote_sha)
     return FreshnessVerdict(
-        branch=probe.branch,
+        branch=branch,
         remote=remote,
-        state=_classify(behind, total.ahead, scoped=bool(probe.scope)),
-        behind=behind,
+        state=_classify(total.behind, total.ahead),
+        behind=total.behind,
         ahead=total.ahead,
-        scope=_scope_text(probe),
         remote_sha=remote_sha,
     )
 
 
-def _vanished_detail(repo_root: Path, remote: str, probe: _Probe) -> str | None:
+def _vanished_detail(repo_root: Path, remote: str, branch: str) -> str | None:
     """A note when a branch this clone once saw on *remote* is no longer listed there (deleted on the remote?); local read."""
-    if not ref_exists(repo_root, tracking_ref(remote, probe.branch)):
+    if not ref_exists(repo_root, tracking_ref(remote, branch)):
         return None
-    return f"{remote}/{probe.branch} was seen here before, but {remote} no longer lists {probe.branch}: it may have been deleted on {remote}"
+    return f"{remote}/{branch} was seen here before, but {remote} no longer lists {branch}: it may have been deleted on {remote}"
 
 
-def _check_remote(repo_root: Path, remote: str, probes: Sequence[_Probe]) -> list[FreshnessVerdict]:
+def _check_remote(repo_root: Path, remote: str, branches: Sequence[str]) -> list[FreshnessVerdict]:
     """ONE ``ls-remote`` and, unless every tracking ref already equals the listed tip, ONE ``fetch`` for *remote* (NFR-001)."""
-    names = list(dict.fromkeys(probe.branch for probe in probes))
+    names = list(dict.fromkeys(branches))
     try:
         heads = remote_heads(repo_root, remote, names)
         fetch_branches(repo_root, remote, [name for name in names if name in heads], known_tips=heads)
     except RemoteUnreachable as exc:
         timeout = (LS_REMOTE_TIMEOUT if "ls-remote" in exc.argv else FETCH_TIMEOUT) if exc.timed_out else None
-        return [FreshnessVerdict(p.branch, remote, FreshnessState.UNREACHABLE, scope=_scope_text(p), detail=str(exc), timeout_seconds=timeout) for p in probes]
+        return [FreshnessVerdict(branch, remote, FreshnessState.UNREACHABLE, detail=str(exc), timeout_seconds=timeout) for branch in branches]
     verdicts: list[FreshnessVerdict] = []
-    for probe in probes:
-        sha = heads.get(probe.branch)
+    for branch in branches:
+        sha = heads.get(branch)
         if sha is None:
-            verdicts.append(
-                FreshnessVerdict(probe.branch, remote, FreshnessState.REMOTE_MISSING, scope=_scope_text(probe), detail=_vanished_detail(repo_root, remote, probe))
-            )
-        elif not branch_exists(repo_root, probe.branch):
-            verdicts.append(FreshnessVerdict(probe.branch, remote, FreshnessState.LOCAL_MISSING, scope=_scope_text(probe), remote_sha=sha))
+            verdicts.append(FreshnessVerdict(branch, remote, FreshnessState.REMOTE_MISSING, detail=_vanished_detail(repo_root, remote, branch)))
+        elif not branch_exists(repo_root, branch):
+            verdicts.append(FreshnessVerdict(branch, remote, FreshnessState.LOCAL_MISSING, remote_sha=sha))
         else:
-            verdicts.append(_compare(repo_root, remote, probe, sha))
+            verdicts.append(_compare(repo_root, remote, branch, sha))
     return verdicts
 
 
@@ -308,92 +249,40 @@ def _removed_remote_detail(repo_root: Path) -> str | None:
         return None
     return (
         "This clone has remote-tracking refs but no remote is configured (the remote was removed?), so nothing was checked against origin: "
-        "a teammate's newer status evidence or lane work would not be seen"
+        "a teammate's newer lane work would not be seen"
     )
 
 
-def _unresolved_remote_verdict(repo_root: Path, probe: _Probe) -> FreshnessVerdict:
-    """No remote owns *probe*: ``no_remote`` when none is configured, ``remote_ambiguous`` when several are and none applies.
+def _unresolved_remote_verdict(repo_root: Path, branch: str) -> FreshnessVerdict:
+    """No remote owns *branch*: ``no_remote`` when none is configured, ``remote_ambiguous`` when several are and none applies.
 
     Local config reads only; nothing is contacted either way (NFR-003).
     """
     remotes = configured_remotes(repo_root)
     if not remotes:
-        return FreshnessVerdict(probe.branch, None, FreshnessState.NO_REMOTE, scope=_scope_text(probe), detail=_removed_remote_detail(repo_root))
-    return FreshnessVerdict(probe.branch, None, FreshnessState.REMOTE_AMBIGUOUS, scope=_scope_text(probe), detail=", ".join(remotes))
-
-
-def _check_probes(repo_root: Path, probes: Sequence[_Probe]) -> list[FreshnessVerdict]:
-    """Resolve each probe's remote (FR-017), contact each remote once, keep input order."""
-    by_remote: dict[str, list[int]] = {}
-    found: dict[int, FreshnessVerdict] = {}
-    for index, probe in enumerate(probes):
-        remote = resolve_remote(repo_root, probe.branch)
-        if remote is None:
-            found[index] = _unresolved_remote_verdict(repo_root, probe)
-        else:
-            by_remote.setdefault(remote, []).append(index)
-    for remote, indexes in by_remote.items():
-        found.update(zip(indexes, _check_remote(repo_root, remote, [probes[i] for i in indexes]), strict=True))
-    return [found[index] for index in range(len(probes))]
+        return FreshnessVerdict(branch, None, FreshnessState.NO_REMOTE, detail=_removed_remote_detail(repo_root))
+    return FreshnessVerdict(branch, None, FreshnessState.REMOTE_AMBIGUOUS, detail=", ".join(remotes))
 
 
 def check_branches(repo_root: Path, branches: Sequence[str]) -> list[FreshnessVerdict]:
-    """Unscoped freshness verdicts for *branches*, one remote contact per remote, in input order."""
-    return _check_probes(repo_root, [_Probe(branch) for branch in branches])
-
-
-def _evidence_probe(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None) -> _Probe | None:
-    """Status evidence branch (side-effect-free seam read) and its alias-scoped status-log paths (ADR 2026-10-05-1).
-
-    ``None`` when the placement seam itself refuses to name the branch (for
-    example a coordination branch declared in ``meta.json`` but deleted from
-    git): there is no branch to compare, and the caller's status-directory
-    resolver renders that refusal with its own remedy before anything moves.
-
-    Raises:
-        OriginFreshnessRefused: the seam found no ``meta.json`` for a Mission a ref
-            records (#8176). No caller downstream renders that one, and the evidence
-            branch cannot be guessed from the checked-out branch.
-    """
-    try:
-        branch = placement_seam(repo_root, mission_slug, owned=owned).write_target(MissionArtifactKind.STATUS_STATE).ref
-    except ActionContextError:
-        return None
-    except (PlanningCheckoutMissing, PlanningWriteRefUnavailable) as exc:
-        code = exc.error_code
-        raise OriginFreshnessRefused(code, [code], [], str(exc)) from exc
-    aliases = sorted(mission_dir_aliases(repo_root, mission_slug))
-    return _Probe(branch, tuple(f"{KITTY_SPECS_DIR}/{alias}/{_STATUS_LOG}" for alias in aliases))
-
-
-def check_mission_branches(
-    repo_root: Path,
-    mission_slug: str,
-    *,
-    lane_branches: Sequence[str],
-    owned: OwnedCheckout | None = None,
-) -> MissionFreshness:
-    """Freshness of the status evidence branch (path-scoped) and *lane_branches* (unscoped).
-
-    One ``ls-remote`` and one ``fetch`` per resolved remote for the evidence
-    branch and the lanes together (NFR-001). A coordination evidence branch
-    that exists only remotely yields ``local_missing``; callers pass that
-    through to the existing ``COORDINATION_WORKTREE_UNMATERIALIZED`` path
-    rather than refusing here.
-    """
-    evidence_probe = _evidence_probe(repo_root, mission_slug, owned)
-    lane_probes = [_Probe(branch) for branch in lane_branches]
-    if evidence_probe is None:
-        return MissionFreshness(evidence=None, lanes=_check_probes(repo_root, lane_probes))
-    verdicts = _check_probes(repo_root, [evidence_probe, *lane_probes])
-    return MissionFreshness(evidence=verdicts[0], lanes=verdicts[1:])
+    """Freshness verdicts for *branches*: resolve each one's remote (FR-017), contact each remote once, keep input order."""
+    by_remote: dict[str, list[int]] = {}
+    found: dict[int, FreshnessVerdict] = {}
+    for index, branch in enumerate(branches):
+        remote = resolve_remote(repo_root, branch)
+        if remote is None:
+            found[index] = _unresolved_remote_verdict(repo_root, branch)
+        else:
+            by_remote.setdefault(remote, []).append(index)
+    for remote, indexes in by_remote.items():
+        found.update(zip(indexes, _check_remote(repo_root, remote, [branches[i] for i in indexes]), strict=True))
+    return [found[index] for index in range(len(branches))]
 
 
 _CANCELED_LANE = "canceled"
 
 
-def _canceled_wp_ids(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None) -> frozenset[str]:
+def _canceled_wp_ids(repo_root: Path, mission_slug: str) -> frozenset[str]:
     """WP ids whose reduced lane is ``canceled``, read only; unreadable status yields none (over-select, never under).
 
     Reads the one status read door (ADR 2026-11-06-2, #7408): an unmaterialized coordination
@@ -402,8 +291,8 @@ def _canceled_wp_ids(repo_root: Path, mission_slug: str, owned: OwnedCheckout | 
     selects every code lane.
     """
     try:
-        snapshot = materialize_status(resolve_status_read(repo_root, mission_slug, owned=owned))
-    except (OSError, StoreError, ValueError, StatusReadPathNotFound, StatusSurfaceRefUnreadable, WorktreeRegistryUnavailable):
+        snapshot = materialize_status(resolve_status_read(repo_root, mission_slug))
+    except (OSError, StoreError, ValueError, StatusReadPathNotFound, WorktreeRegistryUnavailable):
         return frozenset()
     return frozenset(wp for wp, state in snapshot.work_packages.items() if isinstance(state, dict) and state.get("lane") == _CANCELED_LANE)
 
@@ -414,18 +303,16 @@ def approved_lane_branches(
     lanes_manifest: LanesManifest,
     *,
     completed_wps: frozenset[str] = frozenset(),
-    owned: OwnedCheckout | None = None,
 ) -> list[str]:
     """Branches of the code lanes the freshness check covers: the one selection of the consolidation gate.
 
-    Selects code lanes (planning lanes resolve to the target branch, the status
-    evidence) that are not fully canceled and, on a resume, not already
+    Selects code lanes (planning lanes resolve to the target branch) that are not fully canceled and, on a resume, not already
     consolidated. This is "code lanes that are not fully canceled", not
     "approved lanes": it reads status only through the read-only seam and does
     not reuse the claim's ``excluded_canceled_wp_ids``, so it may over-select
     (an unreadable status log selects every code lane) and never under-selects.
     """
-    canceled = _canceled_wp_ids(repo_root, mission_slug, owned)
+    canceled = _canceled_wp_ids(repo_root, mission_slug)
     selected: list[str] = []
     for lane in lanes_manifest.lanes:
         if is_planning_lane(lane) or lane_fully_canceled(lane, canceled):
@@ -449,7 +336,7 @@ class OriginFreshnessRefused(RuntimeError):
     """An evidence gate refused because origin freshness could not be established or was stale.
 
     ``error_code`` is the first code, ``error_codes`` every distinct code in
-    refusal order (evidence first), ``verdicts`` the failing verdicts,
+    refusal order, ``verdicts`` the failing verdicts,
     ``headline`` the first refusal's one-line summary (the text may open with
     a diagnostic about the opt-out input) and ``str(exc)`` the full operator text.
     """
@@ -466,10 +353,9 @@ class OriginFreshnessRefused(RuntimeError):
 class _Violation:
     code: str
     verdict: FreshnessVerdict
-    is_evidence: bool
 
 
-def _code_for(verdict: FreshnessVerdict, *, is_evidence: bool) -> str | None:
+def _code_for(verdict: FreshnessVerdict) -> str | None:
     """The plan's policy table: the refusal code a verdict earns at a merge-path gate, or ``None``."""
     if verdict.state is FreshnessState.UNREACHABLE:
         return ORIGIN_UNREACHABLE
@@ -478,7 +364,7 @@ def _code_for(verdict: FreshnessVerdict, *, is_evidence: bool) -> str | None:
     if verdict.state is FreshnessState.COMPARE_FAILED:
         return ORIGIN_COMPARE_FAILED
     if verdict.state in _STALE_STATES:
-        return ORIGIN_STATUS_STALE if is_evidence else ORIGIN_LANE_STALE
+        return ORIGIN_LANE_STALE
     return None
 
 
@@ -494,63 +380,6 @@ def _headline(code: str, verdict: FreshnessVerdict) -> str:
     if verdict.state is FreshnessState.LOCAL_MISSING:
         return f"{code}: {verdict.branch} is missing locally (it exists as {where})"
     return f"{code}: {verdict.branch} is {verdict.state.value} ({verdict.behind} behind / {verdict.ahead} ahead of {where})"
-
-
-def _status_update_steps(verdict: FreshnessVerdict, checkout: Path | None) -> list[str]:
-    """The commands that bring the evidence branch level with the remote, by state and holder.
-
-    A strictly behind branch fast-forwards: ``pull`` in a holding checkout, else
-    ``fetch <remote> <b>:<b>`` (a bare ``git pull`` would merge the branch into
-    whatever the repository root has checked out). A diverged branch cannot
-    fast-forward (the fetch refspec is rejected as non-fast-forward) and a plain
-    ``pull`` aborts on git >= 2.33 without ``pull.rebase``, so it is merged
-    explicitly with ``pull --no-rebase`` in a checkout that holds it.
-    """
-    remote, branch = verdict.remote, verdict.branch
-    if verdict.state is not FreshnessState.DIVERGED:
-        return [f"git fetch {remote} {branch}:{branch}" if checkout is None else f"git -C {checkout} pull {remote} {branch}"]
-    if checkout is not None:
-        return [f"git -C {checkout} pull --no-rebase {remote} {branch}"]
-    return [f"git worktree add <path> {branch}    (or: git switch {branch})", f"git pull --no-rebase {remote} {branch}    (in that checkout)"]
-
-
-def _rebuilt_branch_lines(verdict: FreshnessVerdict) -> list[str]:
-    """For a diverged branch: the merge above is wrong when the local branch was rebuilt on purpose (#8525).
-
-    A refusal that names a commit no review covers (``LANE_MOVED_AFTER_APPROVAL``,
-    ``COMMIT_IN_NO_REVIEW_WINDOW``) is cleared by rebuilding the branch without it; the remote
-    still holds the commit, so merging the remote branch would bring it back.
-    """
-    if verdict.state is not FreshnessState.DIVERGED:
-        return []
-    where = f"{verdict.remote}/{verdict.branch}"
-    return [
-        "  If you rebuilt this branch on purpose to take a refused commit off it, do not merge: the remote still holds that commit.",
-        f"    First check that {where} holds nothing else you need: git log {verdict.branch}..{where}",
-        f"    If it shows only the commits you removed, publish the rebuilt branch: git push --force-with-lease {verdict.remote} {verdict.branch}",
-        "    (it discards every commit on the remote branch that the local one lacks).",
-    ]
-
-
-def _status_remedy(verdict: FreshnessVerdict, checkout: Path | None, *, merge_record_exists: bool) -> list[str]:
-    """Update the evidence branch where it lives; with a merge record, abort first."""
-    steps = _status_update_steps(verdict, checkout)
-    rebuilt = _rebuilt_branch_lines(verdict)
-    # The rebuilt-branch route comes first: an agent following the remedy from the top must not merge
-    # the removed commit back before it reads that the merge is wrong for a branch rebuilt on purpose.
-    lead = "Otherwise, " if rebuilt else ""
-    if merge_record_exists:
-        return [
-            *rebuilt,
-            f"  {lead}{'a' if rebuilt else 'A'} consolidation record exists. Recover with:",
-            "    spec-kitty consolidate --abort",
-            *(f"    {step}" for step in steps),
-            "    spec-kitty consolidate",
-        ]
-    update = f"{lead}update it with:" if rebuilt else "Update it with:"
-    if len(steps) == 1:
-        return [*rebuilt, f"  {update} {steps[0]}", _RERUN_LINE]
-    return [*rebuilt, f"  {update}", *(f"    {step}" for step in steps), _RERUN_LINE]
 
 
 def _diverged_lane_remedy(remote: str | None, branch: str) -> list[str]:
@@ -591,7 +420,7 @@ def _lane_remedy(verdict: FreshnessVerdict) -> list[str]:
 
 def _unreachable_remedy(verdict: FreshnessVerdict) -> list[str]:
     """Tell a slow remote (it timed out) from one that cannot be reached (it answered with an error)."""
-    off_line = f"  If you cannot reach it from here at all, {ORIGIN_CHECK_ENV}=off (or --origin-check off) skips the contact and accepts stale evidence."
+    off_line = f"  If you cannot reach it from here at all, {ORIGIN_CHECK_ENV}=off (or --origin-check off) skips the contact and accepts a stale lane."
     if verdict.timeout_seconds is not None:
         return [
             f"  Remote {verdict.remote} did not answer within {verdict.timeout_seconds:g} s. It may only be slow: retry first.",
@@ -617,41 +446,31 @@ def _compare_failed_remedy(verdict: FreshnessVerdict) -> list[str]:
     return [
         f"  The remote answered, but git could not compare {verdict.branch} with {verdict.remote}/{verdict.branch} here (a shallow clone or a damaged ref).",
         f"  Deepen the history with: git fetch --unshallow {verdict.remote}    (or repair the ref), then re-run.",
-        f"  If you cannot repair it, {ORIGIN_CHECK_ENV}=off (or --origin-check off) skips the check and accepts stale evidence.",
+        f"  If you cannot repair it, {ORIGIN_CHECK_ENV}=off (or --origin-check off) skips the check and accepts a stale lane.",
     ]
 
 
-def _remedy(violation: _Violation, checkout: Path | None, *, merge_record_exists: bool) -> list[str]:
-    verdict = violation.verdict
+def _remedy(verdict: FreshnessVerdict) -> list[str]:
     if verdict.state is FreshnessState.REMOTE_AMBIGUOUS:
         return _ambiguous_remote_remedy(verdict)
     if verdict.state is FreshnessState.UNREACHABLE:
         return _unreachable_remedy(verdict)
     if verdict.state is FreshnessState.COMPARE_FAILED:
         return _compare_failed_remedy(verdict)
-    if violation.is_evidence and verdict.state is not FreshnessState.LOCAL_MISSING:
-        return _status_remedy(verdict, checkout, merge_record_exists=merge_record_exists)
     return _lane_remedy(verdict)
 
 
-def _violations(evidence: FreshnessVerdict | None, lanes: Iterable[FreshnessVerdict]) -> list[_Violation]:
-    pairs = [(evidence, True)] if evidence is not None else []
-    pairs.extend((lane, False) for lane in lanes)
-    found: list[_Violation] = []
-    for verdict, is_evidence in pairs:
-        code = _code_for(verdict, is_evidence=is_evidence)
-        if code is not None:
-            found.append(_Violation(code, verdict, is_evidence))
-    return found
+def _violations(lanes: Iterable[FreshnessVerdict]) -> list[_Violation]:
+    coded = ((_code_for(verdict), verdict) for verdict in lanes)
+    return [_Violation(code, verdict) for code, verdict in coded if code is not None]
 
 
 _NOTED_STATES = frozenset({FreshnessState.REMOTE_MISSING, FreshnessState.NO_REMOTE})
 
 
-def _vanished_notes(evidence: FreshnessVerdict | None, lanes: Iterable[FreshnessVerdict]) -> list[str]:
+def _vanished_notes(lanes: Iterable[FreshnessVerdict]) -> list[str]:
     """Warnings, never refusals: a branch the remote no longer lists although this clone once saw it there, and a clone whose remote was removed."""
-    verdicts = [v for v in (evidence, *lanes) if v is not None]
-    notes = [v.detail for v in verdicts if v.state in _NOTED_STATES and v.detail]
+    notes = [v.detail for v in lanes if v.state in _NOTED_STATES and v.detail]
     return list(dict.fromkeys(notes))
 
 
@@ -660,23 +479,17 @@ def _warn_text(violation: _Violation, setting: OriginCheckSetting) -> str:
 
 
 def enforce_merge_gate(
-    *,
-    evidence: FreshnessVerdict | None,
     lanes: Sequence[FreshnessVerdict],
     setting: OriginCheckSetting,
-    merge_record_exists: bool,
-    evidence_checkout: Path | None,
 ) -> list[str]:
     """Apply the merge-path policy: return warnings, or raise :class:`OriginFreshnessRefused`.
 
-    Evidence ``local_missing`` refuses ``ORIGIN_STATUS_STALE``; a caller whose
-    evidence branch is a coordination branch handles that case before calling.
     In ``warn`` mode every would-be refusal becomes a warning naming the verdict
     and ``setting.source``.
     """
     warnings = [setting.warning] if setting.warning else []
-    warnings.extend(_vanished_notes(evidence, lanes))
-    violations = _violations(evidence, lanes)
+    warnings.extend(_vanished_notes(lanes))
+    violations = _violations(lanes)
     if not violations:
         return warnings
     if setting.mode is OriginCheckMode.WARN:
@@ -686,7 +499,7 @@ def enforce_merge_gate(
     for violation in violations:
         headlines.append(_headline(violation.code, violation.verdict))
         lines.append(headlines[-1])
-        lines.extend(_remedy(violation, evidence_checkout, merge_record_exists=merge_record_exists))
+        lines.extend(_remedy(violation.verdict))
     lines.append(_OPT_OUT_LINE)
     codes = list(dict.fromkeys(violation.code for violation in violations))
     raise OriginFreshnessRefused(codes[0], codes, [violation.verdict for violation in violations], "\n".join(lines), headline=headlines[0])

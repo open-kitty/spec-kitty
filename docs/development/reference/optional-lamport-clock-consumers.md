@@ -46,10 +46,8 @@ code follow the installed package.
 - **No `merge` / `work_replay` use.** Core never imports `spec_kitty_events.merge` or
   `spec_kitty_events.work_replay`, so the two functions that *reject* unclocked input are
   unreachable from the CLI.
-- **The CLI's lane readers are wall-clock.** `materialize_snapshot` and the lane-state
-  reads fold events through the diary reducer (`spec_kitty_events.diary.reduce_parsed`),
-  ordered by `(at, event_id)`. Room to make the status log Lamport-primary belongs to
-  #6609 (parked post-GA) and is deliberately out of scope here.
+- **The CLI's lane readers read no clock.** They ask the Events read service, which folds a
+  Mission's ledger in the order the write service received it.
 
 ## Consumers, and why each one is safe
 
@@ -60,9 +58,9 @@ named.
 | --- | --- | --- | --- |
 | `src/specify_cli/status/lifecycle_events.py` | Producer (`_build_envelope`) | Already unclocked. The live lifecycle appender writes no `lamport_clock` key at all, which under 11.x reads as unclocked — the contract's "no causal order recorded". | `test_live_lifecycle_envelope_carries_no_clock` |
 | The former lifecycle-envelope migration module (removed) | Producer (upgrade migration) | **Removed** with the `migrate_lifecycle_envelope` upgrade migration (#8095). It had stamped `lamport_clock: 0` and was fixed to write `None` before it was removed. No project at 3.2.7 or later ran it: the migration ledger settled it without running it, and the live appender never produced the strict-envelope shape it wrote. A project that a 4.0.0 pre-release upgraded from below 3.2.6rc2 may hold rows it rewrote, some with `lamport_clock: 0`; the current release reads them as they are. | — |
-| `src/specify_cli/status/reducer.py` | Reader (`materialize_snapshot`, `reduce`) | Unaffected. `materialize_snapshot` reduces through the diary reducer, which orders by `(at, event_id)` and never reads a clock; `StatusEvent` has no `lamport_clock` field, so a foreign clock on a row is ignored rather than promoted. | `test_mixed_stream_materializes_identically` |
+| `src/specify_cli/status/reducer.py` | Reader (`materialize_snapshot`) | **Removed.** Core has no reducer: `materialize_snapshot` returns the status the read service serves. | None: nothing reads a clock |
 | `src/specify_cli/status/event_log_merge.py` | Reader/rewriter (`merge_event_payloads`) | Unaffected. It orders by `(at or timestamp, event_id)` and keeps whole row dicts, so it neither reinterprets nor drops a clock. | `test_merge_event_payloads_ignores_clock` |
-| `src/specify_cli/status/store.py` | Reader (`read_events`, `read_events_raw`) | Unaffected. Rows become `StatusEvent`, which has no clock field; raw rows are handed to the dependency unchanged. | `test_mixed_stream_materializes_identically` |
+| `src/specify_cli/status/store.py` | Reader (`read_events`) | **Removed.** `read_events` returns the served history; its text parser is used only on archived logs and carries no clock. | None: nothing reads a clock |
 | `src/specify_cli/retrospective/lifecycle_events.py`, `retrospective/summary.py` | Producer and reader (separate local clock) | **Removed** (authored-states-and-asset-guards WP15). The retrospective rows are Mission-level rows of the Events ledger and carry no `lamport`; the service mints their ids and serves them in receipt order, and `summary.py` reads the newest one from the Mission's history. Old rows left in a local `status.events.jsonl` are skipped by the status store and read by nothing. | — |
 | `tests/_factories/coord_mission.py` | Test probe (`_row_lamport`) | Already tolerant. Returns `None` for an absent or non-integer clock. | None: a test helper, not core behaviour |
 

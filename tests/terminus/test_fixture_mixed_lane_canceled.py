@@ -155,10 +155,10 @@ def test_event_policy_metadata_round_trips_through_read_events(tmp_path: Path) -
 
     seed_status_rows(feature_dir, [event])
 
-    events = read_events(feature_dir)
+    recorded = read_events(feature_dir)[-1]
 
-    assert len(events) == 1
-    assert events[0].policy_metadata == stamped_metadata
+    assert (str(recorded.from_lane), str(recorded.to_lane)) == ("claimed", "in_progress")
+    assert recorded.policy_metadata == stamped_metadata
 
 
 def test_event_omits_policy_metadata_key_when_not_passed() -> None:

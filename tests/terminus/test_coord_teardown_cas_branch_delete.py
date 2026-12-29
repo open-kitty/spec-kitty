@@ -68,11 +68,6 @@ def destroy_after_late_commit(repo_root, mission_slug, mid8):
     note = worktree / "kitty-specs" / mission_slug / os.environ.get("LATE_NOTE_NAME", "traces/late-status-emit.md")
     note.parent.mkdir(parents=True, exist_ok=True)
     note.write_text("late status emit\\n", encoding="utf-8")
-    late_event = os.environ.get("LATE_EVENT_JSON")
-    if late_event:
-        events = worktree / "kitty-specs" / mission_slug / "status.events.jsonl"
-        with events.open("a", encoding="utf-8") as handle:
-            handle.write(late_event + "\\n")
     def git(*args):
         return subprocess.run(["git", "-C", str(worktree), *args], check=True, capture_output=True, text=True)
     git("add", "-A")
@@ -126,7 +121,6 @@ def _branch_exists(mission: CoordMission, branch: str) -> bool:
 def _consolidate_with_late_commit(
     mission: CoordMission,
     *,
-    late_event: str | None = None,
     resume: bool = False,
     # #5697: the projection now carries only coordination-KIND files (an unclassified
     # path is "not a coordination record" and is never projected). A genuine late
@@ -137,8 +131,6 @@ def _consolidate_with_late_commit(
     foreign_on_retro: bool = False,
 ) -> subprocess.CompletedProcess[str]:
     env = cli_env(mission.home)
-    if late_event is not None:
-        env["LATE_EVENT_JSON"] = late_event
     if resume:
         env["RESUME"] = "1"
     if foreign_on_retro:
@@ -185,40 +177,16 @@ def _advised_commands(combined: str) -> list[str]:
     return re.findall(r"`(spec-kitty [^`]+)`", combined)
 
 
-def _target_status_events(mission: CoordMission) -> str:
-    return git_out(mission.repo, "show", f"{mission.target_branch}:kitty-specs/{mission.slug}/status.events.jsonl")
-
-
-_LATE_EVENT_ID = "01HXYZ55700000000000000099"
-_LATE_EVENT = json.dumps(
-    {
-        "actor": "late-emitter",
-        "at": "2026-10-03T18:30:00+00:00",
-        "event_id": _LATE_EVENT_ID,
-        "evidence": None,
-        "execution_mode": "worktree",
-        "feature_slug": "terminus-01M5570C",
-        "force": True,
-        "from_lane": "done",
-        "reason": "late status emit",
-        "review_ref": None,
-        "to_lane": "in_progress",
-        "wp_id": "WP01",
-    },
-    sort_keys=True,
-)
-
-
 def test_5570_printed_recovery_advice_reaches_an_honest_end_state(tmp_path: Path) -> None:
     """Follow the refusal's advice verbatim: it must work, or the refusal must say what does.
 
     The refusal tells the operator how to finish. By then the retrospective has been persisted and
     the coordination worktree destroyed, so the advice is only honest if running it really ends with
-    the late commit projected onto the target (its file AND its status event) and the coordination
+    the late commit projected onto the target and the coordination
     branch deleted only after that, with the paired marker and the consolidation record cleaned up.
     """
     mission = build_coord_mission(tmp_path, wps=("WP01",), mid8="01M5570C")
-    refused = _consolidate_with_late_commit(mission, late_event=_LATE_EVENT)
+    refused = _consolidate_with_late_commit(mission)
     assert refused.returncode != 0, "fixture invalid: the first consolidate must refuse"
     assert _branch_exists(mission, mission.coord_branch)
     late_sha = (mission.repo / _LATE_SHA_FILE).read_text(encoding="utf-8").strip()
@@ -235,7 +203,6 @@ def test_5570_printed_recovery_advice_reaches_an_honest_end_state(tmp_path: Path
     assert "late-status-emit.md" in git_out(mission.repo, "ls-tree", "-r", "--name-only", mission.target_branch), (
         f"#5570: the late coordination commit was not projected onto the target\n{output}"
     )
-    assert _LATE_EVENT_ID in _target_status_events(mission), f"#5570: the late status event never reached the target's event log\n{output}"
     assert not _branch_exists(mission, mission.coord_branch), f"the coordination branch must be deleted once the late commit is on the target\n{output}"
     assert late_sha, "fixture invalid: no late commit recorded"
     meta = json.loads(git_out(mission.repo, "show", f"{mission.target_branch}:kitty-specs/{mission.slug}/meta.json"))

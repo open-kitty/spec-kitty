@@ -645,7 +645,7 @@ def test_changelog_reads_coordination_surface_not_stale_primary_copy(tmp_path: P
     _git(repo, "commit", "-m", "init")
 
     slug = "coord-m"
-    mission_id = "01ABCDEF1234567890123456"
+    mission_id = "01ABCDEF123456789012345678"
     mid8 = mission_id[:8]
     coord_branch = f"kitty/mission-{slug}-{mid8}"
     primary_dir = repo / "kitty-specs" / slug
@@ -726,7 +726,7 @@ def _make_coord_branch_repo(tmp_path: Path) -> tuple[Path, Path, str, str, str]:
     _git(repo, "commit", "-m", "init")
 
     slug = "coord-edge"
-    mission_id = "01ABCDEF1234567890123456"
+    mission_id = "01ABCDEF123456789012345678"
     mid8 = mission_id[:8]
     coord_branch = f"kitty/mission-{slug}-{mid8}"
     primary_dir = repo / "kitty-specs" / slug

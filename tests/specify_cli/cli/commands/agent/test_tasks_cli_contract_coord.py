@@ -17,8 +17,7 @@ extraction (WP03+) can be proven byte-identical:
   the real ``CoordinationWorkspace`` git worktree. No resolver / topology stub.
 * **T004** -- the ``move_task`` **coord skip-exit-0 arm** frozen with the
   DISTINGUISHING evidence the spec demands: primary-branch HEAD **unchanged** AND
-  a coord event emitted AND the conditional ``--json`` keys
-  (``wp_file_update`` / ``status_events_path``) -- never exit-0 + key-presence
+  a move recorded AND the conditional ``--json`` key ``wp_file_update`` -- never exit-0 + key-presence
   alone (a non-skip success also exits 0).
 * **T005** -- protected-tree contracts: event-only ``mark_status`` succeeds,
   while authored-artifact ``map_requirements`` still refuses the protected
@@ -396,8 +395,6 @@ def _run_all_scenarios(mkdir: Any) -> dict[str, Scenario]:
             "head_after": _git_head(ctx.repo),
             "coord_events_before": coord_events_before,
             "coord_events_after": ctx.status_events_path.read_text(encoding="utf-8").count("\n"),
-            "coord_events_path_str": str(ctx.status_events_path),
-            "coord_worktree_segment": ".worktrees",
         },
     )
 
@@ -899,8 +896,7 @@ def test_move_task_coord_skip_arm_distinguishing_evidence(scenarios: dict[str, S
       HEAD), AND
     * a coord event was emitted (the transition is authoritative on the coord
       branch), AND
-    * the conditional ``--json`` keys (``wp_file_update`` / ``status_events_path``)
-      appear, with ``status_events_path`` pointing under the coord worktree.
+    * the conditional ``--json`` key ``wp_file_update`` appears.
     """
     sc = scenarios["skip_arm"]
     assert sc.exit_code == 0, sc.output
@@ -913,7 +909,6 @@ def test_move_task_coord_skip_arm_distinguishing_evidence(scenarios: dict[str, S
     # Distinguishing evidence 3: the conditional skip-arm --json keys.
     assert sc.payload["wp_file_update"] == "skipped"
     assert "wp_file_update_reason" in sc.payload
-    assert sc.evidence["coord_worktree_segment"] in sc.payload["status_events_path"], "status_events_path must resolve under the coord worktree in the skip arm"
     assert sc.payload["new_lane"] == "for_review"
     assert sc.payload["old_lane"] == "in_progress"
 

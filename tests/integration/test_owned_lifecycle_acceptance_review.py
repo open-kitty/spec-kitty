@@ -202,7 +202,7 @@ class TestFr025RepositoryRootReviewBase:
         runs as written.
         """
         repo, mission_dir = _non_owned_review_ready(tmp_path, monkeypatch)
-        base, tip = recorded_window_ends(mission_dir / _EVENTS, "WP01")
+        base, tip = recorded_window_ends(mission_dir, "WP01")
         monkeypatch.chdir(repo)
         monkeypatch.setenv("SPECIFY_REPO_ROOT", str(repo))
 
@@ -226,7 +226,7 @@ class TestUs3As4OwnedReviewBase:
     def test_review_prompt_is_scoped_to_wp_owned_files(self, owned_checkouts: OwnedCheckouts, monkeypatch: pytest.MonkeyPatch) -> None:
         """re-pin (IC-05, DIRECTIVE_041): ``claim..HEAD`` text replaced by the WP review range."""
         _owned_review_ready(owned_checkouts, monkeypatch)
-        base, tip = recorded_window_ends(owned_checkouts.mission_dir / _EVENTS, "WP01")
+        base, tip = recorded_window_ends(owned_checkouts.mission_dir, "WP01")
         snapshot = RSnapshotter(owned_checkouts.repository_root, owned_checkouts.owned_root, None)
         before = snapshot.take()
 

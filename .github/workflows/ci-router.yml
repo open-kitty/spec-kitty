@@ -420,7 +420,6 @@ jobs:
             cli_cmd_merge_driver:
               - '**/specify_cli/cli/commands/merge_driver.py'
             cli_cmd_status:
-              - '**/specify_cli/cli/commands/materialize.py'
               - '**/specify_cli/cli/commands/_decisions_doctor.py'
             cli_cmd_plugin:
               - '**/specify_cli/cli/commands/plugin.py'
@@ -592,12 +591,12 @@ jobs:
               # through the contract_tools group below.
               - 'contracts/fixtures/**'
             # Mission-state group (#5864): NON-src (not in the unmatched loop); gates only `mission-state audit`.
-            # Every file of a Mission can change what `doctor mission-state --audit` reports (status.json against
+            # Every file of a Mission can change what `doctor mission-state --audit` reports (status.json,
             # its event log, meta.json, lanes.json, WP frontmatter), and the `corpus` globs above name only the
-            # planning leaves, so a status-only diff used to select no job and a drifted snapshot landed unchecked (#5862).
+            # planning leaves, so a status-only diff used to select no job and a damaged status file landed unchecked (#5862).
             # #6058: the audit's verdict also depends on its inputs, not only on Mission files. Commit 2e97550eb
-            # bumped the reducer (spec-kitty-events) through pyproject.toml/uv.lock/the compatibility manifest and
-            # changed no Mission file, so main went red unseen. The group therefore also names: the reducer
+            # bumped spec-kitty-events through pyproject.toml/uv.lock/the compatibility manifest and
+            # changed no Mission file, so main went red unseen. The group therefore also names: the
             # dependency manifests, this workflow and the report renderer, and the modules the audit actually
             # EXECUTES (a call trace of `doctor mission-state --audit`, not the ~534-module import graph).
             # `**/`-prefixed, never `src/...`, so the group stays non-src (like contract_tools above); the paths
@@ -1699,18 +1698,16 @@ jobs:
 
   # The Mission-state audit (#5864). The upgrade witness used to audit the checkout's whole kitty-specs/
   # with this command and gate, but it runs only when upgrade code changes, so a Mission that landed with a
-  # drifted status.json (SNAPSHOT_DRIFT, #5862) went red on the next unrelated upgrade PR instead of its own.
+  # damaged status.json (#5862) went red on the next unrelated upgrade PR instead of its own.
   # The witness now pins the gate on a frozen corpus
   # (tests/upgrade/preview_support/test_public_witnesses.py::test_original_blocker_gate_on_frozen_corpus,
-  # #5865); this job owns the live corpus. The corpus jobs do not catch it: the reality check passes on a
-  # drifted snapshot. This job runs the same audit on every kitty-specs/ change: about 20-30 s of audit after
+  # #5865); this job owns the live corpus. The corpus jobs do not catch it: the reality check does not
+  # read it. This job runs the same audit on every kitty-specs/ change: about 20-30 s of audit after
   # the environment install, against the 4 upgrade shards or the corpus-blocking job (5-10 min). It is
   # read-only. The audit step always reports (#6058): it captures the auditor's exit code instead of letting
   # `bash -e` abort on it, prints every blocker (error severity or a BLOCKER_CODES code)
   # to the log and the step summary through scripts/ci/mission_state_audit_report.py, uploads the JSON report
-  # as an artifact, and then fails with the audit's own status. The fix for SNAPSHOT_DRIFT is
-  # `spec-kitty agent status materialize --mission <slug>`, unless many unrelated Missions drift at once (suspect
-  # a reducer or dependency change first). Pinned by tests/ci/test_mission_state_audit_routing.py and
+  # as an artifact, and then fails with the audit's own status. Pinned by tests/ci/test_mission_state_audit_routing.py and
   # tests/ci/test_mission_state_audit_step.py.
   mission-state-audit:
     name: mission-state audit

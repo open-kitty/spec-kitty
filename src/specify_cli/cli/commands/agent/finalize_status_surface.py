@@ -1,13 +1,13 @@
 """Status-surface guard for a failed ``finalize-tasks`` run (FR-015/NFR-001, #5641).
 
-``finalize-tasks`` seeds every work package as ``planned`` before its final
-commit, and the transactional status writer makes one commit per seed on the
-status surface: the coordination branch for ``coord`` / ``lanes_with_coord``,
+``finalize-tasks`` scaffolds the acceptance matrix and commits it on the
+status surface (the coordination branch for ``coord`` / ``lanes_with_coord``,
 the current branch for ``lanes`` / ``single_branch``, and P's branch for an
-owned checkout. When the run then fails before the finalize commit lands,
-restoring the Mission directory's bytes is not enough: the branch keeps the
-seed commits, and a checkout whose status files were put back is dirty
-against its own HEAD.
+owned checkout) before its final commit. When the run then fails before the
+finalize commit lands, restoring the Mission directory's bytes is not enough:
+the branch keeps that commit, and a checkout whose files were put back is dirty
+against its own HEAD. The ``planned`` rows it records go to the Mission's
+ledger and are not undone: a re-run finds them there.
 
 :class:`StatusSurfaceGuard` captures the surface before the run's first status
 write (branch, tip, index tree and, when the status directory lies outside the
@@ -31,9 +31,8 @@ The branch is only ever moved back over commits this run provably made. A
 branch that moved after this run's last status write is left alone, and so is a
 range ``tip_before..tip_after`` that is not provably the run's own: every
 commit in it must be a non-merge commit touching only this Mission's status
-files (the event log and its snapshot) and the acceptance-matrix scaffold, the
-only paths the run writes on the status surface, resolved from the directory
-the guard was captured against. :meth:`StatusSurfaceGuard.restore` then returns
+files: today the acceptance-matrix scaffold, the only path the run commits on
+the status surface, resolved from the directory the guard was captured against. :meth:`StatusSurfaceGuard.restore` then returns
 a :class:`StatusSurfaceLeftover` naming the branch and the commits it could not
 undo. A commit that touches only those same files for the same Mission would be
 indistinguishable from the run's own, so :meth:`StatusSurfaceGuard.recording`
@@ -60,8 +59,6 @@ from specify_cli.acceptance.matrix import MATRIX_FILENAME
 from specify_cli.git.ref_advance import RefRestoreError, restore_branch_ref
 from specify_cli.status import (
     BOUNDED_STATUS_LOCK_TIMEOUT_SECONDS,
-    EVENTS_FILENAME,
-    SNAPSHOT_FILENAME,
     feature_status_lock,
     mission_lock_key,
 )
@@ -93,7 +90,7 @@ def _own_status_paths(status_dir: Path, root: Path) -> frozenset[str]:
         relative = status_dir.resolve().relative_to(root.resolve())
     except ValueError:
         return frozenset()
-    return frozenset((relative / name).as_posix() for name in (EVENTS_FILENAME, SNAPSHOT_FILENAME, MATRIX_FILENAME))
+    return frozenset((relative / name).as_posix() for name in (MATRIX_FILENAME,))
 
 
 def _touches_only(root: Path, commit: str, own_paths: frozenset[str]) -> bool:

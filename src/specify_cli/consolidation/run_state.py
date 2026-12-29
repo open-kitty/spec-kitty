@@ -208,7 +208,6 @@ class _MergeRunState:
     lost_window_attestation: LostWindowAttestation = LostWindowAttestation()
     target_baseline_sha: str = "HEAD~1"
     baseline_mission_id: str | None = None
-    done_marked_before_target: bool = False
     mission_already_applied: bool = False
     # The mission->target integration of a fresh run moved nothing because the target already held
     # the Mission's change; the gate then judges that change itself (``verify_already_landed``).
@@ -227,14 +226,10 @@ class _MergeRunState:
     stale_report: StaleAssertionReport | None = None
 
     # Paths
-    canonical_events_path: Path | None = None
-    canonical_status_path: Path | None = None
-    merge_state_path: Path | None = None
     target_events_path: Path | None = None
     target_status_path: Path | None = None
 
     # Rollback snapshots
-    pre_target_bookkeeping_snapshots: dict[Path, bytes | None] = field(default_factory=dict)
     final_bookkeeping_snapshots: dict[Path, bytes | None] = field(default_factory=dict)
 
     # #2804 / FR-009: the target's pre-squash gate-artifact bytes, and the
@@ -242,13 +237,6 @@ class _MergeRunState:
     # bookkeeping commit + the porcelain-invariant expected-paths set).
     pre_target_gate_artifact_snapshots: dict[Path, bytes | None] = field(default_factory=dict)
     gate_artifact_restored_paths: list[Path] = field(default_factory=list)
-
-    # #2711 FR-006: the coordination-branch ref + tip SHA captured BEFORE the
-    # pre-target ``done`` emit. The strand marker (``_persist_coord_reconcile_marker``)
-    # and the ``done`` write-set derivation read the committed coordination state
-    # relative to this tip; the ref undo itself is the driver's single rollback door.
-    pre_target_coord_ref: str | None = None
-    pre_target_coord_sha: str | None = None
 
     # T021 (FR-012, FOLD 1): the executor capability behind ``merge
     # --skip-lanes``/``--no-lanes`` — tolerate an absent lanes.json for a
@@ -262,16 +250,6 @@ class _MergeRunState:
     #: #6771: ``ref -> SHA`` the declared refs are pinned to (durable authority:
     #: :attr:`ConsolidationState.dependency_ref_pins`). Empty until the first claim build pins them.
     dependency_ref_pins: dict[str, str] = field(default_factory=dict)
-
-    # #2786 / #2367-B FR-005: the WPs THIS merge newly bakes ``done`` for during
-    # its pre-target bake — every lane WP MINUS those already durably ``done`` on
-    # the committed coordination ref at bake time. This (never ``all_wp_ids``) is
-    # the candidate set handed to ``coord_incoherent_done_wps``: on a resume
-    # ``all_wp_ids`` would include a WP a prior attempt legitimately baked
-    # ``done``, so the heal would revert a genuinely-done WP (data-model
-    # derivation contract). A genuinely-pre-existing-``done`` WP is excluded by
-    # construction. Unused off the coord path.
-    pre_target_done_write_set: list[str] = field(default_factory=list)
 
     # #3131 FR-004/INV-2: the COUPLED coord-topology teardown decision --
     # ``resolve_merge_retention(...).teardown_coordination`` (delete_branch AND
@@ -364,8 +342,7 @@ class _MergeRunState:
     validated_lane_tips: dict[str, str] = field(default_factory=dict)
     bound_anchor_shas: tuple[str, ...] = ()
     # rollback-anchor-authority (#5686, FR-005): the run-movable branches THIS
-    # process moved itself before the claim (the operator attestations, proven by their intents; #8030: never the
-    # coord-strand heal), each with its tips immediately before and after those
+    # process moved itself before the claim (the operator attestations, proven by their intents), each with its tips immediately before and after those
     # steps (``rollback.own_moves_across``). The claim hands it to
     # ``rollback.begin_attempt(own_moves=...)``, which judges a branch by its
     # pre-move tip only while its claim-time tip is still the post-step tip. Any
@@ -399,8 +376,7 @@ def _records_post_mutation_tips(phase: Callable[Concatenate[_MergeRunState, _P],
     only when its entry tip was that expected tip
     (:func:`rollback.phase_records_branch`). A phase that commits on top of a
     foreign commit that landed between phases therefore never records that tip.
-    A nested recorder (e.g. ``coord_strand._restore_and_guard_coord_coherence``)
-    keeps its own entry expectations, so it never taints the outer phase.
+    A nested recorder keeps its own entry expectations, so it never taints the outer phase.
 
     Proof (#8030): a moved branch is recorded only when this run's persisted
     advance-intent chain proves its live tip (:func:`rollback.intent_chain_proves`
@@ -447,10 +423,9 @@ class _CoordCheckpoint:
 
     Captured via :func:`_capture_coord_checkpoint`. Consumers: the
     transaction-start ``run.coord_checkpoint`` (the reconciliation claim's base
-    and the projection window), the persisted pre-mutation anchor
+    and the projection window) and the persisted pre-mutation anchor
     (:func:`_resolve_pre_mutation_coord_sha`, which seeds the rollback
-    snapshot), and the pre-``done`` tip (``run.pre_target_coord_ref``/``_sha``)
-    the strand marker reads. None of them is a revert anchor: undoing a
+    snapshot). None of them is a revert anchor: undoing a
     consolidation's ref moves is the single rollback door's job (#5385).
     """
 

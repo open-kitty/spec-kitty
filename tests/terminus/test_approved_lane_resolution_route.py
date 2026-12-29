@@ -393,7 +393,7 @@ def test_recorded_tool_merge_with_a_novel_resolution_is_refused_at_claim(tmp_pat
 
 def test_three_lane_builder_preconditions(tmp_path: Path) -> None:
     """WP14's builder: lane-c depends on lane-b and overlaps it on the shared file; lane-d overlaps nothing."""
-    route = add_dependent_and_control_lanes(build_conflicting_lanes_mission(tmp_path, "coord", mid8="01M7W3LN"))
+    route = add_dependent_and_control_lanes(build_conflicting_lanes_mission(tmp_path, "coord", mid8="01M7W3ZN"))
 
     assert set(route.lane_branches) == {LANE_A, LANE_B, LANE_C, LANE_D}
     assert {wp: lane_of(route, wp) for wp in ("WP01", "WP02", "WP03", "WP04")} == dict.fromkeys(("WP01", "WP02", "WP03", "WP04"), "approved")

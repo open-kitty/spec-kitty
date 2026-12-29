@@ -48,7 +48,7 @@ from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.worktree_allocator import allocate_lane_worktree
 from specify_cli.status.models import Lane, StatusEvent
 from tests._support.mission_definition import record_mission_type
-from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import seed_status_event, status_rows
 from tests.consolidation import characterization_support as cs
 from tests.integration import single_branch_window_support as sb
 from tests.terminus.canceled_dependency_support import ACTOR, _approve, _commit_in
@@ -330,9 +330,9 @@ def make_owned_range_unavailable(owned_root: Path, mission_dir: Path, mission_sl
     _write_rows(log, rows)
 
 
-def recorded_window_ends(events_log: Path, wp_id: str = REVIEWED_WP) -> tuple[str, str]:
-    """*wp_id*'s recorded window open (first ``claimed``) and submitted tip (last ``for_review`` ``lane_head``), read from *events_log*."""
-    return _window_ends(_read_rows(events_log), wp_id)
+def recorded_window_ends(mission_dir: Path, wp_id: str = REVIEWED_WP) -> tuple[str, str]:
+    """*wp_id*'s recorded window open (first ``claimed``) and submitted tip (last ``for_review`` ``lane_head``), as the read service serves them."""
+    return _window_ends(status_rows(mission_dir), wp_id)
 
 
 def _write_rows(log: Path, rows: list[dict[str, Any]]) -> None:

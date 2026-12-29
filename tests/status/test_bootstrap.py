@@ -17,9 +17,10 @@ from specify_cli.status.bootstrap import (
     BootstrapResult,
     bootstrap_canonical_state,
 )
-from specify_cli.status.store import EVENTS_FILENAME, read_events
+from specify_cli.status.reducer import materialize_snapshot
+from specify_cli.status.store import read_events
 from specify_cli.status.models import StatusEvent
-from tests._support.status_seed import seed_status_rows
+from tests._support.status_seed import seed_status_rows, start_ledger
 from tests._support.mission_definition import ensure_recorded_lifecycle
 
 
@@ -46,7 +47,7 @@ def _write_event(feature_dir: Path, wp_id: str, mission_slug: str = "test-featur
         "event_id": f"01TEST{wp_id}00000000000000",
         "mission_slug": mission_slug,
         "wp_id": wp_id,
-        "from_lane": "planned",
+        "from_lane": "genesis",
         "to_lane": "planned",
         "at": "2026-01-01T00:00:00+00:00",
         "actor": "test-setup",
@@ -96,7 +97,7 @@ class TestBootstrapCoordinationBranchPersistence:
         _git(repo, "config", "user.name", "Test")
 
         mission_slug = "060-test"
-        mid8 = "01COORD0"
+        mid8 = "01C00RD0"
         mission_dirname = f"{mission_slug}-{mid8}"
         coord_branch = f"kitty/mission-{mission_dirname}"
         feature_dir = repo / "kitty-specs" / mission_dirname
@@ -107,7 +108,7 @@ class TestBootstrapCoordinationBranchPersistence:
             json.dumps(
                 {
                     "mission_slug": mission_slug,
-                    "mission_id": "01COORD000000000000000000",
+                    "mission_id": "01C00RD0000000000000000000",
                     "mid8": mid8,
                     "coordination_branch": coord_branch,
                 }
@@ -115,6 +116,7 @@ class TestBootstrapCoordinationBranchPersistence:
             + "\n",
             encoding="utf-8",
         )
+        start_ledger(feature_dir)
         _write_wp_file(tasks_dir, "WP01")
         _write_wp_file(tasks_dir, "WP02")
         _git(repo, "add", "kitty-specs")
@@ -144,6 +146,7 @@ class TestBootstrapSeedsUninitialized:
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
         ensure_recorded_lifecycle(feature_dir)
+        start_ledger(feature_dir)
 
         _write_wp_file(tasks_dir, "WP01")
         _write_wp_file(tasks_dir, "WP02")
@@ -170,18 +173,16 @@ class TestBootstrapSeedsUninitialized:
             # T030: genesis->planned is a real allowed edge (no force needed)
             assert event.force is False
 
-        # Verify status.json was materialized
-        status_json = feature_dir / "status.json"
-        assert status_json.exists()
-        snapshot = json.loads(status_json.read_text(encoding="utf-8"))
-        assert snapshot["summary"]["planned"] == 3
-        assert set(snapshot["work_packages"].keys()) == {"WP01", "WP02", "WP03"}
+        snapshot = materialize_snapshot(feature_dir)
+        assert snapshot.summary["planned"] == 3
+        assert snapshot.work_packages.keys() == {"WP01", "WP02", "WP03"}
 
     def test_wp_details_report(self, tmp_path: Path) -> None:
         feature_dir = tmp_path / "kitty-specs" / "060-test"
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
         ensure_recorded_lifecycle(feature_dir)
+        start_ledger(feature_dir)
 
         _write_wp_file(tasks_dir, "WP01")
         _write_wp_file(tasks_dir, "WP02")
@@ -200,6 +201,7 @@ class TestBootstrapSkipsInitialized:
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
         ensure_recorded_lifecycle(feature_dir)
+        start_ledger(feature_dir)
 
         _write_wp_file(tasks_dir, "WP01")
         _write_wp_file(tasks_dir, "WP02")
@@ -224,6 +226,7 @@ class TestBootstrapSkipsInitialized:
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
         ensure_recorded_lifecycle(feature_dir)
+        start_ledger(feature_dir)
 
         _write_wp_file(tasks_dir, "WP01")
         _write_wp_file(tasks_dir, "WP02")
@@ -242,6 +245,7 @@ class TestBootstrapSkipsInitialized:
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
         ensure_recorded_lifecycle(feature_dir)
+        start_ledger(feature_dir)
 
         _write_wp_file(tasks_dir, "WP01")
 
@@ -287,6 +291,7 @@ class TestBootstrapDryRun:
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
         ensure_recorded_lifecycle(feature_dir)
+        start_ledger(feature_dir)
 
         _write_wp_file(tasks_dir, "WP01")
         _write_wp_file(tasks_dir, "WP02")
@@ -298,13 +303,7 @@ class TestBootstrapDryRun:
         assert result.wp_details["WP01"] == "would_seed"
         assert result.wp_details["WP02"] == "would_seed"
 
-        # No event log should exist
-        events_path = feature_dir / EVENTS_FILENAME
-        assert not events_path.exists()
-
-        # No status.json
-        status_path = feature_dir / "status.json"
-        assert not status_path.exists()
+        assert read_events(feature_dir) == []
 
     def test_dry_run_coordination_branch_does_not_create_worktree(self, tmp_path: Path) -> None:
         repo = tmp_path / "repo"
@@ -314,7 +313,7 @@ class TestBootstrapDryRun:
         _git(repo, "config", "user.name", "Test")
 
         mission_slug = "060-test"
-        mid8 = "01DRYRUN"
+        mid8 = "01DRYRVN"
         mission_dirname = f"{mission_slug}-{mid8}"
         coord_branch = f"kitty/mission-{mission_dirname}"
         feature_dir = repo / "kitty-specs" / mission_dirname
@@ -325,7 +324,7 @@ class TestBootstrapDryRun:
             json.dumps(
                 {
                     "mission_slug": mission_slug,
-                    "mission_id": "01DRYRUN0000000000000000",
+                    "mission_id": "01DRYRVN000000000000000000",
                     "mid8": mid8,
                     "coordination_branch": coord_branch,
                 }
@@ -333,6 +332,7 @@ class TestBootstrapDryRun:
             + "\n",
             encoding="utf-8",
         )
+        start_ledger(feature_dir)
         _write_wp_file(tasks_dir, "WP01")
         _git(repo, "add", "kitty-specs")
         _git(repo, "commit", "-q", "-m", "seed mission")
@@ -351,6 +351,7 @@ class TestBootstrapDryRun:
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
         ensure_recorded_lifecycle(feature_dir)
+        start_ledger(feature_dir)
 
         _write_wp_file(tasks_dir, "WP01")
         _write_wp_file(tasks_dir, "WP02")
@@ -376,6 +377,7 @@ class TestBootstrapEmptyTasks:
         feature_dir = tmp_path / "kitty-specs" / "060-test"
         feature_dir.mkdir(parents=True)
         ensure_recorded_lifecycle(feature_dir)
+        start_ledger(feature_dir)
         # No tasks/ subdirectory at all
 
         result = bootstrap_canonical_state(feature_dir, "060-test")
@@ -390,6 +392,7 @@ class TestBootstrapEmptyTasks:
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
         ensure_recorded_lifecycle(feature_dir)
+        start_ledger(feature_dir)
         # tasks/ exists but has no WP files
 
         result = bootstrap_canonical_state(feature_dir, "060-test")
@@ -403,6 +406,7 @@ class TestBootstrapEmptyTasks:
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
         ensure_recorded_lifecycle(feature_dir)
+        start_ledger(feature_dir)
 
         # These should NOT be picked up by the WP*.md glob
         (tasks_dir / "notes.md").write_text("# Notes\n", encoding="utf-8")
@@ -420,6 +424,7 @@ class TestBootstrapMalformedFrontmatter:
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
         ensure_recorded_lifecycle(feature_dir)
+        start_ledger(feature_dir)
 
         # Valid WP
         _write_wp_file(tasks_dir, "WP01")
@@ -444,6 +449,7 @@ class TestBootstrapMalformedFrontmatter:
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
         ensure_recorded_lifecycle(feature_dir)
+        start_ledger(feature_dir)
 
         # Valid WP
         _write_wp_file(tasks_dir, "WP01")
@@ -464,6 +470,7 @@ class TestBootstrapMalformedFrontmatter:
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
         ensure_recorded_lifecycle(feature_dir)
+        start_ledger(feature_dir)
 
         # Valid WP
         _write_wp_file(tasks_dir, "WP01")
@@ -485,6 +492,7 @@ class TestBootstrapMalformedFrontmatter:
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
         ensure_recorded_lifecycle(feature_dir)
+        start_ledger(feature_dir)
 
         # Two WP files, both malformed
         (tasks_dir / "WP01.md").write_text("no frontmatter\n", encoding="utf-8")
@@ -533,6 +541,7 @@ def test_bootstrap_threads_owned_fact_into_per_wp_requests(tmp_path: Path, monke
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
     ensure_recorded_lifecycle(feature_dir)
+    start_ledger(feature_dir)
     _write_wp_file(tasks_dir, "WP01")
     _write_wp_file(tasks_dir, "WP02")
 
@@ -547,7 +556,6 @@ def test_bootstrap_threads_owned_fact_into_per_wp_requests(tmp_path: Path, monke
 
     monkeypatch.setattr(status_transition, "emit_status_transition_transactional", _record_emit)
     monkeypatch.setattr(status_transition, "read_events_transactional", lambda **_k: [])
-    monkeypatch.setattr("specify_cli.status.bootstrap.materialize", lambda *_a, **_k: None)
     monkeypatch.setattr("specify_cli.core.owned_mission.resolve_owned_mission", _must_not_run)
 
     # Owned root must be a distinct checkout from the repository root
@@ -568,29 +576,6 @@ def test_bootstrap_threads_owned_fact_into_per_wp_requests(tmp_path: Path, monke
     assert all(request.owned is owned for request in recorded)
 
 
-def test_final_snapshot_skipped_when_feature_dir_holds_no_event_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """#5440: a coordination-routed mission's log lives on the coordination
-    surface, where the transactional emitter already materialized the snapshot;
-    the final pass must not strand a ``status.json`` in the primary dir."""
-    feature_dir = tmp_path / "kitty-specs" / "coord-feature"
-    tasks_dir = feature_dir / "tasks"
-    tasks_dir.mkdir(parents=True)
-    ensure_recorded_lifecycle(feature_dir)
-    _write_wp_file(tasks_dir, "WP01")
-    seeded: list[str] = []
-    monkeypatch.setattr("specify_cli.coordination.status_transition.read_events_transactional", lambda **_kwargs: [])
-    monkeypatch.setattr(
-        "specify_cli.coordination.status_transition.emit_status_transition_transactional",
-        lambda request, **_kwargs: seeded.append(request.wp_id),
-    )
-
-    result = bootstrap_canonical_state(feature_dir, "coord-feature")
-
-    assert seeded == ["WP01"]
-    assert result.newly_seeded == 1
-    assert not (feature_dir / "status.json").exists()
-
-
 def test_collect_wp_ids_selects_files_with_the_single_case_sensitive_owner(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """WP-file selection has one owner (#5579 L7): ``wp02.md`` / ``Wp03.md`` are not WP files, on any host filesystem.
 
@@ -603,6 +588,7 @@ def test_collect_wp_ids_selects_files_with_the_single_case_sensitive_owner(tmp_p
 
     tasks = tmp_path / "tasks"
     tasks.mkdir()
+    start_ledger(tmp_path)
     for name, wp_id in (("WP01.md", "WP01"), ("wp02.md", "WP02"), ("Wp03.md", "WP03"), ("XWP04.md", "WP04"), ("WP05.txt", "WP05")):
         (tasks / name).write_text(f"---\nwork_package_id: {wp_id}\ntitle: t\n---\n", encoding="utf-8")
 

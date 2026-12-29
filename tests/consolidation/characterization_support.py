@@ -37,6 +37,7 @@ from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import read_lanes_json, write_lanes_json
 from specify_cli.lanes.worktree_allocator import allocate_lane_worktree
 from specify_cli.status import WP_WINDOW_KEY
+from tests._support.status_seed import start_ledger
 from tests._meta_write_support import record_fixture_acceptance
 from tests.integration import single_branch_window_support as sb
 from tests.terminus.canceled_dependency_support import (
@@ -626,7 +627,7 @@ def _bootstrap_one_lane_coord(tmp_path: Path, *, mid8: str, wps: tuple[str, ...]
     pin_planning_commit(mission.repo, mission.feature_dir)
     for wp in wps:
         (mission.feature_dir / "tasks" / f"{wp}-work.md").write_text(_wp_file(wp, dependencies=()), encoding="utf-8")
-    (mission.feature_dir / _STATUS_EVENTS_FILENAME).write_text("", encoding="utf-8")
+    start_ledger(mission.feature_dir)
     _commit_planning_artifacts(mission, f"chore({slug}): bootstrap one-lane mission")
     _cut_coord_branch(mission)
     _finish_coord_mission(mission)

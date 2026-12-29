@@ -42,7 +42,6 @@ from specify_cli.core.commit_guard import (
     ProtectionState,
     evaluate,
 )
-from specify_cli.git.commit_helpers import ProtectedBranchRefused
 
 from tests.git.protected_target_fixtures import (  # noqa: F401 — pytest fixture re-export
     ProtectedTargetRepo,
@@ -242,31 +241,6 @@ def test_bootstrap_wrapper_forwards_call_site_capability(call_kwargs: dict[str, 
 # ---------------------------------------------------------------------------
 # (a) Behavioral: the legacy workflow commit path is refused env-clean.
 # ---------------------------------------------------------------------------
-
-
-def test_legacy_workflow_commit_refused_on_protected_target(
-    protected_target_repo: ProtectedTargetRepo,  # noqa: F811
-) -> None:
-    """``_commit_via_legacy_safe_commit`` on a protected target lands nothing."""
-    from specify_cli.cli.commands.agent import workflow
-
-    repo = protected_target_repo
-    repo.assert_target_is_protected()
-    changed = repo.write("kitty-specs/100-legacy/notes.md", "workflow bookkeeping\n")
-    head_before = _head_sha(repo.repo_root)
-
-    with pytest.raises(ProtectedBranchRefused):
-        workflow._commit_via_legacy_safe_commit(
-            repo_root=repo.repo_root,
-            target_branch=repo.target_branch,
-            paths=[changed],
-            message="chore: workflow status bookkeeping",
-            wp_id="WP01",
-        )
-
-    assert _head_sha(repo.repo_root) == head_before, (
-        "the legacy workflow safe_commit path landed a commit on the protected target with zero env — the TEST_MODE capability waiver regressed (PR #1850 M1)"
-    )
 
 
 # ---------------------------------------------------------------------------

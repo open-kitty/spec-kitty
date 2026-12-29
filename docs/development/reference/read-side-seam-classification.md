@@ -434,7 +434,6 @@ row here and its descriptor in the gate.
 
 | rel_path | qualname | primitive | site token |
 |---|---|---|---|
-| `src/specify_cli/cli/commands/agent/tasks_move_task.py` | `_coord_status_events_path` | `candidate_feature_dir_for_mission` | `candidate_feature_dir_for_mission ( coord_root , mission_dir )` |
 | `src/specify_cli/cli/commands/agent/tasks_status_cmd.py` | `_st_resolve_dirs` | `candidate_feature_dir_for_mission` | `candidate_feature_dir_for_mission ( status_read_root , st . mission_slug )` |
 | `src/specify_cli/cli/commands/archive.py` | `create` | `candidate_feature_dir_for_mission` | `candidate_feature_dir_for_mission ( root , mission )` |
 | `src/specify_cli/cli/commands/_coordination_doctor.py` | `_finding_for_reconcile_marker` | `resolve_planning_read_dir` | `feature_dir = resolve_planning_read_dir (` |

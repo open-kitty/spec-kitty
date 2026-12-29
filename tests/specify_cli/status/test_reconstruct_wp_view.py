@@ -48,7 +48,7 @@ from tests._support.status_seed import seed_status_event
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 _MISSION_SLUG = "001-reconstruct-view"
-_MISSION_ID = "01RECONSTRUCTVIEW00000000A"
+_MISSION_ID = "01RECNSTRXCTVXEW00000000A0"
 _WP_ID = "WP01"
 
 # Authored recommendation — deliberately distinct from every resolved value so a

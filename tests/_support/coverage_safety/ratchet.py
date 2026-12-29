@@ -2,9 +2,7 @@
 
 A parallelization flip is accepted only after **N consecutive green** parallel
 runs of the shard (E4/I1) with zero new flaky tests relative to the serial
-baseline (E4/I2). This mirrors the repo's existing "run twice on an unchanged
-tree" ratchet convention (see ``tests/architectural/test_no_op_stable_writes.py``)
-applied to test-suite stability instead of tree cleanliness.
+baseline (E4/I2).
 
 Design for testability: the per-run execution is injected as a *runner*
 callable (``Callable[[Sequence[str]], RunOutcome]``). Unit tests pass a stubbed

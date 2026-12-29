@@ -363,8 +363,7 @@ def test_patched_feature_status_lock_intercepts_execute(tmp_path: Path) -> None:
 
 
 def test_patched_output_helpers_intercept_mt_output(tmp_path: Path) -> None:
-    """``tasks._status_event_result_fields`` / ``_coord_status_events_path`` /
-    ``_output_result`` / ``_check_dependent_warnings`` all bite through
+    """``tasks._status_event_result_fields`` / ``_output_result`` / ``_check_dependent_warnings`` all bite through
     ``_mt_output`` (the coord skip arm drives the polymorphic envelope)."""
     st = _make_state()
     st.wp = cast(Any, SimpleNamespace(path=tmp_path / "WP01-x.md"))
@@ -373,23 +372,19 @@ def test_patched_output_helpers_intercept_mt_output(tmp_path: Path) -> None:
     st.main_repo_root = tmp_path
     st.mission_slug = "034-feature"
     st.canonical_lane = "in_progress"
-    coord_events = tmp_path / "coord" / "status.events.jsonl"
     with (
         patch(
             f"{_TASKS}._status_event_result_fields",
             return_value={"event_id": "01H", "to_lane": "in_progress"},
         ) as fields_mock,
-        patch(f"{_TASKS}._coord_status_events_path", return_value=coord_events) as coord_mock,
         patch(f"{_TASKS}._output_result") as output_mock,
         patch(f"{_TASKS}._check_dependent_warnings") as warn_mock,
     ):
         tasks_move_task._mt_output(st)
     fields_mock.assert_called_once_with(st.event)
-    coord_mock.assert_called_once_with(tmp_path, "034-feature")
     warn_mock.assert_called_once()
     result = output_mock.call_args.args[1]
     assert result["wp_file_update"] == "skipped"
-    assert result["status_events_path"] == str(coord_events)
 
 
 def test_default_ports_constructs_through_tasks_bindings() -> None:

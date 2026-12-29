@@ -596,16 +596,14 @@ def _query_read_board_and_surface(repo_root: Path, mission_slug: str, *, owned: 
 
     A deleted coordination branch passes through as the typed read-path error
     (``COORDINATION_BRANCH_DELETED``); a Mission the door cannot find is
-    ``MissionNotFoundError``. An unreadable ref or worktree registry (never an empty history)
-    is a :class:`QueryModeValidationError` carrying that error's own ``error_code``
-    (``STATUS_SURFACE_REF_UNREADABLE`` / ``WORKTREE_REGISTRY_UNAVAILABLE``), which ``next``
+    ``MissionNotFoundError``. A refused status read (never an empty history) or an unreadable worktree registry
+    is a :class:`QueryModeValidationError` carrying that error's own ``error_code``, which ``next``
     query mode renders as a typed error instead of a traceback.
     """
     from runtime.next.board_status import board_status_from_surface
-    from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
     from specify_cli.coordination.surface_resolver import CoordinationBranchDeleted, WorktreeRegistryUnavailable
     from mission_runtime import StatusReadPathNotFound
-    from specify_cli.status import resolve_status_read
+    from specify_cli.status import StatusReadRefused, resolve_status_read
 
     try:
         surface = resolve_status_read(repo_root, mission_slug, owned=owned)
@@ -614,7 +612,7 @@ def _query_read_board_and_surface(repo_root: Path, mission_slug: str, *, owned: 
         raise
     except (StatusReadPathNotFound, FileNotFoundError) as exc:
         raise MissionNotFoundError(mission_slug) from exc
-    except (StatusSurfaceRefUnreadable, WorktreeRegistryUnavailable) as exc:
+    except (StatusReadRefused, WorktreeRegistryUnavailable) as exc:
         # The cause's own stable code, never a new one (WP04 review F1).
         raise QueryModeValidationError(str(exc), error_code=exc.error_code) from exc
 

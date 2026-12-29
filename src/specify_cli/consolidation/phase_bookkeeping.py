@@ -57,8 +57,8 @@ from specify_cli.consolidation.bookkeeping_projection import (
     coordination_alias_files,
     remove_alias_files,
 )
+from specify_cli.coordination.atomic_write import restore_generated_artifact_snapshots
 from specify_cli.consolidation.done_bookkeeping import (
-    _assert_merged_wps_done_on_target,
     _record_merged_wps_done_for_merge,
 )
 from specify_cli.consolidation.git_probes import (
@@ -71,9 +71,6 @@ from specify_cli.consolidation.mission_number.bake import (
     _bake_mission_number_onto_target_tree,
     _mark_mission_number_baked,
     _read_target_tree_mission_number,
-)
-from specify_cli.consolidation.coord_strand import (
-    _restore_and_guard_coord_coherence,
 )
 from specify_cli.consolidation.phase_advance import (
     _restore_regressed_gate_artifacts,
@@ -207,18 +204,6 @@ def _phase_capture_and_baseline(run: _MergeRunState) -> None:
         lag_base_sha=run.state.pre_mutation_target_sha,
     )
 
-    assert run.canonical_events_path is not None
-    assert run.canonical_status_path is not None
-    assert run.merge_state_path is not None
-    if not run.done_marked_before_target:
-        run.final_bookkeeping_snapshots.update(
-            _capture_merge_snapshots(
-                run.main_repo,
-                run.canonical_events_path,
-                run.canonical_status_path,
-                run.merge_state_path,
-            )
-        )
     target_events_path, target_status_path = _target_bookkeeping_status_paths(
         main_repo=run.main_repo,
         mission_slug=run.mission_slug,
@@ -244,7 +229,7 @@ def _phase_capture_and_baseline(run: _MergeRunState) -> None:
     try:
         _record_mission_number_on_target_tree(run)
     except (BaselineMergeCommitError, MissionMetaReadError) as exc:
-        _restore_and_guard_coord_coherence(run, run.final_bookkeeping_snapshots, error=exc)
+        restore_generated_artifact_snapshots(run.final_bookkeeping_snapshots)
         console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from exc
 
@@ -257,35 +242,14 @@ def _phase_capture_and_baseline(run: _MergeRunState) -> None:
             mission_id=run.baseline_mission_id,
         )
     except BaselineMergeCommitError as exc:
-        _restore_and_guard_coord_coherence(run, run.final_bookkeeping_snapshots, error=exc)
+        restore_generated_artifact_snapshots(run.final_bookkeeping_snapshots)
         console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from exc
 
 
 @_record_post_mutation_tips
-def _phase_record_done_and_project(run: _MergeRunState) -> None:
-    """Mark WPs done (post-target path) and project status bookkeeping to target."""
-    lanes_manifest = run.lanes_manifest
-    # -- T001: Mark WPs done with per-WP state tracking --
-    if not run.done_marked_before_target:
-        try:
-            _record_merged_wps_done_for_merge(
-                main_repo=run.main_repo,
-                feature_dir=run.feature_dir,
-                mission_slug=run.mission_slug,
-                lanes_manifest=lanes_manifest,
-                target_branch=lanes_manifest.target_branch,
-                merge_state=run.state,
-                all_wp_ids=run.all_wp_ids,
-                attestation=run.lost_window_attestation,
-            )
-        except Exception as exc:
-            # Site is inside ``if not run.done_marked_before_target:`` →
-            # dead-for-coord (the guard inside the primitive no-ops the mark/heal);
-            # routed for structural uniformity so no restore site can strand.
-            _restore_and_guard_coord_coherence(run, run.final_bookkeeping_snapshots, error=exc)
-            raise
-
+def _phase_project_bookkeeping(run: _MergeRunState) -> None:
+    """Project the coordination bookkeeping onto the target."""
     # WP10 integration (S-B / FR-004, #4981/#4970/#4973): thread the coordination
     # checkpoint captured at transaction start so the projection ALSO brings every
     # NON-status post-checkpoint coord commit (concurrent status-emit / acceptance
@@ -305,9 +269,7 @@ def _phase_record_done_and_project(run: _MergeRunState) -> None:
             coord_ref=coord_ref,
         )
     except Exception as exc:
-        # Coord-reachable live strand: OUTSIDE the done_marked_before_target guard,
-        # after the target advanced — MUST be markable (#2786-shape site 701).
-        _restore_and_guard_coord_coherence(run, run.final_bookkeeping_snapshots, error=exc)
+        restore_generated_artifact_snapshots(run.final_bookkeeping_snapshots)
         if isinstance(exc, GitCommandError):
             _refuse_unreadable_projection_window(exc)
         raise
@@ -317,15 +279,34 @@ def _phase_record_done_and_project(run: _MergeRunState) -> None:
     _restore_regressed_gate_artifacts(run)
 
     # WP10 integration (S-B teardown gate): snapshot the coord tip AFTER every
-    # merge-owned coord write of this phase (the done-recording above and the
-    # projection) has landed — this is the merge's LAST write to the coordination ref. :func:`_teardown_coord_worktree`
+    # merge-owned coord write of this phase has landed: this is the merge's LAST write to
+    # the coordination ref. :func:`_teardown_coord_worktree`
     # compare-and-swaps the ref against this value before destroying the coordination
     # triple, so a genuinely CONCURRENT status-emit / verdict that lands on the coord
     # ref AFTER this point (and was therefore never projected) is caught and teardown
-    # refuses fail-closed (#4981). Capturing it here — not mid-phase — is what keeps
-    # a clean merge's own done-recording from tripping the CAS.
+    # refuses fail-closed (#4981).
     if coord_ref is not None:
         run.coord_tip_after_projection = _resolve_ref_sha(run.main_repo, coord_ref)
+
+
+def _phase_record_done(run: _MergeRunState) -> None:
+    """Record every landed work package as done, once the reconciliation gate has passed.
+
+    A status move is a row the write service keeps, and no git rollback takes it back. It is
+    therefore recorded only after the landing verified and outside the rollback span: a refused
+    gate leaves no ``done`` behind. A failure here keeps the verified landing, and a
+    ``consolidate --resume`` finishes the recording, skipping what the ledger already holds.
+    """
+    _record_merged_wps_done_for_merge(
+        main_repo=run.main_repo,
+        feature_dir=run.feature_dir,
+        mission_slug=run.mission_slug,
+        lanes_manifest=run.lanes_manifest,
+        target_branch=run.lanes_manifest.target_branch,
+        merge_state=run.state,
+        all_wp_ids=run.all_wp_ids,
+        attestation=run.lost_window_attestation,
+    )
 
 
 def _refuse_unreadable_projection_window(exc: GitCommandError) -> NoReturn:
@@ -356,7 +337,7 @@ def _phase_porcelain_invariant(run: _MergeRunState) -> None:
             "[red]Error:[/red] Post-merge working-tree invariant could not be checked: "
             f"git status --porcelain returned {_ret_status}. Run `git status` to investigate before retrying."
         )
-        _restore_and_guard_coord_coherence(run, run.final_bookkeeping_snapshots)
+        restore_generated_artifact_snapshots(run.final_bookkeeping_snapshots)
         raise typer.Exit(1)
 
     expected_paths: set[str] = set()
@@ -403,7 +384,7 @@ def _phase_porcelain_invariant(run: _MergeRunState) -> None:
             'content now (WP12) -- commit them with `spec-kitty accept` or `spec-kitty spec-commit -m "..." '
             f"kitty-specs/{run.mission_slug}/decisions/` before retrying."
         )
-    _restore_and_guard_coord_coherence(run, run.final_bookkeeping_snapshots)
+    restore_generated_artifact_snapshots(run.final_bookkeeping_snapshots)
     raise typer.Exit(1)
 
 
@@ -454,8 +435,8 @@ def _fold_alias_directory(run: _MergeRunState) -> list[Path]:
     run.final_bookkeeping_snapshots.update(_capture_merge_snapshots(run.main_repo, *alias.files))
     try:
         _prove_alias_files_redundant(run, alias)
-    except (AliasStatusEventsNotPreserved, AliasFileNotPreserved) as exc:
-        _restore_and_guard_coord_coherence(run, run.final_bookkeeping_snapshots, error=exc)
+    except (AliasStatusEventsNotPreserved, AliasFileNotPreserved):
+        restore_generated_artifact_snapshots(run.final_bookkeeping_snapshots)
         raise
     remove_alias_files(alias)
     return list(alias.files)
@@ -467,7 +448,7 @@ def _phase_commit_and_assert(run: _MergeRunState) -> None:
     lanes_manifest = run.lanes_manifest
     assert run.target_events_path is not None
     assert run.target_status_path is not None
-    # -- T012: FR-019 — Persist done events to git BEFORE any worktree removal --
+    # -- T012: FR-019 — Commit the landing's bookkeeping BEFORE any worktree removal --
     files_to_commit = [run.target_events_path, run.target_status_path]
     if run.mission_number_meta_path is not None:
         files_to_commit.append(run.mission_number_meta_path)
@@ -478,8 +459,8 @@ def _phase_commit_and_assert(run: _MergeRunState) -> None:
     # already-accepted content is the one that lands on the target branch.
     files_to_commit.extend(run.gate_artifact_restored_paths)
     files_to_commit = list(dict.fromkeys(files_to_commit))
-    # Drop any candidate that genuinely does not exist on disk (e.g. a mission
-    # whose ``status.json`` was never materialized): ``safe_commit`` stages
+    # Drop any candidate that genuinely does not exist on disk (e.g. a stored
+    # ``status.json`` this Mission never had): ``safe_commit`` stages
     # every requested path with ``git add --force`` and fails when a path is
     # neither on disk nor tracked, whereas ``_paths_have_status_changes`` (the
     # gate just below) tolerates a nonexistent path (``git status --porcelain``
@@ -516,24 +497,15 @@ def _phase_commit_and_assert(run: _MergeRunState) -> None:
                 # aborting before the work durably lands. For a default-target
                 # merge this equals the meta target — byte-identical behavior.
                 destination_ref_override=lanes_manifest.target_branch,
-                message=f"chore({run.mission_slug}): record done transitions for merged WPs",
+                message=f"chore({run.mission_slug}): record the landing",
                 paths=tuple(files_to_commit),
             )
         except Exception as exc:
             if not (isinstance(exc, SafeCommitRecoveryFailed) and exc.commit_sha is not None):
-                _restore_and_guard_coord_coherence(run, run.final_bookkeeping_snapshots, error=exc)
+                restore_generated_artifact_snapshots(run.final_bookkeeping_snapshots)
             raise
     else:
         console.print("  [dim]No post-merge bookkeeping changes to commit; continuing cleanup.[/dim]")
-
-    _assert_merged_wps_done_on_target(
-        run.main_repo,
-        run.mission_slug,
-        lanes_manifest.target_branch,
-        run.all_wp_ids,
-        feature_dir=run.feature_dir,
-        mission_id=run.baseline_mission_id,
-    )
 
     # -- Post-merge baseline invariant (assert AFTER the commit landed) --
     try:

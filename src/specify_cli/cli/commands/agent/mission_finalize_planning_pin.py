@@ -80,16 +80,10 @@ def _execution_has_begun(
 ) -> bool:
     """#3311 T014: read-only "has execution begun" signal for the finalize gate.
 
-    MANDATORY reader recipe: the one status read door
-    (:func:`~specify_cli.status.read_surface.resolve_status_read`, ADR 2026-11-06-2,
-    FR-005), which reads the committed coordination branch when the coordination
-    worktree is empty or absent, then the read-only reduced snapshot
-    (:func:`~specify_cli.status.read_surface.materialize_status`). **Never calls
-    ``reducer.materialize()``** — that WRITES ``status.json`` to disk, which a
-    "read" helper for a gate check must never do (C-005 / the
-    read-does-not-write invariant this WP is guarded against).
+    Reads the served status through the one status read door
+    (:func:`~specify_cli.status.read_surface.resolve_status_read`, ADR 2026-11-06-2, FR-005).
 
-    An absent event log reduces to no work packages: the mission has never
+    A Mission with no ledger has no work packages: the mission has never
     been finalized/bootstrapped, so execution categorically has not begun (a
     fresh mission, or the very first finalize run).
 
@@ -98,37 +92,31 @@ def _execution_has_begun(
         ``planned`` (claimed, in_progress, for_review, ..., done, blocked,
         canceled), or any WP ever left ``planned`` (#7793: a work package
         rejected back to ``planned`` has committed work, and a re-finalize
-        must not re-capture the tip over it as if nothing had run). ``False`` when the event log is absent, empty, every
-        seeded WP is still ``planned``, or the surface/event log cannot be
-        read at all, except an unreadable coordination ref (degrades gracefully like this module's sibling
-        ``capture_branch_tip`` — a signal-computation helper must
-        never crash the whole ``finalize-tasks`` command over an unreadable
-        read-only surface; a corrupted event log is a pre-existing store
-        problem `status doctor` surfaces separately, not something this gate
-        should newly turn into a hard finalize failure).
+        must not re-capture the tip over it as if nothing had run). ``False`` when the Mission has no ledger, every
+        seeded WP is still ``planned``, or the Mission itself cannot be resolved.
+
+    Raises:
+        StatusReadRefused: the services refused the read for any other reason. That says nothing about
+            whether work began, and reading it as "not begun" would re-capture the planning commit
+            over work already done.
     """
     from specify_cli.coordination.surface_resolver import (
         CoordinationBranchDeleted,
         StatusReadPathNotFound,
     )
-    from specify_cli.status import StoreError
-    from specify_cli.status import materialize_status, resolve_status_read
+    from specify_cli.status import CoreReadCode, StatusReadRefused, materialize_status, resolve_status_read
 
     try:
         surface = resolve_status_read(repo_root, mission_slug, owned=owned)
     except (FileNotFoundError, ValueError, StatusReadPathNotFound, CoordinationBranchDeleted):
         # Surface resolution failed closed (no Mission / malformed meta / an
-        # unresolvable coord surface). No event log can be read from an
-        # unresolvable surface either, so this degrades to the same
-        # "not begun" answer an absent log gives below. An unreadable
-        # coordination ref (``StatusSurfaceRefUnreadable``) is NOT degraded: it
-        # is never read as an empty history (FR-004), so it propagates.
+        # unresolvable coord surface): the same "not begun" answer a Mission with no ledger gives.
         return False
     try:
         work_packages = materialize_status(surface).work_packages
-    except StoreError:
-        # Corrupted/malformed event log content. Degrade to "not begun"
-        # rather than raise — see the docstring's graceful-degradation note.
+    except StatusReadRefused as refusal:
+        if refusal.code is not CoreReadCode.LEDGER_NOT_FOUND:
+            raise
         return False
     if any(Lane(state.get("lane", Lane.GENESIS)) != Lane.PLANNED for state in work_packages.values()):
         return True
@@ -139,20 +127,14 @@ def _any_work_package_left_planned(surface: object) -> bool:
     """#7793: True when the log records a non-migration move of a work package past ``planned``.
 
     Reads the same surface :func:`_execution_has_begun` reduced, through the shared predicate
-    :func:`specify_cli.lanes.persistence.any_work_package_left_planned`; an unreadable log degrades
-    to ``False`` like the snapshot read above.
+    :func:`specify_cli.lanes.persistence.any_work_package_left_planned`. A refused read raises, as above.
     """
     from specify_cli.lanes.persistence import any_work_package_left_planned
-    from specify_cli.status import StoreError
     from specify_cli.status import StatusReadSurface, read_status_stream
 
     if not isinstance(surface, StatusReadSurface):
         return False
-    try:
-        transitions = read_status_stream(surface).transitions
-    except StoreError:
-        return False
-    began: bool = any_work_package_left_planned(transitions)
+    began: bool = any_work_package_left_planned(read_status_stream(surface).transitions)
     return began
 
 

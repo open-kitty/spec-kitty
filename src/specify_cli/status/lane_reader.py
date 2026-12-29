@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import Any
 
 from .models import Lane
-from .store import EVENTS_FILENAME
 
 # Legacy string sentinel, retained for consumers (WP06/WP07 surfaces,
 # status/aggregate.py) that still compare a lane against the raw
@@ -31,8 +30,17 @@ class CanonicalStatusNotFoundError(RuntimeError):
 
 
 def has_event_log(feature_dir: Path) -> bool:
-    """Return True when the canonical event log file exists on disk."""
-    return bool((feature_dir / EVENTS_FILENAME).exists())
+    """Whether the Events services hold a ledger for the Mission; any other failed read raises."""
+    from .read_client import CoreReadCode, StatusReadRefused
+    from .reducer import materialize_snapshot
+
+    try:
+        materialize_snapshot(feature_dir)
+    except StatusReadRefused as refusal:
+        if refusal.code is CoreReadCode.LEDGER_NOT_FOUND:
+            return False
+        raise
+    return True
 
 
 def _require_event_log(feature_dir: Path) -> None:
@@ -61,15 +69,9 @@ def get_wp_lane(feature_dir: Path, wp_id: str) -> Lane:
     still holds for any caller doing legacy string comparison.
     """
     _require_event_log(feature_dir)
-    from .store import read_events
-    from .reducer import reduce
+    from .reducer import wp_snapshot_state
 
-    events = read_events(feature_dir)
-    if not events:
-        # File exists but is empty — treat WP as uninitialized.
-        return Lane.UNINITIALIZED
-    snapshot = reduce(events)
-    wp_state = snapshot.work_packages.get(wp_id)
+    wp_state = wp_snapshot_state(feature_dir, wp_id)
     if wp_state is None:
         return Lane.UNINITIALIZED
     # Defensive default matches the write side (#1775 review M4 / I3 parity):
@@ -87,13 +89,9 @@ def get_all_wp_lanes(feature_dir: Path) -> dict[str, Lane]:
     included (caller should treat missing keys as ``Lane.UNINITIALIZED``).
     """
     _require_event_log(feature_dir)
-    from .store import read_events
-    from .reducer import reduce
+    from .reducer import materialize_snapshot
 
-    events = read_events(feature_dir)
-    if not events:
-        return {}
-    snapshot = reduce(events)
+    snapshot = materialize_snapshot(feature_dir)
     return {
         # Defensive default matches the write side (#1775 review M4 / I3 parity).
         wp_id: Lane(state.get("lane", Lane.GENESIS))
@@ -102,16 +100,12 @@ def get_all_wp_lanes(feature_dir: Path) -> dict[str, Lane]:
 
 
 def get_all_wp_snapshots(feature_dir: Path) -> dict[str, dict[str, Any]]:
-    """Get reduced WP snapshots from the canonical event log.
+    """Get WP snapshots from the served status.
 
     Raises ``CanonicalStatusNotFoundError`` when the event log is absent.
     WPs with no events are not included.
     """
     _require_event_log(feature_dir)
-    from .reducer import reduce
-    from .store import read_events
+    from .reducer import materialize_snapshot
 
-    events = read_events(feature_dir)
-    if not events:
-        return {}
-    return dict(reduce(events).work_packages)
+    return dict(materialize_snapshot(feature_dir).work_packages)

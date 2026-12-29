@@ -26,7 +26,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal
 
 from specify_cli.core.paths import (
     MissionMetaReadError,
@@ -35,9 +35,8 @@ from specify_cli.core.paths import (
 )
 
 if TYPE_CHECKING:
-    from specify_cli.coordination.types import CommitReceipt
     from specify_cli.status import TransitionRequest
-    from specify_cli.status.models import Lane, StatusEvent, StatusSnapshot
+    from specify_cli.status.models import Lane, StatusEvent
     from specify_cli.status.read_surface import StatusReadSurface
 
 _logger = logging.getLogger(__name__)
@@ -160,19 +159,6 @@ class ActiveWPStatus:
     last_event: StatusEvent | None
 
 
-def _lane_from_events(events: list[StatusEvent], wp_id: str) -> Lane:
-    """``get_wp_lane``'s rules over an in-hand event list (an empty log is uninitialized)."""
-    from specify_cli.status import Lane as _Lane
-    from specify_cli.status import reduce
-
-    if not events:
-        return _Lane.UNINITIALIZED
-    wp_state = reduce(events).work_packages.get(wp_id)
-    if wp_state is None:
-        return _Lane.UNINITIALIZED
-    return _Lane(wp_state.get("lane", _Lane.GENESIS))
-
-
 # ---------------------------------------------------------------------------
 # MissionStatus — aggregate root
 # ---------------------------------------------------------------------------
@@ -292,8 +278,6 @@ class MissionStatus:
         Resolved on demand, so a write-only use of the aggregate (``transition``) never
         pays for, or fails on, a read-side probe. ``None`` only in the create window with no
         Mission directory at all (the door raises ``FileNotFoundError``).
-        ``StatusSurfaceRefUnreadable`` propagates: an unreadable coordination ref is never
-        read as an empty history (FR-004).
         """
         from specify_cli.status.read_surface import resolve_status_read
 
@@ -621,18 +605,11 @@ class MissionStatus:
             :class:`ActiveWPStatus` with the current lane and last event.
         """
         from specify_cli.status import get_wp_lane, read_events
-        from specify_cli.status.read_surface import read_status_events
 
         surface = self.status_read_surface()
-        source_dir = self.read_dir if surface is None else surface.path
-        if surface is not None and source_dir is None:
-            # A ref-sourced surface (ADR 2026-11-06-2): the committed log, reduced by the same rules.
-            events = read_status_events(surface)
-            current_lane = _lane_from_events(events, wp_id)
-        else:
-            assert source_dir is not None
-            events = read_events(source_dir)
-            current_lane = get_wp_lane(source_dir, wp_id)
+        source_dir = self.read_dir if surface is None else surface.parser_dir
+        events = read_events(source_dir)
+        current_lane = get_wp_lane(source_dir, wp_id)
         wp_events = [e for e in events if e.wp_id == wp_id]
         last_event = wp_events[-1] if wp_events else None
         return ActiveWPStatus(
@@ -640,30 +617,6 @@ class MissionStatus:
             current_lane=current_lane,
             last_event=last_event,
         )
-
-    def materialize(self, surface: StatusReadSurface | None = None) -> StatusSnapshot:
-        """Reduce the declared source and write ``status.json`` into its checkout, when it has one.
-
-        ``status.json`` is written (``status.reducer.materialize``) into the surface's Mission
-        directory whenever the source is a checkout path: ``WRITE_CHECKOUT`` (the repository root
-        checkout or owned checkout, including the declared pre-seed fallback), ``COORD_WORKTREE``
-        and ``CONSOLIDATED_TARGET`` (a landed Mission, on every topology: the target's copy in the
-        repository root checkout). This is the explicit regenerate path, not a status read. The
-        pure ref sources (``COORD_BRANCH_REF``, ``MISSION_BRANCH_REF``) have no checkout, so
-        nothing is written and only the reduced snapshot is returned; a command that promises a
-        write refuses on them first (``agent status materialize``). A caller that already
-        resolved *surface* passes it, so the source is read once (NFR-001).
-        """
-        from specify_cli.status import materialize as write_status_json
-        from specify_cli.status.read_surface import materialize_status
-
-        if surface is None:
-            surface = self.status_read_surface()
-        if surface is None:
-            return write_status_json(self.read_dir)
-        if surface.path is not None:
-            return write_status_json(surface.path)
-        return materialize_status(surface)
 
     def transition(self, request: TransitionRequest) -> StatusEvent:
         """Apply a lane transition by composing the transactional shell.
@@ -683,8 +636,7 @@ class MissionStatus:
             request: Fully populated :class:`~specify_cli.status.TransitionRequest`.
 
         Returns:
-            The persisted :class:`~specify_cli.status.StatusEvent` (or the
-            shell's unpersisted synthetic event on the alias-collapse arm).
+            The persisted :class:`~specify_cli.status.StatusEvent`.
 
         Raises:
             :class:`~specify_cli.status.emit.TransitionError`: When the
@@ -759,119 +711,6 @@ class MissionStatus:
         if from_lane_enum == _Lane.UNINITIALIZED:
             from_lane_enum = lane_unseeded
         return str(from_lane_enum), current.actor
-
-    def _destination_ref(self) -> str:
-        """Resolve the ``BookkeepingTransaction`` destination ref, fail-closed.
-
-        FR-011/FR-012 fold-in: a recorded ``lanes.json`` ``mission_branch``
-        (written once by the first ``finalize-tasks``, see
-        ``lanes.compute_and_persist._preserved_mission_branch``) is preferred
-        over recomposing the branch name from ``mission_id`` -- recomposing
-        after a legacy Mission was backfilled would name a branch
-        ``_ensure_mission_branch`` never created (research Part A §4). C-004:
-        this reads the recorded value as data; it never probes git for which
-        branch exists.
-
-        Order: ``coordination_branch`` -> recorded ``lanes.json.mission_branch``
-        -> ``mission_branch_name_required(...)``.
-
-        Raises:
-            BranchIdentityUnresolved: when recomposition is required and
-                ``mission_id`` is absent with no recoverable slug disambiguator,
-                or present but shorter than 8 characters (an invalid identity;
-                surfaced as the typed subclass ``InvalidMissionIdentity``,
-                raised at the source in ``lanes.branch_naming._mid8``) --
-                either way, a typed refusal, never a raw ``ValueError``.
-        """
-        if self.coordination_branch:
-            return self.coordination_branch
-
-        # Function-local import (Risks note): avoids a cold-import/cycle cost
-        # on every ``status`` import for a branch-identity concern only ``save``
-        # needs.
-        from mission_runtime import MissionArtifactKind, placement_seam
-        from specify_cli.lanes.branch_naming import mission_branch_name_required
-        from specify_cli.lanes.persistence import read_lanes_json
-
-        lanes_read_dir = placement_seam(self.repo_root, self.mission_slug).read_dir(MissionArtifactKind.LANE_STATE)
-        recorded_manifest = read_lanes_json(lanes_read_dir)
-        if recorded_manifest is not None and recorded_manifest.mission_branch:
-            # ``cast``, not a suppression: a narrow-file mypy check resolves
-            # ``specify_cli.lanes.persistence``/``models`` through the
-            # project-wide ``specify_cli.*`` follow-imports skip, so this
-            # already-``str`` field types as ``Any`` here (same shape as the
-            # documented ``protection_policy``/``core.errors`` precedent).
-            return cast(str, recorded_manifest.mission_branch)
-
-        # No conversion shim needed: mission_branch_name_required raises the
-        # typed BranchIdentityUnresolved (absent identity) or its subclass
-        # InvalidMissionIdentity (present-but-too-short identity, raised at
-        # the source in ``_mid8``) directly -- both are already the typed,
-        # correctly-worded refusal this method's callers expect.
-        # Bind rather than cast: the explicit annotation narrows the late-import
-        # ``Any`` under a narrow-file check and is not redundant under a wide one.
-        composed: str = mission_branch_name_required(self.mission_slug, self.mission_id)
-        return composed
-
-    def save(self, *, operation: str) -> CommitReceipt:
-        """Persist staged transitions via ``BookkeepingTransaction``.
-
-        This is a low-level escape hatch for callers that have already staged
-        writes directly on the coord worktree.  Most callers should use
-        :meth:`transition` instead.
-
-        Args:
-            operation: Human-readable operation label for the commit message.
-
-        Returns:
-            :class:`~specify_cli.coordination.types.CommitReceipt` from
-            ``BookkeepingTransaction.commit()``.
-        """
-        from specify_cli.coordination.transaction import BookkeepingTransaction
-
-        if self.mission_id is None or not self.mid8:
-            # Compose the diagnostic paths through the kind-aware placement seam
-            # so aggregate carries no raw
-            # ``repo_root / KITTY_SPECS_DIR / <slug>`` self-composition for any
-            # surface — even error-path diagnostics (WP01 raw-bypass).
-            # read-side-seam-primary-primitive-closure-01KYKMMT WP07 (T033):
-            # routed through ``placement_seam(...).read_dir(PRIMARY_METADATA)``
-            # -- the seam folds every handle form internally, so the caller no
-            # longer pre-canonicalizes with ``_canonicalize_primary_read_handle``.
-            from mission_runtime import MissionArtifactKind, placement_seam
-
-            diag_primary = placement_seam(self.repo_root, self.mission_slug).read_dir(MissionArtifactKind.PRIMARY_METADATA)
-            raise MissionMetadataUnavailable(
-                mission_slug=self.mission_slug,
-                meta_path=diag_primary / _META_JSON_FILENAME,
-                primary_candidate=diag_primary,
-                reason="mission_id is required to persist via BookkeepingTransaction",
-            )
-        # FR-006 fold-in (cluster-B) / FR-011-FR-012 (this WP): compose the
-        # destination ref through ``_destination_ref``, which prefers a
-        # recorded ``lanes.json`` branch before recomposing via the canonical
-        # branch-identity authority (never the legacy
-        # ``f"kitty/mission-{slug}"`` f-string, which named a branch that never
-        # existed for mid8-era missions). ``mission_id`` is guaranteed present
-        # by the guard above.
-        from specify_cli.status.reducer import SNAPSHOT_FILENAME
-        from specify_cli.status.store import EVENTS_FILENAME
-
-        destination_ref = self._destination_ref()
-
-        with BookkeepingTransaction.acquire(
-            repo_root=self.repo_root,
-            mission_id=self.mission_id,
-            mission_slug=self.mission_slug,
-            mid8=self.mid8,
-            destination_ref=destination_ref,
-            operation=operation,
-        ) as txn:
-            for artifact_name in (EVENTS_FILENAME, SNAPSHOT_FILENAME):
-                artifact = txn.feature_dir / artifact_name
-                if artifact.exists():
-                    txn.stage_path(artifact)
-            return txn.commit(operation)
 
 
 __all__ = [

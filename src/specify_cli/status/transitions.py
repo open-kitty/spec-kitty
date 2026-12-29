@@ -32,7 +32,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from specify_cli.status_lanes import CANONICAL_LANES as CANONICAL_LANES
-from specify_cli.status_lanes import LANE_ALIASES, TERMINAL_LANES
+from specify_cli.status_lanes import TERMINAL_LANES
 
 from .models import GuardContext, Lane
 from .wp_state import integrity_refusal
@@ -47,7 +47,6 @@ if TYPE_CHECKING:
 
 __all__ = [
     "CANONICAL_LANES",
-    "LANE_ALIASES",
     "TERMINAL_LANES",
     "attestation_marker",
     "edge_guarded_by",
@@ -59,10 +58,8 @@ __all__ = [
 
 
 def resolve_lane_alias(lane: str) -> str:
-    """Resolve alias to canonical lane name. Returns input if not an alias."""
-    normalized = lane.strip().lower()
-    resolved: str = LANE_ALIASES.get(normalized, normalized)
-    return resolved
+    """The lane name as recorded: trimmed and lower-cased. No name stands for another; an unknown one stays unknown."""
+    return lane.strip().lower()
 
 
 def is_terminal(lane: str) -> bool:

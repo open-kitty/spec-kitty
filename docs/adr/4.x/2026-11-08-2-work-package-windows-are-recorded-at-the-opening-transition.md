@@ -5,7 +5,7 @@ status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-11-08'
-updated: '2026-11-26T00:00:00Z'
+updated: '2026-12-29T00:00:00Z'
 ---
 
 # Work-package windows are recorded at the opening transition
@@ -847,3 +847,7 @@ name. An unreadable status log counts as spent.
 - [spec-kitty/spec-kitty-events#229](https://github.com/spec-kitty/spec-kitty-events/issues/229):
   the Java write service adopts and types `policy_metadata.wp_window` (context citation, FR-006).
 - Issues: #7403, #7358, #5721, #5048, #7359, #7362, #5703, #7759, #5604.
+
+## Amendment 2026-12-29: status is recorded in the Mission's ledger
+
+No commit introduces a status row any more, so the range that was derived from committed status events (rulings Q10 and Q12) is retired. A planning-lane work package's moves record their stamps since #8630 and its range is read from them; one without stamps has no range, says why, and the review proceeds. See ADR [2026-10-29-1](2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md), Amendment 2026-12-29.

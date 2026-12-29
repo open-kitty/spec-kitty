@@ -118,12 +118,9 @@ _DEFAULT_BRANCH_LABEL = "the branch"
 _BASE_LABELS: dict[RangeSource, str] = {
     RangeSource.RECORDED_WINDOW: "window open",
     RangeSource.OPENER_LANE_HEAD: "opener lane_head stamp",
-    RangeSource.CLAIM_BASE_REF: "claim base ref",
-    RangeSource.EVENT_COMMIT: "claim event commit",
 }
 _TIP_LABELS: dict[RangeSource, str] = {
     RangeSource.RECORDED_SUBMISSION: "for_review submission",
-    RangeSource.EVENT_COMMIT: "for_review event commit",
 }
 _GAP_DESCRIPTIONS: dict[str, str] = {
     "not_recorded": "no window or submission stamp was recorded",

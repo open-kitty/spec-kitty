@@ -1,7 +1,7 @@
 """Canonical status models for spec-kitty work package lifecycle.
 
 Defines the 9-lane state machine data types: Lane enum, StatusEvent,
-StatusSnapshot, AgentAssignment, and RetrospectiveSnapshot. The evidence and
+StatusSnapshot and AgentAssignment. The evidence and
 review value types (DoneEvidence, ReviewApproval, RepoEvidence,
 VerificationResult, ReviewResult, ReviewOverride) are not defined here: they
 are the ``spec_kitty_events.diary`` classes, re-exported under the same names.
@@ -16,7 +16,6 @@ from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, TypeAlias
 
-from pydantic import BaseModel
 
 # The evidence and review value types are owned by ``spec_kitty_events.diary``, the
 # package whose fold reads them. They are imported here, not redefined: Core held
@@ -33,7 +32,6 @@ from spec_kitty_events.diary import (
 
 from specify_cli.identity.aliases import with_tracked_mission_slug_aliases
 from specify_cli.mission_metadata import mission_identity_fields
-from specify_cli.retrospective.schema import Mode
 
 if TYPE_CHECKING:
     # Runtime import would pull ``core.owned_mission`` into every status
@@ -258,7 +256,7 @@ def _validate_profile_source(decoded: Mapping[str, str | None]) -> None:
 def decode_actor(value: Any) -> ActorField:
     """Decode a wire ``actor`` value, preserving a structured (dict) actor.
 
-    A structured actor MUST survive the ``status.events.jsonl`` round-trip
+    A structured actor MUST survive the ledger round-trip
     uncorrupted. The legacy ``from_dict`` decoders coerced *every* actor with
     ``str(...)`` — silently flattening a dict to its ``repr`` (``"{'role': …}"``)
     with **no** exception (the load-bearing silent-corruption trap, FR-015). This
@@ -528,12 +526,10 @@ def actor_identities_independent(left: str | None, right: str | None) -> bool:
 
 @dataclass(frozen=True)
 class CurrentWpState:
-    """Current WP state resolved from a single in-transaction reduction.
+    """Current WP state resolved from one read of the served status.
 
-    Returned by ``read_current_wp_state_transactional`` and derived by
-    ``wp_lane_actor_from_events`` from the SAME reduction (C-002: no second
-    reduce, no split-brain identity reader). ``role`` is the already-reduced
-    resolved-binding ``role`` slot — carried, never re-derived by splitting the
+    Returned by ``read_current_wp_state_transactional`` (C-002: no split-brain
+    identity reader). ``role`` is the served resolved-binding ``role`` slot — carried, never re-derived by splitting the
     actor string (#2861). It may be blank/``None`` (a binding-less claim records
     no role, so collision detection downstream is best-effort).
 
@@ -550,7 +546,7 @@ class CurrentWpState:
 class StatusEvent:
     """Immutable record of a single lane transition.
 
-    Each event is one line in status.events.jsonl.
+    Each event is one row of the Mission's ledger.
 
     Wire-format evolution (FR-023, ADR 2026-04-09-1):
     - Legacy events: carry only ``mission_slug`` for mission identity.
@@ -840,10 +836,10 @@ class WPInnerStateDelta:
 class InnerStateChanged:
     """Off-axis (non-transition) runtime-state annotation event.
 
-    Shares the append-only ``status.events.jsonl`` file with ``StatusEvent``
+    Shares the Mission's append-only ledger with ``StatusEvent``
     but carries **no** ``from_lane``/``to_lane`` and can never traverse the
     FSM: it bypasses ``validate_transition`` and never increments
-    ``force_count``. The reducer folds its typed :class:`WPInnerStateDelta`
+    ``force_count``. The read service folds its typed :class:`WPInnerStateDelta`
     into the per-WP runtime slots in a dedicated post-transition pass.
     """
 
@@ -914,10 +910,7 @@ class EventStream:
 
 @dataclass
 class StatusSnapshot:
-    """Materialized current state of all WPs in a feature (status.json).
-
-    Produced by the deterministic reducer from the canonical event log.
-    """
+    """The current state of all work packages of a Mission, as the read service projects it."""
 
     mission_slug: str
     materialized_at: str  # ISO 8601 UTC
@@ -927,18 +920,6 @@ class StatusSnapshot:
     summary: dict[str, int]  # lane -> count
     mission_number: str | None = None
     mission_type: str | None = None
-    # Additive WP03 field: retrospective state derived from retrospective.* events.
-    # Default None → backwards-compatible; existing snapshot consumers see no change.
-    retrospective: RetrospectiveSnapshot | None = None
-    # #4786 archive-freeze fix: the materialized-snapshot schema version. ``None``
-    # (the default here, and the ONLY value every snapshot ever written before
-    # this field existed carries) means "no schema_version key at all" — never
-    # serialized. A snapshot materialized at the current schema (see
-    # ``specify_cli.status.reducer.CURRENT_SNAPSHOT_SCHEMA_VERSION``) sets this
-    # explicitly, which is also what gates whether the reducer's
-    # ``implementer_of_record`` projection (#4786) may land on this snapshot:
-    # see ``reducer.materialize_snapshot`` / ``reducer._target_schema_version``.
-    schema_version: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {
@@ -953,10 +934,6 @@ class StatusSnapshot:
             "work_packages": self.work_packages,
             "summary": self.summary,
         }
-        if self.retrospective is not None:
-            d["retrospective"] = self.retrospective.model_dump(mode="json")
-        if self.schema_version is not None:
-            d["schema_version"] = self.schema_version
         result: dict[str, Any] = with_tracked_mission_slug_aliases(d)
         return result
 
@@ -965,11 +942,6 @@ class StatusSnapshot:
         feature_slug = data.get("mission_slug") or data.get("feature_slug")
         if feature_slug is None:
             raise KeyError("mission_slug")
-        retro_data = data.get("retrospective")
-        retro: RetrospectiveSnapshot | None = None
-        if retro_data is not None:
-            retro = RetrospectiveSnapshot.model_validate(retro_data)
-        raw_schema_version = data.get("schema_version")
         return cls(
             mission_slug=feature_slug,
             materialized_at=data["materialized_at"],
@@ -979,8 +951,6 @@ class StatusSnapshot:
             summary=data["summary"],
             mission_number=data.get("mission_number"),
             mission_type=data.get("mission_type"),
-            retrospective=retro,
-            schema_version=raw_schema_version if isinstance(raw_schema_version, int) else None,
         )
 
 
@@ -1096,29 +1066,3 @@ class GuardContext:
     # What the pre-review gate found on this move (``guards.context.pre_review_verdict``):
     # ``None`` when it found neither new failures nor a clean run; read only by ``spec-kitty-pre-review``.
     pre_review_verdict: bool | None = None
-
-
-# ---------------------------------------------------------------------------
-# RetrospectiveSnapshot (additive — WP03)
-# ---------------------------------------------------------------------------
-
-
-class RetrospectiveSnapshot(BaseModel):
-    """Materialized retrospective state for a single mission.
-
-    Computed by the status reducer from retrospective.* events in the
-    mission's event log. Surfaced as an additive field on StatusSnapshot.
-
-    status values:
-      absent  — no retrospective.* events seen (legacy / in-flight / no-retro)
-      pending — requested or started, but not yet completed/skipped/failed
-      completed, skipped, failed — terminal states from the latest terminal event
-    """
-
-    status: Literal["completed", "skipped", "failed", "pending", "absent"]
-    mode: Mode | None = None
-    record_path: str | None = None
-    proposals_total: int = 0
-    proposals_applied: int = 0
-    proposals_rejected: int = 0
-    proposals_pending: int = 0

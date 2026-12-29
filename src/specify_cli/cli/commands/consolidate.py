@@ -43,7 +43,7 @@ Recovery semantics (WP01 / 067):
 #   done_bookkeeping.py      done/approved emission + done asserts + reconcile
 #   bookkeeping_projection.py status-surface trust + snapshot/restore + projection
 #   executor.py              ``_run_lane_based_consolidation[_locked]`` (entry, lock, rollback door)
-#   run_state.py, phase_*.py, coord_strand.py, entry_preflight.py,
+#   run_state.py, phase_*.py, entry_preflight.py,
 #   resume_recovery.py       the executor's phase helpers, split by phase (#2026)
 #
 # RULES (do NOT regress):
@@ -174,7 +174,6 @@ from specify_cli.consolidation.bookkeeping_projection import (
     _assert_status_surface_path_is_trusted,
     _project_status_bookkeeping_to_target,
     _target_bookkeeping_status_paths,
-    _target_branch_still_at_baseline,
     _validate_mission_slug_path_segment,
 )
 
@@ -471,11 +470,11 @@ def _abort_may_mutate_topology(state: ConsolidationState) -> bool:
     A record with no pre-mutation snapshot was exempt from the global merge lock because "it
     moves no refs". That holds for a bare legacy record: the abort only unlinks ``state.json``.
     It does not hold for a record the rollback door re-baselined while keeping the reconciliation
-    claim's coordination anchor, or for one carrying a stranded-coordination marker:
+    claim's coordination anchor:
     ``_teardown_coordination_for_abort`` then removes a coordination worktree, branch and marker,
     which must never happen under another Mission's live consolidation.
     """
-    return bool(state.pre_mutation_coord_sha or state.pre_mutation_coord_ref or state.pending_coord_reconcile)
+    return bool(state.pre_mutation_coord_sha or state.pre_mutation_coord_ref)
 
 
 def _abort_hold_global_lock_or_exit(repo_root: Path, state: ConsolidationState) -> None:
@@ -1282,9 +1281,9 @@ def consolidate(
         "--origin-check",
         click_type=click.Choice(ORIGIN_CHECK_CHOICES),
         help=(
-            "Origin freshness check before anything lands: enforce (the default) refuses when the remote's "
-            "status log or an approved lane branch of this Mission is ahead of this clone, or the remote cannot be reached; "
-            f"warn reports the same findings and continues; off contacts nothing and accepts stale evidence. Overrides {ORIGIN_CHECK_ENV}."
+            "Origin freshness check before anything lands: enforce (the default) refuses when "
+            "an approved lane branch of this Mission is ahead on the remote, or the remote cannot be reached; "
+            f"warn reports the same findings and continues; off contacts nothing and accepts a stale lane. Overrides {ORIGIN_CHECK_ENV}."
         ),
     ),
     retarget: bool = typer.Option(
@@ -1691,7 +1690,6 @@ __all__ = [
     "_target_bookkeeping_status_paths",
     "_assert_status_path_within_target_surface",
     "_assert_status_surface_path_is_trusted",
-    "_target_branch_still_at_baseline",
     "_load_merge_state_for_mission",
     "_load_or_create_merge_state",
     "_clear_merge_state_for_mission",

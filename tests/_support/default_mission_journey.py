@@ -17,6 +17,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from tests._support.default_ledger import use_real_services
 from tests._support.mission_definition import supply_mission_types
 
 __all__ = ["Journey", "git", "start_default_mission"]
@@ -113,8 +114,10 @@ def start_default_mission(tmp_path: Path, owned: Mapping[str, str], *, base_file
 
     Work package ``WPnn`` carries the single subtask ``Tn``. The repository holds one tracked
     file no work package owns, ``src/shared.py``, plus *base_files* (``{path: text}``), all
-    committed on ``main`` before the Mission is created.
+    committed on ``main`` before the Mission is created. The CLI children read back the status they
+    record, so the test runs on the real Events services.
     """
+    use_real_services()
     env = _isolated_env(tmp_path)
     repo = tmp_path / "repo"
     repo.mkdir()

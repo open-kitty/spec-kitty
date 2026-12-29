@@ -12,28 +12,24 @@ transition doors in ``specify_cli.status.emit`` import it, and importing
 ``runtime.next._internal_runtime`` loads the engine, which loads
 ``specify_cli.status.emit``: a cycle.
 
-The adapter is bound at the composition root. Open-core binds none: the
-transition doors fall back to the local file adapter in
-``specify_cli.events.event_bridge``, which writes through today's store
-primitives. The client of the Java write service (#6675, #6193) is a later
-adapter behind this same port; nothing here has a transport.
+The adapter is ``specify_cli.events.service_bridge``, the client of the Events
+write service (#6195), which ``specify_cli.events.event_bridge`` supplies unless
+another is bound; nothing here has a transport.
 
 During the strangler, the CLI still resolves where a transition lands
 (ADR 2026-10-22-1 D-3), so a :class:`WorkPackageTransition` carries the
 resolved write location and the CLI's write contract beside its rows. The
 domain treats the contract as opaque; the adapter verifies it.
 
-The unit is the append only. The coordination shell still materializes,
-commits and, on failure, cuts the log in process around the port call, and
-``emit_inner_state_changed`` still appends standalone annotations without it.
-ADR 2026-10-22-1 makes append, status commit and cut one unit of work in the
-write service, so #6675 widens this port to that unit and routes that door.
+The unit is the append only, and it stands once recorded: the ledger is
+append-only and the services own its storage, so no caller commits or cuts it.
 """
 
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -63,16 +59,15 @@ class WorkPackageTransition:
 
     Attributes:
         write_location: The resolved Mission directory the unit lands in.
-        rows: One durability unit, in order: the transition, then its
-            annotations. It lands whole or not at all.
-        write_contract: The CLI's resolved write contract for
-            ``write_location`` (opaque to the domain); ``None`` for a direct
-            append by the flat shell.
+        rows: One durability unit, in order: each transition, then its
+            annotation; or one annotation on its own. It lands whole or not at all.
+        authority: The authority record each transition was made under, by its
+            row's ``event_id``; a transition that required none is absent.
     """
 
     write_location: Path
     rows: tuple[TransitionRow, ...]
-    write_contract: object | None = None
+    authority: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not self.rows:
@@ -82,8 +77,11 @@ class WorkPackageTransition:
 class WorkPackageTransitionPort(Protocol):
     """Entry point for a work package transition (ADR 2026-10-14-1 D-2, open question 6)."""
 
-    def record_work_package_transition(self, transition: WorkPackageTransition) -> None:
-        """Persist *transition* as one unit, or raise; never swallow a failure."""
+    def record_work_package_transition(self, transition: WorkPackageTransition) -> tuple[TransitionRow, ...]:
+        """Persist *transition* as one unit, or raise; never swallow a failure.
+
+        Returns the rows as recorded, in order: the writer mints each row's ``event_id``.
+        """
         ...
 
 
@@ -104,7 +102,7 @@ def bind_work_package_transition_port(port: WorkPackageTransitionPort) -> None:
     once. It follows the same reject-on-conflict policy: rebinding an instance
     of the same class replaces it, and binding a different class while one is
     bound raises ``RuntimeError``. Open-core binds none outside tests; the
-    write-service client (#6675) is the planned binder.
+    write-service client is the default without a binding.
     """
     global _bound_port
     if _bound_port is not None and _port_key(_bound_port) != _port_key(port):

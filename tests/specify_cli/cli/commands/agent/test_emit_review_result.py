@@ -228,10 +228,7 @@ def _gate_manifest() -> LanesManifest:
 
 
 def _gate_seed_planned_on_coord(repo: Path) -> None:
-    from specify_cli.coordination.status_service import (
-        EventLogWriteContract,
-        append_event_stream_log,
-    )
+    from tests._support.status_seed import seed_status_events
 
     seed = StatusEvent(
         event_id="01SEEDGENESIS0000000000002",
@@ -248,10 +245,7 @@ def _gate_seed_planned_on_coord(repo: Path) -> None:
     )
     worktree = repo / ".worktrees" / "seed-coord"
     _gate_git(repo, "worktree", "add", "-q", str(worktree), _GATE_COORD_BRANCH)
-    append_event_stream_log(
-        EventLogWriteContract.coordination_transaction_append(worktree / "kitty-specs" / _GATE_MISSION_DIRNAME),
-        [seed],
-    )
+    seed_status_events(worktree / "kitty-specs" / _GATE_MISSION_DIRNAME, [seed])
     _gate_git(worktree, "add", "-A")
     _gate_git(worktree, "commit", "-q", "-m", "seed genesis->planned")
     _gate_git(repo, "worktree", "remove", "-f", str(worktree))

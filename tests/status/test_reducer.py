@@ -24,15 +24,13 @@ from specify_cli.status.models import (
     WPInnerStateDelta,
 )
 from specify_cli.status.reducer import (
-    SNAPSHOT_FILENAME,
     ReviewResultLookup,
     event_sourced_review_result,
-    materialize,
     materialize_to_json,
     reduce,
     review_result_from_state,
 )
-from specify_cli.status.store import append_annotations_atomic_verified
+from tests._support.status_seed import seed_status_events
 from tests._support.status_seed import seed_status_event
 from tests.reliability.fixtures import (
     MissionFixture,
@@ -649,103 +647,6 @@ class TestRealisticEventLog:
         assert json_1 == json_2
 
 
-class TestMaterializeFile:
-    """Tests for materialize() writing to disk."""
-
-    def test_materialize_creates_status_json(self, tmp_path: Path) -> None:
-        """materialize() reads events and writes status.json."""
-        feature_dir = tmp_path / "kitty-specs" / "034-feature"
-        feature_dir.mkdir(parents=True)
-
-        event = _make_event(
-            event_id="01HXYZ0000000000000000000A",
-            wp_id="WP01",
-            from_lane=Lane.PLANNED,
-            to_lane=Lane.CLAIMED,
-            at="2026-02-08T12:00:00Z",
-        )
-        seed_status_event(feature_dir, event)
-
-        snapshot = materialize(feature_dir)
-
-        status_path = feature_dir / SNAPSHOT_FILENAME
-        assert status_path.exists()
-
-        content = status_path.read_text(encoding="utf-8")
-        parsed = json.loads(content)
-        assert parsed["mission_slug"] == "034-feature-name"
-        assert parsed["event_count"] == 1
-        assert "WP01" in parsed["work_packages"]
-
-        # Snapshot returned matches file content
-        assert snapshot.mission_slug == "034-feature-name"
-        assert snapshot.event_count == 1
-
-    def test_materialize_atomic_write(self, tmp_path: Path) -> None:
-        """materialize() does not leave .tmp files behind."""
-        feature_dir = tmp_path / "kitty-specs" / "034-feature"
-        feature_dir.mkdir(parents=True)
-
-        event = _make_event(
-            event_id="01HXYZ0000000000000000000A",
-            wp_id="WP01",
-            from_lane=Lane.PLANNED,
-            to_lane=Lane.CLAIMED,
-            at="2026-02-08T12:00:00Z",
-        )
-        seed_status_event(feature_dir, event)
-
-        materialize(feature_dir)
-
-        # The .tmp file should not remain
-        tmp_file = feature_dir / (SNAPSHOT_FILENAME + ".tmp")
-        assert not tmp_file.exists()
-        # But the final file should exist
-        assert (feature_dir / SNAPSHOT_FILENAME).exists()
-
-    def test_materialize_empty_events(self, tmp_path: Path) -> None:
-        """materialize() with no events file still writes status.json."""
-        feature_dir = tmp_path / "kitty-specs" / "034-feature"
-        feature_dir.mkdir(parents=True)
-
-        snapshot = materialize(feature_dir)
-
-        status_path = feature_dir / SNAPSHOT_FILENAME
-        assert status_path.exists()
-        assert snapshot.mission_slug == ""
-        assert snapshot.event_count == 0
-
-    def test_materialize_overwrites_existing(self, tmp_path: Path) -> None:
-        """materialize() overwrites an existing status.json."""
-        feature_dir = tmp_path / "kitty-specs" / "034-feature"
-        feature_dir.mkdir(parents=True)
-
-        # Write initial event and materialize
-        event1 = _make_event(
-            event_id="01HXYZ0000000000000000000A",
-            wp_id="WP01",
-            from_lane=Lane.PLANNED,
-            to_lane=Lane.CLAIMED,
-            at="2026-02-08T12:00:00Z",
-        )
-        seed_status_event(feature_dir, event1)
-        materialize(feature_dir)
-
-        # Add another event and re-materialize
-        event2 = _make_event(
-            event_id="01HXYZ0000000000000000000B",
-            wp_id="WP01",
-            from_lane=Lane.CLAIMED,
-            to_lane=Lane.IN_PROGRESS,
-            at="2026-02-08T13:00:00Z",
-        )
-        seed_status_event(feature_dir, event2)
-        snapshot = materialize(feature_dir)
-
-        assert snapshot.event_count == 2
-        assert snapshot.work_packages["WP01"]["lane"] == "in_progress"
-
-
 class TestReduceDeterministicMaterializedAt:
     """Tests for deterministic materialized_at after T001 fix."""
 
@@ -774,147 +675,6 @@ class TestReduceDeterministicMaterializedAt:
         s1 = reduce([])
         s2 = reduce([])
         assert s1.materialized_at == s2.materialized_at == ""
-
-
-class TestMaterializeIdempotency:
-    """Tests for skip-write guard in materialize()."""
-
-    def test_first_call_writes_file(self, tmp_path: Path) -> None:
-        """First call to materialize() creates status.json."""
-        feature_dir = tmp_path / "kitty-specs" / "069-test"
-        feature_dir.mkdir(parents=True)
-
-        event = _make_event(
-            event_id="01HXYZ0000000000000000000A",
-            wp_id="WP01",
-            from_lane=Lane.PLANNED,
-            to_lane=Lane.CLAIMED,
-            at="2026-02-08T12:00:00Z",
-        )
-        seed_status_event(feature_dir, event)
-
-        materialize(feature_dir)
-        assert (feature_dir / SNAPSHOT_FILENAME).exists()
-
-    def test_second_call_with_same_events_does_not_write(self, tmp_path: Path) -> None:
-        """Second call produces identical JSON — file mtime must not change."""
-        import time
-
-        feature_dir = tmp_path / "kitty-specs" / "069-test"
-        feature_dir.mkdir(parents=True)
-
-        event = _make_event(
-            event_id="01HXYZ0000000000000000000A",
-            wp_id="WP01",
-            from_lane=Lane.PLANNED,
-            to_lane=Lane.CLAIMED,
-            at="2026-02-08T12:00:00Z",
-        )
-        seed_status_event(feature_dir, event)
-
-        # First call: writes the file
-        materialize(feature_dir)
-        mtime_before = (feature_dir / SNAPSHOT_FILENAME).stat().st_mtime
-
-        # Ensure mtime would differ if written again
-        time.sleep(0.05)
-
-        # Second call: same events, should skip write
-        materialize(feature_dir)
-        mtime_after = (feature_dir / SNAPSHOT_FILENAME).stat().st_mtime
-
-        assert mtime_before == mtime_after
-
-    def test_new_event_triggers_write(self, tmp_path: Path) -> None:
-        """New event → JSON changes → write occurs → mtime changes."""
-        import time
-
-        feature_dir = tmp_path / "kitty-specs" / "069-test"
-        feature_dir.mkdir(parents=True)
-
-        event1 = _make_event(
-            event_id="01HXYZ0000000000000000000A",
-            wp_id="WP01",
-            from_lane=Lane.PLANNED,
-            to_lane=Lane.CLAIMED,
-            at="2026-02-08T12:00:00Z",
-        )
-        seed_status_event(feature_dir, event1)
-        materialize(feature_dir)
-        mtime_before = (feature_dir / SNAPSHOT_FILENAME).stat().st_mtime
-
-        time.sleep(0.05)
-
-        # Add a new event and re-materialize
-        event2 = _make_event(
-            event_id="01HXYZ0000000000000000000B",
-            wp_id="WP01",
-            from_lane=Lane.CLAIMED,
-            to_lane=Lane.IN_PROGRESS,
-            at="2026-02-08T13:00:00Z",
-        )
-        seed_status_event(feature_dir, event2)
-        materialize(feature_dir)
-        mtime_after = (feature_dir / SNAPSHOT_FILENAME).stat().st_mtime
-
-        assert mtime_after > mtime_before
-
-
-class TestMaterializeGitClean:
-    """Integration test: materialize() leaves clean git tree after read-only calls."""
-
-    def test_materialize_leaves_clean_git_tree(self, tmp_path: Path) -> None:
-        """Calling materialize() twice does not dirty the git working tree."""
-        import subprocess
-
-        # Init git repo
-        subprocess.run(["git", "init", str(tmp_path)], check=True, capture_output=True)
-        subprocess.run(
-            ["git", "-C", str(tmp_path), "config", "user.email", "test@test.com"],
-            check=True,
-            capture_output=True,
-        )
-        subprocess.run(
-            ["git", "-C", str(tmp_path), "config", "user.name", "Test"],
-            check=True,
-            capture_output=True,
-        )
-
-        # Create feature dir with events and initial status.json
-        feature_dir = tmp_path / "kitty-specs" / "069-test"
-        feature_dir.mkdir(parents=True)
-
-        event = _make_event(
-            event_id="01HXYZ0000000000000000000A",
-            wp_id="WP01",
-            from_lane=Lane.PLANNED,
-            to_lane=Lane.CLAIMED,
-            at="2026-02-08T12:00:00Z",
-        )
-        seed_status_event(feature_dir, event)
-
-        # First materialize to create status.json, then commit
-        materialize(feature_dir)
-        subprocess.run(
-            ["git", "-C", str(tmp_path), "add", "-A"],
-            check=True,
-            capture_output=True,
-        )
-        subprocess.run(
-            ["git", "-C", str(tmp_path), "commit", "-m", "initial"],
-            check=True,
-            capture_output=True,
-        )
-
-        # Second materialize (same events) should skip write → clean tree
-        materialize(feature_dir)
-
-        result = subprocess.run(
-            ["git", "-C", str(tmp_path), "status", "--porcelain"],
-            capture_output=True,
-            text=True,
-        )
-        assert result.stdout.strip() == "", f"Unexpected dirty files: {result.stdout}"
 
 
 def _in_review_exit_events(
@@ -1429,7 +1189,7 @@ class TestFindRejectedReviewArtifactConflictsEventSourced:
         )
         _append_mission_events(mission, _in_review_exit_events(review_result=rr, target=Lane.APPROVED))
         override = ReviewOverride(at="2026-02-08T13:00:00Z", actor="arbiter-a", wp_id="WP01", reason="ship anyway")
-        append_annotations_atomic_verified(
+        seed_status_events(
             mission.mission_dir,
             [
                 InnerStateChanged(

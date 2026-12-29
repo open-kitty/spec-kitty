@@ -344,8 +344,6 @@ class TestMarkStatusFailureEnvelope:
             "event_ids": [],
             "applied_wps": [],
             "destination_ref": None,
-            "status_events_path": None,
-            "status_snapshot_path": None,
             "dirty": None,
         }
 
@@ -354,15 +352,11 @@ class TestMarkStatusFailureEnvelope:
             event_ids=["E1"],
             applied_wps=["WP01"],
             destination_ref="codex/owned",
-            status_events_path=tmp_path / "status.events.jsonl",
-            status_snapshot_path=tmp_path / "status.json",
             dirty=False,
         )
         assert payload["state_applied"] is True
         assert payload["event_ids"] == ["E1"]
         assert payload["applied_wps"] == ["WP01"]
-        assert payload["status_events_path"] == str(tmp_path / "status.events.jsonl")
-        assert payload["status_snapshot_path"] == str(tmp_path / "status.json")
         assert payload["dirty"] is False
 
     @pytest.mark.parametrize("json_output", [True, False])
@@ -384,8 +378,6 @@ class TestMarkStatusFailureEnvelope:
             assert context["event_ids"] == ["E1"]
             assert context["applied_wps"] == ["WP01"]
             assert context["destination_ref"] == fact.write_branch
-            assert context["status_events_path"] == str(fact.mission_dir / "status.events.jsonl")
-            assert context["status_snapshot_path"] is None
             assert context["dirty"] is False
             assert captured.err == ""
         else:
@@ -403,7 +395,6 @@ class TestMarkStatusFailureEnvelope:
 
         payload = json.loads(capsys.readouterr().out)
         assert payload["error"]["code"] == "MARK_STATUS_FAILED"
-        assert payload["context"]["status_snapshot_path"] == str(fact.mission_dir / "status.json")
 
 
 # ---------------------------------------------------------------------------

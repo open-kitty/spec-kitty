@@ -15,6 +15,11 @@ related:
 ---
 # WP Runtime-State Eviction — Architecture Design
 
+> **Where the event log lives now.** This design was built on `status.events.jsonl` and Core's own
+> reducer. Since 4.0.0 the Events services hold the Mission's ledger and fold it; annotations are
+> rows of that ledger, and Core has neither the file nor the reducer. The split between moves and
+> annotations below is unchanged. See the [status model](status-model.md).
+
 This design realises [ADR 2026-07-16-1](../adr/3.x/2026-07-16-1-wp-runtime-state-authority-event-log-eviction.md).
 It moves *every* runtime-mutable field out of `tasks/WP##.md` (and the `tasks.md`
 subtask surface) into the canonical append-only event log, so that `WP##.md`

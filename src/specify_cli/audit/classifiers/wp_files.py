@@ -5,23 +5,17 @@ from __future__ import annotations
 from pathlib import Path
 
 from specify_cli.frontmatter import FrontmatterError, FrontmatterManager
-from specify_cli.status import CanonicalStatusNotFoundError, get_wp_lane, has_event_log
-from specify_cli.status import StoreError
 
 from ..detectors import detect_legacy_keys
 from ..models import MissionFinding, Severity
 from ..shape_registry import check_unknown_keys
-from specify_cli.status_lanes import REVIEWED_LANES
-
-# Terminal lanes that require evidence
-_TERMINAL_LANES = REVIEWED_LANES
 
 # Use the canonical FrontmatterManager (same ruamel.yaml config as production)
 _fm_manager = FrontmatterManager()
 
 
 def classify_wp_files(mission_dir: Path) -> list[MissionFinding]:
-    """Classify WP*.md frontmatter for legacy keys, unknown keys, and missing evidence.
+    """Classify WP*.md frontmatter for legacy keys and unknown keys.
 
     Globs ``mission_dir / "tasks" / "WP*.md"``, sorted by filename for
     determinism.  For each file:
@@ -29,8 +23,6 @@ def classify_wp_files(mission_dir: Path) -> list[MissionFinding]:
     - Skips files with absent or empty frontmatter (no finding — frontmatter is optional).
     - Emits ``UNKNOWN_SHAPE`` (info) for files whose frontmatter YAML cannot be parsed.
     - Detects legacy keys and unknown keys.
-    - Emits ``MISSING_EVIDENCE`` (warning) when a terminal lane (done/approved)
-      has no ``evidence`` field or ``evidence`` is null.
 
     ``artifact_path`` values use forward slashes (e.g. ``"tasks/WP01.md"``).
 
@@ -90,30 +82,5 @@ def classify_wp_files(mission_dir: Path) -> list[MissionFinding]:
 
         # Unknown key detection
         findings.extend(check_unknown_keys("wp_frontmatter", frontmatter, artifact_path))
-
-        # Missing evidence check for terminal lanes
-        # Phase-2 invariant: read lane from event log, never from frontmatter.
-        # Guard: if no event log exists (pre-3.0 / unfinalized mission), skip check.
-        if has_event_log(mission_dir):
-            raw_wp_id = frontmatter.get("work_package_id")
-            wp_id = str(raw_wp_id).strip() if raw_wp_id is not None else ""
-            canonical_wp_id = wp_id or wp_path.stem
-            try:
-                lane: str | None = str(get_wp_lane(mission_dir, canonical_wp_id))
-            except (CanonicalStatusNotFoundError, StoreError):
-                lane = None
-        else:
-            lane = None
-        if isinstance(lane, str) and lane in _TERMINAL_LANES:
-            evidence = frontmatter.get("evidence")
-            if evidence is None:
-                findings.append(
-                    MissionFinding(
-                        code="MISSING_EVIDENCE",
-                        severity=Severity.WARNING,
-                        artifact_path=artifact_path,
-                        detail=f"terminal lane {lane!r} but evidence is absent",
-                    )
-                )
 
     return findings

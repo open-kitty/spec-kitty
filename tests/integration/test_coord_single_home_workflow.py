@@ -16,9 +16,8 @@ Before consolidation it asserts the single-home invariant:
 
 * SC-001 -- zero COORD-classified paths committed on the target in
   ``creation_base..target``;
-* SC-002 / NFR-002 -- exactly one status log on disk, with no duplicate event id.
-  (Decision rows are written to the Mission's Events ledger since WP15, so they are
-  not in this log; the one-ledger, receipt-ordered guarantee is the service's.)
+* SC-002 / NFR-002 -- no status log on disk in any checkout: the status is the
+  Mission's Events ledger, which the CLI children reach as real services.
 
 Consolidation must then succeed with no ``TARGET_BRANCH_CONTENT_CONFLICT``.
 
@@ -35,7 +34,7 @@ import json
 import os
 import subprocess
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -45,9 +44,9 @@ import pytest
 from mission_runtime import MissionTopology
 from mission_runtime.artifacts import kind_for_mission_file, kind_is_coordination_residue
 from specify_cli.consolidation.forecast import TARGET_BRANCH_CONTENT_CONFLICT
-from specify_cli.services.launch_protocol import API_PREFIX
-from tests._support.events_stub import EventsStub, StubbedEvents
-from tests._factories.coord_mission import CoordMission, event_ids, index_entry_ids, make_coord_mission
+from specify_cli.status import Lane, read_events
+from tests._factories.coord_mission import CoordMission, index_entry_ids, make_coord_mission
+from tests._support.default_ledger import use_real_services
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -152,11 +151,6 @@ def _git_commit(repo: Path, message: str) -> None:
     _git(repo, "-c", "user.name=e2e", "-c", "user.email=e2e@example.invalid", "commit", "-q", "-m", message)
 
 
-def _show_rows(repo: Path, ref: str, relpath: str) -> list[dict[str, Any]]:
-    text = _git(repo, "show", f"{ref}:{relpath}")
-    return [json.loads(line) for line in text.splitlines() if line.strip()]
-
-
 # ---------------------------------------------------------------------------
 # Invariant probes (pure; each has a non-vacuity self-check below)
 # ---------------------------------------------------------------------------
@@ -185,12 +179,6 @@ def _coord_paths_touched(repo: Path, rev_range: str, mission_dir: str, topology:
 def _existing_logs(candidates: Sequence[Path]) -> list[Path]:
     """Return the status-log candidates that exist on disk."""
     return [path for path in candidates if path.exists()]
-
-
-def _assert_unique_event_ids(rows: Sequence[Mapping[str, Any]], where: str) -> None:
-    ids = [str(row["event_id"]) for row in rows if "event_id" in row]
-    duplicates = sorted({event_id for event_id in ids if ids.count(event_id) > 1})
-    assert not duplicates, f"duplicate event ids in {where}: {duplicates}"
 
 
 # ---------------------------------------------------------------------------
@@ -228,9 +216,9 @@ class _Run:
     def lane_worktree(self) -> Path:
         return self.repo / ".worktrees" / f"{self.handle}-lane-{_LANE_ID}"
 
-    @property
-    def coord_log(self) -> Path:
-        return self.mission.coord_mission_dir / _STATUS_LOG
+    def lane_moves(self) -> list[Lane]:
+        """The lanes WP01 was moved into, as the ledger serves them."""
+        return [Lane(event.to_lane) for event in read_events(self.repo / self.rel) if event.wp_id == "WP01"]
 
 
 def _decision_open(run: _Run, slot: str) -> str:
@@ -288,8 +276,8 @@ def _plant_batch_one(run: _Run) -> None:
     _decision_open(run, "b")
     assert _ledger_dirty(run) != "", "decision open left no uncommitted ledger -- the commit-point check would be vacuous"
     (run.repo / run.rel / "spec.md").write_text(_SPEC_MD, encoding="utf-8")
-    # status log and tracer file are COORD paths: the router sends them to the coordination surface.
-    _spec_commit(run, "spec batch", f"{run.rel}/spec.md", *_ledger_files(run), f"{run.rel}/traces/approach.md", f"{run.rel}/{_STATUS_LOG}")
+    # The tracer file is a COORD path: the router sends it to the coordination surface.
+    _spec_commit(run, "spec batch", f"{run.rel}/spec.md", *_ledger_files(run), f"{run.rel}/traces/approach.md")
     _assert_ledger_committed_at_tip(run, [f"{run.rel}/spec.md", *_ledger_files(run)])
 
 
@@ -366,29 +354,13 @@ def _accept_commits_uncommitted_ledger(run: _Run) -> None:
     _assert_ledger_committed_at_tip(run, [f"{run.rel}/{_LEDGER_INDEX}", f"{run.rel}/decisions/DM-{decision_id}.md"])
 
 
-#: The query ``doctor decisions`` reads a Mission's decision rows with (the four decision row types, in record order).
-_DECISION_HISTORY_QUERY = "&".join(
-    [*(f"eventType={t}" for t in ("DecisionPointOpened", "DecisionPointResolved", "DecisionPointDeferred", "DecisionPointCanceled")), "order=asc", "limit=500"]
-)
-
-
-def _assert_fresh_clone_durable(run: _Run, name: str, read: EventsStub) -> None:
-    """T119: a fresh clone carries the whole decision ledger, and the decision commands read it clean.
-
-    ``doctor decisions`` reads the Mission's decision rows; for that call only, none are served (the stub never
-    answers reads from what was sent): this leg judges where the ledger lives and what the index holds.
-    """
+def _assert_fresh_clone_durable(run: _Run, name: str) -> None:
+    """T119: a fresh clone carries the whole decision ledger, and the decision commands read it clean."""
     clone = run.repo.parent / name
     subprocess.run(["git", "clone", "-q", str(run.repo), str(clone)], check=True, capture_output=True)
     verify = _json_payload(_cli(clone, "agent", "decision", "verify", "--mission", run.handle, "--json"))
     assert verify["status"] == "clean" and verify["findings"] == [], verify
-    mission_id = json.loads((run.repo / run.rel / "meta.json").read_text(encoding="utf-8"))["mission_id"]
-    history = f"{API_PREFIX}/missions/{mission_id}/history?{_DECISION_HISTORY_QUERY}"
-    read.serve(history, {"missionId": mission_id, "rows": [], "anomalies": [], "next": None})
-    try:
-        doctor = _json_payload(_cli(clone, "doctor", "decisions", "--mission", run.handle, "--json"))
-    finally:
-        read.served.pop(history)
+    doctor = _json_payload(_cli(clone, "doctor", "decisions", "--mission", run.handle, "--json"))
     assert doctor["ledger"]["state"] == "primary", doctor["ledger"]
     expected = set(run.decision_ids)
     assert expected <= set(doctor["index_decision_ids"]), (expected, doctor["index_decision_ids"])
@@ -407,19 +379,16 @@ def _assert_single_home(run: _Run) -> None:
     # Non-vacuity: the run really is the requested coordination topology with a live coordination surface.
     meta = json.loads((run.repo / run.rel / "meta.json").read_text(encoding="utf-8"))
     assert meta.get("topology") == mission.topology.value, meta.get("topology")
-    assert run.coord_log.exists(), "the coordination status log does not exist: the run exercised nothing"
+    assert mission.coord_mission_dir.is_dir(), "no coordination surface: the run exercised nothing"
+    assert run.lane_moves()[-1] is Lane.APPROVED
 
     # SC-001: no COORD path committed on the target before consolidation.
     offenders = _coord_paths_touched(run.repo, f"{mission.creation_base_sha}..{run.target}", run.handle, mission.topology)
     assert offenders == [], f"COORD paths committed on {run.target} before consolidation: {offenders}"
 
-    # SC-002: exactly one status log on disk -- the coordination one.
-    candidates = [run.repo / run.rel / _STATUS_LOG, run.coord_log, run.lane_worktree / run.rel / _STATUS_LOG]
-    assert _existing_logs(candidates) == [run.coord_log], f"status logs on disk: {_existing_logs(candidates)}"
-
-    rows = [json.loads(line) for line in run.coord_log.read_text(encoding="utf-8").splitlines() if line.strip()]
-    _assert_unique_event_ids(rows, "the coordination status log")
-    assert len(event_ids(run.coord_log)) == len(rows)
+    # SC-002: the status is the ledger's; no checkout holds a status log.
+    candidates = [run.repo / run.rel / _STATUS_LOG, mission.coord_mission_dir / _STATUS_LOG, run.lane_worktree / run.rel / _STATUS_LOG]
+    assert _existing_logs(candidates) == [], f"status logs on disk: {_existing_logs(candidates)}"
 
 
 def _consolidate(run: _Run) -> str:
@@ -432,17 +401,14 @@ def _consolidate(run: _Run) -> str:
 
 
 def _assert_consolidated(run: _Run) -> None:
-    rel_log = f"{run.rel}/{_STATUS_LOG}"
     tree = set(_git(run.repo, "ls-tree", "-r", "--name-only", run.target).splitlines())
     assert "src/demo/a.py" in tree, "the lane's work did not reach the target"
     if run.moved_base_sha is not None:
         assert "docs/unrelated.md" in tree, "the target-side commit was lost by consolidation"
         _git(run.repo, "merge-base", "--is-ancestor", run.moved_base_sha, run.target)
     assert _git(run.repo, "branch", "--list", run.lane_branch) == "", "the lane branch survived consolidation"
-    assert rel_log in tree, "the status log was not projected onto the target"
-
-    rows = _show_rows(run.repo, run.target, rel_log)
-    _assert_unique_event_ids(rows, f"{run.target}:{rel_log}")
+    assert f"{run.rel}/{_STATUS_LOG}" not in tree, "a status log was written to the target"
+    assert run.lane_moves()[-1] is Lane.DONE
     assert set(run.decision_ids) <= index_entry_ids((run.repo, run.target, f"{run.rel}/{_LEDGER_INDEX}"))
 
 
@@ -451,25 +417,24 @@ def _assert_consolidated(run: _Run) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_coord_single_home_workflow(tmp_path: Path, shape: _Shape, base_mode: str, stubbed_events: StubbedEvents) -> None:  # noqa: F811
+def test_coord_single_home_workflow(tmp_path: Path, shape: _Shape, base_mode: str) -> None:
     """FR-015: a coordination Mission keeps ONE home for its artifacts from create to consolidate.
 
-    The CLI children reach the recording stub through the production address variables.
+    The CLI children reach the test's own real Events services through the production address variables.
     """
+    use_real_services()
     mission = make_coord_mission(tmp_path, shape.topology, via=shape.via, slug="e2e")
     run = _Run(mission)
-    mission_id = json.loads((mission.root_mission_dir / "meta.json").read_text(encoding="utf-8"))["mission_id"]
-    stubbed_events.read.serve_ledger(mission_id)
     (run.repo / ".git" / "info" / "exclude").write_text(".worktrees/\n.kittify/derived/\n.kittify/workspaces/\n*.lock\n")
 
     _plant_batch_one(run)
-    _assert_fresh_clone_durable(run, "fresh-clone-batch-one", stubbed_events.read)
+    _assert_fresh_clone_durable(run, "fresh-clone-batch-one")
     _plan_and_tasks(run)
     _implement_wp01(run)
     if base_mode == "moved_merge_base":
         _move_merge_base(run)
     _decide_mid_flight(run)
-    _assert_fresh_clone_durable(run, "fresh-clone-mid-flight", stubbed_events.read)
+    _assert_fresh_clone_durable(run, "fresh-clone-mid-flight")
     _approve_wp01(run)
     _accept_commits_uncommitted_ledger(run)
 
@@ -537,10 +502,3 @@ def test_status_log_census_flags_a_second_log(tmp_path: Path) -> None:
     assert _existing_logs([root, coord]) == [coord]
     root.write_text("{}\n", encoding="utf-8")
     assert _existing_logs([root, coord]) == [root, coord]
-
-
-def test_duplicate_event_id_is_detected() -> None:
-    rows: list[dict[str, Any]] = [{"event_id": "A"}, {"event_id": "B"}, {"event_id": "A"}]
-    _assert_unique_event_ids(rows[:2], "unique")
-    with pytest.raises(AssertionError, match="duplicate event ids"):
-        _assert_unique_event_ids(rows, "duplicated")

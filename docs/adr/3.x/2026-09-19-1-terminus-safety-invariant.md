@@ -5,7 +5,7 @@ status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-09-19'
-updated: '2026-12-25T00:00:00Z'
+updated: '2026-12-29T00:00:00Z'
 ---
 
 ## Context and Problem Statement
@@ -1048,3 +1048,7 @@ the one rollback authority this record decides is unchanged.
 - Charter: DIRECTIVE_040 (structural intervention on recurring bugs), DIRECTIVE_044 /
   canonical-source-unification (single authority), DIRECTIVE_003 (decision documentation),
   DIRECTIVE_043 (close defect classes by construction).
+
+## Amendment 2026-12-29: status is recorded in the Mission's ledger
+
+`consolidate` records `done` in the Mission's ledger only after the reconciliation gate passed, outside the span a rollback covers. A failure to record it keeps the verified landing, and `--resume` records it. The stranded-`done` marker and its heal (`repair_coord_strand`) are gone with the early write they repaired. See ADR [2026-10-29-1](../4.x/2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md), Amendment 2026-12-29.

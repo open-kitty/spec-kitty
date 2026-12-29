@@ -18,9 +18,7 @@ from specify_cli.status.models import (
     WPInnerStateDelta,
 )
 from specify_cli.status.reducer import materialize_snapshot
-from specify_cli.status.store import (
-    append_annotations_atomic_verified,
-)
+from tests._support.status_seed import seed_status_events
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import write_single_lane_manifest
 
@@ -114,7 +112,7 @@ def test_rollback_to_planned_supersedes_stale_review_override_slot(
 
     # Seed a stale "review override" annotation as if an earlier cycle's
     # rejection had been approved past via an operator override.
-    append_annotations_atomic_verified(
+    seed_status_events(
         feature_dir,
         [
             InnerStateChanged(

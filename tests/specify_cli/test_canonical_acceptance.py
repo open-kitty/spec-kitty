@@ -999,7 +999,7 @@ def _append_cancellation_event(
 
     from kernel.clock import now_utc_iso
     from specify_cli.status.models import InnerStateChanged, WPInnerStateDelta
-    from specify_cli.status.store import append_annotations_atomic_verified
+    from tests._support.status_seed import seed_status_events
 
     seed_status_event(
         feature_dir,
@@ -1017,7 +1017,7 @@ def _append_cancellation_event(
             reason_source="operator" if operator else None,
         ),
     )
-    append_annotations_atomic_verified(
+    seed_status_events(
         feature_dir,
         [
             InnerStateChanged(

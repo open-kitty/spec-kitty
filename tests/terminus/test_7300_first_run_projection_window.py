@@ -66,14 +66,8 @@ def inject():
         sha = git(worktree, "rev-parse", "HEAD")
     else:
         old_tip = git(repo, "rev-parse", branch)
-        old = ""
-        if mode == "other_checkout":
-            try:
-                old = git(repo, "show", f"{old_tip}:{rel}") + "\\n"
-            except subprocess.CalledProcessError:
-                old = ""
         blob = subprocess.run(
-            ["git", "-C", str(repo), "hash-object", "-w", "--stdin"], input=old + payload, check=True, capture_output=True, text=True
+            ["git", "-C", str(repo), "hash-object", "-w", "--stdin"], input=payload, check=True, capture_output=True, text=True
         ).stdout.strip()
         with tempfile.TemporaryDirectory() as tmp:
             env = {**os.environ, "GIT_INDEX_FILE": str(Path(tmp) / "index")}
@@ -102,25 +96,6 @@ if os.environ.get("RESUME"):
 sys.argv = [*argv, "--mission", os.environ["MISSION_SLUG"], "--yes"]
 main()
 """
-
-
-def _late_event(mission: CoordMission) -> str:
-    """A well-formed status event another writer appends for WP01 during the merge."""
-    event = {
-        "actor": "concurrent-writer",
-        "at": "2000-01-01T00:00:00+00:00",  # sorts before the merge's own done event, so WP01 still reaches done
-        "event_id": "01HXYZ7300CONCURRENTWRITER1",
-        "evidence": None,
-        "execution_mode": "worktree",
-        "feature_slug": mission.slug,
-        "force": True,
-        "from_lane": "approved",
-        "reason": "concurrent note from another checkout",
-        "review_ref": None,
-        "to_lane": "approved",
-        "wp_id": "WP01",
-    }
-    return json.dumps(event, sort_keys=True) + "\n"
 
 
 def _run(mission: CoordMission, *, rel: str, payload: str, mode: str, resume: bool = False) -> subprocess.CompletedProcess[str]:
@@ -152,21 +127,12 @@ def _target_holds(mission: CoordMission, rel: str, payload: str) -> bool:
 
 # (case id, path relative to the repo root with {slug} for the Mission directory, payload, mode)
 _LOST_CASES = [
-    ("status-event-other-checkout", "kitty-specs/{slug}/status.events.jsonl", None, "other_checkout"),
     ("meta-json-edit", "kitty-specs/{slug}/meta.json", None, "replace"),
     ("tasks-edit", "kitty-specs/{slug}/tasks/WP01-work.md", "\nconcurrent tasks edit 7300\n", "worktree"),
     ("notes-file", "kitty-specs/{slug}/notes/concurrent-7300.md", "concurrent note 7300\n", "worktree"),
     ("retrospective", "kitty-specs/{slug}/retrospective.yaml", "concurrent: retrospective-7300\n", "worktree"),
     ("outside-mission-dir", "docs/concurrent-7300.md", "concurrent outside 7300\n", "worktree"),
 ]
-
-
-def _payload_for(case_id: str, payload: str | None, mission: CoordMission) -> str:
-    if payload is not None:
-        return payload
-    if case_id == "status-event-other-checkout":
-        return _late_event(mission)
-    raise AssertionError(case_id)
 
 
 def _meta_with_edit(mission: CoordMission) -> str:
@@ -183,7 +149,8 @@ def test_7300_first_run_never_deletes_a_commit_made_during_the_merge(tmp_path: P
         rel_payload = _meta_with_edit(mission)
         marker = "concurrent meta edit 7300"
     else:
-        rel_payload = _payload_for(case_id, payload, mission)
+        assert payload is not None
+        rel_payload = payload
         marker = rel_payload
     result = _run(mission, rel=rel, payload=rel_payload, mode=mode)
 
@@ -204,20 +171,6 @@ def test_7300_first_run_never_deletes_a_commit_made_during_the_merge(tmp_path: P
         # unrelated earlier failure that rolled the run back and kept the branch for another reason.
         assert "Rollback to the pre-consolidation snapshot" not in flat, f"fixture invalid: the run rolled back before teardown\n{output}"
         assert "NOT deleted" in flat, f"#7300: the teardown must say it kept the coordination branch\n{output}"
-
-
-def test_7300_a_status_event_committed_in_the_coordination_worktree_still_lands_at_exit_0(tmp_path: Path) -> None:
-    """Control: the wider first-run window must not refuse what the union already lands (no false refusal)."""
-    mission = build_coord_mission(tmp_path, wps=("WP01",), mid8="01M7300B")
-    rel = f"kitty-specs/{mission.slug}/status.events.jsonl"
-    event = _late_event(mission)
-
-    result = _run(mission, rel=rel, payload=event, mode="worktree")
-
-    output = f"exit {result.returncode}\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}"
-    assert (mission.repo / _INJECTED_SHA_FILE).exists(), f"fixture invalid: the injection seam never ran\n{output}"
-    assert result.returncode == 0, f"#7300: a status event the union lands must not be refused\n{output}"
-    assert _target_holds(mission, rel, json.loads(event)["event_id"]), f"the event must be on the target\n{output}"
 
 
 _INTERRUPT_DRIVER = """
@@ -260,27 +213,12 @@ def _run_interruptible(mission: CoordMission, *, interrupt: bool, resume: bool) 
 def test_7300_resume_after_a_teardown_interrupted_past_the_pass_is_a_clean_exit_0(tmp_path: Path) -> None:
     """m3: the PASS now persists the landing tip; a resume re-walks the merge's own writes and must not refuse them."""
     mission = build_coord_mission(tmp_path, wps=("WP01",), mid8="01M7300C")
-    coord_ref = f"refs/heads/{mission.coord_branch}"
 
     first = _run_interruptible(mission, interrupt=True, resume=False)
     first_out = f"exit {first.returncode}\nstdout:\n{first.stdout}\nstderr:\n{first.stderr}"
     assert first.returncode == 130 and "Reconciliation verified" in first.stdout, f"fixture invalid: the run did not reach teardown\n{first_out}"
-    tip_before_resume = subprocess.run(["git", "-C", str(mission.repo), "rev-parse", coord_ref], capture_output=True, text=True, check=True).stdout.strip()
 
     resumed = _run_interruptible(mission, interrupt=False, resume=True)
 
     output = f"exit {resumed.returncode}\nstdout:\n{resumed.stdout}\nstderr:\n{resumed.stderr}"
     assert resumed.returncode == 0, f"#7300: a clean resume after an interrupted teardown must exit 0\n{output}"
-    # Nothing the coordination branch held is lost: every commit on it is on the target.
-    on_target = (
-        subprocess.run(
-            ["git", "-C", str(mission.repo), "merge-base", "--is-ancestor", tip_before_resume, mission.target_branch], capture_output=True, check=False
-        ).returncode
-        == 0
-    )
-    landed_events = subprocess.run(
-        ["git", "-C", str(mission.repo), "show", f"{tip_before_resume}:kitty-specs/{mission.slug}/status.events.jsonl"], capture_output=True, text=True, check=True
-    ).stdout
-    for line in landed_events.splitlines():
-        if line.strip():
-            assert _target_holds(mission, f"kitty-specs/{mission.slug}/status.events.jsonl", json.loads(line)["event_id"]) or on_target, output

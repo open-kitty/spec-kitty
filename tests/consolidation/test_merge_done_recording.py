@@ -26,7 +26,7 @@ from specify_cli.status import (
     ReviewOverride,
     WPInnerStateDelta,
 )
-from specify_cli.status._unsafe import append_annotations_atomic_verified
+from tests._support.status_seed import seed_status_events
 from tests._support.status_seed import seed_status_rows
 
 pytestmark = pytest.mark.fast
@@ -69,7 +69,7 @@ def _seed_runtime(
             wp_id="WP01",
             reason="approved",
         )
-    append_annotations_atomic_verified(
+    seed_status_events(
         feature_dir,
         [
             InnerStateChanged(

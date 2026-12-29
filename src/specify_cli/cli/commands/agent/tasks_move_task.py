@@ -132,8 +132,6 @@ from specify_cli.review.cycle import (
     synthetic_auto_approval_ref,
 )
 from specify_cli.status import (
-    EVENTS_FILENAME,
-    EventPersistenceError,
     Lane,
     ReviewResult,
     ResolvedBinding,
@@ -143,6 +141,7 @@ from specify_cli.status import (
     WPInnerStateDelta,
     actor_compact_identity,
     read_authored_wp_frontmatter,
+    require_project_activation,
     resolve_lane_alias,
 )
 from specify_cli.status import is_stand_in, latest_implementer_actor, latest_implementer_identity
@@ -267,7 +266,7 @@ from specify_cli.cli.commands.agent.tasks_move_task_gates import (
 _LANES_MISSING_ON_PLANNED_EXIT_MESSAGE = (
     "Cannot move {task_id} out of 'planned': lanes.json is absent for mission "
     "'{mission_slug}'. Run `spec-kitty doctor mission-state --fix --mission "
-    "{mission_slug}` to rebuild execution lanes from the canonical event log, "
+    "{mission_slug}` to rebuild execution lanes from the Mission's recorded status, "
     "then retry."
 )
 
@@ -1937,9 +1936,6 @@ def _mt_output(st: _MoveTaskState) -> None:
 
     assert st.decision is not None and st.wp is not None
     event_fields = _tasks._status_event_result_fields(st.event)
-    # WP03: the coord skip arm's polymorphic ``--json`` envelope is driven by the
-    # core decision (``Emit.skip_primary``), not the raw fact.
-    status_events_path = _tasks._coord_status_events_path(st.main_repo_root, st.mission_slug) if st.decision.skip_primary else None
     result: dict[str, object] = {
         "result": "success",
         "transition_applied": True,
@@ -1950,7 +1946,6 @@ def _mt_output(st: _MoveTaskState) -> None:
         "event_id": event_fields["event_id"],
         "work_package_id": st.task_id,
         "to_lane": event_fields["to_lane"] or st.canonical_lane,
-        "status_events_path": str(status_events_path or (st.feature_dir / EVENTS_FILENAME)),
     }
     if st.decision.skip_primary:
         result["wp_file_update"] = "skipped"
@@ -2189,6 +2184,9 @@ def _do_move_task(args: _MoveTaskArgs, *, ports: TasksPorts | None = None) -> No
         # #7582 FR-013: a narrowed reset is refused before any write (the rejection's
         # review-cycle record is committed by ``_mt_finalize_plan``).
         _mt_validate_reset_subtasks(st, ports)
+        # A verdict or review record is committed before the move is recorded, so a project
+        # whose Charter pointer cannot be read is refused here, with nothing changed.
+        require_project_activation(st.main_repo_root)
         _mt_require_self_approval_ledger(st)
         _mt_require_as_implementer_hop(st)
         # Fail on an unbootstrapped event log before review/workspace gates can
@@ -2280,7 +2278,7 @@ def _do_move_task(args: _MoveTaskArgs, *, ports: TasksPorts | None = None) -> No
         elif isinstance(e, TransitionError):
             diagnostic = _transition_error_diagnostic(e, st)
         else:
-            diagnostic = e.to_diagnostic() if isinstance(e, EventPersistenceError) else None
+            diagnostic = None
         if diagnostic is not None and st.canonical_lane is not None and not isinstance(e, TransitionError):
             diagnostic["failed_event_to_lane"] = diagnostic.get("to_lane")
             diagnostic["to_lane"] = st.canonical_lane
@@ -2317,8 +2315,7 @@ def _transition_refusal_codes(message: str) -> tuple[str, ...]:
 # WP09 (tasks-py-degod-wave2-01KWH9EQ / FR-008, IC-07): the final
 # registration-shim sweep relocates the move_task-family stragglers that
 # remained ``tasks.py``-resident after WP05 — the arbiter override pair
-# (``_detect_arbiter_override`` / ``_run_arbiter_override``), the coord
-# event-path probe (``_coord_status_events_path``), the event-field shaper
+# (``_detect_arbiter_override`` / ``_run_arbiter_override``), the event-field shaper
 # (``_status_event_result_fields``) and the reviewer detector
 # (``_detect_reviewer_name``). Moved VERBATIM except that patched seam
 # symbols (``resolve_topology``, ``subprocess``, ``read_events_transactional``,
@@ -2328,33 +2325,6 @@ def _transition_refusal_codes(message: str) -> tuple[str, ...]:
 # ``tasks.py`` re-imports each name in the explicit ``as`` re-export form, so
 # ``tasks.<name>`` stays a module attribute (NFR-002).
 # ===========================================================================
-
-
-def _coord_status_events_path(repo_root: Path, mission_slug: str) -> Path | None:
-    """Return coord-worktree status event path when coord topology is active."""
-    try:
-        from specify_cli.coordination.workspace import CoordinationWorkspace
-        from specify_cli.lanes.branch_naming import mission_dir_name, resolve_transaction_mid8
-        from specify_cli.missions._read_path_resolver import candidate_feature_dir_for_mission
-        from specify_cli.status import EVENTS_FILENAME
-
-        # Topology resolver (FR-004): resolve the on-disk mid8 from the embedded
-        # ``<slug>-<mid8>`` tail; "" for a legacy/flattened mission (no coord dir).
-        mid8 = resolve_transaction_mid8(mission_slug, mission_id=None, mid8=None, coordination_branch=None)
-        if not mid8:
-            return None
-        # Delegate the idempotent ``<slug>-<mid8>`` compose to the seam so the
-        # inline endswith-dedup (the #1949 reinvention WP09 bans) lives only in
-        # lanes.branch_naming (FR-010).
-        mission_dir = mission_dir_name(mission_slug, mid8=mid8)
-        coord_root = CoordinationWorkspace.worktree_path(repo_root, mission_slug, mid8)
-        if not coord_root.exists():
-            return None
-        coord_feature_dir: Path = candidate_feature_dir_for_mission(coord_root, mission_dir)
-        events_path: Path = coord_feature_dir / EVENTS_FILENAME
-        return events_path
-    except Exception:
-        return None
 
 
 def _status_event_result_fields(event: object | None) -> dict[str, str | None]:

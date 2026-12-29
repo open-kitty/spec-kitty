@@ -1,35 +1,24 @@
-"""#5466: ``events tail`` reads the resolved status surface, not the primary checkout.
+"""``events tail`` follows the Mission's ledger through the Events read service (``--log status``, the default).
 
-On a coordination-routed Mission (``coord`` / ``lanes_with_coord``) every work
-package transition is appended to the coordination worktree's
-``status.events.jsonl``. ``events tail`` built its log path from
-``resolve_mission_handle(...).feature_dir`` (the primary checkout), so it showed
-none of those transitions and exited 0. It now resolves the log through
-``resolve_status_surface``, the resolver every status writer uses.
-
-Real git fixtures throughout (``tests._factories.coord_mission``), nothing in the
-resolution chain mocked. Every invocation is ``--once`` or ``--max-events N``, so
-no test blocks.
+The rows are the same from every checkout, in record order; a resume names the last ``event_id`` consumed; a read
+the services refuse is named on stderr. Every invocation is ``--once`` or ``--max-events N``, so no test blocks.
 """
 
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 import typer
 from typer.testing import CliRunner, Result
+from ulid import ULID
 
-from mission_runtime import MissionTopology
 from specify_cli.cli.commands import events as events_cli
-from tests._factories.coord_mission import (
-    COORD_TOPOLOGIES,
-    CoordMission,
-    make_coord_mission,
-    make_prefix_coord_mission,
-)
-from tests.integration.test_placement_partition_golden_path import _create_mission, _init_git_repo
+from specify_cli.status import StatusEvent, read_events, served_status
+from tests._factories.coord_mission import COORD_TOPOLOGIES, CoordMission, make_coord_mission
+from tests._support.status_seed import seed_status_event
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -40,138 +29,103 @@ runner = CliRunner()
 _root_app = typer.Typer()
 _root_app.add_typer(events_cli.app, name="events")
 
-_STATUS_LOG = "status.events.jsonl"
-
 
 def _tail(repo_root: Path, mission: str, *extra: str) -> Result:
-    # `--json` is passed explicitly: since #6611 the default output is the
-    # human-readable renderer, and this suite asserts JSON rows on stdout.
-    return runner.invoke(
-        _root_app,
-        ["events", "tail", "--mission", mission, "--json", *extra],
-        env={"SPECIFY_REPO_ROOT": str(repo_root)},
+    return runner.invoke(_root_app, ["events", "tail", "--mission", mission, *extra], env={"SPECIFY_REPO_ROOT": str(repo_root)})
+
+
+def _planned(wp_id: str) -> StatusEvent:
+    return StatusEvent.from_dict(
+        {
+            "actor": "claude",
+            "at": "2026-10-27T12:00:00+00:00",
+            "event_id": str(ULID()),
+            "execution_mode": "worktree",
+            "force": False,
+            "from_lane": "genesis",
+            "mission_slug": "m",
+            "to_lane": "planned",
+            "wp_id": wp_id,
+        }
     )
 
 
-def _wp_transition(event_id: str, from_lane: str, to_lane: str) -> dict[str, object]:
-    return {
-        "actor": "claude",
-        "at": "2026-10-27T12:00:00+00:00",
-        "event_id": event_id,
-        "evidence": None,
-        "execution_mode": "worktree",
-        "force": False,
-        "from_lane": from_lane,
-        "reason": None,
-        "review_ref": None,
-        "to_lane": to_lane,
-        "wp_id": "WP01",
-    }
-
-
-def _append(log: Path, rows: list[dict[str, object]]) -> None:
-    with log.open("a", encoding="utf-8") as fh:
-        for row in rows:
-            fh.write(json.dumps(row) + "\n")
-
-
-def _event_ids(log: Path) -> list[str]:
-    return [json.loads(line)["event_id"] for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
-
-
-def _stdout_rows(result: Result) -> list[dict[str, object]]:
-    return [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
-
-
-def _coord_with_wp_transitions(tmp_path: Path, topology: MissionTopology) -> CoordMission:
-    coord = make_coord_mission(tmp_path, topology, materialized=True)
-    _append(
-        coord.coord_mission_dir / _STATUS_LOG,
-        [
-            _wp_transition("01EVTAILWP01CLAIMED0000000", "planned", "claimed"),
-            _wp_transition("01EVTAILWP01INPROGRESS0000", "claimed", "in_progress"),
-            _wp_transition("01EVTAILWP01FORREVIEW00000", "in_progress", "for_review"),
-        ],
-    )
-    return coord
-
-
-@pytest.mark.parametrize("topology", COORD_TOPOLOGIES)
-def test_once_tails_the_coordination_log(tmp_path: Path, topology: MissionTopology) -> None:
-    coord = _coord_with_wp_transitions(tmp_path, topology)
-    coord_log = coord.coord_mission_dir / _STATUS_LOG
-
-    result = _tail(coord.repo_root, coord.mission_dir_name, "--once")
-
+def _rows(result: Result) -> list[dict[str, object]]:
     assert result.exit_code == 0, result.output
-    rows = _stdout_rows(result)
-    assert [row["event_id"] for row in rows] == _event_ids(coord_log)
-    assert [row["to_lane"] for row in rows if row.get("wp_id") == "WP01"] == ["claimed", "in_progress", "for_review"]
+    return [json.loads(line) for line in result.stdout.splitlines()]
 
 
-# Bounded so the pre-fix red (a stream over the empty primary path waits forever) fails, not hangs.
+@pytest.fixture(params=COORD_TOPOLOGIES)
+def coord(request: pytest.FixtureRequest, tmp_path: Path) -> CoordMission:
+    mission = make_coord_mission(tmp_path, request.param, materialized=True)
+    for wp_id in ("WP01", "WP02"):
+        seed_status_event(mission.root_mission_dir, _planned(wp_id))
+    return mission
+
+
+def test_once_prints_the_ledger_in_record_order(coord: CoordMission) -> None:
+    rows = _rows(_tail(coord.repo_root, coord.mission_dir_name, "--json", "--once"))
+
+    transitions = [row for row in rows if row["kind"] == "transition"]
+    assert [row["event_id"] for row in transitions] == [event.event_id for event in read_events(coord.root_mission_dir)]
+    assert transitions
+    assert [row["event_id"] for row in rows] == sorted(str(row["event_id"]) for row in rows)
+
+
+def test_resume_prints_only_the_rows_after_the_named_event(coord: CoordMission) -> None:
+    everything = _rows(_tail(coord.repo_root, coord.mission_dir_name, "--json", "--once"))
+    first = str(everything[0]["event_id"])
+
+    assert _rows(_tail(coord.repo_root, coord.mission_dir_name, "--json", "--once", "--from-event", first)) == everything[1:]
+
+
 @pytest.mark.timeout(60)
-@pytest.mark.parametrize("topology", COORD_TOPOLOGIES)
-def test_stream_tails_the_coordination_log(tmp_path: Path, topology: MissionTopology) -> None:
-    coord = _coord_with_wp_transitions(tmp_path, topology)
-    coord_log = coord.coord_mission_dir / _STATUS_LOG
-    expected = _event_ids(coord_log)
+def test_the_stream_prints_a_row_recorded_after_it_started(coord: CoordMission, monkeypatch: pytest.MonkeyPatch) -> None:
+    everything = _rows(_tail(coord.repo_root, coord.mission_dir_name, "--json", "--once"))
 
-    result = _tail(coord.repo_root, coord.mission_dir_name, "--max-events", str(len(expected)))
+    def _record_one(_seconds: float) -> None:
+        seed_status_event(coord.root_mission_dir, _planned("WP77"))
 
-    assert result.exit_code == 0, result.output
-    assert [row["event_id"] for row in _stdout_rows(result)] == expected
+    follow = served_status.follow_served_rows
 
+    def _following(feature_dir: Path, *, after: str | None = None) -> Iterator[dict[str, object]]:
+        return follow(feature_dir, after=after, sleep_fn=_record_one)
 
-def test_resume_cursor_is_validated_against_the_coordination_log(tmp_path: Path) -> None:
-    """An offset taken from the coordination log resumes there, not in the primary checkout."""
-    coord = _coord_with_wp_transitions(tmp_path, MissionTopology.COORD)
-    coord_log = coord.coord_mission_dir / _STATUS_LOG
-    lines = coord_log.read_bytes().splitlines(keepends=True)
-    offset = sum(len(line) for line in lines[:-1])
+    monkeypatch.setattr(events_cli, "follow_served_rows", _following)
 
-    result = _tail(coord.repo_root, coord.mission_dir_name, "--once", "--from-offset", str(offset))
+    rows = _rows(_tail(coord.repo_root, coord.mission_dir_name, "--json", "--max-events", str(len(everything) + 1)))
 
-    assert result.exit_code == 0, result.output
-    assert [row["event_id"] for row in _stdout_rows(result)] == _event_ids(coord_log)[-1:]
+    assert rows[:-1] == everything
+    assert rows[-1]["wp_id"] == "WP77"
 
 
-def test_empty_coordination_surface_tails_the_primary_log(tmp_path: Path) -> None:
-    """A Mission created before the coordination seed (EMPTY coordination
-    worktree) keeps its log in the primary checkout; the resolver says so and
-    ``events tail`` follows it."""
-    coord = make_prefix_coord_mission(tmp_path, MissionTopology.COORD, worktree="empty")
-    root_log = coord.root_mission_dir / _STATUS_LOG
-
+def test_the_default_output_is_one_readable_line_per_row(coord: CoordMission) -> None:
     result = _tail(coord.repo_root, coord.mission_dir_name, "--once")
 
     assert result.exit_code == 0, result.output
-    assert [row["event_id"] for row in _stdout_rows(result)] == _event_ids(root_log)
-    assert _event_ids(root_log)
+    assert all(line.split(" ")[1] in {"transition", "annotation"} for line in result.stdout.splitlines())
 
 
-def test_deleted_coordination_branch_refuses_on_stderr(tmp_path: Path) -> None:
-    """The resolver fails closed when the declared coordination branch is gone;
-    ``events tail`` reports that instead of silently tailing the primary checkout."""
-    coord = make_prefix_coord_mission(tmp_path, MissionTopology.COORD, branch_deleted=True)
+def test_a_mission_without_a_ledger_is_refused_by_name(tmp_path: Path) -> None:
+    mission_dir = tmp_path / "kitty-specs" / "no-ledger"
+    mission_dir.mkdir(parents=True)
+    (tmp_path / ".kittify").mkdir()
+    (mission_dir / "meta.json").write_text(json.dumps({"mission_slug": "no-ledger", "mission_id": "01KVNQWDGERZ0000000000000A"}), encoding="utf-8")
 
-    result = _tail(coord.repo_root, coord.mission_dir_name, "--once")
+    result = _tail(tmp_path, "no-ledger", "--once")
 
     assert result.exit_code == 1
     assert result.stdout == ""
-    envelope = json.loads(result.stderr)
-    assert envelope["error"] == "status_surface_unavailable"
-    assert coord.coordination_branch in envelope["detail"]
+    assert json.loads(result.stderr)["error"] == "MISSION_LEDGER_NOT_FOUND"
 
 
-def test_lanes_mission_tails_the_primary_log(tmp_path: Path) -> None:
-    """Control: a Mission with no coordination topology keeps tailing its primary log."""
-    _init_git_repo(tmp_path, branch="topic")
-    created = _create_mission(tmp_path, "lanes-events-tail", MissionTopology.LANES)
-    primary_log = created.feature_dir / _STATUS_LOG
-    _append(primary_log, [_wp_transition("01EVTAILLANESWP01CLAIMED00", "planned", "claimed")])
+@pytest.mark.parametrize(
+    "extra",
+    [("--from-offset", "0"), ("--log", "ops", "--from-event", "01KVNQWDGERZ0000000000000A")],
+    ids=["byte offset on the ledger", "event id on a file"],
+)
+def test_a_cursor_of_the_other_sort_is_a_usage_error(tmp_path: Path, extra: tuple[str, ...]) -> None:
+    result = _tail(tmp_path, "any", "--once", *extra)
 
-    result = _tail(tmp_path, created.feature_dir.name, "--once")
-
-    assert result.exit_code == 0, result.output
-    assert [row["event_id"] for row in _stdout_rows(result)] == _event_ids(primary_log)
+    assert result.exit_code == 2
+    assert json.loads(result.stderr)["error"] == "usage_error"

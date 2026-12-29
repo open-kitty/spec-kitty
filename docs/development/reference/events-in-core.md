@@ -25,23 +25,23 @@ The target is one canonical event writer (ADR
 [2026-10-14-1](../../adr/4.x/2026-10-14-1-event-native-core-one-canonical-event-writer.md)):
 a resident Java write service per repository behind the Python EventBridge port (ADR
 [2026-10-22-1](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/4.x/2026-10-22-1-the-java-write-service-is-the-canonical-event-writer.md)).
-It does not exist yet. Until it does, follow the rules below so you do not add a writer
-that the migration has to remove later.
+It holds each Mission's ledger: work-package moves and annotations, lifecycle, decision and
+retrospective rows. The other logs below still append locally until the service takes them over.
 
 ## Writing events
 
 | You want to record | Call | Not |
 |---|---|---|
-| A work package lane transition | `emit_status_transition_transactional` (`coordination/status_transition.py`); it falls back to the flat shell `emit_status_transition` (`status/emit.py`) for a Mission without coordination topology | building a `StatusEvent` and appending it yourself |
-| An inner-state annotation | `emit_inner_state_changed` (`status/emit.py`) | a raw row in `status.events.jsonl` |
+| A work package lane transition | `emit_status_transition_transactional` (`coordination/status_transition.py`); it falls back to the flat shell `emit_status_transition` (`status/emit.py`) for a Mission without coordination topology | calling the write service yourself |
+| An inner-state annotation | `emit_inner_state_changed` (`status/emit.py`) | calling the write service yourself |
 | A glossary fact | `glossary.events.append_event` (`glossary.events`), which writes through `spec_kitty_events.persistence.append_event` | a hand-built dict (removed in 4.0.0) |
 | A new kind of fact | Ask first. The fact needs a model in `spec-kitty-events` before core writes it (ADR 2026-10-14-1 D-4). Write it through `spec_kitty_events.persistence.append_event` | a new `*.jsonl` file with a core-owned row shape |
 
 Rules:
 
 - **Never `open(path, "a")` an event log.** A plain append has no lock and no torn-tail
-  check. `tests/architectural/test_status_events_writes_gate.py` rejects any write to
-  `status.events.jsonl` outside `status/store.py` and its ledgered sites. Every other log
+  check. Nothing writes
+  `status.events.jsonl` (`tests/architectural/test_status_events_writes_gate.py`). Every other log
   goes through the interim door (see
   [Appending to an event log (interim)](#appending-to-an-event-log-interim)); review is
   what holds that rule, since its gate was retired (#8399).
@@ -49,8 +49,6 @@ Rules:
   shrink-only; adding a module fails `test_status_unsafe_allowlist.py`.
 - **Never add a new `canonical-producer-exempt` marker or a new local envelope.**
   Sixteen markers remain in `src/`; the migration removes them.
-- **Serialize status rows with `store.serialize_event_line`**, the one authority for the
-  on-disk row shape. Do not `json.dumps` a status row yourself.
 - **Keep `prepare_transition` pure.** It does no writes, locks, git or fan-out
   (`status/transition_pipeline.py`); git-derived values such as the `lane_head` stamp
   come in through an injected probe.
@@ -77,9 +75,8 @@ Rules:
 
 ## Appending to an event log (interim)
 
-Until the Java write service owns a log (#6193), an append to any event log other than
-`status.events.jsonl` goes through one door, `kernel.event_log_append` (#6606). That log
-keeps the Mission status lock and the `status.store` primitives.
+Until the Java write service owns a log (#6193), an append to it goes through one door,
+`kernel.event_log_append` (#6606).
 
 - **Call `append_event_log_lines(path, lines)`.** Pass complete serialized rows without a
   trailing newline; the door adds the framing. You keep serializing your own row bytes:
@@ -136,17 +133,18 @@ keeps the Mission status lock and the `status.store` primitives.
 ## Reading events
 
 - **Lane state:** `status.lane_reader.get_wp_lane` / `get_all_wp_lanes`, or
-  `status.reducer.materialize_snapshot` for a whole snapshot. Never parse
-  `status.events.jsonl` with your own `json.loads` loop and never take "the last
-  `to_lane` in the file": file order is not lane order.
-- **Ordering is wall clock.** Every reducer-based CLI lane read (`reduce`, `materialize_snapshot`, `materialize`) reaches `spec_kitty_events.diary.reduce_parsed`,
-  which orders by the writer's `at`, then `event_id`, with a lift that sorts a departure
-  from `approved` after its approval (#4941). CLI rows carry no Lamport clock. Do not
-  write code or docs that assume Lamport ordering on the status path.
-- **Streaming:** `status.tail_reader` (and `spec-kitty events tail`) read raw bytes with a
-  cursor; use them for a change feed, not for lane state.
+  `status.reducer.materialize_snapshot` for a whole snapshot. Both ask the read
+  service. Never parse a `status.events.jsonl`: it is an earlier release's archive.
+- **Ordering is receipt order.** The write service mints each `event_id` and the read service
+  folds and serves in that order. Nothing in Core re-sorts rows, and the writer's `at` never
+  decides which move holds.
+- **A refusal is not an empty status.** `StatusReadRefused` names the code; let it through or
+  render it. Never turn `MISSION_LEDGER_NOT_FOUND` into "no work packages".
+- **Streaming:** `spec-kitty events tail` follows the Mission's ledger (`--log status`, resumed
+  with `--from-event`) or a local log by byte cursor (`status.tail_reader`). Use it for a change
+  feed, not for lane state.
 - **Mission Status Read API:** a consumer reads it across its contract
-  (the `mission-status` contract in spec-kitty-events `contracts/`, bundled in the pinned release), never this log or CLI internals.
+  (the `mission-status` contract in spec-kitty-events `contracts/`, bundled in the pinned release), never ledger files or CLI internals.
 
 ## Adopting a new `spec-kitty-events` release
 

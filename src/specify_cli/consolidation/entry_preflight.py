@@ -29,7 +29,6 @@ from specify_cli.coordination.coherence import (
     residue_context_or_strictest,
 )
 from specify_cli.coordination.commit_router import CoordWorktreeResolutionError
-from specify_cli.coordination.coord_seed import CoordSeedForkRefused
 from specify_cli.coordination.surface_resolver import (
     CoordinationBranchDeleted,
     CoordinationWorktreeUnmaterialized,
@@ -48,7 +47,7 @@ from specify_cli.git.destructive_guard import (
     assert_worktree_clean,
 )
 from specify_cli.git.ref_advance import ResidueClassifier, worktrees_with_branch_checked_out
-from specify_cli.consolidation._constants import COORD_SEED_COMMIT_REFUSED_SUFFIX, COORDINATION_WORKTREE_BRANCH_MISMATCH_SUFFIX
+from specify_cli.consolidation._constants import COORDINATION_WORKTREE_BRANCH_MISMATCH_SUFFIX
 from specify_cli.consolidation.git_probes import (
     _has_branch_ref,
     _lane_already_integrated,
@@ -79,7 +78,6 @@ from mission_runtime import (
     ActionContextError,
     MissionArtifactKind,
     PlacementSeam,
-    SeedReport,
     placement_seam,
 )
 from specify_cli.consolidation.run_state import (
@@ -461,11 +459,11 @@ def _synthesize_no_lane_manifest(
     """
     from specify_cli.lanes.compute import PLANNING_LANE_ID
     from specify_cli.lanes.models import ExecutionLane, LanesManifest
-    from specify_cli.status import read_events, reduce
+    from specify_cli.status import materialize_snapshot
 
     identity = resolve_mission_identity(primary_meta_dir)
     target_branch, _source = resolve_merge_target_branch(main_repo, mission_slug, target_override)
-    snapshot = reduce(read_events(status_feature_dir))
+    snapshot = materialize_snapshot(status_feature_dir)
     work_packages = snapshot.work_packages if hasattr(snapshot, "work_packages") else {}
     wp_ids = tuple(sorted(work_packages.keys()))
     lane = ExecutionLane(
@@ -949,56 +947,20 @@ def _refuse_on_uncomposed_coordination_branch(mismatch: CoordinationWorkspaceBra
     return typer.Exit(1)
 
 
-def _refuse_on_unapplied_seed_commit(seed: SeedReport, coord_worktree: Path, *, merge_record_exists: bool) -> typer.Exit:
-    """Render the refusal of a coordination seed commit that was not applied; return the ``Exit(1)`` to raise (FR-006).
-
-    Unlike :func:`_abort_before_state_change`, this does NOT claim that no state
-    changed: the seeded status files exist, uncommitted, in the coordination
-    worktree. It says what is true instead: the files are kept (nothing was
-    removed), re-running retries the commit, and, through the shared
-    :func:`_protected_refusal_footer` wording, whether any branch moved: none did
-    before this run, or, when an earlier merge record exists, none in THIS run but
-    an earlier attempt may have (``consolidate --abort`` restores it). The files
-    are named from ``seed.uncommitted_paths``, which a retry fills too, whereas
-    ``seed.carried`` is empty on a retry.
-    """
-    files = "\n".join(f"  - {escape(path)}" for path in seed.uncommitted_paths)
-    console.print(
-        f"[red]Error:[/red] The coordination seed commit was refused ({escape(seed.commit_refused or '')}).\n"
-        f"These seeded files are uncommitted in the coordination worktree {escape(str(coord_worktree))}:\n"
-        f"{files}\n"
-        "Nothing was removed: the files are kept. "
-        f"{escape(_protected_refusal_footer(merge_record_exists))} "
-        "Fix the cause of the refusal (for example a rejecting git hook), then re-run "
-        f"[bold]spec-kitty consolidate[/bold] to retry the commit.{COORD_SEED_COMMIT_REFUSED_SUFFIX}"
-    )
-    return typer.Exit(1)
-
-
 def _resolve_run_status_dir(seam: PlacementSeam) -> Path:
     """The Mission dir the run's status writes and reads land in (ruling Q4, FR-003).
 
     Resolved through the WRITE accessor, so the single authority also
-    establishes the surface: a pre-fix EMPTY coordination surface is seeded
-    once and an UNMATERIALIZED surface with a local head is materialized. This
+    establishes the surface: an EMPTY coordination surface is restored and
+    an UNMATERIALIZED surface with a local head is materialized. This
     runs in the UNLOCKED pre-phase of ``_run_lane_based_consolidation``, before
     the global merge lock and before both pre-mutation captures
     (``_resolve_pre_mutation_coord_sha`` and
-    ``rollback.capture_pre_mutation_snapshot``), so a seed commit is part of the
-    pre-mutation state and a later FAIL/REFUSE rollback never undoes it. The
-    seed takes the status lock outside the merge lock, so lock ordering has no
-    inversion (the locked driver's status writes re-enter the reentrant lock).
+    ``rollback.capture_pre_mutation_snapshot``).
 
     Fail closed, but NOT with a traceback, for every write-location refusal:
     nothing has been mutated, so each one is a clean no-op abort that renders
     the exception's own remediation (its ``next_step``, already in ``str(exc)``).
-
-    A seed commit that was REFUSED (``SeedReport.commit_refused``) is the one
-    exception to "nothing has been mutated": the seeded files stay, uncommitted,
-    in the coordination worktree. It stops here too, with
-    ``COORD_SEED_COMMIT_REFUSED`` and exit 1, before any branch moves, instead of
-    carrying on into the misleading dirty-worktree remedy or a teardown over the
-    uncommitted files (FR-006). The files are kept; a re-run retries the commit.
     """
     try:
         location = seam.write_dir(MissionArtifactKind.STATUS_STATE)
@@ -1016,11 +978,6 @@ def _resolve_run_status_dir(seam: PlacementSeam) -> Path:
             "(for example [bold]git branch <coordination-branch> <remote>/<coordination-branch>[/bold]), "
             "then re-run [bold]spec-kitty consolidate[/bold].",
         ) from exc
-    except CoordSeedForkRefused as exc:
-        raise _abort_before_state_change(
-            exc,
-            "Inspect the diverged event logs with [bold]spec-kitty doctor decisions[/bold], then re-run [bold]spec-kitty consolidate[/bold].",
-        ) from exc
     except (CoordWorktreeResolutionError, CoordinationWorkspaceBranchMismatch) as exc:
         mismatch = _branch_mismatch_cause(exc)
         if mismatch is None:
@@ -1034,6 +991,4 @@ def _resolve_run_status_dir(seam: PlacementSeam) -> Path:
             exc,
             "Wait for the other status writer to finish, then re-run [bold]spec-kitty consolidate[/bold].",
         ) from exc
-    if location.seed is not None and location.seed.commit_refused is not None:
-        raise _refuse_on_unapplied_seed_commit(location.seed, location.surface_root, merge_record_exists=merge_record_may_exist(seam))
     return location.path

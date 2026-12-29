@@ -22,8 +22,7 @@ from specify_cli.lanes.persistence import read_lanes_json
 from specify_cli.status.models import Lane, StatusEvent
 from specify_cli.workspace.context import clear_workspace_resolution_caches
 from tests._support.mission_definition import record_mission_type
-from tests._support.served_rows import state_created_ledger
-from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import seed_status_event, start_ledger, status_rows
 from tests.status.test_transition_request_owned import claim_counter
 
 __all__ = ["claim_counter"]
@@ -110,7 +109,7 @@ def checkouts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Pa
         encoding="utf-8",
     )
     record_mission_type(mission)
-    state_created_ledger(MID)
+    start_ledger(mission)  # the commands record moves and read them back, so the real services answer
     git(owned, "add", ".")
     git(owned, "commit", "-qm", "owned mission")
     monkeypatch.chdir(owned)
@@ -216,11 +215,11 @@ def test_finalize_seeds_owned_status_only(checkouts):
     assert (mission / "lanes.json").is_file()
     assert (mission / "acceptance-matrix.json").is_file()
     assert git(owned, "ls-files", f"kitty-specs/{SLUG}/acceptance-matrix.json")
-    events = [json.loads(line) for line in (mission / "status.events.jsonl").read_text(encoding="utf-8").splitlines()]
+    events = status_rows(mission)
     assert sum(row.get("wp_id") == "WP01" and row.get("to_lane") == "planned" for row in events) == 1
     result = invoke("finalize-tasks", owned)
     assert result.exit_code == 0, result.output
-    events = [json.loads(line) for line in (mission / "status.events.jsonl").read_text(encoding="utf-8").splitlines()]
+    events = status_rows(mission)
     assert sum(row.get("wp_id") == "WP01" and row.get("to_lane") == "planned" for row in events) == 1
     assert (snapshot(primary), snapshot(sibling)) == before
 
@@ -318,7 +317,7 @@ def test_owned_review_prompt_uses_owned_target_branch(checkouts, monkeypatch):
     data = json.loads(meta.read_text())
     data["target_branch"] = "wrong-repository-root-base"
     meta.write_text(json.dumps(data))
-    base, tip = recorded_window_ends(owned / "kitty-specs" / SLUG / "status.events.jsonl", "WP01")
+    base, tip = recorded_window_ends(owned / "kitty-specs" / SLUG, "WP01")
 
     prompt, _ = build_prompt(
         "review",
@@ -364,8 +363,6 @@ def test_finalize_refresh_reports_owned_checkout_commit_success(checkouts):
             execution_mode="worktree",
         ),
     )
-    git(owned, "add", "--", f"kitty-specs/{SLUG}/status.events.jsonl", f"kitty-specs/{SLUG}/status.json")
-    git(owned, "commit", "-qm", "status: claim WP01")
     lanes_manifest = read_lanes_json(mission)
     assert lanes_manifest is not None and lanes_manifest.planning_commit_sha is not None
     previous_pin = lanes_manifest.planning_commit_sha
@@ -640,11 +637,6 @@ def test_accept_diagnosis_reads_owned_documents_without_writes(checkouts):
     assert payload["diagnose"] is True
     assert Path(payload["feature_dir"]) == owned / "kitty-specs" / SLUG
     assert payload["lanes"]["planned"] == ["WP01"]
-    # #5887: the origin-freshness note (these checkouts hold remote-tracking refs
-    # but no remote) goes to stderr and the payload's advisories, never ahead of the
-    # JSON on stdout (#5780).
-    assert "no remote is configured" in result.stderr
-    assert any("no remote is configured" in note for note in payload["advisories"])
     assert payload["ok"] is False
     assert (snapshot(primary), snapshot(owned), snapshot(sibling)) == before
 

@@ -5,7 +5,7 @@ status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-10-04'
-updated: '2026-12-25T00:00:00Z'
+updated: '2026-12-29T00:00:00Z'
 ---
 
 **Status:** Accepted. Amendment 2026-11-25 accepted 2026-11-28 (#7860; [operator ruling on PR #7894](https://github.com/spec-kitty/spec-kitty/pull/7894#issuecomment-7244324247)).
@@ -699,3 +699,7 @@ a work package that had omitted the key. Such a file reads as a declaration and 
 from an authored one. For a Mission in flight across the upgrade, check the task files whose
 `owned_files` is empty and list the paths, or remove the key, where the work package does owe an
 implementation.
+
+## Amendment 2026-12-29: status is recorded in the Mission's ledger
+
+No commit introduces a claim any more, so a planning work package's evidence window (`planning_evidence_window`) starts where its recorded work window (`policy_metadata.wp_window`) opens on the Mission branch. A window that cannot be read credits nothing, as before. See ADR [2026-10-29-1](2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md), Amendment 2026-12-29.

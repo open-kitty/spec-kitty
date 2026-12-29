@@ -102,7 +102,7 @@ def test_missing_meta_returns_none_not_an_error(tmp_path: Path) -> None:
 
 def test_valid_meta_returns_parsed_mapping(tmp_path: Path) -> None:
     """The happy path still returns the parsed mapping unchanged."""
-    payload = {"mission_id": "01ABCDEF1234567890123456", "target_branch": "main"}
+    payload = {"mission_id": "01ABCDEF123456789012345678", "target_branch": "main"}
     _write_meta(tmp_path / "good-mission", json.dumps(payload))
 
     assert load_meta_fail_closed(tmp_path / "good-mission") == payload

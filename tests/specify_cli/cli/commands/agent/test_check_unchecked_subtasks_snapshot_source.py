@@ -29,7 +29,7 @@ import pytest
 
 from specify_cli.cli.commands.agent.tasks_shared import _check_unchecked_subtasks
 from specify_cli.status.models import InnerStateChanged, Lane, StatusEvent, WPInnerStateDelta
-from specify_cli.status.store import append_annotations_atomic_verified
+from tests._support.status_seed import seed_status_events
 from tests._support.status_seed import seed_status_event
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -87,7 +87,7 @@ def _seed_claim_transition(feature_dir: Path, wp_id: str) -> None:
 
 def _seed_subtasks_annotation(feature_dir: Path, wp_id: str, subtasks: dict[str, Lane]) -> None:
     """Seed an ``InnerStateChanged`` ``subtasks`` delta — the mark-status emit shape."""
-    append_annotations_atomic_verified(
+    seed_status_events(
         feature_dir,
         [
             InnerStateChanged(

@@ -40,6 +40,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.default_ledger import use_empty_services
 from specify_cli.lanes.persistence import read_lanes_json
 from tests.terminus.conftest import CoordMission, _cli_env, blob_present_at, git_rev
 from tests.terminus.mixed_lane_support import collapse
@@ -135,6 +136,7 @@ def test_commit_added_during_the_run_is_refused_at_the_gate_and_rolled_back(tmp_
     assert _BANNER in flat
     assert blob_present_at(control.repo, control.target_branch, WP01_PATH)
 
+    use_empty_services()  # the control built the same Mission id
     mission = build_post_approval_mission(tmp_path / "late", topology)
     pre = _run_tips(mission)
 

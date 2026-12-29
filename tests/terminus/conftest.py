@@ -31,7 +31,7 @@ import pytest
 
 from kernel.clock import now_utc_iso
 from tests._meta_write_support import ACCEPTED_META_FIELDS
-from tests._support.status_seed import seed_status_rows
+from tests._support.status_seed import edit_status_rows, seed_status_rows, start_ledger
 from tests._support.git_cli import git_out
 from tests._support.mission_definition import ensure_recorded_lifecycle, record_with_edges
 
@@ -488,7 +488,7 @@ def _stamped_approve_events(mission: CoordMission, wp_id: str, *, claim_head: st
 
 
 def _commit_status_events(mission: CoordMission, events: Sequence[dict[str, object]], message: str) -> None:
-    """Write the status log, commit it on the target branch, and fast-forward the coordination branch to it.
+    """Record the status history, make a commit on the target branch, and fast-forward the coordination branch to it.
 
     Runs AFTER every lane commit exists (so each ``lane_head`` stamp names a real
     tip) and BEFORE the coordination worktree is materialized. Lane branches keep
@@ -497,9 +497,9 @@ def _commit_status_events(mission: CoordMission, events: Sequence[dict[str, obje
     """
     _git(mission.repo, "checkout", "-q", mission.target_branch)
     seed_status_rows(mission.feature_dir, events)
-    if events:
-        _git(mission.repo, "add", str((mission.feature_dir / _STATUS_EVENTS_FILENAME).relative_to(mission.repo)))
-    _git(mission.repo, "commit", "-qm", message, *(() if events else ("--allow-empty",)))
+    if not events:
+        start_ledger(mission.feature_dir)
+    _git(mission.repo, "commit", "-qm", message, "--allow-empty")
     _git(mission.repo, "branch", "-f", mission.coord_branch, mission.target_branch)
 
 
@@ -1293,8 +1293,7 @@ def build_coord_mission_mixed_lane_canceled(
 
     _git(mission.repo, "checkout", "-q", mission.target_branch)
     seed_status_rows(mission.feature_dir, events)
-    _git(mission.repo, "add", str((mission.feature_dir / _STATUS_EVENTS_FILENAME).relative_to(mission.repo)))
-    _git(mission.repo, "commit", "-qm", f"chore({slug}): mixed-lane-canceled events")
+    _git(mission.repo, "commit", "-qm", f"chore({slug}): mixed-lane-canceled events", "--allow-empty")
     # Fast-forward coord_branch to include the events commit; this does NOT
     # change lane_branch's own base (still the earlier bootstrap-artifacts
     # commit), so `commits_between(coord_branch, lane_branch)` still names
@@ -1345,33 +1344,22 @@ def fold_lanes_into_mission_branch(mission: CoordMission, wp_ids: Sequence[str])
 
 
 def restamp_approvals_at_lane_tips(mission: CoordMission) -> None:
-    """Record that review approved every lane branch's CURRENT tip (#5668), in every copy of the log.
+    """Record that review approved every lane branch's CURRENT tip (#5668).
 
     The truthful stamp for a test that moves a lane AFTER its builder approved it, when the
     test's subject is the content axes that run after the approved-bound check (a canceled
     commit riding a carrier lane, a removed deletion): the planted lane state is then "what
     review approved". A test whose subject IS "content arrived after approval" does not call
-    this. Rewrites each ``approved`` event of a work package that has a lane branch and
-    commits the log where it lives: the coordination worktree on a coordination mission (the
-    target branch does not move), the root checkout otherwise.
+    this.
     """
     tips = {wp_id: git_rev(mission.repo, branch) for wp_id, branch in mission.lane_branches.items()}
-    logs = [log for log in mission.repo.rglob(_STATUS_EVENTS_FILENAME) if ".git" not in log.parts]
-    # A coordination mission reads its status from the coordination worktree: stamp that copy
-    # and leave the root checkout's (and so the target branch) untouched.
-    coord_logs = [log for log in logs if ".worktrees" in log.relative_to(mission.repo).parts]
-    for log in coord_logs or logs:
-        original = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
-        rewritten: list[dict[str, object]] = []
-        for event in original:
-            if event.get("to_lane") == "approved" and event.get("wp_id") in tips:
-                event = {**event, "policy_metadata": {**(event.get("policy_metadata") or {}), "lane_head": tips[str(event["wp_id"])]}}
-            rewritten.append(event)
-        if rewritten == original:
-            continue
-        log.write_text("".join(json.dumps(event, sort_keys=True) + "\n" for event in rewritten), encoding="utf-8")
-        _git(log.parent, "add", str(log))
-        _git(log.parent, "commit", "-qm", "test: record that review approved the lane tips")
+
+    def _at_tip(event: dict[str, object]) -> dict[str, object] | None:
+        if event.get("to_lane") != "approved" or event.get("wp_id") not in tips:
+            return None
+        return {**event, "policy_metadata": {**(event.get("policy_metadata") or {}), "lane_head": tips[str(event["wp_id"])]}}  # type: ignore[dict-item]
+
+    edit_status_rows(mission.feature_dir, _at_tip)
 
 
 def plant_canceled_commit(
@@ -1659,7 +1647,6 @@ def build_coord_mission_mixed_lane_with_dependency(
     mission.canceled_wps.add("WP02")
     _git(repo, "checkout", "-q", mission.target_branch)
     seed_status_rows(mission.feature_dir, events)
-    _git(repo, "add", str((mission.feature_dir / _STATUS_EVENTS_FILENAME).relative_to(repo)))
-    _git(repo, "commit", "-qm", f"chore({slug}): dependency-lane events")
+    _git(repo, "commit", "-qm", f"chore({slug}): dependency-lane events", "--allow-empty")
     _git(repo, "branch", "-f", mission.coord_branch, mission.target_branch)
     return _finish_coord_mission(mission)

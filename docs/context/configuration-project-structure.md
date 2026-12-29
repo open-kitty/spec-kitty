@@ -38,7 +38,7 @@ Terms describing where policy, runtime configuration, and mission artifacts live
 
 | | |
 |---|---|
-| **Definition** | Holds one Mission directory per Mission (`kitty-specs/<mission_slug>/`), with its planning artifacts (`spec.md`, `plan.md`, `tasks.md`, `tasks/`, plus supporting files), `meta.json` and the status event log `status.events.jsonl`. |
+| **Definition** | Holds one Mission directory per Mission (`kitty-specs/<mission_slug>/`), with its planning artifacts (`spec.md`, `plan.md`, `tasks.md`, `tasks/`, plus supporting files) and `meta.json`. Status is not kept here: the Events services hold it. A `status.events.jsonl` in an older Mission is an earlier release's archive. |
 | **Context** | Configuration & Project Structure |
 | **Status** | canonical |
 | **Applicable to** | `1.x`, `2.x` |

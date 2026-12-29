@@ -48,7 +48,7 @@ audience:
 | Interaction | Predictable interfaces | Commands should have stable semantics and clear failure states. |
 | Support | Testable contracts | Needs coverage for boundary rules and migration behavior. |
 | Governance | Policy-backed execution | Runtime behavior must honor charter and doctrine constraints. |
-| Decision Authority | State transition authority | Owns the work-package state machine; the append-only `status.events.jsonl` log is the sole authority for a work package's lane. |
+| Decision Authority | State transition authority | Owns the work-package state machine; the Mission's ledger, held by the Events services, is the sole authority for a work package's lane. |
 
 ---
 

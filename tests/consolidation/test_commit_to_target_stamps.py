@@ -23,7 +23,7 @@ from specify_cli.consolidation.commit_to_target_stamps import (
 from specify_cli.lanes.compute import PLANNING_LANE_ID
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.status import LANE_HEAD_KEY, WP_WINDOW_KEY, Lane, StatusEvent
-from specify_cli.status.store import append_events_atomic
+from tests._support.status_seed import seed_status_events
 
 pytestmark = [pytest.mark.fast]
 
@@ -59,7 +59,7 @@ def _mission_dir(tmp_path: Path, meta: dict[str, Any] | None, events: list[Statu
     feature_dir.mkdir(parents=True)
     if meta is not None:
         (feature_dir / "meta.json").write_text(json.dumps({"mission_slug": _SLUG, **meta}), encoding="utf-8")
-    append_events_atomic(feature_dir, events)
+    seed_status_events(feature_dir, events)
     return feature_dir
 
 

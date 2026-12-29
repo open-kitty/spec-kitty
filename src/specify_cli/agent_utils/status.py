@@ -140,10 +140,10 @@ def build_kanban_status(mission_slug: str | None = None) -> dict:
     threshold_minutes: int = int(config.get("review", {}).get("stall_threshold_minutes", 30)) if isinstance(config, dict) else 30
 
     # Build lane map from event log (canonical source of truth)
-    from specify_cli.status import reduce, read_events  # noqa: PLC0415
+    from specify_cli.status import materialize_snapshot, read_events  # noqa: PLC0415
 
     events = read_events(feature_dir)
-    snapshot = reduce(events)
+    snapshot = materialize_snapshot(feature_dir)
     # snapshot.work_packages: {wp_id: {"lane": ..., ...}}
     event_log_lanes: dict[str, Lane] = {wp_id: Lane(state.get("lane", Lane.GENESIS)) for wp_id, state in snapshot.work_packages.items()}
 

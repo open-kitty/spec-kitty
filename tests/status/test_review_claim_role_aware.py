@@ -31,7 +31,7 @@ from specify_cli.status.models import (
     TransitionRequest,
     WPInnerStateDelta,
 )
-from specify_cli.status.store import append_annotations_atomic_verified
+from tests._support.status_seed import seed_status_events
 from specify_cli.status.transitions import validate_transition
 from tests._support.status_seed import seed_status_event
 from tests._support.mission_definition import foundation_lifecycle
@@ -206,7 +206,7 @@ def test_stale_reviewer_role_at_for_review_still_allows(tmp_path: Path) -> None:
             at=now_utc_iso(),
         ),
     )
-    append_annotations_atomic_verified(
+    seed_status_events(
         feature_dir,
         [
             InnerStateChanged(

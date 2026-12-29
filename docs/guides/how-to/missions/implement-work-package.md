@@ -36,7 +36,7 @@ Or run the workflow command directly:
 spec-kitty agent action implement WP01 --agent <agent>
 ```
 
-This moves the WP to `lane: "doing"` and prints the full prompt plus the completion command.
+This moves the WP to `in_progress` and prints the full prompt plus the completion command.
 
 ## Step 2: Create or Resolve the Workspace
 
@@ -73,7 +73,7 @@ spec-kitty agent tasks move-task WP01 --to for_review --note "Ready for review: 
 ## What Happens
 
 - An execution workspace is created or reused for the WP (`.worktrees/###-feature-lane-a/`)
-- The WP lane is updated to `doing`
+- The WP lane is updated to `in_progress`
 - Dependencies are enforced through lane computation in `finalize_tasks`
 
 > **Note**: Spec Kitty creates one git worktree per execution lane. If task finalization computes one lane, the feature uses one worktree.

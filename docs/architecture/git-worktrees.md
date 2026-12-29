@@ -223,14 +223,14 @@ git worktree prune
 | Repository root checkout | The operator's working copy; for a default Mission before settlement, the write checkout on the [topic branch](../context/topology.md#topic-branch) | No |
 | Write checkout | The one checkout a `single_branch` Mission writes code and status into | No while a WP is `in_progress` |
 | Lane worktree (`.worktrees/<slug>-lane-<id>`) | One code lane's branch; no status files | Yes: `consolidate` removes it as its last step |
-| Coordination worktree | The coordination branch, where status is written | Yes: torn down with the coordination branch and marker as one unit |
+| Coordination worktree | The coordination branch: review cycles, traces and the gate matrices | Yes: torn down with the coordination branch and marker as one unit |
 | Merge scratch worktree (`.kittify/runtime/merge/<id>/workspace`) | Consolidation's internal scratch tree | Always cleaned up |
 
-Status is never read from a lane worktree. Every reader goes through the one status read door (`status/read_surface.py::resolve_status_read`, ADR [4.x `2026-11-06-2`](../adr/4.x/2026-11-06-2-one-status-read-contract.md)); from the CLI, use `spec-kitty agent tasks status`.
+Status is never read from a worktree: it is in the Mission's ledger. Every reader goes through the one status read door (`status/read_surface.py::resolve_status_read`, ADR [4.x `2026-11-06-2`](../adr/4.x/2026-11-06-2-one-status-read-contract.md)); from the CLI, use `spec-kitty agent tasks status`.
 
-## Lane checkouts hide status
+## Lane checkouts hide stored status files
 
-A lane worktree is a full checkout except for the Mission's `status.events.jsonl` and `status.json`, which a managed sparse exclusion keeps out. Every new lane checkout gets it from `lanes/lane_checkout.py::open_lane_checkout`. Isolation of code is otherwise enforced by lane computation, ownership metadata, workspace context and consolidation guards, and agents stay inside the files owned by the active WP and lane.
+Nothing writes these two files any more; a Mission from an earlier release can still have them committed. A lane worktree is a full checkout except for the Mission's `status.events.jsonl` and `status.json`, which a managed sparse exclusion keeps out. Every new lane checkout gets it from `lanes/lane_checkout.py::open_lane_checkout`. Isolation of code is otherwise enforced by lane computation, ownership metadata, workspace context and consolidation guards, and agents stay inside the files owned by the active WP and lane.
 
 Lane worktrees that already exist are brought in line by the clone-local migration `4.0.0rc8_lane_checkout_status_exclusion` (run by `spec-kitty upgrade`). It finds them through the git worktree registry and reports one outcome per worktree:
 

@@ -125,7 +125,7 @@ def test_rerun_after_fail_fails_again_not_open_window_refuse(tmp_path: Path) -> 
 def test_supersede_after_fail_then_rerun_passes(tmp_path: Path) -> None:
     """The FAIL's own recovery (revert through a surviving WP's governed work,
     re-run) succeeds -- exit 0, and the canceled file is not on the target."""
-    mission = _build_failing_mixed_lane(tmp_path, "01M5046U")
+    mission = _build_failing_mixed_lane(tmp_path, "01M5046Z")
     ensure_wp01_subtasks_roster(mission)
 
     first_rc, first = _consolidate(mission)

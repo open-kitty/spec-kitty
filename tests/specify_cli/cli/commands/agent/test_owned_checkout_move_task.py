@@ -204,7 +204,6 @@ def test_move_task_starts_work_finalized_in_linked_checkout(finalized_checkouts,
     assert result.exit_code == 0, result.output
     payload = json.loads(result.output)
     assert Path(payload["path"]) == owned / "kitty-specs" / SLUG / "tasks/WP01-test.md"
-    assert Path(payload["status_events_path"]) == owned / "kitty-specs" / SLUG / "status.events.jsonl"
     mission = owned / "kitty-specs" / SLUG
     events = [json.loads(line) for line in (mission / "status.events.jsonl").read_text(encoding="utf-8").splitlines()]
     transitions = [row for row in events if row.get("wp_id") == "WP01" and "to_lane" in row]

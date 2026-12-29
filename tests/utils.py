@@ -50,11 +50,8 @@ def _seed_canonical_wp_state(
 ) -> None:
     from specify_cli.status.models import InnerStateChanged, Lane, StatusEvent, WPInnerStateDelta
     from specify_cli.status.reducer import materialize, reduce
-    from specify_cli.status.store import (
-        append_annotations_atomic_verified,
-        read_event_stream,
-        read_events,
-    )
+    from specify_cli.status.store import read_event_stream, read_events
+    from tests._support.status_seed import seed_status_events
     from tests._support.status_seed import seed_status_event
 
     feature_dir = repo_root / "kitty-specs" / feature
@@ -111,7 +108,7 @@ def _seed_canonical_wp_state(
     ).work_packages.get(wp_id, {})
     shell_pid_value = int(shell_pid) if shell_pid else None
     if runtime_state.get("agent") != actor or runtime_state.get("assignee") != assignee or runtime_state.get("shell_pid") != shell_pid_value:
-        append_annotations_atomic_verified(
+        seed_status_events(
             feature_dir,
             [
                 InnerStateChanged(

@@ -20,7 +20,6 @@ import pytest
 
 from mission_runtime import MissionTopology
 
-from specify_cli.lanes.branch_naming import BranchIdentityUnresolved
 from specify_cli.lanes.compute import LaneComputationError
 from specify_cli.lanes.compute_and_persist import (
     _preserved_mission_branch,
@@ -287,46 +286,3 @@ def _mission_status(
         repo_root=tmp_path,
         coordination_branch=coordination_branch,
     )
-
-
-class TestDestinationRefPrefersRecordedBranch:
-    def test_backfilled_legacy_mission_returns_recorded_branch(self, tmp_path: Path) -> None:
-        mission_slug = "057-foo"
-        feature_dir = tmp_path / "kitty-specs" / mission_slug
-        feature_dir.mkdir(parents=True)
-        _write_lanes_json(feature_dir, mission_branch="kitty/mission-057-foo")
-
-        status = _mission_status(
-            tmp_path,
-            mission_slug=mission_slug,
-            mission_id="01KV6510ATWWFXS3K5ZJ9E5008",
-            coordination_branch=None,
-        )
-
-        assert status._destination_ref() == "kitty/mission-057-foo"
-
-    def test_invalid_identity_with_no_recorded_branch_raises_typed_refusal(self, tmp_path: Path) -> None:
-        mission_slug = "modern-mission"
-        feature_dir = tmp_path / "kitty-specs" / mission_slug
-        feature_dir.mkdir(parents=True)
-
-        status = _mission_status(
-            tmp_path,
-            mission_slug=mission_slug,
-            mission_id="abc",
-            coordination_branch=None,
-        )
-
-        with pytest.raises(BranchIdentityUnresolved):
-            status._destination_ref()
-
-    def test_coordination_mission_returns_coordination_branch(self, tmp_path: Path) -> None:
-        mission_slug = "057-foo"
-        status = _mission_status(
-            tmp_path,
-            mission_slug=mission_slug,
-            mission_id="01KV6510ATWWFXS3K5ZJ9E5008",
-            coordination_branch="kitty/coord-057-foo",
-        )
-
-        assert status._destination_ref() == "kitty/coord-057-foo"

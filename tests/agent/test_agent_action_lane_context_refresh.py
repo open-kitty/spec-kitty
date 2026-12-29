@@ -89,18 +89,12 @@ def _seed_events_on_coord(repo: Path, events: list[StatusEvent]) -> None:
     resolves the coordination surface instead of degrading to a primary
     checkout that never carried the event log.
     """
-    from specify_cli.coordination.status_service import (
-        EventLogWriteContract,
-        append_event_stream_log,
-    )
+    from tests._support.status_seed import seed_status_events
 
     worktree = repo / ".worktrees" / f"{MISSION_DIRNAME}-coord"
     _git(repo, "worktree", "add", "-q", str(worktree), COORD_BRANCH)
     for event in events:
-        append_event_stream_log(
-            EventLogWriteContract.coordination_transaction_append(worktree / "kitty-specs" / MISSION_DIRNAME),
-            [event],
-        )
+        seed_status_events(worktree / "kitty-specs" / MISSION_DIRNAME, [event])
     _git(worktree, "add", "-A")
     _git(worktree, "commit", "-q", "-m", "seed status events")
 

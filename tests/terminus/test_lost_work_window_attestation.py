@@ -11,14 +11,13 @@ recorded before the key existed.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from specify_cli.coordination.surface_resolver import resolve_status_surface
 from tests._support.mission_definition import record_mission_type
-from tests._support.status_seed import replace_status_rows
+from tests._support.status_seed import edit_status_rows, status_rows
 from tests.terminus.conftest import CoordMission, _git, blob_present_at, git_rev, run_terminus
 from tests.terminus.mixed_lane_support import collapse
 from tests.terminus.post_approval_support import WP01_PATH, WP02_PATH, Topology, build_post_approval_mission
@@ -49,8 +48,7 @@ def _attest(wp_id: str) -> tuple[str, ...]:
 
 
 def _log(mission: CoordMission) -> list[dict[str, object]]:
-    text = resolve_status_surface(mission.repo, mission.slug).read_text(encoding="utf-8")
-    return [json.loads(line) for line in text.splitlines() if line.strip()]
+    return status_rows(mission.feature_dir)
 
 
 def _attestations(mission: CoordMission) -> list[dict[str, object]]:
@@ -58,20 +56,16 @@ def _attestations(mission: CoordMission) -> list[dict[str, object]]:
 
 
 def _edit_window(mission: CoordMission, wp_id: str, open_sha: str | None) -> None:
-    """Rewrite *wp_id*'s recorded work window in the status log: opened at *open_sha*, or never recorded (``None``)."""
-    log = resolve_status_surface(mission.repo, mission.slug)
-    rows = _log(mission)
-    for row in rows:
+    """Record *wp_id*'s work window differently: opened at *open_sha*, or never recorded (``None``)."""
+
+    def _reopened(row: dict[str, Any]) -> dict[str, Any] | None:
         metadata = row.get("policy_metadata")
         if row["wp_id"] != wp_id or not isinstance(metadata, dict) or "wp_window" not in metadata:
-            continue
-        if open_sha is None:
-            del metadata["wp_window"]
-        else:
-            metadata["wp_window"] = {"schema_version": 1, "open_sha": open_sha}
-    replace_status_rows(log.parent, rows)
-    _git(log.parent, "add", str(log))
-    _git(log.parent, "commit", "-qm", f"test: edit the recorded work window of {wp_id}")
+            return None
+        kept = {key: value for key, value in metadata.items() if key != "wp_window"}
+        return {**row, "policy_metadata": kept if open_sha is None else {**kept, "wp_window": {"schema_version": 1, "open_sha": open_sha}}}
+
+    edit_status_rows(mission.feature_dir, _reopened)
 
 
 @pytest.mark.parametrize("topology", ["lanes", "coord"])

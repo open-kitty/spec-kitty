@@ -69,12 +69,8 @@ record is the 2026-10-01 amendment of
   Consolidation and coordination teardown also refuse with `COORDINATION_LEDGER_UNREPAIRED`
   while a Mission's decision ledger exists only on the coordination branch (see
   `doctor decisions` below).
-- **`spec-kitty materialize`** creates the coordination worktree (once per coordination-routed
-  Mission) and seeds a Mission created before the fix; see its generated help below. A
-  remote-only branch or a forked log is listed in the error summary and the remaining
-  Missions are still processed.
 - **`spec-kitty agent mission create`** (agent-only; see
-  [`agent-subcommands.md`](agent-subcommands.md)) materializes and seeds the coordination
+  [`agent-subcommands.md`](agent-subcommands.md)) materializes the coordination
   worktree for a coordination-routed Mission and commits the creation records there; the
   target branch receives no coordination record.
 - **`spec-kitty doctor decisions`** also reports where the decision ledger lives. The ledger is
@@ -249,16 +245,16 @@ guard's code; re-run `spec-kitty archive reclaim <mission>`.
  Validate mission readiness before merging to main.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --mission                                    <str>       Mission slug to     │
+│ --mission                                        <str>   Mission slug to     │
 │                                                          accept              │
-│ --mode                                       <str>       Acceptance mode:    │
+│ --mode                                           <str>   Acceptance mode:    │
 │                                                          auto, pr, local, or │
 │                                                          checklist           │
 │                                                          [default: auto]     │
-│ --actor                                      <str>       Name to record as   │
+│ --actor                                          <str>   Name to record as   │
 │                                                          the acceptance      │
 │                                                          actor               │
-│ --test                                       <str>       Validation command  │
+│ --test                                           <str>   Validation command  │
 │                                                          executed            │
 │                                                          (repeatable)        │
 │ --json                                                   Emit JSON instead   │
@@ -284,7 +280,7 @@ guard's code; re-run `spec-kitty archive reclaim <mission>`.
 │ --allow-fail                                             Return checklist    │
 │                                                          even when issues    │
 │                                                          remain              │
-│ --normalize-encod…      --no-normalize-e…                Repair              │
+│ --normalize-encoding      --no-normalize-enc…            Repair              │
 │                                                          acceptance-artifact │
 │                                                          encoding            │
 │                                                          (Windows-1252/Lati… │
@@ -292,7 +288,7 @@ guard's code; re-run `spec-kitty archive reclaim <mission>`.
 │                                                          validating.         │
 │                                                          [default:           │
 │                                                          no-normalize-encod… │
-│ --owned-checkout                             <path>      Run against an      │
+│ --owned-checkout                                 <path>  Run against an      │
 │                                                          owned checkout: a   │
 │                                                          linked checkout     │
 │                                                          that owns this      │
@@ -302,22 +298,7 @@ guard's code; re-run `spec-kitty archive reclaim <mission>`.
 │                                                          worktrees and       │
 │                                                          coordination        │
 │                                                          worktrees.          │
-│ --origin-check                               <function>  Refuse (enforce,    │
-│                                                          the default) or     │
-│                                                          only warn (warn)    │
-│                                                          when the mission's  │
-│                                                          status evidence is  │
-│                                                          behind or           │
-│                                                          unreachable on its  │
-│                                                          remote; off         │
-│                                                          contacts nothing    │
-│                                                          and accepts stale   │
-│                                                          evidence. Overrides │
-│                                                          SPEC_KITTY_ORIGIN_… │
-│                                                          --no-commit and     │
-│                                                          --diagnose always   │
-│                                                          warn.               │
-│ --merge-commit                               SHA         With --mode pr:     │
+│ --merge-commit                                   SHA     With --mode pr:     │
 │                                                          record this PR      │
 │                                                          merge commit as the │
 │                                                          mission's           │
@@ -335,7 +316,7 @@ guard's code; re-run `spec-kitty archive reclaim <mission>`.
 │                                                          Every landing shape │
 │                                                          additionally needs  │
 │                                                          --attest-first-lan… │
-│ --target-branch                              <str>       With                │
+│ --target-branch                                  <str>   With                │
 │                                                          --merge-commit: the │
 │                                                          branch the PR       │
 │                                                          merged into (the    │
@@ -345,7 +326,7 @@ guard's code; re-run `spec-kitty archive reclaim <mission>`.
 │                                                          target_branch, else │
 │                                                          the repository's    │
 │                                                          primary branch.     │
-│ --attest-first-la…                                       With                │
+│ --attest-first-land…                                     With                │
 │                                                          --merge-commit:     │
 │                                                          attest that the     │
 │                                                          supplied commit's   │
@@ -383,7 +364,7 @@ guard's code; re-run `spec-kitty archive reclaim <mission>`.
 │                                                          pr_merge_evidence,  │
 │                                                          never presented as  │
 │                                                          a git proof.        │
-│ --waive-path-conv…                                       Treat missing       │
+│ --waive-path-conven…                                     Treat missing       │
 │                                                          layout directories  │
 │                                                          (src/, tests/,      │
 │                                                          docs/...) as        │
@@ -406,12 +387,12 @@ guard's code; re-run `spec-kitty archive reclaim <mission>`.
 │                                                          "path_conventions_… │
 │                                                          in the Mission's    │
 │                                                          meta.json.          │
-│ --waive-reason                               <str>       Why path            │
+│ --waive-reason                                   <str>   Why path            │
 │                                                          conventions are     │
 │                                                          waived for this run │
 │                                                          (required with      │
 │                                                          --waive-path-conve… │
-│ --help              -h                                   Show this message   │
+│ --help                -h                                 Show this message   │
 │                                                          and exit.           │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
@@ -843,20 +824,19 @@ _Governance guidance from the project's governance provider_
 │                                                            anything lands:   │
 │                                                            enforce (the      │
 │                                                            default) refuses  │
-│                                                            when the remote's │
-│                                                            status log or an  │
-│                                                            approved lane     │
-│                                                            branch of this    │
-│                                                            Mission is ahead  │
-│                                                            of this clone, or │
-│                                                            the remote cannot │
-│                                                            be reached; warn  │
+│                                                            when an approved  │
+│                                                            lane branch of    │
+│                                                            this Mission is   │
+│                                                            ahead on the      │
+│                                                            remote, or the    │
+│                                                            remote cannot be  │
+│                                                            reached; warn     │
 │                                                            reports the same  │
 │                                                            findings and      │
 │                                                            continues; off    │
 │                                                            contacts nothing  │
-│                                                            and accepts stale │
-│                                                            evidence.         │
+│                                                            and accepts a     │
+│                                                            stale lane.       │
 │                                                            Overrides         │
 │                                                            SPEC_KITTY_ORIGI… │
 │ --retarget                                                 Adopt --target as │
@@ -1283,8 +1263,8 @@ _Project health diagnostics; a bare invocation runs the default check set_
  With ``--check-staleness``, also reports Gap-1 coord-branch-vs-target
  staleness (FR-008) — non-blocking either way.
 
- With ``--mission <handle>``, scopes every per-mission check, the
- stranded-revert markers and every ``--fix`` repair to the single mission the
+ With ``--mission <handle>``, scopes every per-mission check and every
+ ``--fix`` repair to the single mission the
  shared resolver maps the handle to (a Mission only its Mission branch carries
  is found too). An unresolvable / ambiguous handle fails closed with exit 1.
 
@@ -1303,11 +1283,10 @@ _Project health diagnostics; a bare invocation runs the default check set_
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ --fix                             Repair coordination topology: materialize  │
 │                                   a missing coordination worktree whose      │
-│                                   branch exists, remove stale                │
+│                                   branch exists, and remove stale            │
 │                                   `coordination_branch` keys for             │
 │                                   never-created branches (then `migrate      │
-│                                   backfill-topology`), and revert stranded   │
-│                                   coordination state.                        │
+│                                   backfill-topology`).                       │
 │ --json                            Machine-readable JSON output               │
 │ --check-staleness                 Also report coord-branch-vs-target-branch  │
 │                                   staleness (Gap-1, FR-008): non-blocking,   │
@@ -1817,18 +1796,18 @@ _Event log tailing commands_
 │                                                      [required]              │
 │    --log                     <status|decisions|miss  Which canonical ledger  │
 │                              ion|run|glossary|ops>   to tail: status         │
-│                                                      (default,               │
-│                                                      status.events.jsonl),   │
-│                                                      decisions, mission, run │
-│                                                      (the mission's latest   │
-│                                                      run journal), glossary, │
-│                                                      or ops.                 │
+│                                                      (default, the ledger    │
+│                                                      the Events read service │
+│                                                      serves), decisions,     │
+│                                                      mission, run (the       │
+│                                                      mission's latest run    │
+│                                                      journal), glossary, or  │
+│                                                      ops.                    │
 │                                                      [default: status]       │
 │    --json                                            Emit one JSON line per  │
-│                                                      event (byte-identical   │
-│                                                      to the pre-#6611        │
-│                                                      output, cursor keys     │
-│                                                      included). Default: one │
+│                                                      event (its event_id or  │
+│                                                      cursor keys included).  │
+│                                                      Default: one            │
 │                                                      human-readable          │
 │                                                      plain-text line per     │
 │                                                      event.                  │
@@ -1838,9 +1817,15 @@ _Event log tailing commands_
 │    --max-events              <int>                   Stop the stream after   │
 │                                                      emitting this many      │
 │                                                      events/signals.         │
+│    --from-event              <str>                   Resume the status       │
+│                                                      ledger after this       │
+│                                                      event_id (the last one  │
+│                                                      consumed).              │
 │    --from-offset             <int>                   Resume from this byte   │
 │                                                      offset in the selected  │
-│                                                      log (FR-004/FR-013).    │
+│                                                      log file (not for --log │
+│                                                      status)                 │
+│                                                      (FR-004/FR-013).        │
 │    --from-invariant          <str>                   Content invariant       │
 │                                                      (SHA-256 hex digest)    │
 │                                                      paired with             │
@@ -2139,38 +2124,6 @@ _Issue-matrix commands (structured issue-matrix.json)._
 │ --json            Output in JSON format for AI agents                        │
 │ --fix             Attempt to automatically fix lint errors                   │
 │ --help  -h        Show this message and exit.                                │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty materialize
-
-```
- Usage: spec-kitty materialize [OPTIONS]
-
- Rebuild ``status.json`` from the canonical event log.
-
- For each Mission (or a single Mission when --mission is given), rewrites
- the ``status.json`` snapshot beside its ``status.events.jsonl``.
-
- A coordination-routed Mission is reduced from its coordination surface's
- event log. To find that log this command may create the coordination
- worktree (one ``git worktree add`` per coordination-routed Mission, done
- once) and, for a Mission created before the coordination surface was
- seeded, seed it. ``lanes`` and ``single_branch`` Missions are reduced from
- the repository root checkout exactly as before. A Mission whose coordination
- branch exists only on a remote, or whose logs diverged, is reported in the
- error summary and the remaining Missions are still processed.
-
- Examples::
-
-     spec-kitty materialize
-     spec-kitty materialize --mission 034-my-feature
-     spec-kitty materialize --json
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --mission          <str>  Mission slug to materialise (all if omitted)       │
-│ --json                    Output a machine-readable JSON summary             │
-│ --help     -h             Show this message and exit.                        │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 

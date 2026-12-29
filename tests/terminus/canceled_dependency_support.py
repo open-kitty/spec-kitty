@@ -13,7 +13,6 @@ written event.
 
 from __future__ import annotations
 
-import os
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,7 +23,7 @@ from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import read_lanes_json, write_lanes_json
 from specify_cli.lanes.worktree_allocator import allocate_lane_worktree
 from specify_cli.status.models import ReviewResult
-from tests._support.status_seed import replace_status_rows
+from tests._support.status_seed import edit_status_rows, start_ledger
 from tests.terminus.conftest import (
     CoordMission,
     _cut_coord_branch,
@@ -33,7 +32,6 @@ from tests.terminus.conftest import (
     _git,
     _init_fixture_repo,
     _now_iso,
-    _STATUS_EVENTS_FILENAME,
     _write_meta,
     git_rev,
     pin_planning_commit,
@@ -115,7 +113,7 @@ def _bootstrap_coord_mission(tmp_path: Path, *, mid8: str, depends: bool, target
     pin_planning_commit(mission.repo, mission.feature_dir)
     (mission.feature_dir / "tasks" / "WP01-work.md").write_text(_wp_file("WP01", dependencies=()), encoding="utf-8")
     (mission.feature_dir / "tasks" / "WP02-work.md").write_text(_wp_file("WP02", dependencies=("WP01",) if depends else ()), encoding="utf-8")
-    (mission.feature_dir / _STATUS_EVENTS_FILENAME).write_text("", encoding="utf-8")
+    start_ledger(mission.feature_dir)
     _commit_planning_artifacts(mission, f"chore({slug}): bootstrap canceled-dependency mission")
     _cut_coord_branch(mission)
     _finish_coord_mission(mission)
@@ -248,30 +246,14 @@ def merge_commits(repo: Path, base: str, tip: str) -> list[str]:
 def strip_lane_head_stamps(mission: CoordMission, wp_id: str) -> None:
     """Make *wp_id* a legacy, unstamped WP: drop ``policy_metadata.lane_head`` from its events.
 
-    Rewrites every copy of the mission's event log (coord worktree and primary)
-    and commits it where it lives, so the verifier reads an attribution-less
-    history -- the ``no_stamp`` shape of a mission created before lane-head stamps.
+    The verifier then reads an attribution-less history -- the ``no_stamp`` shape of a mission
+    created before lane-head stamps.
     """
-    import json
 
-    for directory, subdirectories, files in os.walk(mission.repo):
-        # Git may pack and remove object directories while we rewrite logs.
-        # Prune its internals before traversal, not after globbing a result.
-        subdirectories[:] = [name for name in subdirectories if name != ".git"]
-        if _STATUS_EVENTS_FILENAME not in files:
-            continue
-        log = Path(directory) / _STATUS_EVENTS_FILENAME
-        rewritten: list[dict[str, object]] = []
-        for line in log.read_text(encoding="utf-8").splitlines():
-            if not line.strip():
-                continue
-            event = json.loads(line)
-            if event.get("wp_id") == wp_id:
-                metadata = event.get("policy_metadata") or {}
-                metadata.pop("lane_head", None)
-                event["policy_metadata"] = metadata or None
-            rewritten.append(event)
-        if rewritten:  # a log copy that is empty stays as it is
-            replace_status_rows(log.parent, rewritten)
-        _git(log.parent, "add", str(log))
-        _git(log.parent, "commit", "-qm", f"test: strip lane_head stamps of {wp_id}", "--allow-empty")
+    def _unstamped(event: dict[str, object]) -> dict[str, object] | None:
+        if event.get("wp_id") != wp_id or "to_lane" not in event:
+            return None
+        metadata = {key: value for key, value in (event.get("policy_metadata") or {}).items() if key != "lane_head"}  # type: ignore[attr-defined]
+        return {**event, "policy_metadata": metadata or None}
+
+    edit_status_rows(mission.feature_dir, _unstamped)

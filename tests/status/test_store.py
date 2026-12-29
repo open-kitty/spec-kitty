@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import subprocess
-from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -21,19 +20,8 @@ def _git_init(path: Path) -> None:
     )
 
 
-from specify_cli.status.store import (
-    EVENTS_FILENAME,
-    EventPersistenceError,
-    _resolve_mission_id_from_dict,
-    _SlugResolver,
-    StoreError,
-    append_events_atomic,
-    append_events_atomic_verified,
-    read_event_stream,
-    read_events,
-    read_events_raw,
-    verify_event_readback,
-)
+from specify_cli.status.store import EVENTS_FILENAME, _resolve_mission_id_from_dict, _SlugResolver, StoreError, read_event_stream, read_events, read_events_raw
+from tests._support.stored_rows import store_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -63,266 +51,6 @@ def _make_event(
 
 
 # --- round-trip ---
-
-
-def test_append_and_read_round_trip(tmp_path: Path) -> None:
-    """Append a single event then read it back; fields must match."""
-    event = _make_event()
-    append_events_atomic(tmp_path, [event])
-
-    events = read_events(tmp_path)
-    assert len(events) == 1
-    assert events[0] == event
-
-
-def test_append_events_atomic_verified_single_event_readback_miss_diagnostic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Verified append requires durable readback of the exact transition."""
-    event = _make_event(to_lane=Lane.IN_PROGRESS)
-
-    import specify_cli.status.store as status_store
-
-    monkeypatch.setattr(status_store, "append_events_atomic", lambda _feature_dir, _events: None)
-
-    with pytest.raises(EventPersistenceError) as exc_info:
-        append_events_atomic_verified(tmp_path, [event])
-
-    message = str(exc_info.value)
-    assert "expected event missing after append" in message
-    assert "mission_slug=034-feature-name" in message
-    assert "wp_id=WP01" in message
-    assert "target_lane=in_progress" in message
-    assert str(tmp_path / EVENTS_FILENAME) in message
-    diagnostic = exc_info.value.to_diagnostic()
-    assert diagnostic["diagnostic_code"] == "STATUS_EVENT_PERSISTENCE_VERIFICATION_FAILED"
-    assert diagnostic["violated_invariant"] == "STA-002"
-    assert diagnostic["work_package_id"] == "WP01"
-    assert diagnostic["to_lane"] == "in_progress"
-    assert diagnostic["status_events_path"] == str(tmp_path / EVENTS_FILENAME)
-
-
-def test_append_events_atomic_verified_wraps_append_failure_in_diagnostic(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Append failures surface the same structured persistence diagnostic."""
-    event = _make_event(to_lane=Lane.IN_PROGRESS)
-
-    import specify_cli.status.store as status_store
-
-    def _raise_append(_feature_dir: Path, _events: list[StatusEvent]) -> None:
-        raise OSError("disk full")
-
-    monkeypatch.setattr(status_store, "append_events_atomic", _raise_append)
-
-    with pytest.raises(EventPersistenceError) as exc_info:
-        append_events_atomic_verified(tmp_path, [event])
-
-    assert "append failed: disk full" in str(exc_info.value)
-    diagnostic = exc_info.value.to_diagnostic()
-    assert diagnostic["diagnostic_code"] == "STATUS_EVENT_PERSISTENCE_VERIFICATION_FAILED"
-    assert diagnostic["work_package_id"] == "WP01"
-    assert diagnostic["to_lane"] == "in_progress"
-    assert diagnostic["status_events_path"] == str(tmp_path / EVENTS_FILENAME)
-
-
-def test_multiple_appends_preserve_order(tmp_path: Path) -> None:
-    """Events appended in sequence are returned in the same order."""
-    e1 = _make_event(event_id="01AAAA0000000000000000001A", wp_id="WP01")
-    e2 = _make_event(event_id="01BBBB0000000000000000002B", wp_id="WP02")
-    e3 = _make_event(event_id="01CCCC0000000000000000003C", wp_id="WP03")
-
-    append_events_atomic(tmp_path, [e1])
-    append_events_atomic(tmp_path, [e2])
-    append_events_atomic(tmp_path, [e3])
-
-    events = read_events(tmp_path)
-    assert len(events) == 3
-    assert events[0].wp_id == "WP01"
-    assert events[1].wp_id == "WP02"
-    assert events[2].wp_id == "WP03"
-
-
-def test_append_events_atomic_persists_full_batch(tmp_path: Path) -> None:
-    e1 = _make_event(event_id="01AAAA0000000000000000001A", wp_id="WP01")
-    e2 = _make_event(
-        event_id="01BBBB0000000000000000002B",
-        wp_id="WP01",
-        from_lane=Lane.CLAIMED,
-        to_lane=Lane.IN_PROGRESS,
-    )
-
-    append_events_atomic(tmp_path, [e1, e2])
-
-    events = read_events(tmp_path)
-    assert [(event.from_lane, event.to_lane) for event in events] == [
-        (Lane.PLANNED, Lane.CLAIMED),
-        (Lane.CLAIMED, Lane.IN_PROGRESS),
-    ]
-
-
-def test_append_events_atomic_verified_fails_when_batch_readback_misses_event(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    e1 = _make_event(event_id="01AAAA0000000000000000001A", wp_id="WP01")
-    e2 = _make_event(
-        event_id="01BBBB0000000000000000002B",
-        wp_id="WP01",
-        from_lane=Lane.CLAIMED,
-        to_lane=Lane.IN_PROGRESS,
-    )
-
-    import specify_cli.status.store as status_store
-
-    monkeypatch.setattr(status_store, "append_events_atomic", lambda _feature_dir, _events: None)
-
-    with pytest.raises(EventPersistenceError) as exc_info:
-        append_events_atomic_verified(tmp_path, [e1, e2])
-
-    assert "expected event missing after append" in str(exc_info.value)
-    assert "event_id=01AAAA0000000000000000001A" in str(exc_info.value)
-
-
-def test_verify_event_readback_rejects_wrong_mission_slug(tmp_path: Path) -> None:
-    expected = _make_event()
-    append_events_atomic(tmp_path, [replace(expected, mission_slug="999-other-mission")])
-
-    with pytest.raises(EventPersistenceError) as exc_info:
-        verify_event_readback(tmp_path, expected)
-
-    assert "expected event missing after append" in str(exc_info.value)
-
-
-def test_verify_event_readback_rejects_wrong_mission_id(tmp_path: Path) -> None:
-    expected = _make_event(mission_id="01HQ0000000000000000000001")
-    append_events_atomic(tmp_path, [replace(expected, mission_id="01HQ0000000000000000000002")])
-
-    with pytest.raises(EventPersistenceError) as exc_info:
-        verify_event_readback(tmp_path, expected)
-
-    assert "expected event missing after append" in str(exc_info.value)
-
-
-def test_verify_event_readback_wraps_read_failures(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    event = _make_event()
-
-    import specify_cli.status.store as status_store
-
-    def _raise_read(_feature_dir: Path) -> list[StatusEvent]:
-        raise ValueError("bad json")
-
-    monkeypatch.setattr(status_store, "read_events", _raise_read)
-
-    with pytest.raises(EventPersistenceError) as exc_info:
-        verify_event_readback(tmp_path, event)
-
-    assert "readback failed: bad json" in str(exc_info.value)
-
-
-def test_append_events_atomic_empty_batch_is_noop(tmp_path: Path) -> None:
-    append_events_atomic(tmp_path, [])
-
-    assert not (tmp_path / EVENTS_FILENAME).exists()
-
-
-def test_append_events_atomic_verified_empty_batch_is_noop(tmp_path: Path) -> None:
-    append_events_atomic_verified(tmp_path, [])
-
-    assert not (tmp_path / EVENTS_FILENAME).exists()
-
-
-def test_append_events_atomic_verified_wraps_append_failure(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    event = _make_event()
-
-    import specify_cli.status.store as status_store
-
-    def _raise_append(_feature_dir: Path, _events: list[StatusEvent]) -> None:
-        raise OSError("readonly")
-
-    monkeypatch.setattr(status_store, "append_events_atomic", _raise_append)
-
-    with pytest.raises(EventPersistenceError) as exc_info:
-        append_events_atomic_verified(tmp_path, [event])
-
-    assert "append failed: readonly" in str(exc_info.value)
-
-
-def test_append_events_atomic_repairs_missing_trailing_newline(tmp_path: Path) -> None:
-    first = _make_event(event_id="01AAAA0000000000000000001A", wp_id="WP01")
-    second = _make_event(event_id="01BBBB0000000000000000002B", wp_id="WP02")
-    events_path = tmp_path / EVENTS_FILENAME
-    events_path.write_text(json.dumps(first.to_dict(), sort_keys=True), encoding="utf-8")
-
-    append_events_atomic(tmp_path, [second])
-
-    assert [event.wp_id for event in read_events(tmp_path)] == ["WP01", "WP02"]
-
-
-def test_append_events_atomic_replace_failure_leaves_original(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    original = _make_event(event_id="01AAAA0000000000000000001A", wp_id="WP01")
-    append_events_atomic(tmp_path, [original])
-
-    def _raise_replace(_src: Path, _dst: Path) -> None:
-        raise OSError("replace failed")
-
-    import specify_cli.status.store as status_store
-
-    monkeypatch.setattr(status_store.os, "replace", _raise_replace)
-
-    with pytest.raises(OSError, match="replace failed"):
-        append_events_atomic(
-            tmp_path,
-            [
-                _make_event(
-                    event_id="01BBBB0000000000000000002B",
-                    wp_id="WP01",
-                    from_lane=Lane.CLAIMED,
-                    to_lane=Lane.IN_PROGRESS,
-                )
-            ],
-        )
-
-    events = read_events(tmp_path)
-    assert events == [original]
-    assert list(tmp_path.glob(f".{EVENTS_FILENAME}.*.tmp")) == []
-
-
-def test_append_events_atomic_does_not_follow_predictable_temp_symlink(
-    tmp_path: Path,
-) -> None:
-    """A pre-planted legacy temp symlink cannot redirect an atomic append."""
-    victim = tmp_path / "victim.txt"
-    victim.write_text("KEEP", encoding="utf-8")
-    predictable_temp = tmp_path / f"{EVENTS_FILENAME}.tmp"
-    predictable_temp.symlink_to(victim)
-
-    event = _make_event()
-    append_events_atomic(tmp_path, [event])
-
-    assert victim.read_text(encoding="utf-8") == "KEEP"
-    assert predictable_temp.is_symlink()
-    assert not (tmp_path / EVENTS_FILENAME).is_symlink()
-    assert read_events(tmp_path) == [event]
-
-
-def test_append_events_atomic_rejects_existing_log_symlink(tmp_path: Path) -> None:
-    """Reading the old log must not follow an attacker-controlled symlink."""
-    victim = tmp_path / "victim.txt"
-    victim.write_text("KEEP", encoding="utf-8")
-    events_path = tmp_path / EVENTS_FILENAME
-    events_path.symlink_to(victim)
-
-    with pytest.raises(StoreError, match="symbolic link"):
-        append_events_atomic(tmp_path, [_make_event()])
-
-    assert victim.read_text(encoding="utf-8") == "KEEP"
-    assert events_path.is_symlink()
 
 
 def test_read_events_skips_retrospective_events(tmp_path: Path) -> None:
@@ -369,24 +97,6 @@ def test_read_nonexistent_file(tmp_path: Path) -> None:
 
 
 # --- auto-creation ---
-
-
-def test_file_created_on_first_event(tmp_path: Path) -> None:
-    """The JSONL file is created automatically on the first append."""
-    events_file = tmp_path / EVENTS_FILENAME
-    assert not events_file.exists()
-
-    append_events_atomic(tmp_path, [_make_event()])
-    assert events_file.exists()
-
-
-def test_directory_created_on_first_event(tmp_path: Path) -> None:
-    """Parent directories are created if they do not exist."""
-    nested = tmp_path / "deep" / "nested" / "feature"
-    assert not nested.exists()
-
-    append_events_atomic(nested, [_make_event()])
-    assert (nested / EVENTS_FILENAME).exists()
 
 
 # --- corruption / invalid JSON ---
@@ -511,7 +221,7 @@ def test_corruption_unterminated_unparseable_final_line_is_refused_naming_its_li
 def test_read_raw_returns_dicts(tmp_path: Path) -> None:
     """read_events_raw returns plain dicts, not StatusEvent objects."""
     event = _make_event()
-    append_events_atomic(tmp_path, [event])
+    store_rows(tmp_path / EVENTS_FILENAME, [event.to_dict()])
 
     raw = read_events_raw(tmp_path)
     assert len(raw) == 1
@@ -529,17 +239,6 @@ def test_read_raw_rejects_non_object_event_line(tmp_path: Path) -> None:
 
 
 # --- deterministic ordering ---
-
-
-def test_deterministic_key_ordering(tmp_path: Path) -> None:
-    """JSON keys in the JSONL file are sorted alphabetically."""
-    append_events_atomic(tmp_path, [_make_event()])
-
-    events_file = tmp_path / EVENTS_FILENAME
-    line = events_file.read_text(encoding="utf-8").strip()
-    parsed = json.loads(line)
-    keys = list(parsed.keys())
-    assert keys == sorted(keys)
 
 
 # --- blank lines ---

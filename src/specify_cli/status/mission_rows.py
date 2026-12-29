@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any
 
 from specify_cli.core.errors import StructuredError
 from specify_cli.status.ledger_services import read_seam, write_seam
+from specify_cli.status.store import StoreError
 
 if TYPE_CHECKING:
     from openkitty_events_mission_write_client import MissionDefinition as RowMissionDefinition, MissionRow
@@ -77,7 +78,7 @@ class MissionRowType(enum.StrEnum):
     RETROSPECTIVE_SKIPPED = "RetrospectiveSkipped"
 
 
-class MissionRowRefused(StructuredError):
+class MissionRowRefused(StructuredError, StoreError):
     """A Mission-level row Core cannot write for this Mission; nothing was sent."""
 
     #: The Mission has no ``mission_id`` in ``meta.json``, and Events addresses a ledger by it.

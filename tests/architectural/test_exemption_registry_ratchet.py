@@ -88,7 +88,6 @@ CHURN_SURFACE_MODULES: tuple[str, ...] = (
     "src/specify_cli/consolidation/resume_recovery.py",
     "src/specify_cli/consolidation/phase_claim.py",
     "src/specify_cli/consolidation/phase_advance.py",
-    "src/specify_cli/consolidation/coord_strand.py",
     "src/specify_cli/consolidation/phase_bookkeeping.py",
     "src/specify_cli/consolidation/phase_gate.py",
     "src/specify_cli/consolidation/phase_teardown.py",

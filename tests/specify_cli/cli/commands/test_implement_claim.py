@@ -16,7 +16,7 @@ import typer
 
 from specify_cli.cli.commands import implement_claim
 from specify_cli.cli.console import console
-from specify_cli.git.commit_helpers import SafeCommitHeadMismatch, SafeCommitPathPolicyError
+from specify_cli.git.commit_helpers import SafeCommitHeadMismatch
 from specify_cli.git.protection_policy import ProtectionPolicy
 from specify_cli.status import Lane, StatusEvent, actor_identity_str
 from specify_cli.status.store import read_events
@@ -51,21 +51,16 @@ _PAIR = ["status.events.jsonl", "status.json"]
 @_FAST
 @pytest.mark.parametrize("wp_stamped", [False, True], ids=["wp-unstamped", "wp-stamped"])
 @pytest.mark.parametrize("meta_written", [False, True], ids=["meta-unwritten", "meta-written"])
-@pytest.mark.parametrize("coord", [False, True], ids=["flat", "coord"])
-def test_claim_commit_paths_is_exactly_what_the_claim_wrote(tmp_path: Path, coord: bool, meta_written: bool, wp_stamped: bool) -> None:
-    """#5673 truth table: the status pair (flat only; coord already committed it), then ``meta.json`` iff the claim wrote
-    it, then the claimed WP prompt iff allocation stamped it. Never ``tasks.md``, another file of ``tasks/`` or config,
-    and the two flags are decided by the caller, never by the files existing (all of them exist here)."""
-    _repo, feature_dir, wp_file, artifacts = _bundle_inputs(tmp_path, coord=coord)
+def test_claim_commit_paths_is_exactly_what_the_claim_wrote(tmp_path: Path, meta_written: bool, wp_stamped: bool) -> None:
+    """#5673 truth table: ``meta.json`` iff the claim wrote it, then the claimed WP prompt iff allocation stamped it.
+    Never ``tasks.md``, another file of ``tasks/`` or config, and the two flags are decided by the caller, never by the
+    files existing (all of them exist here). The claim itself is a ledger row: no status file is ever named."""
+    _repo, feature_dir, wp_file, _artifacts = _bundle_inputs(tmp_path, coord=False)
     (feature_dir / "meta.json").write_text("{}", encoding="utf-8")
 
-    paths = implement_claim.claim_commit_paths(
-        feature_dir=feature_dir, status_artifacts=artifacts, routes_through_coord=coord, meta_written=meta_written, wp_file=wp_file, wp_stamped=wp_stamped
-    )
+    paths = implement_claim.claim_commit_paths(feature_dir=feature_dir, meta_written=meta_written, wp_file=wp_file, wp_stamped=wp_stamped)
 
-    expected = ([] if coord else list(_PAIR)) + (["meta.json"] if meta_written else []) + ([wp_file.name] if wp_stamped else [])
-    assert [path.name for path in paths] == expected
-    assert implement_claim.claim_commit_paths(feature_dir=feature_dir, status_artifacts=[], routes_through_coord=coord, meta_written=False) == []
+    assert [path.name for path in paths] == (["meta.json"] if meta_written else []) + ([wp_file.name] if wp_stamped else [])
 
 
 class _Policy:
@@ -321,18 +316,6 @@ def test_claim_commit_warns_and_leaves_a_meta_json_that_was_dirty_before_the_cla
     out = " ".join(capsys.readouterr().out.split())
     assert f"kitty-specs/{_SLUG}/meta.json had uncommitted changes before the claim" in out
     assert "left uncommitted" in out
-
-
-@_GIT
-def test_claim_commit_reraises_path_policy_error(claim_repo: SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A ``.worktrees/``-nested artifact leaking into the primary bundle trips the real guard."""
-    leaked = claim_repo.repo / ".worktrees" / "coord" / "kitty-specs" / _SLUG / "status.json"
-    leaked.parent.mkdir(parents=True)
-    leaked.write_text("{}", encoding="utf-8")
-    monkeypatch.setattr("specify_cli.cli.commands.agent.tasks._collect_status_artifacts", lambda feature_dir: [leaked])
-
-    with pytest.raises(SafeCommitPathPolicyError):
-        _claim(claim_repo)
 
 
 @_GIT

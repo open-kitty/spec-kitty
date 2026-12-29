@@ -268,10 +268,8 @@ from specify_cli.cli.commands.agent.mission_finalize_pin_window import (
 )
 from specify_cli.cli.commands.agent.mission_finalize_lanes import (
     _cause_detail as _cause_detail,
-    _committed_coordination_log as _committed_coordination_log,
     _compute_and_write_lanes as _compute_and_write_lanes,
     _gather_frozen_lane_membership as _gather_frozen_lane_membership,
-    _missing_status_surface_cause as _missing_status_surface_cause,
     _preflight_frozen_lane_membership as _preflight_frozen_lane_membership,
     _apply_topology_settlement as _apply_topology_settlement,
     _count_code_lanes_for_settlement as _count_code_lanes_for_settlement,
@@ -281,7 +279,6 @@ from specify_cli.cli.commands.agent.mission_finalize_lanes import (
     _report_parallelization_risk as _report_parallelization_risk,
     _resolve_acceptance_matrix_home as _resolve_acceptance_matrix_home,
     _scaffold_acceptance_matrix_if_lane_based as _scaffold_acceptance_matrix_if_lane_based,
-    _started_on_coordination_branch as _started_on_coordination_branch,
     _status_unreadable_error as _status_unreadable_error,
     _is_lane_topology_this_run as _is_lane_topology_this_run,
     _kind_normalisation_for as _kind_normalisation_for,
@@ -385,7 +382,7 @@ def _collect_finalize_artifacts(
     always-considered CANDIDATE closes that half of the defect class by
     construction (DIRECTIVE_043).
 
-    UNLIKE ``tasks.md`` / ``status.json`` / the lane manifest, meta.json has a
+    UNLIKE ``tasks.md`` / the lane manifest, meta.json has a
     writer OUTSIDE finalize-tasks: ``implement --no-auto-commit`` can leave
     its own unrelated meta.json edit (``vcs``/``vcs_locked_at``) staged but
     deliberately uncommitted (SK3466-REV-001). Being a candidate here does
@@ -396,8 +393,6 @@ def _collect_finalize_artifacts(
     commit just because it happens to be dirty at the same time.
     """
     candidates: list[Path] = [
-        feature_dir / "status.events.jsonl",
-        feature_dir / "status.json",
         feature_dir / TASKS_MD_FILENAME,
         # partition-authority-residuals-01M021K9 WP06 (#2937 / FR-009 / D-001
         # default): the wps.yaml manifest is the finalize INPUT that tasks.md is

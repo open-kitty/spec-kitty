@@ -28,6 +28,7 @@ planning lane's id): the write-branch bound reads them.
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
@@ -77,11 +78,15 @@ def consolidation_events(feature_dir: Path, lanes_manifest: LanesManifest | None
     """
     from specify_cli.status import read_events  # looked up per call, so a test patching ``specify_cli.status.read_events`` reaches the door
 
-    events = read_events(feature_dir)
+    return without_shared_branch_stamps(read_events(feature_dir), feature_dir, lanes_manifest)
+
+
+def without_shared_branch_stamps(events: Sequence[StatusEvent], feature_dir: Path, lanes_manifest: LanesManifest | None) -> list[StatusEvent]:
+    """*events* as consolidation reads them: the rule :func:`consolidation_events` applies to a history already read."""
     if is_commit_to_target_mission(feature_dir):
         return [without_window_stamps(event) for event in events]
     shared = _shared_branch_wp_ids(feature_dir, lanes_manifest)
     return [without_window_stamps(event) if event.wp_id in shared else event for event in events]
 
 
-__all__ = ["consolidation_events"]
+__all__ = ["consolidation_events", "without_shared_branch_stamps"]

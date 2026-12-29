@@ -32,7 +32,7 @@ from typing import Any
 import pytest
 
 from specify_cli.coordination import status_transition as st
-from specify_cli.coordination.status_service import EventLogWriteContract, append_event_stream_log
+from tests._support.status_seed import seed_status_events
 from specify_cli.status.emit import emit_status_transition
 from specify_cli.status.models import Lane, StatusEvent, TransitionRequest
 from tests._support.mission_definition import ensure_recorded_lifecycle
@@ -70,8 +70,8 @@ def lanes_repo(tmp_path: Path) -> tuple[Path, Path]:
         encoding="utf-8",
     )
     ensure_recorded_lifecycle(feature_dir)
-    append_event_stream_log(
-        EventLogWriteContract.primary_checkout_append(feature_dir),
+    seed_status_events(
+        feature_dir,
         [
             StatusEvent(
                 event_id="01SEEDLANES000000000000001",

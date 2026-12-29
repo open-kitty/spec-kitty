@@ -45,7 +45,7 @@ from specify_cli.status.models import (
     WPInnerStateDelta,
     actor_identity_str,
 )
-from specify_cli.status.store import append_annotations_atomic_verified
+from tests._support.status_seed import seed_status_events
 from tests import _click_universe as typer_click
 from tests._support.status_seed import seed_status_event
 from tests.mocked_env import setup_mocked_env
@@ -185,7 +185,7 @@ def _seed_snapshot_agent(feature_dir: Path, wp_id: str, agent: str) -> None:
     snapshot, never from WP frontmatter — so prior-owner attribution used by the
     implementation-handoff hop must be seeded here, not in the WP file.
     """
-    append_annotations_atomic_verified(
+    seed_status_events(
         feature_dir,
         [
             InnerStateChanged(

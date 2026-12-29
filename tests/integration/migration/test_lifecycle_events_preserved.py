@@ -35,7 +35,7 @@ from pydantic import BaseModel
 from tests.retrospective.legacy_proposal_events import emit_retrospective_event
 from specify_cli.retrospective.schema import ActorRef
 from specify_cli.status.models import InnerStateChanged, WPInnerStateDelta
-from specify_cli.status.store import append_annotations_atomic_verified
+from tests._support.status_seed import seed_status_events
 from specify_cli.status.lifecycle_events import (
     MISSION_CREATED,
     SPECIFY_STARTED,
@@ -278,7 +278,7 @@ def _emit_inner_state_annotation(mission_dir: Path) -> str:
     :class:`WPInnerStateDelta` into the per-WP runtime slots.
 
     Written through the durability-verified producer
-    :func:`append_annotations_atomic_verified` (C-007 / #1248) rather than a
+    :func:`seed_status_events` (C-007 / #1248) rather than a
     hand-assembled dict, matching the rows ``migration:backfill_runtime_state``
     put in the dogfood corpus.
     """
@@ -289,7 +289,7 @@ def _emit_inner_state_annotation(mission_dir: Path) -> str:
         actor="migration:backfill_runtime_state",
         delta=WPInnerStateDelta(subtasks={"T001": "done", "T002": "done"}),
     )
-    append_annotations_atomic_verified(mission_dir, [annotation])
+    seed_status_events(mission_dir, [annotation])
     return annotation.event_id
 
 
