@@ -672,7 +672,11 @@ def _artefact_present(
         except SettingsNotDecodableError:
             return False
     if isinstance(writer, MarkdownRulesWriter):
-        return _orientation_section_present(project_root / writer.rules_path)
+        try:
+            return _orientation_section_present(project_root / writer.rules_path)
+        except UnicodeDecodeError as exc:
+            # Still a refusal (nothing is written), but one that says which file and what to do.
+            raise ValueError(f"{writer.rules_path} is not valid UTF-8 ({exc}). Save it as UTF-8, then run the command again") from exc
     return path.exists()
 
 

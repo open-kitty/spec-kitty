@@ -179,12 +179,21 @@ class MarkdownRulesWriter:
             raise ValueError("Orientation destination is not a regular file")
         target = project_root / self.rules_path
         original = read_presence_bytes(target) if before.kind == "file" else b""
-        existing = original.decode("utf-8")
+        try:
+            existing = original.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise ValueError(f"{self.rules_path} is not valid UTF-8 ({exc}). Save it as UTF-8, then run the command again") from exc
         newline = "\r\n" if "\r\n" in existing else "\n"
         rendered = content.render().replace("\n", newline)
         prepared = PreparedPresenceFile(self.rules_path, before, original)
         if SECTION_OPEN in existing or SECTION_CLOSE in existing:
-            start, end = _section_bounds(existing)
+            try:
+                start, end = _section_bounds(existing)
+            except ValueError as exc:
+                raise ValueError(
+                    f"{self.rules_path}: {exc}. Spec Kitty's block needs one '{SECTION_OPEN}' line and one '{SECTION_CLOSE}' line after it: "
+                    "restore the missing line, or delete both lines and the text between them, then run the command again"
+                ) from exc
             block = existing[start:end]
             if not _canonical_section(block, content):
                 return replace(prepared, disposition="preserve", reason=EDITED_ORIENTATION_REASON)

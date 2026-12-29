@@ -29,7 +29,7 @@ import json
 import subprocess
 import sys
 import tarfile
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 import pytest
@@ -70,6 +70,8 @@ _OWN_COMMAND = ".claude/commands/spec-kitty.team-notes.md"
 #: The agent file that carries Spec Kitty's block between two marker lines, in the fixture.
 _ORIENTATION_FILE = ".claude/CLAUDE.md"
 _ORIENTATION_OPEN = "<!-- spec-kitty:orientation -->"
+_ORIENTATION_CLOSE = "<!-- /spec-kitty:orientation -->"
+_SKILLS_MANIFEST = ".kittify/skills-manifest.json"
 
 
 def _released_project(tmp_path: Path) -> tuple[Path, dict[str, str]]:
@@ -285,6 +287,45 @@ def test_init_changes_nothing_through_a_linked_agent_folder(tmp_path: Path) -> N
     assert (project / ".windsurf").is_symlink()
     assert not list((project / _COMMAND_ARCHIVE).rglob("spec-kitty.plan.md"))
     assert "Left .windsurf/workflows/ alone: .windsurf is a link" in " ".join((result.stdout + result.stderr).split())
+
+
+def _drop_orientation_end_marker(project: Path) -> None:
+    path = project / _ORIENTATION_FILE
+    path.write_text(path.read_text(encoding="utf-8").replace(_ORIENTATION_CLOSE + "\n", ""), encoding="utf-8")
+
+
+def _make_orientation_file_non_utf8(project: Path) -> None:
+    with (project / _ORIENTATION_FILE).open("ab") as agent_file:
+        agent_file.write(b"\xff\xfe\n")
+
+
+def _corrupt_skills_manifest(project: Path) -> None:
+    (project / _SKILLS_MANIFEST).write_text("{not json", encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("damage", "damaged", "action"),
+    [
+        (_drop_orientation_end_marker, _ORIENTATION_FILE, "restore the missing line, or delete both lines and the text between them"),
+        (_make_orientation_file_non_utf8, _ORIENTATION_FILE, "Save it as UTF-8"),
+        (_corrupt_skills_manifest, _SKILLS_MANIFEST, "Repair the file, or delete it"),
+    ],
+    ids=["no-end-marker", "not-utf-8", "corrupt-skills-manifest"],
+)
+def test_init_refusal_over_a_damaged_file_names_it_and_what_to_do(tmp_path: Path, damage: Callable[[Path], None], damaged: str, action: str) -> None:
+    """A file ``init`` cannot safely rewrite stops it: the file is left as it is, named, and the way on is stated."""
+    project, env = _released_project(tmp_path)
+    damage(project)
+    before = (project / damaged).read_bytes()
+
+    result = _init(project, env)
+
+    assert result.returncode == 1
+    assert (project / damaged).read_bytes() == before
+    assert _recorded_version(project) == "3.2.7"
+    refusal = " ".join(result.stdout.split()).partition("Initialization incomplete:")[2]
+    assert damaged in refusal
+    assert action in refusal
 
 
 def test_init_does_not_write_through_a_linked_gitattributes(tmp_path: Path) -> None:

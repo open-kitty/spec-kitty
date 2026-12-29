@@ -231,7 +231,11 @@ def load_manifest(project_path: Path, *, strict: bool = False) -> ManagedSkillMa
         return manifest
     except (OSError, ValueError, TypeError, KeyError) as exc:
         if strict:
-            raise ValueError(f"Invalid skills manifest: {exc}") from exc
+            raise ValueError(
+                f"Invalid skills manifest .kittify/{MANIFEST_FILENAME}: {exc}. Repair the file, or delete it and run the command again: "
+                "it is this clone's own record, not tracked by git, and the next run records the installed skills afresh "
+                "(a skill Spec Kitty has since retired is then left in place, because nothing proves it generated)"
+            ) from exc
         logger.warning("Failed to load skills manifest: %s", exc)
         return None
 
