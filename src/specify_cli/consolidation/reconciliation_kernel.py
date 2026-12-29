@@ -45,6 +45,7 @@ _KITTY_OPS_ROOT_RECORD = ROOT_KITTY_OPS_RECORD_RE
 # The Events services' storage at the repository root: the service writes ``.jsonl`` ledgers and its own ``.gitignore`` there
 # and the user commits the folder with their ordinary commits, on a Mission branch too (spec-kitty-events ``LAUNCHER.md``).
 # Only those files: any other file placed in the folder is content and needs a review.
+# Interim until open-kitty/spec-kitty-events#465 decides where ledgers live.
 _SERVICE_STORAGE_FILE = re.compile(rf"{re.escape(STORAGE_DIRECTORY)}/(?:\.gitignore|(?:[^/]+/)*[^/]+\.jsonl)")
 
 
