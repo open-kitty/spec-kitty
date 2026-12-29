@@ -1301,16 +1301,16 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
 
         # Step 6: persist -> materialize, still under the lock.
         try:
-            _persist_prepared(canonical_feature_dir, prepared, prepared.event)
+            _persist_prepared(canonical_feature_dir, prepared, event)
         except BaseException as exc:
-            _note_unrecorded(exc, [prepared.event])
+            _note_unrecorded(exc, [event])
             raise
         authority.settle_step(decisions)
 
     # Step 7: fan-out after release (never blocks canonical persistence).
     if fan_out:
         _status_fan_out(
-            prepared.event,
+            event,
             request_mission_slug,
             request.repo_root,
             policy_metadata=request.policy_metadata,
@@ -1318,7 +1318,7 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
         if prepared.annotation is not None:
             _resolved_binding_fan_out(prepared.annotation, request_mission_slug, request.repo_root)
 
-    return prepared.event
+    return event
 
 
 def _batch_request_identity(first: TransitionRequest) -> tuple[Path, str, str]:

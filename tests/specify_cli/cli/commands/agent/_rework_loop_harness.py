@@ -271,3 +271,25 @@ def implement(m: ReworkMission, agent: str, monkeypatch: pytest.MonkeyPatch) -> 
     argv = ["implement", WP, "--mission", m.mission_slug, "--agent", agent]
     m.argvs.append(["action", *argv])
     return CliRunner().invoke(workflow_module.app, argv)
+
+
+def land(m: ReworkMission, *, force: bool = False) -> None:
+    """``approved -> done`` as ``consolidate`` records it: through the transactional seam, carrying the incorporation that performs ``land``."""
+    from specify_cli.coordination.status_transition import emit_status_transition_transactional
+    from specify_cli.status import APPROVED, DoneEvidence, Incorporation, Lane, ReviewApproval, TransitionRequest
+
+    emit_status_transition_transactional(
+        TransitionRequest(
+            feature_dir=m.feature_dir,
+            mission_slug=m.mission_slug,
+            wp_id=WP,
+            to_lane=Lane.DONE,
+            actor=REVIEWER,
+            repo_root=m.repo,
+            force=force,
+            reason="landed",
+            evidence=DoneEvidence(review=ReviewApproval(reviewer=REVIEWER, verdict=APPROVED, reference=f"lane-approved:{WP}")).to_dict(),
+            reason_source="operator",
+            incorporation=Incorporation(consolidation_id="test-consolidation", content_revision="0" * 40, target="main"),
+        )
+    )

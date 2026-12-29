@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from specify_cli.coordination.surface_resolver import resolve_status_surface
+from specify_cli.status import ACTIONS_RECORD_KEY
 from tests._support.mission_definition import record_mission_type
 from tests._support.status_seed import replace_status_rows
 from tests.terminus.conftest import CoordMission, _git, blob_present_at, git_rev, run_terminus
@@ -100,6 +101,8 @@ def test_a_lost_window_refuses_before_anything_moves_and_an_attestation_lands_it
         "the declared landing move carries it"
     )
     assert _REASON in str(landing["reason"]) and landing["policy_metadata"]["attested_by"]  # type: ignore[index]
+    (outcome,) = landing["policy_metadata"][ACTIONS_RECORD_KEY]  # type: ignore[index]
+    assert (outcome["result"], outcome["incorporation"]["target"]) == ("succeeded", mission.target_branch), "beside the outcome of the edge's land action"
     assert not [event for event in _log(mission) if event.get("from_lane") == event.get("to_lane") and "from_lane" in event], "no self-transition is written"
     reviewers = {event["wp_id"]: event["evidence"]["review"]["reviewer"] for event in _log(mission) if event.get("to_lane") == "done"}  # type: ignore[index]
     assert reviewers["WP01"] == reviewers["WP02"], "the attesting operator is not named as the reviewer"

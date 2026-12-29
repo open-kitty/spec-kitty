@@ -33,12 +33,12 @@ def _emit(m: h.ReworkMission, to: str, *extra: str) -> tuple[int, str]:
 
 
 def _to_done(m: h.ReworkMission) -> None:
-    """``planned -> ... -> in_review`` unforced, then ``approved`` and ``done`` forced along their declared, guarded edges."""
+    """``planned -> ... -> in_review`` unforced, then ``approved`` and the landing forced along their declared, guarded edges."""
     h.drive_to_for_review(m)
     assert h.move(m, h.WP, "in_review", h.REVIEWER).exit_code == 0
-    for target, extra in (("approved", ()), ("done", ("--done-override-reason", "landed out of band"))):
-        result = h.move(m, h.WP, target, h.REVIEWER, "--force", "--note", "reviewed out of band", *extra)
-        assert result.exit_code == 0, f"{target}: {result.output}"
+    result = h.move(m, h.WP, "approved", h.REVIEWER, "--force", "--note", "reviewed out of band")
+    assert result.exit_code == 0, result.output
+    h.land(m, force=True)
 
 
 def test_a_forced_move_along_a_declared_guarded_edge_is_admitted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

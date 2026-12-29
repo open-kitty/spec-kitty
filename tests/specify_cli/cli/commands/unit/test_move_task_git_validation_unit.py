@@ -395,8 +395,8 @@ class TestMoveTaskGitValidation:
 
     @patch("specify_cli.cli.commands.agent.tasks.locate_project_root")
     @patch("specify_cli.cli.commands.agent.tasks._find_mission_slug")
-    def test_move_to_done_after_branch_merged_succeeds_without_override(self, mock_slug: Mock, mock_root: Mock, git_repo_with_worktree: tuple[Path, Path]) -> None:
-        """Should allow done transition without override when ancestry is verified."""
+    def test_move_to_done_after_a_hand_merge_is_refused_on_a_land_edge(self, mock_slug: Mock, mock_root: Mock, git_repo_with_worktree: tuple[Path, Path]) -> None:
+        """A lane merged by hand is no recorded landing, forced or not: ``consolidate`` checks and records it (#8538)."""
         repo_root, worktree = git_repo_with_worktree
         mock_root.return_value = repo_root
         mock_slug.return_value = "017-test-feature"
@@ -411,17 +411,13 @@ class TestMoveTaskGitValidation:
             capture_output=True,
         )
 
-        # The merged lane has no commits beyond main, which the lane-commit check reads as no work:
-        # the operator forces past it, with the note a forced move out of approved requires, on the
-        # declared approved -> done edge. No --done-override-reason: the verified ancestry suffices.
         result = runner.invoke(
             app,
             ["move-task", "WP01", "--to", "done", "--force", "--note", "lane merged into main", "--json"],
         )
-        assert result.exit_code == 0, result.stdout
-        output = json.loads(result.stdout)
-        assert output["result"] == "success"
-        assert output["new_lane"] == "done"
+        assert result.exit_code == 1, result.stdout
+        assert "LAND_REQUIRES_INCORPORATION" in result.output
+        assert not any(event.to_lane == Lane.DONE for event in read_events(repo_root / "kitty-specs" / "017-test-feature"))
 
     @patch("specify_cli.cli.commands.agent.tasks.locate_project_root")
     @patch("specify_cli.cli.commands.agent.tasks._find_mission_slug")
