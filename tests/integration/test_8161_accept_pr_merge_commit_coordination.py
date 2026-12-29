@@ -173,9 +173,9 @@ def test_a_merge_commit_landing_that_lost_approved_work_is_not_recorded(tmp_path
     assert "APPROVED_CONTENT_MISSING" in output and "src/m1/real.py" in output, output[-3000:]
 
 
-@pytest.mark.parametrize("reverted", [False, True], ids=["held", "reverted"])
-def test_a_single_branch_merge_commit_landing_is_recorded_only_while_the_target_holds_the_work(tmp_path: Path, reverted: bool) -> None:
-    """The Mission branch still holds WP01's file, so only the target can show that it was reverted there."""
+@pytest.mark.parametrize("later", ["nothing", "edited", "reverted"])
+def test_a_single_branch_merge_commit_landing_is_recorded_only_while_the_target_holds_the_work(tmp_path: Path, later: str) -> None:
+    """The Mission branch still holds WP01's file, so only the target can show that it was reverted there; a later edit is no loss."""
     mission = _setup(tmp_path, ("WP01",))
     drive(mission, "WP01", "T1", implementer="alice", reviewer="bob", owned_path="src/m1/real.py")
     _sk(
@@ -189,13 +189,16 @@ def test_a_single_branch_merge_commit_landing_is_recorded_only_while_the_target_
     _git(mission.repo, "checkout", "-q", "main")
     _git(mission.repo, "merge", "-q", "--no-ff", mission_branch, "-m", "Merge pull request: mission")
     landing = _git(mission.repo, "rev-parse", "HEAD")
-    if reverted:
+    if later == "reverted":
         _drop_wp01_from(mission.repo)
+    if later == "edited":
+        (mission.repo / "src" / "m1" / "real.py").write_text("EDITED = True\n", encoding="utf-8")
+        _git(mission.repo, "commit", "-qam", "someone else's later change")
     target = _git(mission.repo, "rev-parse", "HEAD")
     _git(mission.repo, "checkout", "-q", mission_branch)
 
     _accept(mission, landing)
-    if reverted:
+    if later == "reverted":
         output = _refused_landing(mission, target)
         assert "APPROVED_CONTENT_MISSING" in output and "src/m1/real.py" in output, output[-3000:]
         return

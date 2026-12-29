@@ -27,6 +27,7 @@ from specify_cli.consolidation.reconciliation_authorship import (
     _collect_authored,
     _presence_range_unreadable_refusal,
     _presence_scope,
+    _unmeasurable_landing_refusal,
 )
 from specify_cli.consolidation.reconciliation_bound import (
     _approved_bound_verdict,
@@ -376,7 +377,9 @@ def _build_claim(
         mission_tip=mission_branch_tip,
         mission_base=pre_mission.base.sha,
     )
-    presence_refusal = _presence_range_unreadable_refusal(lanes_manifest, work_packages, presence, coord_base_ref)
+    presence_refusal = _presence_range_unreadable_refusal(lanes_manifest, work_packages, presence, coord_base_ref) or _unmeasurable_landing_refusal(
+        repo_root, lanes_manifest, work_packages, excluded_ids, presence
+    )
     if presence_refusal is not None:
         return refuse(presence_refusal)
     # The planning lane's taint walk starts only at a recorded Mission base that is a commit on the

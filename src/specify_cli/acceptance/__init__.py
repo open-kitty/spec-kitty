@@ -2326,8 +2326,9 @@ def pr_mode_lane_cleanup(
     mechanism is consolidation): with *defer_to_consolidate*, every lane that is not fully canceled
     is kept too (``CLEANUP_DEFERRED_TO_CONSOLIDATE``), because ``consolidate`` still reads it to
     attribute the approved work and refuses when it is missing. Only a fully canceled lane no live
-    lane depends on is cleaned up here. A Mission that lands through the pull-request merge keeps
-    the FR-036 cleanup unchanged.
+    lane depends on is cleaned up here. A pull-request merge that landed the Mission defers too while
+    approved work packages wait for ``consolidate`` to record it (#8538); only a Mission with nothing
+    left to record keeps the FR-036 cleanup.
     """
     from specify_cli.consolidation import lane_cleanup
     from specify_cli.consolidation import canceled_dependency_lane_ids

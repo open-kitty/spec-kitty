@@ -794,17 +794,18 @@ def _presence_spine(repo_root: Path, presence: _PresenceScope, lane_id: str, bra
     before = _commits_before(repo_root, presence.base, presence.lane_bases.get(lane_id))
     dropped = presence.carried if before is None else presence.carried & before
     ahead = _lane_first_parent_spine(repo_root, presence.base, branch)
-    return [sha for sha in ahead if sha not in dropped] + _landed_spine(repo_root, presence, lane_id, branch, ahead)
+    return [sha for sha in ahead if sha not in dropped] + (_landed_spine(repo_root, presence, lane_id, branch, ahead) or [])
 
 
-def _landed_spine(repo_root: Path, presence: _PresenceScope, lane_id: str, branch: str, ahead: Sequence[str]) -> list[str]:
+def _landed_spine(repo_root: Path, presence: _PresenceScope, lane_id: str, branch: str, ahead: Sequence[str]) -> list[str] | None:
     """*lane*'s own first-parent commits the target already reached before this run, newest first (#8538).
 
     A pull request merged with a merge commit makes the lanes ancestors of the target, so
     ``base..lane`` (*ahead*) holds none of their work. Reaching the commits is no evidence that the
     target holds what they made: the Mission branch, or the merge itself, can have dropped it. They
-    are measured from the lane's own base; a lane that landed whole and has no readable own base is
-    measured from the Mission base. A canceled work package's commits are not approved content.
+    are measured from the lane's own base, or from the Mission base when a lane that landed whole has
+    no readable own base. ``None`` when neither can be read: nothing shows which work to look for,
+    and the claim refuses (:func:`_unmeasurable_landing_refusal`). A canceled work package's commits are not approved content.
     """
     bases = [presence.lane_bases.get(lane_id), None if ahead else presence.mission_base]
     for lane_base in bases:
@@ -816,7 +817,26 @@ def _landed_spine(repo_root: Path, presence: _PresenceScope, lane_id: str, branc
             continue
         not_landed = presence.canceled_windows.union(ahead)
         return [sha for sha in own if sha not in not_landed]
-    return []
+    return [] if ahead else None
+
+
+def _unmeasurable_landing_refusal(
+    repo_root: Path, lanes_manifest: LanesManifest, work_packages: Mapping[str, Mapping[str, object]], excluded_ids: frozenset[str], presence: _PresenceScope
+) -> str | None:
+    """The refusal text when an approved code lane landed before this run and nothing shows what its work was, else ``None``.
+
+    A lane whose every work package is in *excluded_ids* (canceled) has no approved work to look for.
+    """
+    for lane in lanes_manifest.lanes:
+        if is_planning_lane(lane) or not _lane_is_approved(lane, work_packages) or excluded_ids.issuperset(lane.wp_ids):
+            continue
+        branch = _lane_branch_for(lanes_manifest, lane.lane_id)
+        if _landed_spine(repo_root, presence, lane.lane_id, branch, _lane_first_parent_spine(repo_root, presence.base, branch)) is None:
+            return (
+                f"the approved work of {lane.lane_id} cannot be checked for presence on the target: '{branch}' is already on the target, "
+                "and neither the commit its work started from nor the Mission's own start can be read. Recovery: fetch the missing commits, then re-run"
+            )
+    return None
 
 
 def _landed_single_branch_content(
@@ -1094,6 +1114,7 @@ __all__ = [
     "_presence_spine",
     "_record_lane_path_contribution",
     "_started_from",
+    "_unmeasurable_landing_refusal",
     "_unsuperseded_holders",
     "approved_wp_ids",
     "merge_reviewed_by_own_stamps",

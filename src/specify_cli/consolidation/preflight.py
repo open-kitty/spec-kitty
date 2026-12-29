@@ -1320,7 +1320,7 @@ def refuse_unexecutable_land_actions(main_repo: Path, mission_slug: str, lanes_m
             ),
         )
 
-    standing_in = Incorporation(consolidation_id="preflight", content_revision="preflight", target=lanes_manifest.target_branch)
+    standing_in = Incorporation(consolidation_id="preflight", content_revision="preflight", target=lanes_manifest.target_branch) if declares_land else None
     definition = mission_definition(feature_dir)
     lanes = _current_lanes_or_empty(main_repo, mission_slug)
     by_state = {lanes[wp_id]: wp_id for lane in lanes_manifest.lanes for wp_id in lane.wp_ids if wp_id in lanes}
@@ -1348,7 +1348,7 @@ def refuse_unexecutable_land_actions(main_repo: Path, mission_slug: str, lanes_m
             definition=definition,
             repo_root=main_repo,
             mission_directory=feature_dir,
-            incorporation=standing_in if declares_land else None,
+            incorporation=standing_in,
         )
         try:
             check_executable(actions_on(lifecycle, *edge), context)

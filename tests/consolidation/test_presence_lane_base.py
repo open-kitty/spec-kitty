@@ -195,7 +195,17 @@ def test_a_landed_lane_without_a_readable_own_base_is_measured_from_the_mission_
     root, branch = Path(repo["root"]), str(repo["lane_branch"])
     for stamp in (None, "0" * 40):
         assert rec._presence_spine(root, _landed_scope(repo, stamp=stamp, mission_base=str(repo["c0"])), "lane-a", branch) == [repo["a1"], repo["m1"]]
-    assert rec._presence_spine(root, _landed_scope(repo, stamp=None), "lane-a", branch) == []
+
+
+def test_a_landed_lane_with_no_readable_base_refuses_the_claim(repo: dict[str, str | Path]) -> None:
+    """Nothing shows what the lane's work was, so an empty range must not read as 'nothing to check'."""
+    root = Path(repo["root"])
+    refusal = rec._unmeasurable_landing_refusal(root, _MANIFEST, _APPROVED, frozenset(), _landed_scope(repo, stamp=None))
+    assert refusal is not None and "lane-a" in refusal and str(repo["lane_branch"]) in refusal
+    assert rec._unmeasurable_landing_refusal(root, _MANIFEST, {"WP01": {"lane": "planned"}}, frozenset(), _landed_scope(repo, stamp=None)) is None
+    assert rec._unmeasurable_landing_refusal(root, _MANIFEST, _APPROVED, frozenset(), _landed_scope(repo, stamp=str(repo["m1"]))) is None
+    canceled = frozenset({"WP01"})
+    assert rec._unmeasurable_landing_refusal(root, _MANIFEST, _APPROVED, canceled, _landed_scope(repo, stamp=None)) is None
 
 
 def test_a_landed_canceled_commit_is_not_approved_content(repo: dict[str, str | Path]) -> None:
