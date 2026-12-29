@@ -311,7 +311,7 @@ def test_reconcile_status_returns_zero_when_no_commits_and_no_context(
 
 
 def test_reconcile_status_refuses_an_altered_record_by_name_and_emits_nothing(tmp_path: Path) -> None:
-    """One reading policy: a record that no longer matches its fingerprint is refused, never read as the incumbent."""
+    """One reading policy: a record that no longer matches its fingerprint is refused."""
     from runtime.next.mission_definition import MissionDefinitionAlteredError
     from specify_cli.lanes.recovery import RecoveryState
     from specify_cli.status.store import read_events

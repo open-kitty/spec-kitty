@@ -1,9 +1,7 @@
 """Core evaluates the contract builtins and decides a move from their outcomes (WP03, FR-004).
 
 Each builtin is exercised through :func:`evaluate`, with a passing and a failing
-case. Where a builtin stands in for one of today's ``WPState.guard_for`` checks, a
-parity case runs the incumbent machine on the same inputs: the builtin must agree
-with it (US1, "behave as today"). :func:`decide` is exercised for blocking,
+case. :func:`decide` is exercised for blocking,
 non-blocking and indeterminate outcomes.
 """
 

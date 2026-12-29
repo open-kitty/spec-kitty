@@ -246,7 +246,7 @@ def repo_in_gated_lane(request: pytest.FixtureRequest, tmp_path: Path) -> tuple[
 @pytest.mark.regression
 def test_a_forced_gated_rewind_on_a_declared_edge_yields_to_its_authored_guard(repo_in_gated_lane: tuple[Path, str]) -> None:
     """The lifecycle declares ``-> in_progress`` from this lane under its ``review-ref`` guard: force bridges that guard,
-    and Core re-imposes no review_ref of its own. The auditor still names the pointerless row."""
+    and Core re-imposes no review_ref of its own, at the write or in ``agent status validate``."""
     repo, lane = repo_in_gated_lane
     feature_dir = repo / "kitty-specs" / _MISSION_SLUG
     rows_before = len(_rows(feature_dir))
@@ -259,7 +259,7 @@ def test_a_forced_gated_rewind_on_a_declared_edge_yields_to_its_authored_guard(r
     assert (appended["from_lane"], appended["to_lane"], appended["force"]) == (lane, "in_progress", True)
     assert not appended.get("review_ref")
     payload = json.loads(_invoke(repo, ["validate", "--mission", _MISSION_SLUG, "--json"]).stdout)
-    assert f"{lane}->in_progress without review_ref" in " ".join(payload["errors"]), payload
+    assert payload["errors"] == [], payload
 
 
 @pytest.mark.regression

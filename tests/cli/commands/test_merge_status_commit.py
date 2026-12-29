@@ -22,6 +22,7 @@ from tests.terminus.conftest import CoordMission, build_coord_mission, run_termi
 from tests._support.git_cli import git_out
 from tests.terminus.lanes_fixture import build_lanes_mission
 from tests._meta_write_support import ACCEPTED_META_FIELDS
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -278,6 +279,7 @@ def _build_declared_coord_mission(tmp_path: Path, label: str) -> tuple[str, str,
         coordination_branch=coord_branch,
         **ACCEPTED_META_FIELDS,  # #8241: consolidate refuses an unaccepted Mission
     )
+    record_mission_type(feature_dir)
     _write_wp_file(feature_dir / "tasks", "WP01")
 
     subprocess.run(["git", "add", "."], cwd=tmp_path, check=True, capture_output=True)

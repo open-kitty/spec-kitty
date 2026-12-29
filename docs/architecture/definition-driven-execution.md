@@ -114,16 +114,15 @@ Rules for authors:
 
 When the step is not left, `next` re-issues it. The failure names the step and its states, for
 example: `Not every work package stands in a state that completes step 'implement' (for_review,
-in_review, approved, done, canceled)`. A Mission recorded without a lifecycle keeps the incumbent
-words, such as `Not all work packages have required status (for_review, approved, or done)`.
+in_review, approved, done, canceled)`.
 
 The authored meaning wins (spec C-004). With the foundation `software-dev` that gives these
-differences from the incumbent behaviour:
+differences from 4.0.0rc9:
 
 - implement can be left while work packages are `in_review`;
 - review counts any cancellation, not only one an operator made;
 - a board whose only work package is `in_review` names `review`, with the package's resume command,
-  where the incumbent said `blocked: review in progress`. Once the review step is being performed,
+  where 4.0.0rc9 said `blocked: review in progress`. Once the review step is being performed,
   `next` answers `No actionable work package (review in progress)` as before.
 
 ## Prompts
@@ -270,7 +269,7 @@ are listed under "Still to come".
   recorded lifecycle moves only along the edges its lifecycle declares, rollbacks included. `--force`,
   with an actor and a reason, bridges the guards of a declared edge.
 - **The workspace-context and rollback-reason checks need `transition-context-complete`.** A Mission
-  whose lifecycle does not name this guard loses the incumbent's workspace-context check on a start
+  whose lifecycle does not name this guard loses 4.0.0rc9's workspace-context check on a start
   and its reason check on a rollback. The foundation lifecycle does not name it.
 
 ## Still to come
@@ -290,7 +289,7 @@ are listed under "Still to come".
   `mission-type grant`), in a child process with a minimal environment and a timeout. Network limits
   are recorded, not enforced, and the guard runs with the user's file access (both reported as notices at supply).
 - **One reading policy everywhere.** Some readers still read an unreadable or altered record as a
-  Mission without a lifecycle, rather than refusing it by name. Each answers a question, and a move it
+  Mission without Work Packages, rather than refusing it by name. Each answers a question, and a move it
   leads to is refused when it is made:
   - the step `next` goes to after the last work package (`runtime/next/decision.py`,
     `_after_work_packages_step`). The run start refuses such a Mission by name.

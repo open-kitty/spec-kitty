@@ -22,12 +22,15 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
+
+from tests._support.mission_definition import write_definition
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.slow, pytest.mark.timeout(600)]
 
@@ -143,7 +146,7 @@ class _Mission:
         return [json.loads(line) for line in lines]
 
 
-def _create(tmp_path: Path, type_id: str = _TYPE, definition: str = _DEFINITION) -> _Mission:
+def _create(tmp_path: Path, type_id: str = _TYPE, definition: str = _DEFINITION, *, source: Path | None = None) -> _Mission:
     repo = tmp_path / "repo"
     repo.mkdir()
     env = _env(tmp_path)
@@ -155,7 +158,10 @@ def _create(tmp_path: Path, type_id: str = _TYPE, definition: str = _DEFINITION)
         ("commit", "-q", "--allow-empty", "-m", "root"),
     ):
         _git(repo, *args)
-    _supply(repo, type_id, definition)
+    if source is None:
+        _supply(repo, type_id, definition)
+    else:
+        shutil.copytree(source, repo / ".kittify" / "mission-types" / type_id)
     # As ``spec-kitty init`` writes it: the run cache is clone-local, never committed.
     (repo / ".gitignore").write_text(".kittify/runtime/\n", encoding="utf-8")
     _git(repo, "add", "-A")
@@ -286,6 +292,19 @@ def test_steps_named_gathering_and_output_need_no_hand_written_events(tmp_path: 
         for line in (mission.repo / "kitty-specs" / mission.slug / "mission-events.jsonl").read_text(encoding="utf-8").splitlines()
         if line.strip()
     )
+
+
+def test_a_work_package_step_with_no_work_package_is_never_recorded_completed(tmp_path: Path) -> None:
+    """#8454 A4: a step that declares Work Package moves and hands out no action stays where it is."""
+    source = write_definition(tmp_path / "staging" / "framing", "framing", ("frame", "implement", "conclude"), work_packages=True)
+    mission = _create(tmp_path, "framing", source=source)
+    assert mission.advance()["step_id"] == "frame"
+    first = mission.advance(expect_rc=1)
+    assert first["kind"] == "blocked"
+    again = mission.advance(expect_rc=1)
+    assert again["kind"] == "blocked" and again.get("step_id") != "conclude", again
+    completed = [row["payload"]["step_id"] for row in mission.journal() if row["event_type"] == "NextStepAutoCompleted"]
+    assert completed == ["frame"]
 
 
 def _progression(log: Path) -> list[tuple[str, dict[str, Any]]]:

@@ -195,6 +195,8 @@ def _finalized_task_board_override_step(
         return None
 
     work = work if work is not None else mission_work_at(feature_dir)
+    if not work.recorded:
+        return None  # Work Package files give a Mission without a lifecycle no Work Packages, so no board (FR-005)
     step = activity_board(feature_dir, work, status_dir=status_dir, board=board)
     if step is not None:
         return step

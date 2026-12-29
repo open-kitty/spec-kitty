@@ -20,6 +20,7 @@ from specify_cli.consolidation.state import ConsolidationState, get_state_path, 
 from specify_cli.consolidation.workspace import get_merge_workspace_path
 from tests.consolidation.executor_family import setattr_executor_family
 from tests._meta_write_support import ACCEPTED_META_FIELDS
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = pytest.mark.fast
 
@@ -129,10 +130,11 @@ def _invoke_merge_dry_run(*, json_output: bool) -> None:
 
 
 def _write_accepted_meta(repo_root: Path) -> None:
-    """An acceptance-only ``meta.json`` (#8241): these Missions are accepted; the mission-branch check is under test."""
+    """An acceptance-only ``meta.json`` (#8241) and a recorded definition: the mission-branch check is under test."""
     feature_dir = repo_root / "kitty-specs" / MISSION_SLUG
     feature_dir.mkdir(parents=True, exist_ok=True)
     (feature_dir / "meta.json").write_text(json.dumps(ACCEPTED_META_FIELDS), encoding="utf-8")
+    record_mission_type(feature_dir)
 
 
 class TestCheckMissionBranch:

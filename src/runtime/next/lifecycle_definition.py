@@ -1003,7 +1003,8 @@ def _require_recorded(mission_dir: Path, definition: MissionDefinition | None) -
     if definition is None:
         raise MissionDefinitionNotFoundError(
             f"MISSION_DEFINITION_NOT_FOUND: {mission_dir.name} records no mission-type definition "
-            f"({mission_dir / FROZEN_DEFINITION_DIRNAME} is absent), so it has no work-package lifecycle to decide by"
+            f"({mission_dir / FROZEN_DEFINITION_DIRNAME} is absent), so it has no work-package lifecycle to decide by. "
+            f"Record the definition it should run: `spec-kitty mission-type record {mission_dir.name} <path>`"
         )
     return definition
 

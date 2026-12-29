@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import typer
 
@@ -69,6 +70,7 @@ from specify_cli.consolidation.preflight_retarget import (
 )
 from specify_cli.consolidation.preflight_acceptance import acceptance_not_recorded_refusal
 from specify_cli.consolidation.preflight_skip_worktree import skip_worktree_landing_refusal
+from specify_cli.consolidation.preflight_work_packages import work_package_lifecycle_refusal
 from specify_cli.consolidation.resolve import set_changed_message
 from specify_cli.consolidation.state import ConsolidationStateReadError, load_state, needs_number_assignment
 from mission_runtime import ActionContextError, MissionArtifactKind, placement_seam, resolve_artifact_surface
@@ -79,6 +81,9 @@ from specify_cli.post_merge.review_artifact_consistency import (
     review_artifact_finding_diagnostic,
     run_review_artifact_consistency_preflight,
 )
+
+if TYPE_CHECKING:
+    from specify_cli.coordination.types import Refused
 
 
 def _effective_delete_branch(delete_branch: bool, lanes_manifest: LanesManifest) -> bool:
@@ -630,6 +635,14 @@ def _refuse_protected_target_override_in_forecast(
 RETARGET_KEY = "retarget"
 
 
+def _refuse_in_forecast(verdict: Refused | None, *, json_output: bool) -> None:
+    """Report an entry preflight's refusal and exit; nothing when it admits the run."""
+    if verdict is None:
+        return
+    _emit_dry_run_error(error_msg=f"{verdict.error_code}: {verdict.message} Next step: {verdict.next_step}", json_output=json_output, error_code=verdict.error_code)
+    raise typer.Exit(1)
+
+
 def _refuse_landing_evidence_in_forecast(
     main_repo: Path, mission_slug: str, lanes_manifest: LanesManifest, *, attested: tuple[str, ...], json_output: bool
 ) -> None:
@@ -639,14 +652,7 @@ def _refuse_landing_evidence_in_forecast(
     except AttestationError as exc:
         _emit_dry_run_error(error_msg=str(exc), json_output=json_output)
         raise typer.Exit(1) from exc
-    if verdict is None:
-        return
-    _emit_dry_run_error(
-        error_msg=f"{verdict.error_code}: {verdict.message} Next step: {verdict.next_step}",
-        json_output=json_output,
-        error_code=verdict.error_code,
-    )
-    raise typer.Exit(1)
+    _refuse_in_forecast(verdict, json_output=json_output)
 
 
 def _entry_preflights_in_forecast(
@@ -666,14 +672,7 @@ def _entry_preflights_in_forecast(
     UN-retargeted manifest, so the recorded target is resolved from ``meta.json`` (falling back to its
     ``target_branch``) while the effective one is the resolved ``--target`` (#6464).
     """
-    unaccepted = acceptance_not_recorded_refusal(main_repo, mission_slug, target_branch=effective_target)
-    if unaccepted is not None:
-        _emit_dry_run_error(
-            error_msg=f"{unaccepted.error_code}: {unaccepted.message} Next step: {unaccepted.next_step}",
-            json_output=json_output,
-            error_code=unaccepted.error_code,
-        )
-        raise typer.Exit(1)
+    _refuse_in_forecast(acceptance_not_recorded_refusal(main_repo, mission_slug, target_branch=effective_target), json_output=json_output)
     recorded_target = _forecast_recorded_target(main_repo, mission_slug, fallback=lanes_manifest.target_branch)
     pair = _forecast_retarget_pair(
         main_repo,
@@ -687,14 +686,7 @@ def _entry_preflights_in_forecast(
     _refuse_protected_target_override_in_forecast(
         main_repo, mission_slug, recorded_target=recorded_target, effective_target=effective_target, json_output=json_output, retarget=pair is not None
     )
-    skip_worktree = skip_worktree_landing_refusal(main_repo, mission_slug, lanes_manifest, target_branch=effective_target)
-    if skip_worktree is not None:
-        _emit_dry_run_error(
-            error_msg=f"{skip_worktree.error_code}: {skip_worktree.message} Next step: {skip_worktree.next_step}",
-            json_output=json_output,
-            error_code=skip_worktree.error_code,
-        )
-        raise typer.Exit(1)
+    _refuse_in_forecast(skip_worktree_landing_refusal(main_repo, mission_slug, lanes_manifest, target_branch=effective_target), json_output=json_output)
     _refuse_landing_evidence_in_forecast(main_repo, mission_slug, lanes_manifest, attested=attest_lost_window, json_output=json_output)
     return pair
 
@@ -743,6 +735,10 @@ def run_dry_run_forecast(
     # below (LANE_STATE, PRIMARY_METADATA) goes through it, mirroring the
     # executor's seam construction in ``_run_lane_based_consolidation``.
     seam = placement_seam(get_main_repo_root(repo_root), resolved_feature)
+    # As in the real run, asked first: a Mission without Work Packages needs no ``lanes.json`` (FR-005).
+    _refuse_in_forecast(
+        work_package_lifecycle_refusal(get_main_repo_root(repo_root), resolved_feature, target_branch=resolved_target_branch), json_output=json_output
+    )
     try:
         # FR-001 (#2185): ``lanes.json`` is a LANE_STATE (PRIMARY-partition)
         # artifact — it lives ONLY on the PRIMARY checkout post-#2106. The

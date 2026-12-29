@@ -50,6 +50,7 @@ from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.consolidation.config import MergeStrategy
 from tests.terminus.conftest import implementer_claim_events, record_evidence_prerequisites
 from tests._meta_write_support import ACCEPTED_META_FIELDS
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.git_repo, pytest.mark.non_sandbox]
 
@@ -117,6 +118,7 @@ def _write_meta(feature_dir: Path) -> None:
         "purpose_context": "merge must integrate lane diffs or fail loudly",
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    record_mission_type(feature_dir)
 
 
 def _write_manifest(feature_dir: Path) -> LanesManifest:

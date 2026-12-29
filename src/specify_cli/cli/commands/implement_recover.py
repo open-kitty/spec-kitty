@@ -35,6 +35,21 @@ def _recover_resolve_context(mission: str | None, json_output: bool) -> tuple[Pa
     return repo_root, mission_slug
 
 
+def _recover_require_lifecycle(repo_root: Path, mission_slug: str) -> None:
+    """Refuse recovery by name, before anything is written, when the Mission records no work-package lifecycle.
+
+    ``implement``'s JSON wrapper turns the printed line into its one error envelope under ``--json``.
+    """
+    from mission_runtime import ActionContextError, MissionArtifactKind, placement_seam
+    from specify_cli.cli.commands._work_package_door import require_work_package_lifecycle
+
+    try:
+        require_work_package_lifecycle(placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.SPEC), "implement --recover")
+    except ActionContextError as exc:
+        console.print(f"Error: {exc}", markup=False, soft_wrap=True)
+        raise typer.Exit(1) from None
+
+
 def _recover_emit_no_action_result(json_output: bool) -> None:
     """Report that the scan found nothing to recover (T011 branch 2)."""
     if json_output:
@@ -124,6 +139,9 @@ def _run_recover_mode(
     from specify_cli.coordination.surface_resolver import materialize_coord_surface_for_write
 
     repo_root, mission_slug = _recover_resolve_context(mission, json_output)
+
+    # FR-005: a Mission without Work Packages, or without a readable definition, has no session to recover.
+    _recover_require_lifecycle(repo_root, mission_slug)
 
     # Recovery can write worktrees and status. Make a declared local coordination
     # branch readable before the status scan; the materializer is a no-op for

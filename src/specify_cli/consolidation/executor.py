@@ -114,6 +114,7 @@ from specify_cli.consolidation.entry_preflight import (
     _refuse_landing_evidence_or_continue,
     _refuse_skip_worktree_landing_or_continue,
     _refuse_unaccepted_mission_or_continue,
+    _refuse_without_work_package_lifecycle_or_continue,
     _require_lanes_json_naming_mission_branch,
     _resolve_run_status_dir,
     _synthesize_no_lane_manifest,
@@ -1071,6 +1072,8 @@ def _run_lane_based_consolidation(
     # WRITE accessor (ruling Q4, FR-003), never from a read resolver: this is where
     # the done bookkeeping and the status reads land.
     seam = placement_seam(main_repo, mission_slug)
+    # FR-005: the done bookkeeping needs the Mission's recorded lifecycle; ask before anything is written.
+    _refuse_without_work_package_lifecycle_or_continue(main_repo, mission_slug, target_override)
     # #5406: ``consolidate --abort`` keeps its coordination teardown, so rematerialize the
     # coordination worktree first; the seam then resolves placement against it. This only
     # checks out the existing local coordination branch in a worktree (no commit, no ref move),

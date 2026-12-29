@@ -29,6 +29,7 @@ from specify_cli.status import EVENTS_FILENAME, EventPersistenceError, StoreErro
 from specify_cli.status import normalize_wp_id, parse_review_result_json, refuse_seed_shaped_identity
 
 if TYPE_CHECKING:
+    from runtime.next.lifecycle_definition import RecordedLifecycle
     from specify_cli.status import MissionStatus
     from specify_cli.status.read_surface import StatusReadSurface
 
@@ -867,6 +868,7 @@ def _collect_status_validation_findings(feature_dir: Path, result: Any) -> bool:
         validate_event_schema,
         validate_materialization_drift,
         validate_timestamp_continuity,
+        validate_transition_legality,
     )
 
     history_findings = _committed_history_findings(feature_dir)
@@ -880,10 +882,13 @@ def _collect_status_validation_findings(feature_dir: Path, result: Any) -> bool:
 
         status_events = [event.to_dict() for event in read_events(feature_dir)]
 
+        # A log with no Work Package transition needs no lifecycle: a Mission without Work Packages is clean.
+        lifecycle = _recorded_lifecycle_or_finding(feature_dir, result) if status_events else None
         for event in status_events:
-            result.errors.extend(validate_event_schema(event))
+            result.errors.extend(validate_event_schema(event, lifecycle))
 
-        result.errors.extend(_transition_legality_findings(feature_dir, status_events))
+        if lifecycle is not None:
+            result.errors.extend(validate_transition_legality(status_events, lifecycle))
         result.errors.extend(validate_done_evidence(status_events))
         # Clock-skew ordering anomalies are warnings, not errors (spec-kitty#4941):
         # the reducer re-orders them correctly, but the log's timestamps are out
@@ -900,24 +905,23 @@ def _collect_status_validation_findings(feature_dir: Path, result: Any) -> bool:
     return True
 
 
-def _transition_legality_findings(feature_dir: Path, status_events: list[dict[str, Any]]) -> list[str]:
-    """Each transition checked against the Mission's recorded lifecycle; one finding when it has none to check by.
+def _recorded_lifecycle_or_finding(feature_dir: Path, result: Any) -> RecordedLifecycle | None:
+    """The lifecycle the log's transitions are checked by; without one, ``None`` and one finding that says why.
 
-    A log with no Work Package transition has none to check: a Mission without Work
-    Packages (FR-005) is clean. Transitions recorded in such a Mission, or in one whose
-    record cannot be read, have no lifecycle they can be legal under: that is reported by
-    its code, never read as clean.
+    A warning for a Mission that recorded no definition or no lifecycle: its log may be sound
+    history an earlier release wrote, and nothing in it can be checked or repaired now (FR-005).
+    An error for a record that was altered or cannot be read.
     """
     from runtime.next.lifecycle_definition import MissionHasNoWorkPackagesError
-    from specify_cli.status import TransitionError, resolve_work_package_lifecycle, validate_transition_legality
+    from runtime.next.mission_definition import MissionDefinitionNotFoundError
+    from specify_cli.status import TransitionError, resolve_work_package_lifecycle
 
-    if not status_events:
-        return []
     try:
-        lifecycle = resolve_work_package_lifecycle(feature_dir)
+        return resolve_work_package_lifecycle(feature_dir)
     except (TransitionError, MissionHasNoWorkPackagesError) as exc:
-        return [f"Transition legality not checked: {exc}"]
-    return validate_transition_legality(status_events, lifecycle)
+        unrecorded = isinstance(exc, MissionHasNoWorkPackagesError) or isinstance(exc.__cause__, MissionDefinitionNotFoundError)
+        (result.warnings if unrecorded else result.errors).append(f"Transition legality not checked: {exc}")
+        return None
 
 
 def _committed_history_findings(feature_dir: Path) -> list[str]:

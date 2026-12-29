@@ -4,8 +4,8 @@ Driven through the real ``agent tasks move-task`` CLI against a real git reposit
 (the #4899 harness: one WP driven event by event into ``in_review``), with the
 Mission's definition recorded the way ``agent mission create`` records it:
 
-* the Open Packs foundation software-dev (#502), whose lifecycle declares every
-  incumbent move, accepts the review loop's moves (the positive control);
+* the Open Packs foundation software-dev (#502), whose lifecycle declares the
+  review loop's edges, accepts the review loop's moves (the positive control);
 * the same definition with the edge ``in_review -> planned`` and the review step's
   move along it removed refuses that move by name and writes nothing (SC-001's
   control: the lifecycle is actually read);
@@ -22,8 +22,7 @@ Mission's definition recorded the way ``agent mission create`` records it:
 A rollback the CLI forces for the wire contract (``in_review -> planned``) is not
 used for the guard case: force bypasses guards, as it always has.
 
-A Mission recorded without a lifecycle keeps Core's incumbent machine; its ratchets
-are ``tests/status/test_transitions.py`` and ``tests/specify_cli/status/test_wp_state.py``.
+A Mission recorded without a lifecycle makes no move at all: ``tests/next/test_absence_means_none.py``.
 """
 
 from __future__ import annotations

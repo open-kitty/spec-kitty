@@ -206,6 +206,13 @@ class TestValidateEventSchema:
         findings = validate_event_schema(event)
         assert not any("review_ref" in f for f in findings)
 
+    @pytest.mark.parametrize(("force", "from_lane", "flagged"), [(True, "approved", False), (False, "approved", True), (True, "for_review", True)])
+    def test_a_forced_rewind_needs_a_review_ref_only_across_an_undeclared_edge(self, force, from_lane, flagged):
+        """The writer's own rule: the foundation lifecycle declares ``approved -> in_progress``, not ``for_review -> in_progress``."""
+        event = _make_event(from_lane=from_lane, to_lane="in_progress", force=force, reason="rework")
+        findings = validate_event_schema(event, foundation_lifecycle())
+        assert any("without review_ref" in f for f in findings) is flagged
+
     def test_extra_fields_not_flagged(self):
         """Forward compatibility: extra fields should NOT produce findings."""
         event = _make_event(custom_field="extra-data", future_version=2)

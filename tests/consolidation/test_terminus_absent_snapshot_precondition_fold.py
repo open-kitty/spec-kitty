@@ -52,6 +52,7 @@ from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.consolidation.config import MergeStrategy
 from tests._meta_write_support import ACCEPTED_META_FIELDS
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox]
 
@@ -107,6 +108,7 @@ def _write_meta(feature_dir: Path) -> None:
         "purpose_context": ("a WP declared in lanes.json but absent from the reduced status snapshot must refuse, not pass vacuously"),
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    record_mission_type(feature_dir)
 
 
 def _write_manifest(feature_dir: Path) -> LanesManifest:

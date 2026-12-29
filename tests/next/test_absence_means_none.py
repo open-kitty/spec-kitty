@@ -28,7 +28,9 @@ from typing import Any
 import pytest
 import yaml
 
+from specify_cli.status.models import Lane, StatusEvent
 from tests._support.mission_definition import PINNED_DEFINITIONS
+from tests._support.status_seed import seed_status_events
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.slow, pytest.mark.timeout(600)]
 
@@ -114,8 +116,13 @@ def mission(tmp_path: Path) -> tuple[Path, dict[str, str], str]:
     return repo, env, slug
 
 
-def test_a_mission_without_work_packages_runs_its_steps_to_end(mission: tuple[Path, dict[str, str], str]) -> None:
+@pytest.mark.parametrize("with_files", [False, True], ids=["no-files", "work-package-files-on-disk"])
+def test_a_mission_without_work_packages_runs_its_steps_to_end(mission: tuple[Path, dict[str, str], str], with_files: bool) -> None:
     repo, env, slug = mission
+    if with_files:
+        _author_work_package_files(repo, slug)
+        _git(repo, "add", "-A")
+        _git(repo, "commit", "-qm", "files")
     issued = []
     for _ in range(len(_STEPS) + 1):
         proc = _run(repo, env, "next", "--agent", "claude", "--mission", slug, "--json", "--result", "success")
@@ -224,6 +231,34 @@ def test_status_validate_finds_no_illegal_transition_in_a_mission_without_work_p
     _run(repo, env, "agent", "status", "materialize", "--mission", slug, "--json")
     proc = _run(repo, env, "agent", "status", "validate", "--mission", slug, "--json")
     assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+def test_status_validate_warns_about_history_it_has_no_lifecycle_to_check_by(tmp_path: Path) -> None:
+    """A Mission landed before definitions were recorded keeps sound history: validation says it was not checked, and passes."""
+    repo, env = _project(tmp_path)
+    mission_dir = repo / "kitty-specs" / "old-mission"
+    mission_dir.mkdir(parents=True)
+    (mission_dir / "meta.json").write_text(json.dumps({"mission_slug": "old-mission", "mission_type": "software-dev"}), encoding="utf-8")
+    event = StatusEvent(
+        event_id="01HXYZ0000000000000000000A",
+        mission_slug="old-mission",
+        wp_id="WP01",
+        from_lane=Lane.PLANNED,
+        to_lane=Lane.CLAIMED,
+        at="2026-02-08T12:00:00+00:00",
+        actor="claude",
+        force=False,
+        execution_mode="worktree",
+    )
+    seed_status_events(mission_dir, [event], record_definition=False)
+    _run(repo, env, "agent", "status", "materialize", "--mission", "old-mission", "--json")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "old")
+
+    proc = _run(repo, env, "agent", "status", "validate", "--mission", "old-mission", "--json")
+
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "MISSION_DEFINITION_NOT_FOUND" in str(_json(proc.stdout)["warnings"]), proc.stdout
 
 
 def _add(repo: Path, env: dict[str, str], source: Path) -> subprocess.CompletedProcess[str]:

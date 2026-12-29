@@ -28,6 +28,7 @@ from specify_cli.cli.commands.consolidate import _run_lane_based_consolidation
 from specify_cli.consolidation.config import MergeStrategy
 from specify_cli.lanes.compute import lane_created_branch
 from tests._meta_write_support import ACCEPTED_META_FIELDS
+from tests._support.mission_definition import record_mission_type
 from tests.lane_test_utils import commit_branch_implementation, create_lane_branches
 from tests._support.git_cli import real_git_command
 from tests.consolidation.executor_family import patch_executor_family
@@ -82,6 +83,7 @@ def _drive_merge(tmp_path: Path, slug: str, *, refresh_returncode: int = 0):
     # #8176: a Mission no ref records is refused by the placement seam; record this one.
     meta = {"mission_slug": slug, "mission_type": "software-dev", "target_branch": "main", **ACCEPTED_META_FIELDS}
     (feature_dir / "meta.json").write_text(json.dumps(meta) + "\n", encoding="utf-8")
+    record_mission_type(feature_dir)
     _write_wp_file(feature_dir, "WP01")
     _run(["git", "-C", str(tmp_path), "add", "kitty-specs"])
     _run(["git", "-C", str(tmp_path), "commit", "-m", "plan the mission"])

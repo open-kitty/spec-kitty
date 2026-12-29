@@ -124,7 +124,8 @@ Nothing is copied when supplying refuses.
 | `MISSION_DEFINITION_SUPPLY_UNSAFE` | The archive or directory holds an absolute path, a `..` path, a link, a device or a pipe, or a link that leaves the supplied directory. |
 | `MISSION_DEFINITION_UNSUPPORTED_FIELD` | The definition, its lifecycle or one of its guards declares a field Spec Kitty does not execute, for example a retired `requires_inputs`. The message names the field. |
 | `LIFECYCLE_NOT_RECORDABLE` | The lifecycle has a state, an initial state or an edge Spec Kitty's status log cannot record yet (see the limitations below). The message names it. |
-| `LIFECYCLE_REFERENCE_UNRESOLVED` | A lifecycle or guard the definition references has no file in it, one id is named from two packs, or a step declares `work_package_moves` or `completes_when` with no lifecycle. |
+| `LIFECYCLE_REFERENCE_UNRESOLVED` | A lifecycle or guard the definition references has no file in it, or one id is named from two packs. |
+| `WORK_PACKAGE_LIFECYCLE_MISSING` | A step declares `work_package_moves` or `completes_when` and the definition declares no `work_package_lifecycle`. The message names the steps. |
 | `LIFECYCLE_INITIAL_NOT_A_STATE`, `LIFECYCLE_STATE_UNKNOWN`, `LIFECYCLE_EDGE_UNKNOWN`, `LIFECYCLE_EDGE_AMBIGUOUS`, `LIFECYCLE_TERMINAL_HAS_EXIT` | The lifecycle, or a step's moves or completion condition, contradicts itself: an initial state, state or edge that is not declared, two transitions on one edge, or a transition out of a terminal state. The message names the state or edge. |
 | `GUARD_BUILTIN_UNKNOWN` | A guard is implemented by a `builtin:` Spec Kitty does not have. |
 | `GUARD_ASSET_MISSING` | A guard names an `asset:` the pack does not carry. |

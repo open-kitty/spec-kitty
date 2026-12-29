@@ -68,6 +68,7 @@ from specify_cli.consolidation.preflight_retarget import (
 )
 from specify_cli.consolidation.preflight_acceptance import acceptance_not_recorded_refusal
 from specify_cli.consolidation.preflight_skip_worktree import skip_worktree_landing_refusal
+from specify_cli.consolidation.preflight_work_packages import work_package_lifecycle_refusal
 from specify_cli.consolidation.state import (
     ConsolidationState,
     get_state_path,
@@ -611,6 +612,20 @@ def _refuse_unaccepted_mission_or_continue(main_repo: Path, mission_slug: str, t
     console.print(f"Error: {verdict.error_code}: {verdict.message}", markup=False, soft_wrap=True)
     console.print(f"  Next step: {verdict.next_step}", markup=False, soft_wrap=True)
     console.print(_protected_refusal_footer(False), markup=False)
+    raise typer.Exit(1)
+
+
+def _refuse_without_work_package_lifecycle_or_continue(main_repo: Path, mission_slug: str, target_branch: str | None = None) -> None:
+    """FR-005: refuse, before anything is written or any branch moves, a Mission whose record gives its Work Packages no lifecycle.
+
+    The verdict is :func:`~specify_cli.consolidation.preflight_work_packages.work_package_lifecycle_refusal`,
+    which the ``--dry-run`` forecast reads too.
+    """
+    verdict = work_package_lifecycle_refusal(main_repo, mission_slug, target_branch=target_branch)
+    if verdict is None:
+        return
+    console.print(f"Error: {verdict.error_code}: {verdict.message}", markup=False, soft_wrap=True)
+    console.print(f"  Next step: {verdict.next_step}", markup=False, soft_wrap=True)
     raise typer.Exit(1)
 
 

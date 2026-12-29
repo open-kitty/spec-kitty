@@ -3,7 +3,7 @@
 Driven through ``next`` (query and advance) and ``move-task`` against real git
 repositories whose Missions record the Open Packs foundation ``software-dev``
 (#502, with its work-package lifecycle), the same definition with its steps
-renamed ``build`` and ``inspect`` (US2), and Missions recorded without a lifecycle:
+renamed ``build`` and ``inspect`` (US2):
 
 * a Work Package's activity is the first step whose declared moves leave its
   standing (D3): implement for a claimable or in-progress package, review for a
@@ -11,21 +11,16 @@ renamed ``build`` and ``inspect`` (US2), and Missions recorded without a lifecyc
   boards, so no step id selects behaviour;
 * a package is handed out only from an entry state the step's verb starts from, so a
   blocked package is not (``agent action implement`` refuses it), and a step whose only
-  packages are held answers that it is in progress, as the incumbent does;
+  packages are held answers that it is in progress;
 * a step is left only when every package stands in its ``completes_when`` (D4):
   implement is not left while a package is in progress (US1-4), and is left once
   every package is handed off;
 * a step-renamed definition's lifecycle is the one ``move-task`` reads: removing
   an edge and the inspect step's move along it refuses that move (SC-001's control);
-* the foundation lifecycle accepts every move Core's incumbent machine accepts, and
-  refuses the incumbent's refusals (the edge sets are equal, the guards agree);
 * what this Core cannot record (Crossroads research-inquiry) is refused by name, and
   a Mission with no Work Packages (a literary one) runs its steps with no board.
 
-Missions recorded without a lifecycle keep the incumbent reading; their ratchets are
-``test_finalized_task_routing.py``, ``test_next_dependency_wedge_5669.py``,
-``tests/runtime/next/test_advance_guard_*.py`` and
-``test_runtime_bridge_cancel_provenance.py``.
+A Mission recorded without a lifecycle has no Work Packages: ``test_absence_means_none.py``.
 """
 
 from __future__ import annotations
@@ -181,7 +176,7 @@ def test_a_board_every_step_has_completed_goes_to_acceptance(tmp_path: Path, mis
 def test_a_blocked_work_package_is_not_handed_out(tmp_path: Path, mission_type: str) -> None:
     """The implementation step declares ``blocked -> in_progress``, but its verb (``agent action implement``)
     starts a package only from the initial state and refuses a blocked one, so ``next`` neither names the
-    step for a blocked board nor hands the package out: the answer is the incumbent's, word for word."""
+    step for a blocked board nor hands the package out: the answer says the step is in progress."""
     build = _STEP_NAMES[mission_type][0]
     repo = _repo(tmp_path)
     _feature_dir, mission_slug = _mission(repo, {"WP01": Lane.BLOCKED}, mission_type)
@@ -199,7 +194,7 @@ def test_a_blocked_work_package_is_not_handed_out(tmp_path: Path, mission_type: 
 @pytest.mark.parametrize("mission_type", [_SOFTWARE_DEV, _RENAMED], ids=["software-dev", "renamed-dev"])
 def test_a_package_held_in_review_is_reported_in_progress(tmp_path: Path, mission_type: str) -> None:
     """A package the review step's own move took to ``in_review`` is held by its reviewer: the advancing
-    loop says the step is in progress, as the incumbent does, never that a lost race hid the package."""
+    loop says the step is in progress, never that a lost race hid the package."""
     inspect = _STEP_NAMES[mission_type][1]
     repo = _repo(tmp_path)
     _feature_dir, mission_slug = _mission(repo, {"WP01": Lane.IN_REVIEW}, mission_type)

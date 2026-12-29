@@ -39,6 +39,7 @@ import typer
 
 from specify_cli.frontmatter import write_frontmatter
 from tests._meta_write_support import ACCEPTED_META_FIELDS
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -109,6 +110,7 @@ def _build_coord_deleted_mission(repo_root: Path) -> Path:
         ),
         encoding="utf-8",
     )
+    record_mission_type(feature_dir)
     (feature_dir / "spec.md").write_text("# Spec\n", encoding="utf-8")
     (feature_dir / "plan.md").write_text("# Plan\n", encoding="utf-8")
 

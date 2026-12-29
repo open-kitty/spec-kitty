@@ -1,23 +1,20 @@
 """The seven builtin guards of the packs contract (``guard.schema.json``), as Core evaluates them.
 
-Each builtin keeps today's predicate, so a Mission behaves as it does under Core's
-incumbent work-package machine (``status.wp_state``), and calls it rather than
-restating it where the predicate is a function there:
+They run only where a Mission's recorded lifecycle names them. Where ``status.wp_state``
+holds the predicate as a function, the builtin calls it rather than restating it:
 
-* ``transition-context-complete``: an actor (``wp_state._has_actor``, as ``PlannedState``
-  and ``ForReviewState`` check it); a workspace on ``start`` (as ``ClaimedState`` checks it);
-  a reason on ``reset`` (as ``InProgressState`` checks it).
+* ``transition-context-complete``: an actor (``wp_state._has_actor``); a workspace on
+  ``start``; a reason on ``reset``.
 * ``dependency-ready``: ``DependencyReadiness.satisfied``, passing when no verdict is
-  supplied, as ``PlannedState`` / ``ClaimedState`` do (fail-open, C-004). This is the S1 interim.
-* ``implementation-ready``: subtasks complete and implementation evidence present
-  (``InProgressState``, the move to review), and, when the caller read it, a change to the
-  Work Package's ``owned_files`` in its recorded work window (:attr:`GuardInputs.owned_change`,
-  ``consolidation.wp_evidence.owned_change_verdict``): none found fails
-  (``IMPLEMENTATION_MISSING``); a window that cannot be read or computed, or ownership that
-  cannot be resolved, is indeterminate. This carries the guarantee of the interim
-  ``IMPLEMENTATION_MISSING`` check (FR-025).
+  supplied (fail-open, C-004). This is the S1 interim.
+* ``implementation-ready``: subtasks complete and implementation evidence present, and, when
+  the caller read it, a change to the Work Package's ``owned_files`` in its recorded work
+  window (:attr:`GuardInputs.owned_change`, ``consolidation.wp_evidence.owned_change_verdict``):
+  none found fails (``IMPLEMENTATION_MISSING``); a window that cannot be read or computed, or
+  ownership that cannot be resolved, is indeterminate. This carries the guarantee of the
+  interim ``IMPLEMENTATION_MISSING`` check (FR-025).
 * ``review-approved``: ``wp_state._check_in_review_approval`` on a move out of ``in_review``,
-  ``wp_state._check_reviewer_approval`` on any other move. Today's predicate only: there is
+  ``wp_state._check_reviewer_approval`` on any other move. There is
   no independence check at the move (spec C-007); independence stays at consolidation (#6715).
 * ``review-ref``: ``wp_state.has_review_ref``.
 * ``review-independent`` (packs contract 0.1.0-rc.8): every reviewer of the work package is
@@ -30,8 +27,8 @@ restating it where the predicate is a function there:
   ``guards.context.pre_review_verdict``): new failures fail, a clean run passes, anything
   else (no record, a skip, no coverage) is indeterminate.
 
-Only ``review-independent`` reads a role, as the config's separation rule names it. The only state name one reads is ``in_review`` in
-``review-approved``, which is how today's machine chooses between its two approval
+Only ``review-independent`` reads a role, as the config's separation rule names it. The only
+state name one reads is ``in_review`` in ``review-approved``, to choose between the two approval
 predicates; the only event names are ``start`` and ``reset``, the moves
 ``transition-context-complete`` asks a workspace and a reason of.
 """
@@ -86,8 +83,8 @@ def _non_blank(value: str | None) -> bool:
     return bool(value and value.strip())
 
 
-def _incumbent_context(inputs: GuardInputs) -> GuardContext:
-    """The incumbent predicates' input shape, carrying the facts they read."""
+def _predicate_context(inputs: GuardInputs) -> GuardContext:
+    """The ``wp_state`` predicates' input shape, carrying the facts they read."""
     return GuardContext(
         actor=inputs.actor,
         workspace_context=inputs.workspace_context,
@@ -103,7 +100,7 @@ def _incumbent_context(inputs: GuardInputs) -> GuardContext:
 def transition_context_complete(inputs: GuardInputs) -> BuiltinVerdict:
     """An actor on every move; a workspace on ``start``; a reason on ``reset``."""
     edge = inputs.edge
-    if not _has_actor(_incumbent_context(inputs)):
+    if not _has_actor(_predicate_context(inputs)):
         return _failed("Transition requires actor identity")
     if edge.event == START_EVENT and not _non_blank(inputs.workspace_context):
         return _failed(f"Transition {edge.source} -> {edge.target} requires workspace context")
@@ -139,7 +136,7 @@ def implementation_ready(inputs: GuardInputs) -> BuiltinVerdict:
 
 def review_approved(inputs: GuardInputs) -> BuiltinVerdict:
     """A recorded approval: today's predicate, with no independence check (spec C-007)."""
-    context = _incumbent_context(inputs)
+    context = _predicate_context(inputs)
     if inputs.edge.source == Lane.IN_REVIEW.value:
         ok, error = _check_in_review_approval(context)
     else:

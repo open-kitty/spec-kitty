@@ -26,6 +26,7 @@ from specify_cli.git.sparse_checkout import (
 )
 from specify_cli.consolidation import entry_preflight
 from tests._meta_write_support import ACCEPTED_META_FIELDS
+from tests._support.mission_definition import record_mission_type
 
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -62,6 +63,7 @@ def _init_git_repo(repo: Path) -> None:
         ),
         encoding="utf-8",
     )
+    record_mission_type(mission_dir)
     (repo / "README.md").write_text("init\n")
     _run(["git", "-C", str(repo), "add", "."])
     _run(["git", "-C", str(repo), "commit", "-m", "init"])
