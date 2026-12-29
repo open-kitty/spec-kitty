@@ -45,6 +45,7 @@ from runtime.next._internal_runtime import (
 from runtime.next._internal_runtime.engine import MissionRunRef
 from runtime.next._internal_runtime.events import RuntimeEventEmitter
 from runtime.next.decision import DecisionKind
+from tests._support.mission_definition import record_mission_type, write_definition
 from tests.runtime._next_mission_scaffold import direct_on_main_meta, init_git_repo
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -108,6 +109,7 @@ def _feature_dir(tmp_path: Path) -> Path:
     feature_dir = tmp_path / "kitty-specs" / SLUG
     feature_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text(json.dumps(direct_on_main_meta("terminal-gate", mission_id="01KT3YBDABCDEFGHIJKLMNOP")), encoding="utf-8")
+    record_mission_type(feature_dir, source=write_definition(tmp_path / "definition", "terminal-gate", ("only",)))
     return feature_dir
 
 
