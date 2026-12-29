@@ -33,9 +33,9 @@ EXCEPTION (FIX-M2-03): :func:`_guard_agent_ownership`'s
 one-off behaviour change, not a pure-parity reproduction. See that function's
 docstring for the full rationale.
 
-EXCEPTION (#5447): :func:`_guard_done_exit` is a third INTENTIONAL behaviour
-change, not a pure-parity reproduction. An unforced move out of the terminal
-``done`` lane used to exit 0 as a forced "backward rewind"; it is now refused.
+EXCEPTION (#5447): :func:`_guard_lifecycle_edge` is a third INTENTIONAL behaviour
+change, not a pure-parity reproduction: a move the Mission's recorded lifecycle does
+not declare, any exit from a terminal ``done`` included, is refused, forced or not.
 The guard sits immediately before :func:`_guard_rejected_verdict` so it also
 gates the two durable proceed persists (:func:`override_persist_signal` and
 :func:`arbiter_persist_signal` evaluate the guards that precede their
@@ -305,6 +305,15 @@ def _wire_contract_allows_force_free(
     return bool(_wire_validate(candidate).valid)
 
 
+def _planned_hops(old_lane: str, target_lane: str, *, force: bool) -> list[str]:
+    """The lanes the move is written through: a forced move is one hop, an unforced one walks forward lane by lane.
+
+    The plan and :func:`_guard_lifecycle_edge` both read it, so the edges the guard judges
+    are the edges the plan emits.
+    """
+    return [resolve_lane_alias(target_lane)] if force else _lane_targets_for_emit(old_lane, target_lane)
+
+
 def build_transition_plan(
     *,
     old_lane: str,
@@ -437,9 +446,7 @@ def build_transition_plan(
     if emit_review_ref is None and emit_force and requires_review_ref(old_lane, canonical_lane):
         emit_review_ref = OPERATOR_REWIND_SENTINEL
 
-    transition_targets = [canonical_lane]
-    if not emit_force:
-        transition_targets = _lane_targets_for_emit(old_lane, canonical_lane)
+    transition_targets = _planned_hops(old_lane, canonical_lane, force=emit_force)
 
     return TransitionPlan(
         canonical_lane=canonical_lane,
@@ -821,36 +828,10 @@ def _guard_planned_rollback(req: MoveTaskRequest) -> RefuseExit1 | None:
     return None
 
 
-def _done_exit_message(task_id: str, target_lane: str, mission_slug: str | None) -> str:
-    """Refusal text for an unforced move out of ``done`` (#5447).
-
-    Names the WP, ``done``, the requested target, the forced command for that
-    target (``planned`` keeps ``--review-feedback-file``: a forced rollback to
-    ``planned`` without feedback is still refused) and ``mission reopen`` for a
-    merged mission. ``<mission>`` stands in when the slug is unknown.
-    """
-    target = resolve_lane_alias(target_lane)
-    feedback = " --review-feedback-file <file>" if target == Lane.PLANNED else ""
-    mission = mission_slug or "<mission>"
-    return (
-        f"❌ Cannot move {task_id} from 'done' to '{target}' without --force: "
-        "'done' is a terminal lane, and leaving it needs an explicit force.\n\n"
-        "To rework this work package deliberately, run:\n"
-        f'  spec-kitty agent tasks move-task {task_id} --mission {mission} --to {target}{feedback} --force --note "<why>"\n\n'
-        "For a merged mission, reopen it first (this does not move work package lanes):\n"
-        f'  spec-kitty mission reopen {mission} --reason "<why>"'
-    )
-
-
-def _feedback_usable(req: MoveTaskRequest) -> bool:
-    """True when ``--review-feedback-file`` names an existing, non-empty file."""
-    return req.feedback_provided and req.feedback_exists and req.feedback_is_file and bool((req.feedback_content or "").strip())
-
-
 def _guard_lifecycle_edge(req: MoveTaskRequest) -> RefuseExit1 | None:
     """Refuse a move along an edge the Mission's recorded lifecycle does not declare (FR-003).
 
-    Every hop the plan would emit (:func:`_lane_targets_for_emit`) must be an edge of
+    Every hop the plan would emit (:func:`_planned_hops`) must be an edge of
     the lifecycle. It runs before any guard whose proceed arm persists anything, so a
     refused move writes nothing, and before :func:`build_transition_plan` adds the
     wire contract's force to a rollback, which must not bridge a missing edge. A
@@ -864,7 +845,7 @@ def _guard_lifecycle_edge(req: MoveTaskRequest) -> RefuseExit1 | None:
     source = resolve_lane_alias(req.old_lane)
     if resolve_lane_alias(req.target_lane) == source:
         return None  # an alias of the current lane collapses to no move
-    for target in _lane_targets_for_emit(req.old_lane, req.target_lane):
+    for target in _planned_hops(req.old_lane, req.target_lane, force=req.force):
         if not lifecycle_allows_edge(lifecycle, source, target):
             onward = ", ".join(f"--to {edge_target}" for _edge_source, edge_target in lifecycle.edges_from(source)) or "none"
             return RefuseExit1(
@@ -896,45 +877,6 @@ def _events_records_unforced(source: str, target: str) -> bool:
 
     probe = StatusTransitionPayload.model_construct(from_lane=_EventsLane(source), to_lane=_EventsLane(target), force=False, reason="probe", review_ref="probe")
     return _events_validate(probe).valid
-
-
-def _guard_done_exit(req: MoveTaskRequest) -> RefuseExit1 | None:
-    """Refuse an unforced move out of ``done`` before anything is recorded (#5447).
-
-    ``done`` is terminal, so every exit needs ``--force``. Without it,
-    :func:`build_transition_plan` used to promote the move to a forced
-    "backward rewind" and the command exited 0.
-
-    The condition is the old promotion condition for a ``done`` source
-    (unforced and :func:`_is_backward_transition`), so ``done -> blocked``,
-    ``done -> canceled`` and ``done -> done`` are not matched and keep today's
-    pipeline refusal.
-
-    It sits immediately BEFORE :func:`_guard_rejected_verdict`: the shell fires
-    the review-override persist when :func:`override_persist_signal` clears the
-    guards preceding that position, so a later slot would write override
-    evidence for a move this guard then refuses.
-
-    Planned carve-out: a ``done -> planned`` move without usable feedback is
-    left to :func:`_guard_feedback_file` and :func:`_guard_planned_rollback`,
-    whose texts (spec-kitty#4689) stay byte-stable.
-
-    A Mission with a recorded lifecycle is left to :func:`_guard_lifecycle_edge`: ``done``
-    has no exit there, forced or not (FR-009, DM 01MASVE6ABTG14NRCDNFDK1V94), so this
-    refusal's forced command would itself be refused.
-    """
-    from runtime.next.lifecycle_definition import LegacyLifecycle  # noqa: PLC0415 -- the runtime package loads this one
-
-    if req.lifecycle is not None and not isinstance(req.lifecycle, LegacyLifecycle):
-        return None
-    if req.force or resolve_lane_alias(req.old_lane) != Lane.DONE:
-        return None
-    target = resolve_lane_alias(req.target_lane)
-    if not _is_backward_transition(Lane.DONE, target):
-        return None
-    if target == Lane.PLANNED and not _feedback_usable(req):
-        return None
-    return RefuseExit1(_done_exit_message(req.task_id, req.target_lane, req.mission_slug))
 
 
 def _snapshot_unchecked_subtasks(req: MoveTaskRequest) -> tuple[str, ...] | None:
@@ -1033,7 +975,6 @@ _GUARDS = (
     _guard_unsupported_skip_metadata,
     _guard_protected_branch,
     _guard_agent_ownership,
-    _guard_done_exit,
     _guard_lifecycle_edge,
     _guard_rejected_verdict,
     _guard_feedback_file,

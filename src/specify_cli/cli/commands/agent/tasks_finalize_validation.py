@@ -55,9 +55,9 @@ _FORWARD_ORDER: list[str] = [
 def _is_backward_transition(current_lane: str, target_lane: str) -> bool:
     """Return True iff target precedes current in the canonical forward order.
 
-    Purely directional; it does not encode terminal-lane exit semantics. An
-    unforced ``move-task`` out of ``done`` is refused by the decision guard
-    ``_guard_done_exit``, and ``build_transition_plan`` never promotes a
+    Purely directional; it does not encode terminal-lane exit semantics. A
+    ``move-task`` out of ``done`` is refused by the decision guard
+    ``_guard_lifecycle_edge`` unless the Mission's lifecycle declares it, and ``build_transition_plan`` never promotes a
     ``done`` source to a forced move (#5447). Lanes outside ``_FORWARD_ORDER``
     (``blocked``, ``canceled``) always return False.
     """

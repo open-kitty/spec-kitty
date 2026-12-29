@@ -835,7 +835,7 @@ def done_move_evidence(repo_root: Path, mission_slug: str, planning_feature_dir:
     from .reducer import reduce  # noqa: PLC0415
     from .transitions import edge_guarded_by  # noqa: PLC0415
 
-    if not edge_guarded_by(_resolve_work_package_lifecycle(planning_feature_dir), Lane.APPROVED, Lane.DONE, "implementation-ready"):
+    if not edge_guarded_by(resolve_work_package_lifecycle(planning_feature_dir), Lane.APPROVED, Lane.DONE, "implementation-ready"):
         return {}
     events = read_status_events(resolve_status_read(repo_root, mission_slug))
     work_packages = reduce(events).work_packages

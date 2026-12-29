@@ -175,7 +175,7 @@ def _check_recorded_move(
     facts: _MoveFacts,
 ) -> tuple[bool, str | None]:
     """A move in a Mission with a recorded lifecycle: integrity, then edge, then the edge's guards."""
-    refusal = integrity_refusal(source, target, ctx, edge_declared=(source.value, target.value) in lifecycle.edges)
+    refusal = integrity_refusal(source, target, ctx)
     if refusal is not None:
         return False, refusal
     if target.value not in lifecycle.state_ids:
@@ -279,14 +279,7 @@ def _implemented_by(lifecycle: RecordedLifecycle, entry: GuardEntry) -> str:
 
 
 def edge_guarded_by(lifecycle: RecordedLifecycle, from_lane: str, to_lane: str, builtin: str) -> bool:
-    """Whether the lifecycle's ``from_lane -> to_lane`` edge names a guard implemented by ``builtin:<builtin>``.
-
-    ``False`` for a Mission without a recorded lifecycle (its incumbent machine names no guard file).
-    """
-    from runtime.next.lifecycle_definition import LegacyLifecycle  # noqa: PLC0415 -- the runtime package loads the CLI one
-
-    if isinstance(lifecycle, LegacyLifecycle):
-        return False
+    """Whether the lifecycle's ``from_lane -> to_lane`` edge names a guard implemented by ``builtin:<builtin>``."""
     edge = lifecycle.edges.get((resolve_lane_alias(from_lane), resolve_lane_alias(to_lane)))
     return edge is not None and any(_implemented_by(lifecycle, entry) == f"builtin:{builtin}" for entry in edge.guards)
 

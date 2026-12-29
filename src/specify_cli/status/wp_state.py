@@ -94,20 +94,6 @@ def has_review_ref(review_ref: object) -> bool:
     return isinstance(review_ref, str) and bool(review_ref.strip())
 
 
-def review_ref_required_message(source: Lane, target: Lane) -> str:
-    """The refusal for a forced review rewind across an undeclared edge that cites no review feedback (#6514).
-
-    Kept as a plain interpolated sentence rather than a ``str.format`` template keyed on
-    lane operands: the worktree-name gate reads a ``.format(...)`` whose arguments are
-    lane-shaped as a hand-rolled lane-name compose, and this is a human-facing refusal,
-    not a name.
-    """
-    return (
-        f"Transition {source.value} -> {target.value} requires review_ref: a forced rewind out of review "
-        "must cite the review feedback it is rewinding (pass `--review-ref <ref>`)."
-    )
-
-
 class TransitionInputs(Protocol):
     """Structural protocol over the guard inputs a transition consults.
 
@@ -503,22 +489,19 @@ def _check_force(ctx: TransitionInputs) -> str | None:
     return None
 
 
-def integrity_refusal(source: Lane, target: Lane, ctx: TransitionInputs, *, edge_declared: bool) -> str | None:
+def integrity_refusal(source: Lane, target: Lane, ctx: TransitionInputs) -> str | None:
     """Core's own checks on a Work Package move, whatever the Mission's lifecycle declares; the refusal, or ``None``.
 
     The recorded lifecycle decides which edges exist and which guards they run
-    (``status.transitions.validate_transition``); ``edge_declared`` says whether it
-    declares ``source -> target``. These checks are Core's, kept for every Mission with
-    Work Packages (plan D2, analysis D1):
+    (``status.transitions.validate_transition``). These checks are Core's, kept for every
+    Mission with Work Packages (plan D2, analysis D1):
 
     1. **Genesis target**: ``genesis`` is a seed source, never a move's target, forced or not.
     2. **Force needs an actor and a reason** (:func:`_check_force`).
-    3. **A move on a ``REVIEW_REF_REQUIRED_EDGES`` edge cites its review feedback**
-       (:func:`has_review_ref`); a ``migration:`` actor is exempt. Unforced, always. Forced,
-       only across an edge the lifecycle does not declare: on a declared edge force bridges
-       its guards, the authored ``review-ref`` guard included, so Core re-imposes no
-       review_ref there. Across an undeclared edge there is no authored guard to yield to,
-       and force still bridges the missing edge on this Core, so the check stays (#6514).
+    3. **An unforced move on a ``REVIEW_REF_REQUIRED_EDGES`` edge cites its review feedback**
+       (:func:`has_review_ref`); a ``migration:`` actor is exempt. Force bridges a declared
+       edge's guards, the authored ``review-ref`` guard included, so Core re-imposes no
+       review_ref there; an undeclared edge is refused forced or not (FR-009).
     4. **Every unforced exit from ``in_review``** carries a ``review_result``
        (:func:`_check_review_result`) **consistent** with the evidence and the
        ``review_ref`` (:func:`_check_review_result_consistency`).
@@ -530,10 +513,7 @@ def integrity_refusal(source: Lane, target: Lane, ctx: TransitionInputs, *, edge
     if target == Lane.GENESIS:
         return f"Illegal transition: {source.value} -> {target.value}"
     if ctx.force:
-        error = _check_force(ctx)
-        if error is None and not edge_declared and _cites_no_review(source, target, ctx):
-            return review_ref_required_message(source, target)
-        return error
+        return _check_force(ctx)
     if _cites_no_review(source, target, ctx):
         return _REVIEW_REF_REQUIRED
     if source == Lane.IN_REVIEW:
