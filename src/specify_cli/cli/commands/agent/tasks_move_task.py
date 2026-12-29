@@ -1168,9 +1168,6 @@ def _mt_lifecycle(st: _MoveTaskState) -> RecordedLifecycle | None:
 AS_IMPLEMENTER_HOP_INVALID = "AS_IMPLEMENTER_HOP_INVALID"
 
 
-#: An approval whose recorded actor would name no reviewer.
-
-
 def _mt_require_as_implementer_hop(st: _MoveTaskState) -> None:
     """#7712: ``--as-implementer`` applies only to an ``in_review -> for_review`` re-submission with ``--agent``.
 
