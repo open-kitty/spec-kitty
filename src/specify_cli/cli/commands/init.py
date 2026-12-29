@@ -270,6 +270,8 @@ _SURFACES_REFRESHED = (
     "ones removed. A skill or agent file you edited is kept and named above. The one\n"
     "exception is a command skill (spec-kitty-<command>): it is always regenerated,\n"
     "and one that differed from the generated text is named above.\n"
+    "Spec Kitty's own files in your home folder (for example ~/.claude/commands\n"
+    "and ~/.agents/skills) were refreshed as well.\n"
 )
 
 

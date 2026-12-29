@@ -36,7 +36,7 @@ spec-kitty init [PROJECT_NAME] [OPTIONS]
 
 ## What gets created
 
-`spec-kitty init` materializes the following layout. Existing files are preserved; the command is idempotent and can be re-run safely.
+`spec-kitty init` materializes the following layout. Files you wrote are preserved, and the command can be re-run safely (see [Idempotent behavior](#idempotent-behavior)).
 
 ### `.kittify/` — project scaffold
 
@@ -89,7 +89,10 @@ Codex, Vibe, Pi, Letta, Antigravity, and Devin share a single installation tree 
 
 `spec-kitty init` is safe to re-run:
 
-- Existing files are not overwritten.
+- Files you wrote or edited are not overwritten, with one exception: a command skill (`.agents/skills/spec-kitty-<command>/SKILL.md`) is always regenerated, and the output names each one that differed.
+- Files Spec Kitty generated are brought to the installed release: a stale skill or agent file (`AGENTS.md`, `.claude/CLAUDE.md`) is replaced, and a retired one removed, where a manifest proves Spec Kitty wrote the bytes on disk. One you edited is kept and named.
+- Project-local command files from before 3.1.2 that carry Spec Kitty's version marker are moved to `.kittify/backups/project-command-files/`, never deleted.
+- Spec Kitty's own files in your home folder (`~/.claude/commands`, `~/.agents/skills`) are refreshed as well.
 - Missing files for **configured** agents are recreated.
 - Agents that are not in `config.yaml` are left untouched — `init` will not recreate a directory you removed via `spec-kitty agent config remove`.
 - Re-running with a different `--ai` list **adds** the new agents but does not remove the old ones. To remove agents, use:
