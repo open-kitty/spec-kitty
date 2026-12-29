@@ -77,8 +77,6 @@ COORD_LATE_PROJECTION_REFUSED_SUFFIX = f" Error code: {COORD_LATE_PROJECTION_REF
 # the primary Mission directory's event log lacks (or a log it cannot read), so it removed nothing.
 # ``spec-kitty consolidate`` rolls the run back and exits 1. Rendered as a SUFFIX, like
 # the codes above.
-ALIAS_STATUS_EVENTS_NOT_PRESERVED = "ALIAS_STATUS_EVENTS_NOT_PRESERVED"
-ALIAS_STATUS_EVENTS_NOT_PRESERVED_SUFFIX = f" Error code: {ALIAS_STATUS_EVENTS_NOT_PRESERVED}."
 
 # Stable code of the sibling refusal (#5651): the one-directory fold found a coordination-kind
 # file in the composed directory (a trace, a matrix, the decision log, a review cycle) that it

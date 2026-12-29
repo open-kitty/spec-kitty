@@ -1,13 +1,12 @@
 """Hidden git merge-driver entrypoints for Spec Kitty repositories.
 
-Eight custom drivers keep mission bookkeeping semantic under the mission→target
+Seven custom drivers keep mission bookkeeping semantic under the mission→target
 ``git merge --squash`` in ``lanes/consolidation.py::_merge_branch_into`` (#4892 dropped
 the old ``-X theirs``; ordinary source paths now fail closed on conflict). A
 custom driver takes over conflict resolution on the paths it is registered for,
 so target-newer canonical state is reconciled rather than clobbered or
 hard-conflicting (#2709 / FR-003 / FR-004 / FR-008):
 
-- ``merge-driver-event-log``         — ``status.events.jsonl`` union (append-only log).
 - ``merge-driver-meta``              — ``meta.json`` field merge, base-aware for
   ordinary merges (a key changed or deleted on one side only survives; on a
   genuine conflict the acceptance stamps and VCS lock, ``mission_number``,
@@ -90,15 +89,6 @@ def _run(body: MergeDriverBody, base_path: str, ours_path: str, theirs_path: str
         raise typer.Exit(1) from exc
     if outcome.notice:
         typer.echo(outcome.notice)
-
-
-def merge_driver_event_log(
-    base_path: str = typer.Argument(..., metavar="BASE"),
-    ours_path: str = typer.Argument(..., metavar="OURS"),
-    theirs_path: str = typer.Argument(..., metavar="THEIRS"),
-) -> None:
-    """Merge ``status.events.jsonl`` conflict inputs using event-log semantics."""
-    _run(MERGE_DRIVER_BODIES["merge-driver-event-log"], base_path, ours_path, theirs_path)
 
 
 def merge_driver_meta(

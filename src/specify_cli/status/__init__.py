@@ -75,17 +75,10 @@ from .reducer import (
     wp_snapshot_state,
 )
 from .store import (
-    is_non_lane_event,
-    jsonl_lines,
-    serialize_event_line,
-    is_retrospective_lifecycle_event,
-    ANNOTATION_KIND,
     EVENTS_FILENAME,
     StoreError,
     read_event_stream,
-    read_event_stream_from_text,
     read_events,
-    read_events_from_text,
 )
 from .transitions import (
     CANONICAL_LANES,
@@ -223,12 +216,6 @@ from .bootstrap import (
     BootstrapResult,
     bootstrap_canonical_state,
 )
-from .event_log_merge import (
-    EventLogMergeError,
-    detect_concurrent_fork,
-    merge_event_log_files,
-    merge_event_log_texts,
-)
 from .identity_audit import (
     IDENTITY_STATES,
     RESIDUE_REASONS,
@@ -274,7 +261,6 @@ from .aggregate import (
     MissionStatus,
 )
 from .lifecycle_events import (
-    AUTHORITATIVE_NON_LANE_EVENT_TYPES,
     FOLLOW_UP_RECORDED,
     LIFECYCLE_EVENT_TYPES,
     POST_MISSION_LIFECYCLE_EVENT_TYPES,
@@ -300,10 +286,8 @@ from .lifecycle_events import (
     record_lifecycle_facts_once,
     wp_created_fact,
     has_non_bootstrap_status_history,
-    is_authoritative_non_lane_event_type,
     is_rewritten_lifecycle_envelope,
     _resolve_local_actor,
-    mission_event_log_path,
 )
 from .served_status import follow_served_rows, served_rows
 from .tail_reader import (
@@ -351,6 +335,8 @@ from .work_package_lifecycle import (
     start_review_status,
 )
 from .doctor import (
+    LedgerRepair,
+    repair_ledgers,
     run_doctor,
 )
 from .doctor_husks import (
@@ -689,15 +675,12 @@ __all__ = [
     "build_status_event_payload",
     "review_override_of",
     "read_event_stream",
-    "read_event_stream_from_text",
     "OwnedFilesDeclaration",
     "owned_files_declaration",
     "read_authored_wp_frontmatter",
     "read_authored_wp_frontmatter_lenient",
     "wp_task_files",
     "CoordAuthorityUnavailable",
-    "EventLogMergeError",
-    "detect_concurrent_fork",
     "BOUNDED_STATUS_LOCK_TIMEOUT_SECONDS",
     "UNBOUNDED_LOCK_WAIT",
     "FeatureStatusLockTimeoutError",
@@ -705,17 +688,13 @@ __all__ = [
     "IdentityState",
     "InvalidMissionSlug",
     "MissionMetadataUnavailable",
-    "ANNOTATION_KIND",
     "LIFECYCLE_EVENT_TYPES",
-    "AUTHORITATIVE_NON_LANE_EVENT_TYPES",
-    "is_authoritative_non_lane_event_type",
     "is_rewritten_lifecycle_envelope",
     "POST_MISSION_LIFECYCLE_EVENT_TYPES",
     "FOLLOW_UP_RECORDED",
     "MISSION_CREATED",
     "MISSION_REOPENED",
     "WP_CREATED",
-    "mission_event_log_path",
     "MissionStatus",
     "PLAN_COMPLETED",
     "PLAN_STARTED",
@@ -773,10 +752,6 @@ __all__ = [
     "wp_created_fact",
     "format_post_mission_events",
     "has_non_bootstrap_status_history",
-    "is_non_lane_event",
-    "jsonl_lines",
-    "serialize_event_line",
-    "is_retrospective_lifecycle_event",
     "materialize_snapshot",
     "EMPTY_DIGEST",
     "ResumeRefused",
@@ -784,6 +759,8 @@ __all__ = [
     "poll_once",
     "tail_events",
     "validate_resume_cursor",
+    "LedgerRepair",
+    "repair_ledgers",
     "run_doctor",
     "DuplicateKeyRepairError",
     "detect_duplicate_key_artifacts",
@@ -849,8 +826,6 @@ __all__ = [
     "find_duplicate_prefixes",
     "fix_workspace_husks",
     "is_dossier_snapshot",
-    "merge_event_log_files",
-    "merge_event_log_texts",
     "register_resolved_binding_fanout_handler",
     "register_status_fanout_handler",
     "summarize",
@@ -876,7 +851,6 @@ __all__ = [
     "fire_status_fanout",
     "WPStatusChangeMetadata",
     "read_events",
-    "read_events_from_text",
     "read_wp_frontmatter",
     "resolve_lane_alias",
     "resolve_snapshot_review",

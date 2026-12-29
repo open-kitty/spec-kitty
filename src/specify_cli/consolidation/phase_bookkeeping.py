@@ -35,7 +35,6 @@ from specify_cli.git.commit_helpers import SafeCommitRecoveryFailed
 from specify_cli.consolidation.git_probes import _paths_have_status_changes
 
 from specify_cli.consolidation._constants import (
-    _STATUS_EVENTS_FILENAME,
     logger,
 )
 from specify_cli.consolidation.baseline import (
@@ -47,12 +46,8 @@ from specify_cli.consolidation.baseline import (
 )
 from specify_cli.consolidation.bookkeeping_projection import (
     AliasFileNotPreserved,
-    AliasFiles,
-    AliasStatusEventsNotPreserved,
-    _project_status_bookkeeping_to_target,
+    project_post_checkpoint_commits_to_target,
     _resolve_ref_sha,
-    _target_bookkeeping_status_paths,
-    assert_alias_events_preserved,
     assert_alias_files_preserved,
     coordination_alias_files,
     remove_alias_files,
@@ -204,22 +199,13 @@ def _phase_capture_and_baseline(run: _MergeRunState) -> None:
         lag_base_sha=run.state.pre_mutation_target_sha,
     )
 
-    target_events_path, target_status_path = _target_bookkeeping_status_paths(
-        main_repo=run.main_repo,
-        mission_slug=run.mission_slug,
-        status_feature_dir=run.feature_dir,
-    )
     target_meta_path = run.target_feature_dir / "meta.json"
     run.final_bookkeeping_snapshots.update(
         _capture_merge_snapshots(
             run.main_repo,
-            target_events_path,
-            target_status_path,
             target_meta_path,
         )
     )
-    run.target_events_path = target_events_path
-    run.target_status_path = target_status_path
 
     # The target-tree mission_number read/write gets the SAME
     # restore-then-``Exit(1)`` handling as the baseline record below -- a
@@ -249,32 +235,27 @@ def _phase_capture_and_baseline(run: _MergeRunState) -> None:
 
 @_record_post_mutation_tips
 def _phase_project_bookkeeping(run: _MergeRunState) -> None:
-    """Project the coordination bookkeeping onto the target."""
-    # WP10 integration (S-B / FR-004, #4981/#4970/#4973): thread the coordination
-    # checkpoint captured at transaction start so the projection ALSO brings every
-    # NON-status post-checkpoint coord commit (concurrent status-emit / acceptance
-    # verdict) forward onto the target — the status union alone covers only the two
-    # status files. Both kwargs default to ``None`` (WP07's byte-unchanged path)
-    # unless a coord checkpoint resolved, so a non-coord/legacy mission is
-    # unaffected.
+    """Project the coordination records committed since the checkpoint onto the target.
+
+    A record another writer commits on the coordination branch while the landing runs (an
+    acceptance verdict, a note) is brought forward here (#4981/#4970/#4973). A Mission with no
+    resolved coordination checkpoint has nothing to project.
+    """
     checkpoint = run.coord_checkpoint
-    checkpoint_sha = checkpoint.sha if checkpoint is not None else None
     coord_ref = checkpoint.ref if checkpoint is not None else None
-    try:
-        target_events_path, target_status_path = _project_status_bookkeeping_to_target(
-            main_repo=run.main_repo,
-            mission_slug=run.mission_slug,
-            status_feature_dir=run.feature_dir,
-            checkpoint_sha=checkpoint_sha,
-            coord_ref=coord_ref,
-        )
-    except Exception as exc:
-        restore_generated_artifact_snapshots(run.final_bookkeeping_snapshots)
-        if isinstance(exc, GitCommandError):
-            _refuse_unreadable_projection_window(exc)
-        raise
-    run.target_events_path = target_events_path
-    run.target_status_path = target_status_path
+    if checkpoint is not None and checkpoint.sha is not None:
+        try:
+            project_post_checkpoint_commits_to_target(
+                main_repo=run.main_repo,
+                mission_slug=run.mission_slug,
+                coord_ref=checkpoint.ref,
+                checkpoint_sha=checkpoint.sha,
+            )
+        except Exception as exc:
+            restore_generated_artifact_snapshots(run.final_bookkeeping_snapshots)
+            if isinstance(exc, GitCommandError):
+                _refuse_unreadable_projection_window(exc)
+            raise
 
     _restore_regressed_gate_artifacts(run)
 
@@ -388,43 +369,21 @@ def _phase_porcelain_invariant(run: _MergeRunState) -> None:
     raise typer.Exit(1)
 
 
-def _prove_alias_files_redundant(run: _MergeRunState, alias: AliasFiles) -> None:
-    """Prove every file of *alias* redundant with the primary Mission directory, or raise (nothing is touched).
-
-    The status log first: every event id of the composed log is in the unioned primary log
-    (:func:`assert_alias_events_preserved`). Then every other coordination-kind file by its bytes
-    (:func:`assert_alias_files_preserved`), against the primary directory's copy in the target
-    checkout or at the run's pre-mutation target tip.
-    """
-    assert run.target_events_path is not None
-    events_log = alias.directory / _STATUS_EVENTS_FILENAME
-    if events_log in alias.files:
-        assert_alias_events_preserved(alias_events_path=events_log, primary_events_path=run.target_events_path)
-    assert_alias_files_preserved(
-        alias,
-        main_repo=run.main_repo,
-        pre_mutation_sha=run.state.pre_mutation_refs.get(run.lanes_manifest.target_branch),
-    )
-
-
 def _fold_alias_directory(run: _MergeRunState) -> list[Path]:
     """Remove the composed coordination directory's coordination-kind files from the target tree (#5651, FR-019).
 
     A bare-slug coordination Mission ends with ONE Mission directory on the
     target, the primary one. The coordination seed carries every coordination-kind
-    file of that directory (the status pair, traces, matrices, the decision log, review
+    file of that directory (traces, matrices, the decision log, review
     cycles) into the composed ``<slug>-<mid8>`` directory, and they ride the squash onto the
-    target. The status events were unioned into the primary log earlier in this run. Here,
-    after proving EVERY such file redundant (:func:`_prove_alias_files_redundant`: the status
-    log by event id, any other file by its bytes against the primary directory's copy now or at
-    the run's pre-mutation target tip), the files are unlinked together with the directories
+    target. Here, after proving EVERY such file redundant (:func:`assert_alias_files_preserved`:
+    by its bytes against the primary directory's copy now or at the run's pre-mutation target tip), the files are unlinked together with the directories
     that leaves empty, and returned so the caller commits the removal in the bookkeeping commit
     that already exists. Returns ``[]`` for a Mission whose status directory is its primary
     directory. A file that is not a coordination kind is never touched, so the gate still fails
     on it. Fails closed and all or nothing: if any file cannot be proven, the snapshots are
     restored, nothing is unlinked and the refusal propagates.
     """
-    assert run.target_events_path is not None
     alias = coordination_alias_files(
         main_repo=run.main_repo,
         mission_slug=run.mission_slug,
@@ -434,8 +393,12 @@ def _fold_alias_directory(run: _MergeRunState) -> list[Path]:
         return []
     run.final_bookkeeping_snapshots.update(_capture_merge_snapshots(run.main_repo, *alias.files))
     try:
-        _prove_alias_files_redundant(run, alias)
-    except (AliasStatusEventsNotPreserved, AliasFileNotPreserved):
+        assert_alias_files_preserved(
+            alias,
+            main_repo=run.main_repo,
+            pre_mutation_sha=run.state.pre_mutation_refs.get(run.lanes_manifest.target_branch),
+        )
+    except AliasFileNotPreserved:
         restore_generated_artifact_snapshots(run.final_bookkeeping_snapshots)
         raise
     remove_alias_files(alias)
@@ -446,10 +409,8 @@ def _fold_alias_directory(run: _MergeRunState) -> list[Path]:
 def _phase_commit_and_assert(run: _MergeRunState) -> None:
     """INV-5: bookkeeping safe_commit → done-on-target assert → baseline assert (post-commit)."""
     lanes_manifest = run.lanes_manifest
-    assert run.target_events_path is not None
-    assert run.target_status_path is not None
     # -- T012: FR-019 — Commit the landing's bookkeeping BEFORE any worktree removal --
-    files_to_commit = [run.target_events_path, run.target_status_path]
+    files_to_commit: list[Path] = []
     if run.mission_number_meta_path is not None:
         files_to_commit.append(run.mission_number_meta_path)
     if run.baseline_meta_path is not None:
@@ -459,8 +420,7 @@ def _phase_commit_and_assert(run: _MergeRunState) -> None:
     # already-accepted content is the one that lands on the target branch.
     files_to_commit.extend(run.gate_artifact_restored_paths)
     files_to_commit = list(dict.fromkeys(files_to_commit))
-    # Drop any candidate that genuinely does not exist on disk (e.g. a stored
-    # ``status.json`` this Mission never had): ``safe_commit`` stages
+    # Drop any candidate that genuinely does not exist on disk: ``safe_commit`` stages
     # every requested path with ``git add --force`` and fails when a path is
     # neither on disk nor tracked, whereas ``_paths_have_status_changes`` (the
     # gate just below) tolerates a nonexistent path (``git status --porcelain``

@@ -76,30 +76,8 @@ class _MergeDriverSpec:
 
 # C-006: the canonical merge-driver registry. Every both-sides-divergent
 # ``kitty-specs/**`` bookkeeping artifact that must reconcile (not clobber) under
-# ``git merge --squash`` carries a driver here. Generalized from the
-# single event-log driver (DIRECTIVE_044 — parametrized, not cloned).
+# ``git merge --squash`` carries a driver here (DIRECTIVE_044 — parametrized, not cloned).
 _MERGE_DRIVERS: tuple[_MergeDriverSpec, ...] = (
-    _MergeDriverSpec(
-        config_key="spec-kitty-event-log",
-        name="Spec Kitty event log union merge",
-        command="spec-kitty merge-driver-event-log %O %A %B",
-        pattern="kitty-specs/**/status.events.jsonl",
-    ),
-    # coord-write-placement-closure-01KYCF83 WP06 (out-of-owned-files leeway,
-    # documented in the move-task note): decisions.events.jsonl
-    # (events/decision_log.py's DecisionGitLog) is structurally identical to
-    # status.events.jsonl -- an append-only JSONL log with an `event_id` +
-    # `at` envelope (merge_event_payloads's only schema requirement) -- so it
-    # reuses the SAME driver command/config, just a second pattern, rather
-    # than a new dedicated driver. Surfaced by
-    # test_merge_reconciliation_class_guard.py's completeness check once WP02
-    # classified DECISION_LOG as a COORD-partition (both-sides-divergent) kind.
-    _MergeDriverSpec(
-        config_key="spec-kitty-event-log",
-        name="Spec Kitty event log union merge",
-        command="spec-kitty merge-driver-event-log %O %A %B",
-        pattern="kitty-specs/**/decisions.events.jsonl",
-    ),
     _MergeDriverSpec(
         config_key="spec-kitty-meta",
         name="Spec Kitty mission meta field merge",
@@ -662,9 +640,8 @@ def _remove_info_attributes(repo_root: Path, added_lines: list[str]) -> None:
     *definitions* persist (intended, inert without an attribute mapping), but the
     ``info/attributes`` *activation* is repo-global across worktrees and MUST NOT
     outlive the ephemeral squash merge — otherwise a later ``auto_rebase`` in the
-    same repo finds the git driver pre-activated and resolves
-    ``status.events.jsonl`` via ``spec-kitty merge-driver-event-log`` on PATH
-    before its in-process ``R-STATUS-EVENTS-JSONL-UNION`` classifier can run.
+    same repo finds the git drivers pre-activated and resolves bookkeeping files via
+    ``spec-kitty merge-driver-*`` on PATH before its in-process classifier can run.
     """
     if not added_lines:
         return
@@ -685,8 +662,7 @@ def _ensure_merge_driver_git_config(repo_root: Path) -> None:
     """Ensure every custom merge driver's git-*config* is present (no attributes).
 
     Sets the ``merge.<key>.name`` / ``merge.<key>.driver`` git-config for the
-    whole :data:`_MERGE_DRIVERS` registry (event-log union, ``meta.json`` field
-    merge, ``traces/*.md`` union) so the drivers are *defined*. ``spec-kitty
+    whole :data:`_MERGE_DRIVERS` registry (``meta.json`` field merge, ``traces/*.md`` union) so the drivers are *defined*. ``spec-kitty
     init`` calls this directly (#4146), so a fresh init inside an existing git
     repository gets both halves of the driver wiring; when the project is not
     a git repository yet at init time, this helper's own ``.git`` guard makes
@@ -696,8 +672,7 @@ def _ensure_merge_driver_git_config(repo_root: Path) -> None:
     It deliberately does **not** seed ``.git/info/attributes``: defining a driver
     is inert until an attribute maps a path to it. This is the entry point the
     stale-lane auto-rebase pipeline uses. Auto-rebase owns its own in-process
-    event-log union classifier (``R-STATUS-EVENTS-JSONL-UNION``) as the fallback
-    for repos that have not committed a ``.gitattributes`` mapping; pre-seeding
+    classifier as the fallback for repos that have not committed a ``.gitattributes`` mapping; pre-seeding
     ``.git/info/attributes`` here would pre-activate the git driver and silently
     pre-empt that fallback (the #2709/#2711 regression), coupling auto-rebase to
     the external ``spec-kitty merge-driver-*`` subcommands being on PATH.
@@ -857,7 +832,7 @@ def make_merge_env() -> dict[str, str]:
     """Single environment authority for the lane-merge pipeline (AC-F1).
 
     Prepends the current venv's bin directory to PATH so that git's merge
-    driver invocation of ``spec-kitty merge-driver-event-log`` resolves to the
+    driver invocation of ``spec-kitty merge-driver-*`` resolves to the
     same spec-kitty binary that is currently running, not a stale global one.
 
     Every subprocess invocation in this module routes its ``env`` through
@@ -1094,17 +1069,6 @@ def own_mission_dir_names(repo_root: Path, mission_slug: str | None) -> frozense
     return names
 
 
-#: The rule id for a conflicted status file of ANOTHER Mission (#7887, #7929), applied by
-#: ``lanes.auto_rebase``: it keeps the side nearer the target (stage 3, because the auto-rebase runs
-#: ``git merge <mission branch>`` INSIDE the lane checkout) and is never union-merged.
-#:
-#: Outside the auto-rebase, another Mission's ``status.events.jsonl`` is union-merged by its
-#: ``spec-kitty-event-log`` driver and never conflicts, so it is not resolved here: a foreign
-#: change it carries on the squash and lane paths is caught by the reconciliation gate of
-#: ``spec-kitty consolidate`` as ``OTHER_MISSION_STATUS_CHANGED`` (#7930).
-RULE_ID_OTHER_MISSION_STATUS = "R-OTHER-MISSION-STATUS-KEEP-TARGET-SIDE"
-
-
 def is_other_mission_path(rel: str, own_dir_names: frozenset[str] | None) -> bool:
     """Whether repo-relative *rel* lies in ANOTHER Mission's ``kitty-specs/<dir>/`` (#7887, #7929).
 
@@ -1144,20 +1108,22 @@ def _keep_receiving_side(worktree: Path, rel: str, env: dict[str, str]) -> bool:
     return _git_in(worktree, ["update-index", "--skip-worktree", "--", rel], env)
 
 
-def keep_receiving_status_snapshots(worktree: Path, env: dict[str, str]) -> bool:
-    """Resolve a conflict set made only of stored ``status.json`` files to the receiving side.
+#: The status files earlier releases committed; the read service serves status now.
+STORED_STATUS_FILENAMES = frozenset({"status.events.jsonl", "status.json"})
 
-    Core writes no ``status.json``: the read service serves a Mission's status, so a stored one is a
+
+def keep_receiving_status_files(worktree: Path, env: dict[str, str]) -> bool:
+    """Resolve a conflict set made only of stored status files to the receiving side.
+
+    Core writes no status file: the read service serves a Mission's status, so a stored one is a
     Mission's archive. The merges that call this (the squash landing, lane into Mission branch, lane
     allocation) run in the receiving checkout, whose side is nearer the target (#7929).
 
     Returns ``False`` when nothing is unmerged, or when any unmerged path is something else: the
     caller must then fail closed on a real conflict (#4955, #5160).
     """
-    from specify_cli.status import SNAPSHOT_FILENAME
-
     unmerged = _unmerged_paths(worktree, env)
-    if not unmerged or any(Path(rel).name != SNAPSHOT_FILENAME for rel in unmerged):
+    if not unmerged or any(Path(rel).name not in STORED_STATUS_FILENAMES for rel in unmerged):
         return False
     if not all(_keep_receiving_side(worktree, rel, env) for rel in unmerged):
         return False
@@ -1237,7 +1203,7 @@ def _complete_merge_after_target_owned_resolution(
 
     FR-007: once the target-owned paths are resolved, a remainder made only of
     stored ``status.json`` files keeps the receiving side through
-    :func:`keep_receiving_status_snapshots` (the same order as the
+    :func:`keep_receiving_status_files` (the same order as the
     squash and dependency-lane sites); any other remainder stays unmerged.
 
     Returns ``True`` only when at least one target-owned path was resolved, no
@@ -1250,7 +1216,7 @@ def _complete_merge_after_target_owned_resolution(
     try:
         if not resolve_target_owned_conflicts(worktree, env):
             return False
-        if _unmerged_paths(worktree, env) and not keep_receiving_status_snapshots(worktree, env):
+        if _unmerged_paths(worktree, env) and not keep_receiving_status_files(worktree, env):
             return False
     except RuntimeError:
         return False
@@ -1381,7 +1347,7 @@ def _run_squash_merge(
             conflicts = _unmerged_paths(worktree, env)
         # #4955: a divergent stored status.json is not a real conflict; it keeps
         # the target's copy. Genuine conflicts still fail closed below.
-        if conflicts and keep_receiving_status_snapshots(worktree, env):
+        if conflicts and keep_receiving_status_files(worktree, env):
             conflicts = _unmerged_paths(worktree, env)
         if conflicts:
             raise _SquashMergeConflict(

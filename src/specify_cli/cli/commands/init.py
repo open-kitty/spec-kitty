@@ -898,7 +898,14 @@ def _warn_about_unfinished_missions(project_path: Path) -> None:
 #: driver merges ``issue-matrix.json`` only, and the merge attribute guard refuses a judged
 #: merge of a path under an unregistered pattern (#7217). Matched as a whole line, so a
 #: line the team wrote differently is never touched.
-_RETIRED_GITATTRIBUTES_ENTRIES: frozenset[str] = frozenset({"kitty-specs/**/issue-matrix.md merge=spec-kitty-issue-matrix"})
+_RETIRED_GITATTRIBUTES_ENTRIES: frozenset[str] = frozenset(
+    {
+        "kitty-specs/**/issue-matrix.md merge=spec-kitty-issue-matrix",
+        # Status and decisions live in the Mission's ledger; their old logs have no merge driver.
+        "kitty-specs/**/status.events.jsonl merge=spec-kitty-event-log",
+        "kitty-specs/**/decisions.events.jsonl merge=spec-kitty-event-log",
+    }
+)
 
 
 def _ensure_event_log_merge_attributes(project_path: Path) -> bool:

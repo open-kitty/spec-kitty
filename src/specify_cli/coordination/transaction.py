@@ -76,7 +76,6 @@ from specify_cli.status.models import InnerStateChanged, StatusEvent
 # ``from specify_cli.coordination.transaction import <name>`` imports (and the
 # ``transaction_module.<name>`` monkeypatch surfaces used by the oracle) keep
 # resolving to the same objects.
-from specify_cli.coordination.status_surface_guard import committed_events_missing_from_worktree
 from specify_cli.coordination.transaction_errors import (
     BookkeepingCommitFailed,
     BookkeepingDoubleEventId,
@@ -84,9 +83,7 @@ from specify_cli.coordination.transaction_errors import (
     BookkeepingLegacyResolutionFailed,
     BookkeepingLockTimeout,
     BookkeepingPolicyRefused,
-    BookkeepingStatusSurfaceDiverged,
     BookkeepingWorktreeMissing,
-    StatusLogDropsCommittedEvents,
 )
 from specify_cli.coordination.legacy_resolution import (
     _checkout_mission_dir,
@@ -424,10 +421,8 @@ __all__ = [
     "BookkeepingError",
     "BookkeepingLockTimeout",
     "BookkeepingPolicyRefused",
-    "BookkeepingStatusSurfaceDiverged",
     "BookkeepingTransaction",
     "BookkeepingWorktreeMissing",
-    "StatusLogDropsCommittedEvents",
     "build_status_event",
     "seam_commit_checkout",
     "write_checkout_refusal",
@@ -565,20 +560,6 @@ def _transaction_hold(lock_root: Path, key: str, mission_slug: str, timeout: flo
         registered_hold(main_root if main_root is not None else lock_root, mission_slug, key),
     ):
         yield held
-
-
-def _warn_of_status_log_loss(worktree_root: Path, events_path: Path) -> None:
-    """Report, without refusing, a status log that lost committed events on a checkout about to take an unrelated commit (#8096)."""
-    try:
-        missing = committed_events_missing_from_worktree(worktree_root, events_path)
-    except BookkeepingError as exc:
-        logger.warning("%s", exc)
-        return
-    if missing:
-        logger.warning(
-            "%s This planning commit does not include the status log, so it proceeds; the next status write will refuse until the log is restored.",
-            StatusLogDropsCommittedEvents(worktree_root=worktree_root, events_path=events_path, missing_event_ids=missing),
-        )
 
 
 class BookkeepingTransaction(AbstractContextManager["BookkeepingTransaction"]):
@@ -1048,20 +1029,6 @@ class BookkeepingTransaction(AbstractContextManager["BookkeepingTransaction"]):
             )
             if refusal is not None:
                 raise BookkeepingPolicyRefused(refusal)
-
-        # 4b. (#5613, #8096) Refuse to build on a checkout whose status log lost events its
-        # branch HEAD has committed -- the status write would drop them silently. The
-        # PRIMARY-target arm writes planning artifacts, not the log: it commits exactly the
-        # paths staged on it (``git commit --only``), so a damaged log there is reported
-        # and the unrelated commit proceeds. A commit that does carry the log is refused
-        # by the commit door (``preflight_commit``), whichever arm built it.
-        if commit_to_primary_target:
-            _warn_of_status_log_loss(worktree_root, events_path)
-        else:
-            missing = committed_events_missing_from_worktree(worktree_root, events_path)
-            if missing:
-                diverged = BookkeepingStatusSurfaceDiverged if coord_feature_dir is not None else StatusLogDropsCommittedEvents
-                raise diverged(worktree_root=worktree_root, events_path=events_path, missing_event_ids=missing)
 
         txn = cls(
             repo_root=repo_root,

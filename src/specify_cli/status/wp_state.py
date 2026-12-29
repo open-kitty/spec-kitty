@@ -569,7 +569,7 @@ def annotate(
 
     Validation here is delta-shape validation, not move validation:
 
-    - ``wp_id`` must match the canonical WP-id pattern (``store._WP_ID_PATTERN``).
+    - ``wp_id`` must match the canonical WP-id pattern (``models.WP_ID_PATTERN``).
     - the delta must not be empty (an empty delta folds to a no-op and is
       refused at this seam).
 
@@ -589,9 +589,9 @@ def annotate(
     # Lazy import keeps this module free of a store-layer import at module
     # load and reuses the single canonical WP-id pattern. ``store`` never
     # exposes ``validate_transition``, so the annotate path decides no move.
-    from specify_cli.status.store import _WP_ID_PATTERN  # noqa: PLC0415
+    from specify_cli.status.models import WP_ID_PATTERN  # noqa: PLC0415
 
-    if not _WP_ID_PATTERN.match(wp_id):
+    if not WP_ID_PATTERN.match(wp_id):
         raise ValueError(f"annotate() refuses wp_id not matching the WP-id pattern: {wp_id!r}")
     if delta.is_empty():
         raise ValueError("annotate() refuses an empty delta (it folds to a no-op)")

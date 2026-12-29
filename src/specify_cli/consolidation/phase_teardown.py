@@ -30,7 +30,6 @@ from specify_cli.core.vcs.git import git_merge_base
 from specify_cli.core.constants import KITTY_SPECS_DIR
 from specify_cli.core.paths import MissionMetaReadError
 from specify_cli.missions._read_path_resolver import mission_dir_aliases
-from specify_cli.status import EventLogMergeError, StoreError
 from kernel.git import GitCommandError
 from kernel.git import changed_paths as git_changed_paths
 from specify_cli.git.bookkeeping_commit import (
@@ -70,7 +69,7 @@ from specify_cli.consolidation._constants import (
 from specify_cli.consolidation.bookkeeping_projection import (
     _post_checkpoint_commit_shas,
     _post_checkpoint_mission_paths,
-    _project_status_bookkeeping_to_target,
+    project_post_checkpoint_commits_to_target,
     _resolve_ref_sha,
     LateProjectionRefusalKind,
     LateProjectionRefused,
@@ -412,7 +411,6 @@ def _assert_window_landed_in_every_mission_dir(run: _MergeRunState, *, base: str
                 target_feature_dir=run.target_feature_dir,
                 target_ref=target,
                 window_dir=window_dir,
-                versions_since=run.coord_checkpoint.sha if run.coord_checkpoint is not None else None,
             )
     except LateProjectionRefused as exc:
         sequence = (
@@ -496,8 +494,7 @@ def _late_window_base(run: _MergeRunState) -> str | None:
     A first run does have that record: the mission branch tip read just before it was integrated into
     the target (``run.coord_landing_tip``, :func:`~run_state.unproven_coord_window_base`).
     Everything at or before it is part of the landing; the window then judges everything after it --
-    the merge's own done-recording writes (landed by the union, so a clean run
-    still projects and commits nothing) and any commit another writer made meanwhile. Starting at
+    any commit another writer made meanwhile (a clean run projects and commits nothing). Starting at
     the landing, not the pre-mutation snapshot, keeps the lane consolidation's own PRIMARY artifacts
     that the target later changed out of the window (#7491). It is never
     ``run.coord_tip_after_projection``: that is a live read taken at the end of the bookkeeping
@@ -530,7 +527,7 @@ def _land_late_coordination_commits(run: _MergeRunState) -> None:
     ``--resume`` finishing teardown must not delete a coordination branch carrying a commit
     the target never received. Re-projects the window from the persisted pre-mutation
     coordination tip to the branch's live tip through the same seam the merge used
-    (status union + non-status paths; idempotent for what already landed), commits what
+    (idempotent for what already landed), commits what
     changed onto the target, and moves the PASS anchor over that commit. The delete that
     follows stays a compare-and-swap at the live tip, so a commit landing after THIS
     projection still refuses instead of being lost.
@@ -575,10 +572,8 @@ def _land_late_coordination_commits(run: _MergeRunState) -> None:
     branch (see :func:`assert_late_window_landed`).
 
     #7198: the proof above covers EVERY change in the window, not only coordination-kind records. The
-    two exemptions it used to carry -- the status byte-sets and every non-coordination path -- were
-    what let a branch-only ``status.events.jsonl`` append (the union stage folds the coordination
-    worktree's working tree, not the branch's commits) or a late ``meta.json`` edit be approved and
-    deleted at exit 0. Each is now landed, proved, or refused by its own rule; see
+    exemption it used to carry, every non-coordination path, let a late ``meta.json`` edit be approved
+    and deleted at exit 0. Each is now landed, proved, or refused by its own rule; see
     :func:`~specify_cli.consolidation.bookkeeping_projection.assert_late_window_landed`.
     """
     checkpoint = run.coord_checkpoint
@@ -638,12 +633,11 @@ def _land_late_coordination_commits(run: _MergeRunState) -> None:
                 f"Branch {branch!r} was NOT deleted. "
                 f"{_release_sequence(run, branch=branch, target=target, base=base, tip=projected_tip, paths=stranded)}"
             )
-        events_path, status_path = _project_status_bookkeeping_to_target(
+        project_post_checkpoint_commits_to_target(
             main_repo=run.main_repo,
             mission_slug=run.mission_slug,
-            status_feature_dir=run.feature_dir,
-            checkpoint_sha=base,
             coord_ref=projected_tip,
+            checkpoint_sha=base,
         )
         late_paths = [run.main_repo / rel for rel in _post_checkpoint_mission_paths(run.main_repo, run.mission_slug, base, projected_tip)]
         # #6791: a gate matrix changed in this window is projected too. On a resume without a
@@ -660,15 +654,6 @@ def _land_late_coordination_commits(run: _MergeRunState) -> None:
                 checkpoint_sha=base,
             )
         )
-    except (EventLogMergeError, StoreError, UnicodeDecodeError) as exc:
-        # An ordinary place to commit: a log the union cannot read must get the refusal and its
-        # remedy, not a traceback.
-        raise CoordinationTeardownError(
-            f"the coordination branch's status event log cannot be merged with the target's ({escape(str(exc))}); "
-            f"branch {branch!r} was NOT deleted and the mission's coordination marker was left intact. "
-            "Repair or remove the line it names in the coordination worktree's status.events.jsonl and commit it, "
-            f"then run `spec-kitty consolidate --resume`.{COORD_LATE_PROJECTION_REFUSED_SUFFIX}"
-        ) from exc
     except GitCommandError as exc:
         raise CoordinationTeardownError(
             f"the coordination commits this teardown has to land could not be read ({escape(str(exc))}); "
@@ -681,7 +666,7 @@ def _land_late_coordination_commits(run: _MergeRunState) -> None:
             else None
         )
         raise CoordinationTeardownError(_late_projection_refusal(branch, target, exc, sequence)) from exc
-    paths = [path for path in dict.fromkeys([events_path, status_path, *late_paths, *gate_matrix_paths]) if path.exists()]
+    paths = [path for path in dict.fromkeys([*late_paths, *gate_matrix_paths]) if path.exists()]
     if paths and _paths_have_status_changes(run.main_repo, paths):
         late = "landed after the merge captured the coordination tip"
         _commit_projection_and_carry(run, paths, f"chore({run.mission_slug}): project coordination commits that {late} (#5570)")
@@ -715,9 +700,7 @@ def _late_projection_remedy(refused: LateProjectionRefused, branch: str, target:
     established verdict the guard just protected. So each kind names its own repair, and the one
     that would overwrite evidence says explicitly not to do it.
 
-    #7198 added two kinds on the same principle: a status event is proved by EVENT containment and the
-    union stage reads the coordination WORKTREE's working tree (:func:`_status_event_ids_missing_from_target`),
-    so its repair is about that copy; a non-coordination (primary) document is deliberately never
+    #7198: a non-coordination (primary) document is deliberately never
     projected (#5460), so only the target can author the change or the coordination branch can take it back.
     """
     if refused.kind is LateProjectionRefusalKind.EVIDENCE_WOULD_BE_LOST:
@@ -752,32 +735,6 @@ def _late_projection_remedy(refused: LateProjectionRefused, branch: str, target:
             f"{target!r} off the verified landing, so the next resume stops at the branch-move guard, whose "
             "message prints the command that releases the move and clears the record; delete the coordination "
             "branch by hand afterwards."
-        )
-    if refused.kind is LateProjectionRefusalKind.STATUS_EVENTS_NOT_LANDED:
-        # #7198: the log is proved by EVENT containment, so the repair is about the copy the union stage
-        # actually reads: the coordination worktree's WORKING-TREE log. That copy can hold events nobody has
-        # committed yet, which the fold lands too (#7265 squad), so the repair ADDS the missing lines and never
-        # replaces the file -- neither the worktree's copy nor the target's.
-        return (
-            f"add the missing events to the coordination worktree's working-tree status.events.jsonl, then re-run: "
-            f"the union stage folds that working-tree copy, not the coordination branch's commits, which is how the "
-            f"events came to be missing. Save a copy of that file first, then append each line of `git show "
-            f"{branch}:<the log named above>` whose event_id it does not already hold, and keep every line it has. "
-            f"Do NOT overwrite it with the branch file or check the branch file out over it: the working-tree log can "
-            f"hold events not committed anywhere yet. Do NOT overwrite {target!r}'s log either: that would drop the "
-            f"events {target!r} already holds. To land them on {target!r} yourself instead, append them to its log "
-            f"the same way, rematerialize status.json from the union and commit. "
-            f"{_TARGET_COMMIT_BRANCH_MOVE_CAVEAT.format(target=target)}"
-        )
-    if refused.kind is LateProjectionRefusalKind.STATUS_LOG_NOT_RECONCILABLE:
-        # #7198 review: an unparseable log and two payloads for one event id are NOT the missing-event case.
-        # Checking the same bytes out into the worktree would hand the union the same corruption, so the repair
-        # is on the branch itself, and it is a revert or a rewrite -- not a checkout.
-        return (
-            f"repair the coordination branch's status.events.jsonl, then re-run: it must parse as JSONL events and it "
-            f"must not carry an event id with different bytes than {target!r}'s log, because the canonical union "
-            f"refuses that pair. Revert the commit that corrupted or forked it, or rewrite the event on {branch!r} so "
-            f"the two agree."
         )
     if refused.kind is LateProjectionRefusalKind.NON_COORDINATION_RECORD_NOT_LANDED:
         # #7198: a primary/unclassified document is never projected (#5460) -- the target authors its own copy

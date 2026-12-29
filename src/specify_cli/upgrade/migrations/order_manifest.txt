@@ -30,10 +30,6 @@
 # kept below the 3.2.7 upgrade floor -- environment provisioning: clone-local, every fresh clone re-applies it
 0.13.1_exclude_worktrees
 # kept below the 3.2.7 upgrade floor -- environment provisioning: clone-local, every fresh clone re-applies it
-3.1.1_event_log_merge_driver  # tie: shares target_version 3.1.1; auto-discovery import order preserved
-# kept below the 3.2.7 upgrade floor -- environment provisioning: clone-local, every fresh clone re-applies it
-3.2.6_decisions_event_log_merge_driver
-# kept below the 3.2.7 upgrade floor -- environment provisioning: clone-local, every fresh clone re-applies it
 3.2.6_issue_matrix_driver_repoint  # tie: shares target_version 3.2.6rc1; auto-discovery import order preserved
 # kept below the 3.2.7 upgrade floor -- environment provisioning: clone-local, every fresh clone re-applies it
 3.2.6_meta_traces_merge_drivers  # tie: shares target_version 3.2.6rc1; auto-discovery import order preserved
@@ -57,3 +53,4 @@
 4.0.0rc9_migration_backup_gitignore_backfill  # tie: shares target_version 4.0.0rc9 with 4.0.0rc9_report_exposed_agent_files; runs after it, last: it only appends one .gitignore line that no other rc9 migration reads, and runs after the exposed-files report so the backup root it ignores is never listed there
 4.0.0_remove_pack_rendered_commands
 4.0.0rc10_mission_events_merge_driver  # tie: shares target_version 4.0.0rc10 with 4.0.0_remove_pack_rendered_commands; runs after it, last: it only adds the mission-events.jsonl line to .gitattributes and its local git config, which the removal of pack-rendered commands neither reads nor writes
+4.0.0rc10_retire_event_log_merge_driver  # tie: shares target_version 4.0.0rc10 with 4.0.0rc10_mission_events_merge_driver; runs after it, last: it only removes the retired driver's own .gitattributes lines and git config

@@ -133,12 +133,6 @@ def _get_thread_locks() -> dict[str, int]:
     return depths
 
 
-def holds_status_lock(lock_path: Path) -> bool:
-    """Whether the calling thread currently holds the status lock file *lock_path* (real-path comparison)."""
-    wanted = os.path.realpath(lock_path)
-    return any(os.path.realpath(held) == wanted for held in _get_thread_locks())
-
-
 def _git_common_dir(repo_root: Path) -> Path:
     """Resolve the git common dir shared by the repo and its worktrees.
 

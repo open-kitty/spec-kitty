@@ -269,7 +269,6 @@ def _register_commit_guard_hook(app: typer.Typer) -> None:
 def _register_merge_driver(app: typer.Typer) -> None:
     from . import merge_driver as merge_driver_module
 
-    app.command(name="merge-driver-event-log", hidden=True)(merge_driver_module.merge_driver_event_log)
     app.command(name="merge-driver-meta", hidden=True)(merge_driver_module.merge_driver_meta)
     app.command(name="merge-driver-traces", hidden=True)(merge_driver_module.merge_driver_traces)
     app.command(name="merge-driver-acceptance-matrix", hidden=True)(merge_driver_module.merge_driver_acceptance_matrix)
@@ -480,7 +479,6 @@ _COMMAND_REGISTRARS: dict[str, _CommandRegistrar] = {
     "lint": _register_lint,
     "consolidate": _register_consolidate,
     "commit-guard-hook": _register_commit_guard_hook,
-    "merge-driver-event-log": _register_merge_driver,
     "merge-driver-meta": _register_merge_driver,
     "merge-driver-traces": _register_merge_driver,
     "merge-driver-acceptance-matrix": _register_merge_driver,

@@ -58,15 +58,6 @@ def probe_coord_branch(path: Path, env: dict[str, str] | None) -> tuple[str | No
     return result.stdout.strip() or None, DETACHED_OR_UNREADABLE_HEAD
 
 
-def coord_worktree_branch(path: Path, *, env: dict[str, str] | None = None) -> str | None:
-    """Return the symbolic ref a coordination worktree has checked out.
-
-    Single authority for "which branch is this worktree on". ``None`` means a
-    detached or unreadable HEAD (including an unavailable git binary).
-    """
-    return probe_coord_branch(path, env)[0]
-
-
 def normalize_ref(ref: str) -> str:
     """Strip ``refs/heads/`` prefix so HEAD comparisons use short names."""
     return ref.removeprefix("refs/heads/")

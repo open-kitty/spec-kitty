@@ -13,12 +13,6 @@ from specify_cli.consolidation.config import (
     MergeStrategy,
     load_merge_config,
 )
-from specify_cli.consolidation.conflict_resolver import (
-    ConflictType,
-    ResolutionResult,
-    classify_conflict,
-    resolve_owned_conflicts,
-)
 from specify_cli.consolidation.done_bookkeeping import acceptably_canceled_wp_ids
 from specify_cli.consolidation.mission_number.bake import assign_next_mission_number
 from specify_cli.consolidation.reconciliation_kernel import canceled_dependency_lane_ids
@@ -51,10 +45,6 @@ __all__ = [
     "ConfigError",
     "load_merge_config",
     # Conflict resolution
-    "ConflictType",
-    "ResolutionResult",
-    "classify_conflict",
-    "resolve_owned_conflicts",
     "assign_next_mission_number",
     # Canceled work packages and the lanes a live lane still depends on
     "acceptably_canceled_wp_ids",
