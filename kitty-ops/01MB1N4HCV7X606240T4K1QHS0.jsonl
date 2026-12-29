@@ -1,0 +1,3 @@
+{"event": "started", "invocation_id": "01MB1N4HCV7X606240T4K1QHS0", "profile_id": "python-pedro", "profile_verified": false, "action": "dispatch", "request_text": "next: a success reported for a step that was reported failed or blocked clears the block and the run goes on (Operator decision, PR #8692)", "actor": "claude", "mode_of_work": "task_execution", "governance_context_available": false, "started_at": "2026-12-29T19:41:18.619521+00:00"}
+{"event": "completed", "invocation_id": "01MB1N4HCV7X606240T4K1QHS0", "completed_at": "2026-12-29T19:46:31.288643+00:00", "outcome": "done", "closed_by": "agent"}
+{"event": "commit_link", "invocation_id": "01MB1N4HCV7X606240T4K1QHS0", "at": "2026-12-29T19:46:31.292607+00:00", "sha": "3edc94d93a416163d055a1954215dd18ccc16f0f"}
