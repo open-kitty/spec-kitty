@@ -13,7 +13,7 @@ Mission keeps today's dispatch outcome. Pinned on the WP04 owned matrix Mission 
   build refuses, so bootstrap returns the typed ``blocked`` decision
   ``OWNED_COORDINATION_WORKSPACE_UNAVAILABLE``;
 * **unmaterialized** coordination worktree (the worktree removed): the decision-log wrap
-  materializes it, and dispatch proceeds (``kind == step``, no error code).
+  materializes it, and the decision proceeds to the board.
 """
 
 from __future__ import annotations
@@ -52,12 +52,12 @@ def test_owned_advance_on_an_empty_coordination_worktree_refuses(tmp_path: Path,
 
 @pytest.mark.parametrize("topology", COORD_TOPOLOGIES, ids=lambda t: t.value)
 def test_owned_advance_on_an_unmaterialized_coordination_worktree_proceeds(tmp_path: Path, topology: MissionTopology) -> None:
-    repo, fact = _owned_coordination_mission(tmp_path, topology, UNMATERIALIZED)
+    repo, fact = _owned_coordination_mission(tmp_path, topology, UNMATERIALIZED, at="implement")
 
     decision = decide_next_via_runtime("pedro", fact.mission_slug, "success", repo, owned=fact)
 
-    # The wrap proceeds to the board. WP01 is in_progress, so the never-rewind gate answers with
-    # the board's state instead of the DAG's ``discovery`` (#5929, #7565; FR-016).
+    # The wrap proceeds to the board: the run stands at implement and WP01 is in_progress, so the
+    # answer names its resume command (#5929, #7565; FR-016).
     assert decision.error_code != OwnedRefusalCode.OWNED_COORDINATION_WORKSPACE_UNAVAILABLE.value
     assert str(decision.kind) == "blocked", decision.reason
     assert decision.error_code == "BOARD_STEP_NOT_DISPATCHABLE", decision.reason

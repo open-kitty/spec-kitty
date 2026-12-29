@@ -9,10 +9,10 @@ CLI's ``Decision`` and owns the helpers that mapping needs:
 * ``_map_runtime_decision`` and its ``_map_wp_step_decision`` /
   ``_map_non_wp_step_decision`` extractions;
 * the board-authority WP-iteration selector (``_WpBoardAction`` …
-  ``_resolve_wp_board_action``) with ``_wp_iteration_action_and_state`` and
+  ``_resolve_wp_board_action``) with ``_wp_iteration_action`` and
   ``_build_wp_iteration_decision``;
 * the merged-mission and finalized-board short-circuits
-  (``_merged_mission_short_circuit``, ``_finalized_task_board_override_step``
+  (``_merged_mission_short_circuit``, ``board_work_step``
   with ``_count_wp_endings`` / ``_has_claimable_planned_wp``) and
   ``_wp_task_surface_error``.
 
@@ -162,7 +162,7 @@ def _held_step_sentinel(
     return None
 
 
-def _finalized_task_board_override_step(
+def board_work_step(
     feature_dir: Path,
     progress: dict[str, int | float] | None,
     *,
@@ -170,18 +170,16 @@ def _finalized_task_board_override_step(
     board: BoardStatus | None = None,
     work: MissionWork | None = None,
 ) -> str | None:
-    """Return the next step implied by finalized WP state, if available.
+    """The step whose work the finalized board has to hand out, or ``None`` when it has none.
 
-    This is intentionally narrow: it only overrides stale early runtime phases
-    after a mission already has tasks.md, finalized WP files, and canonical WP
-    lane state. It does not reorder non-finalized mission DAG execution.
+    This chooses work, never the Mission's position: the run holds the position (S1b-β,
+    direction §3.3). ``None`` before the board is finalized (no ``tasks.md``, no work
+    package) and once every work package has reached an acceptable ending.
 
     The step is :func:`activity_board`'s, read from the Mission's recorded definition
     (``work``; read from ``feature_dir``, the PRIMARY directory, when not given). With
-    no activity, a package held mid-step reports ``blocked:<step>_in_progress``; a
-    board whose WPs all reach acceptable endings reports ``accept``; ``done`` remains
-    reserved for a board whose reduced lanes are all done, so an operator-canceled WP
-    is never reported as done.
+    no activity, a package held mid-step reports ``blocked:<step>_in_progress`` and any
+    other unfinished board ``blocked:no_actionable_wp``.
 
     Lane state comes from ``board`` when given (the preferred form, #7310 FR-008), else from
     ``status_dir`` (or ``feature_dir``).
@@ -203,16 +201,8 @@ def _finalized_task_board_override_step(
     held = _held_step_sentinel(feature_dir, work, status_dir=status_dir, board=board)
     if held is not None:
         return held
-
-    # The finished board's ``accept``/``done`` stay keyed on the incumbent ending rule:
-    # a named residual of step-id keying outside Work Package iteration (#8447).
-    done_endings, acceptable_endings = _count_wp_endings(
-        feature_dir,
-        status_dir=status_dir,
-        board=board,
-    )
-    if acceptable_endings == total:
-        return "done" if done_endings == total else "accept"
+    if _count_acceptable_endings(feature_dir, status_dir=status_dir, board=board) == total:
+        return None
     return "blocked:no_actionable_wp"
 
 
@@ -223,40 +213,37 @@ def _reduced_wp_lane(wp_snapshot: Mapping[str, Any] | None) -> str:
     return str(wp_snapshot.get("lane", Lane.GENESIS))
 
 
-def _count_wp_endings(
+def _count_acceptable_endings(
     feature_dir: Path,
     *,
     status_dir: Path | None = None,
     board: BoardStatus | None = None,
-) -> tuple[int, int]:
-    """Count WP files whose reduced lanes are done and acceptable endings.
+) -> int:
+    """Count WP files whose reduced lanes are acceptable endings (approved, done or canceled).
 
     The reduced states come from ``board`` when given (a board with no log counts nothing,
     as an absent log does in the Path form), else from ``status_dir`` (or ``feature_dir``).
     """
     tasks_dir = feature_dir / "tasks"
     if not tasks_dir.is_dir():
-        return 0, 0
+        return 0
 
     wp_snapshots = _board_or_path_snapshots(status_dir if status_dir is not None else feature_dir, board)
     if wp_snapshots is None:
-        return 0, 0
+        return 0
 
     acceptable_endings = 0
-    done_endings = 0
     for wp_file in sorted(tasks_dir.glob(TASKS_GLOB)):
         wp_match = re.match(r"(WP\d+)", wp_file.stem)
         wp_id = wp_match.group(1) if wp_match else wp_file.stem
         wp_snapshot = wp_snapshots.get(wp_id)
         lane = _reduced_wp_lane(wp_snapshot)
-        if lane == str(Lane.DONE):
-            done_endings += 1
         if is_acceptable_ending(
             lane,
             has_provenance=has_operator_provenance(wp_snapshot),
         ):
             acceptable_endings += 1
-    return done_endings, acceptable_endings
+    return acceptable_endings
 
 
 def _board_or_path_snapshots(lane_read_dir: Path, board: BoardStatus | None) -> Mapping[str, Mapping[str, Any]] | None:
@@ -289,9 +276,9 @@ def _materialize_decision(
     return _cores.step_or_blocked(envelope, guard_failures, prompt_exists=_prompt_exists)
 
 
-# (action, wp_id, workspace_path, blocked_reason, mission_state) -- the tuple
-# :func:`_wp_iteration_action_and_state` returns.
-_WpIterationResolution = tuple[str | None, str | None, str | None, str | None, str]
+# (action, wp_id, workspace_path, blocked_reason) -- the tuple
+# :func:`_wp_iteration_action` returns.
+_WpIterationResolution = tuple[str | None, str | None, str | None, str | None]
 
 
 #: Reused across both #2947 short-circuit branches (S1192 — repeated literal).
@@ -398,16 +385,13 @@ def _merged_mission_short_circuit(
 # advancing-next-board-unification-01M3BGQ0 (#4980, #4975) — the single
 # board-authority-backed WP-iteration action selector (NFR-002 / CT-7).
 #
-# Mirrors query mode's ``_build_finalized_override_query_decision`` exactly:
-# the same coord-aware ``status_dir`` (resolved via ``mission_context_for``,
-# never the bare ``feature_dir``), the same ``_finalized_task_board_
-# override_step`` step derivation, and the same per-step WP resolution
-# authority (``preview_claimable_wp`` for implement; the canonical
-# ``_find_first_wp_by_lane`` for_review reader for review — C-003 forbids
-# minting a fifth lane reader). ``_build_wp_iteration_decision`` and
-# ``_map_wp_step_decision`` both route through this instead of the bare
-# ``_state_to_action(step_id, feature_dir, ...)`` call that #4980/#4975 are
-# two faces of (research.md's parallel-authority inventory items #1/#2).
+# It picks the work to hand out from the same board query mode previews
+# (:func:`board_work_step`) and the same per-step work-package resolution
+# (``preview_claimable_wp`` for the step that claims; the canonical
+# ``_find_first_wp_by_lane`` for any other: C-003). ``_build_wp_iteration_decision``
+# and ``_map_wp_step_decision`` both route through it instead of the bare
+# ``_state_to_action`` call that #4980/#4975 are two faces of. It never moves the
+# Mission's position.
 @dataclasses.dataclass(frozen=True)
 class _WpBoardAction:
     """Result of the single board-authority WP-iteration action selector.
@@ -420,10 +404,10 @@ class _WpBoardAction:
       command embedded in backticks), ``action``/``wp_id``/``workspace_path``
       ``None``.
     * **decline** — every field ``None``. The board authority has no
-      finalized-board opinion yet (pre-finalize bootstrap, or the board says
-      ``accept``/``done`` — that transition is owned by the leave-step
-      boolean, not this selector). The caller falls back to
-      :func:`_state_to_action` unchanged (FR-006).
+      work to hand out (pre-finalize bootstrap, or every work package has reached
+      an acceptable ending: leaving the step is owned by the leave-step boolean,
+      not this selector). The caller falls back to :func:`_state_to_action`
+      unchanged (FR-006).
     """
 
     board_step: str | None
@@ -691,9 +675,9 @@ def _board_step_action(
     """Turn the finalized board's step into the selector's action (dispatch, block or decline).
 
     ``work`` is the Mission's step reading (read from ``task_board_dir`` when not given).
-    A step that declares no moves, and the finished board's ``accept``/``done``, decline.
+    A board with no work to hand out, and a step that declares no moves, decline.
     """
-    if board_step is None or board_step in ("accept", "done"):
+    if board_step is None:
         return _WP_BOARD_DECLINE
     if board_step.startswith("blocked:"):
         sentinel = board_step.split(":", 1)[1]
@@ -709,11 +693,10 @@ def _board_step_action(
 
 
 @dataclasses.dataclass(frozen=True)
-class _FinalizedBoardStep:
-    """The finalized board's step plus the board it was read from (next-lifecycle-integrity T008).
+class _BoardWork:
+    """The step whose work the board hands out, plus the board it was read from.
 
-    ``board_step`` is :func:`_finalized_task_board_override_step`'s answer (``None`` before the
-    board is finalized). ``task_board_dir`` and ``board`` let a caller turn the step into an
+    ``board_step`` is :func:`board_work_step`'s answer. ``task_board_dir`` and ``board`` let a caller turn the step into an
     action (:func:`_board_step_action`) without a second door read.
     """
 
@@ -722,17 +705,17 @@ class _FinalizedBoardStep:
     board: BoardStatus
 
 
-def _resolve_finalized_board_step(
+def _resolve_board_work(
     *,
     mission_slug: str,
     repo_root: Path,
     owned: OwnedCheckout | None = None,
     status_read: StatusBoardRead | None = None,
-) -> _FinalizedBoardStep | _WpBoardAction:
+) -> _BoardWork | _WpBoardAction:
     """The board-step accessor: the shared prefix of :func:`_resolve_wp_board_action`.
 
     Surface -> mission context -> task board dir -> board -> task-surface error -> progress ->
-    :func:`_finalized_task_board_override_step`. Returns the step with its board, or the
+    :func:`board_work_step`. Returns the step with its board, or the
     selector's own block/decline when the board cannot answer. It never resolves a WP's
     workspace, so a caller that only needs the step pays for no dispatch resolution.
     ``status_read`` is the advancing bootstrap's one door read (#7539).
@@ -760,8 +743,8 @@ def _resolve_finalized_board_step(
         return _wp_blocked_action(None, task_error)
 
     progress = _compute_wp_progress(task_board_dir, board=board)
-    board_step = _finalized_task_board_override_step(task_board_dir, progress, board=board)
-    return _FinalizedBoardStep(board_step=board_step, task_board_dir=task_board_dir, board=board)
+    board_step = board_work_step(task_board_dir, progress, board=board)
+    return _BoardWork(board_step=board_step, task_board_dir=task_board_dir, board=board)
 
 
 def _busy_states(step: StepWork, work: MissionWork) -> tuple[str, ...]:
@@ -831,7 +814,7 @@ def _resolve_wp_board_action(
     ``status_read`` is the advancing bootstrap's one door read and board (#7539): when given,
     the selector reads neither the door nor the log again.
     """
-    resolved = _resolve_finalized_board_step(mission_slug=mission_slug, repo_root=repo_root, owned=owned, status_read=status_read)
+    resolved = _resolve_board_work(mission_slug=mission_slug, repo_root=repo_root, owned=owned, status_read=status_read)
     if isinstance(resolved, _WpBoardAction):
         return resolved
     return _board_step_action(
@@ -844,7 +827,7 @@ def _resolve_wp_board_action(
     )
 
 
-def _wp_iteration_action_and_state(
+def _wp_iteration_action(
     step_id: str,
     mission_slug: str,
     feature_dir: Path,
@@ -852,9 +835,8 @@ def _wp_iteration_action_and_state(
     *,
     owned: OwnedCheckout | None = None,
     status_read: StatusBoardRead | None = None,
-) -> tuple[str | None, str | None, str | None, str | None, str]:
-    """Resolve ``(action, wp_id, workspace_path, blocked_reason,
-    mission_state)`` for a WP-iteration step through the single board
+) -> _WpIterationResolution:
+    """Resolve ``(action, wp_id, workspace_path, blocked_reason)`` for a WP-iteration step through the single board
     authority (NFR-002 / CT-7), falling back to :func:`_state_to_action`
     only when the board authority has no finalized-board opinion yet
     (FR-006 — bootstrap / pre-finalize behavior preserved byte-for-byte).
@@ -863,19 +845,17 @@ def _wp_iteration_action_and_state(
     ``kind=blocked`` with this reason instead of a step dispatch (CT-4/CT-5)
     — a board ``blocked:*`` sentinel or a coord-read fail-closed error.
 
-    When the board reports a step different from the stale issued
-    ``step_id`` (e.g. board=``implement`` while issued=``review``, the
-    #4980 re-dispatch), ``mission_state`` reflects the board's own step —
-    matching query mode's ``_build_finalized_override_query_decision``
-    (data-model.md's "post-fix required: mission_state = board step").
+    The position is always ``step_id``, the step the run issued: the board may hand out
+    another step's work (a review the next claim depends on, a rejected package to rework),
+    which ``action`` names, and never moves the Mission to that step (direction §3.3).
     """
     board = _resolve_wp_board_action(mission_slug=mission_slug, repo_root=repo_root, owned=owned, status_read=status_read)
     if board.blocked_reason is not None:
-        return None, None, None, board.blocked_reason, step_id
+        return None, None, None, board.blocked_reason
     if board.action is not None:
-        return board.action, board.wp_id, board.workspace_path, None, board.board_step or step_id
+        return board.action, board.wp_id, board.workspace_path, None
     action, wp_id, workspace_path = _state_to_action(step_id, mission_slug, feature_dir, repo_root, owned=owned)
-    return action, wp_id, workspace_path, None, step_id
+    return action, wp_id, workspace_path, None
 
 
 def _build_wp_iteration_decision(
@@ -895,8 +875,8 @@ def _build_wp_iteration_decision(
 ) -> Decision:
     """Build a Decision for WP iteration within a step — routed through the
     single board-authority selector (NFR-002 / CT-7); see
-    :func:`_wp_iteration_action_and_state`."""
-    action, wp_id, workspace_path, blocked_reason, mission_state = _wp_iteration_action_and_state(
+    :func:`_wp_iteration_action`."""
+    action, wp_id, workspace_path, blocked_reason = _wp_iteration_action(
         step_id,
         mission_slug,
         feature_dir,
@@ -912,7 +892,7 @@ def _build_wp_iteration_decision(
                 agent=agent,
                 mission_slug=mission_slug,
                 mission=mission_type,
-                mission_state=mission_state,
+                mission_state=step_id,
                 timestamp=timestamp,
                 reason=blocked_reason,
                 progress=progress,
@@ -930,7 +910,7 @@ def _build_wp_iteration_decision(
                 agent=agent,
                 mission_slug=mission_slug,
                 mission=mission_type,
-                mission_state=mission_state,
+                mission_state=step_id,
                 timestamp=timestamp,
                 reason=f"No action mapped for step '{step_id}'",
                 progress=progress,
@@ -962,7 +942,7 @@ def _build_wp_iteration_decision(
             agent=agent,
             mission_slug=mission_slug,
             mission=mission_type,
-            mission_state=mission_state,
+            mission_state=step_id,
             timestamp=timestamp,
             reason=prompt_error or "no_prompt_template",
             action=action,
@@ -997,7 +977,7 @@ def _map_wp_step_decision(
 ) -> Decision:
     """WP-iteration branch of the ``kind="step"`` mapping (#2531 WP07/T026),
     now routed through the single board-authority selector (NFR-002 / CT-7)
-    — see :func:`_wp_iteration_action_and_state`. Reached from the
+    — see :func:`_wp_iteration_action`. Reached from the
     DAG-advance path (``_map_runtime_decision`` / ``_dn_decision_
     materialize``) whenever the engine just issued a fresh WP-iteration
     step (#4975: the coord implement-dispatch face).
@@ -1005,10 +985,10 @@ def _map_wp_step_decision(
     ``wp_resolution`` is the resolution ``_dn_decision_materialize`` already
     computed BEFORE persisting the advance (T061 step 3); when given, the
     workspace is not resolved a second time."""
-    action, wp_id, workspace_path, blocked_reason, mission_state = (
+    action, wp_id, workspace_path, blocked_reason = (
         wp_resolution
         if wp_resolution is not None
-        else _wp_iteration_action_and_state(
+        else _wp_iteration_action(
             step_id,
             mission_slug,
             feature_dir,
@@ -1024,7 +1004,7 @@ def _map_wp_step_decision(
                 agent=agent,
                 mission_slug=mission_slug,
                 mission=mission_type,
-                mission_state=mission_state,
+                mission_state=step_id,
                 timestamp=timestamp,
                 reason=blocked_reason,
                 progress=progress,
@@ -1040,7 +1020,7 @@ def _map_wp_step_decision(
                 agent=agent,
                 mission_slug=mission_slug,
                 mission=mission_type,
-                mission_state=mission_state,
+                mission_state=step_id,
                 timestamp=timestamp,
                 reason=f"No action mapped for WP step '{step_id}'",
                 progress=progress,
@@ -1065,7 +1045,7 @@ def _map_wp_step_decision(
             agent=agent,
             mission_slug=mission_slug,
             mission=mission_type,
-            mission_state=mission_state,
+            mission_state=step_id,
             timestamp=timestamp,
             reason=prompt_error or "prompt_file_not_resolvable",
             action=action,

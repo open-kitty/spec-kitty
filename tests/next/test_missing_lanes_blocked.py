@@ -1,13 +1,12 @@
-"""A finalized software-dev board without ``lanes.json`` is a structured block (ruling plan.next.missing_lanes_fold).
+"""Work that cannot be handed out is a structured block, never a traceback (ruling plan.next.missing_lanes_fold).
 
-Mission ``next-lifecycle-integrity-01M77BWP`` wrap-up fold. A finalized board whose WP step
-needs a workspace resolves it through ``lanes.json``; with the manifest deleted the board
+Mission ``next-lifecycle-integrity-01M77BWP`` wrap-up fold. A step that moves work packages
+resolves the next package's workspace through ``lanes.json``; with the manifest deleted the
 dispatch raised an uncaught ``MissingLanesError`` (exit 1, empty stdout). Advancing ``next``
-now answers ``kind=blocked`` ``LANES_MANIFEST_MISSING`` carrying the error's own message and
-the one runnable remedy: ``finalize-tasks`` before execution has begun, ``doctor
-mission-state --fix`` once any WP has left ``planned``. Where the never-rewind gate applies
-(no run, an untouched run, a stale planning run) the answer starts or advances no run and
-records nothing (the CLI's ``MissionNextInvoked`` row is retired).
+answers ``kind=blocked`` ``LANES_MANIFEST_MISSING`` carrying the error's own message and the
+one runnable remedy: ``finalize-tasks`` before execution has begun, ``doctor mission-state
+--fix`` once any WP has left ``planned``. The run stays where it is, both when it already
+stands at the step and when the advance would have entered it.
 """
 
 from __future__ import annotations
@@ -19,12 +18,12 @@ import pytest
 
 from runtime.next.decision import DecisionKind
 from specify_cli.status.models import Lane
-from tests.next.test_finished_board_gate_7553 import (
+from tests.next.test_position_comes_from_the_run import (
     _board,
     _bridge,
     _commit,
-    _gated_bridge_call,
-    _gated_cli_call,
+    _unmoved_bridge_call,
+    _unmoved_cli_call,
     _run_position,
     _seed_run_at,
 )
@@ -56,22 +55,33 @@ def _assert_lanes_missing(payload: dict[str, object], command: str) -> None:
     assert "finalize-tasks" in reason and "doctor mission-state --fix" in reason, payload
 
 
-def test_first_contact_without_lanes_is_blocked_with_the_finalize_remedy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def _assert_named_block(payload: dict[str, object], slug: str) -> None:
+    assert payload["kind"] == DecisionKind.blocked, payload
+    assert "cannot be dispatched" in str(payload["reason"]), payload
+    assert payload["next_command"] == f"spec-kitty agent tasks status --mission {slug}", payload
+
+
+@pytest.mark.parametrize("standing", ["analyze", "implement"])
+def test_planned_board_without_lanes_is_blocked_with_the_finalize_remedy(standing: str, tmp_path: Path) -> None:
+    """Entering the step and standing at it both answer the block, and neither moves the run."""
     repo, slug, feature_dir = _board(tmp_path, {"WP01": Lane.PLANNED})
+    run_dir = _seed_run_at(repo, slug, standing)
+    position = _run_position(run_dir)
     _drop_lanes(repo, feature_dir)
 
-    code, payload = _gated_cli_call(repo, slug, "success", monkeypatch)
+    decision = _unmoved_bridge_call(repo, slug)
 
-    assert code == 1
-    _assert_lanes_missing(payload, _finalize_command(slug))
-    assert payload["mission_state"] == "implement", payload
+    _assert_lanes_missing(decision.to_dict(), _finalize_command(slug))
+    assert decision.mission_state == standing
+    assert _run_position(run_dir) == position
 
 
 def test_execution_begun_without_lanes_is_blocked_with_the_doctor_remedy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo, slug, feature_dir = _board(tmp_path, {"WP01": Lane.APPROVED, "WP02": Lane.PLANNED})
+    _seed_run_at(repo, slug, "implement")
     _drop_lanes(repo, feature_dir)
 
-    code, payload = _gated_cli_call(repo, slug, "success", monkeypatch)
+    code, payload = _unmoved_cli_call(repo, slug, "success", monkeypatch)
 
     assert code == 1
     _assert_lanes_missing(payload, _doctor_command(slug))
@@ -79,41 +89,65 @@ def test_execution_begun_without_lanes_is_blocked_with_the_doctor_remedy(tmp_pat
 
 def test_review_dispatch_without_lanes_is_blocked(tmp_path: Path) -> None:
     repo, slug, feature_dir = _board(tmp_path, {"WP01": Lane.FOR_REVIEW})
+    _seed_run_at(repo, slug, "review")
     _drop_lanes(repo, feature_dir)
 
-    decision = _gated_bridge_call(repo, slug)
+    decision = _unmoved_bridge_call(repo, slug)
 
     _assert_lanes_missing(decision.to_dict(), _doctor_command(slug))
     assert decision.mission_state == "review"
-    assert decision.suppress_step_pairing is True
 
 
-@pytest.mark.parametrize("stale_step", ["specify", "plan"])
-def test_stale_planning_run_without_lanes_is_blocked_and_left_unchanged(stale_step: str, tmp_path: Path) -> None:
+@pytest.mark.parametrize("standing", ["analyze", "implement"])
+def test_corrupt_lanes_is_a_named_block(standing: str, tmp_path: Path) -> None:
     repo, slug, feature_dir = _board(tmp_path, {"WP01": Lane.PLANNED})
-    run_dir = _seed_run_at(repo, slug, stale_step)
+    run_dir = _seed_run_at(repo, slug, standing)
     position = _run_position(run_dir)
-    _drop_lanes(repo, feature_dir)
+    (feature_dir / "lanes.json").write_text("{not json", encoding="utf-8")
+    _commit(repo, "corrupt lanes.json")
 
-    decision = _gated_bridge_call(repo, slug, "failed")
+    decision = _unmoved_bridge_call(repo, slug)
 
-    _assert_lanes_missing(decision.to_dict(), _finalize_command(slug))
-    assert decision.run_id is not None
+    _assert_named_block(decision.to_dict(), slug)
     assert _run_position(run_dir) == position
 
 
-def test_front_phase_without_lanes_is_blocked_when_the_gate_does_not_apply(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The front phase's own catch: a gate that falls through still never raises the error out."""
-    from runtime.next import runtime_bridge as bridge
+@pytest.mark.parametrize(
+    "error",
+    [
+        pytest.param(ValueError("WP01 is not assigned to any lane"), id="unassigned-wp"),
+        pytest.param(FileNotFoundError("tasks/WP01.md"), id="unreadable-file"),
+    ],
+)
+def test_every_unresolvable_dispatch_is_a_named_block(error: Exception, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from runtime.next import runtime_bridge_decision_mapping as mapping
 
-    repo, slug, feature_dir = _board(tmp_path, {"WP01": Lane.PLANNED})
-    _drop_lanes(repo, feature_dir)
-    monkeypatch.setattr(bridge, "_dn_never_rewind_gate", lambda *_a, **_k: None)
+    repo, slug, _ = _board(tmp_path, {"WP01": Lane.PLANNED})
+    _seed_run_at(repo, slug, "implement")
 
-    decision = _bridge(repo, slug)
+    def _unresolvable(*_a: object, **_k: object) -> None:
+        raise error
 
-    _assert_lanes_missing(decision.to_dict(), _finalize_command(slug))
-    assert decision.suppress_step_pairing is True
+    monkeypatch.setattr(mapping, "_board_step_action", _unresolvable)
+
+    _assert_named_block(_bridge(repo, slug).to_dict(), slug)
+
+
+@pytest.mark.parametrize("error", [RuntimeError("defect"), KeyError("defect")], ids=["runtime-error", "key-error"])
+def test_an_unexpected_dispatch_error_propagates(error: Exception, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The catch is narrow: a defect is never silently turned into a block."""
+    from runtime.next import runtime_bridge_decision_mapping as mapping
+
+    repo, slug, _ = _board(tmp_path, {"WP01": Lane.PLANNED})
+    _seed_run_at(repo, slug, "implement")
+
+    def _defect(*_a: object, **_k: object) -> None:
+        raise error
+
+    monkeypatch.setattr(mapping, "_board_step_action", _defect)
+
+    with pytest.raises(type(error)):
+        _bridge(repo, slug)
 
 
 def test_execution_has_begun_reads_any_lane_past_planned() -> None:
@@ -127,44 +161,6 @@ def test_execution_has_begun_reads_any_lane_past_planned() -> None:
     assert bridge._board_execution_has_begun(board()) is False
     assert bridge._board_execution_has_begun(board(Lane.PLANNED, Lane.CANCELED)) is True
     assert bridge._board_execution_has_begun(cast("BoardStatus", None)) is False
-
-
-def test_stale_planning_run_with_corrupt_lanes_is_a_named_block(tmp_path: Path) -> None:
-    """G2: the gate falls through on a corrupt manifest; the front phase answers it, never a traceback."""
-    repo, slug, feature_dir = _board(tmp_path, {"WP01": Lane.PLANNED})
-    run_dir = _seed_run_at(repo, slug, "specify")
-    position = _run_position(run_dir)
-    (feature_dir / "lanes.json").write_text("{not json", encoding="utf-8")
-    _commit(repo, "corrupt lanes.json")
-
-    decision = _bridge(repo, slug)
-
-    assert decision.kind == DecisionKind.blocked, decision.to_dict()
-    assert "cannot be dispatched" in str(decision.reason), decision.to_dict()
-    assert f"spec-kitty agent tasks status --mission {slug}" in str(decision.reason)
-    assert decision.error_code != _LANES_MISSING
-    assert _run_position(run_dir) == position
-
-
-@pytest.mark.parametrize("error", ["corrupt-lanes", "unassigned-wp", "unreadable-file", "no-context"])
-def test_front_phase_names_every_unresolvable_dispatch(error: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from runtime.next import runtime_bridge as bridge
-    from runtime.next import runtime_bridge_decision_mapping as mapping
-    from tests.next.test_finished_board_gate_7553 import _unresolvable_error
-
-    repo, slug, _ = _board(tmp_path, {"WP01": Lane.PLANNED})
-
-    def _unresolvable(*_a: object, **_k: object) -> None:
-        raise _unresolvable_error(error)
-
-    monkeypatch.setattr(mapping, "_board_step_action", _unresolvable)
-    monkeypatch.setattr(mapping, "_resolve_wp_board_action", _unresolvable)
-    monkeypatch.setattr(bridge, "_dn_never_rewind_gate", lambda *_a, **_k: None)
-
-    decision = _bridge(repo, slug)
-
-    assert decision.kind == DecisionKind.blocked, decision.to_dict()
-    assert "cannot be dispatched" in str(decision.reason), decision.to_dict()
 
 
 def test_a_rejected_board_still_points_at_doctor(tmp_path: Path) -> None:

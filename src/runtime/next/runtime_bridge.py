@@ -263,11 +263,6 @@ def _ctx_work(ctx: DecideNextContext) -> MissionWork:
     return mission_work_for(ctx.repo_root, ctx.mission_slug, ctx.feature_dir, owned=ctx.owned)
 
 
-def _first_moving_step(work: MissionWork) -> str | None:
-    """The first step, in declaration order, that moves work packages: the board's entry step."""
-    return next((step.id for step in work.steps if step.moves_work_packages), None)
-
-
 def _check_cli_guards(
     step_id: str,
     feature_dir: Path,
@@ -277,6 +272,7 @@ def _check_cli_guards(
     run_dir: Path | None = None,
     seam: PlacementSeam | None = None,
     work: MissionWork | None = None,
+    board: BoardStatus | None = None,
 ) -> list[str]:
     """Evaluate the CLI guards for ``step_id`` and return the failures.
 
@@ -303,6 +299,8 @@ def _check_cli_guards(
     :func:`runtime_bridge_io.gather_artifact_presence` so classified artifacts
     resolve to their canonical home; ``None`` keeps every artifact in
     ``feature_dir``.
+
+    ``board`` is the advancing decision's one status read, forwarded to the work-package guard.
 
     Returns list of failure descriptions; empty list means all guards pass.
     """
@@ -333,7 +331,7 @@ def _check_cli_guards(
         if step is not None and step.completes_when is not None:
             snapshot = dataclasses.replace(
                 snapshot,
-                wp_advance_ready=_guards._should_advance_wp_step(step_id, feature_dir, work=work),
+                wp_advance_ready=_guards._should_advance_wp_step(step_id, feature_dir, work=work, board=board),
                 wp_driven=snapshot.wp_driven or step.moves_work_packages,
                 wp_completes_when=step.completes_when,
             )
@@ -549,8 +547,8 @@ def _owned_status_dir(surface: StatusReadSurface, identity_dir: Path) -> Path:
 
 
 # ---------------------------------------------------------------------------
-# next-lifecycle-integrity IC-02 — advancing ``next`` never rewinds a finalized
-# software-dev board (FR-001..FR-007, FR-016; #7553, #5929, #7565).
+# Answers given while the run stays where it is. The run holds the Mission's step position;
+# the board dispatches work and never sets it (S1b-β, direction §3.3).
 # ---------------------------------------------------------------------------
 
 #: ``Decision.error_code`` of a board step that names a WP the board cannot dispatch (FR-016).
@@ -559,79 +557,10 @@ BOARD_STEP_NOT_DISPATCHABLE_ERROR_CODE = "BOARD_STEP_NOT_DISPATCHABLE"
 #: absent (``MissingLanesError``; operator ruling plan.next.missing_lanes_fold).
 LANES_MANIFEST_MISSING_ERROR_CODE = "LANES_MANIFEST_MISSING"
 
-#: The DAG's ``tasks`` and ``accept`` step ids (software-dev ``mission-runtime.yaml``).
-_TASKS_STEP_ID = "tasks"
-_ACCEPT_STEP_ID = "accept"
-
-
-@dataclasses.dataclass(frozen=True)
-class _RewindScope:
-    """Which persisted runs a board answer may pre-empt (operator ruling plan.next.authoritative_run_scope).
-
-    A run issued at analyze, implement, review or accept is authoritative for every scope.
-    ``includes_tasks`` says whether a run issued at ``tasks`` is still pre-empted: the
-    blocked/terminal gate pre-empts it (completing ``tasks`` would record a false analyze row),
-    the board dispatch does not (``tasks -> analyze`` is a forward step the engine owns).
-    """
-
-    includes_tasks: bool
-
-
-#: The never-rewind gate's scope: absent, untouched, or issued at a planning step through tasks.
-_GATE_SCOPE = _RewindScope(includes_tasks=True)
-#: The widened front phase's board-dispatch scope: as the gate, but a run at ``tasks`` goes to the engine.
-_BOARD_DISPATCH_SCOPE = _RewindScope(includes_tasks=False)
-
-
-def _issued_step_is_rewindable(step_id: str | None, scope: _RewindScope, work: MissionWork | None = None) -> bool:
-    """True when a touched run issued at ``step_id`` is not authoritative for ``scope``.
-
-    A run issued at a step that moves Work Packages (``work``) is authoritative. The
-    ``analyze``/``tasks``/``accept`` ids stay keyed here: a named residual of step-id
-    keying outside Work Package iteration (#8447, plan D5).
-    """
-    if step_id is None or _mapping._is_wp_iteration_step(step_id, work) or step_id in (_cores.ANALYZE_STEP_ID, _ACCEPT_STEP_ID):
-        return False
-    return scope.includes_tasks or step_id != _TASKS_STEP_ID
-
-
-def _run_dir_is_rewindable(run_dir: Path, scope: _RewindScope, work: MissionWork | None = None) -> bool:
-    """True when the persisted run is not authoritative: untouched, or issued at a pre-empted planning step.
-
-    An unreadable or malformed snapshot is authoritative (False), so the caller keeps its existing path.
-    """
-    try:
-        snapshot = _engine_adapter._read_snapshot(run_dir)
-        if snapshot.untouched:
-            return True
-        return _issued_step_is_rewindable(snapshot.issued_step_id, scope, work)
-    except (OSError, ValueError) as exc:  # missing/unreadable file, malformed JSON, or schema-invalid snapshot (pydantic ValidationError is a ValueError)
-        logger.debug("never-rewind gate: run snapshot %s unreadable, treating the run as authoritative: %s", run_dir, exc)
-        return False
-
-
-def _gate_run_lookup(
-    mission_slug: str, config_root: Path, mission_type: str, owned: OwnedCheckout | None, work: MissionWork | None = None
-) -> tuple[bool, str | None]:
-    """``(gate applies, run_id)`` from a read-only run lookup (never starts a run).
-
-    No run in the index, an untouched run, or one issued at a planning step through ``tasks``
-    lets the gate answer. A ``RunStateMissing`` or any other run-read error does not: the
-    bootstrap's run start then reports it ("Failed to start/load runtime run").
-    """
-    try:
-        run_ref = _io_seam._existing_run_ref(mission_slug, config_root, mission_type, owned=owned)
-    except Exception as exc:
-        logger.debug("never-rewind gate: run lookup failed for %s, falling through: %s", mission_slug, exc)
-        return False, None
-    if run_ref is None:
-        return True, None
-    return _run_dir_is_rewindable(Path(run_ref.run_dir), _GATE_SCOPE, work), run_ref.run_id
-
 
 @dataclasses.dataclass(frozen=True)
 class _GateInputs:
-    """What the never-rewind gate's answers carry (all from the bootstrap; no extra read)."""
+    """What an answer that issues no step carries (all from the bootstrap; no extra read)."""
 
     agent: str
     mission_slug: str
@@ -643,7 +572,7 @@ class _GateInputs:
 
 
 def _gate_envelope(inputs: _GateInputs, *, kind: str, mission_state: str, reason: str, **fields: Any) -> Decision:
-    """A gate answer: never a step, and never pairs a stale ``started`` record (FR-003)."""
+    """An answer that issues no step and leaves the run where it is."""
     return _mapping._materialize_decision(
         _cores.DecisionEnvelope(
             kind=kind,
@@ -656,60 +585,41 @@ def _gate_envelope(inputs: _GateInputs, *, kind: str, mission_state: str, reason
             progress=inputs.progress,
             origin=inputs.origin,
             run_id=inputs.run_id,
-            suppress_step_pairing=True,
             **fields,
         )
     )
 
 
-def _finished_board_answer(inputs: _GateInputs, resolved: _mapping._FinalizedBoardStep, primary_metadata_dir: Path | None) -> Decision:
-    """FR-001/FR-002/FR-007: blocked awaiting acceptance, or terminal once acceptance is fresh."""
-    accepted_at = _io_seam.mission_accepted_at(primary_metadata_dir) if primary_metadata_dir is not None else None
-    verdict = _cores.finished_board_verdict(
-        resolved.board_step,
-        accepted=_io_seam.acceptance_is_fresh(accepted_at, _io_seam.board_latest_transition_at(resolved.board)),
-    )
-    if verdict is _cores.FinishedBoardVerdict.ACCEPTED:
-        return _gate_envelope(
-            inputs,
-            kind=DecisionKind.terminal,
-            mission_state="done",
-            reason="Every work package has reached an acceptable ending and the Mission is accepted.",
-        )
-    accept_command = _cores.ACCEPT_COMMAND.format(mission_slug=inputs.mission_slug)
-    return _gate_envelope(
-        inputs,
-        kind=DecisionKind.blocked,
-        mission_state=_ACCEPT_STEP_ID,
-        reason=(
-            "Every work package has reached an acceptable ending; the Mission awaits acceptance "
-            f"(no acceptance newer than the board's latest transition). Run `{accept_command}`."
-        ),
-        error_code=_cores.MISSION_AWAITING_ACCEPTANCE_ERROR_CODE,
-        next_command=accept_command,
-    )
+def _dn_accepted_mission(
+    inputs: _GateInputs,
+    *,
+    config_root: Path,
+    owned: OwnedCheckout | None,
+    status_read: _mapping.StatusBoardRead | None,
+    primary_metadata_dir: Path | None,
+) -> Decision | None:
+    """``terminal`` for an accepted Mission whose run never advanced: no run is started for it (#7553).
 
-
-def _not_dispatchable_answer(inputs: _GateInputs, resolved: _mapping._FinalizedBoardStep, board_action: _mapping._WpBoardAction) -> Decision:
-    """FR-016: the board names a step that moves work packages but cannot dispatch it (a WP held mid-step)."""
-    busy = _mapping._board_step_busy_wp(resolved.board_step, resolved.task_board_dir, resolved.board)
-    if busy is None:
-        command = _mapping._inspect_board_recovery_command(inputs.mission_slug)
-        detail = board_action.blocked_reason or "no work package can be dispatched"
-        reason = f"The board's next step is {resolved.board_step}, but it cannot be dispatched: {detail}"
-    else:
-        wp_id, lane = busy
-        verb = _mapping.resume_verb(resolved.board_step, mission_work_at(resolved.task_board_dir))
-        command = _cores.RESUME_COMMAND.format(action=verb, wp_id=wp_id, agent=inputs.agent, mission_slug=inputs.mission_slug)
-        reason = f"The board's next step is {resolved.board_step}, but {wp_id} is {lane} and cannot be dispatched again. Resume it: `{command}`."
-    return _gate_envelope(
-        inputs,
-        kind=DecisionKind.blocked,
-        mission_state=resolved.board_step,
-        reason=reason,
-        error_code=BOARD_STEP_NOT_DISPATCHABLE_ERROR_CODE,
-        next_command=command,
-    )
+    The acceptance is the Mission's own record (``meta.json``), not a reading of the board;
+    it counts only while no work package has moved since (``acceptance_is_fresh``). A run that
+    has advanced holds the Mission's position and ends through its own steps, so it is never
+    pre-empted here. A run that cannot be read is left for the run start to report.
+    """
+    if primary_metadata_dir is None or status_read is None:
+        return None
+    accepted_at = _io_seam.mission_accepted_at(primary_metadata_dir)
+    if not _io_seam.acceptance_is_fresh(accepted_at, _io_seam.board_latest_transition_at(status_read.board)):
+        return None
+    try:
+        run_ref = _io_seam._existing_run_ref(inputs.mission_slug, config_root, inputs.mission_type, owned=owned)
+        if run_ref is not None and not _engine_adapter._read_snapshot(Path(run_ref.run_dir)).untouched:
+            return None
+    except Exception as exc:
+        logger.debug("accepted-Mission check: run lookup failed for %s, falling through: %s", inputs.mission_slug, exc)
+        return None
+    if run_ref is not None:
+        inputs = dataclasses.replace(inputs, run_id=run_ref.run_id)
+    return _gate_envelope(inputs, kind=DecisionKind.terminal, mission_state="done", reason=_cores.MISSION_ACCEPTED_REASON)
 
 
 def _board_execution_has_begun(board: BoardStatus | None) -> bool:
@@ -764,113 +674,6 @@ def _lanes_missing_answer(
         error_code=LANES_MANIFEST_MISSING_ERROR_CODE,
         next_command=template.format(mission_slug=inputs.mission_slug),
     )
-
-
-def _board_blocked_floor_decision(inputs: _GateInputs, reason: str, *, suppress_step_pairing: bool) -> Decision:
-    """The board's named ``blocked:*`` verdict (#5310), as the front phase and the gate return it."""
-    return _mapping._materialize_decision(
-        _cores.DecisionEnvelope(
-            kind=DecisionKind.blocked,
-            agent=inputs.agent,
-            mission_slug=inputs.mission_slug,
-            mission=inputs.mission_type,
-            mission_state="blocked",
-            timestamp=inputs.now,
-            reason=reason,
-            progress=inputs.progress,
-            origin=inputs.origin,
-            run_id=inputs.run_id,
-            suppress_step_pairing=suppress_step_pairing,
-        )
-    )
-
-
-#: The errors a WP workspace resolution raises besides ``MissingLanesError`` (which the gate
-#: answers itself): a corrupt manifest, an unassigned/unknown WP, an unreadable file, no context.
-_UNRESOLVABLE_DISPATCH_ERRORS: tuple[type[Exception], ...] = (CorruptLanesError, ValueError, OSError, ActionContextError)
-
-
-def _gate_board_action(
-    resolved: _mapping._FinalizedBoardStep,
-    mission_slug: str,
-    repo_root: Path,
-    owned: OwnedCheckout | None,
-) -> _mapping._WpBoardAction | None:
-    """The board step's action (:func:`_board_step_action`, unchanged), or ``None`` when it cannot be resolved.
-
-    A dispatch the gate cannot resolve (a corrupt ``lanes.json``, a WP no lane holds, an
-    unreadable task file, an unresolvable Mission context) is not the gate's to judge: it falls
-    through to the path that owns it (the front phase, which answers it with a named ``blocked``
-    reason, or the engine for a run at ``tasks``). ``MissingLanesError`` propagates: the gate answers it
-    (``LANES_MANIFEST_MISSING``). Any other error is a defect and propagates too.
-    """
-    try:
-        return _mapping._board_step_action(
-            resolved.board_step,
-            mission_slug=mission_slug,
-            repo_root=repo_root,
-            task_board_dir=resolved.task_board_dir,
-            board=resolved.board,
-            owned=owned,
-        )
-    except _UNRESOLVABLE_DISPATCH_ERRORS as exc:
-        logger.debug("never-rewind gate: board dispatch for %s not resolvable, falling through: %s", mission_slug, exc)
-        return None
-
-
-def _dn_never_rewind_gate(
-    inputs: _GateInputs,
-    *,
-    repo_root: Path,
-    config_root: Path,
-    owned: OwnedCheckout | None,
-    status_read: _mapping.StatusBoardRead | None,
-    primary_metadata_dir: Path | None,
-) -> Decision | None:
-    """Bootstrap's never-rewind gate (IC-02): answer a finalized work-package board before any run start.
-
-    Applies only to a code-producing Mission (its recorded definition declares the
-    work-package steps, FR-014; the #3407 precedent was ``software-dev``), with a finalized board, and a run
-    that is not authoritative (:data:`_GATE_SCOPE`). Answers:
-
-    * a finished board -> ``blocked`` ``MISSION_AWAITING_ACCEPTANCE`` or ``terminal``;
-    * a ``blocked:*`` board -> the board's own blocked decision;
-    * implement/review the board cannot dispatch -> ``blocked`` ``BOARD_STEP_NOT_DISPATCHABLE``;
-    * implement/review with no ``lanes.json`` -> ``blocked`` ``LANES_MANIFEST_MISSING``;
-    * a dispatchable board step -> ``None`` (the widened front phase dispatches it).
-
-    Every answer leaves the run unstarted and unadvanced and sets ``suppress_step_pairing``.
-    It reads the board from the bootstrap's one door read (``status_read``) and the run index
-    read-only.
-    """
-    try:
-        code_producing = _io_seam.mission_is_code_producing(repo_root, inputs.mission_slug, owned)
-    except MissionDefinitionError:
-        # Not an answer of this gate: the run start that follows refuses the same Mission
-        # with the definition's own code as a ``blocked`` decision (FR-003, NFR-003), so
-        # nothing proceeds ungated and nothing escapes ``decide_next`` as a traceback.
-        return None
-    if not code_producing:
-        return None
-    resolved = _mapping._resolve_finalized_board_step(mission_slug=inputs.mission_slug, repo_root=repo_root, owned=owned, status_read=status_read)
-    if not isinstance(resolved, _mapping._FinalizedBoardStep) or resolved.board_step is None:
-        return None
-    work = mission_work_for(repo_root, inputs.mission_slug, owned=owned)
-    applies, run_id = _gate_run_lookup(inputs.mission_slug, config_root, inputs.mission_type, owned, work)
-    if not applies:
-        return None
-    inputs = dataclasses.replace(inputs, run_id=run_id)
-    if resolved.board_step in _cores.FINISHED_BOARD_STEPS:
-        return _finished_board_answer(inputs, resolved, primary_metadata_dir)
-    try:
-        board_action = _gate_board_action(resolved, inputs.mission_slug, repo_root, owned)
-    except MissingLanesError as exc:
-        return _lanes_missing_answer(inputs, resolved.board_step, resolved.board, exc, repo_root=repo_root, owned=owned)
-    if board_action is None or board_action.action is not None:
-        return None
-    if resolved.board_step.startswith("blocked:") and board_action.blocked_reason is not None:
-        return _board_blocked_floor_decision(inputs, board_action.blocked_reason, suppress_step_pairing=True)
-    return _not_dispatchable_answer(inputs, resolved, board_action)
 
 
 def _dn_bootstrap(
@@ -1019,16 +822,15 @@ def _dn_bootstrap(
             return None, _with_remediation(_door_unreadable_decision(agent, mission_slug, mission_type, now, exc.cause), remediation)
         return None, _with_remediation(_owned_coordination_unavailable_decision(agent, mission_slug, mission_type, now, exc.cause), remediation)
 
-    gate_decision = _dn_never_rewind_gate(
+    accepted = _dn_accepted_mission(
         _GateInputs(agent=agent, mission_slug=mission_slug, mission_type=mission_type, now=now, progress=progress, origin=origin, run_id=None),
-        repo_root=repo_root,
         config_root=config_root,
         owned=owned,
         status_read=status_read,
         primary_metadata_dir=primary_metadata_dir,
     )
-    if gate_decision is not None:
-        return None, _with_remediation(gate_decision, remediation)
+    if accepted is not None:
+        return None, _with_remediation(accepted, remediation)
 
     started = _dn_start_run_and_snapshot(
         agent,
@@ -1147,30 +949,6 @@ def _dn_start_run_and_snapshot(
     return run_ref, run_dir, current_step_id
 
 
-def _run_is_untouched(run_dir: Path) -> bool:
-    """True when the persisted run has never advanced (``MissionRunSnapshot.untouched``,
-    query mode's initial-step predicate). An unreadable or malformed snapshot is NOT
-    untouched, so the caller keeps its existing path."""
-    try:
-        return _engine_adapter._read_snapshot(run_dir).untouched
-    except Exception:
-        return False
-
-
-def _front_phase_applies(ctx: DecideNextContext) -> bool:
-    """Whether the finalized-board front phase may pre-empt this run (T022, ruling plan.next.authoritative_run_scope).
-
-    Code-producing Mission (its recorded definition declares the work-package steps,
-    FR-014): any ``--result`` against a run that is not authoritative for the board
-    dispatch (:data:`_BOARD_DISPATCH_SCOPE`: untouched, or issued at a planning step before
-    ``tasks``; a run at ``tasks`` advances to ``analyze`` through the engine). Every other
-    family keeps the #5310 first-contact rule byte-identical: ``success`` against an untouched run.
-    """
-    if _io_seam.mission_is_code_producing(ctx.repo_root, ctx.mission_slug, ctx.owned):
-        return _run_dir_is_rewindable(ctx.run_dir, _BOARD_DISPATCH_SCOPE, _ctx_work(ctx))
-    return ctx.result == "success" and _run_is_untouched(ctx.run_dir)
-
-
 def _with_definition_code(exc: Exception) -> str:
     """``exc``'s text, led by its definition code when it is a definition error that does not
     already name it, so human output carries the code JSON carries (NFR-003)."""
@@ -1196,107 +974,6 @@ def _definition_unreadable_decision(ctx: DecideNextContext, exc: MissionDefiniti
             run_id=ctx.run_ref.run_id,
             error_code=exc.error_code,
         )
-    )
-
-
-def _dn_finalized_board_override(ctx: DecideNextContext) -> Decision | None:
-    """Front phase of ``decide_next_via_runtime`` (#5310) — advance first-contact
-    parity with query mode.
-
-    Query mode applies the finalized-board override at the top of
-    ``_query_dispatch_decision``; advance used to reach the board only once the
-    persisted run already sat on a WP-iteration step, so a first-contact advance
-    against a finalized board booted ``discovery`` and walked the DAG from its
-    first step. This phase consults the SAME board authority
-    (:func:`_resolve_wp_board_action`; never a re-derived claimability) before
-    the DAG phases, for an advancing ``success`` result against an *untouched*
-    run (nothing completed, no decisions: the same "never advanced" predicate
-    query mode uses for its initial-step branch). A run that already walked the
-    DAG owns its own progression (``_dn_dependency_gate`` /
-    ``_dn_composition_dispatch``); pre-empting it would leave the run state
-    behind the decision it issued.
-
-    A board dispatch (``implement``/``review``) or a named ``blocked:*`` verdict
-    is materialized the way the WP-iteration path does; every other board answer
-    (decline for accept/done/no finalized board, coord/task-surface errors) falls
-    through unchanged so pre-finalize and terminal behaviour stay byte-identical.
-
-    next-lifecycle-integrity T022 (FR-016): for a software-dev Mission the phase applies to
-    any run that is not authoritative for the board dispatch (:func:`_front_phase_applies`),
-    for any ``--result``. With ``--result failed|blocked`` against a board-dispatched WP step
-    the board re-dispatches, and the result is not applied to the non-authoritative run
-    (#4898-adjacent). Other families keep the first-contact rule (untouched run, ``success``).
-    """
-    try:
-        applies = _front_phase_applies(ctx)
-    except MissionDefinitionError as exc:
-        # An existing run whose recorded definition can no longer be read: refused with the
-        # definition's own code (NFR-003), never a traceback out of ``decide_next``.
-        return _definition_unreadable_decision(ctx, exc)
-    if not applies:
-        return None
-    try:
-        board = _mapping._resolve_wp_board_action(mission_slug=ctx.mission_slug, repo_root=ctx.repo_root, owned=ctx.owned, status_read=ctx.status_read)
-    except MissingLanesError as exc:
-        return _front_phase_lanes_missing(ctx, exc)
-    except _UNRESOLVABLE_DISPATCH_ERRORS as exc:
-        # The gate fell through on these (:func:`_gate_board_action`); this phase owns them: a
-        # named blocked reason, never a traceback out of ``decide_next``.
-        reason = f"The board's next work package cannot be dispatched: {exc}. Inspect the board: `{_mapping._inspect_board_recovery_command(ctx.mission_slug)}`."
-        return _board_blocked_floor_decision(_front_phase_inputs(ctx), reason, suppress_step_pairing=False)
-    if board.action is not None and board.board_step is not None:
-        # B3: the board hands out the first step that moves work packages as if the DAG had
-        # walked through analyze; check the analysis report first, like the analyze step does.
-        if board.board_step == _first_moving_step(_ctx_work(ctx)) and _io_seam.mission_declares_analyze_step(ctx.run_dir):
-            analysis_failures = _cores.evaluate_analysis_currency(_io_seam.gather_analysis_currency(ctx.analysis_currency))
-            if analysis_failures:
-                return _dn_reissue_step_decision(ctx, _cores.ANALYZE_STEP_ID, analysis_failures)
-        return _mapping._build_wp_iteration_decision(
-            board.board_step,
-            ctx.agent,
-            ctx.mission_slug,
-            ctx.mission_type,
-            ctx.feature_dir,
-            ctx.repo_root,
-            ctx.now,
-            ctx.progress,
-            ctx.origin,
-            ctx.run_ref,
-            owned=ctx.owned,
-            status_read=ctx.status_read,
-        )
-    if board.blocked_reason is not None and board.board_step is not None and board.board_step.startswith("blocked:"):
-        return _board_blocked_floor_decision(_front_phase_inputs(ctx), board.blocked_reason, suppress_step_pairing=False)
-    return None
-
-
-def _front_phase_inputs(ctx: DecideNextContext) -> _GateInputs:
-    """The envelope inputs of a front-phase answer (the run the bootstrap started or loaded)."""
-    return _GateInputs(
-        agent=ctx.agent,
-        mission_slug=ctx.mission_slug,
-        mission_type=ctx.mission_type,
-        now=ctx.now,
-        progress=ctx.progress,
-        origin=ctx.origin,
-        run_id=ctx.run_ref.run_id,
-    )
-
-
-def _front_phase_lanes_missing(ctx: DecideNextContext, exc: MissingLanesError) -> Decision:
-    """The front phase's ``LANES_MANIFEST_MISSING`` answer (when the gate fell through to it).
-
-    Re-reads the board step from the bootstrap's door read (no second door read when carried).
-    """
-    resolved = _mapping._resolve_finalized_board_step(mission_slug=ctx.mission_slug, repo_root=ctx.repo_root, owned=ctx.owned, status_read=ctx.status_read)
-    finalized = resolved if isinstance(resolved, _mapping._FinalizedBoardStep) else None
-    return _lanes_missing_answer(
-        _front_phase_inputs(ctx),
-        finalized.board_step if finalized is not None else None,
-        finalized.board if finalized is not None else None,
-        exc,
-        repo_root=ctx.repo_root,
-        owned=ctx.owned,
     )
 
 
@@ -1404,6 +1081,70 @@ def _advance_refused_decision(ctx: DecideNextContext, exc: Exception) -> Decisio
     )
 
 
+#: What resolving the workspace of a work package to hand out may raise: a missing, corrupt or
+#: incomplete ``lanes.json`` or an unreadable task file. ``ActionContextError`` is not here: it
+#: carries its own refusal code and propagates to the caller.
+_UNRESOLVABLE_DISPATCH_ERRORS: tuple[type[Exception], ...] = (MissingLanesError, CorruptLanesError, ValueError, OSError)
+
+
+def _undispatchable_answer(ctx: DecideNextContext, step_id: str, exc: Exception) -> Decision:
+    """The named block for work that cannot be handed out at ``step_id`` (ruling plan.next.missing_lanes_fold), never a traceback."""
+    inputs = _GateInputs(
+        agent=ctx.agent,
+        mission_slug=ctx.mission_slug,
+        mission_type=ctx.mission_type,
+        now=ctx.now,
+        progress=ctx.progress,
+        origin=ctx.origin,
+        run_id=ctx.run_ref.run_id,
+    )
+    if isinstance(exc, MissingLanesError):
+        board = ctx.status_read.board if ctx.status_read is not None else None
+        return _lanes_missing_answer(inputs, step_id, board, exc, repo_root=ctx.repo_root, owned=ctx.owned)
+    command = _mapping._inspect_board_recovery_command(ctx.mission_slug)
+    reason = f"The next work package cannot be dispatched: {exc}. Inspect the board: `{command}`."
+    return _gate_envelope(inputs, kind=DecisionKind.blocked, mission_state=step_id, reason=reason, next_command=command)
+
+
+def _dn_stay_in_wp_step(ctx: DecideNextContext, step_id: str, work: MissionWork, guard_failures: list[str] | None = None) -> Decision:
+    """The answer of a run that stays at ``step_id``: the next work the board has to hand out, or why there is none."""
+    try:
+        decision = _mapping._build_wp_iteration_decision(
+            step_id,
+            ctx.agent,
+            ctx.mission_slug,
+            ctx.mission_type,
+            ctx.feature_dir,
+            ctx.repo_root,
+            ctx.now,
+            ctx.progress,
+            ctx.origin,
+            ctx.run_ref,
+            guard_failures=guard_failures,
+            owned=ctx.owned,
+            status_read=ctx.status_read,
+        )
+    except _UNRESOLVABLE_DISPATCH_ERRORS as exc:
+        return _undispatchable_answer(ctx, step_id, exc)
+    if decision.kind == DecisionKind.blocked and decision.error_code is None:
+        _name_resume_command(decision, ctx, work)
+    return decision
+
+
+def _name_resume_command(decision: Decision, ctx: DecideNextContext, work: MissionWork) -> None:
+    """Name the command that resumes the work package a blocked step waits on (FR-016), when there is one."""
+    resolved = _mapping._resolve_board_work(mission_slug=ctx.mission_slug, repo_root=ctx.repo_root, owned=ctx.owned, status_read=ctx.status_read)
+    if not isinstance(resolved, _mapping._BoardWork) or resolved.board_step is None:
+        return
+    busy = _mapping._board_step_busy_wp(resolved.board_step, resolved.task_board_dir, resolved.board, work)
+    if busy is None:
+        return
+    decision.error_code = BOARD_STEP_NOT_DISPATCHABLE_ERROR_CODE
+    decision.next_command = _cores.RESUME_COMMAND.format(
+        action=_mapping.resume_verb(resolved.board_step, work), wp_id=busy[0], agent=ctx.agent, mission_slug=ctx.mission_slug
+    )
+
+
 def _dn_dependency_gate(ctx: DecideNextContext) -> Decision | None:
     """Phase 2/4 of ``decide_next_via_runtime`` (FR-010) — the
     dependency/guard gate: the WP-iteration stay-in-step check (plus its
@@ -1429,6 +1170,7 @@ def _dn_dependency_gate(ctx: DecideNextContext) -> Decision | None:
     # WP iteration check: on a step that moves work packages, stay while its completes_when
     # does not hold for every WP (plan D4).
     if _mapping._is_wp_iteration_step(current_step_id, work):
+        board = ctx.status_read.board if ctx.status_read is not None else None
         try:
             should_advance = _guards._should_advance_wp_step(
                 current_step_id,
@@ -1438,6 +1180,7 @@ def _dn_dependency_gate(ctx: DecideNextContext) -> Decision | None:
                 owned=owned,
                 iterates_work_packages=_declares_wp_iteration(feature_dir) or work.recorded,
                 work=work,
+                board=board,
             )
         except CanonicalStatusNotFoundError as exc:
             return _mapping._materialize_decision(
@@ -1475,20 +1218,7 @@ def _dn_dependency_gate(ctx: DecideNextContext) -> Decision | None:
             )
         if not should_advance:
             # Stay in current step, return WP-level action
-            return _mapping._build_wp_iteration_decision(
-                current_step_id,
-                agent,
-                mission_slug,
-                mission_type,
-                feature_dir,
-                repo_root,
-                now,
-                progress,
-                origin,
-                run_ref,
-                owned=owned,
-                status_read=ctx.status_read,
-            )
+            return _dn_stay_in_wp_step(ctx, current_step_id, work)
         # All WPs done for this step — check guards before advancing. The step's
         # guard follows what the recorded definition declares (FR-014): the
         # work-package guard where it declares the work-package steps, else the
@@ -1500,23 +1230,10 @@ def _dn_dependency_gate(ctx: DecideNextContext) -> Decision | None:
             run_dir=ctx.run_dir,
             seam=_io_seam.presence_seam(repo_root, mission_slug, owned=owned),
             work=work,
+            board=board,
         )
         if guard_failures:
-            return _mapping._build_wp_iteration_decision(
-                current_step_id,
-                agent,
-                mission_slug,
-                mission_type,
-                feature_dir,
-                repo_root,
-                now,
-                progress,
-                origin,
-                run_ref,
-                guard_failures=guard_failures,
-                owned=owned,
-                status_read=ctx.status_read,
-            )
+            return _dn_stay_in_wp_step(ctx, current_step_id, work, guard_failures)
 
     # Check guards for non-WP steps before advancing (#3407 M3): a step whose
     # blocking outputs, as the Mission's recorded definition declares them, are
@@ -1581,7 +1298,7 @@ def _resolve_planned_wp_workspace(
         return None
     if not _mapping._is_wp_iteration_step(decision.step_id, mission_work_for(repo_root, mission_slug, feature_dir, owned=owned)):
         return None
-    return _mapping._wp_iteration_action_and_state(
+    return _mapping._wp_iteration_action(
         decision.step_id,
         mission_slug,
         feature_dir,
@@ -1814,6 +1531,8 @@ def _dn_decision_materialize(ctx: DecideNextContext) -> Decision:
         preview_plan, preresolved = _dn_preresolve_wp_workspace(ctx)
     except _engine_adapter.TransitionEventError as exc:
         return _advance_refused_decision(ctx, exc)
+    except _UNRESOLVABLE_DISPATCH_ERRORS as exc:
+        return _undispatchable_answer(ctx, ctx.current_step_id or "unknown", exc)
     preview_step_id = preview_plan.decision.step_id if preview_plan is not None else None
     refused, notice, gap = _dn_governance_gate(ctx, preview_plan)
     if refused is not None:
@@ -1984,7 +1703,7 @@ def decide_next_via_runtime(
     if event is not None:
         ctx = dataclasses.replace(ctx, event=event)
 
-    for phase in (_dn_event_gate, _dn_finalized_board_override, _dn_dependency_gate, _dn_decision_materialize):
+    for phase in (_dn_event_gate, _dn_dependency_gate, _dn_decision_materialize):
         decision = phase(ctx)
         if decision is not None:
             return _with_remediation(_with_declared_events(decision, ctx.run_dir), ctx.remediation)

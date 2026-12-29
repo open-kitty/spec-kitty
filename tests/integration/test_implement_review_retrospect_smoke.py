@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from runtime.next.decision import _compute_wp_progress
-from runtime.next.runtime_bridge_decision_mapping import _finalized_task_board_override_step
+from runtime.next.runtime_bridge_decision_mapping import board_work_step
 from specify_cli.cli.commands.agent import workflow_cores
 from specify_cli.review.cycle import create_rejected_review_cycle, resolve_review_cycle_pointer
 from specify_cli.status.models import Lane, StatusEvent
@@ -101,7 +101,7 @@ def test_reject_fix_next_retrospect_smoke(tmp_path: Path) -> None:
     assert source == "canonical"
 
     progress = _compute_wp_progress(feature_dir)
-    assert _finalized_task_board_override_step(feature_dir, progress) == "implement"
+    assert board_work_step(feature_dir, progress) == "implement"
 
     # Causal rework after the rejection: planned -> claimed -> in_progress ->
     # for_review, so the approval below extends the WP's actual history.

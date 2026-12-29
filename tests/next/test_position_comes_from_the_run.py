@@ -1,0 +1,490 @@
+"""The run holds the Mission's position; the board only hands out work (S1b-β, direction §3.3).
+
+``next`` reads the Mission's step from its recorded run, never from the lanes of its work
+packages. The board says which work package a step that moves work packages hands out next,
+and that is all:
+
+* a Mission whose work packages are finalized but which has no recorded position starts at
+  its definition's first step (Operator ruling, 29 December 2026);
+* a board that is finished, busy or blocked never moves the run, forward or back;
+* a run that reached the end of its definition is ``terminal`` whatever the board says;
+* an accepted Mission whose run never advanced is ``terminal`` and starts no run, from the
+  acceptance its ``meta.json`` records and only while no work package moved since (#7553);
+* at a step whose work package is already in progress, ``next`` names the resume command
+  (#5929, #7565).
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from collections.abc import Iterable
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, cast
+
+import pytest
+from typer.testing import CliRunner
+from ulid import ULID
+
+from runtime.next.decision import Decision, DecisionKind
+from specify_cli import app as cli_app
+from specify_cli.status.models import Lane, StatusEvent
+from tests._support.status_seed import seed_status_events
+from tests.next.test_finalized_task_routing import _scaffold
+from tests._support.mission_definition import PINNED_DEFINITIONS, record_mission_type
+from tests.runtime._next_mission_scaffold import analysis_is_current
+
+if TYPE_CHECKING:
+    from runtime.next.board_status import BoardStatus
+
+pytestmark = [pytest.mark.git_repo, pytest.mark.regression]
+
+runner = CliRunner()
+
+_NOT_DISPATCHABLE = "BOARD_STEP_NOT_DISPATCHABLE"
+_ROW_KINDS = frozenset({DecisionKind.blocked, DecisionKind.terminal})
+_SEED_AT = "2026-01-01T00:00:00+00:00"
+_FRESH_ACCEPTANCE = "2026-02-01T00:00:00+00:00"
+_AGENT = "claude"
+_RUN_INDEX = Path(".kittify") / "runtime" / "feature-runs.json"
+_RUNS_DIR = Path(".kittify") / "runtime" / "runs"
+
+
+# ---------------------------------------------------------------------------
+# Fixture
+# ---------------------------------------------------------------------------
+
+
+def _commit(repo: Path, message: str) -> None:
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", message], cwd=repo, check=True, capture_output=True)
+
+
+def _transition(slug: str, wp_id: str, from_lane: Lane, to_lane: Lane, at: str, actor: str = "fixture") -> StatusEvent:
+    return StatusEvent(
+        event_id=f"extra-{wp_id}-{to_lane}-{at}",
+        mission_slug=slug,
+        wp_id=wp_id,
+        from_lane=from_lane,
+        to_lane=to_lane,
+        at=at,
+        actor=actor,
+        force=True,
+        execution_mode="worktree",
+        reason="fixture reopen" if to_lane is Lane.IN_PROGRESS else None,
+    )
+
+
+def _board(
+    tmp_path: Path,
+    wps: dict[str, Lane],
+    *,
+    accepted_at: str | None = None,
+    extra: Iterable[tuple[str, Lane, Lane, str] | tuple[str, Lane, Lane, str, str]] = (),
+) -> tuple[Path, str, Path]:
+    """A finalized software-dev board with a minted ULID ``mission_id`` (the lifecycle key).
+
+    ``accepted_at`` is written the way ``record_acceptance`` writes it; ``extra`` appends
+    ``(wp_id, from, to, at[, actor])`` transitions after the ``_SEED_AT`` seed.
+    """
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    feature_dir, slug = _scaffold(repo, wps)
+    record_mission_type(feature_dir)
+    meta_path = feature_dir / "meta.json"
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    meta["mission_id"] = str(ULID())
+    if accepted_at is not None:
+        meta.update({"accepted_at": accepted_at, "accepted_by": "operator", "acceptance_mode": "local"})
+    meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    events = [_transition(slug, *row) for row in extra]
+    if events:
+        seed_status_events(feature_dir, events)
+    _commit(repo, "finalize board fixture")
+    return repo, slug, feature_dir
+
+
+def _tree_digest(repo: Path) -> dict[str, bytes]:
+    """Every file of the checkout (``.git/`` excluded) as relative path -> its bytes (the fixture is small)."""
+    digest: dict[str, bytes] = {}
+    for path in sorted(repo.rglob("*")):
+        rel = path.relative_to(repo)
+        if (rel.parts and rel.parts[0] == ".git") or not path.is_file():
+            continue
+        digest[rel.as_posix()] = path.read_bytes()
+    return digest
+
+
+def _events_path(slug: str) -> str:
+    return f"kitty-specs/{slug}/mission-events.jsonl"
+
+
+def _rows(repo: Path, slug: str) -> list[dict[str, object]]:
+    path = repo / _events_path(slug)
+    if not path.is_file():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def _row_payload(row: dict[str, object]) -> dict[str, object]:
+    payload = row.get("payload")
+    return payload if isinstance(payload, dict) else row
+
+
+def _run_artifacts(repo: Path) -> tuple[bool, list[str]]:
+    runs = repo / _RUNS_DIR
+    files = sorted(p.relative_to(repo).as_posix() for p in runs.rglob("*") if p.is_file()) if runs.is_dir() else []
+    return (repo / _RUN_INDEX).is_file(), files
+
+
+def _invoke_next(repo: Path, slug: str, result: str, monkeypatch: pytest.MonkeyPatch) -> tuple[int, dict[str, object]]:
+    monkeypatch.chdir(repo)
+    outcome = runner.invoke(cli_app, ["next", "--agent", _AGENT, "--mission", slug, "--result", result, "--json"])
+    assert outcome.stdout.strip(), outcome.output
+    return outcome.exit_code, json.loads(outcome.stdout)
+
+
+def _unmoved_cli_call(repo: Path, slug: str, result: str, monkeypatch: pytest.MonkeyPatch) -> tuple[int, dict[str, object]]:
+    """One CLI call that issues no step: the tree changes only by one blocked/terminal row."""
+    before = _tree_digest(repo)
+    rows_before = _rows(repo, slug)
+    runs_before = _run_artifacts(repo)
+    code, payload = _invoke_next(repo, slug, result, monkeypatch)
+    after = _tree_digest(repo)
+    changed = {path for path in before.keys() | after.keys() if before.get(path) != after.get(path)}
+    assert changed == {_events_path(slug)}, (payload, sorted(changed))
+    rows_after = _rows(repo, slug)
+    assert rows_after[: len(rows_before)] == rows_before
+    new_rows = rows_after[len(rows_before) :]
+    assert len(new_rows) == 1, new_rows
+    assert _row_payload(new_rows[0]).get("decision_kind") in _ROW_KINDS, new_rows[0]
+    assert _run_artifacts(repo) == runs_before
+    return code, payload
+
+
+def _bridge(repo: Path, slug: str, result: str = "success") -> Decision:
+    from runtime.next.runtime_bridge import decide_next_via_runtime
+
+    return decide_next_via_runtime(_AGENT, slug, result, repo, analysis_currency=analysis_is_current)
+
+
+def _query(repo: Path, slug: str) -> Decision:
+    from runtime.next.runtime_bridge import query_current_state
+
+    return query_current_state(_AGENT, slug, repo)
+
+
+def _unmoved_bridge_call(repo: Path, slug: str, result: str = "success") -> Decision:
+    """A bridge call that issues no step leaves the whole checkout untouched."""
+    before = _tree_digest(repo)
+    decision = _bridge(repo, slug, result)
+    assert _tree_digest(repo) == before, decision.to_dict()
+    return decision
+
+
+def _seed_run_at(repo: Path, slug: str, step_id: str) -> Path:
+    from runtime.next.runtime_bridge import get_or_start_run
+    from tests.runtime._next_mission_scaffold import advance_to_step
+
+    advance_to_step(repo, slug, "software-dev", step_id)
+    return Path(get_or_start_run(slug, repo, "software-dev").run_dir)
+
+
+def _run_position(run_dir: Path) -> tuple[str | None, tuple[str, ...]]:
+    from runtime.next._internal_runtime.engine import _read_snapshot
+
+    snapshot = _read_snapshot(run_dir)
+    return snapshot.issued_step_id, tuple(snapshot.completed_steps)
+
+
+def _lifecycle_phases(repo: Path) -> list[tuple[str, str]]:
+    from specify_cli.invocation.lifecycle import read_lifecycle_records
+
+    return [(record.phase, record.canonical_action_id) for record in read_lifecycle_records(repo)]
+
+
+def _advance_board(repo: Path, slug: str, feature_dir: Path, wp_id: str, from_lane: Lane, to_lane: Lane, at: str) -> None:
+    seed_status_events(feature_dir, [_transition(slug, wp_id, from_lane, to_lane, at)])
+    _commit(repo, f"{wp_id} -> {to_lane}")
+
+
+# ---------------------------------------------------------------------------
+# The board never sets the position
+# ---------------------------------------------------------------------------
+
+
+_BOARDS = {
+    "claimable": {"WP01": Lane.PLANNED},
+    "in-progress": {"WP01": Lane.IN_PROGRESS},
+    "for-review": {"WP01": Lane.FOR_REVIEW},
+    "blocked": {"WP01": Lane.BLOCKED},
+    "finished": {"WP01": Lane.APPROVED, "WP02": Lane.DONE},
+    "canceled": {"WP01": Lane.CANCELED},
+    "no-work-packages": {},
+}
+
+
+@pytest.mark.parametrize("board", list(_BOARDS))
+def test_a_mission_without_a_recorded_position_starts_at_the_first_step(board: str, tmp_path: Path) -> None:
+    """Operator ruling, 29 December 2026: no special case for a board finalized outside ``next``."""
+    repo, slug, _ = _board(tmp_path, _BOARDS[board])
+
+    query = _query(repo, slug)
+    decision = _bridge(repo, slug)
+
+    assert (query.mission_state, query.preview_step) == ("not_started", "discovery"), query.to_dict()
+    assert decision.kind == DecisionKind.step, decision.to_dict()
+    assert (decision.mission_state, decision.action, decision.wp_id) == ("discovery", "discovery", None)
+
+
+@pytest.mark.parametrize("board", ["claimable", "in-progress", "finished"])
+def test_a_planning_step_advances_to_its_successor_whatever_the_board_says(board: str, tmp_path: Path) -> None:
+    repo, slug, _ = _board(tmp_path, _BOARDS[board])
+    run_dir = _seed_run_at(repo, slug, "specify")
+
+    query = _query(repo, slug)
+    decision = _bridge(repo, slug)
+
+    assert (query.mission_state, query.preview_step, query.wp_id) == ("specify", None, None), query.to_dict()
+    assert (decision.kind, decision.mission_state) == (DecisionKind.step, "plan"), decision.to_dict()
+    assert _run_position(run_dir)[0] == "plan"
+
+
+def test_the_board_picks_the_work_and_the_position_stays(tmp_path: Path) -> None:
+    """A step that moves work packages hands out the board's next one; ``test_next_dependency_wedge_5669.py`` holds the review case."""
+    repo, slug, _ = _board(tmp_path, {"WP01": Lane.FOR_REVIEW, "WP02": Lane.PLANNED})
+    run_dir = _seed_run_at(repo, slug, "implement")
+
+    query = _query(repo, slug)
+    decision = _bridge(repo, slug)
+
+    assert (query.mission_state, query.preview_step, query.wp_id) == ("implement", "implement", "WP02"), query.to_dict()
+    assert decision.kind == DecisionKind.step, decision.to_dict()
+    assert (decision.mission_state, decision.action, decision.wp_id) == ("implement", "implement", "WP02")
+    assert _run_position(run_dir)[0] == "implement"
+
+
+def test_a_rejected_package_is_reworked_without_leaving_review(tmp_path: Path) -> None:
+    repo, slug, _ = _board(tmp_path, {"WP01": Lane.PLANNED})
+    run_dir = _seed_run_at(repo, slug, "review")
+
+    decision = _bridge(repo, slug)
+
+    assert (decision.mission_state, decision.action, decision.wp_id) == ("review", "implement", "WP01"), decision.to_dict()
+    assert _run_position(run_dir)[0] == "review"
+
+
+def test_a_finished_board_walks_its_remaining_steps_to_the_end(tmp_path: Path) -> None:
+    """The run ends through its own steps, and only then does the query name acceptance."""
+    repo, slug, _ = _board(tmp_path, {"WP01": Lane.APPROVED})
+    _seed_run_at(repo, slug, "implement")
+
+    states = [_bridge(repo, slug).mission_state for _ in range(2)]
+    assert states == ["review", "accept"]
+    before_the_end = _query(repo, slug)
+    finished = _bridge(repo, slug)
+
+    assert before_the_end.next_command == f"spec-kitty next --agent {_AGENT} --mission {slug} --result success"
+    assert (finished.kind, finished.mission_state) == (DecisionKind.terminal, "done"), finished.to_dict()
+    assert _query(repo, slug).next_command == f"spec-kitty accept --mission {slug}"
+
+
+# ---------------------------------------------------------------------------
+# An accepted Mission whose run never advanced
+# ---------------------------------------------------------------------------
+
+
+def test_accepted_mission_is_terminal_on_every_call(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """SC-001 (#7553): repeated advances stay terminal, start no run and record no step."""
+    repo, slug, _ = _board(tmp_path, {"WP01": Lane.APPROVED, "WP02": Lane.DONE}, accepted_at=_FRESH_ACCEPTANCE)
+
+    for _ in range(3):
+        code, payload = _unmoved_cli_call(repo, slug, "success", monkeypatch)
+        assert code == 0, payload
+        assert payload["kind"] == DecisionKind.terminal, payload
+        assert payload["mission_state"] == "done", payload
+
+    query = _query(repo, slug)
+    assert query.mission_state == "done", query.to_dict()
+    assert query.next_command == f"spec-kitty consolidate --mission {slug}"
+
+
+@pytest.mark.parametrize(
+    ("extra", "expect_terminal"),
+    [
+        pytest.param(
+            [
+                ("WP01", Lane.APPROVED, Lane.IN_PROGRESS, "2026-03-01T00:00:00+00:00"),
+                ("WP01", Lane.IN_PROGRESS, Lane.APPROVED, "2026-03-02T00:00:00+00:00"),
+            ],
+            False,
+            id="reopen-and-reapproval-is-no-longer-accepted",
+        ),
+        pytest.param(
+            [("WP01", Lane.APPROVED, Lane.DONE, "2026-03-01T00:00:00+00:00", "merge")],
+            True,
+            id="consolidation-done-bookkeeping-is-not-a-fresh-transition",
+        ),
+        pytest.param(
+            [("WP01", Lane.APPROVED, Lane.DONE, "2026-03-01T00:00:00+00:00", "operator")],
+            False,
+            id="non-merge-done-after-acceptance-is-fresh-work",
+        ),
+    ],
+)
+def test_acceptance_counts_only_while_no_package_moved_since(
+    extra: list[tuple[str, Lane, Lane, str] | tuple[str, Lane, Lane, str, str]], expect_terminal: bool, tmp_path: Path
+) -> None:
+    """``accepted_at`` is sticky, so a package that moved afterwards makes it stale.
+
+    Consolidation's system ``approved -> done`` (actor ``merge``) lands after ``accepted_at``
+    but before the landing is recorded; it must not make an accepted Mission look stale.
+    """
+    repo, slug, _ = _board(tmp_path, {"WP01": Lane.APPROVED, "WP02": Lane.APPROVED}, accepted_at=_FRESH_ACCEPTANCE, extra=extra)
+
+    decision = _bridge(repo, slug)
+
+    expected = (DecisionKind.terminal, "done") if expect_terminal else (DecisionKind.step, "discovery")
+    assert (decision.kind, decision.mission_state) == expected, decision.to_dict()
+
+
+def test_acceptance_never_preempts_a_run_that_has_advanced(tmp_path: Path) -> None:
+    repo, slug, _ = _board(tmp_path, {"WP01": Lane.APPROVED}, accepted_at=_FRESH_ACCEPTANCE)
+    _seed_run_at(repo, slug, "review")
+
+    decision = _bridge(repo, slug)
+
+    assert (decision.kind, decision.mission_state) == (DecisionKind.step, "accept"), decision.to_dict()
+
+
+# ---------------------------------------------------------------------------
+# Work already in progress: the resume command (#5929, #7565; FR-016)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("busy_lane", [Lane.IN_PROGRESS, Lane.CLAIMED])
+def test_a_busy_package_is_blocked_with_a_resume_command(busy_lane: Lane, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo, slug, _ = _board(tmp_path, {"WP01": Lane.APPROVED, "WP02": busy_lane})
+    _seed_run_at(repo, slug, "implement")
+
+    code, payload = _unmoved_cli_call(repo, slug, "success", monkeypatch)
+
+    assert code == 1
+    assert payload["kind"] == DecisionKind.blocked, payload
+    assert payload["error_code"] == _NOT_DISPATCHABLE, payload
+    assert payload["mission_state"] == "implement", payload
+    assert payload["next_command"] == f"spec-kitty agent action implement WP02 --agent {_AGENT} --mission {slug}", payload
+
+
+def test_busy_wp_lookup_names_nothing_for_a_step_without_busy_lanes(tmp_path: Path) -> None:
+    from runtime.next import runtime_bridge_decision_mapping as mapping
+
+    from runtime.next.lifecycle_definition import mission_work
+    from runtime.next.mission_definition import load_mission_definition
+
+    work = mission_work(load_mission_definition(PINNED_DEFINITIONS / "software-dev"))
+    assert mapping._board_step_busy_wp("accept", tmp_path, cast("BoardStatus", None), work) is None  # no lane is read for this step
+
+
+# ---------------------------------------------------------------------------
+# Lifecycle pairing: every advance pairs the previous issuance, on the raise path too
+# ---------------------------------------------------------------------------
+
+
+def test_a_dispatched_review_is_paired_when_the_step_is_left(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo, slug, feature_dir = _board(tmp_path, {"WP01": Lane.FOR_REVIEW})
+    _seed_run_at(repo, slug, "implement")
+    code, dispatched = _invoke_next(repo, slug, "success", monkeypatch)
+    assert code == 0 and dispatched["kind"] == DecisionKind.step and dispatched["action"] == "review", dispatched
+    assert _lifecycle_phases(repo) == [("started", "review::review")]
+
+    _advance_board(repo, slug, feature_dir, "WP01", Lane.FOR_REVIEW, Lane.APPROVED, "2026-01-02T00:00:00+00:00")
+    code, payload = _invoke_next(repo, slug, "success", monkeypatch)
+
+    assert (code, payload["mission_state"]) == (0, "accept"), payload
+    assert _lifecycle_phases(repo)[:2] == [("started", "review::review"), ("completed", "review::review")]
+
+
+def _pair_spy(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    from specify_cli.cli.commands import next_cmd
+
+    paired: list[str] = []
+    monkeypatch.setattr(next_cmd, "_pair_previous_lifecycle_record", lambda _agent, _slug, result, *_a, **_k: paired.append(result))
+    return paired
+
+
+def _decision(*, kind: str = DecisionKind.blocked, **fields: Any) -> Decision:
+    return Decision(kind=kind, agent=_AGENT, mission_slug="m", mission="software-dev", mission_state="accept", timestamp=_SEED_AT, **fields)
+
+
+def test_pairing_still_runs_when_decide_next_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    from specify_cli.cli.commands import next_cmd
+
+    paired = _pair_spy(monkeypatch)
+    sentinel = RuntimeError("decide_next failed")
+
+    def _raise(*_a: object, **_k: object) -> Decision:
+        raise sentinel
+
+    monkeypatch.setattr(next_cmd, "decide_next", _raise)
+
+    with pytest.raises(RuntimeError) as excinfo:
+        next_cmd._decide_and_pair(_AGENT, "m", "failed", Path("."), True, owned=None)
+
+    assert excinfo.value is sentinel
+    assert paired == ["failed"]
+
+
+def test_pairing_still_runs_when_meta_cannot_be_read(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    import typer
+
+    from specify_cli.cli.commands import next_cmd
+    from specify_cli.core.paths import MissionMetaReadError
+
+    paired = _pair_spy(monkeypatch)
+
+    def _raise(*_a: object, **_k: object) -> Decision:
+        raise MissionMetaReadError(Path("kitty-specs/m/meta.json"), ValueError("bad json"))
+
+    monkeypatch.setattr(next_cmd, "decide_next", _raise)
+
+    with pytest.raises(typer.Exit):
+        next_cmd._decide_and_pair(_AGENT, "m", "success", Path("."), True, owned=None)
+
+    assert paired == ["success"]
+    assert json.loads(capsys.readouterr().out)["error_code"] == "MISSION_META_READ_ERROR"
+
+
+# ---------------------------------------------------------------------------
+# T013: the human renderers print the next command
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("renderer", "fields", "next_line"),
+    [
+        pytest.param(
+            "_print_standard_human",
+            {"reason": "awaits acceptance", "next_command": "spec-kitty accept --mission m"},
+            "  Next: spec-kitty accept --mission m",
+            id="blocked",
+        ),
+        pytest.param(
+            "_print_query_details",
+            {"kind": DecisionKind.query, "reason": "preview", "next_command": "spec-kitty next --agent <agent> --mission m --result success"},
+            "  Next: spec-kitty next --agent <agent> --mission m --result success",
+            id="query",
+        ),
+        pytest.param("_print_standard_human", {"reason": "blocked"}, None, id="no-next-command-prints-no-next-line"),
+    ],
+)
+def test_human_output_prints_the_next_command(renderer: str, fields: dict[str, Any], next_line: str | None, capsys: pytest.CaptureFixture[str]) -> None:
+    from specify_cli.cli.commands import next_cmd
+
+    getattr(next_cmd, renderer)(_decision(**fields))
+
+    out = capsys.readouterr().out
+    if next_line is None:
+        assert "Next:" not in out
+    else:
+        assert next_line in out

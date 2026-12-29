@@ -33,8 +33,8 @@ from runtime.next.mission_definition import load_mission_definition
 from runtime.next.runtime_bridge_decision_log import DecisionGitLogUnavailable, _wrap_with_decision_git_log
 from runtime.next.runtime_bridge_decision_mapping import (
     _WP_BOARD_DECLINE,
-    _count_wp_endings,
-    _finalized_task_board_override_step,
+    _count_acceptable_endings,
+    board_work_step,
     _reduced_wp_lane,
     _resolve_wp_board_action,
     _resolve_wp_board_step_action,
@@ -66,8 +66,8 @@ def test_reduced_wp_lane_without_lane_key_is_genesis() -> None:
     assert _reduced_wp_lane({}) == str(Lane.GENESIS)
 
 
-def test_count_wp_endings_without_tasks_dir_is_zero(tmp_path: Path) -> None:
-    assert _count_wp_endings(tmp_path) == (0, 0)
+def test_count_acceptable_endings_without_tasks_dir_is_zero(tmp_path: Path) -> None:
+    assert _count_acceptable_endings(tmp_path) == 0
 
 
 def test_wp_board_action_declines_when_mission_context_is_unresolvable(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -133,7 +133,7 @@ def test_wp_board_action_declines_a_finished_board(monkeypatch: pytest.MonkeyPat
     feature_dir = tmp_path / "kitty-specs" / _MISSION
     _all_done_board(feature_dir)
     record_mission_type(feature_dir)
-    assert _finalized_task_board_override_step(feature_dir, _compute_wp_progress(feature_dir), status_dir=feature_dir) == "done"
+    assert board_work_step(feature_dir, _compute_wp_progress(feature_dir), status_dir=feature_dir) is None
     contexts: list[str] = []
 
     class _Seam:

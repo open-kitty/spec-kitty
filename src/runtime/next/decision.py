@@ -184,9 +184,6 @@ class Decision:
     # source?, notice?}]`` (``authority.AuthorityDecision.to_output``). Additive: emitted by ``to_dict`` only
     # when set. Shown here until Events 13.0.0 records it on the Mission-level row (FR-019, WP05).
     authority: list[dict[str, object]] | None = None
-    # INTERNAL ONLY -- never serialized (``to_dict`` does not emit it). A never-rewind gate answer
-    # sets it so ``next_cmd`` does not pair a stale issued step as completed (FR-003).
-    suppress_step_pairing: bool = False
     # INTERNAL ONLY -- never serialized. True when this decision's advance appended rows to the
     # Mission's committed progression record (``mission-events.jsonl``): ``next_cmd`` must then get
     # them into a commit or fail, never leave them silently uncommitted (Architect ruling, 23 Dec 2026).
@@ -251,7 +248,7 @@ class Decision:
         # WP06 (FR-003/FR-004): additive-only, like ``error_code``.
         if self.remediation is not None:
             payload["remediation"] = self.remediation
-        # NFR-002: additive-only. ``suppress_step_pairing`` is internal and never emitted.
+        # NFR-002: additive-only.
         if self.next_command is not None:
             payload["next_command"] = self.next_command
         if self.events is not None:

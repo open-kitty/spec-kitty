@@ -15,12 +15,12 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from runtime.next.decision import Decision, DecisionKind
+from runtime.next.decision import DecisionKind
 from specify_cli import app as cli_app
 from specify_cli.status.models import Lane
 from tests.next.test_finalized_task_routing import _scaffold
 from tests.next.test_next_command_integration import _scaffold_project
-from tests.runtime._next_mission_scaffold import analysis_is_current
+from tests.runtime._next_mission_scaffold import advance_to_step
 
 pytestmark = pytest.mark.git_repo
 
@@ -53,7 +53,7 @@ def _query_cli(repo_root: Path, monkeypatch: pytest.MonkeyPatch, *, agent: str =
 def _query_board(repo: Path, agent: str | None = "codex") -> dict[str, Any]:
     from runtime.next.runtime_bridge import query_current_state
 
-    decision = query_current_state(agent, _BOARD_SLUG, repo, analysis_currency=analysis_is_current)
+    decision = query_current_state(agent, _BOARD_SLUG, repo)
     assert decision.kind == DecisionKind.query
     payload = decision.to_dict()
     return payload
@@ -68,11 +68,13 @@ def _set_meta(feature_dir: Path, repo: Path, **fields: object) -> None:
     subprocess.run(["git", "commit", "-m", "meta"], cwd=repo, check=True, capture_output=True)
 
 
-def _board(tmp_path: Path, wps: dict[str, Lane]) -> tuple[Path, Path]:
+def _board(tmp_path: Path, wps: dict[str, Lane], *, at: str = "implement") -> tuple[Path, Path]:
+    """A finalized board whose run stands at step ``at``."""
     repo = tmp_path / "repo"
     repo.mkdir()
     feature_dir, slug = _scaffold(repo, wps)
     assert slug == _BOARD_SLUG
+    advance_to_step(repo, slug, "software-dev", at)
     return repo, feature_dir
 
 
@@ -98,44 +100,44 @@ def test_fresh_software_dev_mission_names_the_advance_command(tmp_path: Path, mo
 # ---------------------------------------------------------------------------
 
 
-def test_approved_board_not_accepted_names_accept(tmp_path: Path) -> None:
-    """Cell 3: a finished software-dev board awaiting acceptance names ``accept``."""
-    repo, _ = _board(tmp_path, {"WP01": Lane.APPROVED, "WP02": Lane.APPROVED})
+@pytest.mark.parametrize(
+    "wps",
+    [
+        pytest.param({"WP01": Lane.APPROVED, "WP02": Lane.APPROVED}, id="approved"),
+        pytest.param({"WP01": Lane.CANCELED}, id="all-canceled"),
+    ],
+)
+def test_finished_board_names_the_advance_until_the_run_ends(wps: dict[str, Lane], tmp_path: Path) -> None:
+    """Cells 3, 5: a finished board moves no position, so the run's remaining steps come first."""
+    repo, _ = _board(tmp_path, wps)
 
     payload = _query_board(repo)
 
-    assert payload["mission_state"] == "accept"
-    assert payload["next_command"] == _accept(_BOARD_SLUG)
+    assert payload["mission_state"] == "implement"
+    assert payload["next_command"] == _advance("codex", _BOARD_SLUG)
 
 
-def test_board_accepted_after_latest_transition_names_consolidate(tmp_path: Path) -> None:
-    """Cell 4a: an acceptance newer than every WP transition names ``consolidate``."""
-    repo, feature_dir = _board(tmp_path, {"WP01": Lane.APPROVED})
-    _set_meta(feature_dir, repo, accepted_at="2026-06-01T00:00:00+00:00")
+@pytest.mark.parametrize(
+    ("accepted_at", "command"),
+    [
+        pytest.param(None, _accept(_BOARD_SLUG), id="not-accepted"),
+        pytest.param("2025-12-01T00:00:00+00:00", _accept(_BOARD_SLUG), id="accepted-before-the-latest-transition"),
+        pytest.param("2026-06-01T00:00:00+00:00", _consolidate(_BOARD_SLUG), id="accepted-since"),
+    ],
+)
+def test_completed_run_names_accept_or_consolidate(accepted_at: str | None, command: str, tmp_path: Path) -> None:
+    """Cells 3, 4: once the run reached its end, acceptance freshness picks the command."""
+    from runtime.next.runtime_bridge import decide_next_via_runtime
 
-    payload = _query_board(repo)
-
-    assert payload["mission_state"] == "accept"  # mission_state values are unchanged
-    assert payload["next_command"] == _consolidate(_BOARD_SLUG)
-
-
-def test_board_accepted_before_latest_transition_names_accept(tmp_path: Path) -> None:
-    """Cell 4b: a stale acceptance (older than the newest WP transition) names ``accept`` again."""
-    repo, feature_dir = _board(tmp_path, {"WP01": Lane.APPROVED})
-    _set_meta(feature_dir, repo, accepted_at="2025-12-01T00:00:00+00:00")
-
-    payload = _query_board(repo)
-
-    assert payload["next_command"] == _accept(_BOARD_SLUG)
-
-
-def test_all_canceled_board_names_accept(tmp_path: Path) -> None:
-    """Cell 5: an all-canceled board is finished, so it names ``accept``."""
-    repo, _ = _board(tmp_path, {"WP01": Lane.CANCELED})
+    repo, feature_dir = _board(tmp_path, {"WP01": Lane.APPROVED}, at="accept")
+    assert decide_next_via_runtime("codex", _BOARD_SLUG, "success", repo).kind == DecisionKind.terminal
+    if accepted_at is not None:
+        _set_meta(feature_dir, repo, accepted_at=accepted_at)
 
     payload = _query_board(repo)
 
-    assert payload["next_command"] == _accept(_BOARD_SLUG)
+    assert payload["mission_state"] == "done"
+    assert payload["next_command"] == command
 
 
 def test_landed_mission_has_no_next_command(tmp_path: Path) -> None:
@@ -169,7 +171,7 @@ def test_task_error_names_the_advance_command(tmp_path: Path) -> None:
 
 
 def test_in_flight_board_names_the_advance_command(tmp_path: Path) -> None:
-    """A finalized board previewing ``implement`` names the advance command."""
+    """A run at ``implement`` with claimable work names the advance command."""
     repo, _ = _board(tmp_path, {"WP01": Lane.PLANNED})
 
     payload = _query_board(repo)
@@ -179,12 +181,13 @@ def test_in_flight_board_names_the_advance_command(tmp_path: Path) -> None:
 
 
 def test_blocked_board_names_the_advance_command(tmp_path: Path) -> None:
-    """A ``blocked:*`` finalized board (no actionable work package) names the advance command."""
+    """A run whose board has no actionable work package names the advance command."""
     repo, _ = _board(tmp_path, {"WP01": Lane.BLOCKED})
 
     payload = _query_board(repo)
 
-    assert payload["mission_state"] == "blocked"
+    assert payload["mission_state"] == "implement"
+    assert payload["reason"] == "no actionable wp"
     assert payload["next_command"] == _advance("codex", _BOARD_SLUG)
 
 
@@ -195,59 +198,3 @@ def test_agent_none_uses_the_placeholder(tmp_path: Path) -> None:
     payload = _query_board(repo, agent=None)
 
     assert payload["next_command"] == _advance("<agent>", _BOARD_SLUG)
-
-
-# ---------------------------------------------------------------------------
-# The helper's table rows that a fixture cannot reach cheaply
-# ---------------------------------------------------------------------------
-
-
-def _decision(mission_state: str, **fields: Any) -> Decision:
-    return Decision(
-        kind=DecisionKind.query,
-        agent="claude",
-        mission_slug="m",
-        mission="software-dev",
-        mission_state=mission_state,
-        timestamp="2026-11-12T00:00:00+00:00",
-        is_query=True,
-        **fields,
-    )
-
-
-@pytest.mark.parametrize(
-    ("accepted", "expected"),
-    [(False, "spec-kitty accept --mission m"), (True, "spec-kitty consolidate --mission m")],
-)
-def test_runtime_terminal_row_names_accept_or_consolidate(accepted: bool, expected: str) -> None:
-    """A run that completed (no finished board) names accept, or consolidate once accepted."""
-    from runtime.next.runtime_bridge_cores import FinishedBoardVerdict
-    from runtime.next.runtime_bridge_query import _query_next_command
-
-    command = _query_next_command(
-        _decision("done"),
-        agent="claude",
-        mission_slug="m",
-        verdict=FinishedBoardVerdict.NONE,
-        code_producing=False,
-        accepted=accepted,
-    )
-
-    assert command == expected
-
-
-def test_other_family_finished_board_names_the_advance_command() -> None:
-    """The verdict is software-dev only; another family's finished board names the advance."""
-    from runtime.next.runtime_bridge_cores import FinishedBoardVerdict
-    from runtime.next.runtime_bridge_query import _query_next_command
-
-    command = _query_next_command(
-        _decision("accept"),
-        agent=None,
-        mission_slug="m",
-        verdict=FinishedBoardVerdict.AWAITING_ACCEPTANCE,
-        code_producing=False,
-        accepted=False,
-    )
-
-    assert command == "spec-kitty next --agent <agent> --mission m --result success"

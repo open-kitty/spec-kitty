@@ -318,9 +318,7 @@ class TestDecideNextViaRuntimeGuardFailureBlocked:
                 "_build_prompt_or_error",
                 return_value=(str(prompt_path), None, None),
             ),
-            # Every is_file() reads False here, so the recorded definition cannot be read;
-            # the capability it declares is not what this test is about.
-            patch("runtime.next.runtime_bridge_io.mission_is_code_producing", return_value=True),
+            # Every is_file() reads False here, so the recorded definition cannot be read.
             patch.object(rb, "mission_work_for", return_value=_WORK),
             patch.object(decision_mapping, "mission_work_for", return_value=_WORK),
             patch("pathlib.Path.is_file", return_value=False),

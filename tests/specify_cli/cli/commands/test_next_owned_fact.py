@@ -364,9 +364,8 @@ def test_run_query_mode_hands_the_fact_to_the_runtime_only_when_owned(tmp_path: 
     next_cmd._run_query_mode("claude", _SLUG, tmp_path, True)
     next_cmd._run_query_mode("claude", _SLUG, fact.repository_root, True, owned=fact)
 
-    # WP07: every query also carries the injected analysis-currency check; only the ownership fact is conditional.
-    assert all(callable(kwargs["analysis_currency"]) for _, kwargs in calls)
-    assert [(args, {k: v for k, v in kwargs.items() if k != "analysis_currency"}) for args, kwargs in calls] == [
+    # A query runs no analysis check: the step is judged when the run leaves it. Only the ownership fact is conditional.
+    assert calls == [
         (("claude", _SLUG, tmp_path), {}),
         (("claude", _SLUG, fact.repository_root), {"owned": fact}),
     ]

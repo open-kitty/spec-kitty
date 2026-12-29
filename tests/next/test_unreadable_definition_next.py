@@ -5,7 +5,7 @@ finalized-board behaviour on what the definition declares. Both board phases rea
 definition, so an unreadable one must reach the operator as a rendered ``blocked``
 decision naming the definition's own code, in JSON and human output, never as a
 traceback out of ``decide_next``. Two moments are covered: before any run exists (the
-never-rewind gate, then the run start) and after a run exists (the board front phase).
+run start) and after a run exists.
 """
 
 from __future__ import annotations

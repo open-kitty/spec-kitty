@@ -43,7 +43,7 @@ A work package's **activity** is the first step, in declaration order, that meet
 
 Condition 2 means a step whose `completes_when` already names a state is not the activity of a work
 package in it. Without it, every `approved` work package would belong to `review`, which declares
-rework moves out of `approved`, and the board would never reach acceptance.
+rework moves out of `approved`, and the run would never leave the review step.
 
 Three rules qualify this:
 
@@ -54,7 +54,8 @@ Three rules qualify this:
 - Guards are not evaluated here. They are evaluated when the move is made. So a work package in
   progress keeps its activity although its only move (to review) is guarded until the work is done.
 
-The **board's step** is the first step that is some eligible work package's activity. For the
+The board chooses work, never the Mission's position: the run holds that (see
+[the runtime loop](runtime-loop.md)). The **board's step** is the first step that is some eligible work package's activity. For the
 foundation `software-dev` that gives:
 
 | Work package state | Step |
@@ -121,9 +122,8 @@ differences from 4.0.0rc9:
 
 - implement can be left while work packages are `in_review`;
 - review counts any cancellation, not only one an operator made;
-- a board whose only work package is `in_review` names `review`, with the package's resume command,
-  where 4.0.0rc9 said `blocked: review in progress`. Once the review step is being performed,
-  `next` answers `No actionable work package (review in progress)` as before.
+- a board whose only work package is `in_review` calls for `review`; `next` answers
+  `No actionable work package (review in progress)` and names the package's resume command.
 
 ## Prompts
 
@@ -276,8 +276,8 @@ are listed under "Still to come".
 
 - **Landing.** Consolidation and acceptance keep their incumbent rules. Landing waits on Charter
   transition actions (umbrella C-010) and S4.
-- **Planning steps.** `analyze`, `tasks` and `accept` are still keyed by step id (`STEP_GUARDS`,
-  `_ACCEPT_STEP_ID`, the finished board's `accept`/`done`). This is a named residual, #8447.
+- **Planning steps.** `analyze` and `tasks` are still keyed by step id (`STEP_GUARDS`). This is a named
+  residual, #8447.
 - **Guard outcomes.** Guard outcomes on step transitions are not recorded yet. They wait on a carrier
   in Events (spec-kitty-events #393).
 - **The CLI verbs.** `agent action implement` and `agent action review` still pick a work package by

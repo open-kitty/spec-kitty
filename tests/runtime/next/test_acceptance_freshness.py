@@ -1,8 +1,7 @@
-"""The finished-board verdict and its acceptance/transition inputs (next-lifecycle-integrity WP01).
+"""Whether a Mission's recorded acceptance still stands, and the two facts that decide it.
 
-Covers T001 (the pure ``finished_board_verdict`` in the cores leaf, FR-007), FR-002 freshness
-(``acceptance_is_fresh`` in the I/O seam, parsing through ``kernel.clock``) and T003 (the I/O
-helpers ``mission_accepted_at`` and ``board_latest_transition_at`` that gather its inputs).
+``acceptance_is_fresh`` (parsing through ``kernel.clock``) and the I/O helpers that gather its
+inputs: ``mission_accepted_at`` and ``board_latest_transition_at`` (next-lifecycle-integrity WP01).
 """
 
 from __future__ import annotations
@@ -15,10 +14,6 @@ from typing import Any
 import pytest
 
 from runtime.next.board_status import BoardStatus
-from runtime.next.runtime_bridge_cores import (
-    FinishedBoardVerdict,
-    finished_board_verdict,
-)
 from runtime.next.runtime_bridge_io import (
     acceptance_is_fresh,
     board_latest_transition_at,
@@ -32,28 +27,6 @@ pytestmark = pytest.mark.fast
 
 _EARLY = "2026-11-12T08:00:00+00:00"
 _LATE = "2026-11-12T09:00:00+00:00"
-
-
-# ---------------------------------------------------------------------------
-# T001 -- the pure verdict (the cores leaf maps the board step + freshness fact)
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    ("board_step", "accepted", "expected"),
-    [
-        # Not a finished board: NONE, whatever the acceptance says.
-        ("implement", True, FinishedBoardVerdict.NONE),
-        ("review", False, FinishedBoardVerdict.NONE),
-        # Finished board.
-        ("accept", True, FinishedBoardVerdict.ACCEPTED),
-        ("done", True, FinishedBoardVerdict.ACCEPTED),
-        ("accept", False, FinishedBoardVerdict.AWAITING_ACCEPTANCE),
-        ("done", False, FinishedBoardVerdict.AWAITING_ACCEPTANCE),
-    ],
-)
-def test_truth_table(board_step: str | None, accepted: bool, expected: FinishedBoardVerdict) -> None:
-    assert finished_board_verdict(board_step, accepted=accepted) is expected
 
 
 # ---------------------------------------------------------------------------
@@ -202,9 +175,8 @@ def test_states_without_a_timestamp_are_skipped() -> None:
     assert board_latest_transition_at(board) == _EARLY
 
 
-def test_an_unparsable_timestamp_is_returned_so_the_verdict_fails_closed() -> None:
+def test_an_unparsable_timestamp_is_returned_so_freshness_fails_closed() -> None:
     board = _board({"WP01": {"last_transition_at": _EARLY}, "WP02": {"last_transition_at": "garbage"}})
     latest = board_latest_transition_at(board)
     assert latest == "garbage"
     assert acceptance_is_fresh(_LATE, latest) is False
-    assert finished_board_verdict("accept", accepted=acceptance_is_fresh(_LATE, latest)) is FinishedBoardVerdict.AWAITING_ACCEPTANCE

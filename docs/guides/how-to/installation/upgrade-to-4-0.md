@@ -316,6 +316,24 @@ definition Charter supplies instead (`spec-kitty mission-type record <mission>`,
 
 A project whose earlier Missions are all finished upgrades without asking.
 
+#### A Mission that was planned before the upgrade
+
+A Mission's position is now the step its recorded run stands at. Work-package statuses no longer move it: earlier
+releases sent a Mission with finalized work packages straight to `implement`. A Mission that has finalized work packages
+but no recorded position therefore starts at the first step of its definition.
+
+Nothing is lost, and the plan does not have to be written again. For each planning step that is already done, confirm it:
+
+```bash
+spec-kitty next --agent <agent> --mission <mission> --result success
+```
+
+With the Open Packs `software-dev` definition the steps are `discovery`, `specify`, `plan`, `tasks` and `analyze`; the
+advance after them hands out the first work package. `analyze` still needs a current analysis report.
+
+> **Warning:** an agent that runs `next` unattended follows the step it is given, so it may write the specification or
+> plan again. Tell it that the planning is done, or confirm those steps yourself before you hand the Mission over.
+
 #### A Mission at a step the definition does not declare
 
 `SALVAGE_STEP_NOT_IN_DEFINITION` names the step the Mission's run is at. Core does not move a Mission to another

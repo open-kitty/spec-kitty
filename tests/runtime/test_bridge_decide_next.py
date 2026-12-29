@@ -1,8 +1,7 @@
 """Phase-split unit tests for ``decide_next_via_runtime`` (#2531 WP09, T033, FR-010).
 
 ``decide_next_via_runtime`` is a linear early-return chain over the frozen
-``DecideNextContext`` dataclass: bootstrap -> finalized-board override ->
-dependency-gate -> decision-materialize (the composition-dispatch phase is gone
+``DecideNextContext`` dataclass: bootstrap -> dependency-gate -> decision-materialize (the composition-dispatch phase is gone
 with the composition path, Mission core-consumes-only-01MA3P9W). This module
 exercises each phase function directly, against stubbed collaborators
 (FR-006), plus a structural complexity guard proving the residual and every
@@ -201,28 +200,22 @@ def test_decide_next_via_runtime_short_circuits_at_first_non_none_phase(tmp_path
     call_order: list[str] = []
     sentinel = _sentinel_decision("dependency-gate-sentinel")
 
-    def _board(c: rb.DecideNextContext) -> Decision | None:
-        call_order.append("finalized_board_override")
-        return None
-
     def _dep_gate(c: rb.DecideNextContext) -> Decision | None:
         call_order.append("dependency_gate")
         return sentinel
 
-    monkeypatch.setattr(rb, "_dn_finalized_board_override", _board)
     monkeypatch.setattr(rb, "_dn_dependency_gate", _dep_gate)
     monkeypatch.setattr(rb, "_dn_decision_materialize", _raising)
 
     result = rb.decide_next_via_runtime("agent-x", "042-mission", "success", tmp_path)
 
     assert result is sentinel
-    assert call_order == ["finalized_board_override", "dependency_gate"]
+    assert call_order == ["dependency_gate"]
 
 
 def test_decide_next_via_runtime_runs_decision_materialize_when_earlier_phases_pass(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ctx = _make_ctx(tmp_path)
     monkeypatch.setattr(rb, "_dn_bootstrap", lambda agent, slug, result, repo_root, **_kw: (ctx, None))
-    monkeypatch.setattr(rb, "_dn_finalized_board_override", lambda c: None)
     monkeypatch.setattr(rb, "_dn_dependency_gate", lambda c: None)
 
     sentinel = _sentinel_decision("materialized")
@@ -561,7 +554,7 @@ def test_dependency_gate_stays_in_step_when_wps_remain(tmp_path: Path, monkeypat
     decision = rb._dn_dependency_gate(ctx)
 
     assert decision is sentinel
-    assert "guard_failures" not in captured["kw"]
+    assert not captured["kw"].get("guard_failures")
 
 
 def test_dependency_gate_stays_in_step_with_guard_failures_on_advance(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

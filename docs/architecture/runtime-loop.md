@@ -86,12 +86,13 @@ Every query envelope keeps `kind: "query"`, and `mission_state` keeps its values
 
   | What the query sees | `next_command` |
   |---|---|
-  | A fresh Mission (`not_started`), an in-flight or blocked run, a board previewing `implement` or `review`, a `blocked:*` board, an unreadable WP task file | `spec-kitty next --agent <agent> --mission <slug> --result success` |
-  | A finished software-dev board, not accepted, or accepted before the board's latest WP transition | `spec-kitty accept --mission <slug>` |
-  | A finished software-dev board, accepted after the board's latest WP transition | `spec-kitty consolidate --mission <slug>` |
-  | A run that completed (`mission_state: "done"`) with no finished board, for example a Mission with no work packages | `accept`, or `consolidate` once accepted |
+  | A fresh Mission (`not_started`), an in-flight or blocked run, an unreadable WP task file | `spec-kitty next --agent <agent> --mission <slug> --result success` |
+  | A run that completed (`mission_state: "done"`), not accepted, or accepted before the latest WP transition | `spec-kitty accept --mission <slug>` |
+  | A run that completed, or an accepted Mission whose run never advanced, accepted after the latest WP transition | `spec-kitty consolidate --mission <slug>` |
 
-  A query without `--agent` never invents an identity: the command carries the literal placeholder `<agent>`. A finished board of another Mission type (documentation, research, plan, custom) names the advance command, because its runtime still has steps after the work packages.
+  A query without `--agent` never invents an identity: the command carries the literal placeholder `<agent>`.
+- **`preview_step`** names, at a step that hands out work packages, the step whose work the advance would hand out, with `wp_id` for a claimable package. `mission_state` stays the step the run stands at.
+
 **The start handshake.** A fresh Mission has no run yet. Its query previews the first step (`mission_state: "not_started"`, `preview_step`) and names the advance command. Run the advance command (`--result success`) to start the run and issue that step.
 
 **Retired in 4.0.0: declared decision inputs.** Earlier releases let a Mission Type declare steps that paused the run for an answer (`requires_inputs`, audit steps), returned them as `decision_required`, and took the answer through `next --answer` or the since-withdrawn `orchestrator-api answer-decision`. Operator ruling (c), 20 December 2026, retired that mechanism without a replacement: a run no longer pauses for declared inputs. A definition that still declares `requires_inputs`, `audit_steps` or `raci` is refused with `MISSION_DEFINITION_UNSUPPORTED_FIELD`, naming the key: remove the key to run it. Decisions recorded through `spec-kitty agent decision` are unaffected.
@@ -181,15 +182,12 @@ Something is preventing the mission from advancing. The `reason` field explains 
 
 ### `terminal` -- Mission complete
 
-There are no more steps to execute. What `terminal` means depends on the Mission:
+There are no more steps to execute. One of these is true:
 
-- **A software-dev Mission with a finalized work-package board, whose run is not authoritative**
-  (see the next section): the Mission is accepted, with an acceptance newer than the board's latest
-  work-package transition, or it has landed. An unaccepted finished board returns `blocked` with
-  `MISSION_AWAITING_ACCEPTANCE` instead.
-- **Every other Mission** (documentation, research, plan and custom Missions, a software-dev
-  Mission with no work packages, or a run that reached the end of its runtime path): the run
-  completed. Nothing has checked acceptance.
+- **The run reached the end of its definition.** Nothing has checked acceptance.
+- **The Mission is accepted and its run never advanced**, with an acceptance newer than the latest
+  work-package transition. No run is started for it.
+- **The Mission has landed.**
 
 **What to do:** If the Mission is not accepted yet, run `spec-kitty accept --mission <slug>`. Then,
 if it has not landed, run `spec-kitty consolidate --mission <slug>`. `consolidate` does not check
@@ -198,59 +196,37 @@ retrospective workflow. A read-only query (`spec-kitty next --mission <slug> --j
 command to run next in `next_command` (`accept`, then `consolidate` once accepted). Treat that field
 as the authoritative hint.
 
-## A Finalized Board Is Never Rewound
+## The Run Holds the Position, the Board Holds the Work
 
-These rules apply to **software-dev Missions with a finalized work-package board** only.
-Documentation, research, plan and custom Missions keep their runtime path unchanged, because their
-runtime has steps after the work packages.
+A Mission's position is the step its run stands at. `next` reads it from the run, which it rebuilds
+from the Mission's committed [progression record](../api/missions.md#the-progression-record), and
+moves it only by completing that step. The lanes of the work packages never set it: a finished,
+busy or blocked board moves the run neither forward nor back.
 
-They also depend on whether the run is **authoritative**. A run at `analyze`, `implement`, `review`
-or `accept` is authoritative and keeps the runtime path unchanged. For example, a run at `review`
-whose last work package is approved gets the runtime `accept` step. A run that is absent, untouched,
-or issued at a planning step (`discovery`, `research`, `specify`, `plan` or `tasks`) is not
-authoritative, because the board is further along than the run. For such a run, an advancing
-`next` never sends the Mission back to an earlier step such as `discovery`. Two rules apply:
+The board says which work to hand out while the run stands at a step that moves work packages.
 
-- **The board's own answers.** These apply for every `--result` value (`success`, `failed` and
-  `blocked`), when the run is absent, untouched, or issued at `discovery`, `research`, `specify`,
-  `plan` or `tasks`:
-  - **A finished board** (every work package approved, done or canceled) that is not accepted
-    returns `kind: "blocked"` with `error_code: "MISSION_AWAITING_ACCEPTANCE"` and a
-    `next_command` of `spec-kitty accept --mission <slug>`. Once you accept, the next advance
-    returns `kind: "terminal"`.
-  - **Acceptance must be newer than the board.** The acceptance recorded in `meta.json`
-    (`accepted_at`) counts only when it is later than the board's latest work-package transition.
-    If a work package is reopened and approved again after acceptance, the Mission is blocked on
-    acceptance again.
-  - **A board step that cannot be dispatched** (for example a work package that is claimed or in
-    progress) returns `kind: "blocked"` with `error_code: "BOARD_STEP_NOT_DISPATCHABLE"`, naming
-    the work package, and a `next_command` that resumes it:
-    `spec-kitty agent action <implement|review> <WP> --agent <agent> --mission <slug>`. When no
-    work package can be named, `next_command` is `spec-kitty agent tasks status --mission <slug>`,
-    so you can inspect the board.
-  - **A board step whose work package needs `lanes.json`, when `lanes.json` is missing**, returns
-    `kind: "blocked"` with `error_code: "LANES_MANIFEST_MISSING"`. The `reason` is the error's own
-    message. `next_command` is `spec-kitty agent mission finalize-tasks --mission <slug>` while
-    every work package is still `planned`, and
-    `spec-kitty doctor mission-state --fix --mission <slug>` once any work package has left
-    `planned` (finalize-tasks refuses then; the doctor rebuilds `lanes.json` from the event log).
-    The same answer is returned when the board dispatch below meets a missing `lanes.json`.
-  - These answers start no run and record no step as completed. A `terminal` answer carries no
-    `next_command` in advancing mode; a read-only query names `consolidate` for it.
-- **Board dispatch.** A claimable work package is dispatched from the board when the run is absent,
-  untouched, or issued at `discovery`, `research`, `specify` or `plan`. A run at `tasks` is not
-  overridden: it advances through the runtime to `analyze`, its next step.
+- **The work may belong to another step.** A run at `review` hands out `implement` for a rejected
+  work package, and a run at `implement` hands out `review` when the only claimable work waits for
+  it. `action` and `wp_id` name the work; `mission_state` and `step_id` stay the run's step.
+- **Work already in progress** returns `kind: "blocked"` with
+  `error_code: "BOARD_STEP_NOT_DISPATCHABLE"` and a `next_command` that resumes the work package:
+  `spec-kitty agent action <implement|review> <WP> --agent <agent> --mission <slug>`.
+- **A missing `lanes.json`** returns `kind: "blocked"` with `error_code: "LANES_MANIFEST_MISSING"`.
+  The `reason` is the error's own message. `next_command` is
+  `spec-kitty agent mission finalize-tasks --mission <slug>` while every work package is still
+  `planned`, and `spec-kitty doctor mission-state --fix --mission <slug>` once any work package has
+  left `planned` (finalize-tasks refuses then; the doctor rebuilds `lanes.json` from the event log).
+- **Any other work package that cannot be dispatched** (a corrupt `lanes.json`, an unreadable task
+  file) returns `kind: "blocked"` with a `next_command` that inspects the board. In each of these
+  cases the run stays where it is.
 
-Read-only `next` uses the same finished-board verdict, so the two modes agree on a finished board: a
-query names `accept`, and names `consolidate` once the acceptance is fresh.
+**A Mission planned outside `next`.** A Mission whose work packages were finalized without advancing
+its run has no recorded position, so it starts at its definition's first step. Confirm each step that
+is already done with `--result success` until the run reaches the work.
 
-**Residuals.**
-
-- `MissionRunCompleted` and the retrospective gate are not reached through `next` for a
-  software-dev Mission whose run is not authoritative (its work packages were driven from the
-  board or outside `next`).
-- A run that an earlier release already replayed to `analyze` or beyond cannot be told apart
-  from a legitimate run, so it keeps the runtime path.
+**An accepted Mission** whose run never advanced is `terminal`, and no run is started for it. The
+acceptance is the one recorded in `meta.json` (`accepted_at`), and it counts only while it is newer
+than the latest work-package transition. A run that has advanced ends through its own steps instead.
 
 ## The Agent Loop Pattern
 

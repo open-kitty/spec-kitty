@@ -1,10 +1,10 @@
-"""An advancing ``next`` decision reads the status read door once (#7539 item 1, NFR-002).
+"""An advancing ``next`` decision reads the status board through the door once (#7539 item 1, NFR-002).
 
 Mission ``runtime-status-read-door-01M73HHB`` follow-up (pre-PR squad rows 8, 13 and 15).
 
 The #7507 Mission (WP01 ``planned``, WP02 ``for_review`` committed on the coordination branch),
-with its coordination worktree **materialized**, **empty** or **unmaterialized**. An advancing
-``decide_next_via_runtime`` dispatches WP01's ``implement`` in every cell (the bootstrap's
+with its coordination worktree **materialized**, **empty** or **unmaterialized**. With the run at implement,
+an advancing ``decide_next_via_runtime`` dispatches WP01's ``implement`` in every cell (the bootstrap's
 decision-log wrap restores or materializes the worktree first). The counting spy patches the
 ``specify_cli.status`` package attribute, as ``test_board_query_read_door_7507`` does.
 """
@@ -26,8 +26,9 @@ from tests.runtime.next.test_board_query_read_door_7507 import CELLS, _coord_cel
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
-#: Door reads per advancing decision: the bootstrap's one read, carried to every board reader.
-_DOOR_READS_PER_ADVANCING_DECISION = 1
+#: Door reads per advancing decision with a run under way: the bootstrap's one board read, carried
+#: to every board reader, and the progression record's read that places the run.
+_DOOR_READS_PER_ADVANCING_DECISION = 2
 
 
 def _counting(monkeypatch: pytest.MonkeyPatch, owner: Any, name: str) -> list[object]:
@@ -44,7 +45,7 @@ def _counting(monkeypatch: pytest.MonkeyPatch, owner: Any, name: str) -> list[ob
 
 @pytest.mark.parametrize("cell", CELLS)
 def test_advancing_decision_door_reads(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cell: str) -> None:
-    repo, slug = _coord_cell_mission(tmp_path, MissionTopology.COORD, cell)
+    repo, slug = _coord_cell_mission(tmp_path, MissionTopology.COORD, cell, at="implement")
     door_reads = _counting(monkeypatch, status_package, "resolve_status_read")
 
     decision = decide_next_via_runtime("pedro", slug, "success", repo, analysis_currency=analysis_is_current)
