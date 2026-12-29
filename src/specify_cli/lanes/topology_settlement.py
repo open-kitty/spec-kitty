@@ -79,7 +79,7 @@ class LedgerCommittedOnMissionBranchError(TopologySettlementRefused):
 
     The Events services keep the ledger in the root checkout and the user commits it, so a ledger committed on the
     Mission branch alone goes with that branch. Core moves no ledger file: it refuses and names the commands
-    (operator ruling, 29 Dec 2026).
+    (operator ruling, 29 Dec 2026). Interim: retire it when open-kitty/spec-kitty-events#465 closes.
     """
 
     error_code: str = "LEDGER_COMMITTED_ON_MISSION_BRANCH"
