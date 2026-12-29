@@ -2778,6 +2778,7 @@ pages:
     - {slug: "open-questions", text: "Open Questions", level: 2}
     - {slug: "amendment-2026-10-11-owner-ruling", text: "Amendment (2026-10-11 owner ruling)", level: 2}
     - {slug: "consequences-of-the-narrowing", text: "Consequences of the narrowing", level: 3}
+    - {slug: "amendment-2026-12-28-spec-kitty-qa-is-retired", text: "Amendment 2026-12-28: spec-kitty-qa is retired", level: 2}
   - path: "docs/adr/4.x/2026-10-12-1-baseline-captured-at-for-review-not-claim.md"
     title: "ADR: the test baseline is captured at for_review, at the lane fork point, not at the claim"
     divio_type: "none"
@@ -2800,6 +2801,7 @@ pages:
     - {slug: "confirmation", text: "Confirmation", level: 3}
     - {slug: "more-information", text: "More Information", level: 2}
     - {slug: "amendment-2026-10-15-authored-files-in-fixture-builders", text: "Amendment (2026-10-15): authored files in fixture builders", level: 2}
+    - {slug: "amendment-2026-12-28-spec-kitty-qa-is-retired", text: "Amendment 2026-12-28: spec-kitty-qa is retired", level: 2}
   - path: "docs/adr/4.x/2026-10-13-2-the-event-ledger-is-the-publication-seam-default-on-with-local-retention.md"
     title: "ADR: the event ledger is the publication seam, on by default, with a versioned row contract and local-log retention"
     divio_type: "none"
@@ -2863,6 +2865,7 @@ pages:
     - {slug: "consequences", text: "Consequences", level: 3}
     - {slug: "confirmation", text: "Confirmation", level: 3}
     - {slug: "amendment-2026-12-28-the-absorption-ledger-and-its-check-are-retired", text: "Amendment 2026-12-28: the absorption ledger and its check are retired", level: 2}
+    - {slug: "amendment-2026-12-28-spec-kitty-qa-is-retired-and-this-record-is-accepted", text: "Amendment 2026-12-28: spec-kitty-qa is retired, and this record is Accepted", level: 2}
     - {slug: "more-information", text: "More Information", level: 2}
   - path: "docs/adr/4.x/2026-10-17-1-explicit-migration-ledger.md"
     title: "ADR: the applied-migration ledger is an explicit, two-partition record that is the execution authority for what has run"
@@ -4230,9 +4233,9 @@ pages:
   - path: "docs/architecture/acceptance-scenario-contract.md"
     title: "The acceptance scenario contract"
     divio_type: "explanation"
-    abstract: "How CLI acceptance scenarios link to product promises by identifier only, what a pull request checks about them, and what evidence each nightly run hands on."
+    abstract: "What a CLI acceptance scenario may carry, what a pull request checks about it, what each nightly run records, and how fixture builders reach a Mission state."
     anchors:
-    - {slug: "two-layers-one-link", text: "Two layers, one link", level: 2}
+    - {slug: "who-owns-what", text: "Who owns what", level: 2}
     - {slug: "a-the-scenario-contract", text: "A. The scenario contract", level: 2}
     - {slug: "b-the-per-pull-request-scenario-check-built", text: "B. The per-pull-request scenario check (built)", level: 2}
     - {slug: "c-the-nightly-results-the-evidence-bundle-is-retired", text: "C. The nightly results (the evidence bundle is retired)", level: 2}
@@ -7023,7 +7026,6 @@ pages:
     - {slug: "the-one-arrange-write-that-is-not-the-cli-s", text: "The one Arrange write that is not the CLI's", level: 3}
     - {slug: "builders-name-the-topology-they-mean", text: "Builders name the topology they mean", level: 3}
     - {slug: "tags", text: "Tags", level: 2}
-    - {slug: "linking-a-scenario-to-a-promise", text: "Linking a scenario to a promise", level: 3}
     - {slug: "drafted-scenarios", text: "Drafted scenarios", level: 3}
     - {slug: "per-pr-check", text: "Per-PR check", level: 3}
     - {slug: "absorb-an-engineering-test", text: "Absorb an engineering test", level: 2}
