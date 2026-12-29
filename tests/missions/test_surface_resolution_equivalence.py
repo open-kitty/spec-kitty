@@ -360,8 +360,6 @@ _MATRIX: list[tuple[str, str, str, str]] = [
     ("coord-fresh/slug-mid8", "coord-fresh", SLUG_WITH_MID8, MID8),
     ("coord-behind/bare", "coord-behind", MISSION_SLUG, ""),
     ("coord-behind/slug-mid8", "coord-behind", SLUG_WITH_MID8, MID8),
-    ("coord-empty/bare", "coord-empty", MISSION_SLUG, ""),
-    ("coord-empty/slug-mid8", "coord-empty", SLUG_WITH_MID8, MID8),
     ("coord-deleted/bare", "coord-deleted", MISSION_SLUG, ""),
     ("coord-deleted/slug-mid8", "coord-deleted", SLUG_WITH_MID8, MID8),
     # WP04 (T023, FR-005/#2062 read leg) — the flattened-stale-coord topology ×
@@ -414,6 +412,22 @@ def test_entry_points_agree_per_cell(tmp_path: Path, topology: str, slug: str, m
     ``error_code``.
     """
     _check_cell(tmp_path, topology, slug, mid8, _entry_points)
+
+
+@pytest.mark.parametrize(("slug", "mid8"), [(MISSION_SLUG, ""), (SLUG_WITH_MID8, MID8)], ids=["bare", "slug-mid8"])
+def test_coord_empty_surface_names_the_coordination_dir(tmp_path: Path, slug: str, mid8: str) -> None:
+    """An empty coordination worktree: the status surface names the composed coordination directory.
+
+    Nothing is seeded there, so the surface has no fallback to PRIMARY. The two legs that name
+    the Mission directory a command works in still agree on PRIMARY.
+    """
+    _build_topology(tmp_path, topology="coord-empty", slug=slug)
+    outcomes = _observe_all(tmp_path, slug, mid8)
+
+    coord_slug = _coord_dir_slug(slug)
+    assert outcomes[_CANONICAL_ENTRY_POINT].directory == (tmp_path / ".worktrees" / f"{coord_slug}-coord" / "kitty-specs" / coord_slug).resolve()
+    assert outcomes["resolve_mission_read_path"].directory == (tmp_path / "kitty-specs" / slug).resolve()
+    _assert_equivalent(outcomes["resolve_mission_read_path"], outcomes["MissionStatus.load"], lhs="resolve_mission_read_path", rhs="MissionStatus.load")
 
 
 def test_equivalence_detects_planted_divergence(tmp_path: Path) -> None:

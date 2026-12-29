@@ -18,6 +18,9 @@ from specify_cli.cli.commands.migrate_cmd import app as migrate_app
 
 pytestmark = [pytest.mark.integration]
 
+#: A Mission of an earlier release: identified, and without a ledger.
+_MISSION_ID = "01KZRSTAMPA000000000000000"
+
 _LOCATE_ROOT = "specify_cli.cli.commands.migrate_cmd.locate_project_root"
 
 
@@ -121,7 +124,7 @@ def _write_lanes(feature_dir: Path, lanes: list[dict[str, Any]]) -> None:
 
 def test_restamp_single_branch_dry_run_reports_without_writing(specs_root: Path) -> None:
     feature_dir = specs_root / "kitty-specs" / "mission-restamp"
-    _write_meta(feature_dir, {"topology": "single_branch"})
+    _write_meta(feature_dir, {"topology": "single_branch", "mission_id": _MISSION_ID})
     _write_lanes(feature_dir, [{"lane_id": "lane-a", "wp_ids": ["WP01"]}])
     meta_before = (feature_dir / "meta.json").read_bytes()
 
@@ -136,7 +139,7 @@ def test_restamp_single_branch_dry_run_reports_without_writing(specs_root: Path)
 
 def test_restamp_single_branch_live_run_writes_lanes(specs_root: Path) -> None:
     feature_dir = specs_root / "kitty-specs" / "mission-restamp"
-    _write_meta(feature_dir, {"topology": "single_branch"})
+    _write_meta(feature_dir, {"topology": "single_branch", "mission_id": _MISSION_ID})
     _write_lanes(feature_dir, [{"lane_id": "lane-a", "wp_ids": ["WP01"]}])
 
     result = _invoke(specs_root, "--restamp-single-branch", "--json")
@@ -150,7 +153,7 @@ def test_restamp_single_branch_live_run_writes_lanes(specs_root: Path) -> None:
 
 def test_restamp_single_branch_skips_clean_mission(specs_root: Path) -> None:
     feature_dir = specs_root / "kitty-specs" / "mission-clean"
-    _write_meta(feature_dir, {"topology": "single_branch"})
+    _write_meta(feature_dir, {"topology": "single_branch", "mission_id": _MISSION_ID})
     _write_lanes(feature_dir, [{"lane_id": "lane-planning", "wp_ids": ["WP01"]}])
 
     result = _invoke(specs_root, "--restamp-single-branch", "--json")
@@ -164,10 +167,10 @@ def test_restamp_single_branch_skips_clean_mission(specs_root: Path) -> None:
 def test_restamp_single_branch_honours_mission_scoping(specs_root: Path) -> None:
     """Review cycle-1 nit 4: --restamp-single-branch --mission must not be silently ignored."""
     dir_a = specs_root / "kitty-specs" / "mission-a"
-    _write_meta(dir_a, {"topology": "single_branch"})
+    _write_meta(dir_a, {"topology": "single_branch", "mission_id": _MISSION_ID})
     _write_lanes(dir_a, [{"lane_id": "lane-a", "wp_ids": ["WP01"]}])
     dir_b = specs_root / "kitty-specs" / "mission-b"
-    _write_meta(dir_b, {"topology": "single_branch"})
+    _write_meta(dir_b, {"topology": "single_branch", "mission_id": "01KZRSTAMPB000000000000000"})
     _write_lanes(dir_b, [{"lane_id": "lane-a", "wp_ids": ["WP01"]}])
 
     result = _invoke(specs_root, "--restamp-single-branch", "--mission", "mission-b", "--json")

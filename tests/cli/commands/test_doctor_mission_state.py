@@ -449,14 +449,12 @@ class TestFixModeCharacterization:
 
         assert result.exit_code == 1
 
-    def test_fix_names_audit_trail_and_quarantine_with_json_parity(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """#4928 WP03: a quarantining --fix run names the tracked audit trail +
-        quarantine path + count with a commit instruction (pretty), and --json
-        carries the same audit paths + count (parity). --fix never commits."""
+    def test_fix_names_the_audit_trail_with_json_parity(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """#4928 WP03: a --fix run names the tracked audit trail with a commit
+        instruction (pretty), and --json carries the same path (parity). --fix never commits."""
         monkeypatch.setattr(doctor_mod, "locate_project_root", lambda: tmp_path)
 
         manifest = ".kittify/mission-state-audit/run-x.json"
-        quarantine = ".kittify/mission-state-audit/quarantine/run-x"
         # A real RepairReport: the --json half must be rendered by the product's
         # own ``to_json``, not echoed from a test-authored payload.
         report = RepairReport(
@@ -469,13 +467,11 @@ class TestFixModeCharacterization:
                     mission_slug="q-mission",
                     mission_id=None,
                     status="updated",
-                    quarantined_rows=2,
                 )
             ],
-            quarantine_root_path=quarantine,
         )
 
-        # Pretty: names the tracked trail + quarantine + count + commit instruction.
+        # Pretty: names the tracked trail + commit instruction.
         with patch("specify_cli.migration.mission_state.repair_repo", return_value=report):
             pretty = runner.invoke(app, ["mission-state", "--fix", "--allow-dirty"])
         assert pretty.exit_code == 0, pretty.output
@@ -483,17 +479,13 @@ class TestFixModeCharacterization:
         assert manifest in out
         assert "tracked, uncommitted" in out
         assert "Commit it to preserve" in out
-        assert "2 row(s) quarantined" in out
-        assert quarantine in out
 
-        # JSON parity: same audit paths + count.
+        # JSON parity: the same audit path.
         with patch("specify_cli.migration.mission_state.repair_repo", return_value=report):
             js = runner.invoke(app, ["mission-state", "--fix", "--json", "--allow-dirty"])
         assert js.exit_code == 0, js.output
         emitted = json.loads(js.output)
         assert emitted["manifest_path"] == manifest
-        assert emitted["quarantine_root_path"] == quarantine
-        assert emitted["summary"]["quarantined_rows"] == 2
 
 
 def test_fix_mode_names_a_next_step_for_both_pin_fallbacks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

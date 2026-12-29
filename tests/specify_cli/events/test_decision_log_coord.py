@@ -79,7 +79,6 @@ def _fake_write_location(*, checkout_root: Path, path: Path) -> Any:
         surface=TopologySurface.COORD,
         coord_state_before=None,
         establishment=Establishment.NONE,
-        seed=None,
     )
 
 

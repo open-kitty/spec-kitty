@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.served_rows import state_mission_ledger
 from specify_cli.bulk_edit.inference import (
     is_bulk_edit_planning_owned_file,
     wp_authors_bulk_edit_planning_artifact,
@@ -15,7 +16,10 @@ pytestmark = pytest.mark.fast
 
 
 def _write_wp(tmp_path: Path, owned_files: list[str]) -> Path:
-    wp_file = tmp_path / "WP01-plan.md"
+    feature_dir = tmp_path / "kitty-specs" / "demo-mission"
+    wp_file = feature_dir / "tasks" / "WP01-plan.md"
+    wp_file.parent.mkdir(parents=True)
+    state_mission_ledger(feature_dir)  # reading a work package file reads its Mission's status
     owned_lines = "\n".join(f"  - {path}" for path in owned_files)
     wp_file.write_text(
         "---\n"

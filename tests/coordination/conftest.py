@@ -9,7 +9,7 @@ ergonomics inside ``tests/coordination/`` test modules that prefer
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 
@@ -35,7 +35,7 @@ def coord_mission(tmp_path: Path, request: pytest.FixtureRequest) -> CoordMissio
 
 @pytest.fixture
 def prefix_coord_mission(tmp_path: Path, request: pytest.FixtureRequest) -> CoordMission:
-    """The pre-fix shape, defaulting to an EMPTY coordination worktree.
+    """A coordination branch without the Mission dir, defaulting to an EMPTY coordination worktree.
 
     Indirect-parametrize with a kwargs dict to override any
     ``make_prefix_coord_mission`` argument (including ``topology``)::
@@ -51,23 +51,6 @@ def prefix_coord_mission(tmp_path: Path, request: pytest.FixtureRequest) -> Coor
 
 @pytest.fixture
 def fork_fixture(tmp_path: Path, request: pytest.FixtureRequest) -> ForkFixture:
-    """A NFR-002 fork fixture.
-
-    Indirect-parametrize with the desired shape string::
-
-        @pytest.mark.parametrize("fork_fixture", ["both_committed"], indirect=True)
-
-    Or with a kwargs dict (``shape`` required) to also select the diverging
-    stream (H2) and/or topology::
-
-        @pytest.mark.parametrize(
-            "fork_fixture",
-            [{"shape": "both_committed", "stream": "decision_log"}],
-            indirect=True,
-        )
-    """
-    param = request.param
-    overrides: dict[str, Any] = {"shape": param} if isinstance(param, str) else dict(param)
-    overrides.setdefault("stream", "status_log")
-    overrides.setdefault("topology", MissionTopology.COORD)
-    return make_fork_fixture(tmp_path, **overrides)
+    """A Mission with decision records on its coordination branch; indirect-parametrize with the shape string."""
+    shape: Literal["both_committed", "ledger_only_on_coordination"] = request.param
+    return make_fork_fixture(tmp_path, shape, MissionTopology.COORD)

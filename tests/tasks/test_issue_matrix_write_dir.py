@@ -30,8 +30,6 @@ from tests.integration.test_placement_partition_golden_path import _create_missi
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
-_SEED_TRAILER = "Spec-Kitty-Coordination-Seed"
-
 
 def _root_porcelain(coord: CoordMission) -> str:
     relpath = f"kitty-specs/{coord.mission_dir_name}"
@@ -41,16 +39,6 @@ def _root_porcelain(coord: CoordMission) -> str:
         text=True,
         check=True,
     ).stdout
-
-
-def _seed_commit_count(coord: CoordMission) -> int:
-    trailer = subprocess.run(
-        ["git", "-C", str(coord.repo_root), "log", f"--format=%(trailers:key={_SEED_TRAILER},valueonly)", coord.coordination_branch],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
-    return len([line for line in trailer.splitlines() if line.strip()])
 
 
 def _write(coord: CoordMission, *, actor: str = "tester") -> WriteSeamResult:
@@ -85,10 +73,9 @@ def test_issue_matrix_write_lands_on_coord_with_no_root_residue(tmp_path: Path, 
     assert _root_porcelain(coord) == root_status_before
 
 
-def test_issue_matrix_write_prefix_empty_seeds_then_writes_in_place(tmp_path: Path) -> None:
-    """Pre-fix EMPTY coordination surface: the write seeds the surface first
-    (one seed commit), then lands the matrix in place on the coordination
-    Mission dir."""
+def test_issue_matrix_write_prefix_empty_writes_in_place(tmp_path: Path) -> None:
+    """Pre-fix EMPTY coordination surface: the write lands the matrix in place on the
+    coordination Mission dir."""
     coord = make_prefix_coord_mission(tmp_path, MissionTopology.COORD, worktree="empty")
     root_status_before = _root_porcelain(coord)
 
@@ -100,10 +87,6 @@ def test_issue_matrix_write_prefix_empty_seeds_then_writes_in_place(tmp_path: Pa
     root_file = coord.root_mission_dir / "issue-matrix.json"
     assert not root_file.exists()
     assert _root_porcelain(coord) == root_status_before
-    # N3 (WP10 cycle 2 fold): the coordination branch carries exactly ONE
-    # seed commit -- the docstring's "seeds the surface first" promise, now
-    # actually asserted (the tracer sibling test already pins this).
-    assert _seed_commit_count(coord) == 1
 
 
 def test_issue_matrix_write_remote_only_refuses_before_any_write(tmp_path: Path) -> None:

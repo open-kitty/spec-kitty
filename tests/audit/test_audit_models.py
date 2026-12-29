@@ -213,7 +213,6 @@ class TestBlockers:
             "FORBIDDEN_KEY",
             "IDENTITY_MISSING",
             "LEGACY_KEY",
-            "SNAPSHOT_DRIFT",
         }.issubset(BLOCKER_CODES)
 
 

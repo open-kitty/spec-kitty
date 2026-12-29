@@ -27,7 +27,7 @@ from specify_cli.status import ResolvedBinding, emit_resolved_binding
 from specify_cli.status.emit import _build_resolved_actor
 from specify_cli.status.reducer import materialize_snapshot
 from specify_cli.status.resolved_binding import RESOLVED_MODEL_ABSENT
-from tests._support.status_seed import seed_status_rows
+from tests._support.status_seed import seed_status_rows, start_ledger
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -51,6 +51,7 @@ def _make_feature_dir(root: Path) -> Path:
         json.dumps({"mission_id": _MISSION_ID, "mission_slug": _MISSION_SLUG}),
         encoding="utf-8",
     )
+    start_ledger(feature_dir)
     return feature_dir
 
 
@@ -386,7 +387,7 @@ def test_latest_wins_across_implement_then_review_claim(tmp_path: Path) -> None:
     assert slots["model"] == "model-M2"
     assert slots["role"] == "reviewer"
 
-    # INV-8: the claim-seam binding emit writes to the event log ONLY.
+    # INV-8: the claim-seam binding emit writes to the ledger ONLY.
     assert wp_file.read_bytes() == before_bytes
 
 
@@ -465,7 +466,7 @@ def test_emit_resolved_binding_none_is_a_noop_annotation(tmp_path: Path) -> None
     )
     assert result.annotation is None
     assert result.structured_actor == {"role": "implementer", "profile": "unknown", "tool": "claude", "model": None}
-    # No annotation → no WP entry / no resolved slots materialized.
+    # No annotation → no WP entry / no resolved slots served.
     assert _WP_ID not in materialize_snapshot(feature_dir).work_packages
 
 

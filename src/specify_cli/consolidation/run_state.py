@@ -226,8 +226,6 @@ class _MergeRunState:
     stale_report: StaleAssertionReport | None = None
 
     # Paths
-    target_events_path: Path | None = None
-    target_status_path: Path | None = None
 
     # Rollback snapshots
     final_bookkeeping_snapshots: dict[Path, bytes | None] = field(default_factory=dict)

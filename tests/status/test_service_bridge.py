@@ -5,20 +5,18 @@ The adapter is not bound by default; these tests bind it for their scope only.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
 from ulid import ULID
 
-from runtime.next.event_bridge import WorkPackageTransition, _reset_work_package_transition_port, bound_work_package_transition_port
+from runtime.next.event_bridge import WorkPackageTransition
 from runtime.next.mission_definition import frozen_definition
 from specify_cli.events.service_bridge import (
     INTERIM_POLICY_METADATA,
     ServiceEventBridge,
     TransitionNotExpressible,
-    bind_service_event_bridge,
     transition_row,
     transition_unit,
 )
@@ -87,13 +85,6 @@ def definition(mission_dir: Path) -> Any:
     recorded = frozen_definition(mission_dir)
     assert recorded is not None
     return work_package_row_definition(recorded)
-
-
-@pytest.fixture
-def unbound() -> Iterator[None]:
-    _reset_work_package_transition_port()
-    yield
-    _reset_work_package_transition_port()
 
 
 def test_a_row_carries_the_kept_facts_and_only_the_interim_metadata(definition: Any) -> None:
@@ -172,12 +163,6 @@ def test_a_claims_facts_ride_its_annotation_and_a_disagreement_is_refused(missio
 
     with pytest.raises(TransitionNotExpressible, match="disagree on agent"):
         transition_unit(WorkPackageTransition(mission_dir, (claim, _annotation(agent="codex"))), definition=definition)
-
-
-def test_binding_is_the_one_call_that_makes_the_service_the_writer(unbound: None) -> None:
-    assert bound_work_package_transition_port() is None, "not bound by default"
-    bridge = bind_service_event_bridge()
-    assert bound_work_package_transition_port() is bridge
 
 
 def test_a_transition_does_not_start_a_ledger(mission_dir: Path, definition: Any, stubbed_events: StubbedEvents) -> None:  # noqa: F811

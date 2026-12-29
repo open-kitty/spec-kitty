@@ -29,12 +29,11 @@ from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 from typer.testing import CliRunner
-from ulid import ULID
 
 from runtime.next.decision import Decision, DecisionKind
 from specify_cli import app as cli_app
 from specify_cli.status.models import Lane, StatusEvent
-from tests._support.status_seed import seed_status_events
+from tests._support.status_seed import seed_status_events, start_ledger
 from tests.next.test_finalized_task_routing import _scaffold
 from tests._support.mission_definition import PINNED_DEFINITIONS, record_mission_type, write_definition
 from tests.runtime._next_mission_scaffold import analysis_is_current
@@ -100,7 +99,6 @@ def _board(
     record_mission_type(feature_dir)
     meta_path = feature_dir / "meta.json"
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    meta["mission_id"] = str(ULID())
     if accepted_at is not None:
         meta.update({"accepted_at": accepted_at, "accepted_by": "operator", "acceptance_mode": "local"})
     meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
@@ -514,7 +512,9 @@ def test_control_walked_run_at_review_issues_accept_then_terminal(tmp_path: Path
 
 
 def test_control_mission_without_work_packages_still_starts_the_dag(tmp_path: Path) -> None:
-    repo, slug, _ = _board(tmp_path, {})
+    repo, slug, feature_dir = _board(tmp_path, {})
+    start_ledger(feature_dir)
+    _commit(repo, "name the Mission's ledger")
 
     decision = _bridge(repo, slug)
 

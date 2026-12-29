@@ -3,8 +3,8 @@
 Pins the load-bearing contracts of the actor type-surface widening and the
 first-class ``WPResolvedBindingChanged`` bridge:
 
-1. **Dict actor round-trips ``status.events.jsonl`` uncorrupted** — a
-   ``{role, profile, tool, model}`` actor written to a real event log and read
+1. **Dict actor round-trips its JSON row uncorrupted** — a
+   ``{role, profile, tool, model}`` actor written as a JSON row and read
    back via ``StatusEvent.from_dict`` / ``InnerStateChanged.from_dict`` comes back
    a ``dict``, NOT the ``str(dict)`` flattened repr. This is the non-vacuous proof
    against the ``models.py`` corruption trap (revert the ``decode_actor`` guard and
@@ -16,22 +16,16 @@ first-class ``WPResolvedBindingChanged`` bridge:
    ``Union[str, Dict]`` ``actor`` — zero shared-package change.
 3. **A plain-string actor is unchanged** — the defensive feature-detection never
    fabricates a dict; a bare string fans out exactly as before.
-4. **The version-gated ``WPResolvedBindingChanged`` fan-out** — present-package →
-   the new event fans out with the resolved binding; absent-package → the fan-out
-   is a logged, intentional skip and local persistence/materialization is byte/slot
-   identical either way. A non-binding annotation never bridges.
+4. **The ``WPResolvedBindingChanged`` fan-out** — a binding annotation fans out once with
+   the resolved binding; a non-binding annotation never does.
 
 Every test drives the real production seams (``emit_status_transition`` /
-``emit_resolved_binding`` / the ``adapters`` registry) — no mocked reducer, no
-network. The events package's ``WPResolvedBindingChanged`` type does NOT exist on
-6.1.0, so the gate is exercised by monkeypatching the ``hasattr`` seam (both the
-present and absent branches), never by hand-defining the shared type.
+``emit_resolved_binding`` / the ``adapters`` registry) over the real Events services.
 """
 
 from __future__ import annotations
 
 import json
-import logging
 from pathlib import Path
 
 import pytest
@@ -42,11 +36,12 @@ from specify_cli.status.emit import _build_resolved_actor, emit_status_transitio
 from specify_cli.status.models import InnerStateChanged, Lane, StatusEvent, WPInnerStateDelta
 from specify_cli.status.reducer import materialize_snapshot
 from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests._support.status_seed import start_ledger
 
 pytestmark = [pytest.mark.fast, pytest.mark.unit]
 
 _MISSION_SLUG = "wp12-saas-fanout-01KXTEST"
-_MISSION_ID = "01KXTESTSAASFANOUT000000000"
+_MISSION_ID = "01KXTESTFANXXT000000000000"
 _WP_ID = "WP01"
 
 #: The structured resolved-binding actor the claim/review transition carries.
@@ -72,6 +67,7 @@ def _make_feature_dir(root: Path) -> Path:
         encoding="utf-8",
     )
     ensure_recorded_lifecycle(feature_dir)
+    start_ledger(feature_dir)
     return feature_dir
 
 
@@ -88,12 +84,12 @@ def _seed_to_planned(feature_dir: Path, root: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# T050.1 — a dict actor round-trips the real JSONL uncorrupted
+# T050.1 — a dict actor round-trips the ledger uncorrupted
 # ---------------------------------------------------------------------------
 
 
 def test_status_event_dict_actor_round_trips_jsonl_uncorrupted(tmp_path: Path) -> None:
-    """A ``StatusEvent`` dict actor survives a real ``status.events.jsonl``
+    """A ``StatusEvent`` dict actor survives a JSON
     write→read cycle as a ``dict`` — NOT the ``str(dict)`` flattened repr.
 
     Non-vacuous: reverting the ``decode_actor`` guard (``str(data["actor"])``)
@@ -112,7 +108,7 @@ def test_status_event_dict_actor_round_trips_jsonl_uncorrupted(tmp_path: Path) -
         execution_mode="worktree",
     )
 
-    events_path = tmp_path / "status.events.jsonl"
+    events_path = tmp_path / "row.jsonl"
     events_path.write_text(json.dumps(event.to_dict(), sort_keys=True) + "\n", encoding="utf-8")
 
     raw = json.loads(events_path.read_text(encoding="utf-8").strip())
@@ -136,7 +132,7 @@ def test_inner_state_changed_dict_actor_round_trips_jsonl_uncorrupted(tmp_path: 
         delta=WPInnerStateDelta(role="implementer", agent_profile="python-pedro"),
     )
 
-    events_path = tmp_path / "status.events.jsonl"
+    events_path = tmp_path / "row.jsonl"
     events_path.write_text(json.dumps(annotation.to_dict(), sort_keys=True) + "\n", encoding="utf-8")
 
     raw = json.loads(events_path.read_text(encoding="utf-8").strip())
@@ -161,7 +157,7 @@ def test_string_actor_still_round_trips_as_string(tmp_path: Path) -> None:
         force=False,
         execution_mode="worktree",
     )
-    events_path = tmp_path / "status.events.jsonl"
+    events_path = tmp_path / "row.jsonl"
     events_path.write_text(json.dumps(event.to_dict(), sort_keys=True) + "\n", encoding="utf-8")
     restored = StatusEvent.from_dict(json.loads(events_path.read_text(encoding="utf-8").strip()))
     assert restored.actor == "claude"
@@ -290,7 +286,7 @@ def test_claim_with_string_actor_fans_out_unchanged(tmp_path: Path) -> None:
 def test_dict_actor_claim_snapshot_slot_stays_string(tmp_path: Path) -> None:
     """The reduced-snapshot ``actor`` slot is projected to a ``str`` identity even
     for a dict-actor claim, so ``str(actor).strip()`` display consumers are safe —
-    while the event log + fan-out still carry the full dict (chokepoint proof)."""
+    while the event + fan-out still carry the full dict (chokepoint proof)."""
     feature_dir = _make_feature_dir(tmp_path)
     adapters.reset_handlers()
     try:
@@ -315,7 +311,7 @@ def test_dict_actor_claim_snapshot_slot_stays_string(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# T050.4 — version-gated WPResolvedBindingChanged fan-out (present + absent paths)
+# T050.4 — the WPResolvedBindingChanged fan-out
 # ---------------------------------------------------------------------------
 
 
@@ -332,12 +328,11 @@ def _emit_binding_annotation(feature_dir: Path, root: Path) -> None:
     )
 
 
-def test_resolved_binding_fanout_fires_when_events_supports_type(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Present package (gate True): an off-transition binding change fans out the
+def test_resolved_binding_annotation_fans_out_once(tmp_path: Path) -> None:
+    """An off-transition binding change fans out the
     first-class ``WPResolvedBindingChanged`` with the resolved binding + WP identity.
     """
     feature_dir = _make_feature_dir(tmp_path)
-    monkeypatch.setattr(emit_mod, "_EVENTS_SUPPORTS_RESOLVED_BINDING", True)
     adapters.reset_handlers()
     captured: list[dict[str, object]] = []
     try:
@@ -352,7 +347,7 @@ def test_resolved_binding_fanout_fires_when_events_supports_type(tmp_path: Path,
         assert payload["agent_profile"] == "python-pedro"
         assert payload["model"] == "claude-opus-4-8"
 
-        # Local persistence is unaffected: the annotation still materializes.
+        # Local persistence is unaffected: the annotation is still served.
         wp = materialize_snapshot(feature_dir).work_packages[_WP_ID]
         assert wp["role"] == "implementer"
         assert wp["agent_profile"] == "python-pedro"
@@ -361,41 +356,11 @@ def test_resolved_binding_fanout_fires_when_events_supports_type(tmp_path: Path,
         adapters.reset_handlers()
 
 
-def test_resolved_binding_fanout_skipped_and_logged_when_events_lacks_type(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    """Absent package (gate False): the new-event fan-out is a logged, intentional
-    skip — NOT a swallowed error — and the annotation still persists + materializes
-    identically (byte/slot parity with the present path)."""
-    feature_dir = _make_feature_dir(tmp_path)
-    monkeypatch.setattr(emit_mod, "_EVENTS_SUPPORTS_RESOLVED_BINDING", False)
-    adapters.reset_handlers()
-    captured: list[dict[str, object]] = []
-    try:
-        adapters.register_resolved_binding_fanout_handler(lambda **kw: captured.append(dict(kw)))
-        caplog.set_level(logging.INFO, logger="specify_cli.status.emit")
-        _emit_binding_annotation(feature_dir, tmp_path)
-
-        assert captured == [], "no fan-out when the events package lacks the type"
-        assert "Skipping WPResolvedBindingChanged fan-out" in caplog.text
-        assert "Canonical local state is unaffected" in caplog.text
-
-        # Slot parity: the annotation persisted + materialized exactly as it would
-        # have with the gate on — the fan-out never touches local state.
-        wp = materialize_snapshot(feature_dir).work_packages[_WP_ID]
-        assert wp["role"] == "implementer"
-        assert wp["agent_profile"] == "python-pedro"
-        assert wp["model"] == "claude-opus-4-8"
-    finally:
-        adapters.reset_handlers()
-
-
-def test_non_binding_annotation_never_bridges(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_non_binding_annotation_never_bridges(tmp_path: Path) -> None:
     """A plain runtime annotation (no resolved-binding slots) never fans out a
-    ``WPResolvedBindingChanged`` — even with the gate ON — because it is not a
+    ``WPResolvedBindingChanged`` because it is not a
     binding change."""
     feature_dir = _make_feature_dir(tmp_path)
-    monkeypatch.setattr(emit_mod, "_EVENTS_SUPPORTS_RESOLVED_BINDING", True)
     adapters.reset_handlers()
     captured: list[dict[str, object]] = []
     try:

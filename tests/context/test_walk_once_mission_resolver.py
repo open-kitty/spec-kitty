@@ -27,7 +27,7 @@ from specify_cli.context.mission_resolver import (
     WalkOnceMissionResolver,
 )
 from specify_cli.missions import _read_path_resolver
-from specify_cli.retrospective import summary as summary_module
+from specify_cli.retrospective import writer as writer_module
 from specify_cli.retrospective.summary import build_summary
 from tests.context._mission_tree import HANDLES, build_mission_tree, outcome, write_meta
 from tests.retrospective.test_summary_tolerance import _make_completed_yaml
@@ -219,10 +219,6 @@ def _record(directory: Path, mission_id: str, slug: str) -> None:
     (directory / "retrospective.yaml").write_text(_make_completed_yaml(mission_id=mission_id, slug=slug), encoding="utf-8")
 
 
-def _events(directory: Path, name: str) -> None:
-    (directory / "status.events.jsonl").write_text(f'{{"event_name": "{name}"}}\n', encoding="utf-8")
-
-
 def _corpus(root: Path, count: int) -> Path:
     """Records whose slug resolves to nothing, to an exact directory, and only through the index."""
     specs = root / "kitty-specs"
@@ -232,14 +228,12 @@ def _corpus(root: Path, count: int) -> Path:
     named = specs / "named-mission"
     write_meta(named, {"mission_id": "01KQ6YEGT4YBZ3GZF7XNAMED00", "mission_slug": "named-mission"})
     _record(named, "01KQ6YEGT4YBZ3GZF7XNAMED00", "named-mission")
-    _events(named, "retrospective.proposal.generated")
-    # The record's slug is the human slug of a numbered directory: the lookup misses
+    # The Mission's slug is the human slug of a numbered directory: the lookup misses
     # the exact-directory short-circuit and resolves at a lower ladder priority.
     for number, mission_id in (("080", "01KQ6YEGT4YBZ3GZF7XHVMAN01"), ("081", "01KQ6YEGT4YBZ3GZF7XHVMAN02")):
         directory = specs / f"{number}-human-{number}"
-        write_meta(directory, {"mission_id": mission_id, "mission_slug": directory.name})
+        write_meta(directory, {"mission_id": mission_id, "mission_slug": f"human-{number}"})
         _record(directory, mission_id, f"human-{number}")
-        _events(directory, "retrospective.proposal.applied")
     return root
 
 
@@ -276,25 +270,24 @@ def test_build_summary_shares_a_passed_resolver(tmp_path: Path, monkeypatch: pyt
 
 
 def _record_lookups(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, Path]]:
-    """Record every ``(slug, resolved feature dir)`` the summary's per-Mission lookup returns."""
+    """Record every ``(slug, resolved Mission directory)`` the summary's per-Mission record lookup returns."""
     lookups: list[tuple[str, Path]] = []
-    real = summary_module.candidate_feature_dir_for_mission
+    real = writer_module.canonical_record_path
 
     def recording(project_path: Path, mission_slug: str, **kwargs: Any) -> Path:
         resolved: Path = real(project_path, mission_slug, **kwargs)
-        lookups.append((mission_slug, resolved))
+        lookups.append((mission_slug, resolved.parent))
         return resolved
 
-    monkeypatch.setattr(summary_module, "candidate_feature_dir_for_mission", recording)
+    monkeypatch.setattr(writer_module, "canonical_record_path", recording)
     return lookups
 
 
 def test_build_summary_output_is_unchanged_by_the_shared_walk(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The snapshot and every resolved Mission directory equal a fresh walk per lookup (pre-#6788).
 
-    The snapshot alone cannot catch a wrong resolver answer: ``build_summary`` discards
-    the proposal-event counts its lookups feed. So the resolved directories themselves
-    are compared, lookup by lookup.
+    The snapshot alone cannot catch a wrong resolver answer: a record the lookup misses is
+    still read in place. So the resolved directories themselves are compared, lookup by lookup.
     """
     root = _corpus(tmp_path, 12)
     shared_lookups = _record_lookups(monkeypatch)

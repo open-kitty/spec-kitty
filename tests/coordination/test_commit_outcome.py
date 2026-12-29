@@ -14,7 +14,6 @@ from specify_cli.coordination.commit_outcome import (
     COORD_RECORD_IN_ROOT_CHECKOUT,
     COORDINATION_BRANCH_DELETED,
     COORDINATION_WORKTREE_UNMATERIALIZED,
-    COORD_SEED_FORK_REFUSED,
     PATH_UNROUTABLE,
     PROTECTED_BRANCH_REFUSED,
     REASON_ALREADY_COMMITTED,
@@ -273,5 +272,4 @@ def test_reason_code_constants_match_contract_values() -> None:
     # not a placeholder — proves this module imports them rather than
     # re-declaring a parallel literal.
     assert isinstance(COORDINATION_BRANCH_DELETED, str) and COORDINATION_BRANCH_DELETED
-    assert isinstance(COORD_SEED_FORK_REFUSED, str) and COORD_SEED_FORK_REFUSED
     assert isinstance(COORDINATION_WORKTREE_UNMATERIALIZED, str) and COORDINATION_WORKTREE_UNMATERIALIZED

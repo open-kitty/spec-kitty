@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+from dataclasses import asdict
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any
 
@@ -28,7 +29,7 @@ from specify_cli.status import normalize_wp_id, parse_review_result_json, refuse
 
 if TYPE_CHECKING:
     from runtime.next.lifecycle_definition import RecordedLifecycle
-    from specify_cli.status import MissionStatus
+    from specify_cli.status import LedgerRepair, MissionStatus
     from specify_cli.status.read_surface import StatusReadSurface
 
 logger = logging.getLogger(__name__)
@@ -564,6 +565,18 @@ def emit(
 # ---------------------------------------------------------------------------
 
 
+def _repair_ledgers_or_exit(feature_dir: Path, json_output: bool) -> list[LedgerRepair]:
+    """Repair the Mission's ledgers; a refusal is reported by its own code and exits 1."""
+    from specify_cli.core.errors import StructuredError
+    from specify_cli.status import repair_ledgers
+
+    try:
+        return list(repair_ledgers(feature_dir, actor="operator"))
+    except (StructuredError, StoreError) as exc:
+        _output_error(json_output, f"The ledgers were not repaired: {exc}")
+        raise typer.Exit(1) from exc
+
+
 @app.command()
 def doctor(
     mission: Annotated[
@@ -581,6 +594,10 @@ def doctor(
             help="Threshold for stale in-progress (days)",
         ),
     ] = 14,
+    fix: Annotated[
+        bool,
+        typer.Option("--fix", help="First repair a torn last row of the Mission's ledgers (a complete unreadable line stays for you to correct)"),
+    ] = False,
     json_output: Annotated[
         bool,
         typer.Option("--json", help="Machine-readable JSON output"),
@@ -591,14 +608,19 @@ def doctor(
     Detects project-level issues (stale claims, orphan workspaces, drift).
     Exit code 0 = healthy, 1 = issues found.
 
+    An interrupted write can leave an incomplete last row in a ledger. Reads leave it out, so
+    no finding names it; writes to the Mission are refused. --fix repairs it and says what it did.
+
     Examples:
         spec-kitty agent status doctor
+        spec-kitty agent status doctor --mission 034-my-feature --fix
         spec-kitty agent status doctor --mission 034-my-feature
         spec-kitty agent status doctor --stale-claimed-days 3 --json
     """
     from specify_cli.status import run_doctor
 
     feature_dir, mission_slug, repo_root = _status_dir_for_command(mission, json_output=json_output)
+    repairs = _repair_ledgers_or_exit(feature_dir, json_output) if fix else []
 
     try:
         result = run_doctor(
@@ -632,10 +654,14 @@ def doctor(
                 for f in result.findings
             ],
         }
+        if fix:
+            report["repairs"] = [asdict(repair) for repair in repairs]
         console.print_json(json.dumps(report))
     else:
         # Project-specific section
         console.print(f"\n[bold]Mission Status: {result.mission_slug}[/bold]")
+        for repair in repairs:
+            console.print(f"  Repair, {repair.summary}")
         if result.is_healthy:
             console.print("  [green]Healthy[/green]")
         else:
@@ -742,18 +768,15 @@ def _collect_status_validation_findings(feature_dir: Path, result: Any) -> bool:
     """
     from specify_cli.status import read_events, validate_done_evidence, validate_transition_legality
 
-    history_findings = _committed_history_findings(feature_dir)
     status_events = [event.to_dict() for event in read_events(feature_dir)]
     if not status_events:
         # A Mission with no work-package move needs no lifecycle to be judged by.
-        result.errors.extend(history_findings)
-        return bool(history_findings)
+        return False
 
     lifecycle = _recorded_lifecycle_or_finding(feature_dir, result)
     if lifecycle is not None:
         result.errors.extend(validate_transition_legality(status_events, lifecycle))
     result.errors.extend(validate_done_evidence(status_events))
-    result.errors.extend(history_findings)
     return True
 
 
@@ -774,28 +797,6 @@ def _recorded_lifecycle_or_finding(feature_dir: Path, result: Any) -> RecordedLi
         unrecorded = isinstance(exc, MissionHasNoWorkPackagesError) or isinstance(exc.__cause__, MissionDefinitionNotFoundError)
         (result.warnings if unrecorded else result.errors).append(f"Transition legality not checked: {exc}")
         return None
-
-
-def _committed_history_findings(feature_dir: Path) -> list[str]:
-    """An error when the working-tree log lacks events its checkout's HEAD has committed (#8096).
-
-    The continuity check cannot tell a missing event from clock skew; committed history can.
-    The question is answered by the predicate every status write asks before it commits.
-    A directory outside a git checkout has no committed history to compare and yields nothing.
-    """
-    from specify_cli.coordination.status_surface_guard import committed_events_missing_from_checkout
-    from specify_cli.coordination.transaction_errors import BookkeepingStatusSurfaceUnreadable, StatusLogDropsCommittedEvents
-    from specify_cli.status import EVENTS_FILENAME
-
-    events_path = feature_dir / EVENTS_FILENAME
-    try:
-        loss = committed_events_missing_from_checkout(events_path)
-    except BookkeepingStatusSurfaceUnreadable as exc:
-        return [f"{exc.error_code}: committed history could not be compared: {exc.reason}"]
-    if loss is None:
-        return []
-    root, missing = loss
-    return [str(StatusLogDropsCommittedEvents(worktree_root=root, events_path=events_path.resolve(), missing_event_ids=missing))]
 
 
 @app.command()

@@ -31,7 +31,9 @@ from specify_cli.status.models import EventStream, InnerStateChanged, Lane, Stat
 if TYPE_CHECKING:
     from openkitty_events_mission_status_client import LastTransition, MissionOverview, WorkPackageHistoryItem, WorkPackageState
 
-__all__ = ["follow_served_rows", "served_rows", "served_snapshot", "served_stream"]
+    from specify_cli.status.read_client import Anomaly
+
+__all__ = ["follow_served_rows", "mission_id_of", "served_anomalies", "served_rows", "served_snapshot", "served_stream"]
 
 #: How long :func:`follow_served_rows` waits between two reads.
 FOLLOW_INTERVAL_SECONDS = 1.0
@@ -60,6 +62,17 @@ def _identity(feature_dir: Path) -> tuple[MissionIdentity, str]:
     if not identity.mission_id:
         raise MissionRowRefused(MissionRowRefused.NO_MISSION_ID, f"{feature_dir.name}: meta.json names no mission_id, so the Mission has no ledger")
     return identity, identity.mission_id
+
+
+def mission_id_of(feature_dir: Path) -> str:
+    """The ``mission_id`` the Mission's ledger is addressed by; refused by name when ``meta.json`` records none."""
+    return _identity(feature_dir)[1]
+
+
+def served_anomalies(feature_dir: Path) -> tuple[Anomaly, ...]:
+    """Every anomaly the read service reports in the Mission's work-package history."""
+    anomalies: tuple[Anomaly, ...] = read_seam(feature_dir).wp_history(mission_id_of(feature_dir)).anomalies
+    return anomalies
 
 
 def served_snapshot(feature_dir: Path) -> StatusSnapshot:

@@ -82,22 +82,6 @@ def test_classify_mission_degrades_on_corrupt_meta(tmp_path: Path) -> None:
     assert state.error is not None
 
 
-def test_slug_resolver_degrades_on_corrupt_meta(tmp_path: Path) -> None:
-    from specify_cli.status.store import _SlugResolver
-
-    specs_root = tmp_path / KITTY_SPECS_DIR
-    feature_dir = specs_root / "corrupt-store-owner-mission"
-    feature_dir.mkdir(parents=True)
-    other_slug = "corrupt-store-target-mission"
-    _seed_corrupt_meta(specs_root / other_slug)
-
-    resolver = _SlugResolver(feature_dir)
-
-    assert resolver.resolve(other_slug) is None
-    # Cached: a second call must not re-read the corrupt file.
-    assert resolver.resolve(other_slug) is None
-
-
 def test_merge_baseline_recorded_working_meta_degrades_on_corrupt_meta(tmp_path: Path) -> None:
     from specify_cli.consolidation.baseline import _recorded_baseline_from_working_meta
 

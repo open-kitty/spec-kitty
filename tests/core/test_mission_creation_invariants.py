@@ -71,15 +71,14 @@ def _create(repo: Path, slug: str, *, topology: MissionTopology, target_branch: 
     )
 
 
-_HOOK_REFUSE = 'case "$(git rev-parse --abbrev-ref HEAD)" in\n  kitty/mission-*) {side_effect}echo "refused by test hook" >&2; exit 1 ;;\nesac\nexit 0\n'
-#: Hook side effect for invariant 2: an interrupted create leaves non-churn content in the
-#: coordination Mission dir (``status.events.jsonl`` alone is toolchain churn, which the
-#: teardown's dirty guard ignores), so only a clear-BEFORE-teardown rollback can remove it.
-_LEAVE_PARTIAL_SEED = 'for d in kitty-specs/*/; do echo partial > "$d/interrupted-seed.md"; done; '
+_HOOK_REFUSE = 'case "$(git rev-parse --abbrev-ref HEAD)" in\n  {branch}) {side_effect}echo "refused by test hook" >&2; exit 1 ;;\nesac\nexit 0\n'
+#: Hook side effect for invariant 2: an interrupted create leaves content in the coordination
+#: Mission dir, so only a clear-BEFORE-teardown rollback can remove the worktree.
+_LEAVE_COORD_CONTENT = 'for d in .worktrees/*/kitty-specs/*/; do echo partial > "$d/interrupted.md"; echo "$d" > .git/coord-dir-at-failure; done; '
 
 
-def _install_hook_refusing_mission_branch_commits(repo: Path, *, side_effect: str = "") -> None:
-    """Real fault: a ``pre-commit`` hook refusing every commit on ``kitty/mission-*``.
+def _install_hook_refusing_commits_on(repo: Path, branch: str, *, side_effect: str = "") -> None:
+    """Real fault: a ``pre-commit`` hook refusing every commit on *branch*.
 
     Hooks live in the common git dir, so the coordination worktree runs it too;
     ``core.hooksPath`` is pinned repo-locally so a global setting cannot bypass it.
@@ -87,7 +86,7 @@ def _install_hook_refusing_mission_branch_commits(repo: Path, *, side_effect: st
     hooks_dir = repo / ".git" / "hooks"
     hooks_dir.mkdir(parents=True, exist_ok=True)
     hook = hooks_dir / "pre-commit"
-    hook.write_text("#!/bin/sh\n" + _HOOK_REFUSE.format(side_effect=side_effect), encoding="utf-8")
+    hook.write_text("#!/bin/sh\n" + _HOOK_REFUSE.format(branch=branch, side_effect=side_effect), encoding="utf-8")
     hook.chmod(0o755)
     _git(repo, "config", "core.hooksPath", str(hooks_dir))
 
@@ -137,20 +136,21 @@ def test_inv1_failed_create_restores_checkout_then_deletes_minted_branch(tmp_pat
 
 
 def test_inv2_coordination_rollback_clears_dir_then_tears_down_then_deletes_branch(tmp_path: Path) -> None:
-    """A failure after the coordination seed (the creation-events commit is refused by a real
-    hook that also leaves non-churn content in the coordination Mission dir) leaves no
+    """A failure after the coordination surface was opened (the scaffold commit is refused by a real
+    hook that also leaves content in the coordination Mission dir) leaves no
     coordination worktree, no coordination branch, no untracked coordination Mission dir, and
     the repository root checkout on its original branch and tip.
 
     Clear-before-teardown is pinned through its consequence: the teardown refuses a worktree
     holding non-churn content, and a branch still checked out there cannot be deleted."""
     repo = _init_repo_with_target(tmp_path, target_branch=_TOPIC, protected_primary=True)
-    _install_hook_refusing_mission_branch_commits(repo, side_effect=_LEAVE_PARTIAL_SEED)
+    _install_hook_refusing_commits_on(repo, _TOPIC, side_effect=_LEAVE_COORD_CONTENT)
     topic_tip = _git(repo, "rev-parse", _TOPIC)
 
-    with pytest.raises(MissionCreationError, match="Failed to commit mission-creation events onto the coordination branch"):
+    with pytest.raises(RuntimeError, match="meta.json commit failed"):
         _create(repo, "inv-two", topology=MissionTopology.COORD, target_branch=_TOPIC)
 
+    assert (repo / ".git" / "coord-dir-at-failure").is_file(), "non-vacuity: the coordination Mission dir must exist at the failure"
     assert _mission_branches(repo) == [], "the coordination branch must be deleted"
     worktree_lines = [line for line in _git(repo, "worktree", "list", "--porcelain").splitlines() if line.startswith("worktree ")]
     assert worktree_lines == [f"worktree {repo}"], "the coordination worktree must be torn down"

@@ -170,7 +170,7 @@ def _build_e2_mission(repo: Path, *, mid8: str, slug_prefix: str, mission_number
 
     Returns ``(mission_slug, wp_file_path, target_branch)``.
     """
-    mission_id = f"{mid8}0000000000000000"
+    mission_id = f"{mid8}{0:018d}"
     mission_slug = f"{slug_prefix}-{mid8}"
     target_branch = f"kitty/mission-{mission_slug}"
     wp_id = "WP01"
@@ -267,7 +267,7 @@ def _build_coord_branch_deleted_fixture(repo: Path) -> str:
     refusal.
     """
     mid8 = "01KYQS50"
-    mission_id = f"{mid8}0000000000000000"
+    mission_id = f"{mid8}{0:018d}"
     mission_slug = f"orphaned-coord-mission-{mid8}"
     target_branch = f"kitty/mission-{mission_slug}"
     coordination_branch = f"kitty/mission-{mission_slug}-coord"
@@ -350,7 +350,7 @@ def _build_off_checkout_fixture(repo: Path) -> tuple[str, str]:
     Returns ``(mission_slug, detached_sha)``.
     """
     mid8 = "01KYQS40"
-    mission_id = f"{mid8}0000000000000000"
+    mission_id = f"{mid8}{0:018d}"
     mission_slug = f"stale-clone-mission-{mid8}"
     target_branch = f"kitty/mission-{mission_slug}"
     wp_id = "WP01"

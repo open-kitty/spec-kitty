@@ -1,4 +1,4 @@
-"""WP09 (#5965 / #5966): Mission-type, husk, worktree-memory, coordination-seed and pack-cache sites.
+"""WP09 (#5965 / #5966): Mission-type, husk, worktree-memory and pack-cache sites.
 
 Each site group has a clean path that behaves as it did before routing, and a
 refusal (or a kept result) when the target holds the only copy of something.
@@ -13,9 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from kernel.tree_removal import ToolOwnedPathUnproven
 from specify_cli.cli.commands import mission_type
-from specify_cli.coordination import coord_seed
 from specify_cli.git.destructive_guard import DestructiveOpRefused
 from specify_cli.status import doctor_husks
 
@@ -297,30 +295,6 @@ def test_husk_residue_context_disposes_of_nothing(tmp_path: Path) -> None:
 
     assert context.is_disposable("kitty-specs/m/meta.json") is False
     assert context.for_checkout(tmp_path, tmp_path) is context
-
-
-# --------------------------------------------------------------------------- coord_seed scratch
-
-
-def test_seed_scratch_removal_is_confined_to_the_scratch_root(tmp_path: Path) -> None:
-    scratch_root = tmp_path / "coord" / ".spec-kitty-seed-tmp"
-    stale = scratch_root / "m.seed-1-abc"
-    stale.mkdir(parents=True)
-    (stale / "f.txt").write_text("x", encoding="utf-8")
-    outside = tmp_path / "coord" / "kitty-specs" / "m"
-    outside.mkdir(parents=True)
-    (outside / "keep.txt").write_text("keep", encoding="utf-8")
-
-    coord_seed._remove_tree(stale, tool_root=scratch_root)
-
-    assert not stale.exists()
-    with pytest.raises(ToolOwnedPathUnproven):
-        coord_seed._remove_tree(outside, tool_root=scratch_root)
-    assert (outside / "keep.txt").exists()
-
-
-def test_seed_scratch_removal_of_missing_path_is_a_noop(tmp_path: Path) -> None:
-    coord_seed._remove_tree(tmp_path / "gone", tool_root=tmp_path)
 
 
 def _pack_remote(tmp_path: Path) -> Path:

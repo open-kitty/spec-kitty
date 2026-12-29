@@ -43,7 +43,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
 SLUG = "shadow"
 MID8 = "01KSHAD0"
-MISSION_ID = "01KSHAD00000000000000000000"
+MISSION_ID = "01KSHAD0000000000000000000"
 MISSION_DIRNAME = f"{SLUG}-{MID8}"
 MISSION_BRANCH = f"kitty/mission-{MISSION_DIRNAME}"
 COORD_BRANCH = MISSION_BRANCH
@@ -94,25 +94,11 @@ def _seed_event() -> StatusEvent:
     )
 
 
-def _seed_planned_on_coord(repo: Path) -> None:
-    """Coord topology: the status log is seeded on the coordination branch."""
-    from tests._support.status_seed import seed_status_events
-
-    worktree = repo / ".worktrees" / "seed-coord"
-    _git(repo, "worktree", "add", "-q", str(worktree), COORD_BRANCH)
-    seed_status_events(worktree / "kitty-specs" / MISSION_DIRNAME, [_seed_event()])
-    _git(worktree, "add", "-A")
-    _git(worktree, "commit", "-q", "-m", "seed genesis->planned")
-    _git(repo, "worktree", "remove", "-f", str(worktree))
-
-
-def _seed_planned_on_primary(repo: Path) -> None:
-    """Branch-flat topology: the status log is committed on the mission branch."""
+def _seed_planned(repo: Path) -> None:
+    """The work package's first move, in the Mission's ledger (either topology)."""
     from tests._support.status_seed import seed_status_events
 
     seed_status_events(repo / "kitty-specs" / MISSION_DIRNAME, [_seed_event()])
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "-m", "seed genesis->planned")
 
 
 def _build_mission(root: Path, *, coordination: bool) -> Path:
@@ -163,9 +149,7 @@ def _build_mission(root: Path, *, coordination: bool) -> Path:
     _git(root, "commit", "-q", "-m", "seed mission")
     if coordination:
         _git(root, "branch", COORD_BRANCH)
-        _seed_planned_on_coord(root)
-    else:
-        _seed_planned_on_primary(root)
+    _seed_planned(root)
     return root
 
 
@@ -212,12 +196,8 @@ def test_authoritative_read_reports_the_post_fork_lane(tmp_path: Path) -> None:
     lane_worktree = _start_implementation(repo)
 
     assert lane_worktree.is_dir()
-    # #7276/#7282: a lane checkout carries no status files (managed sparse
-    # exclusion, ``lanes/lane_checkout.py::open_lane_checkout``), so there is no
-    # fork-time shadow left to read: the lane worktree's own copy has no WP state.
-    lane_copy = lane_worktree / "kitty-specs" / MISSION_DIRNAME
-    assert _lane_of(lane_copy) is None
-    # The authority (primary / mission branch) does hold the transition.
+    # The ledger answers for the Mission, whichever checkout names it: there is no fork-time copy to answer from.
+    assert _lane_of(lane_worktree / "kitty-specs" / MISSION_DIRNAME) == "in_progress"
     assert _lane_read_from_root(repo) == "in_progress"
 
 

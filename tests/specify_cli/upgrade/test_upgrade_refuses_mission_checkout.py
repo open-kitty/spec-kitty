@@ -217,7 +217,7 @@ def _create_mission(root: Path) -> tuple[str, str]:
 
 
 def _set_lanes(root: Path, slug: str, *lanes: tuple[str, str]) -> None:
-    """Record each work package's lane history (``planned`` up to the named lane) and commit it."""
+    """Record each work package's lane history (``planned`` up to the named lane) in the ledger."""
     from specify_cli.status.models import Lane, StatusEvent
     from tests._support.status_seed import seed_status_events
 
@@ -243,8 +243,7 @@ def _set_lanes(root: Path, slug: str, *lanes: tuple[str, str]) -> None:
             )
             previous = step
     seed_status_events(root / "kitty-specs" / slug, events)
-    _git(root, "add", "-A")
-    _git(root, "commit", "-q", "-m", "work package status")
+    assert not _git(root, "status", "--porcelain"), "recording a status changes no file"
 
 
 def _stale_schema(root: Path) -> None:

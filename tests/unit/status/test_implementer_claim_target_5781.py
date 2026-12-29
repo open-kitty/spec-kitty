@@ -37,11 +37,6 @@ def test_each_lane_names_only_a_claim_the_lifecycle_allows(lane: str, expected: 
     assert implementer_claim_target(lane, LIFECYCLE) == expected
 
 
-def test_the_doing_alias_resolves_to_in_progress() -> None:
-    assert implementer_claim_target("doing", LIFECYCLE) is None
-    assert implementer_claim_target("doing", LIFECYCLE) == implementer_claim_target(Lane.IN_PROGRESS, LIFECYCLE)
-
-
 def test_an_unknown_lane_offers_no_repair_instead_of_raising() -> None:
     assert implementer_claim_target("not-a-lane", LIFECYCLE) is None
 
@@ -53,8 +48,7 @@ def test_only_in_progress_is_released_to_planned_for_a_new_claim(lane: str) -> N
     assert implementer_release_target(lane, LIFECYCLE) == expected
 
 
-def test_release_target_tolerates_aliases_and_unknown_lanes() -> None:
-    assert implementer_release_target("doing", LIFECYCLE) == Lane.PLANNED
+def test_release_target_of_an_unknown_lane_is_none() -> None:
     assert implementer_release_target("not-a-lane", LIFECYCLE) is None
 
 

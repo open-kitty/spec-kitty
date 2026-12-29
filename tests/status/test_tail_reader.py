@@ -197,10 +197,7 @@ def test_interior_corrupt_line_raises_distinct_from_tear(tmp_path: Path) -> None
     Distinct from the tear-retry path (T001): appends only ever extend the file at
     the end, so a torn write can only ever manifest as an incomplete *trailing*
     sequence. An already-``\\n``-terminated interior chunk that fails to parse
-    indicates corruption, not an in-flight write -- this mirrors
-    ``read_events_raw()``'s existing "raise on bad JSON" precedent
-    (``src/specify_cli/status/store.py:554``) rather than inventing new
-    silent-tolerance behavior NFR-003 would then have to justify.
+    indicates corruption, not an in-flight write, and is never tolerated silently.
     """
     log_path = tmp_path / "status.events.jsonl"
     log_path.write_bytes(b'{"event": "ok"}\nnot-json\n{"event": "unreached"}\n')
@@ -239,9 +236,7 @@ def test_interior_non_object_line_raises_store_error(tmp_path: Path, bad_line: b
     Landing-squad finding: ``poll_once`` parsed the line then wrote reader keys
     (``parsed["tail_offset"] = ...``) with no ``isinstance(parsed, dict)`` guard,
     so a scalar/array line raised an opaque ``TypeError`` instead of the canonical
-    corruption error. This pins the guard to ``store.read_events_raw()``'s contract
-    (``StoreError`` "expected JSON object", ``store.py:555``) — the single authority
-    for "what is a valid event line".
+    corruption error. This pins the guard: a valid event line is a JSON object.
     """
     log_path = tmp_path / "status.events.jsonl"
     log_path.write_bytes(b'{"event": "ok"}\n' + bad_line + b'\n{"event": "unreached"}\n')

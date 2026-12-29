@@ -412,8 +412,8 @@ def test_status_read_matrix_cell(
 def test_owned_single_branch_reads_the_owned_mission_dir(tmp_path: Path) -> None:
     """Owned cell: a validated owned checkout's committed-authority anchor is the fact's own dir."""
     from mission_runtime import OwnedCheckout
-    from runtime.next.committed_authority import primary_surface_dir
     from mission_runtime.context import MissionTopology
+    from runtime.next.committed_authority import primary_surface_dir
 
     mission = build_matrix_mission(tmp_path, SINGLE_BRANCH)
     owned_root = tmp_path / "owned-checkout"

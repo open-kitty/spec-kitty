@@ -27,6 +27,7 @@ from typing import Any
 import pytest
 
 from tests._support.mission_definition import record_mission_type
+from tests._support.status_seed import start_ledger
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -44,6 +45,7 @@ def _init_fixture_repo(tmp_path: Path) -> Path:
     shutil.copytree(_FIXTURE, project)
     # FR-003: a Mission runs only from the definition ``agent mission create`` recorded.
     record_mission_type(project / "kitty-specs" / _MISSION_SLUG)
+    start_ledger(project / "kitty-specs" / _MISSION_SLUG)
     subprocess.run(["git", "init", "-q"], cwd=project, check=True, capture_output=True)
     subprocess.run(["git", "add", "-A"], cwd=project, check=True, capture_output=True)
     subprocess.run(
@@ -72,6 +74,7 @@ def _run_next_json(project: Path) -> dict[str, Any]:
     return payload
 
 
+@pytest.mark.usefixtures("real_events")
 def test_next_json_is_byte_identical_across_two_runs_except_timestamp(tmp_path: Path) -> None:
     """T005: two `next --json` query-mode runs must be identical minus `timestamp`.
 

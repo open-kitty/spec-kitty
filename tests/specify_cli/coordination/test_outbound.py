@@ -29,6 +29,7 @@ from specify_cli.coordination.transaction import (
 )
 from specify_cli.status.emit import build_status_event
 from specify_cli.status.models import StatusEvent
+from tests._support.status_seed import seed_status_events
 
 # Import the recording sink fixture by registering its module as a
 # pytest plugin.  Equivalent to ``from tests.conftest_fanout_sink import
@@ -40,8 +41,8 @@ pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
 
 MISSION_SLUG = "outbound-feature"
-MID8 = "01J6OUTB"  # exactly 8 chars (the mid8 contract) -- must match MISSION_ID[:8]
-MISSION_ID = "01J6OUTBD00000000000000000"  # 26-char placeholder ULID
+MID8 = "01J60VTB"  # exactly 8 chars (the mid8 contract) -- must match MISSION_ID[:8]
+MISSION_ID = "01J60VTBD00000000000000000"  # 26-char placeholder ULID
 COORD_BRANCH = f"kitty/mission-{MISSION_SLUG}-{MID8}"
 FEATURE_DIRNAME = f"{MISSION_SLUG}-{MID8}"
 
@@ -98,6 +99,12 @@ def _write_modern_meta(repo: Path) -> None:
     )
 
 
+def _seed_planned(repo: Path) -> None:
+    """Record WP01 as ``planned``, so the claim under test continues its recorded state."""
+    planned = build_status_event(mission_slug=MISSION_SLUG, mission_id=MISSION_ID, wp_id="WP01", from_lane="genesis", to_lane="planned", actor="seed")
+    seed_status_events(repo / "kitty-specs" / FEATURE_DIRNAME, [planned])
+
+
 def _make_event(wp_id: str = "WP01") -> StatusEvent:
     return build_status_event(
         mission_slug=MISSION_SLUG,
@@ -118,7 +125,7 @@ def test_fanout_emits_after_commit_success(repo: Path, mock_fanout_sink: Any) ->
     """On commit success, the deferred outbound fires and the sink receives
     exactly one event corresponding to the appended StatusEvent."""
     _write_modern_meta(repo)
-    event = _make_event()
+    _seed_planned(repo)
 
     with BookkeepingTransaction.acquire(
         repo_root=repo,
@@ -128,7 +135,7 @@ def test_fanout_emits_after_commit_success(repo: Path, mock_fanout_sink: Any) ->
         destination_ref=COORD_BRANCH,
         operation="test_outbound_success",
     ) as txn:
-        txn.append_event(event)
+        event = txn.append_event(_make_event())
         queue_fanout_emission(txn, event)
         # commit() is called by __exit__ on the happy path; the
         # deferred outbound also runs in __exit__ after the commit.
@@ -148,7 +155,7 @@ def test_fanout_emission_preserves_mission_slug_and_repo_root(
 ) -> None:
     """The deferred call routes through the canonical WPStatusChanged kwargs."""
     _write_modern_meta(repo)
-    event = _make_event()
+    _seed_planned(repo)
 
     with BookkeepingTransaction.acquire(
         repo_root=repo,
@@ -158,7 +165,7 @@ def test_fanout_emission_preserves_mission_slug_and_repo_root(
         destination_ref=COORD_BRANCH,
         operation="test_outbound_kwargs",
     ) as txn:
-        txn.append_event(event)
+        event = txn.append_event(_make_event())
         queue_fanout_emission(txn, event)
 
     assert mock_fanout_sink.call_count == 1
@@ -196,10 +203,9 @@ def test_fanout_does_not_emit_on_commit_failure(
 ) -> None:
     """SC-09 / NFR-009: a forced commit failure leaves the sink untouched."""
     _write_modern_meta(repo)
+    _seed_planned(repo)
     # Install a hook that rejects every commit, then mint the txn.
     _install_rejecting_pre_commit_hook(repo, tmp_path / "hooks")
-
-    event = _make_event()
 
     def _commit_rejected_transaction() -> None:
         with BookkeepingTransaction.acquire(
@@ -210,7 +216,8 @@ def test_fanout_does_not_emit_on_commit_failure(
             destination_ref=COORD_BRANCH,
             operation="test_outbound_rollback",
         ) as txn:
-            txn.append_event(event)
+            event = txn.append_event(_make_event())
+            txn.write_artifact(txn.feature_dir / "trace.md", b"claimed\n")
             queue_fanout_emission(txn, event)
             # __exit__'s implicit commit will fail because of the hook;
             # BookkeepingCommitFailed propagates and the deferred queue

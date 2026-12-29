@@ -1,14 +1,15 @@
-"""#8096: a status write on a Mission without a coordination topology never commits a log
-that lost events its branch HEAD has committed.
+"""#8096: no status write is recorded, and no commit lands, over a stored status log that lost
+events its branch HEAD has committed.
 
-The committed-events check (#5572 / #5613) guarded only coordination writes. On a
-coordination-less Mission a working-tree ``status.events.jsonl`` that lost committed
-events (a truncated tail, a deleted middle row) was committed by the next status write,
-which printed success: the committed history was gone, recoverable only from git.
+A Mission's status is in its ledger. A ``status.events.jsonl`` in a checkout is what an earlier
+release committed: history that must not be lost. When the working-tree copy lost committed
+events (a truncated tail, a deleted middle row), a status write refuses, a commit that carries
+the log refuses, and ``agent status validate`` reports the loss.
 
 Every Mission here is built with the real ``agent mission create`` core and the real
-``finalize-tasks``; every status write and every validation runs the real CLI entry points
-(``agent tasks move-task``, ``agent status validate``) in a real git repository.
+``finalize-tasks``, plus a committed log as an earlier release left it; every status write and
+every validation runs the real CLI entry points (``agent tasks move-task``, ``agent status
+validate``) in a real git repository.
 """
 
 from __future__ import annotations
@@ -28,9 +29,12 @@ from tests.specify_cli.cli.commands.agent.test_finalize_topology_settlement impo
     make_default_mission,
     run_finalize,
 )
-from tests._support.mission_definition import ensure_recorded_lifecycle
+from specify_cli.status.reducer import materialize_snapshot
+from specify_cli.status.store import read_events
+from tests._support.status_seed import seed_status_rows
+from tests._support.stored_rows import store_rows
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox, pytest.mark.usefixtures("real_events")]
 __all__ = ["_quiet_status_fanout"]
 
 _IMPLEMENTER = "claude:opus:implementer-ivan:implementer"
@@ -67,8 +71,19 @@ def _claimed_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, explicit: 
     for lane in ("claimed", "in_progress"):
         moved = _move(mission, lane)
         assert moved.exit_code == 0, moved.output
-    assert git(mission.root, "status", "--porcelain", "--", str(_log(mission))) == "", "the status writes were not committed"
+    _commit_stored_log(mission.root, _log(mission), mission.root_mission_dir)
     return mission
+
+
+def _commit_stored_log(checkout: Path, log: Path, mission_dir: Path) -> None:
+    """Commit the Mission's history so far as the status log an earlier release kept beside it."""
+    store_rows(log, [event.to_dict() for event in read_events(mission_dir)])
+    git(checkout, "add", "-f", str(log))
+    git(checkout, "commit", "-qm", "status log of an earlier release")
+
+
+def _recorded_lane(mission_dir: Path) -> str:
+    return str(read_events(mission_dir)[-1].to_lane)
 
 
 def _drop(mission: DefaultMission, damage: str) -> list[str]:
@@ -95,6 +110,7 @@ def test_a_status_write_refuses_to_commit_a_log_that_lost_committed_events(
     assert _CODE in refused.output
     assert git(mission.root, "rev-parse", "HEAD") == head, "a commit landed"
     assert _log(mission).read_bytes() == damaged, "the refused write changed the working-tree log"
+    assert _recorded_lane(mission.root_mission_dir) == "in_progress", "the refused move was recorded"
     assert set(dropped) <= set(_committed_ids(mission))
 
 
@@ -133,7 +149,7 @@ def test_validate_fails_when_the_whole_log_is_gone(tmp_path: Path, monkeypatch: 
 
 
 def test_a_finalize_tasks_rerun_refuses_to_commit_a_log_that_lost_committed_events(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """``finalize-tasks`` commits the status log through the commit router, outside the transaction (#8096 review)."""
+    """``finalize-tasks`` commits outside the status transaction, on up to two surfaces (#8096 review)."""
     mission = _claimed_mission(tmp_path, monkeypatch, "lanes")
     head = git(mission.root, "rev-parse", "HEAD")
     dropped = _drop(mission, "tail")
@@ -144,21 +160,6 @@ def test_a_finalize_tasks_rerun_refuses_to_commit_a_log_that_lost_committed_even
     assert _CODE in json.dumps(payload)
     assert git(mission.root, "rev-parse", "HEAD") == head, "a commit landed"
     assert set(dropped) <= set(_committed_ids(mission))
-
-
-def test_a_projection_rebuild_does_not_hide_the_gap_from_validate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The lab's scenario: ``materialize`` made ``status.json`` agree with the damaged log and ``validate`` then passed."""
-    from specify_cli.cli.commands.agent.status import app
-
-    mission = _claimed_mission(tmp_path, monkeypatch, "lanes")
-    dropped = _drop(mission, "middle")
-
-    rebuilt = CliRunner().invoke(app, ["materialize", "--mission", mission.slug])
-    assert rebuilt.exit_code == 0, rebuilt.output
-    report = json.loads(_validate(mission).output)
-
-    assert report["passed"] is False
-    assert any(dropped[0] in error and _CODE in error for error in report["errors"]), report["errors"]
 
 
 def _safe_commit_cli(mission: DefaultMission, *args: str) -> tuple[int, str]:
@@ -253,16 +254,17 @@ def _commit_log_rows(mission: DefaultMission, rows: list[str]) -> None:
 
 
 def test_a_committed_log_that_repeats_one_event_does_not_block_status_writes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """An identical repeat of a row is one event (the merge collapses it, the reducer keeps one): nothing can be lost."""
+    """An identical repeat of a row is one event (the merge collapses it): nothing can be lost."""
     mission = _claimed_mission(tmp_path, monkeypatch, "lanes")
     rows = _log(mission).read_text(encoding="utf-8").splitlines()
     _commit_log_rows(mission, [*rows, rows[-1]])
-    before = set(_committed_ids(mission))
+    before = _committed_ids(mission)
 
     moved = _move(mission, "blocked")
 
     assert moved.exit_code == 0, moved.output
-    assert before < set(_committed_ids(mission)), "the write did not land, or it dropped a committed event"
+    assert _recorded_lane(mission.root_mission_dir) == "blocked"
+    assert _committed_ids(mission) == before, "the stored log changed"
 
 
 def test_a_repeated_event_is_still_protected_from_loss(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -292,6 +294,7 @@ def test_conflicting_rows_for_one_event_id_refuse_the_write(tmp_path: Path, monk
 
     assert refused.exit_code != 0, refused.output
     assert "COORD_STATUS_SURFACE_UNREADABLE" in refused.output and "different payload" in refused.output
+    assert "migration seeds" not in refused.output, "a live actor wrote these rows: no seed repair advice"
     assert git(mission.root, "rev-parse", "HEAD") == head
     assert _log(mission).read_bytes() == committed
 
@@ -320,6 +323,7 @@ def _damaged_planning_checkout(tmp_path: Path) -> tuple[DefaultMission, Path, Pa
     assert code == 0, payload
     holder = mission.root / ".worktrees" / f"{mission.slug}-coord"
     log = holder / "kitty-specs" / mission.slug / "status.events.jsonl"
+    _commit_stored_log(holder, log, mission.root_mission_dir)
     lines = log.read_text(encoding="utf-8").splitlines()
     log.write_text("\n".join(lines[:-2]) + "\n", encoding="utf-8")
     return mission, holder, log, [json.loads(line)["event_id"] for line in lines[-2:]]
@@ -373,6 +377,7 @@ def test_a_finalize_rerun_on_two_surfaces_refuses_before_either_commit(tmp_path:
     assert claimed.exit_code == 0, claimed.output
     holder = mission.root / ".worktrees" / f"{mission.slug}-coord"
     log = holder / "kitty-specs" / mission.slug / "status.events.jsonl"
+    _commit_stored_log(holder, log, mission.root_mission_dir)
     tips = (git(mission.root, "rev-parse", "HEAD"), git(holder, "rev-parse", "HEAD"))
     lines = log.read_text(encoding="utf-8").splitlines()
     log.write_text("\n".join(lines[:-1]) + "\n", encoding="utf-8")
@@ -391,7 +396,7 @@ def test_a_finalize_rerun_on_two_surfaces_refuses_before_either_commit(tmp_path:
 # asked there, before anything is written.
 
 _BARE_SLUG = "042-demo"
-_BARE_MISSION_ID = "01JMISSIONULID0000000000AA"
+_BARE_MISSION_ID = "01JM1SS10N0000000000000000"
 _UNREADABLE = "COORD_STATUS_SURFACE_UNREADABLE"
 _BARE_WP = '---\nwork_package_id: WP01\ntitle: Demo WP\nexecution_mode: code_change\nagent: "claude:opus:pedro"\n---\n\n# WP01 body\n'
 
@@ -412,7 +417,7 @@ def _bare_row(event_id: str, at: str, from_lane: str, to_lane: str) -> dict[str,
 
 
 def _seed_row(shell_pid: int) -> dict[str, object]:
-    """A reconstruction seed row as the runtime-state backfill writes it; two clones mint it with one id."""
+    """A reconstruction seed row as the retired runtime-state backfill wrote it; two clones mint it with one id."""
     return {
         "actor": {"model": None, "profile": None, "role": "system", "tool": "migration:backfill_runtime_state"},
         "at": "2026-01-02T03:04:04.999999+00:00",
@@ -437,8 +442,14 @@ _BARE_ROWS = (
 )
 
 
-def _bare_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rows: tuple[dict[str, object], ...] = _BARE_ROWS) -> tuple[Path, Path]:
-    """A legacy Mission in ``kitty-specs/<slug>/`` with *rows* committed as its log; returns the root and the log."""
+def _bare_mission(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    rows: tuple[dict[str, object], ...] = _BARE_ROWS,
+    recorded: tuple[dict[str, object], ...] = _BARE_ROWS,
+) -> tuple[Path, Path]:
+    """A legacy Mission in ``kitty-specs/<slug>/`` with *recorded* in its ledger and *rows* committed as
+    the log an earlier release left; returns the root and the log."""
     root = tmp_path / "bare"
     mission_dir = root / "kitty-specs" / _BARE_SLUG
     (mission_dir / "tasks").mkdir(parents=True)
@@ -446,11 +457,11 @@ def _bare_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rows: tuple[d
     (root / ".kittify" / "config.yaml").write_text("{}\n", encoding="utf-8")
     meta = {"mission_id": _BARE_MISSION_ID, "mission_slug": _BARE_SLUG, "mission_type": "software-dev", "status_phase": "1"}
     (mission_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
-    ensure_recorded_lifecycle(mission_dir)
+    seed_status_rows(mission_dir, recorded)
     (mission_dir / "tasks.md").write_text("# Tasks\n\n## WP01 Demo\n- [x] T001 first subtask\n", encoding="utf-8")
     (mission_dir / "tasks" / "WP01-demo.md").write_text(_BARE_WP, encoding="utf-8")
     log = mission_dir / "status.events.jsonl"
-    log.write_text("".join(json.dumps(row, sort_keys=True) + "\n" for row in rows), encoding="utf-8")
+    store_rows(log, rows)
     subprocess.run(["git", "init", "-q", "-b", "work", str(root)], check=True, capture_output=True)
     for key, value in (("user.email", "t@example.com"), ("user.name", "t")):
         git(root, "config", key, value)
@@ -475,6 +486,7 @@ def _bare_write(command: str) -> Result:
 def _assert_nothing_written(root: Path, log: Path, head: str, before: bytes) -> None:
     assert git(root, "rev-parse", "HEAD") == head, "a commit landed"
     assert log.read_bytes() == before, "the refused write changed the working-tree log"
+    assert _recorded_lane(log.parent) != "blocked", "the refused move was recorded"
 
 
 @pytest.mark.parametrize("command", ["move-task", "status-emit"])
@@ -516,28 +528,24 @@ def test_a_bare_slug_mission_takes_a_status_write_over_identical_repeated_rows(t
     """Same id, same content: one event, so nothing blocks."""
     committed = (_seed_row(44821), _seed_row(44821), _BARE_ROWS[1]) if rows == "seed" else (*_BARE_ROWS, _BARE_ROWS[1])
     _root, log = _bare_mission(tmp_path, monkeypatch, committed)
-    before = log.read_text(encoding="utf-8")
+    before = log.read_bytes()
 
     written = _bare_write(command)
 
     assert written.exit_code == 0, written.output
-    after = log.read_text(encoding="utf-8")
-    assert after.startswith(before) and '"to_lane": "blocked"' in after[len(before) :]
+    assert _recorded_lane(log.parent) == "blocked"
+    assert log.read_bytes() == before, "the stored log changed"
 
 
 def test_a_bare_slug_mission_tolerates_extra_uncommitted_rows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Rows appended but not yet committed are the normal state of this arm, which does not commit."""
+    """Rows the log holds beyond HEAD lose nothing."""
     _root, log = _bare_mission(tmp_path, monkeypatch)
+    store_rows(log, [_bare_row("01AAAAAAAAAAAAAAAAAAAAAAA3", "2026-01-02T05:00:00+00:00", "in_progress", "for_review")])
 
-    first = _bare_write("move-task")
-    assert first.exit_code == 0, first.output
-    with_uncommitted = log.read_text(encoding="utf-8")
-    from specify_cli.cli.commands.agent.status import app as status_app
+    written = _bare_write("move-task")
 
-    second = CliRunner().invoke(status_app, ["emit", "WP01", "--to", "in_progress", "--actor", "operator", "--mission", _BARE_SLUG, "--force", "--reason", "y"])
-
-    assert second.exit_code == 0, second.output
-    assert log.read_text(encoding="utf-8").startswith(with_uncommitted) and len(log.read_text(encoding="utf-8")) > len(with_uncommitted)
+    assert written.exit_code == 0, written.output
+    assert _recorded_lane(log.parent) == "blocked"
 
 
 def test_validate_names_the_code_when_committed_history_cannot_be_compared(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -567,10 +575,10 @@ def _start_implementation(root: Path, log: Path) -> object:
 
 
 def test_a_bare_slug_mission_refuses_an_implementation_start_on_a_log_that_lost_a_committed_event(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The batch write: the damaged log reads WP01 as ``claimed``, so the start would re-append the lost hop."""
+    """The batch write asks the same question before it records its hops."""
     from specify_cli.coordination.transaction import StatusLogDropsCommittedEvents
 
-    root, log = _bare_mission(tmp_path, monkeypatch)
+    root, log = _bare_mission(tmp_path, monkeypatch, recorded=_BARE_ROWS[:1])
     head = git(root, "rev-parse", "HEAD")
     damaged = _lose_the_second_committed_row(log)
 
@@ -582,20 +590,20 @@ def test_a_bare_slug_mission_refuses_an_implementation_start_on_a_log_that_lost_
 
 
 def test_a_bare_slug_mission_takes_an_implementation_start_on_an_intact_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    root, log = _bare_mission(tmp_path, monkeypatch, _BARE_ROWS[:1])
-    before = log.read_text(encoding="utf-8")
+    root, log = _bare_mission(tmp_path, monkeypatch, _BARE_ROWS[:1], _BARE_ROWS[:1])
+    before = log.read_bytes()
 
     _start_implementation(root, log)
 
-    after = log.read_text(encoding="utf-8")
-    assert after.startswith(before) and '"to_lane": "in_progress"' in after[len(before) :]
+    assert _recorded_lane(log.parent) == "in_progress"
+    assert log.read_bytes() == before, "the stored log changed"
 
 
 def _mark_subtask() -> Result:
     """``agent tasks mark-status``: a subtask annotation row, and no lane hop."""
     from specify_cli.cli.commands.agent.tasks import app as tasks_app
 
-    argv = ["mark-status", "T001", "--status", "pending", "--mission", _BARE_SLUG, "--wp", "WP01", "--agent", "claude:opus:pedro"]
+    argv = ["mark-status", "T001", "--status", "done", "--mission", _BARE_SLUG, "--wp", "WP01", "--agent", "claude:opus:pedro"]
     return CliRunner().invoke(tasks_app, argv)
 
 
@@ -613,10 +621,10 @@ def test_a_bare_slug_mission_refuses_a_subtask_annotation_on_a_log_that_lost_a_c
 
 def test_a_bare_slug_mission_takes_a_subtask_annotation_on_an_intact_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _root, log = _bare_mission(tmp_path, monkeypatch)
-    before = log.read_text(encoding="utf-8")
+    before = log.read_bytes()
 
     written = _mark_subtask()
 
     assert written.exit_code == 0, written.output
-    after = log.read_text(encoding="utf-8")
-    assert after.startswith(before) and '"kind": "annotation"' in after[len(before) :]
+    assert materialize_snapshot(log.parent).work_packages["WP01"]["subtasks"] == {"T001": "done"}
+    assert log.read_bytes() == before, "the stored log changed"

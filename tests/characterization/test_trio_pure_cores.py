@@ -29,6 +29,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from tests._support.served_rows import state_created_ledger
 
 from tests._support.mission_definition import record_without_path_conventions
 
@@ -1044,6 +1045,8 @@ class TestCollectFeatureSummaryWiring:
         # that records none (MISSION_DEFINITION_NOT_FOUND, Operator ruling 2026-12-21), so the
         # wiring fixture records a definition; it declares no path conventions, so the
         # convention check has nothing of its own to demand of this bare tree.
+        (feature_dir / "meta.json").write_text('{"mission_id": "01KNXQSBGG0000000000000005"}', encoding="utf-8")
+        state_created_ledger("01KNXQSBGG0000000000000005")
         record_without_path_conventions(feature_dir)
         # WP02 (accept-fails-closed): ``_check_lane_gates`` now returns a
         # ``LaneGateOutcome`` (never a bare ``None``) -- ``collect_feature_summary``
@@ -1278,11 +1281,8 @@ class TestIsReviewRejectionEdge:
     @pytest.mark.parametrize(
         ("old_lane", "target_lane", "expected"),
         [
-            # The re-implement edge this WP introduces (True) -- canonical
-            # spelling and the "doing" alias on both sides.
+            # The re-implement edge this WP introduces (True).
             ("in_review", "in_progress", True),
-            ("in_review", "doing", True),
-            ("doing", "doing", False),  # old resolves in_progress, not in_review
             # Any-source -> planned (True), preserved from today's behaviour.
             ("in_review", "planned", True),
             ("in_progress", "planned", True),

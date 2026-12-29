@@ -206,6 +206,20 @@ def test_fix_context_skips_synthetic_rejection_token_and_falls_back_to_real_poin
     seed_status_event(
         feature_dir,
         StatusEvent(
+            event_id="seed-second-review",
+            mission_slug=mission_slug,
+            wp_id="WP01",
+            from_lane=Lane.PLANNED,
+            to_lane=Lane.IN_REVIEW,
+            at="2026-01-01T00:00:00+00:00",
+            actor="reviewer",
+            force=True,
+            execution_mode="worktree",
+        ),
+    )
+    seed_status_event(
+        feature_dir,
+        StatusEvent(
             event_id="seed-reject-no-artifact",
             mission_slug=mission_slug,
             wp_id="WP01",
@@ -294,15 +308,9 @@ def test_fix_mode_render_failure_emits_visible_warning_not_silent_fallthrough(tm
 
 
 # ---------------------------------------------------------------------------
-# T008 (#5024, WP02): coord-topology STATUS_STATE split (SC-004) + no-pre-seed
-# end-to-end anti-mask (SC-005). Written RED-first per NFR-002/C-011: before
-# T010's read-split, the event-log read in ``latest_review_feedback_reference``
-# is taken off whatever ``feature_dir`` it is handed -- PRIMARY on the real
-# ``implement_resolve_feedback_and_gate`` call path -- so a durable rejection
-# record that lives on the COORD partition (status.events.jsonl on the
-# materialized coord worktree) is invisible to the render path even though a
-# resolvable artifact already exists (F4: INDEPENDENT-RED, not a downstream
-# consequence of WP01's write-side fix).
+# T008 (#5024, WP02): on a coordination topology a rejection recorded through the
+# coordination Mission directory is seen by the render path, which holds the PRIMARY
+# ``feature_dir`` (SC-004), end to end without a pre-seeded pointer (SC-005).
 # ---------------------------------------------------------------------------
 
 
@@ -330,9 +338,7 @@ def test_coord_status_state_split_resolves_feedback_file_contents(tmp_path: Path
     ).write(ctx.primary_feature_dir / "tasks" / "WP01" / "review-cycle-1.md")
 
     pointer = f"review-cycle://{ctx.slug}/WP01/review-cycle-1.md"
-    # The durable record lives on the COORD partition (the materialized coord
-    # worktree's status.events.jsonl) -- NOT on the PRIMARY decoy the fixture
-    # seeds.
+    # The rejection is recorded through the coordination Mission directory.
     seed_status_event(
         ctx.coord_feature_dir,
         StatusEvent(

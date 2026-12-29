@@ -3,7 +3,7 @@
 A Mission that landed before consolidation stamped ``merged_at`` has no marker, so the one landed
 signal (``mission_runtime.mission_has_landed``) reads it as not landed, and a coordination-topology
 one refuses with ``COORDINATION_BRANCH_DELETED`` (#7335). The backfill stamps the marker only when
-the committed status log, read through the status read door, shows every work package done or
+the recorded status, read through the status read door, shows every work package done or
 canceled (at least one done) and no reopen; the date is the latest transition to done.
 ``mission_number`` is not evidence (#5471). Every fixture is a REAL git repository: the
 coordination refusal and the coordination-ref read are the door's real verdicts, not mocks.
@@ -26,12 +26,12 @@ from mission_runtime import mission_has_landed
 from specify_cli.migration.backfill_merged_at import backfill_merged_at
 from specify_cli.status.landing_evidence import LandingVerdict, read_landing_evidence
 from specify_cli.status.models import Lane, StatusEvent
+from specify_cli.status.lifecycle_events import emit_mission_reopened
+from specify_cli.status.read_client import CoreReadCode, StatusReadRefused
 from specify_cli.upgrade.metadata import ProjectMetadata
 from specify_cli.upgrade.migrations.m_4_0_0rc8_backfill_merged_at import BackfillMergedAtMigration
 from specify_cli.upgrade.runner import MigrationRunner
-from tests._support.ledger_harness import PredeterminedLedger
-from tests._support.served_rows import served_history
-from tests._support.status_seed import seed_status_events, seed_status_rows
+from tests._support.status_seed import seed_status_events
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -122,7 +122,7 @@ def _mission(
     commit: bool = True,
     **extra: object,
 ) -> Path:
-    """A Mission without ``merged_at`` whose status log ends in *plans*."""
+    """A Mission without ``merged_at`` whose status ends in *plans*."""
     feature_dir = repo / "kitty-specs" / slug
     meta: dict[str, object] = {"mission_slug": slug, "mission_type": "software-dev", "target_branch": "main", "friendly_name": slug, **extra}
     if topology is not None:
@@ -170,20 +170,12 @@ def test_mission_number_is_not_needed_for_terminal_evidence(repo: Path) -> None:
     assert _meta(feature_dir)["merged_at"] == _LATEST_DONE
 
 
-def test_naive_done_timestamp_is_normalized_to_aware_utc(repo: Path) -> None:
-    feature_dir = _mission(repo, "naive-stamp", (("WP01", Lane.DONE, "2026-03-02T16:58:36"),))
+def test_the_latest_done_transition_is_the_latest_instant_not_the_last_recorded(repo: Path) -> None:
+    plans = (("WP01", Lane.DONE, "2026-01-01T00:30:00+00:00"), ("WP02", Lane.DONE, "2026-01-01T00:00:00+00:00"))
+    feature_dir = _mission(repo, "two-dates", plans)
 
     backfill_merged_at(repo)
 
-    assert _meta(feature_dir)["merged_at"] == "2026-03-02T16:58:36+00:00"
-
-
-def test_offset_done_timestamp_is_converted_to_utc(repo: Path) -> None:
-    feature_dir = _mission(repo, "offset-stamp", (("WP01", Lane.DONE, "2026-01-01T02:00:00+02:00"), ("WP02", Lane.DONE, "2026-01-01T00:30:00+00:00")))
-
-    backfill_merged_at(repo)
-
-    # 02:00+02:00 is 00:00Z, so the 00:30Z transition is the latest (instant order, not string order).
     assert _meta(feature_dir)["merged_at"] == "2026-01-01T00:30:00+00:00"
 
 
@@ -247,30 +239,9 @@ def test_all_canceled_mission_is_not_stamped(repo: Path) -> None:
     assert (feature_dir / "meta.json").read_bytes() == before
 
 
-@pytest.mark.parametrize("recorded_in", ["status_log", "ledger"])
-def test_reopened_mission_is_never_stamped(repo: Path, predetermined_ledger: PredeterminedLedger, recorded_in: str) -> None:
-    """3.2.7 wrote the reopen as a row of the status log, for a Mission with no ledger; Core writes it to the ledger now."""
-    feature_dir = _mission(repo, "reopened-mission", _ALL_TERMINAL, commit=False)
-    meta = _meta(feature_dir)
-    # ``mission reopen`` records the row and clears merged_*; reproduce that end state.
-    at = "2026-04-01T00:00:00+00:00"
-    payload = {"mission_slug": "reopened-mission", "reason": "follow-up", "reopened_by": "tester", "reopened_at": at}
-    mission_id = str(meta["mission_id"])
-    reopened = {
-        "event_id": "01KZREPENED000000000000000",
-        "event_type": "MissionReopened",
-        "aggregate_id": mission_id,
-        "aggregate_type": "Mission",
-        "schema_version": "3.0.0",
-        "timestamp": at,
-        "payload": {**payload, "mission_id": mission_id, "cleared_merge": {"merged_at": _LATEST_DONE}},
-    }
-    if recorded_in == "ledger":
-        predetermined_ledger.serve("mission_history", mission_id, served_history(mission_id, [("MissionReopened", at, payload)]))
-    else:
-        seed_status_rows(feature_dir, [reopened])
-    _git(repo, "add", ".")
-    _git(repo, "commit", "-qm", "reopen")
+def test_reopened_mission_is_never_stamped(repo: Path) -> None:
+    feature_dir = _mission(repo, "reopened-mission", _ALL_TERMINAL)
+    emit_mission_reopened(feature_dir, repo, mission_slug="reopened-mission", reason="follow-up", reopened_by="tester")
     before = (feature_dir / "meta.json").read_bytes()
 
     result = BackfillMergedAtMigration().apply(repo)
@@ -302,19 +273,20 @@ def test_mission_with_an_active_consolidation_is_never_stamped(repo: Path) -> No
     assert (row.action, row.reason) == ("skipped", "a consolidation is in progress")
 
 
-def test_missions_without_status_or_with_an_unreadable_log_are_reported(repo: Path) -> None:
-    no_log = repo / "kitty-specs" / "no-log"
-    _write_meta(no_log, {"mission_slug": "no-log", "mission_id": _mission_id("nolog"), "mission_type": "software-dev", "topology": "lanes"})
-    corrupt = _mission(repo, "corrupt-log", _ALL_TERMINAL, commit=False)
-    with (corrupt / "status.events.jsonl").open("a", encoding="utf-8") as log:
-        log.write("{not json\n")
+def test_missions_without_a_ledger_or_with_an_unreadable_status_are_reported(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    no_ledger = repo / "kitty-specs" / "no-ledger"
+    _write_meta(no_ledger, {"mission_slug": "no-ledger", "mission_id": _mission_id("nxledger"), "mission_type": "software-dev", "topology": "lanes"})
+    [row] = backfill_merged_at(repo)
+    assert (row.action, row.verdict) == ("skipped", LandingVerdict.NO_STATUS_LOG)
+    assert "merged_at" not in _meta(no_ledger)
 
-    rows = {row.slug: row for row in backfill_merged_at(repo)}
+    def unreadable(_repo_root: Path) -> Any:
+        raise StatusReadRefused(CoreReadCode.LEDGER_UNREADABLE, "the ledger could not be read")
 
-    assert (rows["no-log"].action, rows["no-log"].verdict) == ("skipped", LandingVerdict.NO_STATUS_LOG)
-    assert (rows["corrupt-log"].action, rows["corrupt-log"].verdict) == ("error", LandingVerdict.UNREADABLE)
-    assert "merged_at" not in _meta(no_log)
-    assert "merged_at" not in _meta(corrupt)
+    monkeypatch.setattr("specify_cli.status.served_status.read_seam", unreadable)
+    [row] = backfill_merged_at(repo)
+    assert (row.action, row.verdict) == ("error", LandingVerdict.UNREADABLE)
+    assert "merged_at" not in _meta(no_ledger)
 
 
 def test_an_unavailable_service_is_reported_and_retried_without_stopping_the_upgrade(repo: Path) -> None:
@@ -386,53 +358,38 @@ def test_migration_routes_to_the_tracked_partition_and_needs_git() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Read through the door: a status that lives only on the coordination surface is seen
+# Read through the door: a Mission whose coordination surface still exists
 # ---------------------------------------------------------------------------
 
-_LIVE_COORD_ID = "01KZLIVE0000000000000000AB"
+_LIVE_COORD_ID = "01KZCRDS0000000000000000AB"
 _LIVE_COORD_SLUG = f"live-coord-{_LIVE_COORD_ID[:8]}"
 _LIVE_COORD_BRANCH = f"kitty/mission-{_LIVE_COORD_SLUG}"
 
 
-def _live_coordination_mission(repo: Path, coord_plans: Sequence[WpPlan], root_plans: Sequence[WpPlan]) -> Path:
-    """A ``lanes_with_coord`` Mission whose coordination branch exists (no worktree) and differs from the root copy."""
+def _live_coordination_mission(repo: Path, plans: Sequence[WpPlan]) -> Path:
+    """A ``lanes_with_coord`` Mission whose coordination branch exists, with no worktree."""
     feature_dir = _mission(
         repo,
         _LIVE_COORD_SLUG,
-        root_plans,
+        plans,
         topology="lanes_with_coord",
         mission_id=_LIVE_COORD_ID,
         coordination_branch=_LIVE_COORD_BRANCH,
     )
-    _git(repo, "checkout", "-qb", _LIVE_COORD_BRANCH)
-    (feature_dir / "status.events.jsonl").unlink()
-    _seed_wps(feature_dir, _LIVE_COORD_SLUG, coord_plans)
-    _git(repo, "add", ".")
-    _git(repo, "commit", "-qm", "coordination status")
-    _git(repo, "checkout", "-q", "main")
+    _git(repo, "branch", _LIVE_COORD_BRANCH)
     return feature_dir
 
 
-def test_status_only_on_the_coordination_branch_is_read_through_the_door(repo: Path) -> None:
+def test_a_mission_with_a_live_coordination_branch_is_read_through_the_door(repo: Path) -> None:
     from specify_cli.status import StatusReadSource, resolve_status_read
 
-    feature_dir = _live_coordination_mission(repo, coord_plans=_ALL_TERMINAL, root_plans=(("WP01", Lane.PLANNED, None),))
+    feature_dir = _live_coordination_mission(repo, _ALL_TERMINAL)
     assert resolve_status_read(repo, _LIVE_COORD_SLUG).source is StatusReadSource.COORD_BRANCH_REF
 
     [row] = backfill_merged_at(repo)
 
     assert (row.action, row.merged_at) == ("stamped", _LATEST_DONE)
     assert _meta(feature_dir)["merged_at"] == _LATEST_DONE
-
-
-def test_terminal_root_copy_does_not_outvote_an_unfinished_coordination_branch(repo: Path) -> None:
-    """Non-vacuity: the root checkout's copy is not the evidence while the coordination branch exists."""
-    feature_dir = _live_coordination_mission(repo, coord_plans=(("WP01", Lane.IN_PROGRESS, None),), root_plans=_ALL_TERMINAL)
-
-    [row] = backfill_merged_at(repo)
-
-    assert (row.action, row.verdict, row.detail) == ("skipped", LandingVerdict.UNFINISHED, "WP01 in_progress")
-    assert "merged_at" not in _meta(feature_dir)
 
 
 # ---------------------------------------------------------------------------
@@ -459,7 +416,7 @@ def _pre_marker_coordination_mission(repo: Path, plans: Sequence[WpPlan] = _ALL_
 def test_pre_marker_coordination_mission_reads_as_done_after_the_backfill(repo: Path) -> None:
     from runtime.next.committed_authority import mission_terminal_verdict
     from specify_cli.coordination.surface_resolver import CoordinationBranchDeleted
-    from specify_cli.status import StatusReadSource, read_status_stream, reduce, resolve_status_read
+    from specify_cli.status import StatusReadSource, materialize_snapshot, resolve_status_read
 
     feature_dir = _pre_marker_coordination_mission(repo)
 
@@ -478,7 +435,7 @@ def test_pre_marker_coordination_mission_reads_as_done_after_the_backfill(repo: 
     assert _meta(feature_dir)["merged_at"] == _LATEST_DONE
     surface = resolve_status_read(repo, _COORD_SLUG)
     assert surface.source is StatusReadSource.CONSOLIDATED_TARGET
-    snapshot = reduce(read_status_stream(surface).transitions)
+    snapshot = materialize_snapshot(surface.path)
     assert {wp_id: str(state["lane"]) for wp_id, state in snapshot.work_packages.items()} == {"WP01": "done", "WP02": "done"}
     assert mission_terminal_verdict(repo, _COORD_SLUG) == "terminal"
     assert mission_has_landed(feature_dir)

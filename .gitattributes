@@ -10,8 +10,6 @@ src/specify_cli/assets/skills/** text eol=lf
 # clean-tree digest LF-normalises its input, so it does not guarantee LF; the
 # full-tree `snapshot_sha256` hashes raw bytes and pins exactly what was fetched.
 
-kitty-specs/**/status.events.jsonl merge=spec-kitty-event-log
-kitty-specs/**/decisions.events.jsonl merge=spec-kitty-event-log
 kitty-specs/**/meta.json merge=spec-kitty-meta
 kitty-specs/**/traces/*.md merge=spec-kitty-traces
 kitty-specs/**/issue-matrix.json merge=spec-kitty-issue-matrix

@@ -11,7 +11,6 @@ nothing.
 from __future__ import annotations
 
 import subprocess
-
 from pathlib import Path
 
 import pytest
@@ -21,6 +20,7 @@ from specify_cli.lanes.branch_naming import lane_branch_name
 from specify_cli.status import LANE_HEAD_KEY, WP_WINDOW_KEY, TransitionRequest, clear_pre_resolution_base, pre_resolution_base_ref
 from specify_cli.status.emit import emit_status_transition, emit_status_transition_batch
 from specify_cli.status.lane_head import LaneHeadReading, read_lane_head
+from tests._support.status_seed import start_ledger
 from tests.integration.coord_topology_fixture import FlatTopologyContext, _git, build_flat_topology_mission
 from tests.status.conftest import seed_wp_to_planned
 
@@ -34,6 +34,7 @@ def flat_mission(tmp_path: Path) -> FlatTopologyContext:
     ctx = build_flat_topology_mission(tmp_path, topology="lanes")
     _git(ctx.repo, "rm", "-q", "--", str(ctx.status_events_path.relative_to(ctx.repo)))
     _git(ctx.repo, "commit", "-qm", "test: start WP01 with no status log")
+    start_ledger(ctx.primary_feature_dir)
     return ctx
 
 

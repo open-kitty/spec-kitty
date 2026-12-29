@@ -16,12 +16,15 @@ FR refs: FR-006, FR-007, FR-010
 
 from __future__ import annotations
 
+from tests._support.status_seed import seed_status_rows, start_ledger
+
 import dataclasses
 import json
 import time
 from pathlib import Path
 
 import pytest
+from ulid import ULID
 from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -35,6 +38,7 @@ from specify_cli.retrospective.generator import (
     _classify_risk,
     generate_retrospective,
 )
+from specify_cli.status.lifecycle_events import emit_reviewer_self_approval
 from specify_cli.retrospective.policy import default_policy
 from specify_cli.retrospective.schema import (
     GenActor,
@@ -46,10 +50,7 @@ from specify_cli.retrospective.schema import (
     RecordValidationError,
     validate_record,
 )
-from specify_cli.status.read_client import History
 from tests._perf_helpers import assert_timing_budget
-from tests._support.ledger_harness import PredeterminedLedger
-from tests._support.served_rows import serve_self_approvals
 
 # ---------------------------------------------------------------------------
 # Fixture helpers
@@ -62,12 +63,13 @@ MID_WITH_REJECTIONS = "mid-with-rejections"
 LARGE_WITH_GAPS = "large-with-gaps"
 
 
-@pytest.fixture(autouse=True)
-def _fixture_ledgers(predetermined_ledger: PredeterminedLedger) -> None:
-    """Each fixture Mission has a ledger, and no self-approval in it."""
+@pytest.fixture(scope="module", autouse=True)
+def _fixture_ledgers(module_real_events: None) -> None:
+    """Each fixture Mission's ledger holds the moves its ``recorded-moves.jsonl`` states."""
     for mission in (SIMPLE_CLEAN, MID_WITH_REJECTIONS, LARGE_WITH_GAPS):
-        mission_id = json.loads((FIXTURES_ROOT / "kitty-specs" / mission / "meta.json").read_text(encoding="utf-8"))["mission_id"]
-        predetermined_ledger.serve("mission_history", mission_id, History((), ()))
+        feature_dir = FIXTURES_ROOT / "kitty-specs" / mission
+        moves = (feature_dir / "recorded-moves.jsonl").read_text(encoding="utf-8").splitlines()
+        seed_status_rows(feature_dir, [{**json.loads(move), "event_id": "minted by the service"} for move in moves])
 
 
 def make_policy():
@@ -258,12 +260,14 @@ class TestFindingsClassification:
         assert _detect_rejection_cycles(events) == {"WP02": 1}
         assert _detect_lane_friction(events) == {"WP01": 1, "WP03": 1}
 
-    def test_a_served_reviewer_self_approval_is_a_process_finding(self, tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
+    def test_a_served_reviewer_self_approval_is_a_process_finding(self, tmp_path: Path) -> None:
         feature_dir = tmp_path / "kitty-specs" / "demo"
         feature_dir.mkdir(parents=True)
-        approval = {"wp_id": "WP02", "implementing_actor": "codex", "intended_reviewer": "claude", "failure_reason": "exit 1"}
-        serve_self_approvals(predetermined_ledger, feature_dir, [approval])
         record_mission_type(feature_dir)
+        start_ledger(feature_dir)
+        emit_reviewer_self_approval(
+            feature_dir, tmp_path, mission_slug="demo", wp_id="WP02", implementing_actor="codex", intended_reviewer="claude", failure_reason="exit 1"
+        )
 
         record = generate_retrospective("demo", default_policy(), tmp_path)
 
@@ -290,7 +294,6 @@ class TestFindingsClassification:
         not_helpful, gaps = _build_event_mining_findings(
             events=events,
             self_approvals=(),
-            events_rel="kitty-specs/demo/status.events.jsonl",
             finding_id_counters={},
             ev_reg=_EvidenceRegistry(),
         )
@@ -326,7 +329,6 @@ class TestFindingsClassification:
         not_helpful, gaps = _build_event_mining_findings(
             events=events,
             self_approvals=(),
-            events_rel="kitty-specs/demo/status.events.jsonl",
             finding_id_counters={},
             ev_reg=_EvidenceRegistry(),
         )
@@ -499,7 +501,7 @@ def _write_mission(root: Path, slug: str, mission_number: int, events: list[dict
     feature_dir = root / "kitty-specs" / slug
     feature_dir.mkdir(parents=True)
     meta = {
-        "mission_id": f"01RRRRRRRRRRRRRRRRRRRRRRR{mission_number:02d}",
+        "mission_id": f"01RRRRRRRRRRRRRRRRRRRRRR{mission_number:02d}",
         "mission_slug": slug,
         "friendly_name": slug.replace("-", " ").title(),
         "mission_type": "software-dev",
@@ -510,7 +512,7 @@ def _write_mission(root: Path, slug: str, mission_number: int, events: list[dict
     (feature_dir / "spec.md").write_text("# Spec\n\n### FR-001\nReq.\n", encoding="utf-8")
     (feature_dir / "plan.md").write_text("# Plan\n", encoding="utf-8")
     (feature_dir / "tasks.md").write_text("# Tasks\n", encoding="utf-8")
-    (feature_dir / "status.events.jsonl").write_text("\n".join(json.dumps(e) for e in events) + "\n", encoding="utf-8")
+    seed_status_rows(feature_dir, [{"mission_slug": slug, "execution_mode": "worktree", **event} for event in events])
 
 
 _CLEAN_RUN = [
@@ -1113,7 +1115,7 @@ class TestRiskClass:
         """mission_id, mission_slug, mission_type, target_branch are populated from meta.json."""
         policy = make_policy()
         record = generate_retrospective(LARGE_WITH_GAPS, policy, FIXTURES_ROOT)
-        assert record.mission_id == "01TESTLARGEGAPS000000000LG"
+        assert record.mission_id == "01TEST1ARGEGAPS000000000XG"
         assert record.mission_slug == "large-with-gaps"
         assert record.mission_type == "software-dev"
         assert record.target_branch == "main"
@@ -1137,6 +1139,7 @@ class TestMissionResolution:
         (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
         record_mission_type(feature_dir, "software-dev")
         (feature_dir / "spec.md").write_text("# Spec\n", encoding="utf-8")
+        start_ledger(feature_dir)
 
         by_id = generate_retrospective(mission_id, make_policy(), tmp_path)
         by_slug = generate_retrospective("my-mission", make_policy(), tmp_path)
@@ -1169,9 +1172,20 @@ class TestMissionResolution:
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir()
         (tasks_dir / "WP01.md").write_text("---\nwork_package_id: WP01\nrequirement_refs:\n- FR-001\n---\n", encoding="utf-8")
-        (feature_dir / "status.events.jsonl").write_text(
-            '{"actor":"claude","at":"2026-01-01T00:00:00+00:00","event_id":"01XXXX","from_lane":"planned","to_lane":"done","wp_id":"WP01","feature_slug":"numbered-mission"}\n',
-            encoding="utf-8",
+        seed_status_rows(
+            feature_dir,
+            [
+                {
+                    "event_id": "seed",
+                    "actor": "claude",
+                    "at": "2026-01-01T00:00:00+00:00",
+                    "from_lane": "planned",
+                    "to_lane": "done",
+                    "wp_id": "WP01",
+                    "mission_slug": "numbered-mission",
+                    "execution_mode": "worktree",
+                },
+            ],
         )
         policy = make_policy()
         record = generate_retrospective("numbered-mission", policy, tmp_path)
@@ -1199,9 +1213,20 @@ class TestMissionResolution:
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir()
         (tasks_dir / "WP01.md").write_text("---\nwork_package_id: WP01\nrequirement_refs:\n- FR-001\n---\n", encoding="utf-8")
-        (feature_dir / "status.events.jsonl").write_text(
-            '{"actor":"claude","at":"2026-01-01T00:00:00+00:00","event_id":"01XXXX","from_lane":"planned","to_lane":"done","wp_id":"WP01","feature_slug":"str-numbered"}\n',
-            encoding="utf-8",
+        seed_status_rows(
+            feature_dir,
+            [
+                {
+                    "event_id": "seed",
+                    "actor": "claude",
+                    "at": "2026-01-01T00:00:00+00:00",
+                    "from_lane": "planned",
+                    "to_lane": "done",
+                    "wp_id": "WP01",
+                    "mission_slug": "str-numbered",
+                    "execution_mode": "worktree",
+                },
+            ],
         )
         policy = make_policy()
         record = generate_retrospective("str-numbered", policy, tmp_path)
@@ -1227,12 +1252,50 @@ class TestMissionResolution:
         (feature_dir / "data-model.md").write_text("# DM\n", encoding="utf-8")
         # No tasks/ directory — no WP files
         # But have status events with a rejection (so clean WPs are notable)
-        (feature_dir / "status.events.jsonl").write_text(
-            '{"actor":"claude","at":"2026-01-01T00:00:00+00:00","event_id":"01AAA","from_lane":"planned","to_lane":"done","wp_id":"WP01","feature_slug":"no-wp-files"}\n'
-            '{"actor":"claude","at":"2026-01-01T00:01:00+00:00","event_id":"01BBB","from_lane":"planned","to_lane":"for_review","wp_id":"WP02","feature_slug":"no-wp-files"}\n'
-            '{"actor":"human","at":"2026-01-01T00:02:00+00:00","event_id":"01CCC","from_lane":"for_review","to_lane":"in_progress","wp_id":"WP02","feature_slug":"no-wp-files"}\n'
-            '{"actor":"claude","at":"2026-01-01T00:03:00+00:00","event_id":"01DDD","from_lane":"in_progress","to_lane":"done","wp_id":"WP02","feature_slug":"no-wp-files"}\n',
-            encoding="utf-8",
+        seed_status_rows(
+            feature_dir,
+            [
+                {
+                    "event_id": "seed",
+                    "actor": "claude",
+                    "at": "2026-01-01T00:00:00+00:00",
+                    "from_lane": "planned",
+                    "to_lane": "done",
+                    "wp_id": "WP01",
+                    "mission_slug": "no-wp-files",
+                    "execution_mode": "worktree",
+                },
+                {
+                    "event_id": "seed",
+                    "actor": "claude",
+                    "at": "2026-01-01T00:01:00+00:00",
+                    "from_lane": "planned",
+                    "to_lane": "for_review",
+                    "wp_id": "WP02",
+                    "mission_slug": "no-wp-files",
+                    "execution_mode": "worktree",
+                },
+                {
+                    "event_id": "seed",
+                    "actor": "human",
+                    "at": "2026-01-01T00:02:00+00:00",
+                    "from_lane": "for_review",
+                    "to_lane": "in_progress",
+                    "wp_id": "WP02",
+                    "mission_slug": "no-wp-files",
+                    "execution_mode": "worktree",
+                },
+                {
+                    "event_id": "seed",
+                    "actor": "claude",
+                    "at": "2026-01-01T00:03:00+00:00",
+                    "from_lane": "in_progress",
+                    "to_lane": "done",
+                    "wp_id": "WP02",
+                    "mission_slug": "no-wp-files",
+                    "execution_mode": "worktree",
+                },
+            ],
         )
         policy = make_policy()
         record = generate_retrospective("no-wp-files", policy, tmp_path)
@@ -1261,7 +1324,7 @@ class TestFrCoverageReadsTheRequirementIdGrammar:
         feature_dir = tmp_path / "kitty-specs" / slug
         feature_dir.mkdir(parents=True)
         meta = {
-            "mission_id": "01EEEEEEEEEEEEEEEEEEEEEEE5",
+            "mission_id": str(ULID()),
             "mission_slug": slug,
             "friendly_name": "FR coverage grammar",
             "mission_type": "software-dev",
@@ -1276,7 +1339,7 @@ class TestFrCoverageReadsTheRequirementIdGrammar:
         tasks_dir.mkdir()
         for name, body in wp_bodies.items():
             (tasks_dir / name).write_text(body, encoding="utf-8")
-        (feature_dir / "status.events.jsonl").write_text("", encoding="utf-8")
+        start_ledger(feature_dir)
         record = generate_retrospective(slug, make_policy(), tmp_path)
         return {g.summary.split()[0] for g in record.gaps if "no WP coverage" in g.summary}
 

@@ -15,6 +15,7 @@ from tests.lane_test_utils import write_single_lane_manifest
 
 import pytest
 from tests._meta_write_support import ACCEPTED_META_FIELDS
+from tests._support.served_rows import state_mission_ledger
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -42,6 +43,7 @@ def _write_feature_config(feature_dir: Path, target_branch: str, *, with_meta: b
     if with_meta:
         meta.update({"feature_number": "049", "slug": feature_dir.name, "target_branch": target_branch})
     (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    state_mission_ledger(feature_dir)
 
 
 def _force_main_repo(monkeypatch, repo_root: Path) -> None:

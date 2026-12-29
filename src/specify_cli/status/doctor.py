@@ -1,8 +1,9 @@
 """Status doctor: health check framework for operational hygiene.
 
 Detects stale claims, orphan workspaces, materialization drift,
-and derived-view drift. Reports problems and recommends actions
-but NEVER modifies files (read-only).
+and derived-view drift. :func:`run_doctor` reports problems and recommends actions
+but NEVER modifies files (read-only). :func:`repair_ledgers` is the operator's explicit
+repair of a torn ledger, done by the Events write service.
 """
 
 from __future__ import annotations
@@ -24,6 +25,9 @@ from specify_cli.frontmatter import FrontmatterError
 from .models import Lane, WPInnerStateDelta
 from .lane_reader import has_event_log
 from .reducer import materialize_snapshot
+from .ledger_services import write_seam
+from .read_client import CoreReadCode
+from .served_status import mission_id_of, served_anomalies
 from .store import StoreError
 from .wp_metadata import read_authored_wp_frontmatter, wp_task_files
 
@@ -53,6 +57,7 @@ class Category(StrEnum):
     BLANKED_RUNTIME_SLOT = "blanked_runtime_slot"
     WP_FILE_DRIFT = "wp_file_drift"
     EVENT_LOG_ERROR = "event_log_error"
+    HISTORY_ANOMALY = "history_anomaly"
     RECORDED_DEFINITION_ALTERED = "recorded_definition_altered"
 
 
@@ -96,6 +101,71 @@ def _served_status(feature_dir: Path) -> dict[str, Any] | None:
         return None
     served: dict[str, Any] = materialize_snapshot(feature_dir).to_dict()
     return served
+
+
+#: What to do about a history the read service refused, by the refusal's code; any other has no fixed remedy.
+_READ_REFUSAL_REMEDY: dict[str, str] = {
+    CoreReadCode.LEDGER_NOT_FOUND.value: (
+        "If an earlier Spec Kitty release made this Mission, finish it with Spec Kitty 3.2.7, or start it again with this release. "
+        "If this release made it, bring its kitty-events/ directory into this checkout."
+    ),
+    CoreReadCode.LEDGER_UNPARSEABLE.value: "Correct the unparseable ledger lines by hand: no command repairs a complete line. Then rerun status doctor.",
+}
+_DEFAULT_READ_REMEDY = "Keep the Mission's status history as evidence, clear the cause named here, then rerun status doctor."
+
+
+def check_history_anomalies(feature_dir: Path) -> list[Finding]:
+    """One WARNING per anomaly the read service reports in the Mission's history, by its name."""
+    return [
+        Finding(
+            severity=Severity.WARNING,
+            category=Category.HISTORY_ANOMALY,
+            wp_id=anomaly.wp_id,
+            message=f"{anomaly.name}: ledger row {anomaly.event_id}"
+            + (f" does not continue the recorded state {anomaly.state_held!r}" if anomaly.state_held else ""),
+            recommended_action="The recorded status leaves this row out. Compare it with the work package's current status before you rely on either.",
+        )
+        for anomaly in served_anomalies(feature_dir)
+    ]
+
+
+@dataclass(frozen=True)
+class LedgerRepair:
+    """What the write service did to one of the Mission's two ledgers."""
+
+    ledger: str
+    action: str
+    moved_bytes: int
+    quarantined_file: str | None
+    readable: bool
+
+    @property
+    def summary(self) -> str:
+        """One line for the operator."""
+        done = {
+            "none": "nothing to repair",
+            "completed": "completed the last row, which had lost its line end",
+            "quarantined": f"moved a torn last row ({self.moved_bytes} bytes) to {self.quarantined_file}",
+        }.get(self.action, self.action)
+        rest = "" if self.readable else "; a complete line is still unreadable and has to be corrected by hand"
+        return f"{self.ledger} ledger: {done}{rest}"
+
+
+def repair_ledgers(feature_dir: Path, *, actor: str) -> list[LedgerRepair]:
+    """Ask the write service to repair a torn tail of the Mission's two ledgers.
+
+    A repair concerns only an incomplete last row, which reads leave out and writes refuse. It
+    changes no complete line. Raises the write or read seam's refusal (a Mission with no ledger included).
+    """
+    from openkitty_events_mission_write_client import RequestContext, StatusLogRepairRequest
+
+    mission_id = mission_id_of(feature_dir)
+    seam = write_seam(feature_dir)
+    repairs = []
+    for ledger in ("status", "mission"):
+        ack = seam.repair_status_log(mission_id, StatusLogRepairRequest(context=RequestContext(actor=actor), ledger=ledger))
+        repairs.append(LedgerRepair(ack.ledger, ack.action.value, ack.moved_bytes, ack.quarantined_file, ack.readable_after_repair))
+    return repairs
 
 
 def check_uninitialized_status(
@@ -761,6 +831,7 @@ def _collect_log_dependent_findings(
     snapshot = _guard_log_read(lambda: _served_status(feature_dir))
     findings = check_uninitialized_status(feature_dir, snapshot)
     if snapshot:
+        findings.extend(_guard_log_read(lambda: check_history_anomalies(feature_dir)))
         findings.extend(
             check_stale_claims(
                 feature_dir,
@@ -835,7 +906,7 @@ def run_doctor(
                 category=Category.EVENT_LOG_ERROR,
                 wp_id=None,
                 message=f"Cannot read this Mission's status history: {exc.cause}",
-                recommended_action="Keep the Mission's status history as evidence, clear the cause named here, then rerun status doctor.",
+                recommended_action=_READ_REFUSAL_REMEDY.get(getattr(exc.cause, "error_code", ""), _DEFAULT_READ_REMEDY),
             )
         )
     else:

@@ -4,13 +4,13 @@
 The gate :func:`mission_runtime.assert_coord_write_materialized` used to REFUSE an
 ``UNMATERIALIZED`` local-head coordination branch that already carried committed
 matrix content (classifying it as a "stale local head" that self-materializing
-would clobber). D22 found that reasoning over-matches: once seeding ships, EVERY
-post-fix coordination branch carries committed content by the time it is a local
-head again, so that refusal would fire for the Mission's *normal* post-fix shape,
-not only a genuinely stale one. ``assert_coord_write_materialized`` is now a thin
+would clobber). D22 found that reasoning over-matches: a coordination
+branch normally carries committed content by the time it is a local head again, so
+that refusal would fire for the Mission's normal shape, not only a stale one.
+``assert_coord_write_materialized`` is now a thin
 delegate to the single write authority
-(:func:`specify_cli.coordination.coord_seed.establish_coord_write_location`),
-which materializes/seeds/restores instead of refusing a local head on content
+(:func:`specify_cli.coordination.coord_write_location.establish_coord_write_location`),
+which materializes or restores instead of refusing a local head on content
 alone — the former REFUSE cases below (a)/(c)/(d-via-the-gate) are re-pinned to
 ALLOW (self-materialize, no raise). The remote-only refusal is UNCHANGED (ruling
 Q1, #4970 parity) and lives in the sibling round-trip file

@@ -14,10 +14,10 @@ from pathlib import Path
 import pytest
 
 from kernel.clock import UTC, datetime
-
 from specify_cli.missions._archive import resolve_terminal_state
 from specify_cli.status.lifecycle import derive_mission_lifecycle
 from tests._support.mission_definition import record_mission_type
+from tests._support.served_rows import state_mission_ledger
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -35,6 +35,7 @@ def _landed(tmp_path: Path, mission_type: str | None) -> Path:
         "merged_at": "2026-12-24T11:00:00+00:00",
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    state_mission_ledger(feature_dir)
     if mission_type is not None:
         record_mission_type(feature_dir, mission_type)
     return feature_dir

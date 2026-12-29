@@ -3,7 +3,7 @@
 A teammate clones (or pulls) a repository whose coordination Mission was pushed
 by its author. The coordination branch then exists in the teammate's clone only
 as the remote-tracking ref ``refs/remotes/origin/kitty/mission-<slug>``: there is
-no local head. Since rc6 (#5440) every coordination status write goes through
+no local head. Since rc6 (#5440) every coordination write goes through
 ``materialize_coord_surface_for_write``, which refused any branch that was not a
 local head with ``COORDINATION_WORKTREE_UNMATERIALIZED``, and the remedy it
 printed (``git fetch`` + ``doctor coordination --fix``) changed nothing: the
@@ -32,6 +32,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+
+from specify_cli.status.models import Lane
+from specify_cli.status.store import read_events
 from tests._support.mission_definition import supply_mission_types
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.regression, pytest.mark.slow, pytest.mark.non_sandbox]
@@ -119,8 +122,11 @@ def _write_planning(feature_dir: Path) -> None:
 
 
 @pytest.fixture(scope="module")
-def team(tmp_path_factory: pytest.TempPathFactory) -> Iterator[_Team]:
-    """Author creates a coord Mission, moves WP01 to for_review and pushes; the teammate clones and pulls."""
+def team(tmp_path_factory: pytest.TempPathFactory, module_real_events: None) -> Iterator[_Team]:
+    """Author creates a coord Mission, moves WP01 to for_review and pushes; the teammate clones and pulls.
+
+    Both clones read and write the Mission's one ledger: the push carries no status.
+    """
     root = tmp_path_factory.mktemp("team5936")
     env = _env(root / "env")
     origin = root / "origin.git"
@@ -181,7 +187,18 @@ def team(tmp_path_factory: pytest.TempPathFactory) -> Iterator[_Team]:
     yield _Team(author=author, origin=origin, teammate_template=teammate, slug=slug, env=env)
 
 
+def _return_wp01_to_review(team: _Team) -> None:
+    """The arms share the Mission's one ledger, so the claim an earlier arm made is undone before the next one."""
+    state = [event for event in read_events(team.author / "kitty-specs" / team.slug) if event.wp_id == "WP01"][-1].to_lane
+    if state == Lane.FOR_REVIEW:
+        return
+    for to_lane in ("in_progress", "for_review"):
+        reset = ("agent", "status", "emit", "WP01", "--to", to_lane, "--actor", "author", "--force", "--reason", "next arm", "--mission", team.slug)
+        _must(_sk(team.env, team.author, *reset), f"return WP01 to for_review ({to_lane})")
+
+
 def _teammate(team: _Team, tmp_path: Path) -> Path:
+    _return_wp01_to_review(team)
     clone = tmp_path / "teammate"
     shutil.copytree(team.teammate_template, clone, symlinks=True)
     return clone
@@ -204,7 +221,7 @@ def _assert_materialized(team: _Team, clone: Path) -> None:
     assert upstream.stdout.strip() == f"origin/{team.coord_branch}", upstream.stdout + upstream.stderr
     local = _run(team.env, clone, "git", "rev-parse", f"refs/heads/{team.coord_branch}").stdout.strip()
     remote = _run(team.env, clone, "git", "rev-parse", f"refs/remotes/origin/{team.coord_branch}").stdout.strip()
-    # The status write may add its own commit on top; the local branch must descend from the remote one, never fork from main.
+    # An artifact write may add its own commit on top; the local branch must descend from the remote one, never fork from main.
     ancestry = _run(team.env, clone, "git", "merge-base", "--is-ancestor", remote, local)
     assert ancestry.returncode == 0, f"local {local} does not descend from origin's coordination tip {remote}"
 

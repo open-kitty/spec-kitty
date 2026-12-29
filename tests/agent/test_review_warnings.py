@@ -8,6 +8,7 @@ from pathlib import Path
 
 from specify_cli.core.dependency_graph import build_dependency_graph, get_dependents
 from specify_cli.frontmatter import write_frontmatter
+from tests._support.served_rows import state_mission_ledger
 
 pytestmark = pytest.mark.fast
 
@@ -42,16 +43,17 @@ def create_wp_file(path: Path, wp_id: str, dependencies: list[str], lane: str = 
 
 
 def test_warning_when_dependents_in_progress(tmp_path: Path) -> None:
-    """Test warning displays when WP has dependents in doing lane."""
+    """Test warning displays when WP has dependents in in_progress."""
     feature_dir = tmp_path / "kitty-specs" / "011-test"
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
+    state_mission_ledger(feature_dir)
 
     # Create WP01 (no deps)
     create_wp_file(tasks_dir / "WP01-test.md", "WP01", [], lane="for_review")
 
-    # Create WP02 (depends on WP01, in doing lane)
-    create_wp_file(tasks_dir / "WP02-test.md", "WP02", ["WP01"], lane="doing")
+    # Create WP02 (depends on WP01, in in_progress)
+    create_wp_file(tasks_dir / "WP02-test.md", "WP02", ["WP01"], lane="in_progress")
 
     # Build dependency graph
     graph = build_dependency_graph(feature_dir)
@@ -67,6 +69,7 @@ def test_no_warning_when_dependents_done(tmp_path: Path) -> None:
     feature_dir = tmp_path / "kitty-specs" / "011-test"
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
+    state_mission_ledger(feature_dir)
 
     # Create WP01 (no deps)
     create_wp_file(tasks_dir / "WP01-test.md", "WP01", [], lane="for_review")
@@ -89,6 +92,7 @@ def test_no_warning_when_no_dependents(tmp_path: Path) -> None:
     feature_dir = tmp_path / "kitty-specs" / "011-test"
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
+    state_mission_ledger(feature_dir)
 
     # Create WP01 (no deps)
     create_wp_file(tasks_dir / "WP01-test.md", "WP01", [], lane="for_review")
@@ -107,12 +111,13 @@ def test_dependency_graph_multiple_dependents(tmp_path: Path) -> None:
     feature_dir = tmp_path / "kitty-specs" / "011-test"
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
+    state_mission_ledger(feature_dir)
 
     # Create WP01 (base)
     create_wp_file(tasks_dir / "WP01-base.md", "WP01", [], lane="for_review")
 
     # Create WP02 and WP03 depending on WP01
-    create_wp_file(tasks_dir / "WP02-dep1.md", "WP02", ["WP01"], lane="doing")
+    create_wp_file(tasks_dir / "WP02-dep1.md", "WP02", ["WP01"], lane="in_progress")
     create_wp_file(tasks_dir / "WP03-dep2.md", "WP03", ["WP01"], lane="planned")
 
     # Build dependency graph
@@ -129,10 +134,11 @@ def test_dependency_graph_chain(tmp_path: Path) -> None:
     feature_dir = tmp_path / "kitty-specs" / "011-test"
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
+    state_mission_ledger(feature_dir)
 
     # Create chain: WP01 → WP02 → WP03
     create_wp_file(tasks_dir / "WP01-base.md", "WP01", [], lane="for_review")
-    create_wp_file(tasks_dir / "WP02-mid.md", "WP02", ["WP01"], lane="doing")
+    create_wp_file(tasks_dir / "WP02-mid.md", "WP02", ["WP01"], lane="in_progress")
     create_wp_file(tasks_dir / "WP03-end.md", "WP03", ["WP02"], lane="planned")
 
     # Build dependency graph
@@ -156,11 +162,12 @@ def test_in_progress_filter(tmp_path: Path) -> None:
     feature_dir = tmp_path / "kitty-specs" / "011-test"
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
+    state_mission_ledger(feature_dir)
 
     # Create WP01 with various dependents in different lanes
     create_wp_file(tasks_dir / "WP01-base.md", "WP01", [], lane="for_review")
     create_wp_file(tasks_dir / "WP02-planned.md", "WP02", ["WP01"], lane="planned")
-    create_wp_file(tasks_dir / "WP03-doing.md", "WP03", ["WP01"], lane="doing")
+    create_wp_file(tasks_dir / "WP03-doing.md", "WP03", ["WP01"], lane="in_progress")
     create_wp_file(tasks_dir / "WP04-for-review.md", "WP04", ["WP01"], lane="for_review")
     create_wp_file(tasks_dir / "WP05-done.md", "WP05", ["WP01"], lane="done")
 

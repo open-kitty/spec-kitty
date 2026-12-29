@@ -5,10 +5,10 @@ Covers: validate_transition_legality, validate_done_evidence and ValidationResul
 
 from __future__ import annotations
 
-import pytest
 import json
 from pathlib import Path
 
+import pytest
 
 from specify_cli.status.validate import (
     ValidationResult,

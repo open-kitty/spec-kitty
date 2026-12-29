@@ -85,16 +85,16 @@ def test_advancing_progress_reports_the_committed_lanes(tmp_path: Path, topology
     assert decision.progress == _EXPECTED_PROGRESS, (decision.kind, decision.reason)
 
 
-@pytest.mark.parametrize("error", ["registry", "ref"])
+@pytest.mark.parametrize("error", ["registry", "refused"])
 def test_owned_door_failure_after_the_wrap_is_the_typed_blocked_decision(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: str) -> None:
     """The door's own failures map to the O8 typed ``blocked`` decision, never a traceback.
 
     The decision-log wrap materializes the worktree first; the door read that follows is the
     only thing that fails here (the hazard of code-grounding §3).
     """
-    from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
     from specify_cli.coordination.surface_resolver import WorktreeRegistryUnavailable
     import specify_cli.status as status_package
+    from specify_cli.status.read_client import CoreReadCode, StatusReadRefused
     from specify_cli.status import read_surface
 
     repo, fact = _owned_coordination_mission(tmp_path, MissionTopology.LANES_WITH_COORD, UNMATERIALIZED)
@@ -105,7 +105,7 @@ def test_owned_door_failure_after_the_wrap_is_the_typed_blocked_decision(tmp_pat
             return real(*args, **kwargs)
         if error == "registry":
             raise WorktreeRegistryUnavailable(repo_root=repo, detail="injected worktree-list failure")
-        raise StatusSurfaceRefUnreadable(repo_root=repo, ref="refs/heads/x", path="kitty-specs/m/status.events.jsonl", detail="bad object")
+        raise StatusReadRefused(CoreReadCode.SERVICE_UNREACHABLE, "injected read failure")
 
     monkeypatch.setattr(status_package, "resolve_status_read", _failing)
 
@@ -115,23 +115,23 @@ def test_owned_door_failure_after_the_wrap_is_the_typed_blocked_decision(tmp_pat
     assert decision.error_code == OwnedRefusalCode.OWNED_COORDINATION_WORKSPACE_UNAVAILABLE.value
 
 
-@pytest.mark.parametrize("error", ["registry", "ref"])
+@pytest.mark.parametrize("error", ["registry", "refused"])
 def test_non_owned_door_failure_is_a_typed_blocked_decision_not_stale_progress(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: str) -> None:
     """A non-owned bootstrap whose door read fails blocks with the cause's own code (as the board does)."""
-    from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
     from specify_cli.coordination.surface_resolver import WorktreeRegistryUnavailable
     import specify_cli.status as status_package
+    from specify_cli.status.read_client import CoreReadCode, StatusReadRefused
 
     repo, slug = _coord_cell_mission(tmp_path, MissionTopology.COORD, MATERIALIZED)
 
     def _failing(*args: Any, **kwargs: Any) -> Any:
         if error == "registry":
             raise WorktreeRegistryUnavailable(repo_root=repo, detail="injected worktree-list failure")
-        raise StatusSurfaceRefUnreadable(repo_root=repo, ref="refs/heads/x", path="kitty-specs/m/status.events.jsonl", detail="bad object")
+        raise StatusReadRefused(CoreReadCode.SERVICE_UNREACHABLE, "injected read failure")
 
     monkeypatch.setattr(status_package, "resolve_status_read", _failing)
 
     decision = decide_next_via_runtime("pedro", slug, "success", repo, analysis_currency=analysis_is_current)
 
     assert str(decision.kind) == "blocked"
-    assert decision.error_code == ("WORKTREE_REGISTRY_UNAVAILABLE" if error == "registry" else "STATUS_SURFACE_REF_UNREADABLE")
+    assert decision.error_code == ("WORKTREE_REGISTRY_UNAVAILABLE" if error == "registry" else "EVENTS_SERVICE_UNREACHABLE")

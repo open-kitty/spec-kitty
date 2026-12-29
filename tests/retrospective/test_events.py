@@ -536,39 +536,3 @@ class TestSummaryHelperEdgeCases:
         (mission_dir / "meta.json").write_text("not valid json !!!", encoding="utf-8")
         result = _mission_is_in_flight(mission_dir)
         assert result is False
-
-    def test_read_proposal_events_empty_slug_returns_zeros(self, tmp_path: Path) -> None:
-        """_read_proposal_events with empty mission_slug returns (0, 0, 0)."""
-        from specify_cli.retrospective.summary import _read_proposal_events
-
-        result = _read_proposal_events(tmp_path, "")
-        assert result == (0, 0, 0)
-
-    def test_read_proposal_events_no_events_file_returns_zeros(self, tmp_path: Path) -> None:
-        """_read_proposal_events with no events file returns (0, 0, 0)."""
-        from specify_cli.retrospective.summary import _read_proposal_events
-
-        result = _read_proposal_events(tmp_path, "no-such-mission")
-        assert result == (0, 0, 0)
-
-    def test_read_proposal_events_counts_events(self, tmp_path: Path) -> None:
-        """_read_proposal_events counts proposal events correctly."""
-        from specify_cli.retrospective.summary import _read_proposal_events
-
-        mission_slug = "test-mission-prop"
-        feature_dir = tmp_path / "kitty-specs" / mission_slug
-        feature_dir.mkdir(parents=True)
-        events_path = feature_dir / "status.events.jsonl"
-        events_path.write_text(
-            '{"event_name": "retrospective.proposal.generated"}\n'
-            '{"event_name": "retrospective.proposal.generated"}\n'
-            '{"event_name": "retrospective.proposal.applied"}\n'
-            '{"event_name": "retrospective.proposal.rejected"}\n'
-            "bad json\n"
-            "\n",
-            encoding="utf-8",
-        )
-        gen, app, rej = _read_proposal_events(tmp_path, mission_slug)
-        assert gen == 2
-        assert app == 1
-        assert rej == 1

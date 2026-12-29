@@ -16,21 +16,19 @@ from specify_cli.core.dependency_graph import (
     validate_dependencies,
 )
 from specify_cli.frontmatter import FrontmatterError
+from tests._support.served_rows import state_mission_ledger
 
 pytestmark = pytest.mark.fast
 
 
+@pytest.fixture
+def mission_with_a_ledger(tmp_path: Path) -> None:
+    """Reading a work package file reads its Mission's status: the file directory these tests use names a Mission."""
+    state_mission_ledger(tmp_path.parent)
+    state_mission_ledger(tmp_path / "kitty-specs" / "010-feature")
+
+
 class TestDependencyReadiness:
-    def test_legacy_doing_alias_is_unsatisfied_not_error(self) -> None:
-        readiness = dependency_readiness_for_wp(
-            "WP02",
-            ["WP01"],
-            {"WP01": "doing"},
-        )
-
-        assert readiness.satisfied is False
-        assert readiness.unsatisfied == ("WP01",)
-
     def test_done_dependency_is_satisfied(self) -> None:
         readiness = dependency_readiness_for_wp(
             "WP02",
@@ -107,6 +105,7 @@ class TestDependencyReadiness:
 
 
 # T001: Tests for dependency parsing
+@pytest.mark.usefixtures("mission_with_a_ledger")
 class TestParseWpDependencies:
     """Test parse_wp_dependencies() function."""
 
@@ -227,6 +226,7 @@ dependencies: [WP01]
 
 
 # T002: Tests for graph building
+@pytest.mark.usefixtures("mission_with_a_ledger")
 class TestBuildDependencyGraph:
     """Test build_dependency_graph() function."""
 

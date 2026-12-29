@@ -22,6 +22,7 @@ from specify_cli.status.emit import (
     emit_status_transition,
 )
 from specify_cli.status.models import Lane, StatusEvent, TransitionRequest
+from tests._support.served_rows import state_mission_ledger
 
 pytestmark = pytest.mark.fast
 # ── Fixtures ──────────────────────────────────────────────────
@@ -39,6 +40,7 @@ def feature_dir(tmp_path: Path) -> Path:
     """Create a minimal feature directory for tests."""
     fd = tmp_path / "kitty-specs" / "039-test-feature"
     fd.mkdir(parents=True)
+    state_mission_ledger(fd)
     return fd
 
 

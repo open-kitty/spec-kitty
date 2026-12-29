@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from tests._support.served_rows import state_mission_ledger
 from pydantic import ValidationError
 
 from specify_cli.status.emit import build_claim_policy_metadata, emit_status_transition
@@ -620,8 +621,16 @@ class TestWPMetadataRoundTrip:
 class TestReadWpFrontmatter:
     """Tests for the read_wp_frontmatter() convenience loader."""
 
-    def test_valid_wp_file(self, tmp_path: Path) -> None:
-        wp_file = tmp_path / "WP01-setup.md"
+    @pytest.fixture()
+    def tasks_dir(self, tmp_path: Path) -> Path:
+        """The ``tasks/`` directory of a Mission with a ledger: the loader fills runtime fields from its status."""
+        directory = tmp_path / "001-read" / "tasks"
+        directory.mkdir(parents=True)
+        state_mission_ledger(directory.parent)
+        return directory
+
+    def test_valid_wp_file(self, tasks_dir: Path) -> None:
+        wp_file = tasks_dir / "WP01-setup.md"
         wp_file.write_text(
             "---\nwork_package_id: WP01\ntitle: Setup Task\ndependencies: []\n---\n\n# Body\n\nSome content.\n",
             encoding="utf-8",
@@ -680,8 +689,8 @@ class TestReadWpFrontmatter:
         # Snapshot-sourced (string->int coerced), NEVER the stale frontmatter 111.
         assert meta.shell_pid == 405597
 
-    def test_legacy_unknown_base_commit_in_file_is_normalized(self, tmp_path: Path) -> None:
-        wp_file = tmp_path / "WP01-legacy-base.md"
+    def test_legacy_unknown_base_commit_in_file_is_normalized(self, tasks_dir: Path) -> None:
+        wp_file = tasks_dir / "WP01-legacy-base.md"
         wp_file.write_text(
             "---\nwork_package_id: WP01\ntitle: Legacy Base\nbase_commit: unknown\n---\n\nBody\n",
             encoding="utf-8",
@@ -689,9 +698,9 @@ class TestReadWpFrontmatter:
         meta, _ = read_wp_frontmatter(wp_file)
         assert meta.base_commit is None
 
-    def test_extra_fields_in_file(self, tmp_path: Path) -> None:
+    def test_extra_fields_in_file(self, tasks_dir: Path) -> None:
         """Fields formerly stored as extras are now declared on the model."""
-        wp_file = tmp_path / "WP01-extra.md"
+        wp_file = tasks_dir / "WP01-extra.md"
         wp_file.write_text(
             "---\nwork_package_id: WP01\ntitle: Extra\nlane: planned\nagent_profile: python-implementer\n---\n\nBody\n",
             encoding="utf-8",

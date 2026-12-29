@@ -31,13 +31,15 @@ from specify_cli.coordination.transaction import BookkeepingTransaction
 from specify_cli.coordination.transaction_errors import BookkeepingCommitFailed
 from specify_cli.coordination.workspace import CoordinationWorkspace
 from specify_cli.status.models import Lane, StatusEvent
+from specify_cli.status.store import read_events
+from tests.status.conftest import seed_wp_to_planned
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
 _LANE_CODE = "STATUS_WRITE_TARGETS_LANE_CHECKOUT"
 _SLUG = "lwr"
 _MID8 = "01M6QY1M"
-_MISSION_ID = f"{_MID8}LWRZZZZZZZZZZZZZZZZZZ"
+_MISSION_ID = f"{_MID8}0WRZZZZZZZZZZZZZZZ"
 _COORD_BRANCH = f"kitty/mission-{_SLUG}-{_MID8}"
 
 
@@ -49,6 +51,7 @@ def _event(event_id: str) -> StatusEvent:
     return StatusEvent(
         event_id=event_id,
         mission_slug=f"{_SLUG}-{_MID8}",
+        mission_id=_MISSION_ID,
         wp_id="WP01",
         from_lane=Lane.PLANNED,
         to_lane=Lane.CLAIMED,
@@ -143,12 +146,12 @@ def test_transaction_write_into_coord_named_lane_checkout_refuses(tmp_path: Path
 def test_transaction_write_to_coord_worktree_succeeds(tmp_path: Path) -> None:
     """Positive control: the registered coordination worktree accepts the identical write."""
     repo = _repo(tmp_path)
+    mission_dir = repo / "kitty-specs" / f"{_SLUG}-{_MID8}"
+    seed_wp_to_planned(mission_dir, "WP01", slug=mission_dir.name)
     with _acquire(repo) as txn:
         txn.append_event(_event("01M6QY1MLANEWRITE000000002"))
-        feature_dir = txn.feature_dir
 
-    assert "01M6QY1MLANEWRITE000000002" in (feature_dir / "status.events.jsonl").read_text(encoding="utf-8")
-    assert "01M6QY1MLANEWRITE000000002" in _git(repo, "show", f"{_COORD_BRANCH}:kitty-specs/{feature_dir.name}/status.events.jsonl")
+    assert [(row.from_lane, row.to_lane) for row in read_events(mission_dir)][-1] == (Lane.PLANNED, Lane.CLAIMED)
 
 
 def test_transaction_write_into_unregistered_coord_husk_is_structured(tmp_path: Path) -> None:

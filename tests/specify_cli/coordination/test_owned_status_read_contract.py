@@ -30,6 +30,7 @@ from specify_cli.core.owned_mission import resolve_owned_mission
 # (plan Test Layout: fixtures are never imported from *test* modules -- this
 # replaces the carried commit's import from the test module
 # ``tests.integration.test_explicit_checkout_commands``).
+from tests._support.status_seed import start_ledger
 from tests.integration.conftest import make_owned_checkouts, make_r_snapshot  # noqa: F401
 
 if TYPE_CHECKING:
@@ -46,6 +47,7 @@ _SLUG = "owned-01M1A900"
 runner = CliRunner()
 
 
+@pytest.mark.usefixtures("real_events")
 def test_finalize_and_read_owned_mission_below_worktrees(
     make_owned_checkouts: Callable[..., OwnedCheckouts],
     make_r_snapshot: Callable[[OwnedCheckouts], RSnapshotter],
@@ -58,6 +60,7 @@ def test_finalize_and_read_owned_mission_below_worktrees(
     # verbatim "<slug>-<mid8>" transaction-dir composer is idempotent when the
     # slug already embeds the mid8 (lanes/branch_naming.coord_mission_dir_name).
     checkouts = make_owned_checkouts(placement="under_worktrees", wp_ids=("WP01",))
+    start_ledger(checkouts.mission_dir)
     inside = checkouts.owned_root
     # finalize-tasks requires every WP file to match a tasks.md section
     # heading, and an owning_files-declaring code_change WP; the shared WP02

@@ -9,6 +9,7 @@ coordination guard.
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 from types import ModuleType
@@ -69,13 +70,13 @@ def _forbid_subprocess(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(surface_resolver.subprocess, "run", _boom)
 
 
-def _status_event(event_id: str, *, to_lane: str = "claimed") -> StatusEvent:
+def _planned_event() -> StatusEvent:
     return StatusEvent(
-        event_id=event_id,
+        event_id="01M2D900000000000000000001",
         mission_slug=_MISSION_SLUG,
         wp_id="WP01",
-        from_lane=Lane.PLANNED,
-        to_lane=Lane(to_lane),
+        from_lane=Lane.GENESIS,
+        to_lane=Lane.PLANNED,
         at="2026-09-28T00:00:00+00:00",
         actor="wp06-test",
         force=False,
@@ -183,10 +184,9 @@ def test_owned_fact_accepts_read_and_append(make_owned_checkouts: Callable[..., 
     stream = read_event_stream_log(EventLogReadContract.primary_checkout(checkouts.mission_dir, owned=fact))
     assert stream.transitions == []
 
-    event = _status_event("wp06-t029-append")
-    seed_status_events(checkouts.mission_dir, [event])
+    seed_status_events(checkouts.mission_dir, [_planned_event()])
     events_after = read_event_log(EventLogReadContract.primary_checkout(checkouts.mission_dir, owned=fact))
-    assert [written.event_id for written in events_after] == ["wp06-t029-append"]
+    assert [(written.wp_id, written.to_lane) for written in events_after] == [("WP01", Lane.PLANNED)]
 
 
 @pytest.mark.integration
@@ -234,7 +234,7 @@ def _register_coordination_worktree(checkouts: OwnedCheckouts) -> Path:
     )
     coord_mission_dir = coord_root / "kitty-specs" / checkouts.mission_slug
     coord_mission_dir.mkdir(parents=True)
-    (coord_mission_dir / "status.events.jsonl").write_text("", encoding="utf-8")
+    shutil.copyfile(checkouts.mission_dir / "meta.json", coord_mission_dir / "meta.json")
     return coord_mission_dir
 
 
@@ -394,7 +394,7 @@ def test_hunk_c_skips_owned_shortcut_for_a_coordination_routing_topology(
     topology routes through coordination (``LANES_WITH_COORD`` / ``COORD``)
     must NOT take the unconditional owned ``primary_checkout`` shortcut in
     ``_read_contract_from_transaction_target`` -- P's own local partition
-    never carries the coordination log for such a mission. An owned identity
+    never carries the coordination records for such a mission. An owned identity
     is single_branch by construction today (``LIFECYCLE_OWNED_TOPOLOGIES``),
     so this is tested by constructing the fact and ``_TransactionIdentity``
     directly (the transition pipeline itself refuses a non-single_branch

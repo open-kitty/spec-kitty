@@ -1,12 +1,11 @@
 """Every ``kitty-specs/`` walker asks the one read-side Mission predicate (#6758).
 
-Six read surfaces enumerate the directory children of ``kitty-specs/``: the three
+Five read surfaces enumerate the directory children of ``kitty-specs/``: the three
 ``doctor`` scans (``topology``, ``coordination``, ``review-cycle-reconcile``), the
-``charter activate`` in-flight warning, ``materialize`` and the release-changelog
-block. Each one used to decide for itself whether a child was a Mission, so a
+``charter activate`` in-flight warning and the release-changelog block. Each one used to decide for itself whether a child was a Mission, so a
 leftover folder holding a ``spec.md`` and a ``tasks/`` tree (read-side residue:
-no ``meta.json``) was reported as a broken Mission, scanned for findings,
-materialized and published in the release notes.
+no ``meta.json``) was reported as a broken Mission, scanned for findings
+and published in the release notes.
 
 The contract this file guards: **every one of them decides through
 :func:`specify_cli.context.mission_resolver.is_selectable_mission_dir`**, the same
@@ -37,7 +36,6 @@ import pytest
 from specify_cli.cli.commands import _coordination_doctor as coordination
 from specify_cli.cli.commands import _identity_audit as identity_audit
 from specify_cli.cli.commands import _review_cycle_reconcile_doctor as review_cycle
-from specify_cli.cli.commands import materialize as materialize_command
 from specify_cli.release.changelog import build_changelog_block
 from tests._support.mission_residue_fixture import (
     MISSION_SLUG,
@@ -111,30 +109,6 @@ def test_mission_dirs_for_skips_residue(tmp_path: Path) -> None:
 
     assert MISSION_SLUG in names
     assert RESIDUE_SLUG not in names
-
-
-def test_mission_dirs_to_process_skips_residue(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """``materialize`` targets Missions only, and never probes a coordination surface for residue."""
-    fixture = seed_mission_and_residue(tmp_path)
-    calls = spy_on_tracked_paths(monkeypatch)
-
-    errors: list[str] = []
-    targets = materialize_command._mission_dirs_to_process(tmp_path, fixture.repo_root / "kitty-specs", errors)
-
-    assert [slug for slug, _status_dir in targets] == [MISSION_SLUG]
-    assert errors == [], "a residue child must not produce a resolution error entry"
-    assert len(calls) <= 1, f"one TrackedMissionPaths memo per walk, not one probe per child: {calls}"
-
-
-def test_mission_dirs_to_process_keeps_tracked_idless_missions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """An id-less Mission git tracks is still materialized, on one git probe for the walk."""
-    children = seed_tracked_idless_missions(tmp_path)
-    calls = spy_on_tracked_paths(monkeypatch)
-
-    targets = materialize_command._mission_dirs_to_process(tmp_path, tmp_path / "kitty-specs", [])
-
-    assert sorted(slug for slug, _status_dir in targets) == sorted(child.name for child in children)
-    assert len(calls) <= 1
 
 
 def test_changelog_excludes_residue_folder(tmp_path: Path) -> None:

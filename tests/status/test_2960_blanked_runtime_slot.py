@@ -20,11 +20,11 @@ coord fixture.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
 
+import specify_cli.status.doctor as doctor_module
 from specify_cli.status.doctor import (
     Category,
     Severity,
@@ -32,25 +32,16 @@ from specify_cli.status.doctor import (
     run_doctor,
 )
 from specify_cli.status.models import (
-    InnerStateChanged,
     Lane,
-    StatusEvent,
+    StatusSnapshot,
     WPInnerStateDelta,
 )
-from specify_cli.status.reducer import reduce
-from tests._support.status_seed import seed_status_rows
+from tests._support.status_seed import start_ledger
 
 pytestmark = [pytest.mark.fast]
 
 _MISSION_SLUG = "2960-blanked-slot"
-
-
-def _ulid(suffix: str) -> str:
-    return ("01M02" + suffix).ljust(26, "0")[:26]
-
-
-def _annotation(event_id: str, at: str, delta: WPInnerStateDelta) -> InnerStateChanged:
-    return InnerStateChanged(event_id=event_id, wp_id="WP01", at=at, actor="claude", delta=delta)
+_AT = "2026-08-15T00:00:01+00:00"
 
 
 # ---------------------------------------------------------------------------
@@ -92,88 +83,25 @@ def test_nonempty_scalar_slots_are_preserved() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Part 2 — reducer no-op (survival of prior attribution)
+# Part 2 — doctor net (no false Healthy over a blanked slot)
 # ---------------------------------------------------------------------------
 
 
-def test_empty_agent_delta_does_not_blank_prior_attribution() -> None:
-    """Folding an ``agent: ""`` annotation over a real ``agent: "claude"`` leaves
-    the recorded attribution intact (survival)."""
-    ann_real = _annotation(_ulid("A1"), "2026-08-15T00:00:01+00:00", WPInnerStateDelta(agent="claude"))
-    ann_blank = _annotation(_ulid("A2"), "2026-08-15T00:00:02+00:00", WPInnerStateDelta(agent=""))
-
-    wp = reduce([], [ann_real, ann_blank]).work_packages["WP01"]
-
-    assert wp["agent"] == "claude"
-
-
-def test_empty_agent_delta_is_noop_in_apply_even_from_legacy_log() -> None:
-    """Defense for an already-persisted legacy ``agent: ""`` delta: even when the
-    fold receives a delta whose ``agent`` slot is empty (constructed via the wire
-    decoder), the reducer treats it as a no-op rather than blanking the slot."""
-    from spec_kitty_events.diary import _apply_annotation_delta
-
-    state: dict[str, object] = {"lane": str(Lane.IN_PROGRESS), "agent": "claude"}
-    # Simulate a legacy on-disk delta carrying an explicit empty string: bypass
-    # the write-boundary normalization by injecting into the wire dict directly.
-    legacy = WPInnerStateDelta.from_dict({"agent": ""})
-    # Even if a legacy log somehow persisted the empty string, force the fold to
-    # observe it and assert the reducer guard holds.
-    object.__setattr__(legacy, "agent", "")
-
-    _apply_annotation_delta(state, legacy)
-
-    assert state["agent"] == "claude"
-
-
-def test_empty_agent_in_claim_sidecar_is_noop() -> None:
-    """The ``planned -> claimed`` claim-exception arm treats an empty ``agent``
-    policy-metadata sidecar as a no-op (does not write a blank slot)."""
-    claim = StatusEvent(
-        event_id=_ulid("C1"),
-        mission_slug=_MISSION_SLUG,
-        wp_id="WP01",
-        from_lane=Lane.PLANNED,
-        to_lane=Lane.CLAIMED,
-        at="2026-08-15T00:00:01+00:00",
-        actor="claude",
-        force=False,
-        execution_mode="worktree",
-        policy_metadata={"agent": ""},
-    )
-
-    wp = reduce([claim], []).work_packages["WP01"]
-
-    assert wp.get("agent", None) != ""
-
-
-# ---------------------------------------------------------------------------
-# Part 3 — doctor net (no false Healthy over a blanked slot)
-# ---------------------------------------------------------------------------
-
-
-def _write_snapshot(feature_dir: Path, wp_state: dict[str, object]) -> None:
-    status_data = {
-        "mission_slug": _MISSION_SLUG,
-        "materialized_at": "2026-08-15T00:00:01+00:00",
-        "event_count": 1,
-        "last_event_id": _ulid("E1"),
-        "work_packages": {"WP01": wp_state},
-        "summary": {},
-    }
-    (feature_dir / "status.json").write_text(json.dumps(status_data), encoding="utf-8")
-    event = {
-        "event_id": _ulid("E1"),
-        "mission_slug": _MISSION_SLUG,
-        "wp_id": "WP01",
-        "from_lane": "planned",
-        "to_lane": str(wp_state.get("lane", "in_progress")),
-        "at": "2026-08-15T00:00:01+00:00",
+def _serve_snapshot(monkeypatch: pytest.MonkeyPatch, agent: str) -> None:
+    """The doctor's read returns WP01 in progress with *agent* in its agent slot; no client can record a blank one."""
+    state = {
+        "lane": str(Lane.IN_PROGRESS),
         "actor": "claude",
-        "force": False,
-        "execution_mode": "worktree",
+        "last_transition_at": _AT,
+        "last_event_id": "01M02E10000000000000000000",
+        "force_count": 0,
+        "agent": agent,
     }
-    seed_status_rows(feature_dir, [event])
+    snapshot = StatusSnapshot(
+        mission_slug=_MISSION_SLUG, materialized_at=_AT, event_count=1, last_event_id="01M02E10000000000000000000", work_packages={"WP01": state}, summary={}
+    )
+    monkeypatch.setattr(doctor_module, "has_event_log", lambda feature_dir: True)
+    monkeypatch.setattr(doctor_module, "materialize_snapshot", lambda feature_dir: snapshot)
 
 
 def test_check_blanked_runtime_slots_flags_empty_agent_on_active_wp() -> None:
@@ -212,22 +140,13 @@ def test_check_blanked_runtime_slots_clean_when_populated() -> None:
     assert check_blanked_runtime_slots(snapshot) == []
 
 
-def test_status_doctor_not_healthy_over_blanked_agent_slot(tmp_path: Path) -> None:
+def test_status_doctor_not_healthy_over_blanked_agent_slot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """End-to-end: ``run_doctor`` over a snapshot with a blanked runtime slot on
     an active WP reports non-Healthy (was falsely Healthy before FR-014)."""
     feature_dir = tmp_path / "kitty-specs" / _MISSION_SLUG
     feature_dir.mkdir(parents=True)
-    _write_snapshot(
-        feature_dir,
-        {
-            "lane": str(Lane.IN_PROGRESS),
-            "actor": "claude",
-            "last_transition_at": "2026-08-15T00:00:01+00:00",
-            "last_event_id": _ulid("E1"),
-            "force_count": 0,
-            "agent": "",
-        },
-    )
+    start_ledger(feature_dir)
+    _serve_snapshot(monkeypatch, "")
 
     result = run_doctor(feature_dir=feature_dir, mission_slug=_MISSION_SLUG, repo_root=tmp_path)
 
@@ -237,21 +156,12 @@ def test_status_doctor_not_healthy_over_blanked_agent_slot(tmp_path: Path) -> No
     assert blanked[0].wp_id == "WP01"
 
 
-def test_status_doctor_healthy_when_attribution_present(tmp_path: Path) -> None:
+def test_status_doctor_healthy_when_attribution_present(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Control: a populated attribution slot leaves the mission Healthy."""
     feature_dir = tmp_path / "kitty-specs" / _MISSION_SLUG
     feature_dir.mkdir(parents=True)
-    _write_snapshot(
-        feature_dir,
-        {
-            "lane": str(Lane.IN_PROGRESS),
-            "actor": "claude",
-            "last_transition_at": "2026-08-15T00:00:01+00:00",
-            "last_event_id": _ulid("E1"),
-            "force_count": 0,
-            "agent": "claude",
-        },
-    )
+    start_ledger(feature_dir)
+    _serve_snapshot(monkeypatch, "claude")
 
     result = run_doctor(feature_dir=feature_dir, mission_slug=_MISSION_SLUG, repo_root=tmp_path)
 

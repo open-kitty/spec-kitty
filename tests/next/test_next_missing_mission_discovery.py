@@ -219,7 +219,7 @@ def test_zero_missions_nudge_json(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
 
 
 # ---------------------------------------------------------------------------
-# (d) sole LEGACY mission (no mission_id) -> auto-selected + backfill nudge
+# (d) sole LEGACY mission (no mission_id) -> auto-selected, refused for want of a ledger + backfill nudge
 # ---------------------------------------------------------------------------
 
 
@@ -231,8 +231,11 @@ def test_sole_legacy_mission_auto_selected_with_backfill_nudge(tmp_path: Path, m
 
     result = runner.invoke(cli_app, ["next"])
 
-    # Still auto-selected (proceeds to query mode), NOT a "no missions" nudge.
-    assert result.exit_code == 0, result.output
+    # Still auto-selected, NOT a "no missions" nudge: the refusal is about this Mission, which has no
+    # identity and so no ledger to answer from. The nudge names the remedy.
+    assert result.exit_code == 1, result.output
+    assert getattr(result.exception, "error_code", None) == "MISSION_ROW_NO_MISSION_ID"
+    assert "042-legacy-only" in str(result.exception)
     assert "No missions" not in result.output
     assert "backfill-identity" in result.output
 

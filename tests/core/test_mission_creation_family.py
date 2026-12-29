@@ -67,10 +67,10 @@ _FROZEN_FACADE_ATTRIBUTES = (
     "ProtectedTargetPolicy", "RefRestoreError", "Refuse", "SafeCommitDestinationNotFound",
     "SafeCommitHeadMismatch", "SafeCommitStagedTreeUnchanged", "TASKS_README_TEMPLATE", "ULID",
     "WriteLocation", "_BOOTSTRAP_META_COMMIT_SKIPS", "_COORDINATION_BRANCH_GLOB", "_CommitOutcome",
-    "_CoordCreateRollbackContext", "_CoordCreateSeed", "_CreateRoots",
+    "_CoordCreateRollbackContext", "_CreateRoots",
     "_META_KEY_CREATED_AT", "_META_KEY_MISSION_TYPE", "_MetaBuild", "_Purpose", "_Scaffold",
     "_build_create_meta", "_build_create_result",
-    "_commit_coord_create_events", "_commit_create_scaffold", "_commit_failure_kind",
+    "_commit_create_scaffold", "_commit_failure_kind",
     "_commit_feature_file", "_create_mission_core_impl",
     "_emit_create_events", "_failure_is_disposable_create_refusal",
     "_find_live_duplicate_mission", "_list_coordination_branches",
@@ -80,13 +80,13 @@ _FROZEN_FACADE_ATTRIBUTES = (
     "_raise_refusal", "_refuse_live_duplicate", "_refuse_protected_recreate",
     "_remove_orphan_mission_scaffolds", "_resolve_create_roots",
     "_resolve_purpose", "_restore_git_state_after_failed_create", "_rev_parse_or_none",
-    "_rollback_coordination_surface", "_scaffold_mission_dir", "_seed_coord_surface_for_create",
+    "_rollback_coordination_surface", "_scaffold_mission_dir",
     "_target_has_commit", "_validate_create_inputs", "annotations",
     "build_mission_created_payload", "candidate_name_matches", "classify_scaffold_commit_failure",
     "contextlib", "coord_rollback_action", "coord_rollback_needs_current_tip", "create_mission_core",
     "created_file_sets", "dataclass", "decide_protected_mint", "default_mission_display_name",
     "default_mission_purpose_context", "field", "get_current_branch", "has_unborn_head",
-    "is_abandoned", "is_coordination_routed", "is_git_repo", "is_same_mission_type",
+    "is_abandoned", "is_git_repo", "is_same_mission_type",
     "is_worktree_context", "load_meta_fail_closed", "load_meta_or_empty", "locate_project_root",
     "logger", "logging", "meta_flag_patch", "mission_branch_name", "mission_dir_name", "now_utc_iso",
     "orphan_scaffold_candidates", "placement_seam", "plan_orphan_scaffold_removal", "preflight_commit",
@@ -671,7 +671,6 @@ def test_rollback_journal_records_the_first_coordination_surface(tmp_path: Path)
 # 8. Structural checks, each with a planted control
 # --------------------------------------------------------------------------- #
 
-_COORD_PREDICATE = "is_coordination_routed"
 _COORD_MEMBERS = frozenset({"COORD", "LANES_WITH_COORD"})
 _META_BUILDER = "_build_create_meta"
 _MINT_FUNCTIONS = frozenset({"_mint_protected_branch_for_topology", "_mint_protected_single_branch_mission_branch"})
@@ -707,8 +706,7 @@ def _called_names(node: ast.AST) -> list[str]:
 
 
 def _coord_predicate_violations(trees: dict[str, ast.Module]) -> list[str]:
-    homes = [stem for stem, tree in trees.items() for node in ast.walk(tree) if isinstance(node, ast.FunctionDef) and node.name == _COORD_PREDICATE]
-    violations = [] if homes == ["mission_creation_decisions"] else [f"{_COORD_PREDICATE} defined in {homes}"]
+    violations: list[str] = []
     for stem, tree in trees.items():
         for node in ast.walk(tree):
             # One comparison naming both members (``topology in (COORD, LANES_WITH_COORD)``),
@@ -716,7 +714,7 @@ def _coord_predicate_violations(trees: dict[str, ast.Module]) -> list[str]:
             if isinstance(node, ast.BoolOp) and any(_names_both_members(c) for c in ast.walk(node) if isinstance(c, ast.Compare)):
                 continue  # the inner comparison is reported itself
             if isinstance(node, (ast.Compare, ast.BoolOp)) and _names_both_members(node):
-                violations.append(f"{stem}: inline coordination-routed test {ast.unparse(node)!r} (line {node.lineno})")
+                violations.append(f"{stem}: inline coordination-topology test {ast.unparse(node)!r} (line {node.lineno})")
     return violations
 
 
@@ -740,7 +738,7 @@ def _orchestrator_order_violations(trees: dict[str, ast.Module]) -> list[str]:
     return violations
 
 
-def test_coordination_routed_predicate_is_defined_once_and_never_inlined() -> None:
+def test_the_coordination_topologies_are_never_named_inline() -> None:
     assert _coord_predicate_violations(_family_trees()) == []
 
 
@@ -752,28 +750,17 @@ def test_orchestrator_calls_the_mint_between_meta_build_and_write() -> None:
     assert _orchestrator_order_violations(_family_trees()) == []
 
 
-def test_planted_control_flags_an_inlined_coordination_routed_test() -> None:
-    trees = _family_trees(
-        (
-            "mission_creation_scaffold",
-            "    coordination_routed = is_coordination_routed(",
-            "    _inline = topology in (MissionTopology.COORD, MissionTopology.LANES_WITH_COORD) and owned is None\n"
-            "    coordination_routed = is_coordination_routed(",
-        )
-    )
-    violations = _coord_predicate_violations(trees)
-    assert len(violations) == 1 and violations[0].startswith("mission_creation_scaffold: inline"), violations
-
-
-def test_planted_control_flags_a_second_coordination_routed_definition() -> None:
+def test_planted_control_flags_an_inlined_coordination_topology_test() -> None:
     trees = _family_trees(
         (
             "mission_creation_events",
-            "def _seed_coord_surface_for_create(",
-            "def is_coordination_routed() -> bool:\n    return True\n\n\ndef _seed_coord_surface_for_create(",
+            "    if not topology_mints_coordination_branch(topology):\n",
+            "    _inline = topology in (MissionTopology.COORD, MissionTopology.LANES_WITH_COORD) and owned is None\n"
+            "    if not topology_mints_coordination_branch(topology):\n",
         )
     )
-    assert _coord_predicate_violations(trees) == ["is_coordination_routed defined in ['mission_creation_decisions', 'mission_creation_events']"]
+    violations = _coord_predicate_violations(trees)
+    assert len(violations) == 1 and violations[0].startswith("mission_creation_events: inline"), violations
 
 
 def test_planted_control_flags_the_mint_called_from_the_meta_builder() -> None:
@@ -819,9 +806,10 @@ def test_planted_control_flags_an_early_protection_resolution() -> None:
 def test_planted_control_flags_an_inlined_or_of_both_members() -> None:
     trees = _family_trees(
         (
-            "mission_creation_scaffold",
-            "    coordination_routed = is_coordination_routed(",
-            "    _inline = topology is MissionTopology.COORD or topology is MissionTopology.LANES_WITH_COORD\n    coordination_routed = is_coordination_routed(",
+            "mission_creation_events",
+            "    if not topology_mints_coordination_branch(topology):\n",
+            "    _inline = topology is MissionTopology.COORD or topology is MissionTopology.LANES_WITH_COORD\n"
+            "    if not topology_mints_coordination_branch(topology):\n",
         )
     )
     violations = _coord_predicate_violations(trees)

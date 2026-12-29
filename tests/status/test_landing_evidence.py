@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from specify_cli.status.landing_evidence import LandingEvidence, LandingVerdict, landing_evidence_at_target
-from tests._support.status_seed import seed_status_rows
+from tests._support.status_seed import seed_status_rows, start_ledger
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -38,6 +38,7 @@ def _mission(tmp_path: Path, *rows: dict[str, object]) -> Path:
     feature_dir = tmp_path / "kitty-specs" / "m"
     feature_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text(json.dumps({"mission_slug": "m", "topology": "lanes"}), encoding="utf-8")
+    start_ledger(feature_dir)
     seed_status_rows(feature_dir, rows)
     return feature_dir
 
@@ -82,9 +83,8 @@ def test_only_migration_seeded_done_events_still_supply_the_date(tmp_path: Path)
     assert evidence == LandingEvidence(LandingVerdict.LANDED, merged_at="2026-08-31T00:00:01+00:00")
 
 
-def test_log_with_only_lifecycle_events_records_no_work_package(tmp_path: Path) -> None:
-    lifecycle = {"event_type": "MissionCreated", "event_id": "x", "timestamp": "2026-01-01T00:00:00+00:00", "payload": {}}
-    feature_dir = _mission(tmp_path, lifecycle)
+def test_ledger_with_only_the_creation_records_no_work_package(tmp_path: Path) -> None:
+    feature_dir = _mission(tmp_path)
 
     evidence = landing_evidence_at_target(tmp_path, feature_dir)
 
@@ -92,8 +92,12 @@ def test_log_with_only_lifecycle_events_records_no_work_package(tmp_path: Path) 
     assert not evidence.holds
 
 
-def test_missing_log_is_no_status_log(tmp_path: Path) -> None:
-    assert landing_evidence_at_target(tmp_path, _mission(tmp_path)).verdict is LandingVerdict.NO_STATUS_LOG
+def test_missing_ledger_is_no_status_log(tmp_path: Path) -> None:
+    feature_dir = tmp_path / "kitty-specs" / "m"
+    feature_dir.mkdir(parents=True)
+    (feature_dir / "meta.json").write_text(json.dumps({"mission_slug": "m", "mission_id": "01KN0EDGER0000000000000000", "topology": "lanes"}), encoding="utf-8")
+
+    assert landing_evidence_at_target(tmp_path, feature_dir).verdict is LandingVerdict.NO_STATUS_LOG
 
 
 def test_unfinished_detail_names_each_open_work_package(tmp_path: Path) -> None:

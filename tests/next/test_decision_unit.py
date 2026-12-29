@@ -24,7 +24,7 @@ from runtime.next.decision import (
     decide_next,
 )
 from specify_cli.status.models import Lane, StatusEvent
-from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import seed_status_event, start_ledger
 from tests.lane_test_utils import write_single_lane_manifest
 from tests.runtime._next_mission_scaffold import direct_on_main_meta, recorded_walk, init_git_repo
 
@@ -67,6 +67,7 @@ def feature_dir(tmp_path: Path) -> Path:
     meta = fd / "meta.json"
     meta.write_text(json.dumps(direct_on_main_meta("software-dev")), encoding="utf-8")
     record_mission_type(fd)
+    start_ledger(fd)
     return fd
 
 

@@ -22,6 +22,7 @@ event-sourced snapshot** model that WP13/IC-10 (FR-016 / SC-010) installed:
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from pathlib import Path
 from unittest.mock import patch
@@ -138,7 +139,7 @@ def _build_coord_mission(
     snapshot_subtasks: dict[str, object] | None = None,
 ) -> Path:
     """Build a coord-topology mission with a PRIMARY planning surface and a coord
-    branch whose event log already has WP01 in ``in_progress`` -- the only lane
+    branch, and a ledger that already has WP01 in ``in_progress`` -- the only lane
     from which ``in_progress -> for_review`` is a legal edge.
 
     ``roster=None`` authors NO WP frontmatter file (empty roster -> allow);
@@ -176,6 +177,8 @@ def _build_coord_mission(
 
     _git(repo, "checkout", "-b", coord_branch)
     coord_branch_dir = repo / "kitty-specs" / f"{slug}-{mid8}"
+    coord_branch_dir.mkdir()
+    shutil.copy(primary_dir / "meta.json", coord_branch_dir / "meta.json")  # one Mission, one ledger
     seed_status_rows(
         coord_branch_dir,
         [
@@ -325,8 +328,8 @@ def test_move_task_guard_uses_status_surface_parent_directory(tmp_path: Path) ->
     assert _check_unchecked_subtasks(repo, slug, "WP01", False) == []
 
 
-def test_mark_status_writes_completion_to_coord_status_partition(tmp_path: Path) -> None:
-    """mark-status reads the PRIMARY roster but writes the coord status stream."""
+def test_mark_status_reads_the_primary_roster_and_records_in_the_ledger(tmp_path: Path) -> None:
+    """mark-status reads the PRIMARY roster but writes the Mission's ledger."""
     from specify_cli.cli.commands.agent import tasks as tasks_module
     from specify_cli.coordination import resolve_status_surface
     from specify_cli.status import read_event_stream
@@ -379,7 +382,7 @@ def _build_flat_mission(
     roster: list[str],
     snapshot_subtasks: dict[str, object] | None,
 ) -> Path:
-    """Build a FLAT (single_branch) mission whose PRIMARY event log already has
+    """Build a FLAT (single_branch) mission whose ledger already has
     WP01 in ``in_progress`` and (optionally) a reduced ``subtasks`` snapshot slot.
 
     A flat mission has no coordination branch, so ``in_progress -> for_review``

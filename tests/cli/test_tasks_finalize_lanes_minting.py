@@ -4,7 +4,7 @@ Mission ``canonical-state-recovery-01M2ZE3D`` / WP01.
 
 Reproduced live (research.md): ``agent tasks finalize-tasks`` bootstraps
 canonical status -- seeding ``genesis -> planned`` events for every WP -- but
-never wrote ``lanes.json``. Once seeded, ``move-task --to doing`` would walk a
+never wrote ``lanes.json``. Once seeded, ``move-task --to in_progress`` would walk a
 WP straight from ``planned`` to ``in_progress`` with no lanes on disk to
 resolve a worktree from: a wedged, unrecoverable mission (FR-001, SC-001).
 
@@ -28,6 +28,7 @@ from specify_cli.lanes.persistence import read_lanes_json
 from specify_cli.status.lane_reader import get_all_wp_lanes, has_event_log
 from specify_cli.status.models import Lane
 from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests._support.status_seed import start_ledger
 
 pytestmark = [pytest.mark.fast, pytest.mark.regression]
 
@@ -52,6 +53,7 @@ def _build_feature_with_owned_wps(tmp_path: Path, mission_slug: str) -> Path:
         encoding="utf-8",
     )
     ensure_recorded_lifecycle(feature_dir)
+    start_ledger(feature_dir)
     (feature_dir / "tasks.md").write_text(
         "## Work Package WP01\n\nSetup work.\n\n## Work Package WP02\n\n",
         encoding="utf-8",
@@ -109,7 +111,7 @@ def test_finalize_tasks_never_seeds_events_without_lanes(
     assert events_seeded, "expected finalize-tasks to bootstrap the event log"
     assert lanes is not None, "#4758 regression: finalize-tasks seeded genesis->planned events but left lanes.json absent -- a wedged, unrecoverable mission."
 
-    # Every WP the event log knows about is planned (fresh mission) and lanes
+    # Every WP the ledger knows about is planned (fresh mission) and lanes
     # covers the same WP ids -- so a subsequent move-task has lanes to
     # resolve a worktree from instead of wedging.
     wp_lanes = get_all_wp_lanes(feature_dir)

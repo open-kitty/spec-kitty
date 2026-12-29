@@ -4,14 +4,13 @@ from __future__ import annotations
 
 import json
 import sys
-from types import SimpleNamespace
-from kernel.clock import now_utc, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 
-from specify_cli.status.read_client import StatusReadRefused, CoreReadCode
+from kernel.clock import now_utc, timedelta
 from specify_cli.status.doctor import (
     Category,
     DoctorResult,
@@ -19,12 +18,13 @@ from specify_cli.status.doctor import (
     Severity,
     check_issue_matrix,
     check_orphan_workspaces,
-    check_wp_file_reconciliation,
     check_reviewer_self_approval,
     check_sparse_checkout,
     check_stale_claims,
+    check_wp_file_reconciliation,
     run_doctor,
 )
+from specify_cli.status.read_client import CoreReadCode, StatusReadRefused
 from tests._support.ledger_harness import PredeterminedLedger
 from tests._support.served_rows import served_history
 from tests._support.status_seed import seed_status_rows, start_ledger
@@ -1186,24 +1186,28 @@ class TestDoctorCLI:
         assert result_custom.exit_code == 1
 
 
-def _mission_the_services_do_not_know(tmp_path: Path) -> Path:
+def _mission_whose_ledger_cannot_be_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     mission_dir = tmp_path / "kitty-specs" / "034-test"
     (mission_dir / "tasks").mkdir(parents=True)
-    (mission_dir / "meta.json").write_text(json.dumps({"mission_id": "01KV0S99CCCCCCCCCCCCCCCCCC", "mission_slug": "034-test"}), encoding="utf-8")
     _create_wp_prompt(mission_dir, "WP01")
+
+    def refuse(_feature_dir: Path) -> None:
+        raise StatusReadRefused(CoreReadCode.LEDGER_UNREADABLE, "the ledger could not be read")
+
+    monkeypatch.setattr("specify_cli.status.doctor.has_event_log", refuse)
     return mission_dir
 
 
-def test_a_refused_status_read_is_one_error_and_leaves_the_independent_checks(tmp_path: Path) -> None:
+def test_a_refused_status_read_is_one_error_and_leaves_the_independent_checks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The history-dependent checks say nothing rather than reading a refusal as an empty history (#5924)."""
-    mission_dir = _mission_the_services_do_not_know(tmp_path)
+    mission_dir = _mission_whose_ledger_cannot_be_read(tmp_path, monkeypatch)
     (mission_dir / "spec.md").write_text("Fixes #5924.\n", encoding="utf-8")
     (mission_dir / "plan.md").write_text("---\nagent: first\nagent: second\n---\n", encoding="utf-8")
 
     result = run_doctor(mission_dir, "034-test", tmp_path)
 
     assert [f.category for f in result.findings] == [Category.EVENT_LOG_ERROR, Category.ISSUE_MATRIX, Category.DUPLICATE_FRONTMATTER_KEY]
-    assert "MISSION_LEDGER_NOT_FOUND" in result.findings[0].message
+    assert "STATUS_LEDGER_UNREADABLE" in result.findings[0].message
     assert result.has_errors
 
 

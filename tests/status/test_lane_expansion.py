@@ -1,7 +1,8 @@
 """Scope: lane expansion unit tests — no real git or subprocesses."""
 
 import pytest
-from specify_cli.task_utils import LANES, LANE_ALIASES, ensure_lane, TaskCliError
+
+from specify_cli.task_utils import LANES, TaskCliError, ensure_lane
 
 pytestmark = pytest.mark.fast
 
@@ -14,26 +15,10 @@ class TestLaneExpansion:
         assert LANES == ("planned", "claimed", "in_progress", "for_review", "in_review", "approved", "done", "blocked", "canceled")
 
     def test_doing_not_in_lanes(self):
-        """'doing' is an alias, not a canonical lane value."""
-        # Arrange / Act — module-level constant
-        # Assert
+        """'doing' is not a lane, and naming it is refused."""
         assert "doing" not in LANES
-
-    def test_doing_in_aliases(self):
-        """'doing' alias maps to 'in_progress' in LANE_ALIASES."""
-        # Arrange / Act — module-level constant
-        # Assert
-        assert "doing" in LANE_ALIASES
-        assert LANE_ALIASES["doing"] == "in_progress"
-
-    def test_ensure_lane_doing_resolves(self):
-        """ensure_lane('doing') expands to 'in_progress'."""
-        # Arrange
-        alias = "doing"
-        # Assumption check
-        assert alias in LANE_ALIASES
-        # Act / Assert
-        assert ensure_lane(alias) == "in_progress"
+        with pytest.raises(TaskCliError, match="Invalid lane"):
+            ensure_lane("doing")
 
     def test_ensure_lane_claimed_valid(self):
         """ensure_lane('claimed') returns 'claimed' unchanged."""
@@ -94,7 +79,7 @@ class TestLaneExpansion:
     def test_ensure_lane_case_insensitive(self):
         """ensure_lane normalises input to lowercase before resolving."""
         # Arrange
-        inputs = [("DOING", "in_progress"), ("Planned", "planned"), ("BLOCKED", "blocked")]
+        inputs = [("IN_PROGRESS", "in_progress"), ("Planned", "planned"), ("BLOCKED", "blocked")]
         # Assumption check
         assert len(inputs) == 3
         # Act / Assert
@@ -104,7 +89,7 @@ class TestLaneExpansion:
     def test_ensure_lane_strips_whitespace(self):
         """ensure_lane strips surrounding whitespace before resolving."""
         # Arrange
-        inputs = [("  doing  ", "in_progress"), (" planned ", "planned")]
+        inputs = [("  in_progress  ", "in_progress"), (" planned ", "planned")]
         # Assumption check
         assert len(inputs) == 2
         # Act / Assert
@@ -116,7 +101,7 @@ class TestLaneExpansion:
         # Arrange
         bad = "invalid_lane"
         # Assumption check
-        assert bad not in LANES and bad not in LANE_ALIASES
+        assert bad not in LANES
         # Act / Assert
         with pytest.raises(TaskCliError, match="Invalid lane"):
             ensure_lane(bad)

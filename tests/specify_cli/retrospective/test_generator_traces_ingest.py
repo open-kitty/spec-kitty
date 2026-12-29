@@ -19,6 +19,8 @@ public reader, so the test exercises generator + writer end-to-end via the CLI.
 
 from __future__ import annotations
 
+from tests._support.status_seed import seed_status_rows
+
 import json
 from pathlib import Path
 from unittest.mock import patch
@@ -35,10 +37,10 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 RUNNER = CliRunner()
 
 # A real-format ULID mission_id (26 chars, Crockford base32).
-_MISSION_ID = "01KW4V6CXTRACERINGEST0WP04Z"[:26]
-_MISSION_ID_NOENT = "01KW4V6CXNOENTITYGOVWIRE0AA"[:26]
-_MISSION_ID_ENT = "01KW4V6CXHASENTITYDATAMOD0B"[:26]
-_MISSION_ID_BAD = "01KW4V6CXMALFORMEDTRACER0CC"[:26]
+_MISSION_ID = "01KW4V6CXTRACER1NGEST0WP04"
+_MISSION_ID_NOENT = "01KW4V6CXN0ENT1TYG0VW1RE0A"
+_MISSION_ID_ENT = "01KW4V6CXHASENT1TYDATAM0D0"
+_MISSION_ID_BAD = "01KW4V6CXMA1F0RMEDTRACER0C"
 _TRACER_TEMPLATES = Path(__file__).parents[3] / "src/specify_cli/assets/templates/mission-tracer-files"
 
 
@@ -191,7 +193,7 @@ def _seed_mission(
         ev = dict(raw)
         ev["feature_slug"] = slug
         events.append(ev)
-    (feature_dir / "status.events.jsonl").write_text("\n".join(json.dumps(e) for e in events) + "\n", encoding="utf-8")
+    seed_status_rows(feature_dir, events)
 
     if write_data_model:
         (feature_dir / "data-model.md").write_text("# Data Model\n\nEntities.\n", encoding="utf-8")

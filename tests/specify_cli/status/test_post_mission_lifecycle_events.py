@@ -125,7 +125,8 @@ def _recorded(ledger: PredeterminedLedger) -> list[Any]:
 @pytest.fixture()
 def merged(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> Path:
     predetermined_ledger.started(MISSION_ID)
-    feature_dir = _merged_mission(tmp_path, merged_at="2026-04-03T10:00:00+00:00")
+    feature_dir = tmp_path / "kitty-specs" / "070-merged"
+    _write_meta(feature_dir, merged_at="2026-04-03T10:00:00+00:00")
     record_mission_type(feature_dir)
     return feature_dir
 
@@ -179,7 +180,9 @@ def test_post_mission_facts_on_an_unfinished_mission_are_refused_before_any_writ
 # ---------------------------------------------------------------------------
 
 
-def test_merged_mission_is_archived_without_reopen(merged: Path) -> None:
+def test_merged_mission_is_archived_without_reopen(tmp_path: Path) -> None:
+    merged = _merged_mission(tmp_path, merged_at="2026-04-03T10:00:00+00:00")
+
     result = derive_mission_lifecycle(merged, now=datetime(2026, 5, 20, 12, 0, tzinfo=UTC))
 
     assert (result.state, result.surface_state, result.post_mission_events, result.last_follow_up_at) == ("archived", None, (), None)
@@ -195,11 +198,13 @@ def test_a_served_reopen_makes_a_merged_mission_actionable(merged: Path, predete
     assert [event["event_type"] for event in result.post_mission_events] == [MISSION_REOPENED]
 
 
-def test_remerge_after_reopen_drops_reopened_state(merged: Path, predetermined_ledger: PredeterminedLedger) -> None:
-    predetermined_ledger.serve("mission_history", MISSION_ID, served_history(MISSION_ID, [_reopened("2026-04-10T10:00:00+00:00")]))
-    _write_meta(merged, merged_at="2026-04-15T10:00:00+00:00")
+def test_remerge_after_reopen_drops_reopened_state(tmp_path: Path) -> None:
+    merged = _merged_mission(tmp_path, merged_at="2026-04-03T10:00:00+00:00")
+    record_mission_type(merged)
+    emit_mission_reopened(merged, tmp_path, mission_slug=merged.name, reason="critical regression", reopened_by="operator")
+    _write_meta(merged, merged_at="2099-04-15T10:00:00+00:00")  # merged again, after the re-open recorded just now
 
-    result = derive_mission_lifecycle(merged, now=datetime(2026, 5, 20, 12, 0, tzinfo=UTC))
+    result = derive_mission_lifecycle(merged, now=datetime(2099, 5, 20, 12, 0, tzinfo=UTC))
 
     assert (result.state, result.surface_state) == ("archived", None)
     assert len(result.post_mission_events) == 1, "the re-open stays in the history"
@@ -228,7 +233,9 @@ def test_a_mission_with_no_ledger_has_no_post_mission_rows(merged: Path) -> None
 
 
 def _canonical_post_mission_events(tmp_path: Path, ledger: PredeterminedLedger) -> list[dict[str, Any]]:
-    feature_dir = _merged_mission(tmp_path, merged_at="2026-04-03T10:00:00+00:00")
+    ledger.started(MISSION_ID)
+    feature_dir = tmp_path / "kitty-specs" / "070-merged"
+    _write_meta(feature_dir, merged_at="2026-04-03T10:00:00+00:00")
     served = [_reopened("2026-05-01T10:00:00+00:00"), _followed_up("2026-05-02T10:00:00+00:00", sha="e" * 40)]
     ledger.serve("mission_history", MISSION_ID, served_history(MISSION_ID, served))
     return list(derive_mission_lifecycle(feature_dir).post_mission_events)
@@ -352,23 +359,18 @@ def test_follow_up_unknown_type_raises(tmp_path: Path) -> None:
         )
 
 
-def test_derive_from_lane_returns_genesis_when_wp_state_lacks_lane(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # emit._derive_from_lane: a reduced WP state present but carrying no
-    # ``lane`` key falls back to GENESIS rather than raising.
+def test_derive_from_lane_returns_genesis_when_wp_state_lacks_lane(tmp_path: Path) -> None:
+    """A served work package that never moved carries no ``lane``: it derives GENESIS, never an error."""
     from specify_cli.status import emit as emit_mod
-    from specify_cli.status.models import Lane as _Lane
     from specify_cli.status.models import StatusSnapshot
 
-    feature_dir = _merged_mission(tmp_path, merged_at="2026-04-03T10:00:00+00:00")
-
-    lan_eless_snapshot = StatusSnapshot(
-        mission_slug=feature_dir.name,
+    without_lane = StatusSnapshot(
+        mission_slug="070-merged",
         materialized_at="2026-05-08T10:00:00+00:00",
         event_count=1,
         last_event_id="01TESTNOLANE0000000000001",
-        work_packages={"WP01": {"actor": "claude"}},  # no "lane" key
+        work_packages={"WP01": {"actor": "claude"}},
         summary={},
     )
-    monkeypatch.setattr(emit_mod._reducer, "reduce", lambda _events: lan_eless_snapshot)
 
-    assert emit_mod._derive_from_lane(feature_dir, "WP01") == str(_Lane.GENESIS)
+    assert emit_mod._derive_from_lane(tmp_path, "WP01", snapshot=without_lane) == str(Lane.GENESIS)

@@ -21,7 +21,6 @@ from specify_cli.audit.models import BLOCKER_CODES
 from specify_cli.cli.commands import doctor
 from specify_cli.context.mission_resolver import tracked_mission_paths
 from specify_cli.mission_metadata import baseline_slug_fields
-from specify_cli.status import materialize_snapshot, materialize_to_json
 
 pytestmark = [pytest.mark.git_repo]
 
@@ -51,8 +50,7 @@ def _write(repo: Path, slug: str = SLUG, *, meta: dict[str, Any] | None = None, 
     (folder / "decisions").mkdir(parents=True)
     (folder / "meta.json").write_text(json.dumps(meta if meta is not None else _meta(slug)), encoding="utf-8")
     (folder / "status.events.jsonl").write_text("", encoding="utf-8")
-    snapshot = materialize_snapshot(folder)  # the snapshot the reducer derives, so no SNAPSHOT_DRIFT
-    (folder / "status.json").write_text(materialize_to_json(snapshot), encoding="utf-8")
+    (folder / "status.json").write_text(json.dumps({"mission_slug": slug, "work_packages": {}}), encoding="utf-8")
     (folder / "decisions" / "index.json").write_text("{}\n", encoding="utf-8")
     for name in extra:
         (folder / name).write_text("x\n", encoding="utf-8")

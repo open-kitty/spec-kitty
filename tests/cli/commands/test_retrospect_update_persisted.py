@@ -48,7 +48,7 @@ from tests.cli.commands.test_retrospect import (
     _make_minimal_gen_record,
     _setup_project,
     _write_kitty_meta,
-    _write_status_events_all_done,
+    _record_wp01_in_ledger,
     sent_rows,
 )
 
@@ -90,7 +90,7 @@ def _seed_and_invoke_update(tmp_path: Path, *, emit_captured_replacement: MagicM
     repo_root, _missions_dir, kitty_specs_dir = _setup_project(tmp_path)
     feature_dir = kitty_specs_dir / MISSION_SLUG_COMPLETED
     _write_kitty_meta(feature_dir, MISSION_ID_COMPLETED, MISSION_SLUG_COMPLETED)
-    _write_status_events_all_done(feature_dir, MISSION_SLUG_COMPLETED)
+    _record_wp01_in_ledger(feature_dir, MISSION_SLUG_COMPLETED, "done")
     record_mission_type(feature_dir)
 
     record_path = write_gen_record(_legacy_record_with_gap(), mode="overwrite", repo_root=repo_root)

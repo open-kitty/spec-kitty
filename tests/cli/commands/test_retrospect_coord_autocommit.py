@@ -18,6 +18,9 @@ generator fault is injected where no real coord fixture reaches the branch.
 
 from __future__ import annotations
 
+from tests._support.served_rows import serve_done_work_package
+from tests._support.mission_definition import ensure_recorded_lifecycle
+
 import json
 from pathlib import Path
 from typing import Any
@@ -27,13 +30,7 @@ import pytest
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.retrospect import app as retrospect_app
-from specify_cli.coordination.surface_resolver import resolve_status_surface
-from specify_cli.coordination.workspace import CoordinationWorkspace
-from specify_cli.status.emit import emit_status_transition
-from specify_cli.status.models import TransitionRequest
 from tests._support.events_stub import StubbedEvents
-from tests._support.landing import LANDED
-from tests._support.mission_definition import record_without_guards
 from tests.cli.commands.test_retrospect import sent_rows
 from tests.terminus.conftest import CoordMission, build_coord_mission
 from tests.terminus.conftest import _git_out as git_out
@@ -47,37 +44,18 @@ _COMPLETED_AT = "2026-04-27T09:00:00+00:00"
 _WINDOW = ["--since", "2026-04-01", "--until", "2026-05-31"]
 
 
-def _completed_coord_mission(tmp_path: Path, events: StubbedEvents, *, target_branch: str = "main") -> tuple[CoordMission, Path]:
-    """A coord mission whose only WP is ``done`` on the coordination branch; returns (mission, coord worktree)."""
+def _completed_coord_mission(tmp_path: Path, events: StubbedEvents, *, target_branch: str = "main") -> CoordMission:
+    """A coordination Mission whose only work package is ``done`` in its ledger."""
     mission = build_coord_mission(tmp_path, target_branch=target_branch)
-    events.read.serve_ledger(mission.mission_id)  # MissionCreated started the Mission's ledger
+    serve_done_work_package(events.read, mission.mission_id)
     repo = mission.repo
     (repo / ".kittify").mkdir(exist_ok=True)
     (repo / ".kittify" / "config.yaml").write_text("auto_commit: true\n", encoding="utf-8")
-    # The history below is only read here, so the recorded lifecycle asks for no implementation or review evidence.
-    record_without_guards(mission.feature_dir, ("implementation-ready", "review-independent"))
+    ensure_recorded_lifecycle(mission.feature_dir)
     git_out(repo, "add", "--", ".kittify", str(mission.feature_dir))
     git_out(repo, "commit", "-q", "-m", "chore: enable auto-commit, record the definition")
 
-    surface = resolve_status_surface(repo, mission.slug)
-    coord_root = CoordinationWorkspace.worktree_path(repo, mission.slug, mission.mid8)
-    assert surface.is_relative_to(coord_root), f"fixture must put the canonical event log in the coord worktree: {surface}"
-    emit_status_transition(
-        TransitionRequest(
-            feature_dir=surface.parent,
-            wp_id="WP01",
-            to_lane="done",
-            actor="reviewer-renata",
-            evidence=_DONE_EVIDENCE,
-            incorporation=LANDED,
-            mission_slug=mission.slug,
-            repo_root=repo,
-        ),
-        fan_out=False,
-    )
-    git_out(coord_root, "add", "--", f"kitty-specs/{mission.slug}/status.events.jsonl")
-    git_out(coord_root, "commit", "-q", "-m", "chore: WP01 done")
-    return mission, coord_root
+    return mission
 
 
 def _run(repo: Path, monkeypatch: pytest.MonkeyPatch, *args: str) -> Any:
@@ -88,13 +66,6 @@ def _run(repo: Path, monkeypatch: pytest.MonkeyPatch, *args: str) -> Any:
 def _run_create(repo: Path, slug: str, monkeypatch: pytest.MonkeyPatch) -> tuple[int, str, str]:
     result = _run(repo, monkeypatch, "create", "--mission", slug)
     return result.exit_code, result.stdout, result.stderr
-
-
-def _logs(mission: CoordMission, coord_root: Path) -> tuple[str, str]:
-    """The primary checkout's and the coordination worktree's ``status.events.jsonl`` as they are now."""
-    events_rel = f"kitty-specs/{mission.slug}/status.events.jsonl"
-    primary, coord = mission.repo / events_rel, coord_root / events_rel
-    return (primary.read_text(encoding="utf-8") if primary.exists() else "", coord.read_text(encoding="utf-8") if coord.exists() else "")
 
 
 def _register_for_backfill(mission: CoordMission) -> None:
@@ -110,13 +81,12 @@ def _register_for_backfill(mission: CoordMission) -> None:
 def test_create_commits_the_record_on_an_unprotected_target_and_sends_the_row(
     tmp_path: Path, canonical_home: None, monkeypatch: pytest.MonkeyPatch, stubbed_events: StubbedEvents
 ) -> None:
-    mission, coord_root = _completed_coord_mission(tmp_path, stubbed_events, target_branch=_UNPROTECTED_TARGET)
+    mission = _completed_coord_mission(tmp_path, stubbed_events, target_branch=_UNPROTECTED_TARGET)
     repo = mission.repo
     record_rel = f"kitty-specs/{mission.slug}/retrospective.yaml"
     message = f"chore(retrospective): author retrospective for {mission.slug}"
     target_before = git_out(repo, "rev-parse", _UNPROTECTED_TARGET)
     coord_before = git_out(repo, "rev-parse", mission.coord_branch)
-    logs_before = _logs(mission, coord_root)
 
     exit_code, stdout, stderr = _run_create(repo, mission.slug, monkeypatch)
 
@@ -134,13 +104,12 @@ def test_create_commits_the_record_on_an_unprotected_target_and_sends_the_row(
     # #5868: the row records the repository-relative path (not the absolute record_path stdout echoes).
     assert captured["record_path"] == record_rel
     assert git_out(repo, "rev-parse", mission.coord_branch) == coord_before
-    assert _logs(mission, coord_root) == logs_before
 
 
 def test_create_on_a_protected_target_warns_about_the_record(
     tmp_path: Path, canonical_home: None, monkeypatch: pytest.MonkeyPatch, stubbed_events: StubbedEvents
 ) -> None:
-    mission, coord_root = _completed_coord_mission(tmp_path, stubbed_events)
+    mission = _completed_coord_mission(tmp_path, stubbed_events)
     repo = mission.repo
     record_rel = f"kitty-specs/{mission.slug}/retrospective.yaml"
     main_before = git_out(repo, "rev-parse", "main")
@@ -168,14 +137,13 @@ def test_create_on_a_protected_target_warns_about_the_record(
 def test_backfill_commits_the_record_and_sends_the_captured_row(
     tmp_path: Path, canonical_home: None, monkeypatch: pytest.MonkeyPatch, stubbed_events: StubbedEvents
 ) -> None:
-    mission, coord_root = _completed_coord_mission(tmp_path, stubbed_events, target_branch=_UNPROTECTED_TARGET)
+    mission = _completed_coord_mission(tmp_path, stubbed_events, target_branch=_UNPROTECTED_TARGET)
     repo = mission.repo
     _register_for_backfill(mission)
     record_rel = f"kitty-specs/{mission.slug}/retrospective.yaml"
     message = f"chore(retrospective): backfill retrospective for {mission.slug}"
     target_before = git_out(repo, "rev-parse", _UNPROTECTED_TARGET)
     coord_before = git_out(repo, "rev-parse", mission.coord_branch)
-    logs_before = _logs(mission, coord_root)
 
     result = _run(repo, monkeypatch, "backfill", *_WINDOW)
 
@@ -189,15 +157,14 @@ def test_backfill_commits_the_record_and_sends_the_captured_row(
     assert git_out(repo, "log", "--format=%s", f"{target_before}..{_UNPROTECTED_TARGET}") == message
     assert git_out(repo, "show", "--name-only", "--format=", _UNPROTECTED_TARGET) == record_rel
     assert git_out(repo, "rev-parse", mission.coord_branch) == coord_before
-    assert _logs(mission, coord_root) == logs_before
 
 
 def test_backfill_emit_skipped_sends_a_skipped_row(tmp_path: Path, canonical_home: None, monkeypatch: pytest.MonkeyPatch, stubbed_events: StubbedEvents) -> None:
-    mission, coord_root = _completed_coord_mission(tmp_path, stubbed_events, target_branch=_UNPROTECTED_TARGET)
+    mission = _completed_coord_mission(tmp_path, stubbed_events, target_branch=_UNPROTECTED_TARGET)
     repo = mission.repo
     assert _run(repo, monkeypatch, "create", "--mission", mission.slug).exit_code == 0
     _register_for_backfill(mission)
-    logs_before = _logs(mission, coord_root)
+    coord_before = git_out(repo, "rev-parse", mission.coord_branch)
 
     result = _run(repo, monkeypatch, "backfill", "--emit-skipped", *_WINDOW)
 
@@ -206,7 +173,7 @@ def test_backfill_emit_skipped_sends_a_skipped_row(tmp_path: Path, canonical_hom
     assert skip["reason"] == "already_exists"
     (row,) = sent_rows(stubbed_events, "RetrospectiveSkipped")
     assert (row["mission_id"], row["skip_reason"]) == (mission.mission_id, "backfill_skip: already_exists")
-    assert _logs(mission, coord_root) == logs_before
+    assert git_out(repo, "rev-parse", mission.coord_branch) == coord_before
 
 
 @pytest.mark.parametrize(
@@ -218,10 +185,10 @@ def test_backfill_emit_failures_sends_a_failed_row(
     tmp_path: Path, canonical_home: None, monkeypatch: pytest.MonkeyPatch, stubbed_events: StubbedEvents, fault: Exception, category: str
 ) -> None:
     """Injected: no real coord mission makes the deterministic generator fail."""
-    mission, coord_root = _completed_coord_mission(tmp_path, stubbed_events, target_branch=_UNPROTECTED_TARGET)
+    mission = _completed_coord_mission(tmp_path, stubbed_events, target_branch=_UNPROTECTED_TARGET)
     repo = mission.repo
     _register_for_backfill(mission)
-    logs_before = _logs(mission, coord_root)
+    coord_before = git_out(repo, "rev-parse", mission.coord_branch)
 
     with patch("specify_cli.cli.commands.retrospect.generate_retrospective", side_effect=fault):
         result = _run(repo, monkeypatch, "backfill", "--emit-failures", *_WINDOW)
@@ -231,4 +198,4 @@ def test_backfill_emit_failures_sends_a_failed_row(
     assert failure["failure_category"] == category
     (row,) = sent_rows(stubbed_events, "RetrospectiveCaptureFailed")
     assert (row["mission_id"], row["failure_category"]) == (mission.mission_id, category)
-    assert _logs(mission, coord_root) == logs_before
+    assert git_out(repo, "rev-parse", mission.coord_branch) == coord_before

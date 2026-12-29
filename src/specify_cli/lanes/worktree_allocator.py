@@ -50,7 +50,7 @@ from specify_cli.lanes.consolidation import (
     _complete_merge_after_target_owned_resolution,
     _ephemeral_merge_driver_activation,
     make_merge_env,
-    keep_receiving_status_snapshots,
+    keep_receiving_status_files,
 )
 from specify_cli.lanes.lane_checkout import LaneCheckoutRequest, LaneCheckoutRoute, lane_mission_dir_name, open_lane_checkout
 from specify_cli.lanes.lane_tip import AbsorptionUnsupported, is_absorbed, read_tip, record_tip, tip_ref
@@ -1639,11 +1639,10 @@ def _merge_recorded_planning_commit(
     if is_ancestor.returncode == 0:
         return
     # #2709/#2711 self-heal: ``spec-kitty init`` writes the ``.gitattributes``
-    # mapping (e.g. ``kitty-specs/**/status.events.jsonl merge=spec-kitty-
-    # event-log``) but cannot always register the matching git-config driver
+    # mapping (e.g. ``kitty-specs/**/meta.json merge=spec-kitty-meta``) but cannot always register the matching git-config driver
     # definitions at init time (the project may not be a git repo yet). Without
     # the git-config half, a divergent-on-both-sides bookkeeping file
-    # (status.events.jsonl, meta.json, traces/*.md, ...) falls back to a plain
+    # (meta.json, traces/*.md, ...) falls back to a plain
     # 3-way merge and conflicts here instead of reconciling via its custom
     # driver. Mirrors ``auto_rebase.attempt_auto_rebase``'s identical self-heal
     # call (performed inside the activation context manager below).
@@ -1655,20 +1654,16 @@ def _merge_recorded_planning_commit(
     # worktree's checked-out tree may carry no committed ``.gitattributes`` at
     # all (fresh repos, projects initialized before the mapping landed, or a
     # lane base cut before the commit that added it). Without an active
-    # mapping, the add/add collision this merge is EXPECTED to produce on the
-    # append-only ``status.events.jsonl`` (a lone finalize-tasks bootstrap event
-    # on the lane side against the full specify/plan history on the planning
-    # side, both added after a merge-base that predates the file) is not
-    # union-merged by the ``spec-kitty-event-log`` driver — it surfaces as a
-    # raw git conflict the operator must splice by hand. Activate the driver
+    # mapping, a bookkeeping file both sides added surfaces as a raw git conflict
+    # the operator must splice by hand. Activate the driver
     # attribute mappings ephemerally for exactly this merge — the same
     # ``_ephemeral_merge_driver_activation`` the squash mission→target merge
-    # uses — so the union drivers fire regardless of what the branch committed.
+    # uses — so the drivers fire regardless of what the branch committed.
     # The seeding is torn down before returning (never persisted into a later
     # ``auto_rebase`` — the #2709/#2711 regression), and a genuinely conflicting
     # tree still fails closed below.
     # Issue #87: the registered drivers invoke bare ``spec-kitty ...`` (e.g.
-    # ``merge-driver-event-log``), so the merge subprocess must resolve that
+    # ``merge-driver-meta``), so the merge subprocess must resolve that
     # name to the RUNNING CLI, not to whatever the ambient PATH happens to
     # carry — an agent harness / CI wrapper may not have this CLI on PATH at
     # all. Route through the pipeline's single env authority (AC-F1).
@@ -1783,7 +1778,7 @@ def _auto_resolve_dependency_merge(
     try:
         if _complete_merge_after_target_owned_resolution(worktree_path, env):
             return True
-        if not keep_receiving_status_snapshots(worktree_path, env):
+        if not keep_receiving_status_files(worktree_path, env):
             return False
     except RuntimeError:
         return False

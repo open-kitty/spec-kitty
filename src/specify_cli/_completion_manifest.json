@@ -613,11 +613,6 @@
    "hidden": true,
    "deprecated": false
   },
-  "merge-driver-event-log": {
-   "help": "Merge ``status.events.jsonl`` conflict inputs using event-log semantics.",
-   "hidden": true,
-   "deprecated": false
-  },
   "merge-driver-issue-matrix": {
    "help": "Row-aware, 3-way merge of ``issue-matrix.json``; write result to ``ours`` (FR-008).",
    "hidden": true,

@@ -108,40 +108,32 @@ def test_r2_declared_branch_exists_worktree_absent_composes(tmp_path: Path) -> N
 
 
 # ---------------------------------------------------------------------------
-# R2' — declared + materialized root, mission dir absent (coord-EMPTY) →
-# Option B: PRIMARY fallback + loud warning (mission 01KVN754 / WP04; ADR
-# 2026-06-19-1 amended). The historical hard-fail here was the routine-workaround
-# trap; coord-empty now resolves primary loudly so liveness is preserved and the
-# staleness risk is observable. (coord-DELETED stays hard-fail — R3 below.)
+# R2' — declared + materialized root, mission dir absent (coord-EMPTY) → the
+# coordination branch, as in R2: nothing is seeded there, and nothing falls back
+# to the PRIMARY directory. (coord-DELETED stays hard-fail — R3 below.)
 # ---------------------------------------------------------------------------
 
 
-def test_r2prime_materialized_root_missing_dir_declares_pre_seed_fallback(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
-    """R2' after ADR 2026-11-06-2 (Mission lane-worktree-model-hardening WP05).
+def _composed(repo_root: Path) -> Path:
+    return repo_root / ".worktrees" / f"{_MISSION}-{_MID8}-coord" / "kitty-specs" / f"{_MISSION}-{_MID8}" / "status.events.jsonl"
 
-    The coordination branch holds no log for the Mission yet (pre-seed), so the read door
-    declares the write-checkout fallback on the surface (``fallback_reason``) instead of the
-    former loud log WARNING; the legacy projection still resolves the PRIMARY log.
-    """
+
+def test_r2prime_materialized_root_missing_dir_names_the_coordination_branch(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     from specify_cli.status.read_surface import StatusReadSource, resolve_status_read
 
     repo_root = tmp_path / "repo"
     _init_repo(repo_root)
     _git(repo_root, "branch", _COORD_BRANCH)
-    feature_dir = _seed_primary_meta(repo_root, coordination_branch=_COORD_BRANCH, topology="lanes_with_coord")
+    _seed_primary_meta(repo_root, coordination_branch=_COORD_BRANCH, topology="lanes_with_coord")
     # Coord worktree root exists but lacks the mission dir.
-    coord_root = repo_root / ".worktrees" / f"{_MISSION}-{_MID8}-coord"
-    coord_root.mkdir(parents=True)
+    (repo_root / ".worktrees" / f"{_MISSION}-{_MID8}-coord").mkdir(parents=True)
 
     surface = resolve_status_read(repo_root, _MISSION)
     with caplog.at_level(logging.WARNING, logger="specify_cli.coordination.surface_resolver"):
         result = resolve_status_surface(repo_root, _MISSION)
 
-    # Option B kept: resolve the PRIMARY surface, do not hard-fail.
-    assert result == feature_dir / "status.events.jsonl"
-    # The fallback is declared on the surface, not logged (FR-004).
-    assert surface.source is StatusReadSource.WRITE_CHECKOUT
-    assert surface.fallback_reason and "pre-seed" in surface.fallback_reason
+    assert result == _composed(repo_root)
+    assert surface.source is StatusReadSource.COORD_BRANCH_REF
     assert not [r for r in caplog.records if r.levelno == logging.WARNING]
 
 
@@ -179,15 +171,13 @@ def test_r3_never_falls_back_to_primary(tmp_path: Path) -> None:
 
 
 def test_r3_distinct_from_r2prime(tmp_path: Path) -> None:
-    """R3 (branch DELETED) hard-fails CoordinationBranchDeleted — data loss; R2'
-    (branch exists, coord root materialized-but-empty) resolves PRIMARY loudly
-    (Option B, mission 01KVN754). The two coord fail-closed states are distinct:
-    deleted = hard-fail, empty = loud primary fallback."""
+    """R3 (branch DELETED) hard-fails ``CoordinationBranchDeleted``; R2' (branch exists, root
+    materialized but empty) resolves. The two states are distinct."""
     repo_root = tmp_path / "repo"
     _init_repo(repo_root)
-    feature_dir = _seed_primary_meta(repo_root, coordination_branch=_COORD_BRANCH)
+    _seed_primary_meta(repo_root, coordination_branch=_COORD_BRANCH)
 
-    # R3: branch absent → hard-fail (never a silent OR loud primary fallback).
+    # R3: branch absent → hard-fail (never a primary fallback).
     with pytest.raises(CoordinationBranchDeleted):
         resolve_status_surface(repo_root, _MISSION)
 
@@ -195,9 +185,7 @@ def test_r3_distinct_from_r2prime(tmp_path: Path) -> None:
     _git(repo_root, "branch", _COORD_BRANCH)
     coord_root = repo_root / ".worktrees" / f"{_MISSION}-{_MID8}-coord"
     coord_root.mkdir(parents=True)
-    # R2' no longer raises — Option B resolves the primary surface.
-    result = resolve_status_surface(repo_root, _MISSION)
-    assert result == feature_dir / "status.events.jsonl"
+    assert resolve_status_surface(repo_root, _MISSION) == _composed(repo_root)
 
 
 # ---------------------------------------------------------------------------

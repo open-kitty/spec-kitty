@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from tests._support.served_rows import state_mission_ledger
 import typer
 from rich.console import Console
 
@@ -180,6 +181,8 @@ def test_json_output_reports_no_notice(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_persisting_a_rewrite_writes_code_change_to_its_task_file(tmp_path: Path) -> None:
     task = tmp_path / "tasks" / "WP01-docs.md"
     task.parent.mkdir()
+    (tmp_path / "meta.json").write_text('{"mission_id": "01KNXQSBGG0000000000000002"}', encoding="utf-8")
+    state_mission_ledger(tmp_path)
     task.write_text("---\nwork_package_id: WP01\ntitle: Docs\nexecution_mode: planning_artifact\nowned_files: [docs/a.md]\n---\n\n# WP01\n", encoding="utf-8")
     meta, body = read_wp_frontmatter(task)
 

@@ -237,7 +237,7 @@ def build_mission(
 # ---------------------------------------------------------------------------
 
 SLUG = "demo-mission"
-MISSION_ID = "01DEMOMISSION00000000000A"
+MISSION_ID = "01DEM0M1SS10N000000000000A"
 OTHER_SLUG = "other-mission"
 OTHER_ID = "01OTHERMISSION0000000000B"
 LANE_BRANCH = "kitty/mission-demo-mission-lane-a"

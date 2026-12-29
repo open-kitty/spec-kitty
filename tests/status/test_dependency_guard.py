@@ -7,7 +7,6 @@ Spec US4, FR-012..FR-014, C-004, C-005, NFR-002, NFR-004; contract
 
 from __future__ import annotations
 
-import ast
 import json
 import logging
 import subprocess
@@ -23,9 +22,7 @@ from pydantic import ValidationError
 
 import specify_cli.coordination.status_transition as status_transition_module
 import specify_cli.status.emit as emit_module
-import specify_cli.status.reducer as reducer_module
 import specify_cli.status.transition_pipeline as pipeline_module
-from tests._support.status_seed import seed_status_events
 from specify_cli.coordination.status_transition import (
     emit_status_transition_batch_transactional,
     emit_status_transition_transactional,
@@ -36,16 +33,17 @@ from specify_cli.status.dependency_verdict import UNRESOLVABLE_MARKER, readiness
 from specify_cli.status.emit import TransitionError, emit_status_transition, emit_status_transition_batch
 from specify_cli.status.locking import feature_status_lock
 from specify_cli.status.models import GuardContext, Lane, StatusEvent, StatusSnapshot, TransitionRequest
-from specify_cli.status.reducer import reduce
+from specify_cli.status.reducer import materialize_snapshot
 from specify_cli.status.store import read_events
 from specify_cli.status.transition_context import TransitionContext
 from specify_cli.status.transition_pipeline import prepare_transition
 from specify_cli.status.transitions import validate_transition
 from specify_cli.status.validate import validate_transition_legality
 from specify_cli.status.wp_metadata import WPMetadata
-from tests._support.status_seed import seed_status_event
-from tests.status.conftest import seed_wp_to_planned
 from tests._support.mission_definition import foundation_lifecycle, record_mission_type
+from tests._support.served_rows import state_mission_ledger
+from tests._support.status_seed import seed_status_event, seed_status_events
+from tests.status.conftest import seed_wp_to_planned
 
 #: The lifecycle these moves are decided by: the foundation work-package lifecycle the pinned software-dev records.
 LIFECYCLE = foundation_lifecycle()
@@ -289,7 +287,7 @@ class TestPipelineThreadsReadiness:
 class TestVerdictHelpers:
     def test_readiness_from_snapshot_no_declared_deps_is_a_satisfied_verdict(self, feature_dir: Path) -> None:
         _dependent_pair(feature_dir)
-        snapshot = reduce(read_events(feature_dir))
+        snapshot = materialize_snapshot(feature_dir)
         verdict = readiness_from_snapshot(snapshot, "WP01", ())
         assert verdict is not None
         assert verdict.satisfied is True
@@ -410,6 +408,7 @@ class TestVerdictHelpers:
     )
     def test_declared_dependencies_agree_with_the_pre_flight_parser(self, yaml_value: str, expected: tuple[str, ...], feature_dir: Path) -> None:
         """Single canonical parser (FR-014): the shell reads exactly what ``parse_wp_dependencies`` reads."""
+        state_mission_ledger(feature_dir)
         wp_file = _write_wp_raw(feature_dir, "WP02", f"---\nwork_package_id: WP02\ntitle: WP02\ndependencies: {yaml_value}\n---\n")
         assert emit_module._declared_dependencies(feature_dir, "WP02") == expected
         assert tuple(parse_wp_dependencies(wp_file)) == expected
@@ -418,7 +417,7 @@ class TestVerdictHelpers:
     def test_resolve_dependency_readiness_unresolvable_file_is_an_unsatisfied_verdict(self, feature_dir: Path, caplog: pytest.LogCaptureFixture) -> None:
         _write_wp_raw(feature_dir, "WP02", _CORRUPT_FRONTMATTER)
         seed_wp_to_planned(feature_dir, "WP02", slug=_SLUG)
-        snapshot = reduce(read_events(feature_dir))
+        snapshot = materialize_snapshot(feature_dir)
         with caplog.at_level(logging.WARNING, logger=emit_module.__name__):
             verdict = emit_module._resolve_dependency_readiness(feature_dir, "WP02", snapshot)
         assert verdict.satisfied is False
@@ -429,7 +428,7 @@ class TestVerdictHelpers:
 
     def test_resolve_dependency_readiness_never_returns_none(self, feature_dir: Path) -> None:
         _dependent_pair(feature_dir, Lane.CLAIMED, Lane.IN_PROGRESS)
-        snapshot = reduce(read_events(feature_dir))
+        snapshot = materialize_snapshot(feature_dir)
         blocked = emit_module._resolve_dependency_readiness(feature_dir, "WP02", snapshot)
         free = emit_module._resolve_dependency_readiness(feature_dir, "WP01", snapshot)
         assert blocked.satisfied is False and blocked.unsatisfied == ("WP01",)
@@ -437,7 +436,7 @@ class TestVerdictHelpers:
 
     def test_derive_from_lane_with_supplied_snapshot_does_not_read_the_log(self, feature_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         _dependent_pair(feature_dir, Lane.CLAIMED)
-        snapshot = reduce(read_events(feature_dir))
+        snapshot = materialize_snapshot(feature_dir)
         monkeypatch.setattr(emit_module._store, "read_events", lambda *a, **k: pytest.fail("second full-log read"))
         assert emit_module._derive_from_lane(feature_dir, "WP01", snapshot=snapshot) == str(Lane.CLAIMED)
         assert emit_module._derive_from_lane(feature_dir, "WP09", snapshot=snapshot) == str(Lane.GENESIS)
@@ -493,7 +492,7 @@ class TestLegacyAndCorruptWpFiles:
         assert blocked.to_lane == Lane.BLOCKED
         canceled = emit_status_transition(_claim_request(feature_dir, "WP02", to_lane="canceled", force=True, reason="operator: abandon"))
         assert canceled.to_lane == Lane.CANCELED
-        assert reduce(read_events(feature_dir)).work_packages["WP02"]["lane"] == Lane.CANCELED
+        assert materialize_snapshot(feature_dir).work_packages["WP02"]["lane"] == Lane.CANCELED
 
 
 # ── Ambiguous WP file: a rename leftover must fail CLOSED like the unreadable case ──
@@ -550,7 +549,7 @@ class TestAmbiguousWpFileDependencyGuard:
 
     def test_ambiguous_wp_file_verdict_carries_the_unresolvable_marker(self, feature_dir: Path, caplog: pytest.LogCaptureFixture) -> None:
         self._seed_ambiguous_wp03(feature_dir)
-        snapshot = reduce(read_events(feature_dir))
+        snapshot = materialize_snapshot(feature_dir)
         with caplog.at_level(logging.WARNING, logger=emit_module.__name__):
             verdict = emit_module._resolve_dependency_readiness(feature_dir, "WP03", snapshot)
         assert verdict.satisfied is False
@@ -596,7 +595,7 @@ class TestChainMatrix:
         with pytest.raises(TransitionError, match="unsatisfied dependencies"):
             emit_status_transition(_claim_request(feature_dir, "WP02"))
         assert len(read_events(feature_dir)) == before
-        assert reduce(read_events(feature_dir)).work_packages["WP02"]["lane"] == Lane.PLANNED
+        assert materialize_snapshot(feature_dir).work_packages["WP02"]["lane"] == Lane.PLANNED
 
     def test_claimed_to_in_progress_is_gated_too(self, feature_dir: Path) -> None:
         _dependent_pair(feature_dir, Lane.CLAIMED, Lane.IN_PROGRESS)
@@ -609,7 +608,7 @@ class TestChainMatrix:
         event = emit_status_transition(_claim_request(feature_dir, "WP02", force=True, reason="operator override: parallel lane"))
         assert event.force is True
         assert event.reason == "operator override: parallel lane"
-        assert reduce(read_events(feature_dir)).work_packages["WP02"]["lane"] == Lane.CLAIMED
+        assert materialize_snapshot(feature_dir).work_packages["WP02"]["lane"] == Lane.CLAIMED
 
     def test_force_without_reason_is_still_refused(self, feature_dir: Path) -> None:
         _dependent_pair(feature_dir, Lane.CLAIMED, Lane.IN_PROGRESS)
@@ -683,40 +682,19 @@ def test_verdict_reflects_state_written_by_a_writer_that_held_the_lock_first(fea
 
     assert "event" not in outcome, "pre-lock (stale) verdict was used"
     assert "unsatisfied dependencies" in outcome["error"]
-    assert reduce(read_events(feature_dir)).work_packages["WP02"]["lane"] == Lane.PLANNED
+    assert materialize_snapshot(feature_dir).work_packages["WP02"]["lane"] == Lane.PLANNED
 
 
 # ── T024 step 5: replay purity (C-005 / NFR-002) ─────────────────────────────
 
 
-class TestReplayPurity:
-    def test_reducer_has_no_guard_references(self) -> None:
-        tree = ast.parse(Path(reducer_module.__file__).read_text(encoding="utf-8"))
-        names: set[str] = set()
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Name):
-                names.add(node.id)
-            elif isinstance(node, ast.Attribute):
-                names.add(node.attr)
-            elif isinstance(node, ast.ImportFrom):
-                names.update(alias.name for alias in node.names)
-                names.add(node.module or "")
-        assert not names & {"validate_transition", "GuardContext", "dependency_ready", "dependency_readiness_for_wp", "readiness_from_snapshot"}, names
-        assert not any(name.endswith(("wp_state", "transitions", "dependency_verdict", "transition_pipeline")) for name in names if "." in name), names
-
-    def test_scan_is_non_vacuous(self) -> None:
-        poisoned = ast.parse("from specify_cli.status.transitions import validate_transition\nGuardContext()\n")
-        found = {n.id for n in ast.walk(poisoned) if isinstance(n, ast.Name)} | {
-            a.name for n in ast.walk(poisoned) if isinstance(n, ast.ImportFrom) for a in n.names
-        }
-        assert {"validate_transition", "GuardContext"} <= found
-
-    def test_now_dep_illegal_history_replays_and_audits_without_a_guard_finding(self, feature_dir: Path) -> None:
+class TestHistoryIsNeverRejudged:
+    def test_now_dep_illegal_history_is_served_and_audits_without_a_guard_finding(self, feature_dir: Path) -> None:
         # History: WP02 was claimed while WP01 was still in_progress (legal before WP04).
         _dependent_pair(feature_dir, Lane.CLAIMED, Lane.IN_PROGRESS)
         _advance(feature_dir, "WP02", Lane.CLAIMED, Lane.IN_PROGRESS)
         events = read_events(feature_dir)
-        snapshot = reduce(events)
+        snapshot = materialize_snapshot(feature_dir)
         assert snapshot.work_packages["WP02"]["lane"] == Lane.IN_PROGRESS
         assert snapshot.work_packages["WP01"]["lane"] == Lane.IN_PROGRESS
         findings = validate_transition_legality(
@@ -728,7 +706,7 @@ class TestReplayPurity:
         assert validate_transition("planned", "claimed", GuardContext(actor="a"), lifecycle=LIFECYCLE, readiness=_UNSATISFIED)[0] is False
 
 
-# ── T024 step 3: coordination topology -- the verdict follows txn.feature_dir ──
+# ── T024 step 3: the transactional door reads the ledger once, inside the transaction ──
 
 
 _COORD_SLUG = "dep-guard-coord"
@@ -777,18 +755,7 @@ def _hops(wp_id: str, *lanes: Lane) -> list[StatusEvent]:
     return events
 
 
-def _seed_coord_surface(repo: Path, events: list[StatusEvent]) -> None:
-    worktree = repo / ".worktrees" / "seed"
-    _git(repo, "worktree", "add", "-q", str(worktree), _COORD_BRANCH)
-    coord_feature_dir = worktree / "kitty-specs" / _COORD_DIRNAME
-    for event in events:
-        seed_status_events(coord_feature_dir, [event])
-    _git(worktree, "add", "kitty-specs")
-    _git(worktree, "commit", "-q", "-m", "seed coord status")
-    _git(repo, "worktree", "remove", "-f", str(worktree))
-
-
-def _seed_primary_surface(repo: Path, events: list[StatusEvent]) -> None:
+def _seed_ledger(repo: Path, events: list[StatusEvent]) -> None:
     for event in events:
         seed_status_events(repo / "kitty-specs" / _COORD_DIRNAME, [event])
 
@@ -805,31 +772,27 @@ _IN_PROGRESS_CHAIN = (Lane.PLANNED, Lane.CLAIMED, Lane.IN_PROGRESS)
 
 @pytest.mark.git_repo
 class TestCoordSurfaceResolution:
-    """FR-013: the transactional shell resolves readiness against ``txn.feature_dir``
-    (the coordination surface), never the stale primary planning dir."""
+    """FR-013: on a coordination topology the transactional shell resolves readiness from the Mission's ledger."""
 
-    def test_verdict_follows_coord_surface_when_primary_is_stale_blocked(self, tmp_path: Path) -> None:
+    def test_an_approved_dependency_admits_the_claim(self, tmp_path: Path) -> None:
         repo = _coord_repo(tmp_path)
-        _seed_coord_surface(repo, _hops("WP01", *_APPROVED_CHAIN) + _hops("WP02", Lane.PLANNED))
-        _seed_primary_surface(repo, _hops("WP01", *_IN_PROGRESS_CHAIN) + _hops("WP02", Lane.PLANNED))
+        _seed_ledger(repo, _hops("WP01", *_APPROVED_CHAIN) + _hops("WP02", Lane.PLANNED))
 
         event = emit_status_transition_transactional(_coord_claim(repo))
 
         assert event.to_lane == Lane.CLAIMED
         assert event.wp_id == "WP02"
 
-    def test_verdict_follows_coord_surface_when_primary_is_stale_approved(self, tmp_path: Path) -> None:
+    def test_an_unfinished_dependency_refuses_the_claim(self, tmp_path: Path) -> None:
         repo = _coord_repo(tmp_path)
-        _seed_coord_surface(repo, _hops("WP01", *_IN_PROGRESS_CHAIN) + _hops("WP02", Lane.PLANNED))
-        _seed_primary_surface(repo, _hops("WP01", *_APPROVED_CHAIN) + _hops("WP02", Lane.PLANNED))
+        _seed_ledger(repo, _hops("WP01", *_IN_PROGRESS_CHAIN) + _hops("WP02", Lane.PLANNED))
 
         with pytest.raises(TransitionError, match="unsatisfied dependencies"):
             emit_status_transition_transactional(_coord_claim(repo))
 
-    def test_batch_door_follows_coord_surface_too(self, tmp_path: Path) -> None:
+    def test_the_batch_door_refuses_it_too(self, tmp_path: Path) -> None:
         repo = _coord_repo(tmp_path)
-        _seed_coord_surface(repo, _hops("WP01", *_IN_PROGRESS_CHAIN) + _hops("WP02", Lane.PLANNED))
-        _seed_primary_surface(repo, _hops("WP01", *_APPROVED_CHAIN) + _hops("WP02", Lane.PLANNED))
+        _seed_ledger(repo, _hops("WP01", *_IN_PROGRESS_CHAIN) + _hops("WP02", Lane.PLANNED))
 
         with pytest.raises(TransitionError, match="unsatisfied dependencies"):
             emit_status_transition_batch_transactional([_coord_claim(repo)])
@@ -837,12 +800,11 @@ class TestCoordSurfaceResolution:
     def test_transactional_shell_resolves_readiness_inside_the_transaction(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """Order pin: acquire -> reduce (one read) -> readiness -> prepare; no read before acquire."""
         repo = _coord_repo(tmp_path)
-        _seed_coord_surface(repo, _hops("WP01", *_APPROVED_CHAIN) + _hops("WP02", Lane.PLANNED))
+        _seed_ledger(repo, _hops("WP01", *_APPROVED_CHAIN) + _hops("WP02", Lane.PLANNED))
         observed: list[str] = []
         real_acquire = status_transition_module._acquire_status_transaction
         real_reduce = emit_module._reduce_write_surface
         real_readiness = emit_module._resolve_dependency_readiness
-        real_read = emit_module._store.read_events
         surfaces: dict[str, Path] = {}
 
         @contextmanager
@@ -863,19 +825,14 @@ class TestCoordSurfaceResolution:
             surfaces["planning"] = planning_dir
             return real_readiness(planning_dir, wp_id, snapshot, owned=owned)
 
-        def counting_read(*args: Any, **kwargs: Any) -> Any:
-            observed.append("read_events")
-            return real_read(*args, **kwargs)
-
         monkeypatch.setattr(status_transition_module, "_acquire_status_transaction", tracking_acquire)
         monkeypatch.setattr(emit_module, "_reduce_write_surface", tracking_reduce)
         monkeypatch.setattr(emit_module, "_resolve_dependency_readiness", tracking_readiness)
-        monkeypatch.setattr(emit_module._store, "read_events", counting_read)
 
         emit_status_transition_transactional(_coord_claim(repo))
 
         assert observed.index("acquire") < observed.index("reduce") < observed.index("readiness") < observed.index("release")
-        assert observed[: observed.index("readiness")].count("read_events") == 1
+        assert observed[: observed.index("readiness")].count("reduce") == 1
         assert surfaces["reduced"] == surfaces["txn"]
         assert surfaces["txn"] != repo / "kitty-specs" / _COORD_DIRNAME  # the coord worktree, not primary
         assert surfaces["planning"] == repo / "kitty-specs" / _COORD_DIRNAME  # WP file read on primary

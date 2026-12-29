@@ -15,7 +15,6 @@ from specify_cli.status.locking import (
     FeatureStatusLockTimeoutError,
     _get_thread_locks,
     feature_status_lock_path,
-    holds_status_lock,
 )
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
@@ -52,22 +51,6 @@ def mission(root: Path) -> Path:
     (feature_dir / "spec.md").write_text("# demo\n", encoding="utf-8")
     _commit_all(root, "seed")
     return feature_dir
-
-
-def test_holds_status_lock_follows_the_calling_threads_hold(mission: Path, root: Path) -> None:
-    lock_path = feature_status_lock_path(root, MISSION_DIRNAME)
-    other_path = feature_status_lock_path(root, "other-mission-01ZZZZZZ")
-
-    assert not holds_status_lock(lock_path)
-    with mission_write_lock(mission, repo_root=root):
-        assert holds_status_lock(lock_path)
-        assert not holds_status_lock(other_path)
-        seen_elsewhere: list[bool] = []
-        thread = threading.Thread(target=lambda: seen_elsewhere.append(holds_status_lock(lock_path)))
-        thread.start()
-        thread.join()
-        assert seen_elsewhere == [False], "another thread does not hold it"
-    assert not holds_status_lock(lock_path)
 
 
 # --- lock ---------------------------------------------------------------------

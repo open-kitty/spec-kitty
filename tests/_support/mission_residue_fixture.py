@@ -41,6 +41,7 @@ from specify_cli.status.models import Lane, StatusEvent
 
 from tests._support.activation_cli import git, init_git_repo
 from tests._support.status_seed import seed_status_event
+from tests._support.stored_rows import store_rows
 
 __all__ = [
     "MISSION_ID",
@@ -147,7 +148,11 @@ def _seed_child(specs: Path, slug: str, *, meta: dict[str, object] | None) -> Pa
         (child / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     (child / "spec.md").write_text(f"# {slug}\n", encoding="utf-8")
     (tasks / "WP01-accepted.md").write_text(_ACCEPTED_WP, encoding="utf-8")
-    seed_status_event(child, _inflight_event(slug))
+    if meta is None:
+        # A folder with no meta.json has no ledger: an earlier release left its log here.
+        store_rows(child / "status.events.jsonl", [_inflight_event(slug).to_dict()])
+    else:
+        seed_status_event(child, _inflight_event(slug))
     return child
 
 

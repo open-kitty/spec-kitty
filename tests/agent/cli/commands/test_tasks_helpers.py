@@ -360,7 +360,7 @@ def _write_wp_frontmatter(feature_dir: Path, wp_id: str, roster: list[str]) -> N
 
 
 def _seed_subtask_snapshot(feature_dir: Path, wp_id: str, subtasks: dict[str, object]) -> None:
-    """Record subtask completion in the event log — the guard's sole authority."""
+    """Record subtask completion in the ledger — the guard's sole authority."""
     from specify_cli.status.models import InnerStateChanged, WPInnerStateDelta
     from tests._support.status_seed import seed_status_events
 

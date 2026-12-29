@@ -37,6 +37,7 @@ from pathlib import Path
 import pytest
 
 from kernel.clock import now_utc, timedelta
+from tests._support.status_seed import start_ledger
 from specify_cli.core.stale_detection import LIVE_CLAIM_PROCESS_REASON, check_wp_staleness
 from specify_cli.status.emit import (
     build_claim_policy_metadata,
@@ -103,6 +104,7 @@ def feature_dir_phase1(tmp_path: Path) -> Path:
     fd = tmp_path / "kitty-specs" / MISSION_SLUG
     fd.mkdir(parents=True)
     (fd / "meta.json").write_text('{"status_phase": 1}', encoding="utf-8")
+    start_ledger(fd)
     return fd
 
 

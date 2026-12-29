@@ -30,7 +30,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
 runner = CliRunner()
 
-_MISSION_ID = "01STAMPPATHSMISSION0000001"
+_MISSION_ID = "01STAMPPATHSMXSSXN00000001"
 
 
 def _git(repo: Path, *args: str) -> str:

@@ -19,7 +19,6 @@ from typing import Any
 
 import pytest
 
-
 # Part 2 -- SC-008 lock-held assertions, one per writer family (see below).
 from runtime.next.event_bridge import WorkPackageTransition
 from specify_cli.coordination.transaction import (
@@ -35,6 +34,7 @@ from specify_cli.status import (
 from specify_cli.status.emit import build_status_event, emit_status_transition_batch
 from specify_cli.status.locking import _get_thread_locks
 from specify_cli.status.models import StatusEvent
+from tests._support.mission_definition import ensure_recorded_lifecycle
 from tests.status.conftest import seed_wp_to_planned
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
@@ -83,6 +83,7 @@ def repo(tmp_path: Path) -> Path:
         + "\n",
         encoding="utf-8",
     )
+    ensure_recorded_lifecycle(feature_dir)
     _git(r, "add", "kitty-specs")
     _git(r, "commit", "-q", "-m", "seed mission")
     _git(r, "branch", COORD_BRANCH)
@@ -212,6 +213,7 @@ def test_family_3_transaction_writes_only_while_holding_its_mission_lock(
     repo: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    seed_wp_to_planned(repo / "kitty-specs" / FEATURE_DIRNAME, "WP01", slug=MISSION_SLUG)
     recorder = _HeldLocksAtWrite(monkeypatch)
     with _acquire(repo) as txn:
         txn.append_event(_make_event("WP01"))

@@ -13,6 +13,8 @@ FR refs: FR-008, Issue #1878
 
 from __future__ import annotations
 
+from tests._support.status_seed import seed_status_rows, start_ledger
+
 import inspect
 import json
 from pathlib import Path
@@ -451,7 +453,7 @@ class TestHelpedByContrastRelaxation:
         tasks_dir.mkdir()
 
         meta = {
-            "mission_id": "01TESTCONTRAST0000000000",
+            "mission_id": "01TESTC0NTRAST000000000000",
             "mission_slug": "test-ingestor-contrast",
             "friendly_name": "Ingestor Contrast Test",
             "mission_type": "software-dev",
@@ -481,8 +483,7 @@ class TestHelpedByContrastRelaxation:
                 "execution_mode": "worktree",
             }
         ]
-        events_path = feature_dir / "status.events.jsonl"
-        events_path.write_text("\n".join(json.dumps(e) for e in events) + "\n", encoding="utf-8")
+        seed_status_rows(feature_dir, events)
 
         # analysis-report.md present (triggers relaxation of contrast rule)
         (feature_dir / "analysis-report.md").write_text("# Analysis Report\n\nC1 (medium): something was off.\n", encoding="utf-8")
@@ -511,7 +512,7 @@ class TestHelpedByContrastRelaxation:
         tasks_dir.mkdir()
 
         meta = {
-            "mission_id": "01TESTNOINGESTOR00000000",
+            "mission_id": "01TESTN01NGEST0R0000000000",
             "mission_slug": "test-no-ingestor",
             "friendly_name": "No Ingestor Test",
             "mission_type": "software-dev",
@@ -538,7 +539,7 @@ class TestHelpedByContrastRelaxation:
                 "execution_mode": "worktree",
             }
         ]
-        (feature_dir / "status.events.jsonl").write_text("\n".join(json.dumps(e) for e in events) + "\n", encoding="utf-8")
+        seed_status_rows(feature_dir, events)
 
         policy = _make_policy()
         record = generate_retrospective(
@@ -572,7 +573,7 @@ class TestGoldenIngestorFixture:
         tasks_dir.mkdir()
 
         meta = {
-            "mission_id": "01TESTGOLDEN000000000131",
+            "mission_id": "01TESTG01DEN00000000013100",
             "mission_slug": "mission-131-golden",
             "friendly_name": "Mission 131 Golden Test",
             "mission_type": "software-dev",
@@ -580,6 +581,7 @@ class TestGoldenIngestorFixture:
             "created_at": "2026-06-13T00:00:00+00:00",
         }
         (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+        start_ledger(feature_dir)
         (feature_dir / "spec.md").write_text(
             "# Spec\n\n## FR-001\n\nRequirement one.\n\n## FR-002\n\nRequirement two.\n",
             encoding="utf-8",
@@ -637,7 +639,7 @@ class TestGoldenIngestorFixture:
         feature_dir = tmp_path / "kitty-specs" / "mission-no-ingestors"
         feature_dir.mkdir(parents=True)
         meta = {
-            "mission_id": "01TESTNOINGEST000000000",
+            "mission_id": "01TESTN01NGEST000000000000",
             "mission_slug": "mission-no-ingestors",
             "friendly_name": "No Ingestors",
             "mission_type": "software-dev",
@@ -645,6 +647,7 @@ class TestGoldenIngestorFixture:
             "created_at": "2026-06-13T00:00:00+00:00",
         }
         (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+        start_ledger(feature_dir)
 
         policy = _make_policy()
         # Must not raise
@@ -676,7 +679,7 @@ class TestIssue3793ContentCheckedFindings:
         tasks_dir.mkdir()
 
         meta = {
-            "mission_id": "01TEST3793REPRO00000000",
+            "mission_id": "01TEST3793REPR000000000000",
             "mission_slug": "mission-3793-repro",
             "friendly_name": "3793 Repro",
             "mission_type": "software-dev",
@@ -719,7 +722,7 @@ class TestIssue3793ContentCheckedFindings:
                 "execution_mode": "worktree",
             },
         ]
-        (feature_dir / "status.events.jsonl").write_text("\n".join(json.dumps(e) for e in events) + "\n", encoding="utf-8")
+        seed_status_rows(feature_dir, events)
 
         # The reported zero-finding analysis-report.md frontmatter.
         (feature_dir / "analysis-report.md").write_text(
@@ -825,7 +828,7 @@ class TestAgentMissionReviewIngestor:
         feature_dir = tmp_path / "kitty-specs" / slug
         feature_dir.mkdir(parents=True)
         meta = {
-            "mission_id": "01TEST7753AGENTREVIEW0000",
+            "mission_id": "01TEST7753AGENTREV1EW00000",
             "mission_slug": slug,
             "friendly_name": "Agent review ingestion",
             "mission_type": "software-dev",
@@ -833,6 +836,7 @@ class TestAgentMissionReviewIngestor:
             "created_at": "2026-11-20T00:00:00+00:00",
         }
         (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+        start_ledger(feature_dir)
         (feature_dir / "mission-review.md").write_text(_AGENT_REVIEW, encoding="utf-8")
 
         record = generate_retrospective(slug, _make_policy(), tmp_path, invoked_at=_TS, actor=_ACTOR)

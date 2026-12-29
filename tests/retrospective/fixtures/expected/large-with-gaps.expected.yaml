@@ -4,7 +4,7 @@
 # To regenerate: python -c "from tests.retrospective.snapshot_helper import regenerate; regenerate()"
 
 schema_version: 1
-mission_id: "01TESTLARGEGAPS000000000LG"
+mission_id: "01TEST1ARGEGAPS000000000XG"
 mission_slug: "large-with-gaps"
 mission_number: null
 friendly_name: "Large Mission With Gaps"
@@ -53,11 +53,11 @@ not_helpful:
   - id: "n-001"
     category: "review_loop"
     summary: "WP02 required 1 rejection cycle(s) before approval"
-    evidence_refs: ["e-012"]
+    evidence_refs: ["e-011"]
   - id: "n-002"
     category: "review_loop"
     summary: "WP04 required 1 rejection cycle(s) before approval"
-    evidence_refs: ["e-013"]
+    evidence_refs: ["e-012"]
 
 gaps:
   - id: "g-001"
@@ -119,13 +119,6 @@ evidence_refs:
     kind: "file"
     path: "kitty-specs/large-with-gaps/tasks/WP06.md"
   - id: "e-011"
-    kind: "file"
-    path: "kitty-specs/large-with-gaps/status.events.jsonl"
+    kind: "event_range"
   - id: "e-012"
     kind: "event_range"
-    path: "kitty-specs/large-with-gaps/status.events.jsonl"
-    range: "01TESTLG00000000000000000007"
-  - id: "e-013"
-    kind: "event_range"
-    path: "kitty-specs/large-with-gaps/status.events.jsonl"
-    range: "01TESTLG00000000000000000017"

@@ -26,6 +26,7 @@ from specify_cli.workspace.root_resolver import (
     resolve_canonical_root,
 )
 from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests._support.status_seed import seed_status_rows, status_rows
 
 
 pytestmark = [pytest.mark.contract, pytest.mark.git_repo]
@@ -58,11 +59,10 @@ def _bootstrap_mission(repo: Path, slug: str) -> Path:
     feature_dir = repo / "kitty-specs" / slug
     feature_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text(
-        json.dumps({"mission_slug": slug, "target_branch": "main"}),
+        json.dumps({"mission_slug": slug, "mission_id": "01KNXQSBGG0000000000000001", "target_branch": "main"}),
         encoding="utf-8",
     )
     ensure_recorded_lifecycle(feature_dir)
-    # status.events.jsonl is created on first append; nothing to seed.
     return feature_dir
 
 
@@ -89,8 +89,8 @@ def test_canonical_root_resolves_from_inside_worktree(tmp_path: Path) -> None:
 
 @pytest.mark.contract
 @pytest.mark.git_repo
-def test_emit_from_worktree_writes_to_canonical_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Status emitted from a worktree CWD must land in the canonical repo."""
+def test_emit_from_a_worktree_moves_the_missions_one_ledger(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Status emitted from a worktree CWD is recorded in the Mission's ledger; no checkout gets a status file."""
     slug = "fixture-mission"
     repo = _bootstrap_repo(tmp_path / "main")
     canonical_feature_dir = _bootstrap_mission(repo, slug)
@@ -111,7 +111,7 @@ def test_emit_from_worktree_writes_to_canonical_repo(tmp_path: Path, monkeypatch
         "to_lane": "planned",
         "wp_id": "WP01",
     }
-    (canonical_feature_dir / "status.events.jsonl").write_text(json.dumps(seed_event, sort_keys=True) + "\n", encoding="utf-8")
+    seed_status_rows(canonical_feature_dir, [seed_event])
 
     worktree = tmp_path / "wt-feature"
     _git(repo, "worktree", "add", "-b", "feature", str(worktree))
@@ -129,18 +129,7 @@ def test_emit_from_worktree_writes_to_canonical_repo(tmp_path: Path, monkeypatch
         actor="contract-test",
     )
 
-    canonical_log = canonical_feature_dir / "status.events.jsonl"
-    worktree_log = worktree_feature_dir / "status.events.jsonl"
-
-    assert canonical_log.exists(), "canonical event log must exist"
-    canonical_lines = [line for line in canonical_log.read_text(encoding="utf-8").splitlines() if line]
-    # genesis->planned seed + the planned->claimed transition under test.
-    assert len(canonical_lines) == 2
-    payload = json.loads(canonical_lines[-1])
-    assert payload["wp_id"] == "WP01"
-    assert payload["to_lane"] == "claimed"
-
-    if worktree_log.exists():
-        # Permissible only if it is empty / does not contain the new event.
-        worktree_lines = [line for line in worktree_log.read_text(encoding="utf-8").splitlines() if line]
-        assert worktree_lines == [], "emit must not write to the stale worktree-local event log"
+    moves = [row for row in status_rows(canonical_feature_dir) if "to_lane" in row]
+    assert [(row["wp_id"], row["to_lane"]) for row in moves] == [("WP01", "planned"), ("WP01", "claimed")]
+    for feature_dir in (canonical_feature_dir, worktree_feature_dir):
+        assert not (feature_dir / "status.events.jsonl").exists()

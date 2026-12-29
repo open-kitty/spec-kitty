@@ -28,7 +28,7 @@ from specify_cli.cli.commands.agent import workflow as workflow_module
 from specify_cli.cli.commands.agent.tasks import app as tasks_app
 from specify_cli.status import Lane
 from specify_cli.status.models import StatusEvent
-from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import seed_status_event, status_rows
 from tests.lane_test_utils import commit_lane_implementation, create_lane_branch, lane_branch_name, lane_worktree_path, write_single_lane_manifest
 
 IMPLEMENTER = "claude:opus:implementer-ivan:implementer"
@@ -172,9 +172,8 @@ def reject(
 
 
 def events(m: ReworkMission) -> list[dict[str, Any]]:
-    """Raw JSON lines of ``status.events.jsonl`` (lane events AND annotations)."""
-    path = m.feature_dir / "status.events.jsonl"
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    """The Mission's served rows, in recorded order (lane events AND annotations)."""
+    return status_rows(m.feature_dir)
 
 
 def _is_lane_event(event: dict[str, Any]) -> bool:
@@ -254,7 +253,6 @@ def implement(m: ReworkMission, agent: str, monkeypatch: pytest.MonkeyPatch) -> 
     assert agent, "--agent is mandatory"
     monkeypatch.setenv("SPECIFY_REPO_ROOT", str(m.repo))
     monkeypatch.setattr(workflow_module, "_ensure_target_branch_checked_out", lambda repo_root, mission_slug: (repo_root, "main"))
-    monkeypatch.setattr(workflow_module, "safe_commit", lambda **_kwargs: True)
     (m.feature_dir / "spec.md").write_text("# Spec\n\nFR-001.\n", encoding="utf-8")
     (m.feature_dir / "plan.md").write_text("# Plan\n", encoding="utf-8")
     write_analysis_report(

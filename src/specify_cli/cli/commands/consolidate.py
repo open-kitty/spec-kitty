@@ -171,9 +171,6 @@ from specify_cli.coordination.teardown import CoordTeardownKeptOnlyCopy
 from specify_cli.consolidation.bookkeeping_projection import (
     AliasFoldRefusal,
     _assert_status_path_within_target_surface,
-    _assert_status_surface_path_is_trusted,
-    _project_status_bookkeeping_to_target,
-    _target_bookkeeping_status_paths,
     _validate_mission_slug_path_segment,
 )
 
@@ -1685,11 +1682,8 @@ __all__ = [
     "_recorded_baseline_from_working_meta",
     "_read_committed_meta_json",
     "BaselineMergeCommitError",
-    "_project_status_bookkeeping_to_target",
     "_validate_mission_slug_path_segment",
-    "_target_bookkeeping_status_paths",
     "_assert_status_path_within_target_surface",
-    "_assert_status_surface_path_is_trusted",
     "_load_merge_state_for_mission",
     "_load_or_create_merge_state",
     "_clear_merge_state_for_mission",

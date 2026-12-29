@@ -2,7 +2,7 @@
 
 Mission ``canonical-state-recovery-01M2ZE3D`` / WP03.
 
-The wedge (research.md, WP01/WP02): a mission whose canonical event log has
+The wedge (research.md, WP01/WP02): a mission whose ledger has
 moved a WP past ``planned`` (execution has begun) while ``lanes.json`` is
 absent from disk. ``lanes.json`` resolves worktrees for ``move-task`` and
 friends, so a wedged mission can neither keep executing nor safely
@@ -10,14 +10,14 @@ re-finalize (WP01's ``_preserve_or_capture_planning_commit_sha`` refuses --
 there is no recorded SHA to preserve). The one documented recovery action is
 ``spec-kitty doctor mission-state --fix --mission <slug>``
 (``migration.mission_state.repair_repo``), which rebuilds ``lanes.json``
-from the event log via WP01's pure
+from the served history via WP01's pure
 ``specify_cli.lanes.compute_and_persist.compute_and_write_lanes`` core when
 the shared wedge predicate
 (``specify_cli.lanes.persistence.is_execution_wedged``) holds.
 
 T011 is the permanent guard for the fixed #4758 defect: before the fix, ``repair_repo``
 never rebuilds ``lanes.json`` at all -- a wedged mission stays wedged even
-after ``--fix``. T012-T014 cover the fail-closed corrupt-log path, the #3311
+after ``--fix``. T012-T014 cover the fail-closed unreadable-status path, the #3311
 never-rewrite guard, NFR-004 idempotence, the ownerless-mission edge case,
 and an NFR-002 parity row for this specific condition.
 """
@@ -28,6 +28,8 @@ import json
 from pathlib import Path
 
 import pytest
+from tests._support.status_seed import start_ledger
+from specify_cli.status import CoreReadCode, StatusReadRefused
 
 from specify_cli.lanes.persistence import read_lanes_json
 from specify_cli.migration.mission_state import (
@@ -58,6 +60,7 @@ def _write_meta(feature_dir: Path, mission_slug: str, *, mission_id: str = "01AR
         ),
         encoding="utf-8",
     )
+    start_ledger(feature_dir)
 
 
 def _write_owned_wp_files(repo_root: Path, tasks_dir: Path, wp_ids: tuple[str, ...]) -> None:
@@ -112,7 +115,6 @@ def _seed_wedged_events(feature_dir: Path, mission_slug: str, *, claim_wp: str =
         actor="test-wedge-seed",
         mission_slug=mission_slug,
         repo_root=feature_dir.parent.parent,
-        fan_out=False,
     )
 
 
@@ -139,7 +141,7 @@ def test_repair_rebuilds_lanes_json_for_a_wedged_mission(tmp_path: Path) -> None
     """#4758: ``doctor mission-state --fix`` un-wedges a mission.
 
     RED on the pre-WP03 tree: ``repair_repo`` canonicalized meta.json/
-    status.events.jsonl/status.json but never touched ``lanes.json`` -- a
+    the status files but never touched ``lanes.json`` -- a
     wedged mission stayed wedged even after ``--fix``. GREEN post-fix:
     ``lanes.json`` is rebuilt from the event log, covers every owned WP, and
     the rebuild is recorded on the mission's ``meta_actions``.
@@ -162,7 +164,7 @@ def test_repair_rebuilds_lanes_json_for_a_wedged_mission(tmp_path: Path) -> None
 
 
 # ---------------------------------------------------------------------------
-# T012: never rewrite existing lanes.json (#3311) + fail-closed corrupt log
+# T012: never rewrite existing lanes.json (#3311) + fail-closed unreadable status
 # ---------------------------------------------------------------------------
 
 
@@ -235,27 +237,20 @@ def test_repair_reports_topology_manifest_mismatch_as_a_finding_not_a_crash(tmp_
     assert read_lanes_json(feature_dir) is None, "no partial lanes.json on a topology-mismatch refusal"
 
 
-def test_repair_fails_closed_on_corrupt_event_log_without_partial_lanes(tmp_path: Path) -> None:
-    """A corrupt/truncated event log refuses -- never a partial lanes.json.
-
-    Mirrors the existing ``_read_jsonl_rows``/row-canonicalization fail-closed
-    behavior this repair already had before WP03; the assertion pins that the
-    lanes-rebuild step specifically inherits it rather than running on an
-    unreliable canonical state.
-    """
+def test_repair_fails_closed_on_an_unreadable_status_without_partial_lanes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A status the service cannot serve refuses, never a partial lanes.json."""
     feature_dir = _build_wedged_mission(tmp_path)
-    events_path = feature_dir / "status.events.jsonl"
-    # Truncate mid-line: syntactically invalid JSON, simulating a crash
-    # during an append.
-    original = events_path.read_text(encoding="utf-8")
-    events_path.write_text(original[: len(original) // 2], encoding="utf-8")
+
+    def _unreadable(*_args: object, **_kwargs: object) -> object:
+        raise StatusReadRefused(CoreReadCode.LEDGER_UNREADABLE, "the ledger could not be read")
+
+    monkeypatch.setattr("specify_cli.status.served_status.read_seam", _unreadable)
 
     report = repair_repo(tmp_path, mission=_MISSION_SLUG)
 
     result = next(m for m in report.missions if m.mission_slug == _MISSION_SLUG)
     assert result.status == "error"
-    assert result.validation_errors, "expected a clear diagnostic for the corrupt event log"
-    assert read_lanes_json(feature_dir) is None, "must never write a partial lanes.json on a fail-closed refusal"
+    assert any("the ledger could not be read" in e for e in result.validation_errors), result.validation_errors
     assert not (feature_dir / "lanes.json").exists()
 
 
@@ -428,7 +423,7 @@ def test_a_rejected_work_package_still_counts_as_begun_for_the_rebuild(tmp_path:
     finalize-tasks reads "any WP ever left planned" as begun and refuses toward this repair; the
     repair must read the same history, or the two point at each other and nothing rebuilds.
     """
-    from specify_cli.migration.mission_state import _work_package_ever_left_planned
+    from specify_cli.migration.mission_state import _execution_has_begun
 
     feature_dir = _build_wedged_mission(tmp_path)
     for to_lane in ("in_progress", "planned"):
@@ -439,10 +434,13 @@ def test_a_rejected_work_package_still_counts_as_begun_for_the_rebuild(tmp_path:
             actor="test-reviewer",
             mission_slug=_MISSION_SLUG,
             repo_root=tmp_path,
-            fan_out=False,
             force=True,
             reason="rejected",
         )
 
-    assert _work_package_ever_left_planned(feature_dir) is True
-    assert _work_package_ever_left_planned(tmp_path / "kitty-specs" / "absent-mission") is False
+    assert _execution_has_begun(feature_dir) is True
+
+    without_ledger = tmp_path / "kitty-specs" / "072-no-ledger"
+    without_ledger.mkdir()
+    (without_ledger / "meta.json").write_text('{"mission_id": "01KNXQSBGG0000000000000009"}', encoding="utf-8")
+    assert _execution_has_begun(without_ledger) is False

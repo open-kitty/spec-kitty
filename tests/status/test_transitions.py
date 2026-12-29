@@ -7,13 +7,11 @@ lifecycle of its own, FR-005).
 
 from __future__ import annotations
 
-
 import pytest
 
 from specify_cli.status.models import NON_DISPLAY_LANES, DoneEvidence, GuardContext, Lane, ReviewApproval, ReviewResult
 from specify_cli.status.transitions import (
     CANONICAL_LANES,
-    LANE_ALIASES,
     TERMINAL_LANES,
     is_terminal,
     resolve_lane_alias,
@@ -64,15 +62,14 @@ class TestConstants:
     def test_terminal_lanes(self) -> None:
         assert frozenset({"done", "canceled"}) == TERMINAL_LANES
 
-    def test_doing_alias(self) -> None:
-        assert LANE_ALIASES == {
-            "doing": "in_progress",
-        }
-
 
 class TestResolveAlias:
-    def test_doing_resolves_to_in_progress(self) -> None:
-        assert resolve_lane_alias("doing") == "in_progress"
+    def test_the_retired_doing_name_is_not_resolved(self) -> None:
+        """No lane goes by it: a move naming it is refused as an unknown lane."""
+        assert resolve_lane_alias("doing") == "doing"
+        ok, error = validate_transition("claimed", "doing", GuardContext(workspace_context="worktree:/nonexistent/wt1"), lifecycle=LIFECYCLE)
+        assert ok is False
+        assert "doing" in str(error)
 
     def test_in_review_is_first_class_lane(self) -> None:
         """in_review is no longer an alias — it resolves to itself."""
@@ -84,11 +81,10 @@ class TestResolveAlias:
         assert resolve_lane_alias("in_progress") == "in_progress"
 
     def test_case_insensitive(self) -> None:
-        assert resolve_lane_alias("Doing") == "in_progress"
-        assert resolve_lane_alias("DOING") == "in_progress"
+        assert resolve_lane_alias("Planned") == "planned"
+        assert resolve_lane_alias("IN_PROGRESS") == "in_progress"
 
     def test_strips_whitespace(self) -> None:
-        assert resolve_lane_alias("  doing  ") == "in_progress"
         assert resolve_lane_alias("  planned  ") == "planned"
 
 
@@ -104,9 +100,6 @@ class TestIsTerminal:
 
     def test_planned_not_terminal(self) -> None:
         assert is_terminal("planned") is False
-
-    def test_doing_alias_not_terminal(self) -> None:
-        assert is_terminal("doing") is False
 
 
 class TestLegalTransitions:
@@ -454,31 +447,6 @@ class TestGuardConditions:
         assert ok is True
 
 
-class TestAliasInTransitions:
-    def test_doing_alias_in_from_lane(self) -> None:
-        ok, error = validate_transition(
-            "doing",
-            "for_review",
-            GuardContext(subtasks_complete=True, implementation_evidence_present=True),
-            lifecycle=LIFECYCLE,
-        )
-        assert ok is True
-
-    def test_doing_alias_in_to_lane(self) -> None:
-        ok, error = validate_transition(
-            "claimed",
-            "doing",
-            GuardContext(workspace_context="worktree:/nonexistent/wt1"),
-            lifecycle=LIFECYCLE,
-        )
-        assert ok is True
-
-    def test_doing_alias_both_lanes(self) -> None:
-        # doing -> doing means in_progress -> in_progress — not a legal transition
-        ok, error = validate_transition("doing", "doing", GuardContext(), lifecycle=LIFECYCLE)
-        assert ok is False
-
-
 class TestUnknownLanes:
     def test_unknown_from_lane(self) -> None:
         ok, error = validate_transition("nonexistent", "planned", GuardContext(), lifecycle=LIFECYCLE)
@@ -536,6 +504,8 @@ class TestTerminalHasNoExit:
 
 from specify_cli.status_lanes import (  # noqa: E402 -- grouped with the T010 block it serves
     CANONICAL_LANES as _STATUS_LANES_CANONICAL,
+)
+from specify_cli.status_lanes import (
     has_operator_provenance,
     is_acceptable_ending,
 )

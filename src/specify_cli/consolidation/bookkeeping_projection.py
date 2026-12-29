@@ -14,7 +14,7 @@ One-way import: this module never imports the command shim.
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -27,7 +27,7 @@ from mission_runtime import MissionArtifactKind, is_primary_artifact_kind, kind_
 
 from specify_cli.coordination.coherence import is_coordination_kind_file
 from specify_cli.coordination.surface_resolver import is_under_worktrees_segment
-from specify_cli.core.constants import KITTY_SPECS_DIR, WORKTREES_DIR
+from specify_cli.core.constants import KITTY_SPECS_DIR
 from specify_cli.core.git_ops import run_command
 from specify_cli.core.paths import assert_safe_path_segment, get_main_repo_root
 from specify_cli.core.utils import ensure_within_any, ensure_within_directory
@@ -37,8 +37,6 @@ from specify_cli.consolidation._constants import (
     _STATUS_FILENAME,
     ALIAS_FILE_NOT_PRESERVED,
     ALIAS_FILE_NOT_PRESERVED_SUFFIX,
-    ALIAS_STATUS_EVENTS_NOT_PRESERVED,
-    ALIAS_STATUS_EVENTS_NOT_PRESERVED_SUFFIX,
 )
 from specify_cli.consolidation.git_probes import (
     GitProbeError,
@@ -57,22 +55,8 @@ if TYPE_CHECKING:
 # by contract (module docstring) — never the coordination worktree — so any
 # PRIMARY-partition kind resolves the identical dir via ``placement_seam(...)
 # .read_dir(...)``; ``PRIMARY_METADATA`` is used as the selector because this
-# is mission bookkeeping metadata, not a re-classification of the projected
-# ``status.events.jsonl`` / ``status.json`` files themselves (those stay
-# STATUS_STATE — see ``_classify_status_bookkeeping_filename`` below).
+# is mission bookkeeping metadata.
 _TARGET_SURFACE_KIND = MissionArtifactKind.PRIMARY_METADATA
-
-
-def _classify_status_bookkeeping_filename(filename: str) -> MissionArtifactKind | None:
-    """Classify ``filename`` via the SSOT classifier (FR-003), basename-only.
-
-    :func:`~mission_runtime.kind_for_mission_file` requires a path shaped like
-    ``kitty-specs/<slug>/<basename>`` to locate its classification anchor; the
-    mission slug is irrelevant to a basename-only classification, so a
-    placeholder segment satisfies the classifier's expected shape without
-    hand-rolling the basename -> kind mapping inline here.
-    """
-    return kind_for_mission_file(f"{KITTY_SPECS_DIR}/_/{filename}")
 
 
 def _validate_mission_slug_path_segment(mission_slug: str) -> str:
@@ -82,35 +66,6 @@ def _validate_mission_slug_path_segment(mission_slug: str) -> str:
     Raises ``ValueError`` on any traversal-unsafe value, preserving the existing contract.
     """
     return str(assert_safe_path_segment(mission_slug))
-
-
-def _target_bookkeeping_status_paths(
-    *,
-    main_repo: Path,
-    mission_slug: str,
-    status_feature_dir: Path,
-) -> tuple[Path, Path]:
-    """Return status paths that may be staged from the target checkout.
-
-    ``status_feature_dir`` is topology-aware and can point at the coordination
-    worktree. The final merge bookkeeping commit runs from ``main_repo`` onto
-    the target branch, so it must stage primary-checkout paths only.
-
-    The target directory is derived through the placement port
-    (:func:`mission_runtime.placement_seam`) rather than composing
-    ``primary_feature_dir_for_mission`` directly (coord-write-placement-closure-
-    01KYCF83 WP03 / FR-003) — byte-identical to the prior derivation, now
-    routed through the SAME authority every other primary-partition read uses.
-    """
-    safe_mission_slug = _validate_mission_slug_path_segment(mission_slug)
-    target_feature_dir = (
-        placement_seam(main_repo, safe_mission_slug).read_dir(_TARGET_SURFACE_KIND) if is_under_worktrees_segment(status_feature_dir) else status_feature_dir
-    )
-    safe_target_feature_dir = ensure_within_directory(target_feature_dir, main_repo)
-    return (
-        safe_target_feature_dir / _STATUS_EVENTS_FILENAME,
-        safe_target_feature_dir / _STATUS_FILENAME,
-    )
 
 
 class AliasFoldRefusal(RuntimeError):
@@ -126,37 +81,6 @@ class AliasFoldRefusal(RuntimeError):
     def refusal_text(self, mission_slug: str) -> str:
         """The operator-facing refusal: the Mission, the composed directory, what is wrong, the code."""
         raise NotImplementedError
-
-
-class AliasStatusEventsNotPreserved(AliasFoldRefusal):
-    """A coordination-directory status log holds an event the primary Mission directory's event log lacks.
-
-    Raised by :func:`assert_alias_events_preserved` before the alias files
-    are removed from the target tree, so nothing is deleted when the proof fails.
-    Code ``ALIAS_STATUS_EVENTS_NOT_PRESERVED``.
-    """
-
-    error_code = ALIAS_STATUS_EVENTS_NOT_PRESERVED
-
-    def __init__(self, detail: str, *, composed_dir: Path, missing_event_ids: tuple[str, ...] = ()) -> None:
-        super().__init__(detail)
-        self.detail = detail
-        self.composed_dir = composed_dir
-        self.missing_event_ids = missing_event_ids
-
-    def refusal_text(self, mission_slug: str) -> str:
-        """The operator-facing refusal: the Mission, the composed directory, what is missing, the code."""
-        reason = (
-            f"its status log holds event(s) the primary Mission directory's event log lacks: {', '.join(self.missing_event_ids)}."
-            if self.missing_event_ids
-            else f"its events cannot be proven present in the primary Mission directory's event log ({self.detail})."
-        )
-        return (
-            f"Mission {mission_slug}: the composed coordination directory {KITTY_SPECS_DIR}/{self.composed_dir.name} was not removed, "
-            f"because {reason} Nothing was deleted and the run was rolled back. "
-            "Reconcile the two status event logs so every event of the composed log is also in the primary log, "
-            f"then re-run spec-kitty consolidate.{ALIAS_STATUS_EVENTS_NOT_PRESERVED_SUFFIX}"
-        )
 
 
 class AliasFileNotPreserved(AliasFoldRefusal):
@@ -237,44 +161,8 @@ def coordination_alias_files(
     return AliasFiles(directory=alias_dir, primary_directory=primary_directory, files=tuple(files)) if files else None
 
 
-def _event_ids_in_log(events_path: Path, *, composed_dir: Path) -> set[str]:
-    """Return every ``event_id`` in a status event log; fail closed on any line it cannot read."""
-    event_ids: set[str] = set()
-    for line_number, line in enumerate(events_path.read_text(encoding="utf-8").splitlines(), start=1):
-        if not line.strip():
-            continue
-        try:
-            event_id = json.loads(line)["event_id"]
-        except (ValueError, KeyError, TypeError) as exc:
-            raise AliasStatusEventsNotPreserved(
-                f"{events_path}:{line_number} is not an event with an event_id; its events cannot be proven present.", composed_dir=composed_dir
-            ) from exc
-        if not isinstance(event_id, str):
-            raise AliasStatusEventsNotPreserved(
-                f"{events_path}:{line_number} has a non-string event_id; its events cannot be proven present.", composed_dir=composed_dir
-            )
-        event_ids.add(event_id)
-    return event_ids
-
-
-def assert_alias_events_preserved(*, alias_events_path: Path, primary_events_path: Path) -> None:
-    """Prove every event of the composed log is present in the unioned primary log.
-
-    Raises :class:`AliasStatusEventsNotPreserved` naming the missing event ids
-    (or the unreadable line) so the caller deletes nothing.
-    """
-    composed_dir = alias_events_path.parent
-    missing = _event_ids_in_log(alias_events_path, composed_dir=composed_dir) - _event_ids_in_log(primary_events_path, composed_dir=composed_dir)
-    if missing:
-        raise AliasStatusEventsNotPreserved(
-            f"{alias_events_path} holds event(s) absent from {primary_events_path}: {sorted(missing)}. Refusing to remove the composed directory's status files.",
-            composed_dir=composed_dir,
-            missing_event_ids=tuple(sorted(missing)),
-        )
-
-
 def _alias_file_unproven(alias: AliasFiles, path: Path, *, main_repo: Path, pre_mutation_sha: str | None) -> bool:
-    """True when the bytes of *path* (a non-log coordination file of the composed directory) are not proven redundant.
+    """True when the bytes of *path* (a coordination file of the composed directory) are not proven redundant.
 
     Redundant means the primary Mission directory already holds the same bytes at the same
     relative path: in the target checkout now, or in the primary directory at the run's
@@ -306,28 +194,19 @@ def assert_alias_files_preserved(
     main_repo: Path,
     pre_mutation_sha: str | None,
 ) -> None:
-    """Prove every non-log file of *alias* redundant with the primary Mission directory, or raise before anything is deleted.
+    """Prove every file of *alias* redundant with the primary Mission directory, or raise before anything is deleted.
 
     Per file, failing closed:
-
-    * ``status.events.jsonl``: skipped here; the caller proves it by event id with
-      :func:`assert_alias_events_preserved` (against the unioned primary log) first, unless it is a
-      symbolic link, which is never proven;
-    * ``status.json``: a snapshot derived from that log and rematerialised into the primary
-      directory, no proof;
-    * any other coordination-kind file: its bytes equal the primary directory's file at the same
-      relative path, now or at *pre_mutation_sha* (see :func:`_alias_file_unproven`).
+    its bytes equal the primary directory's file at the same relative path, now or at
+    *pre_mutation_sha* (see :func:`_alias_file_unproven`).
 
     The unproven files are collected and raised together as one :class:`AliasFileNotPreserved`,
     so the operator sees every file at once and the fold deletes none.
     """
     unproven: list[str] = []
     for path in alias.files:
-        relpath = path.relative_to(alias.directory).as_posix()
-        if relpath == _STATUS_FILENAME or (relpath == _STATUS_EVENTS_FILENAME and not path.is_symlink()):
-            continue
         if _alias_file_unproven(alias, path, main_repo=main_repo, pre_mutation_sha=pre_mutation_sha):
-            unproven.append(relpath)
+            unproven.append(path.relative_to(alias.directory).as_posix())
     if unproven:
         raise AliasFileNotPreserved(composed_dir=alias.directory, primary_dir=alias.primary_directory, relpaths=tuple(sorted(unproven)))
 
@@ -349,12 +228,6 @@ def remove_alias_files(alias: AliasFiles) -> None:
                 directory.rmdir()
             except OSError:
                 break
-
-
-def _read_optional_bytes(path: Path) -> bytes | None:
-    if not path.exists():
-        return None
-    return path.read_bytes()
 
 
 def _assert_status_path_within_target_surface(
@@ -379,96 +252,6 @@ def _assert_status_path_within_target_surface(
     return contained
 
 
-def _assert_status_surface_path_is_trusted(
-    *,
-    repo_root: Path,
-    status_feature_dir: Path,
-) -> Path:
-    """Reject status surfaces that resolve outside the repo's trusted roots.
-
-    Selects the single correct root via ``is_under_worktrees_segment`` (worktrees
-    vs kitty-specs), then delegates containment to ``ensure_within_any``
-    (FR-006 / T018).  The selection is intentionally preserved — widening to a
-    union of both roots would be a behavior change (research.md §(d)).
-
-    The *claimed* topology (the path segment) must match the *resolved* topology:
-    if the segment says worktrees but the resolved path is not under the worktrees
-    root (or vice versa), the surface is rejected.  This closes a symlink/taint
-    gap where a kitty-specs-shaped path could resolve into the worktrees tree (or
-    the reverse) and slip past the single-root containment check.
-    """
-    repo_resolved = get_main_repo_root(repo_root).resolve(strict=False)
-    worktrees_root = (repo_resolved / WORKTREES_DIR).resolve(strict=False)
-    # Root specs dir (no per-mission slug appended) used purely for symlink/taint
-    # containment checking, not raw per-mission-spec path composition. Bound to a
-    # neutrally named local (``specs_root``) to avoid a false positive on the raw
-    # mission-spec path ratchet (test_no_raw_mission_spec_paths) while keeping that
-    # ratchet active over the rest of this module.
-    specs_root = (repo_resolved / KITTY_SPECS_DIR).resolve(strict=False)
-    # Absolutize the candidate (anchor a relative surface to the repo root) before
-    # any containment check, then reject — pre-resolution — a path that escapes the
-    # root its segment claims. Hardens the write path against a traversal/symlink
-    # surface that would otherwise only be caught after ``.resolve()`` (#2043 Sonar).
-    status_candidate = (status_feature_dir if status_feature_dir.is_absolute() else repo_resolved / status_feature_dir).absolute()
-    segment_claims_worktrees = is_under_worktrees_segment(status_candidate)
-    claimed_root = worktrees_root if segment_claims_worktrees else specs_root
-    try:
-        status_candidate.relative_to(claimed_root)
-    except ValueError as exc:
-        raise ValueError(f"Untrusted status surface path: {status_feature_dir}") from exc
-    status_resolved = status_candidate.resolve(strict=False)
-    resolves_under_worktrees = status_resolved.is_relative_to(worktrees_root)
-    resolves_under_specs = status_resolved.is_relative_to(specs_root)
-
-    if segment_claims_worktrees != resolves_under_worktrees:
-        raise ValueError(f"Untrusted status surface path: {status_feature_dir}")
-    if not resolves_under_worktrees and not resolves_under_specs:
-        raise ValueError(f"Untrusted status surface path: {status_feature_dir}")
-
-    trusted_root = worktrees_root if resolves_under_worktrees else specs_root
-    trusted_surface: Path = ensure_within_directory(status_resolved, trusted_root)
-    return trusted_surface
-
-
-def _assert_status_surface_file_path_is_trusted(
-    *,
-    repo_root: Path,
-    status_feature_dir: Path,
-    filename: str,
-) -> Path:
-    """Reject status-surface child paths outside the exact bookkeeping files.
-
-    The trust decision is classifier-derived (FR-003): a basename is only a
-    bookkeeping status file when :func:`kind_for_mission_file` classifies it to
-    ``STATUS_STATE`` — this replaces a hand-maintained ``{filename1, filename2}``
-    literal (a form of inline classification) with the SSOT classifier, per
-    basename, one at a time (never a single combined membership test).
-    """
-    if _classify_status_bookkeeping_filename(filename) is not MissionArtifactKind.STATUS_STATE:
-        raise ValueError(f"Refusing untrusted status filename: {filename}")
-    trusted_surface = _assert_status_surface_path_is_trusted(
-        repo_root=repo_root,
-        status_feature_dir=status_feature_dir,
-    )
-    candidate = trusted_surface / filename
-    if candidate.is_symlink():
-        raise ValueError(f"Refusing symlinked status surface path: {candidate}")
-    trusted_file: Path = ensure_within_any(
-        candidate,
-        roots=[],
-        files=[trusted_surface / _STATUS_EVENTS_FILENAME, trusted_surface / _STATUS_FILENAME],
-    )
-    return trusted_file
-
-
-def _restore_optional_bytes(path: Path, original: bytes | None) -> None:
-    if original is None:
-        path.unlink(missing_ok=True)
-        return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(original)
-
-
 # WP09 (T048 / C4b / TAO-3): the merge-side snapshot-trust helper and the
 # final-bookkeeping snapshot/restore compensator that used to live here are
 # RETIRED. The compensator is no longer a second implementation in the ``merge/``
@@ -478,113 +261,6 @@ def _restore_optional_bytes(path: Path, original: bytes | None) -> None:
 # trusted-root containment these helpers used to carry. The projection helpers
 # below (``_project_status_bookkeeping_to_target`` and its trust/reconcile
 # support) survive — they are the coord→target projection, not a compensator.
-
-
-def _union_event_logs(
-    source_bytes: bytes | None,
-    original_bytes: bytes | None,
-) -> bytes | None:
-    """Union two ``status.events.jsonl`` byte-sets via the canonical reconciler.
-
-    FR-005: the coord→target projection must union ``source ∪ original`` through
-    ``merge_event_log_texts`` (``merge_event_payloads`` — id-keyed dedupe/sort)
-    rather than blind-overwriting the target log, so a target-newer event the
-    coord worktree lacks survives. Returns ``None`` only when both sides are empty.
-    """
-    if source_bytes is None and original_bytes is None:
-        return None
-    from specify_cli.status import merge_event_log_texts
-
-    source_text = source_bytes.decode("utf-8") if source_bytes is not None else ""
-    original_text = original_bytes.decode("utf-8") if original_bytes is not None else ""
-    merged_text: str = merge_event_log_texts(source_text, original_text)
-    return merged_text.encode("utf-8")
-
-
-def _project_status_bookkeeping_to_target(
-    *,
-    main_repo: Path,
-    mission_slug: str,
-    status_feature_dir: Path,
-    checkpoint_sha: str | None = None,
-    coord_ref: str | None = None,
-) -> tuple[Path, Path]:
-    """Copy authoritative status bookkeeping to target-checkout paths.
-
-    Coord-backed missions write done transitions through the coordination
-    surface, but the final target-branch housekeeping commit can only stage
-    paths tracked under ``main_repo``. Project the status artifacts into
-    ``kitty-specs/<slug>/`` before the commit; keep the authoritative write
-    topology unchanged.
-
-    S-B / FR-004 (#4981/#4970/#4973): when BOTH ``checkpoint_sha`` and
-    ``coord_ref`` are supplied (the WP09 integration hook threads them from
-    ``run.coord_checkpoint``), this ALSO projects every NON-status file changed on
-    the coord ref after the checkpoint via
-    :func:`project_post_checkpoint_commits_to_target`, so a concurrent
-    status-emit / acceptance-verdict committed during the merge is not lost when
-    the coord branch is torn down. The status byte-sets keep their union /
-    rematerialize path below (FR-005); the general projection deliberately skips
-    them. Both kwargs default to ``None`` so the existing call site
-    (``phase_bookkeeping._phase_record_done_and_project``) is byte-unchanged until wired.
-    """
-    target_events_path, target_status_path = _target_bookkeeping_status_paths(
-        main_repo=main_repo,
-        mission_slug=mission_slug,
-        status_feature_dir=status_feature_dir,
-    )
-    trusted_status_feature_dir = _assert_status_surface_path_is_trusted(
-        repo_root=main_repo,
-        status_feature_dir=status_feature_dir,
-    )
-    trusted_target_events_path = _assert_status_path_within_target_surface(
-        repo_root=main_repo,
-        mission_slug=mission_slug,
-        candidate=target_events_path,
-    )
-    trusted_target_status_path = _assert_status_path_within_target_surface(
-        repo_root=main_repo,
-        mission_slug=mission_slug,
-        candidate=target_status_path,
-    )
-    if not is_under_worktrees_segment(trusted_status_feature_dir):
-        return trusted_target_events_path, trusted_target_status_path
-
-    trusted_target_events_path.parent.mkdir(parents=True, exist_ok=True)
-    source_events_path = _assert_status_surface_file_path_is_trusted(
-        repo_root=main_repo,
-        status_feature_dir=trusted_status_feature_dir,
-        filename=_STATUS_EVENTS_FILENAME,
-    )
-    source_events_bytes = _read_optional_bytes(source_events_path)
-    # FR-008 (#5883): the target status-log read-modify-write (read the current
-    # target log, union the coord source into it, rewrite it) runs under the
-    # Mission write lock, so a concurrent locked writer of this Mission is never
-    # erased by a stale rewrite. The lock is re-entrant per thread, so a caller
-    # that already holds it (the bookkeeping transaction) does not deadlock.
-    from specify_cli.status import mission_write_lock
-
-    with mission_write_lock(trusted_target_events_path.parent, repo_root=main_repo):
-        original_events_bytes = _read_optional_bytes(trusted_target_events_path)
-        # FR-005: union the event log (source ∪ original) instead of blind-overwriting.
-        union_events_bytes = _union_event_logs(source_events_bytes, original_events_bytes)
-        try:
-            if union_events_bytes is not None:
-                trusted_target_events_path.write_bytes(union_events_bytes)
-        except OSError:
-            _restore_optional_bytes(trusted_target_events_path, original_events_bytes)
-            raise
-
-    if checkpoint_sha is not None and coord_ref is not None:
-        # S-B/FR-004: bring EVERY post-checkpoint coord commit's non-status files
-        # forward too — the status union above covers only the two status files.
-        project_post_checkpoint_commits_to_target(
-            main_repo=main_repo,
-            mission_slug=mission_slug,
-            coord_ref=coord_ref,
-            checkpoint_sha=checkpoint_sha,
-        )
-    return trusted_target_events_path, trusted_target_status_path
 
 
 @dataclass(frozen=True)
@@ -882,9 +558,8 @@ class LateProjectionRefusalKind(StrEnum):
 
     A refusal has to tell the operator what to DO, and the actions differ: restoring a record the
     coordination branch deleted, correcting a coordination copy that would overturn an established
-    judgement, landing a record the projection could not carry, moving the events into the copy the
-    union stage actually reads (#7198), reconciling a log the canonical union refuses (#7198), and
-    writing a target-owned document on the target yourself (#7198) are six different repairs. The single "land the file on the target yourself" instruction
+    judgement, landing a record the projection could not carry, and writing a target-owned document on the
+    target yourself (#7198) are different repairs. The single "land the file on the target yourself" instruction
     the refusal used to give cleared none of them (and, for an overturn, would have written the stale
     copy over the verdict).
     """
@@ -894,12 +569,6 @@ class LateProjectionRefusalKind(StrEnum):
     EVIDENCE_WOULD_BE_LOST = "evidence-would-be-lost"
     DELETION_CANNOT_BE_EXPRESSED = "deletion-cannot-be-expressed"
     RECORD_NOT_LANDED = "record-not-landed"
-    # #7198: the status log is proved by EVENT containment, not by a file copy -- the union stage
-    # reads the coordination worktree's working tree, so the repair is about THAT copy.
-    STATUS_EVENTS_NOT_LANDED = "status-events-not-landed"
-    # #7198: a log that does not parse, or two payloads for one event id that differ (the canonical
-    # union refuses that pair), is repaired ON THE COORDINATION BRANCH -- not by adding the missing id.
-    STATUS_LOG_NOT_RECONCILABLE = "status-log-not-reconcilable"
     # #7198: a non-coordination (primary) artifact is never projected (#5460), so "copy the file"
     # is not the repair either; the target has to author the change.
     NON_COORDINATION_RECORD_NOT_LANDED = "non-coordination-record-not-landed"
@@ -1152,105 +821,6 @@ def _strict_blob_at(main_repo: Path, ref: str, repo_rel: str) -> bytes | None:
     return blob_at(main_repo, ref, repo_rel)
 
 
-def _status_event_ids_missing_from_target(
-    *,
-    repo_rel: str,
-    coord_content: bytes,
-    target_content: bytes | None,
-    window_versions: Sequence[bytes] = (),
-) -> list[str]:
-    """Coordination event ids the target's committed ``status.events.jsonl`` does not hold (#7198).
-
-    The union / rematerialize stage is the reason ``status.events.jsonl`` used to be exempt from the
-    late-window proof -- but it unions the coordination WORKTREE'S WORKING TREE
-    (:func:`_project_status_bookkeeping_to_target` reads ``status_feature_dir``), never the branch's
-    commits. A branch-only append is therefore unioned from nothing, and byte equality with the
-    target's log is the wrong test for an append-only, id-keyed log: the union's output is a
-    SUPERSET, so id containment is the proof and byte equality is its special case.
-
-    Both sides are parsed through the canonical event-log reader, and the pair is put through the
-    canonical UNION (:func:`~specify_cli.status.merge_event_log_texts`, the ``specify_cli.status``
-    facade's entry to ``merge_event_payloads``) before the ids are compared: the union is what refuses
-    one id carrying two different payloads, and asking it here keeps ONE identity rule instead of
-    trusting whichever side sorts last. An unparseable or self-conflicting pair REFUSES rather than
-    reading as "nothing missing" (fail-closed).
-
-    #7300: *window_versions* are the log as every commit in the window left it. The log is append-only,
-    so an event any of them committed must be on the target even when a later commit dropped it -- a
-    merge-owned write from a coordination worktree that never saw another checkout's append replaces
-    that line, and judging the tip alone would read the dropped event as "nothing to land". Earlier
-    versions contribute only their event ids (:func:`_event_ids_in_versions`); the tip alone goes
-    through the strict union, so a line repaired or rewritten on the branch as the refusal asks does
-    not refuse again on every resume because its old version stays in the window.
-    """
-    from specify_cli.status import EventLogMergeError, merge_event_log_texts
-
-    stage = "the coordination branch"
-    try:
-        coord_text = coord_content.decode("utf-8")
-        coord_ids = _event_ids_of(merge_event_log_texts(coord_text)) | _event_ids_in_versions(window_versions)
-        stage = "the target"
-        target_text = (target_content or b"").decode("utf-8")
-        landed_ids = _event_ids_of(merge_event_log_texts(target_text))
-        stage = "the union of both"
-        merge_event_log_texts(coord_text, target_text)
-    except (EventLogMergeError, UnicodeDecodeError) as exc:
-        raise LateProjectionRefused(
-            f"{repo_rel} cannot be reconciled with the target's committed log ({stage}: {exc}); an unreadable or "
-            "self-conflicting status log is never proof that a status event landed",
-            kind=LateProjectionRefusalKind.STATUS_LOG_NOT_RECONCILABLE,
-        ) from exc
-    return sorted(coord_ids - landed_ids)
-
-
-def _window_versions_of(main_repo: Path, base: str, tip: str, repo_rel: str, *, since: str | None = None) -> list[bytes]:
-    """``repo_rel`` as each commit in ``base..tip`` that changed it left it (#7300); absent versions are skipped.
-
-    *since*, when given, also excludes everything reachable from it: the versions a commit made before
-    this process captured its own claim checkpoint; they stay judged at the window tip like any
-    other line. Residual (#7935 review, m1): a commit between ``pre_mutation_coord_sha`` and a
-    resume's own checkpoint is judged at the window tip only, so an event appended and dropped inside
-    that span is not seen.
-
-    A failed ``rev-list`` or blob read raises :class:`~kernel.git.GitCommandError`, never an empty
-    list: the caller turns it into the "could not be read" refusal instead of a proof.
-    """
-    excluded = [f"^{since}"] if since else []
-    # ``--full-history``: default history simplification follows only the parent a merge matches, so a
-    # side line that appended an event and was merged back with the line dropped would never be listed.
-    out = run_git(main_repo, "rev-list", "--full-history", f"{base}..{tip}", *excluded, "--", repo_rel).stdout.decode("ascii", "replace")
-    versions = (_strict_blob_at(main_repo, sha.strip(), repo_rel) for sha in out.splitlines() if sha.strip())
-    return [version for version in versions if version is not None]
-
-
-def _event_ids_in_versions(versions: Sequence[bytes]) -> set[str]:
-    """The event ids earlier versions of a status log carried, read line by line (#7300).
-
-    Lenient on purpose: an id is what proves an event existed, so a line that does not parse, or one
-    whose payload a later commit rewrote, adds no id and never refuses on its own -- the tip's strict
-    union judges the log as it stands. Only an id that vanished from the branch is held against the target.
-
-    Earlier versions prove id PRESENCE only, never payload: an event dropped from the branch whose id
-    the target holds with a different payload counts as landed here. The tip's strict union, which
-    refuses one id carrying two payloads, is what guards the log as it stands.
-    """
-    ids: set[str] = set()
-    for version in versions:
-        for line in version.decode("utf-8", "replace").splitlines():
-            try:
-                payload = json.loads(line)
-            except ValueError:
-                continue
-            if isinstance(payload, dict) and isinstance(payload.get("event_id"), str):
-                ids.add(payload["event_id"])
-    return ids
-
-
-def _event_ids_of(canonical_jsonl: str) -> set[str]:
-    """The event ids of a log the canonical union already parsed and validated (one object per line)."""
-    return {str(json.loads(line)["event_id"]) for line in canonical_jsonl.splitlines() if line.strip()}
-
-
 #: Sentinel for "this key path is absent from a JSON document".
 _MISSING_JSON: object = object()
 
@@ -1341,12 +911,8 @@ def assert_late_window_landed(
     target_feature_dir: Path,
     target_ref: str,
     window_dir: str | None = None,
-    versions_since: str | None = None,
 ) -> None:
     """Assert EVERY change of the late window is landed on the target or excluded by a stated rule.
-
-    *versions_since* bounds the per-version status-event rule to commits after this process's own claim
-    checkpoint (:func:`_window_versions_of`); the window itself still starts at *checkpoint_sha*.
 
     *window_dir* names the directory of this Mission to judge on the coordination branch, default
     ``mission_slug``. A bare-slug Mission keeps coordination records under its composed
@@ -1356,14 +922,11 @@ def assert_late_window_landed(
     "Reached the target" means COMMITTED on ``target_ref``: every comparison reads the ref's blob,
     never the target working tree, which can hold uncommitted bytes that die with a reset.
 
-    #6791 proved coordination records; #7198 closes the two exemptions that let everything else be
-    approved unproven -- the status byte-sets (the union stage reads the coordination worktree's
-    WORKING TREE, not the branch's commits) and every non-coordination path (``meta.json`` and the
-    other PRIMARY artifacts). Each changed path in the window now gets exactly one disposition:
+    #6791 proved coordination records; #7198 closes the exemptions that let everything else be
+    approved unproven, every non-coordination path (``meta.json`` and the other PRIMARY
+    artifacts) among them. Each changed path in the window now gets exactly one disposition:
 
     * **landed** -- the coordination bytes equal the target's committed blob (the original proof);
-    * **landed by the union** -- ``status.events.jsonl``: every event id committed on the coordination
-      branch is present in the target's committed log (:func:`_status_event_ids_missing_from_target`);
     * **carried by the target's copy** -- a non-coordination JSON document whose CHECKPOINT -> branch
       delta is on the target: an added or changed key present with an equal value, a removed key
       absent (:func:`_json_delta_carried_by`);
@@ -1387,7 +950,6 @@ def assert_late_window_landed(
     if not checkpoint_sha:
         return
     mission_prefix = f"{KITTY_SPECS_DIR}/{safe_slug}/"
-    unlanded_events: list[str] = []
     unlanded_records: list[str] = []
     unlanded_primary: list[str] = []
     # renames=False ON PURPOSE (#7198 review): with rename detection the window reports only the
@@ -1395,18 +957,12 @@ def assert_late_window_landed(
     # target keeps both paths -- a change nobody landed. Rename detection off reports the pair as
     # delete + add, which is what a content projection can actually express.
     changed_paths = [str(changed) for changed in git_changed_paths(main_repo, checkpoint_sha, coord_ref, renames=False, pathspecs=(mission_prefix,))]
-    events_rel = f"{mission_prefix}{_STATUS_EVENTS_FILENAME}"
-    events_versions = _window_versions_of(main_repo, checkpoint_sha, coord_ref, events_rel, since=versions_since)
-    if events_versions and events_rel not in changed_paths:
-        # #7300: a commit in the window changed the log and a later one put it back; judge it anyway.
-        changed_paths.append(events_rel)
     for repo_rel in changed_paths:
         relpath = repo_rel[len(mission_prefix) :]
         target_rel = (target_feature_dir / relpath).relative_to(main_repo).as_posix()
         coord_content = _strict_blob_at(main_repo, coord_ref, repo_rel)
         target_content = _strict_blob_at(main_repo, target_ref, target_rel)
-        is_event_log = repo_rel == events_rel
-        if coord_content == target_content and not is_event_log:
+        if coord_content == target_content:
             continue
         if coord_content is None:
             # A deletion on the coordination branch that the target still holds: no projection
@@ -1415,19 +971,7 @@ def assert_late_window_landed(
                 f"the coordination branch deletes {repo_rel}, and a projection can only bring content forward; the target still holds it",
                 kind=LateProjectionRefusalKind.DELETION_CANNOT_BE_EXPRESSED,
             )
-        # The kind authority answers for the WHOLE mission-relative path, not its basename: a nested
-        # ``research/status.json`` is a research artifact, not the Mission's derived status snapshot
-        # (#7198 review). R-014: one owner still decides what kind a mission file is.
-        kind = kind_for_mission_file(repo_rel, mission_slug=safe_slug)
-        is_status_state = kind is MissionArtifactKind.STATUS_STATE
-        if is_status_state and relpath == _STATUS_EVENTS_FILENAME:
-            missing = _status_event_ids_missing_from_target(
-                repo_rel=repo_rel, coord_content=coord_content, target_content=target_content, window_versions=events_versions
-            )
-            if missing:
-                unlanded_events.append(f"{repo_rel} (event {', '.join(missing[:20])})")
-            continue
-        if not is_status_state and is_coordination_kind_file(relpath):
+        if is_coordination_kind_file(relpath):
             unlanded_records.append(repo_rel)
             continue
         checkpoint_content = _strict_blob_at(main_repo, checkpoint_sha, repo_rel)
@@ -1435,28 +979,18 @@ def assert_late_window_landed(
             continue
         unlanded_primary.append(repo_rel)
     _raise_unlanded_late_window(
-        status_events=unlanded_events,
         records=unlanded_records,
         primary=unlanded_primary,
     )
 
 
-def _raise_unlanded_late_window(*, status_events: list[str], records: list[str], primary: list[str]) -> None:
+def _raise_unlanded_late_window(*, records: list[str], primary: list[str]) -> None:
     """Refuse on the first non-empty disposition bucket, naming every path of that class (#7198).
 
-    One bucket per REFUSAL KIND, because each kind carries its own remedy (#6791): the status events
-    are repairable where the union stage reads them, a coordination record by landing it on the target,
+    One bucket per REFUSAL KIND, because each kind carries its own remedy (#6791): a coordination record by landing it on the target,
     a primary artifact only by writing it on the target yourself. Aggregating per bucket means one
     refusal names everything of that class instead of stopping at the first path.
     """
-    if status_events:
-        shown = ", ".join(status_events[:20]) + (f" (and {len(status_events) - 20} more)" if len(status_events) > 20 else "")
-        raise LateProjectionRefused(
-            f"{len(status_events)} status event log(s) the coordination branch changed after the merge captured the coordination tip "
-            f"still hold event(s) the target's committed log does not: {shown}",
-            kind=LateProjectionRefusalKind.STATUS_EVENTS_NOT_LANDED,
-            paths=tuple(status_events),
-        )
     if records:
         shown = ", ".join(records[:20]) + (f" (and {len(records) - 20} more)" if len(records) > 20 else "")
         raise LateProjectionRefused(
@@ -1601,19 +1135,11 @@ __all__ = [
     "AliasFiles",
     "AliasFileNotPreserved",
     "AliasFoldRefusal",
-    "AliasStatusEventsNotPreserved",
-    "assert_alias_events_preserved",
     "assert_alias_files_preserved",
     "coordination_alias_files",
     "remove_alias_files",
     "_validate_mission_slug_path_segment",
-    "_target_bookkeeping_status_paths",
-    "_read_optional_bytes",
-    "_restore_optional_bytes",
     "_assert_status_path_within_target_surface",
-    "_assert_status_surface_path_is_trusted",
-    "_assert_status_surface_file_path_is_trusted",
-    "_project_status_bookkeeping_to_target",
     "ProjectionResult",
     "LateProjectionRefused",
     "LateProjectionRefusalKind",

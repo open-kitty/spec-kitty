@@ -22,6 +22,8 @@ from contextlib import AbstractContextManager
 from unittest.mock import MagicMock, patch
 
 import pytest
+
+from tests._support.served_rows import state_mission_ledger
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.mission import app
@@ -69,6 +71,7 @@ def _build_feature(tmp_path: Path, tasks_md_content: str | None) -> Path:
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text('{"target_branch": "main"}\n', encoding="utf-8")
+    state_mission_ledger(feature_dir)
     record_mission_type(feature_dir, "software-dev")
     (feature_dir / "spec.md").write_text(
         "# Spec\n"

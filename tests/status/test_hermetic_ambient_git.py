@@ -34,7 +34,6 @@ import pytest
 from specify_cli.core.paths import WorkspaceRootNotFound, resolve_canonical_root
 from specify_cli.status.locking import feature_status_lock_path
 
-
 pytestmark = pytest.mark.fast
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]

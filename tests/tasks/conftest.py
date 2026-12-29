@@ -75,9 +75,6 @@ def create_mission_fast(project: Path, slug: str, number: int = 1) -> Path:
     )
     (tasks_dir / ".gitkeep").touch()
 
-    # Empty event log
-    (feature_dir / "status.events.jsonl").touch()
-
     # A Mission runs only from the definition recorded in it, as `mission create` records it.
     record_mission_type(feature_dir)
     state_created_ledger(mission_id)

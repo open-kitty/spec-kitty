@@ -77,52 +77,6 @@ def test_status_emit_success_includes_contract_fields(
 
 @patch("specify_cli.cli.commands.agent.status.locate_project_root")
 @patch("specify_cli.cli.commands.agent.status._find_mission_slug")
-def test_status_emit_readback_failure_uses_structured_diagnostic(
-    mock_slug,
-    mock_root,
-    repo_with_mission: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    mock_root.return_value = repo_with_mission
-    mock_slug.return_value = "017-test-feature"
-
-    import specify_cli.status.store as status_store
-
-    monkeypatch.setattr(
-        status_store,
-        "_append_serialized_atomic",
-        lambda _feature_dir, _events: None,
-    )
-
-    result = runner.invoke(
-        app,
-        [
-            "emit",
-            "WP01",
-            "--to",
-            "claimed",
-            "--actor",
-            "codex",
-            "--mission",
-            "017-test-feature",
-            "--json",
-        ],
-    )
-
-    assert result.exit_code == 1
-    output = json.loads(result.stdout)
-    assert output["diagnostic_code"] == "STATUS_EVENT_PERSISTENCE_VERIFICATION_FAILED"
-    assert output["violated_invariant"] == "STA-002"
-    assert output["remediation"]
-    assert output["mission_slug"] == "017-test-feature"
-    assert output["work_package_id"] == "WP01"
-    assert output["wp_id"] == "WP01"
-    assert output["to_lane"] == "claimed"
-    assert "persistence verification failed" in output["error"]
-
-
-@patch("specify_cli.cli.commands.agent.status.locate_project_root")
-@patch("specify_cli.cli.commands.agent.status._find_mission_slug")
 def test_status_emit_to_claimed_records_the_claiming_agent(
     mock_slug: MagicMock,
     mock_root: MagicMock,
@@ -134,9 +88,9 @@ def test_status_emit_to_claimed_records_the_claiming_agent(
     the host ``move-task`` ownership guard never applied. This arm was host-only; it moved
     here when the module that held it was retired (#8569).
     """
-    from specify_cli.status import reduce
+    from specify_cli.status import materialize_snapshot
     from specify_cli.status.models import Lane
-    from specify_cli.status.store import read_event_stream, read_events
+    from specify_cli.status.store import read_events
 
     mock_root.return_value = repo_with_mission
     mock_slug.return_value = "017-test-feature"
@@ -145,8 +99,7 @@ def test_status_emit_to_claimed_records_the_claiming_agent(
     result = runner.invoke(app, ["emit", "WP01", "--to", "claimed", "--actor", "claude", "--mission", "017-test-feature"])
 
     assert result.exit_code == 0, result.output
-    stream = read_event_stream(feature_dir)
-    assert reduce(stream.transitions, stream.annotations).work_packages["WP01"]["agent"] == "claude"
+    assert materialize_snapshot(feature_dir).work_packages["WP01"]["agent"] == "claude"
     claims = [e for e in read_events(feature_dir) if e.wp_id == "WP01" and Lane(e.to_lane) == Lane.CLAIMED]
     assert claims, "no claim event recorded"
-    assert (claims[-1].policy_metadata or {}).get("agent") == "claude"
+    assert claims[-1].actor["tool"] == "claude"

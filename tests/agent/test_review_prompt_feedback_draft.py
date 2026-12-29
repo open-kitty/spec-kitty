@@ -21,6 +21,7 @@ from specify_cli.cli.commands.agent import workflow_executor
 from specify_cli.review.cycle import review_feedback_source_path
 from specify_cli.task_utils import WorkPackage
 from specify_cli.workspace.context import ResolvedWorkspace
+from tests._support.served_rows import state_mission_ledger
 
 pytestmark = [pytest.mark.unit]
 
@@ -31,6 +32,7 @@ _WP_SLUG = "WP01-core"
 def _work_package(repo: Path) -> WorkPackage:
     path = repo / "kitty-specs" / _MISSION_SLUG / "tasks" / f"{_WP_SLUG}.md"
     path.parent.mkdir(parents=True)
+    state_mission_ledger(path.parent.parent)
     path.write_text("---\nwork_package_id: WP01\n---\n\n# WP01\n", encoding="utf-8")
     return WorkPackage(
         feature=_MISSION_SLUG,

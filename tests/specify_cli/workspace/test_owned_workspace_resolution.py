@@ -33,6 +33,7 @@ from specify_cli.workspace.context import (
     resolve_workspace_for_wp,
     save_context,
 )
+from tests._support.status_seed import start_ledger
 
 _SLUG = "owned-wp05-01M3M2ZB"
 _TARGET = "codex/owned"
@@ -81,7 +82,7 @@ def _write_mission(
     (mission / "meta.json").write_text(
         json.dumps(
             {
-                "mission_id": "01M3M2ZB0000000000000WP05",
+                "mission_id": "01M3M2ZB00000000000000WP05",
                 "mission_slug": slug,
                 "slug": slug,
                 "mission_type": "software-dev",
@@ -116,6 +117,7 @@ def _write_mission(
             computed_from="test",
         ),
     )
+    start_ledger(mission)
     return mission
 
 
@@ -298,9 +300,9 @@ def test_owned_single_branch_arm_makes_no_subprocess_call(tmp_path: Path, monkey
     def _raise(*_args: object, **_kwargs: object) -> None:
         raise AssertionError("subprocess.run must not be called on the owned single_branch arm")
 
-    monkeypatch.setattr(subprocess, "run", _raise)
-
-    resolved = resolve_workspace_for_wp(r, _SLUG, "WP01", owned=fact)
+    with monkeypatch.context() as patched:
+        patched.setattr(subprocess, "run", _raise)
+        resolved = resolve_workspace_for_wp(r, _SLUG, "WP01", owned=fact)
     assert resolved.resolution_kind == "owned_checkout"
 
 
@@ -767,7 +769,8 @@ def test_owned_identity_gate_never_calls_get_main_repo_root_or_subprocess(tmp_pa
     def _raise_subprocess_run(*_a: object, **_k: object) -> None:
         raise AssertionError("subprocess.run must not be called on the owned identity gate")
 
-    monkeypatch.setattr(core_paths, "get_main_repo_root", _raise_get_main_repo_root)
-    monkeypatch.setattr(subprocess, "run", _raise_subprocess_run)
+    with monkeypatch.context() as patched:
+        patched.setattr(core_paths, "get_main_repo_root", _raise_get_main_repo_root)
+        patched.setattr(subprocess, "run", _raise_subprocess_run)
 
-    resolve_workspace_for_wp(r, _SLUG, "WP01", owned=fact, write_intent=True, current_cwd=p)
+        resolve_workspace_for_wp(r, _SLUG, "WP01", owned=fact, write_intent=True, current_cwd=p)

@@ -40,6 +40,7 @@ from mission_runtime import (
     routes_through_coordination,
 )
 from tests._support.mission_definition import record_mission_type
+from tests._support.status_seed import start_ledger
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -103,7 +104,6 @@ def test_flattened_topology_both_commits_land_on_target_branch(tmp_path: Path) -
     )
     record_mission_type(feature_dir, "software-dev")
     (feature_dir / "spec.md").write_text("# Spec\n", encoding="utf-8")
-    (feature_dir / "status.events.jsonl").write_text("{}\n", encoding="utf-8")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "seed flattened mission")
 
@@ -206,6 +206,7 @@ def _scaffold_coord_mission_with_mapping(repo: Path, *, target_branch: str) -> s
         "# Tasks\n\n## Work Package WP01\n\n**Dependencies**: None\n",
         encoding="utf-8",
     )
+    start_ledger(feature_dir)
     _git(repo, "add", ".")
     _git(repo, "commit", "-q", "-m", "seed coord mission with mapping")
     _git(repo, "branch", coordination_branch)

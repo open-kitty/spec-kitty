@@ -37,7 +37,7 @@ _SEEDED: dict[str, str] = {
 }
 _GENESIS = "WP09"
 _ALL_WPS = (*_SEEDED, _GENESIS, "WP10")
-_LANE_QUERIES = ("planned", "claimed", "doing", "in_progress", "for_review", "approved", "done", "canceled", "blocked", "genesis")
+_LANE_QUERIES = ("planned", "claimed", "in_progress", "for_review", "approved", "done", "canceled", "blocked", "genesis")
 
 
 def _write_task(tasks_dir: Path, wp_id: str, deps: tuple[str, ...] = ()) -> None:

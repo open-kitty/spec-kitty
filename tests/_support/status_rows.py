@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from kernel.clock import UTC, datetime, timedelta
-from specify_cli.status.store import serialize_event_line
+import json
 
 __all__ = ["definition_ref_for", "transition_row", "write_rows"]
 
@@ -82,11 +82,11 @@ def transition_row(
 def write_rows(path: Path, rows: Iterable[Mapping[str, Any]]) -> Path:
     """Write ``rows`` to ``path`` as a status log, one canonical JSON line each; returns ``path``.
 
-    The bytes are the status store's own (``serialize_event_line``). The file is
+    One sorted-key JSON object per line, as earlier releases stored them. The file is
     replaced, not appended to; its parent directory is created.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("".join(serialize_event_line(row) + "\n" for row in rows), encoding="utf-8")
+    path.write_text("".join(json.dumps(row, sort_keys=True) + "\n" for row in rows), encoding="utf-8")
     return path
 
 

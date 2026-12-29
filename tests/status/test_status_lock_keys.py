@@ -11,6 +11,7 @@ The fixture Mission has directory ``foo-01AAAAAA`` and slug ``foo``.
 
 from __future__ import annotations
 
+import json
 import subprocess
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -209,7 +210,9 @@ def _cycle_lock_path(repo: Path, handle: str, monkeypatch: pytest.MonkeyPatch) -
 def test_review_cycle_locks_the_emit_lock_file(mission: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, handle: str) -> None:
     """On a Mission whose directory name differs from its slug the cycle take is ``emit``'s file."""
     repo, feature_dir = mission
-    (feature_dir / "meta.json").write_text('{"mission_slug": "foo", "mission_id": "01AAAAAAAAAAAAAAAAAAAAAAAA"}', encoding="utf-8")
+    meta = json.loads((feature_dir / "meta.json").read_text(encoding="utf-8"))
+    (feature_dir / "meta.json").write_text(json.dumps({**meta, "mission_slug": "foo", "mission_id": f"01AAAAAA{str(meta['mission_id'])[8:]}"}), encoding="utf-8")
+    seed_wp_to_planned(feature_dir, "WP01", slug=SLUG)
     expected = _emit_lock_path(repo, feature_dir, monkeypatch)
 
     assert _cycle_lock_path(repo, handle, monkeypatch) == expected

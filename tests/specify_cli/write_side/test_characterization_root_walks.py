@@ -11,7 +11,6 @@ ancestor scans):
 * ``status/emit.py::_feature_status_lock_root``
 * ``status/work_package_lifecycle.py::_repo_root_for_lock``
 * ``status/lifecycle_events.py::_repo_root_for_lifecycle_log``
-* ``status/store.py::_SlugResolver._find_mission_specs_root``
 * ``coordination/status_transition.py::_repo_root_for_feature``
 
 Each is characterized HERE driving the bare (no explicit ``repo_root``) path and
@@ -39,7 +38,6 @@ from specify_cli.coordination.surface_resolver import (
 )
 from specify_cli.core.paths import get_main_repo_root, resolve_canonical_root
 from specify_cli.lanes.persistence import resolve_lanes_dir
-from specify_cli.status.store import _SlugResolver
 from specify_cli.workspace.root_resolver import resolve_status_lock_root
 
 from .topology_fixtures import (
@@ -179,60 +177,8 @@ def test_submodule_root_walk_sites_stop_at_submodule_root(tmp_path: Path, monkey
 
 
 # ---------------------------------------------------------------------------
-# T005 — store.py ancestor-scan + lanes placement characterization
+# T005 — lanes placement characterization
 # ---------------------------------------------------------------------------
-
-
-def test_store_slug_resolver_finds_specs_root_for_slug_dir(tmp_path: Path) -> None:
-    """T005 / S-7: ``_SlugResolver`` resolves the mission_id via its ancestor
-    scan for the canonical ``kitty-specs/<slug>`` feature-dir shape.
-
-    The scan (``_find_mission_specs_root``) is FR-001's deletion target; pin its
-    observable behavior (slug → mission_id) so the swap to ``primary_root`` has a
-    green deletion-proof.
-    """
-    primary = build_primary(tmp_path)
-    resolver = _SlugResolver(primary.feature_dir)
-
-    # The specs root is the kitty-specs dir one level up from the feature dir.
-    assert resolver._mission_specs_root == primary.feature_dir.parent
-    # And it resolves the slug to the real ULID mission_id from meta.json.
-    assert resolver.resolve(primary.mission_slug) == primary.mission_id
-    # An unknown slug resolves to None (orphaned-event path).
-    assert resolver.resolve("does-not-exist-01kv9w0x") is None
-
-
-def test_store_slug_resolver_handles_deeper_nesting(tmp_path: Path) -> None:
-    """T005 / S-7: the ``two_up`` arm — a feature dir nested one level deeper
-    than ``kitty-specs/<slug>`` still finds the specs root (the scan's fallback).
-    """
-    primary = build_primary(tmp_path)
-    nested = primary.feature_dir / "subdir"
-    nested.mkdir(parents=True, exist_ok=True)
-    resolver = _SlugResolver(nested)
-    # candidate=feature_dir, two_up=kitty-specs — the two_up arm fires.
-    assert resolver._mission_specs_root == primary.feature_dir.parent
-
-
-def test_store_slug_resolver_non_kitty_specs_falls_back_to_parent(
-    tmp_path: Path,
-) -> None:
-    """T005 / S-7: when the feature dir is NOT in a ``kitty-specs/<slug>`` shape,
-    ``_find_mission_specs_root`` falls back to the feature dir's parent.
-
-    ``_SlugResolver`` is a **feature-dir-relative** sibling lookup (it reads
-    co-located ``meta.json``), so it anchors on ``feature_dir`` — pure path
-    arithmetic, CWD-invariant, and robust when the dir is not inside a git repo.
-    It does NOT route through ``resolve_canonical_root`` (that would jump to an
-    unrelated repo root and miss the co-located meta.json — post-merge regression
-    fix); the genuine lock-anchor sites (emit/wpl/lifecycle) keep the canonical
-    resolver.
-    """
-    loose = tmp_path / "loose-dir"
-    loose.mkdir(parents=True, exist_ok=True)
-
-    resolver = _SlugResolver(loose)
-    assert resolver._mission_specs_root == loose.parent
 
 
 def test_lanes_dir_under_coord_resolves_to_coord_authority(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

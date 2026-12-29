@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 from unittest.mock import Mock
@@ -20,7 +21,7 @@ from specify_cli.coordination.status_transition import (
 )
 from specify_cli.coordination.status_service import EventLogReadContract, StatusContractError, read_event_log
 from specify_cli.coordination.surface_resolver import CoordinationBranchDeleted
-from specify_cli.coordination.types import DESTINATION_REF_NOT_FOUND, PROTECTED_BRANCH_REFUSED, Refused
+from specify_cli.coordination.types import DESTINATION_REF_NOT_FOUND, Refused
 from specify_cli.coordination.transaction import BookkeepingCommitFailed
 from specify_cli.coordination.workspace import CoordinationWorkspace
 from tests._owned_fixtures import mint_test_fact
@@ -37,7 +38,10 @@ from specify_cli.status.models import (
     WPInnerStateDelta,
 )
 from tests._support.mission_definition import ensure_recorded_lifecycle
-from tests._support.status_seed import seed_status_events
+from specify_cli.status.mission_rows import MissionRowRefused
+from specify_cli.status.store import read_event_stream, read_events
+from specify_cli.status.write_client import CoreWriteCode, EventsWriteClient, StatusWriteRefused
+from tests._support.status_seed import seed_status_events, start_ledger
 
 pytest_plugins = ("tests.conftest_fanout_sink",)
 
@@ -46,6 +50,8 @@ pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 MISSION_SLUG = "status-transaction"
 MID8 = "01KT1356"
 MISSION_ID = "01KT1356000000000000000000"
+#: The flat twin of the same Mission: its own Mission, so its own ledger.
+FLAT_MISSION_ID = "01KT1357000000000000000000"
 MISSION_DIRNAME = f"{MISSION_SLUG}-{MID8}"
 COORD_BRANCH = f"kitty/mission-{MISSION_DIRNAME}"
 
@@ -100,115 +106,74 @@ def _request(repo: Path) -> TransitionRequest:
     )
 
 
-def _status_event(event_id: str, *, to_lane: str = "claimed") -> StatusEvent:
-    return StatusEvent(
-        event_id=event_id,
-        mission_slug=MISSION_SLUG,
-        mission_id=MISSION_ID,
-        wp_id="WP01",
-        from_lane=Lane.PLANNED,
-        to_lane=Lane(to_lane),
-        at="2026-06-01T00:00:00+00:00",
-        actor="contract-test",
-        force=False,
-        execution_mode="worktree",
-    )
+def _seed_planned(repo: Path) -> None:
+    """Record WP01 as ``planned``, as finalize-tasks does, so the move under test starts there."""
+    seed_status_events(repo / "kitty-specs" / MISSION_DIRNAME, [_seed_planned_event()])
 
 
-def _seed_planned_on_coord(repo: Path) -> StatusEvent:
-    """Seed WP01 out of the non-display 'genesis' state into 'planned'.
-
-    A fresh WP derives from_lane 'genesis', so the first lane transition must
-    be genesis -> planned (as finalize-tasks does). The seed is written and
-    committed directly on the coordination branch via a throwaway worktree, so
-    it does not fan out — only the transition under test does.
-    """
-    seed_event = StatusEvent(
-        event_id="01SEEDGENESIS0000000000001",
-        mission_slug=MISSION_SLUG,
-        mission_id=MISSION_ID,
-        wp_id="WP01",
-        from_lane=Lane.GENESIS,
-        to_lane=Lane.PLANNED,
-        at="2026-05-31T00:00:00+00:00",
-        actor="seed",
-        force=False,
-        reason="seed",
-        execution_mode="worktree",
-    )
-    worktree = repo / ".worktrees" / "seed-genesis"
-    _git(repo, "worktree", "add", "-q", str(worktree), COORD_BRANCH)
-    coord_feature_dir = worktree / "kitty-specs" / MISSION_DIRNAME
-    seed_status_events(coord_feature_dir, [seed_event])
-    _git(worktree, "add", "kitty-specs")
-    _git(worktree, "commit", "-q", "-m", "seed genesis->planned")
-    _git(repo, "worktree", "remove", "-f", str(worktree))
-    return seed_event
+def _recorded(repo: Path) -> list[Lane]:
+    return [event.to_lane for event in read_events(repo / "kitty-specs" / MISSION_DIRNAME)]
 
 
-def test_transactional_emit_fans_out_only_after_commit(
+def _capture_write_requests(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """Record how many transitions each request to the write service carries; the requests still go through."""
+    sent: list[int] = []
+    real_unit, real_batch = EventsWriteClient.record_transition_unit, EventsWriteClient.record_transition_batch
+
+    def _unit(self: EventsWriteClient, *args: Any, **kwargs: Any) -> Any:
+        sent.append(1)
+        return real_unit(self, *args, **kwargs)
+
+    def _batch(self: EventsWriteClient, mission_id: str, batch: Any, **kwargs: Any) -> Any:
+        sent.append(len(batch.units))
+        return real_batch(self, mission_id, batch, **kwargs)
+
+    monkeypatch.setattr(EventsWriteClient, "record_transition_unit", _unit)
+    monkeypatch.setattr(EventsWriteClient, "record_transition_batch", _batch)
+    return sent
+
+
+def test_transactional_emit_fans_out_the_recorded_event(
     repo: Path,
     mock_fanout_sink: Any,
 ) -> None:
-    _seed_planned_on_coord(repo)
+    _seed_planned(repo)
     event = emit_status_transition_transactional(_request(repo))
 
     assert mock_fanout_sink.call_count == 1
     assert mock_fanout_sink.last_kwargs["metadata"].causation_id == event.event_id
 
-    show = _git(repo, "show", f"{COORD_BRANCH}:kitty-specs/{MISSION_DIRNAME}/status.events.jsonl")
-    assert event.event_id in show.stdout
+    assert event.event_id == read_events(repo / "kitty-specs" / MISSION_DIRNAME)[-1].event_id
 
 
-def test_transactional_claim_and_binding_use_one_atomic_stream_append(
-    repo: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A coord claim and its resolved binding are one crash-atomic file replace."""
-    from specify_cli.status import store as status_store
-
-    _seed_planned_on_coord(repo)
+def test_transactional_claim_and_binding_are_one_write(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A claim and its resolved binding reach the write service in one request, so one is never recorded alone."""
+    _seed_planned(repo)
     request = _request(repo)
     request.annotation_delta = WPInnerStateDelta(
         role="implementer",
         agent_profile="python-pedro",
         model="claude-opus-4-6",
     )
-    original_append = status_store._append_serialized_atomic
-    appended_units: list[list[dict[str, object]]] = []
-
-    def _capture(feature_dir: Path, payloads: list[dict[str, object]]) -> None:
-        appended_units.append(payloads)
-        original_append(feature_dir, payloads)
-
-    monkeypatch.setattr(status_store, "_append_serialized_atomic", _capture)
+    sent = _capture_write_requests(monkeypatch)
 
     emit_status_transition_transactional(request)
 
-    assert len(appended_units) == 1
-    assert [payload.get("kind", "transition") for payload in appended_units[0]] == [
-        "transition",
-        "annotation",
-    ]
+    assert sent == [1]
+    stream = read_event_stream(repo / "kitty-specs" / MISSION_DIRNAME)
+    assert [event.to_lane for event in stream.transitions] == [Lane.PLANNED, Lane.CLAIMED]
+    assert [annotation.delta.agent_profile for annotation in stream.annotations] == ["python-pedro"]
 
 
 def test_production_implement_lifecycle_persists_two_hops_and_binding_atomically(
     repo: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The real planned implementation start is one crash-atomic durability unit."""
+    """The real planned implementation start is one write: two moves and the binding, all or none."""
     from specify_cli.status import start_implementation_status
-    from specify_cli.status import store as status_store
 
-    _seed_planned_on_coord(repo)
-    original_append = status_store._append_serialized_atomic
-    appended_units: list[list[dict[str, object]]] = []
-
-    def _capture(feature_dir: Path, payloads: list[dict[str, object]]) -> None:
-        appended_units.append(payloads)
-        original_append(feature_dir, payloads)
-
-    monkeypatch.setattr(status_store, "_append_serialized_atomic", _capture)
+    _seed_planned(repo)
+    sent = _capture_write_requests(monkeypatch)
 
     start_implementation_status(
         feature_dir=repo / "kitty-specs" / MISSION_DIRNAME,
@@ -230,16 +195,14 @@ def test_production_implement_lifecycle_persists_two_hops_and_binding_atomically
         ),
     )
 
-    assert len(appended_units) == 1
-    assert [payload.get("kind", "transition") for payload in appended_units[0]] == [
-        "transition",
-        "transition",
-        "annotation",
-    ]
+    assert sent == [2]
+    stream = read_event_stream(repo / "kitty-specs" / MISSION_DIRNAME)
+    assert [event.to_lane for event in stream.transitions] == [Lane.PLANNED, Lane.CLAIMED, Lane.IN_PROGRESS]
+    assert [annotation.delta.agent_profile for annotation in stream.annotations] == ["python-pedro"]
 
 
-def test_transactional_read_targets_coordination_branch(repo: Path) -> None:
-    seed = _seed_planned_on_coord(repo)
+def test_transactional_reads_serve_the_recorded_moves_and_binding(repo: Path) -> None:
+    _seed_planned(repo)
     request = _request(repo)
     request.annotation_delta = WPInnerStateDelta(
         agent="claude",
@@ -253,31 +216,27 @@ def test_transactional_read_targets_coordination_branch(repo: Path) -> None:
         repo_root=repo,
     )
 
-    # The coordination branch carries the genesis->planned seed plus the
-    # planned->claimed transition under test.
-    assert [e.event_id for e in events] == [seed.event_id, event.event_id]
+    assert [e.to_lane for e in events] == [Lane.PLANNED, Lane.CLAIMED]
+    assert events[-1].event_id == event.event_id
     stream = read_event_stream_transactional(
         feature_dir=repo / "kitty-specs" / MISSION_DIRNAME,
         mission_slug=MISSION_SLUG,
         repo_root=repo,
     )
-    assert [item.event_id for item in stream.transitions] == [seed.event_id, event.event_id]
+    assert [item.event_id for item in stream.transitions] == [item.event_id for item in events]
     assert len(stream.annotations) == 1
     assert stream.annotations[0].delta.agent == "claude"
-    assert not (repo / "kitty-specs" / MISSION_DIRNAME / "status.events.jsonl").exists()
+    assert not list(repo.rglob("status.events.jsonl")), "no checkout holds a copy of the status"
 
 
-def test_review_gate_reads_subtask_annotations_from_unmaterialized_coord_branch(
+def test_review_gate_reads_subtask_annotations_of_an_unmaterialized_coord_mission(
     repo: Path,
 ) -> None:
-    """The review gate must not fall back to stale primary runtime state.
+    """The review gate judges the recorded subtask state, though no checkout of the coordination branch exists.
 
-    WP06 (``fsm-write-path-integrity-01M1TZV6``): the aggregate no longer
-    infers the review gates itself; the status-owned pipeline infers them
-    inside the transaction from ``txn.feature_dir`` -- the coordination
-    surface that carries the committed subtask annotation. The primary
-    checkout has NO event log at all, so a gate reading the primary would
-    report every roster id incomplete and refuse the hand-off.
+    WP06 (``fsm-write-path-integrity-01M1TZV6``): the aggregate does not infer the review gates itself; the
+    status-owned pipeline infers them inside the transaction. A gate that read an authored file would report
+    every roster id incomplete and refuse the hand-off.
     """
     feature_dir = repo / "kitty-specs" / MISSION_DIRNAME
     tasks_dir = feature_dir / "tasks"
@@ -289,7 +248,7 @@ def test_review_gate_reads_subtask_annotations_from_unmaterialized_coord_branch(
     _git(repo, "add", "kitty-specs")
     _git(repo, "commit", "-q", "-m", "add authored subtask roster")
 
-    _seed_planned_on_coord(repo)
+    _seed_planned(repo)
     request = _request(repo)
     request.annotation_delta = WPInnerStateDelta(subtasks={"T001": Status.DONE})
     emit_status_transition_transactional(request)
@@ -321,16 +280,14 @@ def test_review_gate_reads_subtask_annotations_from_unmaterialized_coord_branch(
     )
 
     assert event.to_lane == Lane.FOR_REVIEW
-    assert not (feature_dir / "status.events.jsonl").exists()
-    committed = _git(repo, "show", f"{COORD_BRANCH}:kitty-specs/{MISSION_DIRNAME}/status.events.jsonl")
-    assert event.event_id in committed.stdout
+    assert _recorded(repo)[-1] == Lane.FOR_REVIEW
 
 
-def test_merge_done_evidence_reads_unmaterialized_coord_branch(
+def test_merge_done_evidence_of_an_unmaterialized_coord_mission(
     repo: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Merge evidence and runtime agent come from the committed coord stream."""
+    """Merge evidence and runtime agent come from the recorded status, though no coordination worktree exists."""
     feature_dir = repo / "kitty-specs" / MISSION_DIRNAME
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir()
@@ -341,7 +298,7 @@ def test_merge_done_evidence_reads_unmaterialized_coord_branch(
     _git(repo, "add", "kitty-specs")
     _git(repo, "commit", "-q", "-m", "add merge planning artifact")
 
-    _seed_planned_on_coord(repo)
+    _seed_planned(repo)
     review = ReviewOverride(
         at="2026-07-21T00:00:00+00:00",
         actor="reviewer-renata",
@@ -367,13 +324,7 @@ def test_merge_done_evidence_reads_unmaterialized_coord_branch(
         actor="reviewer-renata",
         delta=WPInnerStateDelta(agent="claude", review=review),
     )
-    worktree = repo / ".worktrees" / "seed-merge-state"
-    _git(repo, "worktree", "add", "-q", str(worktree), COORD_BRANCH)
-    coord_feature_dir = worktree / "kitty-specs" / MISSION_DIRNAME
-    seed_status_events(coord_feature_dir, [approved, annotation])
-    _git(worktree, "add", "kitty-specs")
-    _git(worktree, "commit", "-q", "-m", "seed approved merge state")
-    _git(repo, "worktree", "remove", "-f", str(worktree))
+    seed_status_events(feature_dir, [approved, annotation])
 
     emit_mock = Mock()
     monkeypatch.setattr(
@@ -388,46 +339,26 @@ def test_merge_done_evidence_reads_unmaterialized_coord_branch(
     done_request = emit_mock.call_args.args[0]
     assert done_request.to_lane == Lane.DONE
     assert done_request.evidence["review"]["reviewer"] == "reviewer-renata"
-    assert not (feature_dir / "status.events.jsonl").exists()
-    assert not any((repo / ".worktrees").iterdir())
+    assert not (repo / ".worktrees").exists()
 
 
-def test_primary_checkout_event_log_read_remains_explicit(repo: Path) -> None:
+def test_every_read_contract_serves_the_same_ledger(repo: Path) -> None:
+    """The contract says which checkout asks; the status is the Mission's one ledger from each of them."""
+    _seed_planned(repo)
     feature_dir = repo / "kitty-specs" / MISSION_DIRNAME
-    event = _status_event("01PRIMARY00000000000000000")
-
-    seed_status_events(feature_dir, [event])
-    events = read_event_log(EventLogReadContract.primary_checkout(feature_dir))
-
-    assert [e.event_id for e in events] == [event.event_id]
-    assert (feature_dir / "status.events.jsonl").exists()
-
-
-def test_coordination_branch_ref_read_ignores_stale_primary_checkout(repo: Path) -> None:
-    feature_dir = repo / "kitty-specs" / MISSION_DIRNAME
-    primary_event = _status_event("01PRIMARYSTALE00000000000", to_lane="planned")
-    coord_event = _status_event("01COORDCURRENT00000000000", to_lane="claimed")
-    seed_status_events(feature_dir, [primary_event])
-
-    worktree = repo / ".worktrees" / "seed-coord"
-    _git(repo, "worktree", "add", "-q", str(worktree), COORD_BRANCH)
-    coord_feature_dir = worktree / "kitty-specs" / MISSION_DIRNAME
-    seed_status_events(coord_feature_dir, [coord_event])
-    _git(worktree, "add", "kitty-specs")
-    _git(worktree, "commit", "-q", "-m", "seed coord event")
-    _git(repo, "worktree", "remove", "-f", str(worktree))
-
-    events = read_event_log(
+    contracts = [
+        EventLogReadContract.primary_checkout(feature_dir),
         EventLogReadContract.coordination_branch_ref(
             repo_root=repo,
             destination_ref=COORD_BRANCH,
-            feature_dir=coord_feature_dir,
+            feature_dir=repo / ".worktrees" / "coord" / "kitty-specs" / MISSION_DIRNAME,
             parser_feature_dir=feature_dir,
-        )
-    )
+        ),
+    ]
 
-    assert [e.event_id for e in events] == [coord_event.event_id]
-    assert read_event_log(EventLogReadContract.primary_checkout(feature_dir))[0].event_id == primary_event.event_id
+    served = [[event.event_id for event in read_event_log(contract)] for contract in contracts]
+
+    assert served[0] == served[1] == [event.event_id for event in read_events(feature_dir)] != []
 
 
 def test_wrong_read_source_fails_loudly(repo: Path) -> None:
@@ -442,6 +373,7 @@ def test_wrong_read_source_fails_loudly(repo: Path) -> None:
 
 
 def test_transactional_read_does_not_create_coordination_worktree(repo: Path) -> None:
+    start_ledger(repo / "kitty-specs" / MISSION_DIRNAME)
     assert not (repo / ".worktrees").exists()
 
     events = read_events_transactional(
@@ -455,36 +387,37 @@ def test_transactional_read_does_not_create_coordination_worktree(repo: Path) ->
     assert _git(repo, "status", "--short").stdout == ""
 
 
-def test_transactional_emit_skips_fanout_when_commit_rolls_back(
-    repo: Path,
-    mock_fanout_sink: Any,
-) -> None:
-    # Seed planned before installing the rejecting hook so the transition
-    # under test is genesis-free (claimed is reachable from planned).
-    _seed_planned_on_coord(repo)
+def test_transactional_emit_skips_fanout_when_the_move_is_not_recorded(repo: Path, mock_fanout_sink: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    _seed_planned(repo)
 
+    def _refuse(*_args: Any, **_kwargs: Any) -> Any:
+        raise StatusWriteRefused(CoreWriteCode.SERVICE_UNAVAILABLE, "the write service is down")
+
+    with monkeypatch.context() as down:
+        down.setattr(EventsWriteClient, "record_transition_unit", _refuse)
+        with pytest.raises(StatusWriteRefused):
+            emit_status_transition_transactional(_request(repo))
+
+    assert mock_fanout_sink.call_count == 0
+    assert _recorded(repo) == [Lane.PLANNED]
+
+
+def test_transactional_emit_is_recorded_although_the_repository_refuses_commits(repo: Path, mock_fanout_sink: Any) -> None:
+    """A status move commits nothing, so a rejecting commit hook cannot stop or undo it."""
+    _seed_planned(repo)
     hooks_dir = repo / ".git" / "hooks-reject"
     hooks_dir.mkdir()
     hook = hooks_dir / "pre-commit"
     hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
     hook.chmod(0o755)
     _git(repo, "config", "core.hooksPath", str(hooks_dir))
+    heads = _git(repo, "for-each-ref", "refs/heads").stdout
 
-    with pytest.raises(BookkeepingCommitFailed):
-        emit_status_transition_transactional(_request(repo))
+    emit_status_transition_transactional(_request(repo))
 
-    assert mock_fanout_sink.call_count == 0
-    # The coord branch still carries only the seed (genesis->planned); the
-    # rolled-back claimed transition must NOT have been committed.
-    committed = _git(
-        repo,
-        "show",
-        f"{COORD_BRANCH}:kitty-specs/{MISSION_DIRNAME}/status.events.jsonl",
-        check=False,
-    )
-    assert committed.returncode == 0
-    assert '"to_lane": "planned"' in committed.stdout
-    assert '"to_lane": "claimed"' not in committed.stdout
+    assert _recorded(repo) == [Lane.PLANNED, Lane.CLAIMED]
+    assert mock_fanout_sink.call_count == 1
+    assert _git(repo, "for-each-ref", "refs/heads").stdout == heads
 
 
 def test_transactional_emit_fails_closed_when_coordination_branch_missing(
@@ -501,13 +434,14 @@ def test_transactional_emit_fails_closed_when_coordination_branch_missing(
     unresolvable-worktree shape alike. The write is still refused loudly
     before anything is written (fail-closed, #1848 / SC-001 unchanged).
     """
+    _seed_planned(repo)
     _git(repo, "branch", "-D", COORD_BRANCH)
 
     with pytest.raises(CoordinationBranchDeleted):
         emit_status_transition_transactional(_request(repo))
 
     assert mock_fanout_sink.call_count == 0
-    assert not (repo / "kitty-specs" / MISSION_DIRNAME / "status.events.jsonl").exists()
+    assert _recorded(repo) == [Lane.PLANNED]
 
 
 def test_transactional_batch_fails_closed_when_coordination_branch_missing(
@@ -521,13 +455,14 @@ def test_transactional_batch_fails_closed_when_coordination_branch_missing(
     exactly as from the single door (#1848 / SC-001); the #3460 degrade is
     the inner-state door's alone.
     """
+    _seed_planned(repo)
     _git(repo, "branch", "-D", COORD_BRANCH)
 
     with pytest.raises(CoordinationBranchDeleted):
         emit_status_transition_batch_transactional([_request(repo)])
 
     assert mock_fanout_sink.call_count == 0
-    assert not (repo / "kitty-specs" / MISSION_DIRNAME / "status.events.jsonl").exists()
+    assert _recorded(repo) == [Lane.PLANNED]
 
 
 def test_transactional_emit_worktree_missing_message_has_no_doubled_identity(
@@ -615,14 +550,14 @@ def test_inner_state_annotation_degrades_when_coordination_branch_missing(
     into ``BookkeepingTransaction.acquire`` whenever meta *declared* a
     ``coordination_branch`` regardless of whether that branch still existed,
     so a mission whose coord branch was deleted (or never materialized) raised
-    ``BookkeepingWorktreeMissing`` out of an otherwise-uncommitted, best-effort
+    ``BookkeepingWorktreeMissing`` out of a best-effort
     annotation write -- the same defect class that made move-task's
     ``_mt_emit_runtime_state`` crash (#2939 WP03 regression). The fix catches
-    ``BookkeepingWorktreeMissing`` and degrades to the uncommitted
-    ``emit_inner_state_changed`` primary write instead of propagating.
+    ``BookkeepingWorktreeMissing`` and degrades to the plain
+    ``emit_inner_state_changed`` write instead of propagating.
     """
     _git(repo, "branch", "-D", COORD_BRANCH)
-    events_path = repo / "kitty-specs" / MISSION_DIRNAME / "status.events.jsonl"
+    _seed_planned(repo)
 
     annotation = emit_inner_state_changed_transactional(
         repo / "kitty-specs" / MISSION_DIRNAME,
@@ -635,77 +570,62 @@ def test_inner_state_annotation_degrades_when_coordination_branch_missing(
 
     assert isinstance(annotation, InnerStateChanged)
     assert mock_fanout_sink.call_count == 0
-    # Degraded to the PRIMARY, uncommitted write: the annotation lands on
-    # the primary checkout's event log rather than a coord ref that could
-    # never be committed to (the coord branch no longer exists).
-    assert events_path.exists()
-    assert "degrade-on-missing-coord-branch" in events_path.read_text(encoding="utf-8")
-    assert _git(repo, "status", "--short").stdout.strip() != ""
+    stream = read_event_stream(repo / "kitty-specs" / MISSION_DIRNAME)
+    assert [item.delta.note for item in stream.annotations] == ["degrade-on-missing-coord-branch"]
 
 
-@pytest.mark.parametrize(
-    ("topology", "forced_error_code", "degrades"),
-    [
-        # Real ProtectionPolicy: the mission records on ``main``, the repo's primary branch.
-        pytest.param(MissionTopology.SINGLE_BRANCH.value, None, True, id="single-branch-on-protected-main-degrades-with-notice"),
-        pytest.param(MissionTopology.LANES.value, None, False, id="lanes-on-protected-main-propagates"),
-        # A hand-built refusal: the single_branch topology alone must not degrade it.
-        pytest.param(MissionTopology.SINGLE_BRANCH.value, DESTINATION_REF_NOT_FOUND, False, id="other-refusal-propagates"),
-    ],
-)
-def test_single_branch_annotation_degrades_only_for_a_protected_branch_refusal(
-    repo: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
-    topology: str,
-    forced_error_code: str | None,
-    degrades: bool,
-) -> None:
-    """#5655: a single_branch mission recorded directly on a protected branch keeps
-    its uncommitted annotation, and says so; any other topology on that same branch,
-    and any other policy refusal (a missing or malformed destination ref), is a real
-    failure and must not degrade in silence."""
-    from specify_cli.coordination import status_transition as st
-    from specify_cli.coordination.transaction import BookkeepingPolicyRefused, BookkeepingTransaction
-
+def _record_on_protected_main(repo: Path, topology: str) -> Path:
+    """Make the Mission record on ``main``, the repository's primary (protected) branch, without coordination."""
     feature_dir = repo / "kitty-specs" / MISSION_DIRNAME
     meta = json.loads((feature_dir / "meta.json").read_text(encoding="utf-8"))
     meta.pop("coordination_branch")
     meta.update({"topology": topology, "target_branch": "main"})
     (feature_dir / "meta.json").write_text(json.dumps(meta) + "\n", encoding="utf-8")
     _git(repo, "commit", "-q", "-am", "record on the protected branch")
+    _seed_planned(repo)
+    return feature_dir
 
-    if forced_error_code is not None:
 
-        def _refuse(**_kwargs: Any) -> None:
-            raise BookkeepingPolicyRefused(Refused(error_code=forced_error_code, message="scratch refusal", destination_ref="main", next_step="none"))
+def _annotate_on_primary(repo: Path, feature_dir: Path) -> InnerStateChanged:
+    return emit_inner_state_changed_transactional(
+        feature_dir,
+        "WP01",
+        WPInnerStateDelta(note="recorded on a protected branch"),
+        actor="issue-5655-test",
+        mission_slug=MISSION_SLUG,
+        repo_root=repo,
+    )
 
-        monkeypatch.setattr(BookkeepingTransaction, "acquire", _refuse)
-    events_path = feature_dir / "status.events.jsonl"
 
-    def _annotate() -> object:
-        return emit_inner_state_changed_transactional(
-            feature_dir,
-            "WP01",
-            WPInnerStateDelta(note="policy-refusal-narrowing"),
-            actor="issue-5655-test",
-            mission_slug=MISSION_SLUG,
-            repo_root=repo,
-        )
+@pytest.mark.parametrize("topology", [MissionTopology.SINGLE_BRANCH.value, MissionTopology.LANES.value])
+def test_an_annotation_is_recorded_for_a_mission_on_a_protected_branch(repo: Path, topology: str) -> None:
+    """#5655: the annotation of a Mission recorded on a protected branch is kept, and the branch does not move for it."""
+    feature_dir = _record_on_protected_main(repo, topology)
+    head = _git(repo, "rev-parse", "main").stdout
 
-    if not degrades:
-        with pytest.raises(BookkeepingPolicyRefused) as excinfo:
-            _annotate()
-        assert excinfo.value.verdict.error_code == (forced_error_code or PROTECTED_BRANCH_REFUSED)
-        assert not events_path.exists()
-        return
+    _annotate_on_primary(repo, feature_dir)
 
-    with caplog.at_level("WARNING", logger=st.__name__):
-        annotation = _annotate()
-    assert isinstance(annotation, InnerStateChanged)
-    assert "policy-refusal-narrowing" in events_path.read_text(encoding="utf-8")
-    assert any("not committed" in record.getMessage() for record in caplog.records)
-    assert _git(repo, "status", "--short").stdout.strip() != ""
+    assert [item.delta.note for item in read_event_stream(feature_dir).annotations] == ["recorded on a protected branch"]
+    assert _git(repo, "rev-parse", "main").stdout == head
+    assert _git(repo, "status", "--short").stdout == ""
+
+
+def test_an_annotation_does_not_degrade_a_policy_refusal(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A refused destination (a missing or malformed ref) is a real failure and is never swallowed."""
+    from specify_cli.coordination.transaction import BookkeepingPolicyRefused, BookkeepingTransaction
+
+    feature_dir = _record_on_protected_main(repo, MissionTopology.SINGLE_BRANCH.value)
+
+    def _refuse(**_kwargs: Any) -> None:
+        raise BookkeepingPolicyRefused(Refused(error_code=DESTINATION_REF_NOT_FOUND, message="scratch refusal", destination_ref="main", next_step="none"))
+
+    monkeypatch.setattr(BookkeepingTransaction, "acquire", _refuse)
+
+    with pytest.raises(BookkeepingPolicyRefused) as excinfo:
+        _annotate_on_primary(repo, feature_dir)
+
+    assert excinfo.value.verdict.error_code == DESTINATION_REF_NOT_FOUND
+    assert read_event_stream(feature_dir).annotations == []
 
 
 def test_transactional_emit_fails_closed_on_malformed_meta(
@@ -724,37 +644,14 @@ def test_transactional_emit_fails_closed_on_malformed_meta(
     assert not (repo / "kitty-specs" / MISSION_DIRNAME / "status.events.jsonl").exists()
 
 
-def _seed_coord_branch_without_meta(repo: Path) -> StatusEvent:
-    """Set up the coordination branch the way a real mission has it.
-
-    On the coordination branch the mission folder holds the status log but no
-    ``meta.json`` — ``meta.json`` only lives in the normal checkout. We also
-    record WP01 as ``planned`` so the work-start batch has a valid starting
-    point. This is done in a temporary worktree that we delete before adding the
-    real one, because git won't let the same branch be checked out twice at once.
-    """
-    seed_event = StatusEvent(
-        event_id="01SEEDGENESIS0000000000001",
-        mission_slug=MISSION_SLUG,
-        mission_id=MISSION_ID,
-        wp_id="WP01",
-        from_lane=Lane.GENESIS,
-        to_lane=Lane.PLANNED,
-        at="2026-05-31T00:00:00+00:00",
-        actor="seed",
-        force=False,
-        reason="seed",
-        execution_mode="worktree",
-    )
+def _seed_coord_branch_without_meta(repo: Path) -> None:
+    """The coordination branch as a real Mission has it: its Mission folder holds no ``meta.json``, and WP01 is ``planned``."""
     worktree = repo / ".worktrees" / "seed-coord-nometa"
     _git(repo, "worktree", "add", "-q", str(worktree), COORD_BRANCH)
-    coord_feature_dir = worktree / "kitty-specs" / MISSION_DIRNAME
-    (coord_feature_dir / "meta.json").unlink()
-    seed_status_events(coord_feature_dir, [seed_event])
-    _git(worktree, "add", "-A")
-    _git(worktree, "commit", "-q", "-m", "coord: status surface without meta")
+    (worktree / "kitty-specs" / MISSION_DIRNAME / "meta.json").unlink()
+    _git(worktree, "commit", "-q", "-a", "-m", "coord: Mission folder without meta")
     _git(repo, "worktree", "remove", "-f", str(worktree))
-    return seed_event
+    _seed_planned(repo)
 
 
 def test_transactional_batch_rejects_request_without_any_feature_dir(repo: Path) -> None:
@@ -793,7 +690,7 @@ def test_transactional_batch_same_wp_under_coord_topology_does_not_misfire(
     start-implementation. This builds that two-folder setup and checks the batch
     now succeeds.
     """
-    seed = _seed_coord_branch_without_meta(repo)
+    _seed_coord_branch_without_meta(repo)
 
     # Register the coordination worktree (in real life it already exists by the
     # time work starts) and pass the full mission-folder name, the way the
@@ -819,40 +716,16 @@ def test_transactional_batch_same_wp_under_coord_topology_does_not_misfire(
     )
 
     assert [e.to_lane for e in events] == [Lane.CLAIMED, Lane.IN_PROGRESS]
-    assert events[0].from_lane == seed.to_lane  # planned -> claimed
+    assert events[0].from_lane == Lane.PLANNED
 
 
-def _seed_planned_on_primary(repo: Path) -> StatusEvent:
-    """Append a genesis->planned seed directly to the primary checkout log."""
-    seed_event = StatusEvent(
-        event_id="01SEEDPRIMARY000000000001",
-        mission_slug=MISSION_SLUG,
-        mission_id=MISSION_ID,
-        wp_id="WP01",
-        from_lane=Lane.GENESIS,
-        to_lane=Lane.PLANNED,
-        at="2026-05-31T00:00:00+00:00",
-        actor="seed",
-        force=False,
-        reason="seed",
-        execution_mode="worktree",
-    )
-    seed_status_events(repo / "kitty-specs" / MISSION_DIRNAME, [seed_event])
-    return seed_event
-
-
-def test_transactional_read_falls_back_to_primary_when_coord_branch_deleted(repo: Path) -> None:
+def test_transactional_read_survives_a_deleted_coord_branch(repo: Path) -> None:
     """A deleted coordination branch must not mis-read WPs as genesis (#1847).
 
-    Post-merge cleanup deletes the coordination branch while meta.json still
-    declares it. The read path must then report lanes from the primary
-    checkout event log instead of reading the dangling ref as empty.
+    Post-merge cleanup deletes the coordination branch while meta.json still declares it. The read reports
+    the recorded state: no branch carries it, so none has to exist.
     """
-    from specify_cli.coordination.status_transition import read_current_wp_state_transactional
-
-    seed = _seed_planned_on_primary(repo)
-    _git(repo, "add", "kitty-specs")
-    _git(repo, "commit", "-q", "-m", "merge mission artifacts to main")
+    _seed_planned(repo)
     _git(repo, "branch", "-D", COORD_BRANCH)
 
     _state = read_current_wp_state_transactional(
@@ -870,7 +743,7 @@ def test_transactional_read_falls_back_to_primary_when_coord_branch_deleted(repo
         mission_slug=MISSION_SLUG,
         repo_root=repo,
     )
-    assert [e.event_id for e in events] == [seed.event_id]
+    assert [e.to_lane for e in events] == [Lane.PLANNED]
 
 
 # ---------------------------------------------------------------------------
@@ -883,7 +756,8 @@ def test_transactional_read_falls_back_to_primary_when_coord_branch_deleted(repo
 
 
 def _materialize_coord_root_without_mission_dir(repo: Path) -> Path:
-    """The fail-closed window: coord worktree root exists, mission dir absent."""
+    """The fail-closed window: coord worktree root exists, mission dir absent. The Mission has a ledger and no moves."""
+    start_ledger(repo / "kitty-specs" / MISSION_DIRNAME)
     coord_root = repo / ".worktrees" / f"{MISSION_DIRNAME}-coord"
     coord_root.mkdir(parents=True)
     return coord_root
@@ -1009,20 +883,17 @@ def test_topology_probe_reports_unavailable_for_meta_less_mission(
     assert _transaction_topology_available(identity, "099-lifecycle-test") is False
 
 
-def test_meta_less_mission_read_does_not_raise_identity_unresolved(
-    tmp_path: Path,
-) -> None:
-    """An unseeded WP in a meta-less mission inside a real repo reads GENESIS."""
+def test_meta_less_mission_read_is_refused_by_name(tmp_path: Path) -> None:
+    """A Mission folder without a ``mission_id`` has no ledger: the read says so, and never answers "no status"."""
     repo = _meta_less_legacy_repo(tmp_path)
 
-    _state = read_current_wp_state_transactional(
-        feature_dir=repo / "kitty-specs" / "099-lifecycle-test",
-        mission_slug="099-lifecycle-test",
-        wp_id="WP01",
-        repo_root=repo,
-    )
-
-    assert _state.lane == Lane.GENESIS
+    with pytest.raises(MissionRowRefused, match="MISSION_ROW_NO_MISSION_ID"):
+        read_current_wp_state_transactional(
+            feature_dir=repo / "kitty-specs" / "099-lifecycle-test",
+            mission_slug="099-lifecycle-test",
+            wp_id="WP01",
+            repo_root=repo,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -1142,7 +1013,6 @@ def test_batch_door_acquires_transaction_with_the_single_door_shape(repo: Path, 
 
 _EVENT_IDENTITY_FIELDS = (
     "mission_slug",
-    "mission_id",
     "wp_id",
     "from_lane",
     "to_lane",
@@ -1168,16 +1038,16 @@ def _flat_mission(tmp_path: Path) -> Path:
     feature_dir.mkdir(parents=True)
     ensure_recorded_lifecycle(feature_dir)
     (feature_dir / "meta.json").write_text(
-        json.dumps({"mission_slug": MISSION_SLUG, "mission_id": MISSION_ID, "mid8": MID8}) + "\n",
+        json.dumps({"mission_slug": MISSION_SLUG, "mission_id": FLAT_MISSION_ID, "mid8": FLAT_MISSION_ID[:8]}) + "\n",
         encoding="utf-8",
     )
-    seed_status_events(feature_dir, [_seed_planned_event()])
+    seed_status_events(feature_dir, [replace(_seed_planned_event(), mission_id=FLAT_MISSION_ID)])
     return feature_dir
 
 
 def _seed_planned_event() -> StatusEvent:
     return StatusEvent(
-        event_id="01SEEDGENESIS0000000000001",
+        event_id="01SEEDGENES1S0000000000001",
         mission_slug=MISSION_SLUG,
         mission_id=MISSION_ID,
         wp_id="WP01",
@@ -1218,7 +1088,7 @@ def test_three_doors_build_the_same_event_and_validate_once_each(repo: Path, tmp
         return real(*args, **kwargs)
 
     monkeypatch.setattr(transition_pipeline, "validate_transition", _counting)
-    _seed_planned_on_coord(repo)
+    _seed_planned(repo)
     coord_feature_dir = repo / "kitty-specs" / MISSION_DIRNAME
     flat_feature_dir = _flat_mission(tmp_path)
 
@@ -1226,10 +1096,8 @@ def test_three_doors_build_the_same_event_and_validate_once_each(repo: Path, tmp
     assert len(calls) == 1
     single = emit_status_transition_transactional(_claim_with_policy(coord_feature_dir, repo))
     assert len(calls) == 2
-    # Roll the coord WP back to planned so the batch door sees the same from_lane
-    # (the worktree holding the branch must go before the ref can move).
-    _git(repo, "worktree", "remove", "-f", str(CoordinationWorkspace.worktree_path(repo, MISSION_SLUG, MID8)))
-    _git(repo, "branch", "-f", COORD_BRANCH, f"{COORD_BRANCH}~1")
+    # Send the WP back to planned so the batch door sees the same from_lane.
+    seed_status_events(coord_feature_dir, [replace(_seed_planned_event(), from_lane=Lane.CLAIMED, force=True)])
     (batch,) = emit_status_transition_batch_transactional([_claim_with_policy(coord_feature_dir, repo)])
     assert len(calls) == 3
 
