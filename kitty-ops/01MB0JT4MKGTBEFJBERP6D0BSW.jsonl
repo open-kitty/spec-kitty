@@ -1,0 +1,3 @@
+{"event": "started", "invocation_id": "01MB0JT4MKGTBEFJBERP6D0BSW", "profile_id": "python-pedro", "profile_verified": false, "action": "dispatch", "request_text": "init on an existing project refreshes skills and agent files through the repair upgrade uses, without dist/spec-kitty-plugins (Operation Shattered Glass III, PR #8698)", "actor": "claude", "mode_of_work": "task_execution", "governance_context_available": false, "started_at": "2026-12-29T09:41:26.291534+00:00"}
+{"event": "completed", "invocation_id": "01MB0JT4MKGTBEFJBERP6D0BSW", "completed_at": "2026-12-29T09:55:39.719751+00:00", "outcome": "done", "closed_by": "agent"}
+{"event": "commit_link", "invocation_id": "01MB0JT4MKGTBEFJBERP6D0BSW", "at": "2026-12-29T09:55:39.723267+00:00", "sha": "a0f6711f1a"}
