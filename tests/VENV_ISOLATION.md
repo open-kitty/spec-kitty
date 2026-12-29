@@ -27,8 +27,8 @@ def test_venv() -> Path:
     """Create and cache a test venv for isolated CLI execution."""
     venv_dir = REPO_ROOT / ".pytest_cache" / "spec-kitty-test-venv"
 
-    # Rebuild if version changes
-    if source_version_changed(venv_dir):
+    # Rebuild if the version, uv.lock, the package indexes or the interpreter changes
+    if environment_changed(venv_dir):
         rebuild_venv(venv_dir)
 
     # Install package in editable mode

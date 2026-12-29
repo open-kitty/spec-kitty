@@ -631,3 +631,22 @@ def test_environment_hash_changes_when_the_declared_indexes_change(tmp_path: Pat
         encoding="utf-8",
     )
     assert root_conftest._test_venv_environment_hash(tmp_path, _SOURCE_VERSION) != without_index
+
+
+def test_a_changed_lock_rebuilds_the_published_venv(tmp_path: Path) -> None:
+    """The version alone does not say what the venv holds: a lock that changed under the same version rebuilds it, an unchanged one reuses it."""
+    lock = tmp_path / "uv.lock"
+    lock.write_text("one", encoding="utf-8")
+
+    def ensure() -> Path:
+        return root_conftest._ensure_test_venv(tmp_path, _SOURCE_VERSION, _build=_fake_build, _validate=_fake_valid)
+
+    def builds() -> int:
+        return len((tmp_path / ".pytest_cache" / "build-count.txt").read_text(encoding="utf-8").splitlines())
+
+    venv = ensure()
+    assert ensure() == venv and builds() == 1, "an unchanged lock reuses the venv"
+
+    lock.write_text("two", encoding="utf-8")
+    assert ensure() == venv and builds() == 2, "a changed lock rebuilds it"
+    assert ensure() == venv and builds() == 2

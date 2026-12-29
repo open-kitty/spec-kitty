@@ -157,6 +157,8 @@ def _apply_home_env(home_base: Path) -> None:
 _VENV_CACHE_PATH = Path(".pytest_cache/spec-kitty-test-venv")
 _VENV_LOCK_PATH = Path(".pytest_cache/spec-kitty-test-venv.lock")
 _VENV_STATE_PATH = Path(".pytest_cache/spec-kitty-test-venv.state.json")
+#: Inside the venv: the :func:`_test_venv_environment_hash` it was built for.
+_VENV_ENVIRONMENT_MARKER = "ENVIRONMENT"
 _STATE_LOCK_TIMEOUT_S = 10.0
 _HEARTBEAT_INTERVAL_S = 5.0
 _LEASE_SECONDS = 30.0
@@ -769,6 +771,12 @@ def _test_venv_environment_hash(project_root: Path, source_version: str) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()  # noqa: TID251
 
 
+def _venv_built_for(venv_dir: Path, environment_hash: str) -> bool:
+    """Whether the venv was built for this lock, index set and interpreter: a venv of an older ``uv.lock`` lacks what a newer one adds."""
+    marker = venv_dir / _VENV_ENVIRONMENT_MARKER
+    return marker.is_file() and marker.read_text(encoding="utf-8").strip() == environment_hash
+
+
 def _process_start_token(pid: int) -> str | None:
     try:
         return f"{psutil.Process(pid).create_time():.6f}"
@@ -912,7 +920,7 @@ def _claim_bootstrap_lease(
     environment_hash = _test_venv_environment_hash(project_root, source_version)
     now = now_utc().timestamp()
     with machine_file_lock(lock_path, blocking=True, timeout_s=_STATE_LOCK_TIMEOUT_S):
-        if validate(final_path, source_version):
+        if _venv_built_for(final_path, environment_hash) and validate(final_path, source_version):
             return final_path, None, None
 
         lease = _read_bootstrap_lease(state_path)
@@ -963,7 +971,7 @@ def _publish_bootstrap_lease(
         validated = lease.with_state("VALIDATED", heartbeat_at=now_utc().timestamp())
         _write_bootstrap_lease(state_path, validated)
         if final_path.exists() or final_path.is_symlink():
-            if validate(final_path, source_version):
+            if _venv_built_for(final_path, owner.environment_hash) and validate(final_path, source_version):
                 _remove_recorded_temp(validated, final_path)
                 _write_bootstrap_lease(
                     state_path,
@@ -1040,6 +1048,7 @@ def _ensure_test_venv(
         try:
             build(owner.temp_path, source_version)
             (owner.temp_path / "VERSION").write_text(source_version, encoding="utf-8")
+            (owner.temp_path / _VENV_ENVIRONMENT_MARKER).write_text(owner.environment_hash, encoding="utf-8")
             return _publish_bootstrap_lease(
                 project_root,
                 source_version,
