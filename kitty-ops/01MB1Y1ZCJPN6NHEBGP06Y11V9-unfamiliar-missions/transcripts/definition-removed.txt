@@ -1,0 +1,32 @@
+# A Mission with every work package approved whose recorded definition is removed: is the 'accept' fallback reachable?
+## s0 clone, definition present
+      1       "lane": "in_progress",
+      1       "lane": "planned",
+$ next 
+  "error": "Could not read query state for mission 'first-01MB1YDR': Mission 'first-01MB1YDR' records no mission-type definition (<scratch>/nodef/kitty-specs/first-01MB1YDR/mission-type is absent); it cannot be run.",
+  "error_code": "MISSION_DEFINITION_NOT_FOUND"
+$ next --result success
+  "kind": "blocked",
+  "mission_state": "unknown",
+  "action": null,
+  "reason": "Failed to start/load runtime run: MISSION_DEFINITION_NOT_FOUND: Mission 'first-01MB1YDR' records no mission-type definition (<scratch>/nodef/kitty-specs/first-01MB1YDR/mission-type is absent); it cannot be run.",
+  "step_id": null,
+  "error_code": "MISSION_DEFINITION_NOT_FOUND"
+sh: 0: getcwd() failed: No such file or directory
+fatal: this operation must be run in a work tree
+warning: Clone succeeded, but checkout failed.
+You can inspect what was checked out with 'git status'
+and retry with 'git restore --source=HEAD :/'
+
+## museum-show-claimed clone, definition present
+      2       "lane": "approved",
+$ next 
+  "error": "Could not read query state for mission 'first-01MB1ZB0': Mission 'first-01MB1ZB0' records no mission-type definition (<scratch>/nodef/kitty-specs/first-01MB1ZB0/mission-type is absent); it cannot be run.",
+  "error_code": "MISSION_DEFINITION_NOT_FOUND"
+$ next --result success
+  "kind": "blocked",
+  "mission_state": "unknown",
+  "action": null,
+  "reason": "Failed to start/load runtime run: MISSION_DEFINITION_NOT_FOUND: Mission 'first-01MB1ZB0' records no mission-type definition (<scratch>/nodef/kitty-specs/first-01MB1ZB0/mission-type is absent); it cannot be run.",
+  "step_id": null,
+  "error_code": "MISSION_DEFINITION_NOT_FOUND"

@@ -1,0 +1,24 @@
+schema_version: '1.0'
+id: museum-piece-own-states
+title: Museum piece
+description: A piece is in its crate, being hung, hung, or lit.
+initial: crated
+states:
+- id: crated
+  title: In its crate
+- id: hanging
+  title: Being hung
+- id: hung
+  title: Hung
+- id: lit
+  title: Lit
+  terminal: true
+transitions:
+- {from: crated, to: hanging, event: uncrate}
+- {from: hanging, to: hung, event: level}
+- from: hung
+  to: lit
+  event: light
+  guard:
+  - ref: label-written
+- {from: hung, to: hanging, event: rehang}

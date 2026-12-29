@@ -1,0 +1,9 @@
+schema_version: '1.0'
+id: look-twice
+name: Look twice
+purpose: Look once in daylight and once under the lamp before you decide.
+steps:
+- title: Look in daylight
+  description: Hold it to the window.
+- title: Look under the lamp
+  description: Hold it to the lamp.
