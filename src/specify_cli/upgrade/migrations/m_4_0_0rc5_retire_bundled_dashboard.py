@@ -29,6 +29,7 @@ from pathlib import Path
 
 import psutil
 
+from specify_cli.agent_utils.directories import get_agent_dirs_for_project
 from specify_cli.asset_preservation import (
     AnyProver,
     CanonicalContentProver,
@@ -38,7 +39,6 @@ from specify_cli.asset_preservation import (
 
 from ..registry import MigrationRegistry
 from .base import BaseMigration, MigrationResult
-from .m_0_9_1_complete_lane_migration import get_agent_dirs_for_project
 
 _COMMAND_FILENAMES = (
     "spec-kitty.dashboard.md",

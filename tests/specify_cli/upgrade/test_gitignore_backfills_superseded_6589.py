@@ -1,26 +1,15 @@
-"""The rc8 narrowing survives later upgrades, and superseded migrations are recorded no-ops (#6589).
+"""The rc8 narrowing survives later upgrades of a project that records removed migrations (#6589).
 
 The 3.2.5 and 3.2.6rc3 gitignore backfills this file was first written for are
 removed from this version. A project upgraded before that still records their
-ids; the first test keeps such a project, pre-ledger and ledger-era, and shows
-an upgrade neither fails on the unknown ids nor writes the old rows back.
-
-Original context:
+ids; the test keeps such a project, pre-ledger and ledger-era, and shows an
+upgrade neither fails on the unknown ids nor writes the old rows back.
 
 ``4.0.0rc8_narrow_agent_gitignore`` removes the whole-folder agent rows Spec
 Kitty wrote and writes a narrow agent-files block. A ``skipped`` ledger record
 does not settle a migration, so the two older backfills were selected again on
-the next upgrade; their ``detect()`` then saw their rows missing and wrote
-``.agents/skills/`` and the ``.cursor/`` rows back. Both are now superseded by
-the narrow migration through the registry's supersession table, with their
-shipped modules left byte-identical (DIRECTIVE_044).
-
-- a pre-ledger project and a ledger-era project, each with both backfills
-  recorded ``skipped``, keep the narrow rows on every later upgrade
-- the registered classes are ``SupersededMigration`` substitutes that keep the
-  original identity, routing key and ``content_hash``
-- every supersession entry names registered, manifest-listed migrations
-- direct imports still get the shipped class, unchanged
+the next upgrade and wrote ``.agents/skills/`` and the ``.cursor/`` rows back.
+They are gone now, so nothing can write those rows.
 """
 
 from __future__ import annotations
@@ -34,18 +23,12 @@ import pytest
 from kernel.clock import now_utc
 from specify_cli.core.agent_config import AgentConfig, save_agent_config
 from specify_cli.gitignore_manager import AGENT_BLOCK_BEGIN, SPEC_KITTY_GITIGNORE_MARKER
-from specify_cli.upgrade.ledger import MigrationLedger, build_record, compute_content_hash
-from specify_cli.upgrade.manifest import load_order_manifest
+from specify_cli.upgrade.ledger import MigrationLedger, build_record
 from specify_cli.upgrade.metadata import ProjectMetadata
 from specify_cli.upgrade.migrations import auto_discover_migrations
-from specify_cli.upgrade.migrations.base import BaseMigration, SupersededMigration
-from specify_cli.upgrade.migrations.m_0_9_1_complete_lane_migration import CompleteLaneMigration
-from specify_cli.upgrade.migrations.m_3_1_2_globalize_commands import GlobalizeCommandsMigration
 from specify_cli.upgrade.migrations.m_4_0_0rc8_narrow_agent_gitignore import NarrowAgentGitignoreMigration
-from specify_cli.upgrade.migrations.m_4_0_0rc9_report_newly_visible_agent_files import ReportNewlyVisibleAgentFilesMigration
 from specify_cli.upgrade.registry import MigrationRegistry
 from specify_cli.upgrade.runner import MigrationRunner
-from specify_cli.upgrade.supersession import _REMOVED_SUCCESSORS, SUPERSEDED_MIGRATIONS
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -64,18 +47,6 @@ class _RemovedBackfill:
 
 NARROW = NarrowAgentGitignoreMigration.migration_id
 TARGET = "4.0.0rc8"
-
-#: Every shipped class in SUPERSEDED_MIGRATIONS (the #6669 residue-aware lane migration, the #6954
-#: command-globalization predecessor and the #7878 agent-folder notice; the #6629 charter-activation
-#: pair was retired at both ends with the governance package).
-SHIPPED_SUPERSEDED: dict[str, type[BaseMigration]] = {
-    cls.migration_id: cls
-    for cls in (
-        CompleteLaneMigration,
-        GlobalizeCommandsMigration,
-        ReportNewlyVisibleAgentFilesMigration,
-    )
-}
 
 #: Rows the two backfills write; the narrow block never contains them.
 BACKFILL_ROWS = (".agents/skills/", ".cursor/commands/", ".cursor/skills/", ".cursor/rules/spec-kitty.mdc")
@@ -150,41 +121,3 @@ def test_narrow_rows_survive_every_later_upgrade(tmp_path: Path, make_project: C
         assert SKILLS_BACKFILL not in later.migrations_applied
         assert CURSOR_BACKFILL not in later.migrations_applied
         assert _lines(project) == narrowed
-
-
-def test_the_shipped_class_table_covers_the_supersession_table() -> None:
-    assert SHIPPED_SUPERSEDED.keys() == SUPERSEDED_MIGRATIONS.keys()
-
-
-@pytest.mark.parametrize("superseded", sorted(SUPERSEDED_MIGRATIONS))
-def test_registered_class_is_a_superseded_substitute(tmp_path: Path, superseded: str) -> None:
-    original = SHIPPED_SUPERSEDED[superseded]
-    registered = MigrationRegistry.get_by_id(superseded)
-
-    assert isinstance(registered, SupersededMigration)
-    assert SUPERSEDED_MIGRATIONS[superseded] in registered.superseded_by
-    for attr in ("migration_id", "target_version", "description", "clone_local_effect", "identity", "requires_git_repository", "runs_on_worktrees"):
-        assert getattr(registered, attr) == getattr(original, attr), attr
-    # The drift key stays on the shipped module's bytes, so recorded history never reads as drift.
-    assert compute_content_hash(registered) == compute_content_hash(original())
-    assert registered.detect(tmp_path) is False
-    assert registered.can_apply(tmp_path) == (False, registered.superseded_by)
-
-
-@pytest.mark.parametrize("superseded", sorted(SUPERSEDED_MIGRATIONS))
-def test_direct_import_still_returns_the_shipped_class(superseded: str) -> None:
-    assert not issubclass(SHIPPED_SUPERSEDED[superseded], SupersededMigration)
-
-
-def test_every_supersession_entry_names_registered_manifest_migrations() -> None:
-    manifest = load_order_manifest()
-    assert SUPERSEDED_MIGRATIONS
-    for superseded, successor in SUPERSEDED_MIGRATIONS.items():
-        assert MigrationRegistry.get_by_id(superseded) is not None, superseded
-        if successor in _REMOVED_SUCCESSORS:
-            # Removed below the upgrade floor; the superseded no-op keeps its note.
-            assert MigrationRegistry.get_by_id(successor) is None, successor
-            continue
-        assert MigrationRegistry.get_by_id(successor) is not None, successor
-        assert manifest.index(superseded) < manifest.index(successor), (superseded, successor)
-        assert successor not in SUPERSEDED_MIGRATIONS

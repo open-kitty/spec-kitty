@@ -22,9 +22,7 @@ import pytest
 
 from specify_cli.skills import _agent_roster, command_installer, command_renderer
 from specify_cli.cli.commands.agent import config as agent_config
-from specify_cli.upgrade.migrations.m_0_9_1_complete_lane_migration import (
-    AGENT_DIR_TO_KEY,
-)
+from specify_cli.agent_utils.directories import AGENT_DIR_TO_KEY
 
 pytestmark = pytest.mark.fast
 

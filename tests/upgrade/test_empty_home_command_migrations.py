@@ -1,33 +1,25 @@
 """#6954 — the command-globalization migration and the operator's home.
 
-#6551 was reported for the legacy mission migrations that asked
-``uses_centralized_runtime`` whether the project uses the centralized runtime; those
-migrations, and the two command-file writers #6954 also named (``2.1.3`` / ``2.1.4``),
-were removed with the migrations below the 3.2.7 upgrade floor. The remaining one reads
-the operator's home **directly**:
-
-* ``m_3_1_2_globalize_commands._SafeGlobalizeCommandsBase`` (superseded by
-  ``m_4_0_0rc8_stamp_globalize_commands``)
+The migration that removes generated project-local command files
+(``4.0.0rc8_stamp_globalize_commands``) decides from the project's own stamp. Its
+removed 3.1.2 predecessor decided *keep* versus *remove* from ``~/.kittify/missions``
+and from ``Path.home()/<agent_root>/<subdir>``, so the same commit could take two
+paths on two machines.
 
 This module measures it at the **real** ``upgrade`` command (the same
 ``typer.Typer`` test app + ``CliRunner`` harness as ``test_upgrade_integration.py``),
 under a ``SPEC_KITTY_HOME`` that was never bootstrapped — the state a second machine or
 a fresh CI runner is in when ``upgrade`` is the first spec-kitty command there.
 
-Why the fixture seeds ``skipped`` records
------------------------------------------
+Why the fixture seeds a ``skipped`` record
+------------------------------------------
 Ledger-diff re-evaluates a ``skipped`` record on every run, while ``success`` settles a
 migration (``MigrationRegistry.get_applicable``; ADR
 ``docs/adr/4.x/2026-10-17-1-explicit-migration-ledger.md`` §3). Measured on a converged
 project, the migration carries ``success``, so the ledger never calls ``detect()`` on it
 again and a converged fixture cannot measure it at all. The fixture therefore seeds it
-(and its successor) as ``skipped`` — the only shape in which the behaviour under an empty
-home is reachable — and asserts the resulting record.
-
-``3.1.2``'s shipped implementation decides *keep* versus *remove* from
-``~/.kittify/missions`` and from ``Path.home()/<agent_root>/<subdir>``, so the same
-commit can take two paths on two machines. Its project-stamped successor carries the
-repair while the shipped module stays byte-frozen.
+as ``skipped`` — the only shape in which the behaviour under an empty home is
+reachable — and asserts the resulting record.
 """
 
 from __future__ import annotations
@@ -62,12 +54,8 @@ _METADATA_YAML = (
     "  platform_version: ''\n"
 )
 
-#: The migration #6954 names that this release still ships, in ledger-record form.
-TARGET_MIGRATIONS = ("3.1.2_globalize_commands",)
-
-#: Migration ids that decide whether to delete a project-local command file.
-GLOBALIZATION_MIGRATIONS = ("3.1.2_globalize_commands",)
-GLOBALIZATION_SUCCESSOR = "4.0.0rc8_stamp_globalize_commands"
+#: The migration that decides whether to delete a project-local command file.
+GLOBALIZATION = "4.0.0rc8_stamp_globalize_commands"
 
 _COMMAND_FILE = "spec-kitty.specify.md"
 
@@ -112,13 +100,8 @@ def _seed_ledger(root: Path, *, skipped: tuple[str, ...]) -> None:
 
 
 def _default_skipped() -> tuple[str, ...]:
-    """Leave the targets, sibling and successor re-evaluable.
-
-    The successor's own ``success`` settles it now that its predecessor is superseded by it
-    (#7429), so it is seeded ``skipped`` to stay selected rather than relying on the
-    predecessor's ``skipped``.
-    """
-    return tuple(dict.fromkeys((*TARGET_MIGRATIONS, *GLOBALIZATION_MIGRATIONS, GLOBALIZATION_SUCCESSOR)))
+    """Leave the globalization migration re-evaluable: its own ``success`` settles it."""
+    return (GLOBALIZATION,)
 
 
 def _write_metadata(root: Path, *, version: str | None) -> None:
@@ -219,7 +202,7 @@ def test_dated_project_removes_marked_command_file_under_an_empty_home(tmp_path:
     base = _head(project)
     before = _ledger_results(project)
     assert target.is_file(), "fixture must carry the generated project-local command file"
-    assert [before[migration_id] for migration_id in GLOBALIZATION_MIGRATIONS] == ["skipped"]
+    assert before[GLOBALIZATION] == "skipped"
 
     result = _run_upgrade(project)
 
@@ -231,8 +214,7 @@ def test_dated_project_removes_marked_command_file_under_an_empty_home(tmp_path:
     assert _head(project) != base, "the auto-commit must carry the removal"
     assert any(row.split("\t")[-1].endswith(_COMMAND_FILE) for row in _changed_paths(project, base)), f"removal of {_COMMAND_FILE} must appear in the auto-commit"
     after = _ledger_results(project)
-    assert after[GLOBALIZATION_SUCCESSOR] == "success"
-    assert after["3.1.2_globalize_commands"] == "skipped", "the superseded predecessor stays a recorded no-op"
+    assert after[GLOBALIZATION] == "success"
 
 
 @pytest.mark.usefixtures("canonical_home")  # R1b (#3121): the ONE owner of SPEC_KITTY_HOME
@@ -348,4 +330,4 @@ def test_converged_upgrade_does_not_touch_a_re_evaluated_record(tmp_path: Path) 
     assert not [row for row in changed if _COMMAND_FILE in row], "no project-local command file may appear or disappear on a settled record"
     assert not [row for row in changed if row.split("\t")[-1] == ".kittify/missions"], "the migration must not copy missions into the project"
     after = _ledger_results(project)
-    assert all(after[migration_id] == "success" for migration_id in TARGET_MIGRATIONS)
+    assert after[GLOBALIZATION] == "success"

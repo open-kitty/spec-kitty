@@ -109,20 +109,15 @@ requires reassessment rather than replaying stale prepared bytes.
 ### Project-local command files stay retired
 
 Since 3.1.2 the `spec-kitty.*` slash-command files are installed once, globally, in your home
-agent directories (`~/.claude/commands/`, `~/.gemini/commands/`, …). A pre-3.1.2 project's
-per-project copies are removed by `3.1.2_globalize_commands` and
-`3.2.0a4_safe_globalize_commands`, which delete only a file that is proven generated (it carries
-a `<!-- spec-kitty-command-version: … -->` marker), that has an exact global replacement, and only
-while the global runtime (`~/.kittify/missions/`) is present. A file without the marker is yours
-and is never touched; one that fails either of the other two conditions is kept and reported.
+agent directories (`~/.claude/commands/`, `~/.gemini/commands/`, …). A per-project copy an older
+release left behind is removed by `4.0.0rc8_stamp_globalize_commands`, which deletes only a file
+that is proven generated (it carries a `<!-- spec-kitty-command-version: … -->` marker). A file
+without the marker is yours: it is never touched and is reported for review. In a project with no
+readable version stamp, or one below 3.1.2, a generated file is removed only while the global
+runtime (`~/.kittify/missions/`) and its exact global replacement are present; otherwise it is kept
+and reported.
 
-The migrations that used to *write* those per-project copies — `2.1.4_enforce_command_file_state`
-and `3.0.2_restore_prompt_commands` — are recorded no-ops superseded by
-`3.2.0a4_safe_globalize_commands`. An upgrade can therefore never reintroduce them, whatever
-state `.kittify/migration-ledger.jsonl` is in (including a ledger adopted before the 4.0.0rc8
-adoption floor recorded what had run), and `upgrade --dry-run` previews the same (#6547). It also
-cannot remove a copy an earlier, affected upgrade already wrote: the retiring migrations are
-recorded as done, so nothing re-runs them — delete such a copy by hand.
+No migration writes per-project copies, so an upgrade cannot reintroduce them.
 
 ## What does **not** get modified
 

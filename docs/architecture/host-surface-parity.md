@@ -14,7 +14,7 @@ audience:
 
 This is Spec Kitty's authoritative record of how each supported host surface teaches hosts about the governance-injection contract for `spec-kitty dispatch "<request>"` and `spec-kitty profile-invocation complete`.
 
-**Keeping this matrix fresh**: any new host integration MUST add a row here; any change to how a host surface teaches the dispatch loop MUST update the corresponding row. The coverage test at `tests/specify_cli/docs/test_host_surface_inventory.py` enforces that every surface from `src/specify_cli/upgrade/migrations/m_0_9_1_complete_lane_migration.py::AGENT_DIRS` has exactly one row.
+**Keeping this matrix fresh**: any new host integration MUST add a row here; any change to how a host surface teaches the dispatch loop MUST update the corresponding row. The coverage test at `tests/specify_cli/docs/test_host_surface_inventory.py` enforces that every surface from `src/specify_cli/agent_utils/directories.py::AGENT_DIRS` has exactly one row.
 
 **Schema and parity rubric**: see [kitty-specs/phase-4-closeout-host-surfaces-and-trail-01KPWA5X/contracts/host-surface-inventory.md](https://github.com/open-kitty/spec-kitty/blob/main/kitty-specs/phase-4-closeout-host-surfaces-and-trail-01KPWA5X/contracts/host-surface-inventory.md).
 

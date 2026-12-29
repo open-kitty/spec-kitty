@@ -1,7 +1,7 @@
 # Migrations
 
 The rules for authoring a migration (the applied-migration ledger, the order manifest,
-`clone_local_effect`, `requires_git_repository`, supersession) are in the "Migration Ledger
+`clone_local_effect`, `requires_git_repository`) are in the "Migration Ledger
 Model" section of `AGENTS.md` and in ADR
 `docs/adr/4.x/2026-10-17-1-explicit-migration-ledger.md`. This page only adds what is local
 to this directory.
@@ -16,8 +16,8 @@ to this directory.
   bound for a run (`upgrade --target X` never applies a migration declared for a later
   version) and a monotonicity cross-check on the manifest, so it must not be newer than the
   `pyproject.toml` version (`tests/architectural/test_migration_chain_integrity.py`).
-- Never edit a shipped migration. Supersede it through `SUPERSEDED_MIGRATIONS`
-  (`../supersession.py`).
+- Do not edit a migration shipped in a stable release. A migration that is no longer needed is
+  deleted with its `order_manifest.txt` entry; a ledger that names it lists it as retired.
 
 ## Writing a migration
 
@@ -91,7 +91,7 @@ Rules:
   real run still decides for itself.
 - A declared id that is not selected, or not registered, changes nothing.
 - **Retire a declaration with its writer.** A declaration names a predecessor that applies in
-  the same run; once that migration is superseded (a recorded no-op) the declaration can never
+  the same run; once that migration is removed the declaration can never
   fire, so remove it rather than leave dead metadata (#7217).
 
 ## See also

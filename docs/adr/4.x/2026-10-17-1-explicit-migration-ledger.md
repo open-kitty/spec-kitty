@@ -1057,3 +1057,38 @@ it. The reselection exception of Amendment 2026-10-30 is withdrawn:
 - The tests of the hook are retired and recorded in `tests/architectural/data/removed_tests.json`.
   `tests/docs/test_migration_ledger_adr_records_reselection.py` no longer requires this ADR to
   name `structural_detect` as live code.
+
+## Amendment 2026-12-29 (Operation Shattered Glass III: the superseded-substitute mechanism is retired)
+
+**Problem.** Amendments 2026-10-25, 2026-10-25b and 2026-10-30 (#6688) kept a superseded migration
+registered as a recorded no-op (`SUPERSEDED_MIGRATIONS`, the `SupersededMigration` substitute, the
+`superseded_by` record field) and tied a successor's settlement to its predecessor's outcome
+(`predecessor_id`). All of it served one purpose: a ledger written by a 4.0 release candidate
+should keep reading the same after a later candidate replaced a step.
+
+**Decision.** The Operator clarified on 29 December 2026 that release candidates and intermediate
+versions are development artefacts, not supported releases. An upgrade path between two of them
+is not a product requirement; the supported migration is from stable 3.2.7. The mechanism is
+therefore retired:
+
+- `src/specify_cli/upgrade/supersession.py`, `SupersededMigration`, `BaseMigration.predecessor_id`
+  and the predecessor rule in `registry._settled_in_view` are deleted. A `success` record in the
+  applicable partition, or a pending ledger adoption, settles a migration; nothing else does.
+- The three migrations that were registered only as recorded no-ops are deleted:
+  `0.9.1_complete_migration`, `3.1.2_globalize_commands` and
+  `4.0.0rc9_report_newly_visible_agent_files`. What their successors used moved into the
+  successors (`4.0.0rc8_stamp_globalize_commands`, `4.0.0rc9_report_exposed_agent_files`) and into
+  `specify_cli.agent_utils.directories`.
+- A ledger row keeps reading cleanly. A row for a deleted id is reported as retired
+  (`ledger.retired_records`, the rule of Amendment 2026-12-19), and a `superseded_by` key on a row
+  is ignored.
+- DIRECTIVE_044 ("never edit a shipped migration") is read as binding for migrations shipped in a
+  stable release. The two successors above were shipped only in release candidates; a ledger that
+  recorded them shows drift for them, which is audit-only.
+
+**Consequences.**
+
+- `spec-kitty migrate ledger` on a project a release candidate upgraded lists the three ids under
+  the retired steps instead of in the declared sequence.
+- A migration that is no longer needed is deleted with its `order_manifest.txt` entry. There is no
+  way left to keep one registered as a no-op.

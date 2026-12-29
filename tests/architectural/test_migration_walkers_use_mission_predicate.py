@@ -15,9 +15,8 @@ Mission (and fabricate an identity into residue) unseen. This gate closes that:
 The rule (#6669): a ``kitty-specs/`` child with ``spec.md`` or ``meta.json`` on
 disk is never residue, while one holding only ``status.json``, an event log or
 ``tasks/`` is residue wherever git tracks some Mission path. A walker is
-therefore only safe when it requires ``meta.json`` itself, filters through the
-predicate, or is a shipped migration whose registered class is a no-op, so its
-walk never runs (``_SUPERSEDED``).
+therefore only safe when it requires ``meta.json`` itself or filters through the
+predicate.
 
 Blind spots of the detector (``_find_raw_walker_calls``), so a walker can hide
 from the inventory below:
@@ -40,7 +39,6 @@ import ast
 
 import pytest
 
-from specify_cli.upgrade.supersession import SUPERSEDED_MIGRATIONS
 from tests.architectural.test_mission_resolver_walker_gate import _REPO_ROOT, _find_raw_walker_calls
 
 pytestmark = [pytest.mark.architectural, pytest.mark.fast]
@@ -50,14 +48,9 @@ _SCANNED_DIRS = ("src/specify_cli/upgrade/migrations", "src/specify_cli/migratio
 _FILTERS = "filters with is_mission_dir"
 _REQUIRES_META = "touches only a directory that already has meta.json, which is never residue (is_kitty_specs_residue)"
 _READ_ONLY = "read-only"
-_SUPERSEDED = "shipped migration registered as a no-op; its walk never runs"
 
 #: (module, enclosing function) -> how a residue directory is handled.
 _WALKER_INVENTORY: dict[tuple[str, str], str] = {
-    # 0.9.1: the registered class is a recorded no-op (SUPERSEDED_MIGRATIONS), so the shipped walk never runs.
-    # The module stays only because kept migrations import its helpers.
-    ("src/specify_cli/upgrade/migrations/m_0_9_1_complete_lane_migration.py", "_find_features_with_lanes"): _SUPERSEDED,
-    ("src/specify_cli/upgrade/migrations/m_0_9_1_complete_lane_migration.py", "detect"): _SUPERSEDED,
     # Unchanged under the new rule: each reads meta.json first (a folder with meta.json is never residue).
     ("src/specify_cli/migration/backfill_merged_at.py", "_mission_dirs"): _FILTERS,
     ("src/specify_cli/migration/backfill_identity.py", "backfill_repo"): _REQUIRES_META,
@@ -194,28 +187,6 @@ def test_reaches_predicate_follows_guarded_seams_only() -> None:
     assert not _reaches_predicate(*_parse_fn(via_helper, "walk"))
     assert _reaches_predicate(*_parse_fn(direct, "walk"))
     assert not _reaches_predicate(*_parse_fn(none, "walk"))
-
-
-def _declared_migration_ids(module: str) -> set[str]:
-    tree = ast.parse((_REPO_ROOT / module).read_text(encoding="utf-8"))
-    return {
-        node.value.value
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Assign)
-        and any(isinstance(target, ast.Name) and target.id == "migration_id" for target in node.targets)
-        and isinstance(node.value, ast.Constant)
-        and isinstance(node.value.value, str)
-    }
-
-
-def test_superseded_classification_is_true() -> None:
-    """A _SUPERSEDED entry's shipped migration must really be registered as a no-op (#6589)."""
-    modules = {module for (module, _function), how in _WALKER_INVENTORY.items() if how == _SUPERSEDED}
-    assert modules, "no _SUPERSEDED entry; the check did not execute"
-    for module in sorted(modules):
-        ids = _declared_migration_ids(module)
-        assert ids, f"{module} declares no migration_id"
-        assert ids <= SUPERSEDED_MIGRATIONS.keys(), f"{module}: {sorted(ids - SUPERSEDED_MIGRATIONS.keys())} is not in SUPERSEDED_MIGRATIONS"
 
 
 def test_override_dropping_its_predicate_call_fails_the_gate() -> None:

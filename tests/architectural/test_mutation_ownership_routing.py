@@ -273,50 +273,6 @@ _ALLOWLIST: dict[CensusKey, str] = {
         "package-state marker: unlinks the .kittify pending-command-skills record only after a "
         "changed-check raises — a machine-written pointer, never user content."
     ),
-    # --- m_0_9_1 (7): source-after-move, lane + worktree teardown ----------
-    CensusKey(
-        rel="src/specify_cli/upgrade/migrations/m_0_9_1_complete_lane_migration.py",
-        qualname="CompleteLaneMigration._migrate_remaining_files",
-        token_line="item . unlink ( )",
-        op="Path.unlink",
-        op_ordinal=0,
-    ): ("source-after-move: removes the original file only after it was relocated to its new path."),
-    CensusKey(
-        rel="src/specify_cli/upgrade/migrations/m_0_9_1_complete_lane_migration.py",
-        qualname="CompleteLaneMigration._cleanup_worktrees",
-        token_line="commands_dir . unlink ( )",
-        op="Path.unlink",
-        op_ordinal=0,
-    ): ("worktree teardown: removes a worktree commands symlink that inherits from main."),
-    CensusKey(
-        rel="src/specify_cli/upgrade/migrations/m_0_9_1_complete_lane_migration.py",
-        qualname="CompleteLaneMigration._cleanup_worktrees",
-        token_line="parent . rmdir ( )",
-        op="Path.rmdir",
-        op_ordinal=0,
-    ): ("empty-only rmdir: removes the now-empty parent dir after the worktree commands teardown."),
-    CensusKey(
-        rel="src/specify_cli/upgrade/migrations/m_0_9_1_complete_lane_migration.py",
-        qualname="CompleteLaneMigration._cleanup_worktrees",
-        token_line="scripts_dir . unlink ( )",
-        op="Path.unlink",
-        op_ordinal=0,
-    ): ("worktree teardown: removes a worktree .kittify/scripts symlink that inherits from main."),
-    # --- m_3_1_2 (2): already-guarded exemplar + empty-only rmdir ----------
-    CensusKey(
-        rel="src/specify_cli/upgrade/migrations/m_3_1_2_globalize_commands.py",
-        qualname="_SafeGlobalizeCommandsBase.apply",
-        token_line="target . unlink ( )",
-        op="Path.unlink",
-        op_ordinal=0,
-    ): ("already-content-guarded exemplar (data-model do-not-change): removes a per-project command under a content/ownership check while globalizing."),
-    CensusKey(
-        rel="src/specify_cli/upgrade/migrations/m_3_1_2_globalize_commands.py",
-        qualname="_SafeGlobalizeCommandsBase.apply",
-        token_line="agent_dir . rmdir ( )",
-        op="Path.rmdir",
-        op_ordinal=0,
-    ): ("empty-only rmdir: prunes the now-empty per-project commands dir after globalization."),
     # --- m_4_0_0_remove_pack_rendered_commands (1): empty-only rmdir after guard ----
     CensusKey(
         rel="src/specify_cli/upgrade/migrations/m_4_0_0_remove_pack_rendered_commands.py",
@@ -706,10 +662,11 @@ def _site_linenos(rel: str, op: str | None = None) -> list[int]:
 
 
 def test_mutation_drift_files_cover_the_allowlist() -> None:
-    """Companion floor: the drift test runs over at least the 5 allowlisted files
+    """Companion floor: the drift test runs over at least the 4 allowlisted files
     (21 before the migrations below the 3.2.7 upgrade floor were removed; 6 before
-    runtime/migrate.py was removed with the bare ``migrate`` move, Operator round 12)."""
-    assert len(_DRIFT_FILES) >= 5, _DRIFT_FILES
+    runtime/migrate.py was removed with the bare ``migrate`` move, Operator round 12;
+    5 before the superseded migrations were removed)."""
+    assert len(_DRIFT_FILES) >= 4, _DRIFT_FILES
 
 
 @pytest.mark.parametrize("rel", _DRIFT_FILES)

@@ -3,7 +3,7 @@
 - ``4.0.0rc9_exclude_project_local_codex_home`` adds the project's ``.codex/`` to
   the clone's ``.git/info/exclude`` (anchored at the project) when it is a Codex
   home git shows files from; it settles only once it has excluded one.
-- ``4.0.0rc9_report_newly_visible_agent_files`` lists, once per clone, the
+- ``4.0.0rc9_report_exposed_agent_files`` lists, once per clone, the
   untracked files git shows in agent folders, leaving a Codex home's own out.
 """
 
@@ -17,9 +17,9 @@ import pytest
 from specify_cli.core.agent_config import AgentConfig, save_agent_config
 from specify_cli.gitignore_manager import GitignoreManager
 from specify_cli.upgrade.migrations import m_4_0_0rc9_exclude_project_local_codex_home as exclusion
-from specify_cli.upgrade.migrations import m_4_0_0rc9_report_newly_visible_agent_files as notice
+from specify_cli.upgrade.migrations import m_4_0_0rc9_report_exposed_agent_files as notice
 from specify_cli.upgrade.migrations.m_4_0_0rc9_exclude_project_local_codex_home import ExcludeProjectLocalCodexHomeMigration
-from specify_cli.upgrade.migrations.m_4_0_0rc9_report_newly_visible_agent_files import ReportNewlyVisibleAgentFilesMigration
+from specify_cli.upgrade.migrations.m_4_0_0rc9_report_exposed_agent_files import ReportExposedAgentFilesMigration
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -293,11 +293,11 @@ class TestCodexHomeExclusion:
         assert not ExcludeProjectLocalCodexHomeMigration().detect(project)
 
 
-class TestNewlyVisibleNotice:
+class TestAgentFolderNotice:
     def test_lists_team_files_once(self, tmp_path: Path) -> None:
         project = _project(tmp_path)
         _write(project, ".codex/config.toml", ".cursor/rules/team.md")
-        migration = ReportNewlyVisibleAgentFilesMigration()
+        migration = ReportExposedAgentFilesMigration()
         assert migration.detect(project)
         assert migration.can_apply(project) == (True, "")
 
@@ -316,7 +316,7 @@ class TestNewlyVisibleNotice:
         _write(project, ".codex/version.json", ".codex/config.toml", ".cursor/rules/team.md")
 
         for dry_run in (True, False):
-            result = ReportNewlyVisibleAgentFilesMigration().apply(project, dry_run=dry_run)
+            result = ReportExposedAgentFilesMigration().apply(project, dry_run=dry_run)
             warning = result.warnings[0]
             if dry_run:
                 assert result.changes_made == ["Would list the untracked files git shows in agent folders"]
@@ -326,7 +326,7 @@ class TestNewlyVisibleNotice:
     def test_nothing_to_show_is_not_detected(self, tmp_path: Path) -> None:
         project = _project(tmp_path)
         _write(project, ".codex/auth.json", ".codex/sessions/s.jsonl")  # all ignored by the committed block
-        migration = ReportNewlyVisibleAgentFilesMigration()
+        migration = ReportExposedAgentFilesMigration()
 
         assert not migration.detect(project)
         assert migration.apply(project).changes_made == ["No untracked files in agent folders"]
@@ -339,7 +339,7 @@ class TestNewlyVisibleNotice:
 
         monkeypatch.setattr(notice, "status_entries", _boom)
 
-        assert not ReportNewlyVisibleAgentFilesMigration().detect(project)
+        assert not ReportExposedAgentFilesMigration().detect(project)
 
     def test_a_failed_git_read_shows_nothing(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         project = _project(tmp_path)
@@ -350,24 +350,12 @@ class TestNewlyVisibleNotice:
 
         monkeypatch.setattr(notice, "status_entries", _fail)
 
-        assert not ReportNewlyVisibleAgentFilesMigration().detect(project)
+        assert not ReportExposedAgentFilesMigration().detect(project)
 
     def test_outside_a_repository_nothing_happens(self, tmp_path: Path) -> None:
-        migration = ReportNewlyVisibleAgentFilesMigration()
+        migration = ReportExposedAgentFilesMigration()
         _write(tmp_path, ".cursor/rules/team.md")
 
         assert not migration.detect(tmp_path)
         assert migration.can_apply(tmp_path) == (False, "Not a git repository")
         assert migration.apply(tmp_path).changes_made == ["Skipped: not a git repository"]
-
-    def test_long_listing_is_truncated(self) -> None:
-        paths = [f".claude/f{i:02}.md" for i in range(25)]
-
-        warning = notice._visibility_warning(paths)
-
-        assert warning is not None
-        assert "25 untracked file(s)" in warning
-        assert ".claude/f19.md" in warning
-        assert ".claude/f20.md" not in warning
-        assert "and 5 more" in warning
-        assert notice._visibility_warning([]) is None

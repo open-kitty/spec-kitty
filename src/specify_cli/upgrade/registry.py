@@ -9,7 +9,6 @@ from packaging.version import InvalidVersion, Version
 
 from .ledger import SETTLED_RESULT, MigrationLedger
 from .manifest import load_order_manifest
-from .supersession import SUPERSEDED_MIGRATIONS, substitute_if_superseded
 
 if TYPE_CHECKING:
     from .migrations.base import BaseMigration
@@ -50,9 +49,7 @@ class MigrationRegistry:
             existing = cls._migrations[migration_id]
             raise ValueError(f"Duplicate migration ID '{migration_id}'. Already registered by {existing.__name__}, cannot register {migration_class.__name__}")
 
-        # A superseded migration is registered as a recorded no-op; the decorator
-        # still returns the shipped class (supersession.py, #6589).
-        cls._migrations[migration_id] = substitute_if_superseded(migration_class)
+        cls._migrations[migration_id] = migration_class
         return migration_class
 
     @classmethod
@@ -92,13 +89,9 @@ class MigrationRegistry:
         else the tracked ledger — does not record it as **successfully applied**
         (:func:`migration_settled`). The ``runs_first`` structural reselection
         is retired (Afterimage R5, ADR 2026-10-17-1 Amendment 2026-12-23).
-        A ``skipped`` record (not-needed / Superseded) or a ``failed`` record
+        A ``skipped`` record (not needed) or a ``failed`` record
         does NOT settle a migration: a not-needed one is re-evaluated each run
         (and re-skipped idempotently), a failed one is retried.
-        A migration that declares a ``predecessor_id`` (a residue-safe successor,
-        #6688) is further settled only while that predecessor's recorded outcome
-        proves the repair ran (inside :func:`_settled_in_view`), because first
-        adoption settles an id from the version stamp rather than from a run.
         The version window (``from_v < target <= to_v``) is RETIRED as the
         applied authority; ``detect()``/``can_apply`` stay the runner's
         idempotency guard, not the selection authority (C-003). A drifted source
@@ -171,88 +164,12 @@ def pending_adoption_ids(ledger: MigrationLedger, migrations: list[BaseMigration
 
 
 def _settled_in_view(ledger: MigrationLedger, migration: BaseMigration, adopting: frozenset[str]) -> bool:
-    """The one selection-view predicate: applied, or settled by a pending adoption (#6669).
-
-    A migration's own record is not the whole answer for a *successor*: first
-    adoption settles an id from the recorded version rather than from a run, so
-    a ``success`` stamped that way must not hide an unsettled predecessor
-    (#6688). :func:`_predecessor_outcome_settled_in_view` is that second half.
-    """
-    recorded = migration_settled(ledger, migration) or migration.migration_id in adopting
-    if not recorded:
-        return False
-    return _predecessor_outcome_settled_in_view(ledger, migration, adopting)
-
-
-def _predecessor_outcome_settled_in_view(ledger: MigrationLedger, migration: BaseMigration, adopting: frozenset[str]) -> bool:
-    """True unless *migration*'s declared predecessor leaves its repair unproven (#6688).
-
-    A migration that declares no :attr:`~specify_cli.upgrade.migrations.base.BaseMigration.predecessor_id`
-    is answered True, so every ordinary migration keeps its success-only settlement.
-    A declared predecessor settles it when its own authoritative partition records
-    ``success``, or when a pending adoption will record that — exactly the evidence the
-    predecessor itself would be settled by, which is why the retry matches what the
-    predecessor did on ``main`` before #6669. A predecessor id the registry no longer
-    carries cannot be evaluated, so the migration's own record keeps its word rather
-    than replaying forever.
-    """
-    predecessor_id = migration.predecessor_id
-    if not predecessor_id:
-        return True
-    predecessor = MigrationRegistry.get_by_id(predecessor_id)
-    if predecessor is None:
-        return True
-    if _own_run_settles_superseded_predecessor(ledger, migration):
-        return True
-    return migration_settled(ledger, predecessor) or predecessor_id in adopting
-
-
-def _adoption_ceiling() -> Version | None:
-    """The lowest ``target_version`` among registered ledger-adoption migrations, or ``None``.
-
-    The ledger-adoption backfill (``4.0.0rc8_backfill_migration_ledger``, ADR ``2026-10-17-1``
-    amendment 2026-10-20) settles only migrations whose ``target_version`` is strictly below
-    its own, so a ``success`` for an id at or above this ceiling was written by that
-    migration's own run, never stamped by adoption. Read from the registry so this rule and
-    the backfill's bound cannot drift apart.
-    """
-    ceilings: list[Version] = []
-    for candidate in MigrationRegistry.get_all():
-        if not candidate.ledger_adoption:
-            continue
-        try:
-            ceilings.append(Version(candidate.target_version))
-        except InvalidVersion:
-            continue
-    return min(ceilings) if ceilings else None
-
-
-def _own_run_settles_superseded_predecessor(ledger: MigrationLedger, migration: BaseMigration) -> bool:
-    """True when *migration*'s own run is the only outcome its superseded predecessor can ever get (#7429).
-
-    A predecessor that ``SUPERSEDED_MIGRATIONS`` maps to *migration* itself is registered
-    as a no-op substitute that only ever records ``skipped``, so asking for its ``success``
-    re-selects the successor on every upgrade. The #6688 hazard is a successor ``success``
-    stamped by adoption rather than by a run; an id the adoption backfill can never stamp
-    (``target_version`` at or above :func:`_adoption_ceiling`) carries no such hazard, so
-    its own ``success`` settles it. A predecessor superseded by a different migration, or an
-    adoption-eligible successor (the residue-safe successors of #6669), keeps the #6688 rule.
-    """
-    if SUPERSEDED_MIGRATIONS.get(migration.predecessor_id) != migration.migration_id:
-        return False
-    ceiling = _adoption_ceiling()
-    if ceiling is None:
-        return False
-    try:
-        if Version(migration.target_version) < ceiling:
-            return False
-    except InvalidVersion:
-        return False
-    return migration_settled(ledger, migration)
+    """The one selection-view predicate: applied, or settled by a pending adoption (#6669)."""
+    return migration_settled(ledger, migration) or migration.migration_id in adopting
 
 
 def migration_settled_in_view(project_path: Path | str, migration: BaseMigration) -> bool:
-    """True when ``get_applicable`` would treat *migration* as settled for *project_path* (#6669, #6688).
+    """True when ``get_applicable`` would treat *migration* as settled for *project_path* (#6669).
 
     The runner's skip gate holds the migration it is about to apply, so it asks by
     object: an id lookup would answer False for one the registry does not carry.
@@ -286,17 +203,13 @@ def migration_settled(ledger: MigrationLedger, migration: BaseMigration) -> bool
 
     The success-only "recorded applied" predicate. Success-only, matching the
     retired ``ProjectMetadata.has_migration``: a ``skipped`` record (a
-    not-needed or Superseded migration) leaves it re-evaluable each run —
+    not-needed migration) leaves it re-evaluable each run —
     idempotent, it just re-skips — and a ``failed`` record leaves it retriable.
     ``detect()`` is never consulted here; the ledger is the applied authority
     (C-001/C-003).
 
-    This is one half of settlement, not all of it. :func:`_settled_in_view` is
-    the selection authority, and for a migration that declares a
-    ``predecessor_id`` it also requires the predecessor's outcome to prove the
-    repair ran (#6688); the runner's skip gate reaches the same second half
-    through :func:`migration_settled_in_view`. Read this as "the
-    record says applied", never as "the run may skip it".
+    :func:`_settled_in_view` is the selection authority: it also counts an id
+    a pending ledger adoption will settle.
     """
     migration_id = migration.migration_id
     return any(record.id == migration_id and record.result == SETTLED_RESULT for record in ledger.applicable_records_for(migration))

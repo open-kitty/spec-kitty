@@ -5,8 +5,7 @@ per-clone ``detect()`` instead of the shared ledger. That reselection is only
 safe when ``apply()`` is idempotent (applying twice is a no-op: no error, no
 duplicate line/config). This gate:
 
-1. pins the known clone-local members as tagged, and the benign ones as NOT
-   tagged (so neither set drifts), and
+1. pins the known clone-local members as tagged (so the set does not drift), and
 2. proves a representative apply-twice is an idempotent no-op on a real repo.
 """
 
@@ -26,11 +25,9 @@ from specify_cli.upgrade.metadata import ProjectMetadata
 from specify_cli.upgrade.migrations._merge_driver_seeding import MergeDriverSeedingMigration
 from specify_cli.upgrade.migrations.base import BaseMigration
 from specify_cli.upgrade.migrations.m_0_13_1_exclude_worktrees import ExcludeWorktreesMigration
-from specify_cli.upgrade.migrations.m_0_9_1_complete_lane_migration import CompleteLaneMigration
 from specify_cli.upgrade.registry import MigrationRegistry
 from specify_cli.upgrade.runner import MigrationRunner
 from specify_cli.upgrade.migrations.m_3_1_1_event_log_merge_driver import EventLogMergeDriverMigration
-from specify_cli.upgrade.migrations.m_3_1_2_globalize_commands import GlobalizeCommandsMigration
 from specify_cli.upgrade.migrations.m_3_2_6_decisions_event_log_merge_driver import (
     DecisionsEventLogMergeDriverMigration,
 )
@@ -55,22 +52,12 @@ CLONE_LOCAL_MIGRATIONS: tuple[type[BaseMigration], ...] = (
     EventLogMergeDriverMigration,
 )
 
-#: Deliberately NOT clone-local (removals / per-machine, fail-safe-guarded).
-TRACKED_OR_EXCLUDED_MIGRATIONS: tuple[type[BaseMigration], ...] = (GlobalizeCommandsMigration,)
-
 
 @pytest.mark.unit
 @pytest.mark.fast
 @pytest.mark.parametrize("migration_cls", CLONE_LOCAL_MIGRATIONS, ids=lambda c: c.__name__)
 def test_clone_local_members_carry_the_flag(migration_cls: type[BaseMigration]) -> None:
     assert migration_cls.clone_local_effect is True
-
-
-@pytest.mark.unit
-@pytest.mark.fast
-@pytest.mark.parametrize("migration_cls", TRACKED_OR_EXCLUDED_MIGRATIONS, ids=lambda c: c.__name__)
-def test_tracked_or_excluded_members_do_not_carry_the_flag(migration_cls: type[BaseMigration]) -> None:
-    assert migration_cls.clone_local_effect is False
 
 
 @pytest.mark.unit
@@ -144,7 +131,7 @@ def test_merge_driver_apply_twice_is_idempotent(git_project: Path) -> None:
 
 
 # --------------------------------------------------------------------------------------
-# WP02 FR-008: SupersededMigration / detect()-guard interplay with ledger-diff
+# WP02 FR-008: detect()-guard interplay with ledger-diff
 # --------------------------------------------------------------------------------------
 
 
@@ -165,33 +152,6 @@ def _bare_project(tmp_path: Path, version: str) -> Path:
     kittify.mkdir(parents=True, exist_ok=True)
     ProjectMetadata(version=version, initialized_at=now_utc()).save(kittify)
     return tmp_path
-
-
-@pytest.mark.unit
-@pytest.mark.fast
-def test_superseded_migration_records_skipped_once_and_never_refires(only_registry: type[MigrationRegistry], tmp_path: Path) -> None:
-    """FR-008: a SupersededMigration (``detect()``==False) is selected by ledger-diff, the
-    runner's ``detect()`` idempotency guard records it ``skipped``, and that skipped record
-    keeps it from re-firing. It never applies and never fails the run."""
-    only_registry.register(CompleteLaneMigration)  # superseded: registered as a recorded no-op
-    project = _bare_project(tmp_path, "4.0.0rc7")
-    migration_id = CompleteLaneMigration.migration_id
-
-    first = MigrationRunner(project).upgrade("4.0.0rc7", include_worktrees=False)
-    assert first.success, first.errors
-    assert migration_id in first.migrations_skipped
-    assert migration_id not in first.migrations_applied
-
-    ledger = MigrationLedger(project)
-    assert [r.result for r in ledger.read_tracked() if r.id == migration_id] == ["skipped"]
-
-    # Second run: a skipped (not success) record does not settle it, so it is re-evaluated
-    # and re-skipped -- but never applied, and the skipped row is idempotent (no duplicate).
-    second = MigrationRunner(project).upgrade("4.0.0rc7", include_worktrees=False)
-    assert second.success, second.errors
-    assert migration_id not in second.migrations_applied  # never fires
-    assert migration_id in second.migrations_skipped  # re-evaluated, re-skipped
-    assert [r.result for r in ledger.read_tracked() if r.id == migration_id] == ["skipped"]
 
 
 @pytest.mark.integration

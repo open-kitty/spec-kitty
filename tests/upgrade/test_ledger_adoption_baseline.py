@@ -30,8 +30,7 @@ from specify_cli.upgrade.migrations.m_4_0_0rc8_backfill_migration_ledger import 
 from specify_cli.upgrade.registry import MigrationRegistry, _within_target, migration_settled
 
 _RECORDED_VERSION = "3.2.7"  # the upgrade floor: the oldest version a project can upgrade from
-_BELOW = "0.9.1_complete_migration"
-_LISTED_SKIPPED = "3.1.2_globalize_commands"
+_BELOW = "3.2.8_provision_kitty_env"
 _ABOVE = "4_0_0rc5_heal_run_index_paths"
 _CLONE_LOCAL_BELOW = "0.13.1_exclude_worktrees"
 _RC8_LATER = "4.0.0rc8_project_intent_directive_rename"
@@ -92,13 +91,13 @@ def test_a_migration_at_the_recorded_version_stays_pending(tmp_path: Path) -> No
 
 def test_a_listed_skipped_record_keeps_its_result(tmp_path: Path) -> None:
     """The baseline never overrides a recorded result: a skipped one stays re-evaluable."""
-    applied = f"\n  - id: {_LISTED_SKIPPED}\n    applied_at: '2026-01-01T00:00:00+00:00'\n    result: skipped\n"
+    applied = f"\n  - id: {_BELOW}\n    applied_at: '2026-01-01T00:00:00+00:00'\n    result: skipped\n"
     project = _project(tmp_path, applied=applied)
 
     BackfillMigrationLedgerMigration().apply(project)
 
-    assert _tracked(project)[_LISTED_SKIPPED] == "skipped"
-    assert _tracked(project)[_BELOW] == "success"
+    assert _tracked(project)[_BELOW] == "skipped"
+    assert not migration_settled(MigrationLedger(project), _registered(_BELOW))  # type: ignore[arg-type]
 
 
 def test_a_listed_failed_record_stays_retriable(tmp_path: Path) -> None:

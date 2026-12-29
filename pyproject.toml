@@ -476,7 +476,6 @@ module = [
     "specify_cli.scripts.validate_encoding",
     "specify_cli.status.validate",
     "specify_cli.template.github_client",
-    "specify_cli.upgrade.migrations.m_0_9_1_complete_lane_migration",
     "specify_cli.verify_enhanced",
 ]
 ignore_errors = true

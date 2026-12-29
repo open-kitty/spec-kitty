@@ -12,7 +12,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PARITY_DOC = REPO_ROOT / "docs/architecture/host-surface-parity.md"
 
-# Pulled from src/specify_cli/upgrade/migrations/m_0_9_1_complete_lane_migration.py::AGENT_DIRS
+# Pulled from src/specify_cli/agent_utils/directories.py::AGENT_DIRS
 # plus Agent Skills surfaces.
 EXPECTED_SURFACES = frozenset(
     {

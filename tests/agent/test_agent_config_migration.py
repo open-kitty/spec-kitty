@@ -15,13 +15,8 @@ from __future__ import annotations
 
 import pytest
 
-from specify_cli.agent_utils.directories import AGENT_DIRS
+from specify_cli.agent_utils.directories import AGENT_DIR_TO_KEY, AGENT_DIRS, get_agent_dirs_for_project
 from specify_cli.core.agent_config import AgentConfig, AgentConfigError, save_agent_config
-from specify_cli.upgrade.migrations.m_0_9_1_complete_lane_migration import (
-    AGENT_DIR_TO_KEY,
-    CompleteLaneMigration,
-    get_agent_dirs_for_project,
-)
 
 
 pytestmark = [pytest.mark.fast]
@@ -199,8 +194,3 @@ class TestAgentDirMapping:
         assert AGENT_DIR_TO_KEY[".claude"] == "claude"
         assert AGENT_DIR_TO_KEY[".opencode"] == "opencode"
         assert AGENT_DIR_TO_KEY[".llxprt"] == "llxprt"
-
-    def test_all_agent_dirs_have_keys(self):
-        """Verify all AGENT_DIRS have corresponding keys."""
-        for agent_dir, _ in CompleteLaneMigration.AGENT_DIRS:
-            assert agent_dir in AGENT_DIR_TO_KEY, f"{agent_dir} missing from AGENT_DIR_TO_KEY"

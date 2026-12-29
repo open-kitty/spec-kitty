@@ -1,12 +1,12 @@
 """The agent-folder notice never lists Spec Kitty's own session-presence files (#7878).
 
-``4.0.0rc9_report_newly_visible_agent_files`` settled only when it found a file
+``4.0.0rc9_report_newly_visible_agent_files`` (removed) settled only when it found a file
 to list. Its ``detect()`` runs before upgrade's finalizer writes the
 session-presence files (``.claude/CLAUDE.md``, ``.claude/settings.json``), so
 with auto-commit off the first upgrade recorded ``skipped`` and the second one
 found those files untracked, listed them, and appended a ``success`` row to
 ``.kittify/migrations/clone-local.jsonl``: a second upgrade changed bytes
-(NFR-004). It is superseded by ``4.0.0rc9_report_exposed_agent_files``, which
+(NFR-004). ``4.0.0rc9_report_exposed_agent_files`` replaced it and
 leaves the files the session-presence writers own out of the list.
 """
 
@@ -29,7 +29,6 @@ from specify_cli.upgrade.registry import MigrationRegistry
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
-SHIPPED_ID = "4.0.0rc9_report_newly_visible_agent_files"
 SUCCESSOR_ID = "4.0.0rc9_report_exposed_agent_files"
 _PRESENCE_FILES = (".claude/CLAUDE.md", ".claude/settings.json")
 
@@ -69,10 +68,9 @@ def _project(tmp_path: Path, *untracked: str) -> Path:
     return _narrowed(tmp_path, *untracked)
 
 
-def test_registered_notice_steps_ignore_session_presence_files(tmp_path: Path) -> None:
-    """Red at #7878: the registered shipped step reports the files the finalizer wrote."""
+def test_registered_notice_step_ignores_session_presence_files(tmp_path: Path) -> None:
+    """#7878: the registered step does not report the files the finalizer wrote."""
     project = _project(tmp_path, *_PRESENCE_FILES)
-    assert not _registered(SHIPPED_ID).detect(project)
     assert not _registered(SUCCESSOR_ID).detect(project)
 
 

@@ -38,7 +38,7 @@ Version comparisons use `packaging.version.Version`, which correctly treats a pr
 
 ## 3. Rule Family (b) — Bundle and Runtime Migration Authoring Contract
 
-A migration module lives under `src/specify_cli/upgrade/migrations/` and is named `m_<version_slug>_<slug>.py` (e.g., `m_0_9_1_complete_lane_migration.py`). Each module must export a class that inherits from `BaseMigration` and implements a single `apply(project_path: Path, dry_run: bool = False) -> None` method.
+A migration module lives under `src/specify_cli/upgrade/migrations/` and is named `m_<version_slug>_<slug>.py` (e.g., `m_4_0_0rc7_exclude_spec_kitty.py`). Each module must export a class that inherits from `BaseMigration` and implements a single `apply(project_path: Path, dry_run: bool = False) -> None` method.
 
 **Idempotency requirement**: `apply()` must be safe to call multiple times on the same project. Use existence checks (`if not target.exists()`) or content-hash comparisons rather than unconditional writes. A failed partial migration followed by a retry must produce the same final state as a successful first run.
 

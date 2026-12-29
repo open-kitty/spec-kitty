@@ -123,24 +123,6 @@ class BaseMigration(ABC):
     #: idempotent (gate: ``tests/upgrade/test_clone_local_migration_idempotent.py``).
     clone_local_effect: ClassVar[bool] = False
 
-    #: The ``migration_id`` of the shipped migration this one replaces, when this
-    #: migration is a *successor* that re-implements the same repair (#6669,
-    #: #6688). While that predecessor's recorded outcome does not prove the
-    #: repair ran (no ``success`` record and no pending adoption that will write
-    #: one), this migration's own record does not settle it: first adoption can
-    #: stamp a ``success`` for an id whose predecessor recorded ``failed`` or
-    #: ``skipped``, and retrying is exactly what the predecessor itself would do
-    #: (ADR ``2026-10-17-1`` §3). :meth:`detect` stays the idempotency guard, so
-    #: a repair that genuinely completed is re-evaluated, never re-applied. The
-    #: cost is one ``detect()`` per run for as long as the predecessor is not
-    #: ``success`` — including a predecessor whose own ``skipped`` was a real
-    #: "not applicable" — which is the same re-evaluation a ``skipped`` successor
-    #: already gets. Nothing is written and nothing re-applies: no Mission file
-    #: changes, and a held ``success`` is never downgraded to ``skipped``. The
-    #: default is empty, which leaves every ordinary migration's settlement and
-    #: reselection untouched.
-    predecessor_id: ClassVar[str] = ""
-
     #: The stable drift key (ADR ``2026-10-17-1`` §4). Empty by default, in which
     #: case the ledger falls back to :attr:`migration_id`. Declare an explicit
     #: ``identity`` only when a migration's drift should be tracked under a name
@@ -228,23 +210,3 @@ class BaseMigration(ABC):
         Returns:
             MigrationResult with details of what was changed
         """
-
-
-class SupersededMigration(BaseMigration):
-    """A migration kept only as a recorded no-op so upgrade history stays meaningful.
-
-    Its module, class and ``migration_id`` stay registered, but ``detect()``
-    is always False, so the runner records it as ``skipped / "Not
-    applicable"`` and never applies it. ``superseded_by`` names what replaced it.
-    """
-
-    superseded_by: ClassVar[str] = ""
-
-    def detect(self, project_path: Path) -> bool:  # noqa: ARG002 -- superseded: never needed, whatever the project holds
-        return False
-
-    def can_apply(self, project_path: Path) -> tuple[bool, str]:  # noqa: ARG002 -- superseded: refused for every project
-        return False, self.superseded_by
-
-    def apply(self, project_path: Path, dry_run: bool = False) -> MigrationResult:  # noqa: ARG002 -- superseded: a no-op for every project
-        return MigrationResult(success=True, warnings=[self.superseded_by])

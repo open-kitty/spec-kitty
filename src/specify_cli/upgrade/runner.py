@@ -43,8 +43,7 @@ logger = logging.getLogger(__name__)
 
 
 #: Detect-input predecessors of SHIPPED migrations, declared without editing them
-#: (DIRECTIVE_044: a shipped module's bytes are its ``content_hash``; mirrors
-#: ``supersession.SUPERSEDED_MIGRATIONS``). Maps a migration id to the ids whose
+#: (DIRECTIVE_044: a shipped module's bytes are its ``content_hash``). Maps a migration id to the ids whose
 #: writes its ``detect()`` reads. New migrations use the ``sequenced_after`` ClassVar.
 #:
 #: The table is empty today: its one entry declared the gate-artifact seeding migration
@@ -929,13 +928,10 @@ class MigrationRunner:
         Routing, identity and the ``sha256:`` content_hash are filled in by
         :func:`ledger.build_record` (D3). A record with an identical
         ``(id, result)`` already present in the authoritative partition is a
-        no-op. Returns ``True`` when a new record was appended. A superseded
-        substitute's record carries its ``superseded_by`` note, so its no-op
-        ``skipped`` never reads as the shipped migration's own result (#6629).
+        no-op. Returns ``True`` when a new record was appended.
 
         A held ``success`` is never downgraded to ``skipped``. A re-selected
-        migration can find nothing to do — the successor retry of #6688 does
-        exactly that on a repaired project. Recording ``skipped`` there would make the read view (last
+        migration can find nothing to do. Recording ``skipped`` there would make the read view (last
         record per id wins) claim the migration never ran, which is the one thing
         "never re-run something that genuinely completed" must not say.
 
@@ -950,7 +946,7 @@ class MigrationRunner:
         held = next((record.result for record in ledger.applicable_records_for(migration) if record.id == migration.migration_id), None)
         if held == result or (result == SKIPPED_RESULT and held == SETTLED_RESULT):
             return False
-        ledger.append(build_record(migration, result, superseded_by=getattr(migration, "superseded_by", "")))
+        ledger.append(build_record(migration, result))
         return True
 
     def _finalize_main_metadata(

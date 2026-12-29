@@ -228,10 +228,7 @@ def test_migration_chain_is_consistent_and_uninterrupted(
     # Ensure the full registry is populated. We always call
     # auto-discovery (it is idempotent for already-registered migrations)
     # because earlier code paths in the test session may have imported a
-    # single migration module statically -- e.g.
-    # ``m_0_9_1_complete_lane_migration`` is referenced via
-    # ``get_agent_dirs_for_project`` by other migrations and conftests --
-    # leaving the registry with only that one entry rather than the full
+    # single migration module statically, leaving the registry with only that one entry rather than the full
     # filesystem set.
     auto_discover_migrations()
 

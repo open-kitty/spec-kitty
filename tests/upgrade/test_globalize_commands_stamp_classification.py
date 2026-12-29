@@ -1,6 +1,6 @@
 """#6954 — the command-globalization decision reads the project stamp first.
 
-Scope: unit tests for the project-stamped successor migration only — no
+Scope: unit tests for the project-stamped migration only — no
 ``upgrade`` run, no subprocess. The end-to-end behaviour lives in
 ``tests/upgrade/test_empty_home_command_migrations.py``.
 """
@@ -11,16 +11,12 @@ from pathlib import Path
 
 import pytest
 
-from specify_cli.upgrade.migrations.m_3_1_2_globalize_commands import (
+from specify_cli.upgrade.migrations.m_4_0_0rc8_stamp_globalize_commands import (
     _HOLD,
     _KEEP,
     _REMOVE,
-    GlobalizeCommandsMigration,
-)
-from specify_cli.upgrade.migrations.m_4_0_0rc8_stamp_globalize_commands import (
     StampGlobalizeCommandsMigration,
 )
-from specify_cli.upgrade.supersession import SUPERSEDED_MIGRATIONS
 
 pytestmark = pytest.mark.fast
 
@@ -67,12 +63,6 @@ def test_boundary_is_decided_by_the_project_stamp(tmp_path: Path, stamp: str | N
     migration = StampGlobalizeCommandsMigration()
 
     assert migration._is_past_globalization_boundary(project) is expected
-
-
-def test_successor_supersedes_the_shipped_migration() -> None:
-    """The frozen predecessor is a registry no-op; this migration carries the repair."""
-    assert SUPERSEDED_MIGRATIONS[GlobalizeCommandsMigration.migration_id] == StampGlobalizeCommandsMigration.migration_id
-    assert StampGlobalizeCommandsMigration.predecessor_id == GlobalizeCommandsMigration.migration_id
 
 
 def test_dated_project_removes_without_asking_the_machine(tmp_path: Path) -> None:

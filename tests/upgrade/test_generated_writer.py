@@ -141,15 +141,7 @@ _MIGRATIONS_DIR = Path(__file__).resolve().parents[2] / "src" / "specify_cli" / 
 # command/skill surface the runtime layer chmods read-only. Every entry
 # carries a one-line rationale; a file may not be dropped from the scan by
 # omission, only added here with justification.
-_EXEMPT_AGENT_DIR_REFERENCING_WRITERS: dict[str, str] = {
-    "m_0_9_1_complete_lane_migration.py": (
-        "Defines/re-exports get_agent_dirs_for_project() — it is the "
-        "canonical source of AGENT_DIRS (see CLAUDE.md) — but its own "
-        ".write_text() call targets a kitty-specs WP task file during "
-        "lane-flattening (`target = tasks_dir / item.name`), not a "
-        "generated agent command/skill surface."
-    ),
-}
+_EXEMPT_AGENT_DIR_REFERENCING_WRITERS: dict[str, str] = {}
 
 
 def _references_agent_dir_or_skill_paths(source: str) -> bool:
