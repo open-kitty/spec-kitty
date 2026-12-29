@@ -21,6 +21,7 @@ import pytest
 from specify_cli.acceptance import collect_feature_summary
 from specify_cli.status.emit import emit_status_transition
 from specify_cli.status.models import TransitionRequest
+from tests._support.landing import LANDED
 from tests.integration.coord_topology_fixture import FlatTopologyContext
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -58,6 +59,7 @@ def _drive(ctx: FlatTopologyContext, *hops: tuple[str, bool]) -> None:
                 force=force,
                 reason="fixture" if force else None,
                 workspace_context="direct_repo:." if to_lane == "in_progress" else None,
+                incorporation=LANDED if to_lane == "done" else None,  # the edge declares ``land``
             )
         )
 

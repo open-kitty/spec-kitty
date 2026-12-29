@@ -1031,6 +1031,11 @@ class TransitionRequest:
     # request. Must describe the same mission as ``mission_slug``; a mismatch
     # fails closed at the identity seam.
     owned: OwnedCheckout | None = None
+    # The incorporation the caller performed (``transition_action_executor.Incorporation``),
+    # set only by consolidation, the boundary that executes a ``land`` action (Operator
+    # ruling, 28 Dec 2026). ``None`` -- the default -- makes an edge carrying ``land``
+    # refuse ``LAND_REQUIRES_INCORPORATION``.
+    incorporation: Any = None
 
 
 @dataclass

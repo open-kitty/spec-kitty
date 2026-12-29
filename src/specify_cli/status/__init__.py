@@ -162,6 +162,17 @@ from .emit import (
     done_move_evidence,
     resolve_work_package_lifecycle,
 )
+from .transition_action_executor import (
+    ACTIONS_RECORD_KEY,
+    TRANSITION_ACTION_NOT_EXECUTABLE,
+    ActionContext,
+    Incorporation,
+    TransitionActionRefused,
+    actions_on,
+    check_executable,
+    mission_definition,
+    mission_lifecycle,
+)
 from .resolved_binding import (
     ResolvedBinding,
 )
@@ -579,6 +590,16 @@ __all__ = [
     "CoreReadCode",
     "StatusReadRefused",
     "work_package_row_definition",
+    # Transition actions (Charter ADR-0096): the executor's public face for consolidation.
+    "ACTIONS_RECORD_KEY",
+    "TRANSITION_ACTION_NOT_EXECUTABLE",
+    "ActionContext",
+    "Incorporation",
+    "TransitionActionRefused",
+    "actions_on",
+    "check_executable",
+    "mission_definition",
+    "mission_lifecycle",
     # lifecycle-consumption-and-legality-01MAMSVZ WP06 (R1): guard evaluation for step transitions.
     "GuardInputs",
     "GuardOutcome",

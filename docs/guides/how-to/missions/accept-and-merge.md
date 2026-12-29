@@ -331,6 +331,41 @@ still record acceptance with `spec-kitty accept --mission <handle> --mode pr
 --merge-commit <sha>`, which the refusal names. Recording acceptance after the close is not
 supported yet ([#8219](https://github.com/open-kitty/spec-kitty/issues/8219)).
 
+### Recording a Mission That a Pull Request Landed
+
+With the target branch up to date, record the acceptance and then the landing. Run both commands from the
+target branch or, when the Mission has no coordination worktree, from the Mission branch:
+
+```bash
+spec-kitty accept --mission <handle> --mode pr --merge-commit <sha> --attest-first-landing-commit
+spec-kitty consolidate --mission <handle>
+```
+
+`accept` leaves the work packages `approved`. `consolidate` checks that the target holds the approved
+work, then moves them to `done`. If the target does not hold a file as an approved work package left it, because
+it was dropped before or during the merge or reverted since, `consolidate` refuses with `APPROVED_CONTENT_MISSING`.
+
+`accept` keeps the lane branches and worktrees, because `consolidate` reads them. Run both commands before you
+delete the Mission and lane branches or run `spec-kitty doctor workspaces --prune`. If they are already deleted, recreate them first:
+
+1. **The Mission branch.** After a merge commit, use its second parent:
+   `git branch <mission-branch> <sha>^2`. After a squash, fetch the head GitHub keeps for the pull
+   request: `git fetch origin refs/pull/<number>/head:<mission-branch>`.
+2. **Each lane branch**, at the commit its last approval covered. That is the `lane_head` of the newest
+   `approved` row among the lane's work packages, in the Mission branch's `status.events.jsonl`:
+   `git branch <lane-branch> <lane_head>`.
+3. **The coordination worktree**, for a Mission that has one:
+   `spec-kitty doctor coordination --mission <handle> --fix`. After a squash it also reports that the
+   branch has diverged from the target and exits 1. The worktree is there; go on with `accept`.
+
+If `consolidate` refuses with `LANDING_EVIDENCE_REFUSED` and names `EVIDENCE_WINDOW_UNCOMPUTABLE` for a work
+package, the commit recorded when the work was claimed may be gone, for example after a squash. Restore the
+branch that holds it. If that is not possible and you have checked that the reviewed work is on the target, attest it:
+
+```bash
+spec-kitty consolidate --mission <handle> --attest-lost-window <WP> --attest-reason "<what you checked>"
+```
+
 ## After Consolidation
 
 Complete the following three steps before declaring the mission done. A verdict

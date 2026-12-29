@@ -73,7 +73,8 @@ spec-kitty agent status emit WP01 --to in_progress --actor claude
 # Move to for_review (submit for review)
 spec-kitty agent status emit WP01 --to for_review --actor claude
 
-# Move to done with reviewer evidence (required unless forced)
+# Move to done with reviewer evidence (required unless forced). Refused when the Mission's
+# recorded lifecycle declares `land` on this move: `spec-kitty consolidate` makes it then.
 spec-kitty agent status emit WP01 --to done --actor claude \
   --evidence-json '{"review": {"reviewer": "alice", "verdict": "approved", "reference": "PR#42"}}'
 

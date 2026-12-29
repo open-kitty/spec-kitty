@@ -53,14 +53,10 @@ def test_an_authored_empty_list_reaches_done_without_force(tmp_path: Path, monke
     _declare(m, "owned_files: []\n")
     _start(m)
 
-    for target, agent, extra in (
-        ("for_review", h.IMPLEMENTER, ()),
-        ("in_review", h.REVIEWER, ()),
-        ("approved", h.REVIEWER, ()),
-        ("done", h.REVIEWER, ("--done-override-reason", "nothing to land: the work package owes no implementation")),
-    ):
-        result = h.move(m, h.WP, target, agent, *extra)
+    for target, agent in (("for_review", h.IMPLEMENTER), ("in_review", h.REVIEWER), ("approved", h.REVIEWER)):
+        result = h.move(m, h.WP, target, agent)
         assert result.exit_code == 0, f"{target}: {result.output}"
+    h.land(m)
 
     moves = [event for event in h.events(m) if "to_lane" in event]
     assert [str(event["to_lane"]) for event in moves][-4:] == ["for_review", "in_review", "approved", "done"]

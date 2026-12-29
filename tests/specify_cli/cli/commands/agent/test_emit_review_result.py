@@ -26,7 +26,7 @@ from specify_cli.status import claim_policy_metadata, start_implementation_statu
 from specify_cli.status.models import Lane, StatusEvent
 from tests._support.ansi import strip_ansi
 from tests.status.conftest import seed_wp_to_planned
-from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests._support.mission_definition import ensure_recorded_lifecycle, record_without_land
 
 pytestmark = pytest.mark.fast
 
@@ -132,7 +132,8 @@ def test_emit_only_lifecycle_reaches_approved_with_verdict(tmp_path: Path, featu
 
 @pytest.mark.regression
 def test_emit_only_lifecycle_reaches_done(tmp_path: Path, feature_dir: Path) -> None:
-    """The full emit-only walk in_progress -> ... -> approved -> done succeeds."""
+    """The full emit-only walk in_progress -> ... -> approved -> done succeeds where the lifecycle declares no ``land``."""
+    record_without_land(feature_dir)
     _walk_to_in_review(tmp_path, feature_dir)
 
     verdict = json.dumps({"reviewer": "alice", "verdict": "approved", "reference": "PR#1"})

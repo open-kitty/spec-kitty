@@ -34,6 +34,7 @@ from specify_cli.consolidation.git_probes import (
     commit_parents,
     commits_in_range,
     first_parent_changed_paths,
+    first_parent_commits_in_range,
     is_merge_commit,
     merge_own_changed_paths,
     patch_id_of,
@@ -59,7 +60,7 @@ from specify_cli.consolidation.reconciliation_kernel import (
     _lane_is_approved,
     _LaneWalk,
 )
-from specify_cli.consolidation.wp_attribution import first_governed_open_stamp, lane_dependency_merges, lane_own_commits
+from specify_cli.consolidation.wp_attribution import canceled_window_commits, first_governed_open_stamp, lane_dependency_merges, lane_own_commits
 from specify_cli.lanes.compute import is_planning_lane
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 
@@ -699,6 +700,10 @@ class _PresenceScope:
     approval_presync_stamps: Mapping[str, str | None] = field(default_factory=dict)
     #: The Mission branch's frozen tip (SHA) the run measures from, ``None`` when none is known (#7626).
     mission_tip: str | None = None
+    #: The Mission base, where a landed lane that has no own base is measured from; ``None`` when unavailable.
+    mission_base: str | None = None
+    #: The canceled work packages' commits that no approved work package's window also holds.
+    canceled_windows: frozenset[str] = frozenset()
 
 
 def _presence_scope(
@@ -710,6 +715,7 @@ def _presence_scope(
     coord_base_ref: str,
     events: Sequence[Any] | None,
     mission_tip: str | None = None,
+    mission_base: str | None = None,
 ) -> _PresenceScope:
     """Build the :class:`_PresenceScope` of one claim: one range read for the mission branch, the event log already read."""
     try:
@@ -730,6 +736,8 @@ def _presence_scope(
         approval_stamps=stamps,
         approval_presync_stamps=presync,
         mission_tip=mission_tip,
+        mission_base=mission_base,
+        canceled_windows=canceled_window_commits(repo_root, events, excluded_ids, frozenset(wp_ids) - excluded_ids) if events is not None else frozenset(),
     )
 
 
@@ -769,7 +777,8 @@ def _commits_before(repo_root: Path, base: str, lane_base: str | None) -> frozen
 
 
 def _presence_spine(repo_root: Path, presence: _PresenceScope, lane_id: str, branch: str) -> list[str]:
-    """*lane*'s presence spine: ``base..lane`` first-parent, less what the mission branch carried from before the lane's own base.
+    """*lane*'s presence spine: ``base..lane`` first-parent, less what the mission branch carried from before the lane's own base,
+    then the lane's own commits the target already reached (:func:`_landed_spine`).
 
     A commit the mission branch carries is the lane's own only when the lane's own
     base does not reach it: the lane authored it after its first governed claim and
@@ -784,7 +793,72 @@ def _presence_spine(repo_root: Path, presence: _PresenceScope, lane_id: str, bra
         raise GitProbeError(f"the commits after '{presence.base}' that the mission branch carries could not be read")
     before = _commits_before(repo_root, presence.base, presence.lane_bases.get(lane_id))
     dropped = presence.carried if before is None else presence.carried & before
-    return [sha for sha in _lane_first_parent_spine(repo_root, presence.base, branch) if sha not in dropped]
+    ahead = _lane_first_parent_spine(repo_root, presence.base, branch)
+    return [sha for sha in ahead if sha not in dropped] + (_landed_spine(repo_root, presence, lane_id, branch, ahead) or [])
+
+
+def _landed_spine(repo_root: Path, presence: _PresenceScope, lane_id: str, branch: str, ahead: Sequence[str]) -> list[str] | None:
+    """*lane*'s own first-parent commits the target already reached before this run, newest first (#8538).
+
+    A pull request merged with a merge commit makes the lanes ancestors of the target, so
+    ``base..lane`` (*ahead*) holds none of their work. Reaching the commits is no evidence that the
+    target holds what they made: the Mission branch, or the merge itself, can have dropped it. They
+    are measured from the lane's own base, or from the Mission base when a lane that landed whole has
+    no readable own base. ``None`` when neither can be read: nothing shows which work to look for,
+    and the claim refuses (:func:`_unmeasurable_landing_refusal`). A canceled work package's commits are not approved content.
+    A lane that landed only in part and has no readable own base is measured for *ahead* alone.
+    """
+    bases = [presence.lane_bases.get(lane_id), None if ahead else presence.mission_base]
+    for lane_base in bases:
+        if lane_base is None:
+            continue
+        try:
+            own = first_parent_commits_in_range(repo_root, lane_base, branch)
+        except GitProbeError:
+            continue
+        not_landed = presence.canceled_windows.union(ahead)
+        return [sha for sha in own if sha not in not_landed]
+    return [] if ahead else None
+
+
+def _unmeasurable_landing_refusal(
+    repo_root: Path, lanes_manifest: LanesManifest, work_packages: Mapping[str, Mapping[str, object]], excluded_ids: frozenset[str], presence: _PresenceScope
+) -> str | None:
+    """The refusal text when an approved code lane landed before this run and nothing shows what its work was, else ``None``.
+
+    A lane whose every work package is in *excluded_ids* (canceled) has no approved work to look for.
+    """
+    for lane in lanes_manifest.lanes:
+        if is_planning_lane(lane) or not _lane_is_approved(lane, work_packages) or excluded_ids.issuperset(lane.wp_ids):
+            continue
+        branch = _lane_branch_for(lanes_manifest, lane.lane_id)
+        if _landed_spine(repo_root, presence, lane.lane_id, branch, _lane_first_parent_spine(repo_root, presence.base, branch)) is None:
+            return (
+                f"the approved work of {lane.lane_id} cannot be checked for presence on the target: '{branch}' is already on the target, "
+                "and neither the commit its work started from nor the Mission's own start can be read. Recovery: fetch the missing commits, then re-run"
+            )
+    return None
+
+
+def _landed_single_branch_content(
+    repo_root: Path,
+    lanes_manifest: LanesManifest,
+    lane: ExecutionLane,
+    work_packages: Mapping[str, Mapping[str, object]],
+    branch: str,
+    presence: _PresenceScope,
+) -> ApprovedLaneContent | None:
+    """A ``single_branch`` Mission's approved content once the target already reached its commits, else ``None`` (#8538).
+
+    Before a landing this run lands the whole Mission branch, so nothing is measured here. After a
+    pull request's merge commit this run lands none of it, and only the target can show the work.
+    """
+    ahead = _lane_first_parent_spine(repo_root, presence.base, branch)
+    landed = _landed_spine(repo_root, presence, lane.lane_id, branch, ahead)
+    if not landed:
+        return None
+    spine = [sha for sha in ahead if sha not in presence.canceled_windows] + landed
+    return _lane_content(repo_root, lanes_manifest, lane, work_packages, spine, *_final_authored_walk(repo_root, spine))
 
 
 def _presence_lane_content(
@@ -958,6 +1032,10 @@ def _collect_authored(
                     canceled_lane_commits,
                 )
             )
+        elif sb_window is not None and presence is not None:
+            landed = _landed_single_branch_content(repo_root, lanes_manifest, lane, work_packages, branch, presence)
+            if landed is not None:
+                lane_contents.append(landed)
         # Authorship (#5968): the squash blob-attribution axis attributes a
         # target blob to the claim when it is some approved lane's authored
         # content. A DEPENDENT lane fast-forwards its dependency's commits onto
@@ -1037,6 +1115,7 @@ __all__ = [
     "_presence_spine",
     "_record_lane_path_contribution",
     "_started_from",
+    "_unmeasurable_landing_refusal",
     "_unsuperseded_holders",
     "approved_wp_ids",
     "merge_reviewed_by_own_stamps",

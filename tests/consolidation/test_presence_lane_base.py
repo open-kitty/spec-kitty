@@ -169,6 +169,50 @@ def test_lane_content_without_a_presence_scope_is_the_authorship_walk(repo: dict
     assert dict(content.final_state) == {}
 
 
+def _landed_scope(
+    repo: dict[str, str | Path], *, stamp: str | None, mission_base: str | None = None, canceled_windows: frozenset[str] = frozenset()
+) -> rec._PresenceScope:
+    """The scope of a run whose target already reaches the Mission branch (a pull request's merge commit landed it)."""
+    return rec._PresenceScope(
+        base=str(repo["m2"]),
+        carried=frozenset(),
+        lane_bases={"lane-a": stamp},
+        canceled=frozenset(),
+        mission_base=mission_base,
+        canceled_windows=canceled_windows,
+    )
+
+
+def test_a_landed_lane_is_measured_from_its_own_base(repo: dict[str, str | Path]) -> None:
+    """#8538: the target reaches the lane, so ``base..lane`` is empty, yet the target must still hold the lane's work."""
+    root = Path(repo["root"])
+    content = rec._presence_lane_content(root, _MANIFEST, _LANE, _APPROVED, _empty_walk(repo), _landed_scope(repo, stamp=str(repo["m1"])), frozenset())
+    assert set(content.final_state) == {"src/added.py"}
+    assert (content.tip, content.fork_point) == (repo["a1"], f"{repo['a1']}^")
+
+
+def test_a_landed_lane_without_a_readable_own_base_is_measured_from_the_mission_base(repo: dict[str, str | Path]) -> None:
+    root, branch = Path(repo["root"]), str(repo["lane_branch"])
+    for stamp in (None, "0" * 40):
+        assert rec._presence_spine(root, _landed_scope(repo, stamp=stamp, mission_base=str(repo["c0"])), "lane-a", branch) == [repo["a1"], repo["m1"]]
+
+
+def test_a_landed_lane_with_no_readable_base_refuses_the_claim(repo: dict[str, str | Path]) -> None:
+    """Nothing shows what the lane's work was, so an empty range must not read as 'nothing to check'."""
+    root = Path(repo["root"])
+    refusal = rec._unmeasurable_landing_refusal(root, _MANIFEST, _APPROVED, frozenset(), _landed_scope(repo, stamp=None))
+    assert refusal is not None and "lane-a" in refusal and str(repo["lane_branch"]) in refusal
+    assert rec._unmeasurable_landing_refusal(root, _MANIFEST, {"WP01": {"lane": "planned"}}, frozenset(), _landed_scope(repo, stamp=None)) is None
+    assert rec._unmeasurable_landing_refusal(root, _MANIFEST, _APPROVED, frozenset(), _landed_scope(repo, stamp=str(repo["m1"]))) is None
+    canceled = frozenset({"WP01"})
+    assert rec._unmeasurable_landing_refusal(root, _MANIFEST, _APPROVED, canceled, _landed_scope(repo, stamp=None)) is None
+
+
+def test_a_landed_canceled_commit_is_not_approved_content(repo: dict[str, str | Path]) -> None:
+    scope = _landed_scope(repo, stamp=str(repo["m1"]), canceled_windows=frozenset({str(repo["a1"])}))
+    assert rec._presence_spine(Path(repo["root"]), scope, "lane-a", str(repo["lane_branch"])) == []
+
+
 def _count_authored_walks(repo: dict[str, str | Path], monkeypatch: pytest.MonkeyPatch, *, canceled: frozenset[str]) -> list[list[str]]:
     """Run ``_collect_authored`` over the fixture with every ``_final_authored_walk`` call recorded."""
     real = rec._final_authored_walk

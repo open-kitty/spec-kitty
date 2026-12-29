@@ -73,7 +73,7 @@ from specify_cli.review.arbiter import (
     persist_arbiter_decision,
 )
 from specify_cli.status.models import Lane, ReviewResult, StatusEvent
-from tests._support.mission_definition import record_with_edges
+from tests._support.mission_definition import record_with_edges, record_without_land
 from tests._support.status_seed import seed_status_event
 from tests.integration.coord_topology_fixture import (
     CoordTopologyContext,
@@ -628,6 +628,7 @@ def _run_all_scenarios(mkdir: Any) -> dict[str, Scenario]:
 
     # planning-artifact-WP done (FR-008a): ancestry check SKIPPED for a non-code_change WP.
     fd = _simple_mission(mkdir(), f"planart-{_MID8}", execution_mode="planning_artifact")
+    record_without_land(fd)
     _seed_chain(fd, [("planned", "claimed"), ("claimed", "in_progress"), ("in_progress", "for_review"), ("for_review", "approved")])
     ws_plan = SimpleNamespace(
         execution_mode="planning_artifact",
@@ -647,6 +648,7 @@ def _run_all_scenarios(mkdir: Any) -> dict[str, Scenario]:
 
     # code-change contrast: the SAME move with a code_change WP DEMANDS ancestry/override.
     fd = _simple_mission(mkdir(), f"codechange-{_MID8}", execution_mode="code_change")
+    record_without_land(fd)
     _seed_chain(fd, [("planned", "claimed"), ("claimed", "in_progress"), ("in_progress", "for_review"), ("for_review", "approved")])
     ws_code = SimpleNamespace(
         execution_mode="code_change",

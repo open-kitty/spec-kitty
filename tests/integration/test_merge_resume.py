@@ -190,6 +190,10 @@ def _patches(
         # so ref lookups run real git against the test repository (#7897, #7899).
         if "rev-parse" in cmd:
             return real_git_command(cmd, kwargs.get("cwd") or tmp_path)
+        # The claim reads each lane's own commits with this query; an empty answer says the lane
+        # already landed, and the claim then refuses it for want of a recorded start (#8538).
+        if "rev-list" in cmd and "--first-parent" in cmd:
+            return real_git_command(cmd, kwargs.get("cwd") or tmp_path)
         # FR-037: model the real ``git rev-list --count <lane> ^<mission>``
         # integration check.  Return "0" (zero commits ahead = already
         # integrated) for any lane branch whose lane-id is in
@@ -205,7 +209,7 @@ def _patches(
         lane_merge_calls.append(lane_id)
         return lane_result
 
-    def fake_mark_done(repo_root, mission_slug, wp_id, target_branch, attestation):  # noqa: ANN001
+    def fake_mark_done(repo_root, mission_slug, wp_id, target_branch, attestation, incorporation):  # noqa: ANN001
         mark_done_calls.append(wp_id)
 
     # FR-012: a resumed transaction is post-fix only if it carries the marker a

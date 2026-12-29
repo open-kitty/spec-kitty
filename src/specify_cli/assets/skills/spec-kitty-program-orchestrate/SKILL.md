@@ -189,20 +189,18 @@ conflict in the lane checkout it names, and re-run consolidate. Consolidation
 removes lane and coordination checkouts as its final step and prints a
 `Removed` / `Kept` / `Retained` report.
 
-### 2g. Phase 6 — Move WPs Done (workaround for the invariant check)
+### 2g. Phase 6 — Confirm the WPs are Done
 
-The post-merge bookkeeping often fails on `.worktrees/` being untracked.
-Workaround:
+`consolidate` records each landed WP as `done`. Confirm it:
 
 ```bash
-mv .worktrees /tmp/<slug>-worktrees-parked
-for wp in WP01 WP02 ...; do
-  spec-kitty agent tasks move-task "$wp" --to done --mission <slug>
-done
-mv /tmp/<slug>-worktrees-parked .worktrees
+spec-kitty agent tasks status --mission <slug>
 ```
 
-This is tracked upstream as issue #772.
+If the run stopped before that, finish it with `spec-kitty consolidate --resume
+--mission <slug>`. Do not move WPs to `done` by hand: when the Mission's recorded
+lifecycle declares `land` on that move, `move-task --to done` is refused with
+`LAND_REQUIRES_INCORPORATION`.
 
 ### 2h. Phase 7 — Mission Review
 
@@ -343,7 +341,6 @@ the workaround ready in your dispatch prompts.
 |---|---|---|---|
 | Test-DB collisions across parallel lanes | Django-backed projects with ≥2 concurrent lane runs | `DJANGO_TEST_DATABASE_NAME=test_<proj>_lane_<letter> <project-test-command> --create-db` | #770 |
 | Stale lane on consolidate | Missions where multiple WPs touched `pyproject.toml` / `urls.py` / shared `__init__.py` | Consolidate auto-rebases; when it stops, run the command consolidate prints, resolve, re-run consolidate | — |
-| Post-merge invariant check on `.worktrees/` | Every successful merge | `mv .worktrees /tmp/park && move-task WP## --to done && mv back` | #772 |
 | Silent repo fallback when target isn't initialized | Phase 1 on a repo without `.kittify/` scaffold | Detect via `ls <target>/kitty-specs/` after the status commit phase; if empty and another repo got the artifacts, relocate + `spec-kitty init --ai <agent>` in the real target | #773 |
 | `spec-kitty decision` not found | Sub-agents referencing the `decision` command group | Use `spec-kitty agent decision ...` | #774 |
 | `review-request` is not a real command | Sub-agents trying to submit a WP for review | Use `spec-kitty agent tasks move-task WP## --to for_review` | #775 |

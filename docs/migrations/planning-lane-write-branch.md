@@ -228,7 +228,8 @@ When the branch exists only as a remote-tracking ref, create the local branch fi
 - **`move-task --to done` asks for `--done-override-reason` (#7877)** for a `code_change` work
   package that a Mission finalized before #7816 placed in `lane-planning`, when it is moved to
   `done` before the Mission lands. The check fails safe: it asks for an override instead of
-  passing.
+  passing. When the Mission's lifecycle declares `land` on that move, as Open Packs' software delivery
+  does, the override does not help: `spec-kitty consolidate` makes the move.
 - **A change after the approval is not credited.** Each approved planning work package is
   credited only up to the commit that introduced its newest approval on the Mission branch. A
   later change to one of its owned paths is un-attributable and the landing check FAILs: send

@@ -294,6 +294,27 @@ def record_with_edges(feature_dir: Path, *edges: tuple[str, str]) -> None:
         record_mission_type(feature_dir, source=definition)
 
 
+def record_without_land(feature_dir: Path) -> None:
+    """Record, in place of any earlier record, the software-dev that :func:`ensure_recorded_lifecycle` records, with no ``land`` declared.
+
+    For a guarantee about a ``done`` move a command makes itself: where the lifecycle declares
+    ``land`` on that move, only ``consolidate`` makes it (#8538).
+    """
+    from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME
+
+    with tempfile.TemporaryDirectory(prefix="definition-") as staging:
+        definition = Path(staging) / "software-dev"
+        shutil.copytree(_definition_without_evidence_guards("software-dev"), definition)
+        (path,) = (definition / "lifecycles").glob("*.lifecycle.yaml")
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        for transition in data["transitions"]:
+            if transition.get("on_transition") == [{"executor_action": "land"}]:
+                del transition["on_transition"]
+        path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
+        shutil.rmtree(feature_dir / FROZEN_DEFINITION_DIRNAME, ignore_errors=True)
+        record_mission_type(feature_dir, source=definition)
+
+
 def pinned_with_outputs(directory: Path, mission_type: str, optional: Iterable[str], *, deliverables: str | None = None) -> Path:
     """Copy the pinned ``mission_type`` into ``directory`` and declare ``optional`` as mission-level artifacts.
 

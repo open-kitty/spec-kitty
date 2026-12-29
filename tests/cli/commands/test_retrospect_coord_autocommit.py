@@ -30,7 +30,9 @@ from specify_cli.cli.commands.retrospect import app as retrospect_app
 from specify_cli.coordination.surface_resolver import resolve_status_surface
 from specify_cli.coordination.workspace import CoordinationWorkspace
 from specify_cli.status.emit import emit_status_transition
+from specify_cli.status.models import TransitionRequest
 from tests._support.events_stub import StubbedEvents
+from tests._support.landing import LANDED
 from tests._support.mission_definition import record_without_guards
 from tests.cli.commands.test_retrospect import sent_rows
 from tests.terminus.conftest import CoordMission, build_coord_mission
@@ -61,13 +63,16 @@ def _completed_coord_mission(tmp_path: Path, events: StubbedEvents, *, target_br
     coord_root = CoordinationWorkspace.worktree_path(repo, mission.slug, mission.mid8)
     assert surface.is_relative_to(coord_root), f"fixture must put the canonical event log in the coord worktree: {surface}"
     emit_status_transition(
-        surface.parent,
-        wp_id="WP01",
-        to_lane="done",
-        actor="reviewer-renata",
-        evidence=_DONE_EVIDENCE,
-        mission_slug=mission.slug,
-        repo_root=repo,
+        TransitionRequest(
+            feature_dir=surface.parent,
+            wp_id="WP01",
+            to_lane="done",
+            actor="reviewer-renata",
+            evidence=_DONE_EVIDENCE,
+            incorporation=LANDED,
+            mission_slug=mission.slug,
+            repo_root=repo,
+        ),
         fan_out=False,
     )
     git_out(coord_root, "add", "--", f"kitty-specs/{mission.slug}/status.events.jsonl")

@@ -660,6 +660,7 @@ class _Reader:
             seen.add(step.id)
         self.check_transitions(steps, on_demand)
         self.assets(resolver.guards)
+        self.action_assets(lifecycle)
         conventions = self.mapping(data.get("path_conventions", {}), "path_conventions")
         return MissionDefinition(
             id=mission_id,
@@ -700,6 +701,30 @@ class _Reader:
             asset_executable(self.root / ASSETS_DIRNAME, asset_id, f"{self.path.name}: guard {guard_id!r} (asset {asset_id!r})")
             for relative in (sidecar, entry):
                 self.file(f"{ASSETS_DIRNAME}/{relative}", f"guard {guard_id!r}")
+
+    def action_assets(self, lifecycle: RecordedLifecycle | None) -> None:
+        """Record the sidecar and entry of every asset a ``run`` action of *lifecycle* names and the directory carries.
+
+        As for a guard's asset, so the fingerprint covers what a transition may run. One the
+        directory does not carry is recorded without it; the executor reports that action
+        not executable at the move (``transition_action_executor``). An asset of another
+        pack (``<pack>::asset:<id>``) is not this directory's to carry.
+        """
+        if lifecycle is None:
+            return
+        named: set[str] = set()
+        for edge in lifecycle.edges.values():
+            for action in edge.actions:
+                if action.kind == "run" and "::" not in action.operand and (asset_id := asset_reference(action.operand)) is not None:
+                    named.add(asset_id)
+        for asset_id in sorted(named):
+            try:
+                sidecar, entry = asset_files(self.root / ASSETS_DIRNAME, asset_id)
+            except MissionDefinitionAssetMissingError:
+                continue
+            asset_executable(self.root / ASSETS_DIRNAME, asset_id, f"{self.path.name}: run action (asset {asset_id!r})")
+            for relative in (sidecar, entry):
+                self.file(f"{ASSETS_DIRNAME}/{relative}", f"run action asset {asset_id!r}")
 
     def _digest(self) -> str:
         hasher = hashlib.sha256()  # noqa: TID251 - content identity of the files the definition names
@@ -1174,6 +1199,8 @@ def _stage_pack_mission_type(pack_root: Path, staging: Path, mission_type: str) 
     for relative in wanted:
         _stage_pack_file(pack_root, root, relative, target)
     _stage_pack_assets(pack_root, root, target / GUARDS_DIRNAME, target, GUARD_SUFFIX)
+    if lifecycle:
+        _stage_action_assets(pack_root, root, target / LIFECYCLES_DIRNAME / f"{lifecycle}{LIFECYCLE_SUFFIX}", target)
 
 
 def _stage_pack_assets(pack_root: Path, root: Path, guards: Path, target: Path, guard_suffix: str) -> None:
@@ -1188,6 +1215,31 @@ def _stage_pack_assets(pack_root: Path, root: Path, guards: Path, target: Path, 
         asset_id = asset_reference(implemented_by) if isinstance(implemented_by, str) else None
         if asset_id is None:
             continue
+        try:
+            files = asset_files(root / ASSETS_DIRNAME, asset_id)
+        except MissionDefinitionAssetMissingError:
+            continue
+        for relative in files:
+            _stage_pack_file(pack_root, root, f"{ASSETS_DIRNAME}/{relative}", target)
+
+
+def _stage_action_assets(pack_root: Path, root: Path, lifecycle_file: Path, target: Path) -> None:
+    """Stage, from the pack's ``assets/``, the sidecar and entry of every asset a ``run`` action of the staged lifecycle names.
+
+    Read leniently, like the guards' assets: the loader refuses a malformed action by name,
+    and an asset the pack does not carry is recorded without it (the executor reports the
+    action not executable at the move).
+    """
+    transitions = _lenient_yaml(lifecycle_file).get("transitions") if lifecycle_file.is_file() else None
+    named: set[str] = set()
+    for transition in transitions if isinstance(transitions, list) else []:
+        actions = transition.get("on_transition") if isinstance(transition, dict) else None
+        for action in actions if isinstance(actions, list) else []:
+            run = action.get("run") if isinstance(action, dict) else None
+            asset = run.get("asset") if isinstance(run, dict) else None
+            if isinstance(asset, str) and "::" not in asset and (asset_id := asset_reference(asset)) is not None:
+                named.add(asset_id)
+    for asset_id in sorted(named):
         try:
             files = asset_files(root / ASSETS_DIRNAME, asset_id)
         except MissionDefinitionAssetMissingError:

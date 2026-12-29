@@ -687,11 +687,7 @@ def _wp_branch_merged_into_target(
     if wp_branch is None:
         return (
             False,
-            (
-                "Cannot verify merge ancestry: no branch name resolved for "
-                f"workspace of {wp_id}.\nEither merge and keep the branch ref "
-                "available, or provide --done-override-reason."
-            ),
+            (f"Cannot verify merge ancestry: no branch name resolved for workspace of {wp_id}.\nMerge it and keep the branch ref available."),
         )
 
     branch_exists = _tasks.subprocess.run(
@@ -703,7 +699,7 @@ def _wp_branch_merged_into_target(
     if branch_exists.returncode != 0:
         return (
             False,
-            (f"Cannot verify merge ancestry: branch '{wp_branch}' not found.\nEither merge and keep branch ref available, or provide --done-override-reason."),
+            (f"Cannot verify merge ancestry: branch '{wp_branch}' not found.\nMerge it and keep the branch ref available."),
         )
 
     merged_check = _tasks.subprocess.run(
@@ -717,10 +713,7 @@ def _wp_branch_merged_into_target(
 
     return (
         False,
-        (
-            f"Merge ancestry check failed: {wp_branch} is not merged into {target_branch}.\n"
-            f"Merge first, or provide --done-override-reason to record a conscious exception."
-        ),
+        (f"Merge ancestry check failed: {wp_branch} is not merged into {target_branch}."),
     )
 
 

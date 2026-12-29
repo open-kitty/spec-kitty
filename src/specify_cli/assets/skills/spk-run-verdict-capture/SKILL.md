@@ -28,7 +28,9 @@ append-only, deterministic, and identical across every agent.
   spec-kitty agent tasks move-task <WP> --to planned \
     --review-feedback-file <path/to/review-feedback-N.md> --mission <slug>
   ```
-- **Terminal (done) with an explicit review triple** (reviewer / verdict / reference):
+- **Terminal (done) with an explicit review triple** (reviewer / verdict / reference). When the
+  Mission's recorded lifecycle declares `land` on this move, it is refused with
+  `LAND_REQUIRES_INCORPORATION`: run `spec-kitty consolidate`, which records it.
   ```bash
   spec-kitty agent status emit <WP> --to done --actor <name> \
     --evidence-json '{"review": {"reviewer": "<name>", "verdict": "approved", "reference": "<PR/commit>"}}'

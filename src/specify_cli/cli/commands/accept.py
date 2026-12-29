@@ -69,6 +69,7 @@ logger = logging.getLogger(__name__)
 
 #: #8219: ``accept`` after ``consolidate`` closed the Mission. Refused before anything is written.
 _CONSOLIDATION_ALREADY_CLOSED = "CONSOLIDATION_ALREADY_CLOSED"
+_CONSOLIDATION_NOT_FINISHED = "CONSOLIDATION_NOT_FINISHED"
 
 
 def _dirty_paths_with_prefix(status: Iterable[StatusEntry], prefix: str) -> list[str]:
@@ -877,6 +878,37 @@ def _refuse_after_closed_consolidation(mission_slug: str, mission_dir: Path, jso
     )
 
 
+def _refuse_during_open_consolidation(run: _AcceptRun) -> None:
+    """Refuse a writing ``accept`` while a ``consolidate`` attempt is neither landed nor rolled back (#8538).
+
+    The interrupted attempt can already have recorded work packages as done, and the acceptance
+    commit would move a branch the attempt's record tracks: ``--resume`` could no longer explain it.
+    """
+    from specify_cli.consolidation.rollback import has_open_attempt
+    from specify_cli.consolidation.state import ConsolidationStateReadError, load_state
+    from specify_cli.mission_metadata import load_meta_or_empty
+
+    mission_id = str(load_meta_or_empty(run.mission_dir).get("mission_id") or "").strip()
+    if not run.commit_required or not mission_id:
+        return
+    try:
+        state = load_state(run.repo_root, mission_id)
+        if state is None or not has_open_attempt(state):
+            return
+        found = "a consolidation of this Mission was started and has not finished"
+    except ConsolidationStateReadError as exc:
+        found = f"this Mission's consolidation record cannot be read ({exc})"
+    command = f"spec-kitty consolidate --mission {run.mission_slug}"
+    _fail(
+        run.json_output,
+        f"{_CONSOLIDATION_NOT_FINISHED}: {found}. Nothing was written. Finish it with `{command} --resume`, "
+        f"or undo it with `{command} --abort` and accept the Mission again.",
+        tracker=run.tracker,
+        step="detect",
+        extra_json={"error_code": _CONSOLIDATION_NOT_FINISHED, "error_codes": [_CONSOLIDATION_NOT_FINISHED]},
+    )
+
+
 def _plan_run(
     *,
     json_output: bool,
@@ -1242,6 +1274,12 @@ def _note_pr_merge_outcome(result: AcceptanceResult, pr_merge: _PrMergeRequest |
             f"(PR merge commit {evidence.pr_merge_commit}; "
             f"anchor evidence {evidence.anchor_evidence})"
         )
+        if result.summary.lanes.get("approved"):
+            # Consolidation is the one recorder of a landing; it takes the approved work packages to done.
+            result.notes.append(
+                "The approved work packages are not recorded as landed yet: run "
+                f"`spec-kitty consolidate --mission {result.summary.feature}`, which checks that the target holds their work and records it"
+            )
     else:
         result.notes.append("--merge-commit verified against this repository; re-run without --no-commit to record it as the review baseline")
 
@@ -1402,6 +1440,7 @@ def accept(
         lenient=lenient,
         path_conventions_waiver_reason=waiver_reason,
     )
+    _refuse_during_open_consolidation(run)
     pr_merge = _verify_merge_commit(run, merge_commit, target_branch, attest_first_landing)
     summary = _collect_summary_or_exit(run, lenient=lenient, diagnose=diagnose, normalize_encoding=normalize_encoding)
     if not run.json_output:

@@ -59,7 +59,7 @@ from specify_cli.services.launch_protocol import STORAGE_PATH_PREFIX
 from specify_cli.lanes.persistence import require_lanes_json
 from specify_cli.consolidation.canceled_attestation import AttestationError
 from specify_cli.consolidation.lost_window_attestation import landing_evidence_refusal
-from specify_cli.consolidation.preflight import refuse_protected_status_target
+from specify_cli.consolidation.preflight import refuse_protected_status_target, refuse_unexecutable_land_actions
 from specify_cli.consolidation.preflight_retarget import (
     retarget_mode,
     retarget_write_branch_refusal,
@@ -556,9 +556,14 @@ def _refuse_protected_status_target_or_continue(
         if is_retarget and targets is not None:
             verdict = retarget_write_branch_refusal(
                 mission_branch=getattr(lanes_manifest, "mission_branch", None), recorded_target=targets[0], effective_target=targets[1]
-            ) or refuse_protected_status_target(main_repo, mission_slug, lanes_manifest, retarget_to=targets[1])
+            ) or (
+                refuse_unexecutable_land_actions(main_repo, mission_slug, lanes_manifest)
+                or refuse_protected_status_target(main_repo, mission_slug, lanes_manifest, retarget_to=targets[1])
+            )
         else:
-            verdict = refuse_protected_status_target(main_repo, mission_slug, lanes_manifest)
+            verdict = refuse_unexecutable_land_actions(main_repo, mission_slug, lanes_manifest) or refuse_protected_status_target(
+                main_repo, mission_slug, lanes_manifest
+            )
     except (ActionContextError, MissionMetaReadError) as exc:
         console.print(f"[red]Error:[/red] Cannot probe the done bookkeeping policy: {exc}. Fix the mission's meta.json / status surface before consolidating.")
         raise typer.Exit(1) from exc

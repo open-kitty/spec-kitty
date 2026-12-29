@@ -152,7 +152,6 @@ def test_pr_accepted_mission_that_lands_through_consolidate_keeps_its_lane(repo:
     verdict = _verdict(assess_worktrees(root, current_dir=root, probe=_idle), worktree)
     assert verdict.verdict is Verdict.MISSION_OWNED and verdict.reason is Reason.MISSION_AWAITS_LANDING
     assert f"spec-kitty consolidate --mission {_SLUG}" in verdict.detail
-    assert f"spec-kitty migrate backfill-merge-commit --mission {_SLUG}" in verdict.detail  # a lanes Mission may have landed by PR merge
     assert prune_landed(root, current_dir=root, probe=_idle) == []
     assert worktree.exists()
 
@@ -163,7 +162,6 @@ def test_coordination_mission_accepted_in_pr_mode_keeps_its_lane(repo: tuple[Pat
     verdict = _verdict(assess_worktrees(root, current_dir=root, probe=_idle), worktree)
     assert verdict.verdict is Verdict.MISSION_OWNED and verdict.reason is Reason.MISSION_AWAITS_LANDING
     assert f"spec-kitty consolidate --mission {_SLUG}" in verdict.detail
-    assert "backfill-merge-commit" not in verdict.detail  # a coordination Mission never lands through its PR merge
 
 
 def test_corrupt_lanes_json_keeps_the_lane_at_prune_time(repo: tuple[Path, Path]) -> None:

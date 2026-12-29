@@ -135,6 +135,10 @@ class TestPostMergeRefreshAndInvariant:
             # closed. Ref lookups therefore run real git against the test repository (#7897, #7899).
             if "rev-parse" in cmd:
                 return real_git_command(cmd, kwargs.get("cwd") or tmp_path)
+            # The claim reads each lane's own commits with this query; an empty answer says the lane
+            # already landed, and the claim then refuses it for want of a recorded start (#8538).
+            if "rev-list" in cmd and "--first-parent" in cmd:
+                return real_git_command(cmd, kwargs.get("cwd") or tmp_path)
             return (0, "", "")
 
         def fake_raw_porcelain(repo_root):  # noqa: ANN001
@@ -261,6 +265,10 @@ class TestPostMergeRefreshAndInvariant:
             # and a made-up SHA reaches the real ``git rev-list --merges`` probe (#7886) and fails
             # closed. Ref lookups therefore run real git against the test repository (#7897, #7899).
             if "rev-parse" in cmd:
+                return real_git_command(cmd, kwargs.get("cwd") or tmp_path)
+            # The claim reads each lane's own commits with this query; an empty answer says the lane
+            # already landed, and the claim then refuses it for want of a recorded start (#8538).
+            if "rev-list" in cmd and "--first-parent" in cmd:
                 return real_git_command(cmd, kwargs.get("cwd") or tmp_path)
             return (0, "", "")
 

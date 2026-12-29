@@ -449,7 +449,8 @@ def _evidence_detail(wp_id: str, verdict: OwnedChangeVerdict) -> str:
             f"{wp_id} has no work window: {verdict.detail}. Reset it to planned from in_progress "
             "with --review-feedback-file (a reset out of review keeps the old window), "
             "claim it again and commit its change after that claim, "
-            "or, when the work is there and reviewed, move it with --force and a --note that says so"
+            "or, when the work is there and reviewed, move it to approved with --force and a --note that says so. "
+            "Only `spec-kitty consolidate` moves it to done; there, --attest-lost-window covers a window that is lost"
         )
     base, tip = verdict.window
     if verdict.present:

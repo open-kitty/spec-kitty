@@ -833,7 +833,11 @@ def move_task(
     ] = None,
     done_override_reason: Annotated[
         str | None,
-        typer.Option("--done-override-reason", help="Required when --to done and merge ancestry cannot be verified; recorded in history/event reason"),
+        typer.Option(
+            "--done-override-reason",
+            help="Required when --to done and merge ancestry cannot be verified; recorded in history/event reason. "
+            "Not accepted when the Mission's lifecycle declares land on the move: `spec-kitty consolidate` makes it",
+        ),
     ] = None,
     force: Annotated[
         bool,
@@ -912,7 +916,6 @@ def move_task(
         spec-kitty agent tasks move-task WP02 --to for_review --actor claude --shell-pid $$
         spec-kitty agent tasks move-task WP03 --to approved --note "Review passed"
         spec-kitty agent tasks move-task WP03 --to approved --reason "Review passed"
-        spec-kitty agent tasks move-task WP03 --to done --done-override-reason "Branch deleted after hotfix merge"
         spec-kitty agent tasks move-task WP03 --to planned --review-feedback-file feedback.md
         spec-kitty agent tasks move-task WP03 --to planned --review-feedback-file feedback.md --reset-subtasks T002 --note "T002 regressed"
     """

@@ -15,9 +15,10 @@ from specify_cli.acceptance.matrix import AcceptanceCriterion, AcceptanceMatrix,
 from specify_cli.acceptance.recorded_conventions import RecordedConfig, RecordedMission
 from specify_cli.config.path_conventions import ProjectPathConventions
 from specify_cli.lanes.persistence import require_lanes_json
-from specify_cli.status.models import ReviewResult
+from specify_cli.status.models import ReviewResult, TransitionRequest
 from tests.lane_test_utils import commit_lane_implementation, create_lane_branch, write_single_lane_manifest
 from tests.terminus.conftest import declare_owned_files, record_evidence_prerequisites
+from tests._support.landing import LANDED
 from tests._support.mission_definition import record_without_path_conventions
 
 pytestmark = [pytest.mark.integration]
@@ -74,14 +75,17 @@ def _move(
 
     frm, to = hop
     emit_status_transition(
-        feature_dir=feature_repo / "kitty-specs" / mission_slug,
-        mission_slug=mission_slug,
-        wp_id=wp_id,
-        to_lane=to,
-        actor=compose_status_actor(role=role_for_hop(frm, to), tool=tool, binding=None),
-        evidence=evidence,
-        review_result=review_result,
-        repo_root=feature_repo,
+        TransitionRequest(
+            feature_dir=feature_repo / "kitty-specs" / mission_slug,
+            mission_slug=mission_slug,
+            wp_id=wp_id,
+            to_lane=to,
+            actor=compose_status_actor(role=role_for_hop(frm, to), tool=tool, binding=None),
+            evidence=evidence,
+            review_result=review_result,
+            repo_root=feature_repo,
+            incorporation=LANDED if to == "done" else None,  # the edge declares ``land``
+        )
     )
 
 

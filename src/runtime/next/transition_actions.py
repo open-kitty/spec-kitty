@@ -12,10 +12,11 @@ non-empty list whose every entry is exactly one of
 * ``emit: <event>``, an event type, written ``{namespace, type}`` or as the joined
   identifier.
 
-Core records the actions with the edge, in authored order, and executes none of them
-(Operator ruling, 26 Dec 2026, "Record, don't execute"): execution is S4's. Nothing on a
-move path reads them, so no execution grant is checked for a ``run`` asset here. Supply
-names each recorded action with the notice ``TRANSITION_ACTION_RECORDED``
+Core records the actions with the edge, in authored order, and executes them when a move
+takes the edge (``specify_cli.status.transition_action_executor``; Operator rulings, 28 Dec
+2026, superseding "Record, don't execute"): ``run`` to action/1 under the Mission's
+execution grant, ``land`` inside consolidation, and ``emit`` refused at execution. Supply
+names an ``emit`` with the notice ``TRANSITION_ACTION_NOT_EXECUTABLE``
 (``definition_notices``).
 
 :func:`read_transition_actions` reads one authored list and refuses a malformed entry by
@@ -48,8 +49,9 @@ ON_TRANSITION = "on_transition"
 _ActionKind = Literal["executor_action", "run", "emit"]
 #: The kinds an action may be, in the contract's order; an entry carries exactly one of them as its key.
 _ACTION_KINDS: tuple[_ActionKind, ...] = ("executor_action", "run", "emit")
+_LAND = "land"
 #: The executor actions the contract names (``lifecycle.schema.json`` ``Action.executor_action``).
-_EXECUTOR_ACTIONS: frozenset[str] = frozenset({"land"})
+_EXECUTOR_ACTIONS: frozenset[str] = frozenset({_LAND})
 
 _CONFIG = "config"
 _RUN_FIELDS: frozenset[str] = frozenset({"asset", _CONFIG})
@@ -74,6 +76,11 @@ class TransitionAction:
     kind: _ActionKind
     operand: str
     config: Mapping[str, Any] = field(default_factory=dict)
+
+    @property
+    def lands(self) -> bool:
+        """Whether this is ``executor_action: land``, the action consolidation performs."""
+        return self.kind == "executor_action" and self.operand == _LAND
 
 
 def read_transition_actions(reader: DefinitionReader, value: object, where: str) -> tuple[TransitionAction, ...]:
