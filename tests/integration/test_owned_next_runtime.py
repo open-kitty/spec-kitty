@@ -489,7 +489,7 @@ class TestFr008NoWedge:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """Exercises the board authority directly at the runtime entry point
-        this WP owns (``_wp_iteration_action_and_state`` /
+        this WP owns (``_wp_iteration_action`` /
         ``_resolve_wp_board_action``), which is exactly where the pre-fix
         wedge lived (board decline -> ``_state_to_action`` fold-to-R ->
         uncaught ``ValueError``). Deliberately does not drive the full
@@ -503,7 +503,7 @@ class TestFr008NoWedge:
         before = snap.take()
         fact = _mint(checkouts)
 
-        action, wp_id, workspace_path, blocked_reason, mission_state = decision_mapping._wp_iteration_action_and_state(
+        action, wp_id, workspace_path, blocked_reason = decision_mapping._wp_iteration_action(
             "implement",
             checkouts.mission_slug,
             checkouts.owned_root / "kitty-specs" / checkouts.mission_slug,
@@ -625,7 +625,7 @@ class TestFr008RuntimeWalk:
 
         _assert_issues_implement_wp01_in_p(decision, fact)
 
-        follow_up = query_current_state("claude", checkouts.mission_slug, checkouts.repository_root, owned=fact, analysis_currency=analysis_is_current)
+        follow_up = query_current_state("claude", checkouts.mission_slug, checkouts.repository_root, owned=fact)
         assert follow_up.mission_state == "implement", "the run must have advanced past the unadvanced decision"
         snap.assert_unchanged(before, snap.take(), tolerate_status_mutex_for=checkouts.mission_slug)
 
@@ -648,7 +648,7 @@ class TestFr008RuntimeWalk:
         def _fails(*_a: Any, **_k: Any) -> Any:
             raise refusal
 
-        monkeypatch.setattr(decision_mapping, "_wp_iteration_action_and_state", _fails)
+        monkeypatch.setattr(decision_mapping, "_wp_iteration_action", _fails)
 
         with pytest.raises(ActionContextError) as excinfo:
             decision_mod.decide_next("claude", checkouts.mission_slug, "success", checkouts.repository_root, owned=fact, analysis_currency=analysis_is_current)
@@ -695,7 +695,7 @@ class TestPreFinalizeFallbackPin:
         assert (action, wp_id) == ("implement", "WP01")
         assert workspace is not None and Path(workspace).resolve() == fact.owned_root.resolve()
 
-        board = decision_mapping._wp_iteration_action_and_state("implement", checkouts.mission_slug, feature_dir, checkouts.repository_root, owned=fact)
+        board = decision_mapping._wp_iteration_action("implement", checkouts.mission_slug, feature_dir, checkouts.repository_root, owned=fact)
         assert board[0] == "implement" and board[3] is None
         assert board[2] is not None and Path(board[2]).resolve() == fact.owned_root.resolve()
 

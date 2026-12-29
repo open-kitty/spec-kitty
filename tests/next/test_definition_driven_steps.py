@@ -130,7 +130,7 @@ def _repo(tmp_path: Path) -> Path:
 def _query(repo: Path, mission_slug: str) -> Any:
     from runtime.next.runtime_bridge import query_current_state
 
-    return query_current_state("ivan", mission_slug, repo, analysis_currency=analysis_is_current)
+    return query_current_state("ivan", mission_slug, repo)
 
 
 def _advance(repo: Path, mission_slug: str) -> Any:
@@ -152,24 +152,27 @@ def _advance(repo: Path, mission_slug: str) -> Any:
 )
 def test_the_board_names_the_step_whose_moves_leave_the_standing(tmp_path: Path, mission_type: str, lane: Lane, activity: int) -> None:
     repo = _repo(tmp_path)
-    _mission(repo, {"WP01": lane}, mission_type)
+    _feature_dir, mission_slug = _mission(repo, {"WP01": lane}, mission_type)
+    advance_to_step(repo, mission_slug, mission_type, _STEP_NAMES[mission_type][0])
 
-    decision = _query(repo, "001-definition-driven")
+    decision = _query(repo, mission_slug)
 
     assert decision.kind == DecisionKind.query
-    assert decision.mission_state == _STEP_NAMES[mission_type][activity]
+    assert decision.mission_state == _STEP_NAMES[mission_type][0]
     assert decision.preview_step == _STEP_NAMES[mission_type][activity]
 
 
 @pytest.mark.parametrize("mission_type", [_SOFTWARE_DEV, _RENAMED])
-def test_a_board_every_step_has_completed_goes_to_acceptance(tmp_path: Path, mission_type: str) -> None:
-    """``approved`` is a source of the review step's rework moves, but review's ``completes_when`` holds for it."""
+def test_a_board_every_step_has_completed_hands_out_nothing(tmp_path: Path, mission_type: str) -> None:
+    """``approved`` is a source of the review step's rework moves, but review's ``completes_when`` holds for it,
+    so the run leaves the review step for acceptance."""
+    inspect = _STEP_NAMES[mission_type][1]
     repo = _repo(tmp_path)
-    _mission(repo, {"WP01": Lane.APPROVED, "WP02": Lane.DONE}, mission_type)
+    _feature_dir, mission_slug = _mission(repo, {"WP01": Lane.APPROVED, "WP02": Lane.DONE}, mission_type)
+    advance_to_step(repo, mission_slug, mission_type, inspect)
 
-    decision = _query(repo, "001-definition-driven")
-
-    assert decision.mission_state == "accept"
+    assert _query(repo, mission_slug).preview_step is None
+    assert _advance(repo, mission_slug).mission_state == "accept"
 
 
 @pytest.mark.parametrize("mission_type", [_SOFTWARE_DEV, _RENAMED], ids=["software-dev", "renamed-dev"])
@@ -181,11 +184,11 @@ def test_a_blocked_work_package_is_not_handed_out(tmp_path: Path, mission_type: 
     repo = _repo(tmp_path)
     _feature_dir, mission_slug = _mission(repo, {"WP01": Lane.BLOCKED}, mission_type)
 
-    board = _query(repo, mission_slug)
     advance_to_step(repo, mission_slug, mission_type, build)
+    board = _query(repo, mission_slug)
     advanced = _advance(repo, mission_slug)
 
-    assert (board.mission_state, board.reason) == ("blocked", "no actionable wp")
+    assert (board.mission_state, board.preview_step, board.reason) == (build, None, "no actionable wp")
     assert advanced.kind == DecisionKind.blocked
     assert advanced.wp_id is None
     assert advanced.reason == f"No actionable work package (no actionable wp). Inspect the board: `spec-kitty agent tasks status --mission {mission_slug}`."
@@ -216,9 +219,11 @@ def test_the_coordination_topology_reads_the_board_from_its_lifecycle(tmp_path: 
     _git(repo, "add", "-A")
     _git(repo, "commit", "-m", "record the renamed definition")
 
+    advance_to_step(repo, mission_slug, _RENAMED, "build")
+
     decision = _query(repo, mission_slug)
 
-    assert decision.mission_state == "inspect"
+    assert (decision.mission_state, decision.preview_step) == ("build", "inspect")
 
 
 # ---------------------------------------------------------------------------

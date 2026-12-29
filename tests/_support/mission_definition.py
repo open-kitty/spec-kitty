@@ -178,8 +178,8 @@ def write_definition(directory: Path, mission_type: str, step_ids: Iterable[str]
     Each step carries a one-line prompt and nothing else; returns ``directory``. A definition
     without a ``work_package_lifecycle`` has no Work Packages, whatever its steps are called
     (FR-005). ``work_packages`` authors one: the foundation ``work-package`` lifecycle (with its
-    guards), and, on each step the pinned software-dev authors moves for, those moves and its
-    ``completes_when``.
+    guards), the requirement kinds its Work Packages refer to, and, on each step the pinned
+    software-dev authors moves for, those moves and its ``completes_when``.
     """
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "steps").mkdir(exist_ok=True)
@@ -190,6 +190,7 @@ def write_definition(directory: Path, mission_type: str, step_ids: Iterable[str]
         source = pinned_definitions() / "software-dev"
         pinned = yaml.safe_load((source / "software-dev.mission-type.yaml").read_text(encoding="utf-8"))
         data["work_package_lifecycle"] = pinned["work_package_lifecycle"]
+        data["requirement_kinds"] = pinned["requirement_kinds"]
         authored = {step["id"]: step for step in pinned["steps"]}
         for owned in ("lifecycles", "guards"):
             shutil.copytree(source / owned, directory / owned, dirs_exist_ok=True)

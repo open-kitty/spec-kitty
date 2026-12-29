@@ -372,13 +372,8 @@ def _decide_and_pair(
 ) -> Decision:
     """Decide the next action, then pair the previous issuance's ``started`` record (WP05, #843).
 
-    The pairing runs AFTER ``decide_next`` so a never-rewind gate answer can skip it
-    (``decision.suppress_step_pairing``, #7553): a gate answer leaves a stale planning-step
-    ``started`` record unpaired, which is truthful; pairing it would record a completion for a
-    step that never ran. A board-dispatched WP step (``implement`` / ``review``) did run, so a
-    gate answer still pairs it with the reported result. ``decide_next`` neither reads nor writes lifecycle records, so the move is
-    otherwise behaviour-preserving, and when ``decide_next`` raises the pairing still runs
-    before the error propagates, so the pair stays observable on the raise path.
+    ``decide_next`` neither reads nor writes lifecycle records, and when it raises the pairing
+    still runs before the error propagates, so the pair stays observable on the raise path.
     """
     try:
         decision = decide_next(agent, mission_slug, result, repo_root, owned=owned, **({} if event is None else {"event": event}))
@@ -391,16 +386,8 @@ def _decide_and_pair(
     except BaseException:
         _pair_previous_lifecycle_record(agent, mission_slug, result, repo_root, owned=owned)
         raise
-    if not decision.suppress_step_pairing or _latest_issuance_is_board_action(agent, mission_slug, repo_root, owned=owned):
-        _pair_previous_lifecycle_record(agent, mission_slug, result, repo_root, owned=owned)
+    _pair_previous_lifecycle_record(agent, mission_slug, result, repo_root, owned=owned)
     return decision
-
-
-def _latest_issuance_is_board_action(agent: str, mission_slug: str, repo_root: object, *, owned: OwnedCheckout | None) -> bool:
-    """Whether a gate answer must still pair: the open ``started`` is a board-dispatched WP step (#7553)."""
-    from runtime.next.next_invocation_lifecycle import latest_unpaired_started_is_board_action
-
-    return latest_unpaired_started_is_board_action(agent, mission_slug, repo_root, owned=owned)
 
 
 #: The code of an advance whose progression record is not committed (Operator ruling of 23 Dec 2026).
@@ -1212,11 +1199,10 @@ def _run_query_mode(
     from runtime.next.runtime_bridge import MissionNotFoundError
 
     try:
-        analysis_currency = analysis_currency_for(mission_slug, repo_root, owned=owned)
         if owned is None:
-            decision = runtime_bridge.query_current_state(agent, mission_slug, repo_root, analysis_currency=analysis_currency)
+            decision = runtime_bridge.query_current_state(agent, mission_slug, repo_root)
         else:
-            decision = runtime_bridge.query_current_state(agent, mission_slug, repo_root, owned=owned, analysis_currency=analysis_currency)
+            decision = runtime_bridge.query_current_state(agent, mission_slug, repo_root, owned=owned)
     except ActionContextError as exc:
         # FR-001 / C-IC02: the resolver produced a precise typed read-path error
         # (e.g. COORDINATION_BRANCH_DELETED). Surface its code + checked paths +

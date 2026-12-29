@@ -25,7 +25,7 @@ from specify_cli.status.models import Lane, StatusEvent
 from specify_cli.status_lanes import OPERATOR_REASON_SOURCE
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import write_single_lane_manifest
-from tests.runtime._next_mission_scaffold import analysis_is_current
+from tests.runtime._next_mission_scaffold import advance_to_step, direct_on_main_meta
 
 pytestmark = pytest.mark.git_repo
 
@@ -50,7 +50,7 @@ def _scaffold(
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text(
-        json.dumps({"mission_type": "software-dev", "mission_id": "01KRKTT58XC5KR0HF523333R9S"}),
+        json.dumps(direct_on_main_meta("software-dev", mission_id="01KRKTT58XC5KR0HF523333R9S")),
         encoding="utf-8",
     )
     record_mission_type(feature_dir)
@@ -373,10 +373,11 @@ def test_next_json_payload_serializes_claimable_wp_id(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
     _, mission_slug = _scaffold(repo, {"WP01": Lane.PLANNED})
+    advance_to_step(repo, mission_slug, "software-dev", "implement")
 
     from runtime.next.runtime_bridge import query_current_state
 
-    decision = query_current_state("codex", mission_slug, repo, analysis_currency=analysis_is_current)
+    decision = query_current_state("codex", mission_slug, repo)
 
     assert decision.kind == DecisionKind.query
     assert decision.mission_state == "implement"
@@ -396,10 +397,11 @@ def test_next_json_payload_surfaces_selection_reason_when_no_planned_wp(
     repo = tmp_path / "repo"
     repo.mkdir()
     _, mission_slug = _scaffold(repo, {"WP01": Lane.IN_PROGRESS})
+    advance_to_step(repo, mission_slug, "software-dev", "implement")
 
     from runtime.next.runtime_bridge import query_current_state
 
-    decision = query_current_state("codex", mission_slug, repo, analysis_currency=analysis_is_current)
+    decision = query_current_state("codex", mission_slug, repo)
 
     assert decision.kind == DecisionKind.query
     assert decision.mission_state == "implement"
@@ -409,21 +411,18 @@ def test_next_json_payload_surfaces_selection_reason_when_no_planned_wp(
     assert decision.reason == "all_wps_in_progress"
 
 
-def test_next_json_payload_wire_shape_unchanged_for_non_implement_state(
-    tmp_path: Path,
-) -> None:
-    """Spec C-001: non-implement states keep their existing payload shape (wp_id null)."""
+def test_next_json_payload_names_no_package_for_review_work(tmp_path: Path) -> None:
+    """Spec C-001: only claimable work names its package; review work keeps ``wp_id`` null."""
     repo = tmp_path / "repo"
     repo.mkdir()
     _, mission_slug = _scaffold(repo, {"WP01": Lane.FOR_REVIEW})
+    advance_to_step(repo, mission_slug, "software-dev", "implement")
 
     from runtime.next.runtime_bridge import query_current_state
 
     decision = query_current_state("codex", mission_slug, repo)
 
     assert decision.kind == DecisionKind.query
-    assert decision.mission_state == "review"
+    assert decision.mission_state == "implement"
     assert decision.preview_step == "review"
-    # For the review state we did NOT introduce wp_id serialization; the
-    # existing wire shape (wp_id=None) is preserved.
     assert decision.wp_id is None

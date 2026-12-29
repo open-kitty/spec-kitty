@@ -37,7 +37,7 @@ from runtime.next import runtime_bridge_engine as _engine_adapter
 from runtime.next import runtime_bridge_io as _io_seam
 from runtime.next._internal_runtime import RecordedHistoryError
 from runtime.next._internal_runtime.schema import load_mission_template_file
-from runtime.next.decision import AnalysisCurrency, Decision, DecisionKind, _compute_wp_progress, mission_work_at
+from runtime.next.decision import Decision, DecisionKind, _compute_wp_progress, mission_work_at
 from runtime.next.mission_definition import MissionDefinitionError
 from specify_cli.mission import get_mission_type
 
@@ -62,49 +62,6 @@ _READ_PATH_ERROR_CODES: frozenset[str] = frozenset(
 
 #: ``mission_state`` of an untouched run's preview (the specify prompt's replay guard reads it).
 _NOT_STARTED = "not_started"
-#: The board step whose acceptance freshness the query judges once per call (FR-007).
-_ACCEPT_STEP = "accept"
-
-
-@dataclass(frozen=True)
-class _QueryLifecycleFacts:
-    """What one query knows about a Mission's lifecycle, computed once (FR-007, IC-03).
-
-    ``finalized_override`` is the finalized board's step (or ``None``); ``verdict`` judges a
-    finished board's acceptance (``NONE`` unless the board is finished); ``accepted`` says the
-    recorded acceptance is newer than the board's latest WP transition, whatever the board step.
-    """
-
-    finalized_override: str | None
-    verdict: _cores.FinishedBoardVerdict
-    accepted: bool
-
-
-def _query_lifecycle_facts(
-    task_board_dir: Path,
-    progress: dict[str, Any] | None,
-    board: BoardStatus,
-    primary_metadata_dir: Path,
-) -> _QueryLifecycleFacts:
-    """The finalized override and the acceptance verdict, from the board the query already read.
-
-    No second status read: ``board`` is the one door read of ``query_current_state``; the
-    acceptance comes from the PRIMARY ``meta.json``. The verdict is the advance gate's (FR-007).
-    """
-    finalized_override = _mapping._finalized_task_board_override_step(task_board_dir, progress, board=board)
-    acceptance = _cores.finished_board_verdict(
-        _ACCEPT_STEP,
-        accepted=_io_seam.acceptance_is_fresh(
-            _io_seam.mission_accepted_at(primary_metadata_dir),
-            _io_seam.board_latest_transition_at(board),
-        ),
-    )
-    finished = finalized_override in _cores.FINISHED_BOARD_STEPS
-    return _QueryLifecycleFacts(
-        finalized_override=finalized_override,
-        verdict=acceptance if finished else _cores.FinishedBoardVerdict.NONE,
-        accepted=acceptance is _cores.FinishedBoardVerdict.ACCEPTED,
-    )
 
 
 def _advance_command(agent: str | None, mission_slug: str) -> str:
@@ -112,33 +69,17 @@ def _advance_command(agent: str | None, mission_slug: str) -> str:
     return _cores.ADVANCE_COMMAND.format(agent=agent or _cores.AGENT_PLACEHOLDER, mission_slug=mission_slug)
 
 
-def _query_next_command(
-    decision: Decision,
-    *,
-    agent: str | None,
-    mission_slug: str,
-    verdict: _cores.FinishedBoardVerdict,
-    code_producing: bool,
-    accepted: bool,
-) -> str | None:
-    """The command a read-only envelope names next (FR-008), or ``None``.
+def _query_next_command(decision: Decision, *, agent: str | None, mission_slug: str, accepted: bool) -> str:
+    """The command a read-only envelope names next (FR-008), from the position it reports.
 
-    - A finished work-package board of a code-producing Mission (its recorded definition
-      declares the work-package steps, FR-014) names ``accept`` while acceptance is missing or
-      stale, and ``consolidate`` once it is fresh. Other Missions get the advance command
-      (decision ``plan.next.gate_scope_family``).
-    - A run that completed with no finished board (``mission_state="done"``) names ``accept``,
-      or ``consolidate`` once accepted.
-    - Everything else (a preview, an in-flight or blocked run) names the advance command.
-
-    A landed Mission never reaches here: the merged short-circuit returns first.
+    A run that completed (``mission_state="done"``) names ``accept``, or ``consolidate`` once
+    the acceptance is fresh. Everything else (a preview, an in-flight or blocked run) names the
+    advance command: the board's endings never move the Mission past its own steps (direction
+    §3.3). A landed Mission never reaches here: the merged short-circuit returns first.
     """
-    accept = _cores.ACCEPT_COMMAND.format(mission_slug=mission_slug)
-    consolidate = _cores.CONSOLIDATE_COMMAND.format(mission_slug=mission_slug)
-    if code_producing and verdict is not _cores.FinishedBoardVerdict.NONE:
-        return consolidate if verdict is _cores.FinishedBoardVerdict.ACCEPTED else accept
-    if verdict is _cores.FinishedBoardVerdict.NONE and decision.mission_state == "done":
-        return consolidate if accepted else accept
+    if decision.mission_state == "done":
+        command = _cores.CONSOLIDATE_COMMAND if accepted else _cores.ACCEPT_COMMAND
+        return command.format(mission_slug=mission_slug)
     return _advance_command(agent, mission_slug)
 
 
@@ -183,113 +124,59 @@ class MissionNotFoundError(Exception):
         super().__init__(f"Mission not found: '{handle}'")
 
 
-def _build_analysis_refusal_query_decision(
-    *,
-    analysis_failures: list[str],
-    agent: str | None,
-    mission_slug: str,
-    mission_type: str,
-    now: str,
-    progress: dict[str, Any] | None,
-    emitted_run_id: str | None,
-) -> Decision:
-    """B3, query mode: the finalized board implies ``implement`` but the analysis
-    report is not current, so the preview is ``analyze`` with the typed code and
-    one guard failure per stale input."""
-    return _mapping._materialize_decision(
-        _cores.DecisionEnvelope(
-            kind=DecisionKind.query,
-            agent=agent,
-            mission_slug=mission_slug,
-            mission=mission_type,
-            mission_state=_cores.ANALYZE_STEP_ID,
-            timestamp=now,
-            reason=None,
-            progress=progress,
-            run_id=emitted_run_id,
-            preview_step=_cores.ANALYZE_STEP_ID,
-            error_code=_cores.analysis_error_code(analysis_failures),
-        ),
-        analysis_failures,
-    )
+@dataclass(frozen=True)
+class _WorkPreview:
+    """The work a query names at a step that moves work packages: what the advance would hand out."""
+
+    step: str | None = None
+    wp_id: str | None = None
+    reason: str | None = None
 
 
-def _build_finalized_override_query_decision(
-    *,
-    agent: str | None,
-    mission_slug: str,
-    mission_type: str,
-    now: str,
-    progress: dict[str, Any] | None,
-    emitted_run_id: str | None,
-    repo_root: Path,
-    finalized_override: str,
-    owned: OwnedCheckout | None = None,
-    analysis_currency: AnalysisCurrency | None = None,
-    run_dir: Path | None = None,
-    task_board_dir: Path | None = None,
-    board: BoardStatus | None = None,
-) -> Decision:
-    """The query decision for a finalized board's step.
+def _preview_board_work(step_id: str | None, task_board_dir: Path, progress: dict[str, Any] | None, board: BoardStatus) -> _WorkPreview:
+    """The board's work while the run stands at ``step_id``; empty at a step that moves no work package.
 
-    ``task_board_dir`` and ``board`` are what ``query_current_state`` already read (#7310
-    FR-008: one door read per query). A direct caller that passes neither gets them read
-    here, once, the same way.
+    The step that claims work packages also names the package it would claim (the selector's
+    own, D3), or why none can be claimed.
     """
-    if task_board_dir is None or board is None:
-        _slug, task_board_dir, _type, _meta_dir = _query_resolve_primary(repo_root, mission_slug, owned=owned)
-        board = _query_read_board(repo_root, mission_slug, owned=owned)
     work = mission_work_at(task_board_dir)
-    step = work.step(finalized_override)
-    moving_steps = [candidate.id for candidate in work.steps if candidate.moves_work_packages]
-    # The board hands out its first Work-Package-moving step as if the DAG had walked
-    # through analyze. No run (direct callers) means no resolved DAG to read, so no analyze gate.
-    if moving_steps and finalized_override == moving_steps[0] and run_dir is not None and _io_seam.mission_declares_analyze_step(run_dir):
-        analysis_failures = _cores.evaluate_analysis_currency(_io_seam.gather_analysis_currency(analysis_currency))
-        if analysis_failures:
-            return _build_analysis_refusal_query_decision(
-                analysis_failures=analysis_failures,
-                agent=agent,
-                mission_slug=mission_slug,
-                mission_type=mission_type,
-                now=now,
-                progress=progress,
-                emitted_run_id=emitted_run_id,
-            )
-    override_wp_id: str | None = None
-    if finalized_override == "done":
-        mission_state = "done"
-        preview_step = None
-        reason = "All work packages are done"
-    elif finalized_override.startswith("blocked:"):
-        mission_state = "blocked"
-        preview_step = None
-        reason = finalized_override.split(":", 1)[1].replace("_", " ")
-    else:
-        mission_state = finalized_override
-        preview_step = finalized_override
-        reason = None
-        if step is not None and work.claims(step):
-            # The step that claims previews the package it would claim (the selector's WP, D3).
-            from runtime.next.discovery import preview_claimable_wp
+    if step_id is None or not work.moves_work_packages(step_id):
+        return _WorkPreview()
+    board_step = _mapping.board_work_step(task_board_dir, progress, board=board, work=work)
+    if board_step is None:
+        return _WorkPreview()
+    if board_step.startswith("blocked:"):
+        return _WorkPreview(reason=board_step.split(":", 1)[1].replace("_", " "))
+    step = work.step(board_step)
+    if step is None or not work.claims(step):
+        return _WorkPreview(step=board_step)
+    from runtime.next.discovery import preview_claimable_wp
 
-            preview = preview_claimable_wp(task_board_dir, board=board)
-            override_wp_id = preview.wp_id
-            if preview.wp_id is None and preview.selection_reason is not None:
-                reason = preview.selection_reason
+    preview = preview_claimable_wp(task_board_dir, board=board)
+    return _WorkPreview(step=board_step, wp_id=preview.wp_id, reason=preview.selection_reason if preview.wp_id is None else None)
+
+
+def _build_accepted_query_decision(
+    *,
+    agent: str | None,
+    mission_slug: str,
+    mission_type: str,
+    now: str,
+    progress: dict[str, Any] | None,
+    emitted_run_id: str | None,
+) -> Decision:
+    """An accepted Mission whose run never advanced: done, as the advance answers it."""
     return _mapping._materialize_decision(
         _cores.DecisionEnvelope(
             kind=DecisionKind.query,
             agent=agent,
             mission_slug=mission_slug,
             mission=mission_type,
-            mission_state=mission_state,
+            mission_state="done",
             timestamp=now,
-            reason=reason,
+            reason=_cores.MISSION_ACCEPTED_REASON,
             progress=progress,
             run_id=emitted_run_id,
-            preview_step=preview_step,
-            wp_id=override_wp_id,
         )
     )
 
@@ -335,6 +222,7 @@ def _build_runtime_query_decision(
     now: str,
     progress: dict[str, Any] | None,
     emitted_run_id: str | None,
+    preview: _WorkPreview,
 ) -> Decision:
     mission_state = runtime_decision.step_id or "unknown"
     blocked_reason: str | None = None
@@ -351,10 +239,12 @@ def _build_runtime_query_decision(
             mission=mission_type,
             mission_state=mission_state,
             timestamp=now,
-            reason=blocked_reason,
+            reason=blocked_reason or preview.reason,
             progress=progress,
             run_id=emitted_run_id,
             step_id=snapshot.issued_step_id or runtime_decision.step_id,
+            preview_step=preview.step,
+            wp_id=preview.wp_id,
         )
     )
 
@@ -386,7 +276,6 @@ def query_current_state(
     repo_root: Path,
     *,
     owned: OwnedCheckout | None = None,
-    analysis_currency: AnalysisCurrency | None = None,
 ) -> Decision:
     """Return current mission state without advancing the DAG.
 
@@ -399,16 +288,15 @@ def query_current_state(
     ``kind: query`` / ``mission_state: "done"`` — query mode's structural
     ``kind: query`` contract (never ``kind: terminal`` here); a
     ``blocked_conflict`` verdict short-circuits to ``kind: blocked``. A
-    ``"none"`` verdict falls through unchanged (F5), so
-    ``_finalized_task_board_override_step`` (D9) never runs for a merged
-    mission.
+    ``"none"`` verdict falls through unchanged (F5).
+
+    The position is the run's own step. The board never sets it (direction §3.3): at a step
+    that moves work packages it says which work the advance would hand out.
 
     Args:
         agent: Agent name (for Decision construction only).
         mission_slug: Mission slug (e.g. '069-planning-pipeline-integrity').
         repo_root: Repository root path.
-        analysis_currency: The injected analysis-report check (WP07, B3); read only
-            when the finalized board would preview ``implement``.
     """
     now = now_utc_iso()
     merged_short_circuit = _mapping._merged_mission_short_circuit(
@@ -457,11 +345,10 @@ def query_current_state(
         )
 
     progress = _compute_wp_progress(task_board_dir, board=board)
-    try:
-        facts = _query_lifecycle_facts(task_board_dir, progress, board, primary_metadata_dir)
-    except MissionDefinitionError as exc:
-        # The recorded definition's own code, as the run plan below reports it.
-        raise QueryModeValidationError(f"Could not read query state for mission '{mission_slug}': {exc}", error_code=exc.error_code) from exc
+    accepted = _io_seam.acceptance_is_fresh(
+        _io_seam.mission_accepted_at(primary_metadata_dir),
+        _io_seam.board_latest_transition_at(board),
+    )
 
     # Root discipline: the run store (and the template/policy reads that start
     # an ephemeral preview run) live at P for an owned mission.
@@ -491,7 +378,7 @@ def query_current_state(
         decision = _query_dispatch_decision(
             task_board_dir=task_board_dir,
             board=board,
-            finalized_override=facts.finalized_override,
+            accepted=accepted,
             progress=progress,
             snapshot=snapshot,
             runtime_decision=runtime_decision,
@@ -499,19 +386,13 @@ def query_current_state(
             mission_slug=mission_slug,
             mission_type=mission_type,
             now=now,
-            repo_root=repo_root,
-            owned=owned,
             emitted_run_id=emitted_run_id,
-            analysis_currency=analysis_currency,
-            run_dir=Path(run_ref.run_dir),
         )
         decision.next_command = _query_next_command(
             decision,
             agent=agent,
             mission_slug=mission_slug,
-            verdict=facts.verdict,
-            code_producing=_io_seam.mission_is_code_producing(repo_root, mission_slug, owned),
-            accepted=facts.accepted,
+            accepted=accepted,
         )
         return decision
     finally:
@@ -675,7 +556,7 @@ def _query_dispatch_decision(
     *,
     task_board_dir: Path,
     board: BoardStatus,
-    finalized_override: str | None,
+    accepted: bool,
     progress: dict[str, Any] | None,
     snapshot: Any,
     runtime_decision: Any,
@@ -683,34 +564,19 @@ def _query_dispatch_decision(
     mission_slug: str,
     mission_type: str,
     now: str,
-    repo_root: Path,
-    owned: OwnedCheckout | None,
     emitted_run_id: str | None,
-    analysis_currency: AnalysisCurrency | None = None,
-    run_dir: Path | None = None,
 ) -> Decision:
-    """Campsite extraction (T058) of ``query_current_state``'s
-    finalized-override / initial / runtime branch
-    ladder. ``finalized_override`` is computed once by ``query_current_state``
-    (:func:`_query_lifecycle_facts`), which also judges the acceptance."""
-    if finalized_override is not None:
-        return _build_finalized_override_query_decision(
-            agent=agent,
-            mission_slug=mission_slug,
-            mission_type=mission_type,
-            now=now,
-            progress=progress,
-            emitted_run_id=emitted_run_id,
-            repo_root=repo_root,
-            finalized_override=finalized_override,
-            owned=owned,
-            analysis_currency=analysis_currency,
-            run_dir=run_dir,
-            task_board_dir=task_board_dir,
-            board=board,
-        )
-
+    """The query's branch ladder: accepted before any advance, not started, or the run's own step."""
     if snapshot.untouched:
+        if accepted:
+            return _build_accepted_query_decision(
+                agent=agent,
+                mission_slug=mission_slug,
+                mission_type=mission_type,
+                now=now,
+                progress=progress,
+                emitted_run_id=emitted_run_id,
+            )
         if runtime_decision.kind == DecisionKind.step and runtime_decision.step_id:
             return _build_initial_query_decision(
                 runtime_decision=runtime_decision,
@@ -732,4 +598,5 @@ def _query_dispatch_decision(
         now=now,
         progress=progress,
         emitted_run_id=emitted_run_id,
+        preview=_preview_board_work(snapshot.issued_step_id, task_board_dir, progress, board),
     )

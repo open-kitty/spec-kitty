@@ -84,7 +84,6 @@ from runtime.next.mission_definition import (
     MissionDefinitionNotFoundError,
     frozen_definition,
     present_patterns,
-    recorded_code_producing,
 )
 from runtime.next._internal_runtime.schema import (
     END,
@@ -558,17 +557,6 @@ def _definition_home(repo_root: Path, mission_slug: str, owned: OwnedCheckout | 
     return placement_seam(repo_root, mission_slug, owned=owned).read_dir(MissionArtifactKind.PRIMARY_METADATA)
 
 
-def mission_is_code_producing(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None = None) -> bool:
-    """Whether ``mission_slug``'s recorded definition declares the work-package steps (FR-014).
-
-    The finalized work-package board behaviour of ``next`` (the never-rewind gate, the
-    board front phase, the finished-board command) belongs to those steps, so it
-    follows this capability, never the Mission Type id. A Mission that recorded no
-    definition raises ``MISSION_DEFINITION_NOT_FOUND`` (round 5).
-    """
-    return recorded_code_producing(_definition_home(repo_root, mission_slug, owned))
-
-
 def _recorded_definition(feature_dir: Path) -> MissionDefinition | None:
     """The definition ``feature_dir``'s Mission was created with, if any."""
     return frozen_definition(feature_dir)
@@ -908,7 +896,7 @@ def acceptance_is_fresh(accepted_at: str | None, latest_transition_at: str | Non
     - A missing or unparsable ``accepted_at`` is not an acceptance.
     - A missing ``latest_transition_at`` (a board with no recorded transition) counts as fresh.
     - An unparsable ``latest_transition_at``, or an acceptance at or before it, is not fresh:
-      the verdict fails toward ``AWAITING_ACCEPTANCE``, never toward a wrong ``terminal``.
+      the answer fails toward not accepted, never toward a wrong ``terminal``.
     """
     accepted = parse_iso_timestamp(accepted_at)
     if accepted is None:
@@ -1256,27 +1244,10 @@ def gather_analysis_currency(analysis_currency: AnalysisCurrency | None) -> dict
     return {"status": verdict.status, "stale_inputs": tuple(verdict.stale_inputs)}
 
 
-def mission_declares_analyze_step(run_dir: Path) -> bool:
-    """True when the run's frozen runtime DAG declares an ``analyze`` step.
-
-    Keys on the DAG step set, never on ``action_sequence`` (built-in software-dev
-    has an ``analyze`` DAG step yet no ``analyze`` in its action sequence). Lives
-    here, not in ``runtime_bridge_cores``, because it reads the frozen template
-    from disk (cores is a pure, import-bounded leaf). A missing or unreadable
-    template means "no analyze step", so no caller crashes on it.
-    """
-    try:
-        template = load_mission_template_file(run_dir / "mission_template_frozen.yaml")
-    except (OSError, MissionRuntimeError, ValueError):
-        return False
-    return ANALYZE_STEP_ID in {step.id for step in template.steps}
-
-
 def run_step_ids(run_dir: Path) -> tuple[str, ...] | None:
     """The step ids of the run's frozen runtime template, or ``None`` when it cannot be read.
 
-    Like :func:`mission_declares_analyze_step` it reads the frozen template from disk,
-    so it lives here and not in the pure cores leaf. An unreadable template is logged
+    It reads the frozen template from disk, so it lives here and not in the pure cores leaf. An unreadable template is logged
     (#6330): the caller's downgrade must be observable, not a silent ``None``.
     """
     try:

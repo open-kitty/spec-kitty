@@ -1,9 +1,8 @@
 """SC-002 behavioral proof for FR-004 (#2197): `spec-kitty next` claimable-preview
 primary routing (WP03).
 
-The out-of-loop ``spec-kitty next`` query path builds a finalized-override Decision
-via ``runtime_bridge_query._build_finalized_override_query_decision``.  When the override
-step is ``implement`` it previews which WP ``agent action implement`` would claim.
+While the run stands at ``implement``, the read-only ``spec-kitty next`` query previews
+which WP ``agent action implement`` would claim.
 
 Before WP03 the preview read used the *caller's* ``feature_dir`` directly, which —
 under coordination topology — is the STATUS-only coord husk.  The husk carries NO
@@ -43,12 +42,11 @@ from mission_runtime import MissionArtifactKind, mission_context_for
 from runtime.next.decision import Decision, DecisionKind
 from runtime.next.discovery import preview_claimable_wp
 from runtime.next.runtime_bridge import query_current_state
-from runtime.next.runtime_bridge_query import _build_finalized_override_query_decision
 from tests.integration.coord_topology_fixture import (
     CoordTopologyContext,
     coord_topology_mission,
 )
-from tests.runtime._next_mission_scaffold import analysis_is_current
+from tests.runtime._next_mission_scaffold import advance_to_step
 
 # Re-export fixture so pytest discovers it in this module.
 __all__ = ["coord_topology_mission"]
@@ -95,24 +93,20 @@ def _seed_coord_planned_event(ctx: CoordTopologyContext) -> None:
     ctx.status_events_path.write_text(json.dumps(event) + "\n", encoding="utf-8")
 
 
-def _build_implement_override_decision(ctx: CoordTopologyContext) -> Decision:
-    """Drive the real finalized-override builder for the ``implement`` step.
+def _query_at_implement(ctx: CoordTopologyContext) -> Decision:
+    """Query the finalized Mission while its run stands at ``implement``."""
+    _stand_at_implement(ctx)
+    return query_current_state("claude", ctx.slug, ctx.repo)
 
-    Mirrors the single production call site
-    (``runtime_bridge_query.query_current_state`` → ``_build_finalized_override_query_decision``)
-    with ``finalized_override="implement"`` so the routed preview leg executes.
-    """
-    return _build_finalized_override_query_decision(
-        agent="claude",
-        mission_slug=ctx.slug,
-        mission_type="software-dev",
-        now="2026-06-27T00:00:00+00:00",
-        progress=None,
-        emitted_run_id=None,
-        repo_root=ctx.repo,
-        finalized_override="implement",
-        analysis_currency=analysis_is_current,
-    )
+
+def _stand_at_implement(ctx: CoordTopologyContext) -> None:
+    _mark_primary_task_board_finalized(ctx)
+    _seed_coord_planned_event(ctx)
+    # Recording a position opens the coordination surface, whose seed refuses a root status
+    # log that forks from the coordination copy. The fixture's DECOY primary log is such a
+    # fork, so drop it: tasks/ still exist only on PRIMARY and the planned event only on COORD.
+    ctx.decoy_events_path.unlink()
+    advance_to_step(ctx.repo, ctx.slug, "software-dev", "implement")
 
 
 def _mark_primary_task_board_finalized(ctx: CoordTopologyContext) -> None:
@@ -152,15 +146,13 @@ class TestNextPreviewRoutesToPrimary:
 
         Post-fix: the WP-selection leg reads PRIMARY via
         ``WORK_PACKAGE_TASK`` artifact context where ``tasks/WP01.md`` lives, so
-        the override Decision previews ``WP01``.  Reverting T011 routes this read
+        the query previews ``WP01``.  Reverting T011 routes this read
         back onto the caller's coord husk (STATUS-only) → empty preview → ``wp_id``
         becomes ``None`` → this assertion goes RED.
         """
         ctx = coord_topology_mission
-        _mark_primary_task_board_finalized(ctx)
-        _seed_coord_planned_event(ctx)
 
-        decision = _build_implement_override_decision(ctx)
+        decision = _query_at_implement(ctx)
 
         assert decision.kind is DecisionKind.query
         # VALUE-EXACT (not `is not None`, not a path equality): the routed preview
@@ -186,11 +178,9 @@ class TestNextPreviewRoutesToPrimary:
         reverting T011 collapses the routed result onto this empty unrouted one.
         """
         ctx = coord_topology_mission
-        _mark_primary_task_board_finalized(ctx)
-        _seed_coord_planned_event(ctx)
 
         # ROUTED (post-fix): PRIMARY surface → WP01.
-        routed = _build_implement_override_decision(ctx)
+        routed = _query_at_implement(ctx)
 
         # UNROUTED (pre-fix wrong leg): the coord husk is the caller's feature_dir
         # under coord topology.  preview_claimable_wp(<husk>) is byte-for-byte the
@@ -228,10 +218,8 @@ class TestNextPreviewRoutesToPrimary:
         coord husk (no ``tasks/``) and returns ``not_started``.
         """
         ctx = coord_topology_mission
-        _mark_primary_task_board_finalized(ctx)
-        _seed_coord_planned_event(ctx)
 
-        decision = query_current_state("claude", ctx.slug, ctx.repo, analysis_currency=analysis_is_current)
+        decision = _query_at_implement(ctx)
 
         assert decision.kind is DecisionKind.query
         assert decision.mission_state == "implement"
@@ -240,28 +228,18 @@ class TestNextPreviewRoutesToPrimary:
         assert decision.progress["total_wps"] == 1
         assert decision.progress["planned_wps"] == 1
 
-    def test_advance_first_contact_matches_query_under_coord_topology_5310(
+    def test_advance_hands_out_the_queried_work_under_coord_topology_5310(
         self,
         coord_topology_mission: CoordTopologyContext,
     ) -> None:
-        """#5310 advance-side analog: with no persisted run, advancing ``next``
-        reads PRIMARY tasks + COORD status (never the STATUS-only coord husk) and
-        resolves the same board step/WP query mode previews, instead of booting a
-        discovery run."""
+        """#5310 advance-side analog: advancing ``next`` reads PRIMARY tasks + COORD status
+        (never the STATUS-only coord husk) and hands out the work query mode names."""
         from runtime.next.runtime_bridge import decide_next_via_runtime
 
         ctx = coord_topology_mission
-        _mark_primary_task_board_finalized(ctx)
-        _seed_coord_planned_event(ctx)
-        # Advance (unlike query) opens the durable decision log, whose coordination
-        # seed refuses a root status log that forks from the coordination copy. The
-        # fixture's DECOY primary log is exactly such a fork, so drop it here: the
-        # primary-task / coord-status split is still proven (tasks/ exist only on
-        # PRIMARY, the planned event only on COORD).
-        ctx.decoy_events_path.unlink()
+        query = _query_at_implement(ctx)
 
-        query = query_current_state("claude", ctx.slug, ctx.repo, analysis_currency=analysis_is_current)
-        advance = decide_next_via_runtime("claude", ctx.slug, "success", ctx.repo, analysis_currency=analysis_is_current)
+        advance = decide_next_via_runtime("claude", ctx.slug, "success", ctx.repo)
 
         assert query.preview_step == "implement"
         assert advance.kind is DecisionKind.step, advance.reason

@@ -462,7 +462,7 @@ class TestNextCommandKnownBlockedMissions:
 
         class Snapshot:
             issued_step_id = "implement"
-            completed_steps = ("implement",)  # a run that has advanced: authoritative for the never-rewind gate
+            completed_steps = ("implement",)  # a run that has advanced
             untouched = False
 
         with (
@@ -857,7 +857,7 @@ class TestAtomicTaskTransitions:
         from tests.next.test_runtime_bridge_unit import _finalize_board_and_finish_work
 
         # #7553: the board is finalized in the tasks step and WP01 finished in implement, as in a
-        # real run; a board finished before the run walks the DAG is answered by the never-rewind gate.
+        # real run.
         seen_steps = []
         for _i in range(40):
             decision = decide_next("test-agent", "042-test-feature", "success", repo_root, analysis_currency=analysis_is_current)

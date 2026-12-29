@@ -35,8 +35,10 @@ from mission_runtime import OwnedCheckout
 from runtime.next import runtime_bridge_cores as _cores
 from runtime.next import runtime_bridge_decision_mapping as _mapping
 from runtime.next.decision import mission_work_at, mission_work_for
+from specify_cli.status import Lane
 
 if TYPE_CHECKING:
+    from runtime.next.board_status import BoardStatus
     from runtime.next.lifecycle_definition import MissionWork, StepWork
     from specify_cli.requirement_mapping import RequirementKinds
 
@@ -52,6 +54,7 @@ def _should_advance_wp_step(
     owned: OwnedCheckout | None = None,
     iterates_work_packages: bool = False,
     work: MissionWork | None = None,
+    board: BoardStatus | None = None,
 ) -> bool:
     """Whether every work package stands in a state ``step_id``'s ``completes_when`` names (plan D4).
 
@@ -71,6 +74,10 @@ def _should_advance_wp_step(
     ``get_wp_lane`` used (C-003/D6): a genuinely-absent committed status log
     still raises ``CanonicalStatusNotFoundError`` here, never a silent
     ``False``.
+
+    ``board`` is the advancing decision's one status read (#7539): the lanes come from it, so a
+    coordination Mission whose worktree lacks the log is judged by the committed branch
+    (#7507). A board without a log keeps the fail-loud path read.
 
     FR-009 (#3884): when the caller opts in by supplying ``repo_root`` (no
     separate flag, mirroring the #3704 precedent), the ``tasks/`` directory
@@ -104,11 +111,14 @@ def _should_advance_wp_step(
     moves = step.moves_work_packages
 
     tasks_dir = anchor_dir / "tasks"
+    if board is not None and not board.has_log:
+        board = None
     # A file-based WP count cannot distinguish an empty pre-finalize board
     # from finalized lane state whose canonical task file disappeared. Keep
     # the run in its WP step so the board selector can emit the canonical
     # task-read error instead of advancing through composition.
-    if moves and repo_root is not None and mission_slug is not None and _mapping._wp_task_surface_error(anchor_dir, feature_dir, mission_slug) is not None:
+    anchored = moves and repo_root is not None and mission_slug is not None
+    if anchored and _mapping._wp_task_surface_error(anchor_dir, feature_dir, str(mission_slug), board=board) is not None:
         return False
 
     wp_files = sorted(tasks_dir.glob(_mapping.TASKS_GLOB)) if tasks_dir.is_dir() else []
@@ -120,7 +130,8 @@ def _should_advance_wp_step(
     for wp_file in wp_files:
         wp_match = re.match(r"(WP\d+)", wp_file.stem)
         wp_id = wp_match.group(1) if wp_match else wp_file.stem
-        if _wp_blocks_step(step, committed_authority.wp_ending(feature_dir, wp_id).lane):
+        lane = committed_authority.wp_ending(feature_dir, wp_id).lane if board is None else board.lanes.get(wp_id, Lane.UNINITIALIZED)
+        if _wp_blocks_step(step, lane):
             return False
 
     return True

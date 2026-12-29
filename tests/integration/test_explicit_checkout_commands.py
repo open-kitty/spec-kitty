@@ -242,7 +242,7 @@ def test_finalized_owned_tasks_resolve_for_next_implementation(checkouts):
     )
     assert (action, wp_id, workspace) == ("implement", "WP01", str(fact.owned_root))
     # The board authority (the single WP-iteration resolver) agrees.
-    board_action, board_wp, board_workspace, blocked_reason, _state = decision_mapping._wp_iteration_action_and_state(
+    board_action, board_wp, board_workspace, blocked_reason = decision_mapping._wp_iteration_action(
         "implement",
         SLUG,
         owned / "kitty-specs" / SLUG,

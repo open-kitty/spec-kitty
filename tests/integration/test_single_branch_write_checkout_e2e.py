@@ -42,6 +42,7 @@ from mission_runtime import MissionTopology
 from specify_cli import app as root_app
 from specify_cli.lanes.claim_base import read_claim_base
 from tests._factories import make_mission
+from tests.runtime._next_mission_scaffold import advance_to_step
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -228,11 +229,13 @@ def _commit_all(repo: Path, message: str) -> None:
 
 @pytest.fixture
 def agent_loop_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, str, Path]:
-    """A finalized, analysed single_branch mission with an independent WP02."""
+    """A finalized, analysed single_branch mission with an independent WP02, its run at ``analyze``."""
     repo = _seed_repo(tmp_path, name="repo")
     monkeypatch.chdir(repo)
     (repo / ".gitignore").write_text(".kittify/derived/\n.kittify/runtime/\n.kittify/charter/context-state.json\n", encoding="utf-8")
     mission_slug, feature_dir = _ready_mission(repo, tmp_path, "issue-5459-sb")
+    advance_to_step(repo, mission_slug, "software-dev", "analyze")
+    _commit_all(repo, "run at analyze")
     return repo, mission_slug, feature_dir
 
 

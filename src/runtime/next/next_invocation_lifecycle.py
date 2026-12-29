@@ -131,29 +131,6 @@ def _latest_unpaired_started(agent: str, mission_slug: str, repo_root_path: Path
     return find_latest_unpaired_started(records, agent=agent, mission_id=mission_id)
 
 
-def latest_unpaired_started_is_board_action(
-    agent: str,
-    mission_slug: str,
-    repo_root: object,
-    *,
-    owned: OwnedCheckout | None = None,
-) -> bool:
-    """Whether the record the next pairing would close is a board-dispatched WP action (#7553 G1).
-
-    A never-rewind gate answer (``suppress_step_pairing``) must not pair a stale planning-step
-    ``started`` record (that step never ran), but must still pair a WP step the board handed
-    out: that work did run, and its outcome is what the caller reports. ``False`` when there is
-    no unpaired record.
-    """
-    repo_root_path = Path(str(repo_root)) if not isinstance(repo_root, Path) else repo_root
-    started = _latest_unpaired_started(agent, mission_slug, repo_root_path, owned)
-    if started is None:
-        return False
-    # A finalized board hands out work packages (plan D3): a ``started`` record naming one is a
-    # real issuance, never a stale planning-step issuance of the runtime's DAG.
-    return started.wp_id is not None
-
-
 def pair_previous_lifecycle_record(
     agent: str,
     mission_slug: str,

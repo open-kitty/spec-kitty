@@ -299,12 +299,12 @@ def test_owned_empty_coordination_worktree_refuses_without_a_report(tmp_path: Pa
 def test_owned_unmaterialized_coordination_worktree_proceeds_and_reports(tmp_path: Path, topology: MissionTopology) -> None:
     """The wrap materializes the owned Mission's coordination worktree and the decision proceeds, so it is reported.
 
-    WP01 is in_progress, so the decision is the never-rewind gate's board answer (#5929, FR-016),
-    not a DAG step; the materialization is reported on it all the same.
+    The run stands at implement and WP01 is in_progress, so the decision is a block that names the
+    resume command (#5929, FR-016); the materialization is reported on it all the same.
     """
     from tests.status.test_read_surface_owned_coordination import _coord_worktree
 
-    repo, fact = _owned_coordination_mission(tmp_path, topology, UNMATERIALIZED)
+    repo, fact = _owned_coordination_mission(tmp_path, topology, UNMATERIALIZED, at="implement")
 
     decision = decide_next_via_runtime("pedro", fact.mission_slug, "success", repo, owned=fact)
 

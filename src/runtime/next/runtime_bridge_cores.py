@@ -76,7 +76,6 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
-from enum import StrEnum
 from typing import Any, Protocol, runtime_checkable
 
 from runtime.next.decision import (
@@ -906,10 +905,8 @@ class DecisionEnvelope:
     # for every non-owned envelope, so ``Decision.to_dict()`` stays
     # byte-identical for them.
     error_code: str | None = None
-    # next-lifecycle-integrity (NFR-002): the additive ``next_command`` and the internal,
-    # never-serialized ``suppress_step_pairing`` flag; both pass through to the Decision.
+    # next-lifecycle-integrity (NFR-002): the additive ``next_command``, passed through to the Decision.
     next_command: str | None = None
-    suppress_step_pairing: bool = False
 
 
 def _non_step_decision(envelope: DecisionEnvelope, guard_failures: list[str]) -> Decision:
@@ -939,7 +936,6 @@ def _non_step_decision(envelope: DecisionEnvelope, guard_failures: list[str]) ->
         preview_step=envelope.preview_step,
         error_code=envelope.error_code,
         next_command=envelope.next_command,
-        suppress_step_pairing=envelope.suppress_step_pairing,
     )
 
 
@@ -973,7 +969,6 @@ def _step_decision(envelope: DecisionEnvelope, guard_failures: list[str]) -> Dec
         # WP07: a re-issued ``analyze`` step carries its typed refusal code.
         error_code=envelope.error_code,
         next_command=envelope.next_command,
-        suppress_step_pairing=envelope.suppress_step_pairing,
     )
 
 
@@ -997,7 +992,6 @@ def _blocked_from_step_envelope(envelope: DecisionEnvelope, guard_failures: list
         step_id=envelope.step_id,
         error_code=envelope.error_code,
         next_command=envelope.next_command,
-        suppress_step_pairing=envelope.suppress_step_pairing,
     )
 
 
@@ -1055,35 +1049,12 @@ def step_or_blocked(
     return _blocked_from_step_envelope(envelope, resolved_guard_failures, reason=blocked_reason)
 
 
-# ---------------------------------------------------------------------------
-# next-lifecycle-integrity IC-01 — the finished-board verdict (FR-002, FR-007)
-#
-# Pure: the caller (``runtime_bridge_io.acceptance_is_fresh``) decides whether the
-# Mission's acceptance is newer than the board's newest WP transition; this leaf only maps
-# the finished board step and that fact to a verdict. Timestamp parsing stays out of the
-# leaf: it goes through ``kernel.clock`` (the clock-import ban), which this leaf may not import.
-# ---------------------------------------------------------------------------
-
-
-class FinishedBoardVerdict(StrEnum):
-    """What a software-dev Mission's finalized task board says about acceptance."""
-
-    NONE = "none"
-    AWAITING_ACCEPTANCE = "awaiting_acceptance"
-    ACCEPTED = "accepted"
-
-
-#: The board steps a finished board yields (``_finalized_task_board_override_step``): every WP
-#: has an acceptable ending (approved, done or canceled), so an all-canceled board is finished.
-FINISHED_BOARD_STEPS: frozenset[str] = frozenset({"accept", "done"})
-
-#: ``Decision.error_code`` of a finished board whose acceptance is missing or stale.
-MISSION_AWAITING_ACCEPTANCE_ERROR_CODE = "MISSION_AWAITING_ACCEPTANCE"
-
 # next-lifecycle-integrity FR-008 (contracts/next-envelope-additions.md): the command templates an
 # advancing (``runtime_bridge``) or read-only (``runtime_bridge_query``) ``next`` names in
 # ``next_command``. One owner, so query and advance name byte-identical commands. Flags verified
 # against each command's ``--help``.
+#: Why an accepted Mission whose run never advanced is over: query and advance say the same.
+MISSION_ACCEPTED_REASON = "The Mission is accepted and no work package has moved since."
 ADVANCE_COMMAND = "spec-kitty next --agent {agent} --mission {mission_slug} --result success"
 ACCEPT_COMMAND = "spec-kitty accept --mission {mission_slug}"
 CONSOLIDATE_COMMAND = "spec-kitty consolidate --mission {mission_slug}"
@@ -1094,19 +1065,3 @@ FINALIZE_TASKS_COMMAND = "spec-kitty agent mission finalize-tasks --mission {mis
 REBUILD_LANES_COMMAND = "spec-kitty doctor mission-state --fix --mission {mission_slug}"
 #: A query without an agent never invents an identity: the command carries this placeholder.
 AGENT_PLACEHOLDER = "<agent>"
-
-
-def finished_board_verdict(board_step: str | None, *, accepted: bool) -> FinishedBoardVerdict:
-    """Judge a finished board's acceptance (FR-002 freshness, FR-007).
-
-    - ``NONE`` when ``board_step`` is not a finished-board step.
-    - ``ACCEPTED`` when the board is finished and ``accepted`` holds: the Mission's
-      acceptance is newer than the board's latest WP transition (the caller decides this
-      with ``runtime_bridge_io.acceptance_is_fresh``, which fails toward ``False``).
-    - Otherwise ``AWAITING_ACCEPTANCE``.
-
-    Acceptance never counts unless the board is finished (``accepted_at`` is sticky).
-    """
-    if board_step not in FINISHED_BOARD_STEPS:
-        return FinishedBoardVerdict.NONE
-    return FinishedBoardVerdict.ACCEPTED if accepted else FinishedBoardVerdict.AWAITING_ACCEPTANCE

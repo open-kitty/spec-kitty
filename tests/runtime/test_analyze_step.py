@@ -2,8 +2,8 @@
 
 Red-first (T030): before WP07 the runtime walked ``tasks`` straight to
 ``implement`` while ``agent action implement`` refused on the missing analysis
-report, and the finalized-board override handed out ``implement`` without
-looking at the report at all (B3).
+report. The report is checked by the step that declares it, when the run
+leaves that step.
 
 The analysis-currency check is injected into the runtime as a callable (C-001:
 the runtime imports nothing from ``specify_cli``). The bridge-level tests pass
@@ -25,9 +25,6 @@ from typer.testing import CliRunner
 
 from runtime.next.decision import AnalysisVerdict, Decision, DecisionKind
 from specify_cli import app as cli_app
-from specify_cli.status.models import Lane
-from tests.next.test_finalized_task_routing import _scaffold
-from tests._support.mission_definition import record_mission_type
 from tests.runtime._next_mission_scaffold import (
     CUSTOM_ANALYZE_FAMILY,
     advance_to_step,
@@ -38,7 +35,6 @@ from tests.runtime._next_mission_scaffold import (
 pytestmark = [pytest.mark.git_repo]
 
 _STEP = DecisionKind.step
-_QUERY = DecisionKind.query
 _BLOCKED = DecisionKind.blocked
 _STALE_SPEC = "Analysis report is stale: spec.md"
 _STALE_CHARTER = "Analysis report is stale: charter"
@@ -62,14 +58,6 @@ def _raising_check() -> AnalysisVerdict:
     raise OSError("analysis inputs are unreadable")
 
 
-def _finalized_board(repo: Path) -> str:
-    """A hand-run specify, plan and tasks with a finalized board; returns the slug."""
-    repo.mkdir()
-    feature_dir, mission_slug = _scaffold(repo, {"WP01": Lane.PLANNED})
-    record_mission_type(feature_dir)
-    return mission_slug
-
-
 def _walked_to(repo: Path, step: str) -> str:
     """A software-dev run the real engine walked to ``step``; returns the slug."""
     scaffold_software_dev(repo, _WALKED_SLUG, with_spec=True, with_plan=True, with_tasks_md=True, wps={"WP01": "planned"})
@@ -89,126 +77,6 @@ def _advance(repo: Path, slug: str, check: Callable[[], AnalysisVerdict] | None 
     from runtime.next.runtime_bridge import decide_next_via_runtime
 
     return decide_next_via_runtime("codex", slug, "success", repo, analysis_currency=check)
-
-
-def _query(repo: Path, slug: str, check: Callable[[], AnalysisVerdict] | None = None) -> Decision:
-    from runtime.next.runtime_bridge import query_current_state
-
-    return query_current_state("codex", slug, repo, analysis_currency=check)
-
-
-class TestBoardOverrideDoesNotSkipAnalyze:
-    """B3: the finalized-board override must not hand out implement unchecked."""
-
-    def test_decide_mode_without_a_currency_check_fails_closed(self, tmp_path: Path) -> None:
-        from runtime.next.runtime_bridge import decide_next_via_runtime
-
-        repo = tmp_path / "repo"
-        slug = _finalized_board(repo)
-
-        decision = decide_next_via_runtime("codex", slug, "success", repo)
-
-        assert decision.kind == _STEP, decision.reason
-        assert decision.action == "analyze"
-        assert decision.error_code == "ANALYSIS_CURRENCY_UNAVAILABLE"
-
-    def test_decide_mode_missing_report_issues_analyze(self, tmp_path: Path) -> None:
-        repo = tmp_path / "repo"
-        slug = _finalized_board(repo)
-
-        decision = _advance(repo, slug, _verdict("missing"))
-
-        assert decision.kind == _STEP, decision.reason
-        assert (decision.action, decision.step_id, decision.mission_state) == ("analyze", "analyze", "analyze")
-        assert decision.error_code == "ANALYSIS_REPORT_MISSING"
-        assert decision.guard_failures == [_MISSING_MESSAGE]
-        assert decision.wp_id is None
-
-    def test_decide_mode_stale_report_names_each_stale_input(self, tmp_path: Path) -> None:
-        repo = tmp_path / "repo"
-        slug = _finalized_board(repo)
-
-        decision = _advance(repo, slug, _verdict("stale", "spec.md", "charter"))
-
-        assert decision.kind == _STEP, decision.reason
-        assert decision.action == "analyze"
-        assert decision.error_code == "ANALYSIS_REPORT_STALE"
-        assert decision.guard_failures == [_STALE_SPEC, _STALE_CHARTER]
-
-    def test_decide_mode_current_report_hands_out_implement(self, tmp_path: Path) -> None:
-        repo = tmp_path / "repo"
-        slug = _finalized_board(repo)
-
-        decision = _advance(repo, slug, _verdict("current"))
-
-        assert decision.kind == _STEP, decision.reason
-        assert (decision.action, decision.wp_id) == ("implement", "WP01")
-        assert decision.error_code is None
-        assert decision.guard_failures == []
-
-    def test_decide_mode_a_check_that_raises_fails_closed(self, tmp_path: Path) -> None:
-        repo = tmp_path / "repo"
-        slug = _finalized_board(repo)
-
-        decision = _advance(repo, slug, _raising_check)
-
-        assert decision.action == "analyze"
-        assert decision.error_code == "ANALYSIS_CURRENCY_UNAVAILABLE"
-        assert decision.guard_failures == [_UNAVAILABLE_MESSAGE]
-
-    def test_decide_mode_refusal_leaves_the_run_untouched(self, tmp_path: Path) -> None:
-        """The override issues analyze without moving the run, so the next call re-checks."""
-        repo = tmp_path / "repo"
-        slug = _finalized_board(repo)
-
-        refused = _advance(repo, slug, _verdict("missing"))
-        retried = _advance(repo, slug, _verdict("current"))
-
-        assert refused.action == "analyze"
-        assert (retried.action, retried.wp_id) == ("implement", "WP01")
-
-    def test_query_mode_without_a_currency_check_fails_closed(self, tmp_path: Path) -> None:
-        from runtime.next.runtime_bridge import query_current_state
-
-        repo = tmp_path / "repo"
-        slug = _finalized_board(repo)
-
-        decision = query_current_state("codex", slug, repo)
-
-        assert decision.kind == _QUERY
-        assert decision.preview_step == "analyze"
-        assert decision.error_code == "ANALYSIS_CURRENCY_UNAVAILABLE"
-
-    def test_query_mode_missing_report_previews_analyze(self, tmp_path: Path) -> None:
-        repo = tmp_path / "repo"
-        slug = _finalized_board(repo)
-
-        decision = _query(repo, slug, _verdict("missing"))
-
-        assert decision.kind == _QUERY
-        assert (decision.mission_state, decision.preview_step) == ("analyze", "analyze")
-        assert decision.error_code == "ANALYSIS_REPORT_MISSING"
-        assert decision.guard_failures == [_MISSING_MESSAGE]
-
-    def test_query_mode_stale_report_names_each_stale_input(self, tmp_path: Path) -> None:
-        repo = tmp_path / "repo"
-        slug = _finalized_board(repo)
-
-        decision = _query(repo, slug, _verdict("stale", "spec.md", "charter"))
-
-        assert decision.preview_step == "analyze"
-        assert decision.error_code == "ANALYSIS_REPORT_STALE"
-        assert decision.guard_failures == [_STALE_SPEC, _STALE_CHARTER]
-
-    def test_query_mode_current_report_previews_implement(self, tmp_path: Path) -> None:
-        repo = tmp_path / "repo"
-        slug = _finalized_board(repo)
-
-        decision = _query(repo, slug, _verdict("current"))
-
-        assert (decision.mission_state, decision.preview_step) == ("implement", "implement")
-        assert decision.wp_id == "WP01"
-        assert decision.error_code is None
 
 
 _NO_ANALYZE_STEPS = ("specify", "plan", "tasks", "implement", "review")
@@ -246,6 +114,7 @@ class TestAnalyzeCurrencyGeneralizedToCustomFamily:
     def test_decide_reissues_analyze_on_a_stale_report_and_proceeds_when_fresh(self, tmp_path: Path) -> None:
         repo = tmp_path / "repo"
         slug = _custom_board(repo)
+        advance_to_step(repo, slug, CUSTOM_ANALYZE_FAMILY, "analyze")
 
         stale = _custom_advance(repo, slug, _verdict("stale", "spec.md"))
         fresh = _custom_advance(repo, slug, _verdict("current"))
@@ -259,31 +128,11 @@ class TestAnalyzeCurrencyGeneralizedToCustomFamily:
     def test_decide_without_an_analyze_step_never_consults_the_check(self, tmp_path: Path) -> None:
         repo = tmp_path / "repo"
         slug = _custom_board(repo, with_analyze=False)
+        advance_to_step(repo, slug, CUSTOM_ANALYZE_FAMILY, "tasks")
 
         decision = _custom_advance(repo, slug, _verdict("stale", "spec.md"))
 
-        assert (decision.action, decision.wp_id) == ("implement", "WP01")
-        assert decision.error_code is None
-
-    def test_preview_shows_analyze_on_a_stale_report_and_implement_when_fresh(self, tmp_path: Path) -> None:
-        repo = tmp_path / "repo"
-        slug = _custom_board(repo)
-
-        stale = _query(repo, slug, _verdict("stale", "spec.md"))
-        fresh = _query(repo, slug, _verdict("current"))
-
-        assert stale.kind == _QUERY
-        assert stale.preview_step == "analyze"
-        assert stale.error_code == "ANALYSIS_REPORT_STALE"
-        assert fresh.preview_step == "implement"
-
-    def test_preview_without_an_analyze_step_is_unaffected(self, tmp_path: Path) -> None:
-        repo = tmp_path / "repo"
-        slug = _custom_board(repo, with_analyze=False)
-
-        decision = _query(repo, slug, _verdict("stale", "spec.md"))
-
-        assert decision.preview_step == "implement"
+        assert (decision.action, decision.wp_id) == ("implement", "WP01"), decision.guard_failures
         assert decision.error_code is None
 
 
@@ -484,36 +333,9 @@ def _next_json(repo: Path, slug: str, *extra: str) -> dict[str, Any]:
 class TestCliEntry:
     """T060: ``spec-kitty next --json`` after tasks issues analyze; after a recorded report it advances."""
 
-    def test_finalized_board_issues_analyze_then_implement_once_recorded(self, tmp_path: Path) -> None:
-        repo, feature_dir, slug = _cli_project(tmp_path)
-
-        first = _next_json(repo, slug, "--result", "success")
-        assert first["kind"] == "step", first
-        assert first["action"] == "analyze"
-        assert first["error_code"] == "ANALYSIS_REPORT_MISSING"
-        assert first["guard_failures"] == [_MISSING_MESSAGE]
-
-        _record_analysis(feature_dir, repo)
-        second = _next_json(repo, slug, "--result", "success")
-
-        assert second["kind"] == "step", second
-        assert (second["action"], second["wp_id"]) == ("implement", "WP01")
-        assert "error_code" not in second
-
-    def test_query_mode_previews_analyze_until_the_report_is_current(self, tmp_path: Path) -> None:
-        repo, feature_dir, slug = _cli_project(tmp_path)
-
-        before = _next_json(repo, slug)
-        assert (before["kind"], before["preview_step"]) == ("query", "analyze")
-        assert before["error_code"] == "ANALYSIS_REPORT_MISSING"
-
-        _record_analysis(feature_dir, repo)
-        after = _next_json(repo, slug)
-
-        assert after["preview_step"] == "implement"
-
     def test_a_stale_report_names_the_changed_input(self, tmp_path: Path) -> None:
         repo, feature_dir, slug = _cli_project(tmp_path)
+        advance_to_step(repo, slug, "software-dev", "analyze")
         _record_analysis(feature_dir, repo)
         (feature_dir / "spec.md").write_text("# Spec\n\nFR-001 changed after the analysis.\n", encoding="utf-8")
 

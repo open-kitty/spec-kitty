@@ -1,8 +1,8 @@
-"""Issue-pinned regression for #5669: the finalized-board override wedge.
+"""Issue-pinned regression for #5669: the dependency-walled board wedge.
 
 A finalized board whose only ``planned`` WP is dependency-walled behind a
-``for_review`` WP must route to ``review`` -- on the override verdict, on the
-advancing board authority and on the query preview alike -- never wedge on
+``for_review`` WP must route to ``review`` -- on the board's own reading, on
+the advancing board authority and on the query preview alike -- never wedge on
 ``implement`` (a hard blocked floor) while a review is pending. A walled
 ``planned`` WP is still never dispatched for ``implement`` (#4860).
 """
@@ -16,6 +16,7 @@ import pytest
 from runtime.next.decision import DecisionKind, _compute_wp_progress
 from specify_cli.status.models import Lane
 from tests.next.test_finalized_task_routing import _scaffold
+from tests.runtime._next_mission_scaffold import advance_to_step
 
 pytestmark = [pytest.mark.git_repo, pytest.mark.regression]
 
@@ -31,12 +32,12 @@ def _walled_board(repo: Path) -> tuple[Path, str]:
     )
 
 
-def test_override_reports_review_for_walled_planned_wp_5669(tmp_path: Path) -> None:
+def test_board_work_reports_review_for_walled_planned_wp_5669(tmp_path: Path) -> None:
     feature_dir, _ = _walled_board(tmp_path / "repo")
 
-    from runtime.next.runtime_bridge_decision_mapping import _finalized_task_board_override_step
+    from runtime.next.runtime_bridge_decision_mapping import board_work_step
 
-    assert _finalized_task_board_override_step(feature_dir, _compute_wp_progress(feature_dir)) == "review"
+    assert board_work_step(feature_dir, _compute_wp_progress(feature_dir)) == "review"
 
 
 def test_dispatch_authority_resolves_review_for_walled_planned_wp_5669(tmp_path: Path) -> None:
@@ -56,13 +57,14 @@ def test_dispatch_authority_resolves_review_for_walled_planned_wp_5669(tmp_path:
 def test_query_previews_review_for_walled_planned_wp_5669(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     _, mission_slug = _walled_board(repo)
+    advance_to_step(repo, mission_slug, "software-dev", "implement")
 
     from runtime.next.runtime_bridge import query_current_state
 
     decision = query_current_state("codex", mission_slug, repo)
 
     assert decision.kind == DecisionKind.query
-    assert decision.mission_state == "review"
+    assert decision.mission_state == "implement"
     assert decision.preview_step == "review"
     assert decision.reason != "dependencies_not_satisfied"
 
@@ -93,15 +95,15 @@ def test_claimable_planned_wp_still_routes_to_implement(tmp_path: Path) -> None:
     repo.mkdir()
     feature_dir, _ = _scaffold(repo, {"WP01": Lane.FOR_REVIEW, "WP02": Lane.PLANNED})
 
-    from runtime.next.runtime_bridge_decision_mapping import _finalized_task_board_override_step
+    from runtime.next.runtime_bridge_decision_mapping import board_work_step
 
-    assert _finalized_task_board_override_step(feature_dir, _compute_wp_progress(feature_dir)) == "implement"
+    assert board_work_step(feature_dir, _compute_wp_progress(feature_dir)) == "implement"
 
 
 def test_board_authority_preempts_state_to_action_fallback_for_walled_board(tmp_path: Path) -> None:
     """``decision.py::_implement_state_action`` keeps a live ``for_review``
     fallback, but the board authority owns the walled verdict: its named
-    ``blocked_reason`` short-circuits ``_wp_iteration_action_and_state`` so the
+    ``blocked_reason`` short-circuits ``_wp_iteration_action`` so the
     fallback is never consulted for a finalized board."""
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -111,9 +113,9 @@ def test_board_authority_preempts_state_to_action_fallback_for_walled_board(tmp_
         dependencies=_WALLED_BOARD_DEPS,
     )
 
-    from runtime.next.runtime_bridge_decision_mapping import _wp_iteration_action_and_state
+    from runtime.next.runtime_bridge_decision_mapping import _wp_iteration_action
 
-    action, wp_id, _workspace, blocked_reason, _state = _wp_iteration_action_and_state("implement", mission_slug, feature_dir, repo)
+    action, wp_id, _workspace, blocked_reason = _wp_iteration_action("implement", mission_slug, feature_dir, repo)
 
     assert action is None
     assert wp_id is None

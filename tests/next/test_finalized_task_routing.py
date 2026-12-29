@@ -11,8 +11,7 @@ from runtime.next.decision import DecisionKind
 from specify_cli.status.models import Lane, StatusEvent
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import write_single_lane_manifest
-from tests.runtime._next_mission_scaffold import analysis_is_current
-from tests.runtime._next_mission_scaffold import direct_on_main_meta
+from tests.runtime._next_mission_scaffold import advance_to_step, direct_on_main_meta
 
 pytestmark = pytest.mark.git_repo
 
@@ -69,208 +68,90 @@ def _scaffold(
     return feature_dir, mission_slug
 
 
-def test_query_prefers_finalized_planned_wps_over_discovery(tmp_path: Path) -> None:
+def _at_implement(repo: Path, mission_slug: str) -> None:
+    advance_to_step(repo, mission_slug, "software-dev", "implement")
+
+
+@pytest.mark.parametrize(
+    ("lanes", "preview", "reason"),
+    [
+        pytest.param({"WP01": Lane.PLANNED}, "implement", None, id="planned"),
+        pytest.param({"WP01": Lane.FOR_REVIEW}, "review", None, id="for_review"),
+        pytest.param({"WP01": Lane.IN_REVIEW}, "review", None, id="in_review"),
+        pytest.param({"WP01": Lane.BLOCKED}, None, "no actionable wp", id="blocked"),
+        pytest.param({"WP01": Lane.DONE, "WP02": Lane.DONE}, None, None, id="all-done"),
+    ],
+)
+def test_query_names_the_board_work_at_the_run_position(lanes: dict[str, Lane], preview: str | None, reason: str | None, tmp_path: Path) -> None:
+    """The query stands at the run's step; the board only says which work it would hand out."""
     repo = tmp_path / "repo"
     repo.mkdir()
-    _, mission_slug = _scaffold(repo, {"WP01": Lane.PLANNED})
+    _, mission_slug = _scaffold(repo, lanes)
+    _at_implement(repo, mission_slug)
 
     from runtime.next.runtime_bridge import query_current_state
 
-    decision = query_current_state("codex", mission_slug, repo, analysis_currency=analysis_is_current)
+    decision = query_current_state("codex", mission_slug, repo)
 
     assert decision.kind == DecisionKind.query
     assert decision.mission_state == "implement"
-    assert decision.preview_step == "implement"
+    assert (decision.preview_step, decision.reason) == (preview, reason)
 
 
-def test_query_routes_finalized_for_review_wps_to_review(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("lanes", "expected"),
+    [
+        pytest.param({"WP01": Lane.PLANNED}, "implement", id="planned"),
+        pytest.param({"WP01": Lane.CLAIMED}, "implement", id="claimed"),
+        pytest.param({"WP01": Lane.IN_PROGRESS}, "implement", id="in_progress"),
+        pytest.param({"WP01": Lane.FOR_REVIEW}, "review", id="for_review"),
+        pytest.param({"WP01": Lane.IN_REVIEW}, "review", id="in_review"),
+        pytest.param({"WP01": Lane.BLOCKED}, "blocked:no_actionable_wp", id="blocked"),
+        pytest.param({"WP01": Lane.APPROVED, "WP02": Lane.DONE}, None, id="approved-and-done"),
+        pytest.param({"WP01": Lane.DONE, "WP02": Lane.DONE}, None, id="all-done"),
+    ],
+)
+def test_board_work_step_names_the_step_whose_work_is_open(lanes: dict[str, Lane], expected: str | None, tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
-    _, mission_slug = _scaffold(repo, {"WP01": Lane.FOR_REVIEW})
-
-    from runtime.next.runtime_bridge import query_current_state
-
-    decision = query_current_state("codex", mission_slug, repo)
-
-    assert decision.kind == DecisionKind.query
-    assert decision.mission_state == "review"
-    assert decision.preview_step == "review"
-
-
-def test_query_stands_finalized_in_review_wps_at_review_not_discovery(tmp_path: Path) -> None:
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    _, mission_slug = _scaffold(repo, {"WP01": Lane.IN_REVIEW})
-
-    from runtime.next.runtime_bridge import query_current_state
-
-    decision = query_current_state("codex", mission_slug, repo)
-
-    # The recorded foundation lifecycle's review step declares moves out of in_review, so the
-    # board stands at review: never at discovery.
-    assert decision.kind == DecisionKind.query
-    assert decision.mission_state == "review"
-
-
-def test_query_marks_all_done_finalized_wps_terminal_without_discovery(tmp_path: Path) -> None:
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    _, mission_slug = _scaffold(repo, {"WP01": Lane.DONE, "WP02": Lane.DONE})
-
-    from runtime.next.runtime_bridge import query_current_state
-
-    decision = query_current_state("codex", mission_slug, repo)
-
-    assert decision.kind == DecisionKind.query
-    assert decision.mission_state == "done"
-    assert decision.preview_step is None
-    assert decision.reason == "All work packages are done"
-
-
-def test_finalized_for_review_routes_to_review(tmp_path: Path) -> None:
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    feature_dir, _ = _scaffold(repo, {"WP01": Lane.FOR_REVIEW})
+    feature_dir, _ = _scaffold(repo, lanes)
 
     from runtime.next.decision import _compute_wp_progress
-    from runtime.next.runtime_bridge_decision_mapping import _finalized_task_board_override_step
+    from runtime.next.runtime_bridge_decision_mapping import board_work_step
 
-    assert _finalized_task_board_override_step(feature_dir, _compute_wp_progress(feature_dir)) == "review"
+    assert board_work_step(feature_dir, _compute_wp_progress(feature_dir)) == expected
 
 
-def test_finalized_done_is_terminal(tmp_path: Path) -> None:
+@pytest.mark.parametrize("progress", [None, {"total_wps": 0}, {"total_wps": 1}], ids=["no-progress", "no-packages", "no-task-artifacts"])
+def test_board_work_step_is_silent_before_the_board_is_finalized(progress: dict[str, int | float] | None, tmp_path: Path) -> None:
+    from runtime.next.runtime_bridge_decision_mapping import board_work_step
+
+    assert board_work_step(tmp_path, progress) is None
+
+
+@pytest.mark.parametrize(
+    ("reason_source", "expected"),
+    [
+        pytest.param("operator", None, id="operator-canceled-is-an-ending"),
+        pytest.param("synthetic", "blocked:no_actionable_wp", id="synthetic-cancel-is-not"),
+    ],
+)
+def test_only_an_operator_cancellation_finishes_the_board(reason_source: str, expected: str | None, tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
-    feature_dir, _ = _scaffold(repo, {"WP01": Lane.DONE, "WP02": Lane.DONE})
+    feature_dir, _ = _scaffold(repo, {"WP01": Lane.DONE, "WP02": Lane.CANCELED}, canceled_reason_source=reason_source)
 
     from runtime.next.decision import _compute_wp_progress
-    from runtime.next.runtime_bridge_decision_mapping import _finalized_task_board_override_step
+    from runtime.next.runtime_bridge_decision_mapping import board_work_step
 
-    assert _finalized_task_board_override_step(feature_dir, _compute_wp_progress(feature_dir)) == "done"
-
-
-def test_finalized_in_review_stands_at_review_not_discovery(tmp_path: Path) -> None:
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    feature_dir, _ = _scaffold(repo, {"WP01": Lane.IN_REVIEW})
-
-    from runtime.next.decision import _compute_wp_progress
-    from runtime.next.runtime_bridge_decision_mapping import _finalized_task_board_override_step
-
-    assert _finalized_task_board_override_step(feature_dir, _compute_wp_progress(feature_dir)) == "review"
-
-
-def test_finalized_override_ignores_missing_progress(tmp_path: Path) -> None:
-    feature_dir = tmp_path / "feature"
-    feature_dir.mkdir()
-
-    from runtime.next.runtime_bridge_decision_mapping import _finalized_task_board_override_step
-
-    assert _finalized_task_board_override_step(feature_dir, None) is None
-    assert _finalized_task_board_override_step(feature_dir, {"total_wps": 0}) is None
-
-
-def test_finalized_override_requires_finalized_task_artifacts(tmp_path: Path) -> None:
-    feature_dir = tmp_path / "feature"
-    feature_dir.mkdir()
-
-    from runtime.next.runtime_bridge_decision_mapping import _finalized_task_board_override_step
-
-    assert _finalized_task_board_override_step(feature_dir, {"total_wps": 1}) is None
-
-
-@pytest.mark.parametrize("lane", [Lane.CLAIMED, Lane.IN_PROGRESS])
-def test_finalized_active_implementation_lanes_route_to_implement(tmp_path: Path, lane: Lane) -> None:
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    feature_dir, _ = _scaffold(repo, {"WP01": lane})
-
-    from runtime.next.decision import _compute_wp_progress
-    from runtime.next.runtime_bridge_decision_mapping import _finalized_task_board_override_step
-
-    assert _finalized_task_board_override_step(feature_dir, _compute_wp_progress(feature_dir)) == "implement"
-
-
-def test_finalized_approved_wps_route_to_accept(tmp_path: Path) -> None:
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    feature_dir, _ = _scaffold(repo, {"WP01": Lane.APPROVED, "WP02": Lane.DONE})
-
-    from runtime.next.decision import _compute_wp_progress
-    from runtime.next.runtime_bridge_decision_mapping import _finalized_task_board_override_step
-
-    assert _finalized_task_board_override_step(feature_dir, _compute_wp_progress(feature_dir)) == "accept"
-
-
-def test_finalized_without_actionable_wp_blocks(tmp_path: Path) -> None:
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    feature_dir, _ = _scaffold(repo, {"WP01": Lane.BLOCKED})
-
-    from runtime.next.decision import _compute_wp_progress
-    from runtime.next.runtime_bridge_decision_mapping import _finalized_task_board_override_step
-
-    assert _finalized_task_board_override_step(feature_dir, _compute_wp_progress(feature_dir)) == "blocked:no_actionable_wp"
-
-
-def test_query_routes_operator_canceled_wp_to_accept(tmp_path: Path) -> None:
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    _, mission_slug = _scaffold(
-        repo,
-        {"WP01": Lane.DONE, "WP02": Lane.CANCELED},
-        canceled_reason_source="operator",
-    )
-
-    from runtime.next.runtime_bridge import query_current_state
-
-    decision = query_current_state("codex", mission_slug, repo)
-
-    assert decision.kind == DecisionKind.query
-    assert decision.mission_state == "accept"
-    assert decision.preview_step == "accept"
-
-
-def test_finalized_done_tally_cannot_promote_canceled_wp_to_done(tmp_path: Path) -> None:
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    feature_dir, _ = _scaffold(
-        repo,
-        {"WP01": Lane.DONE, "WP02": Lane.CANCELED},
-        canceled_reason_source="operator",
-    )
-
-    from runtime.next.runtime_bridge_decision_mapping import _finalized_task_board_override_step
-
-    progress = {"total_wps": 2, "done_wps": 2}
-
-    assert _finalized_task_board_override_step(feature_dir, progress) == "accept"
-
-
-def test_query_blocks_synthetic_canceled_wp(tmp_path: Path) -> None:
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    _, mission_slug = _scaffold(
-        repo,
-        {"WP01": Lane.DONE, "WP02": Lane.CANCELED},
-        canceled_reason_source="synthetic",
-    )
-
-    from runtime.next.runtime_bridge import query_current_state
-
-    decision = query_current_state("codex", mission_slug, repo)
-
-    assert decision.kind == DecisionKind.query
-    assert decision.mission_state == "blocked"
-    assert decision.preview_step is None
-    assert decision.reason == "no actionable wp"
+    assert board_work_step(feature_dir, _compute_wp_progress(feature_dir)) == expected
 
 
 # ===========================================================================
 # advancing-next-board-unification-01M3BGQ0 T006 -- mapping pin (CT-7):
 # the advancing board-authority selector (_resolve_wp_board_action) MUST
 # derive the SAME lane->step->action mapping as
-# _finalized_task_board_override_step / query mode, over the identical lane
+# board_work_step / query mode, over the identical lane
 # fixtures already pinned above. Distinct from the NFR-002 negative
 # single-authority test in tests/runtime/test_next_board_authority.py::
 # test_no_advancing_path_emits_unauthorized_step -- both are required.

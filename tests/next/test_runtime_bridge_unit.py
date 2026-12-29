@@ -620,9 +620,7 @@ class TestFullLoop:
 
         from runtime.next.runtime_bridge import decide_next_via_runtime
 
-        # #7553: the board is finalized during the tasks step and WP01 is finished during
-        # implement, as in a real run; a board finished before the run walks the DAG is answered
-        # by the never-rewind gate instead (tests/next/test_finished_board_gate_7553.py).
+        # The board is finalized during the tasks step and WP01 is finished during implement, as in a real run.
         seen_steps = []
         for _i in range(40):  # 9 steps need more iterations
             decision = decide_next_via_runtime("test", "042-test-feature", "success", repo_root, analysis_currency=analysis_is_current)
@@ -762,15 +760,15 @@ class TestWPStepHelpers:
             snapshot_reads.append(status_dir)
             return {"WP01": {"lane": "unknown"}}
 
-        # _count_wp_endings reads the snapshots off the mapping module that owns it (#2560).
+        # _count_acceptable_endings reads the snapshots off the mapping module that owns it (#2560).
         monkeypatch.setattr(decision_mapping, "get_all_wp_snapshots", _unknown_lane_snapshots)
         monkeypatch.setattr(
             committed_authority,
             "wp_ending",
             lambda *_: SimpleNamespace(lane="unknown", reason_source=None),
         )
-        assert decision_mapping._count_wp_endings(feature_dir)[1] == 0
-        assert snapshot_reads, "the unknown-lane snapshot fake must be the one _count_wp_endings read"
+        assert decision_mapping._count_acceptable_endings(feature_dir) == 0
+        assert snapshot_reads, "the unknown-lane snapshot fake must be the one _count_acceptable_endings read"
         assert bridge_guards._should_advance_wp_step("implement", feature_dir, work=_WORK) is False
 
 
@@ -2026,7 +2024,7 @@ class TestResolveWpWorkspaceBeforePersistingTheAdvance:
         ctx, early = rb._dn_bootstrap("claude", slug, "success", repo)
         assert early is None and ctx is not None
         calls: list[str] = []
-        real_resolve = decision_mapping._wp_iteration_action_and_state
+        real_resolve = decision_mapping._wp_iteration_action
         real_next_step = rb.runtime_next_step
         real_commit = rb._engine_adapter.commit_advance
 
@@ -2042,7 +2040,7 @@ class TestResolveWpWorkspaceBeforePersistingTheAdvance:
             calls.append("persist")
             return real_commit(*args, **kwargs)
 
-        monkeypatch.setattr(decision_mapping, "_wp_iteration_action_and_state", _resolve)
+        monkeypatch.setattr(decision_mapping, "_wp_iteration_action", _resolve)
         monkeypatch.setattr(rb, "runtime_next_step", _next_step)
         monkeypatch.setattr(rb._engine_adapter, "commit_advance", _commit)
         return rb, ctx, calls
@@ -2071,7 +2069,7 @@ class TestResolveWpWorkspaceBeforePersistingTheAdvance:
             calls.append("resolve:failed")
             raise refusal
 
-        monkeypatch.setattr(decision_mapping, "_wp_iteration_action_and_state", _fails)
+        monkeypatch.setattr(decision_mapping, "_wp_iteration_action", _fails)
 
         with pytest.raises(ActionContextError) as excinfo:
             rb._dn_decision_materialize(ctx)

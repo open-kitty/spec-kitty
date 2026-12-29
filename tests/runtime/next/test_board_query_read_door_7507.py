@@ -31,7 +31,7 @@ from runtime.next import runtime_bridge_decision_mapping as decision_mapping
 from runtime.next.runtime_bridge import query_current_state
 from specify_cli.coordination.surface_resolver import CoordinationWorktreeUnmaterialized
 import specify_cli.status as status_package
-from tests.runtime._next_mission_scaffold import analysis_is_current, scaffold_coord_software_dev
+from tests.runtime._next_mission_scaffold import advance_to_step, scaffold_coord_software_dev
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -56,8 +56,8 @@ def _git(cwd: Path, *args: str) -> None:
     subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, check=True)
 
 
-def _coord_cell_mission(tmp_path: Path, topology: MissionTopology, cell: str) -> tuple[Path, str]:
-    """Build the #7507 Mission and put its coordination worktree in *cell*. Returns ``(repo, slug)``."""
+def _coord_cell_mission(tmp_path: Path, topology: MissionTopology, cell: str, *, at: str | None = None) -> tuple[Path, str]:
+    """Build the #7507 Mission, its run walked to step *at* when given, and put its coordination worktree in *cell*. Returns ``(repo, slug)``."""
     repo = tmp_path / "repo"
     repo.mkdir()
     feature_dir, coord_mission_dir = scaffold_coord_software_dev(
@@ -66,6 +66,8 @@ def _coord_cell_mission(tmp_path: Path, topology: MissionTopology, cell: str) ->
         topology,
         wps={"WP01": "planned", "WP02": "for_review"},
     )
+    if at is not None:
+        advance_to_step(repo, feature_dir.name, "software-dev", at)
     coord_root = coord_mission_dir.parent.parent
     # Commit the coordination log so the coordination branch holds the authority.
     _git(coord_root, "add", "-A")
@@ -87,9 +89,9 @@ def _coord_cell_mission(tmp_path: Path, topology: MissionTopology, cell: str) ->
 @pytest.mark.parametrize("topology", COORD_TOPOLOGIES, ids=lambda t: t.value)
 def test_query_reads_the_committed_lanes_in_every_cell(tmp_path: Path, topology: MissionTopology, cell: str) -> None:
     """FR-001 / SC-001: the empty and unmaterialized cells report what the materialized control does."""
-    repo, slug = _coord_cell_mission(tmp_path, topology, cell)
+    repo, slug = _coord_cell_mission(tmp_path, topology, cell, at="implement")
 
-    decision = query_current_state("pedro", slug, repo, analysis_currency=analysis_is_current)
+    decision = query_current_state("pedro", slug, repo)
 
     assert str(decision.kind) == "query"
     assert decision.mission_state == "implement", decision.reason
@@ -138,8 +140,8 @@ def test_board_keeps_the_named_block_for_an_unmaterialized_worktree(tmp_path: Pa
 # ---------------------------------------------------------------------------
 
 
-def _owned_coordination_mission(tmp_path: Path, topology: MissionTopology, cell: str) -> tuple[Path, OwnedCheckout]:
-    """The WP02 owned matrix Mission (WP01 ``in_progress`` on the branch), with a finalized task board in P."""
+def _owned_coordination_mission(tmp_path: Path, topology: MissionTopology, cell: str, *, at: str | None = None) -> tuple[Path, OwnedCheckout]:
+    """The WP02 owned matrix Mission (WP01 ``in_progress`` on the branch), with a finalized task board in P and its run at *at*."""
     from tests._factories import provision_test_charter
     from tests._support.mission_definition import record_mission_type
     from tests.status.test_read_surface_owned_coordination import _coord_worktree, _owned_only_coordination_mission
@@ -150,6 +152,8 @@ def _owned_coordination_mission(tmp_path: Path, topology: MissionTopology, cell:
     record_mission_type(fact.mission_dir)
     provision_test_charter(repo)
     provision_test_charter(fact.owned_root)
+    if at is not None:
+        advance_to_step(fact.owned_root, fact.mission_slug, "software-dev", at, owned=fact)
     if cell == EMPTY:
         shutil.rmtree(_coord_worktree(repo) / KITTY_SPECS / SLUG)
     elif cell == UNMATERIALIZED:
@@ -161,9 +165,9 @@ def _owned_coordination_mission(tmp_path: Path, topology: MissionTopology, cell:
 @pytest.mark.parametrize("topology", COORD_TOPOLOGIES, ids=lambda t: t.value)
 def test_owned_query_reads_the_committed_branch(tmp_path: Path, topology: MissionTopology, cell: str) -> None:
     """FR-005: today the empty cell raises ``MissionNotFoundError`` and the unmaterialized cell shows no lanes."""
-    repo, fact = _owned_coordination_mission(tmp_path, topology, cell)
+    repo, fact = _owned_coordination_mission(tmp_path, topology, cell, at="implement")
 
-    decision = query_current_state("pedro", fact.mission_slug, repo, owned=fact, analysis_currency=analysis_is_current)
+    decision = query_current_state("pedro", fact.mission_slug, repo, owned=fact)
 
     assert str(decision.kind) == "query"
     assert decision.progress is not None
@@ -202,11 +206,11 @@ def _counting(monkeypatch: pytest.MonkeyPatch, owner: Any, name: str) -> list[ob
 
 @pytest.mark.parametrize("cell", [MATERIALIZED, EMPTY])
 def test_query_reads_the_door_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cell: str) -> None:
-    repo, slug = _coord_cell_mission(tmp_path, MissionTopology.COORD, cell)
+    repo, slug = _coord_cell_mission(tmp_path, MissionTopology.COORD, cell, at="implement")
     door_reads = _counting(monkeypatch, status_package, "resolve_status_read")
     stream_reads = _counting(monkeypatch, board_status_mod, "read_status_stream")
 
-    decision = query_current_state("pedro", slug, repo, analysis_currency=analysis_is_current)
+    decision = query_current_state("pedro", slug, repo)
 
     assert decision.wp_id == "WP01"
     assert len(door_reads) == 1

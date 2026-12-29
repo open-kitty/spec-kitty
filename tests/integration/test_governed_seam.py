@@ -141,6 +141,7 @@ def _issued_prompt(repo: Path, slug: str) -> str:
 
 def _analyze_project(tmp_path: Path) -> tuple[Path, str]:
     from tests.next.test_next_command_integration import _add_wp_files, _scaffold_project
+    from tests.runtime._next_mission_scaffold import advance_to_step
 
     slug = "043-analyze"
     repo = _scaffold_project(tmp_path, slug)
@@ -149,6 +150,7 @@ def _analyze_project(tmp_path: Path) -> tuple[Path, str]:
     (feature_dir / "plan.md").write_text("# Plan\n", encoding="utf-8")
     (feature_dir / "tasks.md").write_text("## WP01 Test\n\n- [x] T001 Placeholder task\n", encoding="utf-8")
     _add_wp_files(feature_dir, {"WP01": "planned"})
+    advance_to_step(repo, slug, "software-dev", "analyze")
     return repo, slug
 
 
