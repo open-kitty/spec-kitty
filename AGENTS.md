@@ -195,13 +195,13 @@ The Convergence is complete. These rules record how commits from the pre-fork li
 | Google Antigravity | `.agents/skills/` | `/spec-kitty-<command>` | `antigravity` |
 | Devin CLI / Devin Local | `.agents/skills/` (also reads `.devin/skills/`) | `/spec-kitty-<command>` | `devin` |
 
-Codex, Vibe, Pi, Letta, Antigravity and Devin share `.agents/skills/spec-kitty-<command>/SKILL.md` (the Agent Skills name grammar allows only `[a-z0-9-]`; the 12 slash-command agents keep their `spec-kitty.<command>` command files and `/spec-kitty.<command>` invocations). Manifest: `.kittify/command-skills-manifest.json`. Older projects are migrated per clone on `spec-kitty upgrade`; Antigravity's old `.agent/workflows/` files are archived to `.kittify/backups/antigravity-workflows/`. ADR: [`docs/adr/4.x/2026-10-20-1-command-skills-use-spec-conformant-names.md`](docs/adr/4.x/2026-10-20-1-command-skills-use-spec-conformant-names.md).
+Codex, Vibe, Pi, Letta, Antigravity and Devin share `.agents/skills/spec-kitty-<command>/SKILL.md` (the Agent Skills name grammar allows only `[a-z0-9-]`; the 12 slash-command agents keep their `spec-kitty.<command>` command files and `/spec-kitty.<command>` invocations). Manifest: `.kittify/command-skills-manifest.json`. Older projects get the new names per clone from `spec-kitty upgrade` or `spec-kitty init`, which run the same converging step. ADR: [`docs/adr/4.x/2026-10-20-1-command-skills-use-spec-conformant-names.md`](docs/adr/4.x/2026-10-20-1-command-skills-use-spec-conformant-names.md).
 
 **Agent key mappings** (key differs from directory for some): `copilot` → `.github/prompts`, `auggie` → `.augment/commands`, `q` → `.amazonq/prompts`. Use `AGENT_DIR_TO_KEY` in [`src/specify_cli/agent_utils/directories.py`](src/specify_cli/agent_utils/directories.py) for conversions.
 
 **Canonical source**: `src/specify_cli/agent_utils/directories.py` → `AGENT_DIRS`
 
-**When modifying**: Migrations → use `get_agent_dirs_for_project()`. Template changes propagate via migration. Test at least `.claude`, `.codex`, `.opencode`.
+**When modifying**: Migrations → use `get_agent_dirs_for_project()`. Template changes propagate through the converging step `init` and `upgrade` run (`cli/commands/init.py::converge_existing_project`). Test at least `.claude`, `.codex`, `.opencode`.
 
 **Skills modules** (mission 083): `src/specify_cli/skills/` — `command_renderer.py`, `command_installer.py`, `manifest_store.py`.
 
@@ -240,6 +240,8 @@ for agent_root, subdir in agent_dirs:
 **See also:** ADR #6, `tests/agent/test_agent_config_migration.py`, `tests/specify_cli/cli/commands/test_agent_config.py`
 
 ### Migration Ledger Model (ADR `2026-10-17-1`)
+
+> **`spec-kitty upgrade` no longer runs this chain** (ADR `2026-10-17-1`, Amendment 2026-12-29 b). In a project it runs the converging step of `spec-kitty init` (`cli/commands/init.py::converge_existing_project`), which decides from the files and keeps no record, then commits what the step changed. The registry, order manifest, runner, registered migrations and `migrate ledger` described below are still in the tree, unreachable from `upgrade`, until their removal lands. Do not author a new migration: put a new release shape into the converging step, idempotent, removing only what it can prove Spec Kitty wrote.
 
 **The applied-migration ledger — NOT `metadata.yaml`, NOT the version window — is the execution authority for "what has run".** It is two append-only JSONL files, routed by each migration's `clone_local_effect` ClassVar (`src/specify_cli/upgrade/migrations/base.py`):
 
@@ -509,8 +511,8 @@ Follow [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md) for releases. A release is
   `kitty/mission-<slug>-<mid8>` in the write checkout and records it in `meta.json`;
   `--commit-to-target` (accepted only with `single_branch`) opts out: it is persisted in `meta.json` and `ProtectionPolicy.resolve_for_mission` then lets that mission's own writes reach its own `target_branch` (no env var; other missions, non-mission commits and mixed code+mission-dir `safe_commit` commits stay refused; a non-boolean value refuses). `consolidate` lands the mission branch onto the target.
 - **Unmigrated `single_branch` missions with code lanes fail closed** with
-  `SINGLE_BRANCH_CODE_LANES_UNMIGRATED` (`src/mission_runtime/context.py`). Remedy: the
-  re-stamp migration, or `spec-kitty migrate backfill-topology --restamp-single-branch`.
+  `SINGLE_BRANCH_CODE_LANES_UNMIGRATED` (`src/mission_runtime/context.py`). Remedy:
+  `spec-kitty migrate backfill-topology --restamp-single-branch` (`spec-kitty upgrade` does not re-stamp a Mission).
   `spec-kitty doctor topology` reports it, plus `LANES_MANIFEST_UNREADABLE`.
 - **Lane work tips.** When the recorder hook is installed (migration `4_0_0rc5_install_lane_tip_recorder`), a POSIX `post-commit` / `post-rewrite` hook, plus spec-kitty's own
   record points (lane allocation in `implement`, `for_review` transitions, crash recovery, auto-rebase), write `refs/spec-kitty/lane-tip/<branch>` (`src/specify_cli/lanes/lane_tip.py`).

@@ -105,14 +105,12 @@ native renderings (Claude profiles and skills for the Claude bundle, Copilot or
 VS Code renderings for theirs, the shared `.agents/skills` rendering for skills);
 a Codex TOML agent profile is never renamed into a Markdown bundle member.
 
-`spec-kitty upgrade` uses the same owner assessments in its finalizer. Inspect
-them without writing via `spec-kitty upgrade --plan-json`: `effects` are exact
-owned writes, while `dispositions` explain unchanged, preserved,
-consent-required, or inapplicable paths. Supporting manifests and parent
-directories appear as effects rather than hidden side effects. Global roots are
-independent of `--no-worktrees`; that option excludes worktree discovery and
-repair only. An incomplete required owner blocks apply instead of becoming an
-empty successful plan.
+`spec-kitty upgrade` and `spec-kitty init` in an existing project use the same owner
+assessments, without the optional plugin bundles: they stage nothing under `dist/`.
+`spec-kitty upgrade --dry-run` says how many generated files a real run would update, add
+and remove, and names every file it would keep because you edited it. An incomplete
+required owner stops the run before the release is recorded instead of becoming an empty
+successful run.
 
 If the report flagged drift or unsafe paths, the repair will decline and tell
 you why. Reconcile those entries by hand, then run `--fix` again.

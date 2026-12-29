@@ -1,9 +1,9 @@
 ---
 title: spec-kitty upgrade lifecycle
-description: Reference for the spec-kitty upgrade command lifecycle. Understand the project schema check, CLI migrations, and agent command synchronization.
+description: Reference for the spec-kitty upgrade command. What project mode changes and commits, what it refuses, and how the options interact.
 doc_status: active
 kind: Reference
-updated: '2026-12-24T00:00:00Z'
+updated: '2026-12-29T00:00:00Z'
 related:
 - api/cli-commands
 - api/environment-variables
@@ -23,7 +23,7 @@ Spec Kitty has two distinct upgrade concepts:
 | Scope | What it changes | How |
 |---|---|---|
 | **CLI** | The `spec-kitty-cli` Python package on PATH. | `pipx upgrade --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli`, `uv tool install --force --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ --index-strategy unsafe-best-match "spec-kitty-cli==4.0.0rc9"`, or `pip install --upgrade --pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ spec-kitty-cli` ([Upgrade the CLI](../guides/how-to/installation/upgrade-cli.md)). |
-| **Project** | One project's `.kittify/` + agent surfaces, to match the schema the installed CLI expects. | `spec-kitty upgrade` inside the project root. |
+| **Project** | One project's git files, `.kittify/` and agent surfaces, to match the installed CLI's release. | `spec-kitty upgrade` inside the project root (or `spec-kitty init` there, which runs the same step and commits nothing). |
 
 The CLI never silently upgrades a project. Projects never silently upgrade the CLI.
 
@@ -36,34 +36,45 @@ spec-kitty upgrade [OPTIONS]
 | Option | Description |
 |---|---|
 | `--cli` | Print CLI upgrade guidance only. Does not look for a project. Safe to run anywhere. |
-| `--project` | Run project migrations only; suppress the CLI nag banner. Errors outside a project. |
-| `--dry-run` | Show pending migrations without applying them. |
-| `--yes` / `--force` | Non-interactive confirmation. Does **not** bypass schema-incompatibility blocks. |
+| `--project` | Restrict to the current project. Errors outside a project. |
+| `--dry-run` | Say what would change. Writes nothing and commits nothing. |
+| `--json` | Print the result as one JSON object. |
 | `--no-nag` | Suppress the upgrade-nag banner for this invocation only. |
-| `--target <version>` | Migrate to a specific intermediate schema version (rare; debugging only). |
-| `--json` | Emit a machine-readable plan / result. |
-| `--plan-json` | Emit the complete preview-only owner plan. Never applies changes. |
+| `--yes` / `--force` / `--verbose` | Accepted so that existing scripts keep working. The command asks no question and has one level of detail. They never bypass a refusal. |
+
+`--target`, `--plan-json`, `--no-worktrees`, `--include-worktree`, `--all-worktrees` and `--in-flight` are
+removed (they belonged to the migration chain project mode ran before 4.0.0); using one is a usage error.
 
 `--cli` and `--project` together exit with code 2 (mutually exclusive).
 
 ## What gets modified
 
-Project upgrade walks pending migrations in version order. For each migration, it may:
+Project mode runs the step `spec-kitty init` runs in an existing project, then commits. The step decides
+from the project's files alone and keeps no record of having run, so a second run changes nothing. In order:
 
-1. **Read `.kittify/config.yaml`** to learn which agents are configured. Migrations are *config-aware* and only touch directories for agents you have enabled.
-2. **Refresh the generated command surfaces it owns** — the project-local `.agents/skills/spec-kitty-*/` projection and the other agent-surface files the CLI generates — from the CLI's bundled source templates. The per-project `spec-kitty.*` slash-command files themselves are not written by an upgrade: since 3.1.2 they are installed once in your home agent directories at CLI startup (see [Project-local command files stay retired](#project-local-command-files-stay-retired)).
-3. **Update `.kittify/` scaffold files** — `memory/`, `command-skills-manifest.json`, and config schemas — to the new layout.
-4. **Bump `.kittify/metadata.yaml`** to record the new schema version after each migration step.
-5. **Leave user data alone** — `kitty-specs/`, `architecture/`, `docs/`, `src/`, and anything else you author is untouched.
+1. **Refusals, before any write**: a checkout under `.worktrees/` (`UPGRADE_IN_WORKTREE`), a Mission, lane or
+   coordination branch (`UPGRADE_ON_MISSION_BRANCH`, with the recovery printed), a detached HEAD on a writing
+   run (`UPGRADE_ON_DETACHED_HEAD`), unreadable metadata (exit 6), a project too new for the CLI (exit 5), a
+   project below the upgrade floor, one that records no version, or one recorded at a later release than the
+   CLI (exit 1).
+2. **Home folder**: Spec Kitty's own files in your home agent folders are refreshed, as every other command
+   does at startup.
+3. **`.kittify/config.yaml`** is read to learn which agents are configured. Only those are touched.
+4. **`.gitignore` and `.gitattributes`** are brought to what a new project gets. Only lines Spec Kitty
+   provably wrote are removed.
+5. **Files earlier releases generated and this one does not** are removed where a manifest proves them
+   unchanged; generated project-local command files are moved to `.kittify/backups/project-command-files/`
+   (see [Project-local command files stay retired](#project-local-command-files-stay-retired)).
+6. **Generated skills and agent files** of the configured agents are refreshed. A file you edited is kept and
+   named; the exit code stays 0.
+7. **`.kittify/metadata.yaml`** records the release, and the project schema where it is missing or not a
+   valid stamp. This is the last write, so a run that could not finish does not record the release.
+8. **This clone's merge-driver settings** are installed.
+9. **Reports**: Missions that record no Mission Type definition, and files this release no longer reads.
+10. **One commit** of the files the step changed (see [What is committed](#what-is-committed)).
 
-One exception inside `kitty-specs/` is a repair, not a rewrite: when git tracks a Mission's
-`kitty-specs/<slug>/meta.json` and the working tree has lost it, the upgrade rebuilds the file from
-the copy git holds so the Mission keeps its `mission_id`. When that tracked copy cannot be read,
-nothing is written for the Mission and the output names `git checkout -- <path>`. An upgrade never
-mints a second identity for a Mission git already holds, and it never creates the phase-flip stub
-metadata a Mission's absent file used to attract.
-
-Migrations are idempotent: re-running `spec-kitty upgrade` is a no-op when the schema is current.
+It leaves user data alone: `kitty-specs/`, `architecture/`, `docs/`, `src/` and anything else you author is
+untouched, and no worktree under `.worktrees/` is visited.
 
 ### Generated, git-ignored command skills (`.agents/skills/`)
 
@@ -85,8 +96,8 @@ regenerate it **idempotently to the canonical render**:
   skill of your own.
 - Your own, non-`spec-kitty` skills and files under `.agents/skills/` are never touched.
 - Each regenerated projection is named once: `Regenerated a generated command skill that
-  differed from the current version: <path>`. `upgrade --json` lists these paths under
-  `surface_repair.regenerated`, and `spec-kitty agent config sync --json` under `regenerated`
+  differed from the current version: <path>`. `upgrade --json` carries that line among its
+  `warnings`, and `spec-kitty agent config sync --json` lists the paths under `regenerated`
   (without the human line). A regenerated skill counts as installed in the
   `N command skills installed` line. The exit code is unchanged (#6155).
 - The regenerate only runs while the state contract still declares `shared_skills_projection`
@@ -100,36 +111,36 @@ regenerate it **idempotently to the canonical render**:
 restored with `spec-kitty agent config sync --create-missing`. Its absence is expected, not a
 defect; the manifest describes what will be regenerated.
 
-After migration selection, one guarded finalizer orders activation provisioning,
-managed-surface repair, and the generated-churn commit. Upgrade never repairs mission
-state; the repair runs only via `spec-kitty doctor mission-state --fix`.
-Owner preconditions are rechecked immediately before writes; a changed input
-requires reassessment rather than replaying stale prepared bytes.
-
 ### Project-local command files stay retired
 
 Since 3.1.2 the `spec-kitty.*` slash-command files are installed once, globally, in your home
 agent directories (`~/.claude/commands/`, `~/.gemini/commands/`, …). A per-project copy an older
-release left behind is removed by `4.0.0rc8_stamp_globalize_commands`, which deletes only a file
-that is proven generated (it carries a `<!-- spec-kitty-command-version: … -->` marker). A file
-without the marker is yours: it is never touched and is reported for review. In a project with no
-readable version stamp, or one below 3.1.2, a generated file is removed only while the global
-runtime (`~/.kittify/missions/`) and its exact global replacement are present; otherwise it is kept
-and reported.
+release left behind is moved to `.kittify/backups/project-command-files/` when it carries Spec
+Kitty's `<!-- spec-kitty-command-version: … -->` marker. The marker shows who created the file, not
+that nobody changed it, so the file is moved, never deleted. A file without the marker is yours: it
+is never touched and is named. A command folder reached through a link is left alone.
 
-No migration writes per-project copies, so an upgrade cannot reintroduce them.
+Nothing writes per-project copies, so an upgrade cannot reintroduce them.
+
+## What is committed
+
+One commit on the checked-out branch, holding exactly the files the step changed that git shows. Never in
+it: a file that already had uncommitted changes before the run (if the run changed it too, it is named and
+left in the working tree), a file git ignores or ignored before the run, anything outside the project.
+Nothing is committed when `auto_commit` is disabled (the command says so) or outside a git repository.
+`spec-kitty init` in an existing project never commits.
 
 ## What does **not** get modified
 
-- Git state: no commits, no stages, no branches.
+- Git state beyond the one commit above: no stages left behind, no branches.
 - `kitty-specs/`: every mission directory, spec, plan, task file, and status event log is preserved.
-- Agent directories that are not in `config.yaml`: if you removed `.gemini/` and never added `gemini` back to config, the migration will not recreate it.
+- Agent directories that are not in `config.yaml`: if you removed `.gemini/` and never added `gemini` back to config, the upgrade will not recreate it.
 - User-authored content under `architecture/`, `docs/`, `src/`, etc.
 - Environment variables, PATH, shell config.
 
 ## Lazy compatibility gate
 
-When the project schema does not match the installed CLI, commands like `spec-kitty next` and `spec-kitty implement` are blocked until you upgrade.
+When the project schema does not match the installed CLI, commands like `spec-kitty next` and `spec-kitty implement` are blocked until you upgrade. The gate reads the project schema, not the recorded release: a project recorded at an earlier release with the current schema is not blocked.
 
 | Schema state | Exit code | Remediation |
 |---|---|---|
@@ -156,35 +167,32 @@ spec-kitty agent tasks status --mission <mission>
 
 ## When is a project upgrade required?
 
-After a CLI upgrade, a project upgrade is required **only when migrations have rolled** since the project's recorded schema. Many patch releases roll no migrations and require no project upgrade.
-
-Check ahead of time with:
+Run `spec-kitty upgrade` after every CLI upgrade: generated skills and agent files change between releases.
+It is required (commands are blocked) only when the project schema is behind. Check ahead of time with:
 
 ```bash
-spec-kitty upgrade --dry-run --json | jq '.pending_migrations'
+spec-kitty upgrade --dry-run
 ```
 
-An empty list means no project upgrade is needed.
+`Project is already at Spec Kitty <version>; nothing to change.` means nothing would be written.
 
 ## Reviewing generated changes
 
-Project upgrades modify version-controlled files. Inspect with git before committing:
+The commit shows what changed in version-controlled files:
 
 ```bash
-git status
-git diff .kittify/ .claude/ .gemini/
+git show --stat HEAD
 ```
 
-`.agents/skills/` is git-ignored generated state (see above), so it does not appear in
-`git diff`; review it on disk and rely on `spec-kitty doctor skills` for its coherence.
+`.agents/skills/` is git-ignored generated state (see above), so it does not appear there;
+review it on disk and rely on `spec-kitty doctor skills` for its coherence.
 
-Typical changes:
+Typical changes: `.gitignore`, `.gitattributes`, `.kittify/metadata.yaml`, the skill manifests under
+`.kittify/`, `AGENTS.md`.
 
-- New or updated files under each configured agent directory (templates refreshed).
-- `.kittify/metadata.yaml` schema bump.
-- Occasionally `.kittify/config.yaml` schema migrations.
-
-`spec-kitty upgrade` commits the files it changed itself when `auto_commit` is enabled (the default), and only those files; your own uncommitted work is left alone. If it reports that its changes were left uncommitted (auto-commit disabled, a hook rejected the commit, or files held for manual review), review them with `git status` and `git diff`, then stage the listed files by name:
+When the command reports that its changes were left uncommitted (`auto_commit` disabled, a file that
+already had uncommitted changes, or a hook rejected the commit), review them with `git status` and
+`git diff`, then stage the listed files by name:
 
 ```bash
 git add -- .kittify/metadata.yaml <other files git status lists>
@@ -212,26 +220,23 @@ Behaviour:
 
 ## JSON output
 
-`--json` returns a structured plan / result.
+Project mode prints one object, for a finished run and for a refusal alike: `success`, `dry_run`,
+`version_before`, `version_after`, `changed`, `kept`, `warnings`, `unfinished_missions`, `commit`,
+`committed_paths`, `error_code`, `errors`. See
+[Upgrade an existing Spec Kitty project](../guides/how-to/installation/upgrade-project.md#json-output).
 
 ```bash
-spec-kitty upgrade --dry-run --json | jq .case
-# "project_migration_needed"
-
-spec-kitty upgrade --dry-run --json | jq -r '.upgrade_hint.command'
-# pipx upgrade spec-kitty-cli
-
-spec-kitty upgrade --dry-run --json | jq '.pending_migrations | length'
+spec-kitty upgrade --dry-run --json | jq '.changed | length'
 # 0
 ```
 
-Schema is stable across patch releases.
+`--cli --json` prints the compatibility planner's document instead (`case`, `decision`, `cli`, `project`,
+`upgrade_hint`, ...), whose `pending_migrations` array is always empty:
 
-`--plan-json` uses
-`kitty-specs/upgrade-preview-mission-health-01M1V6E1/contracts/upgrade-plan.schema.json`.
-It retains the full envelope for refusals and exposes `complete`, diagnostics,
-effects, dispositions, execution artifacts, and commit policy. The report is
-informational, not an apply token. Legacy `--json` shapes remain unchanged.
+```bash
+spec-kitty upgrade --cli --json | jq -r '.upgrade_hint.command'
+# pipx upgrade spec-kitty-cli
+```
 
 ## Examples
 
@@ -239,14 +244,14 @@ informational, not an apply token. Legacy `--json` shapes remain unchanged.
 # Show CLI upgrade hint, anywhere
 spec-kitty upgrade --cli
 
-# Preview project migrations
+# Say what a project upgrade would change
 spec-kitty upgrade --dry-run
 
-# Apply project migrations non-interactively (CI)
+# Bring the project to this release and commit (CI; --yes is accepted, nothing is asked)
 spec-kitty upgrade --yes
 
-# Project-only upgrade, no nag, JSON for tooling
-spec-kitty upgrade --project --no-nag --json
+# Project-only upgrade, JSON result for tooling
+spec-kitty upgrade --project --json
 ```
 
 ## See also

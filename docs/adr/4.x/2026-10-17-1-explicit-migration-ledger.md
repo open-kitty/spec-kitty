@@ -1098,3 +1098,24 @@ therefore retired:
   3.2.7 set up (its `target_version` is below 3.2.7), and the init seed settles it for a new one.
   With it gone no registered tracked migration sits below the 3.2.7 floor, so the adoption
   baseline of Amendment 2026-10-20 settles only clone-local steps for a 3.2.7 project.
+
+## Amendment 2026-12-29 b (Operation Shattered Glass III: project-mode `upgrade` no longer runs the chain)
+
+**Decision (Operator, 29 December 2026).** `spec-kitty upgrade` in a project no longer selects or runs
+migrations. It runs the converging step `spec-kitty init` runs in an existing project
+(`cli/commands/init.py::converge_existing_project`) and then commits the files that step changed. The step
+decides from the project's files alone and keeps no record of having run.
+
+**What this changes here.**
+
+- The ledger is no longer the execution authority for `upgrade`: nothing `upgrade` does reads or writes
+  `.kittify/migration-ledger.jsonl` or `.kittify/migrations/clone-local.jsonl`. The compat planner no longer
+  asks the registry for pending migrations (`pending_migrations` in its contract is always empty), and a
+  project that records no version is refused whatever its ledger says (the #8216 ledger-evidence rule of
+  Amendment 2026-10-20 is withdrawn).
+- The registry, the order manifest, the runner, the registered migrations and `spec-kitty migrate ledger`
+  are still in the tree, and a fresh `init` still seeds the ledger. They are unreachable from `upgrade` and
+  are removed by the change that follows this one; the full record of the decision, and what replaces
+  "never edit a shipped migration", comes with that removal.
+- Reason, in brief: the supported transition is from stable 3.2.7; release candidates are development
+  artifacts, so their candidate-specific repairs are not carried.

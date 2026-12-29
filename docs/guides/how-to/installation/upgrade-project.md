@@ -1,9 +1,9 @@
 ---
 title: Upgrade an existing Spec Kitty project
-description: Upgrade an existing project to the Spec Kitty 3.2 schema after installing the current CLI, with validation and recovery steps.
+description: Bring an existing project to the installed Spec Kitty release with one command, and review what it changed.
 doc_status: active
 kind: How-To
-updated: '2026-11-06T00:00:00Z'
+updated: '2026-12-29T00:00:00Z'
 related:
 - guides/how-to/installation/install-and-upgrade
 - guides/how-to/installation/uninstall
@@ -14,78 +14,104 @@ audience:
 ---
 # Upgrade an existing Spec Kitty project
 
-After upgrading the CLI, existing projects may need a one-time migration to match the new schema. This page walks through the project upgrade flow.
+After you upgrade the CLI, bring each existing project to that release with one command. This page says what the command changes, what it commits, and what it refuses.
 
 > For upgrading the `spec-kitty` binary itself, see [Upgrade the CLI](upgrade-cli.md).
+> For a project coming from Spec Kitty 3.2.7, read [Upgrade a project to Spec Kitty 4.0](upgrade-to-4-0.md) first.
 
 ## When do I need this?
 
 Run a project upgrade when:
 
 - You just upgraded the CLI (`pipx upgrade --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli` or equivalent).
-- A spec-kitty command exits with code **4** and says `This project needs Spec Kitty project migrations`.
+- A spec-kitty command exits with code **4** and says `This project must be brought to this Spec Kitty release`.
 - You opened an older project on a newer CLI for the first time.
-
-If migrations are current, upgrade can still repair missing managed surfaces or
-provision missing activation metadata. A second successful run is a no-op only
-after those owners are current too.
 
 ## The upgrade flow
 
-From the project root:
+From the repository root checkout, on your primary branch:
 
 ```bash
 cd /path/to/your/project
 spec-kitty upgrade
 ```
 
-You will see a summary of pending migrations and be asked to confirm. To preview without applying anything:
+The command asks nothing. To see what it would change without writing anything:
 
 ```bash
 spec-kitty upgrade --dry-run
 ```
 
-The preview heads its migration list `Migrations that would be applied:` and marks each entry
-with `→`, and its closing line repeats that nothing was written. A real run heads the same
-list `Migrations applied:` with `✓`.
-
-To apply without prompting (useful in CI):
+For machine-readable output (see [JSON output](#json-output)):
 
 ```bash
-spec-kitty upgrade --yes
+spec-kitty upgrade --json
 ```
 
-For machine-readable output:
-
-```bash
-spec-kitty upgrade --dry-run --json
-```
-
-That command preserves the legacy compatibility schema. For the complete,
-preview-only owner plan use:
-
-```bash
-spec-kitty upgrade --plan-json
-```
-
-The full plan reports roots, exact physical effects, preserved dispositions,
-diagnostics, apply-only temporary artifacts, and commit policy. It cannot be
-replayed or used as consent. `--yes` and `--force` never make a preview write.
+`--yes`, `--force` and `--verbose` are accepted so that existing scripts keep working; they change nothing.
 
 ## What `spec-kitty upgrade` does
 
-The project upgrade runs **config-aware migrations** that bring your `.kittify/` scaffold and agent surfaces in sync with the installed CLI. Specifically, it:
+`spec-kitty upgrade` runs the same step as `spec-kitty init` in an existing project, and then commits what the step changed. There is no list of migrations: the step looks at the project's files, changes what differs from this release, and keeps no record of having run. A second run finds nothing to change and makes no commit.
 
-1. Reads `.kittify/config.yaml` to learn which agents you have configured.
-2. Walks pending migrations in version order.
-3. **Updates agent command directories** for configured agents only (`.claude/commands/`, `.agents/skills/spec-kitty-<command>/`, `.amazonq/prompts/`, etc.). Agents you removed stay removed — migrations never recreate them.
-4. **Refreshes templates and skill packages** under those agent directories from the CLI's bundled source templates.
-5. **Bumps `.kittify/metadata.yaml`** to record the new schema version.
-6. **Leaves your data alone**: `kitty-specs/`, `architecture/`, and any other content you authored is not touched.
+The step:
 
-Migrations are idempotent — running `spec-kitty upgrade` twice on the same project is safe.
+1. Reads `.kittify/config.yaml` to learn which agents you have configured. Agents you removed stay removed.
+2. Brings `.gitignore` and `.gitattributes` to what a new project gets. Whole-folder ignore lines an earlier Spec Kitty wrote (`.claude/`, `.agents/skills/`, ...) are replaced by lines for Spec Kitty's generated files only; every line Spec Kitty cannot recognise as its own is kept. The command lists files that git now shows.
+3. Removes files earlier releases generated and this one does not (agent profile copies, the `charter` command skill), where a manifest proves Spec Kitty wrote the bytes on disk. Generated `spec-kitty.*` command files inside the project are moved to `.kittify/backups/project-command-files/`.
+4. Refreshes the generated skills and agent files (`AGENTS.md`, `.claude/CLAUDE.md`) of the configured agents, in the project and in your home agent folders.
+5. Records the release (and, where it is missing, the project schema) in `.kittify/metadata.yaml`. This is the last write: a run that could not finish does not record the release.
+6. Installs this clone's merge-driver settings.
+7. Names Missions that record no Mission Type definition, and files this release no longer reads. Nothing is changed in them.
 
-If your project uses an Agent Skills harness (Codex, Vibe, Pi, Letta or Antigravity), the upgrade to 4.0.0rc8 renames the command skills from `spec-kitty.<command>` to `spec-kitty-<command>` and archives Antigravity's old `.agent/workflows/` files. Run it in every clone. See [Command skills renamed for the Agent Skills specification](../../../migrations/command-skill-hyphen-names.md).
+It leaves your data alone: `kitty-specs/`, `architecture/` and any other content you authored are not touched, and no worktree under `.worktrees/` is visited.
+
+A file you edited is kept and named, and the command still exits 0. To take this release's version of such a file, delete it and run the command again. The one exception is a command skill (`.agents/skills/spec-kitty-<command>/SKILL.md`): it is always regenerated, and one that differed is named.
+
+Per clone: the skills, the home-folder files and the git settings are not committed, so run `spec-kitty upgrade` (or `spec-kitty init`) once in every clone.
+
+## What it commits
+
+`spec-kitty upgrade` makes one commit on the checked-out branch, holding exactly the files the step changed that git shows. It never commits:
+
+- a file that already had uncommitted changes before the run. If the run changed such a file too, the command names it and leaves it in your working tree;
+- a file git ignores, or ignored before the run (for example your own files under `.claude/` that the old ignore lines hid);
+- anything outside the project.
+
+Nothing is committed, and the command says why, when `auto_commit` is disabled in `.kittify/config.yaml`. Nothing is committed outside a git repository. `spec-kitty init` in an existing project never commits: review and commit what it changed yourself.
+
+Review a commit with `git show --stat HEAD`. Files under `kitty-specs/` hold your Mission history and are never part of it.
+
+## JSON output
+
+`spec-kitty upgrade --json` prints one object, for a finished run and for a refusal alike:
+
+| Key | Meaning |
+|---|---|
+| `success` | `false` for a refusal or a step that could not finish. |
+| `dry_run` | Whether this was a `--dry-run`. |
+| `version_before`, `version_after` | The Spec Kitty release the project recorded before and after the run. |
+| `changed` | One line per change made (with `--dry-run`: per change a real run would make). |
+| `kept` | One line per file kept because you edited it. |
+| `warnings` | Everything else to read, including why nothing was committed. |
+| `unfinished_missions` | Missions that record no Mission Type definition and are not finished. |
+| `commit`, `committed_paths` | The SHA of the commit this run made (`null` when it made none) and its files. |
+| `error_code`, `errors` | The code and text of a refusal; `null` and empty otherwise. |
+
+`spec-kitty upgrade --cli --json` is different: it prints the compatibility planner's contract and touches no project.
+
+## Where it refuses
+
+Each refusal changes nothing.
+
+| Situation | Code | What to do |
+|---|---|---|
+| The checkout is a worktree under `.worktrees/` | `UPGRADE_IN_WORKTREE` | Run it in the repository root checkout; the message prints the `cd`. |
+| The checked-out branch is a Mission, lane or coordination branch | `UPGRADE_ON_MISSION_BRANCH` | Run the printed commands: upgrade on the primary branch, then merge it into the Mission branch. |
+| HEAD is detached | `UPGRADE_ON_DETACHED_HEAD` | Switch to a branch. `--dry-run` still runs. |
+| The project records no Spec Kitty version | `UPGRADE_FLOOR_REFUSED` | Restore `.kittify/metadata.yaml` from the project's history, or set `spec_kitty.version` in it to the release that last upgraded the project; see [the upgrade floor](../../../migrations/upgrade-floor.md). |
+| The project is below 3.2.7 | `UPGRADE_FLOOR_REFUSED` | Upgrade through 3.2.7 first; see [the upgrade floor](../../../migrations/upgrade-floor.md). |
+| The project records a later release than this CLI | none | Upgrade the CLI. |
 
 ## Common follow-ups
 
@@ -96,81 +122,44 @@ spec-kitty agent config sync   # Reconcile filesystem with config.yaml
 spec-kitty doctor              # Health check
 ```
 
-`agent config sync` is useful if you removed or added agents and want spec-kitty to ensure the filesystem matches your `config.yaml`. `doctor` surfaces any post-upgrade warnings.
-
-## Reviewing the changes
-
-Project upgrades modify tracked files (agent command directories, `metadata.yaml`, sometimes templates). Review before committing:
-
-```bash
-git status
-git diff
-```
-
-`spec-kitty upgrade` commits the files it changed itself when `auto_commit` is enabled (the default), and only those files; your own uncommitted work is left alone. If it reports that its changes were left uncommitted (auto-commit disabled, a hook rejected the commit, or files held for manual review), commit when you are satisfied by staging the listed files by name:
-
-```bash
-git add -- .kittify/metadata.yaml <other files git status lists>
-git commit -m "chore: upgrade Spec Kitty project to <version>"
-```
-
-Or use `spec-kitty safe-commit <those files> -m "chore: upgrade Spec Kitty project to <version>"`.
-
-> Files under `kitty-specs/` are version-controlled and contain your mission history. Migrations should not touch them; if `git diff` shows changes there, stop and investigate.
-
 ### If a Mission's `meta.json` is missing
 
-Each Mission's `kitty-specs/<slug>/meta.json` carries its immutable `mission_id`. If git tracks that file but it is missing from your working tree — an accidental delete, or a partial/sparse checkout that excludes it — the upgrade rebuilds it from the copy git holds, so the Mission keeps the identity its history uses. A working-tree copy that has lost its `mission_id` takes the tracked one back. Nothing is re-identified.
-
-When the tracked copy cannot be read, the upgrade writes nothing for that Mission and names it, for example:
-
-```text
-kitty-specs/<slug>/meta.json: tracked meta.json is missing from the working tree and the committed copy is not a JSON object; no identity was minted — repair the committed copy (`git show HEAD:kitty-specs/<slug>/meta.json` shows it), commit the fix, then restore it with `git checkout -- kitty-specs/<slug>/meta.json`
-```
-
-Run the printed `git checkout -- <path>` and upgrade again. A `meta.json` git holds only in the index (staged, never committed) is reported the same way, with a note to commit it: its content is your working copy, not history's identity.
-
-A Mission folder outside any git checkout gets its identity normally, even when a `.git` sits above it, as long as that `.git` is empty or holds only `hooks/` and `spec-kitty-locks/` (leftovers, not a repository). When Git cannot answer and the `.git` above is a repository, or is neither a repository nor such leftovers (a lost or dangling `HEAD`, other contents, an entry that cannot be read), the upgrade refuses with `TRACKED_META_UNAVAILABLE` and names that `.git`. No `git checkout --` is offered then, because it fails for the same reason. Repair the repository (for example restore its `HEAD`), or, if it is leftover residue holding nothing you need, remove it; then upgrade again. The same refusal applies while `GIT_DIR`, `GIT_INDEX_FILE` or another Git redirect is set: correct or unset it if it is unintended, otherwise repair the repository it selects.
+Each Mission's `kitty-specs/<slug>/meta.json` carries its immutable `mission_id`. `spec-kitty upgrade` does not look at Missions. If git tracks that file but it is missing from your working tree, restore it with `git checkout -- kitty-specs/<slug>/meta.json`; for a Mission that never had a `mission_id`, run `spec-kitty migrate backfill-identity`, which rebuilds a missing file from the copy git holds and names a Mission whose tracked copy it cannot read.
 
 ## Exit codes
 
 | Code | Meaning | What to do |
 |------|---------|------------|
-| 0    | Success / nothing to do | Continue working. |
-| 1    | Upgrade refused or failed, for example a project below the upgrade floor (`UPGRADE_FLOOR_REFUSED`) | Read the message; for the floor, see [the upgrade floor](../../../migrations/upgrade-floor.md). |
-| 2    | Usage error (e.g. `--cli` with `--project`) | Fix command-line flags. |
-| 4    | Project needs migration | Run `spec-kitty upgrade` (this command). |
-| 5    | Project too new for CLI | Upgrade the CLI first (`pipx upgrade --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli`). |
+| 0    | Done, nothing to do, or a completed `--dry-run` | Continue working. |
+| 1    | Refused (see [Where it refuses](#where-it-refuses)), or a step could not finish (`UPGRADE_INCOMPLETE`: the release is not recorded and nothing is committed) | Read the message, fix the cause, run it again. |
+| 2    | Usage error (for example `--cli` with `--project`, or an option the command does not have) | Fix the command line. |
+| 4    | (other commands) The project must be upgraded | Run `spec-kitty upgrade`. |
+| 5    | Project too new for the CLI | Upgrade the CLI first (`pipx upgrade --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli`). |
 | 6    | Project metadata unreadable (`.kittify/metadata.yaml` is not valid YAML, not UTF-8 text, larger than 256 KiB, or not a mapping) | Restore the file from the project's history: `git log -- .kittify/metadata.yaml` shows its earlier versions. Until then `upgrade` and commands that change the project are refused; read-only reports still run, except those that need a readable project (`charter status`, `agent config list`, `agent config status`, `verify-setup` and `service status`). |
 
-`--dry-run --json` exits 0 and carries its verdict in the document, with two
-exceptions that exit as the real run does: a project too new for the CLI (5) and
-a project below the upgrade floor (1). Any other target refusal (a downgrade, an
-unparseable version) has exit code 2 in the document but process code 0, while
-the real run exits 1. `--plan-json` reports its process code directly in
-`process_exit_code`.
+## Options that are gone
+
+`--target`, `--plan-json`, `--no-worktrees`, `--include-worktree`, `--all-worktrees` and `--in-flight` belonged to the migration chain `upgrade` ran before 4.0.0 and are removed; using one is a usage error (exit 2).
 
 ## Troubleshooting
 
-**`spec-kitty upgrade` errored after applying some migrations** — Migrations commit progress to `.kittify/metadata.yaml` after each step. Fix the underlying error (often a permissions or PATH issue) and re-run `spec-kitty upgrade`; it will pick up where it left off.
+**`spec-kitty upgrade` stopped with `UPGRADE_INCOMPLETE`** — The message names the file and the cause (for example a damaged manifest, or a `.gitattributes` that is a link). What the run had already changed is in your working tree, uncommitted; the release is not recorded. Fix the cause and run it again: the step picks up from the files as they are.
 
-**My agent command directories changed but I want the old templates** — Run `git diff .claude/` (or the relevant agent path) to inspect. If you maintained local customizations on top of generated files, restore them and consider opening an issue so the upstream templates can incorporate the change.
+**A project that ran a 4.0 release candidate** — Files `.kittify/migration-ledger.jsonl` and `.kittify/migrations/` were written by release candidates. This release does not read them; you can delete them. Repairs that only a release candidate needed are no longer run.
 
-**`spec-kitty upgrade` or `spec-kitty init` refuses with `UPGRADE_FLOOR_REFUSED`, or a command says it cannot run on a project older than 3.2.7** — Spec Kitty older than 3.2.7 last upgraded the project, and the current release no longer carries the migrations for it. Until the project is upgraded, only read-only commands run. Upgrade through 3.2.7 first: see [Upgrading a project older than 3.2.7](../../../migrations/upgrade-floor.md).
+**`spec-kitty upgrade` or `spec-kitty init` refuses with `UPGRADE_FLOOR_REFUSED`, or a command says it cannot run on a project older than 3.2.7** — See [Upgrading a project older than 3.2.7](../../../migrations/upgrade-floor.md).
 
 **`spec-kitty upgrade` says my project schema is too new** — The installed CLI is older than the schema in `.kittify/metadata.yaml`. Upgrade the CLI: `pipx upgrade --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli`.
 
-**I want to skip a specific migration** — Migrations are non-optional; they exist because the runtime depends on the new layout. Investigate the root cause instead.
-
 ## Rollback
 
-A failed upgrade can be rolled back with git, since `.kittify/`, `.claude/`, and other agent directories are version-controlled:
+The commit `spec-kitty upgrade` made can be reverted with git:
 
 ```bash
-git restore .kittify/ .claude/ .agents/skills/
+git revert HEAD
 ```
 
-Then reinstall the previous CLI version:
+Generated files that git ignores (skills, home-folder files) are brought back to an earlier release by that release's own `spec-kitty init`. Reinstall the previous CLI version first:
 
 ```bash
 pipx install --force --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli==<previous-version>

@@ -84,18 +84,16 @@ remove it, and run `spec-kitty init` again; the new configuration does not carry
 charter or settings.
 
 A project whose `.kittify/metadata.yaml` records no version (its `spec_kitty.version` is
-absent, empty or null) is judged by its migration ledger (see below). `spec-kitty upgrade`,
+absent, empty or null) is refused too (see below). `spec-kitty upgrade`,
 `spec-kitty init`, `spec-kitty migrate` and every command that changes the project apply that one
-rule, so `spec-kitty init` no longer records the current release's version on such a project
-when its ledger does not show 3.2.7 or later (#8216).
+rule, so `spec-kitty init` no longer records the current release's version on such a project.
 
 ## What the refusal does not cover
 
 A `.kittify/` with no `metadata.yaml` at all is not refused by `spec-kitty init` or by the
 commands that change the project: it is the not-initialized state, and `spec-kitty init` on it
-backs up existing content and proceeds. `spec-kitty upgrade` refuses it unless its migration
-ledger shows 3.2.7 or later (see below), so run `spec-kitty upgrade` before you rely on a project
-in that state.
+backs up existing content and proceeds. `spec-kitty upgrade` refuses it, because it records no
+version (see below).
 
 ## After the two hops: the charter's languages (releases before 4.0.0)
 
@@ -130,21 +128,29 @@ than 3.2.7, follow the two hops above.
 ## If the refusal says the project records no version
 
 When `.kittify/metadata.yaml` names no version, `spec-kitty upgrade`, `spec-kitty init` and
-every command that changes the project fall back to the project's migration ledger; when the
-file is missing, `spec-kitty upgrade` does (`.kittify/migration-ledger.jsonl`, or the per-clone
-`.kittify/migrations/clone-local.jsonl`). Every ledger record names the Spec Kitty release that
-wrote it, and no release older than 3.2.7 writes a ledger. So the upgrade goes ahead when some
-record was written by 3.2.7 or later. It is refused when there is no ledger, when the ledger is
-empty, when a line of it is not a valid record, or when no record names 3.2.7 or later.
+every command that changes the project refuse the project; when the file is missing,
+`spec-kitty upgrade` does. Nothing else in a project shows which release last upgraded it, and
+bringing it to this release anyway would hide the steps of every release it may have skipped.
+(Release candidates of 4.0.0 accepted a migration ledger, `.kittify/migration-ledger.jsonl`, as
+evidence instead. This release does not read that file.)
 
-Restore `.kittify/metadata.yaml` from your project's history and run `spec-kitty upgrade` again.
-If the project has never been upgraded by 3.2.7 or later, follow the steps above.
+Restore the file from your project's history, then run `spec-kitty upgrade` again:
+
+```bash
+git log -- .kittify/metadata.yaml                  # lists its earlier versions
+git checkout <commit> -- .kittify/metadata.yaml    # restores one
+spec-kitty upgrade
+```
+
+If the history holds no usable copy, set `spec_kitty.version` in the file to the Spec Kitty release
+that last upgraded the project, commit, and run `spec-kitty upgrade`. If that release is older than
+3.2.7, or the project has never been upgraded by 3.2.7 or later, follow the steps above.
 
 ## Records of removed migrations
 
-Your migration ledger keeps the records of migrations this release no longer ships.
-`spec-kitty migrate ledger` lists them separately, as steps this release no longer ships. They
-are history, not errors, and `spec-kitty upgrade` ignores them.
+A project that ran a 4.0.0 release candidate holds a migration ledger, which keeps the records of
+migrations this release no longer ships. `spec-kitty migrate ledger` lists them separately, as steps
+this release no longer ships. They are history, not errors; `spec-kitty upgrade` does not read the ledger.
 
 One such record may not describe a run: `migrate_lifecycle_envelope`. On a project that was at
 3.2.7 or later, the migration ledger recorded it as successful when the project adopted the

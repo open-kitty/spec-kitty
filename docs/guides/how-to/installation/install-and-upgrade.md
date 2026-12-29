@@ -88,33 +88,30 @@ detection works.
 
 ---
 
-## Migrate the current project
+## Bring the current project to this release
 
-Run from inside the project root:
+Run from the repository root checkout, on your primary branch:
 
 ```bash
-spec-kitty upgrade           # interactive
-spec-kitty upgrade --project # same thing, explicit
+spec-kitty upgrade           # asks nothing
+spec-kitty upgrade --project # same thing, explicit (an error outside a project)
 ```
 
 **Preview first**:
 
 ```bash
 spec-kitty upgrade --dry-run
-# Project: schema 1, target schema 3
-# Migrations:
-#   m_2_0_0_lane_layout
-#   m_2_5_0_lane_consolidation
-#   m_3_0_0_canonical_context
+# A real run would make these changes:
+#   • Would update .gitattributes for Spec Kitty generated artifacts
+#   • Would record Spec Kitty 4.0.0 in .kittify/metadata.yaml (was 3.2.7).
+# Dry run: nothing was written and nothing was committed.
 ```
 
-**Apply non-interactively** (CI, scripts):
+`--yes` and `--force` are accepted so that existing scripts keep working; the command asks no question.
 
-```bash
-spec-kitty upgrade --yes    # or --force; both work
-```
-
-Migrations are idempotent and applied in version order.
+The command runs the step `spec-kitty init` runs in an existing project and then commits the files it changed.
+It keeps no record of having run: a second run finds nothing to change. See
+[Upgrade an existing Spec Kitty project](upgrade-project.md).
 
 ---
 
@@ -195,7 +192,7 @@ blocked.
 ```bash
 cd /path/to/oldproj
 spec-kitty next --agent claude
-# This project needs Spec Kitty project migrations before this command can run.
+# This project must be brought to this Spec Kitty release before this command can run.
 # Run: spec-kitty upgrade
 # Preview first: spec-kitty upgrade --dry-run
 echo $?   # 4
@@ -254,7 +251,7 @@ CI=1 spec-kitty next --agent claude
 |------|---------|
 | `0` | Success / safe pass-through |
 | `2` | Usage error (e.g. `--cli` and `--project` combined) |
-| `4` | Project needs migration — run `spec-kitty upgrade` |
+| `4` | Project must be upgraded — run `spec-kitty upgrade` |
 | `5` | Project too new for this CLI — upgrade the CLI |
 | `6` | Project metadata corrupt or unreadable |
 
@@ -262,41 +259,39 @@ CI=1 spec-kitty next --agent claude
 
 ## JSON output for tooling
 
-```bash
-spec-kitty upgrade --dry-run --json | jq .case
-# "project_migration_needed"
+Inside a project, `spec-kitty upgrade --json` (with or without `--dry-run`) prints one result object:
 
-spec-kitty upgrade --dry-run --json | jq -r '.upgrade_hint.command'
+```bash
+spec-kitty upgrade --dry-run --json | jq '{version_before, version_after, changed: (.changed | length)}'
+# {"version_before": "3.2.7", "version_after": "4.0.0", "changed": 6}
+
+spec-kitty upgrade --json | jq -r '.commit'
+# 19257eb69bb7c2d5b88b5948a7adc0eb2419fb4f   (null when nothing was committed)
+```
+
+A refusal uses the same object: `success` is `false`, and `error_code` and `errors` say why. A project below
+the 3.2.7 upgrade floor, for example:
+
+```bash
+spec-kitty upgrade --json | jq '{success, error_code}'
+# {"success": false, "error_code": "UPGRADE_FLOOR_REFUSED"}
+```
+
+The process exits 1 for it, 5 for a project too new for the CLI and 6 for unreadable metadata, with or
+without `--dry-run`. See [the upgrade floor](../../../migrations/upgrade-floor.md) for the route through 3.2.7,
+and [Upgrade an existing Spec Kitty project](upgrade-project.md#json-output) for every key.
+
+CLI guidance has its own contract: `spec-kitty upgrade --cli --json` prints the compatibility planner's
+document and touches no project.
+
+```bash
+spec-kitty upgrade --cli --json | jq -r '.upgrade_hint.command'
 # pipx upgrade spec-kitty-cli
-
-spec-kitty upgrade --dry-run --json | jq '.pending_migrations | length'
-# 3
 ```
 
-`pending_migrations` lists the candidates (every migration the ledger has not settled), not the
-ones that will apply. How many would really apply is shown in the human output only: the plan's
-title (for example `Migration Plan: 1 of 3 would apply`), its `Forecast` column and the
-confirmation prompt. That forecast covers the repository root checkout; when the run also
-migrates worktrees under `.worktrees/`, the plan says so and does not count them.
-
-A project below the 3.2.7 upgrade floor is refused by `spec-kitty upgrade`. Its preview says so in
-structured fields, so a script never needs to read `rendered_human`:
-
-```bash
-spec-kitty upgrade --dry-run --json | jq '{decision, refusal_code, exit_code, state: .project.state}'
-# {"decision": "BLOCK_UPGRADE_FLOOR", "refusal_code": "UPGRADE_FLOOR_REFUSED", "exit_code": 1, "state": "below_floor"}
-```
-
-`exit_code` is the code the real `spec-kitty upgrade` exits with. The `--dry-run --json` process
-exits with it too (1), as `--plan-json` and the human `--dry-run` do. `--dry-run --json` exits 0
-for every other block except a project too new for the CLI (5), so branch on these fields rather
-than on the process exit alone.
-See [the upgrade floor](../../../migrations/upgrade-floor.md) for the route through 3.2.7.
-
-Schema (stable across patch releases; `schema_version` 2 since this refusal was added, #8143):
+Schema of that document (stable across patch releases; `schema_version` 2):
 [`src/specify_cli/compat/compat-planner.json`](https://github.com/open-kitty/spec-kitty/blob/main/src/specify_cli/compat/compat-planner.json).
-Version 1 stays, unchanged, as the archived record of the Mission that introduced it, and as the `compatibility`
-envelope of `spec-kitty upgrade --plan-json`.
+Its `pending_migrations` array is always empty.
 
 ---
 
@@ -316,13 +311,14 @@ detection result.
 **I'm told my project is corrupt (exit 6).**
 `.kittify/metadata.yaml` cannot be read: it is not valid YAML, it is not UTF-8 text, it is
 larger than 256 KiB, or the document or its `spec_kitty` value is not a mapping. Commands that change the project are
-refused, and so is `spec-kitty upgrade` (the real run and every preview), and nothing is
+refused, and so is `spec-kitty upgrade` (the real run and `--dry-run`), and nothing is
 written. Read-only reports, such as `spec-kitty agent tasks status`, `spec-kitty doctor`
 and `spec-kitty migrate ledger`, still run. Reports that need a readable project are still
 refused: `charter status`, `agent config list`, `agent config status`, `verify-setup` and `service status`. Restore the file from the project's history:
 `git log -- .kittify/metadata.yaml` shows its earlier versions.
 
-A missing file is not exit 6, and neither is a `spec_kitty.schema_version` that is not a
+A missing file is not exit 6 (`spec-kitty upgrade` refuses it with `UPGRADE_FLOOR_REFUSED`, exit 1,
+because the project records no version), and neither is a `spec_kitty.schema_version` that is not a
 whole number of 0 or more (`-5`, `abc`, `true`). For such a value, commands that change the
 project exit 4, and `spec-kitty upgrade` replaces it and says so.
 

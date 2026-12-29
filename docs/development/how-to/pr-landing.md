@@ -759,11 +759,9 @@ Removed .worktrees/pr-<N>-landing (branch pr-<N>-local at 1a2b3c4d5e6f)
 
 ### `upgrade` leaves landing worktrees alone
 
-`spec-kitty upgrade` no longer writes or commits into a non-Mission worktree
-under `.worktrees/` unless you name it with `--include-worktree <path>`
-(repeatable) or pass `--all-worktrees`. Its preview lists every worktree and
-what will happen to it, so a landing worktree is never committed into by
-surprise.
+`spec-kitty upgrade` visits no worktree under `.worktrees/`: it writes and
+commits in the repository root checkout only, and refuses to run inside such a
+worktree (`UPGRADE_IN_WORKTREE`). A landing worktree is never committed into.
 
 ## 13. Follow-up hygiene
 

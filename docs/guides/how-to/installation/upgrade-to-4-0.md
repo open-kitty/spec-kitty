@@ -269,28 +269,58 @@ For this upgrade-safety check (it does not judge whether a Mission was delivered
 
 `next` and `accept` also refuse a Mission that records no Mission Type definition (`MISSION_DEFINITION_NOT_FOUND`).
 
-So `spec-kitty upgrade` from a release before 4.0.0 first looks for Missions with outstanding work that record no
-definition, including Missions that live only on their own Mission branch. When it finds any, it names them,
-changes nothing, and exits 1 with `UPGRADE_IN_FLIGHT_MISSIONS`. Choose one of two options.
+`spec-kitty upgrade` names the Missions with outstanding work that record no definition, including Missions
+that live only on their own Mission branch. It changes nothing in them, does not stop for them, and exits 0.
+`spec-kitty init` in an existing project does the same. Choose one of two options.
 
-### Option A: finish the work first (`wait`)
+### Option A: finish the work first
 
-```bash
-spec-kitty upgrade --in-flight wait
-```
+Finish the named Missions with the release that created them, before you upgrade the project. If the CLI is
+already on 4.0, reinstall 3.2.7 first (`pipx install --force spec-kitty-cli==3.2.7`). `spec-kitty upgrade --dry-run`
+names the Missions without changing the project.
 
-This exits 0 and changes nothing. Finish the named Missions with the release that created them, then upgrade. If the
-CLI is already on 4.0, reinstall 3.2.7 first (`pipx install --force spec-kitty-cli==3.2.7`).
-
-### Option B: upgrade, then start the Missions again (`salvage`)
+### Option B: upgrade, then start the Missions again
 
 ```bash
-spec-kitty upgrade --in-flight salvage
+spec-kitty upgrade
 spec-kitty agent mission create <name> --mission-type <id>
 ```
 
 Create a new Mission for each named one and carry over its `spec.md`, `plan.md` and other documents from
 `kitty-specs/<mission>/`. The old Mission stays as it is.
+
+### The steps for a project coming from 3.2.7
+
+1. Finish the project's open Missions with 3.2.7, or decide to start them again (the two options above).
+2. Install 4.0, then run one command in the repository root checkout, on your primary branch:
+
+   ```bash
+   spec-kitty upgrade --dry-run   # says what would change, writes nothing
+   spec-kitty upgrade             # changes it and commits the files it changed
+   ```
+
+   `spec-kitty init` in the project runs the same step and commits nothing: review and commit its changes
+   yourself. Run one of the two in every clone, because skills and git settings are per clone.
+3. Supply the Mission Types the project runs ([section 1](#1-supply-the-mission-types-the-project-runs)):
+   `spec-kitty mission-type add <path>`.
+
+What the step changes:
+
+- `.gitignore` and `.gitattributes` are brought to what a new project gets. The whole-folder ignore lines 3.2.7
+  wrote (`.claude/`, `.agents/skills/`, ...) are replaced by lines for Spec Kitty's generated files only, so git
+  now shows files in those folders that it hid before. The command lists them: review them before you run
+  `git add -A`. They are never part of the upgrade's own commit.
+- The agent profile copies 3.2.7 generated (`.claude/agents/`, `.codex/agents/`) and other files this release
+  no longer generates are removed where a manifest proves them unchanged. An edited copy is kept and named.
+- Generated skills and agent files (`AGENTS.md`, `.claude/CLAUDE.md`) are refreshed. Command skills for Codex and
+  the other Agent Skills harnesses are renamed from `spec-kitty.<command>` to `spec-kitty-<command>`.
+- `.kittify/metadata.yaml` records the release.
+
+There is no list of migrations and no record of the run: a second run finds nothing to change. The options
+`--target`, `--plan-json`, `--no-worktrees`, `--include-worktree`, `--all-worktrees` and `--in-flight` are
+removed. A project that ran a 4.0 release candidate is brought to this release by the same command, but repairs
+that only a release candidate needed are no longer run; the files `.kittify/migration-ledger.jsonl` and
+`.kittify/migrations/` those candidates wrote are not read, and you can delete them.
 
 #### Record a definition into an old Mission
 
@@ -357,16 +387,16 @@ advanced the same run, the merge is refused and left conflicted: concurrent adva
 
 ### What else the upgrade reports
 
-The upgrade prints, and lists in `--json` output, what it found but does not change:
+The upgrade prints what it found but does not change, and `--json` carries the same lines in `kept` and
+`warnings`:
 
-- `incumbent_governance_paths` and `overrides_no_longer_read`: see the next section.
-- `generated_copies_kept`: copies of commands or agent-profile files Spec Kitty no longer generates that it could
-  not prove unchanged (an edited copy, or one no manifest records). The upgrade removes only copies it can prove
-  it generated unchanged; the others are kept and stay ignored by git.
-- `release_notes`: for an upgrade that crosses into 4.0.0, the withdrawn decision-input mechanism and the
-  withdrawn `orchestrator-api` interface.
+- the files this release no longer reads: see the next section;
+- copies of commands or agent-profile files Spec Kitty no longer generates that it could not prove unchanged
+  (an edited copy, or one no manifest records). Only copies proven unchanged are removed; the others are kept;
+- for an upgrade that crosses into 4.0.0, the withdrawn decision-input mechanism and the withdrawn
+  `orchestrator-api` interface.
 
-Edited copies of retired skills or dropped diagramming guides are kept and reported as a warning; the upgrade
+Edited copies of retired skills or dropped diagramming guides are kept and reported; the upgrade
 still exits 0.
 
 ---
