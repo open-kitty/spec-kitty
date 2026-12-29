@@ -1971,21 +1971,25 @@ class RetrospectProject:
 def _walk_wp01_to_done(feature_dir: Path, repo: Path) -> None:
     """Walk WP01 planned -> done through the production status seam."""
     from specify_cli.status.emit import emit_status_transition
-    from specify_cli.status.models import ReviewResult
+    from specify_cli.status.models import ReviewResult, TransitionRequest
+    from tests._support.landing import LANDED
 
     for lane in ("planned", "claimed", "in_progress", "for_review", "in_review", "approved", "done"):
         reviewing = lane in ("in_review", "approved", "done")
         emit_status_transition(
-            feature_dir,
-            wp_id="WP01",
-            to_lane=lane,
-            actor="reviewer-renata" if reviewing else "implementer-ivan",
-            mission_slug=MISSION_SLUG_COMPLETED,
-            repo_root=repo,
+            TransitionRequest(
+                feature_dir=feature_dir,
+                wp_id="WP01",
+                to_lane=lane,
+                actor="reviewer-renata" if reviewing else "implementer-ivan",
+                mission_slug=MISSION_SLUG_COMPLETED,
+                repo_root=repo,
+                evidence=_REVIEW_EVIDENCE if lane in ("approved", "done") else None,
+                review_ref="review-WP01" if lane == "approved" else None,
+                review_result=ReviewResult(reviewer="reviewer-renata", verdict="approved", reference="review-WP01") if lane == "approved" else None,
+                incorporation=LANDED if lane == "done" else None,
+            ),
             fan_out=False,
-            evidence=_REVIEW_EVIDENCE if lane in ("approved", "done") else None,
-            review_ref="review-WP01" if lane == "approved" else None,
-            review_result=ReviewResult(reviewer="reviewer-renata", verdict="approved", reference="review-WP01") if lane == "approved" else None,
         )
 
 
