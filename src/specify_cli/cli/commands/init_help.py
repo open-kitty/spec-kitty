@@ -9,12 +9,13 @@ init commits the files it wrote in one commit and leaves files that were
 already uncommitted alone; pass --no-commit to skip that commit.
 
 If PROJECT_NAME is omitted, init runs in the current directory.
-Re-running init in an already-initialized directory is idempotent for project
-state: it verifies the configured agents' skill surfaces, additively restoring
-missing per-agent skill roots (e.g. .claude/skills/) through the canonical
-installer, and exits 1 with the recovery command
-`spec-kitty agent config sync --create-missing --keep-orphaned` when shared
-command skills (codex/vibe/pi/letta/antigravity/devin) are missing or empty. An existing
+Re-running init in an already-initialized directory brings the project to
+this release and verifies the configured agents' skill surfaces: it restores
+missing per-agent skill roots (e.g. .claude/skills/) and missing shared
+command skills (codex/vibe/pi/letta/antigravity/devin), and exits 1 with the
+recovery command
+`spec-kitty agent config sync --create-missing --keep-orphaned` when a shared
+command skill is still missing or empty afterwards. An existing
 per-agent skill file that is empty, a directory, or a symlink exits 1 naming
 its path and is preserved untouched — rename or remove it and re-run init.
 

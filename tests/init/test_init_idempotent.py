@@ -30,8 +30,14 @@ from specify_cli.template.manager import TemplateCopyResult
 pytestmark = [pytest.mark.integration]
 
 
-def test_initialized_clone_diagnoses_missing_codex_skills(monkeypatch, tmp_path):
-    """An initialized clone can lack every gitignored command skill (#4425)."""
+def test_initialized_clone_restores_missing_codex_skills(monkeypatch, tmp_path):
+    """An initialized clone can lack every gitignored command skill (#4425): the plain re-run installs them.
+
+    Until #8698 the plain re-run only diagnosed this and named a recovery command. A project
+    from stable 3.2.7 is in the same state (its command skills carry the old names), and that
+    command did not clear it, so the re-run now installs what is missing and refuses only
+    what it could not repair (``test_initialized_clone_rejects_unusable_skills``).
+    """
     import subprocess
 
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
@@ -47,9 +53,9 @@ def test_initialized_clone_diagnoses_missing_codex_skills(monkeypatch, tmp_path)
     monkeypatch.chdir(tmp_path)
     app, buf = _make_app_with_buf()
     result = _run(app, ["init", "--non-interactive"])
-    assert result.exit_code == 1
-    assert "spec-kitty agent config sync --create-missing --keep-orphaned" in " ".join(buf.getvalue().split())
-    assert not (tmp_path / ".agents/skills/spec-kitty-status").exists()
+    assert result.exit_code == 0, buf.getvalue()
+    for command in RENDERED_COMMANDS:
+        assert (tmp_path / f".agents/skills/spec-kitty-{command}/SKILL.md").stat().st_size > 0
     assert config.read_text() == "agents:\n  available: [codex]\n"
     assert mission.read_text() == "Keep existing mission"
     assert third_party.read_text() == "Keep custom skill"
@@ -85,6 +91,7 @@ def _tree(root):
 
 
 def test_initialized_clone_manual_recovery_and_repeat(monkeypatch, tmp_path):
+    """The recovery command the refusal names installs the skills, and ``init`` then changes nothing more."""
     import subprocess
     from specify_cli.cli.commands.agent.config import app as config_app
 
@@ -94,7 +101,6 @@ def test_initialized_clone_manual_recovery_and_repeat(monkeypatch, tmp_path):
     config.write_text("agents:\n  available: [codex]\n")
     monkeypatch.chdir(tmp_path)
     app, _ = _make_app_with_buf()
-    assert _run(app, ["init", "--non-interactive"]).exit_code == 1
     recovered = CliRunner().invoke(config_app, ["sync", "--create-missing", "--keep-orphaned"])
     assert recovered.exit_code == 0, recovered.output
     for command in RENDERED_COMMANDS:
@@ -197,36 +203,34 @@ def _seed_vibe_clone(project: Path) -> None:
     assert not (project / ".vibe/config.toml").exists()
 
 
-def test_initialized_clone_diagnoses_missing_vibe_skill_path_pointer(monkeypatch, tmp_path):
+def test_initialized_clone_restores_missing_vibe_skill_path_pointer(monkeypatch, tmp_path):
     """Skills present + vibe pointer absent is a broken surface, not ready (#4433).
 
     Doctor already treats the ``.vibe/config.toml`` ``skill_paths`` pointer as
     an independently missable part of the vibe command surface; init's
-    "Already Initialized" exit 0 must not disagree with it.
+    "Already Initialized" exit 0 must not disagree with it. The plain re-run
+    restores the pointer (it only diagnosed the gap until #8698), so it exits 0
+    over a surface that is whole.
     """
+    from specify_cli.skills.vibe_config import skill_path_configured
+
     _seed_vibe_clone(tmp_path)
     monkeypatch.chdir(tmp_path)
     app, buf = _make_app_with_buf()
     result = _run(app, ["init", "--non-interactive"])
-    assert result.exit_code == 1
-    flattened = " ".join(buf.getvalue().split())
-    assert "vibe skill-path pointer" in flattened
-    assert ".vibe/config.toml" in flattened
-    assert "spec-kitty agent config sync --create-missing --keep-orphaned" in flattened
-    # Diagnosis only — the missing pointer and project state are untouched.
-    assert not (tmp_path / ".vibe/config.toml").exists()
+    assert result.exit_code == 0, buf.getvalue()
+    assert skill_path_configured(tmp_path)
     assert (tmp_path / ".agents/skills/spec-kitty-status/SKILL.md").is_file()
     assert (tmp_path / ".kittify/config.yaml").read_text() == "agents:\n  available: [vibe]\n"
 
 
 def test_initialized_clone_vibe_pointer_recovery_and_repeat(monkeypatch, tmp_path):
-    """The recommended recovery command clears the pointer gap; init then exits 0."""
+    """The recovery command clears the pointer gap; init then exits 0 and changes nothing more."""
     from specify_cli.cli.commands.agent.config import app as config_app
 
     _seed_vibe_clone(tmp_path)
     monkeypatch.chdir(tmp_path)
     app, _ = _make_app_with_buf()
-    assert _run(app, ["init", "--non-interactive"]).exit_code == 1
     recovered = CliRunner().invoke(config_app, ["sync", "--create-missing", "--keep-orphaned"])
     assert recovered.exit_code == 0, recovered.output
     pointer = tmp_path / ".vibe/config.toml"

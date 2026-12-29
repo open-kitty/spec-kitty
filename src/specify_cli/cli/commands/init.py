@@ -282,8 +282,9 @@ def _already_initialized_message(stated_empty: bool, requested_agents: list[str]
         return (
             "[yellow]Already initialized.[/yellow]\n"
             "Agent skill surfaces were verified on this re-run: missing per-agent\n"
-            "skill roots were restored. A missing or unusable managed surface exits 1\n"
-            "naming the affected paths — shared command skills with the recovery command\n"
+            "skill roots and missing shared command skills were restored. A surface\n"
+            "that is still missing or unusable exits 1 naming the affected paths —\n"
+            "shared command skills with the recovery command\n"
             "[cyan]spec-kitty agent config sync --create-missing --keep-orphaned[/cyan];\n"
             "an unusable per-agent skill file is preserved untouched, so rename or\n"
             "remove it and re-run init.\n" + _SURFACES_REFRESHED + _UPGRADE_HINT
@@ -305,16 +306,27 @@ def _already_initialized_message(stated_empty: bool, requested_agents: list[str]
     return body + "\n" + _UPGRADE_HINT
 
 
-def _check_initialized_command_skills(project: Path, requested: str | None) -> list[str]:
-    """Diagnose clone-local delivery gaps without rewriting initialized projects."""
+def _initialized_agent_selection(project: Path, requested: str | None) -> list[str]:
+    """The agents this re-run acts on: the ``--ai`` selection checked against the saved configuration."""
+    config = load_agent_config(project)
+    return _validated_agent_selection(requested, config.available, no_managed_agents=no_cli_managed_agents(config))
+
+
+def _check_initialized_command_skills(project: Path, selected: list[str]) -> None:
+    """Refuse when the selected agents' command skills are still missing or empty.
+
+    It judges the project as the refresh left it (:func:`_refresh_generated_agent_surfaces`
+    runs first). A project from a release that named the skills ``spec-kitty.<command>``
+    holds none under today's ``spec-kitty-<command>`` names until that refresh installs
+    them, so judging it earlier refused every such project. What is left for this check
+    is a gap the refresh could not close.
+    """
     from specify_cli.skills.command_installer import RENDERED_COMMANDS
     from specify_cli.skills.paths import skill_path_observations
     from specify_cli.skills.vibe_config import skill_path_configured
 
-    config = load_agent_config(project)
-    selected = _validated_agent_selection(requested, config.available, no_managed_agents=no_cli_managed_agents(config))
     if not _COMMAND_SKILL_AGENTS.intersection(selected):
-        return selected
+        return
     missing = []
     for command in RENDERED_COMMANDS:
         path = project / command_skill_rel_path(command)
@@ -334,7 +346,6 @@ def _check_initialized_command_skills(project: Path, requested: str | None) -> l
         if vibe_pointer_missing:
             gaps.append("the vibe skill-path pointer (.vibe/config.toml skill_paths) is missing")
         raise ValueError("; ".join(gaps) + ". Run: spec-kitty agent config sync --create-missing --keep-orphaned")
-    return selected
 
 
 def _native_skill_gap(project: Path, root: str, skills: list[CanonicalSkill]) -> tuple[list[str], list[str]]:
@@ -648,16 +659,15 @@ def _finish_existing_project_convergence(project_path: Path) -> None:
     * generated project-local command files (written before 3.1.2) are removed where
       they carry Spec Kitty's version marker;
     * generated skills and agent files are brought to this release
-      (:func:`_refresh_generated_agent_surfaces`);
-    * ``.kittify/metadata.yaml`` records this CLI's version, last, so a run that could
-      not finish does not record the release.
+      (:func:`_refresh_generated_agent_surfaces`).
+
+    The caller records the release afterwards (:func:`_record_release`).
 
     Anything Spec Kitty cannot prove it wrote is kept and named.
 
     Raises:
         ValueError: a proven copy could not be removed, the Codex home could not be
-            excluded, the generated agent files could not be refreshed, or
-            ``metadata.yaml`` is not valid YAML.
+            excluded, or the generated agent files could not be refreshed.
     """
     from specify_cli.agent_utils.codex_home_exclusion import exclude_project_local_codex_home
     from specify_cli.agent_utils.project_command_files import remove_generated_project_command_files
@@ -684,6 +694,11 @@ def _finish_existing_project_convergence(project_path: Path) -> None:
     if errors:
         raise ValueError("; ".join(errors))
     _refresh_generated_agent_surfaces(project_path)
+
+
+def _record_release(project_path: Path) -> None:
+    """Record this CLI's version, and say so. Last, so a run that could not finish does not record the release."""
+    assert _console is not None
     stamped = _record_cli_version(project_path)
     if stamped is not None:
         note = f"Recorded Spec Kitty {stamped[1]} in .kittify/metadata.yaml (was {stamped[0]}). Commit it with the other changes."
@@ -1519,10 +1534,13 @@ def init(  # noqa: C901
                 stated_empty = no_cli_managed_agents(load_agent_config(project_path))
                 if selected_agents_from_option and not stated_empty:
                     _repair_requested_command_skills(project_path, selected_agents_from_option)
-                selected = _check_initialized_command_skills(project_path, ai_assistant)
+                selected = _initialized_agent_selection(project_path, ai_assistant)
                 _restore_native_project_skills(project_path, selected)
             _converge_existing_project_git_files(project_path)
             _finish_existing_project_convergence(project_path)
+            if not resumed:
+                _check_initialized_command_skills(project_path, selected)
+            _record_release(project_path)
         except (OSError, ValueError, AgentConfigError) as exc:
             _console.print(f"[red]Initialization incomplete:[/red] {exc}")
             raise typer.Exit(1) from exc

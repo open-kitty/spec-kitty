@@ -36,6 +36,7 @@ import pytest
 import yaml
 
 from specify_cli.lanes.consolidation import merge_driver_attribute_lines
+from specify_cli.skills.manifest_store import fingerprint_file
 from specify_cli.status.models import Lane, StatusEvent
 from specify_cli.version_utils import get_version
 from tests._support.status_seed import seed_status_events
@@ -101,8 +102,50 @@ def _cli(project: Path, env: Mapping[str, str], *args: str) -> subprocess.Comple
     )
 
 
-def _init(project: Path, env: Mapping[str, str]) -> subprocess.CompletedProcess[str]:
-    return _cli(project, env, "init", ".", "--ai", "claude", "--non-interactive")
+def _init(project: Path, env: Mapping[str, str], *, ai: str | None = "claude") -> subprocess.CompletedProcess[str]:
+    """Re-run ``init``; ``ai=None`` is the plain re-run, which acts on every configured agent."""
+    selection = () if ai is None else ("--ai", ai)
+    return _cli(project, env, "init", ".", *selection, "--non-interactive")
+
+
+#: Command skills as 3.2.7 named them for Codex (``spec-kitty.<command>``): one this release
+#: still renders, under the name ``spec-kitty-<command>``, and one it retired.
+_CODEX_SKILL_3_2_7 = ".agents/skills/spec-kitty.plan/SKILL.md"
+_CODEX_RETIRED_SKILL_3_2_7 = ".agents/skills/spec-kitty.charter/SKILL.md"
+_CODEX_SKILL_NOW = ".agents/skills/spec-kitty-plan/SKILL.md"
+
+
+def _add_codex_as_3_2_7_left_it(project: Path, env: Mapping[str, str]) -> None:
+    """Configure Codex on the fixture (made with ``--ai claude``) the way 3.2.7 ``init --ai claude,codex`` does.
+
+    Written by hand from a project released 3.2.7 set up with both agents: ``codex`` in
+    ``agents.available``, the command skills under their dotted names, and each recorded in
+    ``.kittify/command-skills-manifest.json`` (schema 1, a bare sha256). Two skills stand
+    for the fifteen; none exists under today's hyphenated name.
+    """
+    config_path = project / ".kittify" / "config.yaml"
+    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    config["agents"]["available"].append("codex")
+    config_path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+    entries = []
+    for rel in (_CODEX_RETIRED_SKILL_3_2_7, _CODEX_SKILL_3_2_7):
+        name = rel.split("/")[2]
+        body = f"---\nname: {name}\ndescription: As 3.2.7 rendered it\nuser-invocable: true\n---\n3.2.7 text\n".encode()
+        (project / rel).parent.mkdir(parents=True)
+        (project / rel).write_bytes(body)
+        entries.append(
+            {
+                "agents": ["codex"],
+                "content_hash": fingerprint_file(project / rel),
+                "installed_at": "2026-12-29T07:05:23+00:00",
+                "path": rel,
+                "spec_kitty_version": "3.2.7",
+            }
+        )
+    manifest = {"entries": entries, "schema_version": 1}
+    (project / ".kittify" / "command-skills-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    git(project, env, "add", "-A")
+    git(project, env, "commit", "-q", "-m", "Codex as 3.2.7 configured it")
 
 
 def _ignored(project: Path, env: Mapping[str, str], path: str) -> bool:
@@ -123,6 +166,7 @@ def _profile_copies(project: Path) -> set[str]:
 
 def test_init_converges_a_released_3_2_7_project_and_a_second_run_changes_nothing(tmp_path: Path) -> None:
     project, env = _released_project(tmp_path)
+    _add_codex_as_3_2_7_left_it(project, env)
     attributes_before = _lines(project / ".gitattributes")
     ignore_before = _lines(project / ".gitignore")
     newer_driver_lines = [line for line in merge_driver_attribute_lines() if line not in attributes_before]
@@ -134,8 +178,14 @@ def test_init_converges_a_released_3_2_7_project_and_a_second_run_changes_nothin
     assert _recorded_version(project) == "3.2.7"
     edited_profile = (project / _EDITED_PROFILE).read_bytes()
 
-    first = _init(project, env)
+    # The plain re-run, on both configured agents: Codex's command skills exist only under
+    # their 3.2.7 names, and the re-run installs today's before it judges them.
+    assert not (project / _CODEX_SKILL_NOW).exists()
+    first = _init(project, env, ai=None)
     assert first.returncode == 0, first.stdout + first.stderr
+    assert (project / _CODEX_SKILL_NOW).stat().st_size > 0
+    assert not (project / _CODEX_SKILL_3_2_7).exists()
+    assert not (project / _CODEX_RETIRED_SKILL_3_2_7).exists()
 
     attributes_after = _lines(project / ".gitattributes")
     # Every line that was there is kept, in order, except the retired mapping; the newer
@@ -170,7 +220,7 @@ def test_init_converges_a_released_3_2_7_project_and_a_second_run_changes_nothin
 
     snapshot = {name: (project / name).read_bytes() for name in (".gitignore", ".gitattributes", ".kittify/metadata.yaml")}
     status = git(project, env, "status", "--porcelain", "--untracked-files=all").stdout
-    second = _init(project, env)
+    second = _init(project, env, ai=None)
     assert second.returncode == 0, second.stdout + second.stderr
     assert {name: (project / name).read_bytes() for name in snapshot} == snapshot
     assert git(project, env, "status", "--porcelain", "--untracked-files=all").stdout == status

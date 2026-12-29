@@ -119,9 +119,9 @@ def test_passing_no_git_flag_gives_error(
 def test_init_help_states_rerun_skill_contract(init_app: Typer) -> None:
     """T1.7d: --help must not claim a re-run always exits cleanly (#4425 acceptance 6).
 
-    A re-run verifies agent skill surfaces: missing per-agent skill roots are
-    restored, and missing shared command skills exit 1 with the recovery
-    command. The old "exits cleanly (idempotent)" line described a contract
+    A re-run verifies agent skill surfaces: missing per-agent skill roots and
+    missing shared command skills are restored, and a shared command skill
+    still missing or empty afterwards exits 1 with the recovery command. The old "exits cleanly (idempotent)" line described a contract
     the command no longer offers.
     """
     runner = CliRunner()

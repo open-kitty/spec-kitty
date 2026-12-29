@@ -100,13 +100,18 @@ def test_init_rerun_with_ai_ignores_the_flag_and_writes_nothing(monkeypatch: pyt
     assert config.read_text(encoding="utf-8") == _STATED_EMPTY_CONFIG
 
 
-def test_init_rerun_still_fails_for_a_listed_agent_with_missing_skills(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """FR-007 ratchet: the #4425 diagnosis is not swallowed by the new branch."""
+def test_init_rerun_still_serves_a_listed_agent_with_missing_skills(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """FR-007 ratchet: a listed agent is not swallowed by the stated-empty branch.
+
+    Its missing command skills are the CLI's to deliver: the re-run installs them (it
+    only diagnosed them until #8698) and reports the verified surfaces, where the
+    stated-empty project above gets nothing installed.
+    """
     _project(tmp_path, "agents:\n  available: [codex]\n")
     monkeypatch.chdir(tmp_path)
     app, buf = _make_app()
 
     result, output = _run(app, buf, ["init", "--non-interactive"])
-    assert result.exit_code == 1, result.output
-    assert "spec-kitty agent config sync --create-missing --keep-orphaned" in output
-    assert not (tmp_path / ".agents/skills/spec-kitty-specify").exists()
+    assert result.exit_code == 0, output
+    assert "no cli-managed agents" not in output.lower()
+    assert (tmp_path / ".agents/skills/spec-kitty-specify/SKILL.md").stat().st_size > 0
