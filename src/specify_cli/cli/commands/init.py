@@ -582,6 +582,44 @@ def _restore_clone_merge_drivers(project_path: Path) -> None:
         _console.print("[dim]Installed clone-local merge-driver settings[/dim]")
 
 
+def _converge_existing_project_git_files(project_path: Path) -> None:
+    """Bring an existing project's ``.gitignore`` and ``.gitattributes`` to what a fresh init writes.
+
+    A project set up by an older release keeps the whole-folder agent ignore lines
+    that release wrote (``.claude/``, ``.agents/skills/`` ...), which hide files a
+    team commits on purpose, and lacks the merge-driver attribute lines added since.
+    The whole-folder lines are removed only where Spec Kitty provably wrote them
+    (``agent_utils.ignore_narrowing``); every other line is kept. Nothing records
+    that this ran: a second run finds nothing to change and prints nothing.
+
+    Raises:
+        ValueError: ``.gitignore`` could not be read or written; nothing else was changed.
+    """
+    from specify_cli.agent_utils.ignore_narrowing import NARROWING_ERRORS, narrow_agent_ignores
+
+    assert _console is not None
+    try:
+        narrowed = narrow_agent_ignores(project_path)
+    except NARROWING_ERRORS as exc:
+        raise ValueError(f".gitignore could not be updated: {exc}") from exc
+    protected = GitignoreManager(project_path).protect_all_agents()
+    if not protected.success:
+        raise ValueError(".gitignore could not be updated: " + "; ".join(protected.errors))
+    if narrowed.removed:
+        _console.print("[cyan]Removed the whole-folder agent ignore lines an earlier Spec Kitty wrote from .gitignore:[/cyan]")
+        for line in narrowed.removed:
+            _console.print(f"  • {line}", markup=False)
+    if narrowed.changed or protected.modified:
+        _console.print("[dim]Updated .gitignore to ignore only Spec Kitty's generated agent files and runtime state[/dim]")
+    for warning in (*narrowed.warnings, *protected.warnings):
+        _console.print(warning, style="yellow", markup=False, soft_wrap=True)
+    attributes_changed = _ensure_event_log_merge_attributes(project_path)
+    if attributes_changed:
+        _console.print("[dim]Updated .gitattributes for Spec Kitty generated artifacts[/dim]")
+    if narrowed.changed or protected.modified or attributes_changed:
+        _console.print("[dim]Review and commit these changes so every clone gets them.[/dim]")
+
+
 def _ensure_event_log_merge_attributes(project_path: Path) -> bool:
     """Ensure new projects get Spec Kitty git attributes."""
     attributes_path = project_path / ".gitattributes"
@@ -1272,6 +1310,7 @@ def init(  # noqa: C901
                     _repair_requested_command_skills(project_path, selected_agents_from_option)
                 selected = _check_initialized_command_skills(project_path, ai_assistant)
                 _restore_native_project_skills(project_path, selected)
+            _converge_existing_project_git_files(project_path)
         except (OSError, ValueError, AgentConfigError) as exc:
             _console.print(f"[red]Initialization incomplete:[/red] {exc}")
             raise typer.Exit(1) from exc

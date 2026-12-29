@@ -21,11 +21,9 @@ from specify_cli.core.agent_config import AgentConfig, save_agent_config
 from specify_cli.gitignore_manager import AGENT_BLOCK_BEGIN, AGENT_BLOCK_END, SPEC_KITTY_GITIGNORE_MARKER
 from specify_cli.upgrade.metadata import ProjectMetadata
 from specify_cli.upgrade.migrations import auto_discover_migrations
-from specify_cli.upgrade.migrations.m_4_0_0rc8_narrow_agent_gitignore import (
-    LEGACY_AGENT_ENTRIES,
-    NarrowAgentGitignoreMigration,
-    _visibility_warning,
-)
+from specify_cli.agent_utils.ignore_narrowing import LEGACY_AGENT_ENTRIES
+from specify_cli.agent_utils.ignore_narrowing import visibility_warning as _visibility_warning
+from specify_cli.upgrade.migrations.m_4_0_0rc8_narrow_agent_gitignore import NarrowAgentGitignoreMigration
 from specify_cli.upgrade.registry import MigrationRegistry
 from specify_cli.upgrade.runner import MigrationRunner
 

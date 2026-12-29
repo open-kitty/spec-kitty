@@ -99,6 +99,9 @@ def test_initialized_clone_manual_recovery_and_repeat(monkeypatch, tmp_path):
     assert recovered.exit_code == 0, recovered.output
     for command in RENDERED_COMMANDS:
         assert (tmp_path / f".agents/skills/spec-kitty-{command}/SKILL.md").stat().st_size > 0
+    # This seeded clone has no .gitignore or .gitattributes: the first passing run writes them
+    # (init converges an existing project's git files); every later run changes nothing.
+    assert _run(app, ["init", "--non-interactive"]).exit_code == 0
     before = _tree(tmp_path)
     for _ in range(2):
         assert _run(app, ["init", "--non-interactive"]).exit_code == 0
@@ -228,6 +231,9 @@ def test_initialized_clone_vibe_pointer_recovery_and_repeat(monkeypatch, tmp_pat
     assert recovered.exit_code == 0, recovered.output
     pointer = tmp_path / ".vibe/config.toml"
     assert pointer.is_file()
+    # This seeded clone has no .gitignore or .gitattributes: the first passing run writes them
+    # (init converges an existing project's git files); every later run changes nothing.
+    assert _run(app, ["init", "--non-interactive"]).exit_code == 0
     before = _tree(tmp_path)
     for _ in range(2):
         assert _run(app, ["init", "--non-interactive"]).exit_code == 0
@@ -249,12 +255,11 @@ def test_initialized_clone_explicit_vibe_restores_pointer_only(monkeypatch, tmp_
     assert result.exit_code == 0, buf.getvalue()
     assert (tmp_path / ".vibe/config.toml").is_file()
     after = _tree(tmp_path)
-    # The pointer is the only managed-surface addition; protect_all_agents()
-    # may also (re)write .gitignore, which is its documented job.
-    assert set(after) - set(before) <= {Path(".vibe/config.toml"), Path(".gitignore")}
-    assert {k: v for k, v in after.items() if k not in (Path(".vibe/config.toml"), Path(".gitignore"))} == {
-        k: v for k, v in before.items() if k != Path(".gitignore")
-    }
+    # The pointer is the only managed-surface addition; init also converges the
+    # project's .gitignore and .gitattributes, which this seeded clone lacks.
+    git_files = (Path(".gitignore"), Path(".gitattributes"))
+    assert set(after) - set(before) <= {Path(".vibe/config.toml"), *git_files}
+    assert {k: v for k, v in after.items() if k not in (Path(".vibe/config.toml"), *git_files)} == {k: v for k, v in before.items() if k not in git_files}
 
 
 @pytest.mark.parametrize("agent", ["claude", "qwen", "kilocode"])

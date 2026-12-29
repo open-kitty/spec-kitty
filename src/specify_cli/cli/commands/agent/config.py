@@ -230,13 +230,13 @@ def _warn_newly_visible_files(repo_root: Path, config: AgentConfig, removed_keys
     patterns leave the block, those files show up as untracked.
     """
     from specify_cli.agent_utils.ignore_entries import agent_ignore_entries
-    from specify_cli.upgrade.migrations.m_4_0_0rc8_narrow_agent_gitignore import _newly_visible
+    from specify_cli.agent_utils.ignore_narrowing import newly_visible
 
     try:
         dropped = set(agent_ignore_entries(repo_root, removed_keys)) - set(agent_ignore_entries(repo_root, config.available))
     except OSError:
         return
-    visible = _newly_visible(repo_root, sorted(dropped), glob=True)
+    visible = newly_visible(repo_root, sorted(dropped), glob=True)
     if visible:
         console.print(
             f"[yellow]Warning:[/yellow] {len(visible)} file(s) of the removed agent(s) are still on disk and "
