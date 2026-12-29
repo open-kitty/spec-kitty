@@ -77,6 +77,11 @@ def _emit_beside_land(transitions: list[dict[str, Any]]) -> None:
     landing["on_transition"] = [*_LAND_ALONE, {"emit": "com.acme.work.landed.v1"}]
 
 
+def _emit_instead_of_land(transitions: list[dict[str, Any]]) -> None:
+    (landing,) = [transition for transition in transitions if transition.get("on_transition") == _LAND_ALONE]
+    landing["on_transition"] = [{"emit": "com.acme.work.completed.v1"}]
+
+
 def _land_on_two_edges(transitions: list[dict[str, Any]]) -> None:
     (blocking,) = [transition for transition in transitions if transition["to"] == "blocked"]
     blocking["on_transition"] = _LAND_ALONE
@@ -92,6 +97,7 @@ def _land_into_another_state(transitions: list[dict[str, Any]]) -> None:
     ("redefine", "named"),
     [
         (_emit_beside_land, "com.acme.work.landed.v1"),
+        (_emit_instead_of_land, "com.acme.work.completed.v1"),
         (_land_on_two_edges, "not on exactly one edge"),
         (_land_into_another_state, "approved -> blocked"),
     ],

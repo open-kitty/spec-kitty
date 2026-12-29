@@ -1305,8 +1305,9 @@ def refuse_unexecutable_land_actions(main_repo: Path, mission_slug: str, lanes_m
 
     feature_dir = placement_seam(main_repo, mission_slug).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK)
     lifecycle = mission_lifecycle(feature_dir)  # None: the move itself refuses an unreadable record by name
-    if lifecycle is None or not lifecycle.land_edges():
+    if lifecycle is None:
         return None
+    declares_land = bool(lifecycle.land_edges())
 
     def refused(code: str, why: str) -> Refused:
         return _Refused(
@@ -1324,9 +1325,10 @@ def refuse_unexecutable_land_actions(main_repo: Path, mission_slug: str, lanes_m
     lanes = _current_lanes_or_empty(main_repo, mission_slug)
     by_state = {lanes[wp_id]: wp_id for lane in lanes_manifest.lanes for wp_id in lane.wp_ids if wp_id in lanes}
     for state, wp_id in by_state.items():
-        edge = land_edge_leaving(lifecycle, state)
-        if edge is None:
-            if state != Lane.APPROVED.value:
+        # A lifecycle that declares no ``land`` is taken from approved to done, with whatever other actions that edge carries.
+        edge = land_edge_leaving(lifecycle, state) if declares_land else (state, _DONE_LANE)
+        if edge is None or edge not in lifecycle.edges:
+            if state != Lane.APPROVED.value or not declares_land:
                 continue  # not a state consolidation lands from; the approval checks own it
             return refused(
                 TRANSITION_ACTION_NOT_EXECUTABLE,
@@ -1346,7 +1348,7 @@ def refuse_unexecutable_land_actions(main_repo: Path, mission_slug: str, lanes_m
             definition=definition,
             repo_root=main_repo,
             mission_directory=feature_dir,
-            incorporation=standing_in,
+            incorporation=standing_in if declares_land else None,
         )
         try:
             check_executable(actions_on(lifecycle, *edge), context)

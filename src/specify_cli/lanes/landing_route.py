@@ -35,7 +35,7 @@ def lands_by_consolidation(feature_dir: Path) -> bool:
     }
 
 
-def _has_lanes_to_consolidate(feature_dir: Path, *, lands_by_consolidation: bool, corrupt_lanes: bool = False) -> bool:
+def _has_lanes_to_consolidate(feature_dir: Path, *, lands_by_consolidation: bool, corrupt_lanes: bool = False, unrecorded_work: bool = False) -> bool:
     """Whether the Mission still has lanes for ``spec-kitty consolidate`` to land (#7599).
 
     Read from data already on disk, with no git read. The recorded landing
@@ -46,12 +46,16 @@ def _has_lanes_to_consolidate(feature_dir: Path, *, lands_by_consolidation: bool
     ``lanes.json`` land through ``consolidate``. An unreadable ``lanes.json`` answers
     *corrupt_lanes* (``False`` by default: the acceptance gates own that refusal; a
     destructive caller passes ``True`` to fail closed).
+
+    *unrecorded_work* (#8538): approved work packages are still waiting for ``consolidate`` to record
+    their landing. Then a recorded landing does not settle it: a pull request landed the work, and
+    ``consolidate`` still reads the lanes to check and record it.
     """
     from mission_runtime import mission_has_landed
     from specify_cli.lanes.compute import is_planning_lane
     from specify_cli.lanes.persistence import read_lanes_json
 
-    if mission_has_landed(feature_dir):
+    if not unrecorded_work and mission_has_landed(feature_dir):
         return False
     if lands_by_consolidation:
         return True
@@ -62,10 +66,13 @@ def _has_lanes_to_consolidate(feature_dir: Path, *, lands_by_consolidation: bool
     return manifest is not None and any(not is_planning_lane(lane) for lane in manifest.lanes)
 
 
-def mission_lands_through_consolidation(feature_dir: Path, *, corrupt_lanes: bool = False) -> bool:
+def mission_lands_through_consolidation(feature_dir: Path, *, corrupt_lanes: bool = False, unrecorded_work: bool = False) -> bool:
     """Whether the not-yet-landed Mission in *feature_dir* still lands through ``spec-kitty consolidate`` (#8009).
 
     Coordination-bearing, or a code lane in ``lanes.json``, and no recorded landing
     (:func:`_has_lanes_to_consolidate`). *corrupt_lanes* is the answer for an unreadable ``lanes.json``.
+    *unrecorded_work*: approved work whose landing ``consolidate`` has yet to record, whatever landed it.
     """
-    return _has_lanes_to_consolidate(feature_dir, lands_by_consolidation=lands_by_consolidation(feature_dir), corrupt_lanes=corrupt_lanes)
+    return _has_lanes_to_consolidate(
+        feature_dir, lands_by_consolidation=lands_by_consolidation(feature_dir), corrupt_lanes=corrupt_lanes, unrecorded_work=unrecorded_work
+    )

@@ -219,6 +219,48 @@ def test_a_mission_consolidate_did_not_close_is_not_refused(tmp_path: Path, monk
     assert _CODE not in output, output
 
 
+def _consolidation_record(repo: Path, *, unsettled: bool) -> None:
+    from specify_cli.consolidation import ConsolidationState, save_state
+
+    tip = _git(repo, "rev-parse", "HEAD")
+    state = ConsolidationState(mission_id=_MISSION_ID, mission_slug=_SLUG, target_branch="main", wp_order=["WP01", "WP02"])
+    if unsettled:
+        state.pre_mutation_refs = {"main": tip}
+        state.unsettled_refs = ["main"]
+    save_state(state, repo)
+
+
+@pytest.mark.parametrize("corrupt", [False, True], ids=["interrupted", "unreadable"])
+def test_accept_during_an_open_consolidation_refuses_and_writes_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, corrupt: bool) -> None:
+    """#8538: the acceptance commit would move a branch the interrupted attempt's record tracks."""
+    repo, fd = _landed_mission(tmp_path, landed=False)
+    _consolidation_record(repo, unsettled=True)
+    if corrupt:
+        (record,) = (repo / ".kittify" / "runtime" / "merge").glob("*/state.json")
+        record.write_text("{not json", encoding="utf-8")
+    before = _snapshot(repo, fd)
+
+    code, output = _accept(repo, monkeypatch, "--mode", "local", "--json")
+
+    assert code == 1, output
+    payload = _json_payload(output)
+    assert payload["error_code"] == "CONSOLIDATION_NOT_FINISHED", output
+    assert "--resume" in str(payload["error"]) and "--abort" in str(payload["error"]), output
+    assert _snapshot(repo, fd) == before
+
+
+@pytest.mark.parametrize(("unsettled", "args"), [(False, ("--mode", "local")), (True, ("--mode", "local", "--no-commit"))], ids=["rolled-back", "read-only"])
+def test_accept_runs_after_a_full_rollback_and_when_it_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, unsettled: bool, args: tuple[str, ...]
+) -> None:
+    repo, _fd = _landed_mission(tmp_path, landed=False)
+    _consolidation_record(repo, unsettled=unsettled)
+
+    _code, output = _accept(repo, monkeypatch, *args, "--json")
+
+    assert "CONSOLIDATION_NOT_FINISHED" not in output, output
+
+
 def test_a_merge_commit_run_is_left_to_its_own_evidence_checks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """``merged_at`` without PR provenance can come from the rc8 backfill migration; ``--merge-commit`` verifies its own landing."""
     repo, _fd = _landed_mission(tmp_path)

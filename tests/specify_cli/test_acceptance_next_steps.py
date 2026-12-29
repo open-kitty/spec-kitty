@@ -246,6 +246,15 @@ def test_code_lanehas_lanes_to_consolidate_until_landed(tmp_path: Path, monkeypa
     assert not _has_lanes_to_consolidate(feature_dir, lands_by_consolidation=False)
 
 
+def test_a_landing_consolidate_has_yet_to_record_keeps_the_lanes(tmp_path: Path) -> None:
+    """#8538: a pull request landed the work and ``accept`` recorded its merge; ``consolidate`` still reads the lanes."""
+    landing = {"baseline_merge_commit": "a" * 40, "merged_at": "2026-12-29T00:00:00+00:00", "merged_commit": "a" * 40}
+    recorded = _summary_on_main(tmp_path, topology="coord", coordination_branch=_COORD_BRANCH, **landing)
+
+    waiting = perform_acceptance(_with_lanes_still_to_consolidate(recorded), mode="pr", actor="tester", auto_commit=False, pr_landed=True)
+    assert any(line.startswith(_DEFERRED_PREFIX) for line in waiting.cleanup_instructions), waiting.cleanup_instructions
+
+
 def test_no_lanes_manifest_has_nothing_to_consolidate(tmp_path: Path) -> None:
     assert not _has_lanes_to_consolidate(tmp_path, lands_by_consolidation=False)
 

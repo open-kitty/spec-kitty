@@ -264,8 +264,8 @@ takes the edge, in the order the Operator ruled on 28 December 2026:
 | `run: {asset, config?}` | Runs a code asset carried in the Mission's recorded copy to `action/1`, under that copy's execution grant, the same way an asset guard runs. Exit 0 means done and anything else means failed. Core holds the Mission's status lock while it runs (30 seconds at most), so an action must not write status itself. Without a grant, when the asset is not carried, or when it is named by a pack-qualified reference (`<pack>::asset:<id>`), the move is refused with `TRANSITION_ACTION_NOT_EXECUTABLE`. |
 | `emit: <event>` | Refused with `TRANSITION_ACTION_NOT_EXECUTABLE`, naming the event. Supply still accepts the definition and names the edge with the same code. No Events capability Core uses can carry an authored event; the gap is referred to Events. |
 
-On a coordination topology, consolidation records done on the Mission branch before it merges that
-branch onto the target. A landing that fails is rolled back together with those records. If the
+When a Mission has its own branch (a coordination topology, or the default `single_branch`), consolidation
+records done on that branch before it merges it onto the target. A landing that fails is rolled back together with those records. If the
 process dies in between, the status shows a landing that has not happened, until
 `spec-kitty consolidate --resume` or `--abort` settles it. The Operator accepted this as interim on
 28 December 2026.

@@ -837,7 +837,11 @@ def move_task(
     ] = None,
     done_override_reason: Annotated[
         str | None,
-        typer.Option("--done-override-reason", help="Required when --to done and merge ancestry cannot be verified; recorded in history/event reason"),
+        typer.Option(
+            "--done-override-reason",
+            help="Required when --to done and merge ancestry cannot be verified; recorded in history/event reason. "
+            "Not accepted when the Mission's lifecycle declares land on the move: `spec-kitty consolidate` makes it",
+        ),
     ] = None,
     force: Annotated[
         bool,

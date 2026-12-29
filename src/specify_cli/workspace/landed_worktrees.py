@@ -141,7 +141,7 @@ from specify_cli.git.destructive_guard import (
 )
 from specify_cli.lanes.branch_naming import parse_mission_slug_from_branch, resolve_mid8
 from specify_cli.git.merge_tree_probe import MERGE_TREE_WRITE_TREE_MIN_VERSION, merge_tree_write_tree_available
-from specify_cli.lanes.landing_route import lands_by_consolidation, mission_lands_through_consolidation
+from specify_cli.lanes.landing_route import mission_lands_through_consolidation
 from specify_cli.lanes.lane_tip import AbsorptionUnsupported, is_absorbed, is_absorbed_but_for_mission_bookkeeping, is_ancestor
 from specify_cli.workspace.process_probe import ProcessProbeResult, processes_with_cwd_under
 
@@ -541,7 +541,7 @@ def _is_released(meta: dict[str, Any], mission_dir: Path | None) -> bool:
 
 
 def _awaiting_landing_detail(repo_root: Path, branch: str) -> str | None:
-    """For a lane kept only because its pr-accepted Mission still lands through ``consolidate``: the commands that release it."""
+    """For a lane kept only because ``consolidate`` has yet to land or record its pr-accepted Mission: the command that releases it."""
     found = _mission_meta_for_lane(repo_root, branch)
     if found is None or not _pr_accepted_unlanded(found[1]):
         return None
@@ -549,11 +549,7 @@ def _awaiting_landing_detail(repo_root: Path, branch: str) -> str | None:
     mission_dir = _mission_dir(repo_root, slug, found[1])
     if mission_dir is None or not mission_lands_through_consolidation(mission_dir, corrupt_lanes=True):
         return None
-    consolidate = f"`spec-kitty consolidate --mission {slug}`"
-    if lands_by_consolidation(mission_dir):
-        return f"accepted, not yet landed; run {consolidate}"
-    backfill = f"`spec-kitty migrate backfill-merge-commit --mission {slug} --merge-commit <sha>`"
-    return f"accepted, not yet landed; run {consolidate}, or, if its pull request merge landed it, {backfill}"
+    return f"accepted, its landing not yet recorded; run `spec-kitty consolidate --mission {slug}`"
 
 
 def released_mission_slug(repo_root: Path, branch: str) -> str | None:

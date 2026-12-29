@@ -214,12 +214,13 @@ def check_executable(actions: Sequence[TransitionAction], context: ActionContext
         if problem is not None:
             code, why = problem
             named = f"its action {index + 1} of {len(actions)}, {action.kind} {action.operand!r}"
-            raise TransitionActionRefused(code, f"{context.wp_id} cannot take {context.edge}: {named}, {why}. Nothing was run or written.")
+            raise TransitionActionRefused(code, f"{context.wp_id} cannot take {context.edge}: {named}, {why}. The move was not made and none of its actions ran.")
     if len(actions) > 1 and any(action.lands for action in actions):
         raise TransitionActionRefused(
             TRANSITION_ACTION_NOT_EXECUTABLE,
             f"{context.wp_id} cannot take {context.edge}: it declares land beside another action, and this Core performs land only as an edge's one action, "
-            "because consolidation takes the edge before the landing is final and could not undo the other action. Nothing was run or written.",
+            "because consolidation takes the edge before the landing is final and could not undo the other action. "
+            "The move was not made and none of its actions ran.",
         )
 
 

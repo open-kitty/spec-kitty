@@ -989,8 +989,8 @@ def _guard_done_ancestry(req: MoveTaskRequest) -> RefuseExit1 | None:
         f"{req.done_merge_msg}\n"
         f"If review just passed, move it to approved first:\n"
         f'  spec-kitty agent tasks move-task {req.task_id} --to approved --note "Review passed"\n'
-        f'To proceed anyway, provide --done-override-reason "<why this is acceptable>".\n'
-        f"When the Mission's lifecycle declares land on this move, only `spec-kitty consolidate` makes it."
+        f"When the Mission's lifecycle declares land on this move, only `spec-kitty consolidate` makes it. "
+        f'Otherwise, to proceed anyway, provide --done-override-reason "<why this is acceptable>".'
     )
 
 

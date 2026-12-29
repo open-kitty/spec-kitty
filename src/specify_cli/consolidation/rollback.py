@@ -566,6 +566,11 @@ def _unsettled(state: ConsolidationState) -> set[str]:
     return set(state.unsettled_refs)
 
 
+def has_open_attempt(state: ConsolidationState) -> bool:
+    """True while an attempt that may have moved a branch was neither landed nor rolled back in full."""
+    return bool(_unsettled(state))
+
+
 def _set_unsettled(state: ConsolidationState, branches: set[str]) -> None:
     state.unsettled_refs = [b for b in run_movable_branches(state) if b in branches]
 

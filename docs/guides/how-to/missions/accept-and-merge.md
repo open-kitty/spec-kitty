@@ -333,7 +333,8 @@ supported yet ([#8219](https://github.com/open-kitty/spec-kitty/issues/8219)).
 
 ### Recording a Mission That a Pull Request Landed
 
-On an up-to-date target branch, record the acceptance and then the landing:
+With the target branch up to date, record the acceptance and then the landing. Run both commands from the
+target branch or, when the Mission has no coordination worktree, from the Mission branch:
 
 ```bash
 spec-kitty accept --mission <handle> --mode pr --merge-commit <sha> --attest-first-landing-commit
@@ -341,9 +342,11 @@ spec-kitty consolidate --mission <handle>
 ```
 
 `accept` leaves the work packages `approved`. `consolidate` checks that the target holds the approved
-work, then moves them to `done`.
+work, then moves them to `done`. If the target does not hold a file as an approved work package left it, because
+it was dropped before or during the merge or reverted since, `consolidate` refuses with `APPROVED_CONTENT_MISSING`.
 
-Run both before you delete the Mission and lane branches. If they are already deleted, recreate them first:
+`accept` keeps the lane branches and worktrees, because `consolidate` reads them. Run both commands before you
+delete the Mission and lane branches or run `spec-kitty doctor workspaces --prune`. If they are already deleted, recreate them first:
 
 1. **The Mission branch.** After a merge commit, use its second parent:
    `git branch <mission-branch> <sha>^2`. After a squash, fetch the head GitHub keeps for the pull
