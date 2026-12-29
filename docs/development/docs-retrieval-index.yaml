@@ -4342,6 +4342,7 @@ pages:
     - {slug: "checks-core-applies-whatever-the-lifecycle-says", text: "Checks Core applies whatever the lifecycle says", level: 2}
     - {slug: "what-this-release-refuses", text: "What this release refuses", level: 2}
     - {slug: "accepted-but-not-acted-on-in-this-release", text: "Accepted but not acted on in this release", level: 2}
+    - {slug: "transition-actions", text: "Transition actions", level: 2}
     - {slug: "missions-recorded-without-a-lifecycle", text: "Missions recorded without a lifecycle", level: 2}
     - {slug: "reading-the-recorded-definition", text: "Reading the recorded definition", level: 2}
     - {slug: "upgrade-notes", text: "Upgrade notes", level: 2}
@@ -7762,6 +7763,7 @@ pages:
     - {slug: "consolidate-into-the-target-branch", text: "Consolidate into the target branch", level: 2}
     - {slug: "when-local-main-is-not-publishable", text: "When Local `main` Is Not Publishable", level: 3}
     - {slug: "recording-a-verdict-after-consolidation", text: "Recording a Verdict After Consolidation", level: 2}
+    - {slug: "recording-a-mission-that-a-pull-request-landed", text: "Recording a Mission That a Pull Request Landed", level: 3}
     - {slug: "after-consolidation", text: "After Consolidation", level: 2}
     - {slug: "consolidation-strategies", text: "Consolidation Strategies", level: 2}
     - {slug: "cleanup", text: "Cleanup", level: 2}
