@@ -1,9 +1,8 @@
 """The one operator notice for a Mission whose tracked ``meta.json`` is missing from the working tree (#6673).
 
-Two upgrade seams can write a ``meta.json`` for a ``kitty-specs/`` folder: the ``2.0.6``
-consistency sweep's baseline repair and the ``3.2.0a4`` lifecycle normalization. Each has to say the same thing about a
-Mission whose ``meta.json`` git tracks but the working tree has lost, so the text lives
-here once and no seam can drift into a second wording.
+The identity backfill (``migrate backfill-identity``) can write a ``meta.json`` for a
+``kitty-specs/`` folder. What it says about a Mission whose ``meta.json`` git tracks but
+the working tree has lost lives here, in one wording.
 
 The classification is a pure read: it never writes, and it is safe to call for every
 Mission of a walk before the first repair write (C-005 of the mission spec), so a git
