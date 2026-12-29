@@ -2856,6 +2856,7 @@ pages:
     - {slug: "more-information", text: "More Information", level: 2}
     - {slug: "amendments", text: "Amendments", level: 2}
     - {slug: "amendment-2026-10-29-accepted-the-events-services-live-in-spec-kitty-events", text: "Amendment 2026-10-29 (Accepted): the events services live in spec-kitty-events", level: 2}
+    - {slug: "amendment-2026-12-28-accepted-the-in-process-hook-carries-work-package-status-only", text: "Amendment 2026-12-28 (Accepted): the in-process hook carries work-package status only", level: 2}
   - path: "docs/adr/4.x/2026-10-15-1-qa-and-core-share-the-acceptance-scenarios-and-absorb-engineering-tests-through-a-ledger.md"
     title: "ADR: QA and core share ownership of the acceptance scenarios, and engineering tests move into them only through a checked ledger"
     divio_type: "none"
@@ -3131,6 +3132,7 @@ pages:
     - {slug: "amendment-2026-11-22-accepted-a-docs-work-package-gets-its-own-lane-in-a-lane-topology", text: "Amendment 2026-11-22 (Accepted): a docs work package gets its own lane in a lane topology", level: 2}
     - {slug: "amendment-2026-11-25-accepted-a-default-mission-s-planning-lane-writes-to-its-mission-branch-until-it-lands-7860", text: "Amendment 2026-11-25 (Accepted): a default Mission's planning lane writes to its Mission branch until it lands (#7860)", level: 2}
     - {slug: "amendment-2026-12-03-accepted-an-explicit-topology-mission-is-created-on-its-planning-branch-and-an-explicit-lanes-with-coord-mission-is-read-from-it-7979-7980", text: "Amendment 2026-12-03 (Accepted): an explicit-topology Mission is created on its planning branch, and an explicit `lanes_with_coord` Mission is read from it (#7979, #7980)", level: 2}
+    - {slug: "amendment-2026-12-29-accepted-settlement-and-the-root-less-lookup-with-the-mission-s-rows-in-the-events-services", text: "Amendment 2026-12-29 (Accepted): settlement and the root-less lookup with the Mission's rows in the Events services", level: 2}
   - path: "docs/adr/4.x/2026-11-06-4-coordination-branch-written-by-commit.md"
     title: "ADR: a coordination branch is written by commit, not through a coordination worktree"
     divio_type: "none"
@@ -7565,6 +7567,7 @@ pages:
     abstract: "Step-by-step guide to install Spec Kitty on macOS, Linux, and Windows. Set up the CLI, initialize your project, and configure AI coding agents."
     anchors:
     - {slug: "prerequisites", text: "Prerequisites", level: 2}
+    - {slug: "the-events-services", text: "The Events services", level: 3}
     - {slug: "installation", text: "Installation", level: 2}
     - {slug: "install-spec-kitty-cli", text: "Install Spec Kitty CLI", level: 3}
     - {slug: "initialize-a-new-project", text: "Initialize a New Project", level: 3}
@@ -7722,7 +7725,7 @@ pages:
     - {slug: "limitations-of-supplied-mission-types", text: "Limitations of supplied Mission Types", level: 3}
     - {slug: "2-upgrade-a-project-that-has-unfinished-missions", text: "2. Upgrade a project that has unfinished Missions", level: 2}
     - {slug: "option-a-finish-the-work-first-wait", text: "Option A: finish the work first (`wait`)", level: 3}
-    - {slug: "option-b-upgrade-then-record-a-definition-per-mission-salvage", text: "Option B: upgrade, then record a definition per Mission (`salvage`)", level: 3}
+    - {slug: "option-b-upgrade-then-start-the-missions-again-salvage", text: "Option B: upgrade, then start the Missions again (`salvage`)", level: 3}
     - {slug: "a-mission-advanced-directly-on-a-protected-main", text: "A Mission advanced directly on a protected `main`", level: 3}
     - {slug: "what-else-the-upgrade-reports", text: "What else the upgrade reports", level: 3}
     - {slug: "3-re-author-governance-and-template-overrides", text: "3. Re-author governance and template overrides", level: 2}
