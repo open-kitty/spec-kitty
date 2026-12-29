@@ -65,7 +65,7 @@ INTERIM_POLICY_METADATA: Mapping[str, str] = {
     "wp_window": "the work-package window (FR-024, ADR 2026-11-08-2; status/wp_window_selector.py)",
     "attestation": (
         "the operator attestations: approved_reviewed (approval bound, approved_bound.py), canceled_superseded"
-        " (canceled-content attribution, canceled_attestation.py), no_implementation (owned-file evidence #6715, wp_evidence.py)"
+        " (canceled-content attribution, canceled_attestation.py), no_implementation (owned-file evidence #6715, wp_evidence.py), lost_window (#8630)"
     ),
 }
 
@@ -134,26 +134,30 @@ def transition_row(event: StatusEvent, *, definition: DefinitionReference, autho
     )
 
 
-def annotation_delta(annotation: InnerStateChanged) -> AnnotationDelta:
-    """The ``AnnotationDelta`` of Core's annotation; a set member the contract does not carry is refused.
+def annotation_delta(annotation: InnerStateChanged) -> AnnotationDelta | None:
+    """The ``AnnotationDelta`` of Core's annotation; ``None`` when it changes nothing Events holds.
 
-    ``tracker_refs`` is obsolete. ``release_runtime_claim`` is not: recorded without it, a work package
-    sent back to ``planned`` would stay held by the agent that gave it up.
+    In the contract an absent member means no change and ``null`` clears the slot, so what Core marks as
+    released is sent as null:
+
+    * ``release_runtime_claim`` clears the claim slots (:data:`_CLAIM_FACTS`), and a value the same delta
+      sets then wins, as in Core's reducer: a hand-back releases the claim and names its next holder at once;
+    * the all-empty ``ReviewOverride`` clears the ``review`` slot.
+
+    An empty text means no change in Core and is left out. ``tracker_refs`` is obsolete and refused when set.
     """
     from openkitty_events_mission_write_client import AnnotationDelta
 
     delta = annotation.delta
     if getattr(delta, "tracker_refs", None) or getattr(delta, "tracker_refs_replace", None):
         raise TransitionNotExpressible(f"{annotation.wp_id}: tracker_refs are not carried (the tracker integration is retired)")
-    if delta.release_runtime_claim:
-        raise TransitionNotExpressible(f"{annotation.wp_id}: the Events contract carries no release of a runtime claim")
-    members: dict[str, Any] = {name: getattr(delta, name, None) for name in _DELTA_FIELDS}
-    review = getattr(delta, "review", None)
-    if review is not None:
-        members["review"] = _plain(review)
-    if members.get("subtasks") is not None:
+    members: dict[str, Any] = dict.fromkeys(_CLAIM_FACTS) if delta.release_runtime_claim else {}
+    members.update({name: value for name in _DELTA_FIELDS if (value := getattr(delta, name)) not in (None, "")})
+    if delta.review is not None:
+        members["review"] = None if delta.review.is_release_sentinel else _plain(delta.review)
+    if "subtasks" in members:
         members["subtasks"] = {str(k): str(v) for k, v in dict(members["subtasks"]).items()}
-    return AnnotationDelta(**{name: value for name, value in members.items() if value is not None})
+    return AnnotationDelta(**members) if members else None
 
 
 def transition_unit(transition: WorkPackageTransition, *, definition: DefinitionReference) -> tuple[str, TransitionUnitRequest, str]:

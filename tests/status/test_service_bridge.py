@@ -23,6 +23,7 @@ from specify_cli.events.service_bridge import (
     transition_unit,
 )
 from specify_cli.status import ledger_services
+from specify_cli.status.claim_release import planned_claim_release_fields
 from specify_cli.status.mission_rows import MissionRowRefused, MissionRowType, mission_row, record_mission_rows
 from specify_cli.status.models import InnerStateChanged, Lane, StatusEvent, WPInnerStateDelta
 from specify_cli.status.row_definition import DefinitionMarkerKind, mission_row_definition, work_package_row_definition
@@ -129,11 +130,35 @@ def test_a_unit_is_one_transition_and_at_most_one_annotation_of_the_same_work_pa
         transition_unit(WorkPackageTransition(mission_dir, (event, _annotation(tracker_refs=["T-1"]))), definition=definition)
 
 
-def test_a_released_claim_is_refused_not_dropped(mission_dir: Path, definition: Any) -> None:
-    """Recorded without its release, the work package would stay held by the agent that gave it up."""
+def _sent_annotation(mission_dir: Path, definition: Any, event: StatusEvent, **delta: Any) -> Any:
+    _, unit, _ = transition_unit(WorkPackageTransition(mission_dir, (event, _annotation(**delta))), definition=definition)
+    return unit.to_dict().get("annotation")
+
+
+def test_a_work_package_sent_back_to_planned_releases_its_claim_and_review_slots(mission_dir: Path, definition: Any) -> None:
+    """A release dropped on the way would leave the work package held by the agent that gave it up."""
     back = _event(new_mission_id(), from_lane=Lane.CLAIMED, to_lane=Lane.PLANNED)
-    with pytest.raises(TransitionNotExpressible, match="release of a runtime claim"):
-        transition_unit(WorkPackageTransition(mission_dir, (back, _annotation(release_runtime_claim=True))), definition=definition)
+
+    assert _sent_annotation(mission_dir, definition, back, **planned_claim_release_fields()) == {
+        "agent": None,
+        "shell_pid": None,
+        "shell_pid_created_at": None,
+        "review": None,
+    }
+
+
+def test_a_hand_back_names_its_next_holder_and_drops_the_old_shell(mission_dir: Path, definition: Any) -> None:
+    back = _event(new_mission_id(), from_lane=Lane.IN_REVIEW, to_lane=Lane.IN_PROGRESS)
+
+    sent = _sent_annotation(mission_dir, definition, back, agent="claude", role="implementer", release_runtime_claim=True)
+
+    assert sent == {"agent": "claude", "role": "implementer", "shell_pid": None, "shell_pid_created_at": None}
+
+
+def test_an_empty_text_changes_nothing(mission_dir: Path, definition: Any) -> None:
+    event = _event(new_mission_id())
+    assert _sent_annotation(mission_dir, definition, event, agent="", note="Done.") == {"note": "Done."}
+    assert _sent_annotation(mission_dir, definition, event, agent="") is None
 
 
 def test_a_claims_facts_ride_its_annotation_and_a_disagreement_is_refused(mission_dir: Path, definition: Any) -> None:
@@ -193,3 +218,25 @@ def test_a_unit_is_recorded_by_the_write_service_and_served_back(events_services
     assert len(transitions) == 1
     assert transitions[0].definition.revision == f"sha256:{recorded.digest}"
     assert transitions[0].policy_metadata == {"lane_head": "abc"}
+
+
+@pytest.mark.integration
+def test_the_service_frees_the_claim_of_a_work_package_sent_back(events_services: EventsServices) -> None:  # noqa: F811
+    feature_dir = events_services.root / "kitty-specs" / f"demo-{ULID()}"
+    feature_dir.mkdir(parents=True)
+    record_mission_type(feature_dir, "software-dev")
+    mission = new_mission_id()
+    bridge = ServiceEventBridge()
+    claim = _event(mission, from_lane=Lane.PLANNED, to_lane=Lane.CLAIMED, policy_metadata={"agent": "claude", "shell_pid": 42})
+    back = _event(mission, from_lane=Lane.CLAIMED, to_lane=Lane.PLANNED)
+
+    with ledger_services.bound_launcher(events_services.launcher):
+        record_mission_rows(events_services.root, mission, [_created(mission)], actor="claude", idempotency_key=f"{mission}:create")
+        bridge.record_work_package_transition(WorkPackageTransition(feature_dir, (_event(mission),)))
+        bridge.record_work_package_transition(WorkPackageTransition(feature_dir, (claim,)))
+        held = events_services.read_seam().work_package(mission, "WP01")
+        bridge.record_work_package_transition(WorkPackageTransition(feature_dir, (back, _annotation(**planned_claim_release_fields()))))
+        freed = events_services.read_seam().work_package(mission, "WP01")
+
+    assert (held.slots.agent, held.slots.shell_pid) == ("claude", 42)
+    assert (freed.state, freed.slots.agent, freed.slots.shell_pid) == ("planned", None, None)
