@@ -31,7 +31,7 @@ from specify_cli.status.actor import compose_status_actor, role_for_hop
 from specify_cli.status.models import StatusEvent, actor_identity_str
 from specify_cli.status.store import read_events
 from tests._support.status_seed import seed_status_event
-from tests.lane_test_utils import commit_lane_implementation, write_single_lane_manifest
+from tests.lane_test_utils import claim_window, commit_lane_implementation, write_single_lane_manifest
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.regression]
 
@@ -67,6 +67,7 @@ def _seed_hops(feature_dir: Path, mission_slug: str, hops: list[tuple], at_day: 
                 actor=compose_status_actor(role=role_for_hop(frm, to), tool=actor, binding=None),
                 force=True,
                 execution_mode="worktree",
+                policy_metadata=claim_window(feature_dir, to),
             ),
         )
 

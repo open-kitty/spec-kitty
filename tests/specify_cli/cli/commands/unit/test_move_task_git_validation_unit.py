@@ -20,7 +20,7 @@ from specify_cli.status.models import DoneEvidence, Lane, ReviewApproval, Review
 from specify_cli.status.store import read_events
 from tests._factories import provision_test_charter
 from tests._support.status_seed import seed_status_event
-from tests.lane_test_utils import lane_branch_name, lane_worktree_path, write_single_lane_manifest
+from tests.lane_test_utils import claim_window, lane_branch_name, lane_worktree_path, write_single_lane_manifest
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -133,6 +133,7 @@ Test content here.
                 actor=compose_status_actor(role=role_for_hop(frm, to), tool=_IMPLEMENTER, binding=None),
                 force=False,
                 execution_mode="worktree",
+                policy_metadata=claim_window(feature_dir, to),
             ),
         )
 

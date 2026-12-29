@@ -224,6 +224,19 @@ def create_lane_branch(repo_root: Path, feature_dir: Path, *, lane_id: str = "la
     return subprocess.run(["git", "-C", str(repo_root), "rev-parse", f"refs/heads/{branch}"], check=True, capture_output=True, text=True).stdout.strip()
 
 
+def claim_window(feature_dir: Path, to_lane: object) -> dict[str, Any] | None:
+    """The ``policy_metadata`` a real claim records for a hand-seeded move into *to_lane*, else ``None``.
+
+    A fixture that seeds its history records what the CLI would have: the work window opens at the
+    planning commit the lane is cut from, so the lane's implementation lies inside it.
+    """
+    from specify_cli.lanes.persistence import require_lanes_json
+
+    if str(getattr(to_lane, "value", to_lane)) not in ("claimed", "in_progress"):
+        return None
+    return {"wp_window": {"schema_version": 1, "open_sha": require_lanes_json(feature_dir).planning_commit_sha}}
+
+
 def commit_lane_implementation(repo_root: Path, feature_dir: Path, *, lane_id: str = "lane-a", path: str = "src/lane_impl.py") -> str:
     """Commit a real change to *path* on a lane's branch, as an implementer would.
 

@@ -35,7 +35,7 @@ from specify_cli.cli.commands.agent.tasks import app as tasks_app
 from specify_cli.status import Lane
 from specify_cli.status.models import StatusEvent
 from tests._support.status_seed import seed_status_event
-from tests.lane_test_utils import commit_lane_implementation, write_single_lane_manifest
+from tests.lane_test_utils import claim_window, commit_lane_implementation, write_single_lane_manifest
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -68,6 +68,7 @@ def _seed_hops(feature_dir: Path, hops: list[tuple], at_day: str) -> None:
                 actor=_SEED_REVIEWER if to == Lane.IN_REVIEW else _IMPLEMENTER,
                 force=True,
                 execution_mode="worktree",
+                policy_metadata=claim_window(feature_dir, to),
             ),
         )
 

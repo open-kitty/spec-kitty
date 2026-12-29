@@ -78,7 +78,7 @@ from specify_cli.status.store import (
     read_event_stream,
 )
 from tests._support.status_seed import seed_status_event
-from tests.lane_test_utils import commit_lane_implementation, write_single_lane_manifest
+from tests.lane_test_utils import claim_window, commit_lane_implementation, write_single_lane_manifest
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.regression]
 
@@ -133,7 +133,7 @@ def _seed_claim_through_in_review(feature_dir: Path) -> None:
                 actor=actor,
                 force=True,
                 execution_mode="worktree",
-                policy_metadata=policy_metadata,
+                policy_metadata={**(policy_metadata or {}), **(claim_window(feature_dir, to) or {})} or None,
             ),
         )
     append_annotations_atomic_verified(

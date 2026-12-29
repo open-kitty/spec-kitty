@@ -50,7 +50,7 @@ from specify_cli.status.models import StatusEvent
 from specify_cli.status.reducer import reduce as reduce_snapshot
 from specify_cli.status.store import read_event_stream
 from tests._support.status_seed import seed_status_event
-from tests.lane_test_utils import commit_lane_implementation, write_single_lane_manifest
+from tests.lane_test_utils import commit_lane_implementation, create_lane_branch, write_single_lane_manifest
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -93,7 +93,7 @@ def _build_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Pat
 
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", "seed move-task-agent-persistence-3029 fixture")
-    commit_lane_implementation(repo, feature_dir)  # #6715: WP01's implementation on its lane
+    create_lane_branch(repo, feature_dir)  # the lane exists at the claim, so the claim opens the work window there
 
     # GENESIS -> PLANNED is seeded directly (mirrors test_fixmode_ownership_4673.py);
     # every hop under test below drives the REAL move-task CLI entry point.
@@ -205,6 +205,7 @@ def test_move_task_agent_persists_into_reduced_ownership_slot(tmp_path: Path, mo
 
     # --- The legitimate owner's own submission succeeds, and the reduced
     # slot still (genuinely) carries the acting identity. ---
+    commit_lane_implementation(repo, feature_dir)  # WP01's implementation, inside its work window
     submitted = _move(
         [
             "WP01",
