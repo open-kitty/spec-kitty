@@ -294,8 +294,8 @@ class TestMoveTaskGitValidation:
 
     @patch("specify_cli.cli.commands.agent.tasks.locate_project_root")
     @patch("specify_cli.cli.commands.agent.tasks._find_mission_slug")
-    def test_move_to_done_with_override_reason_succeeds_when_unmerged(self, mock_slug: Mock, mock_root: Mock, git_repo_with_worktree: tuple[Path, Path]) -> None:
-        """Should allow done transition when unmerged only with explicit override reason."""
+    def test_move_to_done_with_override_reason_is_refused_on_a_land_edge(self, mock_slug: Mock, mock_root: Mock, git_repo_with_worktree: tuple[Path, Path]) -> None:
+        """An override reason is no landing: a ``land`` edge is taken by consolidation only (#8538)."""
         repo_root, worktree = git_repo_with_worktree
         mock_root.return_value = repo_root
         mock_slug.return_value = "017-test-feature"
@@ -318,10 +318,10 @@ class TestMoveTaskGitValidation:
             ],
         )
 
-        assert result.exit_code == 0
-        output = json.loads(result.stdout)
-        assert output["result"] == "success"
-        assert output["new_lane"] == "done"
+        assert result.exit_code == 1
+        assert "LAND_REQUIRES_INCORPORATION" in result.output
+        events = read_events(repo_root / "kitty-specs" / "017-test-feature")
+        assert not any(event.to_lane == Lane.DONE for event in events)
 
     @patch("specify_cli.cli.commands.agent.tasks.locate_project_root")
     @patch("specify_cli.cli.commands.agent.tasks._find_mission_slug")
