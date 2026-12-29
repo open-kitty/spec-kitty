@@ -152,8 +152,11 @@ def _candidates(folder: Path) -> list[Path]:
     return sorted(entry for entry in folder.iterdir() if entry.name.startswith(_COMMAND_FILE_PREFIX))
 
 
-def remove_generated_project_command_files(project_path: Path) -> ProjectCommandCleanup:
-    """Move every marked ``spec-kitty.*`` command file in the project to the archive; keep and name the rest."""
+def remove_generated_project_command_files(project_path: Path, *, dry_run: bool = False) -> ProjectCommandCleanup:
+    """Move every marked ``spec-kitty.*`` command file in the project to the archive; keep and name the rest.
+
+    With ``dry_run`` nothing is moved or removed: ``changes`` names what would be moved.
+    """
     changes: list[str] = []
     archived: list[str] = []
     folders, warnings = _command_dirs(project_path)
@@ -175,6 +178,9 @@ def remove_generated_project_command_files(project_path: Path) -> ProjectCommand
                     "Spec Kitty version marker; remove it yourself when you no longer need it"
                 )
                 continue
+            if dry_run:
+                changes.append(f"Would move {rel} to {ARCHIVE_REL}/ (generated command file; commands are installed in your home agent folder)")
+                continue
             try:
                 verdict = guard_destructive_removal(target, project_path, prover=_ArchiveBranch(), backup_parent=project_path / ARCHIVE_REL)
             except OSError as exc:
@@ -184,8 +190,15 @@ def remove_generated_project_command_files(project_path: Path) -> ProjectCommand
                 warnings.append(f"Kept {rel}: {verdict.reason}")
                 continue
             copy = verdict.backup_path.relative_to(project_path).as_posix()
+            # Tell the upgrade committer where the copy came from: a copy of a file git ignored
+            # (3.2.7 ignored the agent folders whole) is then never committed (#5443, FR-020).
+            from specify_cli.git.baseline_commit import record_upgrade_mutation
+
+            record_upgrade_mutation(target, verdict.backup_path, is_move=True)
             archived.append(copy)
             changes.append(f"Moved {rel} to {copy} (generated command file; commands are installed in your home agent folder)")
+        if dry_run:
+            continue
         try:
             emptied = guard_destructive_removal(folder, project_path, prover=_EmptyDirectoryProver()).owned
         except OSError as exc:

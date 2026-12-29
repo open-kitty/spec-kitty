@@ -12,6 +12,7 @@ from kernel.site_urls import DOCS_BASE_URL
 from pathlib import Path
 from collections import Counter
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal, NoReturn
 
 import typer
@@ -256,11 +257,54 @@ def _validated_agent_selection(
     return selected
 
 
-#: This re-run brought the project's files to this release's shape and recorded the release.
-#: `upgrade` still exists and still runs the steps this re-run leaves out (per-clone
-#: git excludes and hooks, the migration record), so the panel names it for those only.
+@dataclass
+class ConvergenceReport:
+    """What one converging run of an existing project did, or under ``dry_run`` would do.
+
+    ``spec-kitty init`` on an existing project and ``spec-kitty upgrade`` run the same
+    step (:func:`converge_existing_project`). ``init`` prints each line as it is
+    recorded; ``upgrade`` also reads the lists for its ``--json`` answer. A dry run
+    records the same lines, worded as what a real run would do, and prints nothing.
+    """
+
+    dry_run: bool = False
+    #: One line per change made (or, on a dry run, that a real run would make).
+    changed: list[str] = field(default_factory=list)
+    #: One line per file kept because the user edited it.
+    kept: list[str] = field(default_factory=list)
+    #: Everything else the operator should read.
+    warnings: list[str] = field(default_factory=list)
+    #: The recorded Spec Kitty version before the run, and after it (equal when nothing was recorded).
+    version_before: str | None = None
+    version_after: str | None = None
+    #: Missions that record no Mission Type definition and are not finished.
+    unfinished_missions: list[str] = field(default_factory=list)
+    #: The project states that Spec Kitty manages none of its agent surfaces (#6493).
+    stated_empty: bool = False
+    #: The run only finished a command delivery an earlier ``init`` could not complete.
+    resumed: bool = False
+
+
+def _changed(report: ConvergenceReport, text: str, *, style: str = "dim") -> None:
+    """Record one change, and print it unless this is a dry run."""
+    report.changed.append(text)
+    if not report.dry_run:
+        assert _console is not None
+        _console.print(text, style=style, markup=False, soft_wrap=True)
+
+
+def _warned(report: ConvergenceReport, text: str, *, kept: bool = False) -> None:
+    """Record one warning (or one kept file), and print it unless this is a dry run."""
+    (report.kept if kept else report.warnings).append(text)
+    if not report.dry_run:
+        assert _console is not None
+        _console.print(text, style="yellow", markup=False, soft_wrap=True)
+
+
+#: `spec-kitty upgrade` runs this same step and then commits what it changed.
 _UPGRADE_HINT = (
-    "This re-run brought the project to this Spec Kitty release. [cyan]spec-kitty upgrade[/cyan]\nstill runs the upgrade steps a re-run of init leaves out."
+    "This re-run committed nothing: review what it changed and commit it.\n"
+    "[cyan]spec-kitty upgrade[/cyan] runs the same step and then commits the files it changed."
 )
 
 #: What the re-run did to the generated agent files, for a project whose agents Spec Kitty manages.
@@ -469,13 +513,13 @@ def _refuse_project_below_upgrade_floor(project_path: Path) -> None:
     """Exit 1 when the upgrade floor refuses the existing project in *project_path*.
 
     That is a ``.kittify/metadata.yaml`` recording a Spec Kitty version below the upgrade
-    floor or one that does not parse, and (#8216) one that records no version where the
-    migration ledger does not show the floor, the rule ``spec-kitty upgrade`` applies. A
+    floor or one that does not parse, and one that records no version, the rule
+    ``spec-kitty upgrade`` applies. A
     ``.kittify/`` without a metadata file is the FR-007 back-up-then-proceed case (a failed
     earlier init, a reset), which init keeps.
     """
     from specify_cli import __version__  # noqa: PLC0415
-    from specify_cli.compat.floor import UPGRADE_FLOOR_VERSION, recorded_version_shortfall  # noqa: PLC0415
+    from specify_cli.compat.floor import NO_RECORDED_VERSION_FIX, UPGRADE_FLOOR_VERSION, recorded_version_shortfall  # noqa: PLC0415
 
     shortfall = recorded_version_shortfall(project_path, __version__)
     if shortfall is None:
@@ -483,13 +527,12 @@ def _refuse_project_below_upgrade_floor(project_path: Path) -> None:
     floor = UPGRADE_FLOOR_VERSION
     assert _console is not None
     if shortfall.recorded is None:
-        # Restamping such a project would let `upgrade` skip every migration it never ran.
+        # Recording this release there would hide the steps of every release the project may have skipped.
         _console.print(
             f"[red]UPGRADE_FLOOR_REFUSED:[/red] this directory already contains a Spec Kitty configuration (.kittify/) "
-            f"whose metadata records no Spec Kitty version, and {escape(shortfall.ledger_shortfall or '')}, so it cannot be shown to be "
-            f"at {floor} or later. If Spec Kitty {floor} or later last upgraded it, restore .kittify/metadata.yaml from the "
-            f"project's history (git log -- .kittify/metadata.yaml). Otherwise upgrade it through an earlier release first "
-            f"(install spec-kitty-cli=={floor}, run `spec-kitty upgrade` and commit, then return to this release), or "
+            f"whose metadata records no Spec Kitty version, so it cannot be shown to be at {floor} or later. "
+            f"Nothing was changed. {escape(NO_RECORDED_VERSION_FIX)} If that release is older than {floor}, upgrade it through "
+            f"{floor} first (install spec-kitty-cli=={floor}, run `spec-kitty upgrade` and commit, then return to this release), or "
             "remove .kittify/ (back it up first) and run `spec-kitty init` again. "
             f'See "Upgrading a project older than {floor}" in the Spec Kitty upgrade guide.',
             soft_wrap=True,
@@ -600,7 +643,7 @@ def _wire_merge_driver_best_effort(project_path: Path) -> Literal["installed", "
         return None
 
 
-def _restore_clone_merge_drivers(project_path: Path) -> None:
+def _restore_clone_merge_drivers(project_path: Path, report: ConvergenceReport) -> None:
     """Install the per-clone merge-driver git config on an already-initialized clone (#5759).
 
     ``.gitattributes`` travels with the repository but ``merge.<key>.*`` lives in
@@ -608,12 +651,11 @@ def _restore_clone_merge_drivers(project_path: Path) -> None:
     Idempotent: prints one dim line only when the install changed something, so an
     already-configured clone prints nothing new.
     """
-    assert _console is not None
     if _wire_merge_driver_best_effort(project_path) == "installed":
-        _console.print("[dim]Installed clone-local merge-driver settings[/dim]")
+        _changed(report, "Installed clone-local merge-driver settings")
 
 
-def _converge_existing_project_git_files(project_path: Path) -> None:
+def _converge_existing_project_git_files(project_path: Path, report: ConvergenceReport) -> None:
     """Bring an existing project's ``.gitignore`` and ``.gitattributes`` to what a fresh init writes.
 
     A project set up by an older release keeps the whole-folder agent ignore lines
@@ -624,38 +666,37 @@ def _converge_existing_project_git_files(project_path: Path) -> None:
     that this ran: a second run finds nothing to change and prints nothing.
 
     Raises:
-        ValueError: ``.gitignore`` could not be read or written, or ``.gitattributes`` is a
-            link; nothing else was changed.
+        ValueError: ``.gitignore`` could not be read or written; nothing else was changed.
     """
     from specify_cli.agent_utils.ignore_narrowing import NARROWING_ERRORS, narrow_agent_ignores
 
-    assert _console is not None
+    dry = report.dry_run
     try:
-        narrowed = narrow_agent_ignores(project_path)
+        narrowed = narrow_agent_ignores(project_path, dry_run=dry)
     except NARROWING_ERRORS as exc:
         raise ValueError(f".gitignore could not be updated: {exc}") from exc
-    protected = GitignoreManager(project_path).protect_all_agents()
-    if not protected.success:
-        raise ValueError(".gitignore could not be updated: " + "; ".join(protected.errors))
+    ignore_rewritten = False
+    protected_warnings: tuple[str, ...] = ()
+    if not dry:
+        protected = GitignoreManager(project_path).protect_all_agents()
+        if not protected.success:
+            raise ValueError(".gitignore could not be updated: " + "; ".join(protected.errors))
+        ignore_rewritten = bool(protected.modified)
+        protected_warnings = tuple(protected.warnings)
     if narrowed.removed:
-        _console.print("[cyan]Removed the whole-folder agent ignore lines an earlier Spec Kitty wrote from .gitignore:[/cyan]")
-        for line in narrowed.removed:
-            _console.print(f"  • {line}", markup=False)
-    if narrowed.changed or protected.modified:
-        _console.print("[dim]Updated .gitignore to ignore only Spec Kitty's generated agent files and runtime state[/dim]")
-    for warning in (*narrowed.warnings, *protected.warnings):
-        _console.print(warning, style="yellow", markup=False, soft_wrap=True)
-    if (project_path / ".gitattributes").is_symlink():
-        # A write would follow the link and change a file that may lie outside the project.
-        raise ValueError(".gitattributes is a link, and Spec Kitty does not write through one. Replace it with a plain file, then re-run `spec-kitty init`")
-    attributes_changed = _ensure_event_log_merge_attributes(project_path)
+        verb = "Would remove" if dry else "Removed"
+        _changed(report, f"{verb} the whole-folder agent ignore lines an earlier Spec Kitty wrote from .gitignore: " + ", ".join(narrowed.removed), style="cyan")
+    if narrowed.changed or ignore_rewritten:
+        verb = "Would update" if dry else "Updated"
+        _changed(report, f"{verb} .gitignore to ignore only Spec Kitty's generated agent files and runtime state")
+    for warning in (*narrowed.warnings, *protected_warnings):
+        _warned(report, warning)
+    attributes_changed = _ensure_event_log_merge_attributes(project_path, write=not dry)
     if attributes_changed:
-        _console.print("[dim]Updated .gitattributes for Spec Kitty generated artifacts[/dim]")
-    if narrowed.changed or protected.modified or attributes_changed:
-        _console.print("[dim]Review and commit these changes so every clone gets them.[/dim]")
+        _changed(report, ("Would update" if dry else "Updated") + " .gitattributes for Spec Kitty generated artifacts")
 
 
-def _finish_existing_project_convergence(project_path: Path) -> None:
+def _finish_existing_project_convergence(project_path: Path, report: ConvergenceReport) -> None:
     """Remove what an earlier release left in this clone, and record the release the project is at.
 
     Each step decides from the files alone and keeps no record, so a second run finds
@@ -684,56 +725,135 @@ def _finish_existing_project_convergence(project_path: Path) -> None:
     from specify_cli.agent_utils.project_command_files import remove_generated_project_command_files
     from specify_cli.skills.generated_copy_removal import remove_proven_generated_copies
 
-    assert _console is not None
-    codex_home = exclude_project_local_codex_home(project_path)
-    copies = remove_proven_generated_copies(project_path)
-    commands = remove_generated_project_command_files(project_path)
-    if copies.removed:
-        folders = Counter(path.rsplit("/", 1)[0] + "/" for path in copies.removed)
+    dry = report.dry_run
+    codex_home = exclude_project_local_codex_home(project_path, dry_run=dry)
+    copies = remove_proven_generated_copies(project_path, dry_run=dry)
+    commands = remove_generated_project_command_files(project_path, dry_run=dry)
+    # A dry run reports each copy it would remove as one "Would remove <path>" line.
+    copy_paths = [line.removeprefix("Would remove ") for line in copies.changes] if dry else list(copies.removed)
+    if copy_paths:
+        folders = Counter(path.rsplit("/", 1)[0] + "/" for path in copy_paths)
         where = ", ".join(f"{folder} ({count})" for folder, count in sorted(folders.items()))
-        _console.print(
-            f"Removed {len(copies.removed)} generated file(s) Spec Kitty no longer generates, each unchanged since it was generated: {where}",
-            style="dim",
-            markup=False,
-            soft_wrap=True,
-        )
+        verb = "Would remove" if dry else "Removed"
+        _changed(report, f"{verb} {len(copy_paths)} generated file(s) Spec Kitty no longer generates, each unchanged since it was generated: {where}")
     for change in (*codex_home.changes, *commands.changes):
-        _console.print(change, style="dim", markup=False, soft_wrap=True)
+        _changed(report, change)
     if commands.archived:
-        _console.print(
+        _warned(
+            report,
             f"The moved command files are kept under {command_archive}/ in case you had edited one; nothing reads them there. "
             "Git shows that folder: take what you need from it, then delete it instead of committing it.",
-            style="yellow",
-            markup=False,
-            soft_wrap=True,
         )
     for warning in (*codex_home.warnings, *copies.warnings, *commands.warnings):
-        _console.print(warning, style="yellow", markup=False, soft_wrap=True)
+        _warned(report, warning)
     errors = (*codex_home.errors, *copies.errors)
     if errors:
         raise ValueError("; ".join(errors))
-    _refresh_generated_agent_surfaces(project_path)
+    _refresh_generated_agent_surfaces(project_path, report)
 
 
-def _record_release(project_path: Path) -> None:
+def converge_existing_project(
+    project_path: Path,
+    *,
+    ai_assistant: str | None = None,
+    requested_agents: list[str] | None = None,
+    dry_run: bool = False,
+) -> ConvergenceReport:
+    """Bring an existing project to this release: the one step ``init`` and ``upgrade`` share.
+
+    In order: an interrupted command delivery is finished; missing per-agent skill
+    folders are restored; ``.gitignore`` and ``.gitattributes`` are brought to what a
+    fresh ``init`` writes; what an earlier release left in this clone is removed where
+    Spec Kitty can prove it wrote it; generated skills and agent files are refreshed;
+    the release (and, where missing, the project schema) is recorded last, so a run that
+    could not finish does not record it; this clone's merge-driver settings are installed;
+    unfinished Missions and the files this release no longer reads are named.
+
+    Nothing is committed and no record of the run is kept: a second run finds nothing
+    to change. The caller has already refused a project the upgrade floor refuses.
+
+    With ``dry_run`` nothing is written. The report then says what a real run would
+    change, from each step's own plan; the steps that have none (an interrupted command
+    delivery, missing per-agent skill folders, the merge-driver settings) are named in
+    one closing line instead.
+
+    Raises:
+        OSError, ValueError, AgentConfigError: a step could not finish; the release was not recorded.
+    """
+    from specify_cli.compat.floor import recorded_project_version
+    from specify_cli.core.incumbent_notice import collect_notice, crosses_into_recorded_definitions
+
+    global _console
+    if _console is None:
+        # `upgrade` can reach this step in a process where `init` was never registered.
+        from specify_cli.cli.console import console as shared_console
+
+        _console = shared_console
+    if (project_path / ".gitattributes").is_symlink():
+        # A write would follow the link and change a file that may lie outside the project.
+        # Checked before the first write of the whole step, so a refusal changes nothing.
+        raise ValueError(
+            ".gitattributes is a link, and Spec Kitty does not write through one. Replace it with a plain file, "
+            "then re-run `spec-kitty init` or `spec-kitty upgrade`"
+        )
+    report = ConvergenceReport(dry_run=dry_run)
+    report.version_before = report.version_after = recorded_project_version(project_path)
+    selected: list[str] = []
+    if not dry_run:
+        report.resumed = _resume_command_delivery(project_path)
+    if not report.resumed:
+        # #6493: a stated-empty agent list means the CLI owns none of this project's
+        # surfaces, so there is nothing to repair; the caller says so.
+        report.stated_empty = no_cli_managed_agents(load_agent_config(project_path))
+        if requested_agents and not report.stated_empty and not dry_run:
+            _repair_requested_command_skills(project_path, requested_agents)
+        selected = _initialized_agent_selection(project_path, ai_assistant)
+        if not dry_run:
+            _restore_native_project_skills(project_path, selected)
+    _converge_existing_project_git_files(project_path, report)
+    _finish_existing_project_convergence(project_path, report)
+    if not report.resumed and not dry_run:
+        _check_initialized_command_skills(project_path, selected)
+    _record_release(project_path, report)
+    if dry_run:
+        report.changed.append(
+            "Not previewed: an interrupted command delivery, missing per-agent skill folders and this clone's "
+            "merge-driver settings are restored by a real run where they are missing."
+        )
+    else:
+        _restore_clone_merge_drivers(project_path, report)
+    _warn_about_unfinished_missions(project_path, report)
+    notice = collect_notice(project_path, crosses_release=crosses_into_recorded_definitions(report.version_before))
+    for line in notice.lines():
+        report.warnings.append(line)
+        if not dry_run:
+            assert _console is not None
+            _console.print(line, markup=False, highlight=False, soft_wrap=True)
+    return report
+
+
+def _record_release(project_path: Path, report: ConvergenceReport) -> None:
     """Record this CLI's version, and say so. Last, so a run that could not finish does not record the release."""
-    assert _console is not None
-    stamped = _record_cli_version(project_path)
+    stamped = _record_cli_version(project_path, write=not report.dry_run)
     if stamped is not None:
-        note = f"Recorded Spec Kitty {stamped[1]} in .kittify/metadata.yaml (was {stamped[0]}). Commit it with the other changes."
-        _console.print(note, style="dim", markup=False, soft_wrap=True)
+        report.version_after = stamped[1]
+        verb = "Would record" if report.dry_run else "Recorded"
+        _changed(report, f"{verb} Spec Kitty {stamped[1]} in .kittify/metadata.yaml (was {stamped[0]}).")
+    schema = _record_schema_version(project_path, write=not report.dry_run)
+    if schema is not None:
+        _changed(report, schema)
 
 
 _SURFACE_REFRESH_FAILED = "Generated skills and agent files could not be refreshed: "
 
 
-def _refresh_generated_agent_surfaces(project_path: Path) -> None:
+def _refresh_generated_agent_surfaces(project_path: Path, report: ConvergenceReport) -> None:
     """Bring the generated skills and agent files of the configured agents to this release.
 
     A project an earlier release set up holds that release's skill text, skills since
     retired, none of the skills added since, and that release's ``AGENTS.md`` /
-    ``.claude/CLAUDE.md`` block. This runs the repair ``spec-kitty upgrade`` runs
-    (``tool_surface.upgrade_repairs``), with the same consent: a file is replaced or removed only
+    ``.claude/CLAUDE.md`` block. This runs the repair of ``tool_surface.upgrade_repairs``
+    with automatic consent: a file is replaced or removed only
     where its manifest proves Spec Kitty wrote the bytes on disk. A file the user edited
     is kept and named, whether Spec Kitty still ships it or not. It also refreshes the
     user-level copies (``~/.claude/commands``, ``~/.agents/skills``), as ``upgrade`` and
@@ -752,38 +872,31 @@ def _refresh_generated_agent_surfaces(project_path: Path) -> None:
     from specify_cli.gitignore_manager import refresh_agent_block
     from specify_cli.session_presence.writers.markdown_rules import EDITED_ORIENTATION_REASON
     from specify_cli.skills.installer import RETIRED_EDITED_COPY_REASON, retired_edited_copy_warning
-    from specify_cli.tool_surface.operations import ApplyConsent
     from specify_cli.tool_surface.providers.command_skills import warning_message
     from specify_cli.tool_surface.repair import render_regenerated_surface_lines
-    from specify_cli.tool_surface.upgrade_repairs import apply_upgrade_repairs, preflight_upgrade_repairs, prepare_upgrade_repairs
 
-    assert _console is not None
     if no_cli_managed_agents(load_agent_config(project_path)):
         return
-    prepared = prepare_upgrade_repairs(project_path, consent=ApplyConsent(automatic=True))
-    with preflight_upgrade_repairs(prepared) as blocking:
-        if blocking:
-            raise ValueError(_SURFACE_REFRESH_FAILED + "; ".join(d.message for d in blocking))
-        results = apply_upgrade_repairs(prepared)
-    problems = [d.message for result in results for d in result.diagnostics if d.severity == "error"]
-    problems += [f"{result.owner_key} was not applied ({result.outcome})" for result in results if result.outcome not in {"applied", "skipped"}]
-    if problems:
-        raise ValueError(_SURFACE_REFRESH_FAILED + "; ".join(dict.fromkeys(problems)))
-    done = {effect_id for result in results for effect_id in result.succeeded}
+    prepared = _prepared_surface_repairs(project_path)
+    done = _applied_surface_effects(prepared, dry_run=report.dry_run)
     in_project = [effect for effect in prepared.effects if effect.id in done and effect.root.scope == "project" and effect.after.kind != "directory"]
     if in_project:
         removed = sum(effect.action == "delete" for effect in in_project)
         added = sum(effect.action == "create" for effect in in_project)
-        note = (
-            f"Brought this project's generated skills and agent files to this release: {len(in_project) - added - removed} updated, "
-            f"{added} added, {removed} removed (retired, or replaced under a new name)."
+        verb = "Would bring" if report.dry_run else "Brought"
+        _changed(
+            report,
+            f"{verb} this project's generated skills and agent files to this release: {len(in_project) - added - removed} updated, "
+            f"{added} added, {removed} removed (retired, or replaced under a new name).",
         )
-        _console.print(note, style="dim", markup=False, soft_wrap=True)
     # A command skill is regenerated even when it was edited (#6155), so each one that
-    # differed is named, as `upgrade` names it: the edit is not kept anywhere.
+    # differed is named: the edit is not kept anywhere.
     regenerated = _regenerated_command_skills(prepared, done, project_path)
     for line in render_regenerated_surface_lines(regenerated):
-        _console.print(line, style="yellow", markup=False, soft_wrap=True)
+        _warned(report, line)
+    if _legacy_command_skills_retired(prepared):
+        # The one line that tells a user their command names changed (#6475).
+        _warned(report, _COMMAND_SKILL_RENAME_NOTICE)
     kept: list[str] = []
     for owner in prepared.owners:
         for disposition in owner.dispositions:
@@ -804,11 +917,75 @@ def _refresh_generated_agent_surfaces(project_path: Path) -> None:
             elif (warning := warning_message(disposition)) is not None:
                 kept.append(warning)
     for line in dict.fromkeys(kept):
-        _console.print(line, style="yellow", markup=False, soft_wrap=True)
+        _warned(report, line, kept=True)
+    if report.dry_run:
+        return
     # Skill folders installed above are listed in the .gitignore agent-files block (#6474).
     warning = refresh_agent_block(project_path)
     if warning:
-        _console.print(warning, style="yellow", markup=False, soft_wrap=True)
+        _warned(report, warning)
+
+
+def _prepared_surface_repairs(project_path: Path) -> PreparedUpgradeRepairs:
+    """Prepare the repair of the generated skills and agent files, with automatic consent.
+
+    Raises:
+        ValueError: the command-skills manifest cannot be read. It says which skill files
+            Spec Kitty wrote, so without it none is touched; the message names the file and the fix.
+    """
+    from specify_cli.skills.manifest_errors import ManifestError
+    from specify_cli.tool_surface.operations import ApplyConsent
+    from specify_cli.tool_surface.upgrade_repairs import prepare_upgrade_repairs
+
+    try:
+        return prepare_upgrade_repairs(project_path, consent=ApplyConsent(automatic=True))
+    except ManifestError as exc:
+        path = Path(str(exc.context.get("path", ".kittify/command-skills-manifest.json")))
+        name = path.relative_to(project_path).as_posix() if path.is_relative_to(project_path) else str(path)
+        raise ValueError(
+            f"{_SURFACE_REFRESH_FAILED}{name} cannot be read ({exc.code}: {exc.context.get('detail', 'see the file')}). "
+            f"No skill file was changed. Restore it from the project's history (`git checkout HEAD -- {name}`), "
+            "then re-run `spec-kitty init` or `spec-kitty upgrade`"
+        ) from exc
+
+
+def _applied_surface_effects(prepared: PreparedUpgradeRepairs, *, dry_run: bool) -> set[str]:
+    """Apply the prepared repair and return the ids of the effects that took place.
+
+    On a dry run nothing is applied: the result is every effect the repair holds, which
+    is what a real run would apply.
+
+    Raises:
+        ValueError: the repair is incomplete, blocked, or was not applied in full.
+    """
+    from specify_cli.tool_surface.upgrade_repairs import apply_upgrade_repairs, preflight_upgrade_repairs
+
+    if dry_run:
+        if not prepared.complete:
+            blocking = [d.message for d in prepared.diagnostics if d.severity == "error"]
+            raise ValueError(_SURFACE_REFRESH_FAILED + ("; ".join(blocking) or "the repair could not be assessed"))
+        return {effect.id for effect in prepared.effects}
+    with preflight_upgrade_repairs(prepared) as blocking_diagnostics:
+        if blocking_diagnostics:
+            raise ValueError(_SURFACE_REFRESH_FAILED + "; ".join(d.message for d in blocking_diagnostics))
+        results = apply_upgrade_repairs(prepared)
+    problems = [d.message for result in results for d in result.diagnostics if d.severity == "error"]
+    problems += [f"{result.owner_key} was not applied ({result.outcome})" for result in results if result.outcome not in {"applied", "skipped"}]
+    if problems:
+        raise ValueError(_SURFACE_REFRESH_FAILED + "; ".join(dict.fromkeys(problems)))
+    return {effect_id for result in results for effect_id in result.succeeded}
+
+
+def _legacy_command_skills_retired(prepared: PreparedUpgradeRepairs) -> bool:
+    """True when the repair retires a command skill under its old dotted name (removed, or kept as edited)."""
+    from specify_cli.skills.command_installer import PreparedCommands
+
+    return any(
+        command.report_kind in {"legacy_removed", "legacy_kept"}
+        for owner in prepared.owners
+        if isinstance(owner.prepared, PreparedCommands)
+        for command in owner.prepared.commands
+    )
 
 
 def _regenerated_command_skills(prepared: PreparedUpgradeRepairs, done: set[str], project_path: Path) -> list[str]:
@@ -835,7 +1012,7 @@ def _regenerated_command_skills(prepared: PreparedUpgradeRepairs, done: set[str]
     return list(dict.fromkeys(names))
 
 
-def _record_cli_version(project_path: Path) -> tuple[str, str] | None:
+def _record_cli_version(project_path: Path, *, write: bool = True) -> tuple[str, str] | None:
     """Record this CLI's version in ``metadata.yaml``; ``(before, after)`` when it changed, else ``None``.
 
     Only an existing, readable ``metadata.yaml`` is stamped (the floor check before
@@ -850,13 +1027,47 @@ def _record_cli_version(project_path: Path) -> tuple[str, str] | None:
     if metadata is None or metadata.version == __version__:
         return None
     before = metadata.version
-    metadata.version = __version__
-    metadata.last_upgraded_at = now_utc()
-    metadata.save(kittify_dir)
+    if write:
+        metadata.version = __version__
+        metadata.last_upgraded_at = now_utc()
+        metadata.save(kittify_dir)
     return before, __version__
 
 
-def _warn_about_unfinished_missions(project_path: Path) -> None:
+def _record_schema_version(project_path: Path, *, write: bool = True) -> str | None:
+    """Record the project schema this CLI supports where none, or no valid one, is recorded.
+
+    The command gate refuses mutating commands in a project whose ``schema_version`` is
+    absent, not a stamp, or below the supported one, and names ``spec-kitty upgrade`` as
+    the way out; this is the write that makes that true. A valid stamp is never lowered
+    (a project too new for this CLI is refused before this point by ``upgrade``, and left
+    as it is by ``init``). Returns the line that says what was recorded, else ``None``.
+    """
+    from specify_cli.core.project_metadata import ProjectMetadata
+    from specify_cli.migration.schema_version import REQUIRED_SCHEMA_VERSION, get_project_schema_version, pending_schema_stamp_change
+
+    kittify_dir = project_path / ".kittify"
+    if REQUIRED_SCHEMA_VERSION is None:
+        return None
+    pending = pending_schema_stamp_change(project_path)
+    recorded = get_project_schema_version(project_path)
+    below = pending is None and isinstance(recorded, int) and recorded < REQUIRED_SCHEMA_VERSION
+    if pending is None and not below:
+        return None
+    metadata = ProjectMetadata.load(kittify_dir)
+    if metadata is None:
+        return None
+    if write:
+        metadata.schema_version = REQUIRED_SCHEMA_VERSION
+        metadata.save(kittify_dir)
+        _stamp_schema_metadata(kittify_dir)
+    if pending is not None:
+        return pending.applied_line() if write else pending.preview_line()
+    verb = "Recorded" if write else "Would record"
+    return f"{verb} project schema {REQUIRED_SCHEMA_VERSION} in .kittify/metadata.yaml (was {recorded})."
+
+
+def _warn_about_unfinished_missions(project_path: Path, report: ConvergenceReport) -> None:
     """Name the Missions an earlier release created that this release cannot continue.
 
     A Mission runs only from the Mission Type definition recorded in it. One created
@@ -866,30 +1077,22 @@ def _warn_about_unfinished_missions(project_path: Path) -> None:
     from specify_cli.core.governance_provider import record_command
     from specify_cli.missions.unfinished import survey_missions
 
-    assert _console is not None
     try:
         survey = survey_missions(project_path)
     except (OSError, ValueError) as exc:
-        _console.print(f"Could not check this project's Missions for a recorded Mission Type definition: {exc}", style="yellow", markup=False, soft_wrap=True)
+        _warned(report, f"Could not check this project's Missions for a recorded Mission Type definition: {exc}")
         return
     if not survey.in_flight and not survey.settled_unlanded:
         return
-    _console.print(
-        "These Missions record no Mission Type definition, so this release cannot continue them (`spec-kitty next`, `accept` and `consolidate` refuse them):",
-        style="yellow",
-        markup=False,
-        soft_wrap=True,
-    )
-    for mission in survey.in_flight:
-        _console.print(f"  • {mission.slug}: {mission.reason}", style="yellow", markup=False, soft_wrap=True)
-    for slug in survey.settled_unlanded:
-        _console.print(f"  • {slug}: no work outstanding, not landed", style="yellow", markup=False, soft_wrap=True)
-    _console.print(
-        "Finish them with the Spec Kitty release that created them, or record a definition for each with "
+    named = [f"{mission.slug}: {mission.reason}" for mission in survey.in_flight]
+    named += [f"{slug}: no work outstanding, not landed" for slug in survey.settled_unlanded]
+    report.unfinished_missions.extend([mission.slug for mission in survey.in_flight] + list(survey.settled_unlanded))
+    _warned(
+        report,
+        "These Missions record no Mission Type definition, so this release cannot continue them (`spec-kitty next`, `accept` and `consolidate` refuse them):\n"
+        + "\n".join(f"  • {line}" for line in named)
+        + "\nFinish them with the Spec Kitty release that created them, or record a definition for each with "
         f"`{record_command(project_path)}`. Nothing was changed in them.",
-        style="yellow",
-        markup=False,
-        soft_wrap=True,
     )
 
 
@@ -901,8 +1104,11 @@ def _warn_about_unfinished_missions(project_path: Path) -> None:
 _RETIRED_GITATTRIBUTES_ENTRIES: frozenset[str] = frozenset({"kitty-specs/**/issue-matrix.md merge=spec-kitty-issue-matrix"})
 
 
-def _ensure_event_log_merge_attributes(project_path: Path) -> bool:
-    """Bring ``.gitattributes`` to the lines Spec Kitty writes: add the missing ones, drop the retired ones."""
+def _ensure_event_log_merge_attributes(project_path: Path, *, write: bool = True) -> bool:
+    """Bring ``.gitattributes`` to the lines Spec Kitty writes: add the missing ones, drop the retired ones.
+
+    Returns whether the file differs from those lines; with ``write=False`` nothing is written.
+    """
     attributes_path = project_path / ".gitattributes"
     lines: list[str] = []
     if attributes_path.exists():
@@ -917,8 +1123,9 @@ def _ensure_event_log_merge_attributes(project_path: Path) -> bool:
     if not missing and len(kept) == len(lines):
         return False
 
-    lines = [*kept, *missing]
-    attributes_path.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
+    if write:
+        lines = [*kept, *missing]
+        attributes_path.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
     return True
 
 
@@ -1563,13 +1770,11 @@ def init(  # noqa: C901
 
     # #8132 operator ruling 2026-12-13: an existing project whose recorded version is
     # below the upgrade floor, or is not a version at all, is refused before anything is
-    # written. Re-running init there used to stamp this release's version and seed the
-    # migration ledger, which let `spec-kitty upgrade` pass the floor without the
-    # transformations this release no longer ships.
-    # #8216: metadata.yaml that records NO usable spec_kitty.version is judged as
-    # `spec-kitty upgrade` judges it, by its migration ledger, and refused when the ledger
-    # does not show the floor. Not closed: a .kittify/ with no metadata.yaml at all (the
-    # FR-007 case) is not refused here; `spec-kitty upgrade` still refuses it.
+    # written. Re-running init there used to stamp this release's version, which let the
+    # project pass the floor without the transformations this release no longer ships.
+    # metadata.yaml that records NO usable spec_kitty.version is refused as
+    # `spec-kitty upgrade` refuses it. Not closed: a .kittify/ with no metadata.yaml at all
+    # (the FR-007 case) is not refused here; `spec-kitty upgrade` refuses it.
     _refuse_project_below_upgrade_floor(project_path)
     _check_requested_mission_types(mission_types, initialized=(project_path / ".kittify" / "config.yaml").exists(), project_path=project_path)
 
@@ -1580,33 +1785,16 @@ def init(  # noqa: C901
     # NATIVE-root gaps are restored additively through the canonical installer.
     _config_yaml = project_path / ".kittify" / "config.yaml"
     if _config_yaml.exists():
-        stated_empty = False
         try:
-            resumed = _resume_command_delivery(project_path)
-            if not resumed:
-                # #6493: a stated-empty agent list means the CLI owns none of this
-                # project's surfaces, so there is nothing to repair; the panel below
-                # says so instead of the #4425 "verified/restored" wording.
-                stated_empty = no_cli_managed_agents(load_agent_config(project_path))
-                if selected_agents_from_option and not stated_empty:
-                    _repair_requested_command_skills(project_path, selected_agents_from_option)
-                selected = _initialized_agent_selection(project_path, ai_assistant)
-                _restore_native_project_skills(project_path, selected)
-            _converge_existing_project_git_files(project_path)
-            _finish_existing_project_convergence(project_path)
-            if not resumed:
-                _check_initialized_command_skills(project_path, selected)
-            _record_release(project_path)
+            report = converge_existing_project(project_path, ai_assistant=ai_assistant, requested_agents=selected_agents_from_option)
         except (OSError, ValueError, AgentConfigError) as exc:
             _console.print(f"[red]Initialization incomplete:[/red] {exc}")
             raise typer.Exit(1) from exc
-        _restore_clone_merge_drivers(project_path)
-        _warn_about_unfinished_missions(project_path)
-        if resumed:
+        if report.resumed:
             raise typer.Exit(0)
         _console.print(
             Panel(
-                _already_initialized_message(stated_empty, selected_agents_from_option),
+                _already_initialized_message(report.stated_empty, selected_agents_from_option),
                 title="[yellow]Already Initialized[/yellow]",
                 border_style="yellow",
                 padding=(1, 2),

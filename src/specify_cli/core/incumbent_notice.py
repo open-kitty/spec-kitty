@@ -1,4 +1,8 @@
-"""``upgrade``'s informational notice: what this release no longer consumes (FR-008, ruling (b)).
+"""The informational notice of the converging step: what this release no longer consumes (FR-008, ruling (b)).
+
+``spec-kitty upgrade`` and ``spec-kitty init`` on an existing project print it (both run
+:func:`specify_cli.cli.commands.init.converge_existing_project`): it is the one place a
+project coming from 3.2.7 learns that Core ignores its old governance files.
 
 Core 4.0.0 no longer reads the files the deleted governance machinery wrote or read
 (the *incumbent governance paths*), nor the template override tier (ruling (b), 20
@@ -14,26 +18,20 @@ compared with any ``init`` seed or judged; it stops nothing, asks nothing, chang
 exit code, writes no file and records no acknowledgement, so a second run lists the
 same paths again.
 
-The notice has three lists:
+The notice has two lists:
 
 * :data:`_INCUMBENT_GOVERNANCE_PATHS` that exist (``.kittify/doctrine/`` included: the
   3.2.7-rc5 releases wrote the project doctrine layer there, ``charter new`` /
   ``charter synthesize``, and the rc6 cutover migration that moved it is retired);
 * files under ``.kittify/overrides/`` the runtime no longer reads (everything except
   ``workflows/``, which ``spec-kitty workflow`` still reads);
-* generated copies left on disk of surfaces Core no longer generates (the copies the
-  consolidated migration could not prove unchanged, so kept);
 
 and fixed text: :data:`_CAVEAT` (RC9 integrity class 1) and, for a run that crosses
-into 4.0.0rc10, :data:`_RELEASE_NOTES` (Mission Types are no longer bundled; ruling (c):
-the withdrawn decision-input mechanism).
+into 4.0.0rc10 (:func:`crosses_into_recorded_definitions`), :data:`_RELEASE_NOTES`
+(Mission Types are no longer bundled; ruling (c): the withdrawn decision-input mechanism).
 
-One part reads more than existence, and only for a run that crosses into 4.0.0rc10: the
-Missions that record no definition, have not landed and have no outstanding work
-(:func:`specify_cli.missions.unfinished.survey_missions`, the same read the in-flight stop
-makes; a Mission just created, with no work packages and no run, is one of them, #8527).
-They pass the stop by the Operator's ruling, but ``next`` and ``accept`` refuse them until
-a definition is recorded, so the notice names them with that remedy.
+The Missions that record no Mission Type definition are not part of this notice: the
+converging step names them itself, with the two ways on.
 """
 
 from __future__ import annotations
@@ -41,10 +39,32 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from packaging.version import InvalidVersion, Version
+
 __all__ = [
     "IncumbentNotice",
     "collect_notice",
+    "crosses_into_recorded_definitions",
 ]
+
+#: The first release that runs a Mission only from its recorded definition and bundles
+#: no Mission Type. A project recorded below it has not seen the release notes yet.
+_RECORDED_DEFINITION_RELEASE = Version("4.0.0rc10")
+
+
+def crosses_into_recorded_definitions(recorded_version: str | None) -> bool:
+    """Whether a project recorded at *recorded_version* is brought across 4.0.0rc10 by this run.
+
+    A version that is missing or does not parse counts as an earlier release (the safe
+    direction: the notes are shown once more rather than never).
+    """
+    if not recorded_version:
+        return True
+    try:
+        return Version(recorded_version) < _RECORDED_DEFINITION_RELEASE
+    except InvalidVersion:
+        return True
+
 
 #: The fixed list (spec Domain Language, data-model.md), plus ``.kittify/doctrine/``
 #: (RC9 integrity class 2, WP10). A trailing ``/`` names a directory.
@@ -60,9 +80,6 @@ _INCUMBENT_GOVERNANCE_PATHS: tuple[str, ...] = (
     ".kittify/glossaries/",
     ".kittify/doctrine/",
 )
-
-#: How a Mission with no recorded definition gets one (FR-010).
-_RECORD_COMMAND = "spec-kitty mission-type record <mission> <definition>"
 
 #: The template override tier ruling (b) retired.
 _OVERRIDES_ROOT = ".kittify/overrides"
@@ -106,15 +123,7 @@ class IncumbentNotice:
 
     governance_paths: tuple[str, ...]
     override_paths: tuple[str, ...]
-    generated_copies: tuple[str, ...]
     release_notes: tuple[str, ...]
-    settled_unlanded_missions: tuple[str, ...] = ()
-    #: The record command this project accepts (governed: no path, Afterimage R2).
-    record_command: str = _RECORD_COMMAND
-
-    @property
-    def lists_paths(self) -> bool:
-        return bool(self.governance_paths or self.override_paths or self.generated_copies)
 
     def lines(self) -> list[str]:
         """Human lines; empty when there is nothing to say."""
@@ -127,17 +136,6 @@ class IncumbentNotice:
                 f"What to do with this material depends on the project; see {_GUIDE}."
             )
             lines.append(_CAVEAT)
-        if self.generated_copies:
-            lines.append("Copies of surfaces Spec Kitty no longer generates are still on disk (an upgrade removes only copies it can prove unchanged):")
-            lines.extend(f"  - {path}" for path in self.generated_copies)
-        if self.settled_unlanded_missions:
-            lines.append(
-                "These Missions have no outstanding work but have not landed, and record no Mission Type definition. "
-                "`spec-kitty next` and `spec-kitty accept` read the recorded definition, so they refuse them "
-                f"(MISSION_DEFINITION_NOT_FOUND) until you record one with `{self.record_command}`. Planning, decisions and "
-                "reopening stay refused for a Mission an earlier release made, so finish it with that release, or start it again:"
-            )
-            lines.extend(f"  - {slug}" for slug in self.settled_unlanded_missions)
         lines.extend(self.release_notes)
         return lines
 
@@ -145,33 +143,18 @@ class IncumbentNotice:
         return {
             "incumbent_governance_paths": list(self.governance_paths),
             "overrides_no_longer_read": list(self.override_paths),
-            "generated_copies_kept": list(self.generated_copies),
             "incumbent_notice_guide": _GUIDE if self.governance_paths or self.override_paths else None,
             "incumbent_notice_caveat": _CAVEAT if self.governance_paths or self.override_paths else None,
             "release_notes": list(self.release_notes),
-            "settled_unlanded_missions": list(self.settled_unlanded_missions),
-            "settled_unlanded_remedy": self.record_command if self.settled_unlanded_missions else None,
         }
 
 
-def collect_notice(project_path: Path, *, crosses_release: bool, include_generated: bool = True) -> IncumbentNotice:
-    """The notice for ``project_path`` (existence only; reads no file's content).
-
-    ``include_generated=False`` leaves the generated copies out: before the upgrade
-    has run (a stop), what it would remove is not yet decided. The settled-but-not-landed
-    Missions are named only for a run that crosses into recorded-definition-only execution.
-    """
-    from specify_cli.core.governance_provider import record_command
-    from specify_cli.missions.unfinished import survey_missions
-    from specify_cli.upgrade.migrations.m_4_0_0_remove_pack_rendered_commands import generated_copies_left
-
+def collect_notice(project_path: Path, *, crosses_release: bool) -> IncumbentNotice:
+    """The notice for ``project_path`` (existence only; reads no file's content)."""
     return IncumbentNotice(
         governance_paths=tuple(path for path in _INCUMBENT_GOVERNANCE_PATHS if _exists(project_path, path)),
         override_paths=_override_files(project_path),
-        generated_copies=tuple(generated_copies_left(project_path)) if include_generated else (),
         release_notes=_RELEASE_NOTES if crosses_release else (),
-        settled_unlanded_missions=survey_missions(project_path).settled_unlanded if crosses_release else (),
-        record_command=record_command(project_path),
     )
 
 

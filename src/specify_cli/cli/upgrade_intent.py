@@ -13,7 +13,7 @@ import click
 
 @dataclass(frozen=True)
 class UpgradeIntent:
-    """Effective routing, prior to target/compatibility validation or bootstrap.
+    """Effective routing, prior to compatibility validation or bootstrap.
 
     ``project`` records the explicit project restriction. ``project_available``
     is supplied by the caller's read-only project resolver; this module does
@@ -22,11 +22,8 @@ class UpgradeIntent:
     """
 
     mode: Literal["preview", "apply", "guidance", "hidden"]
-    representation: Literal["human", "legacy", "full", "outcome", "hidden"]
+    representation: Literal["human", "legacy", "outcome", "hidden"]
     project: bool
-    target: str | None
-    include_worktrees: bool
-    confirm: bool
     conflicts: tuple[str, ...] = ()
     project_required: bool = False
     hidden_options: tuple[tuple[str, object], ...] = ()
@@ -87,28 +84,24 @@ def parse_upgrade_intent(
     """Parse subcommand arguments using the actual upgrade Click command.
 
     No root, eager, parameter or command callback is invoked. Missing/unknown
-    options raise ordinary Click usage errors. WP10 supplies the real command
-    after registering plan-json; this module never registers options itself.
-    Target text remains uninterpreted for the existing target validator.
+    options raise ordinary Click usage errors; this module never registers
+    options itself.
     """
     values, supplied = _parse_values(command, argv)
     project = bool(values.get("project"))
     cli = bool(values.get("cli"))
-    full = bool(values.get("plan_json"))
     json_output = bool(values.get("json_output"))
-    preview = full or bool(values.get("dry_run")) or (project and json_output)
+    preview = bool(values.get("dry_run"))
     hidden_names = ("agent_check", "agent_choice", "agent_latest")
     hidden = tuple((name, values[name]) for name in hidden_names if values.get(name))
     presentation = {"json_output", "verbose", "no_nag", *hidden_names}
     standalone_hidden = bool(hidden) and not (supplied - presentation)
-    guidance = cli or (not project_available and not project and not full and not standalone_hidden)
+    guidance = cli or (not project_available and not project and not standalone_hidden)
     conflicts: list[str] = []
     if cli and project:
         conflicts.append("--cli and --project are mutually exclusive")
-    if full and cli:
-        conflicts.append("--plan-json and --cli are mutually exclusive")
-    if hidden and (preview or guidance):
-        conflicts.append("Hidden agent operations cannot accompany upgrade preview or guidance")
+    if hidden and (preview or guidance or project):
+        conflicts.append("Hidden agent operations cannot accompany a project run, a preview or guidance")
     mode: Literal["preview", "apply", "guidance", "hidden"] = "apply"
     if standalone_hidden:
         mode = "hidden"
@@ -116,23 +109,15 @@ def parse_upgrade_intent(
         mode = "guidance"
     elif preview:
         mode = "preview"
-    representation: Literal["human", "legacy", "full", "outcome", "hidden"] = "human"
-    if full:
-        representation = "full"
-    elif mode == "hidden":
+    representation: Literal["human", "legacy", "outcome", "hidden"] = "human"
+    if mode == "hidden":
         representation = "hidden" if json_output else "human"
     elif json_output:
-        representation = "legacy" if mode in {"preview", "guidance"} else "outcome"
-    target = values.get("target")
-    if target is not None and not isinstance(target, str):
-        raise _click_of(command)[1].BadParameter("Upgrade target definition must produce text", param_hint="--target")
+        representation = "legacy" if mode == "guidance" else "outcome"
     return UpgradeIntent(
         mode,
         representation,
         project,
-        target,
-        not bool(values.get("no_worktrees")),
-        not (bool(values.get("yes")) or bool(values.get("force"))),
         tuple(conflicts),
         project and not project_available,
         hidden,
