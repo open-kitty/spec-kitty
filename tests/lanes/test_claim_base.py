@@ -20,6 +20,7 @@ from specify_cli.lanes.claim_base import (
     read_claim_base,
     record_claim_base,
 )
+from tests._support.landing import LANDED
 from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.fast, pytest.mark.git_repo]
@@ -349,6 +350,7 @@ def _txn_transition(repo: Path, to_lane: str, *, force: bool = False) -> None:
             force=force,
             reason="claim-base wiring test" if force else None,
             evidence=_approval_evidence() if to_lane in ("approved", "done") else None,
+            incorporation=LANDED if to_lane == "done" else None,
         ),
     )
 
@@ -405,6 +407,7 @@ def _primary_fallback_transition(repo: Path, feature_dir: Path, mission_slug: st
             force=force,
             reason="claim-base wiring test" if force else None,
             evidence=_approval_evidence() if to_lane in ("approved", "done") else None,
+            incorporation=LANDED if to_lane == "done" else None,
         ),
     )
 
@@ -547,6 +550,7 @@ def _coord_fallback_transition(repo: Path, to_lane: str, *, force: bool = False)
                 force=force,
                 reason="claim-base wiring test" if force else None,
                 evidence=_approval_evidence() if to_lane in ("approved", "done") else None,
+                incorporation=LANDED if to_lane == "done" else None,
             ),
         )
 

@@ -182,7 +182,7 @@ from tests.specify_cli.cli.commands.agent.test_tasks_ports import (
     FakeGitOps,
     FakeRender,
 )
-from tests._support.mission_definition import foundation_lifecycle, record_with_edges
+from tests._support.mission_definition import foundation_lifecycle, record_with_edges, record_without_land
 
 #: The lifecycle these moves are decided by: the foundation work-package lifecycle the pinned software-dev records.
 LIFECYCLE = foundation_lifecycle()
@@ -276,6 +276,7 @@ def _seed_fixture(
     *,
     old_lane: str,
     seed_rejected_cycle: bool,
+    declares_land: bool = True,
 ) -> Path:
     """Real git repo + WP + status-event seed shared by every matrix cell.
 
@@ -290,6 +291,8 @@ def _seed_fixture(
     _init_repo(repo)
     feature_dir, _wp_file = _build_wp_file(repo, mission, wp_id)
     _write_lanes_json(feature_dir, mission, wp_id)
+    if not declares_land:
+        record_without_land(feature_dir)
     subprocess.run(["git", "add", "-A"], cwd=repo, check=True, capture_output=True)
     subprocess.run(["git", "commit", "-m", "seed"], cwd=repo, check=True, capture_output=True)
     _unprotect_main(repo)
@@ -564,7 +567,14 @@ def test_durability_matrix_cell(tmp_path: Path, cell: _MatrixCell, capsys: pytes
     scenario, topology, auto_commit = cell
     repo = tmp_path
     seed_rejected = scenario.verdict == "approved"
-    feature_dir = _seed_fixture(repo, _MISSION, _WP_ID, old_lane="in_review", seed_rejected_cycle=seed_rejected)
+    feature_dir = _seed_fixture(
+        repo,
+        _MISSION,
+        _WP_ID,
+        old_lane="in_review",
+        seed_rejected_cycle=seed_rejected,
+        declares_land=scenario.target_lane != "done",  # a declared ``land`` is consolidation's move, not move-task's
+    )
     wp_dir = _wp_dir(repo, _MISSION, _WP_ID)
     skip_target_branch_commit = topology == "coord_protected"
     expected_durable = auto_commit  # #7861: the protected-primary flag no longer suppresses the review-cycle commit
