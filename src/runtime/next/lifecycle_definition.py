@@ -1082,10 +1082,6 @@ class MissionWork:
     def step(self, step_id: str) -> StepWork | None:
         return next((step for step in self.steps if step.id == step_id), None)
 
-    @property
-    def iterates_work_packages(self) -> bool:
-        return any(step.moves_work_packages for step in self.steps)
-
     def moves_work_packages(self, step_id: str | None) -> bool:
         """Whether ``step_id`` names a step that declares moves."""
         step = self.step(step_id) if step_id else None

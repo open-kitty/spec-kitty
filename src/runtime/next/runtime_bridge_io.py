@@ -791,7 +791,6 @@ class RuntimeAcceptanceFacts:
     """Read-only facts from a mission's existing run and frozen workflow."""
 
     mission_family: str
-    wp_driven: bool
     step_ids: tuple[str, ...]
     completed_step_ids: tuple[str, ...]
     issued_step_id: str | None
@@ -825,12 +824,12 @@ def read_runtime_acceptance_facts(repo_root: Path, mission_slug: str, *, mission
     recorded = _record.recorded_run_rows(repo_root, mission_slug, mission_id=mission_id)
     run_dir = _resolve_run_dir_for_mission(repo_root, mission_slug, mission_id=mission_id)
     if run_dir is not None and not _cache_behind_record(run_dir, recorded, mission_slug, repo_root):
-        return _acceptance_facts_from_run(run_dir, mission_slug, repo_root)
+        return _acceptance_facts_from_run(run_dir, mission_slug)
     if not recorded:
         return None
     run_ref, store = _start_ephemeral_query_run(mission_slug, repo_root)
     try:
-        return _acceptance_facts_from_run(Path(run_ref.run_dir), mission_slug, repo_root)
+        return _acceptance_facts_from_run(Path(run_ref.run_dir), mission_slug)
     finally:
         remove_tool_owned_tree(store, tool_root=store, reason="ephemeral acceptance run store", best_effort=True)
 
@@ -849,7 +848,7 @@ def _cache_behind_record(run_dir: Path, recorded: list[tuple[str, dict[str, Any]
     return cache_against_record(run_dir, recorded, template) == "rebuild"
 
 
-def _acceptance_facts_from_run(run_dir: Path, mission_slug: str, repo_root: Path) -> RuntimeAcceptanceFacts:
+def _acceptance_facts_from_run(run_dir: Path, mission_slug: str) -> RuntimeAcceptanceFacts:
     from kernel.content_digest import sha256_digest
     from runtime.next import runtime_bridge_engine as engine
 
@@ -868,28 +867,12 @@ def _acceptance_facts_from_run(run_dir: Path, mission_slug: str, repo_root: Path
     linear_done = snapshot.position is None and bool(step_ids) and set(step_ids) <= set(completed) and snapshot.issued_step_id is None
     return RuntimeAcceptanceFacts(
         mission_family=snapshot.mission_key,
-        wp_driven=_run_iterates_work_packages(repo_root, mission_slug),
         step_ids=step_ids,
         completed_step_ids=completed,
         issued_step_id=snapshot.issued_step_id,
         blocked_reason=snapshot.blocked_reason,
         reached_end=snapshot.position == END or linear_done,
     )
-
-
-def _run_iterates_work_packages(repo_root: Path, mission_slug: str) -> bool:
-    """Whether a run's Mission iterates Work Packages: some step of its recorded definition declares moves.
-
-    Read from the Mission's recorded definition. A Mission that recorded none is refused by
-    name (``MISSION_DEFINITION_NOT_FOUND``), and an unreadable record by its own code: there
-    is no reading of a Mission's Work Packages without its definition (FR-005).
-    """
-    from runtime.next.lifecycle_definition import mission_work
-
-    definition = recorded_definition(repo_root, mission_slug)
-    if definition is None:
-        raise MissionDefinitionNotFoundError(f"Mission {mission_slug!r} records no mission-type definition; its acceptance facts cannot be read.")
-    return mission_work(definition).iterates_work_packages
 
 
 def mission_accepted_at(primary_metadata_dir: Path) -> str | None:

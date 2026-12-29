@@ -37,6 +37,7 @@ from specify_cli.missions._read_path_resolver import (
 )
 from specify_cli.status import claim_policy_metadata, start_implementation_status, wp_snapshot_state
 from specify_cli.status.models import Lane, StatusEvent
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -160,6 +161,7 @@ def _build_mission(root: Path, *, coordination: bool) -> Path:
     else:
         meta["topology"] = "lanes"
     (feature_dir / "meta.json").write_text(json.dumps(meta) + "\n", encoding="utf-8")
+    ensure_recorded_lifecycle(feature_dir)
     (feature_dir / "tasks" / "WP01.md").write_text(_WP_FILE, encoding="utf-8")
     (feature_dir / "tasks.md").write_text(
         "# Tasks\n\n## WP01 Shadow WP01\n\n- [x] T001 subtask for WP01\n- [x] T002 subtask for WP01\n",

@@ -1,7 +1,7 @@
 """Accept artifact-producing workflows through their existing frozen runtime.
 
 The ordinary WP acceptance path is unchanged. This branch is only selected
-when the recorded runtime has no WP-iteration step and no WP task files.
+when the recorded definition gives the Mission no Work Packages and it has no WP task files.
 """
 
 from __future__ import annotations
@@ -70,7 +70,7 @@ def collect_non_wp_runtime_facts(
         code = getattr(exc, "error_code", None)
         detail = f" ({code}: {exc})" if code else ""
         raise AcceptanceError(f"Cannot read canonical mission runtime for acceptance{detail}; no state was changed") from exc
-    if facts is None or facts.wp_driven:
+    if facts is None:
         return None
     wp_homes = {feature_dir, status_feature_dir, wp_tasks_dir}
     if any(next((home / "tasks").glob("WP*.md"), None) is not None for home in wp_homes):

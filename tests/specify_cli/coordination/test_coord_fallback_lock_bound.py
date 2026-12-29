@@ -37,6 +37,7 @@ from specify_cli.status.locking import (
     feature_status_lock_path,
 )
 from specify_cli.status.models import Lane, StatusEvent, TransitionRequest
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -68,6 +69,7 @@ def repo(tmp_path: Path) -> Path:
         "coordination_branch": COORD_BRANCH,
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta) + "\n", encoding="utf-8")
+    ensure_recorded_lifecycle(feature_dir)
     _git(r, "add", "kitty-specs")
     _git(r, "commit", "-q", "-m", "seed mission")
     _git(r, "branch", COORD_BRANCH)

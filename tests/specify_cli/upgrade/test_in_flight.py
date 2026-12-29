@@ -311,7 +311,6 @@ def test_a_mission_without_work_packages_stops_only_on_unfinished_runtime_activi
             return None
         complete = RuntimeAcceptanceFacts(
             mission_family="research",
-            wp_driven=False,
             step_ids=("specify", "plan"),
             completed_step_ids=("specify", "plan"),
             issued_step_id=None,

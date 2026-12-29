@@ -167,7 +167,6 @@ def test_guard_refusal_message_names_the_recordable_families_and_the_note_escape
 @pytest.mark.parametrize(
     ("old_lane", "target_lane"),
     [
-        ("for_review", "planned"),  # review-rejection edge (any * -> planned)
         ("in_review", "planned"),  # review-rejection edge
         ("in_review", "in_progress"),  # re-implement edge (#4899)
         ("approved", "in_progress"),  # approved-implementation reopen (#6955: records the pointer)

@@ -52,6 +52,7 @@ import specify_cli.status  # noqa: F401  # import-order guard
 from specify_cli.cli.commands.consolidate import consolidate as merge
 from tests.consolidation.executor_family import patch_executor_family
 from tests._meta_write_support import ACCEPTED_META_FIELDS
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox]
 
@@ -121,6 +122,7 @@ def _write_meta(feature_dir: Path, mission_slug: str, *, purpose: str) -> None:
         "purpose_context": purpose,
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    ensure_recorded_lifecycle(feature_dir)
 
 
 def _write_wp_file(feature_dir: Path, wp_id: str, owned_files: tuple[str, ...]) -> None:

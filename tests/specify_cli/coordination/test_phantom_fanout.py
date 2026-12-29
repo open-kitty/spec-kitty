@@ -46,6 +46,7 @@ from tests.specify_cli.coordination.test_status_transition import (
     _request,
     _seed_planned_on_coord,
 )
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -69,6 +70,7 @@ def repo(tmp_path: Path) -> Path:
     feature_dir.mkdir(parents=True)
     meta = {"mission_slug": MISSION_SLUG, "mission_id": MISSION_ID, "mid8": MID8, "coordination_branch": COORD_BRANCH}
     (feature_dir / "meta.json").write_text(json.dumps(meta) + "\n", encoding="utf-8")
+    ensure_recorded_lifecycle(feature_dir)
     _git(repo_root, "add", "kitty-specs")
     _git(repo_root, "commit", "-q", "-m", "seed mission")
     _git(repo_root, "branch", COORD_BRANCH)

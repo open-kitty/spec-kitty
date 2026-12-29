@@ -23,7 +23,7 @@ from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.status.models import Lane, StatusEvent
 from tests._support.status_seed import seed_status_event
 from tests.mocked_env import setup_mocked_env
-from tests._support.mission_definition import record_mission_type
+from tests._support.mission_definition import ensure_recorded_lifecycle, record_mission_type
 
 pytestmark = pytest.mark.fast
 
@@ -133,6 +133,7 @@ def _build_wp_file(tmp_path: Path, mission_slug: str, wp_id: str, lane: str = "p
         f"---\n\n# {wp_id}\n\n## Activity Log\n",
         encoding="utf-8",
     )
+    ensure_recorded_lifecycle(feature_dir)
     return feature_dir
 
 
@@ -624,6 +625,7 @@ class TestTypedFrontmatterMigration:
         feature_dir = tmp_path / "kitty-specs" / mission_slug
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
+        ensure_recorded_lifecycle(feature_dir)
         (tmp_path / ".kittify").mkdir(exist_ok=True)
 
         # tasks.md with WP02 depending on WP01
@@ -681,6 +683,7 @@ class TestTypedFrontmatterMigration:
         feature_dir = tmp_path / "kitty-specs" / mission_slug
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
+        ensure_recorded_lifecycle(feature_dir)
         (tmp_path / ".kittify").mkdir(exist_ok=True)
 
         # tasks.md says WP02 depends on WP01
@@ -724,6 +727,7 @@ class TestTypedFrontmatterMigration:
         feature_dir = tmp_path / "kitty-specs" / mission_slug
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
+        ensure_recorded_lifecycle(feature_dir)
         (tmp_path / ".kittify").mkdir(exist_ok=True)
 
         # tasks.md with no dependency info. WP03 is a real WP in the graph so
@@ -783,6 +787,7 @@ class TestTypedFrontmatterMigration:
         feature_dir = tmp_path / "kitty-specs" / mission_slug
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
+        ensure_recorded_lifecycle(feature_dir)
         (tmp_path / ".kittify").mkdir(exist_ok=True)
         record_mission_type(feature_dir, "software-dev")
 

@@ -7,7 +7,8 @@ persisted ``force`` bit is now honest per edge rather than blanket-``True``:
 - ``in_progress -> planned`` / ``approved -> planned``: force-**free** with the
   ``--review-feedback-file`` evidence threaded (FR-015, WP02's two plan-reachable
   edges).
-- ``for_review -> planned``: force stays ``True`` (genuine — no FSM backward edge).
+- ``for_review -> planned``: not an edge of the recorded lifecycle; ``move-task`` refuses it
+  (``test_recorded_lifecycle_legality.py``).
 - ``in_review -> planned``: force stays ``True`` in the WP02 window (needs a
   structured ``review_result`` that only WP06 threads).
 - FR-008 (d): the forward control ``planned → claimed`` does NOT
@@ -235,7 +236,6 @@ class TestReviewRejectionFamily:
         [
             ("in_review", "backward rewind: in_review -> planned", True),
             ("approved", "backward rewind: approved -> planned", True),
-            ("for_review", "backward rewind: for_review -> planned", True),
             ("in_progress", "backward rewind: in_progress -> planned", True),
         ],
     )

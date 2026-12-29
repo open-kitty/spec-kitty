@@ -53,7 +53,8 @@ from tests import _click_universe as typer_click
 from tests._support.status_seed import seed_status_event
 from tests.mocked_env import setup_mocked_env
 from tests.utils import run
-from tests._support.mission_definition import record_mission_type, write_definition
+from tests.lane_test_utils import commit_lane_implementation, write_single_lane_manifest
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = pytest.mark.fast
 
@@ -1516,16 +1517,20 @@ def _init_real_git_mission_repo(tmp_path: Path, mission_slug: str) -> tuple[Path
     feature_dir, wp01_file = _build_wp_file(tmp_path, mission_slug, "WP01")
     if not (feature_dir / "meta.json").exists():
         # Recorded: placement refuses a write for a Mission folder nothing records (#8176).
-        meta = {"mission_slug": mission_slug, "mission_id": "01KXFXTR000000000000000000", "target_branch": "main", "topology": "single_branch"}
+        meta = {"mission_slug": mission_slug, "mission_id": "01KXFXTR000000000000000000", "target_branch": "main", "topology": "lanes"}
         (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
-    # FR-003: the Mission records the definition it was created from. The meta names no
-    # Mission Type, which the base revision treated as not code-producing; the recorded
-    # definition keeps that (no work-package step), so no lane worktree check applies.
-    plain = write_definition(tmp_path / ".kittify" / "mission-types" / "plain", "plain", ("specify",))
-    record_mission_type(feature_dir, source=plain)
+    record_mission_type(feature_dir)
     run(["git", "add", "."], cwd=tmp_path)
     run(["git", "commit", "-m", "init"], cwd=tmp_path)
     return feature_dir, wp01_file
+
+
+def _implement_wp01_on_its_lane(tmp_path: Path, feature_dir: Path) -> None:
+    """WP01's lane as finalize-tasks and ``implement`` leave it: a manifest, and its change on the lane branch."""
+    write_single_lane_manifest(feature_dir, wp_ids=("WP01",))
+    run(["git", "add", "."], cwd=tmp_path)
+    run(["git", "commit", "-m", "finalize"], cwd=tmp_path)
+    commit_lane_implementation(tmp_path, feature_dir, path="src/wp01/a.py")
 
 
 def _commit_tracked_wp_dir(repo_root: Path, feature_dir: Path, wp_dir_name: str) -> Path:
@@ -1574,6 +1579,7 @@ def test_move_task_ignores_other_wp_residue_regardless_of_shape(tmp_path: Path) 
     """
     mission_slug = "test-ownership-cross-wp"
     feature_dir, _wp01_file = _init_real_git_mission_repo(tmp_path, mission_slug)
+    _implement_wp01_on_its_lane(tmp_path, feature_dir)
     _seed_wp_event(feature_dir, "WP01", "in_progress")
 
     # Commit BOTH WP02's and WP03's ancestor directories before adding any
@@ -1690,6 +1696,7 @@ def test_move_task_to_approved_ignores_other_wp_uncommitted_review_cycle_dir(
     """
     mission_slug = "test-ownership-approved-cross-wp"
     feature_dir, _wp01_file = _init_real_git_mission_repo(tmp_path, mission_slug)
+    _implement_wp01_on_its_lane(tmp_path, feature_dir)
     _seed_wp_event(feature_dir, "WP01", "in_progress")
     _seed_snapshot_agent(feature_dir, "WP01", "testbot")
 

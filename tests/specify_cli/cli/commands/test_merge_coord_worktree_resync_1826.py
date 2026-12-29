@@ -69,6 +69,7 @@ from specify_cli.consolidation.config import MergeStrategy
 from tests.consolidation.executor_family import patch_executor_family
 from tests.terminus.conftest import implementer_claim_events, pin_planning_commit
 from tests._meta_write_support import ACCEPTED_META_FIELDS
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.git_repo, pytest.mark.non_sandbox]
 
@@ -154,6 +155,7 @@ def _write_meta(feature_dir: Path) -> None:
         "purpose_context": "unattended merge must survive >1 ref advance",
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    ensure_recorded_lifecycle(feature_dir)
 
 
 def _write_manifest(feature_dir: Path) -> LanesManifest:

@@ -26,6 +26,7 @@ import pytest
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.tasks import app as tasks_app
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.git_repo]
 
@@ -82,6 +83,7 @@ def _seed_cyclic_mission(repo: Path) -> str:
         ),
         encoding="utf-8",
     )
+    ensure_recorded_lifecycle(feature_dir)
     (feature_dir / "spec.md").write_text(
         "# Spec\n\n## Functional Requirements\n\n- **FR-001**: First requirement.\n",
         encoding="utf-8",

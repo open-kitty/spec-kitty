@@ -35,6 +35,7 @@ from specify_cli.coordination import status_transition as st
 from specify_cli.coordination.status_service import EventLogWriteContract, append_event_stream_log
 from specify_cli.status.emit import emit_status_transition
 from specify_cli.status.models import Lane, StatusEvent, TransitionRequest
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -68,6 +69,7 @@ def lanes_repo(tmp_path: Path) -> tuple[Path, Path]:
         json.dumps({"mission_slug": MISSION_SLUG, "mission_id": MISSION_ID, "topology": "lanes", "target_branch": "main"}) + "\n",
         encoding="utf-8",
     )
+    ensure_recorded_lifecycle(feature_dir)
     append_event_stream_log(
         EventLogWriteContract.primary_checkout_append(feature_dir),
         [

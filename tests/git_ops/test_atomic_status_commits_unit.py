@@ -30,7 +30,7 @@ from specify_cli.cli.commands.agent.tasks import (
 )
 from specify_cli.coordination.commit_router import CommitRouterResult
 from tests._support.mission_definition import record_mission_type
-from tests.lane_test_utils import write_single_lane_manifest
+from tests.lane_test_utils import commit_lane_implementation, write_single_lane_manifest
 
 
 def _committed_result(ref: str = "main") -> CommitRouterResult:
@@ -540,17 +540,9 @@ Test content.
         )
         # The lane finalize-tasks records, with the implementation commit for_review counts.
         write_single_lane_manifest(feature_dir, wp_ids=("WP01",), target_branch="status-test")
-        (repo / "src").mkdir()
-        (repo / "src" / "a.py").write_text("x = 1\n", encoding="utf-8")
-        for args in (
-            ("add", "kitty-specs"),
-            ("commit", "-m", "Finalize tasks"),
-            ("checkout", "-b", "kitty/mission-017-test-feature-lane-a"),
-            ("add", "src"),
-            ("commit", "-m", "Implement WP01"),
-            ("checkout", "status-test"),
-        ):
+        for args in (("add", "kitty-specs"), ("commit", "-m", "Finalize tasks")):
             subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+        commit_lane_implementation(repo, feature_dir, path="src/a.py")
         return repo
 
     @patch("specify_cli.cli.commands.agent.tasks.locate_project_root")

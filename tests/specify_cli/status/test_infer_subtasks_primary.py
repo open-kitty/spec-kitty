@@ -32,6 +32,7 @@ from typer.testing import CliRunner
 from specify_cli.cli.commands.agent.tasks_shared import _check_unchecked_subtasks
 from specify_cli.cli.commands.agent.status import app
 from tests._support.status_seed import seed_status_rows
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -164,6 +165,7 @@ def _build_coord_mission(
         ),
         encoding="utf-8",
     )
+    ensure_recorded_lifecycle(primary_dir)
     if tasks_md_body is not None:
         (primary_dir / "tasks.md").write_text(tasks_md_body, encoding="utf-8")
     if roster is not None:
@@ -393,6 +395,7 @@ def _build_flat_mission(
         json.dumps({"mission_id": mission_id, "mission_slug": slug, "topology": "single_branch"}),
         encoding="utf-8",
     )
+    ensure_recorded_lifecycle(primary_dir)
     _write_roster(primary_dir, "WP01", roster)
     seed_status_rows(
         primary_dir,

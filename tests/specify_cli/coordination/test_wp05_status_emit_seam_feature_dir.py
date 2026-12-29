@@ -25,6 +25,7 @@ import pytest
 from specify_cli.coordination import status_transition as st
 from specify_cli.coordination.status_service import EventLogWriteContract, append_event_stream_log
 from specify_cli.status.models import Lane, StatusEvent, TransitionRequest
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytest_plugins = ("tests.conftest_fanout_sink",)
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
@@ -62,6 +63,7 @@ def coord_repo(tmp_path: Path) -> Path:
         + "\n",
         encoding="utf-8",
     )
+    ensure_recorded_lifecycle(feature_dir)
     _git(repo, "add", "kitty-specs")
     _git(repo, "commit", "-q", "-m", "seed mission")
     _git(repo, "branch", _COORD_BRANCH)

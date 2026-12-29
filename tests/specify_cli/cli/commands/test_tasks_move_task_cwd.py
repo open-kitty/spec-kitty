@@ -84,9 +84,11 @@ from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.tasks import app
 from specify_cli.core.paths import is_worktree_context
+from specify_cli.lanes.claim_base import record_claim_base
 from specify_cli.status.models import Lane, StatusEvent
-from tests._support.mission_definition import record_mission_type
+from tests._support.mission_definition import pinned_with_work_packages, record_mission_type
 from tests._support.status_seed import seed_status_event
+from tests.lane_test_utils import write_single_lane_manifest
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -323,7 +325,7 @@ _LEGACY_LANE_BRANCH = f"kitty/mission-{_LEGACY_MISSION_SLUG}-{_LEGACY_MID8}-lane
 # to primary). Using literally "main" here would be a degenerate edge case
 # (a mission created directly off main) that collides with the protected-
 # branch guard for an unrelated reason -- not what this fixture exists to pin.
-_LEGACY_TARGET_BRANCH = f"mission/{_LEGACY_MISSION_SLUG}"
+_LEGACY_TARGET_BRANCH = f"kitty/mission-{_LEGACY_MISSION_SLUG}"
 
 
 def _build_stale_worktree_mission(root: Path) -> tuple[Path, Path]:
@@ -378,7 +380,7 @@ def _build_stale_worktree_mission(root: Path) -> tuple[Path, Path]:
         ),
         encoding="utf-8",
     )
-    record_mission_type(feature_dir, "research")
+    record_mission_type(feature_dir, "research", source=pinned_with_work_packages(root / "research", "research"))
     (feature_dir / "tasks" / "WP01-fixture.md").write_text(
         "---\n"
         "work_package_id: WP01\n"
@@ -413,6 +415,8 @@ def _build_stale_worktree_mission(root: Path) -> tuple[Path, Path]:
             execution_mode="worktree",
         ),
     )
+    # Its one lane, as finalize-tasks writes it for ``single_branch``: the write checkout's own branch.
+    write_single_lane_manifest(feature_dir, lane_id="lane-planning", target_branch=_LEGACY_TARGET_BRANCH)
     _git(repo_root, "add", ".")
     _git(repo_root, "commit", "-q", "-m", "fixture: fork point, WP01 planned")
 
@@ -447,6 +451,10 @@ def _build_stale_worktree_mission(root: Path) -> tuple[Path, Path]:
                 execution_mode="worktree",
             ),
         )
+    # What the claim records, and the implementation committed after it.
+    record_claim_base(repo_root, repo_root, _LEGACY_MISSION_SLUG, "WP01")
+    (repo_root / "src" / "wp01").mkdir(parents=True)
+    (repo_root / "src" / "wp01" / "a.py").write_text("x = 1\n", encoding="utf-8")
     _git(repo_root, "add", ".")
     _git(repo_root, "commit", "-q", "-m", "fixture: advance to in_progress on primary")
 

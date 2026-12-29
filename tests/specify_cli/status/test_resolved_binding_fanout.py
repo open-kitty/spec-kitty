@@ -41,6 +41,7 @@ from specify_cli.status import emit as emit_mod
 from specify_cli.status.emit import _build_resolved_actor, emit_status_transition
 from specify_cli.status.models import InnerStateChanged, Lane, StatusEvent, WPInnerStateDelta
 from specify_cli.status.reducer import materialize_snapshot
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.fast, pytest.mark.unit]
 
@@ -70,6 +71,7 @@ def _make_feature_dir(root: Path) -> Path:
         json.dumps({"mission_id": _MISSION_ID, "mission_slug": _MISSION_SLUG}),
         encoding="utf-8",
     )
+    ensure_recorded_lifecycle(feature_dir)
     return feature_dir
 
 

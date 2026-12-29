@@ -24,6 +24,7 @@ from specify_cli.consolidation.state import ConsolidationState
 from specify_cli.consolidation import (
     phase_teardown,
 )
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -81,6 +82,7 @@ def repo_root_repo(tmp_path: Path) -> Path:
         + "\n",
         encoding="utf-8",
     )
+    ensure_recorded_lifecycle(feature_dir)
     (feature_dir / "tasks" / "WP01-test.md").write_text(
         "---\nwork_package_id: WP01\ntitle: Code change\nexecution_mode: code_change\nowned_files:\n- src/**\n---\n\nBody.\n",
         encoding="utf-8",

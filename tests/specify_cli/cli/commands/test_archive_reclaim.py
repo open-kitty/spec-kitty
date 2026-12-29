@@ -257,7 +257,7 @@ def test_reclaim_refuses_a_landing_without_a_recorded_coordination_tip(archived_
 
 def test_reclaim_refuses_a_mission_without_coordination_topology(tmp_path: Path) -> None:
     mission = _init_fixture_repo(tmp_path, mid8="01M4041S", slug="solo-01M4041S", target_branch="main")
-    mission.feature_dir.mkdir(parents=True)
+    mission.feature_dir.mkdir(parents=True, exist_ok=True)
     meta = {
         "mission_slug": mission.slug,
         "mission_id": mission.mission_id,

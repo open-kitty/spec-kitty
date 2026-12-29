@@ -26,6 +26,7 @@ from specify_cli.status import claim_policy_metadata, start_implementation_statu
 from specify_cli.status.models import Lane, StatusEvent
 from tests._support.ansi import strip_ansi
 from tests.status.conftest import seed_wp_to_planned
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = pytest.mark.fast
 
@@ -62,6 +63,7 @@ def feature_dir(tmp_path: Path) -> Path:
         ),
         encoding="utf-8",
     )
+    ensure_recorded_lifecycle(fd)
     tasks_dir = fd / "tasks"
     tasks_dir.mkdir()
     (tasks_dir / "WP01-test-task.md").write_text(
@@ -285,6 +287,7 @@ def _gate_build_mission(repo: Path) -> Path:
         + "\n",
         encoding="utf-8",
     )
+    ensure_recorded_lifecycle(feature_dir)
     (feature_dir / "tasks" / "WP01.md").write_text(_GATE_WP_FILE, encoding="utf-8")
     (feature_dir / "tasks.md").write_text(
         "# Tasks\n\n## WP01 Test WP01\n\n- [x] T001 subtask for WP01\n- [x] T002 subtask for WP01\n",

@@ -20,10 +20,11 @@ from typing import Any
 import pytest
 import typer
 
-from mission_runtime import ActionContextError
+from mission_runtime import ActionContextError, MissionArtifactKind
 from specify_cli.cli.commands.agent import tasks, tasks_move_task, workflow
 from specify_cli.cli.commands.agent.tasks_move_task import _MoveTaskState
 from specify_cli.status import Lane
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -111,6 +112,8 @@ def _install(monkeypatch: pytest.MonkeyPatch, h: Harness) -> None:
 @pytest.fixture
 def harness(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Harness:
     h = Harness(tmp=tmp_path, project_root=tmp_path / "checkout")
+    # The Mission directory the fake placement seam reads: it records a definition, as a real one does.
+    record_mission_type(tmp_path / "primary" / str(MissionArtifactKind.WORK_PACKAGE_TASK))
     _install(monkeypatch, h)
     return h
 

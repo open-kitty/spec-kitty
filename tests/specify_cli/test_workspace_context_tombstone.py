@@ -37,6 +37,7 @@ from specify_cli.consolidation.state import ConsolidationState
 from specify_cli.status.models import Lane, StatusEvent, TransitionRequest
 from specify_cli.consolidation import phase_teardown
 from tests.consolidation.executor_family import patch_executor_family
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 # The cancel-hook tests drive real git via subprocess (``_git`` helper), so the
 # file carries the ``git_repo`` marker at module level (Rule 1 of
@@ -111,6 +112,7 @@ def _build_coord_repo(tmp_path: Path, *, lane_wp_ids: list[str], with_lanes_json
         + "\n",
         encoding="utf-8",
     )
+    ensure_recorded_lifecycle(feature_dir)
     if with_lanes_json:
         (feature_dir / "lanes.json").write_text(json.dumps(_lanes_json_dict(lane_wp_ids)) + "\n", encoding="utf-8")
     _git(r, "add", "kitty-specs")
