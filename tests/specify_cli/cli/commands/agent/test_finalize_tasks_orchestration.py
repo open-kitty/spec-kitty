@@ -88,7 +88,7 @@ def _install(monkeypatch: pytest.MonkeyPatch, h: Harness) -> None:
         dep_resolution="deps",
     )
     own_gates = SimpleNamespace(
-        state="state",
+        state=SimpleNamespace(unrecorded_rows=[]),
         tasks_md_stale=False,
         wp_frontmatters={"WP01": "fm"},
         eligibility=SimpleNamespace(eligible_wp_ids=["WP01"], all_canceled=False),

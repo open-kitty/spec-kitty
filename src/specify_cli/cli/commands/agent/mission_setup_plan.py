@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import contextlib
 from dataclasses import dataclass
-import logging
 from pathlib import Path
 import shutil
 from collections.abc import Mapping, Sequence
@@ -50,6 +49,7 @@ from runtime.next.mission_definition import frozen_definition
 from specify_cli.requirement_mapping import RequirementKinds
 from specify_cli.core.paths import read_target_branch_from_meta
 
+from specify_cli.cli.commands.agent.unrecorded_rows import note_unrecorded_rows
 from specify_cli.cli.commands.agent.mission_branch_context import (
     _inject_branch_contract,
     resolve_planning_checkout_verdict,
@@ -74,8 +74,6 @@ def _emit_json(payload: dict[str, object]) -> None:
 
     _mission._emit_json(payload)
 
-
-logger = logging.getLogger(__name__)
 
 SETUP_PLAN_COMMAND_NAME = "spec-kitty agent mission setup-plan"
 PROJECT_ROOT_NOT_FOUND = "Could not locate project root"
@@ -737,8 +735,12 @@ def _emit_spec_plan_phase_events(
     repo_root: Path,
     *,
     owned: OwnedCheckout | None = None,
+    json_output: bool = False,
+    unrecorded: list[dict[str, object]] | None = None,
 ) -> None:
-    """Record SpecifyCompleted + PlanStarted on the Mission's ledger (issue #1067). Best-effort, as before.
+    """Record SpecifyCompleted + PlanStarted on the Mission's ledger (issue #1067).
+
+    Non-blocking: a refusal is reported (added to *unrecorded*, and printed without ``--json``).
 
     *planning_dir* is the Mission's PRIMARY directory (its ``meta.json`` addresses the ledger and its
     recorded definition names the rows'); an owned run reaches the services for ``owned.repository_root``.
@@ -749,7 +751,6 @@ def _emit_spec_plan_phase_events(
     try:
         from specify_cli.status import (
             artifact_phase_fact,
-            is_missing_ledger_refusal,
             record_lifecycle_facts_once,
             SPECIFY_COMPLETED,
             PLAN_STARTED,
@@ -770,9 +771,9 @@ def _emit_spec_plan_phase_events(
             actor=SETUP_PLAN_COMMAND_NAME,
         )
     except Exception as _phase_exc:  # noqa: BLE001
-        if is_missing_ledger_refusal(_phase_exc):
-            raise
-        logger.debug("Lifecycle phase emission skipped: %s", _phase_exc)
+        note_unrecorded_rows(
+            unrecorded, _phase_exc, ["SpecifyCompleted", "PlanStarted"], command=SETUP_PLAN_COMMAND_NAME, mission_slug=mission_slug, json_output=json_output
+        )
 
 
 def _generic_error_payload(exc: Exception) -> dict[str, object]:
@@ -801,6 +802,7 @@ def _commit_plan_if_substantive(
     plan_template: Path | None,
     planning_dir: Path,
     owned: OwnedCheckout | None = None,
+    unrecorded: list[dict[str, object]] | None = None,
 ) -> tuple[CommitToBranchResult | None, str | None, bool]:
     """Commit plan.md when it meets its declared requirement; otherwise resolve blocked vs. scaffold_only.
 
@@ -823,7 +825,7 @@ def _commit_plan_if_substantive(
     plan_gap = describe_plan_gap(plan_file, frozen_definition(planning_dir))
     if plan_file.exists() and plan_gap is None:
         try:
-            from specify_cli.status import PLAN_COMPLETED, artifact_phase_fact, is_missing_ledger_refusal, record_lifecycle_facts_once
+            from specify_cli.status import PLAN_COMPLETED, artifact_phase_fact, record_lifecycle_facts_once
 
             completed = artifact_phase_fact(
                 PLAN_COMPLETED,
@@ -833,9 +835,7 @@ def _commit_plan_if_substantive(
             )
             record_lifecycle_facts_once(planning_dir, owned.repository_root if owned is not None else repo_root, [completed], actor=SETUP_PLAN_COMMAND_NAME)
         except Exception as _plan_exc:  # noqa: BLE001
-            if is_missing_ledger_refusal(_plan_exc):
-                raise
-            logger.debug("PlanCompleted emission skipped: %s", _plan_exc)
+            note_unrecorded_rows(unrecorded, _plan_exc, ["PlanCompleted"], command=SETUP_PLAN_COMMAND_NAME, mission_slug=mission_slug, json_output=json_output)
         commit_result = _mission._commit_to_branch(plan_file, mission_slug, "plan", repo_root, target_branch, json_output, owned=owned)
         return commit_result, None, False
 
@@ -1117,6 +1117,7 @@ def _emit_setup_plan_result(
     plan_scaffold_only: bool = False,
     owned: OwnedCheckout | None = None,
     requirement_id_warnings: Sequence[Mapping[str, object]] = (),
+    unrecorded_rows: Sequence[Mapping[str, object]] = (),
 ) -> None:
     """Compatibility reporter backed by the side-effect-free result builder."""
     outcome = _build_setup_plan_result(
@@ -1136,6 +1137,8 @@ def _emit_setup_plan_result(
         requirement_id_warnings=requirement_id_warnings,
     )
     payload = dict(outcome.payload)
+    if unrecorded_rows:
+        payload["unrecorded_ledger_rows"] = list(unrecorded_rows)
     if owned is not None:
         # FR-007: additive-only in owned runs; non-owned payloads never
         # carry this key (WP08's envelope rule).
@@ -1348,7 +1351,8 @@ def setup_plan(
 
         plan_template = _resolve_plan_template(plan_read_dir)
         _scaffold_plan_template(plan_file, plan_template)
-        _emit_spec_plan_phase_events(plan_read_dir, mission_slug, spec_file, git_root, owned=owned)
+        unrecorded_rows: list[dict[str, object]] = []
+        _emit_spec_plan_phase_events(plan_read_dir, mission_slug, spec_file, git_root, owned=owned, json_output=json_output, unrecorded=unrecorded_rows)
 
         from specify_cli.missions._substantive import is_substantive
 
@@ -1362,6 +1366,7 @@ def setup_plan(
             plan_template=plan_template,
             planning_dir=plan_read_dir,
             owned=owned,
+            unrecorded=unrecorded_rows,
         )
 
         gap_analysis_path, generators_detected = _run_documentation_wiring(
@@ -1385,6 +1390,7 @@ def setup_plan(
             plan_scaffold_only=plan_scaffold_only,
             owned=owned,
             requirement_id_warnings=requirement_id_warnings,
+            unrecorded_rows=unrecorded_rows,
         )
 
     except typer.Exit:

@@ -29,7 +29,8 @@ _PLAN = """# Implementation Plan
 """
 
 
-def test_setup_plan_commits_the_plan_and_leaves_the_checkout_clean(tmp_path: Path, stubbed_events: StubbedEvents) -> None:
+def _mission_with_plan(tmp_path: Path) -> tuple[Path, dict[str, str], str]:
+    """A Mission whose substantive plan is written but not committed."""
     repo, env = init_repo(tmp_path)
     created = run_sk(
         repo,
@@ -49,6 +50,11 @@ def test_setup_plan_commits_the_plan_and_leaves_the_checkout_clean(tmp_path: Pat
     git(repo, "commit", "-qm", "spec")
     run_sk(repo, env, "agent", "mission", "setup-plan", "--mission", slug, "--json", check=True)  # scaffold
     (feature_dir / "plan.md").write_text(_PLAN, encoding="utf-8")
+    return repo, env, slug
+
+
+def test_setup_plan_commits_the_plan_and_leaves_the_checkout_clean(tmp_path: Path, stubbed_events: StubbedEvents) -> None:
+    repo, env, slug = _mission_with_plan(tmp_path)
 
     proc = run_sk(repo, env, "agent", "mission", "setup-plan", "--mission", slug, "--json")
 
@@ -61,3 +67,18 @@ def test_setup_plan_commits_the_plan_and_leaves_the_checkout_clean(tmp_path: Pat
     assert dirty(repo) == []
     recorded = [row["event_type"] for write in stubbed_events.write.writes("mission-rows") for row in write.body["rows"]]
     assert "PlanCompleted" in recorded
+
+
+def test_setup_plan_names_the_rows_an_unreachable_service_did_not_record(tmp_path: Path, stubbed_events: StubbedEvents) -> None:
+    """The plan is committed, so the command succeeds, and says what the ledger lacks and how to add it."""
+    repo, env, slug = _mission_with_plan(tmp_path)
+
+    proc = run_sk(repo, {**env, "SPEC_KITTY_EVENTS_WRITE_URL": "http://127.0.0.1:9"}, "agent", "mission", "setup-plan", "--mission", slug, "--json")
+
+    assert proc.returncode == 0, flat(proc)[-2000:]
+    payload = json_of(proc)
+    assert payload["commit_created"] is True, payload
+    unrecorded = payload["unrecorded_ledger_rows"]
+    assert "PlanCompleted" in [row for entry in unrecorded for row in entry["rows"]]
+    assert all(entry["error_code"] for entry in unrecorded)
+    assert all(f"spec-kitty agent mission setup-plan --mission {slug}" in entry["next_step"] for entry in unrecorded)

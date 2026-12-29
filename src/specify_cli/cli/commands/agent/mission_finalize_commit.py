@@ -48,6 +48,7 @@ if TYPE_CHECKING:
 from specify_cli.cli.commands.agent.finalize_status_surface import StatusSurfaceGuard, StatusSurfaceLeftover
 from specify_cli.cli.commands.agent.mission_finalize_branch_contract import TargetBranchPersistOutcome
 from specify_cli.cli.commands.agent.mission_finalize_seams import FINALIZE_TASKS_COMMAND_NAME, META_JSON_FILENAME, logger
+from specify_cli.cli.commands.agent.unrecorded_rows import note_unrecorded_rows
 
 
 @dataclass
@@ -692,6 +693,7 @@ def _emit_success_report(
             "planning_commit_refresh": planning_commit_refresh,
             **({"commit_diagnostic": commit_outcome.diagnostic} if commit_outcome.diagnostic is not None else {}),
             **state.requirement_diagnostics,
+            **({"unrecorded_ledger_rows": state.unrecorded_rows} if state.unrecorded_rows else {}),
         }
     )
 
@@ -717,12 +719,14 @@ def _emit_tasks_started(
     owned: OwnedCheckout | None = None,
     status_surface: StatusSurfaceGuard | None = None,
     planning_dir: Path | None = None,
+    json_output: bool = False,
+    unrecorded: list[dict[str, object]] | None = None,
 ) -> None:
     """Phase: record TasksStarted on the Mission's ledger (skipped in validate-only).
 
     The row is addressed through *planning_dir* (the PRIMARY directory: ``meta.json`` and the
     recorded definition); an owned run reaches the services for ``owned.repository_root``. The
-    write is non-blocking, as before.
+    write is non-blocking: a refusal is reported (added to *unrecorded*, and printed without ``--json``).
 
     ``write_dir(STATUS_STATE)`` is still resolved first, OUTSIDE the best-effort ``try``: a named
     write-location refusal fails finalize closed (FR-003a), and ``status_surface`` (#5641) is
@@ -745,11 +749,9 @@ def _emit_tasks_started(
             actor=FINALIZE_TASKS_COMMAND_NAME,
         )
     except Exception as tasks_started_exc:  # noqa: BLE001 — non-blocking emission call (not the write-location resolution above)
-        from specify_cli.status import is_missing_ledger_refusal
-
-        if is_missing_ledger_refusal(tasks_started_exc):
-            raise
-        logger.debug("TasksStarted emission skipped: %s", tasks_started_exc)
+        note_unrecorded_rows(
+            unrecorded, tasks_started_exc, ["TasksStarted"], command=FINALIZE_TASKS_COMMAND_NAME, mission_slug=mission_slug, json_output=json_output
+        )
 
 
 def _run_commit_pipeline(
@@ -835,7 +837,9 @@ def _run_commit_pipeline(
     # seeds, and on a coordination surface the acceptance-matrix scaffold -- lands
     # inside this window, so the guard records the tip once it closes.
     with status_surface.recording(lock_root=owned.repository_root if owned else None) if status_surface is not None else contextlib.nullcontext():
-        _mf._emit_local_canonical_events(planning_dir, mission_slug, repo_root, state.work_packages, json_output=json_output, owned=owned)
+        _mf._emit_local_canonical_events(
+            planning_dir, mission_slug, repo_root, state.work_packages, json_output=json_output, owned=owned, unrecorded=state.unrecorded_rows
+        )
 
         bootstrap_result = _mf._bootstrap_canonical_state_via_mission(
             planning_dir,

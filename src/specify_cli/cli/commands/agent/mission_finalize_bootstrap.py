@@ -48,6 +48,7 @@ from specify_cli.cli.commands.agent.finalization_eligibility import (
     filter_by_wp_ids,
     project_finalization_eligibility,
 )
+from specify_cli.cli.commands.agent.unrecorded_rows import note_unrecorded_rows
 from specify_cli.cli.commands.agent.mission_parsing import (
     _invalid_mission_specs_owned_files,
     _raw_frontmatter_dependencies_is_string_form,
@@ -100,6 +101,8 @@ class _BootstrapState:
     #: from ``_DependencyResolution.requirement_diagnostics`` so both success
     #: reports can spread it without threading a second parameter.
     requirement_diagnostics: dict[str, object] = field(default_factory=dict)
+    #: The Mission ledger rows this run could not record, with the refusal (``unrecorded_ledger_rows`` in the report).
+    unrecorded_rows: list[dict[str, object]] = field(default_factory=list)
 
 
 def _branch_strategy_text(target_branch: str, merge_target_branch: str | None = None) -> str:
@@ -957,18 +960,16 @@ def _emit_local_canonical_events(
     *,
     json_output: bool,
     owned: OwnedCheckout | None = None,
+    unrecorded: list[dict[str, object]] | None = None,
 ) -> None:
     """Phase: record WPCreated per work package, then TasksCompleted, on the Mission's ledger.
 
     *planning_dir* is the Mission's PRIMARY directory: its ``meta.json`` addresses the ledger and its
     recorded definition names the rows'. An owned run reaches the services for ``owned.repository_root``.
     Rows the ledger already holds are not recorded again; the missing ones are one write.
-    The write is non-blocking by design: a failure degrades to a console warning rather than
-    aborting finalize, as before.
+    The write is non-blocking by design: a failure does not abort finalize, it is reported
+    (added to *unrecorded*, and printed without ``--json``).
     """
-
-    from specify_cli.cli.commands.agent import mission_finalize as _mf
-
     lifecycle_root = owned.repository_root if owned else repo_root
     try:
         from specify_cli.status import TASKS_COMPLETED, artifact_phase_fact, record_lifecycle_facts_once, wp_created_fact
@@ -1012,9 +1013,5 @@ def _emit_local_canonical_events(
         )
         record_lifecycle_facts_once(planning_dir, lifecycle_root, facts, actor=FINALIZE_TASKS_COMMAND_NAME)
     except Exception as local_wp_exc:  # noqa: BLE001 — non-blocking emission
-        from specify_cli.status import is_missing_ledger_refusal
-
-        if is_missing_ledger_refusal(local_wp_exc):
-            raise
-        if not json_output:
-            _mf.console.print(f"[yellow]Warning:[/yellow] WPCreated/TasksCompleted were not recorded: {local_wp_exc}")
+        rows = [f"WPCreated {wp['id']}" for wp in work_packages] + ["TasksCompleted"]
+        note_unrecorded_rows(unrecorded, local_wp_exc, rows, command=FINALIZE_TASKS_COMMAND_NAME, mission_slug=mission_slug, json_output=json_output)

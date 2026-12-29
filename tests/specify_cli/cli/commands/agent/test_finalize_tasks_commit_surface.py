@@ -338,6 +338,29 @@ def _errors(emitted: list[dict[str, object]]) -> list[str]:
     return [str(payload.get("error", "")) for payload in emitted if "error" in payload]
 
 
+def test_finalize_names_the_rows_an_unavailable_service_did_not_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, predetermined_ledger: PredeterminedLedger
+) -> None:
+    """The tasks are committed, so finalize succeeds, and says which rows the ledger lacks and how to add them."""
+    from specify_cli.services.errors import ServiceRefusal, ServiceRefusalCode
+    from specify_cli.status.ledger_services import bound_seams
+
+    coord = make_coord_mission(tmp_path, COORD_TOPOLOGIES[0], slug="unrecorded-rows")
+    _write_coord_finalize_fixture(coord)
+
+    def unavailable(_root: Path) -> Any:
+        raise ServiceRefusal(ServiceRefusalCode.BINARY_MISSING, "cannot fetch the write service", "run `spec-kitty service fetch`")
+
+    with bound_seams(unavailable, predetermined_ledger.read_seam):
+        success = _success_payload(_run_real_finalize(monkeypatch, coord))
+
+    unrecorded = success["unrecorded_ledger_rows"]
+    rows = [row for entry in unrecorded for row in entry["rows"]]
+    assert "TasksStarted" in rows and "TasksCompleted" in rows and any(row.startswith("WPCreated") for row in rows), rows
+    assert {entry["error_code"] for entry in unrecorded} == {"SERVICE_BINARY_MISSING"}
+    assert all("spec-kitty agent mission finalize-tasks --mission" in entry["next_step"] for entry in unrecorded)
+
+
 @pytest.mark.parametrize("topology", COORD_TOPOLOGIES)
 def test_finalize_lifecycle_events_share_the_move_task_log(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, topology: MissionTopology, predetermined_ledger: PredeterminedLedger

@@ -622,17 +622,16 @@ def test_emit_spec_plan_phase_events_owned_arm_never_touches_r(monkeypatch: pyte
     spec_file = fact.mission_dir / "spec.md"
     spec_file.write_text("# Spec\n", encoding="utf-8")
 
-    debug_calls: list[tuple[object, ...]] = []
-    monkeypatch.setattr(seam.logger, "debug", lambda *a, **k: debug_calls.append(a))
+    unrecorded: list[dict[str, object]] = []
     monkeypatch.setattr(
         paths_module,
         "get_main_repo_root",
         lambda *a, **k: (_ for _ in ()).throw(AssertionError("owned arm must never call get_main_repo_root")),
     )
 
-    seam._emit_spec_plan_phase_events(fact.mission_dir, "001-docs", spec_file, fact.owned_root, owned=fact)
+    seam._emit_spec_plan_phase_events(fact.mission_dir, "001-docs", spec_file, fact.owned_root, owned=fact, unrecorded=unrecorded)
 
-    assert not debug_calls, f"a lifecycle emission swallowed an exception: {debug_calls}"
+    assert not unrecorded, f"a lifecycle emission swallowed an exception: {unrecorded}"
     sent = [str(row.actual_instance.event_type) for _what, _mission, request, _key in predetermined_ledger.writes for row in request.rows]
     assert sent == ["SpecifyCompleted", "PlanStarted"]
 

@@ -1713,6 +1713,7 @@ def finalize_tasks(
         settled = _finalize_settle_phase(ctx, validated, undo, target_branch, validate_only=validate_only, json_output=json_output)
 
         # Phase Write. The first status write; a refresh-only run makes none.
+        own_gates = validated.own_gates
         if not refresh_planning_commit:
             _emit_tasks_started(
                 ctx.mission_slug,
@@ -1721,9 +1722,10 @@ def finalize_tasks(
                 owned=owned,
                 status_surface=undo.status_surface,
                 planning_dir=settled.planning_dir,
+                json_output=json_output,
+                unrecorded=own_gates.state.unrecorded_rows,
             )
 
-        own_gates = validated.own_gates
         if validate_only:
             _emit_validate_only_report(
                 settled.planning_dir,
