@@ -908,8 +908,8 @@ def _collect_status_validation_findings(feature_dir: Path, result: Any) -> bool:
 def _recorded_lifecycle_or_finding(feature_dir: Path, result: Any) -> RecordedLifecycle | None:
     """The lifecycle the log's transitions are checked by; without one, ``None`` and one finding that says why.
 
-    A warning for a Mission that recorded no definition or no lifecycle: its log may be sound
-    history an earlier release wrote, and nothing in it can be checked or repaired now (FR-005).
+    A warning for a Mission that recorded no definition or no lifecycle: there is nothing to check
+    its log by, which says nothing about whether the log is sound (FR-005).
     An error for a record that was altered or cannot be read.
     """
     from runtime.next.lifecycle_definition import MissionHasNoWorkPackagesError
