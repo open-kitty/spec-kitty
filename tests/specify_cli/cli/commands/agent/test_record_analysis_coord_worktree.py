@@ -19,6 +19,7 @@ from typer.testing import CliRunner
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
+from tests._meta_write_support import write_meta_canonical
 from specify_cli.analysis_report import ANALYSIS_REPORT_FILENAME, write_analysis_report
 from specify_cli.cli.commands.agent.mission import app as mission_app
 from specify_cli.cli.commands.agent.workflow import _require_current_analysis_report
@@ -35,6 +36,8 @@ _CARRIER_READY = (
 
 def _make_primary(feature_dir: Path) -> None:
     feature_dir.mkdir(parents=True)
+    meta = {"mission_id": "01M9W6AAAAAAAAAAAAAAAAAAAB", "mission_slug": feature_dir.name, "target_branch": "main", "friendly_name": "Sample"}
+    write_meta_canonical(feature_dir / "meta.json", meta)
     (feature_dir / "spec.md").write_text("# Spec\n\nFR-001.\n", encoding="utf-8")
     (feature_dir / "plan.md").write_text("# Plan\n", encoding="utf-8")
     (feature_dir / "tasks.md").write_text("# Tasks\n", encoding="utf-8")

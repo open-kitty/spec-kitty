@@ -24,6 +24,8 @@ from specify_cli.migration.backfill_merged_at import backfill_merged_at
 from specify_cli.status.landing_evidence import LandingVerdict, read_landing_evidence
 from specify_cli.status.models import Lane, StatusEvent
 from specify_cli.upgrade.migrations.m_4_0_0rc8_backfill_merged_at import BackfillMergedAtMigration
+from tests._support.ledger_harness import PredeterminedLedger
+from tests._support.served_rows import served_history
 from tests._support.status_seed import seed_status_events
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
@@ -58,7 +60,7 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def _mission_id(tag: str) -> str:
-    return ("01KZ" + "".join(char for char in tag.upper() if char.isalnum()) + "0" * 26)[:26]
+    return ("01KZ" + "".join(char for char in tag.upper() if char.isalnum() and char not in "ILOU") + "0" * 26)[:26]
 
 
 def _write_meta(feature_dir: Path, meta: Mapping[str, object]) -> None:
@@ -240,23 +242,13 @@ def test_all_canceled_mission_is_not_stamped(repo: Path) -> None:
     assert (feature_dir / "meta.json").read_bytes() == before
 
 
-def test_reopened_mission_is_never_stamped(repo: Path) -> None:
-    from specify_cli.status import emit_mission_reopened
-
+def test_reopened_mission_is_never_stamped(repo: Path, predetermined_ledger: PredeterminedLedger) -> None:
     feature_dir = _mission(repo, "reopened-mission", _ALL_TERMINAL, commit=False)
     meta = _meta(feature_dir)
-    # ``mission reopen`` records the event and clears merged_*; reproduce that end state.
-    _write_meta(feature_dir, {**meta, "merged_at": _EARLIER_DONE})
-    event = emit_mission_reopened(
-        feature_dir,
-        mission_id=str(meta["mission_id"]),
-        mission_slug="reopened-mission",
-        reason="follow-up",
-        reopened_by="tester",
-        reopened_at="2026-04-01T00:00:00+00:00",
-    )
-    assert event is not None
-    _write_meta(feature_dir, meta)
+    # ``mission reopen`` records the row and clears merged_*; reproduce that end state.
+    mission_id = str(meta["mission_id"])
+    reopened = {"mission_slug": "reopened-mission", "reason": "follow-up", "reopened_by": "tester", "reopened_at": "2026-04-01T00:00:00+00:00"}
+    predetermined_ledger.serve("mission_history", mission_id, served_history(mission_id, [("MissionReopened", "2026-04-01T00:00:00+00:00", reopened)]))
     _git(repo, "add", ".")
     _git(repo, "commit", "-qm", "reopen")
     before = (feature_dir / "meta.json").read_bytes()

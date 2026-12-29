@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import json
 import textwrap
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -123,6 +124,7 @@ def _build_coord_fresh_mission(repo_root: Path) -> Path:
           kitty-specs/<slug>-<mid8>/              ← coord mission dir ← RESOLVER MUST RETURN THIS
             status.events.jsonl
     """
+    subprocess.run(["git", "init", "-q", str(repo_root)], check=True)
     # Primary checkout: bare slug name, full identity in meta.json.
     primary_dir = repo_root / "kitty-specs" / _BARE_SLUG
     primary_dir.mkdir(parents=True)

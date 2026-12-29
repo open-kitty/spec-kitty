@@ -25,6 +25,7 @@ Red-first evidence (run against pre-WP04 ``tasks.py``): the test fails with the
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -125,6 +126,7 @@ def test_map_requirements_reads_wp_tasks_off_primary_under_coord_topology(tmp_pa
     IDs"); GREEN once the read routes through the ``kind=WORK_PACKAGE_TASK`` seam.
     """
     repo_root = tmp_path
+    subprocess.run(["git", "init", "-q", str(repo_root)], check=True)
     primary_dir = _write_primary(repo_root)
     coord_dir = _write_coord_empty_tasks(repo_root)
     _patch_boundaries(monkeypatch, repo_root, coord_dir, primary_dir)

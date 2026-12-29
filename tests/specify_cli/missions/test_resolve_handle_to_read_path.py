@@ -26,6 +26,7 @@ real ``.worktrees/<slug>-<mid8>-coord/kitty-specs/<slug>-<mid8>/`` on-disk layou
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -57,6 +58,7 @@ def _write_primary_meta(repo_root: Path, slug: str, meta: dict[str, object]) -> 
 
 def _make_coord_mission_dir(repo_root: Path, slug: str, mid8: str) -> Path:
     """Materialise the real ``.worktrees/<slug>-<mid8>-coord/...`` mission dir."""
+    subprocess.run(["git", "init", "-q", str(repo_root)], check=True)
     coord_dir = repo_root / ".worktrees" / f"{slug}-{mid8}-coord" / "kitty-specs" / f"{slug}-{mid8}"
     coord_dir.mkdir(parents=True)
     return coord_dir
