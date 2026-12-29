@@ -197,9 +197,8 @@ jobs:
           # The selection deselects the performance AND stress flows (they belong
           # to ci-nightly's dedicated lanes); the marker expression, the test-dir
           # resolution and the deal by count all live in
-          # scripts/ci/shard_select.py (MODULE_SELECTION_MARKER_EXPR). Each shard
-          # runs SERIALLY -- parallelism is ACROSS shards via the matrix, not
-          # within a shard (the suite is not intra-shard xdist-safe).
+          # scripts/ci/shard_select.py (MODULE_SELECTION_MARKER_EXPR). The pytest
+          # step runs the shard's list on four workers.
           "$venv_python" -m scripts.ci.shard_select module \
             --module "$MODULE" \
             --shard "$SHARD_IDX/$SHARD_TOTAL" \
@@ -345,12 +344,16 @@ jobs:
 
           mapfile -t shard_tests < "$RUNNER_TEMP/shard_tests.txt"
 
+          # Four workers, one per vCPU of the hosted runner (`-n auto` resolves to its two
+          # physical cores). `--dist loadfile` keeps each file on one worker, so file-scoped
+          # fixtures hold. The three `timing` tests in the matrix run here too: on a machine
+          # busier than this one they use at most a sixth of their budgets.
           set +e
           "$venv_python" -m pytest "${shard_tests[@]}" \
             -m "not performance and not stress" \
+            -n 4 --dist loadfile \
             "${cov_args[@]}" --cov-report="xml:${coverage_xml}" \
-            --junitxml="${xunit_xml}" \
-            -q
+            --junitxml="${xunit_xml}"
           status=$?
           set -e
 
