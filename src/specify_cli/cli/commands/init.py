@@ -43,6 +43,7 @@ from specify_cli.gitignore_manager import GitignoreManager
 
 if TYPE_CHECKING:
     from specify_cli.git.commit_helpers import SafeCommitRecoveryFailed
+    from specify_cli.upgrade.assessment import PreparedUpgradeRepairs
 from specify_cli.core.agent_config import (
     AgentConfig,
     AgentConfigError,
@@ -266,7 +267,9 @@ _UPGRADE_HINT = (
 _SURFACES_REFRESHED = (
     "Generated skills, command skills and agent files (AGENTS.md, .claude/CLAUDE.md)\n"
     "were brought to this release: stale ones updated, missing ones added, retired\n"
-    "ones removed. A file you edited is kept and named above, never overwritten.\n"
+    "ones removed. A skill or agent file you edited is kept and named above. The one\n"
+    "exception is a command skill (spec-kitty-<command>): it is always regenerated,\n"
+    "and one that differed from the generated text is named above.\n"
 )
 
 
@@ -748,6 +751,7 @@ def _refresh_generated_agent_surfaces(project_path: Path) -> None:
     from specify_cli.skills.installer import RETIRED_EDITED_COPY_REASON, retired_edited_copy_warning
     from specify_cli.tool_surface.operations import ApplyConsent
     from specify_cli.tool_surface.providers.command_skills import warning_message
+    from specify_cli.tool_surface.repair import render_regenerated_surface_lines
     from specify_cli.upgrade.assessment import apply_upgrade_repairs, preflight_upgrade_repairs, prepare_upgrade_repairs
 
     assert _console is not None
@@ -772,6 +776,11 @@ def _refresh_generated_agent_surfaces(project_path: Path) -> None:
             f"{added} added, {removed} removed (retired, or replaced under a new name)."
         )
         _console.print(note, style="dim", markup=False, soft_wrap=True)
+    # A command skill is regenerated even when it was edited (#6155), so each one that
+    # differed is named, as `upgrade` names it: the edit is not kept anywhere.
+    regenerated = _regenerated_command_skills(prepared, done, project_path)
+    for line in render_regenerated_surface_lines(regenerated):
+        _console.print(line, style="yellow", markup=False, soft_wrap=True)
     kept: list[str] = []
     for owner in prepared.owners:
         for disposition in owner.dispositions:
@@ -791,6 +800,30 @@ def _refresh_generated_agent_surfaces(project_path: Path) -> None:
     warning = refresh_agent_block(project_path)
     if warning:
         _console.print(warning, style="yellow", markup=False, soft_wrap=True)
+
+
+def _regenerated_command_skills(prepared: PreparedUpgradeRepairs, done: set[str], project_path: Path) -> list[str]:
+    """The command skills this run rewrote although they differed from what was generated.
+
+    The installer marks each such file ``regenerated`` (#6155). Paths inside the project
+    are given relative to it, the user-level ones in full.
+    """
+    from specify_cli.skills.command_installer import PreparedCommands
+
+    marked = {
+        owner.root.path.joinpath(*command.path.split("/"))
+        for owner in prepared.owners
+        if isinstance(owner.prepared, PreparedCommands)
+        for command in owner.prepared.commands
+        if command.report_kind == "regenerated"
+    }
+    names: list[str] = []
+    for effect in prepared.effects:
+        if effect.id not in done or effect.destination not in marked:
+            continue
+        inside = effect.destination.is_relative_to(project_path)
+        names.append(effect.destination.relative_to(project_path).as_posix() if inside else str(effect.destination))
+    return list(dict.fromkeys(names))
 
 
 def _record_cli_version(project_path: Path) -> tuple[str, str] | None:

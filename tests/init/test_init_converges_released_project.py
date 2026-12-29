@@ -238,6 +238,18 @@ def test_init_converges_a_released_3_2_7_project_and_a_second_run_changes_nothin
     assert "Recorded Spec Kitty" not in second_output
     assert _profile_copies(project) == {_EDITED_PROFILE}
 
+    # A command skill is the one generated file an edit does not protect (#6155): the
+    # re-run writes this release's text back, and says which file it did that to.
+    generated = (project / _CODEX_SKILL_NOW).read_bytes()
+    with (project / _CODEX_SKILL_NOW).open("ab") as skill:
+        skill.write(b"\nOur team's own line.\n")
+    third = _init(project, env, ai=None)
+    assert third.returncode == 0, third.stdout + third.stderr
+    assert (project / _CODEX_SKILL_NOW).read_bytes() == generated
+    third_output = " ".join(third.stdout.split())
+    assert f"Regenerated a generated command skill that differed from the current version: {_CODEX_SKILL_NOW}" in third_output
+    assert "exception is a command skill" in third_output
+
 
 def test_init_changes_nothing_through_a_linked_agent_folder(tmp_path: Path) -> None:
     """An agent folder that is a link to a shared folder is not the project's: nothing behind it is touched."""
