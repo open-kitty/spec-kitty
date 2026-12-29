@@ -204,18 +204,18 @@ class TestAnalyzeStepGuard:
         assert decision.guard_failures == [_MISSING_MESSAGE]
 
     def test_only_the_analyze_step_reads_the_check(self, tmp_path: Path) -> None:
-        """B5: another step never calls the injected check, so it costs nothing there."""
+        """B5: neither leaving nor entering another step calls the injected check, so it costs nothing there."""
         repo = tmp_path / "walked"
-        slug = _walked_to(repo, "tasks")
+        slug = _walked_to(repo, "plan")
         calls: list[str] = []
 
         def _spy() -> AnalysisVerdict:
             calls.append("called")
             return AnalysisVerdict("current")
 
-        _advance(repo, slug, _spy)
+        decision = _advance(repo, slug, _spy)
 
-        assert calls == []
+        assert (decision.step_id, calls) == ("tasks", [])
 
 
 class TestAnalyzeStepResolves:
