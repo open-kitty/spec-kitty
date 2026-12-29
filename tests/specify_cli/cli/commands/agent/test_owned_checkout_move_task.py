@@ -209,7 +209,7 @@ def test_move_task_starts_work_finalized_in_linked_checkout(finalized_checkouts,
     events = [json.loads(line) for line in (mission / "status.events.jsonl").read_text(encoding="utf-8").splitlines()]
     transitions = [row for row in events if row.get("wp_id") == "WP01" and "to_lane" in row]
     assert transitions[-1]["to_lane"] == "in_progress"
-    assert transitions[-1]["actor"] == {"tool": "codex", "role": "implementer", "profile": None, "model": None}
+    assert transitions[-1]["actor"] == {"tool": "codex", "role": "implementer", "profile": "unknown", "model": None}
     assert git(owned, "branch", "--show-current") == TARGET
     assert git(owned, "rev-parse", "HEAD") != before[1][0]
     assert git(owned, "status", "--porcelain") == ""
@@ -539,7 +539,7 @@ def test_owned_review_auto_commits_selected_checkout_deliverables(finalized_chec
     ],
 )
 def test_an_unreadable_task_file_is_a_named_refusal_not_a_traceback(tmp_path, task_text, error_class):
-    """The roster guard is skipped under --force, so the owned-files read must refuse by itself (OWNED_IMPLEMENTATION_MISSING)."""
+    """The roster guard is skipped under --force, so the owned-files read of the auto-commit scope must refuse by itself."""
     task_file = tmp_path / "WP01-test.md"
     if task_text is not None:
         task_file.write_text(task_text, encoding="utf-8")
@@ -547,20 +547,18 @@ def test_an_unreadable_task_file_is_a_named_refusal_not_a_traceback(tmp_path, ta
     with pytest.raises(ActionContextError) as refused:
         move_task_module._mt_owned_file_patterns(SimpleNamespace(wp=SimpleNamespace(path=task_file)))
 
-    assert refused.value.code == "OWNED_IMPLEMENTATION_MISSING"
+    assert refused.value.code == "OWNED_DELIVERABLE_SCOPE_REFUSED"
     message = str(refused.value)
     assert task_file.name in message and f"could not be read ({error_class}" in message
     assert "restore the file" in message
 
 
-@pytest.mark.parametrize(
-    "authored_empty, expected_detail",
-    [
-        pytest.param(False, "Owned review requires a committed change matching WP owned_files.", id="declared_without_change"),
-        pytest.param(True, "declares no `owned_files`", id="authored_empty_declaration"),
-    ],
-)
-def test_owned_review_refuses_status_only_commits(finalized_checkouts, authored_empty, expected_detail):
+@pytest.mark.parametrize("authored_empty", [False, True], ids=["declared_without_change", "authored_empty_declaration"])
+def test_owned_review_refuses_status_only_commits_unless_none_are_owed(finalized_checkouts, authored_empty):
+    """The implementation-ready guard reads the owned checkout's own window (#5458, never a fallback) and its own task file.
+
+    An authored ``owned_files: []`` owes no implementation, so the same move passes (Operator ruling, 28 Dec 2026).
+    """
     primary, owned, sibling = finalized_checkouts
     task_file = owned / "kitty-specs" / SLUG / "tasks" / "WP01-test.md"
     if authored_empty:
@@ -604,12 +602,14 @@ def test_owned_review_refuses_status_only_commits(finalized_checkouts, authored_
         ],
     )
 
+    if authored_empty:
+        assert submitted.exit_code == 0, submitted.output
+        assert json.loads(submitted.output)["new_lane"] == "for_review"
+        assert (snapshot(primary), snapshot(sibling)) == other_before
+        return
     assert submitted.exit_code == 1, submitted.output
     refusal = json.loads(submitted.output)
-    assert_owned_catch_all_refusal(refusal, "OWNED_IMPLEMENTATION_MISSING")
-    assert expected_detail in refusal["error"]["message"]
-    if authored_empty:
-        assert task_file.name in refusal["error"]["message"]
+    assert "guard 'implementation-ready' fail: IMPLEMENTATION_MISSING: no change to WP01's owned_files" in refusal["error"], refusal
     assert git(owned, "rev-parse", "HEAD") == before_review
     mission = owned / "kitty-specs" / SLUG
     state = json.loads((mission / "status.json").read_text(encoding="utf-8"))["work_packages"]["WP01"]

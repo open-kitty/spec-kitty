@@ -8,8 +8,10 @@ FR-003):
 * A Mission with a **recorded lifecycle**: a move is legal only along an edge of
   that lifecycle whose guards pass (``status.guards.decide``), and Core's integrity
   checks pass (``wp_state.integrity_refusal``, plan D2). ``force`` (with actor and
-  reason) bridges a missing edge and the guards, as it always has. No fixed edge
-  table is consulted.
+  reason) bridges the guards of a declared edge, never the edge itself: a forced move
+  along an edge the lifecycle does not declare (leaving a terminal state, a
+  self-transition, a removed edge) is refused like an unforced one (FR-009). It never
+  bypasses an edge's authority, which the shells apply. No fixed edge table is consulted.
   An asset guard on the edge is never run here: it was run before the move's write,
   outside any lock (``guards.asset_verdicts_for_edges``), and its verdict arrives as
   ``asset_verdicts``. A verdict taken from another state than the one now held refuses
@@ -31,6 +33,7 @@ code as an edge/transition gate (NFR-002, I1).
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -44,13 +47,17 @@ if TYPE_CHECKING:
     from runtime.next.lifecycle_definition import GuardEntry, RecordedLifecycle
     from specify_cli.core.dependency_graph import DependencyReadiness
 
+    from .guards.context import OwnedChangeEvidence, RecordedAct
     from .guards.evaluation import AssetGuardVerdicts
+    from .models import StatusEvent
 
 __all__ = [
     "ALLOWED_TRANSITIONS",
     "CANONICAL_LANES",
     "LANE_ALIASES",
     "TERMINAL_LANES",
+    "attestation_marker",
+    "edge_guarded_by",
     "is_terminal",
     "lifecycle_allows_edge",
     "resolve_lane_alias",
@@ -99,6 +106,10 @@ def validate_transition(
     readiness: DependencyReadiness | None = None,
     wp_id: str | None = None,
     asset_verdicts: AssetGuardVerdicts | None = None,
+    attestation: str | None = None,
+    history: Sequence[StatusEvent] | None = None,
+    actor: object = None,
+    owned_change: OwnedChangeEvidence | None = None,
 ) -> tuple[bool, str | None]:
     """Validate a lane transition under ``lifecycle``. Returns ``(ok, error_message)``.
 
@@ -107,7 +118,14 @@ def validate_transition(
     which the ``dependency-ready`` guard reads; ``None`` passes, as
     ``ctx.dependency_ready`` ``None`` does for a legacy Mission (C-004 fail-open).
     ``wp_id`` is the Work Package moved; ``asset_verdicts`` the asset guards run before
-    the write (``None`` when this door ran none). Nothing here runs a guard's code.
+    the write (``None`` when this door ran none). ``attestation`` is the move's
+    ``policy_metadata["attestation"]`` marker (:func:`attestation_marker`), read only by the
+    consolidate-attestation exemption (:data:`_CONSOLIDATE_ATTESTATION_SELF_TRANSITIONS`).
+    ``history`` is the Work Package's recorded transitions (the move being decided not
+    included) and ``actor`` the actor taking the move, as it will be recorded: a guard that
+    reads the history (``review-independent``) reads them. ``owned_change`` is what the
+    Work Package's owned-file evidence came to, which ``implementation-ready`` reads.
+    Nothing here runs a guard's code.
     """
     from runtime.next.lifecycle_definition import LegacyLifecycle  # noqa: PLC0415 -- the runtime package loads the CLI one
 
@@ -126,7 +144,8 @@ def validate_transition(
 
     if isinstance(lifecycle, LegacyLifecycle):
         return lifecycle.check_move(source.value, target.value, ctx)
-    return _check_recorded_move(lifecycle, source, target, ctx, _MoveFacts(readiness, wp_id, asset_verdicts))
+    facts = _MoveFacts(readiness, wp_id, asset_verdicts, attestation, history=history, actor=actor, owned_change=owned_change)
+    return _check_recorded_move(lifecycle, source, target, ctx, facts)
 
 
 @dataclass(frozen=True)
@@ -136,6 +155,47 @@ class _MoveFacts:
     readiness: DependencyReadiness | None
     wp_id: str | None
     asset_verdicts: AssetGuardVerdicts | None
+    attestation: str | None = None
+    history: Sequence[StatusEvent] | None = None
+    actor: object = None
+    owned_change: OwnedChangeEvidence | None = None
+
+
+#: ``policy_metadata`` key the consolidate attestations mark their record with
+#: (``consolidation.canceled_attestation.ATTESTATION_KEY``; this layer does not import consolidation).
+_ATTESTATION_KEY = "attestation"
+
+#: TRANSITIONAL EXEMPTION from FR-009 (operator ruling "Exempt attestations now", Decision Moment
+#: 01MAY7F27C9E4TD84E2CVVYDGG, 28 Dec 2026), deleted by PR4 (Events write service). The two
+#: ``consolidate`` attestations Core still records (``--attest-approved-reviewed``,
+#: ``--attest-canceled-superseded``) are forced self-transitions, an edge no recorded lifecycle
+#: declares. Until PR4 records them as annotations (WP06 T105), each passes the declared-edge check,
+#: and only as: a forced self-transition, carrying its own ``policy_metadata["attestation"]`` marker,
+#: in a lane its attestation records (marker -> lanes). These are exactly the moves the forced path
+#: admitted before FR-009 (commit 1a9cf8c250): ``done -> done`` and ``canceled -> canceled`` included,
+#: no other move out of ``done`` or ``canceled``. The no-implementation attestation is no longer
+#: recorded (its interim check is deleted), so it has no entry. REMOVE this table and
+#: :func:`_is_exempt_attestation` with PR4. Values mirror ``consolidation.approved_bound.APPROVED_REVIEWED``
+#: and ``consolidation.canceled_attestation.CANCELED_SUPERSEDED``.
+_CONSOLIDATE_ATTESTATION_SELF_TRANSITIONS: dict[str, frozenset[Lane]] = {
+    "approved_reviewed": frozenset({Lane.APPROVED, Lane.DONE}),
+    "canceled_superseded": frozenset({Lane.CANCELED}),
+}
+
+
+def attestation_marker(policy_metadata: object) -> str | None:
+    """The ``policy_metadata["attestation"]`` marker of a move, or ``None`` when it carries none."""
+    if not isinstance(policy_metadata, Mapping):
+        return None
+    marker = policy_metadata.get(_ATTESTATION_KEY)
+    return marker if isinstance(marker, str) else None
+
+
+def _is_exempt_attestation(source: Lane, target: Lane, ctx: GuardContext, facts: _MoveFacts) -> bool:
+    """Whether the move is a consolidate attestation's own forced self-transition (DM 01MAY7F27C9E4TD84E2CVVYDGG; removed by T105)."""
+    if not ctx.force or source != target or facts.attestation is None:
+        return False
+    return source in _CONSOLIDATE_ATTESTATION_SELF_TRANSITIONS.get(facts.attestation, frozenset())
 
 
 def _check_recorded_move(
@@ -151,9 +211,6 @@ def _check_recorded_move(
         return False, refusal
     if target.value not in lifecycle.state_ids:
         return False, f"Illegal transition: {source.value} -> {target.value}: {target.value!r} is not a state of the lifecycle {lifecycle.id!r}"
-    if ctx.force:
-        # Force (with actor and reason, checked above) bridges a missing edge and the guards, as it always has.
-        return True, None
     if source == Lane.GENESIS:
         # The seed: a work package enters its lifecycle at the authored ``initial`` state (FR-003).
         if target.value == lifecycle.initial:
@@ -161,7 +218,16 @@ def _check_recorded_move(
         return False, f"Illegal transition: {source.value} -> {target.value}: the lifecycle {lifecycle.id!r} starts a work package in {lifecycle.initial!r}"
     edge = lifecycle.edges.get((source.value, target.value))
     if edge is None:
+        if _is_exempt_attestation(source, target, ctx, facts):
+            # Named, transitional exemption (DM 01MAY7F27C9E4TD84E2CVVYDGG): a consolidate attestation's
+            # own forced self-transition. Integrity (actor and reason) ran above. Removed by T105.
+            return True, None
+        # Force never creates a move (FR-009): an undeclared edge, a self-edge or a move out of a
+        # terminal state is refused whether forced or not. The route is an authored edge.
         return False, f"Illegal transition: {source.value} -> {target.value} is not an edge of the lifecycle {lifecycle.id!r}"
+    if ctx.force:
+        # Force (with actor and reason, checked above) bridges the guards of a declared edge, never the edge.
+        return True, None
     return _guards_verdict(lifecycle, source, target, edge.event, edge.guards, ctx, facts)
 
 
@@ -182,6 +248,7 @@ def _guards_verdict(
     if not entries:
         return True, None
     from .guards import GuardInputs, TransitionEdge, decide, evaluate, refusal_codes  # noqa: PLC0415 -- evaluation imports the runtime package
+    from .guards.context import ActorDimensions  # noqa: PLC0415
     from .guards.evaluation import GUARD_STATE_MOVED  # noqa: PLC0415
 
     edge_verdicts = None
@@ -207,6 +274,9 @@ def _guards_verdict(
         implementation_evidence_present=ctx.implementation_evidence_present,
         dependency_readiness=facts.readiness,
         pre_review_verdict=ctx.pre_review_verdict,
+        history=None if facts.history is None else recorded_acts(lifecycle, facts.history),
+        actor_dimensions=ActorDimensions.of(facts.actor if facts.actor is not None else ctx.actor),
+        owned_change=facts.owned_change,
     )
     allowed, refusals = decide(evaluate(entry, lifecycle.guards[entry.ref], inputs) for entry in entries)
     if allowed:
@@ -216,6 +286,40 @@ def _guards_verdict(
     codes = ", ".join(refusal_codes(outcome for outcome in refusals if lifecycle.guards[outcome.guard].asset is not None))
     lead = f"[{codes}] " if codes else ""
     return False, f"{lead}Transition {_edge_name(source, target, event)} refused by the lifecycle {lifecycle.id!r}: {named}"
+
+
+def recorded_acts(lifecycle: RecordedLifecycle, events: Sequence[StatusEvent]) -> tuple[RecordedAct, ...]:
+    """*events* as a history-reading guard sees them: each move's lifecycle event, the default applied, and its actor.
+
+    The event is the one the lifecycle declares on the move's edge (``next`` when it names
+    none); a move along no edge of the lifecycle (the seed into its initial state, an
+    attestation's self-transition) carries ``None``.
+    """
+    from .guards.context import ActorDimensions, RecordedAct  # noqa: PLC0415 -- evaluation imports the runtime package
+    from .guards.evaluation import DEFAULT_EVENT  # noqa: PLC0415
+
+    acts: list[RecordedAct] = []
+    for event in events:
+        edge = lifecycle.edges.get((str(event.from_lane), str(event.to_lane)))
+        acts.append(RecordedAct(event=None if edge is None else (edge.event or DEFAULT_EVENT), actor=ActorDimensions.of(event.actor)))
+    return tuple(acts)
+
+
+def _implemented_by(lifecycle: RecordedLifecycle, entry: GuardEntry) -> str:
+    return lifecycle.guards[entry.ref].implemented_by
+
+
+def edge_guarded_by(lifecycle: RecordedLifecycle, from_lane: str, to_lane: str, builtin: str) -> bool:
+    """Whether the lifecycle's ``from_lane -> to_lane`` edge names a guard implemented by ``builtin:<builtin>``.
+
+    ``False`` for a Mission without a recorded lifecycle (its incumbent machine names no guard file).
+    """
+    from runtime.next.lifecycle_definition import LegacyLifecycle  # noqa: PLC0415 -- the runtime package loads the CLI one
+
+    if isinstance(lifecycle, LegacyLifecycle):
+        return False
+    edge = lifecycle.edges.get((resolve_lane_alias(from_lane), resolve_lane_alias(to_lane)))
+    return edge is not None and any(_implemented_by(lifecycle, entry) == f"builtin:{builtin}" for entry in edge.guards)
 
 
 def lifecycle_allows_edge(lifecycle: RecordedLifecycle, from_lane: str, to_lane: str) -> bool:

@@ -14,7 +14,9 @@ implementer's, as ``SINGLE_BRANCH_REVIEW_NOT_INDEPENDENT`` now requires):
 
 1. WP01 is implemented (``src/one/m.py`` committed), reviewed and approved.
 2. WP02 is claimed and started; nothing is written under ``src/two/``.
-3. Control: ``move-task WP02 --to for_review`` refuses ``OWNED_IMPLEMENTATION_MISSING``.
+3. Control: ``move-task WP02 --to for_review`` is refused by the recorded lifecycle's
+   ``implementation-ready`` guard (``IMPLEMENTATION_MISSING``; Core's own
+   ``OWNED_IMPLEMENTATION_MISSING`` check is retired).
 4. ``move-task WP02 --to in_review`` (the implementer), then ``--to approved``
    (an independent reviewer).
 
@@ -43,7 +45,8 @@ RunCli = Callable[..., subprocess.CompletedProcess[str]]
 
 _IMPLEMENTER = "claude:opus:implementer-ivan"
 _REVIEWER = "claude:sonnet:reviewer-renata"
-_MISSING = "OWNED_IMPLEMENTATION_MISSING"
+#: The recorded lifecycle's guard refuses (Core's own ``OWNED_IMPLEMENTATION_MISSING`` check is retired, 28 Dec 2026).
+_MISSING = "guard 'implementation-ready' fail: IMPLEMENTATION_MISSING"
 
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -73,7 +76,8 @@ def _latest_lane(events: Path, wp_id: str) -> str | None:
     return lane
 
 
-def test_owned_wp_without_implementation_cannot_reach_approved_through_in_review(tmp_path: Path, run_cli: RunCli) -> None:
+def _owned_mission(tmp_path: Path, run_cli: RunCli) -> tuple[Path, str, Path, Callable[..., subprocess.CompletedProcess[str]], Callable[[str], None]]:
+    """An owned ``single_branch`` checkout with WP01 (``src/one/**``) and WP02 (``src/two/**``) finalized: ``(owned, slug, feature_dir, move, mark_done)``."""
     repo = tmp_path / "repo"
     owned = tmp_path / "owned"
     repo.mkdir()
@@ -139,6 +143,12 @@ def test_owned_wp_without_implementation_cannot_reach_approved_through_in_review
             f"mark-status {task_id}",
         )
 
+    return owned, slug, feature_dir, move, mark_done
+
+
+def test_owned_wp_without_implementation_cannot_reach_approved_through_in_review(tmp_path: Path, run_cli: RunCli) -> None:
+    owned, _slug, feature_dir, move, mark_done = _owned_mission(tmp_path, run_cli)
+
     # WP01: a real implementation, reviewed and approved independently.
     _ok(move("WP01", "claimed", _IMPLEMENTER), "WP01 claimed")
     _ok(move("WP01", "in_progress", _IMPLEMENTER), "WP01 in_progress")
@@ -172,3 +182,31 @@ def test_owned_wp_without_implementation_cannot_reach_approved_through_in_review
         f"The {_MISSING} guard covers only an explicit --to for_review; a move that passes through for_review "
         "or lands in approved must refuse the same hollow WP."
     )
+
+
+def test_an_owned_approval_with_no_owned_change_left_is_refused_at_the_move(tmp_path: Path, run_cli: RunCli) -> None:
+    """Operator ruling 3 (28 Dec 2026): the approving move's ``implementation-ready`` reads the owned checkout's own window.
+
+    Before the fix the guard's reader returned nothing for an owned checkout, so the guard fell back to
+    "any prior event" and, with Core's interim check retired, nothing refused an approval whose owned change
+    was gone. WP01 is implemented, submitted and claimed for review; the implementation is then reverted,
+    so the owned checkout's window holds no change to ``src/one/**``. The approval must refuse.
+    """
+    owned, _slug, feature_dir, move, mark_done = _owned_mission(tmp_path, run_cli)
+    _ok(move("WP01", "claimed", _IMPLEMENTER), "WP01 claimed")
+    _ok(move("WP01", "in_progress", _IMPLEMENTER), "WP01 in_progress")
+    (owned / "src" / "one").mkdir(parents=True)
+    (owned / "src" / "one" / "m.py").write_text("X=1\n", encoding="utf-8")
+    _git(owned, "add", "src")
+    _git(owned, "commit", "-q", "-m", "WP01 impl")
+    mark_done("TWP01")
+    _ok(move("WP01", "for_review", _IMPLEMENTER), "WP01 for_review")
+    _ok(move("WP01", "in_review", _REVIEWER), "WP01 in_review")
+    _git(owned, "rm", "-q", "src/one/m.py")
+    _git(owned, "commit", "-q", "-m", "drop WP01 impl")
+
+    approved = move("WP01", "approved", _REVIEWER, "--reviewer", "reviewer", "--approval-ref", "review/WP01")
+
+    assert approved.returncode != 0, f"an owned approval with no owned change left must refuse:\n{approved.stdout[-1500:]}\n{approved.stderr[-800:]}"
+    assert _MISSING in " ".join((approved.stdout + approved.stderr).split()), approved.stdout[-1500:]
+    assert _latest_lane(feature_dir / "status.events.jsonl", "WP01") == "in_review"

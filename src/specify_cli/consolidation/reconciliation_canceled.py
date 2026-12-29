@@ -194,7 +194,7 @@ def _resolve_mixed_lanes(
     if not mixed_lanes:
         return _MixedLaneResolution()
 
-    event_log = event_log or _ClaimEventLog(feature_dir)
+    event_log = event_log or _ClaimEventLog(feature_dir, lanes_manifest)
     events = event_log.read()
     if events is None:
         lane = mixed_lanes[0]
@@ -659,7 +659,7 @@ def _resolve_canceled_dependency_lanes(query: _CanceledLaneQuery, event_log: _Cl
     carriers = _carrier_spines(query, own) if own else _Carriers()
     if not carriers.spines:
         return _CanceledDependencyResolution(unapproved_commits=own)
-    refusal = _unstamped_carried_refusal(query, own_by_lane, carriers.spines, event_log or _ClaimEventLog(query.feature_dir))
+    refusal = _unstamped_carried_refusal(query, own_by_lane, carriers.spines, event_log or _ClaimEventLog(query.feature_dir, query.lanes_manifest))
     if refusal is not None:
         return _CanceledDependencyResolution(refusal=refusal)
     superseded, content, unreadable_refusal = _carried_dependency_content(query, own_by_lane, carriers.spines, own, carriers.unreadable)

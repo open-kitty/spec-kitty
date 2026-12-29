@@ -1,0 +1,91 @@
+---
+description: Register sources and extract evidence into an auditable, citation-clean gathering trail
+---
+# Source Gathering — Build the Evidence Base
+
+**Mission type**: `research` | **Step**: `gathering` (sequence index 2, depends on `methodology`) | **Requested role**: `researcher` (a researcher profile, such as `researcher-robbie` (`analysis-research`), or its code specialization `researcher-robbie-software` (`planning-analysis`) where the work is source code, fills it)
+
+**Path reference rule:** When you mention directories or files, provide either the absolute path or a path relative to the project root (for example, `kitty-specs/<mission>/research/source-register.csv`). Never refer to a file by name alone.
+
+**Act on this mission only.** In a repository with more than one mission, make sure each command that acts on a mission acts on this one. With Spec Kitty, for example, pass `--mission <handle>` to each `spec-kitty` command; the `<handle>` can be the mission's `mission_id` (ULID), `mid8` (first 8 chars of the ULID), or `mission_slug`, and an ambiguous handle returns a structured `MISSION_AMBIGUOUS_SELECTOR` error rather than a silent guess.
+
+## User Input
+
+```text
+$ARGUMENTS
+```
+
+Treat `$ARGUMENTS` as candidate leads (a source, a database, a search hint), not a substitute for the search strategy locked in `plan.md`.
+
+## Bootstrap
+
+Load the action-scoped guidance that governs this step before starting: guidance rendered into the step, your Charter, or native guidance your harness loads. With Spec Kitty, for example:
+
+```bash
+spec-kitty charter context --action gathering --json
+```
+
+## What This Step Produces
+
+- `kitty-specs/<mission>/research/source-register.csv` — every reviewed source, kept or excluded.
+- `kitty-specs/<mission>/research/evidence-log.csv` — every extracted finding, with confidence.
+
+The method asks for at least three kept sources (registered, not excluded) before synthesis. The mission type declares no guard for it: you check the count before leaving gathering, and the `accept` step confirms it. On Spec Kitty 4.0.0rc9 and earlier, also emit (or let your harness emit) one `source_documented` event per kept source.
+
+## Read the Locked Methodology First
+
+- Read `kitty-specs/<mission>/plan.md`. The search strategy, inclusion/exclusion criteria, and data sources were locked at methodology — gathering executes that plan, it does not redesign it.
+- If methodology turns out to be infeasible mid-search (a named database is inaccessible, keywords yield nothing), that is a methodology gap to flag, not license to silently substitute an unplanned strategy.
+
+## Source Registration Discipline
+
+- Document **every** reviewed source in `research/source-register.csv`. A source that is read but not registered is invisible to downstream review.
+- Capture each source with citation, URL or DOI, relevance assessment, and status (reviewed / pending / excluded).
+- Sources excluded by inclusion/exclusion criteria are still registered — with the exclusion reason. Reviewers need to see the search yield, not just the kept set.
+- Capture each key finding extracted from a source in `research/evidence-log.csv`, with confidence level (high / medium / low) and contextual notes.
+
+## Citation Standards (research-citation-discipline)
+
+Apply the writing pack's `research-citation-discipline` styleguide (when installed) throughout:
+
+- Use **BibTeX** or **APA** format consistently — pick one at methodology time and hold it across the register.
+- Include a **DOI** when available; otherwise a stable **URL**.
+- Track **access dates** for all online sources — web sources drift, and an access date is what makes a citation re-verifiable.
+- **Tier the evidence**: primary/reproducible (direct measurement, source code, an official spec) over secondary (documentation, third-party analysis) over anecdotal (a single unverified report). Name the tier when it is material to a later conclusion.
+- **Record retrieval context** (date, version, query, commit) — a citation without it cannot be re-verified.
+- **Report contradicting sources.** If two sources disagree, register both and note the disagreement; do not quietly keep only the one that supports an emerging hypothesis.
+
+## Forensic-Style Source Investigation
+
+Where the research question concerns a codebase, repository, or engineering artifact rather than published literature, the `forensic-repository-audit` tactic's discipline applies to gathering directly: scope the investigation window explicitly, exclude vanity noise (generated files, lockfiles, vendored code) before drawing conclusions from commit or ownership history, and register the exclusion list in the source register so a later reviewer can reproduce the search.
+
+## Minimum-Source Threshold
+
+- Three documented sources is the method's **floor**, not a target — most missions need substantially more. The mission type declares no guard for it; you check it. Use the target set in `plan.md` (driven by scoping's success criteria) to know when gathering is actually done.
+- Document the source count as it grows; do not delay registration to the end of the phase.
+
+## What This Phase Does NOT Cover
+
+Gathering produces a clean evidence base. It does **not**:
+
+- Re-scope the research question or change inclusion criteria after gathering starts (a methodology-discipline violation — flag it instead).
+- Synthesize findings or draw cross-source conclusions (`synthesis` step's job).
+- Produce publication output (`output` step's job).
+
+Notes that begin to weave findings together belong in synthesis, not in the source register.
+
+## What To Do
+
+1. Read `kitty-specs/<mission>/plan.md` for the locked search strategy.
+2. For each candidate source: assess against inclusion/exclusion criteria, register it in `research/source-register.csv` (kept or excluded, with reason), and — if kept — extract the key finding into `research/evidence-log.csv` with a confidence level.
+3. Continue until the plan's target source count is met, and at least three sources are kept.
+4. Commit `research/source-register.csv` and `research/evidence-log.csv` per `DIRECTIVE_029` - Agent Commit Signing Policy and `DIRECTIVE_033` - Targeted Staging Policy.
+
+## Quality Gates
+
+- Source register is complete: every reviewed source has a row.
+- Citation format is consistent across the register.
+- Every online source has an access date.
+- Confidence levels are assigned and justified.
+- At least three sources are kept (registered and not excluded) in `research/source-register.csv`: the method's floor, checked by you.
+- Evidence rows are stable enough that later phases can cite them by ID.

@@ -112,36 +112,6 @@ _normalize_owned_file_path = normalize_owned_path
 _is_mission_specs_owned_file = is_kitty_specs_path
 
 
-_EXPLICIT_EMPTY_OWNED_FILES_RE = re.compile(
-    r"^owned_files:\s*\[\s*\]\s*$",
-    re.MULTILINE,
-)
-
-
-def _owned_files_yaml_is_explicit_empty_list(wp_raw_content: str) -> bool:
-    """Return True when WP frontmatter explicitly declares ``owned_files: []``.
-
-    Distinguishes the operator's intent ("this WP owns no files") from the
-    "field absent / default to empty" case, where the inference layer should
-    populate owned_files from body text. Authored as part of the
-    test-stabilization-and-debt-pass mission (Slice Q follow-up): without
-    this distinction, planning-artifact WPs that legitimately own nothing
-    in ``src/`` or ``tests/`` get their owned_files clobbered by inferred
-    paths every time finalize-tasks runs, which then trips the ownership
-    overlap validator.
-
-    Only inspects the frontmatter region (between the first two ``---`` lines).
-    """
-    if not wp_raw_content.startswith("---"):
-        return False
-    # Frontmatter region is between the first two '---' lines.
-    parts = wp_raw_content.split("---", 2)
-    if len(parts) < 3:
-        return False
-    frontmatter = parts[1]
-    return bool(_EXPLICIT_EMPTY_OWNED_FILES_RE.search(frontmatter))
-
-
 def _raw_frontmatter_has_field(wp_raw_content: str, field_name: str) -> bool:
     """Return True when raw WP frontmatter explicitly declares ``field_name``."""
     if not wp_raw_content.startswith("---"):

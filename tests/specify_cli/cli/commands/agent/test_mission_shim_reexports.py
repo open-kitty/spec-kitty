@@ -46,7 +46,6 @@ _FEATURE_RESOLUTION = (  # Seam D (WP02)
 )
 
 _PARSING = (  # Seam C (WP03)
-    "_owned_files_yaml_is_explicit_empty_list",
     "_parse_requirement_refs_from_tasks_md",
     "_parse_wp_sections_from_tasks_md",
     "_invalid_kitty_specs_owned_files",

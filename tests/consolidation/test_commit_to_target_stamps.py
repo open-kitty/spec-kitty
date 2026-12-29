@@ -20,6 +20,8 @@ from specify_cli.consolidation.commit_to_target_stamps import (
     is_commit_to_target_mission,
     without_window_stamps,
 )
+from specify_cli.lanes.compute import PLANNING_LANE_ID
+from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.status import LANE_HEAD_KEY, WP_WINDOW_KEY, Lane, StatusEvent
 from specify_cli.status.store import append_events_atomic
 
@@ -30,6 +32,7 @@ _SHA = "3f1c0d9e8b7a6f5e4d3c2b1a0f9e8d7c6b5a4f3e"
 _SLUG = "ctt-01CTTFIX"
 _CTT_META: dict[str, Any] = {"topology": "single_branch", "target_branch": _TARGET}
 _MINTED_META: dict[str, Any] = {"topology": "single_branch", "target_branch": _TARGET, "mission_branch": "kitty/mission-x"}
+_LANES_META: dict[str, Any] = {"topology": "lanes_with_coord", "target_branch": _TARGET, "mission_branch": "kitty/mission-x"}
 
 
 def _event(event_id: str, to_lane: Lane, from_lane: Lane, metadata: dict[str, Any] | None) -> StatusEvent:
@@ -96,8 +99,27 @@ def test_without_window_stamps_returns_unstamped_events_as_is() -> None:
 
 @pytest.mark.parametrize(("meta", "stamped"), [pytest.param(_CTT_META, False, id="ctt"), pytest.param(_MINTED_META, True, id="minted")])
 def test_consolidation_events_reads_no_stamp_of_a_commit_to_target_mission(tmp_path: Path, meta: dict[str, Any], stamped: bool) -> None:
-    events = consolidation_events(_mission_dir(tmp_path, meta, [_STAMPED_OPEN, _STAMPED_APPROVAL]))
+    events = consolidation_events(_mission_dir(tmp_path, meta, [_STAMPED_OPEN, _STAMPED_APPROVAL]), None)
 
     assert len(events) == 2
+    assert any(LANE_HEAD_KEY in (event.policy_metadata or {}) for event in events) is stamped
+    assert any(WP_WINDOW_KEY in (event.policy_metadata or {}) for event in events) is stamped
+
+
+@pytest.mark.parametrize(
+    ("meta", "lane_id", "stamped"),
+    [
+        pytest.param(_LANES_META, PLANNING_LANE_ID, False, id="planning-lane"),
+        pytest.param(_LANES_META, "lane-a", True, id="code-lane"),
+        pytest.param(_MINTED_META, PLANNING_LANE_ID, True, id="minted-single-branch"),
+    ],
+)
+def test_consolidation_events_reads_no_stamp_of_a_planning_lane(tmp_path: Path, meta: dict[str, Any], lane_id: str, stamped: bool) -> None:
+    """A planning lane's branch is shared, so its stamps never attribute content (#8630); a minted ``single_branch`` lane has the same id and keeps them."""
+    lane = ExecutionLane(lane_id, (_STAMPED_OPEN.wp_id,), (), (), (), 0)
+    manifest = LanesManifest(1, "m", "m", "kitty/mission-m", "main", [lane], "2026-12-28T00:00:00+00:00", "t")
+
+    events = consolidation_events(_mission_dir(tmp_path, meta, [_STAMPED_OPEN, _STAMPED_APPROVAL]), manifest)
+
     assert any(LANE_HEAD_KEY in (event.policy_metadata or {}) for event in events) is stamped
     assert any(WP_WINDOW_KEY in (event.policy_metadata or {}) for event in events) is stamped

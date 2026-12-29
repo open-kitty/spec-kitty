@@ -966,29 +966,14 @@ been fixed, the end-state is stated instead of the trap.
   `docs/adr/4.x/YYYY-MM-DD-N-<slug>.md` with status Accepted; check the day's highest
   `-N-` on `main` first. Markdownlint is advisory in CI, so do not spend landing time
   on a file's pre-existing findings.
-- **A PR-landed lanes Mission keeps its evidence window on a branch you are about to
-  delete (#6780).** `accept --mode pr --merge-commit <sha>` never runs
-  `spec-kitty consolidate`, so nothing records how each lane landed, and the
-  implementation-evidence gate windows each work package on
-  `planning_commit..<lane branch>`. Prune the lane branches after the acceptance, not
-  between the PR merge and it. (A pr-mode acceptance *without* `--merge-commit` keeps the
-  lanes for `spec-kitty consolidate` and the prune leaves them until a landing is recorded,
-  #8009.) Or, **for a Mission that landed through a pull request
-  merge commit (not a squash)**, keep `--merge-commit` on every re-run: with the verified
-  landing commit supplied, a lane whose branch ref is truly absent is judged on
-  `landing^1..landing` — the PR's merge commit on the target, not a lane consolidation —
-  that is, the PR's own side of the merge, so unrelated work that reached the target first
-  never counts. The planning commit must sit on the merged-in side of that merge. A work
-  package whose `owned_files` overlap another approved work package's is refused
-  `IMPLEMENTATION_UNREADABLE` (the merge alone cannot attribute the change): restore the
-  lane branch from `refs/spec-kitty/lane-tip/<branch>` or the PR's head and re-run. A
-  squash landing cannot use this path, and a branch ref that exists but cannot be read
-  refuses rather than falling back. **Residual:** a Mission whose corpus was rebased first
-  (a rebased stack) shows only changes up to the corpus commit on the PR side, so its work
-  packages refuse `IMPLEMENTATION_MISSING`, fail closed. A work package whose owned files
-  nothing touched on the PR side still refuses `IMPLEMENTATION_MISSING`; read this
-  acceptance as "the mission's content landed", not as a substitute for reviewing the PR's
-  own file list.
+- **A PR-landed Mission's acceptance no longer reads lane evidence windows (#6780 retired).**
+  `accept --mode pr --merge-commit <sha>` used to judge each work package's owned-file
+  evidence on its lane branch, or on the PR's own side of the merge for a pruned lane. Core's
+  interim evidence check is retired for every definition (Operator ruling, 28 Dec 2026): the
+  recorded lifecycle's `implementation-ready` guard decides at the move, so pruning lane branches
+  after the PR merge no longer blocks the acceptance. A pr-mode acceptance *without*
+  `--merge-commit` still keeps the lanes for `spec-kitty consolidate` (#8009). Read the acceptance
+  as "the mission's content landed", not as a substitute for reviewing the PR's own file list.
 
 ## PR-body contract
 

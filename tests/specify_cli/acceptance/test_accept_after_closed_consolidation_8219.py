@@ -171,7 +171,6 @@ def _json_payload(output: str) -> dict[str, object]:
     [
         pytest.param(("--mode", "local", "--json"), id="local"),
         pytest.param(("--mode", "pr", "--json"), id="pr"),
-        pytest.param(("--json", "--attest-no-implementation", "WP01", "--attest-reason", "already shipped"), id="attestation"),
         pytest.param(("--json", "--diagnose"), id="diagnose"),
     ],
 )

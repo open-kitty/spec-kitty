@@ -206,13 +206,31 @@ def _commit_implementation(repo_root: Path, branch: str, start_point: str, path:
     return tip
 
 
-def commit_lane_implementation(repo_root: Path, feature_dir: Path, *, lane_id: str = "lane-a", path: str = "src/lane_impl.py") -> str:
-    """#6715: commit a real change to *path* on a lane's branch, as an implementer would.
+def create_lane_branch(repo_root: Path, feature_dir: Path, *, lane_id: str = "lane-a") -> str:
+    """Create a lane's branch at the recorded planning commit when absent, with no commit of its own; return its tip.
 
-    ``move-task``, ``accept`` and ``consolidate`` refuse a work package whose evidence window
-    (``planning_commit_sha..<lane branch>``, ``consolidation/wp_evidence.py``) holds no change to
-    its ``owned_files``. A lanes fixture that moves a work package into review or approves it
-    therefore needs that commit. The lane branch is created at the recorded planning commit when
+    The claim records the work window at the lane head it reads (``policy_metadata.wp_window``,
+    #7403), so a fixture that implements after the claim, as an implementer does, needs the branch
+    to exist at the claim: :func:`commit_lane_implementation` afterwards lands inside the window.
+    """
+    from specify_cli.lanes.persistence import require_lanes_json
+
+    manifest = require_lanes_json(feature_dir)
+    assert manifest.planning_commit_sha, "lanes.json must record planning_commit_sha (write it once the repository has a commit)"
+    branch = lane_created_branch(manifest, lane_id)
+    exists = subprocess.run(["git", "-C", str(repo_root), "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"], capture_output=True, text=True, check=False)
+    if exists.returncode != 0:
+        subprocess.run(["git", "-C", str(repo_root), "branch", branch, manifest.planning_commit_sha], check=True, capture_output=True)
+    return subprocess.run(["git", "-C", str(repo_root), "rev-parse", f"refs/heads/{branch}"], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def commit_lane_implementation(repo_root: Path, feature_dir: Path, *, lane_id: str = "lane-a", path: str = "src/lane_impl.py") -> str:
+    """Commit a real change to *path* on a lane's branch, as an implementer would.
+
+    The recorded lifecycle's ``implementation-ready`` guard refuses a move into review or approval
+    of a work package whose work window (opened at its claim, ``consolidation/wp_evidence.py``)
+    holds no change to its ``owned_files``. A lanes fixture therefore commits this after the claim,
+    on a branch that existed at the claim (:func:`create_lane_branch`). The lane branch is created at the recorded planning commit when
     absent; the commit is written with git plumbing, so no checkout or index of *repo_root*
     changes. *path* must match the work package's ``owned_files``. Returns the new lane tip.
     """

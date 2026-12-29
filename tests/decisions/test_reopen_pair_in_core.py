@@ -8,8 +8,8 @@
   the decision where it was.
 * A forced work-package move needs an actor and a reason. That is Core's integrity
   check, whatever the Mission's recorded lifecycle declares; it is checked here
-  against the recorded foundation lifecycle, where force otherwise bridges a move
-  the lifecycle has no edge for.
+  against the recorded foundation lifecycle. Force bridges the guards of a declared
+  edge, never a move the lifecycle has no edge for (FR-009).
 """
 
 from __future__ import annotations
@@ -114,10 +114,20 @@ def foundation_lifecycle(tmp_path: Path) -> RecordedLifecycle:
     return lifecycle
 
 
-def test_force_with_an_actor_and_a_reason_bridges_a_missing_edge(foundation_lifecycle: RecordedLifecycle) -> None:
-    assert validate_transition("done", "planned", GuardContext(actor="op", reason="reopen"), lifecycle=foundation_lifecycle)[0] is False
+def test_force_with_an_actor_and_a_reason_does_not_bridge_a_missing_edge(foundation_lifecycle: RecordedLifecycle) -> None:
+    """Force bridges guards only (DM 01MASSDEFA844XX33R5JWQA7AR); terminal means terminal (DM 01MASVE6ABTG14NRCDNFDK1V94)."""
+    refused = (False, "Illegal transition: done -> planned is not an edge of the lifecycle 'work-package'")
+    assert validate_transition("done", "planned", GuardContext(actor="op", reason="reopen"), lifecycle=foundation_lifecycle) == refused
     forced = GuardContext(actor="op", reason="reopen", force=True)
-    assert validate_transition("done", "planned", forced, lifecycle=foundation_lifecycle) == (True, None)
+    assert validate_transition("done", "planned", forced, lifecycle=foundation_lifecycle) == refused
+
+
+def test_force_with_an_actor_and_a_reason_bridges_the_guards_of_a_declared_edge(foundation_lifecycle: RecordedLifecycle) -> None:
+    """``in_progress -> for_review`` is declared and guarded: unforced it fails its guards here, forced it is admitted."""
+    assert foundation_lifecycle.edges[("in_progress", "for_review")].guards
+    assert validate_transition("in_progress", "for_review", GuardContext(actor="op"), lifecycle=foundation_lifecycle)[0] is False
+    forced = GuardContext(actor="op", reason="the gate is down", force=True)
+    assert validate_transition("in_progress", "for_review", forced, lifecycle=foundation_lifecycle) == (True, None)
 
 
 @pytest.mark.parametrize(

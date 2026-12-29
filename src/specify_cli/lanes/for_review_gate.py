@@ -29,6 +29,7 @@ with its own ``LANE_BRANCH_MISSING`` reason.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -41,7 +42,10 @@ if TYPE_CHECKING:
 __all__ = [
     "GateDecision",
     "evaluate_for_review_gate",
+    "owes_no_implementation",
 ]
+
+logger = logging.getLogger(__name__)
 
 LANE_BRANCH_MISSING = "LANE_BRANCH_MISSING"
 LANE_NO_COMMIT_BEYOND_BASE = "LANE_NO_COMMIT_BEYOND_BASE"
@@ -291,19 +295,50 @@ def _evaluate_repo_root_lane_gate(
             base_ref=base_sha,
             reason_code=None if refusal is None else COMMIT_IN_NO_REVIEW_WINDOW,
         )
+    if owes_no_implementation(main_repo_root, mission_slug, wp_id):
+        return GateDecision(passed=True, lane_id=lane_id, lane_branch=lane_branch, base_ref=base_sha)
     where = f"the Mission branch checkout {write_checkout} (branch {lane_branch})" if on_mission_branch else "the repository root checkout"
+    restore = _absent_mission_branch_remedy(main_repo_root, manifest)
     return GateDecision(
         passed=False,
         reason=(
             f"{wp_id} cannot move to for_review: no implementation commit since claim "
             f"in {where} beyond {base_sha or '<no recorded claim base>'}. "
-            "Commit the work first, or pass --force if there is genuinely nothing to "
+            f"{restore}Commit the work first, or pass --force if there is genuinely nothing to "
             "commit."
         ),
         lane_id=lane_id,
         lane_branch=lane_branch,
         base_ref=base_sha,
     )
+
+
+def _absent_mission_branch_remedy(main_repo_root: Path, manifest: LanesManifest) -> str:
+    """The one command that restores a ``single_branch`` Mission branch this clone does not hold, else ``""`` (#7726, ruling A)."""
+    from . import single_branch_landing
+
+    branch = manifest.mission_branch
+    if not branch or not single_branch_landing.is_single_branch_mission(main_repo_root, manifest):
+        return ""
+    if single_branch_landing.local_branch_exists(main_repo_root, branch):
+        return ""
+    return f"The Mission branch {branch} is absent here: create it with git branch {branch} <commit holding the work>, then retry. "
+
+
+def owes_no_implementation(main_repo_root: Path, mission_slug: str, wp_id: str) -> bool:
+    """Whether *wp_id*'s task file authors ``owned_files: []``: it owes no implementation, so it has none to commit (#8630).
+
+    The declaration the ``implementation-ready`` guard reads; an unreadable or omitted one is ``False``.
+    """
+    from specify_cli.consolidation.wp_evidence import read_wp_ownership_declared  # it imports this module
+
+    try:
+        declared, _unresolved = read_wp_ownership_declared(main_repo_root, mission_slug, main_repo_root, (wp_id,))
+    except Exception:  # noqa: BLE001 -- the placement seam raises several types; the gate never raises and keeps its refusal
+        logger.debug("for_review gate: the ownership of %s in %s could not be read", wp_id, mission_slug, exc_info=True)
+        return False
+    ownership = declared.get(wp_id)
+    return ownership is not None and ownership.owes_no_implementation
 
 
 def _code_lane_identity(manifest: LanesManifest, lane: ExecutionLane) -> tuple[str, str]:
@@ -353,7 +388,7 @@ def evaluate_for_review_gate(
     from ._git import lane_branch_has_commit_beyond_base
 
     has_commit = lane_branch_has_commit_beyond_base(main_repo_root, base_ref, lane_branch)
-    if has_commit:
+    if has_commit or (has_commit is False and owes_no_implementation(main_repo_root, mission_slug, wp_id)):
         return GateDecision(passed=True, lane_id=lane_id, lane_branch=lane_branch, base_ref=base_ref)
     if has_commit is None:
         reason = (

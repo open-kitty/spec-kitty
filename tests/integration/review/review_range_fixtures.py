@@ -36,7 +36,7 @@ import os
 import re
 import shutil
 import subprocess
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -413,12 +413,26 @@ def submitted_planning_lane_wp(tmp_path: Path) -> PlanningLaneSubmission:
     )
 
 
-def submitted_coord_planning_lane_wp(fixture: ReviewFixture) -> PlanningLaneSubmission:
+def _drop_stamps_of(wp_id: str) -> Callable[[dict[str, Any]], dict[str, Any] | None]:
+    def edit(event: dict[str, Any]) -> dict[str, Any] | None:
+        metadata = event.get("policy_metadata") or {}
+        if event.get("wp_id") != wp_id or not metadata:
+            return None
+        return {**event, "policy_metadata": {k: v for k, v in metadata.items() if k not in ("lane_head", "wp_window")} or None}
+
+    return edit
+
+
+def submitted_coord_planning_lane_wp(
+    fixture: ReviewFixture, *, stamped: bool = True, before_submission: Callable[[Path], None] | None = None
+) -> PlanningLaneSubmission:
     """Add a planning-lane WP03 to the ``lanes_with_coord`` *fixture* and submit it (H1, operator ruling Q10).
 
     WP03's transitions go through the production coordination shell, so they are committed on the
     coordination branch; its research is committed on the planning lane's write branch (the target,
     checked out in the repository root checkout). Call it inside ``fixture.environment()``.
+
+    ``stamped=False`` drops WP03's window stamps: the events a Mission recorded before #8630.
     """
     assert fixture.lane_mission is not None, "a lane topology fixture"
     repo, slug, feature_dir = fixture.repo, fixture.mission_slug, fixture.feature_dir
@@ -449,7 +463,11 @@ def submitted_coord_planning_lane_wp(fixture: ReviewFixture) -> PlanningLaneSubm
     cs._git(repo, "add", "-A", "kitty-specs")
     cs._git(repo, "commit", "-qm", "docs: WP03 research")
     work = cs._git(repo, "rev-parse", "HEAD")
+    if before_submission is not None:
+        before_submission(repo)
     transition(coord, "WP03", "for_review", actor=ACTOR, force=True, reason="planning-lane submission")
+    if not stamped:
+        cs.rewrite_events(fixture.lane_mission, _drop_stamps_of("WP03"), "test: WP03 moved before planning lanes were stamped")
     return PlanningLaneSubmission(repo=repo, slug=slug, wp_id="WP03", owned_files=(owned,), claim="", work=work, work_path=work_path, tip="")
 
 

@@ -12,7 +12,8 @@ tokens to drop duplicate entries from ``missing_optional``, so the blocking
 branch and only for real declared-artifact matches (never a basename
 collision and never a build/repo-root placeholder).
 
-Four tests pin this (plan.md's WP2 revert-test row, plus a tasks-phase
+Test (a) is retired 2026-12-28 (operator ruling; ``tests/architectural/data/removed_tests.json``):
+Open Packs v0.6.0 declares ``contracts/`` as no deliverable. The rest pin this (plan.md's WP2 revert-test row, plus a tasks-phase
 addition — see WP02's own task file, T009, for the TASKS-FRESH-003 /
 TASKS-FRESH3-001 provenance of test (d)):
 
@@ -32,120 +33,24 @@ TASKS-FRESH3-001 provenance of test (d)):
 
 from __future__ import annotations
 
-import json
-import subprocess
 from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from tests._support.mission_definition import pinned_with_outputs, record_mission_type
 from rich.console import Console
 
 import specify_cli.cli.commands.accept as accept_cmd
-from specify_cli.acceptance import AcceptanceSummary, collect_feature_summary
+from specify_cli.acceptance import AcceptanceSummary
 from specify_cli.acceptance.summary_core import evaluate_path_conventions
 from specify_cli.task_utils import LANES
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
-_SLUG = "099-dual-declared-contracts"
-
-
-def _git(repo_root: Path, *args: str) -> None:
-    subprocess.run(["git", *args], cwd=repo_root, check=True, capture_output=True)
-
-
-def _dual_declared_repo(tmp_path: Path) -> tuple[Path, str]:
-    """A real software-dev-shaped repo whose only defect is a missing ``contracts/``.
-
-    ``contracts/`` is declared both under ``artifacts.optional`` and
-    ``paths.deliverables`` in the packaged ``software-dev`` mission.yaml — left
-    missing here, this is exactly the dual-declared fixture the defect needs.
-    No work packages are seeded (an empty ``tasks/`` dir is enough for
-    ``_iter_work_packages`` not to raise) since the dedup logic under test
-    never depends on WP/lane state.
-    """
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    _git(repo_root, "init", "-q", ".")
-    _git(repo_root, "config", "user.email", "test@test.com")
-    _git(repo_root, "config", "user.name", "Test")
-    _git(repo_root, "branch", "-M", "main")
-
-    (repo_root / ".kittify").mkdir()
-    for required_dir in ("src", "tests", "docs"):
-        path = repo_root / required_dir
-        path.mkdir()
-        (path / ".gitkeep").write_text("")
-    # Deliberately no ``contracts/`` dir anywhere -- the dual-declared token
-    # this defect is about.
-
-    feature_dir = repo_root / "kitty-specs" / _SLUG
-    tasks_dir = feature_dir / "tasks"
-    tasks_dir.mkdir(parents=True)
-
-    meta = {
-        "mission_number": "099",
-        "slug": _SLUG,
-        "mission_slug": _SLUG,
-        "mission_id": "01JZZZZZZZZZZZZZZZZZZZZZZZ",
-        "mid8": "01JZZZZZ",
-        "friendly_name": "Dual Declared Contracts",
-        "mission_type": "software-dev",
-        "target_branch": "main",
-        "created_at": "2026-01-01T00:00:00Z",
-    }
-    (feature_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
-    for fname in ("spec.md", "plan.md", "tasks.md"):
-        (feature_dir / fname).write_text(f"# {fname}\nDone.\n")
-
-    # FR-003: the Mission records its definition; the base packaged software-dev declared
-    # ``contracts/`` both as a deliverables path and as an optional artifact.
-    record_mission_type(feature_dir, source=pinned_with_outputs(tmp_path / "definition", "software-dev", ("contracts/",)))
-    _git(repo_root, "add", "-A")
-    _git(repo_root, "commit", "-qm", "init")
-    return repo_root, _SLUG
-
-
 # ---------------------------------------------------------------------------
 # Test (a): dedup + pass/fail boundary (real collect_feature_summary entry point)
 # ---------------------------------------------------------------------------
-
-
-def test_contracts_surfaces_through_exactly_one_channel_and_ok_stays_false(
-    tmp_path: Path,
-) -> None:
-    """FR-002/C-001 (Scenario 2): ``contracts`` reports once, and ``.ok`` stays False.
-
-    Pre-fix (red): ``contracts`` (normalized) appears in BOTH
-    ``optional_missing`` and the rendered ``path_violations`` text
-    simultaneously -- the double-report defect. Post-fix (green): it appears
-    in ``path_violations`` only (the blocking side wins), and
-    ``AcceptanceSummary.ok`` is unchanged (``False``) either way -- the
-    reconciliation direction must not flip the pass/fail boundary (C-001).
-    """
-    repo_root, slug = _dual_declared_repo(tmp_path)
-
-    summary = collect_feature_summary(repo_root, slug, strict_metadata=True, mutate_matrix=False)
-
-    rendered_violations = "\n".join(summary.path_violations)
-    in_optional = "contracts" in summary.optional_missing
-    in_violations = "contracts" in rendered_violations
-
-    assert in_optional != in_violations, (
-        "'contracts' must surface through exactly one of optional_missing/"
-        f"path_violations -- optional_missing={summary.optional_missing!r} "
-        f"path_violations={summary.path_violations!r}"
-    )
-    assert in_violations, "the blocking path_violations side must be the one that wins"
-    assert summary.ok is False
-    # Sibling optional-only artifact (declared under artifacts.optional but
-    # NEVER in paths.* -- unlike contracts/, which is dual-declared): the
-    # dedup must not over-suppress it just because contracts/ triggered a
-    # path-convention violation.
-    assert "data-model.md" in summary.optional_missing
 
 
 # ---------------------------------------------------------------------------

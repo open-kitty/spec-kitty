@@ -479,8 +479,9 @@ def test_replace_keeps_the_unreviewed_merges(tmp_path: Path) -> None:
 
 
 #: The number of ``ApprovedWpCommitSet`` fields before this work package (all but ``unreviewed_merges``
-#: and the fields added after it, :data:`_LATER_FIELDS`).
-_PRE_WP_FIELD_COUNT = 33
+#: and the fields added after it, :data:`_LATER_FIELDS`), less ``no_implementation_attested_wp_ids``, removed with
+#: the interim evidence checks (Operator ruling, 28 Dec 2026).
+_PRE_WP_FIELD_COUNT = 32
 
 #: This work package's field and the fields appended after it, outside this ratchet: #7860's
 #: advisory ``planning_lane_notes`` (declared after ``unreviewed_merges``, so every earlier
@@ -565,7 +566,6 @@ _GOLDEN: dict[str, dict[str, str]] = {
         "manifest_wp_ids": "sha256:12efdecf07b2f7ff2ddd3717da35c95f25d27b56a0e8199224b6c37147f1aac9",
         "mission_base": "sha256:65d48cf5f438866a840c7005dec8c73c0ecdc90206604f1137d266484b85a77b",
         "mission_slug": "sha256:c36b8a5673f47eecb2dec6c503a4bd8dc6eee2dd175b64a05da62d1172c900e0",
-        "no_implementation_attested_wp_ids": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
         "path_contributions": "sha256:2e972400b3a3653cd0d26062d6284a4ac773af2868cabd7c4a105764959b1f29",
         "planning_prefix": "sha256:d8d5690f6e60ffa65cd319fa936bcb21b0f4bef05bffea836b9af67aedcc77ba",
         "pre_mission_blobs": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
@@ -600,7 +600,6 @@ _GOLDEN: dict[str, dict[str, str]] = {
         "manifest_wp_ids": "sha256:12efdecf07b2f7ff2ddd3717da35c95f25d27b56a0e8199224b6c37147f1aac9",
         "mission_base": "sha256:65d48cf5f438866a840c7005dec8c73c0ecdc90206604f1137d266484b85a77b",
         "mission_slug": "sha256:c36b8a5673f47eecb2dec6c503a4bd8dc6eee2dd175b64a05da62d1172c900e0",
-        "no_implementation_attested_wp_ids": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
         "path_contributions": "sha256:cb3d0d8c8ca614c8a81142b0e1df4bd17e299db53b5739c1e1be1420c72b25c0",
         "planning_prefix": "sha256:d8d5690f6e60ffa65cd319fa936bcb21b0f4bef05bffea836b9af67aedcc77ba",
         "pre_mission_blobs": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
@@ -635,7 +634,6 @@ _GOLDEN: dict[str, dict[str, str]] = {
         "manifest_wp_ids": "sha256:da7c1146c2679b0b3a124ddb13ebdb51bc7036302ea3b3e309887b0b462c20da",
         "mission_base": "sha256:65d48cf5f438866a840c7005dec8c73c0ecdc90206604f1137d266484b85a77b",
         "mission_slug": "sha256:c36b8a5673f47eecb2dec6c503a4bd8dc6eee2dd175b64a05da62d1172c900e0",
-        "no_implementation_attested_wp_ids": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
         "path_contributions": "sha256:12f86da7f4fbd8544e27b88cbc7a745d6cdbc2b2709310a831a8087182662422",
         "planning_prefix": "sha256:d8d5690f6e60ffa65cd319fa936bcb21b0f4bef05bffea836b9af67aedcc77ba",
         "pre_mission_blobs": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
@@ -670,7 +668,6 @@ _GOLDEN: dict[str, dict[str, str]] = {
         "manifest_wp_ids": "sha256:12efdecf07b2f7ff2ddd3717da35c95f25d27b56a0e8199224b6c37147f1aac9",
         "mission_base": "sha256:65d48cf5f438866a840c7005dec8c73c0ecdc90206604f1137d266484b85a77b",
         "mission_slug": "sha256:c36b8a5673f47eecb2dec6c503a4bd8dc6eee2dd175b64a05da62d1172c900e0",
-        "no_implementation_attested_wp_ids": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
         "path_contributions": "sha256:2e972400b3a3653cd0d26062d6284a4ac773af2868cabd7c4a105764959b1f29",
         "planning_prefix": "sha256:d8d5690f6e60ffa65cd319fa936bcb21b0f4bef05bffea836b9af67aedcc77ba",
         "pre_mission_blobs": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",

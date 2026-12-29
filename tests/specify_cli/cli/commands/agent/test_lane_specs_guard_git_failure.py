@@ -10,18 +10,14 @@ from __future__ import annotations
 import json
 import subprocess
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
-from mission_runtime import ActionContextError
-from specify_cli.cli.commands.agent import tasks_move_task as move_task_module
 from specify_cli.cli.commands.agent.tasks import _list_wp_branch_mission_specs_changes
 from specify_cli.cli.commands.agent.tasks_parsing_validation import (
     LaneSpecsDiffUnreadableError,
     _check_kitty_specs_contamination,
 )
-from specify_cli.core.vcs.git import merge_base_changed_files, merge_base_changed_files_checked
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -127,46 +123,3 @@ def test_missing_local_check_branch_refusal_names_the_fallback_ref(tmp_path: Pat
     assert "Base ref tried: 'kitty/mission-gone' (the lane's base branch" in text
     assert "git branch kitty/mission-gone <commit>" in text
     assert "add `planning_base_branch`" in text
-
-
-def test_owned_review_unreadable_diff_names_the_review_base_and_how_to_repoint_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Owned review: a review base the checkout cannot diff against refuses with the ref and the lanes.json fix."""
-    repo = _lane_repo(tmp_path, "src/x.py")
-    feature_dir = tmp_path / "mission"
-    monkeypatch.setattr(move_task_module, "_mt_owned_file_patterns", lambda st: ("src/**",))
-    st = SimpleNamespace(owned=SimpleNamespace(owned_root=repo), review_base_ref="deadbeef", feature_dir=feature_dir)
-
-    with pytest.raises(ActionContextError) as excinfo:
-        move_task_module._mt_require_owned_implementation(st)
-
-    message = str(excinfo.value)
-    assert "review base deadbeef" in message
-    assert "`planning_commit_sha`" in message
-    assert str(feature_dir / "lanes.json") in message
-    assert str(repo) in message
-
-
-class TestMergeBaseChangedFilesChecked:
-    def test_success_returns_exact_paths(self, tmp_path: Path) -> None:
-        repo = _lane_repo(tmp_path, _SPACED)
-
-        assert merge_base_changed_files_checked(repo, "main") == (_SPACED,)
-
-    def test_genuinely_empty_diff_is_an_empty_tuple_not_none(self, tmp_path: Path) -> None:
-        repo = _lane_repo(tmp_path, _SPACED)
-
-        assert merge_base_changed_files_checked(repo, "HEAD") == ()
-
-    def test_unresolvable_base_is_none_and_wrapper_stays_empty(self, tmp_path: Path) -> None:
-        repo = _lane_repo(tmp_path, _SPACED)
-
-        assert merge_base_changed_files_checked(repo, "no-such-base") is None
-        assert merge_base_changed_files(repo, "no-such-base") == ()
-
-    def test_unrelated_histories_have_no_merge_base_and_fail_closed(self, tmp_path: Path) -> None:
-        repo = _lane_repo(tmp_path, _SPACED)
-        _git(repo, "checkout", "-q", "--orphan", "other")
-        _git(repo, "commit", "-q", "--allow-empty", "-m", "orphan root")
-
-        assert merge_base_changed_files_checked(repo, "main") is None
-        assert merge_base_changed_files(repo, "main") == ()

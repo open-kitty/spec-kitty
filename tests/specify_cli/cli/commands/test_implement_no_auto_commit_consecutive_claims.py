@@ -22,6 +22,7 @@ from specify_cli.cli.commands.implement_cores import (
     _is_self_write_only_diff,
     resolve_planning_artifact_staging,
 )
+from specify_cli.status import actor_identity_str
 from tests.specify_cli.cli.commands._implement_fixtures import (
     EVENT_ID,
     MISSION_ID,
@@ -78,7 +79,7 @@ def test_n_consecutive_no_auto_commit_claims_need_no_commit_between_them(repo: P
     lanes: dict[str, list[tuple[str, str]]] = {wp_id: [] for wp_id in WPS}
     for line in mission.events_path.read_text(encoding="utf-8").splitlines():
         event = json.loads(line)
-        if event.get("actor") == "tester":
+        if actor_identity_str(event.get("actor") or "") == "tester":
             lanes[event["wp_id"]].append((event["from_lane"], event["to_lane"]))
     assert all(transitions == [("planned", "claimed"), ("claimed", "in_progress")] for transitions in lanes.values()), lanes
     for wp_id in WPS:

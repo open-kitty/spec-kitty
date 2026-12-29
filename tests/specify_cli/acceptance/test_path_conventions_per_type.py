@@ -70,7 +70,7 @@ def _evaluate(
 ) -> tuple[list[str], str | None, frozenset[str]]:
     feature_dir = _mission_dir(repo_root, mission_type, meta_extra)
     mission = recorded_mission(feature_dir)
-    return evaluate_path_conventions(
+    evaluated: tuple[list[str], str | None, frozenset[str]] = evaluate_path_conventions(
         mission,
         repo_root,
         feature_dir,
@@ -78,9 +78,10 @@ def _evaluate(
         strict_metadata=strict,
         path_conventions_waiver_reason=reason,
     )
+    return evaluated
 
 
-_NO_CONTRACTS = {"contracts": "none", "contracts_rationale": "content repository; no interfaces"}
+_NO_CONTRACTS: dict[str, object] = {"contracts": "none", "contracts_rationale": "content repository; no interfaces"}
 
 
 def test_software_dev_accepts_through_its_per_type_section(tmp_path: Path) -> None:
@@ -163,66 +164,6 @@ def test_blank_per_run_reason_waives_nothing(tmp_path: Path) -> None:
     repo_root = _open_packs_repo(tmp_path, "project:\n  slug: open-packs\n")
     violations, _w, _t = _evaluate(repo_root, "software-dev", meta_extra=_NO_CONTRACTS, reason="   ")
     assert len(violations) == 1
-
-
-_WAIVER_LIMIT = "The path-convention waiver covers layout paths only, not the missing Mission artifacts: contracts."
-
-
-@pytest.mark.parametrize(
-    ("reason", "meta_extra"),
-    [("no interfaces", None), (None, {"path_conventions": "waived", "path_conventions_rationale": "no interfaces"})],
-    ids=["per-run", "meta-json"],
-)
-@pytest.mark.parametrize("layout_missing", [False, True], ids=["artifact-only", "layout-too"])
-def test_a_path_waiver_is_reported_only_where_it_applies(tmp_path: Path, reason: str | None, meta_extra: dict[str, object] | None, layout_missing: bool) -> None:
-    """#7791: a missing contracts/ still blocks, and the text says "waived" only when a layout path was."""
-    repo_root = _open_packs_repo(tmp_path, "project:\n  slug: open-packs\n" if layout_missing else _OPEN_PACKS_CONFIG)
-    violations, _w, _t = _evaluate(repo_root, "software-dev", meta_extra=meta_extra, reason=reason)
-    assert len(violations) == 1
-    assert ("path conventions waived" in violations[0]) is layout_missing
-    assert _WAIVER_LIMIT in violations[0]
-    assert '"contracts": "none"' in violations[0]
-
-
-@pytest.mark.parametrize(
-    ("reason", "meta_extra"),
-    [("no interfaces", None), (None, {"path_conventions": "waived", "path_conventions_rationale": "no interfaces"})],
-    ids=["per-run", "meta-json"],
-)
-def test_a_waiver_in_force_is_not_offered_again(tmp_path: Path, reason: str | None, meta_extra: dict[str, object] | None) -> None:
-    """With src/, tests/ and contracts/ missing and a waiver given, the refusal neither offers it again nor states its limit twice."""
-    repo_root = _open_packs_repo(tmp_path, "project:\n  slug: open-packs\n")
-    violations, _w, _t = _evaluate(repo_root, "software-dev", meta_extra=meta_extra, reason=reason)
-    assert len(violations) == 1
-    assert "workspace path: src/" in violations[0]
-    assert "accept --waive-path-conventions" not in violations[0]
-    assert '"path_conventions": "waived" and' not in violations[0]
-    assert violations[0].count("layout paths only") == 1
-    assert "--lenient" in violations[0]
-    assert '"contracts": "none"' in violations[0]
-
-
-@pytest.mark.parametrize(
-    ("reason", "meta_extra", "given"),
-    [
-        ("layout migration", None, "for this run: layout migration"),
-        (None, {"path_conventions": "waived", "path_conventions_rationale": "content repository"}, "in meta.json: content repository"),
-    ],
-    ids=["per-run", "meta-json"],
-)
-def test_a_waiver_that_clears_nothing_still_prints_its_rationale(tmp_path: Path, reason: str | None, meta_extra: dict[str, object] | None, given: str) -> None:
-    """With only contracts/ missing nothing is waived, yet the rationale stays in the output (accept-and-merge.md)."""
-    violations, _w, _t = _evaluate(_open_packs_repo(tmp_path), "software-dev", meta_extra=meta_extra, reason=reason)
-    assert len(violations) == 1
-    assert "path conventions waived" not in violations[0]
-    assert f"{_WAIVER_LIMIT} The waiver was given ({given})." in violations[0]
-
-
-def test_a_malformed_meta_json_waiver_still_warns_beside_a_missing_artifact(tmp_path: Path) -> None:
-    violations, _w, _t = _evaluate(_open_packs_repo(tmp_path), "software-dev", meta_extra={"path_conventions": "waived"})
-    assert len(violations) == 1
-    assert "'path_conventions_rationale'" in violations[0]
-    assert _WAIVER_LIMIT not in violations[0]
 
 
 def test_config_is_read_once_per_evaluation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -15,7 +15,8 @@ import pytest
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.tasks import _validate_ready_for_review, app
-from specify_cli.status.models import Lane, StatusEvent
+from specify_cli.status.actor import compose_status_actor, role_for_hop
+from specify_cli.status.models import DoneEvidence, Lane, ReviewApproval, ReviewResult, StatusEvent
 from specify_cli.status.store import read_events
 from tests._factories import provision_test_charter
 from tests._support.status_seed import seed_status_event
@@ -24,6 +25,10 @@ from tests.lane_test_utils import lane_branch_name, lane_worktree_path, write_si
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
 runner = CliRunner()
+
+#: The implementer the fixture's lane work belongs to, and the reviewer who approves it.
+_IMPLEMENTER = "test-agent"
+_REVIEWER = "reviewer-renata"
 
 
 @pytest.fixture(autouse=True)
@@ -112,20 +117,21 @@ Test content here.
 """
     task_file.write_text(task_content)
 
-    # Seed canonical status events so move_task hard-fail check passes.
-    # The WP starts at "doing" (in_progress), so seed planned -> in_progress.
-    for lane_val in ("planned", "in_progress"):
+    # Seed canonical status events so move_task hard-fail check passes: the implementer claims
+    # WP01 and starts it (planned -> claimed -> in_progress), each hop a declared edge recorded
+    # with the structured actor a real writer records.
+    for idx, (frm, to) in enumerate(((Lane.PLANNED, Lane.CLAIMED), (Lane.CLAIMED, Lane.IN_PROGRESS)), start=1):
         seed_status_event(
             feature_dir,
             StatusEvent(
-                event_id=f"seed-WP01-{lane_val}",
+                event_id=f"01HXYZSEED0000000000000{idx:03d}",
                 mission_slug="017-test-feature",
                 wp_id="WP01",
-                from_lane=Lane.PLANNED,
-                to_lane=Lane(lane_val),
-                at="2025-01-01T00:00:00+00:00",
-                actor="test-fixture",
-                force=True,
+                from_lane=frm,
+                to_lane=to,
+                at=f"2025-01-01T00:00:0{idx}+00:00",
+                actor=compose_status_actor(role=role_for_hop(frm, to), tool=_IMPLEMENTER, binding=None),
+                force=False,
                 execution_mode="worktree",
             ),
         )
@@ -162,6 +168,42 @@ Test content here.
     return repo, worktree_dir
 
 
+def _record_independent_review(repo_root: Path) -> None:
+    """Take WP01 from ``in_progress`` to ``approved`` the way a real Mission records it, then commit.
+
+    ``done`` is reached only from ``approved`` (Open Packs v0.6.0), and the approving edges'
+    ``review-independent`` guard reads the recorded roles: the implementer submits, another tool
+    claims the review and approves with a structured verdict. A ``done`` test starts here, so
+    whatever it asserts is decided by the done checks, not by an undeclared edge.
+    """
+    feature_dir = repo_root / "kitty-specs" / "017-test-feature"
+    review = {"reviewer": _REVIEWER, "verdict": "approved", "reference": "review:WP01"}
+    hops = (
+        (Lane.IN_PROGRESS, Lane.FOR_REVIEW, _IMPLEMENTER),
+        (Lane.FOR_REVIEW, Lane.IN_REVIEW, _REVIEWER),
+        (Lane.IN_REVIEW, Lane.APPROVED, _REVIEWER),
+    )
+    for idx, (frm, to, tool) in enumerate(hops, start=1):
+        seed_status_event(
+            feature_dir,
+            StatusEvent(
+                event_id=f"01HXYZREV1EW00000000000{idx:03d}",
+                mission_slug="017-test-feature",
+                wp_id="WP01",
+                from_lane=frm,
+                to_lane=to,
+                at=f"2025-01-02T00:00:0{idx}+00:00",
+                actor=compose_status_actor(role=role_for_hop(frm, to), tool=tool, binding=None),
+                force=False,
+                execution_mode="worktree",
+                evidence=DoneEvidence(review=ReviewApproval(**review)) if to == Lane.APPROVED else None,
+                review_result=ReviewResult(**review) if to == Lane.APPROVED else None,
+            ),
+        )
+    subprocess.run(["git", "add", "kitty-specs"], cwd=repo_root, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-m", "Record the review of WP01"], cwd=repo_root, check=True, capture_output=True)
+
+
 class TestMoveTaskGitValidation:
     """Tests for git validation and merge ancestry guardrails for done transitions."""
 
@@ -172,6 +214,7 @@ class TestMoveTaskGitValidation:
         repo_root, worktree = git_repo_with_worktree
         mock_root.return_value = repo_root
         mock_slug.return_value = "017-test-feature"
+        _record_independent_review(repo_root)
 
         # Create uncommitted file in worktree
         (worktree / "uncommitted.txt").write_text("Uncommitted work\n")
@@ -198,6 +241,7 @@ class TestMoveTaskGitValidation:
         repo_root, worktree = git_repo_with_worktree
         mock_root.return_value = repo_root
         mock_slug.return_value = "017-test-feature"
+        _record_independent_review(repo_root)
 
         # Worktree already has committed changes (from fixture)
         # Verify no uncommitted changes
@@ -232,6 +276,7 @@ class TestMoveTaskGitValidation:
         repo_root, worktree = git_repo_with_worktree
         mock_root.return_value = repo_root
         mock_slug.return_value = "017-test-feature"
+        _record_independent_review(repo_root)
 
         # Create uncommitted file in worktree
         (worktree / "uncommitted.txt").write_text("Uncommitted work\n")
@@ -253,6 +298,7 @@ class TestMoveTaskGitValidation:
         repo_root, worktree = git_repo_with_worktree
         mock_root.return_value = repo_root
         mock_slug.return_value = "017-test-feature"
+        _record_independent_review(repo_root)
 
         # Worktree already has committed changes (from fixture)
         result = runner.invoke(
@@ -353,6 +399,7 @@ class TestMoveTaskGitValidation:
         repo_root, worktree = git_repo_with_worktree
         mock_root.return_value = repo_root
         mock_slug.return_value = "017-test-feature"
+        _record_independent_review(repo_root)
 
         # Merge the lane branch into main while keeping the branch ref so ancestry can be verified.
         subprocess.run(["git", "checkout", "main"], cwd=repo_root, check=True, capture_output=True)
@@ -363,9 +410,12 @@ class TestMoveTaskGitValidation:
             capture_output=True,
         )
 
+        # The merged lane has no commits beyond main, which the lane-commit check reads as no work:
+        # the operator forces past it, with the note a forced move out of approved requires, on the
+        # declared approved -> done edge. No --done-override-reason: the verified ancestry suffices.
         result = runner.invoke(
             app,
-            ["move-task", "WP01", "--to", "done", "--force", "--json"],
+            ["move-task", "WP01", "--to", "done", "--force", "--note", "lane merged into main", "--json"],
         )
         assert result.exit_code == 0, result.stdout
         output = json.loads(result.stdout)
@@ -403,6 +453,7 @@ class TestMoveTaskGitValidation:
         repo_root, worktree = git_repo_with_worktree
         mock_root.return_value = repo_root
         mock_slug.return_value = "017-test-feature"
+        _record_independent_review(repo_root)
 
         # Create and stage a file (but don't commit)
         (worktree / "staged.txt").write_text("Staged but not committed\n")

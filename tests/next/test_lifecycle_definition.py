@@ -283,6 +283,27 @@ def _rename_state(old: str, new: str) -> Callable[[dict[str, Any]], object]:
     return change
 
 
+#: Open Packs v0.6.0's foundation config of ``review-independent`` on its approving edges.
+_INDEPENDENCE_CONFIG: dict[str, Any] = {
+    "separation": [["role"], ["profile", "tool"]],
+    "reviewer_events": ["start_review", "approve"],
+    "implementer_events": ["claim", "start", "next"],
+    "since_events": ["reset"],
+}
+
+
+def _with_review_independent(config: dict[str, Any] | None, **guard: Any) -> Plant:
+    """Carry a ``builtin:review-independent`` guard and name it on ``in_review -> approved`` with *config*."""
+
+    def plant(directory: Path) -> None:
+        body = {"schema_version": "1.0", "id": "review-independent", "interface": "guard/1", "implemented_by": "builtin:review-independent", **guard}
+        (directory / "guards" / "review-independent.guard.yaml").write_text(yaml.safe_dump(body), encoding="utf-8")
+        entry: dict[str, Any] = {"ref": "review-independent"} if config is None else {"ref": "review-independent", "config": config}
+        _edit(directory / _LIFECYCLE, lambda data: _transition(data, "approved", ["in_progress", "in_review"]).setdefault("guard", []).append(entry))
+
+    return plant
+
+
 _STEP_GUARD = [{"to": "plan", "guard": [{"ref": "dependency-ready"}]}]
 _CANCEL_SOURCES = ["planned", "claimed", "in_progress", "for_review", "in_review", "approved", "blocked"]
 _REVIEW_REF_SCHEMA = {"type": "object", "properties": {"note": {"type": "string", "pattern": "^(?=x)"}}}
@@ -363,6 +384,23 @@ _PLANTED: dict[str, tuple[Plant, str, str]] = {
         "GUARD_CONFIG_INVALID",
         "declares no config_schema",
     ),
+    # packs contract 0.1.0-rc.8: builtin:review-independent's config schema is the contract's, never the guard file's.
+    "review-independent guard that declares a config_schema": (
+        _with_review_independent(_INDEPENDENCE_CONFIG, config_schema={"type": "object"}),
+        "GUARD_CONFIG_INVALID",
+        "declares no 'config_schema'",
+    ),
+    "review-independent entry that states no config": (_with_review_independent(None), "GUARD_CONFIG_INVALID", "'separation' is a required property"),
+    "review-independent separation over an unknown dimension": (
+        _with_review_independent({**_INDEPENDENCE_CONFIG, "separation": [["role"], ["model"]]}),
+        "GUARD_CONFIG_INVALID",
+        "'model'",
+    ),
+    "review-independent naming an event no transition is taken on": (
+        _with_review_independent({**_INDEPENDENCE_CONFIG, "implementer_events": ["claim", "strat", "next"]}),
+        "GUARD_CONFIG_INVALID",
+        "'strat'",
+    ),
     "config schema with a reference": (_in_guard("review-ref", lambda data: data.update(config_schema={"$ref": "#/x"})), "GUARD_CONFIG_INVALID", "'$ref'"),
     "config schema pattern RE2 refuses": (_in_guard("review-ref", lambda data: data.update(config_schema=_REVIEW_REF_SCHEMA)), "GUARD_CONFIG_INVALID", "RE2"),
     "step transition guarded by a work-package guard": (
@@ -407,6 +445,38 @@ def test_what_core_cannot_execute_is_refused_by_name_and_nothing_is_supplied(tmp
     assert named in str(loaded.value)
     assert supplied.value.error_code == code
     assert not any((project / SUPPLIED_DEFINITIONS_DIR).glob("*")), "a refused supply placed nothing"
+
+
+def test_a_review_independent_entry_loads_with_the_contracts_config(tmp_path: Path) -> None:
+    """The guard declares no config_schema; its entry's config, ``next`` included, is checked against the contract's."""
+    directory = _self_contained(tmp_path)
+    _with_review_independent(_INDEPENDENCE_CONFIG)(directory)
+
+    definition = load_mission_definition(directory)
+
+    assert definition.lifecycle is not None
+    entries = definition.lifecycle.edges[("in_review", "approved")].guards
+    assert [entry.config for entry in entries if entry.ref == "review-independent"] == [_INDEPENDENCE_CONFIG]
+    assert definition.guards["review-independent"].config_schema is None
+
+
+def _without_descriptions(node: object) -> object:
+    if isinstance(node, dict):
+        return {key: _without_descriptions(value) for key, value in node.items() if key not in {"description", "title", "$id"}}
+    if isinstance(node, list):
+        return [_without_descriptions(item) for item in node]
+    return node
+
+
+def test_cores_review_independent_config_schema_is_the_packs_contracts() -> None:
+    """Core checks entries against its copy of the contract's schema; the copy must equal the vendored rc.8 file."""
+    import json
+
+    from runtime.next.lifecycle_definition import REVIEW_INDEPENDENT_CONFIG_SCHEMA
+
+    vendored = Path(__file__).resolve().parents[1] / "_support" / "fixtures" / "charter_contract_packs" / "builtin-review-independent.config.schema.json"
+
+    assert _without_descriptions(json.loads(vendored.read_text(encoding="utf-8"))) == json.loads(json.dumps(REVIEW_INDEPENDENT_CONFIG_SCHEMA))
 
 
 def test_the_research_inquiry_specimen_is_not_recordable(tmp_path: Path) -> None:

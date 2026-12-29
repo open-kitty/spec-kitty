@@ -1245,8 +1245,12 @@ def read_current_wp_state_transactional(
     mission_slug: str,
     wp_id: str,
     repo_root: Path | None = None,
+    owned: OwnedCheckout | None = None,
 ) -> CurrentWpState:
     """Read the current WP lane/actor/role from the transaction's write target.
+
+    *owned* is the validated ownership fact of an owned-checkout operation: the read resolves
+    the Mission's surface from it, as the write does, and never re-derives the repository root.
 
     Reads the full event STREAM (transitions + annotations) so the reduced
     ``role`` slot is available on the returned :class:`CurrentWpState` from the
@@ -1262,6 +1266,7 @@ def read_current_wp_state_transactional(
             to_lane=Lane.PLANNED,
             actor="status-read",
             repo_root=repo_root,
+            owned=owned,
         ),
         for_read=True,
     )
@@ -1670,7 +1675,9 @@ def _held_lane(request: TransitionRequest) -> Callable[[], str]:
         raise TypeError("reading the held lane requires feature_dir/mission_dir, mission_slug, and wp_id")
 
     def held() -> str:
-        state = read_current_wp_state_transactional(feature_dir=feature_dir, mission_slug=mission_slug, wp_id=wp_id, repo_root=request.repo_root)
+        state = read_current_wp_state_transactional(
+            feature_dir=feature_dir, mission_slug=mission_slug, wp_id=wp_id, repo_root=request.repo_root, owned=request.owned
+        )
         return str(state.lane)
 
     return held

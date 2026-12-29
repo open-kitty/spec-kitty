@@ -223,17 +223,30 @@ def _recorded_lifecycle(root: Path, edit: Edit | None = None) -> RecordedLifecyc
     return lifecycle
 
 
-def test_the_pipeline_refuses_a_removed_edge_and_force_still_bridges_it(tmp_path: Path) -> None:
-    """Doors other than ``move-task`` (``agent status emit``) meet the same decision."""
+def test_the_pipeline_refuses_a_removed_edge_forced_or_not(tmp_path: Path) -> None:
+    """Doors other than ``move-task`` (``agent status emit``) meet the same decision.
+
+    Force bridges the guards of a declared edge, never the edge (FR-009, DM 01MASSDEFA844XX33R5JWQA7AR).
+    """
     lifecycle = _recorded_lifecycle(tmp_path, _without_in_review_to_planned)
     review = ReviewResult(reviewer="rita", verdict="changes_requested", reference="review-cycle://WP01/1")
+    removed = "Illegal transition: in_review -> planned is not an edge of the lifecycle 'work-package'"
 
-    ok, error = validate_transition("in_review", "planned", GuardContext(actor="rita", review_result=review), lifecycle=lifecycle)
-    assert not ok
-    assert error == "Illegal transition: in_review -> planned is not an edge of the lifecycle 'work-package'"
-
-    assert validate_transition("in_review", "planned", GuardContext(actor="op", reason="reopen", force=True), lifecycle=lifecycle) == (True, None)
+    assert validate_transition("in_review", "planned", GuardContext(actor="rita", review_result=review), lifecycle=lifecycle) == (False, removed)
+    assert validate_transition("in_review", "planned", GuardContext(actor="op", reason="reopen", force=True), lifecycle=lifecycle) == (False, removed)
     assert validate_transition("in_review", "planned", GuardContext(actor="op", force=True), lifecycle=lifecycle)[0] is False
+
+
+@pytest.mark.parametrize(("source", "target"), [("done", "planned"), ("canceled", "planned"), ("canceled", "canceled"), ("done", "done")])
+def test_force_never_leaves_a_terminal_state(tmp_path: Path, source: str, target: str) -> None:
+    """Terminal means terminal (DM 01MASVE6ABTG14NRCDNFDK1V94): no move leaves done or canceled, a self-edge included."""
+    lifecycle = _recorded_lifecycle(tmp_path)
+    forced = GuardContext(actor="op", reason="reopen it", force=True, review_ref="review-cycle://WP01/1")
+
+    assert validate_transition(source, target, forced, lifecycle=lifecycle) == (
+        False,
+        f"Illegal transition: {source} -> {target} is not an edge of the lifecycle 'work-package'",
+    )
 
 
 def test_cores_integrity_checks_hold_whatever_the_lifecycle_declares(tmp_path: Path) -> None:
@@ -391,15 +404,12 @@ def test_move_task_refuses_a_submission_whose_gate_found_new_failures_with_block
     written, and ``--force`` still bridges it. The gate's finding is injected where the gate
     collects its verdicts; the translation, the record and the move are the real ones.
     """
-    from specify_cli.cli.commands.agent import tasks_move_task, tasks_move_task_gates
+    from specify_cli.cli.commands.agent import tasks_move_task_gates
 
     repo, feature_dir, _sub = _in_review_mission(tmp_path, in_progress=True)
     failures = (BaselineFailure(test="tests/test_widget.py::test_margin", error="AssertionError", file="tests/test_widget.py:3"),)
     found = GateVerdict(outcome=GateOutcome.NEW_FAILURES, scope=ScopeResult.from_override(("tests/test_widget.py",)), new_failures=failures)
     monkeypatch.setattr(tasks_move_task_gates, "_mt_collect_transition_gate_verdicts", lambda *_args: [found])
-    # The lane checks are not under test: the harness has no lane branch to read
-    # (the owned-file evidence check, #6715, and the lane readiness check).
-    monkeypatch.setattr(tasks_move_task, "_mt_require_implementation_evidence", lambda _st: None)
     monkeypatch.setattr(tasks, "_validate_ready_for_review", lambda *_args, **_kwargs: (True, []))
     monkeypatch.delenv("SPEC_KITTY_SKIP_PRE_REVIEW_GATE", raising=False)
     monkeypatch.chdir(repo)

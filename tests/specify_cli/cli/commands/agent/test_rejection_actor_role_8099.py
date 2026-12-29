@@ -33,6 +33,7 @@ def test_a_rejection_records_the_reviewer_role(route: str, tmp_path: Path, monke
 
 
 def test_a_forced_rewind_without_a_verdict_stays_an_implementer_act(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The rewind is Open Packs v0.6.0's declared withdraw edge; the force bridges its ``review-ref`` guard, not the edge (FR-009)."""
     m = h.build_mission(tmp_path, monkeypatch)
     h.drive_to_for_review(m)
 

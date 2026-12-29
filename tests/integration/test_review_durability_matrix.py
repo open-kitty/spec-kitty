@@ -156,6 +156,7 @@ from specify_cli.review.cycle import (
     create_rejected_review_cycle,
 )
 from specify_cli.status import materialize as _materialize
+from specify_cli.status.actor import compose_status_actor
 from specify_cli.status.models import Lane, ReviewResult, StatusEvent
 from specify_cli.status.store import read_events
 from specify_cli.status.transitions import validate_transition
@@ -163,6 +164,7 @@ from tests._support.status_seed import seed_status_event
 from tests.integration.coord_topology_fixture import (
     CoordTopologyContext,
     _build_coord_topology,
+    record_wp01_implementation,
 )
 from tests.mocked_env import setup_mocked_env
 from tests.specify_cli.cli.commands.agent.test_move_task_durability import (
@@ -1128,7 +1130,31 @@ def test_real_router_cell_reds_when_commit_artifact_is_neutered(tmp_path: Path, 
 # ---------------------------------------------------------------------------
 
 
-def _seed_coord_wp_in_review(ctx: CoordTopologyContext, wp_id: str) -> None:
+def _seed_claimed_and_implemented(ctx: CoordTopologyContext, wp_id: str) -> None:
+    """Record *wp_id*'s claim, with the work window it opened, and its owned change on the lane.
+
+    The recorded lifecycle's approval reads both: ``implementation-ready`` diffs the window and
+    ``review-independent`` needs the implementer the claim names.
+    """
+    opened_at, _tip = record_wp01_implementation(ctx)
+    seed_status_event(
+        ctx.coord_feature_dir,
+        StatusEvent(
+            event_id=f"test-{wp_id}-claimed",
+            mission_slug=ctx.slug,
+            wp_id=wp_id,
+            from_lane=Lane.PLANNED,
+            to_lane=Lane.CLAIMED,
+            at="2025-12-31T00:00:00+00:00",
+            actor=compose_status_actor(role="implementer", tool="implementer-matrix", binding=None, agent_profile="implementer-ivan", agent_model=None),
+            force=False,
+            execution_mode="worktree",
+            policy_metadata={"wp_window": {"schema_version": 1, "open_sha": opened_at}},
+        ),
+    )
+
+
+def _seed_coord_wp_in_review(ctx: CoordTopologyContext, wp_id: str, *, implemented: bool = False) -> None:
     """Replace the base fixture's own seed event (a resolver-smoke marker
     event, not meant to be read by the real reducer -- see ``coord_topology_
     fixture.py``'s module docstring) with a single, real, force-seeded
@@ -1166,6 +1192,8 @@ def _seed_coord_wp_in_review(ctx: CoordTopologyContext, wp_id: str) -> None:
     from specify_cli.coordination.coord_seed import COORD_SEED_TRAILER
 
     ctx.status_events_path.unlink()
+    if implemented:
+        _seed_claimed_and_implemented(ctx, wp_id)
     _seed_wp_event(ctx.coord_feature_dir, wp_id, "in_review", seq=0)
     coord_worktree_root = ctx.coord_feature_dir.parents[1]
     subprocess.run(["git", "add", "-A"], cwd=coord_worktree_root, check=True, capture_output=True)
@@ -1367,7 +1395,7 @@ def test_real_coord_topology_review_cycle_commits_to_coord_ref_not_primary(tmp_p
     the artifact must be reachable on the COORD ref and ABSENT on primary."""
     ctx = _build_coord_topology(tmp_path, write_husk_meta=False)
     _disable_branch_protection_for_coord_cell(ctx.repo)
-    _seed_coord_wp_in_review(ctx, "WP01")
+    _seed_coord_wp_in_review(ctx, "WP01", implemented=True)
     _seed_coord_rejected_cycle(ctx, "WP01")
 
     router = _FaultInjectableCoordRouter(write_dir=ctx.coord_feature_dir)

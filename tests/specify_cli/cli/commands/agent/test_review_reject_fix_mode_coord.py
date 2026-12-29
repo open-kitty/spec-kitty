@@ -105,9 +105,9 @@ def _seed_lane(repo: Path, feature_dir: Path, mission_slug: str, mission_id: str
 
 def _seed_for_review(repo: Path, mission_slug: str) -> None:
     status_dir = RealCoordCommitRouter().feature_write_dir(MissionHandle(repo_root=repo, mission_slug=mission_slug))
-    # The reviewer has claimed the review: the recorded work-package lifecycle declares a
+    # The lifecycle starts a work package in ``planned``. The reviewer has claimed the review: the recorded work-package lifecycle declares a
     # rejection only out of ``in_review`` (``in_review -> planned``).
-    for to_lane in ("claimed", "in_progress", "for_review", "in_review"):
+    for to_lane in ("planned", "claimed", "in_progress", "for_review", "in_review"):
         request = TransitionRequest(
             feature_dir=status_dir,
             mission_slug=mission_slug,

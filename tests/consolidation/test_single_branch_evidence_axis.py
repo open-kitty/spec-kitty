@@ -1,9 +1,8 @@
-"""Unit coverage for the #5939 single_branch implementation-evidence + independence axis.
+"""Unit coverage for the single_branch evidence window the ``implementation-ready`` guard reads (#5939).
 
-The end-to-end guards live in ``tests/integration/test_5939_single_branch_autowalk_guards.py``;
-this file pins the consolidate-side axis (now the single_branch voice of
-``consolidation.wp_evidence.evaluate_evidence``, #6715) and its pure helpers directly, over a tiny real git repo, so the fail-closed / refuse branches are
-cheap to exercise.
+``single_branch_landing.single_branch_evidence_window`` and the owned-path matcher, over a tiny real
+git repo. The interim accept/consolidate verdicts this module once pinned are retired (Operator
+ruling, 28 Dec 2026).
 """
 
 from __future__ import annotations
@@ -93,47 +92,6 @@ def _refuse(
     return report.refusal
 
 
-def test_not_single_branch_speaks_the_neutral_codes(tmp_path: Path) -> None:
-    """#6715: a non-single_branch Mission is judged too, with the neutral codes, never the single_branch voice."""
-    repo = _repo(tmp_path)
-    fd = _feature_dir(repo)
-    refusal = _refuse(repo, fd, None, is_single_branch=False)
-    assert refusal is not None
-    assert wp_evidence._refusal_codes(refusal) == [wp_evidence.EVIDENCE_WINDOW_UNCOMPUTABLE]
-
-
-def test_single_branch_with_uncomputable_window_fails_closed(tmp_path: Path) -> None:
-    """Change 2: a single_branch mission with approved work but no computable window REFUSES."""
-    repo = _repo(tmp_path)
-    fd = _feature_dir(repo)
-    refusal = _refuse(repo, fd, None, is_single_branch=True)
-    assert refusal is not None
-    assert wp_evidence.SINGLE_BRANCH_EVIDENCE_WINDOW_UNCOMPUTABLE in refusal
-    assert wp_evidence._refusal_codes(refusal) == [wp_evidence.SINGLE_BRANCH_EVIDENCE_WINDOW_UNCOMPUTABLE]
-
-
-def test_no_approved_wps_never_refuses(tmp_path: Path) -> None:
-    repo = _repo(tmp_path)
-    fd = _feature_dir(repo)
-    base = _git(repo, "rev-parse", "HEAD")
-    assert _refuse(repo, fd, (base, "main"), work_packages={"WP01": {"lane": "in_progress"}}) is None
-
-
-def test_approved_wp_with_no_implementation_commit_refuses(tmp_path: Path) -> None:
-    repo = _repo(tmp_path)
-    fd = _feature_dir(repo)
-    base = _git(repo, "rev-parse", "HEAD")
-    # A commit that touches a NON-owned path only: no implementation evidence for WP01.
-    (repo / "docs.md").write_text("notes\n", encoding="utf-8")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-qm", "docs only")
-    refusal = _refuse(repo, fd, (base, "main"))
-    assert refusal is not None
-    assert wp_evidence.SINGLE_BRANCH_IMPLEMENTATION_MISSING in refusal
-    assert "WP01" in refusal
-    assert wp_evidence._refusal_codes(refusal) == [wp_evidence.SINGLE_BRANCH_IMPLEMENTATION_MISSING]
-
-
 def _event(event_id: str, at: str, from_lane: str, to_lane: str, actor: str) -> dict[str, object]:
     return {
         "event_id": event_id,
@@ -156,71 +114,6 @@ def _write_events(fd: Path, events: list[dict[str, object]]) -> None:
     seed_status_rows(fd, events)
 
 
-def _impl_commit(repo: Path) -> None:
-    (repo / "src" / "m1").mkdir(parents=True, exist_ok=True)
-    (repo / "src" / "m1" / "real.py").write_text("V = 1\n", encoding="utf-8")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-qm", "feat: implement m1")
-
-
-def test_implementation_present_but_unknown_implementer_refuses_strict(tmp_path: Path) -> None:
-    repo = _repo(tmp_path)
-    fd = _feature_dir(repo)
-    base = _git(repo, "rev-parse", "HEAD")
-    # A real commit in owned_files clears axis (a); with no recorded implementer identity the
-    # review is not a confirmable independent one, so STRICT axis (b) refuses (operator ruling:
-    # a legit mission records a real implementer via `implement --agent <name>`).
-    _impl_commit(repo)
-    refusal = _refuse(repo, fd, (base, "main"))
-    assert refusal is not None
-    assert wp_evidence.SINGLE_BRANCH_REVIEW_NOT_INDEPENDENT in refusal
-    assert wp_evidence.SINGLE_BRANCH_IMPLEMENTATION_MISSING not in refusal
-
-
-def test_implementation_present_but_same_actor_review_refuses(tmp_path: Path) -> None:
-    repo = _repo(tmp_path)
-    fd = _feature_dir(repo)
-    base = _git(repo, "rev-parse", "HEAD")
-    _impl_commit(repo)
-    # One actor stamped as BOTH implementer (the in_progress claim) and reviewer (the approval):
-    # a provably hollow review, exactly the #5939 autowalk shape.
-    _write_events(
-        fd,
-        [
-            _event("01AAAAAAAAAAAAAAAAAAAAAAAA", "2026-02-08T12:00:00+00:00", "planned", "in_progress", "bob"),
-            _event("01BBBBBBBBBBBBBBBBBBBBBBBB", "2026-02-08T12:05:00+00:00", "in_review", "approved", "bob"),
-        ],
-    )
-    refusal = _refuse(repo, fd, (base, "main"))
-    assert refusal is not None
-    assert wp_evidence.SINGLE_BRANCH_REVIEW_NOT_INDEPENDENT in refusal
-    assert wp_evidence.SINGLE_BRANCH_IMPLEMENTATION_MISSING not in refusal
-
-
-def test_implementation_present_with_independent_review_passes(tmp_path: Path) -> None:
-    repo = _repo(tmp_path)
-    fd = _feature_dir(repo)
-    base = _git(repo, "rev-parse", "HEAD")
-    _impl_commit(repo)
-    # Implementer alice, approver bob (distinct): an independent review clears axis (b).
-    _write_events(
-        fd,
-        [
-            _event("01CCCCCCCCCCCCCCCCCCCCCCCC", "2026-02-08T12:00:00+00:00", "planned", "in_progress", "alice"),
-            _event("01DDDDDDDDDDDDDDDDDDDDDDDD", "2026-02-08T12:05:00+00:00", "in_review", "approved", "bob"),
-        ],
-    )
-    assert _refuse(repo, fd, (base, "main")) is None
-
-
-def test_unreadable_window_fails_closed(tmp_path: Path) -> None:
-    repo = _repo(tmp_path)
-    fd = _feature_dir(repo)
-    refusal = _refuse(repo, fd, ("0" * 40, "main"))  # unresolvable base -> GitProbeError -> REFUSE
-    assert refusal is not None
-    assert wp_evidence._SINGLE_BRANCH_EVIDENCE_UNREADABLE in refusal
-
-
 def test_mirrored_owned_match_stays_in_lockstep_with_cli_layer() -> None:
     """N3: the mirrored owned-files match must agree with the CLI-layer original so they can't drift."""
     from specify_cli.cli.commands.agent import tasks_move_task as mt
@@ -235,20 +128,6 @@ def test_mirrored_owned_match_stays_in_lockstep_with_cli_layer() -> None:
     ]
     for path, patterns in cases:
         assert matches_owned(path, patterns) == mt._mt_matches_owned_file(path, patterns)
-
-
-def test_refusal_codes_reads_each_distinct_leading_code() -> None:
-    text = (
-        "Mission fx: ...\n"
-        f"{wp_evidence.SINGLE_BRANCH_IMPLEMENTATION_MISSING}: WP01 ...\n"
-        f"{wp_evidence.SINGLE_BRANCH_REVIEW_NOT_INDEPENDENT}: WP02 ...\n"
-        f"{wp_evidence.SINGLE_BRANCH_IMPLEMENTATION_MISSING}: WP03 ...\n"
-        "Recovery: ...\n"
-    )
-    assert wp_evidence._refusal_codes(text) == [
-        wp_evidence.SINGLE_BRANCH_IMPLEMENTATION_MISSING,
-        wp_evidence.SINGLE_BRANCH_REVIEW_NOT_INDEPENDENT,
-    ]
 
 
 # ---------------------------------------------------------------------------

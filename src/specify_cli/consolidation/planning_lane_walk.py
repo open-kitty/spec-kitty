@@ -43,7 +43,9 @@ literal leading path segments and names no top-level file (:func:`_is_whole_tree
 ``planning_lane_scope``), when every ``owned_files`` list is empty, when any approved work package's
 window start or end (its approval commit) cannot be proven, or when the Mission records no Mission base (a derived one is not
 trusted), its recorded base is not a commit on the target or not below the pin, or its spine cannot
-be read. No attestation lifts this planning-lane credit rule. An un-attributable FAIL about the
+be read. Only a canceled-superseded attestation of a canceled work package lifts the credit rule,
+for that work package alone (:func:`_attested_canceled_wps`, operator ruling 2026-12-28): it is left
+out of the scope and credits nothing of its own. An un-attributable FAIL about the
 lane's paths then names the lane, the reason, the work packages and the remedy
 (``planning_lane_scope.planning_lane_notes``), with no change to the verdict.
 
@@ -87,6 +89,8 @@ from specify_cli.consolidation.reconciliation_kernel import (
 )
 from specify_cli.lanes.compute import is_planning_lane
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
+
+_CANCELED_LANE = "canceled"
 
 
 def _planning_lane_mission_branch_window(repo_root: Path, lanes_manifest: LanesManifest, coord_base_ref: str) -> tuple[str, str] | None:
@@ -155,30 +159,62 @@ def _planning_ownership(repo_root: Path, mission_slug: str, wp_ids: Sequence[str
     return dict(resolved)
 
 
+def _attested_canceled_wps(
+    wp_ids: Sequence[str],
+    work_packages: Mapping[str, Mapping[str, object]],
+    events: Callable[[], Sequence[Any] | None] | None,
+) -> frozenset[str]:
+    """The canceled work packages of *wp_ids* that carry a still-valid canceled-superseded attestation (operator ruling, 2026-12-28).
+
+    Read from the status log through the attestation's one reader
+    (:func:`~specify_cli.consolidation.canceled_attestation.attestation_stamps`, keyed on its
+    ``policy_metadata`` marker; a later governed transition voids it). Empty when no event reader
+    was given or the log cannot be read (fail closed: the lane then credits nothing).
+    """
+    from specify_cli.consolidation.canceled_attestation import attestation_stamps
+
+    canceled = [wp for wp in wp_ids if str((work_packages.get(wp) or {}).get("lane", "")) == _CANCELED_LANE]
+    if not canceled or events is None:
+        return frozenset()
+    log = events()
+    if log is None:
+        return frozenset()
+    attested = attestation_stamps(log)
+    return frozenset(wp for wp in canceled if wp in attested)
+
+
 def _approved_planning_scope(
     repo_root: Path,
     lanes_manifest: LanesManifest,
     lane: ExecutionLane,
     work_packages: Mapping[str, Mapping[str, object]],
     coord_base_ref: str,
+    attested_canceled: frozenset[str] = frozenset(),
 ) -> dict[str, tuple[str, ...]]:
-    """Each planning work package's ``owned_files`` committed at *coord_base_ref*, or ``{}`` when they cannot scope the window (fail closed).
+    """Each approved planning work package's ``owned_files`` committed at *coord_base_ref*, or ``{}`` when they cannot scope the window (fail closed).
 
     ``{}`` when any work package of the lane is not approved (:func:`_is_approved_wp`: canceled,
     in flight, or with no status row; operator ruling R1, 2026-11-27): the claim admits a commit by
     its paths, never by who made it, so a canceled or in-flight work package's commit into an
     approved path, whatever its own ``owned_files`` say, would otherwise read as approved work.
-    ``{}`` as well when any ``owned_files`` cannot be read (no partial scope) or any pattern is too
-    broad (:func:`_is_whole_tree_pattern`).
+    The one exception is a canceled work package in *attested_canceled*
+    (:func:`_attested_canceled_wps`): the operator attested by hand, with a recorded reason, that
+    its content is absent or superseded (operator ruling 2026-12-28; canceled stays terminal). It
+    is left out of the scope, so it credits nothing of its own: a change it made is still
+    un-attributable unless it lies in an approved work package's owned paths inside that work
+    package's window, which is exactly what the attestation states. A lane with no approved work
+    package credits nothing. ``{}`` as well when any ``owned_files`` cannot be read (no partial
+    scope) or any pattern is too broad (:func:`_is_whole_tree_pattern`).
     """
-    if not lane.wp_ids or not all(_is_approved_wp(wp, work_packages) for wp in lane.wp_ids):
+    credited = tuple(wp for wp in lane.wp_ids if wp not in attested_canceled)
+    if not credited or not all(_is_approved_wp(wp, work_packages) for wp in credited):
         return {}
-    owned = _planning_ownership(repo_root, lanes_manifest.mission_slug, lane.wp_ids, coord_base_ref)
-    if any(wp not in owned for wp in lane.wp_ids):
+    owned = _planning_ownership(repo_root, lanes_manifest.mission_slug, credited, coord_base_ref)
+    if any(wp not in owned for wp in credited):
         return {}
     if any(_is_whole_tree_pattern(pattern) for patterns in owned.values() for pattern in patterns):
         return {}
-    return {wp: tuple(owned[wp]) for wp in lane.wp_ids}
+    return {wp: tuple(owned[wp]) for wp in credited}
 
 
 def _planning_window_starts(
@@ -278,7 +314,8 @@ def _planning_scope(
     start or end cannot be computed (:func:`_planning_window_starts`, :func:`_planning_window_ends`), or when a window's commits cannot be
     read. A scope whose every ``owned_files`` list is empty has no patterns and keeps today's range.
     """
-    owned = _approved_planning_scope(repo_root, lanes_manifest, lane, work_packages, coord_base_ref)
+    attested = _attested_canceled_wps(lane.wp_ids, work_packages, events)
+    owned = _approved_planning_scope(repo_root, lanes_manifest, lane, work_packages, coord_base_ref, attested)
     if not owned:
         return None
     starts = _planning_window_starts(repo_root, lanes_manifest, lane, tuple(owned), events)

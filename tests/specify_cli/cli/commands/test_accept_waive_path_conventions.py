@@ -44,10 +44,14 @@ def _git(repo_root: Path, *args: str) -> None:
     subprocess.run(["git", *args], cwd=repo_root, check=True, capture_output=True)
 
 
-def _content_repo(tmp_path: Path, *, meta_extra: dict[str, object] | None = None, drop_meta: tuple[str, ...] = ()) -> Path:
-    """A content repository with no ``src/`` and one never-claimed work package (a strict metadata issue)."""
+def _content_repo(tmp_path: Path, *, meta_extra: dict[str, object] | None = None, drop_meta: tuple[str, ...] = (), deliverables: str | None = None) -> Path:
+    """A content repository with no ``src/`` and one never-claimed work package (a strict metadata issue).
+
+    *deliverables* also declares ``path_conventions.deliverables`` on the recorded definition,
+    which Open Packs v0.6.0's software-dev no longer declares.
+    """
     repo_root = tmp_path / "repo"
-    repo_root.mkdir()
+    repo_root.mkdir(parents=True)
     _git(repo_root, "init", "-q", ".")
     _git(repo_root, "config", "user.email", "test@test.com")
     _git(repo_root, "config", "user.name", "Test")
@@ -78,9 +82,7 @@ def _content_repo(tmp_path: Path, *, meta_extra: dict[str, object] | None = None
     for name in ("spec.md", "plan.md", "tasks.md"):
         (feature_dir / name).write_text(f"# {name}\nDone.\n")
     (feature_dir / "tasks" / "WP01-content.md").write_text("---\nwork_package_id: WP01\ntitle: Content\ndependencies: []\nsubtasks: []\n---\n\n# WP01\n")
-    record_mission_type(
-        feature_dir, source=pinned_with_outputs(tmp_path / "definition", "software-dev", ("contracts/",))
-    )  # FR-003; the artifact under test is declared
+    record_mission_type(feature_dir, source=pinned_with_outputs(tmp_path / "definition", "software-dev", (), deliverables=deliverables))
     _git(repo_root, "add", "-A")
     _git(repo_root, "commit", "-qm", "init")
     return repo_root
@@ -129,27 +131,26 @@ def test_meta_json_waiver_applies_on_the_orchestrator_call_shape(tmp_path: Path)
     assert _missing_agent(summary), summary.metadata_issues
 
 
-@pytest.mark.parametrize(
-    ("reason", "meta_extra"),
-    [
-        ("content repository", None),
-        (None, {"path_conventions": "waived", "path_conventions_rationale": "content repository"}),
-    ],
-    ids=["per-run", "meta-json"],
-)
-def test_waiver_never_waives_a_missing_mission_artifact(tmp_path: Path, reason: str | None, meta_extra: dict[str, object] | None) -> None:
-    """Landing fold: a path-convention waiver covers remappable layout paths only.
+def test_a_path_waiver_never_clears_a_declared_mission_deliverable_that_is_missing(tmp_path: Path) -> None:
+    """#7566 landing fold: a path-convention waiver covers remappable layout paths only.
 
-    A missing ``contracts/`` Mission artifact still blocks under strict metadata unless the
-    Mission declares the narrower #5298 ``"contracts": "none"`` waiver.
+    The recorded definition declares the ``contracts/`` deliverable, the Mission declares no
+    narrower #5298 ``"contracts": "none"`` waiver, and the run waives path conventions: the
+    missing deliverable still blocks, and the refusal names the waiver's limit. The control,
+    the same Mission without the deliverable declared, has the layout miss (``src/``) waived.
     """
-    repo_root = _content_repo(tmp_path, meta_extra=meta_extra, drop_meta=("contracts", "contracts_rationale"))
+    waiver = {"strict_metadata": True, "mutate_matrix": False, "path_conventions_waiver_reason": "content repository"}
+    declared = _content_repo(tmp_path / "declared", drop_meta=("contracts", "contracts_rationale"), deliverables="contracts/")
+    control = _content_repo(tmp_path / "control", drop_meta=("contracts", "contracts_rationale"))
 
-    summary = collect_feature_summary(repo_root, _SLUG, strict_metadata=True, mutate_matrix=False, path_conventions_waiver_reason=reason)
+    blocked = collect_feature_summary(declared, _SLUG, **waiver)
+    waived = collect_feature_summary(control, _SLUG, **waiver)
 
-    contracts_blocks = [entry for entry in summary.path_violations if "contracts" in entry]
-    assert contracts_blocks, summary.path_violations
-    assert summary.ok is False
+    rendered = "\n".join(blocked.path_violations)
+    assert f"deliverables path: kitty-specs/{_SLUG}/contracts/ (not found)" in rendered, blocked.path_violations
+    assert "The path-convention waiver covers layout paths only, not the missing Mission artifacts: contracts." in rendered
+    assert blocked.ok is False
+    assert waived.path_violations == []
 
 
 # --- FR-011: the CLI refuses a waiver without a reason, before any work -----------------
@@ -200,8 +201,6 @@ def test_flag_threads_the_reason_with_strict_metadata(tmp_path: Path) -> None:
         patch.object(accept_module, "_resolve_accept_entry", return_value=(tmp_path, None)),
         patch.object(accept_module, "_resolve_mission_identity", return_value=(_SLUG, tmp_path)),
         patch.object(accept_module, "_check_origin_freshness", side_effect=lambda run, *_a, **_k: run),
-        patch.object(accept_module, "_record_no_implementation_attestations"),
-        patch.object(accept_module, "_refuse_unevidenced_work"),
         patch.object(accept_module, "_collect_summary_or_exit", side_effect=_fake_collect),
     ):
         result = _invoke("--mission", _SLUG, "--json", "--waive-path-conventions", "--waive-reason", "  content repository  ")
@@ -244,28 +243,3 @@ def test_the_stamp_records_the_summarys_waiver_reason(tmp_path: Path) -> None:
 
     assert record.call_args.kwargs["path_conventions_waiver_reason"] == "content repository"
     assert record.call_args.kwargs["lenient"] is False
-
-
-def test_cli_waiver_beside_only_a_missing_artifact_is_not_offered_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """#7791 end to end: with src/ present and only contracts/ missing, the waiver clears nothing.
-
-    The refusal does not offer the waiver again, says "waived" nowhere, and names the
-    waiver's limit once, with the reason it was given.
-    """
-    repo_root = _content_repo(tmp_path, drop_meta=("contracts", "contracts_rationale"))
-    (repo_root / "src").mkdir()
-    (repo_root / "src" / ".gitkeep").write_text("")
-    _git(repo_root, "add", "-A")
-    _git(repo_root, "commit", "-qm", "src")
-    monkeypatch.chdir(repo_root)
-
-    result = _invoke("--mission", _SLUG, "--json", "--waive-path-conventions", "--waive-reason", "content repository")
-
-    assert result.exit_code == 1, result.output
-    payload = json.loads(result.output[result.output.index("{") :])
-    [detail] = [check["detail"] for check in payload["failed_checks"] if check["check"] == "path_violations"]
-    assert "contracts/ (not found)" in detail
-    assert "accept --waive-path-conventions" not in detail
-    assert "path conventions waived" not in detail
-    assert detail.count("layout paths only") == 1
-    assert "The waiver was given (for this run: content repository)." in detail

@@ -2,8 +2,8 @@
 
 See :mod:`.evaluation` (``evaluate``, ``decide``; ``run_asset_guard_on`` and
 ``asset_verdicts_for_edges``, which run asset guards before a move is decided),
-:mod:`.builtins` (the six contract builtins), :mod:`.asset_runner` (guard/1) and
-:mod:`.context` (``GuardInputs``). Guards record nothing and read no role.
+:mod:`.builtins` (the seven contract builtins), :mod:`.asset_runner` (guard/1) and
+:mod:`.context` (``GuardInputs``). Guards record nothing; only ``review-independent`` reads a role.
 """
 
 from __future__ import annotations

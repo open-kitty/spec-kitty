@@ -25,7 +25,7 @@ from pathlib import Path
 import pytest
 
 from tests.consolidation.stale_sibling_lane_support import (
-    IMPLEMENTER,
+    IMPLEMENTER_ACTOR,
     POPUP,
     RESOLVED_TEXT,
     StaleSiblingMission,
@@ -83,9 +83,9 @@ def test_operator_who_follows_the_remedy_lands_the_mission(tmp_path: Path) -> No
     sibling_lane = _assert_refusal_is_actionable(flat, scenario)
 
     # Follow the remedy: reopen WP02 with review feedback, re-enter it, incorporate the named lane, resolve, commit.
-    transition(mission, "WP02", "planned", actor=IMPLEMENTER, review_ref="review-WP02-incorporate-lane-a")
-    transition(mission, "WP02", "claimed", actor=IMPLEMENTER)
-    transition(mission, "WP02", "in_progress", actor=IMPLEMENTER)
+    transition(mission, "WP02", "planned", actor=IMPLEMENTER_ACTOR, review_ref="review-WP02-incorporate-lane-a")
+    transition(mission, "WP02", "claimed", actor=IMPLEMENTER_ACTOR)
+    transition(mission, "WP02", "in_progress", actor=IMPLEMENTER_ACTOR)
     checkout = scenario.lane_b_worktree
     from specify_cli.lanes.incorporate import incorporate_sibling, prepare_incorporation
 

@@ -11,10 +11,10 @@ reviewer and their edits of ``src/pkg/shared.py`` conflict.
   restamp, no ``--force``, distinct identities.
 * T049 -- the negative controls on the same fixture: N1 an unreviewed hand resolution (with and
   without a novel line), N2 a second merge after the re-approval, N3 a forced or a self re-approval.
-  The forced re-approval does not restamp (C-004); as landed, ``consolidate`` then refuses it at the
-  review-artifact consistency gate (``REJECTED_REVIEW_ARTIFACT_CONFLICT``), before the claim, so the
-  claim's ``RESOLUTION_MERGE_UNREVIEWED`` is never reached; the self re-approval is refused at the
-  move with ``REVIEW_NOT_INDEPENDENT``.
+  The forced re-approval (out of ``in_review``, after the reviewer's review claim: Open Packs v0.6.0
+  approves from nowhere else) does not restamp (C-004), so ``consolidate`` refuses it at the claim
+  with ``RESOLUTION_MERGE_UNREVIEWED``; the self re-approval is refused at the move by the
+  lifecycle's ``review-independent`` guard.
   Each asserts its fixture's precondition (the merge exists, its own content is non-empty), the
   named code, and that no branch moved.
 * T050 -- SC-003 with a discriminating control (a land-then-rollback DOES change reflog lengths),
@@ -55,6 +55,7 @@ from tests.terminus.approved_lane_route_support import (
     RESOLUTION_MERGE_UNREVIEWED,
     RESOLVED_TEXT,
     REVIEWER,
+    REVIEWER_ACTOR,
     SHARED_PATH,
     RouteMission,
     Strategy,
@@ -89,7 +90,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.regress
 _HARNESS_VARIABLES = ("SPEC_KITTY_NO_NAG", "SPEC_KITTY_NON_INTERACTIVE")
 _STRATEGIES = pytest.mark.parametrize("strategy", ["squash", "merge"])
 #: The flags an attestation would carry (C-002: none appears anywhere on the route).
-_ATTESTATION_FLAGS = ("--attest-approved-reviewed", "--attest-canceled-superseded", "--attest-no-implementation")
+_ATTESTATION_FLAGS = ("--attest-approved-reviewed", "--attest-canceled-superseded")
 _FOREIGN_PATH = "vendor/foreign.py"
 
 
@@ -208,8 +209,19 @@ def test_n3_forced_re_approval_does_not_restamp(tmp_path: Path) -> None:
     old_stamp = approval_stamp(events(route), "WP02")
     refusal = refuse_as_stale(route, lane=LANE_B, sibling=LANE_A, strategy="squash")
     _reopen, _commands, merge = follow_route_to_review(route, refusal, wp_id="WP02", sibling=LANE_A)
+    # Approval is declared only out of in_review (Open Packs v0.6.0): the reviewer claims the review,
+    # then the operator forces the approval past its guards on that declared edge.
+    claimed = cli(route, "agent", "tasks", "move-task", "WP02", "--to", "in_review", "--agent", REVIEWER, "--mission", route.slug)
+    assert claimed.returncode == 0, output(claimed)
 
-    forced = cli(route, "agent", "tasks", "move-task", "WP02", "--to", "approved", "--force", "--agent", REVIEWER, "--mission", route.slug)
+    # A forced move out of in_review names its reason (FR-009: force needs an actor and a reason). On a
+    # coordination Mission targeting protected main, move-task's --note is an activity-log write the
+    # protected target refuses, so the operator records it through ``agent status emit --reason``.
+    forced = cli(
+        route,
+        *("agent", "status", "emit", "WP02", "--to", "approved", "--force", "--reason", "operator: forced approval"),
+        *("--actor", REVIEWER, "--mission", route.slug),
+    )
 
     assert forced.returncode == 0, output(forced)
     event = approval_event(route, "WP02")
@@ -219,28 +231,28 @@ def test_n3_forced_re_approval_does_not_restamp(tmp_path: Path) -> None:
     before = branch_reflog_lengths(route)
     code, text = consolidate(route, "squash")
     assert code == 1, text
-    # Landed behaviour: the reopen recorded a changes_requested review cycle and a forced approval writes no
-    # approved one, so the review-artifact consistency gate refuses first, before the claim and any branch move.
-    assert "REJECTED_REVIEW_ARTIFACT_CONFLICT" in text and "WP02" in text, text
+    # On the declared route (the reviewer claims the review, then the approval is forced out of in_review),
+    # consolidate refuses at the claim: no approval stamp reaches the merge. No branch moves.
+    _assert_unreviewed_refusal(route, text, merge)
     assert RECONCILIATION_VERIFIED not in text
     assert_no_branch_moved(route, before)
 
 
-@pytest.mark.parametrize("entry", ["forced_from_for_review", "forced_from_in_review"])
-def test_n3_forced_re_approval_keeps_the_claim_refusal(tmp_path: Path, entry: str) -> None:
+def test_n3_forced_re_approval_keeps_the_claim_refusal(tmp_path: Path) -> None:
     """C-004 at the claim (review cycle 1): from the route's incorporation-merge state a forced approval without an
     approved review result does not restamp, so ``build_approved_wp_set`` still refuses ``RESOLUTION_MERGE_UNREVIEWED``.
 
-    The CLI path stops earlier at the review-artifact gate (see the test above); this proves the claim on its own.
+    The CLI path reaches the same refusal through ``consolidate`` (see the test above); this proves the claim on its own.
+    The approval is forced out of ``in_review``, the only state Open Packs v0.6.0 approves from; a forced approval
+    straight out of ``for_review`` is an undeclared edge, refused before anything is written (FR-009).
     """
-    route = build_conflicting_lanes_mission(tmp_path, "coord", mid8="01M7WN3" + ("A" if entry == "forced_from_for_review" else "B"))
+    route = build_conflicting_lanes_mission(tmp_path, "coord", mid8="01M7WN3B")
     old_stamp = approval_stamp(events(route), "WP02")
     refusal = refuse_as_stale(route, lane=LANE_B, sibling=LANE_A, strategy="squash")
     _reopen, _commands, merge = follow_route_to_review(route, refusal, wp_id="WP02", sibling=LANE_A)
     _assert_merge_has_own_content(route, merge)
-    if entry == "forced_from_in_review":
-        transition(route.mission, "WP02", "in_review", actor=REVIEWER)
-    forced = transition(route.mission, "WP02", "approved", actor=REVIEWER, force=True, reason="operator: forced approval", reason_source="operator")
+    transition(route.mission, "WP02", "in_review", actor=REVIEWER_ACTOR)
+    forced = transition(route.mission, "WP02", "approved", actor=REVIEWER_ACTOR, force=True, reason="operator: forced approval", reason_source="operator")
 
     assert forced.force is True and forced.review_result is None
     assert approval_stamp(events(route), "WP02") == old_stamp, "a forced approval without an approved review result does not restamp"
@@ -265,7 +277,9 @@ def test_n3_self_re_approval_is_refused(tmp_path: Path) -> None:
 
     text = f"{review_output}\n{output(approve)}"
     assert approve.returncode != 0, text
-    assert "REVIEW_NOT_INDEPENDENT" in text, text
+    # Open Packs v0.6.0's review-independent guard decides at the move: the implementer's own identity
+    # in the reviewer role is separated by its role alone, never by its profile or tool.
+    assert "guard 'review-independent' fail: The reviewer (role 'reviewer', profile 'implementer-ivan', tool 'claude') is not separated" in text, text
     assert lane_of(route, "WP02") != "approved"
     code, landed = consolidate(route, "squash")
     assert code != 0 and RECONCILIATION_VERIFIED not in landed, landed

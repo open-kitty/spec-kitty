@@ -497,7 +497,6 @@ from specify_cli.cli.commands.agent.tasks_move_task import (
     # def (the compat guard's superset invariant requires it).
     _mt_resolve_active_reviewer_identity as _mt_resolve_active_reviewer_identity,
     _mt_resolve_targets as _mt_resolve_targets,
-    _mt_require_owned_implementation as _mt_require_owned_implementation,
     _mt_review_config_section as _mt_review_config_section,
     _mt_run_decision as _mt_run_decision,
     _mt_run_pre_review_gate as _mt_run_pre_review_gate,

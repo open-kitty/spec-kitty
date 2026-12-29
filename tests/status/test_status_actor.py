@@ -21,9 +21,9 @@ from pathlib import Path
 import pytest
 from spec_kitty_events.diary import decode_actor as diary_decode_actor
 
-from specify_cli.status.actor import ActorRole, actor_from_option, build_status_actor, role_for_hop, role_for_wp
+from specify_cli.status.actor import ActorRole, actor_from_option, build_status_actor, build_system_actor, compose_status_actor, role_for_hop, role_for_wp
 from specify_cli.status.emit import build_resolved_actor, build_self_asserting_actor
-from specify_cli.status.models import Lane, ProfileSource, StatusEvent, actor_full_identity, decode_actor, is_migration_actor
+from specify_cli.status.models import Lane, ProfileSource, StatusEvent, actor_full_identity, actor_identities_independent, decode_actor, is_migration_actor
 from specify_cli.status.resolved_binding import ResolvedBinding
 from tests._support.status_seed import seed_status_event
 
@@ -109,8 +109,34 @@ def test_build_status_actor_profileless_binding_falls_through_to_agent_segment()
 
 
 def test_build_status_actor_falls_back_to_default_tool() -> None:
+    """With no ``--agent`` a person acts: the stand-in ``user`` records profile ``human`` (DM 01MAVAQ05FVZTF92BXMWVY8KN1)."""
     actor = build_status_actor(role="implementer", agent=None, fallback_tool="user", binding=None)
-    assert actor == {"tool": "user", "role": "implementer", "profile": None, "model": None}
+    assert actor == {"tool": "user", "role": "implementer", "profile": "human", "model": None}
+
+
+@pytest.mark.parametrize(("tool", "profile"), [("user", "human"), ("operator", "operator")])
+def test_a_person_stand_in_records_its_person_profile(tool: str, profile: str) -> None:
+    """A person acting with no agent profile records ``human``, or ``operator`` on operator authority (DM 01MAVAQ05FVZTF92BXMWVY8KN1)."""
+    assert compose_status_actor(role="reviewer", tool=tool, binding=None)["profile"] == profile
+
+
+def test_an_asserted_profile_wins_over_the_person_profile() -> None:
+    """The person profile fills only a gap: a profile the binding or ``--agent`` asserts is kept."""
+    assert compose_status_actor(role="reviewer", tool="user", binding=None, agent_profile="reviewer-renata")["profile"] == "reviewer-renata"
+
+
+@pytest.mark.parametrize("tool", ["claude", "operator-x", "finalize-tasks", None])
+def test_an_agent_with_no_profile_records_the_unknown_placeholder(tool: str | None) -> None:
+    """An agent or person actor nobody described records ``unknown`` (Operator ruling, 28 Dec 2026); the model stays unset."""
+    actor = compose_status_actor(role="implementer", tool=tool, binding=None)
+    assert actor["profile"] == "unknown"
+    assert actor["model"] is None
+
+
+@pytest.mark.parametrize("tool", ["operator", "user", "finalize-tasks"])
+def test_a_system_write_records_the_system_placeholder_whatever_its_tool(tool: str) -> None:
+    """A system write records ``system``, never a person profile, even when its tool is a person's stand-in."""
+    assert build_system_actor(tool)["profile"] == "system"
 
 
 def test_build_status_actor_empty_tool_segment_raises() -> None:
@@ -196,10 +222,10 @@ def test_role_for_wp_reads_the_current_lane(tmp_path: Path, lane: Lane | None, t
 @pytest.mark.parametrize(
     ("value", "expected"),
     [
-        pytest.param("claude", ("claude", None, None), id="bare-tool"),
+        pytest.param("claude", ("claude", None, "unknown"), id="bare-tool"),
         pytest.param("claude:opus:python-pedro:reviewer", ("claude", "opus", "python-pedro"), id="compact-role-segment-ignored"),
-        pytest.param("a:b:c:d:e", ("a:b:c:d:e", None, None), id="more-than-four-segments-kept-whole"),
-        pytest.param(":x", (":x", None, None), id="unparseable-kept-whole"),
+        pytest.param("a:b:c:d:e", ("a:b:c:d:e", None, "unknown"), id="more-than-four-segments-kept-whole"),
+        pytest.param(":x", (":x", None, "unknown"), id="unparseable-kept-whole"),
     ],
 )
 def test_actor_from_option_parses_or_keeps_the_value_whole(value: str, expected: tuple[str, str | None, str | None]) -> None:
@@ -217,7 +243,7 @@ def test_actor_from_option_replays_a_recorded_seed_whole() -> None:
     """A value read back out of the log (``recorded=True``) keeps its seed status."""
     actor = actor_from_option("migration:backfill", ActorRole.IMPLEMENTER, recorded=True)
 
-    assert actor == {"role": "implementer", "profile": None, "tool": "migration:backfill", "model": None}
+    assert actor == {"role": "implementer", "profile": "unknown", "tool": "migration:backfill", "model": None}
     assert is_migration_actor(actor) is True
 
 
@@ -317,3 +343,15 @@ def test_actor_full_identity_frontmatter_fill_equals_bare_tool() -> None:
 def test_actor_full_identity_legacy_shapes_unchanged(actor: object, expected: str | None) -> None:
     """Ratchet copied from the #5340 identity table: legacy identities stay byte-identical."""
     assert actor_full_identity(actor) == expected
+
+
+@pytest.mark.parametrize("placeholder", ["unknown", "system"])
+def test_a_placeholder_profile_never_proves_two_identities_independent(placeholder: str) -> None:
+    """The interim evidence checks compare full identities: a placeholder is left out, so it separates nothing."""
+    placeholder_actor = {"tool": "claude", "role": "reviewer", "profile": placeholder, "model": None}
+    profiled = {"tool": "claude", "role": "implementer", "profile": "python-pedro", "model": None}
+
+    assert actor_full_identity(placeholder_actor) == "claude::"
+    assert actor_full_identity(f"claude::{placeholder}") == "claude::"
+    assert actor_identities_independent(actor_full_identity(placeholder_actor), actor_full_identity(profiled)) is False
+    assert actor_identities_independent(actor_full_identity({**placeholder_actor, "profile": "reviewer-renata"}), actor_full_identity(profiled)) is True

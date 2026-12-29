@@ -167,6 +167,18 @@ def _to_claimed_review(slug: str, wp: str) -> None:
     assert code == 0, out
 
 
+def _forced_into_review(slug: str, wp: str) -> None:
+    """The operator forces *wp* through ``for_review`` into ``in_review`` with no review claim.
+
+    Open Packs v0.6.0 approves only out of ``in_review``; a forced entry into it is never a review
+    claim (``approved_bound._is_forced_review_approval``), so an approval forced next records no review.
+    """
+    code, out = _emit(slug, wp, "for_review", "alice", "--force", "--reason", "handed to review")
+    assert code == 0, out
+    code, out = _emit(slug, wp, "in_review", "operator", "--force", "--reason", "operator moves it to review")
+    assert code == 0, out
+
+
 @pytest.fixture
 def broken_stamp(monkeypatch: pytest.MonkeyPatch) -> None:
     """The best-effort stamp probe finds nothing (a git error, a missing branch): every transition is persisted unstamped."""
@@ -209,11 +221,13 @@ def test_forced_single_branch_approval_warns(minted_template: tuple[Path, str], 
     repo, slug = _checkout(minted_template, tmp_path, monkeypatch)
 
     _implement(repo, slug, "WP01", "m1", "T1")
+    _forced_into_review(slug, "WP01")
     code, out = _move(slug, "WP01", "approved", "bob", "--force")
     assert code == 0, out
     assert _FORCED.format(wp="WP01") in out
 
     _implement(repo, slug, "WP02", "m2", "T2")
+    _forced_into_review(slug, "WP02")
     code, out = _emit(slug, "WP02", "approved", "bob", "--force", "--reason", "operator restamp")
     assert code == 0, out
     assert _FORCED.format(wp="WP02") in out
@@ -226,6 +240,7 @@ def test_commit_to_target_single_branch_approval_does_not_warn(
     repo, slug = _checkout(commit_to_target_template, tmp_path, monkeypatch)
 
     _implement(repo, slug, "WP01", "m1", "T1")
+    _forced_into_review(slug, "WP01")
     code, out = _move(slug, "WP01", "approved", "bob", "--force")
 
     assert code == 0, out

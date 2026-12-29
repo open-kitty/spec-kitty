@@ -401,6 +401,7 @@ def test_submission_of_a_rewound_cycle_is_ignored(sb_templates: _SingleBranchTem
     sb.claim(m, "WP01")
     sb.implement(m, "WP01")
     sb.emit(m, "WP01", "for_review", "alice", "--force", "--reason", "handed to review")
+    sb.emit(m, "WP01", "in_review", "alice", "--force", "--reason", "taken into review")
     sb.emit(m, "WP01", "in_progress", "alice", "--force", "--reason", "taken back", "--review-ref", "taken-back")
     sb.emit(m, "WP01", "planned", "alice", "--force", "--reason", "rewound: start over")
     sb.claim(m, "WP01")

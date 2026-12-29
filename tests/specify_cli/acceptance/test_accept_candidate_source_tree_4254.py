@@ -15,8 +15,9 @@ tree, and these tests pin the four regression checks the issue names:
 1. new ``tests/``/``docs/`` on one approved lane succeed;
 2. a path missing from the actual candidate still fails;
 3. an unapproved lane cannot satisfy a path;
-4. mission artifacts (``contracts/``) stay on the primary planning surface —
-   a lane worktree can never satisfy one.
+4. (retired 2026-12-28, operator ruling; ``tests/architectural/data/removed_tests.json``) mission
+   artifacts (``contracts/``) stay on the primary planning surface: Open Packs v0.6.0 declares
+   ``contracts/`` as no deliverable, so the case had no subject left.
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ from pathlib import Path
 import pytest
 
 from specify_cli.acceptance.recorded_conventions import recorded_mission
-from specify_cli.validators.paths import validate_mission_paths
+from specify_cli.validators.paths import PathValidationResult, validate_mission_paths
 from tests._support.mission_definition import pinned_with_outputs, record_mission_type
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -99,6 +100,7 @@ def _lane_worktree(repo_root: Path, *, with_dirs: tuple[str, ...]) -> Path:
     """
     from specify_cli.lanes.worktree_allocator import predict_lane_worktree
 
+    lane_root: Path
     lane_root, _lane_branch = predict_lane_worktree(repo_root, _SLUG, "lane-a")
     lane_root.mkdir(parents=True)
     for name in with_dirs:
@@ -107,14 +109,15 @@ def _lane_worktree(repo_root: Path, *, with_dirs: tuple[str, ...]) -> Path:
     return lane_root
 
 
-def _validate(repo_root: Path, feature_dir: Path, roots: tuple[Path, ...]):
+def _validate(repo_root: Path, feature_dir: Path, roots: tuple[Path, ...]) -> PathValidationResult:
     mission = recorded_mission(feature_dir)
-    return validate_mission_paths(
+    result: PathValidationResult = validate_mission_paths(
         mission,
         repo_root,
         feature_dir=feature_dir,
         candidate_source_roots=roots,
     )
+    return result
 
 
 def test_build_paths_only_in_the_approved_lane_satisfy_acceptance(
@@ -165,24 +168,6 @@ def test_an_unapproved_lane_cannot_satisfy_a_path(
     result = _validate(repo_root, feature_dir, ())
 
     assert any(p.startswith("tests") for p in result.missing_paths), "#4254: a lane the caller did not vouch for satisfied a declared path"
-
-
-def test_mission_artifacts_are_never_satisfied_by_a_lane_worktree(
-    mission_repo: tuple[Path, Path],
-) -> None:
-    """Regression check 4: planning ownership is unchanged.
-
-    ``contracts/`` is a mission artifact: it belongs on the primary planning
-    surface. A lane worktree carrying one must not satisfy it, or acceptance
-    would stop requiring planning artifacts where they actually live.
-    """
-    repo_root, feature_dir = mission_repo
-    lane_root = _lane_worktree(repo_root, with_dirs=("tests", "docs", "contracts"))
-
-    result = _validate(repo_root, feature_dir, (lane_root,))
-
-    assert any("contracts" in p for p in result.missing_paths), "#4254: a lane worktree satisfied a mission artifact that belongs on the primary surface"
-    assert not any("contracts" in key for key in result.satisfied_by)
 
 
 # ---------------------------------------------------------------------------

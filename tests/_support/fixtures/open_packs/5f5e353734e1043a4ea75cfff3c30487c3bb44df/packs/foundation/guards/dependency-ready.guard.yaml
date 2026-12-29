@@ -1,0 +1,49 @@
+schema_version: '1.0'
+id: dependency-ready
+title: The work package's dependencies are satisfied
+description: 'Every work package this one depends on is in a state the guard entry''s config names: satisfied_by lists the states that satisfy a dependency, and satisfied_with_operator_reason the states that satisfy it only when an operator recorded a reason. An executor must read these states from the config, never from a state''s name (#531), and must treat a state the config does not name as unsatisfied, so a misspelled state blocks claims. An executor must refuse the move when the entry carries no config, or when the declared dependencies cannot be read (charter ADR-0054 decisions 6 and 7). In foundation''s work-package lifecycle it guards the claim and the start from claimed.'
+interface: guard/1
+implemented_by: builtin:dependency-ready
+config_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - satisfied_by
+  properties:
+    satisfied_by:
+      type: array
+      minItems: 1
+      uniqueItems: true
+      items:
+        type: string
+        maxLength: 64
+        pattern: ^[a-z][a-z0-9]*([_-][a-z0-9]+)*$
+        not:
+          enum:
+          - 'y'
+          - 'n'
+          - 'yes'
+          - 'no'
+          - 'on'
+          - 'off'
+          - 'true'
+          - 'false'
+          - 'null'
+    satisfied_with_operator_reason:
+      type: array
+      uniqueItems: true
+      items:
+        type: string
+        maxLength: 64
+        pattern: ^[a-z][a-z0-9]*([_-][a-z0-9]+)*$
+        not:
+          enum:
+          - 'y'
+          - 'n'
+          - 'yes'
+          - 'no'
+          - 'on'
+          - 'off'
+          - 'true'
+          - 'false'
+          - 'null'

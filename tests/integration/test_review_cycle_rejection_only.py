@@ -30,6 +30,7 @@ from typer.testing import CliRunner
 from specify_cli.frontmatter import write_frontmatter
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
+from specify_cli.status.actor import compose_status_actor, role_for_hop
 from specify_cli.status.models import Lane, ReviewResult, StatusEvent
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import commit_lane_implementation
@@ -45,6 +46,11 @@ WP_SLUG = "WP01-test-task"
 # ---------------------------------------------------------------------------
 # Helpers (kept in-file for clarity; mirror tests/integration/test_rejection_cycle.py)
 # ---------------------------------------------------------------------------
+
+
+#: The implementer of WP01, and the reviewer of both review rounds (another tool).
+_IMPLEMENTER = "claude"
+_REVIEWER = "reviewer-renata"
 
 
 def _make_event(
@@ -63,13 +69,24 @@ def _make_event(
         wp_id=wp_id,
         from_lane=from_lane,
         to_lane=to_lane,
-        at="2026-04-28T12:00:00Z",
-        actor="claude",
+        # One second per event, in id order: the reducer orders transitions by their clock, and a
+        # real log never records a rework and the review it follows at the same instant.
+        at=f"2026-04-28T12:00:{int(event_id[-2:]):02d}Z",
+        # The structured actor a real writer records, in the hop's role: the reviewer claims and
+        # decides reviews, the implementer does the rest (review-independent reads the roles).
+        actor=_actor_for(from_lane, to_lane, records_review_verdict=review_result is not None),
         force=False,
         execution_mode="worktree",
         review_ref=review_ref,
         review_result=review_result,
     )
+
+
+def _actor_for(from_lane: Lane, to_lane: Lane, *, records_review_verdict: bool) -> dict[str, str | None]:
+    role = role_for_hop(from_lane, to_lane, records_review_verdict=records_review_verdict)
+    tool = _REVIEWER if role == "reviewer" else _IMPLEMENTER
+    actor: dict[str, str | None] = compose_status_actor(role=role, tool=tool, binding=None)
+    return actor
 
 
 def _write_cli_wp(wp_path: Path) -> None:
@@ -234,7 +251,7 @@ def _trigger_rejection(repo: Path, body: str) -> Path:
         mission_slug=MISSION_SLUG,
         task_id="WP01",
         feedback_source=feedback_file,
-        reviewer_agent="claude",
+        reviewer_agent=_REVIEWER,
     )
     return persisted
 
@@ -370,7 +387,7 @@ def test_approving_a_rejected_wp_writes_no_verdict_artifact(
             from_lane=Lane.IN_REVIEW,
             to_lane=Lane.PLANNED,
             review_result=ReviewResult(
-                reviewer="claude",
+                reviewer=_REVIEWER,
                 verdict="changes_requested",
                 reference=f"review-cycle://{MISSION_SLUG}/{WP_SLUG}/review-cycle-1.md",
             ),
@@ -432,7 +449,7 @@ def test_approving_a_rejected_wp_writes_no_verdict_artifact(
 
     # The reviewer is now satisfied and approves -- a plain approve, with NO
     # override flags, and a caller-declared reviewer identity via --agent.
-    reviewer_identity = "reviewer-renata"
+    reviewer_identity = _REVIEWER
     result = runner.invoke(
         agent_tasks.app,
         [

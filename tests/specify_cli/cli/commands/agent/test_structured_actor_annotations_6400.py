@@ -49,7 +49,8 @@ runner = CliRunner()
 _CLAIM_SLUG = "structured-actor-6400-demo"
 
 
-def _actor(tool: str | None, role: str, *, profile: str | None = None, model: str | None = None) -> dict[str, str | None]:
+def _actor(tool: str | None, role: str, *, profile: str = "unknown", model: str | None = None) -> dict[str, str | None]:
+    """The recorded actor; an agent nobody described records the placeholder profile ``unknown`` (Operator ruling, 28 Dec 2026)."""
     return {"tool": tool, "role": role, "profile": profile, "model": model}
 
 
@@ -125,7 +126,10 @@ def test_mark_status_without_agent_records_user_implementer_actor(lanes_mission:
     result = _mark_status(slug)
 
     assert result.exit_code == 0, result.output
-    assert _subtask_annotation_actor(feature_dir) == _actor("user", "implementer")
+    # A person at the CLI (no --agent): the stand-in ``user`` in the implementer role.
+    actor = _subtask_annotation_actor(feature_dir)
+    assert isinstance(actor, dict)
+    assert (actor["tool"], actor["role"]) == ("user", "implementer")
 
 
 def test_mark_status_agent_names_the_tool(lanes_mission: tuple[Path, str, Path]) -> None:

@@ -94,7 +94,7 @@ def test_planning_range_with_a_work_commit_keeps_its_range(tmp_path: Path, monke
 
     found = resolve_wp_review_range(root, slug, "WP01", owned_files=(_planning_path(slug),))
 
-    assert found.status is RangeStatus.DERIVED, found
+    assert found.status is RangeStatus.RECORDED, found
     assert [change.path for change in found.files] == [_planning_path(slug)]
 
 

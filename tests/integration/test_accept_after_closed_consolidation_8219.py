@@ -35,7 +35,7 @@ def test_accept_after_a_real_consolidate_refuses_on_every_route_and_writes_nothi
 
     events = mission.feature_dir / "status.events.jsonl"
     meta = mission.feature_dir / "meta.json"
-    for route in (("--mode", "auto"), ("--mode", "local"), ("--mode", "pr"), ("--attest-no-implementation", "WP01", "--attest-reason", "QA")):
+    for route in (("--mode", "auto"), ("--mode", "local"), ("--mode", "pr")):
         before = (_git(mission.repo, "rev-parse", "HEAD"), _git(mission.repo, "status", "--porcelain"), events.read_bytes(), meta.read_bytes())
 
         accepted = _sk(mission, "accept", "--mission", mission.slug, "--lenient", "--json", *route)

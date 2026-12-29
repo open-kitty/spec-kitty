@@ -14,7 +14,15 @@ else ``None``. Both decoders accept the fifth key ``profile_source``: this one
 on the wire are #6721.
 
 * ``role`` comes from the action (:func:`role_for_hop`), never from the profile (FR-006).
-* Nothing is synthesized: a value absent everywhere stays ``None`` (C-002/C-007).
+* Every actor records a profile (Operator ruling, 28 Dec 2026). When none is asserted,
+  :func:`compose_status_actor` applies the one default: a person's stand-in records its person
+  profile (Decision Moment 01MAVAQ05FVZTF92BXMWVY8KN1: ``user`` and ``implement-command``
+  record ``human``, ``operator`` records ``operator``, :data:`PERSON_PROFILES`), so
+  ``review-independent`` can separate a person from an agent; a system write records the
+  placeholder ``system``; any other agent or person actor records the placeholder ``unknown``.
+  A placeholder (``models.PLACEHOLDER_PROFILES``) is never a description of who acted: every
+  identity reader treats it as absent, so it never proves independence. ``model`` is never
+  synthesized (C-002/C-007).
 * Two builders: :func:`build_status_actor` is strict (an explicit operator ``--agent``
   that does not parse raises) and :func:`actor_from_option` is lenient (free text and
   recorded identities that do not parse are kept whole as ``tool``). Only this module
@@ -27,7 +35,14 @@ from enum import StrEnum
 from pathlib import Path
 
 from .lane_reader import CanonicalStatusNotFoundError, get_wp_lane
-from .models import MIGRATION_ACTOR_PREFIX, Lane, parse_agent_boundary_string, refuse_seed_shaped_identity
+from .models import (
+    MIGRATION_ACTOR_PREFIX,
+    SYSTEM_PROFILE,
+    UNKNOWN_PROFILE,
+    Lane,
+    parse_agent_boundary_string,
+    refuse_seed_shaped_identity,
+)
 from .resolved_binding import ResolvedBinding
 from .transitions import resolve_lane_alias
 
@@ -36,12 +51,19 @@ __all__ = [
     "actor_from_option",
     "build_status_actor",
     "build_system_actor",
+    "default_profile",
     "MERGE_ACTOR",
+    "PERSON_PROFILES",
     "compose_status_actor",
     "role_for_hop",
     "role_for_wp",
 ]
 
+
+#: The profile a person's stand-in tool records when no profile is asserted (Decision Moment 01MAVAQ05FVZTF92BXMWVY8KN1):
+#: ``user`` is written when nobody passed ``--agent`` (a person at the CLI); ``operator`` when acting on operator authority.
+#: ``implement-command`` is the stand-in ``spec-kitty implement`` records when nobody passed ``--agent``.
+PERSON_PROFILES: dict[str, str] = {"user": "human", "implement-command": "human", "operator": "operator"}
 
 #: The identity every merge-time bookkeeping write records (#6722). It stays a plain
 #: string -- the readers project the structured actor back to it -- and both emits and the
@@ -116,16 +138,30 @@ def compose_status_actor(
 
     The dispatch-resolved ``binding`` wins for ``profile`` and ``model``; the
     self-asserted ``agent_profile`` / ``agent_model`` (parsed from a compact ``--agent``)
-    only fill a gap it leaves open. Empty strings count as absent.
+    only fill a gap it leaves open. Empty strings count as absent. With no profile from
+    either, :func:`default_profile` supplies one, so every actor records a profile.
     """
     binding_profile = binding.agent_profile if binding is not None else None
     binding_model = binding.model if binding is not None else None
+    profile = binding_profile or agent_profile or default_profile(role=role, tool=tool)
     return {
         "role": role,
-        "profile": binding_profile or agent_profile or None,
+        "profile": profile,
         "tool": tool,
         "model": binding_model or agent_model or None,
     }
+
+
+def default_profile(*, role: str, tool: str | None) -> str:
+    """The profile an actor records when none was asserted: the one default (Operator ruling, 28 Dec 2026).
+
+    A system write records ``system``; a person's stand-in tool its person profile
+    (:data:`PERSON_PROFILES`); any other actor ``unknown``. ``system`` and ``unknown`` are
+    placeholders (``models.PLACEHOLDER_PROFILES``) that never separate two actors.
+    """
+    if role == ActorRole.SYSTEM:
+        return SYSTEM_PROFILE
+    return PERSON_PROFILES.get(tool or "", UNKNOWN_PROFILE)
 
 
 def build_status_actor(
@@ -157,7 +193,7 @@ def build_status_actor(
 
 
 def build_system_actor(tool: str) -> dict[str, str | None]:
-    """The structured actor of a system write (#6722): ``{tool, role: system, profile: null, model: null}``.
+    """The structured actor of a system write (#6722): ``{tool, role: system, profile: system, model: null}``.
 
     The same 4-key shape #6400 gave the agent and operator paths, so no consumer branches
     on who wrote the event. ``tool`` is the identity the writer records, kept **whole**:
@@ -165,9 +201,10 @@ def build_system_actor(tool: str) -> dict[str, str | None]:
     :func:`~specify_cli.status.models.parse_agent_boundary_string`, which would split it
     into a tool and a model and quietly stop it being a seed.
 
-    ``profile`` and ``model`` are literals, not arguments: a system writer has no dispatch
-    binding, and nothing is invented to fill the gap (the rule #6400 pinned). A blank
-    identity raises rather than recording an actor that names nobody.
+    ``profile`` and ``model`` are not arguments: a system writer has no dispatch binding.
+    ``profile`` is the placeholder ``system`` (:func:`default_profile`), which never proves
+    independence; ``model`` stays ``None``. A blank identity raises rather than recording an
+    actor that names nobody.
     """
     identity = tool.strip()
     if not identity:

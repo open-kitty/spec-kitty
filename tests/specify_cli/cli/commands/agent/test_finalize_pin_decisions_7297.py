@@ -143,7 +143,7 @@ def test_refresh_to_the_tip_refuses_when_it_empties_the_window(repo: Path, capsy
 
     payload = _refusal(capsys)
     assert payload["error_code"] == pin_window.WOULD_EMPTY_WINDOW
-    assert "SINGLE_BRANCH_IMPLEMENTATION_MISSING" in payload["error"]
+    assert "the implementation-ready guard would refuse the move with IMPLEMENTATION_MISSING" in payload["error"]
 
 
 def test_refresh_before_any_implementation_moves_to_the_tip(repo: Path) -> None:

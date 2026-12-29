@@ -60,7 +60,6 @@ from specify_cli.consolidation.reconciliation_kernel import (
 from specify_cli.consolidation.reconciliation_rendering import _ALSO_HAS, _BOTH_NEEDED
 from specify_cli.consolidation.workspace import post_fix_marker_path
 from specify_cli.consolidation.wp_attribution import GapEntry
-from specify_cli.consolidation.wp_evidence import evaluate_evidence
 from specify_cli.lanes._git import branch_exists
 from specify_cli.lanes.compute import is_planning_lane, lane_fully_canceled
 from specify_cli.lanes.models import LanesManifest
@@ -232,7 +231,7 @@ def _build_claim(
     # direct ``spec_kitty_events`` import).
     from specify_cli.status import materialize_snapshot
 
-    lane_heads = _recorded_lane_heads(feature_dir) if external_dependency_refs else frozenset()
+    lane_heads = _recorded_lane_heads(feature_dir, lanes_manifest) if external_dependency_refs else frozenset()
     external_dependency = resolve_external_dependency_refs(
         repo_root,
         refs=external_dependency_refs if lane_heads is not None else (),
@@ -274,7 +273,7 @@ def _build_claim(
     # One event-log reader for the whole claim (NFR-001): the canceled-dependency
     # branch check below, the canceled-dependency resolution, the mixed-lane
     # resolution and the bound verdict all share it, so the log is read at most once.
-    event_log = _ClaimEventLog(feature_dir)
+    event_log = _ClaimEventLog(feature_dir, lanes_manifest)
     unreadable_canceled = _unreadable_canceled_dependency_lanes(repo_root, lanes_manifest, excluded_ids, coord_base_ref, event_log)
     if unreadable_canceled:
         return refuse(_unreadable_canceled_dependency_refusal_text(unreadable_canceled, repo_root))
@@ -345,22 +344,10 @@ def _build_claim(
     if bound.refusal is not None:
         return refuse(bound.refusal, window_gaps=bound.window_gaps)
 
-    # Implementation-evidence + independent-review axis (#5939 single_branch, #6715 every
-    # topology): the stamp bound above refuses content a lane gained AFTER its approval; it has
-    # nothing to bound on a lane that holds no content at all (a single_branch Mission's one lane is
-    # bounded through its Mission branch since S8, #7283, but only when it lands one). REFUSE (before the collectors read tips, so nothing is
-    # rolled back) when an approved WP has no change to its owned_files in its evidence window,
-    # no confirmable independent review, or an uncomputable / unreadable window. The single
-    # authority is ``consolidation.wp_evidence``; the event log is read lazily through the one
-    # claim reader, only when an attestation could lift a refusal.
-    evidence = evaluate_evidence(repo_root, feature_dir, lanes_manifest, work_packages, excluded_ids, events=event_log.read)
-    if evidence.refusal is not None:
-        return refuse(evidence.refusal)
-
     # R-7 (operator decision 2026-12-10, isolation option A): another Mission's files change only
-    # inside the authorised scope (today: the approved work packages' owned_files). After the
-    # evidence axis, so every approved work package's ownership has resolved; before the collectors,
-    # so nothing is rolled back. The single authority is ``consolidation.cross_mission_scope``.
+    # inside the authorised scope (today: the approved work packages' owned_files). A work package
+    # whose ownership cannot be read authorises nothing, so the check fails closed; before the
+    # collectors, so nothing is rolled back. The single authority is ``consolidation.cross_mission_scope``.
     cross_mission = _cross_mission_refusal(
         repo_root,
         feature_dir,
@@ -443,7 +430,6 @@ def _build_claim(
         canceled_dependency_content=dependency.content,
         bound_lane_tips=bound.lane_tips,
         bound_lane_branches=bound.lane_branches,
-        no_implementation_attested_wp_ids=evidence.lifted_wp_ids,
         window_gaps=bound.window_gaps,
         planning_lane_notes=planning_lane_notes(
             repo_root, lanes_manifest, work_packages, coord_base_ref, sb_window, event_log.read, pre_mission.base, taint_base=taint_base

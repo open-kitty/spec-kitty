@@ -16,12 +16,8 @@ from typing import Any
 
 import pytest
 
-from mission_runtime import ActionContextError
 from specify_cli.cli.commands.agent import tasks as tasks_module
 from specify_cli.cli.commands.agent import tasks_move_task as move_task_module
-from specify_cli.consolidation import wp_evidence
-from specify_cli.consolidation.git_probes import GitProbeError
-from specify_cli.lanes import single_branch_landing
 from specify_cli.lanes.compute import PLANNING_LANE_ID
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
@@ -34,7 +30,6 @@ pytestmark = [pytest.mark.git_repo]
 _SLUG = "fx-01M8A725"
 _MISSION_BRANCH = f"kitty/mission-{_SLUG}"
 _PIN = "plan0000"
-_START = "claim0000"
 _OWNED = f"kitty-specs/{_SLUG}/research/notes.md"
 
 
@@ -83,127 +78,6 @@ def _state(repo: Path = Path(), *, target_lane: Lane = Lane.FOR_REVIEW, json_out
 
 
 # ---------------------------------------------------------------- unit: the evidence leg
-
-
-class _Facts:
-    def __init__(self) -> None:
-        self.windows: list[tuple[str, str]] = []
-        self.paths: set[str] = set()
-        self.planning_window: tuple[str, str] | None | Exception = (_START, _MISSION_BRANCH)
-        self.target_only: tuple[str, ...] | Exception = ()
-
-
-@pytest.fixture
-def planning(monkeypatch: pytest.MonkeyPatch) -> _Facts:
-    facts = _Facts()
-
-    def _paths(_repo: Path, window: tuple[str, str], _slug: str) -> frozenset[str]:
-        facts.windows.append(window)
-        return frozenset(facts.paths)
-
-    def _window(*_args: object, **_kwargs: object) -> tuple[str, str] | None:
-        if isinstance(facts.planning_window, Exception):
-            raise facts.planning_window
-        return facts.planning_window
-
-    def _target_only(*_args: object, **_kwargs: object) -> tuple[str, ...]:
-        if isinstance(facts.target_only, Exception):
-            raise facts.target_only
-        return facts.target_only
-
-    monkeypatch.setattr(move_task_module, "_mt_lanes_manifest", lambda _st: _manifest())
-    monkeypatch.setattr(single_branch_landing, "is_single_branch_mission", lambda _repo, _manifest: False)
-    monkeypatch.setattr(wp_evidence, "evidence_paths", _paths)
-    monkeypatch.setattr(wp_evidence, "planning_evidence_window", _window)
-    monkeypatch.setattr(wp_evidence, "target_only_owned_commits", _target_only)
-    monkeypatch.setattr(move_task_module, "_mt_owned_file_patterns", lambda _st: (_OWNED,))
-    monkeypatch.setattr(move_task_module, "_mt_mission_branch_checkout", lambda _st, _m: ", checked out in /coord")
-    return facts
-
-
-@pytest.mark.unit
-def test_owned_work_on_the_mission_branch_passes_on_the_planning_window(planning: _Facts) -> None:
-    planning.paths = {_OWNED}
-
-    move_task_module._mt_require_implementation_evidence(_state())
-
-    assert planning.windows == [(_START, _MISSION_BRANCH)]
-
-
-@pytest.mark.unit
-def test_a_hollow_planning_work_package_is_refused_naming_the_mission_branch(planning: _Facts) -> None:
-    with pytest.raises(ActionContextError) as refused:
-        move_task_module._mt_require_implementation_evidence(_state())
-
-    message = str(refused.value)
-    assert refused.value.code == wp_evidence.IMPLEMENTATION_MISSING
-    assert f"{_START}..{_MISSION_BRANCH} ({PLANNING_LANE_ID})" in message
-    assert f"on the Mission branch {_MISSION_BRANCH} (the coordination branch, checked out in /coord)" in message
-    assert "found on the target branch only" not in message, "a hollow work package never gets the in-flight addendum"
-
-
-@pytest.mark.unit
-def test_owned_work_on_the_target_only_is_named_with_both_remedies(planning: _Facts) -> None:
-    planning.target_only = ("abc1234",)
-
-    with pytest.raises(ActionContextError) as refused:
-        move_task_module._mt_require_implementation_evidence(_state())
-
-    message = str(refused.value)
-    assert "found on the target branch only: abc1234" in message
-    assert "If they are this work package's work" in message, "the cause is stated as a possibility, never as a finding"
-    assert f"cherry-pick abc1234 onto the Mission branch {_MISSION_BRANCH}" in message
-    assert f"{wp_evidence.ATTEST_NO_IMPLEMENTATION_FLAG} WP02" in message
-
-
-@pytest.mark.unit
-def test_a_probe_error_keeps_the_refusal(planning: _Facts) -> None:
-    planning.target_only = GitProbeError("boom")
-
-    with pytest.raises(ActionContextError) as refused:
-        move_task_module._mt_require_implementation_evidence(_state())
-
-    assert refused.value.code == wp_evidence.IMPLEMENTATION_MISSING
-    assert "could not check the target branch: boom" in str(refused.value)
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize("code", [wp_evidence.EVIDENCE_WINDOW_UNCOMPUTABLE, wp_evidence.IMPLEMENTATION_UNREADABLE])
-def test_an_unprovable_planning_window_refuses(planning: _Facts, code: str) -> None:
-    planning.planning_window = wp_evidence.PlanningWindowUnresolved(code, "the start cannot be proven")
-    planning.paths = {_OWNED}
-
-    with pytest.raises(ActionContextError) as refused:
-        move_task_module._mt_require_implementation_evidence(_state())
-
-    assert refused.value.code == code
-    assert "the start cannot be proven" in str(refused.value)
-    assert str(refused.value).endswith(f"Next step: {wp_evidence.PLANNING_WINDOW_RECOVERY[code]}."), "the refusal names its next step"
-    assert planning.windows == [], "nothing is diffed on an unprovable window"
-
-
-@pytest.mark.unit
-def test_every_other_shape_keeps_the_target_window(planning: _Facts) -> None:
-    planning.planning_window = None
-    planning.paths = {_OWNED}
-
-    move_task_module._mt_require_implementation_evidence(_state())
-
-    assert planning.windows == [(_PIN, "main")]
-
-
-@pytest.mark.unit
-def test_an_unreadable_window_diff_refuses_unreadable(planning: _Facts, monkeypatch: pytest.MonkeyPatch) -> None:
-    def _broken(*_args: object, **_kwargs: object) -> frozenset[str]:
-        raise GitProbeError("bad object")
-
-    monkeypatch.setattr(wp_evidence, "evidence_paths", _broken)
-
-    with pytest.raises(ActionContextError) as refused:
-        move_task_module._mt_require_implementation_evidence(_state())
-
-    assert refused.value.code == wp_evidence.IMPLEMENTATION_UNREADABLE
-    assert f"Make the Mission branch {_MISSION_BRANCH} (the coordination branch) readable" in str(refused.value)
 
 
 # ---------------------------------------------------------------- real git

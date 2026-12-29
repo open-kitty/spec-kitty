@@ -227,7 +227,8 @@ def validate_authoritative_surface(manifest: OwnershipManifest) -> list[str]:
     """Check that authoritative_surface is a prefix of at least one owned_files entry.
 
     Codebase-wide WPs are skipped -- they may have broad authoritative_surface
-    values like ``"/"`` that do not follow the narrow prefix convention.
+    values like ``"/"`` that do not follow the narrow prefix convention. A WP that
+    owns nothing needs no surface; a surface it names anyway matches nothing it owns.
 
     Args:
         manifest: The OwnershipManifest to validate.
@@ -240,6 +241,9 @@ def validate_authoritative_surface(manifest: OwnershipManifest) -> list[str]:
 
     errors: list[str] = []
     surface = manifest.authoritative_surface
+
+    if not surface and not manifest.owned_files:
+        return []  # Owns nothing, so there is no surface to name.
 
     if not surface:
         errors.append("authoritative_surface is empty.")
@@ -329,8 +333,10 @@ def build_wp_manifests(
     """Build ownership manifests from WP frontmatter, ready for validation.
 
     This is the pure, filesystem-free seam between WP frontmatter and ownership
-    validation. WPs that do not declare ownership (no ``execution_mode`` or empty
-    ``owned_files``) are skipped, mirroring finalize-tasks. Because
+    validation. WPs that do not declare ownership (no ``execution_mode``, or an
+    ``owned_files`` key left out) are skipped, mirroring finalize-tasks. An authored
+    ``owned_files: []`` IS a declaration (the WP owes no implementation, #8630), so it
+    gets a manifest that owns nothing and therefore a lane. Because
     :meth:`OwnershipManifest.from_frontmatter` carries the ``scope`` field
     through (including ``codebase-wide``), callers can exercise the full
     overlap/exemption decision with plain ``WPMetadata`` stubs — no temp files,
@@ -342,9 +348,11 @@ def build_wp_manifests(
     Returns:
         Mapping of WP ID to ``OwnershipManifest`` for WPs that declare ownership.
     """
+    from specify_cli.status import OwnedFilesDeclaration, owned_files_declaration
+
     manifests: dict[str, OwnershipManifest] = {}
     for wp_id, fm in frontmatters.items():
-        if fm.execution_mode and fm.owned_files:
+        if fm.execution_mode and owned_files_declaration(fm) is not OwnedFilesDeclaration.ABSENT:
             manifests[wp_id] = OwnershipManifest.from_frontmatter(fm)
     return manifests
 

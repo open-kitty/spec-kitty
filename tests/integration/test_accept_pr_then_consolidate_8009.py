@@ -7,9 +7,9 @@ carries, which made the later ``consolidate`` refuse (``approved lane ... does n
 
 Both reported scenarios, through the real CLI in an isolated HOME with a bare ``origin``:
 
-* :func:`test_approved_lane_without_unique_commits_survives_accept_and_lands` -- WP01 is approved
-  with no commit of its own (``--attest-no-implementation``), so its lane tip is carried by any
-  pushed head.
+* :func:`test_approved_lane_without_unique_commits_survives_accept_and_lands` -- WP01 has a code lane
+  and its task file then declares that it owes no implementation (``owned_files: []``); it is approved
+  with no commit of its own, so its lane tip is carried by any pushed head.
 * :func:`test_approved_lane_carried_by_the_pr_head_survives_accept_and_lands` -- WP01's committed
   work is folded into the pushed PR head.
 
@@ -53,7 +53,6 @@ from tests.integration.test_accept_consolidate_canceled_lane_7881 import (
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1200)]
 
 _DEFERRED = "CLEANUP_DEFERRED_TO_CONSOLIDATE"
-_ATTEST = ("--attest-no-implementation", "WP01", "--attest-reason", "QA: WP01 needed no change")
 
 
 def _accept_pr(mission: _Mission, absorbed_branch: str, *extra: str) -> subprocess.CompletedProcess[str]:
@@ -108,15 +107,22 @@ def _assert_deferred_then_landed(mission: _Mission, branches: dict[str, str], ac
 
 def test_approved_lane_without_unique_commits_survives_accept_and_lands(tmp_path: Path) -> None:
     mission = _setup(tmp_path, wp02_depends_on_wp01=False)
+    # WP01 keeps the code lane finalize gave it; its author then finds nothing is left to implement.
+    task_file = mission.feature_dir / "tasks" / "WP01-m1.md"
+    authored = task_file.read_text(encoding="utf-8")
+    amended = authored.replace("owned_files:\n- src/m1/**\n", "owned_files: []\n")
+    assert amended != authored, authored
+    task_file.write_text(amended, encoding="utf-8")
+    _commit_specs(mission.repo)
     drive(mission, "WP01", "T1", implementer="alice", reviewer="bob", owned_path=None)
     drive(mission, "WP02", "T2", implementer="alice", reviewer="bob", owned_path="src/m2/real.py")
     assert lanes_of(mission) == {"WP01": "approved", "WP02": "approved"}
     branches = _lane_branches(mission)
     _push_pr_head(mission, tmp_path)
 
-    accepted = _accept_pr(mission, branches[_lane_branch(mission, "WP01")[0]], *_ATTEST)
+    accepted = _accept_pr(mission, branches[_lane_branch(mission, "WP01")[0]])
 
-    _assert_deferred_then_landed(mission, branches, accepted, *_ATTEST)
+    _assert_deferred_then_landed(mission, branches, accepted)
 
 
 def test_approved_lane_carried_by_the_pr_head_survives_accept_and_lands(tmp_path: Path) -> None:

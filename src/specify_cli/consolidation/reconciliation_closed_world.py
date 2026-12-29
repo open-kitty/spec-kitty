@@ -273,13 +273,13 @@ def _mission_work_reaches(
     return False
 
 
-def _recorded_lane_heads(feature_dir: Path) -> frozenset[str] | None:
+def _recorded_lane_heads(feature_dir: Path, lanes_manifest: LanesManifest | None) -> frozenset[str] | None:
     """Every ``lane_head`` stamp ANY work package of the Mission recorded (canceled and removed ones included), or ``None`` when the log is unreadable."""
     from specify_cli.consolidation.commit_to_target_stamps import consolidation_events
     from specify_cli.status import StoreError
 
     try:
-        events = consolidation_events(feature_dir)
+        events = consolidation_events(feature_dir, lanes_manifest)
     except StoreError:
         return None
     return frozenset(stamp for event in events if (stamp := stamp_of(event)))
@@ -586,7 +586,7 @@ def _range_holds_mission_work(
     Raises :class:`GitProbeError` when the status log or the lane-tip listing cannot be read.
     """
     if feature_dir is not None:
-        lane_heads = _recorded_lane_heads(feature_dir)
+        lane_heads = _recorded_lane_heads(feature_dir, lanes_manifest)
         if lane_heads is None:
             raise GitProbeError("the status log is unreadable, so its recorded lane heads are unknown")
         if lane_heads & shas:

@@ -194,8 +194,9 @@ class _ClaimEventLog:
     lives in that same log).
     """
 
-    def __init__(self, feature_dir: Path) -> None:
+    def __init__(self, feature_dir: Path, lanes_manifest: LanesManifest | None) -> None:
         self._feature_dir = feature_dir
+        self._lanes_manifest = lanes_manifest
         self._events: Sequence[Any] | None = None
         self._error: Exception | None = None
 
@@ -207,8 +208,8 @@ class _ClaimEventLog:
             from specify_cli.status import StoreError
 
             try:
-                # #7578 (ruling Q8): a commit-to-target Mission's window stamps are not consolidation input.
-                self._events = consolidation_events(self._feature_dir)
+                # #7578 (ruling Q8): window stamps of a shared branch are not consolidation input.
+                self._events = consolidation_events(self._feature_dir, self._lanes_manifest)
             except StoreError as exc:
                 self._error = exc
         return self._events

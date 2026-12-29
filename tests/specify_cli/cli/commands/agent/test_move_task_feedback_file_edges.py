@@ -43,12 +43,9 @@ from tests.specify_cli.cli.commands.agent._rework_loop_harness import (
     drive_to_for_review,
     events,
     move,
-    override_probes,
-    reject,
     review_cycle_files,
 )
 from tests.specify_cli.cli.commands.agent.test_tasks_transition_core import _base_request
-from tests._support.arbiter_overrides import get_arbiter_overrides_for_wp
 
 pytestmark = pytest.mark.slow
 
@@ -98,56 +95,9 @@ def test_rejection_edge_still_requires_the_feedback_file(tmp_path: Path, monkeyp
     assert _lane_events(m)[-1]["to_lane"] == "in_review"
 
 
-# ---------------------------------------------------------------------------
-# Ratchet (passes pre-fix): the arbiter-override drop stays announced.
-# ---------------------------------------------------------------------------
-
-
-def test_arbiter_override_with_feedback_file_warns_and_records_only_the_note(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    m = build_mission(tmp_path, monkeypatch)
-    drive_to_for_review(m)
-    reject(m, "in_review_to_planned")
-    rejection_cycles = review_cycle_files(m)
-
-    result = move(
-        m,
-        WP,
-        "approved",
-        REVIEWER,
-        "--force",
-        "--note",
-        "rejection superseded by design decision",
-        "--review-feedback-file",
-        str(_feedback(m, "arbiter-feedback.md")),
-    )
-
-    assert result.exit_code == 0, result.output
-    # The drop is announced (#6652 warning), not silent.
-    assert "was not recorded" in result.output
-    assert "arbiter override" in result.output
-    # The arbiter decision durably carries the note, not the file.
-    probes = override_probes(m, WP, result.output)
-    assert probes["raw_log_review_override"] is True
-    assert probes["reduced_overrides"] is True
-    # ... and the recorded reason is the note-derived shape, not a generic one
-    # (T004: pin `[custom] <note>` per arbiter.py's four-field ReviewOverride).
-    overrides = get_arbiter_overrides_for_wp(m.feature_dir, WP)
-    assert len(overrides) == 1
-    assert overrides[0]["explanation"] == "rejection superseded by design decision"
-    assert overrides[0]["category"] == "custom"
-    # I-4: no approval review cycle is fabricated for the file.
-    assert review_cycle_files(m) == rejection_cycles
-
-
-def test_arbiter_override_without_feedback_file_is_silent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    m = build_mission(tmp_path, monkeypatch)
-    drive_to_for_review(m)
-    reject(m, "in_review_to_planned")
-
-    result = move(m, WP, "approved", REVIEWER, "--force", "--note", "rejection superseded by design decision")
-
-    assert result.exit_code == 0, result.output
-    assert "was not recorded" not in result.output
+# The arbiter-override ratchets (a forced ``planned -> approved``) are retired: that move exists
+# only where force creates an edge, which it no longer does (FR-009;
+# tests/status/test_force_bridges_guards_only.py covers the refusal).
 
 
 # ---------------------------------------------------------------------------

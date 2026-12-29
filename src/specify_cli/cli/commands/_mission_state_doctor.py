@@ -352,9 +352,8 @@ def _run_mission_repair(
         for mission_result in pin_unset:
             console.print(
                 f"[yellow]⚠[/yellow] {mission_result.mission_slug}: the rebuilt lanes.json records no planning commit: "
-                "none could be derived from git and the branch tip could not be read. The evidence gates refuse "
-                "EVIDENCE_WINDOW_UNCOMPUTABLE (SINGLE_BRANCH_EVIDENCE_WINDOW_UNCOMPUTABLE on a single_branch Mission) "
-                "until one is recorded. Next: make the Mission's branch resolvable "
+                "none could be derived from git and the branch tip could not be read. The implementation-ready guard "
+                "reads the evidence window as EVIDENCE_WINDOW_UNCOMPUTABLE (indeterminate) until one is recorded. Next: make the Mission's branch resolvable "
                 f"(fetch or create it), then run: spec-kitty agent mission finalize-tasks --mission {mission_result.mission_slug}",
                 soft_wrap=True,
             )

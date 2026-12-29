@@ -464,7 +464,7 @@ def test_emit_resolved_binding_none_is_a_noop_annotation(tmp_path: Path) -> None
         repo_root=tmp_path,
     )
     assert result.annotation is None
-    assert result.structured_actor == {"role": "implementer", "profile": None, "tool": "claude", "model": None}
+    assert result.structured_actor == {"role": "implementer", "profile": "unknown", "tool": "claude", "model": None}
     # No annotation → no WP entry / no resolved slots materialized.
     assert _WP_ID not in materialize_snapshot(feature_dir).work_packages
 
@@ -485,10 +485,10 @@ def test_build_resolved_actor_structured_shape() -> None:
     )
     assert actor == {"role": "reviewer", "profile": "resolver-profile", "tool": "claude", "model": "model-X"}
 
-    # Absent binding → profile/model None; role/tool still carried.
+    # Absent binding → the placeholder profile ``unknown`` and no model; role/tool still carried.
     assert _build_resolved_actor(role="implementer", tool="codex", binding=None) == {
         "role": "implementer",
-        "profile": None,
+        "profile": "unknown",
         "tool": "codex",
         "model": None,
     }

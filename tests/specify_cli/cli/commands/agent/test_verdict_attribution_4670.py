@@ -27,10 +27,11 @@ from typer.testing import CliRunner
 from specify_cli.cli.commands.agent import tasks as tasks_module
 from specify_cli.cli.commands.agent.tasks import app as tasks_app
 from specify_cli.status import Lane
+from specify_cli.status.actor import compose_status_actor, role_for_hop
 from specify_cli.status.models import StatusEvent, actor_identity_str
 from specify_cli.status.store import read_events
 from tests._support.status_seed import seed_status_event
-from tests.lane_test_utils import write_single_lane_manifest
+from tests.lane_test_utils import commit_lane_implementation, write_single_lane_manifest
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.regression]
 
@@ -47,7 +48,12 @@ def _git(repo: Path, *args: str) -> None:
 
 
 def _seed_hops(feature_dir: Path, mission_slug: str, hops: list[tuple], at_day: str, actor: str = "fixture") -> None:
-    """Seed canonical lane transitions directly into the event log."""
+    """Seed canonical lane transitions directly into the event log.
+
+    Each hop records the structured actor a real writer records for *actor* (the hop's role,
+    the default profile): ``review-independent`` (Open Packs v0.6.0) judges the approval from
+    the recorded roles, so a bare string, which records none, could never be separated.
+    """
     for idx, (frm, to) in enumerate(hops, start=1):
         seed_status_event(
             feature_dir,
@@ -58,7 +64,7 @@ def _seed_hops(feature_dir: Path, mission_slug: str, hops: list[tuple], at_day: 
                 from_lane=frm,
                 to_lane=to,
                 at=f"{at_day}T00:00:0{idx}+00:00",
-                actor=actor,
+                actor=compose_status_actor(role=role_for_hop(frm, to), tool=actor, binding=None),
                 force=True,
                 execution_mode="worktree",
             ),
@@ -78,6 +84,11 @@ def _build_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mission_slug
     feature_dir = repo / "kitty-specs" / mission_slug
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
+    # The planning commit the lane is cut from: lanes.json records it, and the evidence window
+    # ``implementation-ready`` reads (planning commit .. lane branch) starts there.
+    (repo / "README.md").write_text("# 4670\n", encoding="utf-8")
+    _git(repo, "add", "README.md")
+    _git(repo, "commit", "-m", "initial commit")
     write_single_lane_manifest(feature_dir, wp_ids=("WP01",))
     meta_path = feature_dir / "meta.json"
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
@@ -85,11 +96,14 @@ def _build_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mission_slug
     meta_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     (feature_dir / "tasks.md").write_text("# Tasks\n\n## WP01 - Core\n\n(no subtasks)\n", encoding="utf-8")
     (tasks_dir / "WP01-core.md").write_text(
-        "---\nwork_package_id: WP01\ntitle: Core\nagent: reviewer\nsubtasks: []\ntracker_refs: []\ndependencies: []\n---\n\n# WP01\n\n## Activity Log\n",
+        "---\nwork_package_id: WP01\ntitle: Core\nagent: reviewer\nsubtasks: []\ntracker_refs: []\ndependencies: []\n"
+        "owned_files:\n  - src/**\n---\n\n# WP01\n\n## Activity Log\n",
         encoding="utf-8",
     )
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", f"seed {mission_slug} fixture")
+    # WP01's implementation, committed on its lane before anyone reviews it.
+    commit_lane_implementation(repo, feature_dir, path="src/core.py")
     monkeypatch.chdir(repo)
     monkeypatch.setattr(tasks_module, "locate_project_root", lambda: repo)
     monkeypatch.setattr(tasks_module, "_validate_ready_for_review", lambda *_a, **_k: (True, []))
@@ -339,14 +353,11 @@ def test_genuine_human_approval_stays_human(tmp_path: Path, monkeypatch: pytest.
     )
 
     approval = ["WP01", "--to", "approved", "--mission", mission_slug, "--note", "Review passed"]
-    # #6715 ruling A: unforced, an approval that would be recorded as the placeholder 'user' is
-    # refused at the move (accept and consolidate read 'user' as no reviewer).
-    refused = _move(approval)
-    assert refused.exit_code != 0, refused.output
-    assert "REVIEW_NOT_INDEPENDENT" in refused.output
-
-    # Forced (ruling 3), the approval is recorded, and attributed to the human -- never a fabricated agent.
-    approved = _move([*approval, "--force"])
+    # On an Open Packs v0.6.0 Mission ``review-independent`` decides at the move (the interim
+    # REVIEW_NOT_INDEPENDENT check is retired there): a person reviewing records profile ``human``
+    # (DM 01MAVAQ05FVZTF92BXMWVY8KN1), separated from the agent that implemented, so the
+    # unforced approval is admitted.
+    approved = _move(approval)
     assert approved.exit_code == 0, approved.output
 
     actor = _latest_actor_for(feature_dir, "WP01", Lane.APPROVED)

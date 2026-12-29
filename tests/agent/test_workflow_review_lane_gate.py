@@ -320,10 +320,10 @@ def test_workflow_implement_uses_main_current_lane_for_rework_from_sparse_lane(
     """Rework eligibility must use canonical main state, not sparse lane state.
 
     The canonical state is ``for_review`` and the lane's sparse copy says ``planned``.
-    The recorded ``work-package`` lifecycle declares no ``for_review -> in_progress``
-    edge, so reading the canonical state refuses the pull-back by name; reading the
-    sparse copy would have claimed ``planned`` and succeeded. The refusal is the
-    evidence that the canonical state was read.
+    The recorded ``work-package`` lifecycle (Open Packs v0.6.0) declares the withdrawal
+    ``for_review -> in_progress``, so reading the canonical state records that move;
+    reading the sparse copy would have claimed from ``planned`` instead. The recorded
+    ``from_lane`` is the evidence that the canonical state was read.
     """
     mission_slug = "001-test-feature"
     feature_dir = workflow_repo / "kitty-specs" / mission_slug
@@ -357,14 +357,12 @@ def test_workflow_implement_uses_main_current_lane_for_rework_from_sparse_lane(
         ["implement", "WP01", "--mission", mission_slug, "--agent", "test-agent"],
     )
 
-    assert result.exit_code != 0, result.stdout
-    assert "WP01 is in for_review" in result.stdout
-    assert "for_review -> in_progress is not an edge" in result.stdout
-    from specify_cli.status.reducer import reduce
+    assert result.exit_code == 0, result.stdout
     from specify_cli.status.store import read_events
 
-    snapshot = reduce(read_events(feature_dir))
-    assert snapshot.work_packages["WP01"]["lane"] == Lane.FOR_REVIEW
+    moves = [(str(event.from_lane), str(event.to_lane)) for event in read_events(feature_dir) if event.wp_id == "WP01"]
+    assert moves[-1] == ("for_review", "in_progress"), moves
+    assert ("planned", "claimed") not in moves[-2:], moves
 
 
 def test_workflow_implement_emits_rework_to_coord_status_path(
@@ -651,18 +649,20 @@ def test_workflow_review_uses_existing_canonical_event_lane(workflow_repo: Path)
     _write_wp_file(wp_path, "WP01", lane="for_review")
     _mark_fake_worktree(lane_worktree_path(workflow_repo, mission_slug))
 
-    emit_status_transition(
-        TransitionRequest(
-            feature_dir=feature_dir,
-            mission_slug=mission_slug,
-            wp_id="WP01",
-            to_lane="for_review",
-            actor="system",
-            force=True,
-            reason="seed canonical lane",
-            repo_root=workflow_repo,
+    # Seed the canonical lane along declared edges: force bridges guards, never an edge (FR-009).
+    for lane in ("planned", "claimed", "in_progress", "for_review"):
+        emit_status_transition(
+            TransitionRequest(
+                feature_dir=feature_dir,
+                mission_slug=mission_slug,
+                wp_id="WP01",
+                to_lane=lane,
+                actor="system",
+                force=True,
+                reason="seed canonical lane",
+                repo_root=workflow_repo,
+            )
         )
-    )
 
     result = CliRunner().invoke(
         workflow.app,

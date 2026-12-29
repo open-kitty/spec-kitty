@@ -126,7 +126,6 @@ from specify_cli.cli.commands.agent.mission_parsing import (
     _emit_json as _emit_json,
     _extract_wp_ids_from_task_files as _extract_wp_ids_from_task_files,
     _invalid_mission_specs_owned_files,
-    _owned_files_yaml_is_explicit_empty_list as _owned_files_yaml_is_explicit_empty_list,
     _parse_requirement_ids_from_spec_md as _parse_requirement_ids_from_spec_md,
     _parse_requirement_refs_from_tasks_md as _parse_requirement_refs_from_tasks_md,
     _raw_frontmatter_has_field as _raw_frontmatter_has_field,

@@ -82,11 +82,15 @@ _REPAIRABLE = {
     # A release back to planned (needs only a reason), then a claim: two printed commands.
     "in_progress": (("claimed", False), ("in_progress", False)),
 }
+# lane -> the declared edges that reach it with no implementing claim on the log: the placeholder
+# takes every move, and the operator forces the guarded ones (force bridges a declared edge's
+# guards, never the edge, FR-009), since a WP with no implementer of record passes no review guard.
+_TO_FOR_REVIEW = (("claimed", False), ("in_progress", False), ("for_review", True))
 _UNREPAIRABLE = {
-    "for_review": (("for_review", True),),
-    "in_review": (("in_review", True),),
-    "approved": (("approved", True),),
-    "done": (("done", True),),
+    "for_review": _TO_FOR_REVIEW,
+    "in_review": (*_TO_FOR_REVIEW, ("in_review", False)),
+    "approved": (*_TO_FOR_REVIEW, ("in_review", False), ("approved", True)),
+    "done": (*_TO_FOR_REVIEW, ("in_review", False), ("approved", True), ("done", True)),
 }
 
 

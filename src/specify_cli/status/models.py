@@ -399,6 +399,21 @@ def parse_agent_boundary_string(
 
 _IDENTITY_PARTS = ("tool", "model", "profile")
 
+#: The profile a system write records when it has none (Operator ruling, 28 Dec 2026).
+SYSTEM_PROFILE = "system"
+#: The profile an agent or person actor records when nothing asserted one (Operator ruling, 28 Dec 2026).
+UNKNOWN_PROFILE = "unknown"
+#: Placeholder profiles: written so every transition carries a profile, but never a recorded
+#: description of who acted. Every reader that compares identities treats them as absent, so a
+#: placeholder never separates two actors (``review-independent``, the interim evidence checks).
+PLACEHOLDER_PROFILES: frozenset[str] = frozenset({SYSTEM_PROFILE, UNKNOWN_PROFILE})
+
+
+def recorded_profile(value: object) -> str | None:
+    """The profile *value* describes, or ``None`` when it is blank or a placeholder (:data:`PLACEHOLDER_PROFILES`)."""
+    text = str(value).strip() if value is not None else ""
+    return text if text and text not in PLACEHOLDER_PROFILES else None
+
 
 def actor_full_identity(actor: object) -> str | None:
     """The full identity of a recorded actor: ``tool:model:profile`` (absent parts empty), or ``None`` when blank.
@@ -411,18 +426,23 @@ def actor_full_identity(actor: object) -> str | None:
     string with no tool segment is compared as recorded. A profile whose ``profile_source`` is
     ``wp_frontmatter`` is left out: per the #6400 operator decision a frontmatter fill is planned,
     not proven, so it never asserts identity (FR-013) and every existing log compares as before.
+    A placeholder profile (:data:`PLACEHOLDER_PROFILES`) is left out the same way: it records that
+    nobody described the actor, so it never separates one actor from another.
     """
     if isinstance(actor, dict):
         planned_only = actor.get(_PROFILE_SOURCE_FIELD) == ProfileSource.WP_FRONTMATTER
-        parts: tuple[object, ...] = tuple(None if planned_only and key == "profile" else actor.get(key) for key in _IDENTITY_PARTS)
+        parts: tuple[object, ...] = tuple(
+            (None if planned_only else recorded_profile(actor.get(key))) if key == "profile" else actor.get(key) for key in _IDENTITY_PARTS
+        )
     else:
         text = str(actor).strip() if actor else ""
         if not text:
             return None
         try:
-            parts = parse_agent_boundary_string(text)[:3]
+            tool, model, profile, _role = parse_agent_boundary_string(text)
         except ValueError:
             return text
+        parts = (tool, model, recorded_profile(profile))
     identity = ":".join(str(part or "").strip() for part in parts)
     return identity if identity.strip(":") else None
 

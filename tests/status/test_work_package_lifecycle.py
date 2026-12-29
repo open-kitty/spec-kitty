@@ -612,7 +612,7 @@ def _record_foundation_lifecycle(feature_dir: Path, tmp_path: Path) -> None:
 
 
 def test_implementer_withdrawal_does_not_bridge_an_edge_the_recorded_lifecycle_lacks(tmp_path: Path) -> None:
-    """A force Core adds itself never crosses an undeclared edge; only an operator's explicit force does."""
+    """Neither the force Core adds nor an operator's explicit force crosses an undeclared edge (FR-009)."""
     feature_dir = _feature_dir(tmp_path)
     _record_foundation_lifecycle(feature_dir, tmp_path)
     _seed_review_lane(feature_dir, Lane.FOR_REVIEW)
@@ -623,12 +623,34 @@ def test_implementer_withdrawal_does_not_bridge_an_edge_the_recorded_lifecycle_l
 
     message = str(exc_info.value)
     assert "for_review -> in_progress is not an edge of this Mission's lifecycle 'work-package'" in message
-    assert "--force --note" in message
+    assert "--force" not in message
     assert read_events(feature_dir) == before
 
-    forced = _start_wp(feature_dir, tmp_path, review_lane_exit=True, operator_force_note="withdraw it")
-    assert (forced.from_lane, forced.to_lane) == (Lane.FOR_REVIEW, Lane.IN_PROGRESS)
-    assert read_events(feature_dir)[-1].reason == "Operator force: withdraw it"
+    with pytest.raises(WorkPackageStartRejected) as forced_info:
+        _start_wp(feature_dir, tmp_path, review_lane_exit=True, operator_force_note="withdraw it")
+
+    assert "forced or not" in str(forced_info.value)
+    assert read_events(feature_dir) == before
+
+
+def test_implementer_withdraws_through_the_declared_withdraw_edge_on_open_packs_v060(tmp_path: Path) -> None:
+    """Open Packs v0.6.0 declares ``withdraw`` (``for_review -> in_progress``, operator authority recorded, not enforced).
+
+    Operator ruling, 28 Dec 2026: follow the definition. The implementer of record can pull its
+    submission back again on such a Mission; the edge is declared, so the force Core adds only
+    bridges its guard.
+    """
+    from tests._support.mission_definition import record_mission_type
+
+    feature_dir = _feature_dir(tmp_path)
+    record_mission_type(feature_dir)
+    _seed_review_lane(feature_dir, Lane.FOR_REVIEW)
+
+    result = _start_wp(feature_dir, tmp_path, review_lane_exit=True)
+
+    assert (result.from_lane, result.to_lane) == (Lane.FOR_REVIEW, Lane.IN_PROGRESS)
+    last = read_events(feature_dir)[-1]
+    assert (last.from_lane, last.to_lane) == (Lane.FOR_REVIEW, Lane.IN_PROGRESS)
 
 
 @pytest.mark.parametrize("lane", [Lane.PLANNED, Lane.CLAIMED, Lane.IN_PROGRESS])

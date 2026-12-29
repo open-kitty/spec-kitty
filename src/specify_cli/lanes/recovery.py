@@ -6,7 +6,7 @@ functions to reconcile worktrees, contexts, and status.
 
 Recovery is conservative: it never advances WP status past in_progress.
 All recovery transitions use the structured system actor
-(``{"tool": "recovery", "role": "system", "profile": null, "model": null}``)
+(``{"tool": "recovery", "role": "system", "profile": "system", "model": null}``)
 for auditability; ``RECOVERY_ACTOR`` stays the ``"recovery"`` identity string, which the
 guard context and the readers consume (#6722).
 """

@@ -18,6 +18,8 @@ from specify_cli.cli.commands.implement_claim import DispatchedClaimIdentity, _s
 
 pytestmark = pytest.mark.unit
 
+#: The command's own actor (``--agent claude``), as the claim records it: structured, in the implementer role.
+_COMMAND_ACTOR = {"tool": "claude", "role": "implementer", "profile": "unknown", "model": None}
 _ACTOR: dict[str, str | None] = {"role": "implementer", "tool": "claude", "model": None, "profile": "python-pedro"}
 
 
@@ -42,7 +44,7 @@ def _claim(tmp_path: Path) -> None:
 
 def test_outside_the_block_the_claim_records_the_command_actor(tmp_path: Path, captured: list[dict[str, Any]]) -> None:
     _claim(tmp_path)
-    assert captured[0]["actor"] == "claude"
+    assert captured[0]["actor"] == _COMMAND_ACTOR
     assert captured[0]["annotation_delta"] is None
 
 
@@ -59,11 +61,11 @@ def test_inside_the_block_the_claim_records_the_dispatched_identity(tmp_path: Pa
 def test_a_none_identity_keeps_the_command_actor(tmp_path: Path, captured: list[dict[str, Any]]) -> None:
     with dispatched_claim_identity(None):
         _claim(tmp_path)
-    assert captured[0]["actor"] == "claude"
+    assert captured[0]["actor"] == _COMMAND_ACTOR
 
 
 def test_the_identity_does_not_outlive_the_block(tmp_path: Path, captured: list[dict[str, Any]]) -> None:
     with pytest.raises(RuntimeError), dispatched_claim_identity(DispatchedClaimIdentity(actor=_ACTOR, annotation_delta=None)):
         raise RuntimeError("claim failed")
     _claim(tmp_path)
-    assert captured[0]["actor"] == "claude"
+    assert captured[0]["actor"] == _COMMAND_ACTOR

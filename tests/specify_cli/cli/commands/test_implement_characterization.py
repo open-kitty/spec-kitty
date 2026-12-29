@@ -46,7 +46,7 @@ from specify_cli.git.commit_helpers import SafeCommitHeadMismatch, SafeCommitPat
 from specify_cli.lanes.compute import PLANNING_LANE_ID
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
-from specify_cli.status import TransitionError, WorkPackageClaimConflict
+from specify_cli.status import TransitionError, WorkPackageClaimConflict, actor_identity_str
 from tests.specify_cli.cli.commands._implement_dispatch import original, patch_collaborator
 from tests.utils import _seed_canonical_wp_state
 
@@ -736,7 +736,8 @@ def test_lane_claim_allocates_the_worktree_and_commits_the_claim(repo: Path) -> 
     assert git(repo, "log", "-1", "--format=%s") == "chore: WP01 claimed for implementation"
     assert mission.meta()["vcs"] == "git"
     lanes_by_wp = [json.loads(line) for line in mission.events_path.read_text(encoding="utf-8").splitlines() if '"kind"' not in line]
-    assert [(e["from_lane"], e["to_lane"]) for e in lanes_by_wp if e["actor"] == "tester"] == [("planned", "claimed"), ("claimed", "in_progress")]
+    claimed_by_tester = [(e["from_lane"], e["to_lane"]) for e in lanes_by_wp if actor_identity_str(e["actor"]) == "tester"]
+    assert claimed_by_tester == [("planned", "claimed"), ("claimed", "in_progress")]
 
 
 def test_no_auto_commit_leaves_the_claim_staged_only(repo: Path) -> None:
@@ -1119,7 +1120,7 @@ def test_programmatic_call_as_the_agent_action_makes_it_claims_the_wp(repo: Path
     assert "✓ Lane worktree ready" in flat(capsys.readouterr().out)
     claimed = [json.loads(line) for line in mission.events_path.read_text(encoding="utf-8").splitlines() if '"to_lane"' in line]
     assert claimed[-1]["to_lane"] == "in_progress"
-    assert claimed[-1]["actor"] == "tester"
+    assert claimed[-1]["actor"] == {"tool": "tester", "role": "implementer", "profile": "unknown", "model": None}
 
 
 def test_programmatic_call_that_leaves_the_option_defaults_enters_recovery_mode(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:

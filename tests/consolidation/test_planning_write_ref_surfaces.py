@@ -175,13 +175,11 @@ def _surfaces(repo: Path, sentinel: Path, monkeypatch: pytest.MonkeyPatch) -> di
     manifest = _manifest(_git(repo, "rev-parse", _TARGET))
     planning_lane = manifest.lanes[0]
     sentinel_events = sentinel / "kitty-specs" / _SLUG
-    monkeypatch.setattr(move_task_module, "_mt_status_events", lambda _st: read_events(sentinel_events))
     target = planning_commit.planning_lane_target(repo, _SLUG, _TARGET)
     workspace = resolve_workspace_for_wp(repo, _SLUG, _WP)
     guard_repo_root_claim(repo, _SLUG, _WP, workspace)
     gate = for_review_gate._evaluate_repo_root_lane_gate(repo, _SLUG, _WP, PLANNING_LANE_ID, _TARGET, manifest)
     window = wp_evidence.planning_evidence_window(repo, manifest, planning_lane, _WP, lambda: read_events(sentinel_events))
-    move_window = move_task_module._mt_planning_window(_state(repo), manifest, planning_lane)
     return {
         "planning_lane_target.branch": target.branch,
         "planning_lane_target.checkout": target.checkout.resolve(),
@@ -190,7 +188,6 @@ def _surfaces(repo: Path, sentinel: Path, monkeypatch: pytest.MonkeyPatch) -> di
         "claim_base": read_claim_base(repo, _SLUG, _WP),
         "for_review_gate.lane_branch": gate.lane_branch,
         "planning_evidence_window.end": window[1] if window is not None else _TARGET,
-        "move_task.window.end": move_window[1] if move_window is not None else _TARGET,
     }
 
 
@@ -211,7 +208,6 @@ def test_without_the_patch_every_surface_reports_the_target(tmp_path: Path, monk
         "claim_base": _git(repo, "rev-parse", "HEAD"),
         "for_review_gate.lane_branch": _TARGET,
         "planning_evidence_window.end": _TARGET,
-        "move_task.window.end": _TARGET,
     }
 
 
@@ -238,6 +234,5 @@ def test_every_planning_surface_follows_the_one_authority(tmp_path: Path, monkey
         "claim_base": _git(sentinel, "rev-parse", "HEAD"),
         "for_review_gate.lane_branch": _SENTINEL,
         "planning_evidence_window.end": _SENTINEL,
-        "move_task.window.end": _SENTINEL,
     }
     assert resolve_workspace_for_wp(repo, _SLUG, _WP).resolution_kind == MISSION_BRANCH_CHECKOUT_KIND

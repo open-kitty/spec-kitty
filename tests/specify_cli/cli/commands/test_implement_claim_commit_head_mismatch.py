@@ -19,6 +19,7 @@ import pytest
 import typer
 
 from specify_cli.cli.commands.implement import _json_safe_output
+from specify_cli.status import actor_identity_str
 from tests._support.ansi import strip_ansi
 from tests.specify_cli.cli.commands._implement_fixtures import (
     ARGS,
@@ -159,7 +160,7 @@ def test_off_target_claim_without_auto_commit_is_not_refused(off_target_repo: Pa
     assert result.exit_code == 0, result.output
     assert (off_target_repo / ".worktrees" / f"{SLUG}-lane-a").is_dir()
     events = [json.loads(line) for line in mission.events_path.read_text(encoding="utf-8").splitlines()]
-    claim = [(event["from_lane"], event["to_lane"]) for event in events if event.get("actor") == "tester"]
+    claim = [(event["from_lane"], event["to_lane"]) for event in events if actor_identity_str(event.get("actor") or "") == "tester"]
     assert claim == [("planned", "claimed"), ("claimed", "in_progress")]
 
 

@@ -49,16 +49,21 @@ pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout
 _LANE_TIP_PREFIX = "refs/spec-kitty/lane-tip/"
 
 
-def _wp_file(wp: str, subtask: str, owned: str, dependencies: list[str]) -> str:
+def _wp_file(wp: str, subtask: str, owned: str | None, dependencies: list[str]) -> str:
+    """A task file owning *owned*, or declaring that it owes no implementation (``owned_files: []``) when ``None``."""
     deps = "[" + ", ".join(dependencies) + "]"
+    ownership = "owned_files: []\n" if owned is None else f"authoritative_surface: {owned.split('*')[0]}\nowned_files:\n  - {owned}\n"
     return (
         f"---\nwork_package_id: {wp}\ntitle: {wp}\ndependencies: {deps}\nrequirement_refs: [FR-001]\n"
-        f"authoritative_surface: {owned.split('*')[0]}\nowned_files:\n  - {owned}\nsubtasks:\n  - {subtask}\n---\n# {wp}\n\n- [ ] {subtask} do\n"
+        f"{ownership}subtasks:\n  - {subtask}\n---\n# {wp}\n\n- [ ] {subtask} do\n"
     )
 
 
-def _setup(tmp_path: Path, *, wp02_depends_on_wp01: bool) -> _Mission:
-    """A coord Mission with two lanes: WP01 owns ``src/m1/**``, WP02 owns ``src/m2/**`` (and optionally depends on WP01)."""
+def _setup(tmp_path: Path, *, wp02_depends_on_wp01: bool, wp01_owes_none: bool = False) -> _Mission:
+    """A coord Mission with two lanes: WP01 owns ``src/m1/**``, WP02 owns ``src/m2/**`` (and optionally depends on WP01).
+
+    *wp01_owes_none*: WP01 declares ``owned_files: []`` instead (it owes no implementation).
+    """
     env = _env(tmp_path)
     # The consolidate leg reads a real origin: an inherited opt-out must not weaken it (#7881 review).
     env.pop("SPEC_KITTY_ORIGIN_CHECK", None)
@@ -101,7 +106,7 @@ def _setup(tmp_path: Path, *, wp02_depends_on_wp01: bool) -> _Mission:
         f"## Work Package WP02: WP02\n\n**Dependencies**: {'WP01' if wp02_depends_on_wp01 else 'None'}\n\nRequirement refs: FR-001\n\n- [ ] T2 do\n\n",
         encoding="utf-8",
     )
-    (fd / "tasks" / "WP01-m1.md").write_text(_wp_file("WP01", "T1", "src/m1/**", []), encoding="utf-8")
+    (fd / "tasks" / "WP01-m1.md").write_text(_wp_file("WP01", "T1", None if wp01_owes_none else "src/m1/**", []), encoding="utf-8")
     (fd / "tasks" / "WP02-m2.md").write_text(_wp_file("WP02", "T2", "src/m2/**", ["WP01"] if wp02_depends_on_wp01 else []), encoding="utf-8")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "planning")

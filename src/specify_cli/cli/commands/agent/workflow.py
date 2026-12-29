@@ -279,13 +279,15 @@ def _bulk_edit_review_window(repo_root: Path, mission_slug: str, wp_id: str) -> 
     # A missing end is already a refusal above; ``base``/``tip`` are named here only to narrow them.
     if topology is None or base is None or tip is None:
         return _status_surface_unreadable_refusal(wp_id, mission_slug)
-    head = tip if topology.single_branch or topology.live_head is None else topology.live_head
-    notes = _unjudged_commit_notes(review_range, wp_id, mission_slug) if topology.single_branch else ()
+    own_lane = topology.lane_stamped and not topology.single_branch
+    head = topology.live_head if own_lane and topology.live_head is not None else tip
+    notes = () if own_lane else _unjudged_commit_notes(review_range, wp_id, mission_slug)
     return _GateWindow(
         base=base,
         head=head,
         excludes=mission_bookkeeping_pathspecs(topology.mission_dir_name),
-        first_parent_only=topology.commit_to_target,
+        # A planning lane shares its branch as a commit-to-target Mission does: merged-in content is not the work package's (#8630).
+        first_parent_only=topology.commit_to_target or not topology.lane_stamped,
         notes=notes,
     )
 
@@ -334,7 +336,7 @@ def _review_gate_topology(repo_root: Path, mission_slug: str, wp_id: str) -> _Ga
     return _GateTopology(
         single_branch=is_single_branch(surface.topology),
         commit_to_target=is_commit_to_target_meta(load_meta_or_empty(surface.parser_dir)),
-        lane_stamped=bool(reading.applicable),
+        lane_stamped=bool(reading.on_own_branch),
         live_head=reading.sha,
         mission_dir_name=surface.mission_dir_name,
         planning_branch_apart=planning_branch_apart_from_status(surface),
@@ -421,7 +423,7 @@ def _count_commits(repo_root: Path, base: str, head: str, excludes: tuple[str, .
 
 
 def _unjudged_commit_notes(review_range: WpReviewRange, wp_id: str, mission_slug: str) -> tuple[str, ...]:
-    """On ``single_branch``, which commits of the write branch the gate did not judge (the range ends at the submission)."""
+    """On ``single_branch`` and a planning lane, which commits of the write branch the gate did not judge (the range ends at the submission)."""
     from specify_cli.bulk_edit.gate import resubmit_command
 
     to_review = resubmit_command(wp_id, mission_slug)

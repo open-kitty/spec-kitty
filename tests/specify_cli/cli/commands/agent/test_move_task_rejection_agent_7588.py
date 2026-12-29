@@ -217,7 +217,11 @@ def test_agent_binds_the_owner_on_every_other_move(old: str, target: str) -> Non
 
 
 def test_a_reviewer_bounce_out_of_for_review_keeps_the_implementer_as_owner(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """``for_review -> in_progress`` by the reviewer is a hand-back: the slot keeps the implementer."""
+    """``for_review -> in_progress`` by the reviewer is a hand-back: the slot keeps the implementer.
+
+    The recorded lifecycle (Open Packs v0.6.0) declares that edge (``withdraw``, guarded by
+    ``review-ref``), so the force here bridges a guard of a declared edge, never the edge (FR-009).
+    """
     m = h.build_mission(tmp_path, monkeypatch)
     h.drive_to_for_review(m)
 
@@ -229,15 +233,23 @@ def test_a_reviewer_bounce_out_of_for_review_keeps_the_implementer_as_owner(tmp_
     assert resubmitted.exit_code == 0, resubmitted.output
 
 
-def test_a_forced_claim_out_of_for_review_binds_the_claimant_with_its_shell_pid(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """``for_review -> claimed`` is a claim, not a hand-back: ``--agent`` and ``--shell-pid`` are the new owner's."""
+def test_a_claim_after_a_rejection_binds_the_claimant_with_its_shell_pid(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A claim is not a hand-back: ``--agent`` and ``--shell-pid`` are the new owner's.
+
+    Taken on the declared claim edge after a rejection. It once forced ``for_review -> claimed``,
+    which is no edge of the recorded lifecycle and is refused forced or not (FR-009,
+    tests/status/test_force_bridges_guards_only.py).
+    """
     m = h.build_mission(tmp_path, monkeypatch)
     h.drive_to_for_review(m)
+    h.reject(m, "in_review_to_planned", h.REVIEWER)
 
-    claimed = h.move(m, h.WP, "claimed", h.REVIEWER, "--force", "--shell-pid", "4242")
+    claimed = h.move(m, h.WP, "claimed", h.THIRD, "--shell-pid", "4242")
 
     assert claimed.exit_code == 0, claimed.output
-    assert _owner(m.feature_dir) == h.REVIEWER
+    snapshot = wp_snapshot_state(m.feature_dir, h.WP) or {}
+    assert snapshot.get("agent") == h.THIRD
+    assert str(snapshot.get("shell_pid")) == "4242"
 
 
 def test_a_rejection_does_not_plant_the_reviewers_shell_pid(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

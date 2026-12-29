@@ -123,36 +123,24 @@ _BASE_NOT_ON_TARGET = (
 _SCAFFOLD_PARENT = "<scaffold>^"
 _SHORT_SHA = 12
 _CANCELED = "canceled"
-#: N3 (review 6): the rule no attestation lifts, and the check the attestation step answers instead.
+#: N3 (review 6): the rule, and the one attestation that lifts it for a canceled work package (operator ruling 2026-12-28).
 _R1_RULE = (
     "Every work package of the planning lane must be approved or done before its planning work counts "
-    "(the planning-lane credit rule, operator ruling R1); no attestation lifts this rule"
+    "(the planning-lane credit rule, operator ruling R1); only a canceled work package's canceled-superseded "
+    "attestation lifts it, for that work package alone"
 )
-_FORCED_ACTS = (
-    "The forced moves are operator transitions recorded in the status log, and the attestation records why the work package "
-    "owes no work; it answers only the owned-file evidence check (IMPLEMENTATION_MISSING), not the planning-lane credit rule"
+_ATTESTED_ACT = (
+    "The attestation is an operator transition recorded in the status log (canceled stays canceled): the attested work "
+    "package credits nothing of its own, so a change of its own that no approved work package owns still fails the landing"
 )
-
-
-#: Who records each forced move: the approval must come from another identity than the claim, or the
-#: owned-file evidence check refuses ``REVIEW_NOT_INDEPENDENT`` (driven end to end, #7860 review 6).
-_MOVE_AGENT = {"claimed": "<implementer>", "approved": "<reviewer>"}
-
-
-def _move(wp: str, to: str, slug: str) -> str:
-    return f"`spec-kitty agent tasks move-task {wp} --to {to} --force --agent {_MOVE_AGENT[to]} --mission {slug}`"
 
 
 def _canceled_remedy(wp: str, slug: str) -> str:
-    """Ruling R1's remedy for one canceled work package, each step driven end to end through the CLI (#7860 reviews 5 and 6)."""
+    """The remedy for one canceled work package: its canceled-superseded attestation, run as printed (operator ruling 2026-12-28)."""
     return (
-        f"{wp} (canceled), if it owes no work: if it was never claimed, first record its claim with {_move(wp, 'claimed', slug)} "
-        f"(that status commit on the Mission branch starts its window); then run {_move(wp, 'approved', slug)}, as an identity "
-        "other than the one that claimed it (else REVIEW_NOT_INDEPENDENT), and "
-        f'`spec-kitty consolidate --mission {slug} --attest-no-implementation {wp} --attest-reason "<why>"`. '
-        f"{wp}, if it owes work: run {_move(wp, 'claimed', slug)}, claim it with "
-        f"`spec-kitty agent action implement {wp} --agent <implementer> --mission {slug}`, commit its change, "
-        "move it to for_review and have it reviewed and approved"
+        f"{wp} (canceled), once you have checked that its content is absent from the Mission branch or superseded by approved work: "
+        f'`spec-kitty consolidate --mission {slug} --attest-canceled-superseded {wp} --attest-reason "<why>"`. '
+        f"Work {wp} still owes belongs in a new work package"
     )
 
 
@@ -162,7 +150,7 @@ def _not_approved_remedy(not_approved: Sequence[str], work_packages: Mapping[str
     in_flight = [wp for wp in not_approved if wp not in canceled]
     steps = [f"{_named(in_flight)}: finish the review and approval"] if in_flight else []
     steps.extend(_canceled_remedy(wp, slug) for wp in canceled)
-    tail = f". {_FORCED_ACTS}" if canceled else ""
+    tail = f". {_ATTESTED_ACT}" if canceled else ""
     return f"{_R1_RULE}. " + ". ".join(steps) + tail
 
 
@@ -210,31 +198,35 @@ def _why_unscoped(
     from specify_cli.consolidation import planning_lane_walk as walk
     from specify_cli.consolidation.wp_evidence import planning_window_restart
 
-    not_approved = [wp for wp in lane.wp_ids if not _is_approved_wp(wp, work_packages)]
+    attested = walk._attested_canceled_wps(lane.wp_ids, work_packages, events)
+    credited = tuple(wp for wp in lane.wp_ids if wp not in attested)
+    not_approved = [wp for wp in credited if not _is_approved_wp(wp, work_packages)]
     if not_approved:
         states = ", ".join(f"{wp} is {_lane_state(wp, work_packages)}" for wp in not_approved)
         return f"{states}. {_not_approved_remedy(not_approved, work_packages, lanes_manifest.mission_slug)}"
-    owned = walk._planning_ownership(repo_root, lanes_manifest.mission_slug, lane.wp_ids, coord_base_ref)
-    unreadable = [wp for wp in lane.wp_ids if wp not in owned]
+    if not credited:
+        return "every work package of the lane is canceled and attested canceled-superseded, and a lane with no approved work package credits nothing"
+    owned = walk._planning_ownership(repo_root, lanes_manifest.mission_slug, credited, coord_base_ref)
+    unreadable = [wp for wp in credited if wp not in owned]
     if unreadable:
         return (
             f"the owned_files of {_named(unreadable)} cannot be read from its task file committed on the Mission branch. "
             f"Commit each task file with its owned_files list, {_RERUN}"
         )
-    broad = [f"{wp} '{pattern}'" for wp in lane.wp_ids for pattern in owned[wp] if is_whole_tree_pattern(pattern)]
+    broad = [f"{wp} '{pattern}'" for wp in credited for pattern in owned[wp] if is_whole_tree_pattern(pattern)]
     if broad:
         return (
             f"an owned_files pattern is too broad ({', '.join(broad)}): a usable pattern is led by at least two literal path "
             f"segments or names one top-level file. Narrow it in the task file, {_RERUN}"
         )
-    unproven = [wp for wp in lane.wp_ids if walk._planning_window_starts(repo_root, lanes_manifest, lane, (wp,), events) is None]
+    unproven = [wp for wp in credited if walk._planning_window_starts(repo_root, lanes_manifest, lane, (wp,), events) is None]
     if unproven:
         steps = "; ".join(
             f"for {wp}: {planning_window_restart(wp, lanes_manifest.mission_slug, opener_recorded=_opener_recorded(repo_root, lanes_manifest, lane, wp, events))}"
             for wp in unproven
         )
         return f"the commit that introduced the claim of {_named(unproven)} on the Mission branch cannot be proven. Recovery, {steps}"
-    unended = [wp for wp in lane.wp_ids if walk._planning_window_ends(repo_root, lanes_manifest, (wp,), events) is None]
+    unended = [wp for wp in credited if walk._planning_window_ends(repo_root, lanes_manifest, (wp,), events) is None]
     if unended:
         return (
             f"the commit that introduced the review approval of {_named(unended)} on the Mission branch cannot be proven, so the "

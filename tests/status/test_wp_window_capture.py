@@ -11,6 +11,8 @@ One test per writer-table row of the Mission data model (section 2) and the cont
 
 from __future__ import annotations
 
+import subprocess
+
 import json
 import logging
 from pathlib import Path
@@ -396,14 +398,16 @@ def test_minted_write_branch_rev_parse_failure_reads_as_git_error(tmp_path: Path
     assert reading.cause is CaptureCause.GIT_ERROR and "fatal: bad ref" in reading.detail, reading
 
 
-def test_planning_lane_writes_no_wp_window(flat_mission: FlatTopologyContext) -> None:
+def test_planning_lane_records_its_wp_window_at_its_write_branch(flat_mission: FlatTopologyContext) -> None:
+    """FR-022 (Operator ruling, 28 Dec 2026): the planning lane's claim opens a work window at its write branch head."""
     _write_manifest(flat_mission, [_lane(PLANNING_LANE_ID, "WP01")])
     seed_wp_to_planned(flat_mission.primary_feature_dir, "WP01", slug=flat_mission.slug)
+    head = subprocess.run(["git", "-C", str(flat_mission.repo), "rev-parse", "refs/heads/main"], check=True, capture_output=True, text=True).stdout.strip()
 
-    assert read_lane_head(repo_root=flat_mission.repo, mission_slug=flat_mission.slug, wp_id="WP01") == LaneHeadReading.not_applicable()
+    assert read_lane_head(repo_root=flat_mission.repo, mission_slug=flat_mission.slug, wp_id="WP01") == LaneHeadReading.of_sha(head)
     event = _emit(flat_mission, "claimed")
 
-    assert event.policy_metadata is None or WP_WINDOW_KEY not in event.policy_metadata
+    assert event.policy_metadata is not None and event.policy_metadata[WP_WINDOW_KEY] == {"schema_version": 1, "open_sha": head}
 
 
 def test_unassigned_wp_and_no_lanes_json_write_no_wp_window(flat_mission: FlatTopologyContext, tmp_path: Path) -> None:

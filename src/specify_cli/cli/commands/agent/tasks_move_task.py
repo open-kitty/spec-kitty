@@ -69,7 +69,7 @@ from __future__ import annotations
 import json
 import logging
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from kernel.clock import format_stamp, now_utc
 from kernel.git import GitCommandError, GitPath, StatusEntry, status_entries
@@ -81,7 +81,6 @@ import typer
 if TYPE_CHECKING:
     from specify_cli.git.commit_helpers import SafeCommitRecoveryFailed
     from runtime.next.lifecycle_definition import RecordedLifecycle
-    from specify_cli.lanes.models import ExecutionLane, LanesManifest
     from specify_cli.workspace.context import ResolvedWorkspace
 
 from mission_runtime import ActionContextError, MissionArtifactKind, OwnedRefusalCode, placement_seam
@@ -125,7 +124,7 @@ from specify_cli.core.constants import KITTY_SPECS_DIR
 from specify_cli.core.paths import assert_safe_path_segment, is_worktree_context
 from mission_runtime import OwnedCheckout
 from specify_cli.core.owned_mission import require_unstaged_index
-from specify_cli.core.vcs.git import git_merge_base, merge_base_changed_files_checked
+from specify_cli.core.vcs.git import git_merge_base
 from specify_cli.mission_metadata import resolve_mission_identity
 from specify_cli.review.cycle import (
     ReviewCycleError,
@@ -381,8 +380,6 @@ class _MoveTaskState:
     pre_review_gate_metadata: dict[str, Any] | None = None
     #: #7876: the files this move's pre-review test run created in the lane checkout (relative -> absolute path).
     gate_byproducts: dict[str, Path] = field(default_factory=dict)
-    # Afterimage Q3: printed after the move succeeds, when the approval rests on a self-declared profile only.
-    review_separation_note: str | None = None
     #: #7876: the lane files the for_review auto-commit left in place (not owned by this work package).
     lane_files_left: LaneFilesLeftUncommitted | None = None
     review_base_ref: str | None = None
@@ -1123,7 +1120,7 @@ def _mt_owned_file_patterns(st: _MoveTaskState) -> tuple[str, ...]:
     except (FrontmatterError, ValueError, OSError) as exc:  # ValueError covers pydantic's ValidationError
         reason = (str(exc).strip().splitlines() or [""])[0]
         raise ActionContextError(
-            "OWNED_IMPLEMENTATION_MISSING",
+            "OWNED_DELIVERABLE_SCOPE_REFUSED",
             f"The work package task file {st.wp.path} could not be read ({type(exc).__name__}: {reason}), so its `owned_files` "
             "are unknown and no committed change can be matched to it. Fix the file, then retry: restore the file, or remove "
             "the frontmatter key the validation error names.",
@@ -1138,47 +1135,6 @@ def _mt_matches_owned_file(path: str, patterns: tuple[str, ...]) -> bool:
 
     matched: bool = matches_owned(path, patterns)
     return matched
-
-
-def _mt_require_owned_implementation(st: _MoveTaskState) -> None:
-    """Require a committed implementation delta in the WP's authored scope."""
-    assert st.owned is not None
-    assert st.review_base_ref is not None
-    patterns = _mt_owned_file_patterns(st)
-    changed = merge_base_changed_files_checked(
-        st.owned.owned_root,
-        st.review_base_ref,
-        diff_filter="ACDMRTUXB",
-    )
-    if changed is None:
-        # Guard (FR-013): an unreadable diff refuses with its own message.
-        raise ActionContextError(
-            "OWNED_IMPLEMENTATION_MISSING",
-            "Owned review could not read the committed change set: the merge-base diff against review base "
-            f"{st.review_base_ref} (lanes.json `planning_commit_sha`) failed in {st.owned.owned_root}. "
-            "Make sure that commit is reachable in this checkout (fetch it, or recreate the local branch that carries it), "
-            f"or repoint `planning_commit_sha` in {st.feature_dir / 'lanes.json'} to a commit that is an ancestor of HEAD, then retry.",
-        )
-    if not patterns:
-        # The task file was read successfully, so empty patterns are an authored empty declaration.
-        assert st.wp is not None
-        raise ActionContextError(
-            "OWNED_IMPLEMENTATION_MISSING",
-            f"Work package declares no `owned_files` in {st.wp.path}, so no committed change can be matched to it. "
-            "Declare its `owned_files`, or move it as a planning work package.",
-        )
-    if not any(_mt_matches_owned_file(path, patterns) for path in changed):
-        raise ActionContextError(
-            "OWNED_IMPLEMENTATION_MISSING",
-            "Owned review requires a committed change matching WP owned_files.",
-        )
-
-
-#: Lanes a move "crosses into" when it enters review territory from below (#5939, #6715).
-_REVIEW_WARD_LANES = (Lane.FOR_REVIEW, Lane.IN_REVIEW, Lane.APPROVED, Lane.DONE)
-#: Lanes an approval lands in; the independence gate guards moves into them.
-_APPROVAL_LANES = (Lane.APPROVED, Lane.DONE)
-_NOT_SHIPPED_CODE = "ticked subtask checkboxes are not shipped code"
 
 
 def _mt_lifecycle(st: _MoveTaskState) -> RecordedLifecycle | None:
@@ -1204,331 +1160,6 @@ def _mt_lifecycle(st: _MoveTaskState) -> RecordedLifecycle | None:
             f"[{exc.error_code}] Cannot move {st.task_id}: the Mission's recorded definition cannot be read, so no move is decided "
             f"from it. Nothing was written. {exc}",
         ) from exc
-
-
-def _mt_lanes_manifest(st: _MoveTaskState) -> LanesManifest | None:
-    """The Mission's ``lanes.json`` (PRIMARY partition), or ``None`` when it is missing or corrupt.
-
-    A missing or corrupt manifest keeps today's behaviour at the move: the lanes readiness
-    check and the accept/consolidate backstops own that case. A state with no resolved Mission
-    slug (a unit-built state) reads ``st.feature_dir``.
-    """
-    from specify_cli.lanes import persistence
-
-    lanes_dir = placement_seam(st.main_repo_root, st.mission_slug, owned=st.owned).read_dir(MissionArtifactKind.LANE_STATE) if st.mission_slug else st.feature_dir
-    try:
-        manifest: LanesManifest = persistence.require_lanes_json(lanes_dir)
-    except (persistence.MissingLanesError, persistence.CorruptLanesError):
-        return None
-    return manifest
-
-
-def _mt_is_single_branch(st: _MoveTaskState) -> bool:
-    """True when the Mission's STORED topology is single_branch (it keeps its ``SINGLE_BRANCH_*`` codes)."""
-    from specify_cli.lanes import single_branch_landing
-
-    manifest = _mt_lanes_manifest(st)
-    return manifest is not None and single_branch_landing.is_single_branch_mission(st.main_repo_root, manifest, owned=st.owned)
-
-
-def _mt_require_implementation_evidence(st: _MoveTaskState) -> None:
-    """#5939 / #6715: refuse a review-ward move of a work package with no committed implementation.
-
-    The evidence is the one consolidate reads (``consolidation.wp_evidence``): the tree diff of
-    the work package's evidence window, without Mission bookkeeping, holds a change to its
-    ``owned_files``. The window is ``planning_commit..<lane branch>`` for a code lane,
-    ``planning_commit..<target branch>`` for a planning lane and ``planning_commit..mission_branch``
-    for a single_branch Mission, so a move that passes is not refused for evidence at
-    consolidate. A commit count is not evidence: under coordination topology a lane carries tool
-    bookkeeping commits, and any non-owned commit defeats a count (#6715).
-
-    Fires only when the move crosses into review territory from below, never under ``--force``
-    (ruling 3). An owned checkout keeps :func:`_mt_require_owned_implementation` and its
-    ``OWNED_IMPLEMENTATION_MISSING`` code, on every crossing (#5458). A missing or corrupt ``lanes.json`` keeps today's
-    behaviour. single_branch keeps its ``SINGLE_BRANCH_*`` codes and wording; every other
-    topology refuses with ``IMPLEMENTATION_MISSING`` / ``IMPLEMENTATION_UNREADABLE`` /
-    ``EVIDENCE_WINDOW_UNCOMPUTABLE``, the code leading the message (the non-owned ``--json``
-    envelope carries the message only). An unreadable window refuses (fail closed). When the
-    window's tip is a lane branch that is truly absent, the refusal says which shape that is and
-    which next step exists (#7120), instead of asking for a branch that may never have existed.
-    """
-    if st.force or st.target_lane not in _REVIEW_WARD_LANES or st.old_lane in _REVIEW_WARD_LANES:
-        return
-    if st.owned is not None:
-        _mt_require_owned_crossing_evidence(st)
-        return
-    manifest = _mt_lanes_manifest(st)
-    if manifest is None:
-        return
-    from specify_cli.lanes import single_branch_landing
-
-    if single_branch_landing.is_single_branch_mission(st.main_repo_root, manifest):
-        _mt_require_single_branch_evidence(st, manifest)
-    else:
-        _mt_require_lane_evidence(st, manifest)
-
-
-def _mt_require_owned_crossing_evidence(st: _MoveTaskState) -> None:
-    """#5458: an owned move into review territory from below needs its owned-file change, whatever its target.
-
-    ``--to for_review`` is judged by :func:`_mt_require_owned_implementation` right after its
-    deliverables auto-commit (owned moves always auto-commit), so it is left to that path. Any
-    other crossing (``--to in_review``, which passes through ``for_review``; ``approved``; ``done``)
-    used to skip the check, so a work package with no committed change reached ``approved``.
-    """
-    if st.target_lane == Lane.FOR_REVIEW:
-        return
-    if st.review_base_ref is None:
-        st.review_base_ref = _mt_resolve_owned_review_base(st)
-    _mt_require_owned_implementation(st)
-
-
-def _mt_require_single_branch_evidence(st: _MoveTaskState, manifest: LanesManifest) -> None:
-    """The single_branch leg of :func:`_mt_require_implementation_evidence` (#5939 codes and wording)."""
-    from specify_cli.cli.commands.agent.mission_finalize_pin_window import MANUAL_PIN_REMEDY
-    from specify_cli.consolidation import wp_evidence
-    from specify_cli.consolidation.git_probes import GitProbeError
-    from specify_cli.lanes import single_branch_landing
-
-    window = single_branch_landing.single_branch_evidence_window(st.main_repo_root, manifest, assume_single_branch=True)
-    if window is None:
-        # single_branch WITH no computable evidence window (legacy lanes.json, no
-        # planning_commit_sha): fail CLOSED -- we cannot verify an implementation exists (#5939).
-        raise ActionContextError(
-            wp_evidence.SINGLE_BRANCH_EVIDENCE_WINDOW_UNCOMPUTABLE,
-            # #7297 items 2 and 3: a plain finalize derives the planning commit from the mission
-            # branch; where nothing is derivable, it says so and names --refresh-planning-commit.
-            f"Cannot verify a committed implementation for {st.task_id}: this single_branch mission records no "
-            "planning commit or no mission branch, so the implementation-evidence window cannot be computed. Run "
-            f"`spec-kitty agent mission finalize-tasks --mission {manifest.mission_slug}`: it derives the planning "
-            "commit from the mission branch. If it reports that none can be derived, "
-            f"{MANUAL_PIN_REMEDY} (--refresh-planning-commit records the branch tip, which leaves work already "
-            "committed outside the window).",
-        )
-    base, tip = window
-    try:
-        changed = wp_evidence.evidence_paths(st.main_repo_root, window, manifest.mission_slug)
-    except GitProbeError as exc:
-        # #7726 ruling A: name the restoring command only when the branch really is absent.
-        restore = ""
-        if not single_branch_landing.local_branch_exists(st.main_repo_root, tip):
-            restore = f" It is absent here: create it with git branch {tip} <commit holding the work>"
-        raise ActionContextError(
-            wp_evidence.SINGLE_BRANCH_IMPLEMENTATION_UNREADABLE,
-            f"Could not read the single_branch implementation window {base}..{tip} in "
-            f"{st.main_repo_root}; cannot verify {st.task_id} has a committed implementation. Make sure the "
-            f"mission branch exists locally and its planning commit is reachable, then retry.{restore}",
-        ) from exc
-    if not wp_evidence.has_owned_change(changed, _mt_owned_file_patterns(st)):
-        raise ActionContextError(
-            wp_evidence.SINGLE_BRANCH_IMPLEMENTATION_MISSING,
-            # "no implementation commit" is the phrase lanes/for_review_gate.py and the consolidate
-            # axis use; this gate runs before for_review_gate, so its words are what operators read (#6369).
-            f"{st.task_id} cannot move into review: no implementation commit touching its owned_files on the "
-            f"single_branch mission branch (window {base}..{tip}). Commit the work package's implementation to its "
-            f"owned_files, then retry ({_NOT_SHIPPED_CODE}). If the work is committed: when the mission branch was "
-            "rebased after its planning commit was recorded (#7793), run `spec-kitty agent mission finalize-tasks "
-            f"--mission {manifest.mission_slug} --refresh-planning-commit --allow-orphaned`, which follows the planning "
-            "commit to its rebased copy. If both ends of the window are the same commit, an earlier finalize moved the "
-            f"pin to the branch tip and no command can recover it: {MANUAL_PIN_REMEDY}.",
-        )
-
-
-def _mt_lane_window_paths(st: _MoveTaskState, manifest: LanesManifest, lane: ExecutionLane, window: tuple[str, str]) -> frozenset[str]:
-    """The evidence paths of *lane*'s window, widened by its dependency windows by consolidate's one rule.
-
-    ``wp_evidence.widened_lane_paths`` decides when to widen (a lane with dependency lanes whose
-    planning window shows no owned change). Raises
-    :class:`~specify_cli.consolidation.git_probes.GitProbeError` when a window cannot be read.
-    """
-    from specify_cli.consolidation import wp_evidence
-
-    paths: frozenset[str] = wp_evidence.evidence_paths(st.main_repo_root, window, manifest.mission_slug)
-    widened: frozenset[str] = wp_evidence.widened_lane_paths(st.main_repo_root, manifest, lane, paths, [_mt_owned_file_patterns(st)])
-    return widened
-
-
-def _mt_status_events(st: _MoveTaskState) -> list[Any] | None:
-    """The routed status events of this move's Mission, or ``None`` when the log cannot be read (the caller fails closed)."""
-    from specify_cli.cli.commands.agent import tasks as _tasks
-    from specify_cli.status import StoreError
-
-    try:
-        events: list[Any] = list(
-            _tasks.read_events_transactional(feature_dir=st.feature_dir, mission_slug=st.mission_slug, repo_root=st.main_repo_root, owned=st.owned)
-        )
-    except (StoreError, OSError):
-        logging.getLogger(__name__).debug("move-task: the status event log of %s could not be read", st.mission_slug, exc_info=True)
-        return None
-    return events
-
-
-def _mt_mission_branch_checkout(st: _MoveTaskState, manifest: LanesManifest) -> str:
-    """``", checked out in <path>"`` for the checkout holding the planning lane's Mission branch, else ``""`` (advisory)."""
-    import mission_runtime
-
-    from specify_cli.coordination import planning_commit
-
-    try:
-        target = planning_commit.planning_lane_target(st.main_repo_root, manifest.mission_slug, manifest.target_branch)
-    except (mission_runtime.PlanningCheckoutMissing, mission_runtime.PlanningWriteRefUnavailable):
-        return ""
-    return f", checked out in {target.checkout}"
-
-
-def _mt_require_planning_evidence(st: _MoveTaskState, manifest: LanesManifest, lane: ExecutionLane, window: tuple[str, str]) -> None:
-    """The planning leg of a default, not-landed Mission: the work package's own window on the Mission branch (#7860)."""
-    from specify_cli.consolidation import wp_evidence
-    from specify_cli.consolidation.git_probes import GitProbeError
-
-    start, end = window
-    try:
-        paths = wp_evidence.evidence_paths(st.main_repo_root, window, manifest.mission_slug)
-    except GitProbeError as exc:
-        code = wp_evidence.IMPLEMENTATION_UNREADABLE
-        raise ActionContextError(
-            code,
-            f"{code}: {st.task_id}'s evidence window {start}..{end} ({lane.lane_id}) could not be diffed ({exc}), so its "
-            f"implementation cannot be verified. Make the Mission branch {end} (the coordination branch) readable, then retry.",
-        ) from exc
-    patterns = _mt_owned_file_patterns(st)
-    if wp_evidence.has_owned_change(paths, patterns):
-        return
-    code = wp_evidence.IMPLEMENTATION_MISSING
-    raise ActionContextError(
-        code,
-        f"{code}: {st.task_id} cannot move into review: no change to its owned_files in its evidence window {start}..{end} "
-        f"({lane.lane_id}). Commit the work package's implementation to its owned_files on the Mission branch {end} (the "
-        f"coordination branch{_mt_mission_branch_checkout(st, manifest)}), then retry ({_NOT_SHIPPED_CODE})."
-        + wp_evidence.target_only_evidence_addendum(st.main_repo_root, manifest, end, st.task_id, patterns),
-    )
-
-
-def _mt_planning_window(st: _MoveTaskState, manifest: LanesManifest, lane: ExecutionLane | None) -> tuple[str, str] | None:
-    """``wp_evidence.planning_evidence_window`` for this move (the one decision, #7860); an unprovable window refuses."""
-    from specify_cli.consolidation import wp_evidence
-
-    if lane is None:
-        return None
-    try:
-        window: tuple[str, str] | None = wp_evidence.planning_evidence_window(st.main_repo_root, manifest, lane, st.task_id, lambda: _mt_status_events(st))
-    except wp_evidence.PlanningWindowUnresolved as exc:
-        raise ActionContextError(
-            exc.code,
-            f"{exc.code}: {st.task_id}'s evidence window ({lane.lane_id}) cannot be computed: {exc.detail}, so its implementation cannot be verified. "
-            f"Next step: {wp_evidence.PLANNING_WINDOW_RECOVERY[exc.code]}.",
-        ) from exc
-    return window
-
-
-def _mt_require_lane_evidence(st: _MoveTaskState, manifest: LanesManifest) -> None:
-    """The lanes/coord leg of :func:`_mt_require_implementation_evidence` (neutral codes, #6715).
-
-    A planning work package of a default Mission that has not landed is judged on its own window
-    on the Mission branch (the coordination branch, #7860); every other lane keeps its lane window.
-    """
-    from specify_cli.consolidation import wp_evidence
-    from specify_cli.consolidation.git_probes import GitProbeError
-
-    lane = manifest.lane_for_wp(st.task_id)
-    planning_window = _mt_planning_window(st, manifest, lane)
-    if lane is not None and planning_window is not None:
-        _mt_require_planning_evidence(st, manifest, lane, planning_window)
-        return
-    window = wp_evidence.lane_evidence_window(manifest, lane) if lane is not None else None
-    if lane is None or window is None:
-        where = "it is in no lane of lanes.json" if lane is None else f"{lane.lane_id}: lanes.json records no planning commit"
-        code = wp_evidence.EVIDENCE_WINDOW_UNCOMPUTABLE
-        raise ActionContextError(
-            code,
-            f"{code}: {st.task_id} has no evidence window ({where}), so its implementation cannot be verified. "
-            "Run `spec-kitty agent mission finalize-tasks` to record the planning commit, then retry.",
-        )
-    base, tip = window
-    try:
-        paths = _mt_lane_window_paths(st, manifest, lane, window)
-    except GitProbeError as exc:
-        code = wp_evidence.IMPLEMENTATION_UNREADABLE
-        # #7120: a failed diff is not a missing branch. Only a ref that `git show-ref --verify`
-        # reports as exit 1 is absent. Local sibling refs do not prove this lane ever existed:
-        # restore only actual recorded lane history, or escalate the unsupported lane window.
-        # "Make the lane branch readable, then retry" cannot help a lane that never existed.
-        if wp_evidence.branch_ref_absent(st.main_repo_root, tip):
-            raise ActionContextError(
-                code,
-                f"{code}: {st.task_id}'s evidence window {base}..{tip} ({lane.lane_id}) cannot be read: "
-                f"{wp_evidence.absent_lane_window_cause(st.main_repo_root, manifest, tip)}.",
-            ) from exc
-        raise ActionContextError(
-            code,
-            f"{code}: {st.task_id}'s evidence window {base}..{tip} ({lane.lane_id}) could not be diffed ({exc}), so its "
-            "implementation cannot be verified. Make the lane branch and the recorded planning commit readable, then retry.",
-        ) from exc
-    if not wp_evidence.has_owned_change(paths, _mt_owned_file_patterns(st)):
-        code = wp_evidence.IMPLEMENTATION_MISSING
-        raise ActionContextError(
-            code,
-            f"{code}: {st.task_id} cannot move into review: no change to its owned_files in its evidence window "
-            f"{base}..{tip} ({lane.lane_id}). Commit the work package's implementation to its owned_files (on its lane "
-            f"branch, or, for a planning-artifact work package, on the branch its planning lane writes to: {tip}), then retry "
-            f"({_NOT_SHIPPED_CODE}).",
-        )
-
-
-def _mt_implementer_identities(st: _MoveTaskState) -> tuple[str, ...]:
-    """Full ``tool:model:profile`` identities of the WP's implementers, implementer of record first (#7712).
-
-    The projection ``consolidation.preflight._implementer_identities`` reads
-    (``status.implementer_identities``: the claim, refined by ``for_review`` submissions,
-    #7159, and by forced claims that agree with it; a forced claim that does not is kept
-    beside it, never in its place), over the routed event log the move itself reads.
-    Empty without a resolved Mission slug.
-    """
-    if not st.mission_slug:
-        return ()
-    from specify_cli.cli.commands.agent import tasks as _tasks
-    from specify_cli.status import implementer_identities
-
-    events = _tasks.read_events_transactional(feature_dir=st.feature_dir, mission_slug=st.mission_slug, repo_root=st.main_repo_root, owned=st.owned)
-    identities: tuple[str, ...] = implementer_identities(events, st.task_id)
-    return identities
-
-
-def _mt_implementer_identity(st: _MoveTaskState) -> str | None:
-    """Full ``tool:model:profile`` identity of the WP's implementer of record, or ``None`` (#5939 identity)."""
-    identities = _mt_implementer_identities(st)
-    return identities[0] if identities else None
-
-
-#: The actor ``move-task`` records when nobody asserted one (``tasks_move_task_hops._mt_hop_actor``).
-_PLACEHOLDER_HOP_ACTOR = "user"
-
-
-def _mt_approval_actor(st: _MoveTaskState) -> dict[str, str | None]:
-    """The structured actor the approving hop will record, built by the executor's own hop helpers.
-
-    :func:`~specify_cli.cli.commands.agent.tasks_move_task_hops._mt_hop_actor` picks the identity
-    (``--agent``; else, for a move out of ``in_review``, the FULL identity of the review claim;
-    else the placeholder ``user``) and
-    :func:`~specify_cli.cli.commands.agent.tasks_move_task_hops._mt_hop_structured_actor` builds
-    the recorded actor from it, exactly as ``tasks_move_task_executor._mt_emit_transitions`` does
-    for the final hop. An auto-walk without ``--agent`` records its own ``in_review`` hop as
-    ``user`` before the approval reads it back, so its approval is predicted from the move's
-    starting lane, never from an earlier review claim of the log.
-    """
-    from specify_cli.cli.commands.agent.tasks_move_task_hops import _mt_hop_actor, _mt_hop_structured_actor
-
-    hop_actor = _mt_hop_actor(st, None, str(st.old_lane), str(st.target_lane))
-    actor: dict[str, str | None] = _mt_hop_structured_actor(st, st.old_lane, st.target_lane, hop_actor)
-    return actor
-
-
-def _mt_review_code(st: _MoveTaskState) -> str:
-    """``REVIEW_NOT_INDEPENDENT``, or its ``SINGLE_BRANCH_*`` alias on a single_branch Mission."""
-    from specify_cli.consolidation import wp_evidence
-
-    code: str = wp_evidence.SINGLE_BRANCH_REVIEW_NOT_INDEPENDENT if _mt_is_single_branch(st) else wp_evidence.REVIEW_NOT_INDEPENDENT
-    return code
 
 
 #: #7712: ``--as-implementer`` on a move it does not apply to.
@@ -1579,84 +1210,6 @@ def _mt_review_claimant(st: _MoveTaskState) -> str | None:
     events = _tasks.read_events_transactional(feature_dir=st.feature_dir, mission_slug=st.mission_slug, repo_root=st.main_repo_root, owned=st.owned)
     claimant: str | None = latest_review_claimant(events, st.task_id)
     return claimant
-
-
-def _mt_require_independent_approval(st: _MoveTaskState) -> None:
-    """#6715: refuse an unforced move into ``approved``/``done`` whose approver is not a distinct reviewer.
-
-    Two cases refuse, both under ``REVIEW_NOT_INDEPENDENT`` (single_branch: its alias code):
-
-    * the approval would be recorded as a generic placeholder (no ``--agent``, an ``--agent`` that
-      projects to one, or a bare approval out of a review nobody claimed by name): a placeholder
-      names no reviewer, and accept / consolidate read it as unknown (operator ruling A,
-      2026-10-29). The message asks for ``--agent``;
-    * the approver's ``tool:model:profile`` (the #5939 identity; the role is lane-stamped, never
-      compared) is not distinct from the implementer of record, or of an identity that
-      forced a rewind into an implementing lane beside it (``status.implementer_identities``, #7712)
-      (:func:`~specify_cli.status.actor_identities_independent`, operator ruling R1): another tool,
-      or a model or profile recorded on both sides that differs, is distinct; a segment
-      recorded on one side only is not. A profile-only difference is admitted but reported as
-      distinct, not independent (Afterimage Q3). An unknown implementer passes here (accept and
-      consolidate stay strict).
-
-    ``--force`` bypasses both (ruling 3).
-    """
-    if st.force or st.target_lane not in _APPROVAL_LANES:
-        return
-    from specify_cli.status import ActorClass, _actor_key, actor_full_identity, actor_identities_independent, classify_actor
-
-    actor = _mt_approval_actor(st)
-    key = _actor_key(actor)
-    # A placeholder or a missing identity names no reviewer. A recorded migration seed is kept
-    # whole and passes here (#6400): no gate reads its approval as a review.
-    if classify_actor(actor) in (ActorClass.PLACEHOLDER, ActorClass.UNKNOWN):
-        code = _mt_review_code(st)
-        raise ActionContextError(
-            code,
-            f"{code}: {st.task_id} cannot be approved without a reviewer identity: the approval would be recorded as the "
-            f"placeholder '{key or _PLACEHOLDER_HOP_ACTOR}'. Pass --agent <your identity> (a reviewer other than the implementer).",
-        )
-    approver = actor_full_identity(actor)
-    implementers = _mt_implementer_identities(st)
-    implementer = next((identity for identity in implementers if not actor_identities_independent(identity, approver)), None)
-    if implementer is None:
-        _mt_note_profile_only_separation(st, implementers, approver)
-        return
-    code = _mt_review_code(st)
-    raise ActionContextError(
-        code,
-        f"{code}: {st.task_id} cannot be approved by its implementer ({implementer}): the approver ({approver}) is not a distinct "
-        "identity (same agent, and no model or profile recorded on both sides that differs). Have a reviewer with a different agent "
-        "approve it, or record the full --agent <tool>:<model>:<profile> of both implementer and reviewer, with a model or profile "
-        "that differs.",
-    )
-
-
-def _mt_note_profile_only_separation(st: _MoveTaskState, implementers: Sequence[str], approver: str | None) -> None:
-    """Prepare the note for an admitted approval distinct from its implementer only by self-declared profile (Afterimage Q3).
-
-    The note is printed once the move has succeeded, never for a move that then fails.
-
-    Such a reviewer is admitted (a subagent in its own context under the review profile is a
-    distinct reviewer), but the recorded identities show no more than that: same tool and model,
-    another profile name. Both identities stay on the event log, so the basis is re-derivable.
-    """
-    from specify_cli.status import weakest_review_separation
-
-    # ``approved -> done`` re-checks whoever moves it to done; that actor is not the reviewer.
-    if st.old_lane == Lane.APPROVED:
-        return
-    if weakest_review_separation(implementers, approver) == "profile":
-        st.review_separation_note = (
-            f"Note: {st.task_id} is approved by {approver}, a distinct reviewer that differs from its implementer only by "
-            "its profile (no tool or model recorded as different). The profile is self-declared, not independently verified."
-        )
-
-
-def _mt_print_review_separation_note(st: _MoveTaskState) -> None:
-    """Print the Afterimage Q3 note prepared at the approval gate, now that the move has succeeded."""
-    if st.review_separation_note is not None:
-        err_console.print(st.review_separation_note)
 
 
 def _mt_shared_checkout_phrase(workspace: ResolvedWorkspace) -> str:
@@ -1723,7 +1276,7 @@ def _mt_commit_lane_deliverables(st: _MoveTaskState) -> None:
         # sibling WP's half-done edits ...). Sweeping them into a "deliverables"
         # commit could land them on a protected target, would commit another WP's
         # work, and would let a no-work WP pass the gate. The WP author commits
-        # their own work; the gate and the evidence axis then judge it.
+        # their own work; the gate and the move's guards then judge it.
         if not st.json_output:
             _tasks.console.print(
                 f"[yellow]Note:[/yellow] {st.task_id} runs in {_mt_shared_checkout_phrase(workspace)}; "
@@ -1828,19 +1381,11 @@ def _mt_path_lines(paths: list[str]) -> str:
     return "\n".join(lines)
 
 
-def _mt_short_path_list(paths: tuple[str, ...]) -> str:
-    """Comma-separated *paths*, summarised past :data:`_LANE_COMMIT_LISTING_LIMIT`."""
-    shown = ", ".join(paths[:_LANE_COMMIT_LISTING_LIMIT])
-    if len(paths) > _LANE_COMMIT_LISTING_LIMIT:
-        shown += f", and {len(paths) - _LANE_COMMIT_LISTING_LIMIT} more"
-    return shown
-
-
 def _mt_lane_commit_scope(st: _MoveTaskState) -> tuple[tuple[str, ...], str]:
     """The ownership patterns the lane auto-commit may stage, and a sentence saying why a path outside them is left (#7876).
 
     Fail-safe: ownership that cannot be read, or that is empty, yields no patterns, so the
-    auto-commit stages nothing. The evidence checks that follow own the refusal for that state.
+    auto-commit stages nothing. The move's ``implementation-ready`` guard owns the refusal for that state.
     """
     if st.wp is None:
         return (), f"{st.task_id} has no work package file, so its owned_files are unknown and the auto-commit takes nothing."
@@ -2100,25 +1645,12 @@ def _mt_complete_deferred_for_review_readiness(st: _MoveTaskState) -> None:
         return
     assert st.request is not None
     _mt_commit_lane_deliverables(st)
-    # #6715: the auto-committed deliverables count as implementation evidence.
-    try:
-        _mt_require_implementation_evidence(st)
-    except ActionContextError as exc:
-        left = st.lane_files_left
-        if left is None or not left.paths:
-            raise
-        # #7876: the evidence refusal answers first; say which dirty files were not taken, and why.
-        raise ActionContextError(
-            exc.code,
-            f"{exc} The for_review auto-commit left {len(left.paths)} file(s) in place ({_mt_short_path_list(left.paths)}). {left.reason}",
-        ) from exc
     owned: OwnedCheckout | None = None
     workspace_override: object | None = None
     review_base_ref: str | None = None
     check_kitty_specs = True
     if st.owned is not None:
         assert st.review_base_ref is not None
-        _mt_require_owned_implementation(st)
         owned = st.owned
         workspace_override = _mt_owned_workspace(st)
         review_base_ref = st.review_base_ref
@@ -2660,14 +2192,9 @@ def _do_move_task(args: _MoveTaskArgs, *, ports: TasksPorts | None = None) -> No
         # prevented finalize-tasks from creating lanes.json; #1589).
         _mt_current_event_lane(st)
         _mt_gather_review_facts(st)
-        # #5939 / #6715: before the readiness decision, so its commit count never answers first; a
-        # deferred for_review auto-commit is judged right after that commit instead.
-        if not _mt_defers_for_review_readiness(st):
-            _mt_require_implementation_evidence(st)
         _mt_run_decision(st)
         _mt_run_pre_review_gate(st)
         _mt_complete_deferred_for_review_readiness(st)
-        _mt_require_independent_approval(st)
         _mt_finalize_plan(st, ports)
         try:
             _mt_execute(st, ports)
@@ -2695,7 +2222,6 @@ def _do_move_task(args: _MoveTaskArgs, *, ports: TasksPorts | None = None) -> No
                     ) from execute_error
             raise
         _mt_output(st)
-        _mt_print_review_separation_note(st)
     except typer.Exit:
         raise
     except Exception as e:

@@ -163,7 +163,7 @@ class TestBootstrapSeedsUninitialized:
             assert str(event.to_lane) == "planned"
             # #6722: the seed carries the structured system actor; its identity is still
             # ``finalize-tasks``.
-            assert event.actor == {"tool": "finalize-tasks", "role": "system", "profile": None, "model": None}
+            assert event.actor == {"tool": "finalize-tasks", "role": "system", "profile": "system", "model": None}
             # T030: genesis->planned is a real allowed edge (no force needed)
             assert event.force is False
 

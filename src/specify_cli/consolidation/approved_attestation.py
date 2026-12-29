@@ -147,7 +147,7 @@ def plan_approved_attestations(
     if not requested:
         return {}
     try:
-        events = consolidation_events(feature_dir)
+        events = consolidation_events(feature_dir, lanes_manifest)
         work_packages = materialize_snapshot(feature_dir).work_packages or {}
     except StoreError as exc:
         raise AttestationError(f"{ATTEST_APPROVED_FLAG} could not read the status log: {exc}. {_NOTHING_RECORDED}") from exc

@@ -11,9 +11,9 @@ conventions and normalizer:
   each followed by the window refusal), full normalized text;
 * the window refusal following a tier-1 ``bound`` refusal of another lane in one text, full text;
 * three witnesses (each with a control): a tier-1 refusal on the same lane hides the window refusal,
-  ``unresolvable_branches`` hides it, and it hides ``evidence``.
+  ``unresolvable_branches`` hides it, and it hides ``presence``.
 
-Row count: WP03's matrix holds 2 co-occurring pairs and 7 witnesses; this module adds 3 co-occurring
+Row count: WP03's matrix holds 2 co-occurring pairs and 6 witnesses; this module adds 3 co-occurring
 rows and 3 witnesses (6 rows).
 
 The window condition every row uses is real history built through the production status shell:
@@ -40,7 +40,6 @@ from tests.consolidation.test_refusal_precedence_matrix import (
     _BY_ID,
     _claim,
     _delete_lane_branch,
-    _empty_lane,
     _refusal,
     normalize,
 )
@@ -287,14 +286,12 @@ def _w_unresolvable_branches__window(tmp_path: Path, *, earlier: bool, later: bo
     return _refusal(_claim(mission, canceled=None, base=mission.coord_branch))
 
 
-def _w_window__evidence(tmp_path: Path, *, earlier: bool, later: bool) -> str:
-    """Lane-a holds a commit between two cycles of WP01 (earlier); approved lane-b is emptied of its implementation (later)."""
+def _w_window__presence(tmp_path: Path, *, earlier: bool, later: bool) -> str:
+    """Lane-a holds a commit between two cycles of WP01 (earlier); the mission-branch range cannot be read while the claim base resolves (later)."""
     mission = build_post_approval_coord_mission(tmp_path, mid8="01M6Y9W3")
     if earlier:
         plant_window_stray(mission, "WP01", rework_path="src/alpha/restarted.py")
-    if later:
-        _empty_lane(mission, LANE_B)
-    return _refusal(_claim(mission, canceled=None, base=mission.coord_branch))
+    return _refusal(_claim(mission, canceled=None, base="no-such-branch" if later else mission.coord_branch, window_base=mission.coord_branch))
 
 
 @dataclass(frozen=True)
@@ -310,7 +307,7 @@ class WindowWitness:
 WITNESSES: tuple[WindowWitness, ...] = (
     WindowWitness(TIER_ONE_MARKER, WINDOW_MARKER, _w_tier_one__window_same_lane, "bound_tier_one__bound_window_same_lane"),
     WindowWitness(_BY_ID["unresolvable_branches"].marker, WINDOW_MARKER, _w_unresolvable_branches__window, "unresolvable_branches__bound_window"),
-    WindowWitness(WINDOW_MARKER, _BY_ID["evidence"].marker, _w_window__evidence, "bound_window__evidence"),
+    WindowWitness(WINDOW_MARKER, _BY_ID["presence"].marker, _w_window__presence, "bound_window__presence"),
 )
 
 

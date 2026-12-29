@@ -102,7 +102,7 @@ def _submit_wp01(repo: Path, env: dict[str, str], slug: str) -> None:
 
 
 def _implement_reject_rebase(tmp_path: Path, repo: Path, env: dict[str, str], slug: str) -> str:
-    """WP01 committed, sent to review, rejected, then the Mission branch rebased onto a newer main."""
+    """WP01 committed, sent to review, sent back with changes requested, then the Mission branch rebased onto a newer main."""
     _submit_wp01(repo, env, slug)
     (repo / "src" / "m1").mkdir(parents=True, exist_ok=True)
     (repo / "src" / "m1" / "a.py").write_text("X = 1\n", encoding="utf-8")
@@ -112,22 +112,14 @@ def _implement_reject_rebase(tmp_path: Path, repo: Path, env: dict[str, str], sl
     _commit_specs(repo)
     feedback = tmp_path / "feedback.md"
     feedback.write_text("# Feedback\n\nRework the module.\n", encoding="utf-8")
+    # bob claims the review and requests changes: the declared rejection (in_review -> in_progress,
+    # event changes_requested, citing the feedback as its review reference).
+    _sk(repo, env, "agent", "tasks", "move-task", "WP01", "--to", "in_review", "--agent", "bob", "--mission", slug, check=True)
     _sk(
         repo,
         env,
-        "agent",
-        "tasks",
-        "move-task",
-        "WP01",
-        "--to",
-        "planned",
-        "--agent",
-        "bob",
-        "--force",
-        "--review-feedback-file",
-        str(feedback),
-        "--mission",
-        slug,
+        *("agent", "tasks", "move-task", "WP01", "--to", "in_progress", "--agent", "bob"),
+        *("--review-feedback-file", str(feedback), "--mission", slug),
         check=True,
     )
     _commit_specs(repo)

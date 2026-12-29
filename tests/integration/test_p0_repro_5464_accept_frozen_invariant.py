@@ -195,7 +195,9 @@ class _Mission:
         _git(lane, "commit", "-q", "-m", "WP01: add src/a")
         _ok(self.sk("agent", "tasks", "mark-status", "T011", "--status", "done", "--mission", self.slug), "mark-status")
         _ok(self.sk("agent", "tasks", "move-task", "WP01", "--to", "for_review", "--mission", self.slug, "--agent", "claude"), "for_review")
-        _ok(self.sk("agent", "tasks", "move-task", "WP01", "--to", "in_review", "--mission", self.slug, "--agent", "claude"), "in_review")
+        # A person claims the review (no --agent: profile human): Open Packs v0.6.0's review-independent
+        # refuses an approval whose review the implementer's own identity claimed.
+        _ok(self.sk("agent", "tasks", "move-task", "WP01", "--to", "in_review", "--mission", self.slug), "in_review")
         review = json.dumps({"verdict": "approved", "summary": "ok", "reviewer": "rev", "reference": "review/WP01"})
         _ok(
             self.sk(

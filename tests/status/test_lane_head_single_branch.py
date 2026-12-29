@@ -144,13 +144,13 @@ def test_single_branch_stamp_needs_no_lane_map(two_missions: Path) -> None:
 
 
 @pytest.mark.fast
-def test_lanes_planning_lane_wp_stays_unstamped(two_missions: Path) -> None:
-    """Positive control, same run: a ``lanes`` Mission's planning-lane WP returns no stamp, while the ``single_branch`` one does."""
+def test_lanes_planning_lane_wp_is_stamped_at_its_write_branch(two_missions: Path) -> None:
+    """Same run: a ``lanes`` Mission's planning-lane WP is stamped at its planning lane's write branch (FR-022), the ``single_branch`` one at its Mission branch."""
     sb_stamp = read_lane_head(repo_root=two_missions, mission_slug=_SB_SLUG, wp_id="WP01").sha
     lanes_stamp = read_lane_head(repo_root=two_missions, mission_slug=_LANES_SLUG, wp_id="WP01").sha
 
     assert sb_stamp == _git(two_missions, "rev-parse", f"refs/heads/{_SB_BRANCH}")
-    assert lanes_stamp is None
+    assert lanes_stamp == _git(two_missions, "rev-parse", f"refs/heads/{_TARGET}")
 
 
 @pytest.mark.fast
@@ -355,6 +355,9 @@ def test_move_task_approved_records_lane_head_single_branch(tmp_path: Path) -> N
     _commit(repo, "src/m1/real.py", "VALUE = 1\n", "feat(WP01): implement m1")
     _sk(repo, env, "agent", "tasks", "mark-status", "T1", "--status", "done", "--mission", slug)
     reviewed_head = _git(repo, "rev-parse", f"refs/heads/{mission_branch}")
+    # Open Packs v0.6.0 approves only from in_review: walk the declared edges (force bridges their guards, never an edge).
+    _sk(repo, env, "agent", "tasks", "move-task", "WP01", "--to", "for_review", "--agent", "alice", "--note", "ready", "--force", "--mission", slug)
+    _sk(repo, env, "agent", "tasks", "move-task", "WP01", "--to", "in_review", "--agent", "bob", "--note", "reviewing", "--force", "--mission", slug)
     _sk(repo, env, "agent", "tasks", "move-task", "WP01", "--to", "approved", "--agent", "bob", "--note", "lgtm", "--force", "--mission", slug)
 
     events = [event for event in _lifecycle_events(repo, slug) if event["wp_id"] == "WP01"]

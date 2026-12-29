@@ -862,11 +862,23 @@ def _build_approved_prefix_coord_mission(tmp_path: Path) -> tuple[CoordMission, 
     (mission.feature_dir / "tasks").mkdir(exist_ok=True)
     _write_manifest(mission, ("WP01",))
     _write_wp_file(mission, "WP01")
+    # The Mission records Open Packs v0.6.0, whose approved -> done names implementation-ready and
+    # review-independent: the work package declares its (empty) subtask roster, and each move records
+    # its actor's role and profile, and the claim opens the work window where the lane is cut.
+    task = mission.feature_dir / "tasks" / "WP01-work.md"
+    task.write_text(task.read_text(encoding="utf-8").replace("owned_files:", "subtasks: []\nowned_files:", 1), encoding="utf-8")
     meta_path = mission.feature_dir / "meta.json"
     meta_path.write_text(
         json.dumps({**json.loads(meta_path.read_text(encoding="utf-8")), **ACCEPTED_META_FIELDS}, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
-    seed_status_rows(mission.feature_dir, _approve_events(mission, "WP01"))
+    window = {"wp_window": {"schema_version": 1, "open_sha": _git_text(mission.repo, "rev-parse", mission.coord_branch).strip()}}
+    approve_rows = []
+    for event in _approve_events(mission, "WP01"):
+        reviewing = event["to_lane"] in ("in_review", "approved")
+        role, profile = ("reviewer", "reviewer-renata") if reviewing else ("implementer", "implementer-ivan")
+        opened = {"policy_metadata": window} if event["to_lane"] in ("claimed", "in_progress") else {}
+        approve_rows.append({**event, **opened, "actor": {"tool": "claude", "role": role, "profile": profile, "model": None}})
+    seed_status_rows(mission.feature_dir, approve_rows)
     _commit_planning_artifacts(mission, f"chore({mission.slug}): approve WP01")
 
     def _plant_code(repo: Path) -> None:

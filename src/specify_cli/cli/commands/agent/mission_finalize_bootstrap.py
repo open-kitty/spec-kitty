@@ -38,7 +38,7 @@ from specify_cli.ownership.validation import (
     GlobValidationResult,
     validate_glob_matches,
 )
-from specify_cli.status import Lane, WPMetadata, _Builder
+from specify_cli.status import Lane, OwnedFilesDeclaration, WPMetadata, _Builder, owned_files_declaration
 from specify_cli.status import locked_rewrite_text, mission_write_lock
 from specify_cli.core.wps_manifest import (
     WpsManifest,
@@ -51,7 +51,6 @@ from specify_cli.cli.commands.agent.finalization_eligibility import (
 )
 from specify_cli.cli.commands.agent.mission_parsing import (
     _invalid_mission_specs_owned_files,
-    _owned_files_yaml_is_explicit_empty_list,
     _raw_frontmatter_dependencies_is_string_form,
     _raw_frontmatter_has_field,
 )
@@ -191,18 +190,26 @@ def _apply_ownership_inference(
 ) -> tuple[bool, list[str], str | None]:
     """Apply inferred ownership fields, returning changed, warnings, and contradiction.
 
-    Respects an explicit ``owned_files: []`` (planning-artifact WPs).
+    An authored ``owned_files: []`` owes no implementation: nothing is inferred over it, and an
+    omitted ``execution_mode`` is ``planning_artifact``, the only mode it does not contradict (#8630).
     """
-    owned_files_explicitly_empty = _owned_files_yaml_is_explicit_empty_list(wp_raw_content)
+    owned_files_explicitly_empty = owned_files_declaration(wp_meta) is OwnedFilesDeclaration.DECLARED_NONE
     if wp_meta.execution_mode == "code_change" and owned_files_explicitly_empty:
         contradiction = (
             f"{wp_meta.work_package_id}: code_change WP declares no owned files "
             "(execution_mode: code_change with an explicit owned_files: [] is an authoring contradiction)"
         )
         return False, [], contradiction
+    if owned_files_explicitly_empty:
+        if wp_meta.execution_mode:
+            return False, [], None
+        mode = str(WorkProductKind.PLANNING_ARTIFACT)
+        changed_fields["execution_mode"] = mode
+        bld.set(execution_mode=mode)
+        return True, [], None
 
     need_execution_mode = not wp_meta.execution_mode
-    need_owned_files = not wp_meta.owned_files and not owned_files_explicitly_empty
+    need_owned_files = not wp_meta.owned_files
     if not (need_execution_mode or need_owned_files):
         return False, [], None
 
@@ -539,7 +546,7 @@ def _apply_finalize_delta(frontmatter: dict[str, object], wp_file: Path, delta: 
     effective = {key: value for key, value in delta.items() if not (key == "requirement_refs" and fresh.requirement_refs)}
     merged = fresh.builder().set(**effective).build() if effective else fresh
     frontmatter.clear()
-    frontmatter.update(merged.model_dump(exclude_none=True, mode="json"))
+    frontmatter.update(merged.to_frontmatter(mode="json"))
 
 
 def _flush_one_frontmatter_write(wp_file: Path, updated_meta: WPMetadata, body: str, delta: dict[str, object] | None, *, repo_root: Path | None = None) -> None:
@@ -549,7 +556,7 @@ def _flush_one_frontmatter_write(wp_file: Path, updated_meta: WPMetadata, body: 
         # Nothing recorded to re-apply, or the file does not exist yet: the queued model is all there is.
         with mission_write_lock(feature_dir, repo_root=repo_root):
             # Atomic, so a reader never sees a torn file, and recorded in the run's write ledger by ``atomic_write``.
-            atomic_write(wp_file, FrontmatterManager().render(updated_meta.model_dump(exclude_none=True, mode="json"), body))
+            atomic_write(wp_file, FrontmatterManager().render(updated_meta.to_frontmatter(mode="json"), body))
         return
     locked_update_frontmatter(wp_file, lambda frontmatter: _apply_finalize_delta(frontmatter, wp_file, delta), feature_dir=feature_dir, repo_root=repo_root)
 

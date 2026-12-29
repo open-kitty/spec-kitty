@@ -555,3 +555,109 @@ its `PREFLIGHT_FAILED` envelope with `data.preflight_error_code(s)`, the contrac
 above, its "no attestation flag" note, and the "up-front check only" residual. The approved bound
 now runs only on the `spec-kitty consolidate` path (at the claim, in `--dry-run` and at the gate),
 and its tests drive the claim path. The rest of this record stands.
+
+## Amendment 2026-12-28: a canceled planning work package is lifted by its canceled-superseded attestation (#8630)
+
+Operator ruling of 28 December 2026. On a recorded lifecycle that keeps `canceled` terminal and
+declares no `claimed -> approved` edge (Open Packs v0.6.0, where `--force` bridges guards only), the
+Amendment 2026-11-25 remedies for a canceled planning work package (`move-task --to claimed --force`,
+then `--to approved --force`, then `--attest-no-implementation`) are refused, so a planning lane
+holding a canceled work package could never be credited. The remedy is now the canceled-superseded
+attestation: `spec-kitty consolidate --mission <slug> --attest-canceled-superseded <WP> --attest-reason "<why>"`.
+
+The sentence "No attestation lifts this planning-lane credit rule, `--attest-canceled-superseded`
+included" is replaced by: only a still-valid canceled-superseded attestation
+(`canceled_attestation.attestation_stamps`, keyed on its `policy_metadata` marker) of a work package
+that is canceled lifts the rule, and only for that work package
+(`planning_lane_walk._attested_canceled_wps`). The attested work package is left out of the scope,
+so it credits nothing of its own: its `owned_files` are not read and it has no window. A lane with no
+approved work package left credits nothing; an in-flight work package or one with no status row
+still empties the scope; an unreadable status log attests nothing. The planning-lane note reads the
+same decision.
+
+What it trusts. Ruling R1 exists because the claim admits a Mission-branch commit by its paths, not
+its author: a commit the canceled work package made into an approved work package's owned path,
+inside that work package's window, is credited as approved work. The attestation is the operator's
+recorded statement that the canceled content is absent or superseded, and covers exactly that case.
+The retired route trusted the same case (the forced approval met R1 for the whole lane) and also
+credited the canceled work package's own window, which this route does not. Every other part of the
+lane's scope (windows, owned paths, the taint walk from the recorded Mission base) is unchanged.
+
+
+## Amendment 2026-12-28 b: the interim owned-file and review-independence checks are retired for every definition (#8630)
+
+Operator ruling of 28 December 2026. Core's interim checks of Amendment 2026-10-29, Amendment
+2026-11-03 and Amendment 2026-10-31 (`IMPLEMENTATION_MISSING`, `REVIEW_NOT_INDEPENDENT`,
+`IMPLEMENTATION_UNREADABLE`, `EVIDENCE_WINDOW_UNCOMPUTABLE`, `OWNERSHIP_UNRESOLVED`, their
+`SINGLE_BRANCH_*` aliases and `OWNED_IMPLEMENTATION_MISSING`) are deleted at `move-task`, `accept` and
+`consolidate`, for every recorded definition, not only for those that declare the matching guard. The
+recorded lifecycle's guards are the authority: `implementation-ready` decides owned-file evidence and
+`review-independent` decides independence at the move. A lifecycle that declares neither is not
+checked by Core; a forced move bridges the guards and is not re-checked at landing.
+
+`--attest-no-implementation` had nothing left to lift and is removed from `accept` and
+`consolidate`, with `accept --attest-reason` (Root Dispatcher direction, 28 December 2026).
+Attestations already in a status log are still read, so they are never taken for a review approval.
+A work package that owes no implementation says so in its task file: see Amendment 2026-12-28 c. The `accept --mode pr --merge-commit`
+judgement of a pruned lane (Amendment 2026-10-31) went with the checks. Kept: the planning-lane credit
+rule of Amendment 2026-11-25 and its canceled-superseded remedy, which read
+`wp_evidence.planning_evidence_window` and `planning_approval_end`, and the approval-stamp bound.
+
+## Amendment 2026-12-28 c: the evidence window is the recorded work window, planning lanes record it, and an authored empty `owned_files` owes no implementation (#8630)
+
+Two Operator rulings of 28 December 2026, both about the `implementation-ready` guard, which under
+Open Packs v0.6.0 also decides `approved -> done`, a move `consolidate` records unforced.
+
+**"Stamp planning moves now".** The guard reads one window on every topology: from the `wp_window`
+recorded on the move that opened the work package's current cycle (ADR
+[`2026-11-08-2`](2026-11-08-2-work-package-windows-are-recorded-at-the-opening-transition.md)) to the
+live head of the branch its work is written to. Planning-lane moves therefore record `lane_head` and
+`wp_window` too, at `mission_runtime.planning_write_ref`: the Mission branch before a default Mission
+lands, the target branch otherwise. A window that was not recorded or cannot be read is
+indeterminate, which v0.6.0 refuses; Core derives no substitute.
+
+This does not extend the approval-stamp bound. `approved_bound` and `write_branch_bound` judge code
+lanes and `single_branch` Mission branches only, so a commit made on a planning lane after its
+approval is not refused by this ADR's rule, as before. What changed for a planning lane is the guard
+at the move. Consolidation does not read the new stamps either: the branch a planning lane writes to
+is shared with the target or with the Mission's own planning, so attributing its commits by window
+would charge a canceled planning work package with other people's changes. The one consolidation
+event reader drops them (`commit_to_target_stamps.consolidation_events`), as it already did for a
+commit-to-target `single_branch` Mission. The planning-lane credit rule at consolidation (Amendment 2026-11-25) keeps its own
+window.
+
+**"Change it upstream".** A work package that owes no implementation declares it where its ownership
+is declared: `owned_files: []` in its task file. The guard passes it on every move it guards. This
+replaces the removed `--attest-no-implementation`. An omitted `owned_files` key declares nothing: no
+change can match it, so the guard refuses, and Core never writes an empty list for an absent key when
+it rewrites a task file. The declaration has to be usable from the start, so `finalize-tasks` gives
+such a work package a lane (before, it refused it as having no ownership manifest), and records
+`execution_mode: planning_artifact` when the author left the mode out, which puts it on the planning
+lane. It still refuses `execution_mode: code_change` beside an authored empty list, because the two
+contradict each other. The move into review does not ask such a work package for a commit. The
+declaration lifts nothing else: review and its independence are decided by the other guards.
+
+**What it trusts.** The empty list is an authored statement, reviewed with the plan and by the work
+package's reviewer; the guard does not check that the lane really is empty. A work package that
+declares no owned files and still commits content is judged at landing by the axes that read content,
+not by this guard.
+
+**Residuals.** A recorded window is a commit SHA, so the guard refuses as indeterminate where that
+commit is not on the branch any more:
+
+- a planning work package on the target branch whose unpushed claim commits were rewritten by
+  `git pull --rebase`;
+- a planning work package of a default Mission that landed through a squashed pull request and moves to
+  `done` afterwards, because its write branch is then the target, which does not hold the Mission
+  branch's commits;
+- a planning work package claimed before planning moves were stamped.
+
+The routes are those the refusal prints: claim the work package again and commit its change after that
+claim, or move it with `--force` and a note. Force bridges the guard on a declared edge only, is
+recorded, and does not stand in for a review.
+
+Before this change, `finalize-tasks` could write `owned_files: []` into the task file of
+a work package that had omitted the key. Such a file reads as a declaration and cannot be told apart
+from an authored one. For a Mission in flight across the upgrade, check the task files whose
+`owned_files` is empty and list the paths, or remove the key, where the work package does owe an
+implementation.

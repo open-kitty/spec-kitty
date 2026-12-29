@@ -15,18 +15,15 @@ Tests here pin, with dict/set-equality assertions:
 * The optional set is derived from the Mission's recorded definition (its
   non-blocking mission-level outputs) and INCLUDES ``checklists/`` when the
   definition declares it (the token the old hardcoded list dropped).
-* End-to-end strict accept on a software-dev mission missing ``contracts/`` still
-  classifies ``contracts`` as BLOCKING (``path_violations``), deduped out of
-  ``optional_missing`` -- a severity assertion, not list membership (C-003; severity
-  is decided downstream in ``evaluate_path_conventions``, not in
-  ``_missing_artifacts``).
+* (Retired 2026-12-28, operator ruling; ``tests/architectural/data/removed_tests.json``:
+  the end-to-end ``contracts`` severity case, since Open Packs v0.6.0 declares
+  ``contracts/`` as no deliverable; ``test_declared_deliverable_blocks_accept.py``
+  carries the surviving guarantee.)
 * An artifacts-less mission stub declares no optional artifact, with no ``AttributeError``.
 """
 
 from __future__ import annotations
 
-import json
-import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -35,7 +32,6 @@ import pytest
 from specify_cli.acceptance import (
     _missing_artifacts,
     _optional_artifact_tokens,
-    collect_feature_summary,
 )
 from specify_cli.acceptance.recorded_conventions import RecordedMission, recorded_mission
 from tests._support.mission_definition import pinned_with_outputs, record_mission_type
@@ -113,75 +109,6 @@ def test_missing_artifacts_reports_checklists_from_config(tmp_path: Path) -> Non
 # ---------------------------------------------------------------------------
 # C-003: contracts/ severity (blocking) is unchanged, end-to-end
 # ---------------------------------------------------------------------------
-
-
-def _git(repo_root: Path, *args: str) -> None:
-    subprocess.run(["git", *args], cwd=repo_root, check=True, capture_output=True)
-
-
-def _software_dev_repo_missing_contracts(tmp_path: Path) -> tuple[Path, str]:
-    """A real software-dev-shaped repo whose only defect is a missing
-    ``contracts/`` (declared under both ``artifacts.optional`` and
-    ``paths.deliverables``)."""
-    slug = "099-missing-contracts"
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    _git(repo_root, "init", "-q", ".")
-    _git(repo_root, "config", "user.email", "test@test.com")
-    _git(repo_root, "config", "user.name", "Test")
-    _git(repo_root, "branch", "-M", "main")
-
-    (repo_root / ".kittify").mkdir()
-    for required_dir in ("src", "tests", "docs"):
-        path = repo_root / required_dir
-        path.mkdir()
-        (path / ".gitkeep").write_text("")
-    # Deliberately no ``contracts/`` dir anywhere.
-
-    feature_dir = repo_root / "kitty-specs" / slug
-    (feature_dir / "tasks").mkdir(parents=True)
-    meta = {
-        "mission_number": "099",
-        "slug": slug,
-        "mission_slug": slug,
-        "mission_id": "01JZZZZZZZZZZZZZZZZZZZZZZZ",
-        "mid8": "01JZZZZZ",
-        "friendly_name": "Missing Contracts",
-        "mission_type": "software-dev",
-        "target_branch": "main",
-        "created_at": "2026-01-01T00:00:00Z",
-    }
-    (feature_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
-    for fname in ("spec.md", "plan.md", "tasks.md"):
-        (feature_dir / fname).write_text(f"# {fname}\nDone.\n")
-
-    record_mission_type(feature_dir)  # FR-003: the definition agent mission create records
-    _git(repo_root, "add", "-A")
-    _git(repo_root, "commit", "-qm", "init")
-    return repo_root, slug
-
-
-def test_contracts_stays_blocking_after_config_driven_fold(tmp_path: Path) -> None:
-    """C-003: a software-dev mission missing ``contracts/`` still classifies it as
-    a BLOCKING ``path_violations`` entry, deduped out of ``optional_missing``.
-
-    Severity, not list membership: ``_missing_artifacts`` is severity-blind; the
-    downstream ``evaluate_path_conventions`` dedup keeps ``contracts`` on the
-    blocking side. This must be byte-identical to the #3783 result even though the
-    optional set is now config-driven (and includes ``checklists/``).
-    """
-    repo_root, slug = _software_dev_repo_missing_contracts(tmp_path)
-
-    summary = collect_feature_summary(repo_root, slug, strict_metadata=True, mutate_matrix=False)
-
-    rendered_violations = "\n".join(summary.path_violations)
-    in_optional = "contracts" in summary.optional_missing
-    in_violations = "contracts" in rendered_violations
-
-    # Exactly one channel -- the blocking one wins.
-    assert in_optional != in_violations, f"optional_missing={summary.optional_missing!r} path_violations={summary.path_violations!r}"
-    assert in_violations, "contracts must remain on the blocking path_violations side"
-    assert summary.ok is False
 
 
 # ---------------------------------------------------------------------------

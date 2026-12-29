@@ -409,7 +409,7 @@ _PLANNING_SCENARIOS = {
 
 @pytest.mark.parametrize("scenario", sorted(_PLANNING_SCENARIOS))
 def test_coord_planning_lane_wp_is_judged_from_its_claim_base(review_templates: object, tmp_path: Path, capsys: pytest.CaptureFixture[str], scenario: str) -> None:
-    """Ruling Q10's case: the range owner records no range (events on the coordination branch).
+    """Ruling Q10's case: no range is recorded (events on the coordination branch, moved before #8630 stamped planning lanes).
 
     Before the fold the gate always refused. The planning-lane window runs from the claim base to
     the planning branch named in ``meta.json`` (never the reviewer's checkout), judging only the
@@ -425,7 +425,7 @@ def test_coord_planning_lane_wp_is_judged_from_its_claim_base(review_templates: 
         _make_bulk_edit(fx.repo, fx.mission_slug)
         if scenario not in {"no_claim_base", "empty"}:
             record_claim_base(fx.repo, fx.repo, fx.mission_slug, "WP03")
-        submitted = submitted_coord_planning_lane_wp(fx)
+        submitted = submitted_coord_planning_lane_wp(fx, stamped=False)
         branch = sb.git(fx.repo, "rev-parse", "--abbrev-ref", "HEAD")
         if scenario == "empty":
             record_claim_base(fx.repo, fx.repo, fx.mission_slug, "WP03")  # at the tip: nothing after it
@@ -445,6 +445,39 @@ def test_coord_planning_lane_wp_is_judged_from_its_claim_base(review_templates: 
                 gate()
             output = " ".join(capsys.readouterr().out.split())
             assert expected in output, output
+
+
+@pytest.mark.parametrize("edit", ["none", "before_submission", "after_submission"])
+def test_a_stamped_coord_planning_lane_wp_is_judged_on_its_recorded_range(
+    review_templates: object, tmp_path: Path, capsys: pytest.CaptureFixture[str], edit: str
+) -> None:
+    """#8630: a planning lane's moves record its window, so no claim base is needed.
+
+    The branch is shared, so the range ends at the submission: a later commit is not judged, and the gate says so.
+    """
+    from tests.integration.review.review_range_fixtures import ReviewTemplates, submitted_coord_planning_lane_wp
+
+    def _forbidden(repo: Path) -> None:
+        (repo / "config.yaml").write_text("oldName: false\n", encoding="utf-8")
+        sb.git(repo, "commit", "-qam", "docs(WP03): touch a do_not_change key")
+
+    assert isinstance(review_templates, ReviewTemplates)
+    fx = review_templates.checkout("lanes_with_coord", tmp_path)
+    with fx.environment():
+        _make_bulk_edit(fx.repo, fx.mission_slug)
+        submitted = submitted_coord_planning_lane_wp(fx, before_submission=_forbidden if edit == "before_submission" else None)
+        if edit == "after_submission":
+            _forbidden(fx.repo)
+        gate = _bound_gate(fx.feature_dir, fx.repo, fx.mission_slug, submitted.wp_id)
+        if edit == "before_submission":
+            with pytest.raises(typer.Exit):
+                gate()
+        else:
+            gate()
+        output = " ".join(capsys.readouterr().out.split())
+
+    assert ("config.yaml" in output) is (edit == "before_submission"), output
+    assert ("moved 1 commit(s) past WP03's submitted tip" in output) is (edit == "after_submission"), output
 
 
 def _bound_gate(feature_dir: Path, repo: Path, mission_slug: str, wp_id: str) -> Callable[[], None]:
@@ -513,7 +546,7 @@ def test_an_absent_mission_branch_names_the_command_that_restores_it(templates: 
     )
     flat = " ".join(out.split())
     assert code != 0, flat
-    assert ("DESTINATION_REF_NOT_FOUND" if force else "implementation window") in flat, flat
+    assert ("DESTINATION_REF_NOT_FOUND" if force else "no implementation commit since claim") in flat, flat
     assert f"git branch {branch} <commit holding the work>" in flat, flat
 
 

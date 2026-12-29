@@ -38,12 +38,13 @@ from tests.terminus.conftest import (
     git_rev,
     pin_planning_commit,
 )
-from tests.terminus.mixed_lane_support import transition
+from tests.terminus.mixed_lane_support import recorded_actor, transition
 
-ACTOR = "canceled-dependency-test"
+ACTOR = recorded_actor("canceled-dependency-test", "implementer")
 #: The approving identity (#6715): an approval recorded by the implementer's own identity is not an
 #: independent review, so every landing surface refuses it. The fixtures' reviews are independent.
-REVIEWER = "canceled-dependency-reviewer"
+_REVIEWER_NAME = "canceled-dependency-reviewer"
+REVIEWER = recorded_actor(_REVIEWER_NAME, "reviewer")
 WP01_PATH = "src/pkg/wp01.py"
 WP02_PATH = "src/pkg/wp02.py"
 #: What approved WP02 writes over WP01's file with ``wp02_overwrites_wp01``: every
@@ -139,7 +140,7 @@ def _approve(mission: CoordMission, wp: str, *, reference: str) -> None:
         "approved",
         actor=REVIEWER,
         review_ref=reference,
-        review_result=ReviewResult(reviewer=REVIEWER, verdict="approved", reference=reference),
+        review_result=ReviewResult(reviewer=_REVIEWER_NAME, verdict="approved", reference=reference),
     )
 
 

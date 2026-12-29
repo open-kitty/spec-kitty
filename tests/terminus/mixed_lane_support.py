@@ -10,8 +10,11 @@ fail-recovery suites both use. Fixture builders stay in
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from specify_cli.coordination.status_transition import emit_status_transition_transactional
-from specify_cli.status.models import ReviewResult, StatusEvent, TransitionRequest
+from specify_cli.status.actor import compose_status_actor
+from specify_cli.status.models import ReviewResult, StatusEvent, TransitionRequest, parse_agent_boundary_string
 from tests.terminus.conftest import CoordMission
 from tests.terminus.conftest import _git as git
 
@@ -60,12 +63,24 @@ def clause_for_path(block: str, path: str) -> str:
     raise AssertionError(f"no clause in the verdict block names '{path}':\n{block}")
 
 
+def recorded_actor(identity: str, role: str) -> dict[str, str | None]:
+    """The structured actor the CLI records for the compact *identity* (``tool:model:profile``) acting in *role*.
+
+    ``review-independent`` (Open Packs v0.6.0) separates a reviewer from an implementer by the
+    recorded role and profile or tool; a compact string handed straight to the status shell
+    records no role, so it could never be separated.
+    """
+    tool, model, profile, _role = parse_agent_boundary_string(identity)
+    actor: dict[str, str | None] = compose_status_actor(role=role, tool=tool, binding=None, agent_profile=profile, agent_model=model)
+    return actor
+
+
 def transition(
     mission: CoordMission,
     wp_id: str,
     to_lane: str,
     *,
-    actor: str = "mixed-lane-test",
+    actor: str | Mapping[str, str | None] = "mixed-lane-test",
     force: bool = False,
     reason: str | None = None,
     reason_source: str | None = None,

@@ -330,6 +330,17 @@ def test_unavailable_range_is_a_notice_through_next_never_a_refusal(templates: R
     assert _section(block, _REQUIREMENTS_HEADING)[2] == "  C-009 — not declared in this Mission's spec"
 
 
+def test_a_stamped_coord_planning_lane_wp_gets_its_recorded_range(templates: ReviewTemplates, tmp_path: Path) -> None:
+    """#8630: planning moves record the window on the branch the work is written to, so the range is recorded."""
+    fx = templates.checkout("lanes_with_coord", tmp_path)
+    with fx.environment():
+        submitted = submitted_coord_planning_lane_wp(fx)
+        found = resolve_wp_review_range(fx.repo, fx.mission_slug, submitted.wp_id, owned_files=submitted.owned_files)
+
+    assert found.status is RangeStatus.RECORDED
+    assert [commit.sha for commit in found.commits] == [submitted.work]
+
+
 def test_coord_planning_lane_wp_is_never_an_empty_derived_range(templates: ReviewTemplates, tmp_path: Path) -> None:
     """H1 (operator ruling Q10): on ``lanes_with_coord`` the planning WP's events live on the coordination branch.
 
@@ -339,7 +350,7 @@ def test_coord_planning_lane_wp_is_never_an_empty_derived_range(templates: Revie
     """
     fx = templates.checkout("lanes_with_coord", tmp_path)
     with fx.environment():
-        submitted = submitted_coord_planning_lane_wp(fx)
+        submitted = submitted_coord_planning_lane_wp(fx, stamped=False)
         found = resolve_wp_review_range(fx.repo, fx.mission_slug, submitted.wp_id, owned_files=submitted.owned_files)
 
     assert found.status is RangeStatus.UNAVAILABLE, (found.status, found.base, found.tip, found.commits)

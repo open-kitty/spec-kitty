@@ -276,7 +276,7 @@
           "$ref": "#/$defs/StateId"
         },
         "event": {
-          "description": "The triggering event, a free token the client interprets (ADR-0050 decisions 8 and 17, the key renamed from on by the operator on 2026-11-02, since a YAML 1.1 reader takes a plain on key for true). A word a YAML 1.1 reader takes for a boolean or null is refused.",
+          "description": "The triggering event, a free token the client interprets (ADR-0050 decisions 8 and 17, the key renamed from on by the operator on 2026-11-02, since a YAML 1.1 reader takes a plain on key for true). Absent, the transition is taken on next (ADR-0050 decision 8), as a mission type's step transition is. A word a YAML 1.1 reader takes for a boolean or null is refused.",
           "not": {
             "$ref": "#/$defs/YamlWord"
           },

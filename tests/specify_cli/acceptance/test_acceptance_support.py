@@ -4,6 +4,7 @@ import json
 import shlex
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 from typer.testing import CliRunner
@@ -14,6 +15,7 @@ from specify_cli.acceptance.matrix import AcceptanceCriterion, AcceptanceMatrix,
 from specify_cli.acceptance.recorded_conventions import RecordedConfig, RecordedMission
 from specify_cli.config.path_conventions import ProjectPathConventions
 from specify_cli.lanes.persistence import require_lanes_json
+from specify_cli.status.models import ReviewResult
 from tests.lane_test_utils import commit_lane_implementation, write_single_lane_manifest
 from tests.terminus.conftest import declare_owned_files, record_evidence_prerequisites
 from tests._support.mission_definition import record_without_path_conventions
@@ -47,51 +49,103 @@ def _write_acceptance_meta(feature_repo: Path, mission_slug: str) -> None:
     record_without_path_conventions(feature_dir)
 
 
-def _approve_wp(feature_repo: Path, mission_slug: str, wp_id: str) -> None:
-    from specify_cli.status.emit import emit_status_transition
-    from specify_cli.status.models import ReviewResult
+#: The implementer of record, and the reviewer who claims the review and approves (another tool).
+_IMPLEMENTER = "test-agent"
+_REVIEWER = "reviewer-agent"
 
-    feature_dir = feature_repo / "kitty-specs" / mission_slug
-    for lane in ("claimed", "in_progress", "for_review", "in_review"):
-        emit_status_transition(
-            feature_dir=feature_dir,
-            mission_slug=mission_slug,
-            wp_id=wp_id,
-            to_lane=lane,
-            actor="test-agent",
-            repo_root=feature_repo,
-        )
+
+def _move(
+    feature_repo: Path,
+    mission_slug: str,
+    wp_id: str,
+    hop: tuple[str, str],
+    tool: str,
+    *,
+    evidence: dict[str, Any] | None = None,
+    review_result: ReviewResult | None = None,
+) -> None:
+    """Take one declared lifecycle edge, recording the structured actor a real writer records for *tool*.
+
+    ``review-independent`` (Open Packs v0.6.0) separates a reviewer from an implementer by the
+    recorded role and profile or tool; a bare-string actor records no role and is never separated.
+    """
+    from specify_cli.status.actor import compose_status_actor, role_for_hop
+    from specify_cli.status.emit import emit_status_transition
+
+    frm, to = hop
     emit_status_transition(
-        feature_dir=feature_dir,
+        feature_dir=feature_repo / "kitty-specs" / mission_slug,
         mission_slug=mission_slug,
         wp_id=wp_id,
-        to_lane="approved",
-        actor="reviewer-agent",
-        evidence={
-            "review": {
-                "reviewer": "reviewer-agent",
-                "verdict": "approved",
-                "reference": f"review:{wp_id}",
-            }
-        },
-        review_result=ReviewResult(
-            reviewer="reviewer-agent",
-            verdict="approved",
-            reference=f"review:{wp_id}",
-        ),
+        to_lane=to,
+        actor=compose_status_actor(role=role_for_hop(frm, to), tool=tool, binding=None),
+        evidence=evidence,
+        review_result=review_result,
         repo_root=feature_repo,
     )
 
 
+def _start_wp(feature_repo: Path, mission_slug: str, wp_id: str) -> None:
+    """The implementer claims *wp_id* and starts it: ``planned -> claimed -> in_progress``."""
+    for hop in (("planned", "claimed"), ("claimed", "in_progress")):
+        _move(feature_repo, mission_slug, wp_id, hop, _IMPLEMENTER)
+
+
+def _review_evidence(wp_id: str) -> dict[str, dict[str, str]]:
+    return {"review": {"reviewer": _REVIEWER, "verdict": "approved", "reference": f"review:{wp_id}"}}
+
+
+def _approve_wp(feature_repo: Path, mission_slug: str, wp_id: str) -> None:
+    """The implementer implements and submits *wp_id*; another tool claims the review and approves it."""
+    _start_wp(feature_repo, mission_slug, wp_id)
+    _move(feature_repo, mission_slug, wp_id, ("in_progress", "for_review"), _IMPLEMENTER)
+    _move(feature_repo, mission_slug, wp_id, ("for_review", "in_review"), _REVIEWER)
+    _move(
+        feature_repo,
+        mission_slug,
+        wp_id,
+        ("in_review", "approved"),
+        _REVIEWER,
+        evidence=_review_evidence(wp_id),
+        review_result=ReviewResult(reviewer=_REVIEWER, verdict="approved", reference=f"review:{wp_id}"),
+    )
+
+
+def _land_wp(feature_repo: Path, mission_slug: str, wp_id: str) -> None:
+    """Implement, independently approve and land *wp_id* (``approved -> done``, the only edge into ``done``).
+
+    Its implementation is committed on its code lane first (:func:`_record_implementation`), so
+    ``implementation-ready`` finds the owned change the approving edges require.
+    """
+    _record_implementation(feature_repo, mission_slug)
+    _approve_wp(feature_repo, mission_slug, wp_id)
+    _move(feature_repo, mission_slug, wp_id, ("approved", "done"), _REVIEWER, evidence=_review_evidence(wp_id))
+
+
 def _record_implementation(feature_repo: Path, mission_slug: str) -> None:
-    """#6715: give each work package on the shared lane its own owned files and its own lane commit."""
+    """#6715: give each work package on the shared lane its own owned files and its own lane commit.
+
+    A planning lane has no branch of its own: its work is committed where it is written, on the
+    checked-out branch, which its evidence window (planning commit .. that branch) reads.
+    """
+    from tests.utils import run
+
     feature_dir = feature_repo / "kitty-specs" / mission_slug
-    wp_ids = [wp_id for lane in require_lanes_json(feature_dir).lanes for wp_id in lane.wp_ids]
+    lanes = require_lanes_json(feature_dir).lanes
+    wp_ids = [wp_id for lane in lanes for wp_id in lane.wp_ids]
     for wp_id in wp_ids:
         declare_owned_files(feature_dir, [wp_id], [f"src/{wp_id.lower()}/**"])
     record_evidence_prerequisites(feature_repo, feature_dir)
-    for wp_id in wp_ids:
-        commit_lane_implementation(feature_repo, feature_dir, path=f"src/{wp_id.lower()}/impl.py")
+    for lane in lanes:
+        for wp_id in lane.wp_ids:
+            path = f"src/{wp_id.lower()}/impl.py"
+            if lane.lane_id != "lane-planning":
+                commit_lane_implementation(feature_repo, feature_dir, lane_id=lane.lane_id, path=path)
+                continue
+            (feature_repo / path).parent.mkdir(parents=True, exist_ok=True)
+            (feature_repo / path).write_text(f"# implementation of {path}\n", encoding="utf-8")
+            run(["git", "add", path], cwd=feature_repo)
+            run(["git", "commit", "-m", f"feat: implement {path}"], cwd=feature_repo)
 
 
 def _seed_convention_dirs(feature_repo: Path, mission_slug: str) -> None:
@@ -112,12 +166,10 @@ def _seed_convention_dirs(feature_repo: Path, mission_slug: str) -> None:
 
 
 def _force_lane(feature_repo: Path, mission_slug: str, wp_id: str, to_lane: str) -> None:
-    """Force ``wp_id`` into ``to_lane`` via the canonical status engine.
+    """Force ``wp_id`` along a declared edge into ``to_lane`` via the canonical status engine.
 
-    Replaces the retired standalone ``tasks update --force`` seed path. A forced
-    transition (actor + reason) bypasses edge/guard checks exactly as the
-    standalone CLI's ``--force`` flag did, so the lane outcome is identical while
-    the engine — not the standalone surface — does the writing.
+    Force (actor and reason) bridges the guards of a declared edge, never the edge itself (FR-009):
+    the only caller cancels a planned work package, the operator's declared ``cancel``.
     """
     from specify_cli.status.emit import emit_status_transition
 
@@ -176,7 +228,7 @@ def test_collect_feature_summary_reports_missing_canonical_metadata(feature_repo
     _remove_runtime_annotation_field(feature_repo, mission_slug, "assignee")
 
     # Move WP01 into an active lane (in_progress) via the canonical engine.
-    _force_lane(feature_repo, mission_slug, "WP01", "in_progress")
+    _start_wp(feature_repo, mission_slug, "WP01")
 
     summary = acc.collect_feature_summary(feature_repo, mission_slug)
     assert any("missing assignee" in issue for issue in summary.metadata_issues)
@@ -192,10 +244,12 @@ def test_perform_acceptance_without_commit(feature_repo: Path, mission_slug: str
     # acceptance-matrix.json fixture is needed either.
     feature_dir = feature_repo / "kitty-specs" / mission_slug
     write_single_lane_manifest(feature_dir, lane_id="lane-planning")
+    run(["git", "add", "."], cwd=feature_repo)
+    run(["git", "commit", "-m", "Add lane metadata"], cwd=feature_repo)
 
-    _force_lane(feature_repo, mission_slug, "WP01", "in_progress")
-    run(["git", "commit", "-am", "Update to doing"], cwd=feature_repo)
-    _force_lane(feature_repo, mission_slug, "WP01", "done")
+    _land_wp(feature_repo, mission_slug, "WP01")
+    run(["git", "add", "."], cwd=feature_repo)
+    run(["git", "commit", "-m", "Land WP01"], cwd=feature_repo)
 
     summary = acc.collect_feature_summary(feature_repo, mission_slug, strict_metadata=True)
     assert summary.lanes["planned"] == []
@@ -240,11 +294,16 @@ def test_accept_fails_closed_when_lanes_json_is_absent(feature_repo: Path, missi
     from tests.utils import run
 
     feature_dir = feature_repo / "kitty-specs" / mission_slug
+    # WP01 is implemented, independently approved and landed through its lane, then the
+    # manifest goes missing: ``done`` is reached only through ``approved``, whose guards read it.
+    write_single_lane_manifest(feature_dir)
+    run(["git", "add", "."], cwd=feature_repo)
+    run(["git", "commit", "-m", "Add lane metadata"], cwd=feature_repo)
+    _land_wp(feature_repo, mission_slug, "WP01")
+    (feature_dir / "lanes.json").unlink()
+    run(["git", "add", "-A"], cwd=feature_repo)
+    run(["git", "commit", "-m", "Land WP01; the lane manifest is lost"], cwd=feature_repo)
     assert not (feature_dir / "lanes.json").exists()
-
-    _force_lane(feature_repo, mission_slug, "WP01", "in_progress")
-    run(["git", "commit", "-am", "Update to doing"], cwd=feature_repo)
-    _force_lane(feature_repo, mission_slug, "WP01", "done")
 
     summary = acc.collect_feature_summary(feature_repo, mission_slug, strict_metadata=True)
 
@@ -477,9 +536,6 @@ def test_accept_diagnose_json_blocks_corrupt_lanes_json(feature_repo: Path, miss
     assert payload["ok"] is False
     assert any(item["check"] == "lanes_manifest" for item in payload["blocked_checks"])
     assert any(item["check"] == "acceptance_matrix_presence" for item in payload["skipped_checks"])
-    evidence_skips = [item for item in payload["skipped_checks"] if item["check"] == "implementation_evidence"]
-    assert len(evidence_skips) == 1
-    assert evidence_skips[0]["detail"].startswith("implementation_evidence skipped: EVIDENCE_WINDOW_UNCOMPUTABLE: ")
     assert any("lanes.json" in item for item in payload["recommended_fix_order"])
     assert (feature_dir / "meta.json").read_text(encoding="utf-8") == before_meta
     status = run(["git", "status", "--short"], cwd=feature_repo)
@@ -487,7 +543,7 @@ def test_accept_diagnose_json_blocks_corrupt_lanes_json(feature_repo: Path, miss
 
 
 def test_accept_diagnose_json_refuses_corrupt_status_log(feature_repo: Path, mission_slug: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A persistent parser failure must refuse before the real collector rereads the same log."""
+    """A corrupt status log refuses ``--diagnose`` with exit 1, no partial readiness report, and nothing written."""
     from tests.lane_test_utils import write_single_lane_manifest
     from tests.utils import run
 
@@ -506,8 +562,7 @@ def test_accept_diagnose_json_refuses_corrupt_status_log(feature_repo: Path, mis
 
     assert result.exit_code == 1, result.output
     payload = json.loads(result.stdout)
-    assert payload["error_code"] == "EVIDENCE_STATUS_UNREADABLE"
-    assert payload["error_codes"] == ["EVIDENCE_STATUS_UNREADABLE"]
+    assert "Status event log is corrupted" in payload["error"], payload
     assert "skipped_checks" not in payload, "no partial readiness report is promised for an unreadable log"
     assert run(["git", "rev-parse", "HEAD"], cwd=feature_repo).stdout == before_head
     assert run(["git", "status", "--short"], cwd=feature_repo).stdout == ""
@@ -843,10 +898,14 @@ def test_acceptance_succeeds_for_done_wp_without_assignee(feature_repo: Path, mi
     """Done WPs should not require assignee."""
     from tests.utils import run
 
-    # Move WP01 to done without a canonical runtime assignee.
-    _force_lane(feature_repo, mission_slug, "WP01", "done")
+    # Land WP01 through its lane, then drop its canonical runtime assignee.
+    write_single_lane_manifest(feature_repo / "kitty-specs" / mission_slug)
+    run(["git", "add", "."], cwd=feature_repo)
+    run(["git", "commit", "-m", "Add lane metadata"], cwd=feature_repo)
+    _land_wp(feature_repo, mission_slug, "WP01")
     _remove_runtime_annotation_field(feature_repo, mission_slug, "assignee")
-    run(["git", "commit", "-am", "Move to done without runtime assignee"], cwd=feature_repo)
+    run(["git", "add", "-A"], cwd=feature_repo)
+    run(["git", "commit", "-m", "Move to done without runtime assignee"], cwd=feature_repo)
 
     # Strict validation should NOT complain about missing assignee for done lane
     summary = acc.collect_feature_summary(feature_repo, mission_slug, strict_metadata=True)
@@ -859,7 +918,7 @@ def test_assignee_still_required_for_active_lanes(feature_repo: Path, mission_sl
     from tests.utils import run
 
     # Test doing lane
-    _force_lane(feature_repo, mission_slug, "WP01", "in_progress")
+    _start_wp(feature_repo, mission_slug, "WP01")
     _remove_runtime_annotation_field(feature_repo, mission_slug, "assignee")
     run(["git", "commit", "-am", "Move to doing without runtime assignee"], cwd=feature_repo)
 
@@ -867,7 +926,7 @@ def test_assignee_still_required_for_active_lanes(feature_repo: Path, mission_sl
     assert any("missing assignee" in issue for issue in summary.metadata_issues), "Doing lane should still require assignee"
 
     # Test for_review lane
-    _force_lane(feature_repo, mission_slug, "WP01", "for_review")
+    _move(feature_repo, mission_slug, "WP01", ("in_progress", "for_review"), _IMPLEMENTER)
     run(["git", "commit", "-am", "Move to for_review without assignee"], cwd=feature_repo)
 
     summary = acc.collect_feature_summary(feature_repo, mission_slug, strict_metadata=True)
@@ -882,13 +941,13 @@ def test_required_fields_still_enforced(feature_repo: Path, mission_slug: str) -
     lane: from frontmatter no longer produces a metadata_issue. The implementer
     is read from the WP's implementing claim in the event log (#5781), so
     blanking the runtime ``agent`` slot does not unclaim a claimed WP (here the
-    forced ``test-agent`` move into ``in_progress`` is that claim). "An active
+    ``test-agent`` claim and start are that claim). "An active
     lane with no implementer is refused" is pinned in
     ``tests/specify_cli/acceptance/test_implementer_repair_hint.py``.
     """
     from tests.utils import run
 
-    _force_lane(feature_repo, mission_slug, "WP01", "in_progress")
+    _start_wp(feature_repo, mission_slug, "WP01")
     _remove_runtime_annotation_field(feature_repo, mission_slug, "agent")
     run(["git", "commit", "-am", "Move to doing without runtime agent"], cwd=feature_repo)
     summary = acc.collect_feature_summary(feature_repo, mission_slug, strict_metadata=True)

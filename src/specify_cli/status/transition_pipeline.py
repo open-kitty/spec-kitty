@@ -57,14 +57,17 @@ from .models import (
     actor_identity_str,
     is_migration_actor,
 )
+from specify_cli.core.subtask_rows import SubtaskRosterMissingError
+
 from .guards.context import pre_review_verdict
-from .transitions import resolve_lane_alias, validate_transition
+from .transitions import attestation_marker, edge_guarded_by, resolve_lane_alias, validate_transition
 from .wp_state import annotate
 
 if TYPE_CHECKING:
     from mission_runtime import OwnedCheckout
     from runtime.next.lifecycle_definition import RecordedLifecycle
     from specify_cli.core.dependency_graph import DependencyReadiness
+    from .guards.context import OwnedChangeEvidence
     from .guards.evaluation import AssetGuardVerdicts
     from .lane_head import LaneHeadReader, LaneHeadReading
 
@@ -73,6 +76,16 @@ if TYPE_CHECKING:
 SubtasksDirResolver = Callable[..., Path]
 SubtasksCompleteInferrer = Callable[..., "bool | None"]
 ImplementationEvidenceInferrer = Callable[..., "bool | None"]
+#: ``(feature_dir, wp_id) -> the Work Package's status events in append order``.
+HistoryReader = Callable[[Path, str], "list[StatusEvent]"]
+#: Reads a Work Package's owned-file evidence over its recorded work window (``emit._infer_owned_change``).
+OwnedChangeInferrer = Callable[..., "OwnedChangeEvidence | None"]
+
+#: The built-ins whose inputs the pipeline reads only for an edge that names them. These guard-input
+#: reads (the history and the owned-file evidence) are transitional: deleted by PR4 (Events write
+#: service), which serves the guards' facts.
+_IMPLEMENTATION_READY = "implementation-ready"
+_REVIEW_INDEPENDENT = "review-independent"
 
 
 @dataclass(frozen=True)
@@ -142,17 +155,21 @@ def _infer_review_gates(
     resolve_subtasks_dir: SubtasksDirResolver | None,
     infer_subtasks_complete: SubtasksCompleteInferrer | None,
     infer_implementation_evidence: ImplementationEvidenceInferrer | None,
+    guarded_by_implementation_ready: bool = False,
 ) -> tuple[bool | None, bool | None]:
-    """Step 2: infer the two review gates for ``in_progress -> for_review``.
+    """Step 2: infer the two review gates for ``in_progress -> for_review`` and every edge ``implementation-ready`` guards.
 
-    Verbatim from ``_prepare_event``: the subtask gate is inferred only when
-    the transition is not forced; the implementation-evidence gate only when
-    the caller left it ``None``. Every other edge passes the request's hints
-    through untouched.
+    Verbatim from ``_prepare_event`` for the move to review: the subtask gate is
+    inferred only when the transition is not forced; the implementation-evidence gate
+    only when the caller left it ``None``. An edge of a recorded lifecycle that names
+    ``implementation-ready`` (Open Packs v0.6.0: every approving move) is inferred the
+    same way, so its guard judges facts read at the move. Every other edge passes the
+    request's hints through untouched.
     """
     subtasks_complete = request.subtasks_complete
     implementation_evidence_present = request.implementation_evidence_present
-    review_handoff = from_lane == Lane.IN_PROGRESS and resolved_lane == Lane.FOR_REVIEW
+    classic_handoff = from_lane == Lane.IN_PROGRESS and resolved_lane == Lane.FOR_REVIEW
+    review_handoff = classic_handoff or guarded_by_implementation_ready
     if not request.force and review_handoff:
         # T012/FR-002 (#2574 single seam): route through the canonical
         # resolve_subtasks_gate_dir seam so a coord-topology mission's
@@ -167,11 +184,18 @@ def _infer_review_gates(
             owned=request.owned,
         )
         infer_subtasks = infer_subtasks_complete or _emit._infer_subtasks_complete
-        subtasks_complete = infer_subtasks(
-            subtasks_dir,
-            wp_id,
-            status_dir=feature_dir,
-        )
+        try:
+            subtasks_complete = infer_subtasks(
+                subtasks_dir,
+                wp_id,
+                status_dir=feature_dir,
+            )
+        except SubtaskRosterMissingError:
+            if classic_handoff:
+                raise
+            # Another edge ``implementation-ready`` guards (an approval, consolidation's done) is judged,
+            # not crashed: an unreadable roster leaves completion unknown, which the guard refuses.
+            subtasks_complete = None
     if implementation_evidence_present is None and review_handoff:
         infer_evidence = infer_implementation_evidence or _emit._infer_implementation_evidence
         implementation_evidence_present = infer_evidence(feature_dir, wp_id)
@@ -329,6 +353,8 @@ def prepare_transition(
     lane_head_reader: LaneHeadReader | None = None,
     repo_root: Path | None = None,
     asset_verdicts: AssetGuardVerdicts | None = None,
+    read_history: HistoryReader | None = None,
+    infer_owned_change: OwnedChangeInferrer | None = None,
 ) -> PreparedTransition:
     """Validate *request* against *from_lane* and build its event (pure).
 
@@ -395,6 +421,13 @@ def prepare_transition(
             and refuses the move (``GUARD_STATE_MOVED``) when they were taken
             from another state than ``from_lane``. ``None``: none was run, so
             an asset-guarded edge is refused as unavailable.
+        read_history: Injected reader of the Work Package's status events
+            (``emit._wp_status_events``), called only for an unforced move along
+            an edge that names ``review-independent``. ``None`` selects it.
+        infer_owned_change: Injected reader of the Work Package's owned-file
+            evidence (``emit._infer_owned_change``), called only for an unforced
+            move along an edge that names ``implementation-ready``. ``None``
+            selects it.
 
     Returns:
         A :class:`PreparedTransition`. ``event is None`` is the alias-collapse
@@ -417,6 +450,7 @@ def prepare_transition(
         workspace_context = f"{request.execution_mode}:{context_root}"
 
     # Step 2: infer the review gates.
+    implementation_ready = not request.force and edge_guarded_by(lifecycle, from_lane, resolved_lane, _IMPLEMENTATION_READY)
     subtasks_complete, implementation_evidence_present = _infer_review_gates(
         request=request,
         feature_dir=feature_dir,
@@ -427,7 +461,20 @@ def prepare_transition(
         resolve_subtasks_dir=resolve_subtasks_dir,
         infer_subtasks_complete=infer_subtasks_complete,
         infer_implementation_evidence=infer_implementation_evidence,
+        guarded_by_implementation_ready=implementation_ready,
     )
+    owned_change = None
+    if implementation_ready:
+        owned_change = (infer_owned_change or _emit._infer_owned_change)(
+            feature_dir=feature_dir,
+            mission_slug=mission_slug,
+            wp_id=request.wp_id,
+            repo_root=request.repo_root or repo_root,
+            owned=request.owned,
+        )
+    history = None
+    if not request.force and edge_guarded_by(lifecycle, from_lane, resolved_lane, _REVIEW_INDEPENDENT):
+        history = (read_history or _emit._wp_status_events)(feature_dir, request.wp_id)
 
     # Step 3: alias-collapse -> no-op arm.
     if _emit._legacy_alias_collapses_to_current_lane(raw_to_lane, resolved_lane, from_lane):
@@ -472,6 +519,10 @@ def prepare_transition(
         readiness=readiness,
         wp_id=request.wp_id,
         asset_verdicts=asset_verdicts,
+        attestation=attestation_marker(request.policy_metadata),
+        history=history,
+        actor=request.actor,
+        owned_change=owned_change,
     )
     if not ok:
         raise _emit.TransitionError(error_msg)

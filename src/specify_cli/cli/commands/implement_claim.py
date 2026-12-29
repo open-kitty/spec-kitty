@@ -40,9 +40,11 @@ from specify_cli.coordination.coherence import (
 from specify_cli.coordination.surface_resolver import StatusReadPathNotFound
 from specify_cli.status import TransitionError
 from specify_cli.status import (
+    ActorRole,
     Lane,
     WorkPackageClaimConflict,
     WPInnerStateDelta,
+    actor_from_option,
     claim_policy_metadata,
     start_implementation_status,
 )
@@ -512,8 +514,11 @@ def _start_wp_implementation_status(
     transition failures into a printed error + ``typer.Exit(1)``.
 
     Inside :func:`dispatched_claim_identity` the claim records the dispatched
-    structured actor and binding annotation (#7159); otherwise *effective_actor*
-    verbatim. The claim triple keeps the bare agent either way.
+    structured actor and binding annotation (#7159); otherwise the structured actor of
+    *effective_actor* in the implementer role (:func:`~specify_cli.status.actor_from_option`:
+    its tool, model and profile segments; the no-``--agent`` stand-in records profile
+    ``human``), so ``review-independent`` reads a recorded role and profile. The claim
+    triple keeps the bare agent either way.
     """
     import os as _os
 
@@ -523,7 +528,7 @@ def _start_wp_implementation_status(
             feature_dir=feature_dir,
             mission_slug=mission_slug,
             wp_id=wp_id,
-            actor=dispatched.actor if dispatched is not None else effective_actor,
+            actor=dispatched.actor if dispatched is not None else actor_from_option(effective_actor, str(ActorRole.IMPLEMENTER)),
             workspace_context=f"{status_execution_mode}:{workspace_path}",
             execution_mode=status_execution_mode,
             repo_root=repo_root,

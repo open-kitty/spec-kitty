@@ -44,6 +44,7 @@ from specify_cli.review.verdict_commit_queue import (
     verdict_save_queue_is_held,
 )
 from specify_cli.status import StatusEvent, TransitionRequest
+from specify_cli.status.actor import compose_status_actor
 from specify_cli.status.store import read_events
 from tests._factories import make_mission
 
@@ -172,23 +173,40 @@ def _write_lane_manifest(feature_dir: Path, mission: str, mission_id: str) -> La
     return manifest
 
 
-def _seed_in_review(fixture: _Fixture) -> None:
+def _move(fixture: _Fixture, to_lane: str, *, role: str) -> None:
+    """One setup move of WP01 through the production commit door, recorded as the CLI records it (tool, role, profile)."""
     request = TransitionRequest(
         feature_dir=fixture.status_dir,
         mission_slug=fixture.mission,
         repo_root=fixture.repo,
         wp_id=_WP_ID,
-        to_lane="in_review",
-        actor="topology-seed",
+        to_lane=to_lane,
+        actor=compose_status_actor(role=role, tool=f"topology-{role}", binding=None, agent_profile=f"topology-{role}", agent_model=None),
         force=True,
         reason="seed real-command reviewer state",
         execution_mode="worktree",
     )
-    result = default_ports().coord.commit_status(
-        request,
-        capability=GuardCapability.STANDARD,
-    )
-    assert result.event is not None and result.event.to_lane.value == "in_review"
+    result = default_ports().coord.commit_status(request, capability=GuardCapability.STANDARD)
+    assert result.event is not None and result.event.to_lane.value == to_lane
+
+
+def _deliver(lane_worktree: Path, name: str) -> None:
+    """Commit a change to WP01's owned files on its lane."""
+    delivery = lane_worktree / "src" / "topology-contract" / name
+    delivery.parent.mkdir(parents=True, exist_ok=True)
+    delivery.write_text("representative lane delivery\n", encoding="utf-8")
+    _git(lane_worktree, "add", delivery.relative_to(lane_worktree).as_posix())
+    _git(lane_worktree, "commit", "-m", f"test: representative lane delivery ({name})")
+
+
+def _implement_and_claim_review(fixture: _Fixture, *, delivery: str) -> None:
+    """Claim, implement (on a lane) and hand WP01 to a reviewer, the order the recorded lifecycle's guards read."""
+    for lane in ("claimed", "in_progress"):
+        _move(fixture, lane, role="implementer")
+    if fixture.lane_worktree is not None:
+        _deliver(fixture.lane_worktree, delivery)
+    _move(fixture, "for_review", role="implementer")
+    _move(fixture, "in_review", role="reviewer")
 
 
 def _build_fixture(tmp_path: Path, topology: MissionTopology) -> _Fixture:
@@ -218,11 +236,6 @@ def _build_fixture(tmp_path: Path, topology: MissionTopology) -> _Fixture:
         )
         assert lane_worktree.is_dir()
         assert _git(lane_worktree, "branch", "--show-current").stdout.strip() == lane_branch
-        delivery = lane_worktree / "src" / "topology-contract" / "delivery.txt"
-        delivery.parent.mkdir(parents=True)
-        delivery.write_text("representative lane delivery\n", encoding="utf-8")
-        _git(lane_worktree, "add", delivery.relative_to(lane_worktree).as_posix())
-        _git(lane_worktree, "commit", "-m", "test: seed representative lane delivery")
 
     handle = MissionHandle(repo_root=repo, mission_slug=created.mission_slug)
     status_dir = RealCoordCommitRouter().feature_write_dir(handle)
@@ -236,7 +249,8 @@ def _build_fixture(tmp_path: Path, topology: MissionTopology) -> _Fixture:
         target_branch=_TARGET_BRANCH,
         lane_worktree=lane_worktree,
     )
-    _seed_in_review(fixture)
+    _move(fixture, "planned", role="planner")
+    _implement_and_claim_review(fixture, delivery="delivery.txt")
     return fixture
 
 
@@ -577,26 +591,20 @@ def test_exact_tuple_oracle_rejects_wrong_verdict_and_nonidentical_committed_byt
             )
 
 
-def _reopen_after_rejection(fixture: _Fixture) -> None:
-    request = TransitionRequest(
-        feature_dir=fixture.status_dir,
-        mission_slug=fixture.mission,
-        repo_root=fixture.repo,
-        wp_id=_WP_ID,
-        to_lane="in_review",
-        actor="topology-reopen",
-        force=True,
-        reason="reopen after representative rejection",
-        execution_mode="worktree",
-    )
-    default_ports().coord.commit_status(request, capability=GuardCapability.STANDARD)
+def test_a_verdict_straight_to_done_is_refused_and_records_nothing(tmp_path: Path) -> None:
+    """The recorded lifecycle has no ``in_review -> done`` edge, forced or not, so no approval is written for it."""
+    fixture = _build_fixture(tmp_path, MissionTopology.LANES)
+    events_before = _events_from_governed_ref(fixture)
+
+    refused = _invoke_verdict(fixture, reviewer="reviewer-done", auto_commit=True, target_lane="done")
+
+    assert refused.result.exit_code == 1, refused.result.output
+    assert refused.payload is not None and refused.payload["code"] == "invalid_transition"
+    assert refused.payload["verdict_durably_persisted"] is False and refused.payload["evidence_ref"] is None
+    assert _events_from_governed_ref(fixture) == events_before
 
 
-@pytest.mark.parametrize("target_lane", ("approved", "done"))
-def test_real_command_records_approval_for_approved_and_done_targets(
-    tmp_path: Path,
-    target_lane: str,
-) -> None:
+def test_real_command_records_approval_after_a_rejection(tmp_path: Path) -> None:
     fixture = _build_fixture(tmp_path, MissionTopology.LANES)
     reviewer = "reviewer-reject"
     rejected = _invoke_verdict(
@@ -606,13 +614,13 @@ def test_real_command_records_approval_for_approved_and_done_targets(
         body="representative rejection before approval.\n",
     )
     assert rejected.result.exit_code == 0, rejected.result.output
-    _reopen_after_rejection(fixture)
+    _implement_and_claim_review(fixture, delivery="rework.txt")
 
     approved = _invoke_verdict(
         fixture,
         reviewer=reviewer,
         auto_commit=True,
-        target_lane=target_lane,
+        target_lane="approved",
     )
     assert approved.result.exit_code == 0, approved.result.output
     payload = approved.payload

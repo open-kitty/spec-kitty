@@ -1,18 +1,14 @@
 """Strict accept honours an explicit meta.json "no contracts" waiver (#5298).
 
-``software-dev/mission.yaml`` declares ``paths.deliverables: contracts/``, so a
-Mission with no ``contracts/`` is blocked by strict ``accept`` even when it
-defines no interfaces (test remediation, refactors). The operator ruling keeps
-that default and adds one explicit, auditable escape: ``meta.json`` carries
-``"contracts": "none"`` and a non-empty ``contracts_rationale``.
-
-These tests drive the real ``collect_feature_summary`` entry point on a genuine
-software-dev-shaped repo (the ``test_accept_contracts_dedup.py`` fixture shape):
-
-* well-formed waiver → no ``contracts`` path violation, rationale surfaced;
-* no waiver → still blocked (paired control on the same fixture);
-* malformed waiver → still blocked AND warned;
-* the waiver never relaxes a build path convention (``tests/``).
+The meta.json declaration ``"contracts": "none"`` with a non-empty
+``contracts_rationale`` waives a ``contracts`` deliverable. The end-to-end cases on the
+pinned software-dev definition are retired 2026-12-28 (operator ruling;
+``tests/architectural/data/removed_tests.json``): Open Packs v0.6.0 declares ``contracts/``
+as a non-blocking evidence output and no deliverable, so there is nothing for the waiver to
+clear there. What stays: the waiver is never applied where the validator cannot apply it (a
+``contracts/`` path that is no mission artifact, research's prefix mode). The reader's
+decision table is ``tests/core/test_contracts_waiver_reader.py``; a declared deliverable
+blocking while missing is ``test_declared_deliverable_blocks_accept.py``.
 """
 
 from __future__ import annotations
@@ -25,7 +21,6 @@ import pytest
 
 from tests._support.mission_definition import pinned_with_outputs, record_mission_type
 
-from specify_cli.acceptance import collect_feature_summary
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -81,78 +76,6 @@ def _no_contracts_repo(
     _git(repo_root, "add", "-A")
     _git(repo_root, "commit", "-qm", "init")
     return repo_root
-
-
-def _contracts_violations(path_violations: list[str]) -> list[str]:
-    return [entry for entry in path_violations if "contracts" in entry]
-
-
-@pytest.mark.parametrize("contracts_dir_exists", [False, True], ids=["no-contracts-dir", "contracts-dir-exists"])
-def test_well_formed_waiver_clears_the_contracts_violation(tmp_path: Path, contracts_dir_exists: bool) -> None:
-    repo_root = _no_contracts_repo(tmp_path, waiver={"contracts": "none", "contracts_rationale": _RATIONALE})
-    if contracts_dir_exists:
-        contracts = repo_root / "kitty-specs" / _SLUG / "contracts"
-        contracts.mkdir()
-        (contracts / "api.yaml").write_text("openapi: 3.0.0\n")
-
-    summary = collect_feature_summary(repo_root, _SLUG, strict_metadata=True, mutate_matrix=False)
-
-    assert summary.path_violations == []
-    # Auditable: the waiver and its rationale are visible in the accept output.
-    assert any(_RATIONALE in warning for warning in summary.warnings), summary.warnings
-    # A waiver that contradicts a present contracts/ is flagged, never reported as "waived".
-    waiver_warnings = [warning for warning in summary.warnings if "contracts" in warning and "meta.json" in warning]
-    assert any("requirement waived" in warning for warning in waiver_warnings) is not contracts_dir_exists, waiver_warnings
-    assert any("directory exists" in warning for warning in waiver_warnings) is contracts_dir_exists, waiver_warnings
-    # Coherent: a declared-absent artifact is not also nagged as "optional missing".
-    assert "contracts" not in [entry.strip("/") for entry in summary.optional_missing]
-
-
-def test_no_waiver_still_blocks_on_missing_contracts(tmp_path: Path) -> None:
-    repo_root = _no_contracts_repo(tmp_path, waiver=None)
-
-    summary = collect_feature_summary(repo_root, _SLUG, strict_metadata=True, mutate_matrix=False)
-
-    assert _contracts_violations(summary.path_violations)
-    assert summary.ok is False
-
-
-def test_malformed_waiver_still_blocks_and_warns(tmp_path: Path) -> None:
-    """One representative malformed declaration; the reader's full decision table lives in
-    ``tests/core/test_contracts_waiver_reader.py``."""
-    repo_root = _no_contracts_repo(tmp_path, waiver={"contracts": "none"})
-
-    summary = collect_feature_summary(repo_root, _SLUG, strict_metadata=True, mutate_matrix=False)
-
-    violations = _contracts_violations(summary.path_violations)
-    assert violations
-    assert summary.ok is False
-    assert "contracts_rationale" in "\n".join(violations), violations
-
-
-def test_waiver_never_relaxes_a_build_path_convention(tmp_path: Path) -> None:
-    repo_root = _no_contracts_repo(
-        tmp_path,
-        waiver={"contracts": "none", "contracts_rationale": _RATIONALE},
-        build_dirs=("src", "docs"),
-    )
-
-    summary = collect_feature_summary(repo_root, _SLUG, strict_metadata=True, mutate_matrix=False)
-
-    rendered = "\n".join(summary.path_violations)
-    assert "expects tests path" in rendered
-    assert "expects deliverables path" not in rendered
-    # The honoured waiver stays auditable next to the violation it did not touch.
-    assert _RATIONALE in rendered
-
-
-def test_lenient_mode_with_a_waiver_has_no_missing_contracts_warning(tmp_path: Path) -> None:
-    repo_root = _no_contracts_repo(tmp_path, waiver={"contracts": "none", "contracts_rationale": _RATIONALE})
-
-    summary = collect_feature_summary(repo_root, _SLUG, strict_metadata=False, mutate_matrix=False)
-
-    assert summary.path_violations == []
-    assert not any("expects deliverables path" in warning for warning in summary.warnings), summary.warnings
 
 
 def test_a_contracts_path_that_is_not_a_mission_artifact_is_never_waived(tmp_path: Path) -> None:

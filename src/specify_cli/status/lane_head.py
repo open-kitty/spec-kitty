@@ -16,14 +16,19 @@ whatever lane ``lanes.json`` assigns. The decision reads ``meta.json`` only, nev
 of ``lane-planning`` (which resolves to the target). A commit-to-target ``single_branch``
 Mission (write branch == target) stamps the target branch head (#7578): the review range reads a
 recorded window on every topology. Consolidation still leaves such a Mission unbounded (FR-078):
-the write-branch and approval-stamp bounds read only a minted Mission branch. The planning lane of
-a ``lanes`` Mission stays unstamped.
+the write-branch and approval-stamp bounds read only a minted Mission branch.
+
+**Planning lanes (FR-022, Operator ruling 28 Dec 2026):** a planning-lane work package is stamped
+at its planning lane's write branch (``mission_runtime.planning_write_ref``: a default Mission's
+Mission branch before it lands, else the target), so the ``implementation-ready`` guard reads a
+recorded work window on every lane. Consolidation still does not bound planning lanes: the
+approval-stamp bound and the closed world read code lanes only.
 
 **Best-effort, never blocking (C-1):** :func:`read_lane_head` never raises.
-Any absence (no ``lanes.json``, unknown WP, planning lane, missing branch) or
+Any absence (no ``lanes.json``, unknown WP, missing branch) or
 git/read error resolves to ``None`` -- "no stamp" -- so a status transition is
-never refused or delayed by this probe. "No ``lanes.json``", an unassigned WP
-and the planning lane are silent (debug). A WP mapped to an execution lane whose
+never refused or delayed by this probe. "No ``lanes.json``" and an unassigned WP
+are silent (debug). A WP mapped to an execution lane whose
 stamp could not be taken is logged at WARNING, naming the WP and the lane: a git
 error, or a missing lane branch once implementation has started (another lane
 branch of the mission exists). A missing branch before any lane branch exists
@@ -51,7 +56,7 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Protocol
 
@@ -101,7 +106,7 @@ def pre_resolution_base_ref(branch: str, wp_id: str) -> str:
 class LaneHeadReading:
     """What the injected reader observed for one work package at one transition.
 
-    Exactly one holds: ``sha`` is set (never empty); ``applicable`` is ``False`` (planning lane, work
+    Exactly one holds: ``sha`` is set (never empty); ``applicable`` is ``False`` (work
     package not in ``lanes.json``, no ``lanes.json``); ``cause`` is set (an applicable
     reading that failed). A violation is a programming error (``ValueError``), never a
     capture failure.
@@ -112,6 +117,10 @@ class LaneHeadReading:
     ``pre_resolution_base_sha`` (#8392) is extra, valid only beside ``sha`` and never equal to it: the
     recorded pre-resolution base (:func:`pre_resolution_base_ref`), a strict ancestor of ``sha``. A move
     that opens the work package's window opens it there instead of at ``sha``.
+
+    ``planning_lane`` says the reading is of the planning lane's write branch (FR-022), a branch the
+    lane shares with the Mission's planning or with the target, so a reader can tell it from a lane
+    branch.
     """
 
     sha: str | None
@@ -120,6 +129,12 @@ class LaneHeadReading:
     detail: str = ""
     presync_sha: str | None = None
     pre_resolution_base_sha: str | None = None
+    planning_lane: bool = False
+
+    @property
+    def on_own_branch(self) -> bool:
+        """Whether a branch of the work package's own (its code lane's, or a ``single_branch`` Mission's) stamps it, never the planning lane's shared one."""
+        return self.applicable and not self.planning_lane
 
     def __post_init__(self) -> None:
         states = (self.sha is not None, not self.applicable, self.cause is not None)
@@ -165,7 +180,7 @@ def read_lane_head(*, repo_root: Path, mission_slug: str, wp_id: str, owned: Own
     target branch (#7578).
 
     ``sha`` is ``None`` for every non-exceptional "no stamp" case (no ``lanes.json``,
-    corrupt ``lanes.json``, *wp_id* unassigned, the planning lane, or the lane branch not
+    corrupt ``lanes.json``, *wp_id* unassigned, or the lane branch not
     existing in *repo_root*); an unexpected error becomes
     ``failed(PROBE_ERROR, "<exception class>: <message>")``, with the repository root and
     the home directory redacted from the message.
@@ -233,6 +248,8 @@ _NO_STAMP_WARNING = (
 
 #: What the no-stamp warning names as the "lane" of a ``single_branch`` Mission's work package.
 _WRITE_BRANCH_LANE = "the Mission write branch"
+#: What the no-stamp warning names as the "lane" of a planning-lane work package (FR-022).
+_PLANNING_LANE = "the planning lane"
 
 
 #: How a no-stamp detail names a commit-to-target Mission's write branch (it is the target, never a Mission branch).
@@ -471,6 +488,25 @@ def _single_branch_write_branch(repo_root: Path, mission_slug: str, owned: Owned
     return (branch, _TARGET_BRANCH_ROLE) if branch == target else (branch, _MISSION_BRANCH_ROLE)
 
 
+def _planning_lane_head(repo_root: Path, mission_slug: str, wp_id: str, target_branch: str) -> LaneHeadReading:
+    """FR-022 (Operator ruling, 28 Dec 2026): a planning-lane work package is stamped at its planning lane's write branch.
+
+    The write branch is the one rule (``mission_runtime.planning_write_ref``, looked up at call
+    time): a default Mission's Mission branch before it lands, else the target. A write branch
+    that cannot be decided is a failed reading (``probe_error``), never a guess.
+    """
+    import mission_runtime
+
+    try:
+        ref = mission_runtime.planning_write_ref(repo_root, mission_slug, target_branch)
+    except (mission_runtime.PlanningWriteRefUnavailable, mission_runtime.PlanningCheckoutMissing) as exc:
+        _warn_no_stamp(mission_slug, wp_id, _PLANNING_LANE, f"the planning lane's write branch cannot be decided: {exc}")
+        reading = LaneHeadReading.failed(CaptureCause.PROBE_ERROR, _redacted(f"{type(exc).__name__}: {exc}", repo_root))
+        return replace(reading, planning_lane=True)
+    role = _MISSION_BRANCH_ROLE if ref.on_mission_branch else _TARGET_BRANCH_ROLE
+    return replace(_write_branch_head(repo_root, mission_slug, wp_id, ref.branch, branch_role=role), planning_lane=True)
+
+
 def _read_lane_head(*, repo_root: Path, mission_slug: str, wp_id: str, owned: OwnedCheckout | None = None, window_opening: bool = False) -> LaneHeadReading:
     """Unguarded lanes.json resolution; exceptions are the caller's (:func:`read_lane_head`) to catch.
 
@@ -495,8 +531,10 @@ def _read_lane_head(*, repo_root: Path, mission_slug: str, wp_id: str, owned: Ow
     if manifest is None:
         return LaneHeadReading.not_applicable()
     lane = manifest.lane_for_wp(wp_id)
-    if lane is None or is_planning_lane(lane):
+    if lane is None:
         return LaneHeadReading.not_applicable()
+    if is_planning_lane(lane):
+        return _planning_lane_head(repo_root, mission_slug, wp_id, manifest.target_branch)
     branch = lane_created_branch(manifest, lane.lane_id)
     try:
         sha = _branch_head(repo_root, branch)

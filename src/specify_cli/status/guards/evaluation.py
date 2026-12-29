@@ -158,7 +158,7 @@ def evaluate(entry: GuardEntry, definition: GuardDefinition, inputs: GuardInputs
     builtin = BUILTINS.get(definition.builtin)
     if builtin is None:
         raise GuardBuiltinUnknownError(f"guard {definition.id!r} is implemented by {definition.implemented_by!r}, which is not a builtin this Core implements")
-    result, findings = builtin(inputs)
+    result, findings = builtin(dataclasses.replace(inputs, config=entry.config))
     return GuardOutcome(guard=entry.ref, result=result, findings=findings, blocking=entry.blocking, on_indeterminate=on_indeterminate)
 
 

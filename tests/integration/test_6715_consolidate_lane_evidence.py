@@ -1,27 +1,11 @@
-"""#6715: ``consolidate`` refuses an approved lanes/coord work package with no implementation or no independent review.
+"""#6715: a lanes/coord Mission whose work packages are implemented and independently reviewed consolidates clean.
 
-Background (#6715, P0). #5939 closed the hollow-approval hole for ``single_branch`` only. On a
-``lanes`` or ``coord`` Mission a work package that was claimed but never implemented (or was
-approved by its own implementer) still consolidated as ``done`` at exit 0 and printed the
-"Reconciliation verified" banner, with its owned deliverable absent from the target: the
-approved-bound check (#5668) finds nothing to bound on a lane that holds no content commit, and
-nothing else asked whether the owned files changed.
-
-The consolidate claim builder now runs one topology-neutral evidence axis
-(``consolidation/wp_evidence.py``) for every lane, code and planning alike:
-
-* :func:`test_hollow_and_self_approved_work_packages_are_refused` -- WP02 approved with no
-  change to its owned file (``IMPLEMENTATION_MISSING``), WP03 approved by its own implementer
-  (``REVIEW_NOT_INDEPENDENT``) and WP04, a planning-artifact work package, approved with no
-  change to its research file (``IMPLEMENTATION_MISSING``): consolidate exits non-zero before any
-  branch moves, never prints the banner, lands nothing ``done``.
-* :func:`test_real_work_with_independent_review_consolidates_clean` -- the positive control on
-  the same fixture shape: real owned-file commits (code lanes and the planning lane) and an
-  independent reviewer consolidate clean with every work package ``done``.
-
-The approvals that the fixture forces (``--force`` from ``in_review``) keep the approval stamp
-(a review claim precedes them), so the approved-bound check passes and the evidence axis is the
-one that refuses. Drives the REAL CLI end to end in an isolated HOME.
+:func:`test_real_work_with_independent_review_consolidates_clean` drives real owned-file commits
+(code lanes and the planning lane) and an independent reviewer end to end: every work package
+lands ``done``. Core's interim refusals of a hollow or self-approved work package at consolidate
+are retired for every definition (Operator ruling, 28 Dec 2026); the recorded lifecycle's guards
+decide at the move. The module's fixture (``setup_mission``, ``drive``) is shared by the #6715
+integration family. Drives the REAL CLI end to end in an isolated HOME.
 """
 
 from __future__ import annotations
@@ -35,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from tests._meta_write_support import accept_before_consolidate, record_fixture_acceptance
+from tests._meta_write_support import accept_before_consolidate
 from tests._support.mission_definition import supply_mission_types
 
 # Each case drives ~50 real CLI calls over four work packages; the default 240 s budget is too
@@ -202,37 +186,6 @@ def accept(mission: _Mission) -> None:
 
 def on_target(mission: _Mission, relpath: str) -> bool:
     return subprocess.run(["git", "cat-file", "-e", f"main:{relpath}"], cwd=mission.repo, capture_output=True).returncode == 0
-
-
-@pytest.mark.parametrize("topology", ["coord", "lanes"])
-def test_hollow_and_self_approved_work_packages_are_refused(tmp_path: Path, topology: str) -> None:
-    mission = setup_mission(tmp_path, topology)
-    research = f"kitty-specs/{mission.slug}/{_RESEARCH_FILE}"
-    drive(mission, "WP01", "T1", implementer="alice", reviewer="bob", owned_path="src/m1/real.py")
-    drive(mission, "WP02", "T2", implementer="claude", reviewer="bob", owned_path=None)
-    drive(mission, "WP03", "T3", implementer="claude", reviewer="claude", owned_path="src/m3/real.py")
-    drive(mission, "WP04", "T4", implementer="alice", reviewer="bob", owned_path=None)
-    before = lanes_of(mission)
-    assert all(before.get(wp) == "approved" for wp in ("WP01", "WP02", "WP03", "WP04")), f"fixture: every WP must reach approved; lanes={before}"
-    accept(mission)
-    record_fixture_acceptance(mission.repo, mission.slug)  # #8241: committed before the snapshot, so consolidate's helper call is a no-op
-    main_before = _git(mission.repo, "rev-parse", "main")
-
-    consolidated = _sk(mission, "consolidate", "--mission", mission.slug)
-    output = consolidated.stdout + consolidated.stderr
-
-    assert consolidated.returncode != 0, f"a hollow or self-approved WP must not consolidate. output:\n{output[-3000:]}"
-    assert _BANNER not in output, f"the integrity banner must never print on a refusal. output:\n{output[-3000:]}"
-    assert "IMPLEMENTATION_MISSING: WP02" in output, output[-3000:]
-    assert "REVIEW_NOT_INDEPENDENT: WP03" in output, output[-3000:]
-    assert "IMPLEMENTATION_MISSING: WP04" in output, output[-3000:]
-    assert "IMPLEMENTATION_MISSING: WP01" not in output and "REVIEW_NOT_INDEPENDENT: WP01" not in output, output[-3000:]
-    assert "SINGLE_BRANCH_" not in output, "lanes/coord refusals use the neutral codes"
-    after = lanes_of(mission)
-    assert not any(after.get(wp) == "done" for wp in ("WP01", "WP02", "WP03", "WP04")), f"nothing may land done; lanes={after}"
-    assert _git(mission.repo, "rev-parse", "main") == main_before, "the refusal happens before any branch moves"
-    assert not on_target(mission, "tools/check.sh")
-    assert not on_target(mission, research)
 
 
 @pytest.mark.parametrize("topology", ["coord", "lanes"])

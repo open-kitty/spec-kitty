@@ -51,7 +51,7 @@ _SEED_IDENTITY = "migration:backfill_runtime_state"
 def test_system_actor_has_exactly_the_four_written_keys() -> None:
     actor = build_system_actor("merge")
     assert set(actor) == _FOUR_KEYS
-    assert actor == {"tool": "merge", "role": "system", "profile": None, "model": None}
+    assert actor == {"tool": "merge", "role": "system", "profile": "system", "model": None}
 
 
 @pytest.mark.parametrize(
@@ -69,9 +69,10 @@ def test_system_actor_keeps_the_identity_whole(identity: str) -> None:
     assert build_system_actor(identity)["tool"] == identity
 
 
-def test_system_actor_never_carries_a_profile_or_model() -> None:
+def test_system_actor_records_the_system_placeholder_and_no_model() -> None:
+    """Every transition carries a profile (Operator ruling, 28 Dec 2026): a system write records ``system``; no model is invented."""
     actor = build_system_actor(_SEED_IDENTITY)
-    assert actor["profile"] is None
+    assert actor["profile"] == "system"
     assert actor["model"] is None
 
 
@@ -122,7 +123,8 @@ def test_five_key_system_actor_is_read_by_both_decoders() -> None:
     The system actor itself is still written with four keys (see the round trip
     above); writing ``profile_source`` is #6721.
     """
-    five_key = {**build_system_actor("merge"), "profile_source": None}
+    # A system actor as logs recorded it before the placeholder profile (profile null).
+    five_key = {"tool": "merge", "role": "system", "profile": None, "model": None, "profile_source": None}
     assert decode_actor(five_key) == five_key
     assert diary_decode_actor(five_key) == five_key
 

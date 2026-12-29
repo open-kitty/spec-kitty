@@ -33,8 +33,10 @@ from specify_cli.lanes.auto_rebase import attempt_auto_rebase
 from specify_cli.lanes.branch_naming import lane_branch_name
 from specify_cli.lanes.persistence import read_lanes_json
 from specify_cli.status import LANE_HEAD_KEY, LANE_HEAD_PRESYNC_KEY, ReviewResult, StatusEvent, TransitionRequest, read_events, review_presync_ref
+from specify_cli.status.actor import compose_status_actor
 from specify_cli.status.emit import emit_status_transition
 from tests.integration.coord_topology_fixture import FlatTopologyContext, _git, build_flat_topology_mission
+from tests.terminus.conftest import record_evidence_prerequisites
 
 pytestmark = [pytest.mark.git_repo]
 
@@ -44,6 +46,13 @@ _LANE_ID = "lane-a"
 _WP = "WP01"
 _SYNC_SOURCE = "kitty/coord-sync-source"
 _ABSENT_SHA = "f" * 40
+#: WP01's declared surface: the implementation-ready guard needs an owned-file change in its window.
+_OWNED_DIR = "src/wp01"
+
+#: The two actors as the CLI records them, in their roles with distinct profiles, so that
+#: ``review-independent`` (Open Packs v0.6.0: role, and profile or tool, differ) separates them.
+_IMPLEMENTER = compose_status_actor(role="implementer", tool="claude", binding=None, agent_profile="presync-implementer")
+_REVIEWER = compose_status_actor(role="reviewer", tool="claude", binding=None, agent_profile="presync-reviewer")
 
 
 def _is_bookkeeping(path: str) -> bool:
@@ -72,7 +81,7 @@ def _emit(
     to_lane: str,
     *,
     force: bool = False,
-    actor: str = "presync-implementer",
+    actor: dict[str, str | None] = _IMPLEMENTER,
     evidence: dict[str, object] | None = None,
     review_result: ReviewResult | None = None,
 ) -> StatusEvent:
@@ -97,14 +106,16 @@ def _approve(ctx: FlatTopologyContext) -> StatusEvent:
     return _emit(
         ctx,
         "approved",
-        actor="presync-reviewer",
+        actor=_REVIEWER,
         evidence={"review": {"reviewer": "reviewer-renata", "verdict": "approved", "reference": f"review-{_WP}"}},
         review_result=review,
     )
 
 
 def _commit_file(worktree: Path, name: str, text: str, message: str) -> str:
-    (worktree / name).write_text(text, encoding="utf-8")
+    path = worktree / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
     _git(worktree, "add", "-A")
     _git(worktree, "commit", "-q", "-m", message)
     return _git(worktree, "rev-parse", "HEAD")
@@ -139,6 +150,7 @@ def _build_scenario(tmp_path: Path, *, syncs: int = 1, implementer_commit_betwee
     repo = ctx.repo
     _git(repo, "rm", "-q", "--", str(ctx.status_events_path.relative_to(repo)))
     _git(repo, "commit", "-qm", "test: start WP01 with no status log")
+    record_evidence_prerequisites(repo, ctx.primary_feature_dir, globs=(f"{_OWNED_DIR}/**",))
     claim_base = _git(repo, "rev-parse", "main")
 
     origin = tmp_path / "origin.git"
@@ -154,7 +166,7 @@ def _build_scenario(tmp_path: Path, *, syncs: int = 1, implementer_commit_betwee
     _emit(ctx, "planned", force=True)
     _emit(ctx, "claimed")
     _emit(ctx, "in_progress")
-    implemented_tip = _commit_file(worktree, "impl.txt", "lane work\n", "feat: lane work")
+    implemented_tip = _commit_file(worktree, f"{_OWNED_DIR}/impl.txt", "lane work\n", "feat: lane work")
     _git(repo, "push", "-q", "origin", branch)
     _emit(ctx, "for_review", force=True)
 
@@ -165,13 +177,13 @@ def _build_scenario(tmp_path: Path, *, syncs: int = 1, implementer_commit_betwee
     for index in range(2, syncs + 1):
         if implementer_commit_between:
             # New implementer work on top of the sync merge, pushed: the record moves to it.
-            expected_presync = _commit_file(worktree, f"impl-{index}.txt", "more lane work\n", "feat: more lane work")
+            expected_presync = _commit_file(worktree, f"{_OWNED_DIR}/impl-{index}.txt", "more lane work\n", "feat: more lane work")
             _git(repo, "push", "-q", "origin", branch)
         # The coordination branch moves again (a parallel review), and the review claim syncs again (M2).
         _move_coordination(repo, tmp_path, f"coord-{index}")
         sync_merge = _review_sync(ctx, branch, worktree)
 
-    _emit(ctx, "in_review")
+    _emit(ctx, "in_review", actor=_REVIEWER)
     _approve(ctx)
 
     # The integrator clones origin: the lane is at X, and M never left the reviewer's clone.
@@ -313,7 +325,7 @@ def test_a_rewritten_lane_keeps_the_rewritten_remedy_without_a_push(scenario: _S
     worktree = scenario.integrator.parent / "integrator-lane"
     _git(scenario.integrator, "worktree", "add", "-q", str(worktree), scenario.branch)
     _git(worktree, "reset", "-q", "--hard", scenario.claim_base)
-    _commit_file(worktree, "impl.txt", "rewritten lane work\n", "feat: rewritten lane work")
+    _commit_file(worktree, f"{_OWNED_DIR}/impl.txt", "rewritten lane work\n", "feat: rewritten lane work")
 
     refusal = _check(scenario, scenario.events)
 

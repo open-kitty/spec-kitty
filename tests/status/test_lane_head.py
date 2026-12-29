@@ -116,7 +116,8 @@ def test_read_lane_head_none_when_wp_not_in_manifest(flat_mission: FlatTopologyC
     assert read_lane_head(repo_root=flat_mission.repo, mission_slug=flat_mission.slug, wp_id="WP99").sha is None
 
 
-def test_read_lane_head_none_for_planning_lane(flat_mission: FlatTopologyContext) -> None:
+def test_read_lane_head_stamps_a_planning_lane_at_its_write_branch(flat_mission: FlatTopologyContext) -> None:
+    """FR-022 (Operator ruling, 28 Dec 2026): the planning lane is stamped at its write branch (the target here)."""
     manifest = LanesManifest(
         version=1,
         mission_slug=flat_mission.slug,
@@ -138,7 +139,8 @@ def test_read_lane_head_none_for_planning_lane(flat_mission: FlatTopologyContext
     )
     write_lanes_json(flat_mission.primary_feature_dir, manifest)
 
-    assert read_lane_head(repo_root=flat_mission.repo, mission_slug=flat_mission.slug, wp_id="WP01").sha is None
+    target_head = subprocess.run(["git", "-C", str(flat_mission.repo), "rev-parse", "refs/heads/main"], check=True, capture_output=True, text=True).stdout.strip()
+    assert read_lane_head(repo_root=flat_mission.repo, mission_slug=flat_mission.slug, wp_id="WP01").sha == target_head
 
 
 def test_read_lane_head_none_when_branch_missing(flat_mission: FlatTopologyContext) -> None:

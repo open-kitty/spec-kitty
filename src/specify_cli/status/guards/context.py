@@ -19,8 +19,10 @@ specific to a Mission Type, C-004) and from the Mission's recorded copy
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
+
+from specify_cli.status.models import parse_agent_boundary_string, recorded_profile
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -41,6 +43,85 @@ class TransitionEdge:
     source: str
     target: str
     event: str | None = None
+
+
+#: The actor dimensions a separation rule compares (packs contract 0.1.0-rc.8, ``builtin:review-independent``).
+ACTOR_DIMENSIONS: tuple[str, ...] = ("role", "profile", "tool")
+#: ``profile_source`` of a profile filled from the work package's frontmatter: planned, never proven (#6400, FR-013).
+_PLANNED_PROFILE_SOURCE = "wp_frontmatter"
+
+
+@dataclass(frozen=True)
+class ActorDimensions:
+    """The ``role``, ``profile`` and ``tool`` recorded on the actor of a transition; ``None`` when not recorded.
+
+    Read from the recorded actor as written: a structured actor's keys, or a compact
+    ``tool:model:profile:role`` string's segments. Nothing is inferred; an empty value is
+    not recorded, and a profile filled from the work package's frontmatter
+    (``profile_source: wp_frontmatter``) is planned, not recorded, so it is left out. So is a
+    placeholder profile (``system``, ``unknown``: ``models.PLACEHOLDER_PROFILES``): it never
+    separates two actors, so an approving review needs an explicitly described profile.
+    """
+
+    role: str | None = None
+    profile: str | None = None
+    tool: str | None = None
+
+    @classmethod
+    def of(cls, actor: object) -> ActorDimensions:
+        """The dimensions recorded on *actor* (a structured dict, a compact string, or ``None``)."""
+        if isinstance(actor, Mapping):
+            planned = actor.get("profile_source") == _PLANNED_PROFILE_SOURCE
+            return cls(
+                role=_recorded(actor.get("role")),
+                profile=None if planned else recorded_profile(actor.get("profile")),
+                tool=_recorded(actor.get("tool")),
+            )
+        text = str(actor).strip() if actor is not None else ""
+        if not text:
+            return cls()
+        try:
+            tool, _model, profile, role = parse_agent_boundary_string(text)
+        except ValueError:
+            return cls(tool=text)
+        return cls(role=role, profile=recorded_profile(profile), tool=tool)
+
+    def value(self, dimension: str) -> str | None:
+        """The recorded value of *dimension* (one of :data:`ACTOR_DIMENSIONS`)."""
+        recorded: str | None = getattr(self, dimension)
+        return recorded
+
+
+def _recorded(value: object) -> str | None:
+    text = str(value).strip() if value is not None else ""
+    return text or None
+
+
+@dataclass(frozen=True)
+class RecordedAct:
+    """One recorded transition of the subject, as a history-reading guard sees it.
+
+    ``event`` is the lifecycle event the move was taken on, the default applied (``next``),
+    or ``None`` when the move is not one of the lifecycle's transitions (the seed into its
+    initial state, an attestation's self-transition): such a move names no reviewer or
+    implementer and restarts nothing.
+    """
+
+    event: str | None
+    actor: ActorDimensions
+
+
+@dataclass(frozen=True)
+class OwnedChangeEvidence:
+    """Whether the Work Package's work window holds a change to its ``owned_files``, read before the move is decided.
+
+    ``code`` is ``None`` when it does; otherwise the evidence code that refuses it
+    (``IMPLEMENTATION_MISSING``, ``IMPLEMENTATION_UNREADABLE``, ``EVIDENCE_WINDOW_UNCOMPUTABLE``,
+    ``OWNERSHIP_UNRESOLVED`` or a ``single_branch`` alias of one), and ``detail`` says what was read.
+    """
+
+    code: str | None
+    detail: str = ""
 
 
 @dataclass(frozen=True)
@@ -81,6 +162,15 @@ class GuardInputs:
     definition: MissionDefinition | None = None
     #: The asset guards of this edge, run before the move was decided, by guard id; ``None`` when none was run.
     asset_verdicts: Mapping[str, AssetVerdict] | None = None
+    #: The Work Package's recorded transitions in recorded order, the move being decided not included;
+    #: ``None`` when the caller did not read them (a history-reading guard cannot then be evaluated).
+    history: tuple[RecordedAct, ...] | None = None
+    #: The dimensions of the actor taking the move being decided.
+    actor_dimensions: ActorDimensions | None = None
+    #: The Work Package's owned-file evidence (``implementation-ready``); ``None`` when the caller read none.
+    owned_change: OwnedChangeEvidence | None = None
+    #: The ``config`` of the guard entry being evaluated (set by ``evaluation.evaluate``; empty when it states none).
+    config: Mapping[str, Any] = field(default_factory=dict)
 
     def parameters(self) -> dict[str, str]:
         """The guard/1 ``parameters``: Core's generic execution facts this caller holds, as strings."""
@@ -93,7 +183,7 @@ class GuardInputs:
         return {key: str(value) for key, value in facts.items() if value is not None and str(value)}
 
 
-__all__ = ["GuardInputs", "TransitionEdge"]
+__all__ = ["ACTOR_DIMENSIONS", "ActorDimensions", "GuardInputs", "OwnedChangeEvidence", "RecordedAct", "TransitionEdge"]
 
 
 #: Where ``move-task`` records the pre-review gate's result on the move to review (``policy_metadata``).

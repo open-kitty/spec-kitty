@@ -705,7 +705,7 @@ def _todays_bound_text(mission: cs.ShapeMission, built: _Built) -> str | None:
     repo, feature_dir, manifest = mission.repo, built.inputs.status_dir, built.manifest
     work_packages = materialize_snapshot(feature_dir).work_packages or {}
     excluded = frozenset(built.inputs.excluded_canceled_wp_ids)
-    events = _ClaimEventLog(feature_dir).read()
+    events = _ClaimEventLog(feature_dir, manifest).read()
     require(events is not None, "the status log must be readable")
     lanes = _bound_lanes(manifest, work_packages, excluded)
     stamps = approval_stamp_anchors(events or [], lanes, work_packages, excluded)

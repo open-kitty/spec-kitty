@@ -860,13 +860,14 @@ def _guard_lifecycle_edge(req: MoveTaskRequest) -> RefuseExit1 | None:
     refused move writes nothing, and before :func:`build_transition_plan` adds the
     wire contract's force to a rollback, which must not bridge a missing edge. A
     Mission without a recorded lifecycle (``req.lifecycle`` ``None``, or the
-    incumbent machine) is left to the transition pipeline, as before; so is a
-    ``--force`` move, which bridges a missing edge as it always has.
+    incumbent machine) is left to the transition pipeline, as before. A ``--force``
+    move is held to the same edges: force bridges the guards of a declared edge,
+    never the edge (FR-009).
     """
     from runtime.next.lifecycle_definition import LegacyLifecycle  # noqa: PLC0415 -- the runtime package loads this one
 
     lifecycle = req.lifecycle
-    if req.force or lifecycle is None or isinstance(lifecycle, LegacyLifecycle):
+    if lifecycle is None or isinstance(lifecycle, LegacyLifecycle):
         return None
     source = resolve_lane_alias(req.old_lane)
     if resolve_lane_alias(req.target_lane) == source:
@@ -878,7 +879,7 @@ def _guard_lifecycle_edge(req: MoveTaskRequest) -> RefuseExit1 | None:
                 f"Cannot move {req.task_id} from '{source}' to '{target}': {source} -> {target} is not an edge of this "
                 f"Mission's lifecycle {lifecycle.id!r} (recorded in its mission-type definition). Moves from '{source}': {onward}."
             )
-        if not _is_backward_transition(source, target) and not _events_records_unforced(source, target):
+        if not req.force and not _is_backward_transition(source, target) and not _events_records_unforced(source, target):
             return RefuseExit1(
                 f"Cannot move {req.task_id} from '{source}' to '{target}': LIFECYCLE_NOT_RECORDABLE: the lifecycle "
                 f"{lifecycle.id!r} declares {source} -> {target}, but this Core's status log (Events 12) cannot record "
@@ -925,7 +926,15 @@ def _guard_done_exit(req: MoveTaskRequest) -> RefuseExit1 | None:
     Planned carve-out: a ``done -> planned`` move without usable feedback is
     left to :func:`_guard_feedback_file` and :func:`_guard_planned_rollback`,
     whose texts (spec-kitty#4689) stay byte-stable.
+
+    A Mission with a recorded lifecycle is left to :func:`_guard_lifecycle_edge`: ``done``
+    has no exit there, forced or not (FR-009, DM 01MASVE6ABTG14NRCDNFDK1V94), so this
+    refusal's forced command would itself be refused.
     """
+    from runtime.next.lifecycle_definition import LegacyLifecycle  # noqa: PLC0415 -- the runtime package loads this one
+
+    if req.lifecycle is not None and not isinstance(req.lifecycle, LegacyLifecycle):
+        return None
     if req.force or resolve_lane_alias(req.old_lane) != Lane.DONE:
         return None
     target = resolve_lane_alias(req.target_lane)

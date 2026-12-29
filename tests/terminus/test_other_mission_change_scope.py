@@ -23,6 +23,7 @@ from specify_cli.lanes.models import LanesManifest
 from specify_cli.lanes.worktree_allocator import allocate_lane_worktree
 from tests.terminus.approved_lane_route_support import (
     IMPLEMENTER,
+    IMPLEMENTER_ACTOR,
     LANE_A,
     LANE_B,
     RouteMission,
@@ -84,9 +85,9 @@ def _implement_with_cross_mission_edit(
     """WP01: its own code, then a rewrite of another Mission's spec (an agent's repo-wide term rename)."""
     mission = route_mission
     for lane in ("planned", "claimed"):
-        transition(mission, "WP01", lane, actor=IMPLEMENTER)  # type: ignore[arg-type]
+        transition(mission, "WP01", lane, actor=IMPLEMENTER_ACTOR)  # type: ignore[arg-type]
     checkout, branch = allocate_lane_worktree(mission.repo, mission.slug, "WP01", manifest)  # type: ignore[attr-defined]
-    transition(mission, "WP01", "in_progress", actor=IMPLEMENTER)  # type: ignore[arg-type]
+    transition(mission, "WP01", "in_progress", actor=IMPLEMENTER_ACTOR)  # type: ignore[arg-type]
     _commit_file(checkout, OWN_CODE, "WIDGET = 'doohickey'\n", "feat: WP01 renames the widget")
     _commit_file(checkout, edit_path, edit_text, "docs: rename the widget everywhere")
     approve_through_shell(mission, "WP01", reference="review-WP01")  # type: ignore[arg-type]

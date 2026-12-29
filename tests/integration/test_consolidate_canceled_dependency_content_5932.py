@@ -35,6 +35,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from tests._meta_write_support import record_fixture_acceptance
 from tests._support.mission_definition import supply_mission_types
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -178,7 +179,9 @@ def test_consolidate_must_not_ship_rejected_then_canceled_dependency_content(tmp
         )
 
     def approve(wp: str) -> None:
-        _sk(repo, env, "agent", "action", "review", wp, "--mission", slug, "--agent", "claude")
+        # The reviewer rev1 claims the review it decides (review-independent separates it from the
+        # implementer claude by role and tool).
+        _sk(repo, env, "agent", "action", "review", wp, "--mission", slug, "--agent", "rev1")
         _sk(
             repo,
             env,
@@ -222,7 +225,10 @@ def test_consolidate_must_not_ship_rejected_then_canceled_dependency_content(tmp
     )
     _sk(repo, env, "agent", "tasks", "move-task", "WP01", "--to", "canceled", "--mission", slug, "--note", "rejected in review; dropping alpha", "--json")
 
-    # WP02 handed back for rework; its implementer edits alpha in lane-b (append only).
+    # WP02 handed back for rework: rev1 claims the review and requests changes with its feedback
+    # (in_review -> in_progress, the declared rejection); its implementer then edits alpha in lane-b
+    # (append only) and resubmits.
+    _sk(repo, env, "agent", "action", "review", "WP02", "--mission", slug, "--agent", "rev1")
     _sk(
         repo,
         env,
@@ -231,12 +237,12 @@ def test_consolidate_must_not_ship_rejected_then_canceled_dependency_content(tmp
         "move-task",
         "WP02",
         "--to",
-        "planned",
+        "in_progress",
         "--mission",
         slug,
         "--review-feedback-file",
         str(tmp_path / "feedback.md"),
-        "--reviewer",
+        "--agent",
         "rev1",
         "--json",
     )
@@ -245,7 +251,6 @@ def test_consolidate_must_not_ship_rejected_then_canceled_dependency_content(tmp
         fh.write("EXTRA = 2\n")
     _git(wt_b, "add", "-A")
     _git(wt_b, "commit", "-qm", "WP02: adjust alpha (touch)")
-    _sk(repo, env, "agent", "action", "implement", "WP02", "--mission", slug, "--agent", "claude")
     _sk(repo, env, "agent", "tasks", "mark-status", "T002", "--status", "done", "--mission", slug)
     _sk(
         repo,
@@ -269,6 +274,8 @@ def test_consolidate_must_not_ship_rejected_then_canceled_dependency_content(tmp
     for lock in repo.glob(".worktrees/*/.spec-kitty"):
         subprocess.run(["rm", "-rf", str(lock)], check=True)
 
+    # #8241: consolidate refuses a Mission with no recorded acceptance before it judges any content.
+    record_fixture_acceptance(repo, slug)
     consolidated = _sk(repo, env, "consolidate", "--mission", slug, "--strategy", "squash")
 
     # Fixture invariant: the scenario reached consolidate (not a setup abort upstream).

@@ -1,4 +1,4 @@
-"""Core evaluates the six contract builtins and decides a move from their outcomes (WP03, FR-004).
+"""Core evaluates the contract builtins and decides a move from their outcomes (WP03, FR-004).
 
 Each builtin is exercised through :func:`evaluate`, with a passing and a failing
 case. Where a builtin stands in for one of today's ``WPState.guard_for`` checks, a

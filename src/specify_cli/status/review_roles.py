@@ -469,9 +469,10 @@ def profileless_claim_warning(event: StatusEvent | None) -> str | None:
 def profileless_identity_warning(wp_id: str, actor: object) -> str | None:
     """The warning for an implementer identity that is the tool alone, or ``None`` (#7712).
 
-    Such an implementer is provably independent of no other identity of its tool (ruling R1),
-    so ``accept`` and ``consolidate`` refuse every same-tool approval. The line names that
-    refusal and the remedy. A placeholder or a migration seed names no implementer and gets none.
+    Such an implementer is provably independent of no other identity of its tool (ruling R1): a
+    profile or model recorded on one side only never separates two identities. The line says so
+    without naming what checks it (the recorded lifecycle's guards decide), and gives the remedy.
+    A placeholder or a migration seed names no implementer and gets none.
     """
     if not is_participant(actor):
         return None
@@ -482,11 +483,10 @@ def profileless_identity_warning(wp_id: str, actor: object) -> str | None:
     if not tool or model or profile:
         return None
     return (
-        f"Warning: {wp_id} was claimed as '{tool}' with no profile or model recorded, so `spec-kitty accept` and "
-        f"`spec-kitty consolidate` will refuse an approval by another '{tool}' identity with REVIEW_NOT_INDEPENDENT "
-        "(SINGLE_BRANCH_REVIEW_NOT_INDEPENDENT on a single_branch Mission). Record your identity: claim with "
-        f"--agent {tool}:<model>:<profile> (or --profile <profile>), or submit with "
-        f"`spec-kitty agent tasks move-task {wp_id} --to for_review --agent {tool}::<profile>`."
+        f"Warning: {wp_id} was claimed as '{tool}' with no profile or model recorded, so no approval by another '{tool}' "
+        f"identity can be shown to be independent of this implementer: a profile or model recorded on one side only never "
+        f"separates them. Record your identity: claim with --agent {tool}:<model>:<profile> (or --profile <profile>), or "
+        f"submit with `spec-kitty agent tasks move-task {wp_id} --to for_review --agent {tool}::<profile>`."
     )
 
 

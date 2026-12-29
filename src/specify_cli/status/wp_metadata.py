@@ -15,7 +15,8 @@ from __future__ import annotations
 import logging
 import re
 from pathlib import Path
-from typing import Any, ClassVar
+from enum import StrEnum
+from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -546,8 +547,18 @@ class WPMetadata(BaseModel):
         for key in kwargs:
             if key not in known:
                 raise TypeError(f"update() got an unexpected keyword argument {key!r}")
-        merged = self.model_dump() | kwargs
+        # Unset fields stay unset: a default must not read as authored (``owned_files_declaration``).
+        merged = self.model_dump(exclude_unset=True) | kwargs
         return type(self).model_validate(merged)
+
+    def to_frontmatter(self, *, mode: Literal["json", "python"] = "python") -> dict[str, Any]:
+        """The frontmatter mapping a writer puts on disk: the set values and the defaults, without ``None``.
+
+        An ``owned_files`` the author never wrote is left out. Its ``[]`` default on disk would read
+        as the declaration that the work package owes no implementation (:func:`owned_files_declaration`).
+        """
+        undeclared = {"owned_files"} - self.model_fields_set
+        return self.model_dump(mode=mode, exclude_none=True, exclude=undeclared)
 
     def builder(self) -> _Builder:
         """Return a fluent :class:`_Builder` for multi-step composition.
@@ -614,7 +625,8 @@ class _Builder:
             base_deps = list(merged.get("dependencies", self._source.dependencies))
             merged["dependencies"] = base_deps + list(self._dep_appends)
 
-        base_data = self._source.model_dump()
+        # Unset fields stay unset, as in ``WPMetadata.update``.
+        base_data = self._source.model_dump(exclude_unset=True)
         base_data.update(merged)
         return WPMetadata.model_validate(base_data)
 
@@ -650,6 +662,27 @@ def _resolve_runtime_fields_from_snapshot(path: Path, metadata: WPMetadata) -> W
         agent=wp_state.get("agent"),
         assignee=wp_state.get("assignee"),
     )
+
+
+class OwnedFilesDeclaration(StrEnum):
+    """What a work package's task file says about ``owned_files`` (Operator ruling, 28 Dec 2026; Open Packs #553).
+
+    ``DECLARED_PATHS``: the key is present with at least one pattern. ``DECLARED_NONE``: the key is
+    present as an empty list, the author's declaration that the work package owes no implementation.
+    ``ABSENT``: the key is not written; it declares nothing (``WPMetadata.owned_files`` then reads
+    ``[]`` by default, which is not the declaration). An unreadable task file never gets this far.
+    """
+
+    DECLARED_PATHS = "declared_paths"
+    DECLARED_NONE = "declared_none"
+    ABSENT = "absent"
+
+
+def owned_files_declaration(metadata: WPMetadata) -> OwnedFilesDeclaration:
+    """The one reading of *metadata*'s ``owned_files`` declaration (a list value present, empty, or the key absent)."""
+    if "owned_files" not in metadata.model_fields_set:
+        return OwnedFilesDeclaration.ABSENT
+    return OwnedFilesDeclaration.DECLARED_PATHS if metadata.owned_files else OwnedFilesDeclaration.DECLARED_NONE
 
 
 def read_authored_wp_frontmatter(path: Path) -> tuple[WPMetadata, str]:
@@ -746,6 +779,8 @@ def wp_task_files(tasks_dir: Path) -> list[Path]:
 
 
 __all__ = [
+    "OwnedFilesDeclaration",
+    "owned_files_declaration",
     "WPMetadata",
     "coerce_legacy_dependencies",
     "read_authored_wp_frontmatter",

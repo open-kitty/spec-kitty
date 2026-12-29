@@ -24,7 +24,7 @@ refuses by name what this Core cannot execute, creating nothing:
   or an ``initial`` other than the one Events 12 seeds, both read from the installed
   package's public API at run time. An edge Events 12 cannot record unforced is
   refused at the move, by ``move-task`` (Operator ruling, 25 Dec 2026).
-* ``GUARD_BUILTIN_UNKNOWN``: a ``builtin:`` outside the six of ``guard.schema.json``.
+* ``GUARD_BUILTIN_UNKNOWN``: a ``builtin:`` outside the seven of ``guard.schema.json``.
 * ``GUARD_ASSET_MALFORMED`` (FR-006): an ``asset:`` guard whose asset the definition
   carries but whose ``executable`` this Core cannot run as declared (a runtime it does
   not know, a ``min_version`` that is not a version, an ``entry`` outside ``assets/``,
@@ -36,7 +36,11 @@ refuses by name what this Core cannot execute, creating nothing:
   ``transition-context-complete`` or ``review-ref``; an asset guard may guard one.
 * ``GUARD_CONFIG_INVALID``: an entry's ``config`` that its guard's ``config_schema``
   rejects, a ``config`` for a guard that declares none, or a ``config_schema`` that
-  is not a valid, reference-free JSON Schema with RE2-compatible patterns.
+  is not a valid, reference-free JSON Schema with RE2-compatible patterns. A guard
+  implemented by ``builtin:review-independent`` declares no ``config_schema``: every
+  entry naming it states a ``config`` that the packs contract's schema accepts
+  (:data:`REVIEW_INDEPENDENT_CONFIG_SCHEMA`) and names only events the lifecycle's
+  transitions are taken on (``next`` always allowed).
 * ``LIFECYCLE_REFERENCE_UNRESOLVED``: a lifecycle or guard reference with no file,
   one bare id named by two packs, or moves and completion conditions with no
   lifecycle to name.
@@ -118,8 +122,44 @@ ASSET_EXECUTABLE_FIELDS: frozenset[str] = frozenset({"runtime", "min_version", "
 ASSET_RUNTIMES: frozenset[str] = frozenset({"python"})
 #: The closed list of built-in guards ``guard.schema.json`` names; Core implements these and no others.
 BUILTIN_GUARDS: frozenset[str] = frozenset(
-    {"transition-context-complete", "dependency-ready", "implementation-ready", "review-approved", "review-ref", "spec-kitty-pre-review"}
+    {
+        "transition-context-complete",
+        "dependency-ready",
+        "implementation-ready",
+        "review-approved",
+        "review-independent",
+        "review-ref",
+        "spec-kitty-pre-review",
+    }
 )
+#: The built-in whose config schema is the packs contract's, not its guard file's (packs contract 0.1.0-rc.8).
+REVIEW_INDEPENDENT = "review-independent"
+#: The event-naming keys of a ``builtin:review-independent`` config.
+REVIEW_INDEPENDENT_EVENT_KEYS: tuple[str, ...] = ("reviewer_events", "implementer_events", "since_events")
+_EVENT_NAME_SCHEMA: Mapping[str, Any] = {
+    "type": "string",
+    "pattern": "^[a-z][a-z0-9_-]*$",
+    "not": {"enum": ["y", "n", "yes", "no", "on", "off", "true", "false", "null"]},
+}
+_EVENT_LIST_SCHEMA: Mapping[str, Any] = {"type": "array", "minItems": 1, "uniqueItems": True, "items": _EVENT_NAME_SCHEMA}
+#: ``interfaces/builtin-review-independent.config.schema.json`` of the packs contract 0.1.0-rc.8, its
+#: descriptions left out (``tests/next/test_lifecycle_definition.py`` checks it against the vendored copy).
+REVIEW_INDEPENDENT_CONFIG_SCHEMA: Mapping[str, Any] = {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["separation", "reviewer_events", "implementer_events"],
+    "properties": {
+        "separation": {
+            "type": "array",
+            "minItems": 1,
+            "items": {"type": "array", "minItems": 1, "uniqueItems": True, "items": {"enum": ["role", "profile", "tool"]}},
+        },
+        "reviewer_events": _EVENT_LIST_SCHEMA,
+        "implementer_events": _EVENT_LIST_SCHEMA,
+        "since_events": _EVENT_LIST_SCHEMA,
+    },
+}
 #: The built-ins a step (Mission-level) transition may carry; the rest judge a Work Package.
 STEP_TRANSITION_BUILTINS: frozenset[str] = frozenset({"transition-context-complete", "review-ref"})
 ON_INDETERMINATE_VALUES: frozenset[str] = frozenset({"block", "pass"})
@@ -485,6 +525,11 @@ class DefinitionResolver:
         self.reader.closed(limits, GUARD_LIMITS_FIELDS, f"{at}, limits")
         _check_limits(self.reader, limits, f"{at}, limits")
         config_schema = data.get("config_schema")
+        if config_schema is not None and implemented_by == f"builtin:{REVIEW_INDEPENDENT}":
+            raise GuardConfigInvalidError(
+                f"{self.name}: {relative}: a guard implemented by builtin:{REVIEW_INDEPENDENT} declares no 'config_schema'; "
+                "its config schema is the packs contract's"
+            )
         if config_schema is not None:
             config_schema = dict(self.reader.mapping(config_schema, f"{at}, config_schema"))
             _check_config_schema(config_schema, f"{self.name}: {relative}")
@@ -519,6 +564,10 @@ class DefinitionResolver:
         lifecycle = self._read_lifecycle(bare, relative)
         added = self._added_guards(declared, where)
         edges = merge_add_guards(lifecycle.edges, added, f"{self.name}: {where}, add_guards")
+        events = lifecycle_events(lifecycle)
+        for index, (_, entries) in enumerate(added):
+            for entry in entries:
+                _check_config_events(entry, self.guards[entry.ref], events, f"{self.name}: {where}, add_guards[{index}]")
         names = {entry.ref for edge in edges.values() for entry in edge.guards}
         return RecordedLifecycle(
             id=lifecycle.id,
@@ -564,6 +613,7 @@ class DefinitionResolver:
         check_recordable(lifecycle, f"{self.name}: {at}")
         for entry, reference, where in named_guards:
             _check_config(entry, self.guard(reference, where), f"{self.name}: {where}")
+            _check_config_events(entry, self.guards[entry.ref], lifecycle_events(lifecycle), f"{self.name}: {where}")
         return lifecycle
 
     def _states(self, data: Mapping[str, Any], at: str) -> tuple[LifecycleState, ...]:
@@ -835,16 +885,39 @@ def _walk(node: object) -> Iterable[tuple[str, object]]:
 
 
 def _check_config(entry: GuardEntry, guard: GuardDefinition, named: str) -> None:
-    if guard.config_schema is None:
+    schema = REVIEW_INDEPENDENT_CONFIG_SCHEMA if guard.implemented_by == f"builtin:{REVIEW_INDEPENDENT}" else guard.config_schema
+    if schema is None:
         if entry.config:
             raise GuardConfigInvalidError(f"{named}: the guard {guard.id!r} declares no config_schema, so its 'config' cannot be checked")
         return
     import jsonschema  # deferred, as in _check_config_schema
 
-    errors = sorted(jsonschema.Draft202012Validator(dict(guard.config_schema)).iter_errors(dict(entry.config)), key=lambda error: list(error.path))
+    errors = sorted(jsonschema.Draft202012Validator(dict(schema)).iter_errors(dict(entry.config)), key=lambda error: list(error.path))
     if errors:
         problems = "; ".join(error.message for error in errors)
         raise GuardConfigInvalidError(f"{named}: the 'config' of the guard {guard.id!r} does not match its config_schema: {problems}")
+
+
+def lifecycle_events(lifecycle: RecordedLifecycle) -> frozenset[str]:
+    """The events the lifecycle's transitions are taken on, the default applied (``next``)."""
+    return frozenset(edge.event or DEFAULT_EVENT for edge in lifecycle.edges.values())
+
+
+def _check_config_events(entry: GuardEntry, guard: GuardDefinition, events: frozenset[str], named: str) -> None:
+    """A ``builtin:review-independent`` entry names only events the lifecycle's transitions are taken on (``next`` always allowed).
+
+    A misspelled implementer event would drop implementers silently and let a hand-off pass (packs contract 0.1.0-rc.8).
+    """
+    if guard.implemented_by != f"builtin:{REVIEW_INDEPENDENT}":
+        return
+    known = events | {DEFAULT_EVENT}
+    for key in REVIEW_INDEPENDENT_EVENT_KEYS:
+        unknown = [event for event in entry.config.get(key, ()) if event not in known]
+        if unknown:
+            raise GuardConfigInvalidError(
+                f"{named}: the 'config' of the guard {guard.id!r} names {key} {', '.join(map(repr, unknown))}, which no transition "
+                f"of the lifecycle is taken on ({', '.join(sorted(known))})"
+            )
 
 
 # ---------------------------------------------------------------------------

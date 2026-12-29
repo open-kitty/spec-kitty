@@ -45,6 +45,7 @@ from specify_cli.review.cycle import (
     next_review_feedback_source_path,
 )
 from specify_cli.status import TransitionRequest
+from specify_cli.status.reducer import materialize
 from tests._factories import make_mission
 from tests._factories.coord_mission import make_fork_fixture
 
@@ -108,19 +109,24 @@ def _unmaterialize_coord_worktree(repo: Path, mission_slug: str, mid8: str) -> P
 
 
 def _seed_in_review(repo: Path, mission_slug: str, status_dir: Path) -> None:
-    request = TransitionRequest(
-        feature_dir=status_dir,
-        mission_slug=mission_slug,
-        repo_root=repo,
-        wp_id=_WP_ID,
-        to_lane="in_review",
-        actor="wp08-seed",
-        force=True,
-        reason="seed reviewable state",
-        execution_mode="worktree",
-    )
-    result = default_ports().coord.commit_status(request, capability=GuardCapability.STANDARD)
-    assert result.event is not None and result.event.to_lane.value == "in_review"
+    """Walk the lifecycle's declared edges into ``in_review``; force bridges their guards, never an edge (FR-009)."""
+    path = ("planned", "claimed", "in_progress", "for_review", "in_review")
+    held = materialize(status_dir).work_packages.get(_WP_ID)
+    start = path.index(str(held["lane"])) + 1 if held and str(held["lane"]) in path else 0
+    for lane in path[start:]:
+        request = TransitionRequest(
+            feature_dir=status_dir,
+            mission_slug=mission_slug,
+            repo_root=repo,
+            wp_id=_WP_ID,
+            to_lane=lane,
+            actor="wp08-seed",
+            force=True,
+            reason="seed reviewable state",
+            execution_mode="worktree",
+        )
+        result = default_ports().coord.commit_status(request, capability=GuardCapability.STANDARD)
+        assert result.event is not None and result.event.to_lane.value == lane
 
 
 def _build_coord_fixture(tmp_path: Path) -> tuple[Path, str]:

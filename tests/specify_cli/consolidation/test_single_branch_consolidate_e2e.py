@@ -18,6 +18,7 @@ from specify_cli.consolidation.config import MergeStrategy
 from specify_cli.consolidation.executor import _run_lane_based_consolidation
 from specify_cli.status.emit import emit_status_transition
 from specify_cli.status import ReviewResult
+from specify_cli.status.actor import compose_status_actor
 from typer.testing import CliRunner
 
 from specify_cli import app as root_app
@@ -27,6 +28,11 @@ from tests._meta_write_support import record_fixture_acceptance
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
 runner = CliRunner()
+
+#: The two actors in their roles, on different tools, so the recorded lifecycle's
+#: ``review-independent`` guard (Open Packs v0.6.0: role, and profile or tool, differ) separates them.
+_IMPLEMENTER = compose_status_actor(role="implementer", tool="wp08-impl", binding=None)
+_REVIEWER = compose_status_actor(role="reviewer", tool="wp08-e2e", binding=None)
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -40,26 +46,29 @@ def _branch_exists(repo: Path, branch: str) -> bool:
 def _approved_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, **create_overrides: object) -> tuple[Path, str, str]:
     repo, slug, minted, feature_dir = _finalized_protected_mission(tmp_path, monkeypatch, name, **create_overrides)
     # Pass --actor so the implementing claim records a real implementer identity (not the generic
-    # `implement-command` placeholder): the #5939 strict independence axis then confirms the review
-    # is independent (implementer `wp08-impl` != approver `wp08-e2e`), as real `--agent` usage does.
+    # `implement-command` placeholder): the approving move's review-independent guard then separates
+    # the implementer (`wp08-impl`) from the reviewer (`wp08-e2e`), as real `--agent` usage does.
     implement = runner.invoke(root_app, ["implement", "WP01", "--mission", slug, "--actor", "wp08-impl", "--json"])
     assert implement.exit_code == 0, implement.output
     (repo / "src" / "wp01.py").write_text("VALUE = 100\n", encoding="utf-8")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-m", "feat(WP01): deliverable")
+    # The approving move's implementation-ready guard reads the subtasks as recorded, so T001 is marked done.
+    mark = runner.invoke(root_app, ["agent", "tasks", "mark-status", "T001", "--status", "done", "--mission", slug, "--json"])
+    assert mark.exit_code == 0, mark.output
     # #7283: a minted single_branch Mission's approved claim is bounded by the approval stamp, so the
     # seed records a real review approval (unforced review claim + approved review_result), which the
     # status pipeline stamps with the Mission branch head. A forced seed carries no stamp and is
     # refused (APPROVAL_STAMP_MISSING), which is the replaced behaviour this fixture used to rely on.
-    emit_status_transition(feature_dir=feature_dir, mission_slug=slug, wp_id="WP01", to_lane="for_review", actor="wp08-e2e", force=True, reason="e2e seed")
-    emit_status_transition(feature_dir=feature_dir, mission_slug=slug, wp_id="WP01", to_lane="in_review", actor="wp08-e2e", reason="e2e review claim")
+    emit_status_transition(feature_dir=feature_dir, mission_slug=slug, wp_id="WP01", to_lane="for_review", actor=_IMPLEMENTER, force=True, reason="e2e seed")
+    emit_status_transition(feature_dir=feature_dir, mission_slug=slug, wp_id="WP01", to_lane="in_review", actor=_REVIEWER, reason="e2e review claim")
     review = {"reviewer": "wp08-e2e", "verdict": "approved", "reference": "review-WP01"}
     emit_status_transition(
         feature_dir=feature_dir,
         mission_slug=slug,
         wp_id="WP01",
         to_lane="approved",
-        actor="wp08-e2e",
+        actor=_REVIEWER,
         evidence={"review": review},
         review_result=ReviewResult(**review),
     )

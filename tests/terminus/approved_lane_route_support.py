@@ -65,7 +65,7 @@ from specify_cli.lanes.worktree_allocator import allocate_lane_worktree
 from specify_cli.status import StatusEvent, read_status_events, resolve_status_read
 from specify_cli.status.models import ReviewResult
 from tests.terminus.conftest import CoordMission, git_rev, pin_planning_commit, run_terminus
-from tests.terminus.mixed_lane_support import collapse, transition
+from tests.terminus.mixed_lane_support import collapse, recorded_actor, transition
 from tests.terminus.rollback_harness import reflog_shas, state_path
 from tests._meta_write_support import ACCEPTED_META_FIELDS
 from tests._support.mission_definition import record_mission_type
@@ -317,20 +317,30 @@ def _bootstrap(tmp_path: Path, topology: Topology, mid8: str) -> tuple[CoordMiss
     return mission, read_lanes_json(feature_dir) or manifest
 
 
+#: :data:`IMPLEMENTER` and :data:`REVIEWER` as the CLI records them in their roles.
+IMPLEMENTER_ACTOR = recorded_actor(IMPLEMENTER, "implementer")
+REVIEWER_ACTOR = recorded_actor(REVIEWER, "reviewer")
+
+
 def approve_through_shell(mission: CoordMission, wp: str, *, reference: str) -> None:
     """Hand *wp* to review (implementer) and approve it (independent reviewer) through the production status shell."""
-    transition(mission, wp, "for_review", actor=IMPLEMENTER, subtasks_complete=True)
-    transition(mission, wp, "in_review", actor=REVIEWER)
+    transition(mission, wp, "for_review", actor=IMPLEMENTER_ACTOR, subtasks_complete=True)
+    transition(mission, wp, "in_review", actor=REVIEWER_ACTOR)
     transition(
-        mission, wp, "approved", actor=REVIEWER, review_ref=reference, review_result=ReviewResult(reviewer=REVIEWER, verdict="approved", reference=reference)
+        mission,
+        wp,
+        "approved",
+        actor=REVIEWER_ACTOR,
+        review_ref=reference,
+        review_result=ReviewResult(reviewer=REVIEWER, verdict="approved", reference=reference),
     )
 
 
 def _implement_and_approve(mission: CoordMission, manifest: LanesManifest, wp: str, rel_path: str, text: str) -> tuple[Path, str]:
     for lane in ("planned", "claimed"):
-        transition(mission, wp, lane, actor=IMPLEMENTER)
+        transition(mission, wp, lane, actor=IMPLEMENTER_ACTOR)
     checkout, branch = allocate_lane_worktree(mission.repo, mission.slug, wp, manifest)
-    transition(mission, wp, "in_progress", actor=IMPLEMENTER)
+    transition(mission, wp, "in_progress", actor=IMPLEMENTER_ACTOR)
     _commit_file(checkout, rel_path, text, f"feat({mission.slug}): {wp} edits {rel_path}")
     approve_through_shell(mission, wp, reference=f"review-{wp}")
     mission.lane_branches[wp] = branch

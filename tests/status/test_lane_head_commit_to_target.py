@@ -173,9 +173,10 @@ def test_commit_to_target_git_failure_is_a_git_error_reading(missions: Path, mon
 
 
 @pytest.mark.fast
-def test_lanes_planning_lane_stays_not_applicable(missions: Path) -> None:
-    """C-009 positive control, same repository: a ``lanes`` Mission's planning-lane work package records nothing."""
-    assert read_lane_head(repo_root=missions, mission_slug=_LANES_SLUG, wp_id="WP01") == LaneHeadReading.not_applicable()
+def test_lanes_planning_lane_is_stamped_at_its_write_branch(missions: Path) -> None:
+    """FR-022 (Operator ruling, 28 Dec 2026; was C-009): a ``lanes`` Mission's planning-lane work package records its write branch's head."""
+    target = _git(missions, "rev-parse", f"refs/heads/{_TARGET}")
+    assert read_lane_head(repo_root=missions, mission_slug=_LANES_SLUG, wp_id="WP01") == LaneHeadReading.of_sha(target)
 
 
 @pytest.mark.fast
@@ -193,10 +194,11 @@ def test_minted_single_branch_still_stamps_the_minted_branch(missions: Path) -> 
     [pytest.param(None, _TARGET, id="no-stored-topology"), pytest.param("single_branch", None, id="no-recorded-target")],
 )
 def test_mission_without_topology_or_target_keeps_the_lane_map_reading(missions: Path, topology: str | None, target: str | None) -> None:
-    """Unchanged: without a stored ``single_branch`` topology and a recorded target, the planning lane reads not applicable."""
+    """Without a stored ``single_branch`` topology and a recorded target, the lane map decides: the planning lane is stamped at its write branch (FR-022)."""
     _write_mission(missions, _BARE_SLUG, topology=topology, mission_branch=None, target=target)
 
-    assert read_lane_head(repo_root=missions, mission_slug=_BARE_SLUG, wp_id="WP01") == LaneHeadReading.not_applicable()
+    reading = read_lane_head(repo_root=missions, mission_slug=_BARE_SLUG, wp_id="WP01")
+    assert reading == LaneHeadReading.of_sha(_git(missions, "rev-parse", f"refs/heads/{_TARGET}")), reading
 
 
 # --------------------------------------------------------------------------- through the pipeline

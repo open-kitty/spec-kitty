@@ -183,11 +183,12 @@ def test_build_resolved_actor_self_asserted_fills_binding_gap() -> None:
     assert actor["model"] == "claude-opus-4-8"  # binding's own model still wins
 
 
-def test_build_resolved_actor_absent_both_stays_none() -> None:
-    """No binding and no self-asserted value: absent segments stay a plain
-    None — never a synthetic '{tool}-default' or 'unknown-model'."""
+def test_build_resolved_actor_absent_both_records_the_unknown_placeholder() -> None:
+    """No binding and no self-asserted value: the profile is the placeholder
+    ``unknown`` (Operator ruling, 28 Dec 2026), never a synthetic '{tool}-default';
+    the model stays a plain None."""
     actor = build_resolved_actor(role="implementer", tool="codex", binding=None)
-    assert actor == {"role": "implementer", "profile": None, "tool": "codex", "model": None}
+    assert actor == {"role": "implementer", "profile": "unknown", "tool": "codex", "model": None}
 
 
 # ---------------------------------------------------------------------------
@@ -213,15 +214,15 @@ def test_build_self_asserting_actor_parses_compact_agent_to_bare_tool() -> None:
 
 
 def test_build_self_asserting_actor_uses_fallback_tool_when_agent_absent() -> None:
-    """With no --agent value the fallback tool is used and profile/model stay
-    None (absent segments never become a synthetic '{tool}-default')."""
+    """With no --agent value the fallback tool is used, the profile is the
+    placeholder ``unknown`` and the model stays None (never a synthetic '{tool}-default')."""
     actor = build_self_asserting_actor(
         role="implementer",
         agent=None,
         fallback_tool="codex",
         binding=None,
     )
-    assert actor == {"role": "implementer", "profile": None, "tool": "codex", "model": None}
+    assert actor == {"role": "implementer", "profile": "unknown", "tool": "codex", "model": None}
 
 
 def test_build_self_asserting_actor_binding_wins_over_parsed_agent() -> None:

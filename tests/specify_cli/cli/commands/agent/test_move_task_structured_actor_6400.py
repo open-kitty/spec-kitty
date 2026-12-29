@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
+from tests.lane_test_utils import commit_lane_implementation
 from tests.specify_cli.cli.commands.agent import _rework_loop_harness as h
 
 if TYPE_CHECKING:
@@ -81,8 +82,9 @@ def test_every_hop_of_an_implement_review_reject_loop_is_structured(tmp_path: Pa
     ]
 
 
-def test_bare_agent_submit_writes_null_profile_not_the_frontmatter_profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A bare ``--agent claude`` asserts no profile; the WP frontmatter profile is not filled in."""
+def test_bare_agent_submit_records_the_unknown_placeholder_not_the_frontmatter_profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A bare ``--agent claude`` asserts no profile: it records the placeholder ``unknown`` (Operator ruling,
+    28 Dec 2026), and the WP frontmatter profile is not filled in."""
     m = h.build_mission(tmp_path, monkeypatch)
     _with_frontmatter_profile(m)
     h.drive_to_for_review(m)
@@ -91,7 +93,7 @@ def test_bare_agent_submit_writes_null_profile_not_the_frontmatter_profile(tmp_p
     appended = _move_ok(m, "for_review", "claude", "--note", "ready again")
 
     _assert_no_bare_actor(appended)
-    expected = {"tool": "claude", "role": "implementer", "profile": None, "model": None}
+    expected = {"tool": "claude", "role": "implementer", "profile": "unknown", "model": None}
     assert [e["actor"] for e in _lane(appended)] == [expected]
     notes = [e for e in _annotations(appended) if (e.get("delta") or {}).get("note") == "ready again"]
     assert len(notes) == 1, _annotations(appended)
@@ -103,6 +105,7 @@ def test_paired_note_carries_the_final_hop_actor(tmp_path: Path, monkeypatch: py
     m = h.build_mission(tmp_path, monkeypatch)
     for target in ("claimed", "in_progress"):
         _move_ok(m, target, h.IMPLEMENTER)
+    commit_lane_implementation(m.repo, m.feature_dir)
 
     appended = _move_ok(m, "for_review", h.IMPLEMENTER, "--note", "ready for review")
 
@@ -117,6 +120,7 @@ def test_profile_flag_fills_the_profile_on_an_implementer_hop(tmp_path: Path, mo
     m = h.build_mission(tmp_path, monkeypatch)
     for target in ("claimed", "in_progress"):
         _move_ok(m, target, h.IMPLEMENTER)
+    commit_lane_implementation(m.repo, m.feature_dir)
 
     appended = _move_ok(m, "for_review", "claude", "--profile", "python-pedro")
 
@@ -129,6 +133,7 @@ def test_compact_agent_profile_segment_fills_the_profile(tmp_path: Path, monkeyp
     m = h.build_mission(tmp_path, monkeypatch)
     for target in ("claimed", "in_progress"):
         _move_ok(m, target, h.IMPLEMENTER)
+    commit_lane_implementation(m.repo, m.feature_dir)
 
     appended = _move_ok(m, "for_review", "claude::python-pedro")
 
@@ -193,7 +198,7 @@ def test_building_the_hop_actor_reads_no_wp_file(tmp_path: Path, monkeypatch: py
 
     actor = _mt_hop_structured_actor(cast("_MoveTaskState", st), Lane.IN_PROGRESS, Lane.FOR_REVIEW, "claude")
 
-    assert actor == {"tool": "claude", "role": "implementer", "profile": None, "model": None}
+    assert actor == {"tool": "claude", "role": "implementer", "profile": "unknown", "model": None}
     assert [r for r in reads if r.startswith(str(feature_dir))] == []
 
 
@@ -234,7 +239,13 @@ def test_recorded_migration_reviewer_identity_stays_a_reconstruction_seed(tmp_pa
     from tests._support.status_seed import seed_status_event
     from typer.testing import CliRunner
 
+    from tests._support.mission_definition import record_without_guards
+
     m = h.build_mission(tmp_path, monkeypatch)
+    # What is pinned is the recorded actor. A reconstructed seed records no role, so it can never be shown
+    # separated from the implementer: under Open Packs v0.6.0's review-independent this approval is refused,
+    # which tests/status/guards/test_review_independent.py covers. Record the definition without that guard.
+    record_without_guards(m.feature_dir, ["review-independent"])
     h.drive_to_for_review(m)
     seed_status_event(
         m.feature_dir,
@@ -260,7 +271,7 @@ def test_recorded_migration_reviewer_identity_stays_a_reconstruction_seed(tmp_pa
     assert result.exit_code == 0, result.output
     approvals = [e for e in _lane(_appended(m, before)) if e["to_lane"] == "approved"]
     assert len(approvals) == 1, _appended(m, before)
-    assert approvals[0]["actor"] == {"tool": "migration:backfill", "role": "reviewer", "profile": None, "model": None}
+    assert approvals[0]["actor"] == {"tool": "migration:backfill", "role": "reviewer", "profile": "unknown", "model": None}
     assert is_migration_actor(approvals[0]["actor"])
     assert diary._is_reconstruction_seed(diary.StatusEvent.from_dict(dict(approvals[0])))
     assert reduces_as_reconstruction_seed(approvals[0]["actor"])
@@ -276,7 +287,7 @@ def test_explicit_migration_agent_is_parsed_strictly_and_is_not_a_seed(tmp_path:
     appended = _move_ok(m, "claimed", "migration:x")
 
     actors = [e["actor"] for e in _lane(appended)]
-    assert actors == [{"tool": "migration", "role": "implementer", "profile": None, "model": "x"}]
+    assert actors == [{"tool": "migration", "role": "implementer", "profile": "unknown", "model": "x"}]
     assert not is_migration_actor(actors[0])
     assert not reduces_as_reconstruction_seed(actors[0])
 

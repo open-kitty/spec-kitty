@@ -1,4 +1,4 @@
-"""The six builtin guards of the packs contract (``guard.schema.json``), as Core evaluates them.
+"""The seven builtin guards of the packs contract (``guard.schema.json``), as Core evaluates them.
 
 Each builtin keeps today's predicate, so a Mission behaves as it does under Core's
 incumbent work-package machine (``status.wp_state``), and calls it rather than
@@ -10,17 +10,27 @@ restating it where the predicate is a function there:
 * ``dependency-ready``: ``DependencyReadiness.satisfied``, passing when no verdict is
   supplied, as ``PlannedState`` / ``ClaimedState`` do (fail-open, C-004). This is the S1 interim.
 * ``implementation-ready``: subtasks complete and implementation evidence present
-  (``InProgressState``, the move to review).
+  (``InProgressState``, the move to review), and, when the caller read it, a change to the
+  Work Package's ``owned_files`` in its recorded work window (:attr:`GuardInputs.owned_change`,
+  ``consolidation.wp_evidence.owned_change_verdict``): none found fails
+  (``IMPLEMENTATION_MISSING``); a window that cannot be read or computed, or ownership that
+  cannot be resolved, is indeterminate. This carries the guarantee of the interim
+  ``IMPLEMENTATION_MISSING`` check (FR-025).
 * ``review-approved``: ``wp_state._check_in_review_approval`` on a move out of ``in_review``,
   ``wp_state._check_reviewer_approval`` on any other move. Today's predicate only: there is
   no independence check at the move (spec C-007); independence stays at consolidation (#6715).
 * ``review-ref``: ``wp_state.has_review_ref``.
+* ``review-independent`` (packs contract 0.1.0-rc.8): every reviewer of the work package is
+  separated from every implementer under the entry's ``separation`` rule, over the window of
+  its recorded transitions (:attr:`GuardInputs.history`, the move being decided counted last)
+  that starts after the last ``since_events`` transition. The config names the events; the
+  guard knows no lifecycle word. A dimension recorded on one side only never separates.
 * ``spec-kitty-pre-review``: what the pre-review gate already found on the move
   (``cli.commands.agent.tasks_move_task_gates._mt_run_transition_gates``, read by
   ``guards.context.pre_review_verdict``): new failures fail, a clean run passes, anything
   else (no record, a skip, no coverage) is indeterminate.
 
-No builtin reads a role. The only state name one reads is ``in_review`` in
+Only ``review-independent`` reads a role, as the config's separation rule names it. The only state name one reads is ``in_review`` in
 ``review-approved``, which is how today's machine chooses between its two approval
 predicates; the only event names are ``start`` and ``reset``, the moves
 ``transition-context-complete`` asks a workspace and a reason of.
@@ -28,11 +38,11 @@ predicates; the only event names are ``start`` and ``reset``, the moves
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from enum import StrEnum
 from types import MappingProxyType
 
-from specify_cli.status.guards.context import GuardInputs
+from specify_cli.status.guards.context import ActorDimensions, GuardInputs, RecordedAct
 from specify_cli.status.models import GuardContext, Lane
 from specify_cli.status.wp_state import (
     _DEPENDENCIES_UNSATISFIED,
@@ -57,6 +67,9 @@ class GuardResult(StrEnum):
 #: A builtin's verdict and the findings that explain it (empty on a pass).
 BuiltinVerdict = tuple[GuardResult, tuple[str, ...]]
 Builtin = Callable[[GuardInputs], BuiltinVerdict]
+
+#: The evidence code of a window read with no change to the owned files (``consolidation.wp_evidence``), its alias included.
+_IMPLEMENTATION_MISSING = "IMPLEMENTATION_MISSING"
 
 #: The event a move starts work on, and the one that resets it (the foundation ``work-package`` lifecycle's names).
 START_EVENT = "start"
@@ -113,6 +126,12 @@ def implementation_ready(inputs: GuardInputs) -> BuiltinVerdict:
     edge = inputs.edge
     if inputs.subtasks_complete is not True:
         return _failed(f"Transition {edge.source} -> {edge.target} requires completed subtasks or force with reason")
+    owned = inputs.owned_change
+    if owned is not None and owned.code is not None:
+        finding = f"{owned.code}: {owned.detail}" if owned.detail else owned.code
+        if owned.code.endswith(_IMPLEMENTATION_MISSING):
+            return _failed(finding)
+        return GuardResult.INDETERMINATE, (finding,)
     if inputs.implementation_evidence_present is not True:
         return _failed(f"Transition {edge.source} -> {edge.target} requires implementation evidence or force with reason")
     return _PASSED
@@ -144,6 +163,71 @@ def spec_kitty_pre_review(inputs: GuardInputs) -> BuiltinVerdict:
     return _failed("The pre-review gate found new failures on this move")
 
 
+#: The event a transition authored without one is taken on (guard/1 ``definition.event``, the default applied).
+NEXT_EVENT = "next"
+
+
+def _window(history: Sequence[RecordedAct], since: Iterable[str]) -> Sequence[RecordedAct]:
+    """The transitions after the last one taken on a ``since`` event; the whole history when there is none."""
+    restarting = frozenset(since)
+    start = 0
+    for index, act in enumerate(history):
+        if act.event is not None and act.event in restarting:
+            start = index + 1
+    return history[start:]
+
+
+def _separated(reviewer: ActorDimensions, implementer: ActorDimensions, separation: Sequence[Sequence[str]]) -> bool:
+    """Every clause holds: at least one of its dimensions is recorded on both actors with different values."""
+
+    def differs(dimension: str) -> bool:
+        mine, theirs = reviewer.value(dimension), implementer.value(dimension)
+        return mine is not None and theirs is not None and mine != theirs
+
+    return all(any(differs(dimension) for dimension in clause) for clause in separation)
+
+
+def _describe(actor: ActorDimensions) -> str:
+    recorded = ", ".join(f"{dimension} {value!r}" for dimension in ("role", "profile", "tool") if (value := actor.value(dimension)) is not None)
+    return f"({recorded or 'nothing recorded'})"
+
+
+def review_independent(inputs: GuardInputs) -> BuiltinVerdict:
+    """Every reviewer is separated from every implementer under the config's rule (packs contract 0.1.0-rc.8).
+
+    The window is the Work Package's recorded transitions with the move being decided counted
+    last, starting after the last transition taken on a ``since_events`` event. Reviewers are the
+    actors of its transitions taken on a ``reviewer_events`` event, implementers those of an
+    ``implementer_events`` event. Indeterminate when the history was not read, or the window
+    has no reviewer or no implementer.
+    """
+    config = inputs.config
+    if inputs.history is None:
+        return GuardResult.INDETERMINATE, ("The work package's recorded transitions were not read for this move",)
+    guarded = RecordedAct(event=inputs.edge.event or NEXT_EVENT, actor=inputs.actor_dimensions or ActorDimensions())
+    window = _window((*inputs.history, guarded), config.get("since_events", ()))
+    reviewer_events = frozenset(config.get("reviewer_events", ()))
+    implementer_events = frozenset(config.get("implementer_events", ()))
+    reviewers = list(dict.fromkeys(act.actor for act in window if act.event in reviewer_events))
+    implementers = list(dict.fromkeys(act.actor for act in window if act.event in implementer_events))
+    if not reviewers or not implementers:
+        missing = "reviewer" if not reviewers else "implementer"
+        return GuardResult.INDETERMINATE, (f"No {missing} is recorded in the work package's history since it last restarted",)
+    separation = config.get("separation", ())
+    for reviewer in reviewers:
+        for implementer in implementers:
+            if not _separated(reviewer, implementer, separation):
+                return _failed(
+                    f"The reviewer {_describe(reviewer)} is not separated from the implementer {_describe(implementer)}: "
+                    f"for each of {_clauses(separation)}, at least one must be recorded on both and differ"
+                )
+    return _PASSED
+
+
+def _clauses(separation: Sequence[Sequence[str]]) -> str:
+    return " and ".join("(" + " or ".join(clause) + ")" for clause in separation)
+
+
 #: The builtins Core evaluates, by name: exactly ``lifecycle_definition.BUILTIN_GUARDS``.
 BUILTINS: Mapping[str, Builtin] = MappingProxyType(
     {
@@ -151,6 +235,7 @@ BUILTINS: Mapping[str, Builtin] = MappingProxyType(
         "dependency-ready": dependency_ready,
         "implementation-ready": implementation_ready,
         "review-approved": review_approved,
+        "review-independent": review_independent,
         "review-ref": review_ref,
         "spec-kitty-pre-review": spec_kitty_pre_review,
     }

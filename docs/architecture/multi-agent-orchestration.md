@@ -55,8 +55,8 @@ spec-kitty agent action review WP01 --agent <reviewer>
 
 To run implementation and review with different agents, dispatch the implementer and the
 reviewer as separate sessions, each with its own identity. The host, not either agent,
-decides which lane transitions are legal, and acceptance refuses an approval whose reviewer is
-not provably independent of the implementer (`REVIEW_NOT_INDEPENDENT`).
+decides which lane transitions are legal, and the recorded lifecycle's `review-independent` guard
+refuses an approval whose reviewer is not recorded as separated from the implementer.
 
 A tool that needs machine-readable output uses `--json` on the ordinary commands, for example
 `spec-kitty agent tasks status --json` and `spec-kitty next --json`. The Mission Status Read

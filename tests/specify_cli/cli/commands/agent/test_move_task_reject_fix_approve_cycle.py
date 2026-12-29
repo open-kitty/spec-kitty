@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from kernel.clock import now_utc, timedelta
 from pathlib import Path
 
 import pytest
@@ -46,6 +47,12 @@ def _git(repo: Path, *args: str) -> None:
     subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
 
 
+#: The seeded implementer, as Core records an agent's act: the review-independent guard of the recorded
+#: lifecycle (Open Packs v0.6.0) separates it from the ``reviewer`` that approves by role and tool.
+_IMPLEMENTER = {"tool": "claude", "role": "implementer", "profile": "implementer-ivan", "model": None}
+_SEED_REVIEWER = {"tool": "reviewer", "role": "reviewer", "profile": None, "model": None}
+
+
 def _seed_hops(feature_dir: Path, hops: list[tuple], at_day: str) -> None:
     """Seed canonical lane transitions directly into the event log."""
     for idx, (frm, to) in enumerate(hops, start=1):
@@ -58,7 +65,7 @@ def _seed_hops(feature_dir: Path, hops: list[tuple], at_day: str) -> None:
                 from_lane=frm,
                 to_lane=to,
                 at=f"{at_day}T00:00:0{idx}+00:00",
-                actor="fixture",
+                actor=_SEED_REVIEWER if to == Lane.IN_REVIEW else _IMPLEMENTER,
                 force=True,
                 execution_mode="worktree",
             ),
@@ -156,7 +163,9 @@ def test_reject_fix_approve_cycle_needs_no_override(tmp_path: Path, monkeypatch:
             (Lane.IN_PROGRESS, Lane.FOR_REVIEW),
             (Lane.FOR_REVIEW, Lane.IN_REVIEW),
         ],
-        at_day="2026-01-02",
+        # After the rejection, which was recorded now: hops dated before it would fold under it, and the
+        # approval would then walk the reviewer through the implementer's moves (refused: not independent).
+        at_day=(now_utc() + timedelta(days=1)).date().isoformat(),
     )
 
     # Cycle-2 approval: the ordinary path — NO --skip-review-artifact-check,

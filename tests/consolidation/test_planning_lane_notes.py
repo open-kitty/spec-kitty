@@ -188,7 +188,9 @@ def test_another_shape_gets_no_note(shape: dict[str, object]) -> None:
 
 
 _IN_FLIGHT_ROWS = [({"lane": "in_progress"}, "WP03 is in_progress"), (None, "WP03 is no status row")]
-_R1_NAMED = "the planning-lane credit rule, operator ruling R1); no attestation lifts this rule"
+_R1_NAMED = (
+    "the planning-lane credit rule, operator ruling R1); only a canceled work package's canceled-superseded attestation lifts it, for that work package alone"
+)
 
 
 def _states(row: dict[str, object] | None) -> dict[str, dict[str, object]]:
@@ -210,17 +212,14 @@ def test_an_in_flight_work_package_is_named_with_its_review_remedy(shape: dict[s
 
 
 def test_a_canceled_work_package_is_named_with_commands_that_run_as_printed(shape: dict[str, object]) -> None:
-    """Review 6 N1-N3: real ids and ``--mission``; the forced moves are recorded acts; the attestation answers the evidence check."""
+    """Operator ruling 2026-12-28: canceled is terminal, so the remedy is the canceled-superseded attestation, never a forced move."""
     (note,) = _notes(_states({"lane": "canceled"}))
 
     assert "WP03 is canceled" in note and _R1_NAMED in note
-    assert f"`spec-kitty agent tasks move-task WP03 --to claimed --force --agent <implementer> --mission {_SLUG}`" in note
-    assert f"`spec-kitty agent tasks move-task WP03 --to approved --force --agent <reviewer> --mission {_SLUG}`" in note
-    assert f'`spec-kitty consolidate --mission {_SLUG} --attest-no-implementation WP03 --attest-reason "<why>"`' in note
-    assert f"`spec-kitty agent action implement WP03 --agent <implementer> --mission {_SLUG}`" in note
-    assert "other than the one that claimed it (else REVIEW_NOT_INDEPENDENT)" in note
-    assert "operator transitions recorded in the status log" in note
-    assert "it answers only the owned-file evidence check (IMPLEMENTATION_MISSING), not the planning-lane credit rule" in note
+    assert f'`spec-kitty consolidate --mission {_SLUG} --attest-canceled-superseded WP03 --attest-reason "<why>"`' in note
+    assert "move-task" not in note and "--force" not in note and "--attest-no-implementation" not in note
+    assert "operator transition recorded in the status log (canceled stays canceled)" in note
+    assert "credits nothing of its own" in note
     assert "<WP>" not in note
 
 
@@ -229,7 +228,16 @@ def test_a_canceled_and_an_in_flight_work_package_each_get_their_remedy(shape: d
 
     assert "WP02 is claimed, WP03 is canceled" in note
     assert "WP02: finish the review and approval" in note
-    assert f"move-task WP03 --to approved --force --agent <reviewer> --mission {_SLUG}" in note and "move-task WP02 --to approved" not in note
+    assert "--attest-canceled-superseded WP03" in note and "--attest-canceled-superseded WP02" not in note
+
+
+def test_an_attested_canceled_work_package_is_not_named_again(shape: dict[str, object], monkeypatch: pytest.MonkeyPatch) -> None:
+    """The note reads the claim's own attestation decision: an attested WP03 drops out, and the next reason (WP02 in flight) shows."""
+    monkeypatch.setattr(planning_walk, "_attested_canceled_wps", lambda *_args: frozenset({"WP03"}))
+
+    (note,) = _notes({"WP01": {"lane": "approved"}, "WP02": {"lane": "claimed"}, "WP03": {"lane": "canceled"}})
+
+    assert "WP02 is claimed" in note and "WP03" not in note
 
 
 def test_an_unreadable_ownership_is_named(shape: dict[str, object]) -> None:
@@ -378,15 +386,6 @@ def test_an_unprovable_claim_commit_records_its_opener() -> None:
     error = wp_evidence._unresolved_start(mission_runtime.ClaimCommitUnresolved("WP02", "ambiguous", "two"), "kitty/mission-x", "01EVENT")
 
     assert error.code == wp_evidence.EVIDENCE_WINDOW_UNCOMPUTABLE and error.opener_recorded is True
-
-
-def test_the_evidence_refusal_prints_the_same_restart_steps() -> None:
-    from specify_cli.consolidation.wp_evidence import EVIDENCE_WINDOW_UNCOMPUTABLE, PLANNING_WINDOW_RECOVERY, planning_window_restart
-
-    recovery = PLANNING_WINDOW_RECOVERY[EVIDENCE_WINDOW_UNCOMPUTABLE]
-
-    assert planning_window_restart("<WP>", "<slug>") in recovery
-    assert recovery.index("--to planned") < recovery.index("agent action implement")
 
 
 def test_all_empty_ownership_is_named(shape: dict[str, object]) -> None:

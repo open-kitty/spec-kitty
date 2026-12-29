@@ -69,7 +69,7 @@ it.
 Nothing. In 4.0.0 no consumer command needs a service: standalone use runs on local files, and a
 governed project reaches a Charter service the consumer installs and runs themselves. Two services are
 pinned, and the CLI launches neither: the read service, pinned for CI conformance only, and the Charter
-service (`pins/charter-service.source.yaml`, spec-kitty-charter `service-v0.1.0-rc.12`), which records and
+service (`pins/charter-service.source.yaml`, spec-kitty-charter `service-v0.1.0-rc.13`), which records and
 verifies the Charter release Core's Charter journey runs against. Integration with the Events services is
 successor work ([#8363](https://github.com/open-kitty/spec-kitty/issues/8363)). The commands below
 are for maintainers and CI, and for a later release that pins a service a command starts.

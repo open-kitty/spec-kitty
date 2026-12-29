@@ -8,8 +8,9 @@ the implementer of record from that claim, so ``move-task --to approved --agent 
 reviewer-renata`` was refused ``REVIEW_NOT_INDEPENDENT`` (implementer ``claude::``).
 
 * :func:`test_implement_profile_is_recorded_on_the_fresh_lane_claim` -- the claim events carry the
-  structured implementer actor with the ``--profile``; another profile approves, the same profile is
-  refused (coord and lanes).
+  structured implementer actor with the ``--profile``, and the same profile is refused by
+  ``review-independent``; :func:`test_a_same_tool_reviewer_under_another_profile_approves_the_claim`
+  -- another profile approves (coord and lanes).
 * :func:`test_an_agentless_claim_keeps_the_generic_placeholder` -- without ``--agent`` the claim
   never records the planned frontmatter agent as the implementer (#6400).
 * :func:`test_an_unprovable_binding_refuses_before_any_lane_or_claim` -- the dispatch binding is
@@ -17,7 +18,8 @@ reviewer-renata`` was refused ``REVIEW_NOT_INDEPENDENT`` (implementer ``claude::
 * :func:`test_implementer_resubmission_refines_a_bare_claim` -- operator ruling on #7159's rc8
   comment: a ``for_review`` submission by the implementer refines the recorded claim identity
   (it fills segments the claim did not record and never contradicts one), so a bare claim followed by
-  a full-identity submission no longer has to go back to ``planned``.
+  a full-identity submission no longer has to go back to ``planned`` (on an earlier definition:
+  Open Packs v0.6.0's guard reads every implementer act since the last reset).
 
 Drives the REAL CLI in an isolated HOME, reusing the #6715 fixture helpers.
 """
@@ -51,13 +53,28 @@ def _claim_events(mission: _Mission, wp: str) -> list[dict[str, object]]:
     return [event for event in events if event.get("wp_id") == wp and event.get("to_lane") in {"claimed", "in_progress"} and "kind" not in event]
 
 
-@pytest.mark.parametrize("topology", ["coord", "lanes"])
-def test_implement_profile_is_recorded_on_the_fresh_lane_claim(tmp_path: Path, topology: str) -> None:
-    mission = setup_mission(tmp_path, topology)
+def _implement_as_python_pedro(mission: _Mission) -> None:
     _sk(mission, "agent", "action", "implement", "WP02", "--agent", "claude", "--profile", "python-pedro", "--mission", mission.slug, check=True)
     _sk(mission, "agent", "tasks", "mark-status", "T2", "--status", "done", "--mission", mission.slug)
     _commit_owned(mission, "WP02", "tools/check.sh")
     _commit_specs(mission.repo)
+
+
+def _submit_as_python_pedro(mission: _Mission) -> None:
+    """The implementer hands WP02 to review, so the approval judged next is the reviewer's own act.
+
+    An approval walked up from ``in_progress`` records the approver as the submitter too (the
+    ``next`` edge is an implementer act), which ``review-independent`` never separates from itself.
+    """
+    submitted = _move(mission, "WP02", "for_review", "--agent", "claude", "--profile", "python-pedro")
+    assert submitted.returncode == 0, _out(submitted)[-2000:]
+    _commit_specs(mission.repo)
+
+
+@pytest.mark.parametrize("topology", ["coord", "lanes"])
+def test_implement_profile_is_recorded_on_the_fresh_lane_claim(tmp_path: Path, topology: str) -> None:
+    mission = setup_mission(tmp_path, topology)
+    _implement_as_python_pedro(mission)
 
     claims = _claim_events(mission, "WP02")
     assert claims, "the implement claim appended no claimed/in_progress event"
@@ -65,38 +82,27 @@ def test_implement_profile_is_recorded_on_the_fresh_lane_claim(tmp_path: Path, t
         actor = event["actor"]
         assert isinstance(actor, dict), f"the claim recorded a bare actor: {actor!r}"
         assert (actor.get("tool"), actor.get("profile"), actor.get("role")) == ("claude", "python-pedro", "implementer"), actor
+    _submit_as_python_pedro(mission)
 
     refused = _move(mission, "WP02", "approved", "--agent", "claude", "--profile", "python-pedro")
 
     assert refused.returncode != 0, f"the implementer's own profile must not approve. output:\n{_out(refused)[-2000:]}"
-    assert "REVIEW_NOT_INDEPENDENT: WP02 cannot be approved by its implementer" in _out(refused), _out(refused)[-2000:]
+    assert "guard 'review-independent' fail: The reviewer (role 'reviewer', profile 'python-pedro', tool 'claude') is not separated" in _out(refused), _out(
+        refused
+    )[-2000:]
     assert lanes_of(mission).get("WP02") != "approved"
+
+
+@pytest.mark.parametrize("topology", ["coord", "lanes"])
+def test_a_same_tool_reviewer_under_another_profile_approves_the_claim(tmp_path: Path, topology: str) -> None:
+    """On its own Mission: a refused self-approval records its review claim, which ``review-independent`` judges until a reset."""
+    mission = setup_mission(tmp_path, topology)
+    _implement_as_python_pedro(mission)
+    _submit_as_python_pedro(mission)
 
     allowed = _move(mission, "WP02", "approved", "--agent", "claude", "--profile", "reviewer-renata")
 
     assert allowed.returncode == 0, f"a same-tool reviewer under another profile is independent. output:\n{_out(allowed)[-2000:]}"
-    assert lanes_of(mission).get("WP02") == "approved"
-
-
-def test_implementer_resubmission_refines_a_bare_claim(tmp_path: Path) -> None:
-    mission = setup_mission(tmp_path, "lanes")
-    claimed = _sk(mission, "agent", "action", "implement", "WP02", "--agent", "claude", "--mission", mission.slug, check=True)
-    # #7712: a claim that records the tool alone says so at claim time, naming the refusal it leads to.
-    assert "WP02" in claimed.stderr and "REVIEW_NOT_INDEPENDENT" in claimed.stderr, claimed.stderr[-2000:]
-    _sk(mission, "agent", "tasks", "mark-status", "T2", "--status", "done", "--mission", mission.slug)
-    _commit_owned(mission, "WP02", "tools/check.sh")
-    _commit_specs(mission.repo)
-    submitted = _move(mission, "WP02", "for_review", "--agent", "claude:claude-opus-5-5:implementer-ivan")
-    assert submitted.returncode == 0, _out(submitted)[-2000:]
-
-    refused = _move(mission, "WP02", "approved", "--agent", "claude:claude-opus-5-5:implementer-ivan")
-
-    assert refused.returncode != 0, f"the submitter must not approve its own work. output:\n{_out(refused)[-2000:]}"
-    assert "REVIEW_NOT_INDEPENDENT: WP02 cannot be approved by its implementer" in _out(refused), _out(refused)[-2000:]
-
-    allowed = _move(mission, "WP02", "approved", "--agent", "claude:claude-sonnet-5-5:reviewer-renata")
-
-    assert allowed.returncode == 0, f"the submission refines the bare claim, so another profile is independent. output:\n{_out(allowed)[-2000:]}"
     assert lanes_of(mission).get("WP02") == "approved"
 
 
@@ -108,7 +114,9 @@ def test_an_agentless_claim_keeps_the_generic_placeholder(tmp_path: Path) -> Non
 
     claims = _claim_events(mission, "WP02")
     assert claims, "the implement claim appended no claimed/in_progress event"
-    assert {json.dumps(event["actor"]) for event in claims} == {json.dumps("implement-command")}
+    # The command's own stand-in, recorded structured with its person profile (DM 01MAVAQ05FVZTF92BXMWVY8KN1).
+    placeholder = {"tool": "implement-command", "model": None, "profile": "human", "role": "implementer"}
+    assert {json.dumps(event["actor"], sort_keys=True) for event in claims} == {json.dumps(placeholder, sort_keys=True)}
 
 
 def test_an_unprovable_binding_refuses_before_any_lane_or_claim(tmp_path: Path) -> None:

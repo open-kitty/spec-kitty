@@ -387,11 +387,6 @@ class ApprovedWpCommitSet:
     # gate re-check reads each lane through this map. Empty on every other claim.
     bound_lane_branches: tuple[tuple[str, str], ...] = ()
 
-    # #6715: approved WPs whose IMPLEMENTATION_MISSING refusal a no-implementation attestation
-    # (``policy_metadata.attestation == "no_implementation"``) lifted, so ``consolidate`` can
-    # name them in its output. Never an approval, a stamp or a review. Empty on a hand-built claim.
-    no_implementation_attested_wp_ids: frozenset[str] = frozenset()
-
     # FR-009 (Mission consolidation-window-provenance-01M6Y84D, WP19): every approved work package
     # of a code lane the approved bound judged by its degraded window (no usable window-open SHA),
     # sorted by ``(lane_id, wp_id)``. Set on a passing claim and on a claim the bound refused; empty

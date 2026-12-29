@@ -8,7 +8,8 @@ straight from ``planned`` by an operator, with no claim at all, is likewise an a
 that needs no implementer (#5818).
 
 Each row is written with ``emit_status_transition`` in the shape its writer left on disk, as
-captured from the end-to-end reproductions of #5781 and #5818. Before #5781 the strict gate
+captured from the end-to-end reproductions of #5781 and #5818, on a Mission whose recorded
+definition predates ``review-independent`` (Open Packs v0.6.0), as those repositories' do. Before #5781 the strict gate
 demanded the snapshot ``agent`` slot, filled only by a claim sidecar, so every case here refused.
 
 Same-fixture negative: a synthetic cancellation (``--force`` with the default reason) carries no
@@ -29,6 +30,7 @@ from specify_cli.acceptance.matrix import AcceptanceCriterion, AcceptanceMatrix,
 from specify_cli.status.emit import emit_inner_state_changed, emit_status_transition
 from specify_cli.status.models import ReviewResult, TransitionRequest, WPInnerStateDelta
 from tests.integration.coord_topology_fixture import CoordTopologyContext, coord_topology_mission
+from tests._support.mission_definition import record_without_path_conventions
 from tests.lane_test_utils import derive_mission_id, write_single_lane_manifest
 from tests.specify_cli.test_acceptance_regressions import _create_test_feature
 from tests.status.conftest import seed_wp_to_planned
@@ -123,6 +125,10 @@ def _cancel_wp02(feature_dir: Path, variant: str) -> None:
 
 def _seed_mission(tmp_path: Path, *, wp02_cancel: str | None) -> Path:
     repo_root, feature_dir = _create_test_feature(tmp_path, _SLUG, omit_status_events=True)
+    # The removed API wrote these rows for Missions recorded before Open Packs v0.6.0 declared
+    # ``review-independent``: its bare-string actors record no role, which that guard reads. The
+    # Mission records the definition as such a repository holds it.
+    record_without_path_conventions(feature_dir, dropped_guards=("review-independent",))
     _git(repo_root, "branch", "-M", "main")
     mission_id = derive_mission_id(_SLUG)
     meta_path = feature_dir / "meta.json"

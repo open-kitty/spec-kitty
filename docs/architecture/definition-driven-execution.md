@@ -151,13 +151,14 @@ definition's review prompt carries it.
 ## Built-in guards
 
 Guards are referenced by id from `guards/<id>.guard.yaml`, each implemented by one built-in. A guard
-records nothing and reads no role (FR-004, C-007).
+records nothing. Only `review-independent` reads a role, as its entry's config names it (FR-004).
 
 | Built-in | Checks |
 |---|---|
 | `dependency-ready` | every declared dependency is approved or done; no verdict supplied passes |
-| `implementation-ready` | subtasks are complete and implementation evidence is present |
-| `review-approved` | a recorded approval verdict (reviewer, approved verdict, reference); independence stays at consolidation (C-007) |
+| `implementation-ready` | subtasks are complete, implementation evidence is present, and the work package's recorded work window holds a change to its `owned_files` (`consolidation.wp_evidence.owned_change_verdict`: from the `wp_window` its opening move recorded to the head of the branch its work is written to; an owned checkout is judged in its own checkout). An authored `owned_files: []` declares that the work package owes no implementation, and passes. A key left out declares nothing, so no change matches it and the guard fails. A window that was not recorded or cannot be read, or ownership that cannot be read, is indeterminate |
+| `review-approved` | a recorded approval verdict (reviewer, approved verdict, reference) |
+| `review-independent` | every reviewer of the work package is separated from every implementer, over its recorded transitions since the last restarting event, under the separation rule the entry's config states (packs contract 0.1.0-rc.8; its config schema is the contract's). Open Packs v0.6.0 states the Operator's rule: the roles differ, and the profile or the tool differs. A dimension recorded on one side only never separates. No reviewer or no implementer in the window is indeterminate |
 | `review-ref` | a review reference is present |
 | `transition-context-complete` | the actor, and the workspace and reason the move needs |
 | `spec-kitty-pre-review` | what the pre-review gate found on the move, read from the record `move-task` puts on it: new failures fail, whatever the repository's blocking setting (`review.fail_on_pre_review_regression`); a run with no new failures passes; anything else is indeterminate: a move the gate did not judge (`agent status emit`), a skipped gate (the operator's escape hatch included), no coverage, an unverified baseline |
@@ -186,6 +187,7 @@ Every other check runs only when the lifecycle declares the guard that makes it:
 | dependency readiness | `dependency-ready` |
 | subtasks complete and implementation evidence present | `implementation-ready` |
 | a recorded approval verdict | `review-approved` |
+| a reviewer separated from every implementer | `review-independent` |
 | a review reference | `review-ref` |
 | the actor, and the workspace and reason a move needs | `transition-context-complete` |
 | what the pre-review gate found | `spec-kitty-pre-review` |
@@ -199,9 +201,14 @@ recorded lifecycle does not declare (consolidation's done bookkeeping is the one
 under "Still to come"). `move-task` adds one to a rollback for the status log's wire contract, and `agent action implement`
 adds one when the implementer of record withdraws a `for_review` work package. Both refuse a move
 along an undeclared edge, and nothing is written. Only an operator's explicit `--force`, with an actor
-and a reason (`--force --note` on `agent action implement`), crosses one. The foundation lifecycle
-declares no `for_review -> in_progress`, so in a Mission recording it the implementer withdraws a
-submission only through an operator's force.
+and a reason (`--force --note` on `agent action implement`), crosses one. Open Packs v0.6.0's
+foundation lifecycle declares `for_review -> in_progress` (event `withdraw`, `authority: operator`,
+guarded by `review-ref`), so a withdrawal walks that edge on operator authority.
+
+Core's interim checks `REVIEW_NOT_INDEPENDENT` and `IMPLEMENTATION_MISSING` (FR-025) are retired for
+every definition at `move-task`, `accept` and `consolidate` (Operator ruling, 28 Dec 2026): the
+recorded lifecycle's `review-independent` and `implementation-ready` guards decide at the move, and a
+lifecycle that declares neither is not checked.
 
 ## What this release refuses
 
@@ -211,9 +218,9 @@ Core refuses these at create, by name, and creates nothing:
 |---|---|
 | `LIFECYCLE_NOT_RECORDABLE` | at supply: states outside the nine the status log records, or an initial state other than `planned` (C-005, until S5); for example, the Crossroads `research-inquiry` lifecycle. At the move: a lifecycle edge the status log cannot record unforced is accepted at supply, and `move-task` refuses that move by name with nothing written |
 | `GUARD_ASSET_MISSING` / `GUARD_ASSET_MALFORMED` | an `asset:` guard whose asset the pack does not carry, or that cannot be run as declared |
-| `GUARD_BUILTIN_UNKNOWN` | a `builtin:` outside the six above |
+| `GUARD_BUILTIN_UNKNOWN` | a `builtin:` outside the seven above |
 | `GUARD_NOT_APPLICABLE_TO_STEP` | a step transition guarded by a built-in other than `transition-context-complete` or `review-ref` |
-| `GUARD_CONFIG_INVALID` | a guard `config` its schema rejects |
+| `GUARD_CONFIG_INVALID` | a guard `config` its schema rejects; a `builtin:review-independent` guard that declares a `config_schema`, or an entry of it with no config or naming an event no transition of the lifecycle is taken on |
 | `MISSION_DEFINITION_UNSUPPORTED_FIELD` | any field outside the contract |
 
 These limits exist because this release's status log (Events 12) records only the nine incumbent

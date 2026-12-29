@@ -1,13 +1,17 @@
 """An unforced ``move-task`` out of ``done`` is refused before anything is recorded (#5447).
 
-``done`` is a terminal lane. Leaving it needs an explicit ``--force``. Without
-it, ``spec-kitty agent tasks move-task`` must exit 1 and leave the event log,
-the review-cycle artifacts, the git index/HEAD and ``status validate`` exactly
-as they were, and the refusal must name the forced command for the requested
-target plus ``spec-kitty mission reopen`` for a merged mission.
+``done`` is a terminal lane. ``spec-kitty agent tasks move-task`` must exit 1
+and leave the event log, the review-cycle artifacts, the git index/HEAD and
+``status validate`` exactly as they were. Under the Mission's recorded lifecycle
+(Open Packs v0.6.0) ``done`` has no exit, forced or not (FR-009, DM
+01MASVE6ABTG14NRCDNFDK1V94), so the refusal offers no force. Under Core's
+incumbent machine (a Mission recorded without a lifecycle) leaving ``done`` needs an
+explicit ``--force``, and the refusal names the forced command plus ``spec-kitty
+mission reopen`` for a merged mission; that machine is deleted with WP09 and no longer
+exercised here (the forced exit exists only because force could create the edge).
 
-Forced exits from ``done`` are unchanged, ``done -> blocked|canceled`` keep
-today's pipeline refusal, and non-done backward moves keep today's behaviour.
+``done -> blocked|canceled`` keep today's pipeline refusal, and non-done backward
+moves keep today's behaviour.
 
 Every test drives the real ``move-task`` Typer app on a real git repository
 through ``_rework_loop_harness``. The move under test is sent WITHOUT
@@ -18,7 +22,6 @@ through ``_rework_loop_harness``. The move under test is sent WITHOUT
 from __future__ import annotations
 
 import json
-import shlex
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -39,7 +42,6 @@ pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 _DONE_SEED_EVENT_ID = "01J9Z0D0NE0000000000000000"  # a valid Crockford ULID
 _REFUSAL = "Cannot move WP01 from 'done'"
 _WHY = "rework after hotfix"
-_SUGGESTED_PREFIX = "spec-kitty agent tasks move-task"
 
 
 def _done_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, latest_verdict_rejected: bool = False) -> h.ReworkMission:
@@ -144,8 +146,8 @@ def test_unforced_exit_from_done_is_refused_and_records_nothing(tmp_path: Path, 
     assert result.exit_code == 1, result.output
     output = _flat(result.output)
     assert _REFUSAL in output
-    assert "--force" in output
-    assert "mission reopen" in output
+    # The recorded lifecycle has no exit from done, forced or not (FR-009): no force is offered.
+    assert "is not an edge" in output and "--force" not in output
     assert "backward rewind" not in output
     _assert_nothing_recorded(m, before)
 
@@ -179,35 +181,21 @@ def test_unforced_skip_review_override_on_done_writes_no_evidence(tmp_path: Path
     _assert_nothing_recorded(m, before)
 
 
-@pytest.mark.parametrize("target", ["approved", "in_progress", "planned"])
-def test_suggested_forced_command_succeeds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, target: str) -> None:
-    """The forced command the refusal prints, run exactly as printed, succeeds."""
+@pytest.mark.parametrize("target", ["approved", "in_progress"])
+def test_a_recorded_lifecycle_names_no_forced_exit_from_done(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, target: str) -> None:
+    """``done`` is terminal under a recorded lifecycle, forced or not (FR-009): the refusal offers no force, and a force is refused too."""
     m = _done_mission(tmp_path, monkeypatch)
-    feedback = _feedback_file(tmp_path)
-    extra = ["--review-feedback-file", str(feedback)] if target == "planned" else []
+    before = _snapshot(m)
 
-    # The JSON envelope carries the refusal text unwrapped by the console.
-    refused = _move(m, "--to", target, *extra, "--json")
-    assert refused.exit_code == 1, refused.output
-    error = json.loads(refused.stdout)["error"]
-    assert _REFUSAL in error
-    suggested = [line.strip() for line in error.splitlines() if _SUGGESTED_PREFIX in line]
-    assert len(suggested) == 1, error
-    line = suggested[0]
-    flags = "--review-feedback-file <file> --force --note" if target == "planned" else "--force --note"
-    assert f"--to {target} {flags}" in line
-    assert f"--mission {m.mission_slug}" in line
+    refused = _move(m, "--to", target, "--json")
+    forced = _move(m, "--to", target, "--force", "--note", _WHY, "--json")
 
-    tokens = shlex.split(line)
-    assert tokens[:4] == ["spec-kitty", "agent", "tasks", "move-task"]
-    argv = [{"<why>": _WHY, "<file>": str(feedback)}.get(tok, tok) for tok in tokens[3:]]
-    result = CliRunner().invoke(tasks_app, argv)
-
-    assert result.exit_code == 0, result.output
-    last = _last_lane_event(m)
-    assert (last["from_lane"], last["to_lane"]) == ("done", target)
-    assert last["force"] is True
-    assert _WHY in (last.get("reason") or "")
+    for result in (refused, forced):
+        assert result.exit_code == 1, result.output
+        error = json.loads(result.stdout)["error"]
+        assert f"done -> {target} is not an edge" in error
+        assert "--force" not in error
+    _assert_nothing_recorded(m, before)
 
 
 def test_refusal_json_envelope(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -43,14 +43,14 @@ written, reviewed and evidenced (operator ruling A', recorded on #7860):
   the coordination worktree as the workspace and say the work is committed on the Mission branch.
 - The claim base is recorded from that checkout, so the move-into-review gate counts the work
   package's own commits.
-- The evidence window runs from the commit on the Mission branch that introduced the work
-  package's claim to the Mission branch tip. Content written before the claim (for example a
-  `research/` draft from planning) is never evidence.
+- The evidence window runs from the work package's recorded window (`policy_metadata.wp_window`,
+  the Mission branch head at the move that opened its current cycle) to the Mission branch tip. Content written
+  before the claim (for example a `research/` draft from planning) is never evidence.
 - `consolidate` lands the planning work on the target with the rest of the Mission. Its
   reconciliation claim reads the planning lane's authorship from the Mission branch (the planning
   commit to the Mission branch tip). Each approved work package is credited only for its own
   `owned_files` and only inside its own window, from the commit that introduced its claim to the
-  Mission branch tip (the same start as the evidence window), so an owned-path change made before
+  Mission branch tip , so an owned-path change made before
   that claim is never its work. Only commits made on top of the claim commit count: when the
   Mission branch brings the claim in through a merge (for example a `git pull` in a second clone),
   a commit on the other side of that merge is not in the window. No merge commit is credited at
@@ -113,21 +113,18 @@ written, reviewed and evidenced (operator ruling A', recorded on #7860):
   with the work package ids and `--mission <slug>` filled in. It is printed only when the
   un-attributable content is the planning lane's: a file inside the lane's `write_scope` or its
   work packages' `owned_files`, or a commit of the lane's Mission-branch walk that changes one. A
-  code lane's stray content does not print it. No attestation lifts the planning-lane credit rule
-  (operator ruling R1), `--attest-canceled-superseded` included. The remedies, each driven end to
+  code lane's stray content does not print it. Only a canceled work package's
+  `--attest-canceled-superseded` attestation lifts the planning-lane credit rule (operator ruling
+  R1), for that work package alone (operator ruling 2026-12-28). The remedies, each driven end to
   end through the CLI:
   - a work package still in flight: finish its review and approval;
-  - a canceled work package that was claimed before it was canceled and owes no work:
-    `spec-kitty agent tasks move-task <WP> --to approved --force --agent <reviewer> --mission <slug>`, then
-    `spec-kitty consolidate --mission <slug> --attest-no-implementation <WP> --attest-reason "<why>"`;
-  - a canceled work package that was never claimed (a dropped work package) and owes no work:
-    record its claim first with `spec-kitty agent tasks move-task <WP> --to claimed --force --agent <implementer> --mission <slug>`
-    (that status commit on the Mission branch starts its window; without it the evidence check
-    refuses `EVIDENCE_WINDOW_UNCOMPUTABLE` and the attestation does not lift that), then the two
-    commands above. `canceled` cannot go back to `planned`, even with `--force`;
-  - a canceled work package that owes work: move it with `--to claimed --force`, claim it with
-    `spec-kitty agent action implement <WP> --agent <agent> --mission <slug>`, commit its change, move it to
-    `for_review`, and have it reviewed and approved;
+  - a canceled work package, once you have checked that its content is absent from the Mission
+    branch or superseded by approved work:
+    `spec-kitty consolidate --mission <slug> --attest-canceled-superseded <WP> --attest-reason "<why>"`.
+    The work package stays canceled (a recorded lifecycle such as Open Packs v0.6.0 has no move out
+    of `canceled`, `--force` included) and credits nothing of its own, so a change of its own that
+    no approved work package owns still fails the landing. Work it still owes belongs in a new work
+    package;
   - a too-broad `owned_files`: narrow it to two literal leading segments;
   - a Mission that records no `mission_base_sha`, or records one that is not a commit on the
     target: record a commit on `<target>` as `mission_base_sha` in the Mission's `meta.json`: the
@@ -139,8 +136,8 @@ written, reviewed and evidenced (operator ruling A', recorded on #7860):
     commit is not on the target and starts nothing. No command records the base yet; #7892 tracks
     one;
   - a claim commit that cannot be found (for example an approved work package with no recorded
-    claim, or one whose claim event more than one commit introduced). The evidence check refuses
-    it first with `EVIDENCE_WINDOW_UNCOMPUTABLE`. `implement` refuses an approved work package
+    claim, or one whose claim event more than one commit introduced). The planning-lane note names
+    it. `implement` refuses an approved work package
     (#7754), and a move back to `planned` out of review keeps the old claim as the window start,
     so start a new window, at the cost of a second review:
     1. `spec-kitty agent tasks move-task <WP> --to planned --review-feedback-file <file> --mission <slug>`
@@ -161,12 +158,8 @@ written, reviewed and evidenced (operator ruling A', recorded on #7860):
 
     The planning-lane note prints only the steps that apply to each work package.
 
-  The forced moves are operator transitions recorded in the status log, and the attestation
-  records why the work package owes no work. The attestation answers only the owned-file evidence
-  check (`IMPLEMENTATION_MISSING`); the planning-lane credit rule is met by the forced approval.
-  Record the forced approval as an identity other than the one that claimed the work package
-  (`--agent <reviewer>`, not the `<implementer>`), or the independence check refuses
-  `REVIEW_NOT_INDEPENDENT`.
+  The forced moves are operator transitions recorded in the status log; the planning-lane credit
+  rule is met by the forced approval.
 
   Then run `consolidate` again.
 
@@ -185,22 +178,15 @@ guidance said.
 
 ## Symptom
 
-`move-task --to for_review`, `accept` or `consolidate` refuses the work package with
-`IMPLEMENTATION_MISSING`, names a window that ends at the Mission branch, and adds:
-
-```text
-Changes to its owned_files were found on the target branch only: <sha> ...
-```
-
-That addendum appears only when a commit on the target changed one of the work package's
-`owned_files`. A work package with no owned change anywhere is refused without it.
+A move into review or approval of the work package is refused by the recorded lifecycle's
+`implementation-ready` guard (`IMPLEMENTATION_MISSING`), naming a window that ends at the Mission
+branch. Core's own evidence check at `accept` and `consolidate`, and its "found on the target
+branch only" addendum, are retired (Operator ruling, 28 Dec 2026).
 
 ## Recover
 
-Pick one remedy per work package.
-
-**The work is the work package's own.** Cherry-pick the named commits onto the Mission branch, in
-the coordination worktree, then retry:
+**The work is the work package's own.** Cherry-pick its commits from the target onto the Mission
+branch, in the coordination worktree, then retry:
 
 ```bash
 cd .worktrees/<slug>-coord
@@ -212,14 +198,10 @@ spec-kitty agent tasks move-task <WP> --to for_review --mission <slug>
 The commits stay on the target as well. If they should not have landed there, revert them on the
 target through your usual review route.
 
-**The work package owes no implementation.** Record that on `accept` or `consolidate`:
-
-```bash
-spec-kitty accept --mission <slug> --attest-no-implementation <WP> --attest-reason "<why>"
-spec-kitty consolidate --mission <slug> --attest-no-implementation <WP> --attest-reason "<why>"
-```
-
-The attestation lifts only `IMPLEMENTATION_MISSING`. It is not a review.
+**The work package owes no implementation.** `--attest-no-implementation` is removed. Declare it
+in the work package's task file instead: set `owned_files: []` and commit the change to the Mission's
+planning artifacts. The `implementation-ready` guard then passes on every move it guards, `approved ->
+done` included. An omitted key declares nothing.
 
 ## `PLANNING_CHECKOUT_MISSING`
 

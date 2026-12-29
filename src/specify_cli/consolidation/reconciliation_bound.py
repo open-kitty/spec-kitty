@@ -568,7 +568,7 @@ def submission_window_refusal(repo_root: Path, feature_dir: Path, lanes_manifest
     if bounded is None or not any(wp_id in lane.wp_ids for lane in bounded[1]):
         return None
     branch, planning = bounded
-    events = _ClaimEventLog(feature_dir).read()
+    events = _ClaimEventLog(feature_dir, lanes_manifest).read()
     if events is None:
         return None
     work_packages = materialize_snapshot(feature_dir).work_packages or {}

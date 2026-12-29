@@ -18,8 +18,10 @@ Today's order, read from the function (the code wins over plan IC-03's summary):
 6. ``mixed_lane``: a mixed lane's canceled content cannot be attributed. Composes with
    ``bound``.
 7. ``bound``: the approval-stamp bound refuses a lane (#5668).
-8. ``evidence``: the owned-file evidence / review-independence axis refuses (#6715).
-9. ``presence``: the mission-branch range the presence axis needs cannot be read.
+8. ``presence``: the mission-branch range the presence axis needs cannot be read.
+
+The owned-file evidence / review-independence axis (#6715) that stood between ``bound`` and
+``presence`` is deleted (Operator ruling, 28 Dec 2026): the recorded lifecycle's guards decide at the move.
 
 ``authored`` and ``excluded`` (the last two collectors) build the claim; they never refuse,
 which differs from the IC-03 summary that lists them as refusals.
@@ -28,21 +30,21 @@ Only the two refusals that call :func:`_compound_refusal` can appear together wi
 refusal, and only ever with ``bound``; every other pair is cut short by an early ``return``
 of the earlier one.
 
-Pair counts: 9 refusals
-make 36 unordered pairs. 2 co-occur and are driven end to end through ``build_approved_wp_set``
-with real-git fixtures. The other 34 cannot co-occur, and each row of ``NON_CO_OCCURRING``
+Pair counts: 8 refusals
+make 28 unordered pairs. 2 co-occur and are driven end to end through ``build_approved_wp_set``
+with real-git fixtures. The other 26 cannot co-occur, and each row of ``NON_CO_OCCURRING``
 carries a ``reason``:
 
-* ``witnessed`` (4): adjacent pairs of independent checks, each with an executable witness
+* ``witnessed`` (3): adjacent pairs of independent checks, each with an executable witness
   (both conditions live, the earlier marker present, the later one absent; a control run with
   only the later condition shows its marker, so the later condition is not vacuous).
 * ``data_dependency`` (3): adjacent pairs whose later check consumes the earlier check's output,
   so they cannot be reordered without rewriting the code.
 * ``unreachable_without_production_change`` (0): none today.
-* ``transitive`` (27): non-adjacent pairs. If every adjacent pair keeps its order, transitivity
+* ``transitive`` (20): non-adjacent pairs. If every adjacent pair keeps its order, transitivity
   keeps the whole order, so these need no witness of their own (a few carry an extra one).
 
-The seven adjacent non-co-occurring pairs plus the adjacent co-occurring ``mixed_lane``/``bound``
+The six adjacent non-co-occurring pairs plus the adjacent co-occurring ``mixed_lane``/``bound``
 pair make every adjacent swap fail a test.
 """
 
@@ -68,7 +70,6 @@ from specify_cli.consolidation.reconciliation import (
     _lane_branch_for,
     build_approved_wp_set,
 )
-from specify_cli.consolidation.wp_evidence import IMPLEMENTATION_MISSING
 from specify_cli.coordination.surface_resolver import resolve_status_surface
 from specify_cli.lanes.models import LanesManifest
 from specify_cli.lanes.persistence import read_lanes_json
@@ -114,7 +115,6 @@ REFUSALS: tuple[RefusalSpec, ...] = (
     RefusalSpec("canceled_dependency", "is carried by approved lane(s)", False, f"{_BUILD}: return after _resolve_canceled_dependency_lanes via _compound_refusal"),
     RefusalSpec("mixed_lane", "mixed lane lane-", False, f"{_BUILD}: return after _resolve_mixed_lane_canceled_content via _compound_refusal"),
     RefusalSpec("bound", BoundRefusalCode.LANE_MOVED_AFTER_APPROVAL, True, f"{_BUILD}: early return after _approved_bound_verdict"),
-    RefusalSpec("evidence", IMPLEMENTATION_MISSING, True, f"{_BUILD}: early return after evaluate_evidence"),
     RefusalSpec("presence", "cannot be checked for presence on the target", True, f"{_BUILD}: early return after _presence_range_unreadable_refusal"),
 )
 _BY_ID = {spec.id: spec for spec in REFUSALS}
@@ -287,21 +287,11 @@ def _w_unresolvable_branches__unreadable_canceled_dependency(tmp_path: Path, *, 
     return _refusal(_claim(mission, canceled="WP01", base=mission.target_branch))
 
 
-def _w_bound__evidence(tmp_path: Path, *, earlier: bool, later: bool) -> str:
-    """A late commit on approved lane-a (earlier) and approved lane-b emptied of its implementation (later)."""
+def _w_bound__presence(tmp_path: Path, *, earlier: bool, later: bool) -> str:
+    """A late commit on approved lane-a (earlier) and a mission-branch range that cannot be read while the claim base resolves (later)."""
     mission = build_post_approval_coord_mission(tmp_path, mid8="01M6Y8W3")
     if earlier:
         add_post_approval_commit(mission, LANE_A)
-    if later:
-        _empty_lane(mission, LANE_B)
-    return _refusal(_claim(mission, canceled=None, base=mission.coord_branch))
-
-
-def _w_evidence__presence(tmp_path: Path, *, earlier: bool, later: bool) -> str:
-    """Approved lane-b emptied (earlier) and a mission-branch range that cannot be read while the claim base resolves (later)."""
-    mission = build_post_approval_coord_mission(tmp_path, mid8="01M6Y8W4")
-    if earlier:
-        _empty_lane(mission, LANE_B)
     return _refusal(_claim(mission, canceled=None, base="no-such-branch" if later else mission.coord_branch, window_base=mission.coord_branch))
 
 
@@ -333,8 +323,7 @@ WITNESSES: tuple[Witness, ...] = (
     # Adjacent pairs of independent checks: each swap of two neighbours fails one of these.
     Witness("dependency_refs", "surface", _w_dependency_refs__surface),
     Witness("unresolvable_branches", "unreadable_canceled_dependency", _w_unresolvable_branches__unreadable_canceled_dependency),
-    Witness("bound", "evidence", _w_bound__evidence),
-    Witness("evidence", "presence", _w_evidence__presence),
+    Witness("bound", "presence", _w_bound__presence),
     # Non-adjacent extras: implied by the adjacent chain, kept as direct evidence.
     Witness("dependency_refs", "canceled_dependency", _w_dependency_refs__canceled_dependency),
     Witness("dependency_refs", "bound", _w_dependency_refs__bound),
@@ -551,7 +540,7 @@ def test_swapped_order_control(tmp_path: Path) -> None:
 def test_compound_refusal_joins_first_and_bound_with_the_pinned_text(tmp_path: Path) -> None:
     """``_compound_refusal`` is ``first``, a blank line, the also-has line, the bound refusal, a blank line, the both-needed tail."""
     mission = build_coord_mission_mixed_lane_canceled(tmp_path, canceled_changes=(), stamp_attribution=True, mid8="01M6Y8P3")
-    log = _ClaimEventLog(_status_dir(mission))
+    log = _ClaimEventLog(_status_dir(mission), None)
     bound = _BoundVerdict(refusal="bound refusal")
 
     assert _compound_refusal("first", lambda: bound, log) == f"first\n\n{_ALSO_HAS}\nbound refusal\n\n{_BOTH_NEEDED}"

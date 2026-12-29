@@ -41,7 +41,7 @@ from specify_cli.consolidation._constants import (
 )
 from specify_cli.git.ref_advance import reset_would_obstruct_untracked
 from specify_cli.consolidation.approved_bound import is_approved_reviewed_attestation
-from specify_cli.consolidation.no_implementation_attestation import is_no_implementation_attestation
+from specify_cli.consolidation.wp_evidence import is_no_implementation_attestation
 from specify_cli.consolidation.git_probes import _has_branch_ref, _lane_already_integrated, sha_reachable_from
 from specify_cli.consolidation.state import load_state
 from specify_cli.post_merge.review_artifact_consistency import (
@@ -593,8 +593,7 @@ def _latest_actor_for_transition(feature_dir: Path, wp_id: str, to_lane: str) ->
     actor-bearing transition exists for this WP. An operator attestation of an
     approval (``--attest-approved-reviewed``, #5668) is a forced ``approved ->
     approved`` record, not a review, so it is never the approving transition;
-    neither is a no-implementation attestation (``--attest-no-implementation``,
-    #6715), which only lifts ``IMPLEMENTATION_MISSING``.
+    neither is a historical no-implementation attestation (#6715; its flag is removed).
     A migration seed (#6257) is never the actor of record either: a
     ``verdict_provenance_backfill`` seed into ``approved`` restates a verdict, it
     is not a review. A generic placeholder actor (``GENERIC_IMPLEMENTATION_ACTORS``

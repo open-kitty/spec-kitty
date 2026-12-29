@@ -18,7 +18,7 @@ from specify_cli.cli.commands import implement_claim
 from specify_cli.cli.console import console
 from specify_cli.git.commit_helpers import SafeCommitHeadMismatch, SafeCommitPathPolicyError
 from specify_cli.git.protection_policy import ProtectionPolicy
-from specify_cli.status import Lane, StatusEvent
+from specify_cli.status import Lane, StatusEvent, actor_identity_str
 from specify_cli.status.store import read_events
 from tests._support.git_cli import git_out
 from tests._support.status_seed import seed_status_event
@@ -395,13 +395,31 @@ def test_start_status_records_the_claim(claim_repo: SimpleNamespace) -> None:
 
     assert result is not None
     assert getattr(result, "status_changed", False) is True
-    claim = [event for event in read_events(claim_repo.feature_dir) if event.actor == "alice"]
+    claim = [event for event in read_events(claim_repo.feature_dir) if actor_identity_str(event.actor) == "alice"]
     assert [(event.from_lane, event.to_lane, event.execution_mode) for event in claim] == [
         (Lane.PLANNED, Lane.CLAIMED, "worktree"),
         (Lane.CLAIMED, Lane.IN_PROGRESS, "worktree"),
     ]
     assert claim[0].policy_metadata is not None
     assert claim[0].policy_metadata["agent"] == "alice"
+
+
+@_GIT
+@pytest.mark.parametrize(
+    ("given", "recorded"),
+    [
+        ("claude:opus:python-pedro", {"tool": "claude", "role": "implementer", "profile": "python-pedro", "model": "opus"}),
+        ("implement-command", {"tool": "implement-command", "role": "implementer", "profile": "human", "model": None}),
+    ],
+)
+def test_the_claim_records_the_implementers_role_and_profile(claim_repo: SimpleNamespace, given: str, recorded: dict[str, str | None]) -> None:
+    """review-independent reads a role and a profile: the claim records both; with no --agent a person claims (profile human)."""
+    _seed_lane(claim_repo.feature_dir, Lane.PLANNED, "test")
+
+    _start(claim_repo, given)
+
+    claim = [event for event in read_events(claim_repo.feature_dir) if str(event.to_lane) in ("claimed", "in_progress")]
+    assert [event.actor for event in claim] == [recorded, recorded]
 
 
 @_GIT

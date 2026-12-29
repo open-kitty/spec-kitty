@@ -29,7 +29,7 @@ from specify_cli.cli.commands.agent.tasks import app as tasks_app
 from specify_cli.status import Lane
 from specify_cli.status.models import StatusEvent
 from tests._support.status_seed import seed_status_event
-from tests.lane_test_utils import commit_lane_implementation, lane_branch_name, lane_worktree_path, write_single_lane_manifest
+from tests.lane_test_utils import commit_lane_implementation, create_lane_branch, lane_branch_name, lane_worktree_path, write_single_lane_manifest
 
 IMPLEMENTER = "claude:opus:implementer-ivan:implementer"
 REVIEWER = "codex:gpt-5:reviewer-renata:reviewer"
@@ -92,7 +92,9 @@ def build_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ReworkMiss
     )
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", "seed rework-loop fixture")
-    commit_lane_implementation(repo, feature_dir)
+    # The lane exists at the claim, so the claim opens WP01's work window there; the implementation
+    # is committed after the claim (``drive_to_for_review``), as an implementer does.
+    create_lane_branch(repo, feature_dir)
     # Seed ONLY genesis -> planned; every later hop is a real CLI move.
     seed_status_event(
         feature_dir,
@@ -133,10 +135,13 @@ def argv_log(m: ReworkMission) -> list[list[str]]:
 
 
 def drive_to_for_review(m: ReworkMission, agent: str = IMPLEMENTER) -> None:
-    """``planned -> claimed -> in_progress -> for_review`` as separate unforced CLI moves."""
-    for target in ("claimed", "in_progress", "for_review"):
+    """``planned -> claimed -> in_progress``, the implementation committed on the lane, then ``for_review`` (unforced CLI moves)."""
+    for target in ("claimed", "in_progress"):
         result = move(m, WP, target, agent)
         assert result.exit_code == 0, f"{target}: {result.output}"
+    commit_lane_implementation(m.repo, m.feature_dir)
+    result = move(m, WP, "for_review", agent)
+    assert result.exit_code == 0, f"for_review: {result.output}"
 
 
 def reject(

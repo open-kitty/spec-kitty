@@ -17,9 +17,9 @@ Resolution (each derived anchor must be an ancestor of the tip, or it is skipped
   event commits are used, the ``wp-base`` claim-base ref (``CLAIM_BASE_REF``) and then the commit
   that introduced the opener event (``EVENT_COMMIT``); else unavailable.
 * **Event commits are used** on ``single_branch`` and for a work package no lane branch stamps
-  (``status.read_lane_head`` reads it as not applicable: the planning lane of a ``lanes`` or
-  ``lanes_with_coord`` Mission, C-009, operator ruling Q10, or a work package missing from
-  ``lanes.json``, Q12), but only where its status events are committed on the branch its work is
+  (``status.LaneHeadReading.on_own_branch`` is false: the planning lane of a ``lanes`` or
+  ``lanes_with_coord`` Mission, whose moves recorded no stamp before #8630, C-009, operator ruling
+  Q10, or a work package missing from ``lanes.json``, Q12), but only where its status events are committed on the branch its work is
   written to. On a coordination topology that holds only when the coordination branch is the
   planning lane's write branch (a default-settled Mission before its landing); otherwise the events
   sit on the coordination branch, apart from the work, and the range is unavailable
@@ -635,7 +635,7 @@ def _read_context(repo_root: Path, mission_slug: str, wp_id: str, owned: OwnedCh
         return None
     selection = window_opener_events(events, wp_id, cycle=True)
     reading = read_lane_head(repo_root=repo_root, mission_slug=surface.mission_dir_name, wp_id=wp_id, owned=owned)
-    lane_stamped = bool(reading.applicable)
+    lane_stamped = bool(reading.on_own_branch)
     shared = lane_stamped or not routes_through_coordination(surface.topology) or _status_shares_planning_branch(surface)
     return _Context(
         repo_root=repo_root,

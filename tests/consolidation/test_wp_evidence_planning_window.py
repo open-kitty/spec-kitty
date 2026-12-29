@@ -1,13 +1,13 @@
 """#7860: a default Mission's planning evidence window runs on its Mission branch, one window per work package.
 
 Before a default Mission (``topology_source: default``) lands, its planning lane writes to its
-Mission branch (the coordination branch). The evidence axis judges each approved planning work
+Mission branch (the coordination branch). The planning-lane credit rule reads each planning work
 package on ``<commit introducing its window-opening status event>..<Mission branch>``
 (:func:`~specify_cli.consolidation.wp_evidence.planning_evidence_window`, operator ruling
 2026-11-25): Mission content authored before the claim never counts (FR-010), the window ends at
 the Mission branch (FR-003/FR-004), an unprovable start refuses (NFR-002), and every other shape
-keeps ``planning_commit..target`` (FR-006). A hollow work package whose owned change sits on the
-target branch only is named with both remedies (FR-007).
+has no planning window (FR-006). The ``implementation-ready`` guard reads the recorded work
+window instead (FR-024, Operator ruling 28 Dec 2026).
 
 Real git throughout: the Mission is built by hand on its Mission branch, every status event is
 committed in its own commit, exactly as the coordination branch carries them.
@@ -24,8 +24,7 @@ from typing import Any
 import pytest
 
 from specify_cli.consolidation import wp_evidence
-from specify_cli.consolidation.git_probes import GitProbeError
-from specify_cli.lanes.compute import PLANNING_LANE_ID, lane_created_branch
+from specify_cli.lanes.compute import PLANNING_LANE_ID
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import read_lanes_json, write_lanes_json
 from specify_cli.status import read_events
@@ -191,16 +190,34 @@ def _build(
     return fx
 
 
-def _evaluate(fx: _Fixture, approved: Sequence[str]) -> wp_evidence.EvidenceReport:
+@dataclass(frozen=True)
+class _Verdict:
+    """What the planning window holds for one work package: the code (``None``: an owned change), the window, why not."""
+
+    code: str | None
+    window: tuple[str, str] | None = None
+    detail: str = ""
+
+
+def _verdict(fx: _Fixture, wp_id: str, *, events_readable: bool = True) -> _Verdict:
+    """The planning-lane credit rule's reading of *wp_id* (``planning_evidence_window`` diffed for its ``owned_files``)."""
     events = read_events(fx.feature_dir)
-    return wp_evidence.evaluate_evidence(
-        fx.repo,
-        fx.feature_dir,
-        fx.manifest(),
-        {wp_id: {"lane": "approved"} for wp_id in approved},
-        events=lambda: events,
-        is_single_branch=False,
-    )
+    manifest = fx.manifest()
+    lane = manifest.lane_for_wp(wp_id)
+    assert lane is not None
+    try:
+        window = wp_evidence.planning_evidence_window(fx.repo, manifest, lane, wp_id, lambda: events if events_readable else None)
+    except wp_evidence.PlanningWindowUnresolved as exc:
+        return _Verdict(exc.code, detail=exc.detail)
+    assert window is not None, "fixture: a planning work package of a default Mission that has not landed"
+    patterns, _unresolved, _tasks = wp_evidence.read_wp_ownership(fx.repo, fx.feature_dir.name, fx.feature_dir, [wp_id])
+    changed = wp_evidence.has_owned_change(wp_evidence.evidence_paths(fx.repo, window, fx.feature_dir.name), patterns[wp_id])
+    return _Verdict(None if changed else wp_evidence.IMPLEMENTATION_MISSING, window)
+
+
+def _verdicts(fx: _Fixture, wp_ids: Sequence[str]) -> dict[str, str]:
+    """Every work package of *wp_ids* whose planning window holds no owned change, with its code."""
+    return {wp_id: code for wp_id in wp_ids if (code := _verdict(fx, wp_id).code) is not None}
 
 
 def _on_target(fx: _Fixture, relpath: str, text: str, message: str) -> str:
@@ -219,9 +236,7 @@ def test_owned_work_committed_on_the_mission_branch_after_the_claim_counts(tmp_p
     _commit_file(fx.repo, _OWNED["WP02"], "# notes\n", "feat(WP02): research notes")
     _approve(fx, "WP02")
 
-    report = _evaluate(fx, ["WP02"])
-
-    assert report.refusal is None, report.refusal
+    assert _verdicts(fx, ["WP02"]) == {}
 
 
 def test_a_hollow_planning_work_package_is_refused_with_a_window_ending_at_the_mission_branch(tmp_path: Path) -> None:
@@ -230,13 +245,10 @@ def test_a_hollow_planning_work_package_is_refused_with_a_window_ending_at_the_m
     claim_commit = _git(fx.repo, "rev-parse", "HEAD")
     _approve(fx, "WP02")
 
-    report = _evaluate(fx, ["WP02"])
+    verdict = _verdict(fx, "WP02")
 
-    assert report.verdicts == {"WP02": wp_evidence.IMPLEMENTATION_MISSING}
-    assert report.refusal is not None
-    assert f"{claim_commit}..{_MISSION_BRANCH} ({PLANNING_LANE_ID})" in report.refusal
-    assert "the Mission branch (the coordination branch)" in report.refusal
-    assert "found on the target branch only" not in report.refusal
+    assert verdict.code == wp_evidence.IMPLEMENTATION_MISSING
+    assert verdict.window == (claim_commit, _MISSION_BRANCH)
 
 
 def test_an_owned_file_authored_before_the_claim_is_not_evidence(tmp_path: Path) -> None:
@@ -245,9 +257,7 @@ def test_an_owned_file_authored_before_the_claim_is_not_evidence(tmp_path: Path)
     _claim(fx, "WP02")
     _approve(fx, "WP02")
 
-    report = _evaluate(fx, ["WP02"])
-
-    assert report.verdicts == {"WP02": wp_evidence.IMPLEMENTATION_MISSING}
+    assert _verdicts(fx, ["WP02"]) == {"WP02": wp_evidence.IMPLEMENTATION_MISSING}
 
 
 def test_each_planning_work_package_is_judged_on_its_own_window(tmp_path: Path) -> None:
@@ -258,9 +268,7 @@ def test_each_planning_work_package_is_judged_on_its_own_window(tmp_path: Path) 
     _approve(fx, "WP02")
     _approve(fx, "WP03")
 
-    report = _evaluate(fx, ["WP02", "WP03"])
-
-    assert report.verdicts == {"WP03": wp_evidence.IMPLEMENTATION_MISSING}
+    assert _verdicts(fx, ["WP02", "WP03"]) == {"WP03": wp_evidence.IMPLEMENTATION_MISSING}
 
 
 # ---------------------------------------------------------------- NFR-002
@@ -271,20 +279,17 @@ def test_a_claim_event_not_committed_on_the_mission_branch_refuses(tmp_path: Pat
     _claim(fx, "WP02", commit=False)
     _commit_file(fx.repo, _OWNED["WP02"], "# notes\n", "feat(WP02): research notes")
 
-    report = _evaluate(fx, ["WP02"])
+    verdict = _verdict(fx, "WP02")
 
-    assert report.verdicts == {"WP02": wp_evidence.EVIDENCE_WINDOW_UNCOMPUTABLE}
-    assert report.refusal is not None
-    assert "no_commit" in report.refusal
+    assert verdict.code == wp_evidence.EVIDENCE_WINDOW_UNCOMPUTABLE
+    assert "no_commit" in verdict.detail
 
 
 def test_a_planning_work_package_with_no_opener_refuses(tmp_path: Path) -> None:
     fx = _build(tmp_path)
     _commit_file(fx.repo, _OWNED["WP02"], "# notes\n", "feat(WP02): research notes")
 
-    report = _evaluate(fx, ["WP02"])
-
-    assert report.verdicts == {"WP02": wp_evidence.EVIDENCE_WINDOW_UNCOMPUTABLE}
+    assert _verdicts(fx, ["WP02"]) == {"WP02": wp_evidence.EVIDENCE_WINDOW_UNCOMPUTABLE}
 
 
 def _unresolved(fx: _Fixture, wp_id: str) -> wp_evidence.PlanningWindowUnresolved:
@@ -309,9 +314,7 @@ def test_an_unreadable_event_log_refuses(tmp_path: Path) -> None:
     _claim(fx, "WP02")
     _commit_file(fx.repo, _OWNED["WP02"], "# notes\n", "feat(WP02): research notes")
 
-    report = wp_evidence.evaluate_evidence(fx.repo, fx.feature_dir, fx.manifest(), {"WP02": {"lane": "approved"}}, events=lambda: None, is_single_branch=False)
-
-    assert report.verdicts == {"WP02": wp_evidence.IMPLEMENTATION_UNREADABLE}
+    assert _verdict(fx, "WP02", events_readable=False).code == wp_evidence.IMPLEMENTATION_UNREADABLE
 
 
 def test_an_unreadable_meta_json_refuses(tmp_path: Path) -> None:
@@ -340,98 +343,31 @@ def test_an_explicit_topology_keeps_the_target_window(tmp_path: Path) -> None:
     lane = fx.manifest().lanes[-1]
 
     assert wp_evidence.planning_evidence_window(fx.repo, fx.manifest(), lane, "WP02", lambda: read_events(fx.feature_dir)) is None
-    assert _evaluate(fx, ["WP02"]).refusal is None
 
 
-def test_a_landed_default_mission_keeps_the_target_window(tmp_path: Path) -> None:
+def test_a_landed_default_mission_has_no_planning_window(tmp_path: Path) -> None:
     fx = _build(tmp_path, meta=_meta(merged_at="2026-11-26T01:00:00+00:00", merged_into=_TARGET))
     _claim(fx, "WP02")
-    _commit_file(fx.repo, _OWNED["WP02"], "# notes\n", "feat(WP02): research notes on the Mission branch only")
     _approve(fx, "WP02")
+    lane = fx.manifest().lane_for_wp("WP02")
+    assert lane is not None
 
-    report = _evaluate(fx, ["WP02"])
-
-    assert report.verdicts == {"WP02": wp_evidence.IMPLEMENTATION_MISSING}
-    assert report.refusal is not None
-    assert f"{fx.pin}..{_TARGET} ({PLANNING_LANE_ID})" in report.refusal
+    assert wp_evidence.planning_evidence_window(fx.repo, fx.manifest(), lane, "WP02", lambda: read_events(fx.feature_dir)) is None
 
 
-def test_a_code_lane_beside_the_planning_lane_keeps_its_lane_window(tmp_path: Path) -> None:
+def test_a_code_lane_beside_the_planning_lane_has_no_planning_window(tmp_path: Path) -> None:
     fx = _build(tmp_path, code_wps=("WP01",))
-    lane_branch = lane_created_branch(fx.manifest(), "lane-a")
     _claim(fx, "WP01")
     _claim(fx, "WP02")
     _commit_file(fx.repo, _OWNED["WP02"], "# notes\n", "feat(WP02): research notes")
-    _approve(fx, "WP01")
-    _approve(fx, "WP02")
-    _git(fx.repo, "branch", lane_branch, fx.pin)
+    code_lane = fx.manifest().lane_for_wp("WP01")
+    assert code_lane is not None
 
-    report = _evaluate(fx, ["WP01", "WP02"])
-
-    assert report.verdicts == {"WP01": wp_evidence.IMPLEMENTATION_MISSING}
-    assert report.refusal is not None
-    assert f"{fx.pin}..{lane_branch} (lane-a)" in report.refusal
+    assert wp_evidence.planning_evidence_window(fx.repo, fx.manifest(), code_lane, "WP01", lambda: read_events(fx.feature_dir)) is None
+    assert _verdicts(fx, ["WP02"]) == {}
 
 
 # ---------------------------------------------------------------- FR-007
-
-
-def test_owned_work_found_only_on_the_target_is_named_with_both_remedies(tmp_path: Path) -> None:
-    fx = _build(tmp_path)
-    _claim(fx, "WP02")
-    _approve(fx, "WP02")
-    owned_sha = _on_target(fx, _OWNED["WP02"], "# notes\n", "feat(WP02): research notes on the target")
-    unrelated_sha = _on_target(fx, "docs/unrelated.md", "x\n", "docs: unrelated later work")
-
-    report = _evaluate(fx, ["WP02"])
-
-    assert report.verdicts == {"WP02": wp_evidence.IMPLEMENTATION_MISSING}
-    assert report.refusal is not None
-    assert f"found on the target branch only: {owned_sha}" in report.refusal
-    assert unrelated_sha not in report.refusal
-    assert f"cherry-pick {owned_sha}" in report.refusal
-    assert "If they are this work package's work" in report.refusal
-    assert f"{wp_evidence.ATTEST_NO_IMPLEMENTATION_FLAG} WP02" in report.refusal
-
-
-def test_the_probe_failure_keeps_the_refusal_and_says_why(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    fx = _build(tmp_path)
-    _claim(fx, "WP02")
-    _approve(fx, "WP02")
-
-    def _broken(*_args: object, **_kwargs: object) -> str:
-        raise GitProbeError("git merge-base exploded")
-
-    monkeypatch.setattr(wp_evidence, "_merge_base", _broken)
-    report = _evaluate(fx, ["WP02"])
-
-    assert report.verdicts == {"WP02": wp_evidence.IMPLEMENTATION_MISSING}
-    assert report.refusal is not None
-    assert "could not check the target branch: git merge-base exploded" in report.refusal
-
-
-def test_an_owned_commit_already_on_the_mission_branch_is_not_target_only(tmp_path: Path) -> None:
-    """A target commit the Mission branch already carries (before the claim) is not "target only"."""
-    fx = _build(tmp_path)
-    owned_sha = _on_target(fx, _OWNED["WP02"], "# notes\n", "feat: notes on the target before the claim")
-    _git(fx.repo, "merge", "-q", "--no-edit", _TARGET)
-    _claim(fx, "WP02")
-    _approve(fx, "WP02")
-
-    report = _evaluate(fx, ["WP02"])
-
-    assert report.verdicts == {"WP02": wp_evidence.IMPLEMENTATION_MISSING}
-    assert report.refusal is not None
-    assert owned_sha not in report.refusal
-
-
-def test_the_recovery_text_names_the_mission_branch() -> None:
-    recovery = wp_evidence._RECOVERY[wp_evidence.IMPLEMENTATION_MISSING]
-
-    assert "the Mission branch before a default Mission lands" in recovery
-    assert "on the target branch for a planning-artifact work package" not in recovery
-    planning_remedy = wp_evidence.PLANNING_WINDOW_RECOVERY[wp_evidence.EVIDENCE_WINDOW_UNCOMPUTABLE]
-    assert planning_remedy in wp_evidence._RECOVERY[wp_evidence.EVIDENCE_WINDOW_UNCOMPUTABLE]
 
 
 # ---------------------------------------------------------------- planning_approval_end (#7860 review M1)

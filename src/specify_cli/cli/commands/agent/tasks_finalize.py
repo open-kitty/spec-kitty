@@ -439,7 +439,7 @@ def _ft_apply_writes(st: _FinalizeState) -> None:
     would_modify: list[dict[str, object]] = []
     for write in update_plan.writes:
         if not st.validate_only:
-            _write_fm(write.wp_file, write.updated_meta.model_dump(exclude_none=True), write.body)
+            _write_fm(write.wp_file, write.updated_meta.to_frontmatter(), write.body)
         else:
             would_modify.append({"wp_id": write.wp_id, "changes": {"dependencies": write.dependencies}})
     st.would_modify = would_modify

@@ -32,6 +32,7 @@ import pytest
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.tasks import app as tasks_app
+from specify_cli.status.actor import compose_status_actor
 from specify_cli.lanes.persistence import read_lanes_json
 from specify_cli.migration.mission_state import LANES_REBUILT_ACTION, repair_repo
 from specify_cli.status.bootstrap import bootstrap_canonical_state
@@ -126,7 +127,9 @@ def _build_wedged_repo(tmp_path: Path) -> tuple[Path, Path]:
         feature_dir,
         wp_id="WP01",
         to_lane="claimed",
-        actor=_AGENT,
+        # The claim in the implementer's role, as the CLI records it: the recorded lifecycle's
+        # review-independent guard separates the approver from it by role, and by tool.
+        actor=compose_status_actor(role="implementer", tool=_AGENT, binding=None),
         mission_slug=_MISSION_SLUG,
         repo_root=repo,
         fan_out=False,

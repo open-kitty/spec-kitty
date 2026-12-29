@@ -88,6 +88,8 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from mission_runtime import OwnedCheckout
+
+    from .guards.context import OwnedChangeEvidence
     from runtime.next.lifecycle_definition import RecordedLifecycle
     from runtime.next.mission_definition import MissionDefinition
     from specify_cli.core.dependency_graph import DependencyReadiness
@@ -749,6 +751,72 @@ def _infer_subtasks_complete(
         wp_id,
         roster,
     )
+
+
+def _wp_status_events(feature_dir: Path, wp_id: str) -> list[StatusEvent]:
+    """*wp_id*'s status transitions on *feature_dir*'s log, in append order (``review-independent``'s history).
+
+    A guard input reader: deleted by PR4 (Events write service), which serves the ordered history.
+    """
+    return [event for event in _store.read_events(feature_dir) if event.wp_id == wp_id]
+
+
+def _infer_owned_change(
+    *,
+    feature_dir: Path,
+    mission_slug: str,
+    wp_id: str,
+    repo_root: Path | None,
+    owned: OwnedCheckout | None = None,
+) -> OwnedChangeEvidence:
+    """Whether *wp_id*'s work window holds a change to its ``owned_files`` (``implementation-ready``, FR-024/FR-025).
+
+    The decision is ``consolidation.wp_evidence.owned_change_verdict`` over the recorded work
+    window, on every topology and for an owned checkout too (with its validated fact). A task
+    file that authors ``owned_files: []`` declares that the work package owes no implementation,
+    so the evidence passes with no change (Operator ruling, 28 Dec 2026); an omitted key declares
+    nothing and is judged on the window like any other. It never falls back to the incumbent "any
+    prior event" reading: no repository root, unreadable ownership, an unrecorded window or one
+    that cannot be read is an indeterminate code, which the guard's ``on_indeterminate`` decides.
+    A guard input reader: deleted by PR4 (Events write service), which serves the guard's facts.
+    """
+    from specify_cli.consolidation import wp_evidence  # noqa: PLC0415 -- consolidation imports the status package
+
+    from .guards.context import OwnedChangeEvidence  # noqa: PLC0415
+
+    root = _repo_root_for_lane_head(feature_dir, repo_root)
+    if root is None:
+        return OwnedChangeEvidence(wp_evidence.EVIDENCE_WINDOW_UNCOMPUTABLE, f"{wp_id} has no work window: the repository root cannot be resolved")
+    declared, unresolved = wp_evidence.read_wp_ownership_declared(root, mission_slug, _primary_planning_dir(feature_dir, owned=owned), [wp_id], owned=owned)
+    ownership = declared.get(wp_id)
+    if ownership is None:
+        return OwnedChangeEvidence(wp_evidence.OWNERSHIP_UNRESOLVED, f"{wp_id}'s owned_files cannot be read ({unresolved.get(wp_id, 'no task file declares it')})")
+    if ownership.owes_no_implementation:
+        return OwnedChangeEvidence(None, f"{wp_id} declares owned_files: [] (it owes no implementation)")
+
+    def events() -> list[StatusEvent] | None:
+        try:
+            return list(_store.read_events(feature_dir))
+        except (_store.StoreError, OSError):
+            return None
+
+    verdict = wp_evidence.owned_change_verdict(root, mission_slug, wp_id, ownership.patterns, events, owned=owned)
+    return OwnedChangeEvidence(verdict.code, _owned_change_detail(wp_id, verdict))
+
+
+def _owned_change_detail(wp_id: str, verdict: Any) -> str:
+    """What the evidence read: the work window diffed, or why there is none (``wp_evidence.OwnedChangeVerdict``)."""
+    if verdict.window is None:
+        return (
+            f"{wp_id} has no work window: {verdict.detail}. Claim it again from planned and commit its change after that claim, "
+            "or, when the work is there and reviewed, move it with --force and a --note that says so"
+        )
+    base, tip = verdict.window
+    if verdict.present:
+        return f"{wp_id}'s work window {base}..{tip} changes its owned_files"
+    if verdict.detail:
+        return f"{wp_id}'s work window {base}..{tip} could not be read: {verdict.detail}"
+    return f"no change to {wp_id}'s owned_files in its work window {base}..{tip}"
 
 
 def _infer_implementation_evidence(feature_dir: Path, wp_id: str) -> bool:

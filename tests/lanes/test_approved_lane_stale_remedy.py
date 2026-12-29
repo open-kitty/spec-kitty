@@ -36,11 +36,13 @@ from specify_cli.lanes.persistence import read_lanes_json, write_lanes_json
 from specify_cli.lanes.worktree_allocator import allocate_lane_worktree
 from tests.consolidation.stale_sibling_lane_support import (
     IMPLEMENTER,
+    IMPLEMENTER_ACTOR,
     LANE_A_TEXT,
     LANE_B_TEXT,
     POPUP,
     RESOLVED_TEXT,
     REVIEWER,
+    REVIEWER_ACTOR,
     SEED,
     approve,
     commit_in,
@@ -460,10 +462,10 @@ def _build_route_mission(tmp_path: Path, *, mid8: str = "01M7WW07") -> tuple[Coo
     manifest = read_lanes_json(mission.feature_dir) or manifest
     checkouts: dict[str, Path] = {}
     for wp, text in (("WP01", LANE_A_TEXT), ("WP02", LANE_B_TEXT)):
-        transition(mission, wp, "planned", actor=IMPLEMENTER)
-        transition(mission, wp, "claimed", actor=IMPLEMENTER)
+        transition(mission, wp, "planned", actor=IMPLEMENTER_ACTOR)
+        transition(mission, wp, "claimed", actor=IMPLEMENTER_ACTOR)
         checkout, branch = allocate_lane_worktree(mission.repo, slug, wp, manifest)
-        transition(mission, wp, "in_progress", actor=IMPLEMENTER)
+        transition(mission, wp, "in_progress", actor=IMPLEMENTER_ACTOR)
         commit_in(checkout, POPUP, text, f"feat({slug}): {wp} edits Popup.vue")
         approve(mission, wp, reference=f"review-{wp}")
         checkouts[wp] = checkout
@@ -629,13 +631,13 @@ def test_every_printed_route_command_runs_and_the_mission_lands(tmp_path: Path) 
     # The independent review (another identity), then the printed consolidate.
     from specify_cli.status.models import ReviewResult
 
-    transition(mission, "WP02", "in_review", actor=REVIEWER)
+    transition(mission, "WP02", "in_review", actor=REVIEWER_ACTOR)
     reference = "review-WP02-after-incorporating-lane-a"
     transition(
         mission,
         "WP02",
         "approved",
-        actor=REVIEWER,
+        actor=REVIEWER_ACTOR,
         review_ref=reference,
         review_result=ReviewResult(reviewer=REVIEWER, verdict="approved", reference=reference),
     )

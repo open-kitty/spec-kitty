@@ -8,11 +8,12 @@
 # - Absorbs tests/integration/review/test_reject_from_in_review.py (the canonical rejection, the empty
 #   feedback refusal, the declared reviewer) and tests/integration/test_review_cycle_rejection_only.py
 #   (the counter and the two-rejection cases).
-# - The approval rule restates the evidence check of #6715 (ADR 2026-10-04-5, Amendment 2026-10-29):
-#   an unforced move into review or approved refuses IMPLEMENTATION_MISSING when no commit in the work
-#   package's evidence window touches its owned files. Ticked subtasks are not committed work.
+# - The approval rule restates the recorded lifecycle's implementation-ready guard (Open Packs v0.6.0;
+#   Core's interim #6715 check is retired, ADR 2026-10-04-5 Amendment 2026-12-28 b): an unforced move
+#   into review or approved refuses IMPLEMENTATION_MISSING when no commit in the work package's work
+#   window touches its owned files. Ticked subtasks are not committed work.
 #   Its positive control moves to for_review, not approved: the claimer approving its own committed
-#   work would refuse REVIEW_NOT_INDEPENDENT instead.
+#   work would be refused by the review-independent guard instead.
 
 @lifecycle
 Feature: Review a work package

@@ -73,8 +73,8 @@
       "type": "string"
     },
     "implemented_by": {
-      "description": "The guard's one implementation: asset:<id> (an asset of this pack that declares an executable block), <pack>::asset:<id> (an asset of another pack), or builtin:<id> from the closed list the client's own code implements.",
-      "pattern": "^(builtin:(transition-context-complete|dependency-ready|implementation-ready|review-approved|review-ref|spec-kitty-pre-review)|([a-z0-9]+(-[a-z0-9]+)*::)?asset:[A-Za-z0-9_/.-]+)$",
+      "description": "The guard's one implementation: asset:<id> (an asset of this pack that declares an executable block), <pack>::asset:<id> (an asset of another pack), or builtin:<id> from the closed list the client's own code implements. builtin:review-independent takes its config schema from the packs contract (interfaces/builtin-review-independent.config.schema.json), so its guard declares no config_schema.",
+      "pattern": "^(builtin:(transition-context-complete|dependency-ready|implementation-ready|review-approved|review-independent|review-ref|spec-kitty-pre-review)|([a-z0-9]+(-[a-z0-9]+)*::)?asset:[A-Za-z0-9_/.-]+)$",
       "title": "Implemented By",
       "type": "string"
     },
@@ -103,6 +103,23 @@
     "interface",
     "implemented_by"
   ],
+  "if": {
+    "properties": {
+      "implemented_by": {
+        "const": "builtin:review-independent"
+      }
+    },
+    "required": [
+      "implemented_by"
+    ]
+  },
+  "then": {
+    "not": {
+      "required": [
+        "config_schema"
+      ]
+    }
+  },
   "title": "Guard",
   "type": "object"
 }

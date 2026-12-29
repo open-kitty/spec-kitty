@@ -248,7 +248,7 @@ def established(monkeypatch: pytest.MonkeyPatch) -> gp.Established:
 
 
 def _served_action(kind: str, **members: Any) -> Any:
-    """A served ``MissionLifecycleAction`` (charter contract 0.2.0-rc.12), built with the generated client's own model.
+    """A served ``MissionLifecycleAction`` (charter contract 0.2.0-rc.13), built with the generated client's own model.
 
     The model does not enforce the contract's one-member-per-kind rule (its ``allOf`` branches), so a
     test can build an answer outside the contract, as a misbehaving service could serve one.

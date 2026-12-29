@@ -195,10 +195,12 @@ def _snapshot_wp_state(feature_dir: Path) -> dict[str, object]:
     snapshot = reduce_snapshot(stream.transitions, stream.annotations)
     return snapshot.work_packages.get("WP01") or {}
 
+    """The structured hop actor move-task records (#6400): bare ``--agent`` tool, role of the hop, placeholder profile ``unknown``."""
+
 
 def _structured(tool: str, role: str) -> dict[str, str | None]:
     """The structured hop actor move-task records (#6400): bare ``--agent`` tool, role of the hop."""
-    return {"tool": tool, "role": role, "profile": None, "model": None}
+    return {"tool": tool, "role": role, "profile": "unknown", "model": None}
 
 
 def _last_transition_actor(feature_dir: Path) -> object:

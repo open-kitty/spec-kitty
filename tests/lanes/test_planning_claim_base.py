@@ -219,6 +219,18 @@ def test_the_gate_refuses_a_hollow_planning_wp_despite_mission_history_ahead_of_
     assert "repository root checkout" not in decision.reason
 
 
+def test_the_gate_passes_a_hollow_planning_wp_that_declares_it_owes_no_implementation(tmp_path: Path) -> None:
+    mission = settled_default_mission(tmp_path)
+    task_file = mission.holder / "kitty-specs" / SLUG / "tasks" / f"{PLANNING_WP}-plan.md"
+    task_file.write_text(task_file.read_text(encoding="utf-8").replace(f"owned_files:\n- {owned_path(PLANNING_WP)}\n", "owned_files: []\n"), encoding="utf-8")
+    git_out(mission.holder, "commit", "-qam", "WP01 owes no implementation")
+    claim(mission.repo)
+
+    decision = evaluate_for_review_gate(mission.repo, SLUG, PLANNING_WP)
+
+    assert decision.passed is True, decision.reason
+
+
 # --- case 3: positive control -------------------------------------------------------------------
 
 

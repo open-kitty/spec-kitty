@@ -15,10 +15,6 @@ from tests.specify_cli.cli.commands.agent import _rework_loop_harness as h
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
 
-def _forced_override_from_planned(m: h.ReworkMission) -> h.Result:
-    return h.move(m, h.WP, "approved", h.REVIEWER, "--force", "--note", h.ARBITER_NOTE)
-
-
 def _refused(m: h.ReworkMission, to: str, agent: str, *extra: str) -> None:
     before = len(h.events(m))
     result = h.move(m, h.WP, to, agent, *extra)
@@ -64,27 +60,6 @@ def test_unrelated_agent_refused_on_in_review_verdict(tmp_path: Path, monkeypatc
     feedback = m.repo / "third-feedback.md"
     feedback.write_text("## Issues\n\nNope.\n", encoding="utf-8")
     _refused(m, "planned", h.THIRD, "--review-feedback-file", str(feedback))
-
-
-def test_intervening_annotation_does_not_hide_genuine_override(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from specify_cli.status import WPInnerStateDelta, emit_inner_state_changed
-
-    m = h.build_mission(tmp_path, monkeypatch)
-    h.drive_to_for_review(m)
-    h.reject(m, "in_review_to_planned", allow_force=True)
-    emit_inner_state_changed(
-        m.feature_dir,
-        h.WP,
-        WPInnerStateDelta(note="unrelated annotation between rejection and override"),
-        actor=h.IMPLEMENTER,
-        mission_slug=m.mission_slug,
-    )
-
-    result = h.move(m, h.WP, "approved", h.REVIEWER, "--force", "--note", h.ARBITER_NOTE)
-
-    assert result.exit_code == 0, result.output
-    probes = h.override_probes(m, move_output=result.output)
-    assert probes == dict.fromkeys(probes, True), probes
 
 
 def test_action_implement_rework_after_in_review_rejection_is_unforced(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

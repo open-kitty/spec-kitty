@@ -8,29 +8,23 @@ checkout that holds it (``kitty-specs/<slug>/contracts/``) together with that ch
 ``kitty-specs/<slug>/contracts/`` read from the repository root checkout would name a different,
 untested directory (#3085a). Build paths (``src/``, ``tests/``) keep the project-relative frame.
 
-The end-to-end case (C-007) drives the real ``spec-kitty accept --json --diagnose`` in a subprocess on
-a default Mission settled ``lanes_with_coord`` by the real ``finalize-tasks``.
+The artifact-miss cases and the end-to-end case (C-007) are retired 2026-12-28 (operator ruling;
+``tests/architectural/data/removed_tests.json``): Open Packs v0.6.0 declares ``contracts/`` as no
+deliverable. The surviving guarantee, a declared deliverable blocks acceptance while missing, is
+``test_declared_deliverable_blocks_accept.py``; the frame rule itself stays covered by ``TestMissFrame``.
 """
 
 from __future__ import annotations
 
 import json
-import os
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
-from mission_runtime import MissionArtifactKind, placement_seam
 from specify_cli.acceptance.recorded_conventions import recorded_mission
 from specify_cli.validators.paths import validate_mission_paths
 from tests.specify_cli.cli.commands.agent.test_finalize_topology_settlement import (
-    REPO_ROOT,
-    THREE_LANES,
     git,
-    make_default_mission,
-    run_finalize,
 )
 from tests._support.mission_definition import pinned_with_outputs, record_mission_type
 
@@ -71,38 +65,6 @@ def _repo_with_linked_holder(tmp_path: Path) -> tuple[Path, Path]:
     return root, holder
 
 
-def test_artifact_miss_is_named_relative_to_its_holding_checkout(tmp_path: Path) -> None:
-    """FR-010: ``kitty-specs/<slug>/contracts/`` in the holder, never the ``.worktrees/...`` project frame."""
-    root, holder = _repo_with_linked_holder(tmp_path)
-    feature_dir = holder / "kitty-specs" / _SLUG
-    mission = recorded_mission(feature_dir)
-
-    result = validate_mission_paths(mission, root, feature_dir=feature_dir, holding_checkout=holder)
-
-    resolved_holder = holder.resolve().as_posix()
-    assert result.missing_paths == [f"kitty-specs/{_SLUG}/contracts/"]
-    warnings = result.format_warnings()
-    assert f"path: kitty-specs/{_SLUG}/contracts/ in checkout {resolved_holder} (not found)" in warnings
-    assert f"path: {_COORD}/" not in warnings
-    # The remedy names the location actually tested (#3085a): runnable from any directory.
-    assert f"mkdir -p {resolved_holder}/kitty-specs/{_SLUG}/contracts/" in result.suggestions
-    assert f"mkdir -p {_COORD}/" not in "\n".join(result.suggestions)
-
-
-def test_mission_in_the_project_root_keeps_its_message(tmp_path: Path) -> None:
-    """single_branch control: a Mission under the project root renders exactly as before."""
-    root, _holder = _repo_with_linked_holder(tmp_path)
-    feature_dir = root / "kitty-specs" / _SLUG
-    mission = recorded_mission(feature_dir)
-
-    result = validate_mission_paths(mission, root, feature_dir=feature_dir)
-
-    assert result.missing_paths == [f"kitty-specs/{_SLUG}/contracts/"]
-    assert f"path: kitty-specs/{_SLUG}/contracts/ (not found)" in result.format_warnings()
-    assert "in checkout" not in result.format_warnings()
-    assert result.suggestions == [f"mkdir -p kitty-specs/{_SLUG}/contracts/"]
-
-
 def test_build_path_miss_keeps_the_project_frame(tmp_path: Path) -> None:
     """Only artifact-tagged misses change: a missing ``src/`` stays project-relative."""
     root, holder = _repo_with_linked_holder(tmp_path)
@@ -120,7 +82,8 @@ def test_build_path_miss_keeps_the_project_frame(tmp_path: Path) -> None:
 def _miss_frame(full_path: Path, project_root: Path, relative_path: str, holding_checkout: Path | None) -> tuple[str, Path | None]:
     from specify_cli.validators import paths
 
-    return paths._miss_frame(full_path, project_root, relative_path, holding_checkout)
+    frame: tuple[str, Path | None] = paths._miss_frame(full_path, project_root, relative_path, holding_checkout)
+    return frame
 
 
 class TestMissFrame:
@@ -162,50 +125,3 @@ class TestMissFrame:
         loose.mkdir(parents=True)
 
         assert _miss_frame(loose / "contracts", root, "contracts/", root) == (f"{loose / 'contracts'}/", None)
-
-
-@pytest.fixture
-def _isolated_finalize(monkeypatch: pytest.MonkeyPatch) -> None:
-    import specify_cli.status.emit as emit_module
-
-    # The in-process ``finalize-tasks`` runs from the source tree and fans out no status event.
-    monkeypatch.chdir(REPO_ROOT)
-    monkeypatch.setattr(emit_module, "_status_fan_out", lambda *a, **k: None)
-
-
-@pytest.mark.non_sandbox
-@pytest.mark.usefixtures("_isolated_finalize")
-def test_accept_on_a_settled_mission_names_contracts_in_the_coordination_checkout(tmp_path: Path) -> None:
-    """C-007: the real ``spec-kitty accept`` on a Mission settled ``lanes_with_coord``."""
-    mission = make_default_mission(tmp_path, THREE_LANES, standing_on="dev")
-    # The artifact under test (``contracts/``) is declared by the definition the Mission records (FR-003).
-    record_mission_type(mission.root_mission_dir, source=pinned_with_outputs(tmp_path / "definition", "software-dev", ("contracts/",)))
-    (mission.root_mission_dir / "plan.md").write_text("# Plan\n\nDo it.\n", encoding="utf-8")
-    git(mission.root, "add", "kitty-specs")
-    git(mission.root, "commit", "-qm", "plan")
-    code, payload = run_finalize(mission)
-    assert code == 0, payload
-    assert mission.coord_mission_dir.is_dir(), "the Mission did not settle onto a coordination worktree"
-    assert not (mission.coord_mission_dir / "contracts").exists()
-
-    env = dict(os.environ)
-    env["SPEC_KITTY_NON_INTERACTIVE"] = "1"
-    accepted = subprocess.run(
-        [sys.executable, "-m", "specify_cli", "accept", "--mission", mission.slug, "--json", "--diagnose"],
-        cwd=mission.root,
-        capture_output=True,
-        text=True,
-        env=env,
-        check=False,
-    )
-    assert accepted.returncode == 0, accepted.stdout + accepted.stderr
-    violations = "\n".join(json.loads(accepted.stdout)["path_violations"])
-
-    # The checkout the message names is the one the placement seam reports as holding the PRIMARY partition.
-    seam_holder = placement_seam(mission.root, mission.slug).write_dir(MissionArtifactKind.PRIMARY_METADATA).surface_root
-    assert seam_holder.resolve() == mission.coord_mission_dir.parents[1].resolve()
-    holder = seam_holder.resolve().as_posix()
-    coord_frame = f".worktrees/{mission.slug}-coord/"
-    assert f"path: kitty-specs/{mission.slug}/contracts/ in checkout {holder} (not found)" in violations, violations
-    assert f"path: {coord_frame}" not in violations
-    assert f"mkdir -p {coord_frame}" not in violations

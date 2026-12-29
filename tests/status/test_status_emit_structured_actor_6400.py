@@ -81,7 +81,7 @@ def _last_actor(repo: Path) -> object:
 def test_claim_records_implementer_actor_without_frontmatter_profile(mission_repo: Path) -> None:
     output = _emit(mission_repo, "--to", "claimed", "--actor", "claude")
 
-    assert _last_actor(mission_repo) == {"tool": "claude", "role": "implementer", "profile": None, "model": None}
+    assert _last_actor(mission_repo) == {"tool": "claude", "role": "implementer", "profile": "unknown", "model": None}
     assert output["actor"] == "claude"
 
 
@@ -106,7 +106,7 @@ def test_rejection_leaving_in_review_records_reviewer_role(mission_repo: Path) -
 
     _emit(mission_repo, "--to", "in_progress", "--actor", "codex", "--review-result-json", verdict)
 
-    assert _last_actor(mission_repo) == {"tool": "codex", "role": "reviewer", "profile": None, "model": None}
+    assert _last_actor(mission_repo) == {"tool": "codex", "role": "reviewer", "profile": "unknown", "model": None}
 
 
 def test_implementer_hop_to_for_review_records_implementer_role(mission_repo: Path) -> None:
@@ -121,7 +121,7 @@ def test_empty_tool_actor_is_accepted_and_stored_verbatim_as_tool(mission_repo: 
     """An ``--actor`` the compact parser rejects (empty tool) is accepted as on the base (#6400 review)."""
     output = _emit(mission_repo, "--to", "claimed", "--actor", ":x")
 
-    assert _last_actor(mission_repo) == {"tool": ":x", "role": "implementer", "profile": None, "model": None}
+    assert _last_actor(mission_repo) == {"tool": ":x", "role": "implementer", "profile": "unknown", "model": None}
     assert output["actor"] == ":x"
     assert output["to_lane"] == "claimed"
 

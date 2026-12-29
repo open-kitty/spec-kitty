@@ -128,20 +128,6 @@ def test_is_mission_specs_owned_file_false() -> None:
     assert seam._is_mission_specs_owned_file("src/a.py") is False
 
 
-def test_owned_files_explicit_empty_list_true() -> None:
-    raw = "---\nwork_package_id: WP01\nowned_files: []\n---\nbody\n"
-    assert seam._owned_files_yaml_is_explicit_empty_list(raw) is True
-
-
-def test_owned_files_explicit_empty_list_false_when_populated() -> None:
-    raw = "---\nwork_package_id: WP01\nowned_files:\n- src/a.py\n---\nbody\n"
-    assert seam._owned_files_yaml_is_explicit_empty_list(raw) is False
-
-
-def test_owned_files_explicit_empty_list_false_no_frontmatter() -> None:
-    assert seam._owned_files_yaml_is_explicit_empty_list("no frontmatter") is False
-
-
 def test_raw_frontmatter_has_field_true_false() -> None:
     raw = "---\nwork_package_id: WP01\nassignee: bob\n---\nbody\n"
     assert seam._raw_frontmatter_has_field(raw, "assignee") is True

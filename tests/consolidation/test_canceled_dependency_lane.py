@@ -284,14 +284,14 @@ def _event_log(dep: Dep, events: list[StatusEvent] | None) -> _ClaimEventLog:
         seed_status_event(feature_dir, event)
     if events == []:
         (feature_dir / "status.events.jsonl").write_text("", encoding="utf-8")
-    return _ClaimEventLog(feature_dir)
+    return _ClaimEventLog(feature_dir, None)
 
 
 def _corrupt_event_log(dep: Dep) -> _ClaimEventLog:
     feature_dir = dep.repo.parent / "feature"
     feature_dir.mkdir(exist_ok=True)
     (feature_dir / "status.events.jsonl").write_text("{not json\n", encoding="utf-8")
-    return _ClaimEventLog(feature_dir)
+    return _ClaimEventLog(feature_dir, None)
 
 
 def _unreadable(

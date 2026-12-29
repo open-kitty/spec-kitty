@@ -40,9 +40,9 @@ from pathlib import Path
 import yaml
 
 #: The Open Packs release the vendored definitions were copied from.
-OPEN_PACKS_RELEASE = "v0.5.0"
+OPEN_PACKS_RELEASE = "v0.6.0"
 #: The commit :data:`OPEN_PACKS_RELEASE` names.
-OPEN_PACKS_SHA = "1db6950a43cf0065f7888243b6804b94f2fb312a"
+OPEN_PACKS_SHA = "5f5e353734e1043a4ea75cfff3c30487c3bb44df"
 #: The vendored packs, one directory per pack, in Open Packs' own layout.
 PINNED_PACKS = Path(__file__).resolve().parent / "fixtures" / "open_packs" / OPEN_PACKS_SHA / "packs"
 #: The pack each pinned Mission Type is taken from, at :data:`OPEN_PACKS_RELEASE`.
@@ -194,26 +194,30 @@ def record_mission_type(feature_dir: Path, mission_type: str = "software-dev", *
     freeze_definition(load_mission_definition(source or pinned_definitions() / mission_type), feature_dir, provenance)
 
 
-def pinned_with_outputs(directory: Path, mission_type: str, optional: Iterable[str]) -> Path:
+def pinned_with_outputs(directory: Path, mission_type: str, optional: Iterable[str], *, deliverables: str | None = None) -> Path:
     """Copy the pinned ``mission_type`` into ``directory`` and declare ``optional`` as mission-level artifacts.
 
     For tests whose subject is how a declared artifact is treated (for example
-    ``contracts/`` resolved on the Mission's surface): the base revision's packaged
-    software-dev declared ``contracts/`` optional; the pinned Open Packs revision does
-    not, so such a test declares the artifact it is about. Returns ``directory``.
+    ``contracts/`` resolved on the Mission's surface). A pattern the pinned definition
+    already declares is not declared again (Open Packs v0.6.0's software-dev declares
+    ``contracts/`` as a non-blocking evidence output, open-kitty/open-packs#436).
 
-    The gap is filed upstream as open-kitty/open-packs#436 (the pinned ``software-dev``
-    definition declares no ``contracts/`` output). Once Core's pack pin moves past that
-    fix, the tests using this helper switch to the real pinned definition
-    (``supply_mission_types``) and this helper is removed.
+    *deliverables* also declares ``path_conventions.deliverables``, which the pinned
+    definitions no longer do: a deliverable the recorded definition declares blocks
+    strict acceptance while it is missing. Returns ``directory``.
     """
     shutil.copytree(pinned_definitions() / mission_type, directory)
     path = directory / f"{mission_type}.mission-type.yaml"
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     outputs = data.setdefault("expected_output_artifacts", [])
+    declared = {str(output.get("path_pattern", "")) for output in outputs}
     for pattern in optional:
+        if pattern in declared:
+            continue
         key = pattern.strip("/").replace("/", "-")
         outputs.append({"artifact_key": f"evidence.{key}", "artifact_class": "evidence", "path_pattern": pattern, "blocking": False})
+    if deliverables is not None:
+        data.setdefault("path_conventions", {})["deliverables"] = deliverables
     path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
     return directory
 
@@ -312,13 +316,14 @@ def write_unfamiliar_definition(directory: Path) -> Path:
     return directory
 
 
-def record_without_path_conventions(feature_dir: Path, mission_type: str = "software-dev") -> None:
+def record_without_path_conventions(feature_dir: Path, mission_type: str = "software-dev", *, dropped_guards: Iterable[str] = ()) -> None:
     """Record the pinned ``mission_type`` in ``feature_dir`` with its ``path_conventions`` removed.
 
     For fixtures whose subject is not path conventions and whose repository lays out
     no ``src/``, ``tests/`` or ``contracts/``: the Mission still records a real
     definition (acceptance refuses one without), and the layout checks the fixture
-    does not model stay out of its verdict.
+    does not model stay out of its verdict. ``dropped_guards`` also removes those guards
+    from its lifecycle (:func:`without_guards`).
     """
     import tempfile
 
@@ -329,6 +334,8 @@ def record_without_path_conventions(feature_dir: Path, mission_type: str = "soft
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
         data.pop("path_conventions", None)
         path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
+        if dropped_guards:
+            without_guards(source, dropped_guards, mission_type)
         record_mission_type(feature_dir, mission_type, source=source)
 
 
@@ -368,3 +375,35 @@ def record_without_lifecycle(feature_dir: Path, mission_type: str = "software-de
         source = Path(staging) / mission_type
         shutil.copytree(pinned_definitions() / mission_type, source)
         record_mission_type(feature_dir, mission_type, source=strip_lifecycle(source, mission_type))
+
+
+def without_guards(directory: Path, guards: Iterable[str], mission_type: str = "software-dev") -> Path:
+    """Remove *guards* from ``directory``'s work-package lifecycle, in place; returns ``directory``.
+
+    What is left is the definition as an earlier Open Packs release recorded it, before those
+    guards were declared (v0.5.0 named neither ``review-independent`` nor ``implementation-ready``
+    on its approving edges): the interim checks FR-025 keeps for such a Mission are tested on it.
+    """
+    dropped = frozenset(guards)
+    for path in (directory / "lifecycles").glob("*.lifecycle.yaml"):
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        for transition in data.get("transitions", []):
+            kept = [entry for entry in transition.get("guard", []) if entry.get("ref") not in dropped]
+            if kept:
+                transition["guard"] = kept
+            else:
+                transition.pop("guard", None)
+        path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    for guard in dropped:
+        (directory / "guards" / f"{guard}.guard.yaml").unlink(missing_ok=True)
+    return directory
+
+
+def record_without_guards(feature_dir: Path, guards: Iterable[str], mission_type: str = "software-dev") -> None:
+    """Record the pinned ``mission_type`` in ``feature_dir`` with *guards* removed from its lifecycle (:func:`without_guards`)."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="definition-") as staging:
+        source = Path(staging) / mission_type
+        shutil.copytree(pinned_definitions() / mission_type, source)
+        record_mission_type(feature_dir, mission_type, source=without_guards(source, guards, mission_type))

@@ -26,12 +26,15 @@ import mission_runtime
 from specify_cli.consolidation import planning_lane_scope
 from specify_cli.consolidation import reconciliation_authorship as authorship
 from specify_cli.consolidation import planning_lane_walk as planning_walk
+from specify_cli.consolidation.canceled_attestation import ATTESTATION_KEY, CANCELED_SUPERSEDED
 from specify_cli.consolidation.git_probes import GitProbeError, patch_id_of
 from specify_cli.consolidation.mission_base import resolve_mission_base
 from specify_cli.consolidation.reconciliation import ApprovedWpCommitSet, MergeOutcomeVerifier
 from specify_cli.consolidation.reconciliation_verifier import VerifyStatus, _with_attribution_hint
 from specify_cli.lanes.compute import PLANNING_LANE_ID
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
+from specify_cli.status import Lane, StatusEvent
+from specify_cli.status_lanes import OPERATOR_REASON_SOURCE
 from tests._support.git_cli import git_out
 from tests.consolidation.reconciliation_family import setattr_reconciliation_family
 
@@ -549,6 +552,68 @@ def test_a_planning_work_package_with_no_status_row_empties_the_scope(monkeypatc
     _ownership(monkeypatch, {"WP02": (_OWNED,), "WP03": ("docs/other/x.md",)})
 
     assert not planning_walk._approved_planning_scope(Path(), _manifest(), _TWO_WP_PLANNING, {"WP02": {"lane": "approved"}}, "coord")
+
+
+def _status_event(seq: int, wp_id: str, from_lane: str, to_lane: str, *, marker: str | None = None) -> StatusEvent:
+    return StatusEvent(
+        event_id=f"01HXYZ{seq:020d}",
+        mission_slug="m",
+        wp_id=wp_id,
+        from_lane=Lane(from_lane),
+        to_lane=Lane(to_lane),
+        at=f"2026-12-28T00:00:{seq:02d}+00:00",
+        actor="operator",
+        force=True,
+        execution_mode="worktree",
+        reason="dropped",
+        reason_source=OPERATOR_REASON_SOURCE,
+        policy_metadata={ATTESTATION_KEY: marker} if marker else None,
+    )
+
+
+_CANCELED_WP03 = _status_event(1, "WP03", "planned", "canceled")
+_ATTESTED_WP03 = _status_event(2, "WP03", "canceled", "canceled", marker=CANCELED_SUPERSEDED)
+_CANCELED_STATES = {"WP02": {"lane": "approved"}, "WP03": {"lane": "canceled"}}
+
+
+@pytest.mark.unit
+def test_a_canceled_work_package_is_attested_only_by_its_canceled_superseded_record() -> None:
+    """Operator ruling 2026-12-28: the attestation's marker is the key; a plain cancel, an unreadable log or no reader attests nothing."""
+    attested = planning_walk._attested_canceled_wps
+
+    assert attested(("WP02", "WP03"), _CANCELED_STATES, lambda: [_CANCELED_WP03, _ATTESTED_WP03]) == {"WP03"}
+    assert attested(("WP02", "WP03"), _CANCELED_STATES, lambda: [_CANCELED_WP03]) == frozenset()
+    assert attested(("WP02", "WP03"), _CANCELED_STATES, lambda: None) == frozenset()
+    assert attested(("WP02", "WP03"), _CANCELED_STATES, None) == frozenset()
+    # Only a work package that IS canceled counts: the record of one that is approved now attests nothing here.
+    assert attested(("WP02", "WP03"), {"WP02": {"lane": "approved"}, "WP03": {"lane": "approved"}}, lambda: [_ATTESTED_WP03]) == frozenset()
+
+
+@pytest.mark.unit
+def test_an_attested_canceled_work_package_leaves_the_scope_and_credits_nothing_of_its_own(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The attestation lifts the credit rule for that work package alone: it is out of the scope, its owned_files never read."""
+    asked = _ownership(monkeypatch, {"WP02": (_OWNED,), "WP03": ("docs/other/x.md",)})
+
+    scope = planning_walk._approved_planning_scope(Path(), _manifest(), _TWO_WP_PLANNING, _CANCELED_STATES, "coord", frozenset({"WP03"}))
+
+    assert scope == {"WP02": (_OWNED,)}
+    assert asked == [("WP02",)]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("state", ["in_progress", "claimed", "for_review"])
+def test_an_attestation_never_lifts_the_rule_for_an_in_flight_work_package(monkeypatch: pytest.MonkeyPatch, state: str) -> None:
+    _ownership(monkeypatch, {"WP02": (_OWNED,), "WP03": ("docs/other/x.md",)})
+    states = {"WP02": {"lane": state}, "WP03": {"lane": "canceled"}}
+
+    assert not planning_walk._approved_planning_scope(Path(), _manifest(), _TWO_WP_PLANNING, states, "coord", frozenset({"WP03"}))
+
+
+@pytest.mark.unit
+def test_a_lane_of_attested_canceled_work_packages_alone_credits_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    _ownership(monkeypatch, {"WP02": (_OWNED,)})
+
+    assert not planning_walk._approved_planning_scope(Path(), _manifest(), _PLANNING, {"WP02": {"lane": "canceled"}}, "coord", frozenset({"WP02"}))
 
 
 def _r1_mission(tmp_path: Path) -> tuple[Path, str, str, str]:

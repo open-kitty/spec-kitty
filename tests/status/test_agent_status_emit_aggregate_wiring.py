@@ -30,7 +30,7 @@ runner = CliRunner()
 
 
 #: The structured actor ``agent status emit --actor codex`` stores on a claim (#6400).
-_CODEX_IMPLEMENTER = {"tool": "codex", "role": "implementer", "profile": None, "model": None}
+_CODEX_IMPLEMENTER = {"tool": "codex", "role": "implementer", "profile": "unknown", "model": None}
 
 
 @pytest.fixture(autouse=True)

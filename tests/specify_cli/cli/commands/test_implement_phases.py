@@ -30,6 +30,7 @@ from specify_cli.cli.commands.implement_phases import ImplementContext, _ensure_
 from specify_cli.cli.console import console
 from specify_cli.lanes import implement_support
 from specify_cli.lanes.implement_support import LaneWorkspaceResult
+from specify_cli.status import actor_identity_str
 from specify_cli.status.work_package_lifecycle import start_implementation_status
 from specify_cli.workspace.context import ResolvedWorkspace
 from tests._support.ansi import strip_ansi
@@ -430,7 +431,8 @@ def _calls_of(code: CodeType, run: Callable[[], _T]) -> tuple[_T, list[dict[str,
 
 def _claim_events(feature_dir: Path, actor: str) -> list[dict[str, Any]]:
     lines = (feature_dir / "status.events.jsonl").read_text(encoding="utf-8").splitlines()
-    return [event for event in map(json.loads, lines) if "kind" not in event and event.get("actor") == actor]
+    # The claim records the structured implementer actor; its tool is the --agent / actor given.
+    return [event for event in map(json.loads, lines) if "kind" not in event and actor_identity_str(event.get("actor") or "") == actor]
 
 
 def test_the_declared_dependencies_reach_the_workspace_allocation(repo: Path) -> None:

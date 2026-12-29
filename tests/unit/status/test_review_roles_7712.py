@@ -324,12 +324,12 @@ def test_profileless_claim_warning(actor: object, warns: bool) -> None:
         assert warning is None
         return
     assert warning == (
-        "Warning: WP03 was claimed as 'claude' with no profile or model recorded, so `spec-kitty accept` and "
-        "`spec-kitty consolidate` will refuse an approval by another 'claude' identity with REVIEW_NOT_INDEPENDENT "
-        "(SINGLE_BRANCH_REVIEW_NOT_INDEPENDENT on a single_branch Mission). Record your identity: claim with "
-        "--agent claude:<model>:<profile> (or --profile <profile>), or submit with "
-        "`spec-kitty agent tasks move-task WP03 --to for_review --agent claude::<profile>`."
+        "Warning: WP03 was claimed as 'claude' with no profile or model recorded, so no approval by another 'claude' "
+        "identity can be shown to be independent of this implementer: a profile or model recorded on one side only never "
+        "separates them. Record your identity: claim with --agent claude:<model>:<profile> (or --profile <profile>), or "
+        "submit with `spec-kitty agent tasks move-task WP03 --to for_review --agent claude::<profile>`."
     )
+    assert "REVIEW_NOT_INDEPENDENT" not in warning, "the warning names no retired check"
 
 
 def test_no_claim_warning_for_a_non_claim_or_a_review_verdict() -> None:

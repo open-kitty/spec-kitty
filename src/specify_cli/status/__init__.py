@@ -190,6 +190,8 @@ from .wp_view import (
 from .wp_metadata import (
     WPMetadata,
     _Builder,
+    OwnedFilesDeclaration,
+    owned_files_declaration,
     read_authored_wp_frontmatter,
     read_authored_wp_frontmatter_lenient,
     read_wp_frontmatter,
@@ -671,6 +673,8 @@ __all__ = [
     "resolve_event_stream_review",
     "read_event_stream",
     "read_event_stream_from_text",
+    "OwnedFilesDeclaration",
+    "owned_files_declaration",
     "read_authored_wp_frontmatter",
     "read_authored_wp_frontmatter_lenient",
     "wp_task_files",

@@ -3333,7 +3333,7 @@ def test_a_mixed_lane_refusal_is_followed_by_the_approval_bound_refusal_in_one_t
         coord_base,
         None,
         canceled_lane_commits=frozenset(),
-        event_log=_ClaimEventLog(feature_dir),
+        event_log=_ClaimEventLog(feature_dir, manifest),
         frozen_tips=None,
     )
     assert closed_world_alone is not None and _CLOSED_WORLD in closed_world_alone
@@ -3390,19 +3390,19 @@ def test_the_first_refusal_stands_alone_when_the_approval_bound_cannot_be_comput
     from specify_cli.consolidation.git_probes import GitProbeError
     from specify_cli.status import StoreError
 
-    _repo, feature_dir, _manifest, _base, _lane = _build_mixed_lane_entered_mission(tmp_path)
+    _repo, feature_dir, manifest, _base, _lane = _build_mixed_lane_entered_mission(tmp_path)
 
     def probe_failed() -> reconciliation._BoundVerdict:
         raise GitProbeError("git log failed")
 
-    assert reconciliation._compound_refusal("first", probe_failed, reconciliation._ClaimEventLog(feature_dir)) == "first"
+    assert reconciliation._compound_refusal("first", probe_failed, reconciliation._ClaimEventLog(feature_dir, manifest)) == "first"
 
     def unreadable(_dir: Path) -> list[object]:
         raise StoreError("corrupt line 3")
 
     monkeypatch.setattr("specify_cli.status.read_events", unreadable)
     bound = reconciliation._BoundVerdict(refusal="bound")
-    assert reconciliation._compound_refusal("first", lambda: bound, reconciliation._ClaimEventLog(feature_dir)) == "first"
+    assert reconciliation._compound_refusal("first", lambda: bound, reconciliation._ClaimEventLog(feature_dir, manifest)) == "first"
 
 
 # --------------------------------------------------------------------------- #

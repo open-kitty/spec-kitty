@@ -1152,7 +1152,10 @@ def _validate_worktree_state(
         target_lane=target_lane,
     )
     if no_commit is not None:
-        return False, no_commit
+        from specify_cli.lanes.for_review_gate import owes_no_implementation
+
+        if not owes_no_implementation(main_repo_root, mission_slug, wp_id):
+            return False, no_commit
 
     if check_kitty_specs:
         contamination = _check_kitty_specs_contamination(

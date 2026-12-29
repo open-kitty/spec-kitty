@@ -292,6 +292,7 @@ def _review_lane_exit_reason(
 ) -> str:
     """Return the honest event reason for leaving a review lane, or raise the refusal (#5446)."""
     if operator_force_note is not None:
+        _refuse_undeclared_withdrawal(feature_dir, wp_id, current_lane, forced=True)
         return f"Operator force: {operator_force_note.strip()}"
     if current_lane == Lane.IN_REVIEW:
         raise WorkPackageClaimConflict(wp_id, str(current_actor or _UNKNOWN_ACTOR), actor, review=True)
@@ -318,14 +319,16 @@ def _review_lane_exit_reason(
     return f"Implementer of record withdrew {wp_id} from for_review to continue implementation"
 
 
-def _refuse_undeclared_withdrawal(feature_dir: Path, wp_id: str, current_lane: Lane) -> None:
-    """Refuse the implementer's withdrawal when the Mission's recorded lifecycle does not declare it.
+def _refuse_undeclared_withdrawal(feature_dir: Path, wp_id: str, current_lane: Lane, *, forced: bool = False) -> None:
+    """Refuse a withdrawal to ``in_progress`` when the Mission's recorded lifecycle does not declare it.
 
-    The withdrawal is a force Core adds itself, as ``move-task`` adds one to a rollback
-    (``_guard_lifecycle_edge``), so it must not bridge an edge the recorded lifecycle lacks:
-    only an operator's explicit force does (``operator_force_note``). A Mission recorded
-    without a lifecycle keeps the incumbent withdrawal (NFR-002). An unreadable record
-    refuses by name (``TransitionError``), as every move does.
+    Force bridges the guards of a declared edge, never the edge (FR-009): neither the force
+    Core adds to the implementer's withdrawal nor an operator's explicit ``--force --note``
+    crosses an edge the recorded lifecycle lacks. The route is an authored edge (Open Packs
+    #531 authors the withdrawal ``for_review -> in_progress`` on operator authority); until a
+    recorded definition carries it, the move is refused. A Mission recorded without a
+    lifecycle keeps the incumbent withdrawal (NFR-002). An unreadable record refuses by name
+    (``TransitionError``), as every move does.
     """
     from runtime.next.lifecycle_definition import LegacyLifecycle  # noqa: PLC0415 -- the runtime package loads the CLI one
     from specify_cli.status.emit import _resolve_work_package_lifecycle
@@ -336,8 +339,9 @@ def _refuse_undeclared_withdrawal(feature_dir: Path, wp_id: str, current_lane: L
         return
     raise WorkPackageStartRejected(
         f"WP {wp_id} is in {current_lane}, and {current_lane} -> {Lane.IN_PROGRESS} is not an edge of this Mission's "
-        f"lifecycle {lifecycle.id!r} (recorded in its mission-type definition), so implementation cannot withdraw it. "
-        f"As an operator, {FORCE_NOTE_HINT}"
+        f"lifecycle {lifecycle.id!r} (recorded in its mission-type definition), so it cannot be withdrawn"
+        + (", forced or not: force bridges the guards of a declared edge, never the edge. " if forced else ". ")
+        + "The route is an edge the Mission Type authors; nothing was written."
     )
 
 

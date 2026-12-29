@@ -506,7 +506,7 @@ def _single_branch_refresh_resolution(
             pin_window.WOULD_EMPTY_WINDOW,
             f"Cannot move planning_commit_sha for mission {mission_slug!r} to {candidate}: the evidence window {candidate}..{tip} "
             "would no longer include a work package's committed owned-file change from the Mission's own commits, so "
-            "move-task would refuse SINGLE_BRANCH_IMPLEMENTATION_MISSING. finalize-tasks did not change lanes.json. "
+            "the implementation-ready guard would refuse the move with IMPLEMENTATION_MISSING. finalize-tasks did not change lanes.json. "
             + (
                 f"The recorded pin is orphaned, so {pin_window.MANUAL_PIN_REMEDY}."
                 if orphaned

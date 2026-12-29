@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 from tests._support.mission_definition import record_mission_type
 from typer.testing import CliRunner
@@ -44,7 +45,7 @@ MISSION_ID = "01KGATE00000000000000000000"
 MISSION_DIRNAME = f"{MISSION_SLUG}-{MID8}"
 COORD_BRANCH = f"kitty/mission-{MISSION_DIRNAME}"
 
-_WP_FILE = "---\nwork_package_id: WP01\ntitle: Test WP01\ndependencies: []\nsubtasks: []\n---\n\n# WP01\n"
+_WP_FILE = "---\nwork_package_id: WP01\ntitle: Test WP01\ndependencies: []\nsubtasks: []\nowned_files:\n- src/**\n---\n\n# WP01\n"
 
 
 @pytest.fixture(autouse=True)
@@ -213,6 +214,20 @@ def test_for_review_gate_verdict_both_directions(tmp_path: Path, topology: str, 
         # Fail-closed decision must name the lane for the caller to render.
         assert decision.lane_id == "lane-a"
         assert decision.reason  # non-empty guidance
+
+
+@pytest.mark.parametrize("checkout_present", [True, False])
+def test_a_code_lane_with_no_commit_passes_when_the_wp_declares_it_owes_none(tmp_path: Path, checkout_present: bool) -> None:
+    """``owned_files: []`` is the author's declaration (#8630): there is nothing to commit, so nothing to refuse."""
+    repo = _build_mission(tmp_path / "r")
+    lane_worktree = _start_implementation(repo)
+    task_file = repo / "kitty-specs" / MISSION_DIRNAME / "tasks" / "WP01.md"
+    frontmatter = yaml.safe_load(task_file.read_text(encoding="utf-8").split("---")[1])
+    task_file.write_text("---\n" + yaml.safe_dump({**frontmatter, "owned_files": []}) + "---\n# WP01\n", encoding="utf-8")
+    if not checkout_present:
+        _remove_checkout(repo, lane_worktree)
+
+    assert evaluate_for_review_gate(repo, MISSION_DIRNAME, "WP01").passed
 
 
 def test_for_review_gate_force_bypasses_without_lanes(tmp_path: Path) -> None:

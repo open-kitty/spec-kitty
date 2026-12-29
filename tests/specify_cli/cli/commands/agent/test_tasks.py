@@ -248,7 +248,7 @@ def test_move_task_for_review_without_agent_uses_assigned_actor(tmp_path: Path) 
     events = list((feature_dir / "status.events.jsonl").read_text(encoding="utf-8").splitlines())
     emitted = json.loads(events[-1])
     # #6400: the assigned implementer is the tool of the structured implementer actor.
-    assert emitted["actor"] == {"tool": "testbot", "role": "implementer", "profile": None, "model": None}
+    assert emitted["actor"] == {"tool": "testbot", "role": "implementer", "profile": "unknown", "model": None}
     assert emitted["to_lane"] == "for_review"
     assert emitted["force"] is False
 
@@ -275,9 +275,8 @@ def test_move_task_approval_without_agent_does_not_use_assigned_actor(tmp_path: 
                 "move-task",
                 "WP01",
                 "--to",
-                # #6715 ruling A: an unforced APPROVAL with no --agent is now refused at the move
-                # (pinned below); the review claim hop still runs without one, and is what this
-                # test reads: it must not impersonate the assigned implementer.
+                # The review claim hop runs without --agent, and is what this test reads: it must
+                # not impersonate the assigned implementer.
                 "in_review",
                 "--mission",
                 mission_slug,
@@ -293,19 +292,11 @@ def test_move_task_approval_without_agent_does_not_use_assigned_actor(tmp_path: 
     emitted_actors = [actor_identity_str(event["actor"]) for event in emitted]
     assert set(emitted_actors) == {"user"}
     assert "testbot" not in emitted_actors
-    assert emitted[0]["actor"] == {
-        "model": None,
-        "profile": None,
-        "role": "reviewer",
-        "tool": "user",
-    }
+    # The review claim is a person's act (tool ``user``) in the reviewer role, never the assigned agent.
+    assert emitted[0]["actor"]["role"] == "reviewer"
+    assert emitted[0]["actor"]["tool"] == "user"
     # WP-file activity log retired (#2816): attribution lives in the event log only.
     _assert_no_wp_activity_log(wp_file)
-
-    with setup_mocked_env(tmp_path, mission_slug=mission_slug, extra_patches={"_validate_ready_for_review": (True, []), "_check_unchecked_subtasks": []}):
-        approval = runner.invoke(app, ["move-task", "WP01", "--to", "approved", "--mission", mission_slug, "--no-auto-commit"])
-    assert approval.exit_code != 0, approval.output
-    assert "REVIEW_NOT_INDEPENDENT" in approval.output
 
 
 def test_move_task_direct_approval_without_agent_uses_hop_specific_actors(tmp_path: Path) -> None:
@@ -329,8 +320,7 @@ def test_move_task_direct_approval_without_agent_uses_hop_specific_actors(tmp_pa
                 "move-task",
                 "WP01",
                 "--to",
-                # #6715 ruling A: the composite walk now stops at the review claim (an unforced
-                # approval with no --agent is refused at the move, pinned below).
+                # The composite walk to the review claim, with no --agent.
                 "in_review",
                 "--mission",
                 mission_slug,
@@ -347,19 +337,10 @@ def test_move_task_direct_approval_without_agent_uses_hop_specific_actors(tmp_pa
         ("for_review", "testbot"),
         ("in_review", "user"),
     ]
-    assert emitted[1]["actor"] == {
-        "model": None,
-        "profile": None,
-        "role": "reviewer",
-        "tool": "user",
-    }
+    # Each hop carries its own role: the review hop is the reviewer's, the handoff the implementer's.
+    assert [(event["actor"]["role"], event["actor"]["tool"]) for event in emitted] == [("implementer", "testbot"), ("reviewer", "user")]
     # WP-file activity log retired (#2816): attribution lives in the event log only.
     _assert_no_wp_activity_log(wp_file)
-
-    with setup_mocked_env(tmp_path, mission_slug=mission_slug, extra_patches={"_validate_ready_for_review": (True, []), "_check_unchecked_subtasks": []}):
-        approval = runner.invoke(app, ["move-task", "WP01", "--to", "approved", "--mission", mission_slug, "--no-auto-commit"])
-    assert approval.exit_code != 0, approval.output
-    assert "REVIEW_NOT_INDEPENDENT" in approval.output
 
 
 def test_move_task_self_review_fallback_without_agent_records_operator(tmp_path: Path) -> None:

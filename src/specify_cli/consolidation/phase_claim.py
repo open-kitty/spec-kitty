@@ -605,7 +605,6 @@ def _capture_reconciliation_claim(run: _MergeRunState) -> None:
 
     _pin_dependency_refs(run)
     _print_dependency_refs(run)
-    _print_no_implementation_lifts(run.feature_dir, run.approved_wp_set.no_implementation_attested_wp_ids)
     # FR-010: before the integrity refusal, so a refused run still names the work packages it judged by the weaker check.
     # The fresh run and ``--resume`` both build the claim here, so this one call covers both.
     print_gap_report(console, run.approved_wp_set.window_gaps)
@@ -678,25 +677,6 @@ def _print_dependency_refs(run: _MergeRunState) -> None:
         "their commits are attributed as inherited history (verified: the mission branch reaches them, "
         "no mission spine sits in them)."
     )
-
-
-def _print_no_implementation_lifts(feature_dir: Path, lifted_wp_ids: frozenset[str]) -> None:
-    """Name every work package whose ``IMPLEMENTATION_MISSING`` an operator attestation lifted (#6715), with its recorded reason.
-
-    *lifted_wp_ids* is the claim's own record of the lift, so an attestation recorded earlier
-    (for example by ``accept``) is named as well as one this run recorded. The log is read
-    strictly (the claim already read it strictly), so a read error here propagates into
-    consolidate's rollback instead of being skipped; the lenient reader is advisory only.
-    """
-    if not lifted_wp_ids:
-        return
-    from rich.markup import escape
-
-    from specify_cli.consolidation.no_implementation_attestation import lifted_notices
-    from specify_cli.status import read_events
-
-    for line in lifted_notices(read_events(feature_dir), lifted_wp_ids):
-        console.print(f"[yellow]{escape(line)}[/yellow]", soft_wrap=True)
 
 
 def _bound_anchor_shas(run: _MergeRunState, coord_base: str) -> tuple[str, ...]:

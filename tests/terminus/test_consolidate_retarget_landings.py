@@ -19,10 +19,8 @@ from tests.terminus.retarget_support import (
     CODE_FILE,
     NEW,
     OLD,
-    REASON,
     RETARGET,
     assert_landed_on_new_target,
-    events_at,
     log_subjects,
     meta_at,
     tip,
@@ -78,29 +76,3 @@ def test_a_new_target_with_its_own_commits_keeps_them(tmp_path: Path) -> None:
     assert_landed_on_new_target(mission, result, own)
     assert subprocess.run(["git", "merge-base", "--is-ancestor", own, NEW], cwd=mission.repo, check=False).returncode == 0
     assert blob_present_at(mission.repo, NEW, "docs/x.md")
-
-
-def test_an_attestation_follows_the_retarget_to_the_new_target(tmp_path: Path) -> None:
-    """Contract § Attestations (operator ruling, option A): on a Mission without a coordination branch the
-    attestation event lands on the new target's status surface, never on the old target.
-
-    ``--attest-no-implementation`` is admissible on this fixture (a work package that already shows
-    evidence accepts it as a fresh operator act); ``--attest-approved-reviewed`` is not (the fixture's
-    WPs carry stamped review approvals, which that attestation refuses).
-    """
-    mission = _lanes(tmp_path, "01M7692T")
-    _check_out_override(mission)
-    pre_new, pre_old = tip(mission, NEW), tip(mission, OLD)
-    old_events = events_at(mission, OLD)
-
-    result = _consolidate(mission, *RETARGET, "--attest-no-implementation", "WP01", "--attest-reason", REASON)
-
-    assert_landed_on_new_target(mission, result, pre_new)
-    attested = [
-        event
-        for event in events_at(mission, NEW)
-        if event.get("wp_id") == "WP01" and (event.get("policy_metadata") or {}).get("attestation") == "no_implementation"
-    ]
-    assert len(attested) == 1, f"the attestation lands on {NEW}. output={flat(result)}"
-    assert tip(mission, OLD) == pre_old
-    assert events_at(mission, OLD) == old_events

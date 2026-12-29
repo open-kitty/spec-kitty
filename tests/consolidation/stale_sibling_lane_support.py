@@ -29,11 +29,16 @@ from tests.terminus.conftest import (
     _write_meta,
     pin_planning_commit,
 )
+from specify_cli.status.actor import compose_status_actor
 from tests.terminus.mixed_lane_support import transition
 
 IMPLEMENTER = "stale-sibling-implementer"
 #: An independent reviewer (#6715): an approval by the implementer's own identity is refused.
 REVIEWER = "stale-sibling-reviewer"
+#: Both actors as the CLI records them, in their roles, so the recorded lifecycle's
+#: ``review-independent`` guard (Open Packs v0.6.0: role, and profile or tool, differ) separates them.
+IMPLEMENTER_ACTOR = compose_status_actor(role="implementer", tool=IMPLEMENTER, binding=None)
+REVIEWER_ACTOR = compose_status_actor(role="reviewer", tool=REVIEWER, binding=None)
 POPUP = "src/components/Popup.vue"
 SEED = "<template>\n  <div>\n    <p>title</p>\n    <p>body</p>\n  </div>\n</template>\n"
 LANE_A_TEXT = SEED.replace("<p>title</p>", "<p>Title A</p>")
@@ -88,13 +93,13 @@ def commit_in(worktree: Path, rel_path: str, text: str, message: str) -> None:
 
 def approve(mission: CoordMission, wp: str, *, reference: str) -> None:
     """Hand *wp* to review and approve it through the production shell (stamps ``lane_head``)."""
-    transition(mission, wp, "for_review", actor=IMPLEMENTER, subtasks_complete=True)
-    transition(mission, wp, "in_review", actor=REVIEWER)
+    transition(mission, wp, "for_review", actor=IMPLEMENTER_ACTOR, subtasks_complete=True)
+    transition(mission, wp, "in_review", actor=REVIEWER_ACTOR)
     transition(
         mission,
         wp,
         "approved",
-        actor=REVIEWER,
+        actor=REVIEWER_ACTOR,
         review_ref=reference,
         review_result=ReviewResult(reviewer=REVIEWER, verdict="approved", reference=reference),
     )
@@ -118,10 +123,10 @@ def build_stale_sibling_mission(tmp_path: Path, *, mid8: str = "01M77550", targe
 
     worktrees: dict[str, tuple[Path, str]] = {}
     for wp, text in (("WP01", LANE_A_TEXT), ("WP02", LANE_B_TEXT)):
-        transition(mission, wp, "planned", actor=IMPLEMENTER)
-        transition(mission, wp, "claimed", actor=IMPLEMENTER)
+        transition(mission, wp, "planned", actor=IMPLEMENTER_ACTOR)
+        transition(mission, wp, "claimed", actor=IMPLEMENTER_ACTOR)
         worktree, branch = allocate_lane_worktree(mission.repo, slug, wp, manifest)
-        transition(mission, wp, "in_progress", actor=IMPLEMENTER)
+        transition(mission, wp, "in_progress", actor=IMPLEMENTER_ACTOR)
         commit_in(worktree, POPUP, text, f"feat({slug}): {wp} edits Popup.vue")
         approve(mission, wp, reference=f"review-{wp}")
         worktrees[wp] = (worktree, branch)

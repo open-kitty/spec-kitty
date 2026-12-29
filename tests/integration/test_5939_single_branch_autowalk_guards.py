@@ -209,10 +209,13 @@ def test_consolidate_backstop_refuses_hollow_approved_wps(tmp_path: Path) -> Non
 
     # Reach `approved` WITHOUT any implementation commit, past the move gate: the walk into
     # in_progress sits below the review threshold (Layer 2 does not fire), and `--force` on the
-    # approval bypasses Layer 2. This proves the consolidate backstop independently of the move gate.
+    # guarded edges (the submission and the approval) bridges Layer 2 on each declared edge (force
+    # never creates an edge, FR-009). This proves the consolidate backstop independently of the move gate.
     move_out: list[str] = []
     for wp in ("WP01", "WP02"):
         _sk(repo, env, "agent", "tasks", "move-task", wp, "--to", "in_progress", "--agent", "bob", "--note", "wip", "--mission", slug, check=True)
+        _sk(repo, env, "agent", "tasks", "move-task", wp, "--to", "for_review", "--agent", "bob", "--note", "done", "--force", "--mission", slug, check=True)
+        _sk(repo, env, "agent", "tasks", "move-task", wp, "--to", "in_review", "--agent", "bob", "--note", "review", "--mission", slug, check=True)
         mv = _sk(repo, env, "agent", "tasks", "move-task", wp, "--to", "approved", "--agent", "bob", "--note", "lgtm", "--force", "--mission", slug)
         move_out.append(f"{wp} approve rc={mv.returncode}: {(mv.stdout + mv.stderr).strip()[:300]}")
     _commit_specs(repo)
@@ -240,9 +243,11 @@ def test_real_single_branch_work_moves_and_consolidates_clean(tmp_path: Path) ->
 
     move_out: list[str] = []
     for wp, module in (("WP01", "m1"), ("WP02", "m2")):
-        # Implementer alice claims (autowalk planned->in_progress is below the review threshold),
-        # then commits a REAL implementation touching the WP's owned_files on the mission branch.
-        _sk(repo, env, "agent", "tasks", "move-task", wp, "--to", "in_progress", "--agent", "alice", "--note", "claim", "--mission", slug, check=True)
+        # Implementer alice claims through the canonical claim path (it records the claim base the
+        # for_review gate counts from), then commits a REAL implementation touching the WP's
+        # owned_files on the mission branch.
+        _sk(repo, env, "agent", "action", "implement", wp, "--agent", "alice", "--mission", slug, check=True)
+        _commit_specs(repo)
         src_dir = repo / "src" / module
         src_dir.mkdir(parents=True, exist_ok=True)
         (src_dir / "real.py").write_text(f"VALUE = {wp!r}\n", encoding="utf-8")
@@ -250,11 +255,13 @@ def test_real_single_branch_work_moves_and_consolidates_clean(tmp_path: Path) ->
         _git(repo, "commit", "-qm", f"feat({wp}): implement {module}")
         _sk(repo, env, "agent", "tasks", "mark-status", "T1" if wp == "WP01" else "T2", "--status", "done", "--mission", slug)
         _commit_specs(repo)
-        # Independent reviewer bob approves (autowalk in_progress->approved). The WP is assigned
-        # to its implementer alice, so an independent reviewer taking it over uses --force (the
-        # documented cross-agent override); implementer (alice) != approving actor (bob) keeps the
-        # review independent, and the real commit in owned_files satisfies the evidence axis.
-        mv = _sk(repo, env, "agent", "tasks", "move-task", wp, "--to", "approved", "--agent", "bob", "--note", "lgtm", "--force", "--mission", slug)
+        # alice submits; the independent reviewer bob claims the review and approves, every move
+        # unforced on a declared edge. Implementer (alice) and reviewer (bob) differ in role and
+        # tool, so review-independent separates them, and the real commit in owned_files satisfies
+        # implementation-ready.
+        _sk(repo, env, "agent", "tasks", "move-task", wp, "--to", "for_review", "--agent", "alice", "--note", "done", "--mission", slug, check=True)
+        _sk(repo, env, "agent", "tasks", "move-task", wp, "--to", "in_review", "--agent", "bob", "--note", "review", "--mission", slug, check=True)
+        mv = _sk(repo, env, "agent", "tasks", "move-task", wp, "--to", "approved", "--agent", "bob", "--note", "lgtm", "--mission", slug)
         move_out.append(f"{wp} approve rc={mv.returncode}: {(mv.stdout + mv.stderr).strip()[:300]}")
     _commit_specs(repo)
 

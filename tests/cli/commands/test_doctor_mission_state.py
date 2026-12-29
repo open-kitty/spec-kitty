@@ -518,4 +518,4 @@ def test_fix_mode_names_a_next_step_for_both_pin_fallbacks(tmp_path: Path, monke
     assert result.exit_code == 0, result.output
     assert "tip-mission" in flat and "on a single_branch Mission" in flat and "lane branches were cut from" in flat
     assert "unset-mission" in flat and "records no planning commit" in flat
-    assert "SINGLE_BRANCH_EVIDENCE_WINDOW_UNCOMPUTABLE" in flat and "finalize-tasks --mission unset-mission" in flat
+    assert "EVIDENCE_WINDOW_UNCOMPUTABLE (indeterminate)" in flat and "finalize-tasks --mission unset-mission" in flat

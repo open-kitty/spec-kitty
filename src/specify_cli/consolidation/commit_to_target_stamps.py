@@ -1,4 +1,4 @@
-"""Consolidation reads no window stamp of a commit-to-target ``single_branch`` Mission (#7578, ruling Q8).
+"""Consolidation reads no window stamp of a branch the work package shares with others (#7578, ruling Q8; #8630).
 
 A commit-to-target ``single_branch`` Mission (STORED topology ``single_branch``, write branch == target)
 records ``policy_metadata.lane_head`` and ``policy_metadata.wp_window`` at the target head since #7578, so
@@ -15,15 +15,26 @@ The one predicate is :func:`~specify_cli.lanes.single_branch_landing.is_commit_t
 ``meta.json`` and the ``single_branch_landing`` rules (the same
 :func:`~specify_cli.lanes.single_branch_landing.single_branch_branches` reading the lane-head stamp uses). A status directory with no readable
 ``meta.json`` is not a commit-to-target Mission, so its events pass through unchanged.
+
+The planning lane of a lane Mission is the same case (#8630): since FR-022 its moves record both keys
+at the planning lane's write branch, for the ``implementation-ready`` guard. That branch is the target
+or the Mission branch, so a window on it also holds other people's commits, and attributing them to a
+canceled planning work package would refuse content it never wrote. Its stamps are dropped too, for
+every work package ``lanes.json`` puts in the planning lane, and consolidation judges the lane as it
+did before they existed. A stored ``single_branch`` Mission keeps its stamps (its one lane has the
+planning lane's id): the write-branch bound reads them.
 """
 
 from __future__ import annotations
 
 import dataclasses
 from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 from specify_cli.status import LANE_HEAD_KEY, LANE_HEAD_PRESYNC_KEY, WP_WINDOW_KEY, StatusEvent
+
+if TYPE_CHECKING:
+    from specify_cli.lanes.models import LanesManifest
 
 #: The ``policy_metadata`` keys consolidation ignores on a commit-to-target Mission's events (the
 #: #7802 pre-sync stamp travels with ``lane_head``, so it is dropped with it).
@@ -47,17 +58,30 @@ def without_window_stamps(event: StatusEvent) -> StatusEvent:
     return dataclasses.replace(event, policy_metadata=kept or None)
 
 
-def consolidation_events(feature_dir: Path) -> list[StatusEvent]:
+def _shared_branch_wp_ids(feature_dir: Path, lanes_manifest: LanesManifest | None) -> frozenset[str]:
+    """The planning-lane work packages of a lane Mission; empty for a stored ``single_branch`` one and with no manifest."""
+    from specify_cli.lanes.compute import is_planning_lane
+    from specify_cli.lanes.single_branch_landing import single_branch_branches
+    from specify_cli.mission_metadata import load_meta_or_empty
+
+    if lanes_manifest is None or single_branch_branches(load_meta_or_empty(feature_dir)) is not None:
+        return frozenset()
+    return frozenset(wp_id for lane in lanes_manifest.lanes if is_planning_lane(lane) for wp_id in lane.wp_ids)
+
+
+def consolidation_events(feature_dir: Path, lanes_manifest: LanesManifest | None) -> list[StatusEvent]:
     """The status events consolidation reads for the Mission in *feature_dir* (``StoreError`` when the log is unreadable).
 
-    Window stamps are dropped for a commit-to-target Mission; every other Mission's events are returned unchanged.
+    Window stamps are dropped for a commit-to-target Mission, and for the planning-lane work packages
+    *lanes_manifest* names on a lane Mission; every other event is returned unchanged.
     """
     from specify_cli.status import read_events  # looked up per call, so a test patching ``specify_cli.status.read_events`` reaches the door
 
     events = read_events(feature_dir)
-    if not is_commit_to_target_mission(feature_dir):
-        return list(events)
-    return [without_window_stamps(event) for event in events]
+    if is_commit_to_target_mission(feature_dir):
+        return [without_window_stamps(event) for event in events]
+    shared = _shared_branch_wp_ids(feature_dir, lanes_manifest)
+    return [without_window_stamps(event) if event.wp_id in shared else event for event in events]
 
 
 __all__ = ["consolidation_events"]
