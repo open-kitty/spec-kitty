@@ -230,7 +230,7 @@ class TestParseOpEvent:
         with pytest.raises(LegacyRecordError) as exc_info:
             parse_op_event(legacy)
         assert exc_info.value.invocation_id == _CONTRACT_ULID
-        assert "spec-kitty upgrade" in str(exc_info.value)
+        assert "not converted" in str(exc_info.value) and "spec-kitty upgrade" not in str(exc_info.value)
 
     def test_legacy_started_missing_v2_fields_raises_legacy_error(self) -> None:
         legacy = {

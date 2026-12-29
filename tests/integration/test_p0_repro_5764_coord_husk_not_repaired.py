@@ -12,12 +12,12 @@ and none of the documented recovery commands bring it back.
 This drives the real CLI on a ``lanes_with_coord`` Mission (three WPs,
 finalized; WP02 implemented). It puts the coordination worktree into the
 rc5-left shape (the registered worktree removed, an unregistered plain directory
-in its place holding a one-row status log), then runs the documented repairs:
-``spec-kitty upgrade --yes`` followed by ``spec-kitty doctor coordination
---mission <m> --fix``.
+in its place holding a one-row status log), then runs the documented repair:
+``spec-kitty doctor coordination --mission <m> --fix``. (``spec-kitty upgrade`` once
+named that repair in its report; it no longer inspects Missions for what one release
+candidate left behind.)
 
-Oracle: ``upgrade`` names the doctor repair for the husk (it reports and never repairs), and
-after the repair the board reads the coordination branch's lanes again.
+Oracle: after the repair the board reads the coordination branch's lanes again.
 WP01 and WP03 are ``planned`` there, so they must not read ``genesis``. The test
 does not prescribe how the repair folds or reports the husk's row.
 
@@ -161,18 +161,13 @@ def test_rc5_coordination_husk_is_repaired_by_the_documented_recovery(tmp_path: 
     _leave_rc5_husk(repo, coord, slug)
     wedged = _board(run_cli, repo, slug)
 
-    upgrade = run_cli(repo, "upgrade", "--yes")
-    upgrade_text = " ".join((upgrade.stdout + upgrade.stderr).split())
-    assert f"spec-kitty doctor coordination --mission {slug} --fix" in upgrade_text, (
-        f"`upgrade --yes` (rc={upgrade.returncode}) must name the doctor repair for the husk it cannot repair itself:\n{upgrade_text[-1500:]}"
-    )
     doctor = run_cli(repo, "doctor", "coordination", "--mission", slug, "--fix")
     repaired = _board(run_cli, repo, slug)
 
     assert repaired.get("WP01") == "planned" and repaired.get("WP03") == "planned", (
         "P0 #5764: an unregistered .worktrees/<m>-coord husk (as rc5's mark-status left it) still shadows the "
         f"coordination branch after the documented recovery. Board with the husk: {wedged}; after "
-        f"`upgrade --yes` (rc={upgrade.returncode}) and `doctor coordination --fix` (rc={doctor.returncode}): {repaired}; "
+        f"`doctor coordination --fix` (rc={doctor.returncode}): {repaired}; "
         f"husk registered as a worktree: {(coord / '.git').exists()}.\n"
         f"doctor output (tail):\n{(doctor.stdout + doctor.stderr)[-1200:]}"
     )

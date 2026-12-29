@@ -7,15 +7,12 @@ seen-set); there is no rendering-side filter, so ``--json`` shows the same list.
 
 from __future__ import annotations
 
-import contextlib
-import json
 import subprocess
 from pathlib import Path
 from typing import Any, ClassVar
 
 import pytest
 import typer
-from typer.testing import CliRunner
 
 from specify_cli.cli.commands.upgrade import upgrade
 from specify_cli.context.mission_resolver import residue_notice
@@ -236,17 +233,3 @@ def test_upgrade_worktrees_only_starts_with_a_fresh_seen_set(tmp_path: Path, mon
     runner.upgrade_worktrees_only(_TARGET_VERSION, dry_run=True)
 
     assert seen_on_entry == [set(), set()]
-
-
-def test_json_payload_shows_the_collapsed_list(tmp_path: Path) -> None:
-    root = tmp_path / "repo"
-    _init_repo(root)
-    try:
-        _register_stubs(main_paths=[".worktrees/wt1/kitty-specs/x"], worktree_paths=["kitty-specs/x"])
-        with contextlib.chdir(root):
-            result = CliRunner().invoke(_cli_app, ["--target", _TARGET_VERSION, "--yes", "--json", "--all-worktrees"], catch_exceptions=False)
-        lines = [line for line in result.output.strip().splitlines() if line.strip()]
-        payload: dict[str, Any] = json.loads(lines[-1])
-        assert len(_residue_lines(payload["warnings"])) == 1, payload["warnings"]
-    finally:
-        MigrationRegistry.clear()

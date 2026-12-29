@@ -138,32 +138,6 @@ def test_an_upgrade_leaves_committed_attributes_without_the_stale_row_untouched(
 # --------------------------------------------------------------------------- #
 
 
-def test_an_upgrade_removes_the_retired_row_and_nothing_else(tmp_path: Path) -> None:
-    """A repository that upgraded under 3.2.6 carries the row committed; a clone heals it."""
-    source = _initialized_project(tmp_path)
-    attributes = source / ".gitattributes"
-    with_stale = attributes.read_text(encoding="utf-8").rstrip("\n") + "\n" + RETIRED_ENTRY + "\n"
-    attributes.write_text(with_stale, encoding="utf-8")
-    _git(source, "add", "-A")
-    _git(source, "commit", "-qm", "a project that upgraded under 3.2.6")
-    expected = [line for line in with_stale.splitlines() if line != RETIRED_ENTRY]
-    project = _fresh_clone(source, tmp_path)
-    assert _lines(project) == with_stale.splitlines(), "fixture drift: the clone must carry the row"
-
-    output = _upgrade(project)
-
-    assert _lines(project) == expected, output
-    # The operator sees which migration healed the file (the per-change line is unit-pinned
-    # below: the CLI's summary lists migration ids, not their change lines).
-    assert "4.0.0rc8_retire_issue_matrix_md_row" in output, output
-    # The rebuild is auto-committed, so the tree is clean and the only tracked change the
-    # healing upgrade made is that one line (positive control: the commit is not empty).
-    assert _git(project, "status", "--porcelain") == ""
-    committed = _git(project, "show", "HEAD", "--", ".gitattributes")
-    assert committed, "the healing upgrade must commit its change, or this check is vacuous"
-    assert [line for line in committed.splitlines() if line.startswith("-") and not line.startswith("---")] == [f"-{RETIRED_ENTRY}"], committed
-
-
 # --------------------------------------------------------------------------- #
 # US3 -- the retirement must not take the live drivers with it
 # --------------------------------------------------------------------------- #

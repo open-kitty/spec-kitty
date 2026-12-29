@@ -43,7 +43,6 @@ _CHARTER_SKILL = ".agents/skills/spec-kitty-charter/SKILL.md"
 _PROFILE = ".claude/agents/python-pedro.md"
 _USER_PROFILE = ".claude/agents/team-reviewer.md"
 _USER_SKILL = ".agents/skills/team-checklist/SKILL.md"
-_MIGRATION = "4.0.0_remove_pack_rendered_commands"
 _GOVERNANCE = (".kittify/charter", ".kittify/charter-packs", ".kittify/glossaries", ".kittify/config.yaml")
 
 
@@ -84,45 +83,12 @@ def _bytes(project: Path, roots: tuple[str, ...]) -> dict[str, bytes]:
     return found
 
 
-def _untracked(project: Path, env: dict[str, str]) -> list[str]:
-    out = git(project, env, "status", "--porcelain", "--untracked-files=all").stdout
-    return [line[3:] for line in out.splitlines() if line.startswith("??")]
-
-
 def test_the_fixture_holds_generated_copies_of_removed_surfaces(tmp_path: Path) -> None:
     """Non-vacuity: the rc9 project carries recorded, unchanged copies the migration must remove."""
     project, _env = _rc9_project(tmp_path)
     profiles = _recorded_profiles(project)
     assert len(profiles) >= 20 and all((project / path).is_file() for path in profiles)
     assert {copy.path for copy in _removable_copies(project)} == {*profiles, _CHARTER_SKILL}
-
-
-def test_upgrade_removes_proven_copies_and_keeps_the_rest(tmp_path: Path) -> None:
-    project, env = _rc9_project(tmp_path)
-    profiles = _recorded_profiles(project)
-    edited = project / _PROFILE
-    edited.write_text(edited.read_text(encoding="utf-8") + "\nA line the team added.\n", encoding="utf-8")
-    kept_bytes = {relative: (project / relative).read_bytes() for relative in (_PROFILE, _USER_PROFILE, _USER_SKILL)}
-    governance = _bytes(project, _GOVERNANCE)
-
-    result = run_upgrade(project, env)
-
-    output = result.stdout + result.stderr
-    assert result.returncode == 0, output
-    assert not (project / _CHARTER_SKILL).exists() and not (project / _CHARTER_SKILL).parent.exists()
-    manifest = json.loads((project / ".kittify" / "command-skills-manifest.json").read_text(encoding="utf-8"))
-    assert _CHARTER_SKILL in {entry["path"] for entry in manifest["entries"]}, "the record other clones need was dropped"
-    assert [path for path in profiles if (project / path).exists()] == [_PROFILE], "only the edited profile copy stays"
-    for relative, content in kept_bytes.items():
-        assert (project / relative).read_bytes() == content, f"{relative} was changed"
-    assert f"Kept {_PROFILE}" in output, output
-    assert _bytes(project, _GOVERNANCE) == governance
-    untracked_profiles = [path for path in _untracked(project, env) if path.startswith(".claude/agents/")]
-    assert untracked_profiles == [], "a generated profile copy shows as untracked"
-    assert _PROFILE in (project / ".gitignore").read_text(encoding="utf-8"), "the kept generated copy lost its ignore line"
-    ledger = (project / ".kittify" / "migrations" / "clone-local.jsonl").read_text(encoding="utf-8")
-    records = [json.loads(line) for line in ledger.splitlines() if line.strip()]
-    assert any(record["id"] == _MIGRATION and record["result"] == "success" for record in records), "the 4.0.0 migration was not selected"
 
 
 def test_apply_is_idempotent_and_never_writes_config_or_governance(tmp_path: Path) -> None:

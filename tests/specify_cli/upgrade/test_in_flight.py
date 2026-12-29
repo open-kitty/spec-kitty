@@ -112,67 +112,11 @@ def _version(project: Path) -> str:
 # --------------------------------------------------------------------------- the stop (FR-009)
 
 
-def test_an_in_flight_mission_stops_the_upgrade_and_changes_nothing(tmp_path: Path) -> None:
-    project, env = _project(tmp_path)
-    _write_mission(project, _MISSION, {"WP01": "done", "WP02": "in_progress"})
-    _commit(project, env)
-    before = _tree(project)
-
-    result = run_upgrade(project, env)
-
-    output = result.stdout + result.stderr
-    assert result.returncode == 1, output
-    assert UPGRADE_IN_FLIGHT_MISSIONS in output
-    assert _MISSION in output and "--in-flight wait" in output and "--in-flight salvage" in output
-    assert "1 of 2 work packages" in output, output
-    assert _tree(project) == before, "a stopped upgrade changed a file"
-    assert _version(project) == "3.2.7"
-
-
-@pytest.mark.parametrize("fixture", ["project-3.2.7.tgz", "project-4.0.0rc9.tgz"])
-def test_a_project_stamped_by_an_earlier_release_stops_on_upgrade_to_this_one(fixture: str, tmp_path: Path) -> None:
-    """The threshold is not above the working version: a 3.x or rc9 project upgrading to this build stops."""
-    project, env = _project(tmp_path, _FIXTURES / fixture)
-    recorded = _version(project)
-    _write_mission(project, _MISSION, {"WP01": "in_progress"})
-    _commit(project, env)
-
-    result = run_upgrade(project, env, "--json")
-
-    assert result.returncode == 1, result.stdout + result.stderr
-    payload = json.loads(result.stdout)
-    assert (payload["current_version"], payload["target_version"]) == (recorded, get_version())
-    assert payload["error_code"] == UPGRADE_IN_FLIGHT_MISSIONS
-    assert _version(project) == recorded
-
-
 def test_the_last_published_release_is_below_the_threshold_and_this_build_is_not() -> None:
     """An rc9 -> working-version upgrade crosses; rc9 -> rc9 does not (guards a threshold above the build)."""
     assert stop_applies("4.0.0rc9", get_version()) is True
     assert stop_applies(get_version(), get_version()) is False
     assert stop_applies("4.0.0rc9", "4.0.0rc9") is False
-
-
-def test_settled_but_not_landed_missions_pass_the_stop_and_are_named_with_the_remedy(tmp_path: Path) -> None:
-    """U1: all work packages approved, not landed: no stop, but the notice names them (accept would refuse)."""
-    project, env = _project(tmp_path)
-    _write_mission(project, "all-approved", {"WP01": "approved", "WP02": "done"})
-    _write_mission(project, "all-canceled", {"WP01": "canceled"})
-    _write_mission(project, "landed-mission", {"WP01": "approved"}, merged=True)
-    _commit(project, env)
-
-    preview = run_upgrade(project, env, "--dry-run")
-    result = run_upgrade(project, env, "--json")
-
-    preview_output = preview.stdout + preview.stderr
-    assert preview.returncode == 0, preview_output
-    assert "  - all-approved" in preview_output and "spec-kitty mission-type record" in preview_output, preview_output
-    assert "all-canceled" not in preview_output and "landed-mission" not in preview_output
-    assert result.returncode == 0, result.stdout + result.stderr
-    payload = json.loads(result.stdout)
-    assert payload["in_flight_missions"] == []
-    assert payload["settled_unlanded_missions"] == ["all-approved"]
-    assert payload["settled_unlanded_remedy"] == "spec-kitty mission-type record <mission> <definition>"
 
 
 def test_the_notice_says_mission_types_are_no_longer_bundled(tmp_path: Path) -> None:
@@ -189,51 +133,6 @@ def test_the_notice_says_mission_types_are_no_longer_bundled(tmp_path: Path) -> 
     assert "spec-kitty mission-type add <path>" in output and "spec-kitty init --mission-type <path>" in output
 
 
-def test_the_stop_in_json_names_the_missions(tmp_path: Path) -> None:
-    project, env = _project(tmp_path)
-    _write_mission(project, _MISSION, {"WP01": "in_review"})
-    _commit(project, env)
-
-    result = run_upgrade(project, env, "--json")
-
-    assert result.returncode == 1, result.stdout + result.stderr
-    payload = json.loads(result.stdout)
-    assert payload["error_code"] == UPGRADE_IN_FLIGHT_MISSIONS
-    assert [row["mission"] for row in payload["in_flight_missions"]] == [_MISSION]
-    assert payload["in_flight_choice"] is None and payload["success"] is False
-
-
-def test_wait_exits_zero_and_changes_nothing(tmp_path: Path) -> None:
-    project, env = _project(tmp_path)
-    _write_mission(project, _MISSION, {"WP01": "planned"})
-    _commit(project, env)
-    before = _tree(project)
-
-    result = run_upgrade(project, env, "--in-flight", "wait")
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "nothing was changed" in result.stdout
-    assert _tree(project) == before
-    assert _version(project) == "3.2.7"
-
-
-def test_salvage_upgrades_and_names_the_route(tmp_path: Path) -> None:
-    project, env = _project(tmp_path)
-    _write_mission(project, _MISSION, {"WP01": "planned"})
-    _commit(project, env)
-
-    result = run_upgrade(project, env, "--in-flight", "salvage")
-
-    output = result.stdout + result.stderr
-    assert result.returncode == 0, output
-    assert "Start each again with `spec-kitty agent mission create`" in output
-    assert _version(project) == get_version()
-    # Once at 4.0.0rc10 or later, a later upgrade does not ask again: the earlier release is no longer the project's.
-    again = run_upgrade(project, env)
-    assert again.returncode == 0, again.stdout + again.stderr
-    assert UPGRADE_IN_FLIGHT_MISSIONS not in again.stdout + again.stderr
-
-
 def test_control_finished_missions_upgrade_without_asking(tmp_path: Path) -> None:
     project, env = _project(tmp_path)
     _write_mission(project, "landed-mission", {"WP01": "in_progress"}, merged=True)
@@ -247,17 +146,6 @@ def test_control_finished_missions_upgrade_without_asking(tmp_path: Path) -> Non
     assert result.returncode == 0, result.stdout + result.stderr
     assert UPGRADE_IN_FLIGHT_MISSIONS not in result.stdout + result.stderr
     assert _version(project) == get_version()
-
-
-def test_an_unknown_choice_is_refused(tmp_path: Path) -> None:
-    project, env = _project(tmp_path)
-    _commit(project, env)
-    before = _tree(project)
-
-    result = run_upgrade(project, env, "--in-flight", "later")
-
-    assert result.returncode == 2, result.stdout + result.stderr
-    assert _tree(project) == before
 
 
 def test_finished_unfinished_and_recorded_missions_are_told_apart(tmp_path: Path) -> None:
@@ -512,21 +400,6 @@ def _mission_on_its_branch(project: Path, env: Mapping[str, str], lanes: Mapping
         git(project, env, "worktree", "add", "-q", str(project.parent / "topic-checkout"), _BRANCH)
 
 
-@pytest.mark.parametrize("held_by_worktree", [False, True], ids=["no-checkout", "held-by-worktree"])
-def test_a_mission_on_its_own_branch_stops_the_upgrade(tmp_path: Path, held_by_worktree: bool) -> None:
-    project, env = _project(tmp_path)
-    _mission_on_its_branch(project, env, {"WP01": "in_progress"}, held_by_worktree=held_by_worktree)
-
-    result = run_upgrade(project, env, "--json")
-
-    assert result.returncode == 1, result.stdout + result.stderr
-    payload = json.loads(result.stdout)
-    assert payload["error_code"] == UPGRADE_IN_FLIGHT_MISSIONS
-    assert [row["mission"] for row in payload["in_flight_missions"]] == [_BRANCH_SLUG]
-    assert _BRANCH in payload["in_flight_missions"][0]["reason"]
-    assert _version(project) == "3.2.7"
-
-
 _BRANCH_MISSION_ID = "01MABS26" + "A" * 18
 
 
@@ -577,33 +450,6 @@ def test_control_a_finished_mission_on_its_own_branch_does_not_stop(tmp_path: Pa
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert UPGRADE_IN_FLIGHT_MISSIONS not in result.stdout + result.stderr
-
-
-@pytest.mark.parametrize("on_its_branch", [True, False], ids=["topic-branch", "checkout-listed"])
-def test_a_mission_not_yet_started_passes_the_stop_and_is_named_with_the_remedy(tmp_path: Path, on_its_branch: bool) -> None:
-    """#8527: an rc9 Mission just created (no work packages, no runtime run) is not in flight, but
-    ``next`` cannot run it after the upgrade; the upgrade must name it with the record command, not stay silent."""
-    project, env = _project(tmp_path, _FIXTURES / "project-4.0.0rc9.tgz")
-    if on_its_branch:
-        _mission_on_its_branch(project, env, {})
-        slug = _BRANCH_SLUG
-    else:
-        _write_mission(project, "fresh-mission", {})
-        _commit(project, env)
-        slug = "fresh-mission"
-
-    preview = run_upgrade(project, env, "--dry-run")
-    result = run_upgrade(project, env, "--json")
-
-    preview_output = " ".join((preview.stdout + preview.stderr).split())
-    assert preview.returncode == 0, preview_output
-    assert f"- {slug}" in preview_output and "spec-kitty next" in preview_output, preview_output
-    assert "spec-kitty mission-type record <mission> <definition>" in preview_output, preview_output
-    assert result.returncode == 0, result.stdout + result.stderr
-    payload = json.loads(result.stdout)
-    assert payload["in_flight_missions"] == []
-    assert payload["settled_unlanded_missions"] == [slug]
-    assert payload["settled_unlanded_remedy"] == "spec-kitty mission-type record <mission> <definition>"
 
 
 def test_record_from_main_names_the_mission_branch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -660,35 +506,7 @@ def test_a_mission_whose_directory_cannot_be_resolved_is_in_flight(tmp_path: Pat
     assert found[0].reason.startswith("its Mission directory cannot be read") and "PLANNING_CHECKOUT_MISSING" in found[0].reason
 
 
-@pytest.mark.parametrize("extra", [(), ("--json",), ("--dry-run",)], ids=["human", "json", "dry-run"])
-def test_the_upgrade_names_an_unreadable_mission_without_a_traceback(tmp_path: Path, extra: tuple[str, ...]) -> None:
-    project, env = _project(tmp_path)
-    _coordination_mission_without_its_branch(project)
-    _commit(project, env)
-
-    result = run_upgrade(project, env, *extra)
-
-    output = result.stdout + result.stderr
-    assert "Traceback" not in output, output
-    assert _MISSION in output and "cannot be read" in output, output
-    assert result.returncode == (0 if extra == ("--dry-run",) else 1), output
-
-
 # --------------------------------------------------------------------------- the JSON previews carry the result (S1)
-
-
-@pytest.mark.parametrize("extra", [("--dry-run", "--json"), ("--project", "--json")], ids=["dry-run", "project"])
-def test_the_json_previews_name_the_in_flight_missions(tmp_path: Path, extra: tuple[str, ...]) -> None:
-    project, env = _project(tmp_path)
-    _write_mission(project, _MISSION, {"WP01": "in_progress"})
-    _write_mission(project, "all-approved", {"WP01": "approved"})
-    _commit(project, env)
-
-    result = run_upgrade(project, env, *extra)
-
-    payload = json.loads(result.stdout)
-    assert [row["mission"] for row in payload["in_flight_missions"]] == [_MISSION], payload
-    assert payload["in_flight_stop_code"] == UPGRADE_IN_FLIGHT_MISSIONS
 
 
 # --------------------------------------------------------------------------- a record is written whole or not at all (S5)

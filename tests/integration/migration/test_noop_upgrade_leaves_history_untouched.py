@@ -1,8 +1,7 @@
 """#5811 regression guard: a no-op ``upgrade --yes`` must not rewrite Mission history.
 
 Drives the real ``upgrade`` CLI entry point (in-process) over a scratch git
-repository that is already up to date, so the only finalizer work left is the
-mission-state report step.
+repository that already records this release, so the run has nothing to change.
 
 The #5811 regression this pins: a no-op ``upgrade --yes`` on a repository with
 historical Missions must leave every pre-existing ``status.events.jsonl``
@@ -29,6 +28,7 @@ import typer
 from click.testing import Result
 from typer.testing import CliRunner
 
+from specify_cli import __version__ as _VERSION
 from specify_cli.cli.commands.upgrade import upgrade
 from specify_cli.status.emit import build_status_event
 from tests._support.status_seed import seed_status_event
@@ -38,7 +38,6 @@ pytestmark = [
     pytest.mark.git_repo,
 ]
 
-_VERSION = "1.0.0a1"
 _METADATA_YAML = (
     "spec_kitty:\n"
     f"  version: '{_VERSION}'\n"
@@ -115,7 +114,7 @@ def _snapshot(root: Path) -> dict[str, bytes]:
 
 def _run_upgrade(root: Path) -> Result:
     with contextlib.chdir(root):
-        return _runner.invoke(_app, ["--target", _VERSION, "--yes", "--no-worktrees"], catch_exceptions=False)
+        return _runner.invoke(_app, ["--yes"], catch_exceptions=False)
 
 
 def _audit_files(root: Path) -> set[str]:

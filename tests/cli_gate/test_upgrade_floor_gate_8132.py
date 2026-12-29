@@ -17,7 +17,6 @@ has, since no release below the floor writes a ledger).
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import subprocess
@@ -320,7 +319,11 @@ def test_a_refusal_never_prints_the_recorded_version_raw(project: tuple[Path, di
 
 
 def test_an_empty_recorded_version_is_no_recorded_version(project: tuple[Path, dict[str, str]]) -> None:
-    """An empty ``version`` key names no version: the project keeps its schema verdict (operator ruling 2026-12-13)."""
+    """An empty ``version`` key names no version, so a mutating command is refused and told how to record one.
+
+    ``init`` made this project, so it holds the migration ledger ``init`` still seeds: that
+    file is no longer evidence of the floor (operator decision 29 December 2026).
+    """
     root, env = project
     metadata = root / ".kittify" / "metadata.yaml"
     text = metadata.read_text(encoding="utf-8")
@@ -330,7 +333,9 @@ def test_an_empty_recorded_version_is_no_recorded_version(project: tuple[Path, d
 
     created = _sk(root, env, *_CREATE)
 
-    assert created.returncode == 0 and _GATE_TEXT not in created.stdout + created.stderr, created.stdout + created.stderr
+    out = " ".join((created.stdout + created.stderr).split())
+    assert created.returncode == 1 and _GATE_TEXT in out, out
+    assert "records no Spec Kitty version" in out and "git checkout <commit> -- .kittify/metadata.yaml" in out, out
 
 
 @pytest.mark.parametrize("recorded", [_BELOW_FLOOR, "3.2.6-legacy"], ids=["below-floor", "unparseable"])
@@ -361,7 +366,7 @@ def test_init_refuses_a_below_floor_project_and_writes_nothing(tmp_path: Path, r
 
 
 # ---------------------------------------------------------------------------
-# #8216: a project that records no version is judged by its migration ledger
+# A project that records no version is refused; a migration ledger is not evidence of the floor
 # ---------------------------------------------------------------------------
 
 _LEDGERS = (Path(".kittify") / "migration-ledger.jsonl", Path(".kittify") / "migrations" / "clone-local.jsonl")
@@ -380,7 +385,7 @@ def _set_version_line(project: Path, replacement: str | None) -> None:
 
 
 def _record_no_version(project: Path, shape: str, *, keep_ledger: bool = False) -> None:
-    """Make the project record no version in *shape*; without *keep_ledger*, also drop the ledger a 3.2.6 project never had."""
+    """Make the project record no version in *shape*; without *keep_ledger*, also drop the ledger ``init`` seeded."""
     if shape == "no-metadata":
         (project / ".kittify" / "metadata.yaml").unlink()
     else:
@@ -395,16 +400,16 @@ def _record_no_version(project: Path, shape: str, *, keep_ledger: bool = False) 
 _NO_VERSION_SHAPES = ["null-version", "no-version-key", "empty-version"]
 
 
-@pytest.mark.parametrize("shape", _NO_VERSION_SHAPES)
-def test_a_project_that_records_no_version_and_has_no_ledger_refuses_changes_but_not_reports(project: tuple[Path, dict[str, str]], shape: str) -> None:
-    """The gate, ``migrate`` and ``init`` apply ``upgrade``'s ledger-evidence rule (#8216, operator ruling, option 1).
+@pytest.mark.parametrize(("shape", "keep_ledger"), [(shape, False) for shape in _NO_VERSION_SHAPES] + [("null-version", True)])
+def test_a_project_that_records_no_version_refuses_changes_but_not_reports(project: tuple[Path, dict[str, str]], shape: str, keep_ledger: bool) -> None:
+    """The gate, ``migrate``, ``init`` and ``upgrade`` refuse a project that records no version, with or without a ledger.
 
-    Before the fix the gate let every mutating command run on such a project, and ``init``
-    stamped this release's version and seeded the ledger, after which ``upgrade`` recorded
-    every migration as applied without running one.
+    Before #8216 the gate let every mutating command run on such a project, and ``init``
+    stamped this release's version. A ledger a release candidate wrote once counted as
+    evidence of the floor; it no longer does (operator decision 29 December 2026).
     """
     root, env = project
-    _record_no_version(root, shape)
+    _record_no_version(root, shape, keep_ledger=keep_ledger)
     before = _files(root)
 
     changed = _sk(root, env, "agent", "config", "add", "codex")
@@ -416,81 +421,15 @@ def test_a_project_that_records_no_version_and_has_no_ledger_refuses_changes_but
     for refused in (changed, repair):
         out = refused.stdout + refused.stderr
         assert refused.returncode == 1 and _GATE_TEXT in out, out
-        assert "records no Spec Kitty version" in out and "it has no migration ledger" in out, out
+        assert "records no Spec Kitty version" in out and "git log -- .kittify/metadata.yaml" in " ".join(out.split()), out
     for refused in (init, upgrade):
         out = refused.stdout + refused.stderr
         assert refused.returncode == 1 and "UPGRADE_FLOOR_REFUSED" in out and "records no Spec Kitty version" in out, out
+        assert "git checkout <commit> -- .kittify/metadata.yaml" in " ".join(out.split()), "the refusal names the fix"
         assert "Traceback" not in out, out
     for report in reports:
         assert report.returncode == 0 and _GATE_TEXT not in report.stdout + report.stderr, (report.args, report.stdout + report.stderr)
-    assert _files(root) == before, "a refused command must not write, and init must not stamp a version or seed the ledger"
-
-
-@pytest.mark.parametrize("shape", ["no-metadata", "null-version"])
-def test_a_project_that_records_no_version_but_has_ledger_evidence_still_works(project: tuple[Path, dict[str, str]], shape: str) -> None:
-    """A ledger written by a release at or above the floor shows the floor, so nothing is refused (#8216).
-
-    ``init`` made this project, so its ledger carries this release's records: a mutating
-    command runs, ``upgrade`` runs (a null version no longer ends in a ``TypeError``), and
-    ``init`` proceeds on a ``.kittify/`` whose metadata and config are gone.
-    """
-    root, env = project
-    _record_no_version(root, shape, keep_ledger=True)
-
-    changed = _sk(root, env, "agent", "config", "add", "codex")
-    upgrade = _sk(root, env, "upgrade", "--yes")
-    (root / ".kittify" / "config.yaml").unlink()
-    init = _sk(root, env, "init", ".", "--ai", "claude", "--non-interactive")
-
-    for ran in (changed, upgrade, init):
-        out = ran.stdout + ran.stderr
-        assert ran.returncode == 0, out
-        assert _GATE_TEXT not in out and "UPGRADE_FLOOR_REFUSED" not in out and "Traceback" not in out, out
-
-
-def _ledger_text(root: Path, *lines: str) -> None:
-    """Make the tracked ledger hold exactly *lines* and drop the clone-local partition; commit."""
-    for ledger in _LEDGERS:
-        (root / ledger).unlink(missing_ok=True)
-    (root / _LEDGERS[0]).write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
-    _git(root, "add", "-A")
-    _git(root, "commit", "-qm", "ledger rewritten")
-
-
-def _record_line(cli_version: str) -> str:
-    return json.dumps(
-        {"id": "x", "applied_at": "2026-11-01T12:00:00+00:00", "result": "success", "identity": "x", "content_hash": "0" * 64, "cli_version": cli_version}
-    )
-
-
-def test_a_merge_marker_in_the_ledger_does_not_hide_a_record_at_the_floor(project: tuple[Path, dict[str, str]]) -> None:
-    """One malformed ledger line is skipped; a well-formed record at the floor still shows it (#8216)."""
-    root, env = project
-    _record_no_version(root, "null-version", keep_ledger=True)
-    _ledger_text(root, "<<<<<<< HEAD", _record_line(_AT_FLOOR))
-
-    for ran in (_sk(root, env, "agent", "config", "add", "codex"), _sk(root, env, "upgrade", "--dry-run")):
-        out = ran.stdout + ran.stderr
-        assert ran.returncode == 0 and _GATE_TEXT not in out and "UPGRADE_FLOOR_REFUSED" not in out, out
-
-
-@pytest.mark.parametrize(
-    ("lines", "named"),
-    [(("<<<<<<< HEAD",), "line 1 of migration-ledger.jsonl"), ((_record_line(_BELOW_FLOOR), _record_line("0.0.0-dev")), None)],
-    ids=["only-a-malformed-line", "only-below-floor-records"],
-)
-def test_a_ledger_without_a_well_formed_record_at_the_floor_is_refused(project: tuple[Path, dict[str, str]], lines: tuple[str, ...], named: str | None) -> None:
-    """Refused when no well-formed record reaches the floor; a malformed line is named so it can be repaired (#8216)."""
-    root, env = project
-    _record_no_version(root, "null-version", keep_ledger=True)
-    _ledger_text(root, *lines)
-    before = _files(root)
-
-    for refused in (_sk(root, env, "agent", "config", "add", "codex"), _sk(root, env, "upgrade", "--yes")):
-        out = refused.stdout + refused.stderr
-        assert refused.returncode == 1 and "no well-formed record in its migration ledger" in out, out
-        assert (named in out) if named else ("skipped" not in out), out
-    assert _files(root) == before
+    assert _files(root) == before, "a refused command must not write, and init must not stamp a version"
 
 
 def test_a_null_version_without_a_ledger_is_refused_by_upgrade_not_crashed(project: tuple[Path, dict[str, str]]) -> None:

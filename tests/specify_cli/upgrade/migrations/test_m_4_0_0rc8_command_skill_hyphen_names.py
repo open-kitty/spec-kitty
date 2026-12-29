@@ -26,25 +26,18 @@ migration's own and not a seeded settle.
 
 from __future__ import annotations
 
-import contextlib
 import json
 import shutil
 import subprocess
 from dataclasses import replace
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from typer.testing import CliRunner
 
-from specify_cli import app as root_app
-from specify_cli.cli.commands import upgrade as upgrade_cmd
-from specify_cli.cli.commands.upgrade import command_skill_rename_notice
 from specify_cli.skills import command_installer, manifest_store
 from specify_cli.skills.command_installer import PROMPT_BACKED_COMMANDS, RENDERED_COMMANDS, collision_warning, legacy_kept_warning
 from specify_cli.skills.command_skill_names import command_skill_rel_path, legacy_command_skill_rel_path
-from specify_cli.tool_surface.operations import ApplyConsent, AssessmentInputs, OperationRoot
 from specify_cli.upgrade.ledger import CLONE_LOCAL_LEDGER_RELPATH, TRACKED_LEDGER_RELPATH
 from specify_cli.upgrade.runner import UpgradeResult
 from specify_cli.upgrade.migrations.base import MigrationResult
@@ -56,7 +49,6 @@ from specify_cli.upgrade.migrations.m_4_0_0rc8_command_skill_hyphen_names import
     unconfigured_legacy_warning,
     unrecorded_legacy_warning,
 )
-from tests._support.git_cli import commit_init_leftovers
 
 pytestmark = [pytest.mark.unit]
 
@@ -605,62 +597,11 @@ def test_second_clone_pulling_a_migrated_manifest_ends_without_duplicates(tmp_pa
 # ---------------------------------------------------------------------------
 
 
-def test_rename_notice_names_each_harness_token() -> None:
-    assert command_skill_rename_notice() == (
-        "Command skills are now named spec-kitty-<command> (for example `$spec-kitty-specify` in Codex, "
-        "`/spec-kitty-specify` in Vibe, Letta, Antigravity and Devin, `/skill:spec-kitty-specify` in Pi)."
-    )
-
-
 def _upgrade_result(migration_result: MigrationResult | None, *, dry_run: bool = False) -> UpgradeResult:
     result = UpgradeResult(success=True, from_version="4.0.0rc7", to_version="4.0.0rc8", dry_run=dry_run)
     if migration_result is not None:
         result.migration_results[_MIGRATION_ID] = migration_result
     return result
-
-
-@pytest.mark.parametrize(
-    ("migration_result", "dry_run", "expected"),
-    [
-        (MigrationResult(success=True, changes_made=["Removed legacy dotted command skill x"]), False, True),
-        (MigrationResult(success=True, preserved_paths=["x"]), False, True),
-        (MigrationResult(success=True), False, False),
-        (MigrationResult(success=False, changes_made=["x"]), False, False),
-        (MigrationResult(success=True, changes_made=["Would retire x"]), True, False),
-        (None, False, False),
-    ],
-)
-def test_rename_migration_ran(migration_result: MigrationResult | None, dry_run: bool, expected: bool) -> None:
-    assert upgrade_cmd._rename_migration_ran(_upgrade_result(migration_result, dry_run=dry_run)) is expected
-
-
-def _surface_repair(project: Path) -> Any:
-    """The command-skill owner assessment the upgrade surface repair prepares, wrapped as its container."""
-    inputs = AssessmentInputs(OperationRoot("project", "project", project), consent=ApplyConsent(automatic=True))
-    return SimpleNamespace(owners=(command_installer.prepare_commands(inputs, ("codex",), prune=True),))
-
-
-def test_surface_repair_warnings_and_rename_flag_for_a_prior_release_project(project: Path) -> None:
-    """Upgrade prints the provider's warning for kept / colliding paths and flags the rename."""
-    rel = legacy_command_skill_rel_path("plan")
-    (project / rel).write_bytes(_EDITED)
-    collided = command_skill_rel_path("status")
-    (project / collided).parent.mkdir(parents=True)
-    (project / collided).write_bytes(b"mine\n")
-
-    prepared = _surface_repair(project)
-
-    assert sorted(upgrade_cmd._command_skill_warnings(prepared)) == sorted([collision_warning(collided), legacy_kept_warning(rel)])
-    assert upgrade_cmd._command_skill_legacy_retired(prepared) is True
-
-
-def test_surface_repair_of_a_migrated_project_flags_nothing(project: Path) -> None:
-    CommandSkillHyphenNamesMigration().apply(project)
-
-    prepared = _surface_repair(project)
-
-    assert upgrade_cmd._command_skill_warnings(prepared) == []
-    assert upgrade_cmd._command_skill_legacy_retired(prepared) is False
 
 
 # ---------------------------------------------------------------------------
@@ -670,69 +611,3 @@ def test_surface_repair_of_a_migrated_project_flags_nothing(project: Path) -> No
 
 def _git(project: Path, *args: str) -> None:
     subprocess.run(["git", *args], cwd=project, check=True, capture_output=True)
-
-
-def _ledger_ids(project: Path, rel: str) -> list[tuple[str, str]]:
-    path = project / rel
-    if not path.is_file():
-        return []
-    return [(record["id"], record["result"]) for record in map(json.loads, path.read_text(encoding="utf-8").splitlines()) if record.get("id") == _MIGRATION_ID]
-
-
-@pytest.mark.integration
-@pytest.mark.slow
-def test_upgrade_migrates_a_prior_release_clone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("SPEC_KITTY_NO_NAG", "SPEC_KITTY_NO_UPGRADE_CHECK"):
-        monkeypatch.delenv(name, raising=False)
-    runner = CliRunner()
-    root = tmp_path / "project"
-    root.mkdir()
-    _git(root, "init", "-q", "-b", "main")
-    _git(root, "config", "user.email", "t@example.com")
-    _git(root, "config", "user.name", "T")
-    with contextlib.chdir(root):
-        init = runner.invoke(root_app, ["init", "--ai", "codex", "--non-interactive"], catch_exceptions=False)
-    assert init.exit_code == 0, init.output
-    leftovers_committed = commit_init_leftovers(root, "init")
-    assert not leftovers_committed, "`spec-kitty init` left files uncommitted; since #7612 it makes the root commit itself"
-    # Downgrade this clone to the prior release's command-skill layout.
-    for command in RENDERED_COMMANDS:
-        shutil.rmtree(root / command_skill_rel_path(command).rsplit("/", 1)[0])
-    _seed_prior_release(root)
-    (root / legacy_command_skill_rel_path("plan")).write_bytes(_EDITED)
-    assert _ledger_ids(root, CLONE_LOCAL_LEDGER_RELPATH) == _ledger_ids(root, TRACKED_LEDGER_RELPATH) == []
-    # Review cycle 1, item 2: capture the migration's own result inside the real upgrade run, so
-    # the test fails if apply() stops retiring (the surface repair alone would still converge).
-    migration_results: list[MigrationResult] = []
-    original_apply = CommandSkillHyphenNamesMigration.apply
-
-    def _recording_apply(self: CommandSkillHyphenNamesMigration, project_path: Path, dry_run: bool = False) -> MigrationResult:
-        migration_result = original_apply(self, project_path, dry_run=dry_run)
-        if not dry_run:  # the plan's forecast dry-runs it first (#7993); count the real apply only
-            migration_results.append(migration_result)
-        return migration_result
-
-    monkeypatch.setattr(CommandSkillHyphenNamesMigration, "apply", _recording_apply)
-
-    with contextlib.chdir(root):
-        result = runner.invoke(root_app, ["upgrade", "--yes"], catch_exceptions=False)
-
-    output = " ".join(result.output.split())
-    assert result.exit_code == 0, result.output
-    assert len(migration_results) == 1
-    assert f"Removed legacy dotted command skill {legacy_command_skill_rel_path('specify')}" in migration_results[0].changes_made
-    assert migration_results[0].preserved_paths == [legacy_command_skill_rel_path("plan")]
-    assert not (root / legacy_command_skill_rel_path("specify")).exists()
-    assert (root / legacy_command_skill_rel_path("plan")).read_bytes() == _EDITED
-    assert _manifest_paths(root) == _canonical_rels()
-    assert legacy_kept_warning(legacy_command_skill_rel_path("plan")) in output
-    assert command_skill_rename_notice() in output
-    # Clone-local: recorded per clone, never in the committed ledger (scenario 9).
-    assert _ledger_ids(root, CLONE_LOCAL_LEDGER_RELPATH) == [(_MIGRATION_ID, "success")]
-    assert _ledger_ids(root, TRACKED_LEDGER_RELPATH) == []
-
-    with contextlib.chdir(root):
-        again = runner.invoke(root_app, ["upgrade", "--yes"], catch_exceptions=False)
-    assert again.exit_code == 0, again.output
-    assert command_skill_rename_notice() not in " ".join(again.output.split())
-    assert _ledger_ids(root, CLONE_LOCAL_LEDGER_RELPATH) == [(_MIGRATION_ID, "success")]

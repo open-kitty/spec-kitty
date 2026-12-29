@@ -12,12 +12,9 @@ from pathlib import Path
 
 import pytest
 
-from specify_cli.cli.commands import upgrade as upgrade_cmd
 from specify_cli.git import baseline_commit as autocommit
 from specify_cli.upgrade import migration_commit as upgrade_autocommit
 from specify_cli.upgrade import runner as upgrade_runner
-from specify_cli.upgrade.outcome import UpgradeOutcome
-from specify_cli.upgrade.runner import UpgradeResult
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -82,100 +79,14 @@ def test_unavailable_baseline_returns_no_reason_here(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def _outcome(*, success: bool = True, committed: bool = False, prepare: bool = False, held: tuple[str, ...] = ()) -> UpgradeOutcome:
-    return UpgradeOutcome(
-        result=UpgradeResult(success=success, from_version="2.1.0", to_version="4.0.0"),
-        committed=committed,
-        repair_preparation_errors=["boom"] if prepare else [],
-        manual_review_paths=[Path(path) for path in held],
-    )
-
-
-_DEFAULTS = {"dry_run": False, "should_commit_main": True, "baseline_available": True, "metadata_dirty_at_baseline": False, "churn_present": False}
-
-
-@pytest.mark.parametrize(
-    ("outcome_kwargs", "overrides", "expected"),
-    [
-        ({}, {"dry_run": True, "churn_present": True}, None),
-        ({"committed": True}, {"churn_present": True}, None),
-        ({"success": False}, {"churn_present": True}, upgrade_autocommit.FAILED_RUN_LEFT_UNCOMMITTED_WARNING),
-        ({"success": False}, {}, None),
-        ({"success": False}, {"baseline_available": False, "churn_present": True}, upgrade_autocommit.FAILED_RUN_LEFT_UNCOMMITTED_WARNING),
-        ({}, {"should_commit_main": False, "churn_present": True}, None),
-        ({}, {"baseline_available": False}, autocommit.BASELINE_UNAVAILABLE_WARNING),
-        ({"prepare": True}, {}, upgrade_autocommit.REPAIR_ERRORS_LEFT_UNCOMMITTED_WARNING),
-        ({}, {"metadata_dirty_at_baseline": True}, autocommit.METADATA_DIRTY_AT_BASELINE_WARNING),
-        ({}, {"metadata_dirty_at_baseline": True, "churn_present": True}, None),
-        ({}, {}, None),
-    ],
-)
-def test_no_commit_reason_table(outcome_kwargs: dict[str, bool], overrides: dict[str, bool], expected: str | None) -> None:
-    reason = upgrade_cmd._no_commit_reason(_outcome(**outcome_kwargs), **{**_DEFAULTS, **overrides})
-    assert reason == expected
-
-
 # ---------------------------------------------------------------------------
 # _held_files_warning
 # ---------------------------------------------------------------------------
 
 
-def test_held_warning_when_committed_says_not_committed() -> None:
-    warnings = upgrade_cmd._held_files_warnings(_outcome(committed=True, held=("b.md", "a.md")), dry_run=False, committed_paths=["c.md"])
-    assert warnings == ["Held for manual review (not committed): a.md, b.md"]
-
-
-def test_held_file_the_commit_carries_is_named_as_committed() -> None:
-    """#8191: a migration wrote ``.gitignore`` and asked for its review; the commit carries it."""
-    warnings = upgrade_cmd._held_files_warnings(
-        _outcome(committed=True, held=(".gitignore", "notes.md")), dry_run=False, committed_paths=[".gitignore", ".kittify/metadata.yaml"]
-    )
-    assert warnings == [
-        "Held for manual review (not committed): notes.md",
-        "Changed by this upgrade and included in its commit; review them: .gitignore",
-    ]
-
-
-def test_held_warning_when_nothing_committed_keeps_the_skipped_wording() -> None:
-    warnings = upgrade_cmd._held_files_warnings(_outcome(held=("b.md", "a.md")), dry_run=False, committed_paths=[])
-    assert len(warnings) == 1
-    assert warnings[0].startswith("Skipped auto-commit")
-    assert "2 file(s)" in warnings[0]
-    assert "a.md, b.md" in warnings[0]
-
-
-@pytest.mark.parametrize(
-    ("outcome", "dry_run"),
-    [(_outcome(), False), (_outcome(held=("a.md",)), True), (_outcome(success=False, held=("a.md",)), False)],
-)
-def test_held_warning_is_absent_without_held_files_or_for_dry_and_failed_runs(outcome: UpgradeOutcome, dry_run: bool) -> None:
-    assert upgrade_cmd._held_files_warnings(outcome, dry_run=dry_run, committed_paths=[]) == []
-
-
 # ---------------------------------------------------------------------------
 # _report_commit_outcome (one reason, never doubled)
 # ---------------------------------------------------------------------------
-
-
-def test_report_adds_held_warning_and_one_reason(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setattr(autocommit, "prepare_upgrade_commit_files", lambda _p, _b: [Path("x")])
-    outcome = _outcome(success=False, held=("a.md",))
-    upgrade_cmd._report_commit_outcome(outcome, dry_run=False, should_commit_main=False, project_path=tmp_path, baseline=set(), commit_warned=False)
-    assert outcome.result.warnings == [upgrade_autocommit.FAILED_RUN_LEFT_UNCOMMITTED_WARNING]
-
-
-def test_report_adds_no_reason_when_the_commit_already_warned(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setattr(autocommit, "prepare_upgrade_commit_files", lambda _p, _b: [Path("x")])
-    outcome = _outcome(held=("a.md",))
-    upgrade_cmd._report_commit_outcome(outcome, dry_run=False, should_commit_main=True, project_path=tmp_path, baseline=set(), commit_warned=True)
-    assert [w for w in outcome.result.warnings if w.startswith("Skipped auto-commit")]
-    assert len(outcome.result.warnings) == 1
-
-
-def test_report_names_an_unavailable_baseline(tmp_path: Path) -> None:
-    outcome = _outcome()
-    upgrade_cmd._report_commit_outcome(outcome, dry_run=False, should_commit_main=True, project_path=tmp_path, baseline=None, commit_warned=False)
-    assert outcome.result.warnings == [autocommit.BASELINE_UNAVAILABLE_WARNING]
 
 
 # ---------------------------------------------------------------------------

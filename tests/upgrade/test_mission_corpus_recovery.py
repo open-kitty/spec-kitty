@@ -458,7 +458,7 @@ def test_real_upgrade_yes_leaves_a_damaged_corpus_untouched(tmp_path: Path) -> N
     git(repo, "add", "-f", ".")
     git(repo, "commit", "-m", "Real damaged historical corpus")
     before = inventory(repo)
-    command = [executable, "upgrade", "--yes", "--no-worktrees"]
+    command = [executable, "upgrade", "--yes"]
     approved = subprocess.run(command, cwd=repo, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=180)
     (tmp_path / "upgrade-approved.stdout").write_bytes(approved.stdout)
     (tmp_path / "upgrade-approved.stderr").write_bytes(approved.stderr)

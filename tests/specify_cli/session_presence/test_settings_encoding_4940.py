@@ -384,7 +384,7 @@ class TestPrepareCommandsApplyPrepared:
         same entrypoint `spec-kitty` installs), which is where the root
         error-presentation hook lives (``CliRunner`` bypasses it). A project at the
         upgrade floor with a cp1252 ``.claude/settings.json`` must make
-        `spec-kitty upgrade --project --yes --no-worktrees` exit 1, print the path
+        `spec-kitty upgrade --project --yes` exit 1, print the path
         and remedy, and leave the file byte-identical.
         """
         project = tmp_path / "project"
@@ -427,7 +427,6 @@ class TestPrepareCommandsApplyPrepared:
                 "upgrade",
                 "--project",
                 "--yes",
-                "--no-worktrees",
             ],
             cwd=project,
             env=env,

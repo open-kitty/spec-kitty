@@ -17,14 +17,12 @@ core-consumes-only-01MA3P9W; the guarantee is unchanged.)
 
 from __future__ import annotations
 
-import contextlib
 from pathlib import Path
 from typing import Any
 
 import pytest
 import typer
 from kernel.clock import now_utc
-from typer.testing import CliRunner
 
 from specify_cli.cli.commands.upgrade import upgrade
 from specify_cli.gitignore_manager import GitignorePathError
@@ -261,12 +259,6 @@ class TestRealMigrationEndToEnd:
 
 _test_app = typer.Typer(add_completion=False)
 _test_app.command()(upgrade)
-_runner = CliRunner()
-
-
-def _run_upgrade(args: list[str], cwd: Path) -> object:
-    with contextlib.chdir(cwd):
-        return _runner.invoke(_test_app, args, catch_exceptions=False)
 
 
 class TestCliVerboseDisplayGuard:
@@ -288,45 +280,3 @@ class TestCliVerboseDisplayGuard:
     reported as a successful upgrade), so the command now honestly exits
     non-zero instead of claiming success for a plan it could not evaluate.
     """
-
-    def test_verbose_detect_raising_does_not_crash_and_fails_honestly(self, tmp_path: Path) -> None:
-        MigrationRegistry.clear()
-        try:
-            MigrationRegistry.register(_DetectRaisesMigration)
-
-            project = tmp_path / "project"
-            project.mkdir()
-            # The --verbose --dry-run upgrade flow resolves the charter, which
-            # requires a git-tracked root (NotInsideRepositoryError otherwise);
-            # a realistic project is a git repo, so init one.
-            import subprocess
-
-            subprocess.run(["git", "init", "-q"], cwd=project, check=True)
-            kittify_dir = project / ".kittify"
-            kittify_dir.mkdir(parents=True)
-            metadata = ProjectMetadata(
-                version="3.2.7",
-                initialized_at=now_utc(),
-                python_version="3.11",
-                platform="test",
-                platform_version="test",
-            )
-            metadata.save(kittify_dir)
-            from specify_cli.migration.schema_version import MAX_SUPPORTED_SCHEMA
-
-            MigrationRunner._stamp_schema_version(kittify_dir, MAX_SUPPORTED_SCHEMA)
-
-            result = _run_upgrade(
-                ["--target", "3.2.8", "--verbose", "--dry-run", "--no-worktrees"],
-                cwd=project,
-            )
-
-            # The CLI must not crash (no unhandled traceback) -- it exits
-            # cleanly with a failure code, not exit_code 0.
-            assert result.exit_code == 1, result.output
-            assert "3.2.8_detect_raises: " in result.output
-            assert "skipped" in result.output.lower()
-            assert "symlink" in result.output.lower()
-            assert "cannot safely detect" in result.output.lower()
-        finally:
-            MigrationRegistry.clear()

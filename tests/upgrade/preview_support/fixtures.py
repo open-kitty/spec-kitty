@@ -90,7 +90,7 @@ def _baseline(checkout: Path) -> _Baseline:
         ["git", "config", "commit.gpgsign", "false"],
         [identity.executable, "init", "--ai", "claude,codex,cursor", "--non-interactive"],
         [identity.executable, "agent", "config", "set", "auto_commit", "false"],
-        [identity.executable, "upgrade", "--yes", "--no-worktrees"],
+        [identity.executable, "upgrade", "--yes"],
     ):
         result = run_process(args, project, setup_env)
         assert result.returncode == 0, f"Fixture setup failed: {args}\n{result.stdout}\n{result.stderr}"

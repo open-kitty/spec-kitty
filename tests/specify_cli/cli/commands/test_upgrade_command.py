@@ -23,15 +23,12 @@ from __future__ import annotations
 
 import contextlib
 import json
-import re
-import subprocess
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
 import pytest
 import typer
-import yaml
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.upgrade import upgrade
@@ -44,19 +41,6 @@ from specify_cli.compat.provider import FakeLatestVersionProvider, LatestVersion
 # ---------------------------------------------------------------------------
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
-
-_ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
-
-
-def _strip_ansi(text: str) -> str:
-    """Strip rich's ANSI color codes so substring assertions are robust.
-
-    Rich auto-highlights numerics (e.g. ``schema \x1b[1;36m7\x1b[0m``,
-    ``\x1b[1;36m3.1\x1b[0m.\x1b[1;36m0\x1b[0m``), which breaks plain substring
-    checks against the rendered output. Strip the codes to pin the message text
-    contract without coupling to the highlighter.
-    """
-    return _ANSI_RE.sub("", text)
 
 
 _WORKTREE_ROOT = Path(__file__).parent.parent.parent.parent.parent  # repo root
@@ -461,70 +445,9 @@ def test_project_migration_needed_planner_json(tmp_path: Path) -> None:
         assert payload["project"]["state"] == "stale"
 
 
-def test_project_migration_needed_project_dry_run_json_contract(tmp_path: Path) -> None:
-    """Stale project: upgrade --project --dry-run --json reports the blocking project plan."""
-    from specify_cli.compat._detect.install_method import InstallMethod
-
-    _make_compatible_project(tmp_path, schema_version=1)
-
-    with patch(
-        "specify_cli.compat._detect.install_method.detect_install_method",
-        return_value=InstallMethod.PIPX,
-    ):
-        result = _invoke_upgrade(["--project", "--dry-run", "--json"], cwd=tmp_path)
-
-    assert result.exit_code == 0, f"dry-run JSON should exit 0; output: {result.output}"
-    payload = json.loads(result.output)
-    _validate_json_contract(payload)
-    assert payload["case"] == "project_migration_needed"
-    assert payload["decision"] == "BLOCK_PROJECT_MIGRATION"
-    assert payload["exit_code"] == 4
-    assert payload["project"]["state"] == "stale"
-    assert payload["safety"] == "unsafe"
-    assert payload["pending_migrations"], "stale-project dry-run JSON must list pending migrations"
-
-
 # ---------------------------------------------------------------------------
 # FR-023 case 3: project_too_new_for_cli (CHK037 / A-006)
 # ---------------------------------------------------------------------------
-
-
-def _assert_too_new_project_human_output(output: str) -> None:
-    plain = _strip_ansi(output)
-    normalized = " ".join(plain.split())
-    assert "This project uses Spec Kitty project schema 7" in normalized
-    assert "supports up to schema" in normalized
-    assert "Upgrade your CLI:" in plain
-    # #8547: every release-index hint follows the documented route, so pip gets ``--pre``.
-    assert "pip install --upgrade --pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ spec-kitty-cli" in plain
-
-
-def test_project_too_new_for_cli_command_exit_5(tmp_path: Path) -> None:
-    """Project schema 7 (too new): upgrade command exits 5 (CHK037)."""
-    from specify_cli.compat._detect.install_method import InstallMethod
-
-    _make_compatible_project(tmp_path, schema_version=7)
-    with patch(
-        "specify_cli.compat._detect.install_method.detect_install_method",
-        return_value=InstallMethod.PIP_SYSTEM,
-    ):
-        result = _invoke_upgrade(["--project", "--dry-run"], cwd=tmp_path)
-    assert result.exit_code == 5, f"Expected exit 5 for too-new project, got {result.exit_code}. Output: {result.output}"
-    _assert_too_new_project_human_output(result.output)
-
-
-def test_project_too_new_for_cli_default_mode_exit_5(tmp_path: Path) -> None:
-    """Project schema 7 (too new): default upgrade mode also exits 5."""
-    from specify_cli.compat._detect.install_method import InstallMethod
-
-    _make_compatible_project(tmp_path, schema_version=7)
-    with patch(
-        "specify_cli.compat._detect.install_method.detect_install_method",
-        return_value=InstallMethod.PIP_SYSTEM,
-    ):
-        result = _invoke_upgrade(["--dry-run"], cwd=tmp_path)
-    assert result.exit_code == 5, f"Expected exit 5 for too-new project, got {result.exit_code}. Output: {result.output}"
-    _assert_too_new_project_human_output(result.output)
 
 
 def test_project_too_new_for_cli_yes_does_not_bypass(tmp_path: Path) -> None:
@@ -544,23 +467,6 @@ def test_project_too_new_for_cli_force_does_not_bypass(tmp_path: Path) -> None:
     _make_compatible_project(tmp_path, schema_version=7)
     result = _invoke_upgrade(["--force"], cwd=tmp_path)
     assert result.exit_code == 5, f"Expected exit 5 (BLOCK_CLI_UPGRADE) even with --force, got {result.exit_code}"
-
-
-def test_project_too_new_for_cli_json_contract(tmp_path: Path) -> None:
-    """project_too_new_for_cli: --json output is valid contract with exit_code=5."""
-    _make_compatible_project(tmp_path, schema_version=7)
-
-    result = _invoke_upgrade(["--project", "--dry-run", "--json"], cwd=tmp_path)
-    assert result.exit_code == 5, f"Expected exit 5 for too-new project with --json, got {result.exit_code}. Output: {result.output}"
-    try:
-        payload = json.loads(result.output)
-    except json.JSONDecodeError as e:
-        pytest.fail(f"Output is not valid JSON: {e}\nOutput: {result.output!r}")
-    _validate_json_contract(payload)
-    assert payload["case"] == "project_too_new_for_cli"
-    assert payload["decision"] == "BLOCK_CLI_UPGRADE"
-    assert payload["exit_code"] == 5
-    assert payload["project"]["state"] == "too_new"
 
 
 def test_project_too_new_for_cli_project_state(tmp_path: Path) -> None:
@@ -750,14 +656,7 @@ def test_explicit_upgrade_queries_fetch_in_ci_without_cache_writes(tmp_path: Pat
     payload = json.loads(json_result.output)
     assert payload["cli"]["latest_version"] == "999.0.0"
     assert payload["cli"]["is_outdated"] is True
-
-    _make_compatible_project(tmp_path)
-    preview = _invoke_upgrade(["--dry-run", "--json"], cwd=tmp_path)
-    assert preview.exit_code == 0
-    preview_payload = json.loads(preview.output)
-    assert preview_payload["cli"]["latest_version"] == "999.0.0"
-    assert preview_payload["cli"]["is_outdated"] is True
-    assert provider_calls == [False, False, False]
+    assert provider_calls == [False, False]
     assert not cache_path.exists()
 
 
@@ -876,44 +775,6 @@ def test_cli_no_project_json_valid(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_project_mode_no_cli_nag_in_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """--project with an outdated CLI never prints the CLI update nag.
-
-    The fake latest-version provider makes the CLI outdated (999.0.0). The
-    positive control proves the nag text really reaches stdout via ``--cli``
-    with the same provider, so the absence under ``--project`` is meaningful.
-    """
-    from specify_cli.compat.cache import NagCache
-
-    _make_compatible_project(tmp_path, schema_version=3)
-    monkeypatch.delenv("CI", raising=False)
-    # Isolate the nag throttle cache: earlier tests in this file write the default
-    # user cache, which would silently suppress the nag the positive control needs.
-    monkeypatch.setattr("specify_cli.compat.cache.NagCache.default", lambda: NagCache(tmp_path / "nag-cache.json"))
-    monkeypatch.setattr(
-        "specify_cli.compat.planner._default_latest_provider",
-        lambda *, network_suppressed, profile: FakeLatestVersionProvider("999.0.0"),
-    )
-
-    # Positive control: the nag is genuinely rendered in --cli mode.
-    control = _invoke_upgrade(["--cli"], cwd=tmp_path)
-    assert control.exit_code == 0, control.output
-    assert "999.0.0" in control.output
-    assert "is available" in control.output
-
-    # The dry-run plan needs mission command templates to succeed; give the fixture
-    # a minimal missions tree so the project flow completes (exit 0) rather than
-    # aborting on a fixture gap.
-    (tmp_path / ".kittify" / "missions" / "software-dev" / "command-templates").mkdir(parents=True, exist_ok=True)
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    result = _invoke_upgrade(["--project", "--dry-run"], cwd=tmp_path)
-    assert result.exit_code == 0, result.output
-    assert result.output.strip(), "project flow rendered nothing; absence check would be vacuous"
-    assert "999.0.0" not in result.output
-    assert "is available" not in result.output
-    assert "pip install --upgrade" not in result.output
-
-
 # ---------------------------------------------------------------------------
 # Additional edge cases
 # ---------------------------------------------------------------------------
@@ -967,79 +828,9 @@ def test_existing_force_flag_preserved(tmp_path: Path) -> None:
     assert result.exit_code != 2, f"--force caused a usage error: {result.output}"
 
 
-def test_existing_no_worktrees_flag_preserved(tmp_path: Path) -> None:
-    """Existing --no-worktrees flag is accepted (flag parse succeeds, no crash)."""
-    _make_compatible_project(tmp_path, schema_version=3)
-    result = _invoke_upgrade(["--dry-run", "--no-worktrees"], cwd=tmp_path)
-    assert result.exit_code != 2, f"--no-worktrees caused a usage error: {result.output}"
-
-
 # ---------------------------------------------------------------------------
 # WP02 / FR-013 (#1784 P3 crumb) — honest --dry-run outcome line
 # ---------------------------------------------------------------------------
-
-
-def _make_upgrade_result(*, dry_run: bool, success: bool = True) -> Any:
-    from specify_cli.upgrade.runner import UpgradeResult
-
-    return UpgradeResult(
-        success=success,
-        from_version="3.1.0",
-        to_version="3.2.0",
-        dry_run=dry_run,
-    )
-
-
-def _render_upgrade_outcome(result: Any) -> str:
-    from specify_cli.cli.commands.upgrade import _render_outcome_tail
-    from specify_cli.cli.helpers import console
-    from specify_cli.upgrade.outcome import UpgradeOutcome
-
-    # The closing line and its failure verdict come from the outcome alone. These
-    # fixtures have no finalizer-level signal beyond `result.success` itself, so the
-    # outcome is the bare migrations-path wrapper around the result.
-    outcome = UpgradeOutcome(result=result, had_migrations=True)
-    with console.capture() as capture:
-        # WP04/T022: the renderer is pure rendering — it never raises typer.Exit;
-        # the exit code is derived exactly once, at the command boundary, from
-        # UpgradeOutcome.exit_code (D-5).
-        _render_outcome_tail(
-            outcome,
-            manual_review_paths=[],
-            auto_commit_paths=[],
-            left_uncommitted=False,
-        )
-    return capture.get()
-
-
-def test_dry_run_success_does_not_print_upgrade_complete() -> None:
-    """A --dry-run never prints a line implying changes were applied (FR-013)."""
-    output = _render_upgrade_outcome(_make_upgrade_result(dry_run=True))
-    assert "Upgrade complete!" not in output, f"--dry-run printed a success line implying changes were applied:\n{output}"
-    assert "Dry run complete" in output
-    assert "no changes applied" in output
-
-
-def test_real_run_success_line_unchanged() -> None:
-    """A real (non-dry-run) successful upgrade keeps the success line."""
-    output = _strip_ansi(_render_upgrade_outcome(_make_upgrade_result(dry_run=False)))
-    assert "Upgrade complete!" in output
-    assert "3.1.0 -> 3.2.0" in output
-    assert "Dry run complete" not in output
-
-
-def test_failed_run_prints_failure_without_raising() -> None:
-    """WP04/T022: a failed render never raises — it is pure rendering.
-
-    The exit code is derived exactly once, at the command boundary, from
-    ``UpgradeOutcome.exit_code`` (D-5); see ``tests/upgrade/test_finalizer.py``
-    and ``tests/upgrade/test_upgrade_integration.py`` for that boundary proof.
-    """
-    for dry_run in (False, True):
-        output = _render_upgrade_outcome(_make_upgrade_result(dry_run=dry_run, success=False))
-        assert "Upgrade failed." in output
-        assert "Upgrade complete!" not in output
-        assert "Dry run complete" not in output
 
 
 # ---------------------------------------------------------------------------
@@ -1190,124 +981,6 @@ def test_contract_path_malformed_fails_hard(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_no_op_upgrade_stamps_last_upgraded_at_as_aware_utc(tmp_path: Path) -> None:
-    """The version-stamp-only path (no migrations needed) writes an
-    aware-UTC ``last_upgraded_at``, not naive local time.
-
-    Regression guard for the naive ``datetime.now()`` site formerly in
-    ``cli.commands.upgrade`` (research/migration-notes.md): a naive value
-    persists to ``metadata.yaml`` WITHOUT a UTC offset suffix; the door's
-    ``now_utc()`` always carries ``+00:00``. Non-vacuity: reverting the
-    door call back to a bare ``datetime.now()`` drops the offset and this
-    assertion fails.
-
-    ``MigrationRegistry.get_applicable`` is patched to ``[]`` so the test
-    exercises exactly the "no migrations needed, still stamp the version"
-    branch, independent of the real migration set's version windows.
-    """
-    kittify = tmp_path / ".kittify"
-    kittify.mkdir(parents=True, exist_ok=True)
-    (kittify / "metadata.yaml").write_text(
-        "spec_kitty:\n  schema_version: 3\n  version: 3.2.7\n  initialized_at: '2020-01-01T00:00:00+00:00'\n",
-        encoding="utf-8",
-    )
-
-    with patch("specify_cli.upgrade.registry.MigrationRegistry.get_applicable", return_value=[]):
-        result = _invoke_upgrade([], cwd=tmp_path)
-
-    assert result.exit_code == 0, result.output
-    data = yaml.safe_load((kittify / "metadata.yaml").read_text(encoding="utf-8"))
-    last_upgraded_at = data["spec_kitty"]["last_upgraded_at"]
-    assert isinstance(last_upgraded_at, str), "expected an unquoted ISO string in the raw YAML"
-    assert last_upgraded_at.endswith("+00:00"), (
-        f"last_upgraded_at={last_upgraded_at!r} is missing the aware-UTC offset suffix -- the naive datetime.now() regression has returned"
-    )
-
-
 # ---------------------------------------------------------------------------
 # #4124 — stale-bytecode self-heal on the upgrade-system import seam
 # ---------------------------------------------------------------------------
-
-
-def test_load_upgrade_system_with_heal_retries_after_pycache_heal(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A stale-``.pyc`` discovery failure is healed once, then retried (#4124).
-
-    The stand-in raises the *real laundered* shape: a fresh
-    ``MigrationDiscoveryError`` chained to the original corrupt-``.pyc``
-    import failure, exactly what ``auto_discover_migrations`` produces — the
-    corrupt-cache signature rides the ``__cause__`` chain. Non-vacuity: with
-    the cause-chain walk removed from ``failure_during_package_import``, the
-    wrapper matches no direct shape and this test errors instead of returning
-    the four upgrade-system callables.
-    """
-    import specify_cli.bytecode_heal as bytecode_heal
-    import specify_cli.cli.commands.upgrade as upgrade_mod
-    import specify_cli.upgrade.migrations as migrations
-
-    calls: list[int] = []
-
-    def flaky() -> None:
-        calls.append(1)
-        if len(calls) == 1:
-            root = bytecode_heal.package_root()
-            assert root is not None
-            fake_pyc = root / "upgrade" / "migrations" / "__pycache__" / "base.cpython-311.pyc"
-            cause = ImportError(f"Non-code object in '{fake_pyc}'")
-            raise migrations.MigrationDiscoveryError(f"Failed to import migration module(s): base: {cause}") from cause
-
-    printed: list[str] = []
-    monkeypatch.setattr(migrations, "auto_discover_migrations", flaky)
-    monkeypatch.setattr(bytecode_heal, "purge_package_bytecode", lambda: 7)
-    monkeypatch.setattr(upgrade_mod.console, "print", lambda *args, **kwargs: printed.append(" ".join(str(a) for a in args)))
-
-    detector, registry, runner, validate = upgrade_mod._load_upgrade_system_with_heal()
-
-    assert len(calls) == 2  # healed, then retried exactly once
-    assert detector.__name__ == "VersionDetector"
-    assert registry.__name__ == "MigrationRegistry"
-    assert runner.__name__ == "MigrationRunner"
-    assert callable(validate)
-    assert any("Repaired 7 stale bytecode cache file" in line for line in printed)
-
-
-def test_load_upgrade_system_with_heal_propagates_genuine_failure(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A non-cache discovery failure still surfaces — the heal is not a swallow."""
-    import specify_cli.cli.commands.upgrade as upgrade_mod
-    import specify_cli.upgrade.migrations as migrations
-
-    def boom() -> None:
-        raise RuntimeError("discovery exploded")
-
-    monkeypatch.setattr(migrations, "auto_discover_migrations", boom)
-
-    with pytest.raises(RuntimeError, match="discovery exploded"):
-        upgrade_mod._load_upgrade_system_with_heal()
-
-
-def test_load_upgrade_system_with_heal_propagates_laundered_genuine_import_bug(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A genuinely broken migration module (``SyntaxError``) stays unhealed (#4124).
-
-    Through the identical launder wrapper, the discriminator must not purge
-    and retry: the failure is a broken module, not a stale ``.pyc`` cache.
-    """
-    import specify_cli.bytecode_heal as bytecode_heal
-    import specify_cli.cli.commands.upgrade as upgrade_mod
-    import specify_cli.upgrade.migrations as migrations
-
-    def broken_module() -> None:
-        cause = SyntaxError("invalid syntax (m_0_10_12_charter_cleanup.py, line 1)")
-        raise migrations.MigrationDiscoveryError(f"Failed to import migration module(s): m_0_10_12_charter_cleanup: {cause}") from cause
-
-    purged: list[int] = []
-    monkeypatch.setattr(migrations, "auto_discover_migrations", broken_module)
-    monkeypatch.setattr(bytecode_heal, "purge_package_bytecode", lambda: purged.append(1) or 0)
-
-    with pytest.raises(migrations.MigrationDiscoveryError, match="invalid syntax"):
-        upgrade_mod._load_upgrade_system_with_heal()
-    assert purged == []

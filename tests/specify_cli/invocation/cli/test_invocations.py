@@ -478,7 +478,7 @@ class TestInvocationsListV2:
         assert "agent" in result.output
 
     def test_legacy_record_warns_and_skips(self, tmp_path: Path) -> None:
-        """Legacy (pre-v2) lines produce one warning naming spec-kitty upgrade, never a traceback."""
+        """Legacy (pre-v2) lines produce one warning that promises no conversion, never a traceback."""
         events_dir = _make_events_dir(tmp_path)
         v2_id = "01KPQRX2EVGMRVB4Q1JQBAZJV1"
         legacy_id = "01KPQRX2EVGMRVB4Q1JQBAZJV5"
@@ -500,7 +500,7 @@ class TestInvocationsListV2:
             )
             result = runner.invoke(cli_app, ["invocations", "list"], catch_exceptions=False)
         assert result.exit_code == 0, result.output
-        assert "spec-kitty upgrade" in result.output
+        assert "no command converts them" in " ".join(result.output.split())
         assert result.output.count("legacy Op record") == 1
         # The v2 record is still listed; the legacy one is skipped
         # (verified via the JSON surface, which is not column-truncated).
@@ -535,4 +535,4 @@ class TestInvocationsListV2:
             )
             result = runner.invoke(cli_app, ["invocations", "list"], catch_exceptions=False)
         assert result.exit_code == 0, result.output
-        assert "spec-kitty upgrade" in result.output
+        assert "no command converts them" in " ".join(result.output.split())

@@ -34,7 +34,7 @@ from pathlib import Path
 import pytest
 
 from specify_cli.core.commit_guard import GuardCapability
-from specify_cli.git.commit_helpers import SafeCommitRecoveryFailed, safe_commit
+from specify_cli.git.commit_helpers import safe_commit
 from mission_runtime import CommitTarget
 
 pytestmark = [pytest.mark.regression, pytest.mark.git_repo]
@@ -253,111 +253,6 @@ def test_upgrade_autocommit_preserves_partially_staged_unrelated_file(tmp_path: 
     status = _git(repo, "status", "--porcelain").stdout
     assert "MM partial.txt" in status
     assert "A  fully_staged.txt" in status
-
-
-def test_upgrade_forced_failure_surfaces_stash_ref_and_landed_sha(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """T025 (defense-in-depth): if ``safe_commit`` ever raises
-    ``SafeCommitRecoveryFailed`` again (residual path — the root fix removes
-    the only production trigger, so this forces it via injection, exactly as
-    the WP's reviewer guidance calls out), ``commit_touched_checkout`` must
-    propagate it VERBATIM rather than flattening it into the generic
-    ``UPGRADE_COMMIT_SKIP_WARNING`` -- an exit-0 "please commit manually"
-    that hides the stash ref and misstates whether the commit landed.
-    """
-    from specify_cli.git import baseline_commit as autocommit
-
-    repo = _init_repo(tmp_path)
-    (repo / ".kittify").mkdir()
-    (repo / ".kittify" / "config.json").write_text("{}\n", encoding="utf-8")
-    _git(repo, "add", ".kittify/config.json")
-    _git(repo, "commit", "-q", "-m", "seed .kittify")
-
-    baseline = autocommit.capture_upgrade_baseline(repo)
-    churned = repo / ".kittify" / "upgraded.txt"
-    churned.write_text("upgrade churn\n", encoding="utf-8")
-
-    landed_sha = "deadbeefcafef00dfeedfacedeadbeefcafef00d"
-    injected = SafeCommitRecoveryFailed(
-        "safe_commit: failed to restore caller staging (forced by test)",
-        destination_ref=_BRANCH,
-        worktree_root=repo,
-        orphan_stash_ref="stash@{0}",
-        commit_sha=landed_sha,
-    )
-
-    def _raise_recovery_failed(**_kwargs: object) -> None:
-        raise injected
-
-    monkeypatch.setattr(autocommit, "safe_commit", _raise_recovery_failed)
-
-    with pytest.raises(SafeCommitRecoveryFailed) as excinfo:
-        autocommit.commit_touched_checkout(repo, baseline, "3.0.0", "3.0.1")
-
-    assert excinfo.value is injected
-    assert excinfo.value.orphan_stash_ref == "stash@{0}"
-    assert excinfo.value.commit_sha == landed_sha
-
-    # cli/commands/upgrade.py renders the stash ref + landed SHA and must not
-    # exit 0 with a message that hides either.
-    from specify_cli.cli.commands.upgrade import _render_safe_commit_recovery_failed
-
-    rendered = _render_safe_commit_recovery_failed(injected)
-    assert landed_sha in rendered
-    assert "stash@{0}" in rendered
-    assert "DID land" in rendered
-
-
-def test_upgrade_finalizer_step_flips_exit_code_non_zero_on_recovery_failure(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The finalizer's ``commit_churn`` step must turn a forced
-    ``SafeCommitRecoveryFailed`` into a non-zero-exit-code, rendered error --
-    never a silent exit-0 skip warning."""
-    from specify_cli.cli.commands import upgrade as upgrade_cmd
-    from specify_cli.git import baseline_commit as autocommit
-    from specify_cli.upgrade.outcome import UpgradeOutcome
-    from specify_cli.upgrade.runner import UpgradeResult
-
-    repo = _init_repo(tmp_path)
-
-    injected = SafeCommitRecoveryFailed(
-        "safe_commit: failed to restore caller staging (forced by test)",
-        destination_ref=_BRANCH,
-        worktree_root=repo,
-        orphan_stash_ref="stash@{0}",
-        commit_sha="cafed00d" * 5,
-    )
-
-    def _raise(*_args: object, **_kwargs: object) -> tuple[bool, list[str], str | None]:
-        raise injected
-
-    monkeypatch.setattr(autocommit, "commit_touched_checkout", _raise)
-
-    outcome = UpgradeOutcome(result=UpgradeResult(success=True, from_version="3.0.0", to_version="3.0.1"))
-    ctx = upgrade_cmd._FinalizerRenderContext()
-
-    committed = upgrade_cmd._finalizer_step_commit_churn(
-        outcome,
-        ctx,
-        project_path=repo,
-        baseline_changed_paths=None,
-    )
-
-    assert committed is True, "the injected failure carries the landed commit's SHA, so the commit is reported as made"
-    # A commit-recovery failure is its own reason, not a failed migration: the migrations completed.
-    assert outcome.result.success is True
-    assert outcome.commit_recovery_failed is True
-    assert outcome.result.errors, "the recovery-failed message must land in result.errors"
-    assert "cafed00d" * 5 in outcome.result.errors[0]
-    assert "stash@{0}" in outcome.result.errors[0]
-
-    assert outcome.exit_code != 0, "a forced SafeCommitRecoveryFailed must never leave the upgrade exit code at 0"
-    assert [reason.value for reason in outcome.reasons] == ["commit_recovery_failed"]
-    assert outcome.errors() == outcome.result.errors
 
 
 # ---------------------------------------------------------------------------

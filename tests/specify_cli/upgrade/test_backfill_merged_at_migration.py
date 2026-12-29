@@ -24,7 +24,7 @@ from rich.console import Console
 from kernel.clock import now_utc
 from mission_runtime import mission_has_landed
 from specify_cli.migration.backfill_merged_at import backfill_merged_at
-from specify_cli.status.landing_evidence import LandingVerdict, read_landing_evidence
+from specify_cli.status.landing_evidence import LandingVerdict
 from specify_cli.status.models import Lane, StatusEvent
 from specify_cli.core.project_metadata import ProjectMetadata
 from specify_cli.upgrade.migrations.m_4_0_0rc8_backfill_merged_at import BackfillMergedAtMigration
@@ -454,57 +454,6 @@ def _pre_marker_coordination_mission(repo: Path, plans: Sequence[WpPlan] = _ALL_
         coordination_branch=f"kitty/mission-{_COORD_SLUG}-{_COORD_ID[:8]}",
         **extra,
     )
-
-
-def test_pre_marker_coordination_mission_reads_as_done_after_the_backfill(repo: Path) -> None:
-    from runtime.next.committed_authority import mission_terminal_verdict
-    from specify_cli.coordination.surface_resolver import CoordinationBranchDeleted
-    from specify_cli.status import StatusReadSource, read_status_stream, reduce, resolve_status_read
-
-    feature_dir = _pre_marker_coordination_mission(repo)
-
-    # Before: the door refuses, and its remedy names the backfill, never "drop coordination_branch".
-    with pytest.raises(CoordinationBranchDeleted) as refused:
-        resolve_status_read(repo, _COORD_SLUG)
-    assert "spec-kitty upgrade" in refused.value.next_step
-    assert _LATEST_DONE in refused.value.next_step
-    assert "doctor coordination --fix" not in refused.value.next_step
-    assert mission_terminal_verdict(repo, _COORD_SLUG) == "none"
-    assert read_landing_evidence(repo, _COORD_SLUG).merged_at == _LATEST_DONE
-
-    assert BackfillMergedAtMigration().apply(repo).success
-
-    # After: the door reads the consolidated target, and both readers agree the Mission is done.
-    assert _meta(feature_dir)["merged_at"] == _LATEST_DONE
-    surface = resolve_status_read(repo, _COORD_SLUG)
-    assert surface.source is StatusReadSource.CONSOLIDATED_TARGET
-    snapshot = reduce(read_status_stream(surface).transitions)
-    assert {wp_id: str(state["lane"]) for wp_id, state in snapshot.work_packages.items()} == {"WP01": "done", "WP02": "done"}
-    assert mission_terminal_verdict(repo, _COORD_SLUG) == "terminal"
-    assert mission_has_landed(feature_dir)
-
-
-def test_status_board_refuses_before_and_shows_done_after_the_backfill(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """``agent tasks status`` on the real door, unmocked: refusal with the upgrade remedy, then done."""
-    from typer.testing import CliRunner
-
-    from specify_cli.cli.commands.agent.tasks import app
-
-    _pre_marker_coordination_mission(repo)
-    monkeypatch.chdir(repo)
-    runner = CliRunner()
-
-    before = runner.invoke(app, ["status", "--mission", _COORD_SLUG, "--json"])
-    assert before.exit_code == 1, before.output
-    assert "spec-kitty upgrade" in json.loads(before.output)["error"]["message"]
-
-    assert BackfillMergedAtMigration().apply(repo).success
-
-    after = runner.invoke(app, ["status", "--mission", _COORD_SLUG, "--json"])
-    assert after.exit_code == 0, after.output
-    payload = json.loads(after.output)
-    assert payload["by_lane"] == {"done": 2}
-    assert [wp["lane"] for wp in payload["work_packages"]] == ["done", "done"]
 
 
 def test_numbered_unfinished_deleted_coordination_branch_keeps_the_flatten_remedy(repo: Path) -> None:

@@ -84,7 +84,7 @@ def test_upgrade_repairs_stale_manifest(tmp_path: Path) -> None:
 
 
 def test_upgrade_with_yes_does_not_overwrite_drifted(tmp_path: Path) -> None:
-    """``--yes`` must report-only on drift and exit non-zero (FR-006/NFR-007)."""
+    """An edited skill is kept and named, and that is not a failure (NFR-007; operator decision 29 December 2026)."""
     _init_claude_project(tmp_path)
 
     # Prime the up-to-date path so the wiring marker exists.
@@ -98,13 +98,14 @@ def test_upgrade_with_yes_does_not_overwrite_drifted(tmp_path: Path) -> None:
     drifted_path.write_text(custom_content, encoding="utf-8")
 
     result = run_spec_kitty("upgrade", "--yes", cwd=tmp_path)
-    # FR-006: non-interactive upgrade exits non-zero when unresolved drift exists.
-    assert result.returncode != 0, "--yes must exit non-zero on unresolved drift"
+    # Keeping a file the user edited is the intended result, as on `spec-kitty init`.
+    assert result.returncode == 0, result.stdout + result.stderr
     # NFR-007: the drifted file is preserved verbatim.
     assert drifted_path.read_text(encoding="utf-8") == custom_content, "drifted file must not be overwritten by --yes"
-    # #4925: the exit code is explained, and the run does not claim success.
-    assert "Not updated, your local edit was kept: .claude/skills/spk-start-here/SKILL.md" in result.stdout
-    assert "already up to date" not in result.stdout.lower()
+    # #4925: the kept file is named with what to do to take this release's version.
+    output = " ".join(result.stdout.split())
+    assert "Kept .claude/skills/spk-start-here/SKILL.md: you edited it, so it was not updated." in output
+    assert "delete it and re-run `spec-kitty init`" in output
 
 
 def test_upgrade_refreshes_stale_orientation_block_same_version(tmp_path: Path) -> None:

@@ -291,12 +291,6 @@ def test_runner_skips_tracked_recorded_migration(tmp_path: Path) -> None:
 # --------------------------------------------------------------------------------------
 
 
-def _run(project: Path) -> tuple[list[str], list[str]]:
-    result = MigrationRunner(project).upgrade("4.2.0", include_worktrees=False)
-    assert result.success, result.errors
-    return result.migrations_applied, result.migrations_skipped
-
-
 # --------------------------------------------------------------------------------------
 # Selector parity: detector and compat planner mirror get_applicable
 # --------------------------------------------------------------------------------------
@@ -314,29 +308,3 @@ def test_detector_preview_reflects_ledger_diff_selection(registry: type[Migratio
 
     previewed = _ids(VersionDetector(project).applicable_migrations("4.0.0rc7"))
     assert previewed == ["planted_cl_sub"]
-
-
-def test_detector_and_planner_mirror_get_applicable(registry: type[MigrationRegistry], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    import specify_cli.upgrade.migrations as migrations_pkg
-    from specify_cli.compat import planner
-    from specify_cli.upgrade.detector import VersionDetector
-
-    monkeypatch.setattr(migrations_pkg, "auto_discover_migrations", lambda: None)
-    monkeypatch.setattr(planner, "_REGISTRY_AUTOLOADED", True)
-    _register_abf(registry, first_target="4.0.0", detected=True)
-    project = _project(tmp_path, "3.0.0")  # empty ledger ⇒ all pending
-
-    detected = _ids(VersionDetector(project).applicable_migrations("4.0.0"))
-    status = planner.ProjectStatus(
-        state=planner.ProjectState.COMPATIBLE,
-        project_root=project,
-        schema_version=None,
-        min_supported=0,
-        max_supported=0,
-        metadata_error=None,
-    )
-    previewed = [step.migration_id for step in planner._pending_migrations_for(status, "4.0.0")]
-
-    # Version-fallback order (no runs_first front-pull): 3.1.0, 3.2.0, 4.0.0.
-    assert detected == ["planted_a", "planted_b", FIRST_ID]
-    assert previewed == detected

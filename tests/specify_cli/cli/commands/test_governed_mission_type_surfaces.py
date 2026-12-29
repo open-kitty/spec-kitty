@@ -331,8 +331,8 @@ def test_backfill_does_not_count_the_local_store_as_backing_in_a_governed_projec
 def test_remediation_hints_print_the_record_command_the_project_accepts(repo: Path, monkeypatch: pytest.MonkeyPatch, governed: bool) -> None:
     """Governed: no path (record would refuse one); an untyped Mission also needs --mission-type. Ungoverned: unchanged."""
     from specify_cli.cli.commands.agent.tasks_parsing_validation import _unrecorded_definition_refusal
+    from specify_cli.core.governance_provider import record_command
     from specify_cli.migration.mission_state import mission_type_indeterminate_route
-    from specify_cli.upgrade.incumbent_notice import collect_notice
 
     if governed:
         _govern(repo, monkeypatch)
@@ -340,17 +340,17 @@ def test_remediation_hints_print_the_record_command_the_project_accepts(repo: Pa
 
     readiness = _unrecorded_definition_refusal(mission_dir, _SLUG, repo)
     route = mission_type_indeterminate_route(repo, _SLUG)
-    notice = collect_notice(repo, crosses_release=False, include_generated=False)
+    converging_step = record_command(repo)  # what `init` and `upgrade` print for an unfinished Mission
 
     assert readiness is not None
     if governed:
         assert readiness[-1] == f"Record one with: spec-kitty mission-type record {_SLUG}"
         assert f"`spec-kitty mission-type record {_SLUG} --mission-type <id>`" in route
-        assert notice.record_command == "spec-kitty mission-type record <mission>"
+        assert converging_step == "spec-kitty mission-type record <mission>"
     else:
         assert readiness[-1] == f"Record one with: spec-kitty mission-type record {_SLUG} <definition>"
         assert f"`spec-kitty mission-type record {_SLUG} <definition>`" in route
-        assert notice.record_command == "spec-kitty mission-type record <mission> <definition>"
+        assert converging_step == "spec-kitty mission-type record <mission> <definition>"
 
 
 # --- one read: a definition served under another id is refused everywhere (#8541) ----------------

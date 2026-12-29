@@ -52,10 +52,10 @@ def test_residue_yields_one_non_blocking_finding_and_no_identity_missing(repo: P
     report = run_audit(AuditOptions(repo_root=repo, scan_root=scan_root))
     (ghost,) = (m for m in report.missions if m.mission_slug == "ghost-01ABCDEF")
     assert [f.code for f in ghost.findings] == ["RESIDUE_DIRECTORY"]
-    # The remedy works for the predicate that decided residue: commit a marker, then upgrade; or remove the folder.
+    # The remedy works for the predicate that decided residue: commit a marker; or remove the folder.
     detail = ghost.findings[0].detail
     assert "commit a spec.md or meta.json" in detail
-    assert "spec-kitty upgrade" in detail
+    assert "spec-kitty upgrade" not in detail, "upgrade does nothing for such a folder"
     assert "or remove the folder" in detail
     assert "backfill-identity" not in detail
     assert not any(is_blocker(f) for f in ghost.findings)

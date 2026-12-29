@@ -15,8 +15,6 @@ from pathlib import Path
 
 import pytest
 
-from specify_cli.cli.commands import upgrade as upgrade_cmd
-from specify_cli.lanes import consolidation
 from specify_cli.upgrade.finalize import finalize_upgrade
 from specify_cli.upgrade.outcome import (
     MergeDriverConfigState,
@@ -390,16 +388,6 @@ def _outcome() -> UpgradeOutcome:
     return UpgradeOutcome(result=UpgradeResult(success=True, from_version="4.0.0", to_version="4.0.0"))
 
 
-def _git_repo(path: Path) -> Path:
-    subprocess.run(["git", "init", "-q", str(path)], check=True)
-    return path
-
-
-def _merge_keys(repo: Path) -> list[str]:
-    result = subprocess.run(["git", "-C", str(repo), "config", "--local", "--get-regexp", r"^merge\."], capture_output=True, text=True)
-    return result.stdout.splitlines()
-
-
 def _finalize(outcome: UpgradeOutcome, step: Callable[[], MergeDriverConfigState] | None, *, preflight_errors: Sequence[str] = ()) -> UpgradeOutcome:
     @contextmanager
     def _preflight() -> Iterator[list[str]]:
@@ -414,102 +402,6 @@ def _finalize(outcome: UpgradeOutcome, step: Callable[[], MergeDriverConfigState
         repair_preflight=_preflight(),
         install_merge_driver_config=step,
     )
-
-
-def test_step_skips_a_project_that_is_not_a_git_repository(tmp_path: Path) -> None:
-    outcome = _outcome()
-
-    state = upgrade_cmd._finalizer_step_merge_driver_config(outcome, project_path=tmp_path, dry_run=False)
-
-    assert state == "skipped"
-    assert not outcome.result.warnings
-
-    # A project nested inside another repository is not a clone root: the parent's config is not ours to write.
-    parent = _git_repo(tmp_path / "parent")
-    nested = parent / "nested"
-    nested.mkdir()
-    assert upgrade_cmd._finalizer_step_merge_driver_config(_outcome(), project_path=nested, dry_run=False) == "skipped"
-    assert _merge_keys(parent) == []
-
-    # A stray empty ``.git`` directory is not a repository: skipped quietly, not a failed install with a warning.
-    stray = tmp_path / "stray"
-    (stray / ".git").mkdir(parents=True)
-    stray_outcome = _outcome()
-    assert upgrade_cmd._finalizer_step_merge_driver_config(stray_outcome, project_path=stray, dry_run=False) == "skipped"
-    assert not stray_outcome.result.warnings
-
-    # A repository whose git dir lives elsewhere has a ``.git`` file, not a directory: git still names it a clone root (#5759).
-    separate = tmp_path / "separate"
-    separate.mkdir()
-    subprocess.run(["git", "init", "-q", f"--separate-git-dir={tmp_path / 'gitdir'}", str(separate)], check=True)
-    assert upgrade_cmd._finalizer_step_merge_driver_config(_outcome(), project_path=separate, dry_run=False) == "installed"
-    assert _merge_keys(separate)
-
-
-@pytest.mark.parametrize(
-    ("unset_key", "second_state"),
-    [(None, "present"), ("merge.spec-kitty-meta.driver", "installed")],
-    ids=["complete-config-is-present", "one-missing-key-is-reinstalled"],
-)
-def test_step_installs_missing_config_then_reports_present_only_when_complete(tmp_path: Path, unset_key: str | None, second_state: str) -> None:
-    repo = _git_repo(tmp_path)
-    outcome = _outcome()
-
-    first = upgrade_cmd._finalizer_step_merge_driver_config(outcome, project_path=repo, dry_run=False)
-    keys_after_first = _merge_keys(repo)
-    if unset_key:
-        subprocess.run(["git", "-C", str(repo), "config", "--local", "--unset", unset_key], check=True)
-    second = upgrade_cmd._finalizer_step_merge_driver_config(outcome, project_path=repo, dry_run=False)
-
-    assert first == "installed"
-    assert keys_after_first, "the driver config must be defined"
-    assert second == second_state
-    assert _merge_keys(repo) == keys_after_first
-    assert outcome.result.warnings == []
-
-
-def test_step_keeps_a_customized_driver_and_replaces_a_superseded_one(tmp_path: Path) -> None:
-    repo = _git_repo(tmp_path)
-    upgrade_cmd._finalizer_step_merge_driver_config(_outcome(), project_path=repo, dry_run=False)
-    custom = "/opt/venv/bin/spec-kitty merge-driver-meta %O %A %B"
-    subprocess.run(["git", "-C", str(repo), "config", "--local", "merge.spec-kitty-meta.driver", custom], check=True)
-    subprocess.run(["git", "-C", str(repo), "config", "--local", "merge.spec-kitty-issue-matrix.name", "Spec Kitty issue matrix filled-side merge"], check=True)
-    outcome = _outcome()
-
-    state = upgrade_cmd._finalizer_step_merge_driver_config(outcome, project_path=repo, dry_run=False)
-
-    assert state == "customized"
-    assert (
-        subprocess.run(["git", "-C", str(repo), "config", "--local", "--get", "merge.spec-kitty-meta.driver"], capture_output=True, text=True).stdout.strip()
-        == custom
-    )
-    row_aware = subprocess.run(["git", "-C", str(repo), "config", "--local", "--get", "merge.spec-kitty-issue-matrix.name"], capture_output=True, text=True)
-    assert row_aware.stdout.strip() == "Spec Kitty issue matrix row-aware merge"  # a value an older release shipped is ours to update
-    (warning,) = outcome.result.warnings
-    assert "merge.spec-kitty-meta.driver" in warning and custom in warning and "spec-kitty merge-driver-meta %O %A %B" in warning
-
-
-def test_step_is_skipped_on_a_dry_run_and_writes_nothing(tmp_path: Path) -> None:
-    repo = _git_repo(tmp_path)
-
-    assert upgrade_cmd._finalizer_step_merge_driver_config(_outcome(), project_path=repo, dry_run=True) == "skipped"
-    assert _merge_keys(repo) == []
-
-
-def test_step_failure_is_a_warning_and_never_a_failure_reason(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    def _boom(*_args: object) -> None:
-        raise OSError("read-only .git")
-
-    monkeypatch.setattr(consolidation, "_set_local_git_config", _boom)
-    outcome = _outcome()
-
-    result = _finalize(outcome, lambda: upgrade_cmd._finalizer_step_merge_driver_config(outcome, project_path=_git_repo(tmp_path), dry_run=False))
-
-    assert result.merge_driver_config == "failed"
-    assert any("read-only .git" in warning for warning in result.warnings())
-    assert result.reasons == ()
-    assert result.kind is UpgradeOutcomeKind.NO_OP
-    assert result.exit_code == 0
 
 
 def test_finalizer_records_the_step_result_and_runs_despite_repair_preparation_errors() -> None:

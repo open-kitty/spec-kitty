@@ -384,9 +384,10 @@ def test_init_leaves_the_skills_and_agent_files_that_upgrade_leaves(tmp_path: Pa
     first = _init(project, env)
     assert first.returncode == 0, first.stdout + first.stderr
     reference_project, reference_env = arms["upgrade"]
-    # `upgrade` exits 1 to report the kept edit, so its result is read from the project.
+    # `upgrade` runs this same step; keeping an edited file is not a failure there either.
     upgraded = _cli(reference_project, reference_env, "upgrade", "--yes")
-    assert _recorded_version(reference_project) == get_version(), upgraded.stdout + upgraded.stderr
+    assert upgraded.returncode == 0, upgraded.stdout + upgraded.stderr
+    assert _recorded_version(reference_project) == get_version()
 
     after = _agent_surface(project)
     reference = _agent_surface(reference_project)

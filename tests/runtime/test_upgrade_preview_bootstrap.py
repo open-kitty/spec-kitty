@@ -181,8 +181,8 @@ def _actual_upgrade_command() -> typer_click.Command:
     [
         ([], True, "apply", "human"),
         (["--json"], True, "apply", "outcome"),
-        (["--project", "--json"], True, "preview", "legacy"),
-        (["--dry-run", "--json"], True, "preview", "legacy"),
+        (["--project", "--json"], True, "apply", "outcome"),
+        (["--dry-run", "--json"], True, "preview", "outcome"),
         (["--cli", "--dry-run", "--json"], True, "guidance", "legacy"),
         ([], False, "guidance", "human"),
         (["--json"], False, "guidance", "legacy"),
@@ -195,7 +195,11 @@ def test_intent_uses_actual_definitions(argv: list[str], available: bool, mode: 
     assert (intent.mode, intent.representation, intent.conflicts) == (mode, representation, ())
 
 
-@pytest.mark.parametrize("argv", [["--target"], ["--unknown"], ["extra"]])
+#: Options project mode had while it ran the migration chain; each is now an ordinary usage error.
+_REMOVED_OPTIONS = (["--target", "4.0.0"], ["--plan-json"], ["--no-worktrees"], ["--include-worktree", "x"], ["--all-worktrees"], ["--in-flight", "salvage"])
+
+
+@pytest.mark.parametrize("argv", [*_REMOVED_OPTIONS, ["--unknown"], ["extra"]])
 def test_intent_retains_click_usage_errors(argv: list[str]) -> None:
     command = _actual_upgrade_command()
     with pytest.raises(_click_of(command)[1].UsageError):
@@ -211,29 +215,21 @@ def test_intent_alias_equals_order_and_callback_denial(monkeypatch: pytest.Monke
     monkeypatch.setattr(command, "callback", forbidden)
     for param in command.params:
         monkeypatch.setattr(param, "callback", forbidden)
-    intent = parse_upgrade_intent(command, ["-v", "--target=not-a-version", "-y", "--dry-run", "--no-worktrees"], project_available=True)
-    assert intent.target == "not-a-version"
+    intent = parse_upgrade_intent(command, ["-v", "-y", "--dry-run", "--agent-latest=4.0"], project_available=True)
     assert intent.mode == "preview"
-    assert not intent.include_worktrees
-    target = next(p for p in command.params if p.name == "target")
-    monkeypatch.setattr(target, "default", forbidden)
+    assert intent.hidden_options == (("agent_latest", "4.0"),)
+    dry_run = next(p for p in command.params if p.name == "dry_run")
+    monkeypatch.setattr(dry_run, "default", forbidden)
     with pytest.raises(_click_of(command)[1].UsageError, match="callable default"):
         parse_upgrade_intent(command, [], project_available=True)
 
 
 @pytest.mark.parametrize("hidden", [["--agent-check"], ["--agent-latest", "4.0"], ["--agent-choice", "later", "--agent-latest", "4.0"]])
-def test_intent_hidden_conflicts_cover_implicit_preview(hidden: list[str]) -> None:
+def test_intent_hidden_conflicts_cover_a_project_run_a_preview_and_guidance(hidden: list[str]) -> None:
     command = _actual_upgrade_command()
-    for ordinary in (["--project", "--json"], ["--cli", "--json"], ["--dry-run"], ["--target", "4.0"]):
+    for ordinary in (["--project", "--json"], ["--cli", "--json"], ["--dry-run"]):
         result = parse_upgrade_intent(command, [*ordinary, *hidden], project_available=False)
         assert result.conflicts
-
-
-def test_intent_full_plan_precedence_uses_public_registration() -> None:
-    command = _actual_upgrade_command()
-    result = parse_upgrade_intent(command, ["--plan-json", "--json", "--dry-run", "--cli"], project_available=True)
-    assert result.representation == "full"
-    assert result.conflicts == ("--plan-json and --cli are mutually exclusive",)
 
 
 def _apply_exact(assessment: OwnerAssessment) -> None:

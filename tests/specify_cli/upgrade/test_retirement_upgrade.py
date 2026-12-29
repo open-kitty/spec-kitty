@@ -1,17 +1,19 @@
-"""Projects set up by released 3.2.7, rc8 and rc9 upgrade on the cut tree (Mission core-consumes-only-01MA3P9W, WP04).
+"""Projects set up by released 3.2.7, rc8 and rc9 are brought to this release by ``spec-kitty upgrade``.
 
-SC-003, FR-006, FR-007, FR-019. The migrations the governance package's deletion broke
-are retired (``data/retired_migrations.json`` is the census of them; the same table is in the
-ledger ADR, Amendment 2026-12-19). Each fixture under ``fixtures/retirement/`` is a
-project a RELEASED spec-kitty set up (``generate.sh`` records how), with a charter it
-generated and team-authored files under the incumbent governance paths. On each:
+SC-003, FR-006, FR-007, FR-019 of Mission core-consumes-only-01MA3P9W, re-pointed at the
+converging step ``upgrade`` now runs (operator decision 29 December 2026: no migration
+chain). Each fixture under ``fixtures/retirement/`` is a project a RELEASED spec-kitty set
+up (``generate.sh`` records how), with a charter it generated and team-authored files
+under the incumbent governance paths. On each:
 
-* ``spec-kitty upgrade`` completes with the production registry;
+* ``spec-kitty upgrade`` completes, records this release and commits what it changed;
 * every incumbent governance path is byte-identical before and after the whole upgrade
   (nothing rewrites or removes them; spec FR-006/FR-008);
-* ``spec-kitty migrate ledger`` lists, as retired, exactly the census ids the project
-  had recorded (derived from the fixture, never a fixed count), with their history;
+* a second run changes nothing and makes no commit;
 * a project below the 3.2.7 floor is refused with ``UPGRADE_FLOOR_REFUSED``.
+
+The release-candidate fixtures carry a migration ledger and, in one case, a
+``migrations.applied`` list in ``metadata.yaml``: both are left alone and stop nothing.
 
 On the rc9 fixture the skills surface is checked too: the two diagramming guides dropped
 from ``spk-practice-show-me`` and the retired skills are removed when their bytes are a
@@ -23,9 +25,6 @@ from __future__ import annotations
 
 import stat
 
-import json
-import subprocess
-import sys
 import tarfile
 from collections.abc import Mapping
 from pathlib import Path
@@ -34,14 +33,13 @@ import pytest
 import yaml
 
 from specify_cli.compat.floor import UPGRADE_FLOOR_REFUSED
+from specify_cli.version_utils import get_version
 from tests.upgrade._legacy_upgrade_fixture import git, prepare_home, run_upgrade, upgrade_env
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox]
 
 _HERE = Path(__file__).resolve().parent
 _FIXTURES = _HERE / "fixtures" / "retirement"
-_CENSUS = json.loads((_HERE / "data" / "retired_migrations.json").read_text(encoding="utf-8"))
-RETIRED_IDS = frozenset(entry["id"] for entry in _CENSUS["retired"])
 
 #: The incumbent governance paths (spec, "Incumbent governance paths"): exactly these.
 INCUMBENT_GOVERNANCE_PATHS = (
@@ -59,7 +57,7 @@ INCUMBENT_GOVERNANCE_PATHS = (
 _LEGACY_PACK_ROOT = ".kittify/doctrine"
 
 #: Fixture name -> archive. ``3.2.7-partial`` is the 3.2.7 project with a ``metadata.yaml``
-#: that records one retired migration and lacks the other retired ids.
+#: that records one migration as applied, as a project upgraded to 3.2.7 from an older release does.
 _ARCHIVES = {
     "3.2.7": "project-3.2.7.tgz",
     "3.2.7-partial": "project-3.2.7.tgz",
@@ -117,71 +115,48 @@ def _tree_bytes(project: Path, paths: tuple[str, ...]) -> dict[str, bytes | None
     return snapshot
 
 
-def _recorded_ids(project: Path) -> set[str]:
-    """Ids the project records before the upgrade: both ledger partitions plus ``metadata.yaml``."""
-    ids: set[str] = set()
-    for relative in (".kittify/migration-ledger.jsonl", ".kittify/migrations/clone-local.jsonl"):
-        path = project / relative
-        if path.is_file():
-            ids.update(json.loads(line)["id"] for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
-    metadata = yaml.safe_load((project / ".kittify" / "metadata.yaml").read_text(encoding="utf-8"))
-    applied = ((metadata or {}).get("migrations") or {}).get("applied") or []
-    ids.update(entry["id"] for entry in applied if isinstance(entry, dict) and "id" in entry)
-    return ids
+def _head(project: Path, env: Mapping[str, str]) -> str:
+    return git(project, env, "rev-parse", "HEAD").stdout.strip()
 
 
-def _cli(project: Path, env: Mapping[str, str], *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run([sys.executable, "-m", "specify_cli", *args], cwd=project, env=dict(env), text=True, capture_output=True, timeout=300, check=False)
-
-
-def _ledger_ids(project: Path, env: Mapping[str, str], key: str) -> set[str]:
-    """The ids of the ``migrate ledger --json`` rows under *key* (``steps`` or ``retired``)."""
-    result = _cli(project, env, "migrate", "ledger", "--json")
-    assert result.returncode == 0, result.stdout + result.stderr
-    rows = json.loads(result.stdout)[key]
-    assert isinstance(rows, list)
-    return {str(row["id"]) for row in rows}
+def _recorded_version(project: Path) -> str:
+    return str(yaml.safe_load((project / ".kittify" / "metadata.yaml").read_text(encoding="utf-8"))["spec_kitty"]["version"])
 
 
 def test_the_fixtures_hold_what_the_checks_need() -> None:
-    """Non-vacuity: governance files exist to compare, and rc8/rc9 recorded every retired id."""
+    """Non-vacuity: governance files exist to compare, and the candidates carry a ledger."""
     for fixture in ("4.0.0rc8", "4.0.0rc9"):
         with tarfile.open(_FIXTURES / _ARCHIVES[fixture]) as archive:
             names = {name.removeprefix("./") for name in archive.getnames()}
-            ledger = archive.extractfile("./.kittify/migration-ledger.jsonl")
-            assert ledger is not None
-            recorded = {json.loads(line)["id"] for line in ledger.read().decode("utf-8").splitlines() if line.strip()}
         assert {".kittify/charter/charter.md", ".kittify/charter/activation.yaml", ".kittify/glossaries/team.glossary.yaml"} <= names
-        assert recorded >= RETIRED_IDS, f"{fixture} lacks {sorted(RETIRED_IDS - recorded)}"
-    assert len(RETIRED_IDS) == len(_CENSUS["retired"]), "duplicate ids in the census"
+        assert ".kittify/migration-ledger.jsonl" in names
 
 
 @pytest.mark.parametrize("fixture", list(_ARCHIVES))
-def test_upgrade_completes_keeps_governance_and_lists_retired_history(fixture: str, tmp_path: Path) -> None:
+def test_upgrade_completes_keeps_governance_and_a_second_run_changes_nothing(fixture: str, tmp_path: Path) -> None:
     project, env = _project(tmp_path, fixture)
     governance_before = _tree_bytes(project, (*INCUMBENT_GOVERNANCE_PATHS, _LEGACY_PACK_ROOT))
     assert any(content not in (None, b"<dir>") for content in governance_before.values()), "no governance file to compare"
-    expected_retired = RETIRED_IDS & _recorded_ids(project)
+    ledger = project / ".kittify" / "migration-ledger.jsonl"
+    ledger_before = ledger.read_bytes() if ledger.exists() else None
+    head = _head(project, env)
 
     result = run_upgrade(project, env)
 
     assert result.returncode == 0, result.stdout + result.stderr
+    assert _recorded_version(project) == get_version()
+    assert _head(project, env) != head, "the changes were committed"
     assert _tree_bytes(project, (*INCUMBENT_GOVERNANCE_PATHS, _LEGACY_PACK_ROOT)) == governance_before
-    retired_ids = _ledger_ids(project, env, "retired")
-    assert retired_ids & RETIRED_IDS == expected_retired
-    if fixture == "3.2.7-partial":
-        assert expected_retired == {_PARTIAL_RECORDED}
-    elif fixture.startswith("4.0.0"):
-        assert expected_retired == RETIRED_IDS
-    declared = _ledger_ids(project, env, "steps")
-    assert not declared & RETIRED_IDS, "a retired migration is still declared"
-    # A second upgrade still completes, and the retired history neither grows nor re-opens.
-    # (Whether it applies nothing is not this test's claim: on the rc8 fixture the agent-file
-    # report migration applies on the second run, because the first run's gitignore block no
-    # longer lists the projected agent-profile files; reported to the coordinator.)
+    # The ledger a release candidate wrote is neither read nor written any more.
+    assert (ledger.read_bytes() if ledger.exists() else None) == ledger_before
+    # A second upgrade finds nothing to change and commits nothing.
+    head = _head(project, env)
+    status = git(project, env, "status", "--porcelain", "--untracked-files=all").stdout
     again = run_upgrade(project, env)
     assert again.returncode == 0, again.stdout + again.stderr
-    assert _ledger_ids(project, env, "retired") == retired_ids
+    assert "nothing to change" in " ".join(again.stdout.split())
+    assert _head(project, env) == head
+    assert git(project, env, "status", "--porcelain", "--untracked-files=all").stdout == status
     assert governance_before == _tree_bytes(project, (*INCUMBENT_GOVERNANCE_PATHS, _LEGACY_PACK_ROOT))
 
 
