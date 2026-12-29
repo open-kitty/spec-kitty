@@ -24,7 +24,7 @@ from pathlib import Path
 import pytest
 
 from tests._support.mission_definition import supply_mission_types
-from tests._support.status_seed import recorded_facts
+from tests._support.status_seed import recorded_facts, status_rows
 from tests.integration.test_6715_consolidate_lane_evidence import _CLI, _commit_specs, _env, _git, _Mission, _sk, _wp_file, drive
 
 pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1500)]
@@ -249,7 +249,7 @@ def test_a_squash_landing_whose_branches_were_deleted_is_recorded_by_the_documen
     _git(mission.repo, "branch", "-D", mission_branch, *(f"{mission_branch}-{lane}" for lane in _LANES))
 
     _git(mission.repo, "branch", mission_branch, head)
-    rows = [json.loads(line) for line in _git(mission.repo, "show", f"{mission_branch}:kitty-specs/{mission.slug}/status.events.jsonl").splitlines()]
+    rows = status_rows(mission.repo / "kitty-specs" / mission.slug)
     approved_at = {row["wp_id"]: row["policy_metadata"]["lane_head"] for row in rows if row.get("to_lane") == "approved"}
     for wp, lane in zip(_WPS, _LANES, strict=True):
         _git(mission.repo, "branch", f"{mission_branch}-{lane}", approved_at[wp])

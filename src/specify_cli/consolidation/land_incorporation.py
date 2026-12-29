@@ -14,9 +14,9 @@ landing tells the same landing again and the ledger holds it once.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from pathlib import Path
 
+from kernel.clock import from_epoch
 from specify_cli.consolidation.state import ConsolidationState
 from specify_cli.core.git_ops import run_command
 from specify_cli.status import Incorporation
@@ -43,5 +43,5 @@ def run_incorporation(main_repo: Path, state: ConsolidationState, *, target: str
         target=target,
         target_revision=landed,
         strategy=strategy,
-        landed_at=datetime.fromtimestamp(int(committed_at), UTC).isoformat(),
+        landed_at=from_epoch(int(committed_at)).isoformat(),
     )

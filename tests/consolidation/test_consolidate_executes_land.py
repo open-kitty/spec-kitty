@@ -3,7 +3,7 @@
 The Mission records the pinned Open Packs software-dev, whose ``approved -> done`` edge
 carries ``executor_action: land``. Consolidation is the incorporation boundary: each
 Work Package's move along that edge is taken by the one incorporation the run performed,
-and every land outcome names it (one landing, not several). Outside consolidation the
+and every landing fact names it (one landing, not several). Outside consolidation the
 same edge is refused (``tests/status/test_transition_action_execution.py``).
 
 Driven through ``spec-kitty consolidate`` on a commit-to-target ``single_branch`` Mission
@@ -28,7 +28,7 @@ from tests.consolidation.characterization_support import _ensure_bootstrapped_ho
 from tests.consolidation.test_commit_to_target_stamp_characterization import consolidate
 from tests.integration.single_branch_window_support import TARGET, Mission, build_and_approve, build_template, cli_env, tip
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 
 @pytest.fixture

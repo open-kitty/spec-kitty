@@ -27,6 +27,7 @@ an incorporation. What is verified at the consumer's contract:
 
 from __future__ import annotations
 
+import dataclasses
 import errno
 import json
 import os
@@ -47,6 +48,7 @@ from specify_cli.core.execution_grants import supply_record
 from specify_cli.status import StatusEvent, TransitionRequest
 from specify_cli.status.models import Lane
 from specify_cli.status.store import read_events
+from specify_cli.status.write_client import StatusWriteRefused
 from specify_cli.status.transition_action_executor import (
     LAND_REQUIRES_INCORPORATION,
     TRANSITION_ACTION_FAILED,
@@ -393,6 +395,21 @@ def test_actions_listed_after_land_run_once_the_content_landed(tmp_path: Path) -
     assert len(_runs(repo)) == 1
     assert [fact["fact_type"] for fact in recorded_facts(feature_dir)] == ["landing", "emission", "progression_outcome"]
     assert read_events(feature_dir)[-1].to_lane == Lane.BLOCKED
+
+
+def test_an_unreadable_charter_pointer_refuses_the_move_before_its_actions_run(tmp_path: Path) -> None:
+    """No row can be recorded without the activation, so no action may run first."""
+    repo, feature_dir = _in_progress_mission(tmp_path, [_run(0)])
+    pointer = repo / ".kittify" / "charter" / "charter-service.json"
+    pointer.parent.mkdir(parents=True, exist_ok=True)
+    pointer.write_text("not json", encoding="utf-8")
+
+    with pytest.raises(StatusWriteRefused) as refused:
+        emit_status_transition_transactional(dataclasses.replace(_landing_request(repo, feature_dir), incorporation=None))
+
+    assert "charter-service.json" in str(refused.value)
+    assert _runs(repo) == [] and recorded_facts(feature_dir) == []
+    assert read_events(feature_dir)[-1].to_lane == Lane.IN_PROGRESS
 
 
 def test_a_run_action_naming_a_pack_qualified_asset_is_not_executable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
