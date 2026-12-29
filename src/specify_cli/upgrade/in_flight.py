@@ -293,9 +293,19 @@ def _records_definition(primary_dir: Path) -> bool:
 
 
 def _has_landed(primary_dir: Path) -> bool:
-    from mission_runtime import mission_has_landed
+    """Whether ``meta.json`` records the landing (``merged_at``), as :meth:`_BranchMission.assess` reads it.
 
-    return bool(mission_has_landed(primary_dir))
+    Asked only for a Mission without a recorded definition: an earlier release made it, its ``mission reopen``
+    removed ``merged_at``, and it has no Events ledger. So the services have nothing to add, and an upgrade
+    does not depend on them here.
+    """
+    from specify_cli.core.paths import MissionMetaReadError, load_meta_fail_closed
+    from specify_cli.status import merge_marker_at
+
+    try:
+        return merge_marker_at(load_meta_fail_closed(primary_dir) or {}) is not None
+    except MissionMetaReadError:
+        return False
 
 
 def _assess_lanes(lanes: Mapping[str, str] | str, repo_root: Path, slug: str, *, mission_id: str | None = None) -> tuple[str | None, bool]:

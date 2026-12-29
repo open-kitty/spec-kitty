@@ -22,12 +22,14 @@ import subprocess
 import tarfile
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
 from typer.testing import CliRunner
 
 from specify_cli import app as cli_app
+from specify_cli.status.ledger_services import bound_seams
 from specify_cli.status.models import Lane, StatusEvent
 from specify_cli.upgrade.in_flight import UPGRADE_IN_FLIGHT_MISSIONS, find_in_flight_missions, stop_applies
 from specify_cli.version_utils import get_version
@@ -258,7 +260,7 @@ def test_an_unknown_choice_is_refused(tmp_path: Path) -> None:
 
 
 def test_finished_unfinished_and_recorded_missions_are_told_apart(tmp_path: Path) -> None:
-    """The predicate on its own: landed, all-terminal and recorded Missions are not in flight."""
+    """The predicate on its own: landed, all-terminal and recorded Missions are not in flight, and no Events service is asked."""
     project = tmp_path / "p"
     subprocess.run(["git", "init", "-q", "-b", "main", str(project)], check=True)
     _write_mission(project, "a-open", {"WP01": "for_review"})
@@ -270,7 +272,11 @@ def test_finished_unfinished_and_recorded_missions_are_told_apart(tmp_path: Path
     _write_mission(project, "f-approved", {"WP01": "approved", "WP02": "done", "WP03": "canceled"})
     _write_mission(project, "g-mixed", {"WP01": "approved", "WP02": "blocked"})
 
-    found = {mission.slug: mission.reason for mission in find_in_flight_missions(project)}
+    def unavailable(_root: Path) -> Any:
+        raise AssertionError("an upgrade asked the Events services whether an earlier release's Mission landed")
+
+    with bound_seams(unavailable, unavailable):
+        found = {mission.slug: mission.reason for mission in find_in_flight_missions(project)}
 
     assert sorted(found) == ["a-open", "g-mixed"]
     assert "1 of 2 work packages not approved, done or canceled (WP02)" in found["g-mixed"]

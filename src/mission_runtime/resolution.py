@@ -1432,9 +1432,8 @@ class PlanningWriteRef:
 
     ``branch`` is the write branch. ``on_mission_branch`` is True when the default-Mission rule
     (FR-061, :func:`default_mission_rule_applies`) put it on ``meta.mission_branch``. ``landed``
-    is the one "landed" signal (:func:`mission_has_landed`, non-raising: an unreadable landing
-    record reads as not landed, so the Mission branch is kept and a reader of a deleted branch
-    fails closed downstream).
+    is the one "landed" signal (:func:`mission_has_landed`, which raises the Events services'
+    refusal when it cannot tell, so no write ref is guessed).
     """
 
     branch: str

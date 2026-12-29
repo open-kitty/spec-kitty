@@ -38,6 +38,15 @@ class MigrationStateUnreadableError(Exception):
     """
 
 
+class MigrationEvidenceUnavailableError(Exception):
+    """Raised by ``detect()`` when it found nothing to do, but could not read everything it had to ask.
+
+    Unlike :class:`MigrationStateUnreadableError` this does not fail the run: the
+    runner skips the migration with this message as its reason and records nothing,
+    so a later upgrade asks again.
+    """
+
+
 @dataclass(frozen=True)
 class PartialWrite:
     """A single file a migration persisted before a non-atomic abort (FR-005).

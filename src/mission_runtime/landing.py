@@ -100,16 +100,20 @@ def consolidation_record_open(mission_id: str, repo_root: Path) -> bool:
 def mission_has_landed(primary_dir: Path) -> bool:
     """True when the Mission whose PRIMARY ``meta.json`` lives in *primary_dir* has landed.
 
-    Non-raising: a missing or corrupt ``meta.json`` (or an unreadable post-merge event log)
-    answers ``False``, so the caller falls through to its ordinary source decision and the
-    fail-closed meta readers keep the corruption verdict.
+    A missing or corrupt ``meta.json`` answers ``False``, so the caller falls through to its
+    ordinary source decision and the fail-closed meta readers keep the corruption verdict.
+
+    Raises:
+        StructuredError: ``meta.json`` records a landing, and the Events services could not say whether
+            the Mission was reopened since (unavailable, or its ledger unreadable). Neither answer would
+            be true then, so the named refusal reaches the caller.
     """
     from specify_cli.core.paths import MissionMetaReadError
-    from specify_cli.status import StoreError, is_mission_merged
+    from specify_cli.status import is_mission_merged
 
     if not (primary_dir / "meta.json").is_file():
         return False
     try:
         return bool(is_mission_merged(primary_dir))
-    except (StoreError, MissionMetaReadError):
+    except MissionMetaReadError:
         return False

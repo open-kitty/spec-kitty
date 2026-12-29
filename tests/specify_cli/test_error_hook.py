@@ -19,6 +19,7 @@ import typer
 
 from kernel.errors import GuardedReadError
 from specify_cli import _run_app_with_error_hook
+from specify_cli.services.errors import ServiceRefusal, ServiceRefusalCode
 
 
 def _make_app() -> typer.Typer:
@@ -34,6 +35,10 @@ def _make_app() -> typer.Typer:
             pass
 
         raise _WorkflowFileError(path="other.yaml", reason="also not valid")
+
+    @app.command()
+    def refused_service() -> None:
+        raise ServiceRefusal(ServiceRefusalCode.BINARY_MISSING, "cannot fetch the read service", "run `spec-kitty service fetch` while online")
 
     @app.command()
     def crash() -> None:
@@ -92,6 +97,26 @@ def test_guarded_read_subclass_reports_its_own_kind_in_json(monkeypatch: pytest.
     payload = json.loads(capsys.readouterr().out)
     assert payload["kind"] == "_WorkflowFileError"
     assert payload["path"] == "other.yaml"
+
+
+def test_a_service_refusal_names_message_remedy_and_code_and_exits_1(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """Any command may meet it, so the hook renders it instead of a traceback."""
+    monkeypatch.setattr("sys.argv", ["prog", "refused-service"])
+
+    with pytest.raises(SystemExit) as text_exit:
+        _run_app_with_error_hook(_make_app(), json_mode=False)
+    text = capsys.readouterr()
+    with pytest.raises(SystemExit) as json_exit:
+        _run_app_with_error_hook(_make_app(), json_mode=True)
+    as_json = capsys.readouterr()
+
+    assert (text_exit.value.code, json_exit.value.code) == (1, 1)
+    assert text.out == ""
+    for part in ("cannot fetch the read service", "run `spec-kitty service fetch` while online", "SERVICE_BINARY_MISSING"):
+        assert part in text.err
+    payload = json.loads(as_json.out)
+    assert payload["error_code"] == "SERVICE_BINARY_MISSING"
+    assert payload["remedy"] == "run `spec-kitty service fetch` while online"
 
 
 def test_json_mode_emits_nothing_but_the_json_object_on_stdout(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:

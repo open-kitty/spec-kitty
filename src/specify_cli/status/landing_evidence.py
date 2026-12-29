@@ -66,7 +66,7 @@ _REASONS: Mapping[LandingVerdict, str] = {
     LandingVerdict.UNFINISHED: "not every work package is done or canceled",
     LandingVerdict.NO_DONE: "no work package is done (all canceled)",
     LandingVerdict.NO_DONE_DATE: "no transition to done carries a readable timestamp",
-    LandingVerdict.UNREADABLE: "the status log cannot be read",
+    LandingVerdict.UNREADABLE: "the status log or the Mission's ledger cannot be read",
 }
 
 
@@ -173,9 +173,9 @@ def _read_errors() -> tuple[type[BaseException], ...]:
     """The failures that mean "this log cannot be read", never "this Mission landed"."""
     from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
     from specify_cli.coordination.surface_resolver import WorktreeRegistryUnavailable
+    from specify_cli.core.errors import StructuredError
     from specify_cli.core.paths import MissionMetaReadError
     from specify_cli.missions._read_path_resolver import StatusReadPathNotFound
-    from specify_cli.status.read_client import StatusReadRefused
     from specify_cli.status.store import StoreError
 
     return (
@@ -183,7 +183,7 @@ def _read_errors() -> tuple[type[BaseException], ...]:
         WorktreeRegistryUnavailable,
         MissionMetaReadError,
         StatusReadPathNotFound,
-        StatusReadRefused,
+        StructuredError,  # the Events services refused: launcher, address or read
         StoreError,
         OSError,
         ValueError,

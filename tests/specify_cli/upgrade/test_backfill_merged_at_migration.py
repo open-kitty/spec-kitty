@@ -16,14 +16,19 @@ import os
 import subprocess
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
 import pytest
+from rich.console import Console
 
+from kernel.clock import now_utc
 from mission_runtime import mission_has_landed
 from specify_cli.migration.backfill_merged_at import backfill_merged_at
 from specify_cli.status.landing_evidence import LandingVerdict, read_landing_evidence
 from specify_cli.status.models import Lane, StatusEvent
+from specify_cli.upgrade.metadata import ProjectMetadata
 from specify_cli.upgrade.migrations.m_4_0_0rc8_backfill_merged_at import BackfillMergedAtMigration
+from specify_cli.upgrade.runner import MigrationRunner
 from tests._support.ledger_harness import PredeterminedLedger
 from tests._support.served_rows import served_history
 from tests._support.status_seed import seed_status_events
@@ -295,6 +300,29 @@ def test_missions_without_status_or_with_an_unreadable_log_are_reported(repo: Pa
     assert (rows["corrupt-log"].action, rows["corrupt-log"].verdict) == ("error", LandingVerdict.UNREADABLE)
     assert "merged_at" not in _meta(no_log)
     assert "merged_at" not in _meta(corrupt)
+
+
+def test_an_unavailable_service_is_reported_and_retried_without_stopping_the_upgrade(repo: Path) -> None:
+    from specify_cli.services.errors import ServiceRefusal, ServiceRefusalCode
+    from specify_cli.status.ledger_services import bound_seams
+    from specify_cli.upgrade.ledger import MigrationLedger
+
+    feature_dir = _mission(repo, "landed-lanes", _ALL_TERMINAL)
+
+    def unavailable(_root: Path) -> Any:
+        raise ServiceRefusal(ServiceRefusalCode.BINARY_MISSING, "cannot fetch the read service", "run `spec-kitty service fetch`")
+
+    runner = MigrationRunner(repo, Console(quiet=True))
+    metadata = ProjectMetadata(version="3.2.7", initialized_at=now_utc())
+
+    with bound_seams(unavailable, unavailable):
+        result, status = runner._apply_migration(BackfillMergedAtMigration(), metadata, dry_run=False)
+
+    assert (result.success, status) == (True, "skipped")
+    [warning] = result.warnings
+    assert "landed-lanes" in warning and "SERVICE_BINARY_MISSING" in warning
+    assert "merged_at" not in _meta(feature_dir)
+    assert not MigrationLedger(repo).read_all(), "an unanswered question is asked again by the next upgrade"
 
 
 def test_missions_with_merged_at_are_untouched(repo: Path) -> None:

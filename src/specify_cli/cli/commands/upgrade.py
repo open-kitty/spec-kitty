@@ -738,6 +738,8 @@ def _show_migration_plan_and_confirm(
     # A dry run already holds the verdicts; only a real run needs its own forecast first.
     forecast = _forecast_migrations(project_path, target_version, migrations_needed, dry_run_result=dry_run_result)
     if not json_output:
+        from specify_cli.upgrade.migrations.base import MigrationEvidenceUnavailableError
+
         _print_migration_plan(forecast, migrations_needed, project_path=project_path, no_worktrees=no_worktrees)
         console.print()
 
@@ -774,6 +776,10 @@ def _show_migration_plan_and_confirm(
                 try:
                     detected = migration.detect(project_path)
                     detect_error: str | None = None
+                except MigrationEvidenceUnavailableError as exc:
+                    console.print(f"  {migration.migration_id}: [yellow]skipped[/yellow]")
+                    console.print(f"    [dim]{escape(str(exc))}[/dim]")
+                    continue
                 except GitignorePathError as exc:
                     detected = False
                     detect_error = str(exc)

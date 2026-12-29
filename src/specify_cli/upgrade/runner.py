@@ -24,7 +24,7 @@ from .detector import VersionDetector
 from .floor import validate_upgrade_target
 from .ledger import SETTLED_RESULT, SKIPPED_RESULT, MigrationLedger, build_record
 from .metadata import _METADATA_HEADER, ProjectMetadata, VersionStamp, canonical_schema_capabilities
-from .migrations.base import BaseMigration, MigrationResult, MigrationStateUnreadableError
+from .migrations.base import BaseMigration, MigrationEvidenceUnavailableError, MigrationResult, MigrationStateUnreadableError
 from .registry import MigrationRegistry
 from .worktree_pass import (
     WorktreePass,
@@ -510,6 +510,9 @@ class MigrationRunner:
             migration_needed = migration.detect(self.project_path)
         except NotInsideRepositoryError:
             return self._not_inside_repository_skip(migration)
+        except MigrationEvidenceUnavailableError as exc:
+            warning = f"Migration {migration.migration_id} not applied and not recorded, so the next upgrade retries it: {exc}"
+            return MigrationResult(success=True, warnings=[warning]), "skipped"
         except GitCommonDirUnavailableError as exc:
             return self._probe_unavailable_failure(metadata, migration, exc, dry_run=dry_run)
         except GitCommandError as exc:

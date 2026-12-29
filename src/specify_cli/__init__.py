@@ -460,25 +460,46 @@ def _print_guarded_read_error(exc: Any, *, json_mode: bool) -> None:
         print(f"Error: {exc}", file=sys.stderr)
 
 
+def _print_refusal(exc: Any, *, json_mode: bool) -> None:
+    """Render a named refusal (``StructuredError``): one JSON object on stdout, or its message, remedy and code on stderr."""
+    if json_mode:
+        import json
+
+        print(json.dumps({"error": str(exc), "kind": type(exc).__name__, **exc.to_dict()}))
+        return
+    text = str(exc)
+    if exc.error_code not in text:
+        text = f"{text}\nError code: {exc.error_code}."
+    print(f"Error: {text}", file=sys.stderr)
+
+
 def _run_app_with_error_hook(app: typer.Typer, *, json_mode: bool) -> None:
-    """Invoke *app*, presenting a ``GuardedReadError`` uniformly at exit 1.
+    """Invoke *app*, presenting a ``GuardedReadError`` or a named refusal uniformly at exit 1.
 
     The single global CLI error-presentation authority registered on the
     top-level app (FR-002/D2, ``contracts/error-envelope.md``, INV-4): a
     ``GuardedReadError`` (or subclass) raised by any command is rendered as a
     clean text line (stderr, no ``--json``) or a JSON object (stdout,
-    ``--json``), then the process exits **1**. A Typer *usage* error (missing
+    ``--json``), then the process exits **1**. A ``StructuredError`` with a code that no command handled
+    (an Events service refused, for example) is presented the same way, with its
+    code and remedy. A Typer *usage* error (missing
     arg, bad option) is a ``SystemExit(2)`` raised inside ``app()`` itself —
-    never a ``GuardedReadError`` — so it is never intercepted here (INV-2).
+    never one of the two — so it is never intercepted here (INV-2).
     Any other exception re-raises untouched so a genuine bug still surfaces
     as a traceback (INV-3).
     """
     from kernel.errors import GuardedReadError
+    from specify_cli.core.errors import StructuredError
 
     try:
         app()
     except GuardedReadError as exc:
         _print_guarded_read_error(exc, json_mode=json_mode)
+        raise SystemExit(1) from exc
+    except StructuredError as exc:
+        if not exc.error_code:  # no code: not a refusal anybody named, so it stays a traceback
+            raise
+        _print_refusal(exc, json_mode=json_mode)
         raise SystemExit(1) from exc
 
 

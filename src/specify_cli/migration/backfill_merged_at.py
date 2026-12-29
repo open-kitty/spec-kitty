@@ -146,8 +146,23 @@ def _iter_results(repo_root: Path, *, dry_run: bool) -> Iterator[MergedAtBackfil
 
 
 def has_merged_at_to_backfill(repo_root: Path) -> bool:
-    """True when at least one Mission would be stamped (stops at the first; writes nothing)."""
-    return any(result.action == "stamped" for result in _iter_results(repo_root, dry_run=True))
+    """True when at least one Mission would be stamped (stops at the first; writes nothing).
+
+    With nothing to stamp and a Mission that could not be read, raises
+    :class:`MigrationEvidenceUnavailableError` naming it: that is not "nothing to do".
+    """
+    from specify_cli.upgrade.migrations.base import MigrationEvidenceUnavailableError
+
+    unread: list[MergedAtBackfillResult] = []
+    for result in _iter_results(repo_root, dry_run=True):
+        if result.action == "stamped":
+            return True
+        if result.action == "error":
+            unread.append(result)
+    if unread:
+        named = "; ".join(f"{result.slug}: {result.reason} ({result.detail})" for result in unread)
+        raise MigrationEvidenceUnavailableError(f"merged_at could not be decided for {len(unread)} Mission(s): {named}")
+    return False
 
 
 def backfill_merged_at(repo_root: Path, *, dry_run: bool = False) -> list[MergedAtBackfillResult]:

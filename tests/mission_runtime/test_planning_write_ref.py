@@ -139,26 +139,20 @@ def test_a_malformed_meta_refuses(tmp_path: Path) -> None:
 
 @pytest.mark.integration
 @pytest.mark.git_repo
-def test_an_unreadable_landing_record_reads_as_not_landed_and_keeps_the_mission_branch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """``mission_has_landed`` is non-raising: a landing record it cannot read answers "not landed".
-
-    Non-vacuous: the meta carries ``merged_at``, so a readable record answers "landed" and the
-    target (see the landed test). The Mission branch is kept; a reader of a deleted Mission
-    branch then fails closed downstream (the evidence window, WP04).
-    """
+def test_an_unavailable_service_is_raised_never_read_as_not_landed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Whether a Mission with ``merged_at`` was reopened is the services' answer; without it no branch is chosen."""
     import specify_cli.status as status
-    from specify_cli.status import StoreError
+    from specify_cli.services.errors import ServiceRefusal, ServiceRefusalCode
 
     repo = _repo(tmp_path, _meta(topology_source="default", mission_branch=_MISSION_BRANCH, merged_at="2026-11-25T00:00:00+00:00"))
 
-    def _unreadable(_dir: Path) -> bool:
-        raise StoreError("the lifecycle log cannot be read")
+    def _unavailable(_dir: Path) -> bool:
+        raise ServiceRefusal(ServiceRefusalCode.BINARY_MISSING, "cannot fetch the read service", "run `spec-kitty service fetch`")
 
-    monkeypatch.setattr(status, "is_mission_merged", _unreadable)
+    monkeypatch.setattr(status, "is_mission_merged", _unavailable)
 
-    ref = mission_runtime.planning_write_ref(repo, _SLUG, _TARGET)
-
-    assert (ref.branch, ref.on_mission_branch, ref.landed) == (_MISSION_BRANCH, True, False)
+    with pytest.raises(ServiceRefusal):
+        mission_runtime.planning_write_ref(repo, _SLUG, _TARGET)
 
 
 @pytest.mark.integration
