@@ -655,7 +655,7 @@ def apply_result(
     ``completed_steps`` on ``success``, which also clears a ``blocked_reason`` an
     earlier report left. ``failed`` / ``blocked`` record a ``blocked_reason`` and
     leave the step issued, so the next ``success`` completes it (Operator decision,
-    29 Dec 2026; #8711 takes the way out from the definition instead).
+    29 Dec 2026).
     ``completed_step_id`` is ``None`` (and the snapshot unchanged) when no
     step was issued.
 
