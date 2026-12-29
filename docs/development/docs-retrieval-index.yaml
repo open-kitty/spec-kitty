@@ -3708,10 +3708,7 @@ pages:
     - {slug: "spec-kitty-migrate-backfill-mission-type", text: "spec-kitty migrate backfill-mission-type", level: 2}
     - {slug: "spec-kitty-migrate-backfill-provenance", text: "spec-kitty migrate backfill-provenance", level: 2}
     - {slug: "spec-kitty-migrate-backfill-topology", text: "spec-kitty migrate backfill-topology", level: 2}
-    - {slug: "spec-kitty-migrate-backfill-verdict-provenance", text: "spec-kitty migrate backfill-verdict-provenance", level: 2}
-    - {slug: "spec-kitty-migrate-backfill-wp-status", text: "spec-kitty migrate backfill-wp-status", level: 2}
     - {slug: "spec-kitty-migrate-ledger", text: "spec-kitty migrate ledger", level: 2}
-    - {slug: "spec-kitty-migrate-normalize-lifecycle", text: "spec-kitty migrate normalize-lifecycle", level: 2}
     - {slug: "spec-kitty-migrate-repin-hooks", text: "spec-kitty migrate repin-hooks", level: 2}
     - {slug: "spec-kitty-mission", text: "spec-kitty mission", level: 2}
     - {slug: "spec-kitty-mission-add", text: "spec-kitty mission add", level: 2}
@@ -8433,19 +8430,6 @@ pages:
     - {slug: "current-3-2-migrations", text: "Current 3.2 migrations", level: 2}
     - {slug: "migration-and-shim-rules", text: "Migration and shim rules", level: 2}
     - {slug: "historical-and-internal-runbooks", text: "Historical and internal runbooks", level: 2}
-  - path: "docs/migrations/backfill-wp-status.md"
-    title: "How to repair a Mission whose status snapshot misses work packages"
-    divio_type: "how-to"
-    abstract: "Use spec-kitty migrate backfill-wp-status to seed the lane events a Mission’s WP files lack, so status counts match the files; covers dry-run, evidence manifest and JSON."
-    anchors:
-    - {slug: "why-a-mission-can-be-short-of-wps", text: "Why a Mission can be short of WPs", level: 2}
-    - {slug: "before-you-start", text: "Before you start", level: 2}
-    - {slug: "steps", text: "Steps", level: 2}
-    - {slug: "mark-finished-missions-with-an-evidence-manifest", text: "Mark finished Missions with an evidence manifest", level: 2}
-    - {slug: "what-the-command-changes", text: "What the command changes", level: 2}
-    - {slug: "missions-with-a-live-coordination-surface", text: "Missions with a live coordination surface", level: 3}
-    - {slug: "read-the-result", text: "Read the result", level: 2}
-    - {slug: "related", text: "Related", level: 2}
   - path: "docs/migrations/charter-ownership-consolidation.md"
     title: "Migration — Charter ownership consolidation"
     divio_type: "how-to"
@@ -8706,17 +8690,6 @@ pages:
     - {slug: "step-4-sync-filesystem-optional", text: "Step 4: Sync Filesystem (Optional)", level: 3}
     - {slug: "step-5-add-new-agents-later", text: "Step 5: Add New Agents Later", level: 3}
     - {slug: "troubleshooting", text: "Troubleshooting", level: 2}
-  - path: "docs/migrations/verdict-provenance-backfill.md"
-    title: "Migration: Verdict-Provenance Backfill"
-    divio_type: "how-to"
-    abstract: "Upgrade-time backfill (FR-012/SC-008) reducing each mission's terminal review-cycle .md verdict into the event log, completing event authority after the verdict-reader collapse."
-    anchors:
-    - {slug: "why-this-matters", text: "Why This Matters", level: 2}
-    - {slug: "what-it-does", text: "What It Does", level: 2}
-    - {slug: "when-it-runs", text: "When It Runs", level: 2}
-    - {slug: "idempotency", text: "Idempotency", level: 2}
-    - {slug: "verifying", text: "Verifying", level: 2}
-    - {slug: "rationale-references", text: "Rationale / References", level: 2}
   - path: "docs/operations/README.md"
     title: "Operations"
     divio_type: "none"

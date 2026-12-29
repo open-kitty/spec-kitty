@@ -2846,12 +2846,6 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/migrations/backfill-wp-status.md
-  tag: current
-  divio_type: how-to
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/migrations/charter-ownership-consolidation.md
   tag: current
   divio_type: how-to
@@ -2949,12 +2943,6 @@
   current_target: true
   notes: null
 - path: docs/migrations/upgrade-to-0-12-0.md
-  tag: current
-  divio_type: how-to
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/migrations/verdict-provenance-backfill.md
   tag: current
   divio_type: how-to
   owning_workstream: none
