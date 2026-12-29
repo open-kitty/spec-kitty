@@ -1,0 +1,3 @@
+{"event": "started", "invocation_id": "01MB1Q9RPEMNXY0VM7S8PXCB5C", "profile_id": "python-pedro", "profile_verified": false, "action": "dispatch", "request_text": "agent action performs the step that declares the move its claim makes, when two steps move work out of the same state (landing review of #8710)", "actor": "claude", "mode_of_work": "task_execution", "governance_context_available": false, "started_at": "2026-12-29T20:19:07.086164+00:00"}
+{"event": "completed", "invocation_id": "01MB1Q9RPEMNXY0VM7S8PXCB5C", "completed_at": "2026-12-29T21:00:18.033452+00:00", "outcome": "done", "closed_by": "agent"}
+{"event": "commit_link", "invocation_id": "01MB1Q9RPEMNXY0VM7S8PXCB5C", "at": "2026-12-29T21:00:18.035622+00:00", "sha": "ba4a2a6189eba9117bf96a6e2f5327d80ee3094d"}
