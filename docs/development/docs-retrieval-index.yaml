@@ -3712,7 +3712,6 @@ pages:
     - {slug: "spec-kitty-migrate-backfill-wp-status", text: "spec-kitty migrate backfill-wp-status", level: 2}
     - {slug: "spec-kitty-migrate-ledger", text: "spec-kitty migrate ledger", level: 2}
     - {slug: "spec-kitty-migrate-normalize-lifecycle", text: "spec-kitty migrate normalize-lifecycle", level: 2}
-    - {slug: "spec-kitty-migrate-rebaseline-dossier-hashes", text: "spec-kitty migrate rebaseline-dossier-hashes", level: 2}
     - {slug: "spec-kitty-migrate-repin-hooks", text: "spec-kitty migrate repin-hooks", level: 2}
     - {slug: "spec-kitty-mission", text: "spec-kitty mission", level: 2}
     - {slug: "spec-kitty-mission-add", text: "spec-kitty mission add", level: 2}
@@ -3747,7 +3746,6 @@ pages:
     - {slug: "spec-kitty-plugin-build", text: "spec-kitty plugin build", level: 2}
     - {slug: "spec-kitty-profile-invocation", text: "spec-kitty profile-invocation", level: 2}
     - {slug: "spec-kitty-profile-invocation-complete", text: "spec-kitty profile-invocation complete", level: 2}
-    - {slug: "spec-kitty-reconcile", text: "spec-kitty reconcile", level: 2}
     - {slug: "spec-kitty-research", text: "spec-kitty research", level: 2}
     - {slug: "spec-kitty-retrospect", text: "spec-kitty retrospect", level: 2}
     - {slug: "spec-kitty-retrospect-backfill", text: "spec-kitty retrospect backfill", level: 2}
@@ -6065,24 +6063,13 @@ pages:
   - path: "docs/context/dossier.md"
     title: "Context: Dossier"
     divio_type: "explanation"
-    abstract: "Glossary context for the dossier: the local artifact inventory, integrity validation, and drift-detection system covering mission-lifecycle artifacts."
+    abstract: "Glossary context for the dossier: what the word names today, and the retired artifact inventory and parity check whose files older repositories still hold."
     anchors:
     - {slug: "context-dossier", text: "Context: Dossier", level: 2}
-    - {slug: "artifact", text: "Artifact", level: 3}
     - {slug: "mission-dossier", text: "Mission Dossier", level: 3}
-    - {slug: "artifactref", text: "ArtifactRef", level: 3}
-    - {slug: "artifact-class", text: "Artifact Class", level: 3}
-    - {slug: "artifact-key", text: "Artifact Key", level: 3}
-    - {slug: "content-hash", text: "Content Hash", level: 3}
-    - {slug: "expected-artifact-manifest", text: "Expected Artifact Manifest", level: 3}
-    - {slug: "completeness-status", text: "Completeness Status", level: 3}
-    - {slug: "parity-hash", text: "Parity Hash", level: 3}
-    - {slug: "parity-baseline", text: "Parity Baseline", level: 3}
-    - {slug: "baseline-key", text: "Baseline Key", level: 3}
-    - {slug: "parity-drift", text: "Parity Drift", level: 3}
     - {slug: "dossier-snapshot", text: "Dossier Snapshot", level: 3}
-    - {slug: "artifact-indexing", text: "Artifact Indexing", level: 3}
-    - {slug: "missing-detection", text: "Missing Detection", level: 3}
+    - {slug: "content-hash", text: "Content Hash", level: 3}
+    - {slug: "parity-hash", text: "Parity Hash", level: 3}
   - path: "docs/context/execution.md"
     title: "Context: Execution"
     divio_type: "explanation"
