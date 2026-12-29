@@ -72,3 +72,18 @@ def test_a_real_file_after_approval_is_still_content(lane: tuple[Path, Path]) ->
     commits = run_git(lane_root, "rev-list", f"{stamp}..HEAD").splitlines()
 
     assert content_commits(lane_root, commits, _bookkeeping()) == [(commits[0], "app.py")]
+
+
+@pytest.mark.parametrize(
+    ("path", "bookkeeping"),
+    [
+        ("kitty-events/.gitignore", True),
+        ("kitty-events/01ABC/mission.jsonl", True),
+        ("kitty-events/01ABC/tool.py", False),
+        ("kitty-events/notes.md", False),
+        ("src/kitty-events/01ABC/mission.jsonl", False),
+    ],
+)
+def test_a_committed_ledger_is_bookkeeping_and_other_files_in_its_folder_are_content(path: str, bookkeeping: bool) -> None:
+    """Users commit the Events storage with their ordinary commits; code hidden in its folder is still judged (T089)."""
+    assert _bookkeeping()(path) is bookkeeping

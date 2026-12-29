@@ -96,14 +96,13 @@ COORD_WRAPPER_DOORS: frozenset[str] = frozenset({"append_event_stream_log"})
 BASELINE: frozenset[str] = frozenset(
     {
         "specify_cli.status.emit",
-        "specify_cli.status.lifecycle_events",
         "specify_cli.coordination.status_service",
         # #6603: a swap, not a growth. ``coordination.transaction`` left (its
         # unit now goes through the EventBridge port) and the port's local
         # file adapter, the door the three transition shells share, entered.
         "specify_cli.events.event_bridge",
         # Family 4, specify_cli.retrospective.events, left src (core-consumes-only-01MA3P9W).
-        # Family 5, specify_cli.retrospective.lifecycle_events, left: Events ledger rows (WP15).
+        # Families 2 and 5, status.lifecycle_events and retrospective.lifecycle_events, left: Events ledger rows (WP15).
         # The verdict-provenance and WP-status backfills left src with their `migrate` commands.
         # Family 8 (decisions.emit) left: decision rows go to the Events services (WP15).
     }
@@ -295,11 +294,11 @@ def test_allowlist_gate_is_not_vacuous(source: str, door: str, door_imports: lis
 
 
 def test_allowlist_gate_relative_imports_inside_status_count() -> None:
-    """The in-package shapes the flat shell and lifecycle appender use are doors too."""
+    """The in-package import shapes are doors too."""
     emit_shape = scan_door_imports_from_source("specify_cli.status.emit", "from . import store as _store\n")
     assert [item.door for item in emit_shape] == [f"{_STATUS_PKG}:store"]
-    lifecycle_shape = scan_door_imports_from_source("specify_cli.status.lifecycle_events", "from .store import append_raw_rows_atomic\n")
-    assert [item.door for item in lifecycle_shape] == [f"{_STORE_MODULE}:append_raw_rows_atomic"]
+    appender_shape = scan_door_imports_from_source("specify_cli.status.appender", "from .store import append_raw_rows_atomic\n")
+    assert [item.door for item in appender_shape] == [f"{_STORE_MODULE}:append_raw_rows_atomic"]
     facade_reads = scan_door_imports_from_source(_STATUS_PKG, "from .store import EVENTS_FILENAME, read_events\n", is_package=True)
     assert facade_reads == []
 

@@ -55,6 +55,7 @@ from typer.testing import CliRunner
 from mission_runtime import OwnedRefusalCode
 from specify_cli.cli.commands import next_cmd
 from specify_cli.cli.commands.agent.mission import app as mission_app
+from tests._support.served_rows import state_created_ledger
 from tests._factories import provision_test_charter
 from tests._owned_fixtures import RSnapshotter
 from tests.integration.conftest import OwnedCheckouts
@@ -350,6 +351,8 @@ class TestFr022CoordinationTwin:
         assert payload["coordination_branch_created"] is True
         assert Path(str(payload["owned_checkout"])).resolve() == agent_checkout.resolve()
         assert not (checkouts.repository_root / "kitty-specs" / str(payload["mission_slug"])).exists()
+        meta = json.loads((agent_checkout / "kitty-specs" / str(payload["mission_slug"]) / "meta.json").read_text(encoding="utf-8"))
+        state_created_ledger(str(meta["mission_id"]), created=meta)
         return checkouts, str(payload["mission_slug"])
 
     def test_next_after_create_is_a_typed_json_outcome_never_a_traceback(self, make_owned_checkouts: Any, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+import re
 from typing import Any
 
 from specify_cli.consolidation.git_probes import GitProbeError, commits_in_range, first_parent_commits_in_range
@@ -19,6 +20,7 @@ from specify_cli.core.constants import KITTIFY_DIR, KITTY_SPECS_DIR, WORKTREES_D
 from specify_cli.invocation.op_commit_policy import ROOT_KITTY_OPS_RECORD_RE
 from specify_cli.lanes.compute import is_planning_lane, lane_created_branch, lane_fully_canceled
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
+from specify_cli.services.launch_protocol import STORAGE_DIRECTORY
 from specify_cli.status_lanes import REVIEWED_LANES
 
 
@@ -39,6 +41,11 @@ _APPROVED_MEMBERSHIP_LANES: frozenset[str] = REVIEWED_LANES
 # --close-stale`` commits its ``abandoned`` closures in lane checkouts, and such a
 # commit on an approved lane is spec-kitty's own bookkeeping, not unreviewed work.
 _KITTY_OPS_ROOT_RECORD = ROOT_KITTY_OPS_RECORD_RE
+
+# The Events services' storage at the repository root: the service writes ``.jsonl`` ledgers and its own ``.gitignore`` there
+# and the user commits the folder with their ordinary commits, on a Mission branch too (spec-kitty-events ``LAUNCHER.md``).
+# Only those files: any other file placed in the folder is content and needs a review.
+_SERVICE_STORAGE_FILE = re.compile(rf"{re.escape(STORAGE_DIRECTORY)}/(?:\.gitignore|(?:[^/]+/)*[^/]+\.jsonl)")
 
 
 def _is_bookkeeping(path: str, mission_slug: str | None, planning_prefix: str | None) -> bool:
@@ -86,6 +93,7 @@ def _is_bookkeeping(path: str, mission_slug: str | None, planning_prefix: str | 
       (#5723);
     * a repo-ROOT ``kitty-ops/<ULID>.jsonl`` Op-record orphan or
       ``kitty-ops/lifecycle/<ULID>.json`` lifecycle record (:data:`_KITTY_OPS_ROOT_RECORD`, #7346);
+    * a ledger file of the Events services' repository-root storage (:data:`_SERVICE_STORAGE_FILE`);
     * for a bare-slug coordination claim only (a NESTED *planning_prefix*), the
       coordination-kind files (status pair, traces, matrices, decision log, review
       cycles) anywhere under the composed directory ``kitty-specs/<alias>/``
@@ -121,7 +129,7 @@ def _is_bookkeeping(path: str, mission_slug: str | None, planning_prefix: str | 
         return True
     if _is_nested_alias_coordination_file(normalized, mission_slug, planning_prefix):
         return True
-    return bool(_KITTY_OPS_ROOT_RECORD.fullmatch(normalized))
+    return bool(_KITTY_OPS_ROOT_RECORD.fullmatch(normalized) or _SERVICE_STORAGE_FILE.fullmatch(normalized))
 
 
 def _is_tool_written_kittify_file(path: str) -> bool:

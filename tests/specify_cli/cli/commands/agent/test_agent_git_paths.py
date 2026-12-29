@@ -114,6 +114,7 @@ def test_lane_deliverable_paths_skip_the_deny_listed_side_of_a_rename(repo: Path
 def test_filter_runtime_state_paths_drops_only_deny_listed_entries(repo: Path) -> None:
     _write(repo, ".spec-kitty/review lock.json")
     _write(repo, ".kittify/é/state.json")
+    _write(repo, "kitty-events/01A/mission.jsonl")
     _write(repo, _SPACED)
 
     kept = _filter_runtime_state_paths(status_entries(repo, untracked="all"))

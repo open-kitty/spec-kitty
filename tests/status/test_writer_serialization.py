@@ -37,7 +37,6 @@ from specify_cli.status import (
     emit_status_transition,
 )
 from specify_cli.status.emit import build_status_event, emit_status_transition_batch
-from specify_cli.status.lifecycle_events import emit_wp_created_local
 from specify_cli.status.locking import _get_thread_locks
 from specify_cli.status.models import StatusEvent
 from tests.status.conftest import seed_wp_to_planned
@@ -206,15 +205,9 @@ def _family_1_inner_state(tmp_path: Path) -> Path:
     emit_inner_state_changed(fd, "WP01", WPInnerStateDelta(shell_pid=4242), actor="pin", mission_slug=fd.name)
     return fd
 
-
-def _family_2_lifecycle_appender(tmp_path: Path) -> Path:
-    fd = _flat_mission(tmp_path)
-    assert emit_wp_created_local(fd, mission_slug=fd.name, wp_id="WP02", wp_title="Pin") is not None
     return fd
 
-
     return fd
-
 
     return fd
 
@@ -224,7 +217,6 @@ def _family_2_lifecycle_appender(tmp_path: Path) -> Path:
     [
         pytest.param(_family_1_emit_single, id="1-emit-single"),
         pytest.param(_family_1_inner_state, id="1-inner-state"),
-        pytest.param(_family_2_lifecycle_appender, id="2-lifecycle-appender"),
     ],
 )
 def test_family_writes_only_while_holding_its_mission_lock(

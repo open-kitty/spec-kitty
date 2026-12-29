@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from tests._support.events_stub import StubbedEvents, stubbed_events  # noqa: F401 -- pytest fixture re-export
+from tests._support.events_stub import StubbedEvents
 from tests._support.mission_definition import record_mission_type
 from tests.terminus.conftest import CoordMission, run_terminus
 

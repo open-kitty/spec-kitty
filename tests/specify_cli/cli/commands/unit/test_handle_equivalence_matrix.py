@@ -38,8 +38,9 @@ from specify_cli.coordination.surface_resolver import (
 from specify_cli.status import MissionStatus
 from tests._meta_write_support import ACCEPTED_META_FIELDS
 from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME
-from tests._support.events_stub import StubbedEvents, stubbed_events  # noqa: F401 -- pytest fixture re-export
+from tests._support.events_stub import StubbedEvents
 from tests._support.mission_definition import PINNED_DEFINITIONS, PINNED_MISSION_TYPES, record_mission_type, write_definition
+from tests._support.served_rows import state_created_ledger
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -660,6 +661,7 @@ def test_plan_interview_persists_canonical_slug_across_handle_forms(repo: Path, 
     from specify_cli.cli.commands import lifecycle
 
     monkeypatch.chdir(repo)
+    state_created_ledger(_MISSION_ID)  # an interview opens decisions, and only a created Mission's ledger takes their rows
     # The seam under test is the interview block's mission-slug derivation;
     # the plan scaffold itself is covered by the lifecycle suite.
     # String form: lifecycle binds `agent.mission as agent_feature` (a

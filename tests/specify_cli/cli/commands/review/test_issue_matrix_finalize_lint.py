@@ -118,12 +118,6 @@ def _common_patches(tmp_path: Path) -> dict[str, MagicMock]:
         # finalize reads dirty candidates through ``kernel.git.status_entries`` (no longer
         # ``run_command`` porcelain text); this narrow seam keeps the commit path hermetic.
         "specify_cli.cli.commands.agent.mission_finalize._finalize_candidates_dirty": MagicMock(return_value=True),
-        # Leak #1 (mission integration-boundary-01KW0PBE) removed the module-level
-        # ``emit_mission_created`` import from core.mission_creation; the MissionCreated
-        # projection now flows through the canonical status facade
-        # ``emit_mission_created_local`` -> registered observers. Patch the facade entry
-        # so the finalize path stays hermetic (no network) regardless of whether it emits.
-        "specify_cli.status.emit_mission_created_local": MagicMock(),
         f"{MODULE}.validate_ownership": MagicMock(
             return_value=MagicMock(passed=True, warnings=[], errors=[]),
         ),

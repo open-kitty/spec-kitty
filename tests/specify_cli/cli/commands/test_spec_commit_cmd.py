@@ -13,7 +13,7 @@ import typer
 from typer.testing import CliRunner
 
 from tests._support.decision_rows import started_ledger
-from tests._support.ledger_harness import PredeterminedLedger, predetermined_ledger  # noqa: F401 -- pytest fixture re-export
+from tests._support.ledger_harness import PredeterminedLedger
 
 if TYPE_CHECKING:
     from click.testing import Result

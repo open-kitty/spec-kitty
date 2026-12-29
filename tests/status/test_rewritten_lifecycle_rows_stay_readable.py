@@ -10,8 +10,8 @@ The row shape below follows the output of the migration's own ``apply()`` on a M
 current release created, captured before the removal: the six added values are that row's.
 ``lamport_clock`` is ``None`` there; an earlier build of the migration wrote ``0`` instead, so
 both values exist on disk and the readable-row tests run over both. The tests feed the row to
-the three readers that judge a ``MissionCreated`` row: the snapshot reducer, the resume probe
-and the mission-state audit. Before this change the last two rejected it.
+the readers of local rows that judge a ``MissionCreated`` row: the snapshot reducer and the
+mission-state audit. (The resume probe no longer reads local rows: it reads the Mission's ledger.)
 """
 
 from __future__ import annotations
@@ -24,8 +24,7 @@ import pytest
 
 from specify_cli.audit.engine import run_audit
 from specify_cli.audit.models import AuditOptions, Severity
-from specify_cli.cli.commands.agent import mission_check_prerequisites as resume_seam
-from specify_cli.status import emit_mission_created_local, emit_status_transition, is_rewritten_lifecycle_envelope
+from specify_cli.status import emit_status_transition, is_rewritten_lifecycle_envelope
 from specify_cli.status.reducer import materialize
 from tests._support.mission_definition import ensure_recorded_lifecycle
 
@@ -57,7 +56,7 @@ def _as_rewritten(row: dict[str, Any], clock: int | None = None) -> dict[str, An
 
 
 def _mission(repo_root: Path) -> Path:
-    """A Mission with its ``MissionCreated`` row and one lane transition, as the current release writes them."""
+    """A Mission with a ``MissionCreated`` row as releases before Events 13 wrote it, then one lane transition."""
     feature_dir = repo_root / "kitty-specs" / _SLUG
     feature_dir.mkdir(parents=True)
     ensure_recorded_lifecycle(feature_dir)
@@ -76,22 +75,32 @@ def _mission(repo_root: Path) -> Path:
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
     (feature_dir / "spec.md").write_text("# Mission Specification\n", encoding="utf-8")
-    emitted = emit_mission_created_local(
-        feature_dir,
-        mission_slug=_SLUG,
-        mission_id=_MISSION_ID,
-        mission_number=None,
-        mission_type="software-dev",
-        target_branch="main",
-        wp_count=0,
-        friendly_name=meta["friendly_name"],
-        purpose_tldr=meta["purpose_tldr"],
-        purpose_context=meta["purpose_context"],
-        created_at=meta["created_at"],
-        project_uuid=_PROJECT_UUID,
-        project_slug="proj",
-    )
-    assert emitted is not None
+    payload = {
+        key: meta[key]
+        for key in (
+            "mission_slug",
+            "mission_id",
+            "mission_number",
+            "mission_type",
+            "friendly_name",
+            "purpose_tldr",
+            "purpose_context",
+            "target_branch",
+            "created_at",
+        )
+    }
+    created = {
+        "event_id": "01ABCDEF000000000000000001",
+        "event_type": "MissionCreated",
+        "aggregate_id": _MISSION_ID,
+        "aggregate_type": "Mission",
+        "schema_version": "5.0.0",
+        "timestamp": meta["created_at"],
+        "payload": {**payload, "wp_count": 0},
+        "project_uuid": _PROJECT_UUID,
+        "project_slug": "proj",
+    }
+    (feature_dir / _LOG).write_text(json.dumps(created, sort_keys=True) + "\n", encoding="utf-8")
     for lane in ("planned", "claimed"):
         emit_status_transition(feature_dir=feature_dir, mission_slug=_SLUG, wp_id="WP01", to_lane=lane, actor="claude")
     return feature_dir
@@ -135,36 +144,6 @@ def test_the_snapshot_is_the_same_with_a_rewritten_creation_row(tmp_path: Path, 
     assert after.work_packages == before.work_packages
     assert after.work_packages["WP01"]["lane"] == "claimed"
     assert after.summary == before.summary
-
-
-@_CLOCKS
-def test_the_resume_probe_finds_a_mission_with_a_rewritten_creation_row(tmp_path: Path, clock: int | None) -> None:
-    feature_dir = _mission(tmp_path)
-    _rewrite_mission_created(feature_dir, lambda row: _as_rewritten(row, clock))
-
-    payload = resume_seam._build_resume_probe_payload(tmp_path, _SLUG)
-
-    assert payload["resume_state"] == "found", payload
-    assert payload["mission_id"] == _MISSION_ID
-
-
-@pytest.mark.parametrize(
-    ("change", "problem"),
-    [
-        ({"aggregate_type": "Mission"}, "schema_version"),
-        ({"schema_version": "5.0.0"}, "aggregate_type"),
-        ({"aggregate_id": "01ZZZZZZ000000000000000000"}, "aggregate_id"),
-    ],
-    ids=["3.0.0-with-aggregate-type", "5.0.0-without-aggregate-type", "wrong-identity"],
-)
-def test_the_resume_probe_still_rejects_a_row_no_release_wrote(tmp_path: Path, change: dict[str, str], problem: str) -> None:
-    feature_dir = _mission(tmp_path)
-    _rewrite_mission_created(feature_dir, lambda row: {**_as_rewritten(row), **change})
-
-    payload = resume_seam._build_resume_probe_payload(tmp_path, _SLUG)
-
-    assert payload["resume_state"] == "malformed", payload
-    assert problem in str(payload["problems"])
 
 
 def _audit_findings(repo_root: Path) -> list[Any]:

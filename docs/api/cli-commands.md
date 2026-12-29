@@ -3105,8 +3105,10 @@ _Inspect mission types for this project._
  (which already ran the same teardown); useful when the teardown was
  skipped (e.g. the legacy plain-git/GitHub merge path) or interrupted.
  NOTE: on a merged mission without a retrospective, this generates one
- (``kitty-specs/<slug>/retrospective.yaml``) plus a ``RetrospectiveCaptured``
- event and commits both — it is not a pure no-op in that case. Tolerates a
+ (``kitty-specs/<slug>/retrospective.yaml``), records a
+ ``RetrospectiveCaptured``
+ row in the Mission's ledger and commits the record — it is not a pure no-op in
+ that case. Tolerates a
  mission left with an orphaned ``coordination_branch`` marker (FR-013,
  #2745) — no traceback, the mission slug is rendered once.
 
@@ -3486,8 +3488,10 @@ _Inspect mission types for this project._
  (which already ran the same teardown); useful when the teardown was
  skipped (e.g. the legacy plain-git/GitHub merge path) or interrupted.
  NOTE: on a merged mission without a retrospective, this generates one
- (``kitty-specs/<slug>/retrospective.yaml``) plus a ``RetrospectiveCaptured``
- event and commits both — it is not a pure no-op in that case. Tolerates a
+ (``kitty-specs/<slug>/retrospective.yaml``), records a
+ ``RetrospectiveCaptured``
+ row in the Mission's ledger and commits the record — it is not a pure no-op in
+ that case. Tolerates a
  mission left with an orphaned ``coordination_branch`` marker (FR-013,
  #2745) — no traceback, the mission slug is rendered once.
 

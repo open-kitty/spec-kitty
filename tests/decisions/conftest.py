@@ -12,7 +12,7 @@ from collections.abc import Iterator
 import pytest
 
 from tests._support.decision_rows import ledger_for_missions
-from tests._support.ledger_harness import PredeterminedLedger, predetermined_ledger  # noqa: F401 -- pytest fixture re-export
+from tests._support.ledger_harness import PredeterminedLedger
 
 
 @pytest.fixture(autouse=True)

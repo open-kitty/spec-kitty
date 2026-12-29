@@ -50,6 +50,10 @@ _CREATE = {
 _PAYLOAD = b'print(\'{"verdict": "pass"}\')\n'
 
 
+#: CLI children here reach the Events services: the recording stub answers them.
+pytestmark = [pytest.mark.usefixtures("stubbed_events")]
+
+
 def _cli(*args: str) -> Any:
     return CliRunner().invoke(_get_app(), list(args), catch_exceptions=False)
 

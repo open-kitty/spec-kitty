@@ -50,7 +50,7 @@ from specify_cli.decisions.models import OriginFlow
 from specify_cli.decisions.service import open_decision
 from tests._factories.coord_mission import make_coord_mission
 from tests._support.decision_rows import started_ledger
-from tests._support.ledger_harness import PredeterminedLedger, predetermined_ledger  # noqa: F401 -- pytest fixture re-export
+from tests._support.ledger_harness import PredeterminedLedger
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 

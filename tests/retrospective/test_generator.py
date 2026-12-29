@@ -35,7 +35,6 @@ from specify_cli.retrospective.generator import (
     _classify_risk,
     generate_retrospective,
 )
-from specify_cli.status.lifecycle_events import emit_reviewer_self_approval
 from specify_cli.retrospective.policy import default_policy
 from specify_cli.retrospective.schema import (
     GenActor,
@@ -48,6 +47,8 @@ from specify_cli.retrospective.schema import (
     validate_record,
 )
 from tests._perf_helpers import assert_timing_budget
+from tests._support.ledger_harness import PredeterminedLedger
+from tests._support.served_rows import serve_self_approvals
 
 # ---------------------------------------------------------------------------
 # Fixture helpers
@@ -248,32 +249,21 @@ class TestFindingsClassification:
         assert _detect_rejection_cycles(events) == {"WP02": 1}
         assert _detect_lane_friction(events) == {"WP01": 1, "WP03": 1}
 
-    def test_reviewer_self_approval_is_process_finding(self, tmp_path: Path) -> None:
+    def test_a_served_reviewer_self_approval_is_a_process_finding(self, tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
         feature_dir = tmp_path / "kitty-specs" / "demo"
         feature_dir.mkdir(parents=True)
-        event = emit_reviewer_self_approval(
-            feature_dir,
-            mission_slug="demo",
-            wp_id="WP02",
-            implementing_actor="codex",
-            intended_reviewer="claude",
-            failure_reason="exit 1",
-        )
-        assert event is not None
+        approval = {"wp_id": "WP02", "implementing_actor": "codex", "intended_reviewer": "claude", "failure_reason": "exit 1"}
+        serve_self_approvals(predetermined_ledger, feature_dir, [approval])
+        record_mission_type(feature_dir)
 
-        not_helpful, gaps = _build_event_mining_findings(
-            events=[event],
-            events_rel="kitty-specs/demo/status.events.jsonl",
-            finding_id_counters={},
-            ev_reg=_EvidenceRegistry(),
-        )
+        record = generate_retrospective("demo", default_policy(), tmp_path)
 
-        assert gaps == []
-        assert len(not_helpful) == 1
-        finding = not_helpful[0]
+        (finding,) = [f for f in record.not_helpful if "self-review fallback" in f.summary]
         assert finding.category == "process"
-        assert "self-review fallback" in finding.summary
-        assert "claude failed" in finding.details
+        assert finding.details is not None and "claude failed (exit 1)" in finding.details
+        (evidence,) = [ref for ref in record.evidence_refs if ref.id in finding.evidence_refs]
+        assert (evidence.kind, evidence.path) == ("event_range", None), "the row is in the Mission's ledger, not in a file"
+        assert evidence.range
 
     def test_single_arbiter_override_details_do_not_read_as_recurring(self) -> None:
         """#4065: a first and only arbiter override must not read as a
@@ -290,6 +280,7 @@ class TestFindingsClassification:
         ]
         not_helpful, gaps = _build_event_mining_findings(
             events=events,
+            self_approvals=(),
             events_rel="kitty-specs/demo/status.events.jsonl",
             finding_id_counters={},
             ev_reg=_EvidenceRegistry(),
@@ -325,6 +316,7 @@ class TestFindingsClassification:
         ]
         not_helpful, gaps = _build_event_mining_findings(
             events=events,
+            self_approvals=(),
             events_rel="kitty-specs/demo/status.events.jsonl",
             finding_id_counters={},
             ev_reg=_EvidenceRegistry(),

@@ -24,7 +24,6 @@ import typer
 import specify_cli.cli.commands.agent.tasks as tasks_module
 import specify_cli.cli.commands.agent.tasks_move_task_executor as move_task_module
 import specify_cli.status.emit as emit_module
-import specify_cli.status.lifecycle_events as lifecycle_module
 from specify_cli.cli.commands.agent.tasks_mark_status import _ms_apply_updates
 from specify_cli.coordination.status_transition import coord_status_lock
 from specify_cli.missions._read_path_resolver import mission_write_lock_dir
@@ -116,17 +115,6 @@ def test_mark_status_locks_the_emit_lock_file(mission: tuple[Path, Path], monkey
     with pytest.raises(typer.Exit):
         _ms_apply_updates(st, SimpleNamespace())
 
-    assert spy.paths == [expected]
-
-
-def test_lifecycle_appender_locks_the_emit_lock_file(mission: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
-    repo, feature_dir = mission
-    expected = _emit_lock_path(repo, feature_dir, monkeypatch)
-    spy = _Spy(lifecycle_module, monkeypatch)
-
-    envelope = lifecycle_module.emit_wp_created_local(feature_dir, mission_slug=SLUG, wp_id="WP01", wp_title="t", repo_root=repo)
-
-    assert envelope is not None
     assert spy.paths == [expected]
 
 

@@ -26,7 +26,9 @@ import pytest
 from runtime.next.runtime_bridge import _primary_mission_is_completed
 from specify_cli.consolidation.baseline import record_baseline_merge_commit
 from specify_cli.status import is_mission_merged
-from specify_cli.status.lifecycle_events import emit_mission_reopened
+from specify_cli.status.lifecycle_events import MISSION_REOPENED
+from tests._support.ledger_harness import PredeterminedLedger
+from tests._support.served_rows import served_history
 
 pytestmark = [pytest.mark.fast]
 
@@ -34,6 +36,12 @@ _SLUG = "merged-writer-4090"
 _MID = "01KTDVHZKGCHCW6HQ4V577PNES"
 _MERGED_AT = "2026-08-30T00:00:00+00:00"
 _REOPEN_AT = "2026-08-30T01:00:00+00:00"
+
+
+def _serve_reopened(ledger: PredeterminedLedger, reason: str) -> None:
+    """The Mission's served history holds one ``MissionReopened`` at ``_REOPEN_AT`` (supplied by hand)."""
+    payload = {"mission_slug": _SLUG, "reason": reason, "reopened_by": "tester", "reopened_at": _REOPEN_AT}
+    ledger.serve("mission_history", _MID, served_history(_MID, [(MISSION_REOPENED, _REOPEN_AT, payload)]))
 
 
 def _write_meta(feature_dir: Path, *, merged_at: str | None = None) -> None:
@@ -85,7 +93,7 @@ def test_writer_is_idempotent_on_resume(tmp_path: Path) -> None:
     assert written["baseline_merge_commit"] == "abc123def456"
 
 
-def test_reopened_mission_is_not_merged(tmp_path: Path) -> None:
+def test_reopened_mission_is_not_merged(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
     """A ``MissionReopened`` postdating the marker flips ``is_mission_merged``
     to ``False`` — even when ``merged_at`` survives on the surface (#4090 Part 2).
 
@@ -99,15 +107,7 @@ def test_reopened_mission_is_not_merged(tmp_path: Path) -> None:
     # Sanity: merged before any re-open (proves the assertion below is live).
     assert is_mission_merged(feature_dir) is True
 
-    event = emit_mission_reopened(
-        feature_dir,
-        mission_id=_MID,
-        mission_slug=_SLUG,
-        reason="follow-up work discovered",
-        reopened_by="tester",
-        reopened_at=_REOPEN_AT,
-    )
-    assert event is not None  # the re-open fact was recorded
+    _serve_reopened(predetermined_ledger, "follow-up work discovered")
 
     # The marker deliberately still present, but the later re-open wins.
     still_marked = json.loads((feature_dir / "meta.json").read_text(encoding="utf-8"))
@@ -115,7 +115,7 @@ def test_reopened_mission_is_not_merged(tmp_path: Path) -> None:
     assert is_mission_merged(feature_dir) is False
 
 
-def test_runtime_bridge_terminal_short_circuit_tracks_marker(tmp_path: Path) -> None:
+def test_runtime_bridge_terminal_short_circuit_tracks_marker(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
     """The runtime_bridge :1600 short-circuit predicate fires for a merged
     mission and stands down for a re-opened one (#4090 coupling proof).
 
@@ -128,14 +128,7 @@ def test_runtime_bridge_terminal_short_circuit_tracks_marker(tmp_path: Path) -> 
     # Merged -> short-circuit fires (returns a terminal "already completed").
     assert _primary_mission_is_completed(feature_dir) is True
 
-    emit_mission_reopened(
-        feature_dir,
-        mission_id=_MID,
-        mission_slug=_SLUG,
-        reason="re-open after merge",
-        reopened_by="tester",
-        reopened_at=_REOPEN_AT,
-    )
+    _serve_reopened(predetermined_ledger, "re-open after merge")
 
     # Re-opened -> short-circuit stands down, the run advances normally.
     assert _primary_mission_is_completed(feature_dir) is False

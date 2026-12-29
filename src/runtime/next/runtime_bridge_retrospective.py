@@ -271,9 +271,9 @@ def _build_retrospective_facilitator_callback(
             )
         except Exception as exc:  # noqa: BLE001
             logger.warning(
-                "Retrospective record written but RetrospectiveCaptured emit failed for mission %s; emitting RetrospectiveCaptureFailed.",
+                "Retrospective record written but RetrospectiveCaptured emit failed for mission %s; emitting RetrospectiveCaptureFailed: %s",
                 mission_slug,
-                exc_info=exc,
+                exc,
             )
             _classify_and_emit_failure(
                 mission_slug=mission_slug,
@@ -458,6 +458,6 @@ def _classify_and_emit_failure(
             missing_artifacts=missing,
             actor=runtime_actor,
         )
-    except Exception:  # noqa: BLE001
+    except Exception as emit_failure:  # noqa: BLE001
         # If emission itself fails, log but don't mask the original exception.
-        logger.warning("Failed to record the RetrospectiveCaptureFailed row", exc_info=True)
+        logger.warning("Failed to record the RetrospectiveCaptureFailed row: %s", emit_failure)

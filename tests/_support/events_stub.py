@@ -13,7 +13,10 @@ service stubbed out. The service is responsible for working correctly." So the s
 * records each request (method, path, the headers above, the decoded body) and acknowledges a write with
   one minted ULID per row (``DurabilityAck`` / ``BatchDurabilityAck``);
 * answers a read only with the wire body the test supplied for that path; any other read is the contract's
-  ``404 not_found``. It computes no projection and folds nothing: a write is never read back.
+  ``404 not_found``. It computes no projection and folds nothing: no row is ever read back;
+* keeps one fact of its own: a Mission whose ``MissionCreated`` it acknowledged has a ledger, so its overview
+  answers with the fresh ledger's fixed body (:meth:`EventsStub.serve_ledger`) instead of a ``404`` that would
+  contradict the acknowledgement. Rows written later never change that body, and a body the test supplied wins.
 
 :func:`stubbed_events` starts one write and one read stub for the test and points the CLI at them through
 the production address variables (:mod:`specify_cli.services.addressed`), so a CLI child process reaches
@@ -25,7 +28,8 @@ from __future__ import annotations
 import json
 import secrets
 import threading
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -38,7 +42,7 @@ from specify_cli.services.addressed import ADDRESS_ENV
 from specify_cli.status import ledger_services
 from specify_cli.services.launch_protocol import API_PREFIX, READ_SERVICE, WRITE_SERVICE, WRITE_PROTOCOL_HEADER, ServiceKind
 
-__all__ = ["EventsStub", "Recorded", "StubbedEvents", "stubbed_events"]
+__all__ = ["EventsStub", "Recorded", "StubbedEvents", "running_stubs", "addressed_stubs"]
 
 _RECORDED_HEADERS = ("Idempotency-Key", "Sent-At", WRITE_PROTOCOL_HEADER)
 
@@ -72,13 +76,14 @@ class Recorded:
 
 @dataclass
 class EventsStub:
-    """One stubbed service of *kind*, on loopback."""
+    """One stubbed service of *kind*, on loopback; a write stub starts the ledgers of the read stub *ledgers*."""
 
     kind: ServiceKind
     token: str = field(default_factory=lambda: secrets.token_urlsafe(24))
     requests: list[Recorded] = field(default_factory=list)
     served: dict[str, Any] = field(default_factory=dict)
     refusals: dict[str, tuple[int, dict[str, Any]]] = field(default_factory=dict)
+    ledgers: EventsStub | None = None
     _server: ThreadingHTTPServer | None = None
 
     def serve(self, path: str, wire_body: Any) -> None:
@@ -107,6 +112,14 @@ class EventsStub:
                 "wpTotal": 0,
             },
         )
+
+    def has_ledger(self, mission_id: str) -> bool:
+        """Whether this read stub answers the Mission's overview."""
+        return f"{API_PREFIX}/missions/{mission_id}" in self.served
+
+    def ledgers_held(self) -> list[Any]:
+        """The overviews this read stub serves: what the Mission listing answers with."""
+        return [body for path, body in self.served.items() if path.count("/") == API_PREFIX.count("/") + 2 and "?" not in path]
 
     def refuse(self, route: str, status: int, code: str, *, reason: str | None = None) -> None:
         """Answer every write to *route* with the contract's refusal *code* (preset by the test; checked by the fidelity test)."""
@@ -160,6 +173,10 @@ def _write_answer(stub: EventsStub, route: str, headers: Mapping[str, str], body
         return (200, served) if served is not None else _problem(404, "MISSION_NOT_FOUND", "no repair answer was supplied")
     if route == "work-package-transitions/batch":
         return 201, {"units": [{"eventIds": [str(ULID()) for _ in range(1 + (unit.annotation is not None))]} for unit in request.units]}
+    if route == "mission-rows" and stub.ledgers is not None and body["rows"][0]["event_type"] == "MissionCreated":
+        mission_id = str(body["rows"][0]["mission_id"])
+        if not stub.ledgers.has_ledger(mission_id):
+            stub.ledgers.serve_ledger(mission_id)
     rows = len(request.rows) if route == "mission-rows" else 1 + (getattr(request, "annotation", None) is not None)
     return 201, {"eventIds": [str(ULID()) for _ in range(rows)]}
 
@@ -192,7 +209,9 @@ def _handler(stub: EventsStub) -> type[BaseHTTPRequestHandler]:
                 self._answer(200, {"protocolVersions": versions, "serviceVersion": "stub", "instanceId": f"stub-{id(stub)}", "repositoryId": "stub"})
                 return
             stub.requests.append(Recorded("GET", self.path, {}, None))
-            if self.path in stub.served:
+            if self.path.partition("?")[0] == f"{API_PREFIX}/missions":
+                self._answer(200, {"items": stub.ledgers_held(), "pageInfo": {"hasNextPage": False, "nextPageCursor": None, "pageSize": 200}})
+            elif self.path in stub.served:
                 self._answer(200, stub.served[self.path])
             else:
                 self._answer(*_problem(404, "not_found", f"nothing was supplied for {self.path}"))
@@ -225,28 +244,37 @@ class StubbedEvents:
     read: EventsStub
 
 
-@pytest.fixture
-def stubbed_events(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[StubbedEvents]:
+@contextmanager
+def running_stubs() -> Iterator[StubbedEvents]:
+    """Start one write and one read stub, and stop them at the end; the caller addresses the CLI at them."""
+    read = EventsStub(READ_SERVICE)
+    stubs = StubbedEvents(write=EventsStub(WRITE_SERVICE, ledgers=read), read=read)
+    try:
+        for stub in (stubs.write, stubs.read):
+            stub.start()
+        yield stubs
+    finally:
+        for stub in (stubs.write, stubs.read):
+            stub.stop()
+
+
+@contextmanager
+def addressed_stubs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[StubbedEvents]:
     """Start a write and a read stub and point the CLI at them (os.environ, so a CLI child inherits the address)."""
-    stubs = StubbedEvents(write=EventsStub(WRITE_SERVICE), read=EventsStub(READ_SERVICE))
     # The stub is reached through the production address, so any stand-in seams bound for the test (the root
     # ``predetermined_ledger`` default) must step aside, or in-process CLI calls would never reach the stub. Saved and
     # restored here, not with monkeypatch: an autouse fixture may create monkeypatch first, and its late undo would
     # put the stand-ins back after their own fixture has unbound them, leaking them into later tests.
     stepped_aside = ledger_services._seams
     ledger_services._seams = None
-    stops: list[Callable[[], None]] = []
     try:
-        for stub in (stubs.write, stubs.read):
-            stub.start()
-            stops.append(stub.stop)
-            url_variable, token_variable = ADDRESS_ENV[stub.kind.service]
-            token_file = tmp_path / f".{stub.kind.service}.token"
-            token_file.write_text(stub.token, encoding="utf-8")
-            monkeypatch.setenv(url_variable, stub.url)
-            monkeypatch.setenv(token_variable, str(token_file))
-        yield stubs
+        with running_stubs() as stubs:
+            for stub in (stubs.write, stubs.read):
+                url_variable, token_variable = ADDRESS_ENV[stub.kind.service]
+                token_file = tmp_path / f".{stub.kind.service}.token"
+                token_file.write_text(stub.token, encoding="utf-8")
+                monkeypatch.setenv(url_variable, stub.url)
+                monkeypatch.setenv(token_variable, str(token_file))
+            yield stubs
     finally:
-        for stop in stops:
-            stop()
         ledger_services._seams = stepped_aside

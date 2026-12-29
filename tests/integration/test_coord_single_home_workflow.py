@@ -46,7 +46,7 @@ from mission_runtime import MissionTopology
 from mission_runtime.artifacts import kind_for_mission_file, kind_is_coordination_residue
 from specify_cli.consolidation.forecast import TARGET_BRANCH_CONTENT_CONFLICT
 from specify_cli.services.launch_protocol import API_PREFIX
-from tests._support.events_stub import EventsStub, StubbedEvents, stubbed_events  # noqa: F401 -- pytest fixture re-export
+from tests._support.events_stub import EventsStub, StubbedEvents
 from tests._factories.coord_mission import CoordMission, event_ids, index_entry_ids, make_coord_mission
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]

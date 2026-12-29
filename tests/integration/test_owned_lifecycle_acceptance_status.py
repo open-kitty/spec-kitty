@@ -393,8 +393,8 @@ def _seed_r_unrelated_active_mission(owned_checkouts: OwnedCheckouts) -> str:
     from tests.integration.conftest import _git, _write_mission, _write_single_lane_manifest
 
     r_root = owned_checkouts.repository_root
-    other_slug = "r-only-unrelated-01M4ISS4"
-    other_id = "01M4ISS4000000000000000001"
+    other_slug = "r-only-unrelated-01M4SSS4"
+    other_id = "01M4SSS4000000000000000001"
     mission_dir = r_root / "kitty-specs" / other_slug
     _write_mission(mission_dir, mission_id=other_id, slug=other_slug, topology="single_branch", target_branch="main", wp_ids=("WP01",))
     _write_single_lane_manifest(mission_dir, mission_slug=other_slug, mission_id=other_id, target_branch="main", wp_ids=("WP01",))

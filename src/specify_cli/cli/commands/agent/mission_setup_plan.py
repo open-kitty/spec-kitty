@@ -27,19 +27,18 @@ import. Behavior is preserved byte-for-byte from the pre-decomposition
 from __future__ import annotations
 
 import contextlib
-import json
 from dataclasses import dataclass
 import logging
 from pathlib import Path
 import shutil
 from collections.abc import Mapping, Sequence
-from typing import Annotated, Final, Literal, cast
+from typing import Annotated, Literal, cast
 
 from specify_cli.cli.commands._commit_recipes import safe_commit_recipe
 from specify_cli.cli.console import console
 import typer
 
-from mission_runtime import MissionArtifactKind, OwnedCheckout, WriteLocation, placement_seam
+from mission_runtime import MissionArtifactKind, OwnedCheckout, placement_seam
 from specify_cli.cli.commands._owned_checkout import OwnedCheckoutOption
 from specify_cli.coordination.commit_outcome import STATUS_COMMITTED, STATUS_UNCHANGED, SurfaceOutcome, commit_outcome_payload, render_commit_outcome
 from specify_cli.coordination.commit_router import CommitRouterResult
@@ -732,180 +731,48 @@ def _is_plan_pristine(
 
 
 def _emit_spec_plan_phase_events(
-    feature_dir: Path,
+    planning_dir: Path,
     mission_slug: str,
     spec_file: Path,
     repo_root: Path,
     *,
     owned: OwnedCheckout | None = None,
 ) -> None:
-    """Record SpecifyCompleted + PlanStarted lifecycle markers (issue #1067).
+    """Record SpecifyCompleted + PlanStarted on the Mission's ledger (issue #1067). Best-effort, as before.
 
-    ``owned`` (review cycle 1 issue 3): forwarded as ``repo_root=`` to both
-    ``emit_artifact_phase`` calls, so the lock-root resolution reads
-    ``owned.repository_root`` directly instead of walking the worktree
-    pointer back to R via ``get_main_repo_root``
-    (``status/lifecycle_events.py``, out-of-map declared edit -- see that
-    module's ``persist_lifecycle_event_local`` docstring).
+    *planning_dir* is the Mission's PRIMARY directory (its ``meta.json`` addresses the ledger and its
+    recorded definition names the rows'); an owned run reaches the services for ``owned.repository_root``.
     """
     from specify_cli.cli.commands.agent import mission as _mission
 
+    lifecycle_root = owned.repository_root if owned is not None else repo_root
     try:
         from specify_cli.status import (
-            emit_artifact_phase,
+            artifact_phase_fact,
+            is_missing_ledger_refusal,
+            record_lifecycle_facts_once,
             SPECIFY_COMPLETED,
             PLAN_STARTED,
         )
 
-        lifecycle_repo_root = owned.repository_root if owned is not None else None
-        emit_artifact_phase(
-            feature_dir,
-            event_type=SPECIFY_COMPLETED,
-            mission_slug=mission_slug,
+        record_lifecycle_facts_once(
+            planning_dir,
+            lifecycle_root,
+            [
+                artifact_phase_fact(
+                    SPECIFY_COMPLETED,
+                    mission_slug=mission_slug,
+                    actor=SETUP_PLAN_COMMAND_NAME,
+                    artifact_path=_mission._branch_tree_relative_path(spec_file, repo_root),
+                ),
+                artifact_phase_fact(PLAN_STARTED, mission_slug=mission_slug, actor=SETUP_PLAN_COMMAND_NAME),
+            ],
             actor=SETUP_PLAN_COMMAND_NAME,
-            artifact_path=_mission._branch_tree_relative_path(spec_file, repo_root),
-            repo_root=lifecycle_repo_root,
-        )
-        emit_artifact_phase(
-            feature_dir,
-            event_type=PLAN_STARTED,
-            mission_slug=mission_slug,
-            actor=SETUP_PLAN_COMMAND_NAME,
-            repo_root=lifecycle_repo_root,
         )
     except Exception as _phase_exc:  # noqa: BLE001
+        if is_missing_ledger_refusal(_phase_exc):
+            raise
         logger.debug("Lifecycle phase emission skipped: %s", _phase_exc)
-
-
-#: #3933 (Slice 1b): setup-plan's lifecycle events on a coordination Mission were
-#: written to the coordination worktree's log but never committed there.
-SETUP_PLAN_LIFECYCLE_UNCOMMITTED: Final = "SETUP_PLAN_LIFECYCLE_UNCOMMITTED"
-#: The lifecycle event types setup-plan itself appends.
-SETUP_PLAN_LIFECYCLE_EVENT_TYPES: Final = ("SpecifyCompleted", "PlanStarted", "PlanCompleted")
-
-
-def _lifecycle_write_location(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None) -> WriteLocation:
-    """Where setup-plan appends its lifecycle events: the write location for status records (#3933).
-
-    One write authority for the Mission's status log, as finalize-tasks uses
-    (``_emit_tasks_started``): the coordination worktree's Mission directory on a
-    coordination topology, the Mission directory everywhere else. Resolved by the
-    caller outside any best-effort ``try`` so a named write-location refusal fails
-    setup-plan closed instead of degrading to a debug line.
-    """
-    location: WriteLocation = placement_seam(repo_root, mission_slug, owned=owned).write_dir(MissionArtifactKind.STATUS_STATE)
-    return location
-
-
-#: ``CommitRouterResult.reason`` of a refusal where committing this checkout's log
-#: would erase events the coordination branch holds (#3933 review cycle 2, B3).
-_LIFECYCLE_LOSS_RISK: Final = "coordination_log_would_lose_events"
-
-
-def _lifecycle_refusal(diagnostic: str, *, loss_risk: bool = False) -> CommitRouterResult:
-    """A refused coordination commit of the lifecycle log, rendered by ``_refuse_uncommitted_lifecycle``.
-
-    ``loss_risk`` marks a refusal where committing the checkout's log by hand
-    would drop committed events, so the rendered remedy must never suggest it.
-    """
-    return CommitRouterResult(status="error", placement_ref="", diagnostic=diagnostic, reason=_LIFECYCLE_LOSS_RISK if loss_risk else None)
-
-
-def _checkout_head(surface_root: Path) -> str | None:
-    """The commit the coordination worktree's HEAD names, or ``None`` when it cannot be resolved."""
-    from kernel.git import GitCommandError, run_git
-
-    try:
-        return run_git(surface_root, "rev-parse", "--verify", "HEAD").stdout.decode("utf-8").strip() or None
-    except GitCommandError:
-        return None
-
-
-def _lifecycle_log_divergence(surface_root: Path, log: Path) -> CommitRouterResult | None:
-    """Refuse when the worktree log lost events its branch HEAD committed (#3933 review B1).
-
-    The log is committed whole, so committing a copy that lags the coordination
-    branch would erase the missing events from the status authority. The same
-    guard ``BookkeepingTransaction`` runs before a coordination status write
-    (``committed_events_missing_from_worktree``) answers the question; its two
-    named refusals become the diagnostic.
-    """
-    from specify_cli.coordination.status_surface_guard import committed_events_missing_from_worktree
-    from specify_cli.coordination.transaction_errors import (
-        BookkeepingStatusSurfaceDiverged,
-        BookkeepingStatusSurfaceUnreadable,
-    )
-
-    try:
-        missing = committed_events_missing_from_worktree(surface_root, log)
-    except BookkeepingStatusSurfaceUnreadable as unreadable:
-        return _lifecycle_refusal(str(unreadable), loss_risk=True)
-    if not missing:
-        return None
-    diverged = BookkeepingStatusSurfaceDiverged(worktree_root=surface_root, events_path=log, missing_event_ids=missing)
-    return _lifecycle_refusal(f"the coordination branch holds events this checkout's status log lacks. {diverged}", loss_risk=True)
-
-
-def _commit_lifecycle_events_on_coordination(
-    repo_root: Path,
-    mission_slug: str,
-    location: WriteLocation,
-    owned: OwnedCheckout | None,
-) -> CommitRouterResult | None:
-    """Commit setup-plan's lifecycle log on the coordination branch (#3933, FR-002).
-
-    Returns ``None`` only on a topology without a coordination branch: there the
-    log already rides the plan commit (:func:`_lifecycle_log_for_plan_commit`). On
-    a coordination topology the log is committed whole, once, through the mission
-    commit entry point; the router answers ``unchanged`` when the branch already
-    holds every line, so a re-run makes no commit (NFR-001). Every other outcome
-    is a refusal (``status="error"``) the caller renders as
-    ``SETUP_PLAN_LIFECYCLE_UNCOMMITTED`` (FR-004): no log where setup-plan just
-    wrote its events, a worktree log that lost committed events (review B1), a
-    router that raised (review S1), or a coordination branch that moved after
-    the guard checked it (review B2): the commit is a compare-and-swap on the
-    HEAD and the exact log bytes the guard read, so a writer landing in between
-    is refused, never overwritten.
-    """
-    from mission_runtime import resolve_topology, routes_through_coordination
-    from specify_cli.coordination.commit_router import commit_for_mission
-    from specify_cli.git.protection_policy import ProtectionPolicy
-    from specify_cli.status import mission_event_log_path
-
-    topology = owned.topology if owned is not None else resolve_topology(repo_root, mission_slug)
-    if not routes_through_coordination(topology):
-        return None
-    log = mission_event_log_path(location.path)
-    if not log.is_file():
-        return _lifecycle_refusal(f"no status log at {log}; the lifecycle events were not recorded")
-    checked_head = _checkout_head(location.surface_root)
-    if checked_head is None:
-        return _lifecycle_refusal(f"the coordination worktree HEAD at {location.surface_root} could not be resolved", loss_risk=True)
-    log_bytes = log.read_bytes()
-    divergence = _lifecycle_log_divergence(location.surface_root, log)
-    if divergence is not None:
-        return divergence
-    try:
-        result = commit_for_mission(
-            repo_root,
-            mission_slug,
-            files=(log,),
-            message=f"chore({mission_slug}): record setup-plan lifecycle events",
-            policy=ProtectionPolicy.resolve_for_mission(repo_root, mission_slug),
-            kind=MissionArtifactKind.STATUS_STATE,
-            expected_parent_sha=checked_head,
-            expected_path_bytes={log: log_bytes},
-        )
-    except Exception as exc:  # noqa: BLE001 -- FR-004: any router failure must reach the named refusal, never the generic error arm
-        result = _lifecycle_refusal(f"{type(exc).__name__}: {exc}")
-    if _lifecycle_commit_refused(result) and _checkout_head(location.surface_root) != checked_head:
-        # B2: the compare-and-swap lost; the branch moved after the guard checked it.
-        if _lifecycle_events_landed(location.surface_root, log, log_bytes):
-            # A concurrent status write committed the whole log, setup-plan's lines included.
-            return CommitRouterResult(status=STATUS_UNCHANGED, placement_ref=result.placement_ref, diagnostic="another status write committed these events")
-        moved = f"the coordination branch moved after setup-plan checked it (from {checked_head}); nothing was committed. {result.diagnostic or ''}"
-        return _lifecycle_refusal(moved.strip(), loss_risk=True)
-    return result
 
 
 def _generic_error_payload(exc: Exception) -> dict[str, object]:
@@ -924,91 +791,8 @@ def _generic_error_payload(exc: Exception) -> dict[str, object]:
     return payload
 
 
-def _setup_plan_event_ids(raw: str) -> set[str]:
-    """Event ids of the setup-plan lifecycle lines in a status-log text (malformed lines are skipped)."""
-    ids: set[str] = set()
-    for line in raw.splitlines():
-        try:
-            event = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(event, dict) and event.get("event_type") in SETUP_PLAN_LIFECYCLE_EVENT_TYPES and event.get("event_id"):
-            ids.add(str(event["event_id"]))
-    return ids
-
-
-def _lifecycle_events_landed(surface_root: Path, log: Path, log_bytes: bytes) -> bool:
-    """True when the coordination branch now holds every setup-plan event of the log setup-plan checked.
-
-    Answers the squad finding on B2: a concurrent status write (``move-task``)
-    commits the whole log under the status lock, setup-plan's lines included, and
-    moves the branch; setup-plan's compare-and-swap then loses although nothing
-    of its own is missing. Any read error answers ``False`` (the refusal stands).
-    """
-    from kernel.git import GitCommandError, blob_at
-
-    ours = _setup_plan_event_ids(log_bytes.decode("utf-8", "replace"))
-    try:
-        committed = blob_at(surface_root, "HEAD", log.relative_to(surface_root).as_posix())
-    except (GitCommandError, ValueError):
-        return False
-    return bool(ours) and committed is not None and ours <= _setup_plan_event_ids(committed.decode("utf-8", "replace"))
-
-
-def _setup_plan_events_in_log(status_dir: Path) -> list[str]:
-    """The setup-plan lifecycle event types present in ``status_dir``'s log, in log order, once each."""
-    from specify_cli.status import mission_event_log_path
-
-    log = mission_event_log_path(status_dir)
-    found: list[str] = []
-    try:
-        lines = log.read_text(encoding="utf-8").splitlines()
-    except (OSError, ValueError):  # ValueError: UnicodeDecodeError on a damaged log; the refusal must still render
-        return found
-    for line in lines:
-        try:
-            event_type = json.loads(line).get("event_type")
-        except (ValueError, AttributeError):
-            continue
-        if event_type in SETUP_PLAN_LIFECYCLE_EVENT_TYPES and event_type not in found:
-            found.append(event_type)
-    return found
-
-
-def _lifecycle_commit_payload(result: CommitRouterResult) -> dict[str, object]:
-    """The ``lifecycle_commit`` JSON block for a coordination commit outcome."""
-    return {"status": result.status, "commit_hash": result.commit_hash, "branch": result.placement_ref or None}
-
-
-def _lifecycle_commit_refused(result: CommitRouterResult) -> bool:
-    """True when the coordination commit neither landed nor was a no-op (FR-004)."""
-    return result.status not in (STATUS_COMMITTED, STATUS_UNCHANGED)
-
-
-def _lifecycle_log_for_plan_commit(feature_dir: Path, repo_root: Path, mission_slug: str, owned: OwnedCheckout | None) -> tuple[Path, ...]:
-    """The Mission's lifecycle log to commit with ``plan.md``, when it shares the plan's partition (#3933).
-
-    The lifecycle events are appended to ``feature_dir``'s ``status.events.jsonl``.
-    On a topology without a coordination branch that log is a PRIMARY-partition
-    file, committed beside the plan. On a coordination topology the log's kind
-    routes to the coordination branch, whose own log the primary copy must never
-    overwrite, so it is left out; :func:`_commit_lifecycle_events_on_coordination`
-    commits it there instead (#3933). An owned run
-    reads the topology off its validated fact, never re-resolving the repository.
-    """
-    from mission_runtime import resolve_topology, routes_through_coordination
-    from specify_cli.status import mission_event_log_path
-
-    log = mission_event_log_path(feature_dir)
-    topology = owned.topology if owned is not None else resolve_topology(repo_root, mission_slug)
-    if not log.is_file() or routes_through_coordination(topology):
-        return ()
-    return (log,)
-
-
 def _commit_plan_if_substantive(
     plan_file: Path,
-    feature_dir: Path,
     mission_slug: str,
     repo_root: Path,
     *,
@@ -1038,24 +822,21 @@ def _commit_plan_if_substantive(
 
     plan_gap = describe_plan_gap(plan_file, frozen_definition(planning_dir))
     if plan_file.exists() and plan_gap is None:
-        # #3933: record PlanCompleted BEFORE the commit so the plan and every lifecycle
-        # event this command appended (SpecifyCompleted, PlanStarted, PlanCompleted)
-        # land in one commit instead of leaving the log dirty for the next gate.
         try:
-            from specify_cli.status import emit_artifact_phase, PLAN_COMPLETED
+            from specify_cli.status import PLAN_COMPLETED, artifact_phase_fact, is_missing_ledger_refusal, record_lifecycle_facts_once
 
-            emit_artifact_phase(
-                feature_dir,
-                event_type=PLAN_COMPLETED,
+            completed = artifact_phase_fact(
+                PLAN_COMPLETED,
                 mission_slug=mission_slug,
                 actor=SETUP_PLAN_COMMAND_NAME,
                 artifact_path=_mission._branch_tree_relative_path(plan_file, repo_root),
-                repo_root=owned.repository_root if owned is not None else None,
             )
+            record_lifecycle_facts_once(planning_dir, owned.repository_root if owned is not None else repo_root, [completed], actor=SETUP_PLAN_COMMAND_NAME)
         except Exception as _plan_exc:  # noqa: BLE001
+            if is_missing_ledger_refusal(_plan_exc):
+                raise
             logger.debug("PlanCompleted emission skipped: %s", _plan_exc)
-        extra = _lifecycle_log_for_plan_commit(feature_dir, repo_root, mission_slug, owned)
-        commit_result = _mission._commit_to_branch(plan_file, mission_slug, "plan", repo_root, target_branch, json_output, owned=owned, extra_files=extra)
+        commit_result = _mission._commit_to_branch(plan_file, mission_slug, "plan", repo_root, target_branch, json_output, owned=owned)
         return commit_result, None, False
 
     _, scaffold_only = _resolve_plan_result_state(
@@ -1336,17 +1117,8 @@ def _emit_setup_plan_result(
     plan_scaffold_only: bool = False,
     owned: OwnedCheckout | None = None,
     requirement_id_warnings: Sequence[Mapping[str, object]] = (),
-    lifecycle_result: CommitRouterResult | None = None,
-    lifecycle_status_dir: Path | None = None,
 ) -> None:
-    """Compatibility reporter backed by the side-effect-free result builder.
-
-    ``lifecycle_result`` (#3933): the coordination commit of setup-plan's
-    lifecycle events, ``None`` on a topology without a coordination branch (no
-    key is added there). A refused or failed commit turns the result into a
-    ``SETUP_PLAN_LIFECYCLE_UNCOMMITTED`` error and exits 1 after rendering, with
-    the plan commit that already landed still reported (FR-004).
-    """
+    """Compatibility reporter backed by the side-effect-free result builder."""
     outcome = _build_setup_plan_result(
         plan_file=plan_file,
         spec_file=spec_file,
@@ -1364,10 +1136,6 @@ def _emit_setup_plan_result(
         requirement_id_warnings=requirement_id_warnings,
     )
     payload = dict(outcome.payload)
-    if lifecycle_result is not None:
-        payload["lifecycle_commit"] = _lifecycle_commit_payload(lifecycle_result)
-    if lifecycle_result is not None and _lifecycle_commit_refused(lifecycle_result):
-        _refuse_uncommitted_lifecycle(payload, lifecycle_result, lifecycle_status_dir or feature_dir, json_output=json_output)
     if owned is not None:
         # FR-007: additive-only in owned runs; non-owned payloads never
         # carry this key (WP08's envelope rule).
@@ -1386,47 +1154,6 @@ def _emit_setup_plan_result(
         console.print(f"[green]✓[/green] Plan scaffolded: {plan_file}")
         return
     _emit_json(payload)
-
-
-def _refuse_uncommitted_lifecycle(
-    payload: dict[str, object],
-    result: CommitRouterResult,
-    status_dir: Path,
-    *,
-    json_output: bool,
-) -> None:
-    """Render the ``SETUP_PLAN_LIFECYCLE_UNCOMMITTED`` refusal and exit 1 (#3933, FR-004)."""
-    events = _setup_plan_events_in_log(status_dir)
-    diagnostic = result.diagnostic or f"commit router status {result.status!r}"
-    if result.reason == _LIFECYCLE_LOSS_RISK:
-        # B3: committing this checkout's log would erase the events the branch holds.
-        remedy = (
-            "Do not commit this checkout's status log: it would erase events the coordination branch holds. "
-            "Do what the diagnostic says (a moved branch needs nothing more), then re-run setup-plan to record its own lifecycle events again."
-        )
-    else:
-        remedy = "They stay uncommitted there; commit them in that checkout or re-run setup-plan once the refusal is fixed."
-    plan_commit = payload.get("commit_hash")
-    kept = f" The plan commit {plan_commit} was kept." if plan_commit else ""
-    message = (
-        f"setup-plan could not commit its status log in {status_dir} on the coordination branch "
-        f"(setup-plan lifecycle events present in the log: {', '.join(events) or 'none'}): {diagnostic} {remedy}{kept}"
-    )
-    payload.update(
-        {
-            "result": "error",
-            "phase_complete": False,
-            "error_code": SETUP_PLAN_LIFECYCLE_UNCOMMITTED,
-            "error": message,
-            "lifecycle_events_in_log": events,
-            "lifecycle_diagnostic": diagnostic,
-        }
-    )
-    if json_output:
-        _emit_json(payload)
-    else:
-        console.print(f"Error: [{SETUP_PLAN_LIFECYCLE_UNCOMMITTED}] {message}", markup=False, style="red")
-    raise typer.Exit(1)
 
 
 @dataclass(frozen=True)
@@ -1560,7 +1287,7 @@ def setup_plan(
         # (PRIMARY-partition kinds) to the primary dir for ALL topologies, so the
         # reads converge on the real artifact. Only the PLANNING reads move
         # (C-002): ``feature_dir`` stays the surface for STATUS/lifecycle emission
-        # (``emit_artifact_phase``). Template context is
+        # (``record_lifecycle_facts_once``). Template context is
         # itself planning configuration, so it must resolve from ``plan_read_dir``
         # where the canonical ``meta.json`` lives; a coord husk may legitimately
         # be meta-less and must not turn a typed mission into the typeless
@@ -1621,18 +1348,13 @@ def setup_plan(
 
         plan_template = _resolve_plan_template(plan_read_dir)
         _scaffold_plan_template(plan_file, plan_template)
-        # #3933: the lifecycle events go to the write location for status records,
-        # resolved here, outside every best-effort emission ``try``.
-        lifecycle_location = _lifecycle_write_location(repo_root, mission_slug, owned)
-        status_dir = lifecycle_location.path
-        _emit_spec_plan_phase_events(status_dir, mission_slug, spec_file, git_root, owned=owned)
+        _emit_spec_plan_phase_events(plan_read_dir, mission_slug, spec_file, git_root, owned=owned)
 
         from specify_cli.missions._substantive import is_substantive
 
         plan_is_substantive = plan_file.exists() and is_substantive(plan_file, "plan", mission_dir=plan_read_dir)
         plan_commit_result, plan_blocked_reason, plan_scaffold_only = _commit_plan_if_substantive(
             plan_file,
-            status_dir,
             mission_slug,
             git_root,
             target_branch=target_branch,
@@ -1641,10 +1363,6 @@ def setup_plan(
             planning_dir=plan_read_dir,
             owned=owned,
         )
-
-        # #3933 (FR-002): one commit of the lifecycle log on the coordination branch,
-        # after the plan commit and on a scaffold-only or blocked run alike.
-        lifecycle_result = _commit_lifecycle_events_on_coordination(repo_root, mission_slug, lifecycle_location, owned)
 
         gap_analysis_path, generators_detected = _run_documentation_wiring(
             mission_slug, git_root, target_branch=target_branch, json_output=json_output, owned=owned
@@ -1667,8 +1385,6 @@ def setup_plan(
             plan_scaffold_only=plan_scaffold_only,
             owned=owned,
             requirement_id_warnings=requirement_id_warnings,
-            lifecycle_result=lifecycle_result,
-            lifecycle_status_dir=status_dir,
         )
 
     except typer.Exit:

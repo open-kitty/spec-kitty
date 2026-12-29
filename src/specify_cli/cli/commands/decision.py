@@ -268,18 +268,9 @@ def _handle_action_context_error(exc: ActionContextError, owned: OwnedCheckout |
 
 
 def _handle_status_read_path_error(exc: StatusReadPathNotFound) -> None:
-    """Render a coord-surface resolution failure as a structured diagnostic.
+    """Render a Mission directory the read door cannot resolve as ``{"error", "code", "next_step"}`` JSON.
 
-    #5113 (FR-013/FR-014): ``materialize_coord_surface_for_write`` (called by
-    ``open_decision``/``_terminal_command`` before any ledger write) raises
-    :class:`~specify_cli.coordination.surface_resolver.CoordinationWorktreeUnmaterialized`
-    (a :class:`StatusReadPathNotFound` subclass) when the coordination surface
-    cannot be safely materialized (a remote-only branch, or a real
-    materialization failure). That MUST surface as the same
-    ``{"error", "code", "next_step"}`` JSON shape every other structured
-    handler on this module emits — never an uncaught Rich traceback (the #8 /
-    #5113 symptom class). No new ``DecisionErrorCode`` is introduced: the
-    error's own ``error_code`` is the code.
+    Never an uncaught traceback (#5113). The code is the error's own ``error_code``.
     """
     payload = {
         "error": str(exc),
@@ -420,7 +411,7 @@ def cmd_open(  # noqa: PLR0913
         _handle_index_read_error(exc)
         return  # unreachable — _handle_index_read_error raises
     except StatusReadPathNotFound as exc:
-        # #5113: a coordination-surface resolution failure, rendered structured.
+        # #5113: a directory the read door cannot resolve, rendered structured.
         _handle_status_read_path_error(exc)
         return  # unreachable — _handle_status_read_path_error raises
     except ActionContextError as exc:
@@ -479,7 +470,7 @@ def cmd_resolve(  # noqa: PLR0913
         _handle_index_read_error(exc)
         return  # unreachable — _handle_index_read_error raises
     except StatusReadPathNotFound as exc:
-        # #5113: a coordination-surface resolution failure, rendered structured.
+        # #5113: a directory the read door cannot resolve, rendered structured.
         _handle_status_read_path_error(exc)
         return  # unreachable — _handle_status_read_path_error raises
     except ActionContextError as exc:
@@ -540,7 +531,7 @@ def cmd_defer(
         _handle_index_read_error(exc)
         return  # unreachable — _handle_index_read_error raises
     except StatusReadPathNotFound as exc:
-        # #5113: a coordination-surface resolution failure, rendered structured.
+        # #5113: a directory the read door cannot resolve, rendered structured.
         _handle_status_read_path_error(exc)
         return  # unreachable — _handle_status_read_path_error raises
     except ActionContextError as exc:
@@ -601,7 +592,7 @@ def cmd_cancel(
         _handle_index_read_error(exc)
         return  # unreachable — _handle_index_read_error raises
     except StatusReadPathNotFound as exc:
-        # #5113: a coordination-surface resolution failure, rendered structured.
+        # #5113: a directory the read door cannot resolve, rendered structured.
         _handle_status_read_path_error(exc)
         return  # unreachable — _handle_status_read_path_error raises
     except ActionContextError as exc:

@@ -34,9 +34,11 @@ __all__ = [
     "MAX_ROWS_PER_WRITE",
     "MissionRowRefused",
     "MissionRowType",
+    "created_missions",
     "mission_history",
     "mission_row",
     "record_mission_event",
+    "record_mission_events",
     "record_mission_rows",
     "require_mission_ledger",
 ]
@@ -162,24 +164,36 @@ def mission_history(repo_root: Path, mission_id: str, event_types: Sequence[Miss
     return history
 
 
-def record_mission_event(
+def created_missions(repo_root: Path, mid8: str) -> tuple[Any, ...]:
+    """The served ``MissionCreated`` row of each Mission whose id starts with *mid8* (ordinarily none or one).
+
+    For a reader that knows a Mission only by its directory or branch name, which carry the mid8 and not the id.
+    """
+    created: list[Any] = []
+    for mission_id in read_seam(repo_root).mission_ids():
+        if mission_id[:8] == mid8:
+            history = mission_history(repo_root, mission_id, [MissionRowType.MISSION_CREATED])
+            created.extend(item.row.actual_instance for item in history.rows)
+    return tuple(created)
+
+
+def record_mission_events(
     feature_dir: Path,
     repo_root: Path,
-    event_type: MissionRowType,
-    payload: Mapping[str, Any],
+    events: Sequence[tuple[MissionRowType, Mapping[str, Any]]],
     *,
     actor: str,
     at: str | None = None,
     idempotency_key: str | None = None,
-) -> str:
-    """Write one Mission-level row for the Mission in *feature_dir*: the writers' one door. Returns its minted ``event_id``.
+) -> tuple[str, ...]:
+    """Write *events* (type and payload) for the Mission in *feature_dir* as one ordered group; each row's ``event_id``.
 
-    The row is addressed by the Mission's ``mission_id`` (``meta.json``) and names the definition the Mission
+    The rows are addressed by the Mission's ``mission_id`` (``meta.json``) and name the definition the Mission
     recorded at create (:func:`~specify_cli.status.row_definition.mission_row_definition`). A Mission without either
-    is refused by name before anything is sent; no marker is guessed. One call is one logical write: its
-    ``Idempotency-Key`` (``<mission_id>:<ULID>``) is minted here, and the seam reuses it on every retry. A writer
-    whose row is fixed by its own record (same *payload* and *at* on every attempt) may name the key instead, so a
-    later command repeating the write is answered with the first write's id.
+    is refused by name before anything is sent; no marker is guessed. One call is one logical write, all or nothing:
+    its ``Idempotency-Key`` (``<mission_id>:<ULID>``) is minted here, and the seam reuses it on every retry. A writer
+    whose rows are fixed by its own record (same payloads and *at* on every attempt) may name the key instead, so a
+    later command repeating the write is answered with the first write's ids.
     """
     from ulid import ULID
 
@@ -191,9 +205,25 @@ def record_mission_event(
     mission_id = resolve_mission_identity(feature_dir).mission_id
     if not mission_id:
         raise MissionRowRefused(MissionRowRefused.NO_MISSION_ID, f"{feature_dir.name}: meta.json names no mission_id, so the Mission has no ledger")
-    definition = frozen_definition(feature_dir)
-    if definition is None:
+    recorded = frozen_definition(feature_dir)
+    if recorded is None:
         raise MissionRowRefused(MissionRowRefused.NO_DEFINITION, f"{feature_dir.name}: the Mission recorded no definition, so its rows cannot name one")
-    row = mission_row(event_type, mission_id=mission_id, at=at or now_utc_iso(), definition=mission_row_definition(definition), payload=payload)
-    (event_id,) = record_mission_rows(repo_root, mission_id, [row], actor=actor, idempotency_key=idempotency_key or f"{mission_id}:{ULID()}")
+    definition = mission_row_definition(recorded)
+    recorded_at = at or now_utc_iso()
+    rows = [mission_row(event_type, mission_id=mission_id, at=recorded_at, definition=definition, payload=payload) for event_type, payload in events]
+    return record_mission_rows(repo_root, mission_id, rows, actor=actor, idempotency_key=idempotency_key or f"{mission_id}:{ULID()}")
+
+
+def record_mission_event(
+    feature_dir: Path,
+    repo_root: Path,
+    event_type: MissionRowType,
+    payload: Mapping[str, Any],
+    *,
+    actor: str,
+    at: str | None = None,
+    idempotency_key: str | None = None,
+) -> str:
+    """Write one Mission-level row (:func:`record_mission_events` with one event); its minted ``event_id``."""
+    (event_id,) = record_mission_events(feature_dir, repo_root, [(event_type, payload)], actor=actor, at=at, idempotency_key=idempotency_key)
     return event_id

@@ -7,17 +7,14 @@ from pathlib import Path
 
 import pytest
 
-from specify_cli.status.mission_rows import MissionRowType, mission_history, mission_row, record_mission_rows
+from specify_cli.status.mission_rows import created_missions, MissionRowType, mission_history, mission_row, record_mission_rows
 from specify_cli.status.read_client import CoreReadCode, History, StatusReadRefused
 from specify_cli.status.row_definition import DefinitionMarkerKind, mission_row_definition
 from tests._support.events_services import new_mission_id
-from tests._support.ledger_harness import (  # noqa: F401 -- pytest fixture re-exports
+from tests._support.ledger_harness import (
     PredeterminedLedger,
     ProjectServices,
-    predetermined_ledger,
-    project_services,
     service_processes,
-    worker_launcher,
 )
 
 
@@ -48,7 +45,7 @@ def _created(mission_id: str) -> object:
 
 
 @pytest.mark.integration
-def test_the_project_root_gets_its_own_services_through_production_addressing(project_services: ProjectServices) -> None:  # noqa: F811
+def test_the_project_root_gets_its_own_services_through_production_addressing(project_services: ProjectServices) -> None:
     mission = new_mission_id()
     ids = record_mission_rows(project_services.root, mission, [_created(mission), _started(mission)], actor="claude", idempotency_key=f"{mission}:1")
 
@@ -57,7 +54,20 @@ def test_the_project_root_gets_its_own_services_through_production_addressing(pr
 
 
 @pytest.mark.integration
-def test_the_teardown_leak_check_stops_and_proves_every_pair_stopped(project_services: ProjectServices) -> None:  # noqa: F811
+def test_a_mission_is_found_by_the_mid8_its_directory_name_carries(project_services: ProjectServices) -> None:
+    """The real listing and history routes answer the lookup of a Mission known only by name."""
+    mission, other = new_mission_id(), "01ZZZZZZ" + new_mission_id()[8:]
+    for mission_id in (mission, other):
+        record_mission_rows(project_services.root, mission_id, [_created(mission_id)], actor="claude", idempotency_key=f"{mission_id}:1")
+
+    (row,) = created_missions(project_services.root, mission[:8])
+
+    assert (row.mission_id, row.payload.mission_slug, row.payload.target_branch) == (mission, "demo", "main")
+    assert created_missions(project_services.root, "01YYYYYY") == ()
+
+
+@pytest.mark.integration
+def test_the_teardown_leak_check_stops_and_proves_every_pair_stopped(project_services: ProjectServices) -> None:
     """The check project_services runs at every teardown, exercised here on a pair this test starts and stops itself."""
     from tests._support.ledger_harness import _stop_and_prove_stopped
 
@@ -73,7 +83,7 @@ def test_the_teardown_leak_check_stops_and_proves_every_pair_stopped(project_ser
     assert service_processes(extra) == []
 
 
-def test_predetermined_writes_are_acknowledged_one_id_per_row_and_recorded(predetermined_ledger: PredeterminedLedger, tmp_path: Path) -> None:  # noqa: F811
+def test_predetermined_writes_are_acknowledged_one_id_per_row_and_recorded(predetermined_ledger: PredeterminedLedger, tmp_path: Path) -> None:
     mission = new_mission_id()
     predetermined_ledger.started(mission)
     ids = record_mission_rows(tmp_path, mission, [_started(mission), _started(mission)], actor="claude", idempotency_key="k")
@@ -82,7 +92,7 @@ def test_predetermined_writes_are_acknowledged_one_id_per_row_and_recorded(prede
     assert [(what, mission_id, key) for what, mission_id, _, key in predetermined_ledger.writes] == [("mission_rows", mission, "k")]
 
 
-def test_a_predetermined_read_is_only_what_the_test_supplied(predetermined_ledger: PredeterminedLedger, tmp_path: Path) -> None:  # noqa: F811
+def test_a_predetermined_read_is_only_what_the_test_supplied(predetermined_ledger: PredeterminedLedger, tmp_path: Path) -> None:
     mission = new_mission_id()
     predetermined_ledger.started(mission)
     record_mission_rows(tmp_path, mission, [_started(mission)], actor="claude", idempotency_key="k")

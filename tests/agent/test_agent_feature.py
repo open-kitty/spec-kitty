@@ -13,6 +13,7 @@ from typer.testing import CliRunner
 
 
 from tests._support.mission_definition import PINNED_DEFINITIONS, record_mission_type, supply_mission_types, write_definition
+from tests._support.served_rows import state_created_ledger
 from specify_cli.cli.commands.agent.mission import CommitToBranchResult, app
 from specify_cli.coordination.commit_router import CommitRouterResult
 from specify_cli.core.checkout_identity import CheckoutIdentity
@@ -130,6 +131,7 @@ def _write_committed_substantive_spec(repo_root: Path, feature_dir: Path) -> Non
     (repo_root / ".kittify" / "config.yaml").write_text("mission_type_activations:\n  - software-dev\n", encoding="utf-8")
     (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
     record_mission_type(feature_dir, "software-dev")
+    state_created_ledger(meta["mission_id"])
     subprocess.run(
         ["git", "add", str(feature_dir.relative_to(repo_root))],
         cwd=repo_root,
@@ -1249,6 +1251,7 @@ title: "WP01"
         recorded = {"mission_slug": "001-test", "mission_id": "01KXFXTR000000000000000000", "target_branch": "main"}
         (feature_dir / "meta.json").write_text(json.dumps(recorded), encoding="utf-8")
         record_mission_type(feature_dir, "software-dev")
+        state_created_ledger(recorded["mission_id"])
 
         (feature_dir / "spec.md").write_text(
             """# Spec

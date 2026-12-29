@@ -35,7 +35,6 @@ a checkout changes, while every other probe here runs each time.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -59,7 +58,6 @@ __all__ = [
 
 _KITTY_SPECS = "kitty-specs"
 _EVENTS_FILENAME = "status.events.jsonl"
-_MISSION_CREATED = "MissionCreated"
 
 
 class HolderKind(Enum):
@@ -217,63 +215,46 @@ def _holder_of(repo_root: Path, branch: str) -> Path | None:
     return non_lane_checkout_holding_branch(repo_root, branch)
 
 
-def _parse_creation_event(raw: str, dir_name: str) -> tuple[str, str | None] | None:
-    """``(target_branch, mission_id)`` from the first ``MissionCreated`` event in *raw*.
+def creation_target_branch(repo_root: Path, dir_name: str) -> tuple[str, str] | None:
+    """The target and ``mission_id`` of the Mission's served ``MissionCreated`` row, or ``None`` when none is served.
+
+    The caller asks only for a Mission with a coordination worktree or branch (:func:`_has_coordination_trace`), so a
+    name that is no Mission of this repository costs no service call. The row is found by the mid8 the name carries.
 
     Raises:
-        MissionMetaReadError: a line that is not JSON (fail closed, NFR-002).
+        MissionMetaReadError: the row could not be read, or more than one row names the Mission.
     """
-    for number, line in enumerate(raw.splitlines(), start=1):
-        if not line.strip():
-            continue
-        try:
-            event = json.loads(line)
-        except ValueError as exc:
-            raise MissionMetaReadError(Path(_KITTY_SPECS, dir_name, _EVENTS_FILENAME), ValueError(f"line {number}: {exc}")) from exc
-        if not isinstance(event, dict) or event.get("event_type") != _MISSION_CREATED:
-            continue
-        payload = event.get("payload")
-        target = payload.get("target_branch") if isinstance(payload, dict) else None
-        if isinstance(target, str) and target.strip():
-            mission_id = payload.get("mission_id") if isinstance(payload, dict) else None
-            return target.strip(), mission_id if isinstance(mission_id, str) else None
+    from mission_runtime import mid8_from_slug
+    from specify_cli.core.errors import StructuredError
+    from specify_cli.status import created_missions
+
+    mid8 = mid8_from_slug(dir_name)
+    if not mid8:
         return None
-    return None
+    where = Path(_KITTY_SPECS, dir_name)
+    try:
+        rows = [row for row in created_missions(repo_root, mid8) if row.payload.mission_slug == dir_name]
+    except StructuredError as exc:
+        raise MissionMetaReadError(where, exc) from exc
+    if not rows:
+        return None
+    if len(rows) > 1:
+        raise MissionMetaReadError(where, ValueError(f"{len(rows)} MissionCreated rows name {dir_name}"))
+    return rows[0].payload.target_branch, rows[0].mission_id
 
 
-def creation_target_branch(repo_root: Path, dir_name: str) -> tuple[str, str | None] | None:
-    """The target recorded by the Mission's ``MissionCreated`` event on its coordination branch.
-
-    Read from the coordination worktree's file when it exists (no git call), else from the
-    ``kitty/mission-<dir_name>`` branch (a ref probe, then the blob). ``None`` when neither
-    carries one.
-
-    Raises:
-        MissionMetaReadError: the file or event is unreadable.
-        kernel.git.GitCommandError: git failed (a missing branch or blob is ``None``, never an error).
-    """
+def _has_coordination_trace(repo_root: Path, dir_name: str) -> bool:
+    """Whether a coordination worktree or a ``kitty/mission-<dir_name>`` branch of the Mission exists here."""
     from specify_cli.lanes.branch_naming import coord_worktree_path_for_dir, mission_branch_for_dir
 
-    events = coord_worktree_path_for_dir(repo_root, dir_name) / _KITTY_SPECS / dir_name / _EVENTS_FILENAME
-    if events.is_file():
-        try:
-            raw = events.read_text(encoding="utf-8")
-        except OSError as exc:
-            raise MissionMetaReadError(events, exc) from exc
-        return _parse_creation_event(raw, dir_name)
-    ref = f"{LOCAL_REFS_PREFIX}{mission_branch_for_dir(dir_name)}"
+    if (coord_worktree_path_for_dir(repo_root, dir_name) / _KITTY_SPECS / dir_name).is_dir():
+        return True
     try:
-        present = ref_exists(repo_root, ref)
+        return ref_exists(repo_root, f"{LOCAL_REFS_PREFIX}{mission_branch_for_dir(dir_name)}")
     except GitCommandError as exc:
         if _is_no_repository(exc, repo_root):
-            return None  # no repository, so no branch to carry a creation event
+            return False  # no repository, so no branch
         raise
-    if not present:
-        return None
-    shown = blob_at(repo_root, ref, f"{_KITTY_SPECS}/{dir_name}/{_EVENTS_FILENAME}")
-    if shown is None:
-        return None
-    return _parse_creation_event(shown.decode("utf-8", "replace"), dir_name)
 
 
 def _committed_meta(repo_root: Path, branch: str, dir_name: str, remote: str | None) -> Mapping[str, object] | None:
@@ -356,8 +337,9 @@ def _explicit_planning_verdict(repo_root: Path, composed: Path) -> PlanningHolde
     1. the composed ``meta.json`` (no git call to decide coverage; landed per the one landed
        signal, so a landed or legacy Mission is ``NOT_COVERED``);
     2. when the root has no ``meta.json``: a coordination-worktree ``meta.json`` means a default
-       Mission (``NOT_COVERED``: FR-061's locator owns it); otherwise the coordination branch's
-       ``MissionCreated`` event names the planning branch, confirmed by the Mission's own
+       Mission (``NOT_COVERED``: FR-061's locator owns it), and so does one committed on its
+       Mission branch; otherwise the Mission's ``MissionCreated`` row, read through the Events
+       read service, names the planning branch, confirmed by the Mission's own
        ``meta.json`` (the holder's copy, else the committed one).
 
     Raises:
@@ -382,20 +364,20 @@ def _explicit_planning_verdict(repo_root: Path, composed: Path) -> PlanningHolde
 
     if (coord_worktree_path_for_dir(repo_root, composed.name) / _KITTY_SPECS / composed.name / "meta.json").is_file():
         return _NOT_COVERED
+    if not _has_coordination_trace(repo_root, composed.name) or _mission_branch_records_uncovered(repo_root, composed.name):
+        return _NOT_COVERED
     created = creation_target_branch(repo_root, composed.name)
     if created is None:
         return _NOT_COVERED
     branch, mission_id = created
-    if _mission_branch_records_uncovered(repo_root, composed.name, mission_id):
-        return _NOT_COVERED
     return _verdict_for(repo_root, composed, branch, mission_id, root_copy=False)
 
 
-def _mission_branch_records_uncovered(repo_root: Path, dir_name: str, mission_id: object) -> bool:
-    """Whether the Mission branch commits this Mission's own ``meta.json`` and the explicit rule does not cover it (#8176).
+def _mission_branch_records_uncovered(repo_root: Path, dir_name: str) -> bool:
+    """Whether the Mission branch commits a ``meta.json`` for this Mission and the explicit rule does not cover it (#8176).
 
     A default Mission's topic branch shares the coordination branch's name, so its
-    ``MissionCreated`` event alone does not make it an explicit Mission: its committed
+    ``MissionCreated`` row alone does not make it an explicit Mission: its committed
     ``meta.json`` decides, as the coordination worktree's copy does above. Without this a
     default Mission whose root checkout lost its copy was told to switch to its target branch.
     """
@@ -404,7 +386,7 @@ def _mission_branch_records_uncovered(repo_root: Path, dir_name: str, mission_id
     branch = mission_branch_for_dir(dir_name)
     if not ref_exists(repo_root, f"{LOCAL_REFS_PREFIX}{branch}"):
         return False
-    return _confirms(_committed_meta(repo_root, branch, dir_name, None), mission_id, branch) is None
+    return _confirms(_committed_meta(repo_root, branch, dir_name, None), None, branch) is None
 
 
 def _mission_branch_refs(repo_root: Path, pattern: str) -> tuple[str, ...]:

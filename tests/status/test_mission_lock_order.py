@@ -113,19 +113,6 @@ def _direct_lock(feature_dir: Path, *, timeout: float = -1.0) -> Iterator[Path]:
         yield lock_path
 
 
-def _drive_lifecycle_append(repo: Path, primary: Path, coord: Path, _mp: pytest.MonkeyPatch) -> None:
-    from specify_cli.status.lifecycle_events import persist_lifecycle_event_local
-
-    persist_lifecycle_event_local(
-        primary / "status.events.jsonl",
-        "WPCreated",
-        {"mission_slug": SLUG, "wp_id": "WP07", "wp_title": "demo", "depends_on": [], "actor": "test"},
-        aggregate_id="WP07",
-        aggregate_type="WorkPackage",
-        repo_root=repo,
-    )
-
-
 def _drive_lifecycle_start(repo: Path, primary: Path, coord: Path, mp: pytest.MonkeyPatch) -> None:
     import specify_cli.coordination.status_transition as transition
     from specify_cli.status.work_package_lifecycle import start_implementation_status
@@ -156,7 +143,6 @@ def _drive_coord_seed(repo: Path, primary: Path, coord: Path, mp: pytest.MonkeyP
 
 _DRIVERS: dict[str, Driver] = {
     "emit_inner_state_changed": _drive_emit_inner_state,
-    "lifecycle append": _drive_lifecycle_append,
     "start_implementation_status": _drive_lifecycle_start,
     "start_review_status": _drive_review_start,
     "coord seed": _drive_coord_seed,

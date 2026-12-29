@@ -17,9 +17,29 @@ from pathlib import Path
 import pytest
 
 from specify_cli.cli.commands.agent import mission_check_prerequisites as seam
+from tests._support.ledger_harness import PredeterminedLedger
 from tests._support.mission_definition import PINNED_MISSION_TYPES, record_mission_type
+from tests._support.served_rows import served_history
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
+#: The predetermined ledger of the running test (the resume probe reads ``MissionCreated`` through it).
+_LEDGER: list[PredeterminedLedger] = []
+
+
+@pytest.fixture(autouse=True)
+def _ledger(predetermined_ledger: PredeterminedLedger) -> object:
+    _LEDGER[:] = [predetermined_ledger]
+    yield
+    _LEDGER.clear()
+
+
+def _serve_created(meta: dict[str, object], **overrides: object) -> None:
+    """Serve, by hand, the Mission's one ``MissionCreated`` row as create would have written it for *meta*."""
+    fields = ("mission_slug", "mission_type", "friendly_name", "purpose_tldr", "purpose_context", "target_branch", "created_at")
+    payload = {**{field: meta[field] for field in fields}, "mission_number": None, "wp_count": 0, **overrides}
+    mission_id = str(meta["mission_id"])
+    _LEDGER[0].serve("mission_history", mission_id, served_history(mission_id, [("MissionCreated", str(meta["created_at"]), payload)]))
 
 
 # ---------------------------------------------------------------------------
@@ -89,22 +109,7 @@ def _write_resume_scaffold(
         encoding="utf-8",
     )
     (feature_dir / "spec.md").write_text("# Mission Specification\n", encoding="utf-8")
-    from specify_cli.status import emit_mission_created_local
-
-    emitted = emit_mission_created_local(
-        feature_dir,
-        mission_slug=meta["mission_slug"],
-        mission_id=mission_id,
-        mission_number=None,
-        mission_type=mission_type,
-        target_branch=meta["target_branch"],
-        wp_count=0,
-        friendly_name=meta["friendly_name"],
-        purpose_tldr=meta["purpose_tldr"],
-        purpose_context=meta["purpose_context"],
-        created_at=meta["created_at"],
-    )
-    assert emitted is not None
+    _serve_created(meta)
     if mission_type in PINNED_MISSION_TYPES:
         # ``agent mission create`` records the definition (FR-003); the capability gate reads it.
         record_mission_type(feature_dir, mission_type)
@@ -201,7 +206,6 @@ def test_resume_probe_reports_merged_mission_as_valid_existing_history(tmp_path:
         "01ABCDEF",
         mission_number=254,
     )
-    (feature_dir / "status.events.jsonl").unlink()
     meta = json.loads((feature_dir / "meta.json").read_text(encoding="utf-8"))
     del meta["topology"]
     (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
@@ -271,31 +275,6 @@ def test_resume_probe_reports_malformed_partial_scaffold(tmp_path: Path) -> None
 @pytest.mark.parametrize(
     ("field", "invalid_value", "expected_problem"),
     [
-        ("event_id", "not-an-event-id", "event_id"),
-        ("schema_version", "future", "schema_version"),
-        ("timestamp", "yesterday-ish", "timestamp"),
-    ],
-)
-def test_resume_probe_rejects_invalid_mission_created_envelope(
-    tmp_path: Path,
-    field: str,
-    invalid_value: str,
-    expected_problem: str,
-) -> None:
-    feature_dir = _write_resume_scaffold(tmp_path, "bad-envelope", "01ABCDEF")
-    event = json.loads((feature_dir / "status.events.jsonl").read_text(encoding="utf-8"))
-    event[field] = invalid_value
-    (feature_dir / "status.events.jsonl").write_text(json.dumps(event) + "\n", encoding="utf-8")
-
-    payload = seam._build_resume_probe_payload(tmp_path, "bad-envelope")
-
-    assert payload["resume_state"] == "malformed"
-    assert expected_problem in " ".join(payload["problems"])
-
-
-@pytest.mark.parametrize(
-    ("field", "invalid_value", "expected_problem"),
-    [
         ("mission_id", "01ABCDEF-not-a-ulid", "canonical ULID"),
         ("created_at", "not-a-time", "ISO-8601"),
         ("topology", "sometimes-coordinated", "recognized Mission topology"),
@@ -309,14 +288,8 @@ def test_resume_probe_rejects_coherent_but_invalid_creation_metadata(
 ) -> None:
     feature_dir = _write_resume_scaffold(tmp_path, "bad-meta", "01ABCDEF")
     meta = json.loads((feature_dir / "meta.json").read_text(encoding="utf-8"))
-    event = json.loads((feature_dir / "status.events.jsonl").read_text(encoding="utf-8"))
     meta[field] = invalid_value
-    if field in event["payload"]:
-        event["payload"][field] = invalid_value
-    if field == "mission_id":
-        event["aggregate_id"] = invalid_value
     (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
-    (feature_dir / "status.events.jsonl").write_text(json.dumps(event) + "\n", encoding="utf-8")
 
     payload = seam._build_resume_probe_payload(tmp_path, "bad-meta")
 
@@ -327,13 +300,9 @@ def test_resume_probe_rejects_coherent_but_invalid_creation_metadata(
 def test_resume_probe_rejects_premerge_directory_with_wrong_identity_mid8(tmp_path: Path) -> None:
     feature_dir = _write_resume_scaffold(tmp_path, "wrong-mid8", "01ABCDEF")
     meta = json.loads((feature_dir / "meta.json").read_text(encoding="utf-8"))
-    event = json.loads((feature_dir / "status.events.jsonl").read_text(encoding="utf-8"))
-    replacement_id = "01BCDEFG000000000000000000"
-    meta["mission_id"] = replacement_id
-    event["aggregate_id"] = replacement_id
-    event["payload"]["mission_id"] = replacement_id
+    meta["mission_id"] = "01BCDEFG000000000000000000"
     (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
-    (feature_dir / "status.events.jsonl").write_text(json.dumps(event) + "\n", encoding="utf-8")
+    _serve_created(meta)
 
     payload = seam._build_resume_probe_payload(tmp_path, "wrong-mid8")
 
@@ -341,31 +310,37 @@ def test_resume_probe_rejects_premerge_directory_with_wrong_identity_mid8(tmp_pa
     assert "directory mid8" in " ".join(payload["problems"])
 
 
-@pytest.mark.parametrize("drift", ["empty", "corrupt", "mismatch", "schema"])
-def test_resume_probe_rejects_missing_or_drifted_mission_created_snapshot(
-    tmp_path: Path,
-    drift: str,
-) -> None:
+@pytest.mark.parametrize("drift", ["no_ledger", "no_row", "two_rows", "mismatch", "work_packages"])
+def test_resume_probe_rejects_missing_or_drifted_mission_created_snapshot(tmp_path: Path, drift: str) -> None:
+    """The resume guarantee: the ledger exists and its one ``MissionCreated`` agrees with ``meta.json``."""
     feature_dir = _write_resume_scaffold(tmp_path, "event-drift", "01ABCDEF")
-    event_log = feature_dir / "status.events.jsonl"
-    if drift == "empty":
-        event_log.write_text("", encoding="utf-8")
-    elif drift == "corrupt":
-        event_log.write_text("{not-json}\n", encoding="utf-8")
+    meta = json.loads((feature_dir / "meta.json").read_text(encoding="utf-8"))
+    mission_id = str(meta["mission_id"])
+    if drift == "no_ledger":
+        _LEDGER[0].served.clear()
+    elif drift == "no_row":
+        _LEDGER[0].serve("mission_history", mission_id, served_history(mission_id, []))
+    elif drift == "two_rows":
+        row = (
+            "MissionCreated",
+            meta["created_at"],
+            {
+                **{k: meta[k] for k in ("mission_slug", "mission_type", "friendly_name", "purpose_tldr", "purpose_context", "target_branch", "created_at")},
+                "mission_number": None,
+                "wp_count": 0,
+            },
+        )
+        _LEDGER[0].serve("mission_history", mission_id, served_history(mission_id, [row, row]))
     elif drift == "mismatch":
-        event = json.loads(event_log.read_text(encoding="utf-8"))
-        event["payload"]["mission_type"] = "research"
-        event_log.write_text(json.dumps(event) + "\n", encoding="utf-8")
+        _serve_created(meta, mission_type="research")
     else:
-        event = json.loads(event_log.read_text(encoding="utf-8"))
-        del event["payload"]["wp_count"]
-        event_log.write_text(json.dumps(event) + "\n", encoding="utf-8")
+        _serve_created(meta, wp_count=2)
 
     payload = seam._build_resume_probe_payload(tmp_path, "event-drift")
 
     assert payload["resume_state"] == "malformed"
     assert payload["error_code"] == "MISSION_RESUME_MALFORMED"
-    assert "MissionCreated" in " ".join(payload["problems"]) or "status.events" in " ".join(payload["problems"])
+    assert "MissionCreated" in " ".join(payload["problems"])
 
 
 # ---------------------------------------------------------------------------

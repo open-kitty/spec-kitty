@@ -6,32 +6,29 @@ import json
 from pathlib import Path
 
 import pytest
+
+from tests._support.ledger_harness import PredeterminedLedger
+from tests._support.served_rows import serve_self_approvals
 import typer
 
 from specify_cli.cli.commands.consolidate import (
     _collect_hollow_review_warnings,
     _warn_or_confirm_hollow_reviews,
 )
-from specify_cli.status.lifecycle_events import emit_reviewer_self_approval
 from tests._support.status_seed import seed_status_rows
 
 pytestmark = pytest.mark.fast
 
 
-def test_collect_hollow_review_warnings_reads_force_count_and_self_approval(tmp_path: Path) -> None:
+def test_collect_hollow_review_warnings_reads_force_count_and_self_approval(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
     feature_dir = tmp_path / "kitty-specs" / "034-test"
     feature_dir.mkdir(parents=True)
     (feature_dir / "status.json").write_text(
         json.dumps({"work_packages": {"WP01": {"force_count": 3}, "WP02": {"force_count": 0}}}),
         encoding="utf-8",
     )
-    emit_reviewer_self_approval(
-        feature_dir,
-        mission_slug="034-test",
-        wp_id="WP02",
-        implementing_actor="codex",
-        intended_reviewer="claude",
-        failure_reason="exit 1",
+    serve_self_approvals(
+        predetermined_ledger, feature_dir, [{"wp_id": "WP02", "implementing_actor": "codex", "intended_reviewer": "claude", "failure_reason": "exit 1"}]
     )
 
     warnings = _collect_hollow_review_warnings(feature_dir, ["WP01", "WP02", "WP03"])

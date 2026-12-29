@@ -15,6 +15,7 @@ import tomllib
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 from collections.abc import Callable, Iterable, Iterator
 from types import ModuleType
 
@@ -49,7 +50,7 @@ from tests.utils import REPO_ROOT, run, write_wp
 
 # Red-first reproductions of open P0 bugs (``p0_repro``) are deselected from
 # every run except the nightly p0-repro lane; see tests/_support/p0_repro.py.
-pytest_plugins = ["tests._support.p0_repro"]
+pytest_plugins = ["tests._support.p0_repro", "tests._support.events_fixtures"]
 
 # ---------------------------------------------------------------------------
 # WP04 — Per-worker HOME and state isolation (master enabler, FR-002)
@@ -315,6 +316,10 @@ def pytest_configure(config: pytest.Config) -> None:
     )
     config.addinivalue_line(
         "markers",
+        "own_events_ledger: opt out of the default ledger (no bound seams, no default Events address)",
+    )
+    config.addinivalue_line(
+        "markers",
         "architectural: Architectural enforcement tests (layer rules, import-graph invariants)",
     )
     config.addinivalue_line(
@@ -424,6 +429,22 @@ def _isolated_worker_home(
                 os.environ.pop(key, None)
         for key, value in before_spec_kitty_env.items():
             os.environ[key] = value
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _default_events_stub(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Any]:
+    """The worker's one Events stub, which CLI children and wider-scoped fixtures reach (``tests/_support/default_ledger.py``)."""
+    from tests._support.default_ledger import default_events_stub
+
+    yield from default_events_stub(request.session.items, tmp_path_factory.mktemp("default-events"), _TESTS_ROOT)
+
+
+@pytest.fixture(autouse=True)
+def _default_events_ledger(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, _default_events_stub: Any) -> Iterator[None]:
+    """The default ledger: predetermined in process, a recording stub for a CLI child (``tests/_support/default_ledger.py``)."""
+    from tests._support.default_ledger import default_events_ledger
+
+    yield from default_events_ledger(request, monkeypatch, _default_events_stub, _TESTS_ROOT)
 
 
 @pytest.fixture
@@ -1292,6 +1313,7 @@ def run_cli(isolated_env: dict[str, str]) -> Callable[..., subprocess.CompletedP
     Uses isolated_env to guarantee tests run against source code, not
     installed packages. This prevents version mismatch errors.
     """
+    from tests._support.default_ledger import events_address_variables
     from tests.test_isolation_helpers import get_venv_python
 
     def _run_cli(project_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -1301,7 +1323,8 @@ def run_cli(isolated_env: dict[str, str]) -> Callable[..., subprocess.CompletedP
             cwd=str(project_path),
             capture_output=True,
             text=True,
-            env=isolated_env,
+            # The Events address as it is now: a stub fixture requested after this one sets it later.
+            env={**isolated_env, **{name: os.environ[name] for name in events_address_variables() if name in os.environ}},
             timeout=60,
         )
 

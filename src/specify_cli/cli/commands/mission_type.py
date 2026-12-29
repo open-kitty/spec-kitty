@@ -23,6 +23,7 @@ import json
 
 from kernel.git import GitCommandError, is_object_id, status_entries
 from specify_cli.core.constants import KITTY_SPECS_DIR
+from specify_cli.core.errors import StructuredError
 from specify_cli.core.paths import MissionMetaReadError, get_main_repo_root, load_meta_fail_closed
 from specify_cli.git.destructive_guard import (
     DISCARD_INTENT,
@@ -37,7 +38,7 @@ from specify_cli.mission_metadata import load_meta, recorded_mid8
 from specify_cli.missions._read_path_resolver import resolve_feature_dir_for_mission
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any, NoReturn
 
 import typer
 from mission_runtime import MissionArtifactKind, placement_seam
@@ -1441,6 +1442,12 @@ def _emit_selector_error(exc: Exception, *, json_output: bool = False) -> None:
     console.print(f"[red]MISSION_AMBIGUOUS_SELECTOR[/red]\n{exc}")
 
 
+def _refuse_ledger_write(exc: StructuredError, *, json_output: bool) -> NoReturn:
+    """Render a refused read or write of the Mission's ledger by its own code and exit 1; nothing was recorded."""
+    _emit_mission_error(f"[red]Error:[/red] {escape(str(exc))}", code=exc.error_code, json_output=json_output)
+    raise typer.Exit(1) from exc
+
+
 @app.command("reopen")
 def reopen_cmd(
     handle: Annotated[
@@ -1553,14 +1560,17 @@ def reopen_cmd(
     # already been durably appended, that is surfaced as a clean, retryable
     # error rather than an unhandled traceback (#4870 follow-up).
     cleared = snapshot_merge_metadata(meta)
-    event = emit_mission_reopened(
-        resolved.feature_dir,
-        mission_id=resolved.mission_id,
-        mission_slug=resolved.mission_slug,
-        reason=reason,
-        reopened_by=_detect_actor(),
-        cleared_merge=cleared or None,
-    )
+    try:
+        event_id = emit_mission_reopened(
+            resolved.feature_dir,
+            repo_root,
+            mission_slug=resolved.mission_slug,
+            reason=reason,
+            reopened_by=_detect_actor(),
+            cleared_merge=cleared or None,
+        )
+    except StructuredError as exc:
+        _refuse_ledger_write(exc, json_output=json_output)
     try:
         clear_merge_metadata(resolved.feature_dir)
     except Exception as exc:  # noqa: BLE001 — surfaced as a structured, retryable error
@@ -1584,7 +1594,7 @@ def reopen_cmd(
                     "mission_slug": resolved.mission_slug,
                     "reason": reason,
                     "cleared_merge": cleared,
-                    "event_id": (event or {}).get("event_id"),
+                    "event_id": event_id,
                 },
                 indent=2,
                 sort_keys=True,
@@ -1684,17 +1694,20 @@ def follow_up_cmd(
         raise typer.Exit(1)
 
     follow_up_type = "commit" if commit is not None else "pr"
-    event = emit_follow_up_recorded(
-        resolved.feature_dir,
-        mission_id=resolved.mission_id,
-        mission_slug=resolved.mission_slug,
-        follow_up_type=follow_up_type,
-        commit_sha=commit,
-        pr_number=pr,
-        recorded_by=_detect_actor(),
-    )
+    try:
+        event_id = emit_follow_up_recorded(
+            resolved.feature_dir,
+            repo_root,
+            mission_slug=resolved.mission_slug,
+            follow_up_type=follow_up_type,
+            commit_sha=commit,
+            pr_number=pr,
+            recorded_by=_detect_actor(),
+        )
+    except StructuredError as exc:
+        _refuse_ledger_write(exc, json_output=json_output)
 
-    deduped = event is None  # idempotent no-op when already recorded.
+    deduped = event_id is None  # idempotent no-op when already recorded.
 
     if json_output:
         print(
@@ -1706,7 +1719,7 @@ def follow_up_cmd(
                     "follow_up_type": follow_up_type,
                     "commit_sha": commit,
                     "pr_number": pr,
-                    "event_id": (event or {}).get("event_id"),
+                    "event_id": event_id,
                 },
                 indent=2,
                 sort_keys=True,

@@ -71,9 +71,6 @@ ALLOWED_CALLERS: frozenset[str] = frozenset(
         # Family 1 (flat shell): emit_status_transition, the batch door and
         # emit_inner_state_changed; imports ``store`` as a module object.
         "specify_cli.status.emit",
-        # Family 2: the lifecycle appender (mission + project canonical logs)
-        # delegates every row to ``append_raw_rows_atomic``.
-        "specify_cli.status.lifecycle_events",
         # Family 3 (coord shell): the ``append_event_stream_log``
         # write funnel ``BookkeepingTransaction``
         # commits through; the only module that names the verified

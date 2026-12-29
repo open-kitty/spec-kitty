@@ -23,6 +23,7 @@ from tests.integration.conftest_coord_topology import (  # noqa: F401
 )
 from tests._owned_fixtures import RSnapshotter
 from tests._support.mission_definition import record_mission_type
+from tests._support.served_rows import state_created_ledger
 
 
 # ---------------------------------------------------------------------------
@@ -97,6 +98,7 @@ def _write_mission(mission_dir: Path, *, mission_id: str, slug: str, topology: s
     # Record the pinned definition the way ``agent mission create`` does (FR-003):
     # a Mission runs only from the definition recorded in it.
     record_mission_type(mission_dir, _MISSION_TYPE)
+    state_created_ledger(mission_id, created=json.loads((mission_dir / "meta.json").read_text(encoding="utf-8")))
 
 
 def _write_single_lane_manifest(

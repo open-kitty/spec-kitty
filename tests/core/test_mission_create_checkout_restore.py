@@ -161,8 +161,8 @@ def test_failed_create_restores_owned_checkout_ref_and_index(tmp_path: Path) -> 
     ).stdout.splitlines()
 
     with (
-        patch("specify_cli.status.emit_mission_created_local", return_value=None),
-        pytest.raises(RuntimeError, match="Local canonical MissionCreated persistence failed"),
+        patch("specify_cli.status.emit_mission_created", side_effect=RuntimeError("injected MissionCreated write failure")),
+        pytest.raises(RuntimeError, match="MissionCreated could not be recorded"),
     ):
         create_mission_core(
             primary,

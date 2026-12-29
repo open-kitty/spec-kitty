@@ -16,12 +16,10 @@ disposable mirror. (Before #4897 this module's own docstring asserted the
 opposite -- that the mirror was safely prunable -- and the repair quarantined
 it out of every healthy mission with a ``DecisionPoint*`` row.)
 
-The fixtures are built through the canonical event producers (C-007 / #1248) —
-``emit_mission_created_local`` / ``emit_artifact_phase`` / ``emit_wp_created_local``
-for the lifecycle rows and ``emit_decision_opened`` for the Decision-Moment
-mirror — rather than hand-assembled ``{event_type, payload}`` dicts. The producers
-generate realistic Crockford ULID ``event_id`` values, which the assertions read
-back from the on-disk log.
+The lifecycle rows are written as earlier releases left them (their producers now write to
+the Events services, so a log holds them only from before); the Decision-Moment mirror is
+built through ``emit_decision_opened``. The assertions read the ``event_id`` values back
+from the on-disk log.
 """
 
 from __future__ import annotations
@@ -39,10 +37,9 @@ from specify_cli.retrospective.schema import ActorRef
 from specify_cli.status.models import InnerStateChanged, WPInnerStateDelta
 from specify_cli.status.store import append_annotations_atomic_verified
 from specify_cli.status.lifecycle_events import (
+    MISSION_CREATED,
     SPECIFY_STARTED,
-    emit_artifact_phase,
-    emit_mission_created_local,
-    emit_wp_created_local,
+    WP_CREATED,
     mission_event_log_path,
 )
 
@@ -76,38 +73,34 @@ def _seed_meta(mission_dir: Path) -> None:
     )
 
 
-def _emit_lifecycle_events(mission_dir: Path) -> set[str]:
-    """Emit the three canonical lifecycle events; return their ``event_id`` set.
+#: The lifecycle rows earlier releases wrote to ``status.events.jsonl`` (their local envelope).
+#: No producer writes them there now (they go to the Events services); the files already written
+#: keep them, so the repair must still preserve every one.
+_OLD_LIFECYCLE_ROWS: tuple[tuple[str, str, str, dict[str, object]], ...] = (
+    ("01KWN9D0MJ79NK1T90RWYY2Y7A", MISSION_CREATED, "2026-07-04T00:45:35+00:00", {"mission_slug": "m", "mission_id": _MISSION_ID, "mission_type": "software-dev"}),
+    ("01KWN9D0MJ79NK1T90RWYY2Y7B", SPECIFY_STARTED, "2026-07-04T00:46:00+00:00", {"mission_slug": "m", "actor": "cli"}),
+    ("01KWN9D0MJ79NK1T90RWYY2Y7C", WP_CREATED, "2026-07-04T00:47:00+00:00", {"mission_slug": "m", "wp_id": "WP01", "wp_title": "Decompose the god-module"}),
+)
 
-    Uses the durable local-first producers (their *only* per-mission home is
-    ``status.events.jsonl``), so the repair MUST preserve every emitted row.
-    """
-    created = emit_mission_created_local(
-        mission_dir,
-        mission_slug="m",
-        mission_id=_MISSION_ID,
-        mission_number=None,
-        mission_type="software-dev",
-        target_branch="main",
-        created_at="2026-07-04T00:45:35+00:00",
-    )
-    specify = emit_artifact_phase(
-        mission_dir,
-        event_type=SPECIFY_STARTED,
-        mission_slug="m",
-        at="2026-07-04T00:46:00+00:00",
-    )
-    wp = emit_wp_created_local(
-        mission_dir,
-        mission_slug="m",
-        wp_id="WP01",
-        wp_title="Decompose the god-module",
-        created_at="2026-07-04T00:47:00+00:00",
-    )
-    assert created is not None
-    assert specify is not None
-    assert wp is not None
-    return {created["event_id"], specify["event_id"], wp["event_id"]}
+
+def _emit_lifecycle_events(mission_dir: Path) -> set[str]:
+    """Write the three lifecycle rows as earlier releases left them; return their ``event_id`` set."""
+    log = mission_event_log_path(mission_dir)
+    with log.open("a", encoding="utf-8") as handle:
+        for event_id, event_type, at, payload in _OLD_LIFECYCLE_ROWS:
+            row = {
+                "event_id": event_id,
+                "event_type": event_type,
+                "aggregate_id": _MISSION_ID,
+                "aggregate_type": "Mission",
+                "schema_version": "5.0.0",
+                "timestamp": at,
+                "payload": payload,
+                "project_uuid": None,
+                "project_slug": None,
+            }
+            handle.write(json.dumps(row, sort_keys=True) + "\n")
+    return {event_id for event_id, _type, _at, _payload in _OLD_LIFECYCLE_ROWS}
 
 
 #: A ``DecisionPointOpened`` row as releases before Events 13 appended it to the local log.

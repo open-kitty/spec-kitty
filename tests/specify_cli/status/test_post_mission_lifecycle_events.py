@@ -1,17 +1,12 @@
-"""Tests for WP01 — post-mission lifecycle events + re-open-aware classification.
+"""Post-mission lifecycle rows (WP01, FR-001/FR-002), on the Events services.
 
-Covers the FR-001/FR-002 contract:
-
-* ``MissionReopened`` and ``FollowUpRecorded`` are registered, emittable, and
-  **reducer-skipped** (WP ``status.json`` is unaffected by them).
-* ``FollowUpRecorded`` is idempotent on ``(mission_id, commit_sha | pr_number)``;
-  ``MissionReopened`` is append-each.
-* On a merged mission (all WPs terminal), a ``MissionReopened`` event postdating
-  the last merge marker makes ``derive_mission_lifecycle`` report a ``reopened``
-  (actionable) surface_state — the FR-002 crux.
-* The two new types are classified as post-mission lifecycle facts by the
-  CLI's own ``lifecycle._POST_MISSION_EVENT_TYPES`` set (the local-only
-  authority) and round-trip through ``read_events`` as reducer-skipped.
+* ``MissionReopened`` and ``FollowUpRecorded`` are registered, and written through the write seam
+  (the predetermined ledger records the command; the service is not under test).
+* ``FollowUpRecorded`` is idempotent on its reference, judged from the served history;
+  ``MissionReopened`` is one write per call.
+* On a merged Mission, a served ``MissionReopened`` postdating the last merge marker makes
+  ``derive_mission_lifecycle`` report ``reopened`` (the FR-002 crux). The served history is
+  supplied by hand: the stand-in derives no read from the writes.
 """
 
 from __future__ import annotations
@@ -29,20 +24,21 @@ from specify_cli.status.lifecycle_events import (
     FOLLOW_UP_RECORDED,
     LIFECYCLE_EVENT_TYPES,
     MISSION_REOPENED,
+    MissionNotCompletedError,
     emit_follow_up_recorded,
     emit_mission_reopened,
-    mission_event_log_path,
-    read_lifecycle_events,
 )
 from specify_cli.status.models import Lane, StatusEvent
-from specify_cli.status.reducer import reduce
-from specify_cli.status.store import read_events
 from specify_cli.status.views import format_post_mission_events
+from tests._support.ledger_harness import PredeterminedLedger
+from tests._support.mission_definition import record_mission_type
+from tests._support.served_rows import served_history
 from tests._support.status_seed import seed_status_event
 
 pytestmark = pytest.mark.fast
 
 MISSION_ID = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+_SHA = "c" * 40
 
 
 def _write_meta(
@@ -113,344 +109,144 @@ def _merged_mission(tmp_path: Path, *, merged_at: str) -> Path:
     return feature_dir
 
 
+def _reopened(at: str, *, reason: str = "critical regression", by: str = "operator") -> tuple[str, str, dict[str, Any]]:
+    return (MISSION_REOPENED, at, {"mission_slug": "070-merged", "reason": reason, "reopened_by": by, "reopened_at": at})
+
+
+def _followed_up(at: str, *, sha: str | None = _SHA, pr: int | None = None, by: str = "claude") -> tuple[str, str, dict[str, Any]]:
+    ref: dict[str, Any] = {"follow_up_type": "commit", "commit_sha": sha} if pr is None else {"follow_up_type": "pr", "pr_number": pr}
+    return (FOLLOW_UP_RECORDED, at, {"mission_slug": "070-merged", "recorded_by": by, **ref})
+
+
+def _recorded(ledger: PredeterminedLedger) -> list[Any]:
+    return [row.actual_instance for _what, _mission, request, _key in ledger.writes for row in request.rows]
+
+
+@pytest.fixture()
+def merged(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> Path:
+    predetermined_ledger.started(MISSION_ID)
+    feature_dir = _merged_mission(tmp_path, merged_at="2026-04-03T10:00:00+00:00")
+    record_mission_type(feature_dir)
+    return feature_dir
+
+
 # ---------------------------------------------------------------------------
-# T001 (1): registration + reducer-skip round-trip
+# Registration and the writes
 # ---------------------------------------------------------------------------
 
 
 def test_new_event_types_are_registered() -> None:
     assert MISSION_REOPENED in LIFECYCLE_EVENT_TYPES
     assert FOLLOW_UP_RECORDED in LIFECYCLE_EVENT_TYPES
-    # ``__all__`` carries the symbol names so ``append_lifecycle_event`` (which
-    # gates on the LIFECYCLE_EVENT_TYPES frozenset) does not silently drop them
-    # and the constants/helpers are part of the public surface.
-    assert "MISSION_REOPENED" in le.__all__
-    assert "FOLLOW_UP_RECORDED" in le.__all__
-    assert "emit_mission_reopened" in le.__all__
-    assert "emit_follow_up_recorded" in le.__all__
+    assert {"MISSION_REOPENED", "FOLLOW_UP_RECORDED", "emit_mission_reopened", "emit_follow_up_recorded"} <= set(le.__all__)
 
 
-def test_emitting_events_is_reducer_skipped(tmp_path: Path) -> None:
-    feature_dir = _merged_mission(tmp_path, merged_at="2026-04-03T10:00:00+00:00")
+def test_mission_reopened_is_one_write_per_call(merged: Path, predetermined_ledger: PredeterminedLedger) -> None:
+    for reason in ("first", "second"):
+        emit_mission_reopened(merged, merged.parents[1], mission_slug=merged.name, reason=reason, reopened_by="claude", cleared_merge={"merged_at": "x"})
 
-    snapshot_before = reduce(read_events(feature_dir))
+    first, second = _recorded(predetermined_ledger)
+    assert (first.payload.reason, second.payload.reason) == ("first", "second")
+    assert first.payload.cleared_merge == {"merged_at": "x"}
+    assert first.mission_id == MISSION_ID
 
-    reopened = emit_mission_reopened(
-        feature_dir,
-        mission_id=MISSION_ID,
-        mission_slug=feature_dir.name,
-        reason="bug found after merge",
-        reopened_by="claude",
-    )
-    follow_up = emit_follow_up_recorded(
-        feature_dir,
-        mission_id=MISSION_ID,
-        mission_slug=feature_dir.name,
-        follow_up_type="commit",
-        commit_sha="a" * 40,
-        recorded_by="claude",
-    )
 
-    assert reopened is not None
-    assert follow_up is not None
-    assert reopened["event_type"] == MISSION_REOPENED
-    assert follow_up["event_type"] == FOLLOW_UP_RECORDED
-    assert reopened["aggregate_id"] == MISSION_ID
-    assert reopened["aggregate_type"] == "Mission"
+def test_a_follow_up_already_in_the_history_is_not_written_again(merged: Path, predetermined_ledger: PredeterminedLedger) -> None:
+    predetermined_ledger.serve("mission_history", MISSION_ID, served_history(MISSION_ID, [_followed_up("2026-04-06T10:00:00+00:00")]))
 
-    # Reducer-skip: WP snapshot is byte-identical before/after lifecycle events.
-    snapshot_after = reduce(read_events(feature_dir))
-    assert snapshot_after.work_packages == snapshot_before.work_packages
-    assert snapshot_after.summary == snapshot_before.summary
+    assert emit_follow_up_recorded(merged, merged.parents[1], mission_slug=merged.name, follow_up_type="commit", commit_sha=_SHA, recorded_by="claude") is None
+    assert predetermined_ledger.writes == []
 
-    # The lifecycle events do persist in the shared log and round-trip via the
-    # lifecycle reader (not the WP reducer).
-    persisted = read_lifecycle_events(mission_event_log_path(feature_dir))
-    persisted_types = {e["event_type"] for e in persisted}
-    assert MISSION_REOPENED in persisted_types
-    assert FOLLOW_UP_RECORDED in persisted_types
+    event_id = emit_follow_up_recorded(merged, merged.parents[1], mission_slug=merged.name, follow_up_type="pr", pr_number=42, recorded_by="claude")
+    assert event_id
+    (row,) = _recorded(predetermined_ledger)
+    assert (row.payload.actual_instance.follow_up_type, row.payload.actual_instance.pr_number) == ("pr", 42), "a PR is a fact distinct from a commit"
+
+
+def test_post_mission_facts_on_an_unfinished_mission_are_refused_before_any_write(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
+    feature_dir = tmp_path / "kitty-specs" / "071-open"
+    _write_meta(feature_dir)
+    record_mission_type(feature_dir)
+    with pytest.raises(MissionNotCompletedError):
+        emit_mission_reopened(feature_dir, tmp_path, mission_slug=feature_dir.name, reason="r", reopened_by="claude")
+    with pytest.raises(MissionNotCompletedError):
+        emit_follow_up_recorded(feature_dir, tmp_path, mission_slug=feature_dir.name, follow_up_type="commit", commit_sha=_SHA, recorded_by="claude")
+    assert predetermined_ledger.writes == []
 
 
 # ---------------------------------------------------------------------------
-# T001 (2): FollowUpRecorded dedup; MissionReopened append-each
+# Re-open-aware classification (the FR-002 crux), from the served history
 # ---------------------------------------------------------------------------
 
 
-def test_follow_up_recorded_is_idempotent_on_ref(tmp_path: Path) -> None:
-    feature_dir = _merged_mission(tmp_path, merged_at="2026-04-03T10:00:00+00:00")
+def test_merged_mission_is_archived_without_reopen(merged: Path) -> None:
+    result = derive_mission_lifecycle(merged, now=datetime(2026, 5, 20, 12, 0, tzinfo=UTC))
 
-    first = emit_follow_up_recorded(
-        feature_dir,
-        mission_id=MISSION_ID,
-        mission_slug=feature_dir.name,
-        follow_up_type="commit",
-        commit_sha="b" * 40,
-        recorded_by="claude",
-    )
-    second = emit_follow_up_recorded(
-        feature_dir,
-        mission_id=MISSION_ID,
-        mission_slug=feature_dir.name,
-        follow_up_type="commit",
-        commit_sha="b" * 40,
-        recorded_by="claude",
-    )
-
-    assert first is not None
-    assert second is None  # identical ref → deduped no-op
-
-    log = read_lifecycle_events(mission_event_log_path(feature_dir))
-    follow_ups = [e for e in log if e["event_type"] == FOLLOW_UP_RECORDED]
-    assert len(follow_ups) == 1
+    assert (result.state, result.surface_state, result.post_mission_events, result.last_follow_up_at) == ("archived", None, (), None)
 
 
-def test_mission_reopened_is_append_each(tmp_path: Path) -> None:
-    feature_dir = _merged_mission(tmp_path, merged_at="2026-04-03T10:00:00+00:00")
+def test_a_served_reopen_makes_a_merged_mission_actionable(merged: Path, predetermined_ledger: PredeterminedLedger) -> None:
+    _write_meta(merged, merged_at=None)  # the re-open command clears the marker (IC-02)
+    predetermined_ledger.serve("mission_history", MISSION_ID, served_history(MISSION_ID, [_reopened("2026-04-10T10:00:00+00:00")]))
 
-    first = emit_mission_reopened(
-        feature_dir,
-        mission_id=MISSION_ID,
-        mission_slug=feature_dir.name,
-        reason="first reopen",
-        reopened_by="claude",
-    )
-    second = emit_mission_reopened(
-        feature_dir,
-        mission_id=MISSION_ID,
-        mission_slug=feature_dir.name,
-        reason="second reopen",
-        reopened_by="claude",
-    )
+    result = derive_mission_lifecycle(merged, now=datetime(2026, 5, 20, 12, 0, tzinfo=UTC))
 
-    assert first is not None
-    assert second is not None  # append-each, never deduped
-
-    log = read_lifecycle_events(mission_event_log_path(feature_dir))
-    reopens = [e for e in log if e["event_type"] == MISSION_REOPENED]
-    assert len(reopens) == 2
+    assert (result.state, result.surface_state) == ("reopened", "reopened")
+    assert [event["event_type"] for event in result.post_mission_events] == [MISSION_REOPENED]
 
 
-def test_follow_up_pr_dedup_distinct_from_commit(tmp_path: Path) -> None:
-    feature_dir = _merged_mission(tmp_path, merged_at="2026-04-03T10:00:00+00:00")
+def test_remerge_after_reopen_drops_reopened_state(merged: Path, predetermined_ledger: PredeterminedLedger) -> None:
+    predetermined_ledger.serve("mission_history", MISSION_ID, served_history(MISSION_ID, [_reopened("2026-04-10T10:00:00+00:00")]))
+    _write_meta(merged, merged_at="2026-04-15T10:00:00+00:00")
 
-    pr_first = emit_follow_up_recorded(
-        feature_dir,
-        mission_id=MISSION_ID,
-        mission_slug=feature_dir.name,
-        follow_up_type="pr",
-        pr_number=42,
-        recorded_by="claude",
-    )
-    pr_second = emit_follow_up_recorded(
-        feature_dir,
-        mission_id=MISSION_ID,
-        mission_slug=feature_dir.name,
-        follow_up_type="pr",
-        pr_number=42,
-        recorded_by="claude",
-    )
+    result = derive_mission_lifecycle(merged, now=datetime(2026, 5, 20, 12, 0, tzinfo=UTC))
 
-    assert pr_first is not None
-    assert pr_second is None
+    assert (result.state, result.surface_state) == ("archived", None)
+    assert len(result.post_mission_events) == 1, "the re-open stays in the history"
 
-    log = read_lifecycle_events(mission_event_log_path(feature_dir))
-    prs = [e for e in log if e["event_type"] == FOLLOW_UP_RECORDED]
-    assert len(prs) == 1
+
+def test_post_mission_events_keep_record_order_and_the_last_follow_up(merged: Path, predetermined_ledger: PredeterminedLedger) -> None:
+    served = [_reopened("2026-04-05T10:00:00+00:00"), _followed_up("2026-04-06T10:00:00+00:00")]
+    predetermined_ledger.serve("mission_history", MISSION_ID, served_history(MISSION_ID, served))
+
+    result = derive_mission_lifecycle(merged, now=datetime(2026, 5, 20, 12, 0, tzinfo=UTC))
+
+    assert [event["event_type"] for event in result.post_mission_events] == [MISSION_REOPENED, FOLLOW_UP_RECORDED]
+    assert result.last_follow_up_at is not None and result.last_follow_up_at.isoformat() == "2026-04-06T10:00:00+00:00"
+
+
+def test_a_mission_with_no_ledger_has_no_post_mission_rows(merged: Path) -> None:
+    """``MISSION_LEDGER_NOT_FOUND`` (a Mission from before its rows moved to the services) reads as none."""
+    from specify_cli.status.lifecycle import post_mission_rows
+
+    assert post_mission_rows(merged) == ()
 
 
 # ---------------------------------------------------------------------------
-# T001 (3): re-open-aware classification (the FR-002 crux)
+# The renderer (views.py) over served rows
 # ---------------------------------------------------------------------------
 
 
-def test_merged_mission_is_archived_without_reopen(tmp_path: Path) -> None:
-    """Baseline: a terminal, aged mission with no reopen event is archived."""
-    now = datetime(2026, 5, 20, 12, 0, tzinfo=UTC)
+def _canonical_post_mission_events(tmp_path: Path, ledger: PredeterminedLedger) -> list[dict[str, Any]]:
     feature_dir = _merged_mission(tmp_path, merged_at="2026-04-03T10:00:00+00:00")
-
-    result = derive_mission_lifecycle(feature_dir, now=now)
-
-    assert result.state == "archived"
-    assert result.surface_state is None
-    assert result.post_mission_events == ()
-    assert result.last_follow_up_at is None
+    served = [_reopened("2026-05-01T10:00:00+00:00"), _followed_up("2026-05-02T10:00:00+00:00", sha="e" * 40)]
+    ledger.serve("mission_history", MISSION_ID, served_history(MISSION_ID, served))
+    return list(derive_mission_lifecycle(feature_dir).post_mission_events)
 
 
-def test_reopen_event_makes_merged_mission_actionable(tmp_path: Path) -> None:
-    """A MissionReopened postdating the merge marker → reopened/actionable."""
-    now = datetime(2026, 5, 20, 12, 0, tzinfo=UTC)
-    feature_dir = _merged_mission(tmp_path, merged_at="2026-04-03T10:00:00+00:00")
-
-    # Re-open: per D-A2 the merge marker is cleared and the event recorded.
-    # Simulate the IC-02 clear so the classifier sees no live merge marker.
-    _write_meta(feature_dir, merged_at=None)
-    emit_mission_reopened(
-        feature_dir,
-        mission_id=MISSION_ID,
-        mission_slug=feature_dir.name,
-        reason="critical regression",
-        reopened_by="claude",
-    )
-
-    result = derive_mission_lifecycle(feature_dir, now=now)
-
-    assert result.state == "reopened"
-    assert result.surface_state == "reopened"
-    assert len(result.post_mission_events) == 1
-    assert result.post_mission_events[0]["event_type"] == MISSION_REOPENED
-
-
-def test_remerge_after_reopen_drops_reopened_state(tmp_path: Path) -> None:
-    """A merge marker postdating the latest reopen → no longer reopened."""
-    now = datetime(2026, 5, 20, 12, 0, tzinfo=UTC)
-    feature_dir = _merged_mission(tmp_path, merged_at="2026-04-03T10:00:00+00:00")
-
-    _write_meta(feature_dir, merged_at=None)
-    emit_mission_reopened(
-        feature_dir,
-        mission_id=MISSION_ID,
-        mission_slug=feature_dir.name,
-        reason="reopen",
-        reopened_by="claude",
-        reopened_at="2026-04-10T10:00:00+00:00",
-    )
-    # Re-merge re-stamps merged_at to a time AFTER the reopen event.
-    _write_meta(feature_dir, merged_at="2026-04-15T10:00:00+00:00")
-
-    result = derive_mission_lifecycle(feature_dir, now=now)
-
-    assert result.state == "archived"
-    assert result.surface_state is None
-    # The reopen fact is still surfaced in post_mission_events for history.
-    assert len(result.post_mission_events) == 1
-
-
-def test_post_mission_events_sorted_and_last_follow_up_recorded(tmp_path: Path) -> None:
-    now = datetime(2026, 5, 20, 12, 0, tzinfo=UTC)
-    # The merge marker is retained so the mission remains *completed* — the
-    # precondition for emitting post-mission events (#1926). Both events are
-    # therefore accepted; this test exercises the sort/last_follow_up surface,
-    # not the reopen-clears-merge sequencing.
-    feature_dir = _merged_mission(tmp_path, merged_at="2026-04-03T10:00:00+00:00")
-
-    emit_mission_reopened(
-        feature_dir,
-        mission_id=MISSION_ID,
-        mission_slug=feature_dir.name,
-        reason="reopen",
-        reopened_by="claude",
-        reopened_at="2026-04-05T10:00:00+00:00",
-    )
-    emit_follow_up_recorded(
-        feature_dir,
-        mission_id=MISSION_ID,
-        mission_slug=feature_dir.name,
-        follow_up_type="commit",
-        commit_sha="c" * 40,
-        recorded_by="claude",
-        recorded_at="2026-04-06T10:00:00+00:00",
-    )
-
-    result = derive_mission_lifecycle(feature_dir, now=now)
-
-    assert [e["event_type"] for e in result.post_mission_events] == [
-        MISSION_REOPENED,
-        FOLLOW_UP_RECORDED,
+def test_renderer_renders_follow_up_pr_line() -> None:
+    _, at, payload = _followed_up("2026-05-03T10:00:00+00:00", pr=99, by="renata")
+    assert format_post_mission_events([{"event_type": FOLLOW_UP_RECORDED, "at": at, "payload": payload}]) == [
+        "follow-up PR #99 by renata (2026-05-03T10:00:00+00:00)"
     ]
-    assert result.last_follow_up_at is not None
-    assert result.last_follow_up_at.isoformat() == "2026-04-06T10:00:00+00:00"
 
 
-# ---------------------------------------------------------------------------
-# T004: SaaS strict-path boundary + reducer-skip round-trip
-# ---------------------------------------------------------------------------
-
-
-def test_new_types_stay_local_only_via_cli_contract() -> None:
-    """The two new types stay local-only via the CLI's OWN exclusion contract.
-
-    Re-pinned (events 6.1.0 canonicalization): the original assertion proxied
-    "local-only" through *absence from the external model map*
-    (``spec_kitty_events.conformance.validators._EVENT_TYPE_TO_MODEL``). That
-    proxy was always fragile and is now false — events 6.1.0 promoted
-    ``MissionReopened`` / ``FollowUpRecorded`` (and ~10 other CLI lifecycle
-    types) into the canonical map, so map-absence no longer holds and never
-    was the seam that keeps these events out of the WP state machine.
-
-    The robust invariant lives at the CLI seam: ``lifecycle._POST_MISSION_EVENT_TYPES``
-    is the authority that classifies these as post-mission lifecycle facts —
-    they are collected for the *local* re-open/archive classification
-    (``derive_mission_lifecycle``) and are reducer-skipped so they never mutate
-    WP ``status.json``. Asserting on the CLI's own frozenset (and on the
-    reducer-skip + classification behavior exercised by the sibling tests)
-    keeps this test's intent — these stay local to the mission's lifecycle
-    surface — while being robust to the events package adding canonical models.
-    """
-    from specify_cli.status.lifecycle import _POST_MISSION_EVENT_TYPES
-
-    # The CLI's own post-mission classification set is the local-only authority.
-    assert MISSION_REOPENED in _POST_MISSION_EVENT_TYPES
-    assert FOLLOW_UP_RECORDED in _POST_MISSION_EVENT_TYPES
-    # And it is exactly these two types (a third type silently joining the set
-    # would change the local classification surface and must be deliberate).
-    assert sorted(_POST_MISSION_EVENT_TYPES) == sorted({MISSION_REOPENED, FOLLOW_UP_RECORDED})
-
-
-def test_events_round_trip_as_reducer_skipped(tmp_path: Path) -> None:
-    feature_dir = _merged_mission(tmp_path, merged_at="2026-04-03T10:00:00+00:00")
-    wp_events_before = len(read_events(feature_dir))
-
-    emit_mission_reopened(
-        feature_dir,
-        mission_id=MISSION_ID,
-        mission_slug=feature_dir.name,
-        reason="reopen",
-        reopened_by="claude",
+def test_renderer_reopen_without_reason_omits_suffix() -> None:
+    """A re-open row with an empty reason (rows from before #6438) renders without the separator."""
+    lines = format_post_mission_events(
+        [{"event_type": MISSION_REOPENED, "payload": {"reason": "", "reopened_by": "operator", "reopened_at": "2026-05-04T10:00:00+00:00"}}]
     )
-    emit_follow_up_recorded(
-        feature_dir,
-        mission_id=MISSION_ID,
-        mission_slug=feature_dir.name,
-        follow_up_type="commit",
-        commit_sha="d" * 40,
-        recorded_by="claude",
-    )
-
-    # read_events (the WP reducer reader) skips the two lifecycle events.
-    assert len(read_events(feature_dir)) == wp_events_before
-
-
-# ---------------------------------------------------------------------------
-# T009: format_post_mission_events renderer (views.py)
-# ---------------------------------------------------------------------------
-
-
-def _canonical_post_mission_events(
-    tmp_path: Path,
-) -> tuple[list[dict[str, Any]], Path]:
-    """Emit one reopen + one commit follow-up via the canonical helpers and
-    return the persisted envelopes (renderer input) + the feature_dir."""
-    feature_dir = tmp_path / "kitty-specs" / "090-render"
-    _write_meta(feature_dir, merged_at="2026-04-03T10:00:00+00:00")
-    emit_mission_reopened(
-        feature_dir,
-        mission_id=MISSION_ID,
-        mission_slug=feature_dir.name,
-        reason="critical regression",
-        reopened_by="operator",
-        reopened_at="2026-05-01T10:00:00+00:00",
-    )
-    emit_follow_up_recorded(
-        feature_dir,
-        mission_id=MISSION_ID,
-        mission_slug=feature_dir.name,
-        follow_up_type="commit",
-        commit_sha="e" * 40,
-        recorded_by="claude",
-        recorded_at="2026-05-02T10:00:00+00:00",
-    )
-    events = read_lifecycle_events(mission_event_log_path(feature_dir))
-    return events, feature_dir
+    assert lines == ["re-opened by operator (2026-05-04T10:00:00+00:00)"]
 
 
 def test_renderer_empty_list_returns_empty() -> None:
@@ -458,8 +254,8 @@ def test_renderer_empty_list_returns_empty() -> None:
     assert format_post_mission_events(()) == []
 
 
-def test_renderer_renders_reopen_line(tmp_path: Path) -> None:
-    events, _ = _canonical_post_mission_events(tmp_path)
+def test_renderer_renders_reopen_line(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
+    events = _canonical_post_mission_events(tmp_path, predetermined_ledger)
     reopen_events = [e for e in events if e["event_type"] == MISSION_REOPENED]
     lines = format_post_mission_events(reopen_events)
     assert len(lines) == 1
@@ -470,8 +266,8 @@ def test_renderer_renders_reopen_line(tmp_path: Path) -> None:
     assert "2026-05-01T10:00:00+00:00" in line
 
 
-def test_renderer_renders_follow_up_commit_line(tmp_path: Path) -> None:
-    events, _ = _canonical_post_mission_events(tmp_path)
+def test_renderer_renders_follow_up_commit_line(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
+    events = _canonical_post_mission_events(tmp_path, predetermined_ledger)
     follow_events = [e for e in events if e["event_type"] == FOLLOW_UP_RECORDED]
     lines = format_post_mission_events(follow_events)
     assert len(lines) == 1
@@ -481,58 +277,12 @@ def test_renderer_renders_follow_up_commit_line(tmp_path: Path) -> None:
     assert "2026-05-02T10:00:00+00:00" in line
 
 
-def test_renderer_renders_follow_up_pr_line(tmp_path: Path) -> None:
-    feature_dir = tmp_path / "kitty-specs" / "091-render-pr"
-    _write_meta(feature_dir, merged_at="2026-04-03T10:00:00+00:00")
-    emit_follow_up_recorded(
-        feature_dir,
-        mission_id=MISSION_ID,
-        mission_slug=feature_dir.name,
-        follow_up_type="pr",
-        pr_number=99,
-        recorded_by="renata",
-        recorded_at="2026-05-03T10:00:00+00:00",
-    )
-    events = read_lifecycle_events(mission_event_log_path(feature_dir))
-    lines = format_post_mission_events(events)
-    assert lines == ["follow-up PR #99 by renata (2026-05-03T10:00:00+00:00)"]
-
-
-def test_renderer_renders_reopen_and_follow_up_together(tmp_path: Path) -> None:
-    events, _ = _canonical_post_mission_events(tmp_path)
+def test_renderer_renders_reopen_and_follow_up_together(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
+    events = _canonical_post_mission_events(tmp_path, predetermined_ledger)
     lines = format_post_mission_events(events)
     assert len(lines) == 2
     assert any(line.startswith("re-opened by operator") for line in lines)
     assert any(line.startswith("follow-up commit") for line in lines)
-
-
-def test_renderer_reopen_without_reason_omits_suffix(tmp_path: Path) -> None:
-    feature_dir = tmp_path / "kitty-specs" / "092-no-reason"
-    _write_meta(feature_dir, merged_at="2026-04-03T10:00:00+00:00")
-    # A pre-#6438 ledger line. `emit_mission_reopened` now builds
-    # `MissionReopenedPayload`, whose `reason` is non-empty by contract, so the
-    # emitter can no longer produce this shape; historical rows are never
-    # rewritten and the renderer must still handle them. The row is therefore
-    # appended through the same public primitive the emitter uses.
-    le.append_lifecycle_event(
-        mission_event_log_path(feature_dir),
-        MISSION_REOPENED,
-        {
-            "mission_id": MISSION_ID,
-            "mission_slug": feature_dir.name,
-            "reason": "",
-            "reopened_by": "operator",
-            "reopened_at": "2026-05-04T10:00:00+00:00",
-            "cleared_merge": None,
-        },
-        aggregate_id=MISSION_ID,
-        aggregate_type="Mission",
-    )
-    events = read_lifecycle_events(mission_event_log_path(feature_dir))
-    lines = format_post_mission_events(events)
-    assert lines == ["re-opened by operator (2026-05-04T10:00:00+00:00)"]
-    # No trailing " — " em-dash separator when reason is empty.
-    assert "—" not in lines[0]
 
 
 def test_renderer_skips_non_dict_and_non_dict_payload_entries() -> None:
@@ -548,7 +298,7 @@ def test_renderer_skips_non_dict_and_non_dict_payload_entries() -> None:
         # canonical-event-exempt(exception-flow): payload=None is a malformed shape the canonical emit path never produces; exercises the views.py coerce guard
         {
             "event_type": MISSION_REOPENED,
-            "timestamp": "2026-05-05T10:00:00+00:00",
+            "at": "2026-05-05T10:00:00+00:00",
             "payload": None,  # non-dict payload → coerced to {}
         },
     ]
@@ -561,22 +311,13 @@ def test_renderer_skips_non_dict_and_non_dict_payload_entries() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_iso_str_to_datetime_parses_and_passes_through_none() -> None:
-    from specify_cli.status.lifecycle_events import _iso_str_to_datetime
-
-    assert _iso_str_to_datetime(None) is None
-    parsed = _iso_str_to_datetime("2026-05-06T10:00:00+00:00")
-    assert parsed is not None
-    assert parsed == datetime(2026, 5, 6, 10, 0, tzinfo=UTC)
-
-
 def test_follow_up_commit_without_sha_raises(tmp_path: Path) -> None:
     feature_dir = tmp_path / "kitty-specs" / "093-bad-commit"
     feature_dir.mkdir(parents=True, exist_ok=True)
     with pytest.raises(ValueError, match="commit_sha is required"):
         emit_follow_up_recorded(
             feature_dir,
-            mission_id=MISSION_ID,
+            tmp_path,
             mission_slug=feature_dir.name,
             follow_up_type="commit",
             commit_sha=None,
@@ -590,7 +331,7 @@ def test_follow_up_pr_without_number_raises(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="pr_number is required"):
         emit_follow_up_recorded(
             feature_dir,
-            mission_id=MISSION_ID,
+            tmp_path,
             mission_slug=feature_dir.name,
             follow_up_type="pr",
             pr_number=None,
@@ -604,26 +345,11 @@ def test_follow_up_unknown_type_raises(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="follow_up_type must be 'commit' or 'pr'"):
         emit_follow_up_recorded(
             feature_dir,
-            mission_id=MISSION_ID,
+            tmp_path,
             mission_slug=feature_dir.name,
             follow_up_type="tag",
             recorded_by="claude",
         )
-
-
-def test_latest_event_time_falls_back_to_envelope_timestamp() -> None:
-    # lifecycle._latest_event_time: when the payload carries neither
-    # reopened_at nor recorded_at, the envelope ``timestamp`` is used.
-    from specify_cli.status.lifecycle import _latest_event_time
-
-    # canonical-event-exempt(exception-flow): payload omits reopened_at (the emit path always sets it) to force the envelope-timestamp fallback in lifecycle
-    event = {
-        "event_type": MISSION_REOPENED,
-        "timestamp": "2026-05-07T10:00:00+00:00",
-        "payload": {"reopened_by": "operator"},  # no reopened_at
-    }
-    parsed = _latest_event_time(event)
-    assert parsed == datetime(2026, 5, 7, 10, 0, tzinfo=UTC)
 
 
 def test_derive_from_lane_returns_genesis_when_wp_state_lacks_lane(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

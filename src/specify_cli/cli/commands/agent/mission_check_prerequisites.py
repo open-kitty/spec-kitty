@@ -21,7 +21,6 @@ regression net.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Annotated, Any, cast
 
@@ -29,7 +28,6 @@ from specify_cli.cli.console import console
 import typer
 
 from mission_runtime import ActionContextError, OwnedCheckout, OwnedRefusalCode
-from spec_kitty_events import MISSION_CREATED
 from specify_cli.cli.commands._owned_checkout import (
     OwnedCheckoutOption,
     emit_owned_refusal,
@@ -71,8 +69,8 @@ _RESUME_REQUIRED_META_FIELDS = (
     "created_at",
 )
 
+#: The ``MissionCreated`` payload fields that must agree with ``meta.json`` (the row is addressed by its ``mission_id``).
 _MISSION_CREATED_SNAPSHOT_FIELDS = (
-    "mission_id",
     "mission_slug",
     "mission_number",
     "mission_type",
@@ -104,31 +102,6 @@ def _is_timezone_aware_iso8601(value: object) -> bool:
         return parse_iso(value.replace("Z", "+00:00")).utcoffset() is not None
     except (TypeError, ValueError):
         return False
-
-
-def _is_rewritten_envelope(created: dict[str, Any]) -> bool:
-    """A ``MissionCreated`` row the retired envelope migration rewrote stays resumable (#8095)."""
-    from specify_cli.status import is_rewritten_lifecycle_envelope
-
-    return bool(is_rewritten_lifecycle_envelope(created))
-
-
-def _mission_created_envelope_problems(created: dict[str, Any]) -> list[str]:
-    from spec_kitty_events import normalize_event_id
-
-    problems: list[str] = []
-    event_id = created.get("event_id")
-    try:
-        if not isinstance(event_id, str):
-            raise ValueError
-        normalize_event_id(event_id)
-    except (TypeError, ValueError):
-        problems.append("MissionCreated envelope event_id is not a valid ULID or UUID")
-    if created.get("schema_version") != "5.0.0" and not _is_rewritten_envelope(created):
-        problems.append("MissionCreated envelope schema_version is not canonical local version '5.0.0'")
-    if not _is_timezone_aware_iso8601(created.get("timestamp")):
-        problems.append("MissionCreated envelope timestamp is not a timezone-aware ISO-8601 timestamp")
-    return problems
 
 
 def _matching_resume_probe_dirs(repo_root: Path, handle: str) -> list[Path]:
@@ -240,99 +213,45 @@ def _resume_meta_problems(meta: dict[str, Any], feature_dir: Path) -> list[str]:
     return problems
 
 
-def _status_events_log_path(repo_root: Path, feature_dir: Path, meta: dict[str, Any]) -> tuple[Path | None, str | None]:
-    """Resolve the ``status.events.jsonl`` path for *feature_dir*, honoring coordination routing.
+def _mission_created_rows(repo_root: Path, mission_id: str) -> tuple[list[Any], str | None]:
+    """The Mission's served ``MissionCreated`` rows, or a problem naming why the ledger could not be read."""
+    from specify_cli.status import CoreReadCode, MissionRowType, StatusReadRefused, mission_history
 
-    Out-of-map edit (declared, coord-artifact-single-home-01M3V4BE WP06,
-    review cycle 1 B1): :func:`_mission_created_snapshot_problems` previously
-    hard-coded ``feature_dir / "status.events.jsonl"``, which only ever names
-    the PRIMARY checkout. For a coordination-routed Mission (``coord`` /
-    ``lanes_with_coord``), ``MissionCreated``/``SpecifyStarted`` live on the
-    coordination surface from birth (T031, #5440) instead -- this resolves
-    through the SAME production read authority
-    (``placement_seam(...).read_dir(STATUS_STATE)``) every other status read
-    uses, never a second, parallel hard-coded path. A non-coordination
-    topology (no ``coordination_branch`` in ``meta.json``) keeps the
-    unchanged ``feature_dir``-relative path (C-008).
-
-    Returns ``(None, <problem message>)`` instead of raising on any
-    resolution failure -- this diagnostic probe must always return a report,
-    never crash the whole ``check-prerequisites`` command.
-
-    N2 (review cycle 2): when the coordination worktree is UNMATERIALIZED
-    (for example a fresh clone that only carries the coordination branch
-    ref, never checked out as a worktree), ``read_dir`` resolves to the
-    PRIMARY dir instead -- there is no live coordination worktree to read
-    from yet. The status log genuinely does not exist there for a
-    coordination-routed Mission, so the resume probe reports ``malformed``
-    rather than ``found``. That is acceptable: this probe exists to detect a
-    resumable FAILED create, and an unmaterialized coordination worktree on
-    an otherwise-complete Mission record is itself a signal worth surfacing,
-    not a false positive to suppress.
-    """
-    coordination_branch = meta.get("coordination_branch")
-    if not coordination_branch:
-        return feature_dir / "status.events.jsonl", None
     try:
-        from mission_runtime import MissionArtifactKind, placement_seam
-
-        status_dir = placement_seam(repo_root, feature_dir.name).read_dir(MissionArtifactKind.STATUS_STATE)
-    except Exception as exc:  # diagnostic probe must report, never crash (BLE is not an enabled rule here, N1)
-        return None, f"status.events.jsonl location could not be resolved: {exc}"
-    return status_dir / "status.events.jsonl", None
+        history = mission_history(repo_root, mission_id, [MissionRowType.MISSION_CREATED])
+    except StatusReadRefused as refusal:
+        if refusal.code is CoreReadCode.LEDGER_NOT_FOUND:
+            return [], "the Mission has no ledger: MissionCreated was never recorded"
+        return [], f"the Mission's ledger could not be read: {refusal}"
+    rows = [item.row.actual_instance for item in history.rows]
+    return [row for row in rows if str(getattr(row.event_type, "value", row.event_type)) == MissionRowType.MISSION_CREATED.value], None
 
 
 def _mission_created_snapshot_problems(
     repo_root: Path,
-    feature_dir: Path,
     meta: dict[str, Any],
 ) -> list[str]:
-    """Validate the one canonical MissionCreated event against ``meta.json``."""
-    event_log, resolution_problem = _status_events_log_path(repo_root, feature_dir, meta)
-    if resolution_problem is not None:
-        return [resolution_problem]
-    assert event_log is not None
-    if not event_log.is_file():
-        return ["status.events.jsonl is missing"]
+    """The resume guarantee: the Mission's ledger exists and its one ``MissionCreated`` agrees with ``meta.json``.
 
-    try:
-        rows = [json.loads(line) for line in event_log.read_text(encoding="utf-8").splitlines() if line.strip()]
-    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
-        return [f"status.events.jsonl is unreadable or malformed: {exc}"]
-    if any(not isinstance(row, dict) for row in rows):
-        return ["status.events.jsonl contains a non-object event"]
-
-    created_rows = [row for row in rows if row.get("event_type") == MISSION_CREATED]
+    Read through the Events services (addressed by ``meta.json``'s ``mission_id``). The row's form is the
+    service's to validate; Core checks only that there is exactly one, that it was recorded with no work
+    packages, and that its payload fields equal the creation metadata.
+    """
+    mission_id = meta.get("mission_id")
+    if not isinstance(mission_id, str) or not mission_id:
+        return ["meta.json names no mission_id, so the Mission's ledger cannot be read"]
+    created_rows, problem = _mission_created_rows(repo_root, mission_id)
+    if problem is not None:
+        return [problem]
     if len(created_rows) != 1:
         return [f"expected exactly one MissionCreated event, found {len(created_rows)}"]
-    payload = created_rows[0].get("payload")
-    if not isinstance(payload, dict):
-        return ["MissionCreated payload is missing or not an object"]
-
+    payload = created_rows[0].payload
     problems: list[str] = []
-    try:
-        from spec_kitty_events.conformance import validate_event
-
-        conformance = validate_event(payload, MISSION_CREATED, strict=True)
-        violations = [f"{violation.field}: {violation.message}" for violation in conformance.model_violations] + [
-            f"{violation.json_path}: {violation.message}" for violation in conformance.schema_violations
-        ]
-        if violations:
-            problems.append("MissionCreated payload fails canonical schema: " + "; ".join(violations))
-    except Exception as exc:  # noqa: BLE001 - malformed external-contract payload
-        problems.append(f"MissionCreated payload validation failed: {exc}")
-
-    created = created_rows[0]
-    if created.get("aggregate_id") != meta.get("mission_id"):
-        problems.append("MissionCreated aggregate_id disagrees with meta.json mission_id")
-    if created.get("aggregate_type") != "Mission" and not _is_rewritten_envelope(created):
-        problems.append("MissionCreated aggregate_type is not 'Mission'")
-    problems.extend(_mission_created_envelope_problems(created))
-    if payload.get("wp_count") != 0:
+    if payload.wp_count != 0:
         problems.append("MissionCreated wp_count must be zero at creation")
     for field in _MISSION_CREATED_SNAPSHOT_FIELDS:
         expected = None if field == "mission_number" else meta.get(field)
-        if payload.get(field) != expected:
+        if getattr(payload, field, None) != expected:
             problems.append(f"MissionCreated field {field!r} disagrees with canonical creation metadata")
     return problems
 
@@ -412,7 +331,7 @@ def _build_resume_probe_payload(repo_root: Path, handle: str) -> dict[str, objec
 
     if not spec_file.is_file():
         invalid.append("spec.md is missing")
-    invalid.extend(_mission_created_snapshot_problems(repo_root, feature_dir, meta))
+    invalid.extend(_mission_created_snapshot_problems(repo_root, meta))
 
     if invalid:
         return {

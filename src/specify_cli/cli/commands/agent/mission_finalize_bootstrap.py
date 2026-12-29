@@ -24,7 +24,6 @@ from typing import TYPE_CHECKING, cast
 import typer
 
 from kernel._safe_re import re
-from mission_runtime import MissionArtifactKind
 from mission_runtime import MissionTopology
 from mission_runtime import OwnedCheckout
 from kernel.atomic import atomic_write
@@ -959,40 +958,22 @@ def _emit_local_canonical_events(
     json_output: bool,
     owned: OwnedCheckout | None = None,
 ) -> None:
-    """Phase: persist local WPCreated + TasksCompleted before bootstrap seeding.
+    """Phase: record WPCreated per work package, then TasksCompleted, on the Mission's ledger.
 
-    ``owned`` (item 6): when a fact is held, WPCreated and TasksCompleted are written against
-    ``owned.repository_root`` directly instead of re-deriving R from the log
-    path (``get_main_repo_root`` walk) after the fact was minted.
-
-    WP15/T080 (FR-003): the write directory is resolved through
-    ``PlacementSeam.write_dir(STATUS_STATE)`` — the single write-location
-    authority — so these two lifecycle events land in the SAME coordination
-    log ``move-task`` later appends to, never forked into a second copy under
-    the repository-root checkout's ``planning_dir``. ``planning_dir`` stays
-    the anchor for the PRIMARY-partition reads below (the WP task-file glob,
-    the ``tasks.md`` existence check) — only the WRITE target moves.
-
-    WP15 cycle 2 (B3, HIGH, FR-003a): ``write_dir`` is resolved OUTSIDE the
-    best-effort ``try`` below and its exceptions are NEVER caught here. A
-    named write-location refusal (a deleted or remote-only coordination
-    branch, a seed fork, a held status lock) must fail finalize closed with
-    the refusal's own recovery hint, in both text and JSON mode -- not
-    report ``result: success`` while WPCreated/TasksCompleted were written
-    nowhere. The best-effort ``except Exception`` below stays scoped to the
-    ACTUAL emission calls, which were always non-blocking by design (a
-    genuinely unexpected emission failure, e.g. a malformed WP dict, still
-    degrades to a console warning rather than aborting finalize).
+    *planning_dir* is the Mission's PRIMARY directory: its ``meta.json`` addresses the ledger and its
+    recorded definition names the rows'. An owned run reaches the services for ``owned.repository_root``.
+    Rows the ledger already holds are not recorded again; the missing ones are one write.
+    The write is non-blocking by design: a failure degrades to a console warning rather than
+    aborting finalize, as before.
     """
 
     from specify_cli.cli.commands.agent import mission_finalize as _mf
 
-    from mission_runtime import placement_seam
-
-    status_write_dir = placement_seam(repo_root, mission_slug, owned=owned).write_dir(MissionArtifactKind.STATUS_STATE).path
+    lifecycle_root = owned.repository_root if owned else repo_root
     try:
-        from specify_cli.status import TASKS_COMPLETED, emit_artifact_phase, emit_wp_created_local
+        from specify_cli.status import TASKS_COMPLETED, artifact_phase_fact, record_lifecycle_facts_once, wp_created_fact
 
+        facts = []
         for wp in work_packages:
             wp_id = str(wp["id"])
             wp_path: str | None = None
@@ -1002,15 +983,15 @@ def _emit_local_canonical_events(
                     wp_path = str(candidate.relative_to(repo_root))
             except Exception:  # noqa: BLE001 — best-effort path resolution
                 wp_path = None
-            emit_wp_created_local(
-                status_write_dir,
-                mission_slug=mission_slug,
-                wp_id=wp_id,
-                wp_title=str(wp.get("title") or wp_id),
-                wp_path=wp_path,
-                depends_on=list(cast(list[str], wp.get("dependencies") or [])),
-                actor=FINALIZE_TASKS_COMMAND_NAME,
-                repo_root=owned.repository_root if owned else None,
+            facts.append(
+                wp_created_fact(
+                    mission_slug=mission_slug,
+                    wp_id=wp_id,
+                    wp_title=str(wp.get("title") or wp_id),
+                    wp_path=wp_path,
+                    depends_on=list(cast(list[str], wp.get("dependencies") or [])),
+                    actor=FINALIZE_TASKS_COMMAND_NAME,
+                )
             )
 
         tasks_artifact = planning_dir / TASKS_MD_FILENAME
@@ -1020,15 +1001,20 @@ def _emit_local_canonical_events(
                 tasks_artifact_rel = str(tasks_artifact.relative_to(repo_root))
             except ValueError:
                 tasks_artifact_rel = str(tasks_artifact)
-        emit_artifact_phase(
-            status_write_dir,
-            event_type=TASKS_COMPLETED,
-            mission_slug=mission_slug,
-            actor=FINALIZE_TASKS_COMMAND_NAME,
-            artifact_path=tasks_artifact_rel or TASKS_MD_FILENAME,
-            wp_count=len(work_packages),
-            repo_root=owned.repository_root if owned else None,
+        facts.append(
+            artifact_phase_fact(
+                TASKS_COMPLETED,
+                mission_slug=mission_slug,
+                actor=FINALIZE_TASKS_COMMAND_NAME,
+                artifact_path=tasks_artifact_rel or TASKS_MD_FILENAME,
+                wp_count=len(work_packages),
+            )
         )
+        record_lifecycle_facts_once(planning_dir, lifecycle_root, facts, actor=FINALIZE_TASKS_COMMAND_NAME)
     except Exception as local_wp_exc:  # noqa: BLE001 — non-blocking emission
+        from specify_cli.status import is_missing_ledger_refusal
+
+        if is_missing_ledger_refusal(local_wp_exc):
+            raise
         if not json_output:
-            _mf.console.print(f"[yellow]Warning:[/yellow] Local canonical WPCreated/TasksCompleted persistence failed: {local_wp_exc}")
+            _mf.console.print(f"[yellow]Warning:[/yellow] WPCreated/TasksCompleted were not recorded: {local_wp_exc}")

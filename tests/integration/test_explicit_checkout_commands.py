@@ -22,6 +22,7 @@ from specify_cli.lanes.persistence import read_lanes_json
 from specify_cli.status.models import Lane, StatusEvent
 from specify_cli.workspace.context import clear_workspace_resolution_caches
 from tests._support.mission_definition import record_mission_type
+from tests._support.served_rows import state_created_ledger
 from tests._support.status_seed import seed_status_event
 from tests.status.test_transition_request_owned import claim_counter
 
@@ -109,6 +110,7 @@ def checkouts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Pa
         encoding="utf-8",
     )
     record_mission_type(mission)
+    state_created_ledger(MID)
     git(owned, "add", ".")
     git(owned, "commit", "-qm", "owned mission")
     monkeypatch.chdir(owned)

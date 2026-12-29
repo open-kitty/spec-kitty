@@ -618,8 +618,10 @@ class TestExactlyOneOwnershipValidation:
             encoding="utf-8",
         )
         from tests._support.mission_definition import record_mission_type
+        from tests._support.served_rows import state_created_ledger
 
         record_mission_type(mission_dir, "software-dev")
+        state_created_ledger("01M2D999000000000000000001")
         (mission_dir / "spec.md").write_text(
             "# Spec\n\n## Functional Requirements\n| ID | Requirement | Acceptance Criteria | Status |\n"
             "|---|---|---|---|\n| FR-001 | Control | Correct path | proposed |\n",

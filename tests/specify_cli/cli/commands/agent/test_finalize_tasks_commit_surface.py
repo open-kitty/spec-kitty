@@ -34,6 +34,8 @@ from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
+
+from tests._support.ledger_harness import PredeterminedLedger
 import typer
 
 from mission_runtime import MissionArtifactKind, MissionTopology, resolve_placement_only
@@ -337,12 +339,12 @@ def _errors(emitted: list[dict[str, object]]) -> list[str]:
 
 
 @pytest.mark.parametrize("topology", COORD_TOPOLOGIES)
-def test_finalize_lifecycle_events_share_the_move_task_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, topology: MissionTopology) -> None:
-    """US2.2: finalize's WPCreated/TasksCompleted land in the SAME coordination
-    log ``move-task`` later appends to — never a second copy in the
-    repository-root checkout. Red at base: ``_emit_local_canonical_events``
-    writes into ``planning_dir`` (the repository-root checkout), so the two
-    event kinds fork into two different logs.
+def test_finalize_lifecycle_events_share_the_move_task_log(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, topology: MissionTopology, predetermined_ledger: PredeterminedLedger
+) -> None:
+    """US2.2: finalize's WPCreated/TasksCompleted go to the Mission's ledger (the write seam), never
+    to a local log: no row in the repository-root checkout, and the coordination log ``move-task``
+    appends to keeps only work-package rows.
     """
     coord = make_coord_mission(tmp_path, topology, slug="wp15-us22")
     _write_coord_finalize_fixture(coord)
@@ -360,13 +362,11 @@ def test_finalize_lifecycle_events_share_the_move_task_log(tmp_path: Path, monke
     success = _success_payload(emitted)
     assert success["bootstrap"]["newly_seeded"] >= 1
 
+    sent = [str(row.actual_instance.event_type) for _what, _mission, request, _key in predetermined_ledger.writes for row in request.rows]
+    assert {"WPCreated", "TasksCompleted"} <= set(sent), sent
     coord_log = coord.coord_mission_dir / "status.events.jsonl"
-    assert coord_log.exists(), "finalize's lifecycle events must land in the coordination Mission dir"
     coord_rows = [json.loads(line) for line in coord_log.read_text(encoding="utf-8").splitlines() if line.strip()]
-    coord_event_types = {row.get("event_type") for row in coord_rows}
-    assert "WPCreated" in coord_event_types or any("WPCreated" in str(row) for row in coord_rows), (
-        f"WPCreated must be recorded in the coordination log; rows={coord_rows}"
-    )
+    assert not [row for row in coord_rows if row.get("event_type")], f"no lifecycle row is written to the coordination log; rows={coord_rows}"
 
     root_rows_after = root_log.read_text(encoding="utf-8") if root_log.exists() else None
     assert root_rows_after == root_rows_before, (
@@ -1263,32 +1263,10 @@ def test_commit_finalize_artifacts_raises_named_error_when_owned_candidate_escap
 
 
 # ---------------------------------------------------------------------------
-# B3 independence (fold, cycle 3): the two end-to-end B3 tests above
-# (remote-only coordination branch, coord-seed-fork-refused) make EVERY
-# ``write_dir`` call for this Mission raise, so they cannot tell which of
-# ``_emit_local_canonical_events`` and ``_emit_tasks_started`` actually
-# caught the refusal -- swallowing either call site ALONE survives them
-# (masked by the other site failing closed first); only swallowing BOTH is
-# killed. These two tests drive each function DIRECTLY and in isolation, so
-# each is sensitive to its OWN call site reverting to a swallowed refusal,
-# independent of the other.
+# B3 independence: ``_emit_tasks_started``'s own ``write_dir`` call must
+# propagate a refusal, driven directly and in isolation. (``_emit_local_canonical_events``
+# resolves no write location any more: its rows go to the Events services, WP15.)
 # ---------------------------------------------------------------------------
-
-
-def test_emit_local_canonical_events_propagates_a_write_dir_refusal(tmp_path: Path) -> None:
-    """``_emit_local_canonical_events``'s OWN ``write_dir`` call must propagate
-    a refusal -- in isolation, never relying on ``_emit_tasks_started``
-    having already failed closed first.
-    """
-    from specify_cli.cli.commands.agent.mission_finalize import _emit_local_canonical_events
-
-    mock_seam = MagicMock()
-    mock_seam.write_dir.side_effect = RuntimeError("COORDINATION_WORKTREE_UNMATERIALIZED (fixture)")
-    planning_dir = tmp_path / "kitty-specs" / "fixture"
-    planning_dir.mkdir(parents=True)
-
-    with patch("mission_runtime.placement_seam", return_value=mock_seam), pytest.raises(RuntimeError, match="COORDINATION_WORKTREE_UNMATERIALIZED"):
-        _emit_local_canonical_events(planning_dir, "fixture", tmp_path, [], json_output=True, owned=None)
 
 
 def test_emit_tasks_started_propagates_a_write_dir_refusal(tmp_path: Path) -> None:
@@ -1296,13 +1274,13 @@ def test_emit_tasks_started_propagates_a_write_dir_refusal(tmp_path: Path) -> No
     refusal -- in isolation, never relying on ``_emit_local_canonical_events``
     having already failed closed first.
     """
-    from specify_cli.cli.commands.agent.mission_finalize import _BootstrapState, _emit_tasks_started
+    from specify_cli.cli.commands.agent.mission_finalize import _emit_tasks_started
 
     mock_seam = MagicMock()
     mock_seam.write_dir.side_effect = RuntimeError("COORDINATION_WORKTREE_UNMATERIALIZED (fixture)")
 
     with patch("mission_runtime.placement_seam", return_value=mock_seam), pytest.raises(RuntimeError, match="COORDINATION_WORKTREE_UNMATERIALIZED"):
-        _emit_tasks_started("fixture", _BootstrapState(), validate_only=False, repo_root=tmp_path, owned=None)
+        _emit_tasks_started("fixture", validate_only=False, repo_root=tmp_path, owned=None)
 
 
 # ---------------------------------------------------------------------------

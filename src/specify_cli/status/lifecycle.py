@@ -16,10 +16,7 @@ from kernel.clock import UTC, Clock, DEFAULT_CLOCK, datetime, from_epoch, parse_
 from specify_cli.mission_metadata import resolve_mission_identity
 from specify_cli.status.lifecycle_events import (
     FOLLOW_UP_RECORDED,
-    POST_MISSION_LIFECYCLE_EVENT_TYPES,
     MISSION_REOPENED,
-    mission_event_log_path,
-    read_lifecycle_events,
 )
 from specify_cli.status.models import NON_DISPLAY_LANES, Lane, StatusSnapshot
 from specify_cli.status.progress import compute_weighted_progress
@@ -68,8 +65,8 @@ class MissionLifecycleResult:
     # ``None`` only for pre-3.1.1 missions without a mission_id.
     mission_id: str | None = None
     # Post-mission lifecycle facts (WP01 / FR-002). ``post_mission_events`` holds
-    # the ``MissionReopened`` + ``FollowUpRecorded`` envelopes sorted by
-    # ``(timestamp, event_id)`` so the serialized result stays byte-stable; rendered
+    # the ``MissionReopened`` + ``FollowUpRecorded`` rows in record order, as
+    # ``{event_id, event_type, at, payload}`` (:class:`PostMissionRow`); rendered
     # by ``status/views.py`` (WP02). ``last_follow_up_at`` is the timestamp of the
     # most recent ``FollowUpRecorded`` event (None when there are none).
     post_mission_events: tuple[dict[str, Any], ...] = ()
@@ -155,61 +152,78 @@ def _derive_last_transition_at(snapshot: StatusSnapshot) -> datetime | None:
     return _parse_dt(snapshot.materialized_at)
 
 
-# Alias the single public owner of the post-mission membership rather than
-# re-declaring it.
-_POST_MISSION_EVENT_TYPES = POST_MISSION_LIFECYCLE_EVENT_TYPES
+@dataclass(frozen=True)
+class PostMissionRow:
+    """One served ``MissionReopened`` / ``FollowUpRecorded`` row: its ``event_id``, type, ``at`` and typed payload."""
+
+    event_id: str
+    event_type: str
+    at: str
+    payload: Any
+
+    def to_dict(self) -> dict[str, Any]:
+        payload = self.payload.to_dict() if hasattr(self.payload, "to_dict") else self.payload
+        return {"event_id": self.event_id, "event_type": self.event_type, "at": self.at, "payload": payload}
 
 
-def _event_sort_key(event: dict[str, Any]) -> tuple[str, str]:
-    """Stable ordering key ``(timestamp, event_id)`` for post-mission events.
+def served_lifecycle_rows(feature_dir: Path, event_types: tuple[str, ...], repo_root: Path | None = None) -> tuple[PostMissionRow, ...]:
+    """The Mission's lifecycle rows of *event_types*, in record order, read through the Events services.
 
-    Sorting on these fields (rather than file order) keeps the serialized result
-    byte-stable regardless of read order (research.md R-A2).
+    Addressed by ``meta.json``'s ``mission_id``; *repo_root* is any checkout of the repository
+    (default: the checkout holding ``kitty-specs/<mission>``). A Mission with no ``mission_id``, or
+    whose ledger the service does not hold (``MISSION_LEDGER_NOT_FOUND``: a Mission created before its
+    lifecycle rows moved to the services), has none. Any other refusal propagates.
     """
-    timestamp = event.get("timestamp")
-    event_id = event.get("event_id")
-    return (
-        timestamp if isinstance(timestamp, str) else "",
-        event_id if isinstance(event_id, str) else "",
-    )
+    from specify_cli.status.mission_rows import MissionRowType, mission_history
+    from specify_cli.status.read_client import CoreReadCode, StatusReadRefused
 
-
-def _collect_post_mission_events(feature_dir: Path) -> tuple[dict[str, Any], ...]:
-    """Return ``MissionReopened`` + ``FollowUpRecorded`` events, deterministically sorted."""
-    log_path = mission_event_log_path(feature_dir)
-    if not log_path.exists():
+    mission_id = resolve_mission_identity(feature_dir).mission_id
+    if not mission_id:
         return ()
-    relevant = [event for event in read_lifecycle_events(log_path) if event.get("event_type") in _POST_MISSION_EVENT_TYPES]
-    relevant.sort(key=_event_sort_key)
-    return tuple(relevant)
+    root = repo_root if repo_root is not None else feature_dir.parent.parent
+    try:
+        history = mission_history(root, mission_id, [MissionRowType(event_type) for event_type in event_types])
+    except StatusReadRefused as refusal:
+        if refusal.code is CoreReadCode.LEDGER_NOT_FOUND:
+            return ()
+        raise
+    rows: list[PostMissionRow] = []
+    for item in history.rows:
+        row = item.row.actual_instance
+        event_type = str(getattr(row.event_type, "value", row.event_type))
+        if event_type in event_types:
+            rows.append(PostMissionRow(event_id=str(item.event_id), event_type=event_type, at=str(row.at), payload=row.payload))
+    return tuple(rows)
 
 
-def _latest_event_time(event: dict[str, Any]) -> datetime | None:
-    """Best-effort event timestamp.
-
-    Prefers the typed payload timestamp (``reopened_at`` / ``recorded_at``) and
-    falls back to the envelope ``timestamp`` so historical events without a
-    payload time still order correctly.
-    """
-    payload = event.get("payload")
-    if isinstance(payload, dict):
-        for key in ("reopened_at", "recorded_at"):
-            parsed = _parse_dt(payload.get(key))
-            if parsed is not None:
-                return parsed
-    return _parse_dt(event.get("timestamp"))
+def post_mission_rows(feature_dir: Path, repo_root: Path | None = None) -> tuple[PostMissionRow, ...]:
+    """The Mission's ``MissionReopened`` and ``FollowUpRecorded`` rows, in record order (:func:`served_lifecycle_rows`)."""
+    return served_lifecycle_rows(feature_dir, (MISSION_REOPENED, FOLLOW_UP_RECORDED), repo_root)
 
 
-def _last_reopen_at(events: tuple[dict[str, Any], ...]) -> datetime | None:
-    times = [_latest_event_time(event) for event in events if event.get("event_type") == MISSION_REOPENED]
-    filtered = [t for t in times if t is not None]
-    return max(filtered) if filtered else None
+def reviewer_self_approvals(feature_dir: Path, repo_root: Path | None = None) -> tuple[Any, ...]:
+    """The payloads of the Mission's ``ReviewerSelfApproval`` rows, in record order (:func:`served_lifecycle_rows`)."""
+    from specify_cli.status.lifecycle_events import REVIEWER_SELF_APPROVAL
+
+    return tuple(row.payload for row in served_lifecycle_rows(feature_dir, (REVIEWER_SELF_APPROVAL,), repo_root))
 
 
-def _last_follow_up_at(events: tuple[dict[str, Any], ...]) -> datetime | None:
-    times = [_latest_event_time(event) for event in events if event.get("event_type") == FOLLOW_UP_RECORDED]
-    filtered = [t for t in times if t is not None]
-    return max(filtered) if filtered else None
+def _row_time(row: PostMissionRow) -> datetime | None:
+    """A re-open's ``reopened_at``, else the row's ``at``."""
+    return _parse_dt(getattr(row.payload, "reopened_at", None)) or _parse_dt(row.at)
+
+
+def _last_time_of(rows: tuple[PostMissionRow, ...], event_type: str) -> datetime | None:
+    times = [t for t in (_row_time(row) for row in rows if row.event_type == event_type) if t is not None]
+    return max(times) if times else None
+
+
+def _last_reopen_at(rows: tuple[PostMissionRow, ...]) -> datetime | None:
+    return _last_time_of(rows, MISSION_REOPENED)
+
+
+def _last_follow_up_at(rows: tuple[PostMissionRow, ...]) -> datetime | None:
+    return _last_time_of(rows, FOLLOW_UP_RECORDED)
 
 
 def merge_marker_at(meta: Mapping[str, object]) -> datetime | None:
@@ -329,7 +343,7 @@ def is_mission_merged(feature_dir: Path) -> bool:
     last_merge_at = _last_merge_marker_at(feature_dir)
     if last_merge_at is None:
         return False
-    last_reopen_at = _last_reopen_at(_collect_post_mission_events(feature_dir))
+    last_reopen_at = _last_reopen_at(post_mission_rows(feature_dir))
     return not _is_reopened(last_reopen_at=last_reopen_at, last_merge_at=last_merge_at)
 
 
@@ -423,7 +437,7 @@ def derive_mission_lifecycle(
         age_delta = now - last_activity_at
         age_days = max(0, int(age_delta / timedelta(days=1)))
 
-    post_mission_events = _collect_post_mission_events(feature_dir)
+    post_mission_events = post_mission_rows(feature_dir)
     last_reopen_at = _last_reopen_at(post_mission_events)
     last_follow_up_at = _last_follow_up_at(post_mission_events)
     last_merge_at = _last_merge_marker_at(feature_dir)
@@ -460,6 +474,6 @@ def derive_mission_lifecycle(
         review_wp_count=review_wp_count,
         terminal_wp_count=terminal_wp_count,
         has_event_log=has_event_log,
-        post_mission_events=post_mission_events,
+        post_mission_events=tuple(row.to_dict() for row in post_mission_events),
         last_follow_up_at=last_follow_up_at,
     )

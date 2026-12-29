@@ -15,9 +15,11 @@ from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.status import app
 from specify_cli.status.doctor import Category, Finding, Severity, run_doctor
-from specify_cli.status.lifecycle_events import MISSION_CREATED, REVIEWER_SELF_APPROVAL
+from specify_cli.status.lifecycle_events import MISSION_CREATED
 from specify_cli.status.reducer import SNAPSHOT_FILENAME, materialize_snapshot
 from specify_cli.status.store import EVENTS_FILENAME, StoreError, read_event_stream
+from tests._support.ledger_harness import PredeterminedLedger
+from tests._support.served_rows import serve_self_approvals
 
 pytestmark = pytest.mark.fast
 
@@ -310,12 +312,14 @@ def _add_independent_findings(mission: Path, monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr("specify_cli.git.sparse_checkout.scan_repo", lambda _root: active_report)
 
 
-def _install_late_read_failure(mission_dir: Path, monkeypatch: pytest.MonkeyPatch, which: str, error: Exception) -> int:
+#: A log reread exists only with a snapshot: drift replays the log through the typed and then the raw store reader.
+_with_snapshot = pytest.mark.parametrize("mission_dir", [True], ids=["snapshot"], indirect=True)
+_LATE_READS = {"typed-reread": 2, "raw-reread": 3}
+
+
+def _install_late_read_failure(mission_dir: Path, monkeypatch: pytest.MonkeyPatch, fail_at: int, error: Exception) -> None:
     """Fail a specific later text-open, not any unrelated path or binary read."""
     original_open = Path.open
-    has_snapshot = (mission_dir / SNAPSHOT_FILENAME).exists()
-    # With a snapshot drift replays through both typed and raw store readers.
-    fail_at = 4 if which == "review-read" and has_snapshot else 2
     reads = 0
 
     def scoped_open(path: Path, mode: str = "r", *args: Any, **kwargs: Any) -> IO[Any]:
@@ -327,15 +331,14 @@ def _install_late_read_failure(mission_dir: Path, monkeypatch: pytest.MonkeyPatc
         return original_open(path, mode, *args, **kwargs)
 
     monkeypatch.setattr(Path, "open", scoped_open)
-    return fail_at
 
 
-@pytest.fixture(params=["next-read", "review-read"])
+@pytest.fixture(params=_LATE_READS.values(), ids=_LATE_READS.keys())
 def late_read_failure(
     mission_dir: Path,
     request: pytest.FixtureRequest,
     monkeypatch: pytest.MonkeyPatch,
-) -> Callable[[Exception], int]:
+) -> Callable[[Exception], None]:
     return lambda error: _install_late_read_failure(mission_dir, monkeypatch, request.param, error)
 
 
@@ -348,10 +351,11 @@ def _late_read_error(kind: str, mission: Path) -> Exception:
     return errors[kind]
 
 
+@_with_snapshot
 @pytest.mark.parametrize("kind", ["unicode", "permission", "store"])
 def test_late_read_failure_discards_dependent_advice_and_keeps_independent_checks(
     mission_dir: Path,
-    late_read_failure: Callable[[Exception], int],
+    late_read_failure: Callable[[Exception], None],
     monkeypatch: pytest.MonkeyPatch,
     kind: str,
 ) -> None:
@@ -372,7 +376,7 @@ def test_late_read_failure_discards_dependent_advice_and_keeps_independent_check
         assert Category.STALE_CLAIM in categories
     assert _evidence(mission_dir) == before
     error = _late_read_error(kind, mission_dir)
-    assert late_read_failure(error) > 1
+    late_read_failure(error)
 
     result = run_doctor(mission_dir, SLUG, mission_dir.parents[1])
 
@@ -387,10 +391,11 @@ def test_late_read_failure_discards_dependent_advice_and_keeps_independent_check
     assert _evidence(mission_dir) == before
 
 
+@_with_snapshot
 @pytest.mark.parametrize("json_output", [False, True], ids=["text", "json"])
 def test_cli_reports_late_read_failure_without_partial_advice(
     mission_dir: Path,
-    late_read_failure: Callable[[Exception], int],
+    late_read_failure: Callable[[Exception], None],
     monkeypatch: pytest.MonkeyPatch,
     json_output: bool,
 ) -> None:
@@ -418,6 +423,7 @@ def test_cli_reports_late_read_failure_without_partial_advice(
         assert "materialization_drift" not in result.output and "wp_file_drift" not in result.output
 
 
+@_with_snapshot
 @pytest.mark.parametrize("source", ["log-early", "log-late", "non-log-oserror"])
 def test_unexpected_errors_are_not_reported_as_log_corruption(
     mission_dir: Path,
@@ -436,7 +442,7 @@ def test_unexpected_errors_are_not_reported_as_log_corruption(
         monkeypatch.setattr(Path, "read_text", scoped_read)
         error: Exception = RuntimeError("unexpected defect")
     elif source == "log-late":
-        _install_late_read_failure(mission_dir, monkeypatch, "review-read", RuntimeError("unexpected defect"))
+        _install_late_read_failure(mission_dir, monkeypatch, _LATE_READS["raw-reread"], RuntimeError("unexpected defect"))
         error = RuntimeError("unexpected defect")
     else:
         # An OSError from a worktree scan is not log corruption (as before #5924).
@@ -452,16 +458,10 @@ def test_unexpected_errors_are_not_reported_as_log_corruption(
     assert _evidence(mission_dir) == before
 
 
-def test_reviewer_self_approval_returns_after_authority_is_restored(mission_dir: Path) -> None:
-    lifecycle = {
-        "event_type": REVIEWER_SELF_APPROVAL,
-        "event_id": "01ARZ3NDEKTSV4RRFFQ69G5FAX",
-        "aggregate_id": "WP01",
-        "payload": {"wp_id": "WP01", "implementing_actor": "ivan", "intended_reviewer": "renata", "failure_reason": "reviewer_failed"},
-    }
-    valid = _valid_history() + (json.dumps(lifecycle) + "\n").encode()
+def test_reviewer_self_approval_returns_after_authority_is_restored(mission_dir: Path, predetermined_ledger: PredeterminedLedger) -> None:
+    approval = {"wp_id": "WP01", "implementing_actor": "ivan", "intended_reviewer": "renata", "failure_reason": "reviewer_failed"}
+    serve_self_approvals(predetermined_ledger, mission_dir, [approval])
     log = mission_dir / EVENTS_FILENAME
-    log.write_bytes(valid)
     before = _evidence(mission_dir)
     readable = run_doctor(mission_dir, SLUG, mission_dir.parents[1])
     reviews = readable.findings_by_category(Category.REVIEW_INDEPENDENCE)
@@ -469,13 +469,12 @@ def test_reviewer_self_approval_returns_after_authority_is_restored(mission_dir:
     assert reviews[0].wp_id == "WP01" and "ivan" in reviews[0].message and "renata" in reviews[0].message
     assert _evidence(mission_dir) == before
 
-    log.write_bytes(valid + b"{not json\n")
+    log.write_bytes(_valid_history() + b"{not json\n")
     damaged = _evidence(mission_dir)
     broken = run_doctor(mission_dir, SLUG, mission_dir.parents[1])
     assert [f.category for f in broken.findings] == [Category.EVENT_LOG_ERROR]
-    assert not broken.findings_by_category(Category.REVIEW_INDEPENDENCE)
     assert _evidence(mission_dir) == damaged
 
-    log.write_bytes(valid)
+    log.write_bytes(_valid_history())
     assert run_doctor(mission_dir, SLUG, mission_dir.parents[1]).findings == readable.findings
     assert _evidence(mission_dir) == before

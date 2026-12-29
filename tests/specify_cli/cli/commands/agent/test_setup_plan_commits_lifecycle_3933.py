@@ -1,18 +1,17 @@
-"""#3933: ``setup-plan`` commits the lifecycle events it writes together with the plan.
+"""#3933: ``setup-plan`` leaves the checkout clean, so the next gate never refuses on what it wrote.
 
-Before the fix ``setup-plan`` committed ``plan.md`` alone and appended
-SpecifyCompleted, PlanStarted and (after its commit) PlanCompleted to the
-Mission's ``status.events.jsonl``, leaving that log dirty; the next gate then
-refused on it. Reproduced on this very Mission (tracer, hand commit 2).
+Before the fix ``setup-plan`` committed ``plan.md`` alone and appended its lifecycle
+rows to the Mission's ``status.events.jsonl``, leaving that log dirty. The rows now go
+to the Events services, so the plan is all there is to commit.
 """
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
 
+from tests._support.events_stub import StubbedEvents
 from tests.integration.cli_mission_fixture_7545 import dirty, flat, git, init_repo, json_of, run_sk
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(900)]
@@ -30,7 +29,7 @@ _PLAN = """# Implementation Plan
 """
 
 
-def test_setup_plan_commits_plan_and_lifecycle_events_together(tmp_path: Path) -> None:
+def test_setup_plan_commits_the_plan_and_leaves_the_checkout_clean(tmp_path: Path, stubbed_events: StubbedEvents) -> None:
     repo, env = init_repo(tmp_path)
     created = run_sk(
         repo,
@@ -59,36 +58,6 @@ def test_setup_plan_commits_plan_and_lifecycle_events_together(tmp_path: Path) -
     assert payload["commit_hash"] == git(repo, "rev-parse", "HEAD")
     committed = git(repo, "show", "--name-only", "--format=", "HEAD").splitlines()
     assert f"kitty-specs/{slug}/plan.md" in committed
-    assert f"kitty-specs/{slug}/status.events.jsonl" in committed
     assert dirty(repo) == []
-    events = [json.loads(line)["event_type"] for line in (feature_dir / "status.events.jsonl").read_text(encoding="utf-8").splitlines() if '"event_type"' in line]
-    assert "PlanCompleted" in events
-
-
-# WP04 review follow-up: pin the partition decision of ``_lifecycle_log_for_plan_commit`` directly.
-
-
-@pytest.mark.parametrize(
-    ("topology", "expected"),
-    [("SINGLE_BRANCH", True), ("LANES", True), ("COORD", False), ("LANES_WITH_COORD", False)],
-)
-def test_lifecycle_log_joins_the_plan_commit_only_on_a_primary_status_partition(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, topology: str, expected: bool
-) -> None:
-    from types import SimpleNamespace
-
-    from mission_runtime import MissionTopology
-    from specify_cli.cli.commands.agent.mission_setup_plan import _lifecycle_log_for_plan_commit
-
-    log = tmp_path / "status.events.jsonl"
-    log.write_text("{}\n", encoding="utf-8")
-    monkeypatch.setattr("mission_runtime.resolve_topology", lambda *_a, **_k: MissionTopology[topology])
-
-    assert _lifecycle_log_for_plan_commit(tmp_path, tmp_path, "m", None) == ((log,) if expected else ())
-    # An owned run reads the topology off its fact and never re-resolves the repository.
-    monkeypatch.setattr("mission_runtime.resolve_topology", lambda *_a, **_k: pytest.fail("owned run re-resolved the topology"))
-    owned = SimpleNamespace(topology=MissionTopology[topology])
-    assert _lifecycle_log_for_plan_commit(tmp_path, tmp_path, "m", owned) == ((log,) if expected else ())  # type: ignore[arg-type]
-    # No log on disk: nothing extra to commit on any partition.
-    log.unlink()
-    assert _lifecycle_log_for_plan_commit(tmp_path, tmp_path, "m", owned) == ()  # type: ignore[arg-type]
+    recorded = [row["event_type"] for write in stubbed_events.write.writes("mission-rows") for row in write.body["rows"]]
+    assert "PlanCompleted" in recorded

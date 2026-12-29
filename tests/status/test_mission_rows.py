@@ -100,8 +100,7 @@ def test_an_expected_previous_row_that_moved_refuses_the_write(bound: EventsServ
 
 # -- the writers' one door, checked against the recording stub ------------------------------------
 
-from tests._support.events_stub import StubbedEvents, stubbed_events  # noqa: E402,F401 -- pytest fixture re-export
-from tests._support.ledger_harness import predetermined_ledger  # noqa: E402,F401 -- pytest fixture re-export
+from tests._support.events_stub import StubbedEvents  # noqa: E402
 
 
 def _mission_dir(tmp_path: Path, *, mission_id: str | None, definition: bool = True) -> Path:

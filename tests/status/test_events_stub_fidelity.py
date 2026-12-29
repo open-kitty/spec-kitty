@@ -20,7 +20,7 @@ import yaml
 from jsonschema import Draft202012Validator
 
 from tests._support.events_services import new_mission_id
-from tests._support.events_stub import EventsStub, StubbedEvents, stubbed_events  # noqa: F401 -- pytest fixture re-export
+from tests._support.events_stub import EventsStub, StubbedEvents
 from tests.pinned_service_assets import contract_bundle_dir
 
 _FORM = {"Spec-Kitty-Write-Protocol": "2", "Sent-At": "2026-12-28T10:00:00+00:00", "Idempotency-Key": "k"}
@@ -143,3 +143,17 @@ def test_a_preset_refusal_reaches_core_as_its_named_outcome(stubbed_events: Stub
     with pytest.raises(StatusWriteRefused) as excinfo:
         record_mission_rows(tmp_path, mission, [row], actor="claude", idempotency_key="k")
     assert excinfo.value.code is CoreWriteCode.MISSION_ROW_MOVED
+
+
+def test_an_acknowledged_mission_created_starts_the_missions_ledger_and_nothing_else_does(stubbed_events: StubbedEvents) -> None:  # noqa: F811
+    """The contract's own consequence: after the acknowledged creation the overview is served, never a ``404``."""
+    created, other = new_mission_id(), new_mission_id()
+    text = dict.fromkeys(("friendly_name", "mission_slug", "mission_type", "purpose_context", "purpose_tldr", "target_branch"), "demo")
+    creation = {**_ROW, "event_type": "MissionCreated", "payload": {**text, "mission_number": None, "wp_count": 0}}
+    assert _post(stubbed_events.write, "mission-rows", _mission_rows([creation], created), _FORM)[0] == 201
+    assert _post(stubbed_events.write, "mission-rows", _mission_rows([_ROW], other), _FORM)[0] == 201
+
+    status, answer = _get(stubbed_events.read, f"/missions/{created}")
+    assert (status, answer["missionId"], answer["transitionCount"]) == (200, created, 0)
+    _assert_conforms("mission-status", "/missions/{missionId}", "get", status, answer)
+    assert _get(stubbed_events.read, f"/missions/{other}")[0] == 404

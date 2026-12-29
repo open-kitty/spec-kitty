@@ -26,7 +26,7 @@ import contextlib
 import json
 import logging
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -63,6 +63,7 @@ from specify_cli.retrospective.schema import (
 
 if TYPE_CHECKING:
     from specify_cli.retrospective.policy import RetrospectivePolicy
+    from specify_cli.status import PostMissionRow
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -427,23 +428,6 @@ def _event_wp_id(event: dict[str, Any]) -> str:
     return ""
 
 
-def _is_reviewer_self_approval_event(event: dict[str, Any]) -> bool:
-    from specify_cli.status import REVIEWER_SELF_APPROVAL
-
-    return bool(event.get("event_type") == REVIEWER_SELF_APPROVAL)
-
-
-def _detect_reviewer_self_approvals(events: list[dict[str, Any]]) -> dict[str, int]:
-    counts: dict[str, int] = {}
-    for event in events:
-        if not _is_reviewer_self_approval_event(event):
-            continue
-        wp_id = _event_wp_id(event)
-        if wp_id:
-            counts[wp_id] = counts.get(wp_id, 0) + 1
-    return counts
-
-
 def _event_note(event: dict[str, Any]) -> str:
     """Return the human-readable note/reason text from an event, lower-cased."""
     parts: list[str] = []
@@ -599,11 +583,12 @@ def _event_id_range_for(
 def _build_event_mining_findings(
     *,
     events: list[dict[str, Any]],
+    self_approvals: Sequence[PostMissionRow],
     events_rel: str,
     finding_id_counters: dict[str, list[int]],
     ev_reg: _EvidenceRegistry,
 ) -> tuple[list[GenFinding], list[GenFinding]]:
-    """Build T039 / FR-010 (F-04) findings — force, arbiter, implementation cycles.
+    """Build T039 / FR-010 (F-04) findings — force, self-review fallback, arbiter, implementation cycles.
 
     Returns ``(not_helpful_additions, gaps_additions)``.
     """
@@ -629,23 +614,21 @@ def _build_event_mining_findings(
         )
 
     # Self-review fallback → not_helpful
-    for wp_id, count in sorted(_detect_reviewer_self_approvals(events).items()):
-        range_str = _event_id_range_for(events, wp_id, _is_reviewer_self_approval_event)
-        ev_id = ev_reg.add_event_range(events_rel, range_str or "reviewer_self_approval", f"reviewer_self_approval_{wp_id}")
-        matching_payloads = [ev.get("payload", {}) for ev in events if _event_wp_id(ev) == wp_id and _is_reviewer_self_approval_event(ev)]
-        first_payload = matching_payloads[0] if matching_payloads and isinstance(matching_payloads[0], dict) else {}
-        intended = str(first_payload.get("intended_reviewer") or "unknown")
-        actor = str(first_payload.get("implementing_actor") or "unknown")
-        reason = str(first_payload.get("failure_reason") or "reviewer_failed")
+    approvals_by_wp: dict[str, list[PostMissionRow]] = {}
+    for row in self_approvals:
+        approvals_by_wp.setdefault(row.payload.wp_id, []).append(row)
+    for wp_id, approvals in sorted(approvals_by_wp.items()):
+        ev_id = ev_reg.add_ledger_rows([row.event_id for row in approvals], f"reviewer_self_approval_{wp_id}")
+        first = approvals[0].payload
         not_helpful.append(
             GenFinding(
                 id=_next_finding_id("n", finding_id_counters),
                 category="process",
                 summary=f"{wp_id} used self-review fallback instead of independent review",
                 details=(
-                    f"WP {wp_id} recorded {count} ReviewerSelfApproval event(s): "
-                    f"{actor} self-reviewed after intended reviewer {intended} failed "
-                    f"({reason}). Treat this as a review-independence gap."
+                    f"WP {wp_id} recorded {len(approvals)} ReviewerSelfApproval event(s): "
+                    f"{first.implementing_actor} self-reviewed after intended reviewer {first.intended_reviewer} failed "
+                    f"({first.failure_reason}). Treat this as a review-independence gap."
                 ),
                 evidence_refs=[ev_id],
             )
@@ -748,6 +731,15 @@ class _EvidenceRegistry:
             self._map[key] = eid
             self.refs.append(GenEvidenceRef(id=eid, kind="event_range", path=rel_path, range=range_str))
         return self._map[key]
+
+    def add_ledger_rows(self, event_ids: Sequence[str], range_key: str) -> str:
+        """Register rows of the Mission's Events ledger, named by ``event_id`` and by no file; return the id (idempotent)."""
+        if range_key not in self._map:
+            eid = _next_evidence_id(self._counter)
+            self._map[range_key] = eid
+            range_str = event_ids[0] if len(event_ids) == 1 else f"{event_ids[0]}..{event_ids[-1]}"
+            self.refs.append(GenEvidenceRef(id=eid, kind="event_range", range=range_str))
+        return self._map[range_key]
 
 
 def _resolve_mission_number(raw: object) -> int | None:
@@ -1110,6 +1102,7 @@ def _build_ingestor_findings(
 def _build_findings(
     *,
     events: list[dict[str, Any]],
+    self_approvals: Sequence[PostMissionRow],
     spec_text: str,
     research_text: str | None,
     data_model_text: str | None,
@@ -1206,6 +1199,7 @@ def _build_findings(
     # --- T039 / FR-010 (F-04): force-override, arbiter, and impl-cycle findings
     _new_not_helpful, _new_gaps = _build_event_mining_findings(
         events=events,
+        self_approvals=self_approvals,
         events_rel=events_rel,
         finding_id_counters=finding_id_counters,
         ev_reg=ev_reg,
@@ -1324,7 +1318,8 @@ def generate_retrospective(
     meta.json → spec.md → plan.md → research.md → data-model.md
     → tasks.md → tasks/WP*.md → status.events.jsonl
     → workflow-failures-log.md → analysis-report.md → mission-review-report.md
-    → mission-review.md.
+    → mission-review.md. The reviewer self-approvals are read from the Mission's Events ledger
+    (none for a Mission with no ledger); a read service that cannot answer refuses by name.
 
     Missing optional artifacts become 'gaps' entries, NOT exceptions.
 
@@ -1344,6 +1339,8 @@ def generate_retrospective(
         FileNotFoundError: If the mission directory cannot be resolved.
         RecordValidationError: If the generator produces an invalid record (indicates a bug).
     """
+    from specify_cli.status import REVIEWER_SELF_APPROVAL, served_lifecycle_rows
+
     if invoked_at is None:
         invoked_at = now_utc_iso()
 
@@ -1389,6 +1386,7 @@ def generate_retrospective(
 
     wp_files = _load_wp_files(feature_dir)
     events = _load_events(feature_dir)
+    self_approvals = served_lifecycle_rows(feature_dir, (REVIEWER_SELF_APPROVAL,), repo_root)
 
     # ------------------------------------------------------------------
     # Step 3: Build evidence_refs via registry (stable, sorted order)
@@ -1427,6 +1425,7 @@ def generate_retrospective(
     # ------------------------------------------------------------------
     helped, not_helpful, gaps, proposals = _build_findings(
         events=events,
+        self_approvals=self_approvals,
         spec_text=spec_text,
         research_text=research_text,
         data_model_text=data_model_text,

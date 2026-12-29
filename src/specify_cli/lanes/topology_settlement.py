@@ -35,12 +35,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from kernel.git import GitPath, status_entries
+from kernel.git import status_entries, tree_entry
+from specify_cli.core.git_remedies import untrack_recipe
 from specify_cli.lanes.branch_naming import lane_branch_ref_glob
+from specify_cli.services.launch_protocol import STORAGE_PATH_PREFIX
 
 logger = logging.getLogger(__name__)
 
 __all__ = [
+    "LedgerCommittedOnMissionBranchError",
     "SettlementHandle",
     "TopologyDecision",
     "TopologySettlementRefused",
@@ -68,7 +71,18 @@ class TopologySettlementRefused(Exception):
     error_code: str = TOPOLOGY_SETTLEMENT_REFUSED
 
     def __init__(self, message: str) -> None:
-        super().__init__(f"{TOPOLOGY_SETTLEMENT_REFUSED}: {message}")
+        super().__init__(f"{self.error_code}: {message}")
+
+
+class LedgerCommittedOnMissionBranchError(TopologySettlementRefused):
+    """The switch to ``create_return_branch`` would take the Mission's ledger out of the checkout, or back in time.
+
+    The Events services keep the ledger in the root checkout and the user commits it, so a ledger committed on the
+    Mission branch alone goes with that branch. Core moves no ledger file: it refuses and names the commands
+    (operator ruling, 29 Dec 2026).
+    """
+
+    error_code: str = "LEDGER_COMMITTED_ON_MISSION_BRANCH"
 
 
 @dataclass(frozen=True)
@@ -304,6 +318,7 @@ class _SettlementContext:
     mid8: str
     topic: str
     return_branch: str
+    mission_id: str
 
     @property
     def mission_rel(self) -> str:
@@ -331,12 +346,14 @@ def _context_from(repo_root: Path, planning_dir: Path, meta: Mapping[str, object
         mid8=recorded_mid8(meta),
         topic=_required_text(meta, "mission_branch", dir_name),
         return_branch=_required_text(meta, "create_return_branch", dir_name),
+        mission_id=_required_text(meta, "mission_id", dir_name),
     )
 
 
 def _check_write_checkout(ctx: _SettlementContext) -> None:
     """``WRITE_CHECKOUT_OCCUPIED`` / ``WRITE_CHECKOUT_DIRTY`` through the switch core's rules (#5676)."""
     from specify_cli.core.mission_creation_errors import WriteCheckoutSwitchDirtyError, WriteCheckoutSwitchOccupiedError
+    from specify_cli.core.write_checkout_switch import dirty_paths_outside
     from specify_cli.lanes.checkout_occupancy import in_progress_wps_in_write_checkout
 
     occupants = in_progress_wps_in_write_checkout(ctx.repo_root, ctx.repo_root)
@@ -346,13 +363,41 @@ def _check_write_checkout(ctx: _SettlementContext) -> None:
             f"{WriteCheckoutSwitchOccupiedError.error_code}: cannot settle the topology: {named} is in_progress in the write checkout "
             f"{ctx.repo_root}. Finish or move that work package first, then retry."
         )
-    owned = GitPath.parse(ctx.mission_rel)
-    dirty = [str(entry.path) for entry in status_entries(ctx.repo_root, untracked=None) if not owned.overlaps(entry.path)]
+    dirty = dirty_paths_outside(ctx.repo_root, (ctx.mission_rel,))
     if dirty:
         raise WriteCheckoutSwitchDirtyError(
             f"{WriteCheckoutSwitchDirtyError.error_code}: cannot settle the topology: the write checkout {ctx.repo_root} has "
             f"uncommitted changes: {', '.join(dirty)}. Commit or discard them, then retry."
         )
+
+
+def _check_ledger_survives_the_switch(ctx: _SettlementContext) -> None:
+    """``LEDGER_COMMITTED_ON_MISSION_BRANCH`` when the topic branch commits a ledger the return branch does not hold as it is."""
+    ledger = f"{STORAGE_PATH_PREFIX}{ctx.mission_id}"
+    committed = tree_entry(ctx.repo_root, ctx.topic, ledger)
+    kept = tree_entry(ctx.repo_root, ctx.return_branch, ledger)
+    if committed is None or committed == kept:
+        return
+    if kept is None:
+        state = f"{ctx.return_branch} does not hold it, so the checkout would lose it"
+        commands = [untrack_recipe(ledger), "git commit -m 'Keep the Mission ledger off the Mission branch'"]
+        then = f"The files stay on disk; commit {ledger} on {ctx.return_branch} once finalize-tasks has succeeded."
+    else:
+        state = f"{ctx.return_branch} holds another version of it, so the checkout would go back to that one"
+        uncommitted = status_entries(ctx.repo_root, pathspecs=(ledger,), untracked="all")
+        commands = [
+            *([f"git add {ledger}", "git commit -m 'Record the Mission ledger'"] if uncommitted else []),
+            f"git switch {ctx.return_branch}",
+            f"git checkout {ctx.topic} -- {ledger}",
+            "git commit -m 'Bring the Mission ledger up to date'",
+            f"git switch {ctx.topic}",
+        ]
+        then = f"{ctx.return_branch} then holds the same ledger as {ctx.topic}."
+    listed = "\n".join(f"  {command}" for command in commands)
+    raise LedgerCommittedOnMissionBranchError(
+        f"finalize-tasks moves the repository root checkout from {ctx.topic} to {ctx.return_branch}. The Mission's ledger ({ledger}) "
+        f"is committed on {ctx.topic}; {state}. Nothing was changed. Run:\n{listed}\nThen re-run finalize-tasks. {then}"
+    )
 
 
 def _check_branches(ctx: _SettlementContext) -> None:
@@ -565,6 +610,7 @@ def settle_topology(
     _check_coord_worktree_absent(ctx)
     _check_not_started(planning_dir)
     _check_write_checkout(ctx)
+    _check_ledger_survives_the_switch(ctx)
     plan = _CoordPlan(ctx=ctx, decision=decision, write_lanes=write_lanes)
     remedy = f"The Mission stays provisional and the repository root checkout is back on {ctx.topic!r}; fix the cause and re-run finalize-tasks."
     applied = run_settlement_plan(plan.steps(), remedy=remedy)

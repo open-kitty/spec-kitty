@@ -39,7 +39,6 @@ from specify_cli.coordination.surface_resolver import (
 )
 from specify_cli.core.paths import get_main_repo_root, resolve_canonical_root
 from specify_cli.lanes.persistence import resolve_lanes_dir
-from specify_cli.status import lifecycle_events
 from specify_cli.status.store import _SlugResolver
 from specify_cli.workspace.root_resolver import resolve_status_lock_root
 
@@ -94,14 +93,12 @@ def test_coord_root_walk_sites_current_values_before_oracle(tmp_path: Path, monk
     assert resolve_status_lock_root(coord_fd, None) == main_root
 
     # Class 2 — integrated tree: BOTH class-2 sites converge on the canonical MAIN
-    # root (FR-001 / R5 / D-12). ``coord::_repo_root_for_feature`` (WP05) and
-    # ``lifecycle::_repo_root_for_lifecycle_log`` (WP03) both used to walk
+    # root (FR-001 / R5 / D-12). ``coord::_repo_root_for_feature`` (WP05) (and, until the
+    # lifecycle rows moved to the Events services, ``lifecycle::_repo_root_for_lifecycle_log``) used to walk
     # ``parent.parent`` to the COORD-WORKTREE root (the FR-001 divergence); both now
     # route through the canonical worktree-pointer resolver, so read and write
     # resolve the SAME canonical root (SC-002/SC-003).
     assert _repo_root_for_feature(coord_fd, None) == main_root
-    log_path = coord_fd / "status.events.jsonl"
-    assert lifecycle_events._repo_root_for_lifecycle_log(log_path) == main_root
 
     # Guard that the coord worktree root genuinely differs from the main root
     # (topology sanity), so both class-2 adoptions above are provably non-trivial.
@@ -149,7 +146,6 @@ def test_primary_all_root_walk_sites_resolve_repo_root(tmp_path: Path, monkeypat
     assert resolve_canonical_root(fd) == expected
     assert resolve_status_lock_root(fd, None) == expected
     assert _repo_root_for_feature(fd, None) == expected
-    assert lifecycle_events._repo_root_for_lifecycle_log(fd / "status.events.jsonl") == expected
 
 
 # ---------------------------------------------------------------------------

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import subprocess
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -35,8 +36,9 @@ from specify_cli.services.launcher import ServiceLauncher
 from specify_cli.status import ledger_services
 from specify_cli.status.read_client import CoreReadCode, History, StatusReadRefused
 from tests._support.events_services import _require_runnable, _resolve
+from tests._support.events_stub import EventsStub
 
-__all__ = ["PredeterminedLedger", "ProjectServices", "predetermined_ledger", "project_services", "service_processes", "worker_launcher"]
+__all__ = ["PredeterminedLedger", "ProjectServices", "bound_predetermined_ledger", "bound_project_services", "service_processes", "start_worker_launcher"]
 
 #: A service the worker started outlives an idle test by this much at most if a finalizer never ran.
 _IDLE_TIMEOUT_S = 120
@@ -73,8 +75,7 @@ def service_processes(root: Path) -> list[psutil.Process]:
     return found
 
 
-@pytest.fixture(scope="session")
-def worker_launcher(request: pytest.FixtureRequest) -> _TrackingLauncher:
+def start_worker_launcher(request: pytest.FixtureRequest) -> _TrackingLauncher:
     """One launcher per xdist worker; its finalizer stops every root it started, whatever the outcome."""
     _require_runnable()
     launcher = _TrackingLauncher()
@@ -98,8 +99,8 @@ class ProjectServices:
     launcher: _TrackingLauncher
 
 
-@pytest.fixture
-def project_services(worker_launcher: _TrackingLauncher, tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[ProjectServices]:
+@contextmanager
+def bound_project_services(worker_launcher: _TrackingLauncher, tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[ProjectServices]:
     """Bind the worker's launcher for this test; the roots the test started are stopped at teardown (a finalizer)."""
     root = tmp_path / "project"
     root.mkdir()
@@ -115,10 +116,14 @@ def project_services(worker_launcher: _TrackingLauncher, tmp_path: Path, request
 
 @dataclass
 class PredeterminedLedger:
-    """What the stand-in seams were sent, and the served shapes the test supplies (keyed by accessor and ids)."""
+    """What the stand-in seams were sent, and the served shapes the test supplies (keyed by accessor and ids).
+
+    *shared* is the read stub a CLI child of the same test reaches: a Mission that has a ledger on one side has it on both.
+    """
 
     writes: list[tuple[str, str, Any, str | None]] = field(default_factory=list)
     served: dict[tuple[str, ...], Any] = field(default_factory=dict)
+    shared: EventsStub | None = None
 
     def serve(self, accessor: str, mission_id: str, value: Any, *, wp_id: str | None = None) -> None:
         """Supply what *accessor* (``mission_overview``, ``work_package``, ``wp_history``, ``mission_history``) answers."""
@@ -127,6 +132,8 @@ class PredeterminedLedger:
     def started(self, mission_id: str) -> None:
         """Say the Mission's ledger exists (its overview is served), as it does once MissionCreated was recorded."""
         self.serve("mission_overview", mission_id, {"missionId": mission_id, "ledger": "read", "missionLedger": "read"})
+        if self.shared is not None and not self.shared.has_ledger(mission_id):
+            self.shared.serve_ledger(mission_id)
 
     def write_seam(self, _repo_root: Path) -> _StandInWrite:
         return _StandInWrite(self)
@@ -140,7 +147,10 @@ def _ids(count: int) -> tuple[str, ...]:
 
 
 class _StandInWrite:
-    """Acknowledges each write as the contract does (one minted id per row); records the request, folds nothing."""
+    """Acknowledges each write as the contract does (one minted id per row); records the request, folds nothing.
+
+    It keeps one fact, as the HTTP stub does: a Mission whose ``MissionCreated`` it acknowledged has a ledger.
+    """
 
     def __init__(self, ledger: PredeterminedLedger) -> None:
         self._ledger = ledger
@@ -163,6 +173,9 @@ class _StandInWrite:
         return self._ack("operational_fact", mission_id, row, idempotency_key, 1)
 
     def record_mission_rows(self, mission_id: str, request: Any, *, idempotency_key: str) -> tuple[str, ...]:
+        first = request.rows[0].actual_instance
+        if first.event_type == "MissionCreated" and ("mission_overview", mission_id) not in self._ledger.served:
+            self._ledger.started(mission_id)
         return self._ack("mission_rows", mission_id, request, idempotency_key, len(request.rows))
 
 
@@ -179,7 +192,14 @@ class _StandInRead:
             raise StatusReadRefused(CoreReadCode.LEDGER_NOT_FOUND, f"no ledger for Mission {mission_id} (nothing predetermined for {accessor})") from None
 
     def mission_overview(self, mission_id: str) -> Any:
+        shared = self._ledger.shared
+        if ("mission_overview", mission_id) not in self._ledger.served and shared is not None and shared.has_ledger(mission_id):
+            self._ledger.started(mission_id)
         return self._served("mission_overview", mission_id)
+
+    def mission_ids(self) -> tuple[str, ...]:
+        """Every Mission this test stated or supplied something for."""
+        return tuple(dict.fromkeys(key[1] for key in self._ledger.served))
 
     def forget(self, mission_id: str) -> None:
         """Nothing is cached."""
@@ -196,8 +216,8 @@ class _StandInRead:
         return served
 
 
-@pytest.fixture
-def predetermined_ledger() -> Iterator[PredeterminedLedger]:
+@contextmanager
+def bound_predetermined_ledger() -> Iterator[PredeterminedLedger]:
     """Bind stand-in seams answering with predetermined, contract-conformant responses (setup-only Missions)."""
     ledger = PredeterminedLedger()
     with ledger_services.bound_seams(ledger.write_seam, ledger.read_seam):

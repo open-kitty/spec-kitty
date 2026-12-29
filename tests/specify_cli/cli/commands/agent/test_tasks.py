@@ -35,11 +35,8 @@ from specify_cli.cli.commands.agent.tasks import (
     _wp_lane_from_status_events,
     app,
 )
-from specify_cli.status.lifecycle_events import (
-    REVIEWER_SELF_APPROVAL,
-    mission_event_log_path,
-    read_lifecycle_events,
-)
+from specify_cli.status.lifecycle_events import REVIEWER_SELF_APPROVAL
+from tests._support.ledger_harness import PredeterminedLedger
 from specify_cli.status.models import (
     InnerStateChanged,
     Lane,
@@ -344,7 +341,7 @@ def test_move_task_direct_approval_without_agent_uses_hop_specific_actors(tmp_pa
     _assert_no_wp_activity_log(wp_file)
 
 
-def test_move_task_self_review_fallback_without_agent_records_the_review_claimant(tmp_path: Path) -> None:
+def test_move_task_self_review_fallback_without_agent_records_the_review_claimant(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
     """Self-review fallback payload must not impersonate the assigned implementer."""
     mission_slug = "test-move-task-self-review-actor"
     feature_dir, wp_file = _build_wp_file(tmp_path, mission_slug, "WP01")
@@ -352,6 +349,10 @@ def test_move_task_self_review_fallback_without_agent_records_the_review_claiman
     # Even with an assigned snapshot agent, the self-review fallback records who
     # claimed the review ("test", the seeding actor), never the assigned implementer.
     _seed_snapshot_agent(feature_dir, "WP01", "testbot")
+    # The self-approval row is addressed by the Mission's id and names its recorded definition.
+    (feature_dir / "meta.json").write_text(json.dumps({"mission_id": "01J6XW9KQT7M0YB3N4R5CQZ2EX", "mission_slug": mission_slug}), encoding="utf-8")
+    record_mission_type(feature_dir)
+    predetermined_ledger.started("01J6XW9KQT7M0YB3N4R5CQZ2EX")
 
     with setup_mocked_env(
         tmp_path,
@@ -383,9 +384,10 @@ def test_move_task_self_review_fallback_without_agent_records_the_review_claiman
         )
 
     assert result.exit_code == 0, result.output
-    lifecycle_events = [event for event in read_lifecycle_events(mission_event_log_path(feature_dir)) if event.get("event_type") == REVIEWER_SELF_APPROVAL]
-    assert len(lifecycle_events) == 1
-    assert lifecycle_events[0]["payload"]["implementing_actor"] == "test"
+    sent = [row.actual_instance for _what, _mission, request, _key in predetermined_ledger.writes for row in request.rows]
+    self_approvals = [row for row in sent if str(row.event_type) == REVIEWER_SELF_APPROVAL]
+    assert len(self_approvals) == 1
+    assert self_approvals[0].payload.implementing_actor == "test"
     # WP-file activity log retired (#2816): attribution lives in the event log only.
     _assert_no_wp_activity_log(wp_file)
 

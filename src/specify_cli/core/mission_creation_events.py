@@ -43,44 +43,24 @@ def _emit_create_events(
     purpose: _Purpose,
     normalized_friendly_name: str,
     spec_file: Path,
-    lifecycle_root: Path | None = None,
-    status_dir: Path | None = None,
-) -> tuple[dict[str, Any], dict[str, Any] | None]:
-    """Emit ``MissionCreated`` then ``SpecifyStarted`` to the local canonical log.
+) -> None:
+    """Write ``MissionCreated`` then ``SpecifyStarted`` to the Mission's ledger, as one write.
 
-    ``lifecycle_root`` (WP13 item 6, out-of-map): the owned create root's
-    ``repository_root`` when the create is owned, ``None`` otherwise. Passed as
-    ``repo_root=`` to both emitters so the lifecycle log is written against the
-    fact's repository root instead of re-deriving R from the owned checkout's
-    path (``get_main_repo_root`` walk) after the claim was validated.
-
-    ``status_dir`` (T031, coord-artifact-single-home-01M3V4BE): the directory
-    ``status.events.jsonl`` is read from/written to. Defaults to
-    ``feature_dir`` (every PRIMARY-partition caller: ``lanes`` /
-    ``single_branch``, and ``spec.md``'s own relative-path computation below,
-    which always uses ``write_root``/``spec_file`` -- never the status
-    location). A coordination-routed create passes the coordination Mission
-    dir here instead, so the creation events land on the coordination
-    surface from birth (D6) while ``feature_dir`` keeps naming the PRIMARY
-    scaffold directory for every other purpose.
+    ``MissionCreated`` is the one write that starts the ledger (FR-004), addressed by the
+    ``mission_id`` and the definition ``feature_dir`` already records. It runs before the create's
+    commits, so a create whose commit then fails and keeps its scaffold is resumable (#7494); a
+    create rolled back after it leaves a ledger no local Mission names (its rows cannot be taken
+    back). ``SpecifyStarted`` (#1067, the specify phase entry point) rides the same write: only
+    ``MissionCreated`` starts a ledger, so it goes first. A refused or failed write fails the create
+    (:class:`MissionCreationError`).
     """
     from specify_cli.core import mission_creation as _mc
+    from specify_cli.status import _resolve_local_actor, emit_mission_created, specify_started_payload
 
-    status_dir = status_dir if status_dir is not None else feature_dir
+    creation_actor = _resolve_local_actor()
     try:
-        from specify_cli.identity.project import load_identity
-        from specify_cli.status import (
-            MISSION_CREATED,
-            _resolve_local_actor,
-            emit_mission_created_local,
-            read_lifecycle_events,
-        )
-
-        _identity = load_identity(resolved_root / ".kittify" / "config.yaml")
-        creation_actor = _resolve_local_actor()
-        expected_created_payload = _mc.build_mission_created_payload(
+        payload = _mc.build_mission_created_payload(
             mission_slug=mission_slug_formatted,
-            mission_id=meta.get("mission_id"),
             mission_number=None,
             mission_type=str(meta[_META_KEY_MISSION_TYPE]),  # set at create from the recorded definition
             target_branch=planning_branch,
@@ -91,73 +71,16 @@ def _emit_create_events(
             created_at=str(meta[_META_KEY_CREATED_AT]) if meta.get(_META_KEY_CREATED_AT) else None,
             actor=creation_actor,
         )
-        created_event = emit_mission_created_local(
-            status_dir,
-            mission_slug=mission_slug_formatted,
-            mission_id=meta.get("mission_id"),
-            mission_number=None,
-            mission_type=str(meta[_META_KEY_MISSION_TYPE]),  # set at create from the recorded definition
-            target_branch=planning_branch,
-            wp_count=0,
-            project_uuid=str(_identity.project_uuid) if _identity.project_uuid else None,
-            project_slug=_identity.project_slug,
-            friendly_name=normalized_friendly_name,
-            purpose_tldr=purpose.tldr,
-            purpose_context=purpose.context,
-            created_at=str(meta[_META_KEY_CREATED_AT]) if meta.get(_META_KEY_CREATED_AT) else None,
-            actor=creation_actor,
-            fanout=False,
-            repo_root=lifecycle_root,
-        )
-        created_events = [event for event in read_lifecycle_events(status_dir / "status.events.jsonl") if event.get("event_type") == MISSION_CREATED]
-        if len(created_events) != 1:
-            raise MissionCreationError(f"expected exactly one persisted MissionCreated event, found {len(created_events)}")
-        persisted_created = created_events[0]
-        if (
-            persisted_created.get("aggregate_id") != meta.get("mission_id")
-            or persisted_created.get("aggregate_type") != "Mission"
-            or persisted_created.get("payload") != expected_created_payload
-        ):
-            raise MissionCreationError("persisted MissionCreated event does not match the canonical creation snapshot")
-    except Exception as _local_evt_exc:  # noqa: BLE001
-        raise MissionCreationError(
-            "Local canonical MissionCreated persistence failed for "
-            f"{mission_slug_formatted!r}: {_local_evt_exc}. The partial scaffold "
-            "is retained for explicit resume-probe diagnosis; do not retry create "
-            "until it is repaired or removed."
-        ) from _local_evt_exc
-
-    # Mission creation immediately scaffolds ``spec.md`` and opens the specify
-    # phase. Record ``SpecifyStarted`` against the canonical local log so that
-    # a replay can show "currently specifying" before the agent
-    # commits substantive spec content (which is where ``setup-plan`` later
-    # emits ``SpecifyCompleted``). Without this event the canonical lifecycle
-    # stream skips straight from ``MissionCreated`` to ``SpecifyCompleted``,
-    # leaving the specify-phase entry point invisible to readers -- see
-    # issue #1067.
-    phase_event: dict[str, Any] | None = None
-    try:
-        from specify_cli.status import (
-            SPECIFY_STARTED,
-            emit_artifact_phase_local,
-        )
-
-        phase_event = emit_artifact_phase_local(
-            status_dir,
-            event_type=SPECIFY_STARTED,
-            mission_slug=mission_slug_formatted,
+        specify = specify_started_payload(
+            mission_slug_formatted,
             actor="spec-kitty mission create",
             artifact_path=(str(spec_file.relative_to(write_root)) if spec_file.is_relative_to(write_root) else "spec.md"),
-            repo_root=lifecycle_root,
         )
-    except Exception as _phase_evt_exc:  # noqa: BLE001
-        logger.debug(
-            "Local SpecifyStarted persistence skipped for %s: %s",
-            mission_slug_formatted,
-            _phase_evt_exc,
-        )
-
-    return created_event, phase_event
+        emit_mission_created(feature_dir, resolved_root, payload, actor=creation_actor, specify_started=specify)
+    except Exception as _created_exc:  # noqa: BLE001 -- every failure of the ledger-starting write fails the create by name
+        raise MissionCreationError(
+            f"MissionCreated could not be recorded for {mission_slug_formatted!r}, so the Mission has no ledger: {_created_exc}"
+        ) from _created_exc
 
 
 def _commit_coord_create_events(
@@ -166,34 +89,33 @@ def _commit_coord_create_events(
     mission_id: str,
     status_dir: Path,
 ) -> None:
-    """Commit the just-emitted creation events onto the coordination branch (T031/D6/D4).
+    """Commit the coordination surface's status log onto the coordination branch at create (T031/D6/D4).
 
-    Runs UNCONDITIONALLY for every coordination-routed create, even when the
-    target scaffold commit itself is a disclosed bootstrap skip (T032,
-    FR-002a) -- the coordination surface must carry ``MissionCreated`` +
-    ``SpecifyStarted`` from birth regardless of what happens to the target
-    branch. Raises (never silently swallows) on anything but a genuine
-    commit or a benign already-committed no-op, so the outer failure-atomic
-    wrapper's rollback (:func:`_rollback_coordination_surface`) runs.
+    The creation rows themselves go to the Mission's ledger (:func:`_emit_create_events`); this
+    commit gives the coordination branch its (empty) ``status.events.jsonl`` from birth, as the
+    target scaffold does for a topology without one. Runs UNCONDITIONALLY for every
+    coordination-routed create, even when the target scaffold commit is a disclosed bootstrap skip
+    (T032, FR-002a). Raises (never silently swallows) on anything but a genuine commit or a benign
+    already-committed no-op, so the outer failure-atomic wrapper's rollback
+    (:func:`_rollback_coordination_surface`) runs.
 
-    Carries the ONE shared seed-marker trailer (``COORD_SEED_TRAILER``, D4):
-    this is one of the two commit kinds research decision D4 names as
-    trailer-bearing (the other is a pre-fix Mission's carry-over seed commit,
-    owned by ``coord_seed.py``), so a coordination branch this create minted
-    is post-fix from birth and is never later mistaken for one needing the
-    pre-fix carry-over seed.
+    Carries the ONE shared seed-marker trailer (``COORD_SEED_TRAILER``, D4), so a coordination
+    branch this create minted is post-fix from birth and is never later mistaken for one needing
+    the pre-fix carry-over seed (``coord_seed.coord_branch_is_post_fix``).
     """
     from specify_cli.coordination.commit_outcome import STATUS_COMMITTED, STATUS_UNCHANGED
     from specify_cli.coordination.commit_router import commit_for_mission
     from specify_cli.coordination.coord_seed import COORD_SEED_TRAILER
     from specify_cli.git.protection_policy import ProtectionPolicy
 
+    log = status_dir / "status.events.jsonl"
+    log.touch(exist_ok=True)
     policy = ProtectionPolicy.resolve_for_mission(resolved_root, mission_slug_formatted)
     message = f"chore({mission_slug_formatted}): record mission creation\n\n{COORD_SEED_TRAILER}: {mission_id}"
     result = commit_for_mission(
         resolved_root,
         mission_slug_formatted,
-        files=(status_dir / "status.events.jsonl",),
+        files=(log,),
         message=message,
         policy=policy,
         kind=MissionArtifactKind.STATUS_STATE,

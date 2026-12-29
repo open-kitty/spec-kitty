@@ -51,7 +51,6 @@ from specify_cli.post_merge.review_artifact_consistency import (
 )
 from specify_cli.missions._read_path_resolver import mission_dir_aliases
 from specify_cli.status import (
-    REVIEWER_SELF_APPROVAL,
     ActorClass,
     classify_actor,
     actor_full_identity,
@@ -763,34 +762,20 @@ def _collect_self_approval_warnings(
     wp_set: set[str],
     warnings: HollowReviewWarnings,
 ) -> None:
-    """Append ReviewerSelfApproval warnings from the event log (WP05 split helper).
+    """Append ReviewerSelfApproval warnings from the Mission's served history (WP05 split helper).
 
     Behavior-preserving extraction of the event-log scan formerly inlined in
     ``_collect_hollow_review_warnings`` (FR-005, keeps CC <= 15).
     """
-    events_path = feature_dir / _STATUS_EVENTS_FILENAME
-    if not events_path.exists():
-        return
-    try:
-        raw_lines = events_path.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        raw_lines = []
-    for raw_line in raw_lines:
-        try:
-            event = json.loads(raw_line)
-        except json.JSONDecodeError:
-            continue
-        if not isinstance(event, dict) or event.get("event_type") != REVIEWER_SELF_APPROVAL:
-            continue
-        payload = event.get("payload", {})
-        if not isinstance(payload, dict):
-            continue
-        wp_id = str(payload.get("wp_id") or "")
+    from specify_cli.status import reviewer_self_approvals
+
+    for payload in reviewer_self_approvals(feature_dir):
+        wp_id = str(payload.wp_id or "")
         if wp_id not in wp_set:
             continue
-        intended = str(payload.get("intended_reviewer") or "unknown")
-        actor = str(payload.get("implementing_actor") or "unknown")
-        reason = str(payload.get("failure_reason") or "reviewer_failed")
+        intended = payload.intended_reviewer or "unknown"
+        actor = payload.implementing_actor or "unknown"
+        reason = payload.failure_reason or "reviewer_failed"
         warnings.setdefault(wp_id, []).append(f"ReviewerSelfApproval ({intended} failed: {reason}; {actor} self-reviewed)")
 
 

@@ -19,7 +19,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from tests._support.events_stub import StubbedEvents
 from tests._support.mission_definition import supply_mission_types
+from tests._support.served_rows import serve_mission_created_to_cli
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(600)]
 
@@ -185,9 +187,10 @@ def test_an_explicit_single_branch_mission_refuses_on_its_target(tmp_path: Path,
     assert _git(mission.repo, "rev-parse", mission.target) == before
 
 
-def test_a_mission_planned_on_its_target_refuses_on_an_unrelated_branch(tmp_path: Path, run_cli: RunCli) -> None:
+def test_a_mission_planned_on_its_target_refuses_on_an_unrelated_branch(tmp_path: Path, run_cli: RunCli, stubbed_events: StubbedEvents) -> None:
     """An explicit ``coord`` Mission plans on its target; an unrelated branch holding a stray copy is not its destination."""
     mission = _create(tmp_path, run_cli, target="develop", topology="coord")
+    serve_mission_created_to_cli(stubbed_events.read, json.loads((mission.repo / f"kitty-specs/{mission.slug}/meta.json").read_text(encoding="utf-8")))
     _git(mission.repo, "switch", "-q", "-c", "unrelated", "main")
     assert not (mission.repo / f"kitty-specs/{mission.slug}/meta.json").exists()
     (mission.repo / mission.spec).parent.mkdir(parents=True, exist_ok=True)

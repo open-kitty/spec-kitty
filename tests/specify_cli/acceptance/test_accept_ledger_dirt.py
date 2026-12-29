@@ -41,6 +41,12 @@ def test_uncommitted_ledger_does_not_block_the_gate(tmp_path: Path) -> None:
     assert _gate(tmp_path, [_INDEX, _NEW_DM]) == []
 
 
+@pytest.mark.parametrize("line", ["?? kitty-events/", " M kitty-events/01A/mission.jsonl"], ids=["untracked", "modified"])
+def test_the_events_storage_does_not_block_the_gate(tmp_path: Path, line: str) -> None:
+    """The Events write service writes it and the user commits it; acceptance judges neither (T089)."""
+    assert _gate(tmp_path, [line, " M src/demo/a.py"]) == [" M src/demo/a.py"]
+
+
 def test_collapsed_untracked_ledger_directory_does_not_block_the_gate(tmp_path: Path) -> None:
     decisions = tmp_path / _KS / "decisions"
     decisions.mkdir(parents=True)

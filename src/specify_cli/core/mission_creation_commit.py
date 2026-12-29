@@ -201,16 +201,9 @@ def _build_create_result(
     coordination_branch_created: bool,
     resolved_root: Path,
     owned_create_root: OwnedCreateRoot | None,
-    created_event: dict[str, Any],
-    phase_event: dict[str, Any] | None,
     status_log_path: Path | None = None,
 ) -> MissionCreationResult:
-    """Build the final result and fan out the local events (section 10, T051).
-
-    Publishing happens after local creation has fully succeeded, including
-    main's explicitly disclosed bootstrap skips: a hard scaffold
-    failure must leave no published events whose local authority was rolled
-    back.
+    """Build the final result (section 10, T051).
 
     ``status_log_path`` (T031): the ``status.events.jsonl`` a reader should
     follow for this create -- the coordination Mission dir's copy for an
@@ -241,13 +234,6 @@ def _build_create_result(
         coordination_routed=coordination_routed,
         scaffold_commit_skipped=commit_outcome.scaffold_commit_skipped,
     )
-
-    from specify_cli.status import fanout_lifecycle_event
-
-    if created_event is not None:
-        fanout_lifecycle_event(created_event, log_path=log_path)
-    if phase_event is not None:
-        fanout_lifecycle_event(phase_event, log_path=log_path)
 
     return MissionCreationResult(
         feature_dir=scaffold.feature_dir,

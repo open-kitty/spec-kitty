@@ -18,7 +18,6 @@ import pytest
 import ulid as _ulid_mod
 
 # The write seam the retrospective rows these tests write go through.
-from tests._support.ledger_harness import predetermined_ledger  # noqa: F401 -- pytest fixture re-export
 
 from specify_cli.retrospective.schema import (
     ActorRef,

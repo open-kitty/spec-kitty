@@ -113,8 +113,8 @@ def format_post_mission_events(
     """Render post-mission lifecycle events as human-readable history lines (WP02 / T009).
 
     Consumes the ``post_mission_events`` list carried on the
-    :class:`~specify_cli.status.lifecycle.MissionLifecycleResult` (already sorted
-    ``(timestamp, event_id)`` for stable order) and produces one line per event in
+    :class:`~specify_cli.status.lifecycle.MissionLifecycleResult` (in record order,
+    each ``{event_id, event_type, at, payload}``) and produces one line per event in
     the mission lifecycle/history surface:
 
     * ``MissionReopened`` → ``re-opened by <actor> — <reason> (<when>)``
@@ -135,12 +135,12 @@ def format_post_mission_events(
         if event_type == MISSION_REOPENED:
             actor = payload.get("reopened_by") or "unknown"
             reason = payload.get("reason") or ""
-            when = payload.get("reopened_at") or event.get("timestamp") or ""
+            when = payload.get("reopened_at") or event.get("at") or ""
             suffix = f" — {reason}" if reason else ""
             lines.append(f"re-opened by {actor}{suffix} ({when})")
         elif event_type == FOLLOW_UP_RECORDED:
             actor = payload.get("recorded_by") or "unknown"
-            when = payload.get("recorded_at") or event.get("timestamp") or ""
+            when = event.get("at") or ""
             ref = f"PR #{payload.get('pr_number')}" if payload.get("follow_up_type") == "pr" else f"commit {payload.get('commit_sha')}"
             lines.append(f"follow-up {ref} by {actor} ({when})")
     return lines

@@ -1,4 +1,4 @@
-"""Regression: ``create_mission_core`` emits ``SpecifyStarted`` locally.
+"""Regression: ``create_mission_core`` writes ``MissionCreated`` and ``SpecifyStarted`` to the Mission's ledger.
 
 Issue #1067 requires the canonical lifecycle stream to record the
 specify-phase entry point, not just its completion. Mission creation
@@ -16,15 +16,16 @@ fixed that gap and proved it stays fixed.
 
 from __future__ import annotations
 
-import json
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from runtime.next.mission_definition import MissionDefinitionNotFoundError
 from tests._support.mission_definition import supply_mission_types
-from specify_cli.core.mission_creation import MissionCreationResult, create_mission_core
+from specify_cli.core.mission_creation import create_mission_core
+from tests._support.ledger_harness import PredeterminedLedger
 
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -77,88 +78,46 @@ def _mission_summary(slug: str) -> dict[str, str]:
     }
 
 
-def _canonical_log(result: MissionCreationResult) -> Path:
-    """The status log the create wrote: the coordination surface's on a coord create."""
-    [log] = [p for p in result.created_files if p.name == "status.events.jsonl"]
-    return log
+def _sent(ledger: PredeterminedLedger) -> list[Any]:
+    """The Mission rows the create sent through the write seam, in order."""
+    return [row.actual_instance for _what, _mission, request, _key in ledger.writes for row in request.rows]
 
 
-def _read_jsonl(path: Path) -> list[dict]:
-    if not path.exists():
-        return []
-    rows: list[dict] = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        rows.append(json.loads(line))
-    return rows
+def _event_type(row: Any) -> str:
+    return str(getattr(row.event_type, "value", row.event_type))
 
 
-def test_mission_create_appends_mission_created_and_specify_started(tmp_path: Path) -> None:
-    """A fresh mission's canonical event log records both `MissionCreated` and `SpecifyStarted`."""
+def test_mission_create_writes_mission_created_then_specify_started(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
+    """A fresh Mission's ledger is started by ``MissionCreated``, then records ``SpecifyStarted`` (#1067)."""
     _init_repo(tmp_path)
-
     result = create_mission_core(tmp_path, "lifecycle-stream-1067", **{"mission": "software-dev", **_mission_summary("lifecycle-stream-1067")})
 
-    log = _canonical_log(result)
-    rows = _read_jsonl(log)
-    event_types = [row.get("event_type") for row in rows]
-
-    assert "MissionCreated" in event_types, f"MissionCreated missing from {log}: {event_types}"
-    assert "SpecifyStarted" in event_types, (
-        f"SpecifyStarted must be emitted at mission-create time so the canonical lifecycle is complete (#1067). Log contents: {event_types}"
-    )
-    # MissionCreated must precede SpecifyStarted on the canonical timeline.
-    assert event_types.index("MissionCreated") < event_types.index("SpecifyStarted")
+    rows = _sent(predetermined_ledger)
+    assert [_event_type(row) for row in rows] == ["MissionCreated", "SpecifyStarted"]
+    created, specify = rows
+    assert created.mission_id == result.meta["mission_id"] == specify.mission_id
+    assert created.payload.mission_slug == result.mission_slug
+    assert created.payload.wp_count == 0 and created.payload.mission_number is None
+    assert (specify.payload.mission_slug, (specify.payload.artifact_path or "").endswith("spec.md")) == (result.mission_slug, True)
 
 
-def test_mission_create_specify_started_payload_references_spec_md(tmp_path: Path) -> None:
-    """The `SpecifyStarted` payload identifies the spec.md artifact."""
+def test_a_refused_mission_created_fails_the_create_by_name(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``MissionCreated`` is the write that starts the ledger: when it is refused the create fails (no silent Mission)."""
+    from specify_cli.core.mission_creation_errors import MissionCreationError
+    from specify_cli.status import ledger_services
+    from specify_cli.status.write_client import CoreWriteCode, StatusWriteRefused
+
+    class _Refusing:
+        def record_mission_rows(self, *_args: Any, **_kwargs: Any) -> tuple[str, ...]:
+            raise StatusWriteRefused(next(iter(CoreWriteCode)), "the service refused the write")
+
     _init_repo(tmp_path)
-
-    result = create_mission_core(tmp_path, "lifecycle-stream-1067", **{"mission": "software-dev", **_mission_summary("lifecycle-stream-1067")})
-
-    rows = _read_jsonl(_canonical_log(result))
-    specify = next(r for r in rows if r.get("event_type") == "SpecifyStarted")
-    assert specify["payload"]["mission_slug"] == result.mission_slug
-    artifact_path = specify["payload"].get("artifact_path") or ""
-    assert artifact_path.endswith("spec.md"), specify
+    monkeypatch.setattr(ledger_services, "_seams", (lambda _root: _Refusing(), ledger_services._seams[1] if ledger_services._seams else None))
+    with pytest.raises(MissionCreationError, match="MissionCreated could not be recorded"):
+        create_mission_core(tmp_path, "refused-create", **{"mission": "software-dev", **_mission_summary("refused-create")})
 
 
-def test_mission_create_specify_started_is_idempotent(tmp_path: Path) -> None:
-    """Re-running create_mission_core (e.g. ``--resume``) does not duplicate `SpecifyStarted`.
-
-    ``emit_artifact_phase`` dedupes on ``(event_type, mission_slug, artifact_path)``.
-    """
-    _init_repo(tmp_path)
-
-    first = create_mission_core(tmp_path, "lifecycle-stream-1067", **{"mission": "software-dev", **_mission_summary("lifecycle-stream-1067")})
-
-    # Replay an emit at the same artifact_path, into the directory of the log
-    # the create wrote (the coordination Mission dir on a coord create); the
-    # dedupe key in ``emit_artifact_phase`` should make this a no-op.
-    from specify_cli.status.lifecycle_events import (
-        SPECIFY_STARTED,
-        emit_artifact_phase,
-    )
-
-    log = _canonical_log(first)
-    second = emit_artifact_phase(
-        log.parent,
-        event_type=SPECIFY_STARTED,
-        mission_slug=first.mission_slug,
-        actor="spec-kitty mission create",
-        artifact_path="spec.md",
-    )
-
-    rows = _read_jsonl(log)
-    specify_events = [r for r in rows if r.get("event_type") == "SpecifyStarted"]
-    assert len(specify_events) == 1, f"SpecifyStarted must be idempotent on (mission_slug, artifact_path); got {len(specify_events)} rows: {specify_events}"
-    assert second is None
-
-
-def test_creation_refusal_emits_no_lifecycle_events(tmp_path: Path) -> None:
+def test_creation_refusal_emits_no_lifecycle_events(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
     """A create that refuses before scaffolding emits neither MissionCreated nor SpecifyStarted.
 
     The refusal is the unsupplied Mission Type (FR-003, ``MISSION_DEFINITION_NOT_FOUND``),
@@ -174,6 +133,7 @@ def test_creation_refusal_emits_no_lifecycle_events(tmp_path: Path) -> None:
             **_mission_summary("no-false-lifecycle"),
         )
 
+    assert predetermined_ledger.writes == []
     event_logs = list((tmp_path / "kitty-specs").glob("*/status.events.jsonl"))
     assert event_logs == []
     # Nor on a coordination surface: the failure precedes the coordination mint.

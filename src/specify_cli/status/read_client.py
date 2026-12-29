@@ -5,6 +5,7 @@ through the generated client ``openkitty_events_mission_status_client``, and onl
 re-folds nothing: it pages what is served and names what goes wrong.
 
 * :meth:`EventsReadClient.mission_overview` -- ``MissionOverview`` with ``workPackages``;
+* :meth:`EventsReadClient.mission_ids` -- the id of every Mission the service holds a ledger of;
 * :meth:`EventsReadClient.work_package` -- one ``WorkPackageState``;
 * :meth:`EventsReadClient.wp_history` -- every served work-package record in record order
   (``event_id``), one Mission or one work package, with the anomalies;
@@ -59,6 +60,8 @@ __all__ = ["Anomaly", "CoreReadCode", "EventsReadClient", "History", "StatusRead
 REQUEST_TIMEOUT_S = (3.05, 30.0)
 #: The page size history asks for (the contract's maximum is the service's to enforce).
 HISTORY_PAGE_LIMIT = 500
+#: The page size the Mission listing asks for (the contract's maximum).
+MISSION_PAGE_SIZE = 200
 #: The Core name of the one anomaly reason it interprets (FR-036): a transition that did not continue the state held.
 DISCONTINUOUS = "STATUS_LOG_DISCONTINUOUS"
 
@@ -186,6 +189,11 @@ def _call_page(page: Callable[[Any, str | None], Any], after: str | None, api: A
     return page(api, after)
 
 
+def _list_page(api: Any, cursor: str | None) -> Any:
+    """One page of the Mission listing, from *cursor* (``None``: the first page)."""
+    return api.list_missions(page_size=MISSION_PAGE_SIZE, page_cursor=cursor, _request_timeout=REQUEST_TIMEOUT_S)
+
+
 class EventsReadClient:
     """The read seam, bound to the read service an endpoint provider names.
 
@@ -210,6 +218,17 @@ class EventsReadClient:
                 route=_Route.OVERVIEW,
             )
         return self._overviews[mission_id]
+
+    def mission_ids(self) -> tuple[str, ...]:
+        """The id of every Mission whose ledgers the service holds, paged to the end."""
+        ids: list[str] = []
+        cursor: str | None = None
+        while True:
+            served = self._read("", "the list of Missions", functools.partial(_call_page, _list_page, cursor))
+            ids.extend(overview.mission_id for overview in served.items)
+            if not served.page_info.has_next_page:
+                return tuple(ids)
+            cursor = served.page_info.next_page_cursor
 
     def forget(self, mission_id: str) -> None:
         """Drop the cached overview of *mission_id* (after a write to it)."""

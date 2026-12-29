@@ -1,0 +1,52 @@
+"""The Events fixtures every test may request, as a root plugin.
+
+Each one imports its harness when it runs, not when the plugin loads: a kernel test run must not import the
+application (``tests/_support/test_on_import.py``).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+import pytest
+
+if TYPE_CHECKING:
+    from tests._support.events_stub import StubbedEvents
+    from tests._support.ledger_harness import PredeterminedLedger, ProjectServices, _TrackingLauncher
+
+
+@pytest.fixture
+def stubbed_events(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[StubbedEvents]:
+    """A recording write and read stub of this test alone, reached through the production address."""
+    from tests._support.events_stub import addressed_stubs
+
+    with addressed_stubs(tmp_path, monkeypatch) as stubs:
+        yield stubs
+
+
+@pytest.fixture
+def predetermined_ledger() -> Iterator[PredeterminedLedger]:
+    """Stand-in seams that answer in process with what the test supplies."""
+    from tests._support.ledger_harness import bound_predetermined_ledger
+
+    with bound_predetermined_ledger() as ledger:
+        yield ledger
+
+
+@pytest.fixture(scope="session")
+def worker_launcher(request: pytest.FixtureRequest) -> _TrackingLauncher:
+    """One launcher of the real pinned services per xdist worker."""
+    from tests._support.ledger_harness import start_worker_launcher
+
+    return start_worker_launcher(request)
+
+
+@pytest.fixture
+def project_services(worker_launcher: _TrackingLauncher, tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[ProjectServices]:
+    """The real pinned services, bound for this test's own project."""
+    from tests._support.ledger_harness import bound_project_services
+
+    with bound_project_services(worker_launcher, tmp_path, request) as services:
+        yield services

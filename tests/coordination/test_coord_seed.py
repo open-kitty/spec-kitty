@@ -42,6 +42,7 @@ from tests._factories.coord_mission import (
     make_prefix_coord_mission,
 )
 from tests._owned_fixtures import mint_test_fact
+from tests._support.served_rows import state_created_ledger
 
 _DECISION_LOG = "decisions.events.jsonl"
 
@@ -1145,6 +1146,8 @@ def test_owned_coordination_kind_commit_holds_the_coordination_status_lock(tmp_p
     the owned commit must time out with ``STATUS_LOCK_HELD`` and commit nothing.
     """
     coord, _owned_root, owned = _owned_coord_checkout(tmp_path)
+    meta = json.loads((owned.mission_dir / "meta.json").read_text(encoding="utf-8"))
+    state_created_ledger(str(meta["mission_id"]), created=meta)
     location = establish_coord_write_location(coord.repo_root, coord.mission_dir_name, MissionArtifactKind.STATUS_STATE, owned=owned)
     coord_log = location.path / _STATUS_LOG
     with coord_log.open("a", encoding="utf-8") as handle:
@@ -1209,6 +1212,8 @@ def test_owned_checkout_commits_coordination_records_it_names_in_its_own_tree(tm
     """
     coord, _owned_root, owned = _owned_coord_checkout(tmp_path)
     _move_repository_root_before_the_mission(coord, owned)
+    meta = json.loads((owned.mission_dir / "meta.json").read_text(encoding="utf-8"))
+    state_created_ledger(str(meta["mission_id"]), created=meta)
     location = establish_coord_write_location(coord.repo_root, coord.mission_dir_name, MissionArtifactKind.STATUS_STATE, owned=owned)
     coord_log = location.path / _STATUS_LOG
     with coord_log.open("a", encoding="utf-8") as handle:

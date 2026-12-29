@@ -10,8 +10,6 @@ from pathlib import Path
 import pytest
 
 # The Events seams for the retrospective rows these tests write and read.
-from tests._support.events_stub import stubbed_events  # noqa: F401 -- pytest fixture re-export
-from tests._support.ledger_harness import predetermined_ledger  # noqa: F401 -- pytest fixture re-export
 
 
 # ---------------------------------------------------------------------------

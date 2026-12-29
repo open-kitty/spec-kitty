@@ -238,10 +238,8 @@ from .progress import (
     compute_weighted_progress,
 )
 from .adapters import (
-    fire_lifecycle_fanout,
     fire_resolved_binding_fanout,
     fire_status_fanout,
-    register_lifecycle_fanout_handler,
     register_resolved_binding_fanout_handler,
     register_status_fanout_handler,
 )
@@ -284,6 +282,9 @@ from .lifecycle import (
     is_mission_completed,
     is_mission_merged,
     merge_marker_at,
+    PostMissionRow,
+    reviewer_self_approvals,
+    served_lifecycle_rows,
 )
 from .validate import (
     StatusValidationReadError,
@@ -318,20 +319,21 @@ from .lifecycle_events import (
     TASKS_STARTED,
     WP_CREATED,
     MissionNotCompletedError,
-    emit_artifact_phase,
-    emit_artifact_phase_local,
-    fanout_lifecycle_event,
+    LifecycleFact,
+    artifact_phase_fact,
     emit_follow_up_recorded,
-    emit_mission_created_local,
+    emit_mission_created,
+    specify_started_payload,
+    is_missing_ledger_refusal,
     emit_mission_reopened,
     emit_reviewer_self_approval,
-    emit_wp_created_local,
+    record_lifecycle_facts_once,
+    wp_created_fact,
     has_non_bootstrap_status_history,
     is_authoritative_non_lane_event_type,
     is_rewritten_lifecycle_envelope,
     _resolve_local_actor,
     mission_event_log_path,
-    read_lifecycle_events,
 )
 from .tail_reader import (
     EMPTY_DIGEST,
@@ -511,7 +513,8 @@ from specify_cli.status.guards import (
 
 # authored-states-and-asset-guards WP15: the Mission-level row types, for the writers and readers
 # of Mission rows (record_mission_event, mission_history below).
-from specify_cli.status.mission_rows import MissionRowType
+from specify_cli.status.mission_rows import MissionRowRefused, MissionRowType
+from specify_cli.status.read_client import CoreReadCode, StatusReadRefused
 
 
 def ledger_write_seam(repo_root: Path) -> "EventsWriteClient":
@@ -564,11 +567,12 @@ def mission_history(repo_root: Path, mission_id: str, event_types: "Sequence[Mis
     return history
 
 
-def require_mission_ledger(repo_root: Path, mission_id: str) -> None:
-    """Refuse ``MISSION_LEDGER_NOT_FOUND`` by name when the Mission has no ledger (:func:`.mission_rows.require_mission_ledger`)."""
-    from .mission_rows import require_mission_ledger as _require_mission_ledger
+def created_missions(repo_root: Path, mid8: str) -> "tuple[Any, ...]":
+    """The served ``MissionCreated`` row of each Mission whose id starts with *mid8* (:func:`.mission_rows.created_missions`)."""
+    from .mission_rows import created_missions as _created_missions
 
-    _require_mission_ledger(repo_root, mission_id)
+    rows: tuple[Any, ...] = _created_missions(repo_root, mid8)
+    return rows
 
 
 def uninitialized_status_error(mission_slug: str, wp_id: str, feature_dir: Path) -> str:
@@ -592,9 +596,13 @@ __all__ = [
     "ledger_write_seam",
     # authored-states-and-asset-guards WP15: Mission-level rows, written and read through the Events services.
     "MissionRowType",
+    "created_missions",
     "mission_history",
     "record_mission_event",
     "require_mission_ledger",
+    "MissionRowRefused",
+    "CoreReadCode",
+    "StatusReadRefused",
     "work_package_row_definition",
     # lifecycle-consumption-and-legality-01MAMSVZ WP06 (R1): guard evaluation for step transitions.
     "GuardInputs",
@@ -736,7 +744,6 @@ __all__ = [
     "MISSION_REOPENED",
     "WP_CREATED",
     "mission_event_log_path",
-    "read_lifecycle_events",
     "MissionStatus",
     "PLAN_COMPLETED",
     "PLAN_STARTED",
@@ -779,15 +786,20 @@ __all__ = [
     # #6400: the structured actor for a free-text --actor option.
     "actor_from_option",
     "WorkPackageStartRejected",
-    "emit_artifact_phase",
-    "emit_artifact_phase_local",
-    "fanout_lifecycle_event",
+    "LifecycleFact",
+    "artifact_phase_fact",
     "emit_follow_up_recorded",
-    "emit_mission_created_local",
+    "emit_mission_created",
+    "specify_started_payload",
+    "is_missing_ledger_refusal",
+    "PostMissionRow",
+    "reviewer_self_approvals",
+    "served_lifecycle_rows",
     "emit_mission_reopened",
     "_resolve_local_actor",
     "emit_reviewer_self_approval",
-    "emit_wp_created_local",
+    "record_lifecycle_facts_once",
+    "wp_created_fact",
     "format_post_mission_events",
     "has_non_bootstrap_status_history",
     "is_non_lane_event",
@@ -871,7 +883,6 @@ __all__ = [
     "is_dossier_snapshot",
     "merge_event_log_files",
     "merge_event_log_texts",
-    "register_lifecycle_fanout_handler",
     "register_resolved_binding_fanout_handler",
     "register_status_fanout_handler",
     "summarize",
@@ -899,7 +910,6 @@ __all__ = [
     "materialize",
     "materialize_to_json",
     "reconcile_status_snapshot",
-    "fire_lifecycle_fanout",
     "fire_resolved_binding_fanout",
     "fire_status_fanout",
     "WPStatusChangeMetadata",

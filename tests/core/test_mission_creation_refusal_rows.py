@@ -16,8 +16,10 @@ single façade name, with ``raising=True`` so a rename fails loudly:
 
 Patched façade names:
     - ``specify_cli.core.mission_creation.build_mission_created_payload`` --
-      row 4 (MissionCreated persisted-payload mismatch): the expected-snapshot
-      builder is wrapped so the persisted event differs from it in one field.
+      row 4 (a ``MissionCreated`` payload the contract refuses): the builder is wrapped to
+      raise, so the create fails before anything is sent. (The old row 4, a persisted-payload
+      read-back mismatch, is retired with the read-back: the write service validates the row,
+      WP15.)
 
 Rows 9 and 10 call private helpers directly (``_plan_orphan_scaffold_removal``,
 ``_rollback_coordination_surface``); the pure decision cores sit behind
@@ -44,6 +46,7 @@ from specify_cli.core.mission_creation import (
 )
 from specify_cli.lanes.branch_naming import mission_branch_name, mission_dir_name, resolve_mid8
 from tests._factories.coord_mission import _init_repo_with_target
+from tests._support.ledger_harness import PredeterminedLedger
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -260,26 +263,23 @@ class TestMetaAndEventBranches:
             f"Topology corroboration failed for '{slug_formatted}': stored 'single_branch' but the minted coordination state classifies as 'coord'."
         )
 
-    def test_row4_persisted_mission_created_payload_mismatch_refuses(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Row 4: the persisted MissionCreated payload differs from the canonical snapshot."""
+    def test_row4_mission_created_payload_refused_fails_the_create_before_sending(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, predetermined_ledger: PredeterminedLedger
+    ) -> None:
+        """Row 4: a ``MissionCreated`` payload the contract refuses fails the create; nothing is sent."""
         repo = _init_repo_with_target(tmp_path, target_branch=_TOPIC, protected_primary=True)
-        real_builder = mission_creation.build_mission_created_payload
 
-        def _drifted_snapshot(**kwargs: Any) -> dict[str, Any]:
-            payload: dict[str, Any] = dict(real_builder(**kwargs))
-            payload["friendly_name"] = "drifted from the persisted event"
-            return payload
+        def _refused(**_kwargs: Any) -> Any:
+            raise ValueError("purpose_context: the contract refuses this value")
 
-        monkeypatch.setattr(mission_creation, "build_mission_created_payload", _drifted_snapshot, raising=True)
+        monkeypatch.setattr(mission_creation, "build_mission_created_payload", _refused, raising=True)
 
         with pytest.raises(MissionCreationError) as excinfo:
             _create(repo, "row-four", topology=MissionTopology.SINGLE_BRANCH, target_branch=_TOPIC)
 
-        message = str(excinfo.value)
-        assert message.startswith("Local canonical MissionCreated persistence failed for 'row-four-")
-        assert "persisted MissionCreated event does not match the canonical creation snapshot" in message
-        assert isinstance(excinfo.value.__cause__, MissionCreationError)
-        assert str(excinfo.value.__cause__) == "persisted MissionCreated event does not match the canonical creation snapshot"
+        assert str(excinfo.value).startswith("MissionCreated could not be recorded for 'row-four-")
+        assert "the contract refuses this value" in str(excinfo.value)
+        assert predetermined_ledger.writes == []
 
     def test_row5_coordination_commit_failure_rolls_back_coord_surface(self, tmp_path: Path) -> None:
         """Row 5: the creation-events commit onto the coordination branch fails (a real

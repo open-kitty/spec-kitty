@@ -9,7 +9,7 @@ import pytest
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent import app as agent_app
-from tests._support.events_stub import StubbedEvents, stubbed_events  # noqa: F401 -- pytest fixture re-export
+from tests._support.events_stub import StubbedEvents
 from tests.integration.conftest import OwnedCheckouts, make_owned_checkouts, owned_checkouts as _owned_checkouts, stale_root_copy as _stale_root_copy  # noqa: F401
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]

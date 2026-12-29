@@ -11,6 +11,7 @@ from ulid import ULID
 
 from specify_cli.lanes.branch_naming import _mid8, strip_numeric_prefix
 from tests._support.mission_definition import record_mission_type
+from tests._support.served_rows import state_created_ledger
 
 
 def create_mission_fast(project: Path, slug: str, number: int = 1) -> Path:
@@ -79,6 +80,7 @@ def create_mission_fast(project: Path, slug: str, number: int = 1) -> Path:
 
     # A Mission runs only from the definition recorded in it, as `mission create` records it.
     record_mission_type(feature_dir)
+    state_created_ledger(mission_id)
 
     # Single git add + commit (much faster than a CLI subprocess)
     subprocess.run(

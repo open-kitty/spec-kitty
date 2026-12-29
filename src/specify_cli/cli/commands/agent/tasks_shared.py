@@ -56,6 +56,7 @@ from specify_cli.core.vcs.git import git_diff_names_checked, merge_base_changed_
 from specify_cli.paths import RUNTIME_STATE_DIR_NAME
 from specify_cli.mission_metadata import resolve_mission_identity
 from specify_cli.review.dirty_classifier import status_entry_paths
+from specify_cli.services.launch_protocol import STORAGE_PATH_PREFIX
 from specify_cli.missions._read_path_resolver import MissionSelectorAmbiguous
 from specify_cli.status import is_dossier_snapshot as _is_dossier_snapshot
 from specify_cli.status import parse_agent_boundary_string
@@ -105,14 +106,16 @@ def _review_currency_check_branch(
 # show up in ``git status --porcelain`` as untracked noise, which historically
 # tripped the "uncommitted changes in worktree" guard in
 # ``_validate_ready_for_review`` when an external reviewer (the review lock)
-# had only just done its job (issue #589).
+# had only just done its job (issue #589). The Events services' storage
+# (``kitty-events/``, T089) is on the list too: the write service appends the
+# ledgers there while Core runs, and the user commits the folder, never Core.
 #
 # C-003: this is a *fixed named list*, NOT a pattern match. Do not add
 # entries here without explicit spec coverage; re-opening the door to pattern
 # matching lets untracked source files silently slip past the guard.
 # C-004: paths OUTSIDE this list still reach the blocking branch unchanged,
 # so genuine uncommitted implementation work continues to block review handoff.
-_RUNTIME_STATE_DENY_LIST: tuple[str, ...] = (f"{RUNTIME_STATE_DIR_NAME}/", ".kittify/")
+_RUNTIME_STATE_DENY_LIST: tuple[str, ...] = (f"{RUNTIME_STATE_DIR_NAME}/", ".kittify/", STORAGE_PATH_PREFIX)
 
 
 # ---------------------------------------------------------------------------

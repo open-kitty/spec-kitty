@@ -17,6 +17,7 @@ from tests._meta_write_support import write_meta_canonical
 
 import pytest
 from tests._support.mission_definition import record_mission_type
+from tests._support.served_rows import state_created_ledger
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 runner = CliRunner()
@@ -593,6 +594,7 @@ def _record_mission(feature_dir: Path) -> None:
     meta = {"mission_slug": feature_dir.name, "mission_id": "01M9W6AAAAAAAAAAAAAAAAAAAA", "target_branch": "main", "friendly_name": "Test"}
     write_meta_canonical(feature_dir / "meta.json", meta)
     record_mission_type(feature_dir, "software-dev")
+    state_created_ledger("01M9W6AAAAAAAAAAAAAAAAAAAA")
 
 
 class TestFinalizeTasksWithFrontmatterRefs:

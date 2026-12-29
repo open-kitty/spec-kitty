@@ -19,7 +19,7 @@ from specify_cli.status.mission_rows import MissionRowType, mission_history, mis
 from specify_cli.status.read_client import CoreReadCode, StatusReadRefused
 from specify_cli.status.row_definition import DefinitionMarkerKind, mission_row_definition
 from tests._support.events_services import new_mission_id
-from tests._support.events_stub import EventsStub, StubbedEvents, stubbed_events  # noqa: F401 -- pytest fixture re-export
+from tests._support.events_stub import EventsStub, StubbedEvents
 
 _SRC = Path(__file__).resolve().parents[2] / "src"
 

@@ -19,13 +19,14 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+
+from tests._support.ledger_harness import PredeterminedLedger
+from tests._support.served_rows import serve_self_approvals
 import typer
 
 from specify_cli.consolidation import preflight
 from specify_cli.consolidation._constants import HollowReviewWarnings
 from specify_cli.consolidation.state import ConsolidationState, get_state_path
-from specify_cli.status import REVIEWER_SELF_APPROVAL
-from specify_cli.status.lifecycle_events import emit_reviewer_self_approval
 from specify_cli.consolidation import entry_preflight
 from mission_runtime import Establishment, SeedReport, TopologySurface, WriteLocation
 from tests._support.status_seed import seed_status_rows
@@ -366,22 +367,12 @@ def test_collect_force_count_warnings_kept_when_no_event_log(tmp_path: Path) -> 
 # --- hollow-review split: self-approval -----------------------------------
 
 
-def test_collect_self_approval_warnings_from_events(tmp_path: Path) -> None:
-    # Canonical producer: the self-approval event is written through the
-    # lifecycle emitter, not a hand-rolled {event_type, payload} envelope (#1248).
-    emit_reviewer_self_approval(
-        tmp_path,
-        mission_slug="034-test",
-        wp_id="WP01",
-        implementing_actor="claude",
-        intended_reviewer="reviewer-renata",
-        failure_reason="timeout",
-    )
-    # A non-self-approval line proves the collector skips foreign event types.
-    # No ``payload`` key -> not an event envelope the canonical-producer rule
-    # governs; it is inert noise for this scan.
-    with (tmp_path / "status.events.jsonl").open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps({"event_type": "other", "wp_id": "WP01"}) + "\n")
+_RENATA = {"implementing_actor": "claude", "intended_reviewer": "reviewer-renata", "failure_reason": "timeout"}
+
+
+def test_collect_self_approval_warnings_from_events(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
+    # The self-approval row is the Mission's served history (supplied by hand).
+    serve_self_approvals(predetermined_ledger, tmp_path, [{"wp_id": "WP01", **_RENATA}])
 
     warnings: HollowReviewWarnings = {}
     preflight._collect_self_approval_warnings(tmp_path, {"WP01"}, warnings)
@@ -390,16 +381,9 @@ def test_collect_self_approval_warnings_from_events(tmp_path: Path) -> None:
     assert "reviewer-renata failed: timeout" in warnings["WP01"][0]
 
 
-def test_collect_hollow_review_warnings_merges_both_sources(tmp_path: Path) -> None:
+def test_collect_hollow_review_warnings_merges_both_sources(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
     (tmp_path / "status.json").write_text(json.dumps({"work_packages": {"WP01": {"force_count": 3}}}), encoding="utf-8")
-    emit_reviewer_self_approval(
-        tmp_path,
-        mission_slug="034-test",
-        wp_id="WP01",
-        implementing_actor="claude",
-        intended_reviewer="reviewer-renata",
-        failure_reason="timeout",
-    )
+    serve_self_approvals(predetermined_ledger, tmp_path, [{"wp_id": "WP01", **_RENATA}])
     result = preflight._collect_hollow_review_warnings(tmp_path, ["WP01"])
     assert result["WP01"][0] == "force_count=3"
     assert "ReviewerSelfApproval" in result["WP01"][1]
@@ -718,27 +702,9 @@ def test_warn_or_confirm_aborts_when_user_declines(tmp_path: Path) -> None:
 # --- self-approval collector: non-dict payload / wp filter / OSError --------
 
 
-def test_collect_self_approval_skips_non_matching_and_malformed(tmp_path: Path) -> None:
-    # A real (canonical-emitted) self-approval for a WP outside the target set:
-    # exercises the wp-not-in-set skip branch without a hand-rolled envelope.
-    emit_reviewer_self_approval(
-        tmp_path,
-        mission_slug="034-test",
-        wp_id="WP99",
-        implementing_actor="claude",
-        intended_reviewer="reviewer-renata",
-        failure_reason="timeout",
-    )
-    # A self-approval envelope whose payload is a scalar exercises the defensive
-    # "payload not dict" branch. The canonical emitter cannot represent this
-    # shape (that's the point of the test), so the envelope is assembled key by
-    # key -- no single literal carries both ``event_type`` and ``payload``.
-    scalar_envelope: dict[str, object] = {"event_type": REVIEWER_SELF_APPROVAL}
-    scalar_envelope["payload"] = "scalar"
-    with (tmp_path / "status.events.jsonl").open("a", encoding="utf-8") as fh:
-        fh.write("{not json\n")  # JSONDecodeError -> skipped
-        fh.write(json.dumps(["not", "a", "dict"]) + "\n")  # not a dict -> skipped
-        fh.write(json.dumps(scalar_envelope) + "\n")  # payload not dict -> skipped
+def test_collect_self_approval_skips_non_matching(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
+    """A served self-approval for a WP outside the target set adds no warning."""
+    serve_self_approvals(predetermined_ledger, tmp_path, [{"wp_id": "WP99", **_RENATA}])
 
     warnings: HollowReviewWarnings = {}
     preflight._collect_self_approval_warnings(tmp_path, {"WP01"}, warnings)

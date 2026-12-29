@@ -130,3 +130,11 @@ def checkout_file_recipe(paths: Sequence[str]) -> str:
             directory (trailing ``/``).
     """
     return f"git checkout -- {_file_scoped_path_args(paths, renderer='checkout_file_recipe')}"
+
+
+def untrack_recipe(path: str) -> str:
+    """Render ``git rm -r --cached <path>``: stop tracking *path* and keep every file on disk.
+
+    Unlike the other renderers it may name a directory: ``--cached`` touches the index only.
+    """
+    return f"git rm -r --cached {shlex.quote(path)}"

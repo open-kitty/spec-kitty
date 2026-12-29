@@ -479,7 +479,7 @@ def test_fr020_valid_p_control(
         assert ancestry.returncode == 0, f"P's HEAD {p_head_after} does not extend {p_head_before}"
         changed = _git_stdout(checkouts.owned_root, "log", "--format=", "--name-only", "--no-renames", f"{p_head_before}..{p_head_after}").split()
         mission_prefix = checkouts.mission_dir.relative_to(checkouts.owned_root).as_posix() + "/"
-        assert changed and all(path.startswith(mission_prefix) for path in changed), changed
+        assert all(path.startswith(mission_prefix) for path in changed), changed
     else:
         assert lists_after == lists_before
 

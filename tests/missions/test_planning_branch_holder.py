@@ -2,7 +2,7 @@
 
 Built from plain git fixtures (no CLI): a repository root checkout on ``main``, an explicit
 ``lanes_with_coord`` Mission whose ``meta.json`` is committed on ``mission/example``, and its
-coordination worktree carrying the ``MissionCreated`` event. The end-to-end behaviour is pinned
+coordination worktree, with the Mission's ``MissionCreated`` row served by hand. The end-to-end behaviour is pinned
 in ``tests/integration/test_explicit_mission_primary_placement_7980.py``.
 """
 
@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import subprocess
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -28,6 +28,8 @@ from specify_cli.missions.planning_branch_holder import (
     root_less_candidates,
     root_less_match,
 )
+from tests._support.ledger_harness import PredeterminedLedger
+from tests._support.served_rows import serve_mission_created
 
 pytestmark = [pytest.mark.git_repo]
 
@@ -79,20 +81,31 @@ def _commit_meta_on(root: Path, branch: str, meta: dict[str, object] | None) -> 
     _git(root, "switch", "-q", "main")
 
 
-def _coord_worktree(root: Path, events: str | None) -> None:
+def _coord_worktree(root: Path) -> None:
     branch = f"kitty/mission-{_DIR}"
     _git(root, "branch", branch, "main")
     coord = root / ".worktrees" / f"{_DIR}-coord"
     _git(root, "worktree", "add", "-q", str(coord), branch)
-    if events is not None:
-        mission = coord / "kitty-specs" / _DIR
-        mission.mkdir(parents=True)
-        (mission / "status.events.jsonl").write_text(events, encoding="utf-8")
+    mission = coord / "kitty-specs" / _DIR
+    mission.mkdir(parents=True)
+    (mission / "status.events.jsonl").touch()
 
 
-def _created_event(target: str = _TARGET, mission_id: str = _MISSION_ID) -> str:
-    event = {"event_type": "MissionCreated", "payload": {"target_branch": target, "mission_id": mission_id}}
-    return json.dumps({"event_type": "SpecifyStarted", "payload": {}}) + "\n" + json.dumps(event) + "\n"
+@pytest.fixture
+def created(predetermined_ledger: PredeterminedLedger) -> Callable[..., None]:
+    """Serve the ``MissionCreated`` row ``agent mission create`` recorded for the Mission."""
+
+    def _serve(target: str = _TARGET) -> None:
+        meta = {"friendly_name": "Example", "purpose_tldr": "e", "purpose_context": "e", "mission_type": "software-dev", "created_at": "2026-12-28T09:00:00+00:00"}
+        serve_mission_created(predetermined_ledger, {**meta, "mission_id": _MISSION_ID, "mission_slug": _DIR, "target_branch": target})
+
+    return _serve
+
+
+@pytest.fixture
+def unreadable_ledger(predetermined_ledger: PredeterminedLedger) -> None:
+    """The service lists the Mission and refuses its history."""
+    predetermined_ledger.started(_MISSION_ID)
 
 
 @pytest.fixture
@@ -254,44 +267,49 @@ def test_a_remote_only_planning_branch_names_the_remote(layout: Layout) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_root_less_held_mission_is_found_from_its_creation_event(layout: Layout) -> None:
-    _coord_worktree(layout.root, _created_event())
+def test_root_less_held_mission_is_found_from_its_creation_event(layout: Layout, created: Callable[..., None]) -> None:
+    _coord_worktree(layout.root)
+    created()
     holder_root = layout.hold()
     assert held_dir(layout.root, layout.composed) == holder_root / "kitty-specs" / _DIR
     assert root_less_match(layout.root, "01ABCDEF") == (_DIR, explicit_planning_verdict(layout.root, layout.composed))
 
 
 @pytest.mark.parametrize("handle", [_DIR, "01ABCDEF", _MISSION_ID, "example"], ids=["dir", "mid8", "ulid", "human-slug"])
-def test_root_less_unheld_mission_is_matched_by_every_handle_form(layout: Layout, handle: str) -> None:
-    _coord_worktree(layout.root, _created_event())
+def test_root_less_unheld_mission_is_matched_by_every_handle_form(layout: Layout, handle: str, created: Callable[..., None]) -> None:
+    _coord_worktree(layout.root)
+    created()
     match = root_less_match(layout.root, handle)
     assert match is not None
     assert match[0] == _DIR
     assert match[1].kind is HolderKind.UNHELD
 
 
-def test_root_less_unheld_mission_refuses_at_the_primary_read(layout: Layout) -> None:
-    _coord_worktree(layout.root, _created_event())
+def test_root_less_unheld_mission_refuses_at_the_primary_read(layout: Layout, created: Callable[..., None]) -> None:
+    _coord_worktree(layout.root)
+    created()
     with pytest.raises(PlanningMetaNotCheckedOutError):
         explicit_primary_dir(layout.root, layout.composed)
     assert held_dir(layout.root, layout.composed) is None
 
 
-def test_root_less_mission_whose_planning_branch_lacks_its_meta_refuses(layout: Layout) -> None:
-    _coord_worktree(layout.root, _created_event(target="mission/other"))
+def test_root_less_mission_whose_planning_branch_lacks_its_meta_refuses(layout: Layout, created: Callable[..., None]) -> None:
+    _coord_worktree(layout.root)
+    created("mission/other")
     _git(layout.root, "branch", "mission/other", "main")
     verdict = explicit_planning_verdict(layout.root, layout.composed)
     assert verdict.kind is HolderKind.UNHELD
     assert verdict.reason is not None and "no meta.json" in verdict.reason
 
 
-def test_a_mission_with_only_its_coordination_branch_is_found(layout: Layout) -> None:
-    """No coordination worktree: the creation event is read off ``kitty/mission-<dir>`` (one git call)."""
+def test_a_mission_with_only_its_coordination_branch_is_found(layout: Layout, created: Callable[..., None]) -> None:
+    """No coordination worktree: the ``kitty/mission-<dir>`` branch names the Mission."""
     branch = f"kitty/mission-{_DIR}"
     _git(layout.root, "switch", "-q", "-c", branch, "main")
     mission = layout.root / "kitty-specs" / _DIR
     mission.mkdir(parents=True)
-    (mission / "status.events.jsonl").write_text(_created_event(), encoding="utf-8")
+    (mission / "status.events.jsonl").touch()
+    created()
     _git(layout.root, "add", "-A")
     _git(layout.root, "commit", "-qm", "events")
     _git(layout.root, "switch", "-q", "main")
@@ -300,15 +318,15 @@ def test_a_mission_with_only_its_coordination_branch_is_found(layout: Layout) ->
     assert match is not None and match[1].kind is HolderKind.UNHELD
 
 
-def test_a_corrupt_creation_event_fails_closed_at_the_read_and_at_the_lookup(layout: Layout) -> None:
-    _coord_worktree(layout.root, "{not json\n")
+def test_an_unreadable_ledger_fails_closed_at_the_read_and_at_the_lookup(layout: Layout, unreadable_ledger: None) -> None:
+    _coord_worktree(layout.root)
     with pytest.raises(MissionMetaReadError):
         explicit_primary_dir(layout.root, layout.composed)
     with pytest.raises(MissionMetaReadError):
         root_less_match(layout.root, "01ABCDEF")
 
 
-def test_a_failed_git_read_refuses_instead_of_answering_no_such_mission(layout: Layout, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_failed_git_read_refuses_instead_of_answering_no_such_mission(layout: Layout, monkeypatch: pytest.MonkeyPatch, created: Callable[..., None]) -> None:
     """NFR-002: a git failure is a refusal at every entry point, never an unheld verdict or a plain miss."""
     from kernel.git import GitCommandError
     from specify_cli.context.mission_resolver import resolve_mission
@@ -321,27 +339,30 @@ def test_a_failed_git_read_refuses_instead_of_answering_no_such_mission(layout: 
     with pytest.raises(MissionMetaReadError, match="fatal: broken"):
         explicit_primary_dir(layout.root, layout.composed)
     layout.composed.joinpath("meta.json").unlink()
-    _coord_worktree(layout.root, _created_event(target="mission/gone"))
+    _coord_worktree(layout.root)
+    created("mission/gone")
     with pytest.raises(MissionMetaReadError, match="fatal: broken"):
         resolve_mission("01ABCDEF", layout.root)
 
 
-def test_a_default_missions_coordination_copy_is_not_covered(layout: Layout) -> None:
-    _coord_worktree(layout.root, _created_event())
+def test_a_default_missions_coordination_copy_is_not_covered(layout: Layout, created: Callable[..., None]) -> None:
+    _coord_worktree(layout.root)
+    created()
     (layout.root / ".worktrees" / f"{_DIR}-coord" / "kitty-specs" / _DIR / "meta.json").write_text(json.dumps(_meta(topology_source="default")), encoding="utf-8")
     assert explicit_planning_verdict(layout.root, layout.composed).kind is HolderKind.NOT_COVERED
 
 
-def test_an_ambiguous_handle_is_an_ordinary_miss(layout: Layout) -> None:
-    _coord_worktree(layout.root, _created_event())
+def test_an_ambiguous_handle_is_an_ordinary_miss(layout: Layout, created: Callable[..., None]) -> None:
+    _coord_worktree(layout.root)
+    created()
     other = layout.root / ".worktrees" / "example-01ZZZZZZ-coord" / "kitty-specs" / "example-01ZZZZZZ"
     other.mkdir(parents=True)
-    (other / "status.events.jsonl").write_text(_created_event(), encoding="utf-8")
+    (other / "status.events.jsonl").touch()
     assert root_less_match(layout.root, "example") is None
 
 
-def test_no_creation_event_is_not_covered(layout: Layout) -> None:
-    _coord_worktree(layout.root, json.dumps({"event_type": "SpecifyStarted"}) + "\n")
+def test_a_mission_the_ledger_does_not_know_is_not_covered(layout: Layout) -> None:
+    _coord_worktree(layout.root)
     assert explicit_planning_verdict(layout.root, layout.composed).kind is HolderKind.NOT_COVERED
 
 
@@ -350,12 +371,13 @@ def test_no_creation_event_is_not_covered(layout: Layout) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_a_root_less_mission_whose_planning_branch_does_not_exist_refuses_at_every_entry_point(layout: Layout) -> None:
+def test_a_root_less_mission_whose_planning_branch_does_not_exist_refuses_at_every_entry_point(layout: Layout, created: Callable[..., None]) -> None:
     """No raw git error escapes (FR-010, NFR-002): a planning branch nowhere is UNHELD."""
     from specify_cli.context.mission_resolver import resolve_mission
     from specify_cli.missions.planning_branch_holder import PlanningBranchNotCheckedOutError
 
-    _coord_worktree(layout.root, _created_event(target="mission/gone"))
+    _coord_worktree(layout.root)
+    created("mission/gone")
     match = root_less_match(layout.root, "01ABCDEF")
     assert match is not None
     assert match[1].kind is HolderKind.UNHELD
@@ -368,12 +390,13 @@ def test_a_root_less_mission_whose_planning_branch_does_not_exist_refuses_at_eve
     assert "mission/gone" in str(caught.value)
 
 
-def test_the_lookup_can_opt_out_of_root_less_discovery(layout: Layout, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_lookup_can_opt_out_of_root_less_discovery(layout: Layout, monkeypatch: pytest.MonkeyPatch, created: Callable[..., None]) -> None:
     """The owned-checkout probe skips the #7980 discovery: a plain miss, and no git call for it."""
     from specify_cli.context.mission_resolver import MissionNotFoundError, resolve_mission
     from specify_cli.missions.planning_branch_holder import PlanningBranchNotCheckedOutError
 
-    _coord_worktree(layout.root, _created_event())
+    _coord_worktree(layout.root)
+    created()
     layout.hold()
 
     def _no_discovery(*_a: object, **_k: object) -> object:
@@ -386,10 +409,13 @@ def test_the_lookup_can_opt_out_of_root_less_discovery(layout: Layout, monkeypat
 
 
 @pytest.mark.parametrize(("json_mode", "exit_code"), [(True, 1), (False, 2)], ids=["json", "human"])
-def test_the_selector_renders_the_lookup_refusal_by_its_own_code(layout: Layout, json_mode: bool, exit_code: int, capsys: pytest.CaptureFixture[str]) -> None:
+def test_the_selector_renders_the_lookup_refusal_by_its_own_code(
+    layout: Layout, json_mode: bool, exit_code: int, capsys: pytest.CaptureFixture[str], created: Callable[..., None]
+) -> None:
     from specify_cli.cli.selector_resolution import resolve_mission_handle
 
-    _coord_worktree(layout.root, _created_event())
+    _coord_worktree(layout.root)
+    created()
     with pytest.raises(SystemExit) as exited:
         resolve_mission_handle("01ABCDEF", layout.root, json_mode=json_mode)
     assert exited.value.code == exit_code
@@ -402,11 +428,12 @@ def test_the_selector_renders_the_lookup_refusal_by_its_own_code(layout: Layout,
         assert payload["error_code"] == "PLANNING_CHECKOUT_MISSING"
 
 
-def test_the_lookup_refusal_and_the_read_refusal_share_one_wording(layout: Layout) -> None:
+def test_the_lookup_refusal_and_the_read_refusal_share_one_wording(layout: Layout, created: Callable[..., None]) -> None:
     from specify_cli.context.mission_resolver import resolve_mission
     from specify_cli.missions.planning_branch_holder import PlanningBranchNotCheckedOutError
 
-    _coord_worktree(layout.root, _created_event())
+    _coord_worktree(layout.root)
+    created()
     with pytest.raises(PlanningBranchNotCheckedOutError) as lookup:
         resolve_mission("01ABCDEF", layout.root)
     with pytest.raises(PlanningMetaNotCheckedOutError) as read:
@@ -423,10 +450,13 @@ def test_a_lookup_miss_adds_at_most_one_git_call(layout: Layout, git_calls: list
     assert len(git_calls) <= 1, git_calls
 
 
-def test_a_lookup_hit_of_an_uncovered_mission_adds_no_git_call_while_covered_missions_exist(layout: Layout, git_calls: list[list[str]]) -> None:
+def test_a_lookup_hit_of_an_uncovered_mission_adds_no_git_call_while_covered_missions_exist(
+    layout: Layout, git_calls: list[list[str]], created: Callable[..., None]
+) -> None:
     from specify_cli.context.mission_resolver import resolve_mission
 
-    _coord_worktree(layout.root, _created_event())  # a covered, root-less Mission exists
+    _coord_worktree(layout.root)
+    created()  # a covered, root-less Mission exists
     other = layout.root / "kitty-specs" / "other-01QQQQQQ"
     other.mkdir(parents=True)
     other_meta = _meta(mission_id="01QQQQQQ00000000000000000Q", mission_slug="other-01QQQQQQ", topology_source="default")
@@ -436,10 +466,11 @@ def test_a_lookup_hit_of_an_uncovered_mission_adds_no_git_call_while_covered_mis
     assert git_calls == []
 
 
-def test_the_mission_listing_runs_no_git_call(layout: Layout, git_calls: list[list[str]]) -> None:
+def test_the_mission_listing_runs_no_git_call(layout: Layout, git_calls: list[list[str]], created: Callable[..., None]) -> None:
     from specify_cli.context.mission_resolver import _iter_mission_dirs
 
-    _coord_worktree(layout.root, _created_event())
+    _coord_worktree(layout.root)
+    created()
     _root_copy(layout, _meta())
     git_calls.clear()
     list(_iter_mission_dirs(layout.root))
@@ -462,10 +493,10 @@ def test_a_corrupt_holder_copy_fails_closed(layout: Layout) -> None:
         explicit_primary_dir(layout.root, layout.composed)
 
 
-def test_a_corrupt_mission_does_not_break_the_lookup_of_another(layout: Layout) -> None:
+def test_an_unreadable_mission_does_not_break_the_lookup_of_another(layout: Layout, unreadable_ledger: None) -> None:
     from specify_cli.context.mission_resolver import resolve_mission
 
-    _coord_worktree(layout.root, "{not json\n")
+    _coord_worktree(layout.root)
     other = layout.root / "kitty-specs" / "other-01QQQQQQ"
     other.mkdir(parents=True)
     other_meta = _meta(mission_id="01QQQQQQ00000000000000000Q", mission_slug="other-01QQQQQQ", topology_source="default")
@@ -490,35 +521,38 @@ def test_the_status_door_refuses_over_a_stale_root_copy(layout: Layout) -> None:
 
 
 @pytest.mark.parametrize("meta", [_meta(topology="coord"), _meta(topology_source="default")], ids=["explicit-coord", "default"])
-def test_a_root_less_mission_the_rule_does_not_cover_is_an_ordinary_miss(layout: Layout, meta: dict[str, object]) -> None:
+def test_a_root_less_mission_the_rule_does_not_cover_is_an_ordinary_miss(layout: Layout, meta: dict[str, object], created: Callable[..., None]) -> None:
     """Its own committed copy says the rule does not cover it: no planning-branch refusal (review nit)."""
     from specify_cli.context.mission_resolver import MissionNotFoundError, resolve_mission
     from specify_cli.missions.planning_branch_holder import PlanningBranchNotCheckedOutError
 
     _commit_meta_on(layout.root, _TARGET, meta)
-    _coord_worktree(layout.root, _created_event())
+    _coord_worktree(layout.root)
+    created()
     assert explicit_planning_verdict(layout.root, layout.composed).kind is HolderKind.NOT_COVERED
     with pytest.raises(MissionNotFoundError) as caught:
         resolve_mission("01ABCDEF", layout.root)
     assert not isinstance(caught.value, PlanningBranchNotCheckedOutError)
 
 
-def test_a_held_covered_copy_naming_another_target_refuses(layout: Layout) -> None:
+def test_a_held_covered_copy_naming_another_target_refuses(layout: Layout, created: Callable[..., None]) -> None:
     """Review cycle 2: the event and the Mission's own covered copy disagree on the target -> refuse (FR-009)."""
     _commit_meta_on(layout.root, _TARGET, _meta(target_branch="mission/renamed"))
-    _coord_worktree(layout.root, _created_event())
+    _coord_worktree(layout.root)
+    created()
     layout.hold()
     verdict = explicit_planning_verdict(layout.root, layout.composed)
     assert verdict.kind is HolderKind.UNHELD
     assert verdict.reason is not None and "confirms" in verdict.reason
 
 
-def test_an_unheld_covered_committed_copy_naming_another_target_refuses(layout: Layout) -> None:
+def test_an_unheld_covered_committed_copy_naming_another_target_refuses(layout: Layout, created: Callable[..., None]) -> None:
     from specify_cli.context.mission_resolver import resolve_mission
     from specify_cli.missions.planning_branch_holder import PlanningBranchNotCheckedOutError
 
     _commit_meta_on(layout.root, _TARGET, _meta(target_branch="mission/renamed"))
-    _coord_worktree(layout.root, _created_event())
+    _coord_worktree(layout.root)
+    created()
     verdict = explicit_planning_verdict(layout.root, layout.composed)
     assert verdict.kind is HolderKind.UNHELD
     assert verdict.reason == "the planning branch carries no meta.json that confirms this Mission"

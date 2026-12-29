@@ -401,6 +401,60 @@ def test_settlement_refuses_occupied_or_dirty_write_checkout(tmp_path: Path) -> 
     assert run_finalize(mission)[0] == 0
 
 
+def mission_id_of(mission: DefaultMission) -> str:
+    return str(meta_at(mission.root, mission.topic, mission.slug)["mission_id"])
+
+
+def _write_ledger(mission: DefaultMission, text: str = "{}\n") -> str:
+    """A ledger file where the Events write service keeps this Mission's; its folder, relative to the root."""
+    ledger = mission.root / "kitty-events" / mission_id_of(mission) / "mission.jsonl"
+    ledger.parent.mkdir(parents=True, exist_ok=True)
+    ledger.write_text(text, encoding="utf-8")
+    return ledger.parent.relative_to(mission.root).as_posix()
+
+
+def test_an_uncommitted_ledger_does_not_block_settlement_and_stays_in_the_root(tmp_path: Path) -> None:
+    mission = make_default_mission(tmp_path, THREE_LANES)
+    ledger = _write_ledger(mission)
+    code, payload = run_finalize(mission)
+    assert code == 0, payload
+    assert current_branch(mission.root) == mission.return_branch
+    assert (mission.root / ledger / "mission.jsonl").is_file()
+
+
+@pytest.mark.parametrize("held_by_return_branch", [False, True], ids=["absent-on-return-branch", "older-on-return-branch"])
+def test_a_ledger_committed_on_the_mission_branch_alone_refuses_before_the_switch(tmp_path: Path, held_by_return_branch: bool) -> None:
+    """The switch would take the ledger away (or back in time); the printed commands clear the refusal."""
+    mission = make_default_mission(tmp_path, THREE_LANES)
+    if held_by_return_branch:
+        git(mission.root, "switch", "-q", mission.return_branch)
+        mission_id = mission_id_of(mission)
+        older = mission.root / "kitty-events" / mission_id
+        older.mkdir(parents=True)
+        (older / "mission.jsonl").write_text("", encoding="utf-8")
+        git(mission.root, "add", "kitty-events")
+        git(mission.root, "commit", "-qm", "older ledger")
+        git(mission.root, "switch", "-q", mission.topic)
+    ledger = _write_ledger(mission)
+    git(mission.root, "add", "kitty-events")
+    git(mission.root, "commit", "-qm", "ledger")
+    _write_ledger(mission, "{}\n{}\n")  # the services kept writing after the commit
+    tips = branch_tips(mission.root)
+
+    code, payload = run_finalize(mission)
+
+    assert code == 1
+    assert payload["error_code"] == "LEDGER_COMMITTED_ON_MISSION_BRANCH"
+    assert branch_tips(mission.root) == tips and current_branch(mission.root) == mission.topic
+    commands = [line.strip() for line in str(payload["error"]).splitlines() if line.strip().startswith("git ")]
+    assert commands, payload["error"]
+    for command in commands:
+        subprocess.run(command, cwd=mission.root, shell=True, check=True, capture_output=True)  # noqa: S602 -- the printed remedy, run as printed
+    code, payload = run_finalize(mission)
+    assert code == 0, payload
+    assert (mission.root / ledger / "mission.jsonl").read_text(encoding="utf-8") == "{}\n{}\n"
+
+
 def test_settlement_refuses_occupied_write_checkout(tmp_path: Path) -> None:
     from specify_cli.lanes import topology_settlement
 

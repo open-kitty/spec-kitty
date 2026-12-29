@@ -19,8 +19,9 @@ from specify_cli.core.mission_creation_errors import (
     WriteCheckoutSwitchDirtyError,
     WriteCheckoutSwitchOccupiedError,
 )
+from specify_cli.services.launch_protocol import STORAGE_DIRECTORY
 
-__all__ = ["refuse_unswitchable_write_checkout", "switch_write_checkout"]
+__all__ = ["dirty_paths_outside", "refuse_unswitchable_write_checkout", "switch_write_checkout"]
 
 
 def _refuse_occupied_write_checkout(write_root: Path, repository_root: Path) -> None:
@@ -36,9 +37,13 @@ def _refuse_occupied_write_checkout(write_root: Path, repository_root: Path) -> 
         )
 
 
-def _dirty_paths_outside(write_root: Path, owned_paths: tuple[str, ...]) -> tuple[str, ...]:
-    """The write checkout's uncommitted paths that overlap none of *owned_paths*."""
-    owned = tuple(GitPath.parse(path) for path in owned_paths)
+def dirty_paths_outside(write_root: Path, owned_paths: tuple[str, ...]) -> tuple[str, ...]:
+    """The write checkout's uncommitted paths that overlap none of *owned_paths*.
+
+    The Events services' storage is never one of them: the write service appends the ledgers there while Core
+    runs, and a ledger row is not a user edit. Git itself refuses a switch that would overwrite it.
+    """
+    owned = tuple(GitPath.parse(path) for path in (*owned_paths, STORAGE_DIRECTORY))
     return tuple(str(entry.path) for entry in status_entries(write_root, untracked=None) if not any(item.overlaps(entry.path) for item in owned))
 
 
@@ -98,7 +103,7 @@ def refuse_unswitchable_write_checkout(
     create's implied switch refuses before its rollback wrapper is entered).
     """
     _refuse_occupied_write_checkout(write_root, repository_root)
-    dirty = _dirty_paths_outside(write_root, owned_paths)
+    dirty = dirty_paths_outside(write_root, owned_paths)
     if decide is not None:
         decide(dirty)
     if dirty:
