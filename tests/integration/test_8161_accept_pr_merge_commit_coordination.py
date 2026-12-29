@@ -23,12 +23,14 @@ from pathlib import Path
 
 import pytest
 
+from specify_cli.status.transition_action_executor import ACTIONS_RECORD_KEY
 from tests._support.mission_definition import supply_mission_types
 from tests.integration.test_6715_consolidate_lane_evidence import _CLI, _commit_specs, _env, _git, _Mission, _sk, _wp_file, drive
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1500)]
 
 _WPS = ("WP01", "WP02", "WP03")
+_LANES = ("lane-a", "lane-b", "lane-c")
 
 
 def _setup(tmp_path: Path) -> _Mission:
@@ -77,7 +79,8 @@ def _meta_on(repo: Path, ref: str, slug: str) -> dict[str, object]:
     return json.loads(shown.stdout) if shown.returncode == 0 else {}
 
 
-def test_accept_pr_merge_commit_on_a_coordination_mission_commits_where_consolidate_lands_it(tmp_path: Path) -> None:
+def _approved(tmp_path: Path) -> tuple[_Mission, Path, str]:
+    """A Mission whose three approved lanes are on its Mission branch; its coordination worktree and that branch."""
     mission = _setup(tmp_path)
     for index, wp in enumerate(_WPS, start=1):
         drive(mission, wp, f"T{index}", implementer="alice", reviewer="bob", owned_path=f"src/m{index}/real.py")
@@ -91,11 +94,12 @@ def test_accept_pr_merge_commit_on_a_coordination_mission_commits_where_consolid
 
     coordination = mission.repo / ".worktrees" / f"{mission.slug}-coord"
     mission_branch = _git(coordination, "rev-parse", "--abbrev-ref", "HEAD")
-    for lane in ("lane-a", "lane-b", "lane-c"):
+    for lane in _LANES:
         _git(coordination, "merge", "-q", "--no-ff", f"{mission_branch}-{lane}", "-m", f"merge {lane}")
-    _git(mission.repo, "merge", "-q", "--no-ff", mission_branch, "-m", "Merge pull request: mission")
-    landing = _git(mission.repo, "rev-parse", "HEAD")
+    return mission, coordination, mission_branch
 
+
+def _accept(mission: _Mission, landing: str) -> dict[str, list[str]]:
     accepted = subprocess.run(
         [*_CLI, "accept", "--mission", mission.slug, "--mode", "pr", "--merge-commit", landing, "--attest-first-landing-commit", "--lenient", "--json"],
         cwd=mission.repo,
@@ -105,7 +109,23 @@ def test_accept_pr_merge_commit_on_a_coordination_mission_commits_where_consolid
         timeout=600,
     )
     assert accepted.returncode == 0, accepted.stdout[-3000:] + accepted.stderr[-3000:]
-    payload = json.loads(accepted.stdout)
+    payload: dict[str, list[str]] = json.loads(accepted.stdout)
+    return payload
+
+
+def _landed(mission: _Mission) -> set[str]:
+    """The work packages ``main``'s status log records as landed: done, with a performed ``land``."""
+    rows = [json.loads(line) for line in _git(mission.repo, "show", f"main:kitty-specs/{mission.slug}/status.events.jsonl").splitlines()]
+    return {row["wp_id"] for row in rows if row.get("to_lane") == "done" and row["policy_metadata"][ACTIONS_RECORD_KEY][0]["incorporation"]}
+
+
+def test_accept_pr_merge_commit_on_a_coordination_mission_commits_where_consolidate_lands_it(tmp_path: Path) -> None:
+    mission, coordination, mission_branch = _approved(tmp_path)
+    _git(mission.repo, "merge", "-q", "--no-ff", mission_branch, "-m", "Merge pull request: mission")
+    landing = _git(mission.repo, "rev-parse", "HEAD")
+
+    payload = _accept(mission, landing)
+    assert any("not recorded as landed yet" in note for note in payload["notes"]), payload["notes"]
     assert any("PR merge recorded" in note for note in payload["notes"]), payload["notes"]
     assert any(f"spec-kitty consolidate --mission {mission.slug}" in line for line in payload["instructions"]), payload["instructions"]
     assert _git(mission.repo, "status", "--porcelain") == ""
@@ -120,3 +140,29 @@ def test_accept_pr_merge_commit_on_a_coordination_mission_commits_where_consolid
     assert on_main.get("accepted_at") == on_mission_branch["accepted_at"], on_main
     assert on_main.get("baseline_merge_commit") and on_main.get("merged_at"), on_main
     assert _git(mission.repo, "status", "--porcelain") == ""
+    assert _landed(mission) == set(_WPS)
+
+
+def test_a_squash_landing_whose_branches_were_deleted_is_recorded_by_the_documented_route(tmp_path: Path) -> None:
+    """The guide's way back (#8538): recreate the branches, then ``accept`` and ``consolidate``."""
+    mission, _coordination, mission_branch = _approved(tmp_path)
+    head = _git(mission.repo, "rev-parse", mission_branch)
+    _git(mission.repo, "merge", "-q", "--squash", mission_branch)
+    _git(mission.repo, "commit", "-q", "-m", "Mission (squashed pull request)")
+    landing = _git(mission.repo, "rev-parse", "HEAD")
+    for line in _git(mission.repo, "worktree", "list", "--porcelain").splitlines():
+        if line.startswith("worktree ") and "/.worktrees/" in line:
+            _git(mission.repo, "worktree", "remove", "--force", line.removeprefix("worktree "))
+    _git(mission.repo, "branch", "-D", mission_branch, *(f"{mission_branch}-{lane}" for lane in _LANES))
+
+    _git(mission.repo, "branch", mission_branch, head)
+    rows = [json.loads(line) for line in _git(mission.repo, "show", f"{mission_branch}:kitty-specs/{mission.slug}/status.events.jsonl").splitlines()]
+    approved_at = {row["wp_id"]: row["policy_metadata"]["lane_head"] for row in rows if row.get("to_lane") == "approved"}
+    for wp, lane in zip(_WPS, _LANES, strict=True):
+        _git(mission.repo, "branch", f"{mission_branch}-{lane}", approved_at[wp])
+    _sk(mission, "doctor", "coordination", "--mission", mission.slug, "--fix")  # exits 1: a squash leaves the branches diverged
+
+    _accept(mission, landing)
+    consolidated = _sk(mission, "consolidate", "--mission", mission.slug)
+    assert consolidated.returncode == 0, (consolidated.stdout + consolidated.stderr)[-3000:]
+    assert _landed(mission) == set(_WPS)

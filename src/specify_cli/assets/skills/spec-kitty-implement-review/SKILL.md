@@ -884,6 +884,9 @@ lifecycle declares `land` on that move, only `consolidate` can make it:
 spec-kitty consolidate --resume --mission <mission-slug>
 ```
 
+If a pull request landed the Mission, run `spec-kitty accept --mode pr
+--merge-commit <sha>` and then `spec-kitty consolidate`, which records the landing.
+
 ### Post-Merge Retrospective Sequence
 
 After WPs are marked done, follow the canonical post-merge sequence:

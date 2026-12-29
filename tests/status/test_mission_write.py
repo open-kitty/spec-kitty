@@ -134,7 +134,7 @@ def _run_coord_arm(mission: Path, root: Path, monkeypatch: pytest.MonkeyPatch, *
     identity: Any = SimpleNamespace(repo_root=root, owned=None)
     seam = SimpleNamespace(write_dir=lambda _kind: SimpleNamespace(path=mission))
     monkeypatch.setattr(st, "_canonical_coord_mission_slug", lambda *_a: "demo")
-    monkeypatch.setattr(st, "_capture_coord_tail", lambda *_a: None)  # the fixture rows are not full events
+    monkeypatch.setattr(st, "_capture_coord_tail", lambda *_a: st.EventStream())  # the fixture rows are not full events
     monkeypatch.setattr(st, "placement_seam", lambda *_a, **_k: seam)
 
     def _failing_commit(**_kwargs: object) -> None:

@@ -331,6 +331,30 @@ still record acceptance with `spec-kitty accept --mission <handle> --mode pr
 --merge-commit <sha>`, which the refusal names. Recording acceptance after the close is not
 supported yet ([#8219](https://github.com/open-kitty/spec-kitty/issues/8219)).
 
+### Recording a Mission That a Pull Request Landed
+
+On an up-to-date target branch, record the acceptance and then the landing:
+
+```bash
+spec-kitty accept --mission <handle> --mode pr --merge-commit <sha> --attest-first-landing-commit
+spec-kitty consolidate --mission <handle>
+```
+
+`accept` leaves the work packages `approved`. `consolidate` checks that the target holds the approved
+work, then moves them to `done`.
+
+Run both before you delete the Mission and lane branches. If they are already deleted, recreate them first:
+
+1. **The Mission branch.** After a merge commit, use its second parent:
+   `git branch <mission-branch> <sha>^2`. After a squash, fetch the head GitHub keeps for the pull
+   request: `git fetch origin refs/pull/<number>/head:<mission-branch>`.
+2. **Each lane branch**, at the commit its last approval covered. That is the `lane_head` of the newest
+   `approved` row among the lane's work packages, in the Mission branch's `status.events.jsonl`:
+   `git branch <lane-branch> <lane_head>`.
+3. **The coordination worktree**, for a Mission that has one:
+   `spec-kitty doctor coordination --mission <handle> --fix`. After a squash it also reports that the
+   branch has diverged from the target and exits 1. The worktree is there; go on with `accept`.
+
 ## After Consolidation
 
 Complete the following three steps before declaring the mission done. A verdict

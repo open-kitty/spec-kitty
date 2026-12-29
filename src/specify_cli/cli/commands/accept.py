@@ -1258,6 +1258,12 @@ def _note_pr_merge_outcome(result: AcceptanceResult, pr_merge: _PrMergeRequest |
             f"(PR merge commit {evidence.pr_merge_commit}; "
             f"anchor evidence {evidence.anchor_evidence})"
         )
+        if result.summary.lanes.get("approved"):
+            # Consolidation is the one recorder of a landing; it takes the approved work packages to done.
+            result.notes.append(
+                "The approved work packages are not recorded as landed yet: run "
+                f"`spec-kitty consolidate --mission {result.summary.feature}`, which checks that the target holds their work and records it"
+            )
     else:
         result.notes.append("--merge-commit verified against this repository; re-run without --no-commit to record it as the review baseline")
 
