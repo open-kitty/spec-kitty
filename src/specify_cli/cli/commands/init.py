@@ -619,7 +619,8 @@ def _converge_existing_project_git_files(project_path: Path) -> None:
     that this ran: a second run finds nothing to change and prints nothing.
 
     Raises:
-        ValueError: ``.gitignore`` could not be read or written; nothing else was changed.
+        ValueError: ``.gitignore`` could not be read or written, or ``.gitattributes`` is a
+            link; nothing else was changed.
     """
     from specify_cli.agent_utils.ignore_narrowing import NARROWING_ERRORS, narrow_agent_ignores
 
@@ -639,6 +640,9 @@ def _converge_existing_project_git_files(project_path: Path) -> None:
         _console.print("[dim]Updated .gitignore to ignore only Spec Kitty's generated agent files and runtime state[/dim]")
     for warning in (*narrowed.warnings, *protected.warnings):
         _console.print(warning, style="yellow", markup=False, soft_wrap=True)
+    if (project_path / ".gitattributes").is_symlink():
+        # A write would follow the link and change a file that may lie outside the project.
+        raise ValueError(".gitattributes is a link, and Spec Kitty does not write through one. Replace it with a plain file, then re-run `spec-kitty init`")
     attributes_changed = _ensure_event_log_merge_attributes(project_path)
     if attributes_changed:
         _console.print("[dim]Updated .gitattributes for Spec Kitty generated artifacts[/dim]")

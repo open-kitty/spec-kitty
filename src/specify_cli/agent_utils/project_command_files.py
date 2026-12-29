@@ -20,7 +20,10 @@ earlier copy) and only then removed, through the destructive guard. A file witho
 the marker is the user's or unproven: it is kept and named. A command folder is
 removed only when that leaves it empty.
 
-When the archive location is reached through a link, or is not a directory, nothing
+Nothing outside the project is touched: a command folder reached through a link
+(any path component from the project root down, so ``.windsurf`` linked to a shared
+folder counts) is skipped whole and named, before anything in it is read. When the
+archive location itself is reached through a link, or is not a directory, nothing
 is cleared at all.
 
 :func:`remove_generated_project_command_files` records nothing: a second call
@@ -94,14 +97,27 @@ def _linked_component(project_path: Path, rel: str) -> str | None:
 
 
 def _command_dirs(project_path: Path) -> tuple[list[Path], list[str]]:
-    """The project's command folders that exist: the configured agents', and legacy Codex prompts."""
+    """The project's own command folders, and a warning per folder reached through a link.
+
+    The configured agents' folders and the legacy Codex prompts. Every component from the
+    project root down is checked before the folder is looked at, so a linked folder is
+    never listed, read or changed.
+    """
     pairs = [*get_agent_dirs_for_project(project_path), _LEGACY_CODEX_PROMPTS]
     found: list[Path] = []
+    skipped: list[str] = []
     for agent_root, subdir in pairs:
-        folder = project_path / agent_root / subdir
-        if folder.is_dir() and not folder.is_symlink() and folder not in found:
+        rel = f"{agent_root}/{subdir}"
+        linked = _linked_component(project_path, rel)
+        if linked is not None:
+            warning = f"Left {rel}/ alone: {linked} is a link, and Spec Kitty changes no command file it reaches through a link"
+            if warning not in skipped:
+                skipped.append(warning)
+            continue
+        folder = project_path / rel
+        if folder.is_dir() and folder not in found:
             found.append(folder)
-    return found, []
+    return found, skipped
 
 
 def _archive_refusal(project_path: Path) -> str | None:

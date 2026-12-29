@@ -239,6 +239,46 @@ def test_init_converges_a_released_3_2_7_project_and_a_second_run_changes_nothin
     assert _profile_copies(project) == {_EDITED_PROFILE}
 
 
+def test_init_changes_nothing_through_a_linked_agent_folder(tmp_path: Path) -> None:
+    """An agent folder that is a link to a shared folder is not the project's: nothing behind it is touched."""
+    project, env = _released_project(tmp_path)
+    shared = tmp_path / "shared-windsurf"
+    (shared / "workflows").mkdir(parents=True)
+    (shared / "workflows" / "spec-kitty.plan.md").write_text(MARKED_COMMAND_FILE, encoding="utf-8")
+    (shared / "workflows" / "ours.md").write_text("# Our own workflow\n", encoding="utf-8")
+    (project / ".windsurf").symlink_to(shared, target_is_directory=True)
+    config_path = project / ".kittify" / "config.yaml"
+    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    config["agents"]["available"].append("windsurf")
+    config_path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+    before = {path.relative_to(shared).as_posix(): path.read_bytes() for path in shared.rglob("*") if path.is_file()}
+
+    result = _init(project, env, ai=None)
+
+    # Whatever else the run decides about a linked agent folder, the shared folder is as it was
+    # and no copy of its files was taken into the project.
+    assert {path.relative_to(shared).as_posix(): path.read_bytes() for path in shared.rglob("*") if path.is_file()} == before
+    assert (project / ".windsurf").is_symlink()
+    assert not list((project / _COMMAND_ARCHIVE).rglob("spec-kitty.plan.md"))
+    assert "Left .windsurf/workflows/ alone: .windsurf is a link" in " ".join((result.stdout + result.stderr).split())
+
+
+def test_init_does_not_write_through_a_linked_gitattributes(tmp_path: Path) -> None:
+    """A ``.gitattributes`` that is a link is refused by name; the file it points at is not rewritten."""
+    project, env = _released_project(tmp_path)
+    outside = tmp_path / "shared.gitattributes"
+    (project / ".gitattributes").rename(outside)
+    (project / ".gitattributes").symlink_to(outside)
+    before = outside.read_bytes()
+
+    result = _init(project, env)
+
+    assert result.returncode == 1
+    assert outside.read_bytes() == before
+    assert ".gitattributes is a link" in " ".join(result.stdout.split())
+    assert _recorded_version(project) == "3.2.7"
+
+
 #: A skill this release still ships and one it retired, both present in the 3.2.7 fixture.
 #: The team edits one file of each: neither is provably Spec Kitty's any more.
 _EDITED_SKILL = ".claude/skills/spk-start-here/SKILL.md"
