@@ -1486,8 +1486,13 @@ def emit_status_transition_transactional(
             repo_root=_repo_root_for_feature(txn.feature_dir, request.repo_root),
             asset_verdicts=asset_verdicts,
         )
-        prepared = prepared.as_recorded(iter(txn.append_events(prepared.rows, decisions)))
+        # The edge's actions, once its guards passed (Operator ruling, 28 Dec 2026); a failure records no progression.
+        performed = _emit._perform_edge_actions([(request, prepared.event)], decisions, lifecycle=lifecycle, read_dir=identity.feature_dir, owned=identity.owned)
+        with performed.until_recorded():
+            recorded = txn.append_events(prepared.rows, decisions)
+        prepared = prepared.as_recorded(iter(recorded))
         event = prepared.event
+        performed.taken([event])
         _defer_fan_out(
             txn,
             prepared,
@@ -1717,6 +1722,7 @@ def emit_status_transition_batch_transactional(
         snapshot = _emit._reduce_write_surface(txn.feature_dir)
         from_lane = str(_emit._derive_from_lane(txn.feature_dir, first.wp_id, snapshot=snapshot))
         readiness = _emit._resolve_dependency_readiness(identity.feature_dir, first.wp_id, snapshot, owned=identity.owned)
+        lifecycle = _emit.resolve_work_package_lifecycle(identity.feature_dir, owned=identity.owned)
         built = _prepare_batch_in_transaction(
             requests,
             first_feature_dir_raw=first_feature_dir_raw,
@@ -1724,18 +1730,24 @@ def emit_status_transition_batch_transactional(
             mission_slug=mission_slug,
             mission_id=identity.mission_id,
             from_lane=from_lane,
-            lifecycle=_emit.resolve_work_package_lifecycle(identity.feature_dir, owned=identity.owned),
+            lifecycle=lifecycle,
             readiness=readiness,
             asset_verdicts=asset_verdicts,
+        )
+        # The edges' actions, once every member's guards passed; a failure records no progression.
+        performed = _emit._perform_edge_actions(
+            [(request, event) for _prepared, event, request in built], decisions, lifecycle=lifecycle, read_dir=identity.feature_dir, owned=identity.owned
         )
 
         # The batch is one logical lifecycle operation. Persist every lane hop
         # and its annotations with one atomic file replacement so a hard crash
         # cannot strand an intermediate lane without the binding that belongs
         # to the completed start operation.
-        recorded = iter(txn.append_events([row for prepared, _event, _request in built for row in prepared.rows], decisions))
+        with performed.until_recorded():
+            recorded = iter(txn.append_events([row for prepared, _event, _request in built for row in prepared.rows], decisions))
         moves = [(prepared.as_recorded(recorded), request) for prepared, _event, request in built]
         events = [prepared.event for prepared, _request in moves]
+        performed.taken(events)
 
         # No _clear_claim_base_on_terminal call in this loop: see the
         # rationale on _fallback_emit_batch above -- this door's one caller

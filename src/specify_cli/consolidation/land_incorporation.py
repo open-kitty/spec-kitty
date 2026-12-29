@@ -7,37 +7,41 @@ through one incorporation is one landing, not several; whether undertakings land
 whole or in parts stays open (Wayfinder SA-1).
 
 Its identity is the consolidation run (``ConsolidationState.mission_id`` and its
-``started_at``, which a ``--resume`` keeps). Its content is what the run incorporates:
-the Mission branch's tip, before the landing when done is recorded on that branch first,
-or the target's tip after it. A landing that fails is rolled back with every record the
-run wrote. A run that dies between recording done on the Mission branch and the landing
-leaves a ``land`` outcome without its landing until ``consolidate --resume`` or
-``--abort`` settles it (Operator ruling, 28 Dec 2026, interim).
+``started_at``, which a ``--resume`` keeps). Its content is the target's tip the
+reconciliation gate verified, which the record keeps too, so a run that resumes after the
+landing tells the same landing again and the ledger holds it once.
 """
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 from specify_cli.consolidation.state import ConsolidationState
-from specify_cli.core.vcs.git import capture_branch_tip
+from specify_cli.core.git_ops import run_command
 from specify_cli.status import Incorporation
 
 __all__ = ["run_incorporation"]
 
 
-def run_incorporation(main_repo: Path, state: ConsolidationState, *, content_branch: str, target: str, strategy: str | None) -> Incorporation | None:
-    """This run's incorporation, its content read at *content_branch*; ``None`` when that branch cannot be read.
+def run_incorporation(main_repo: Path, state: ConsolidationState, *, target: str, strategy: str | None) -> Incorporation | None:
+    """This run's incorporation; ``None`` when the record names no verified landing, or its commit cannot be read.
 
     ``None`` leaves every ``land`` action unexecuted: the move is refused
-    (``LAND_REQUIRES_INCORPORATION``) and the done check fails the run, which rolls back.
+    (``LAND_REQUIRES_INCORPORATION``), the done check fails the run, and ``--resume``
+    completes it.
     """
-    revision = capture_branch_tip(main_repo, content_branch)
-    if not revision:
+    landed = state.reconciliation_passed_target_sha
+    if not landed:
+        return None
+    ret, committed_at, _err = run_command(["git", "show", "-s", "--format=%ct", landed], capture=True, check_return=False, cwd=main_repo)
+    if ret != 0 or not committed_at.strip().isdigit():
         return None
     return Incorporation(
         consolidation_id=f"{state.mission_id}@{state.started_at}",
-        content_revision=revision,
+        content_revision=landed,
         target=target,
+        target_revision=landed,
         strategy=strategy,
+        landed_at=datetime.fromtimestamp(int(committed_at), UTC).isoformat(),
     )

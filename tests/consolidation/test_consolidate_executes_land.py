@@ -22,8 +22,8 @@ import pytest
 import yaml
 
 from specify_cli.status import read_status_events, resolve_status_read
-from specify_cli.status.transition_action_executor import ACTIONS_RECORD_KEY
 from tests._meta_write_support import record_fixture_acceptance
+from tests._support.status_seed import recorded_facts
 from tests.consolidation.characterization_support import _ensure_bootstrapped_home
 from tests.consolidation.test_commit_to_target_stamp_characterization import consolidate
 from tests.integration.single_branch_window_support import TARGET, Mission, build_and_approve, build_template, cli_env, tip
@@ -56,15 +56,17 @@ def test_one_consolidation_executes_every_land_action_it_traverses_as_one_incorp
     events = read_status_events(resolve_status_read(mission.repo, mission.slug))
     landed = {event.wp_id: event for event in events if str(event.to_lane) == "done"}
     assert set(landed) == {"WP01", "WP02"}, out
-    incorporations = []
+    feature_dir = mission.repo / "kitty-specs" / mission.slug
+    landings = {fact.pop("wp_id"): fact for fact in recorded_facts(feature_dir, "landing")}
+    assert set(landings) == {"WP01", "WP02"}
+    assert landings["WP01"] == landings["WP02"], "several land actions executed through one incorporation are one landing"
+    assert landings["WP01"]["target"] == TARGET
+    outcomes = {fact["wp_id"]: fact for fact in recorded_facts(feature_dir, "progression_outcome")}
     for wp_id, event in landed.items():
         assert str(event.from_lane) == "approved", wp_id
-        (outcome,) = (event.policy_metadata or {})[ACTIONS_RECORD_KEY]
-        assert (outcome["kind"], outcome["operand"], outcome["result"]) == ("executor_action", "land", "succeeded"), wp_id
-        incorporations.append(outcome["incorporation"])
-    assert incorporations[0] == incorporations[1], "several land actions executed through one incorporation are one landing"
-    assert incorporations[0]["target"] == TARGET
-    revision = incorporations[0]["content_revision"]
+        assert (outcomes[wp_id]["result"], outcomes[wp_id]["lane_event_id"]) == ("taken", event.event_id)
+        assert outcomes[wp_id]["attempt_id"] == landings[wp_id]["consolidation_id"]
+    revision = landings["WP01"]["content_revision"]
     on_target = subprocess.run(["git", "merge-base", "--is-ancestor", revision, TARGET], cwd=mission.repo, check=False).returncode == 0
     assert on_target, f"the incorporated revision {revision} is on {TARGET} ({tip(mission, TARGET)})"
 
@@ -72,7 +74,12 @@ def test_one_consolidation_executes_every_land_action_it_traverses_as_one_incorp
 _LAND_ALONE = [{"executor_action": "land"}]
 
 
-def _emit_beside_land(transitions: list[dict[str, Any]]) -> None:
+def _emit_before_land(transitions: list[dict[str, Any]]) -> None:
+    (landing,) = [transition for transition in transitions if transition.get("on_transition") == _LAND_ALONE]
+    landing["on_transition"] = [{"emit": {"namespace": "com.acme", "type": "work.landed.v1"}}, *_LAND_ALONE]
+
+
+def _emit_a_joined_identifier_after_land(transitions: list[dict[str, Any]]) -> None:
     (landing,) = [transition for transition in transitions if transition.get("on_transition") == _LAND_ALONE]
     landing["on_transition"] = [*_LAND_ALONE, {"emit": "com.acme.work.landed.v1"}]
 
@@ -96,7 +103,8 @@ def _land_into_another_state(transitions: list[dict[str, Any]]) -> None:
 @pytest.mark.parametrize(
     ("redefine", "named"),
     [
-        (_emit_beside_land, "com.acme.work.landed.v1"),
+        (_emit_before_land, "List land first"),
+        (_emit_a_joined_identifier_after_land, "com.acme.work.landed.v1"),
         (_emit_instead_of_land, "com.acme.work.completed.v1"),
         (_land_on_two_edges, "not on exactly one edge"),
         (_land_into_another_state, "approved -> blocked"),

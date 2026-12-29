@@ -38,6 +38,7 @@ from specify_cli.status.models import (
 )
 from specify_cli.status.reducer import materialize_snapshot
 from specify_cli.status.store import read_event_stream, read_events
+from tests._support.landing import LANDED
 from tests._support.status_seed import seed_status_event, start_ledger
 from tests.status.conftest import seed_wp_to_planned as _seed_planned
 from tests._support.mission_definition import ensure_recorded_lifecycle
@@ -657,6 +658,7 @@ class TestForceTransitions:
                     actor="admin",
                     force=True,
                     reason="Emergency override, no evidence needed",
+                    incorporation=LANDED if to_lane == "done" else None,
                 )
             )
         assert event.to_lane == Lane.DONE
@@ -799,6 +801,7 @@ class TestDoneEvidence:
                 to_lane="done",
                 actor="reviewer",
                 evidence=valid_evidence_dict,
+                incorporation=LANDED,
             )
         )
         assert event.to_lane == Lane.DONE
@@ -1474,6 +1477,7 @@ class TestBatchEmit:
                         to_lane="done",
                         actor="reviewer",
                         evidence=valid_evidence_dict,
+                        incorporation=LANDED,
                     ),
                 ],
             )

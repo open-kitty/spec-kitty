@@ -23,8 +23,8 @@ from pathlib import Path
 
 import pytest
 
-from specify_cli.status.transition_action_executor import ACTIONS_RECORD_KEY
 from tests._support.mission_definition import supply_mission_types
+from tests._support.status_seed import recorded_facts
 from tests.integration.test_6715_consolidate_lane_evidence import _CLI, _commit_specs, _env, _git, _Mission, _sk, _wp_file, drive
 
 pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1500)]
@@ -117,9 +117,12 @@ def _accept(mission: _Mission, landing: str) -> dict[str, list[str]]:
 
 
 def _landed(mission: _Mission) -> set[str]:
-    """The work packages ``main``'s status log records as landed: done, with a performed ``land``."""
-    rows = [json.loads(line) for line in _git(mission.repo, "show", f"main:kitty-specs/{mission.slug}/status.events.jsonl").splitlines()]
-    return {row["wp_id"] for row in rows if row.get("to_lane") == "done" and row["policy_metadata"][ACTIONS_RECORD_KEY][0]["incorporation"]}
+    """The work packages the ledger records as landed: a landing on ``main``, and the move it performed taken into done."""
+    feature_dir = mission.repo / "kitty-specs" / mission.slug
+    landed = {fact["wp_id"] for fact in recorded_facts(feature_dir, "landing") if fact["target"] == "main"}
+    taken = {fact["wp_id"] for fact in recorded_facts(feature_dir, "progression_outcome") if (fact["result"], fact["transition"]["to"]) == ("taken", "done")}
+    assert landed == taken
+    return landed
 
 
 def test_accept_pr_merge_commit_on_a_coordination_mission_commits_where_consolidate_lands_it(tmp_path: Path) -> None:

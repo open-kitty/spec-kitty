@@ -22,6 +22,8 @@ event construction are not here but in ``status/transition_pipeline.py::prepare_
 from __future__ import annotations
 
 import logging
+import contextlib
+import dataclasses
 from dataclasses import dataclass
 from pathlib import Path
 from collections.abc import Callable, Iterable, Mapping
@@ -70,6 +72,8 @@ if TYPE_CHECKING:
 
     from mission_runtime import OwnedCheckout
 
+    from .outcome_facts import MoveAttempt
+    from .transition_action_executor import ActionContext, PerformedMoves
     from .guards.context import OwnedChangeEvidence
     from runtime.next.lifecycle_definition import RecordedLifecycle
     from runtime.next.mission_definition import MissionDefinition
@@ -602,6 +606,124 @@ def _recorded_lifecycle_or_none(mission_dir: Path) -> RecordedLifecycle | None:
     return definition.lifecycle if definition is not None else None
 
 
+def _perform_edge_actions(
+    members: Sequence[tuple[TransitionRequest, StatusEvent]],
+    decisions: Sequence[authority.AuthorityDecision],
+    *,
+    lifecycle: RecordedLifecycle,
+    read_dir: Path,
+    owned: OwnedCheckout | None = None,
+) -> PerformedEdgeActions:
+    """Perform the ``on_transition`` actions of the edges *members* take, before any of their rows is written.
+
+    Called once the moves are validated and their guards passed (Operator ruling, 28 Dec
+    2026): first every member's actions are checked to be executable and the Mission's ledger
+    to exist, so a refusal leaves the world untouched; then the actions run in order, member
+    by member. A failed action raises ``TransitionActionRefused`` carrying every outcome so
+    far, after each attempt that had begun is recorded as refused. Members whose edge declares
+    no action take no part (``transition_action_executor``).
+    """
+    from .transition_action_executor import ActionContext, ActionOutcome, PerformedMove, PerformedMoves, TransitionActionRefused, actions_on  # noqa: PLC0415
+    from .transition_action_executor import check_executable, perform  # noqa: PLC0415
+
+    acting = {index: actions for index, (_request, event) in enumerate(members) if (actions := actions_on(lifecycle, str(event.from_lane), str(event.to_lane)))}
+    performed = PerformedMoves()
+    if not acting:
+        return PerformedEdgeActions(performed, ())
+    mission_dir = _primary_planning_dir(read_dir, owned=owned)
+    definition = _recorded_definition_or_none(mission_dir)
+    contexts = {}
+    for index, actions in acting.items():
+        request, event = members[index]
+        repo_root = _repo_root_for_lane_head(read_dir, request.repo_root)
+        contexts[index] = ActionContext(
+            wp_id=event.wp_id,
+            source=str(event.from_lane),
+            target=str(event.to_lane),
+            event=lifecycle.edges[(str(event.from_lane), str(event.to_lane))].event,
+            lifecycle_id=lifecycle.id,
+            definition=definition,
+            repo_root=repo_root,
+            mission_directory=mission_dir,
+            workspace=_resolved_workspace(repo_root, request, owned),
+            incorporation=request.incorporation,
+        )
+        check_executable(actions, contexts[index])
+    attempts = _move_attempts(
+        [(members[index], contexts[index]) for index in acting], definition, _authority_by_row([event for _r, event in members], decisions), read_dir
+    )
+    ran: list[ActionOutcome] = []
+    for (index, actions), attempt in zip(acting.items(), attempts, strict=True):
+        move = PerformedMove(attempt)
+        performed.moves.append(move)
+        try:
+            move.outcomes = perform(actions, contexts[index], attempt, earlier=ran)
+        except TransitionActionRefused as refusal:
+            unrecorded = performed.refused(str(refusal))
+            if unrecorded:
+                raise TransitionActionRefused(refusal.code, f"{refusal.message} {unrecorded}", refusal.outcomes) from refusal
+            raise
+        ran.extend(move.outcomes)
+    return PerformedEdgeActions(performed, tuple(acting))
+
+
+@dataclasses.dataclass(frozen=True)
+class PerformedEdgeActions:
+    """What :func:`_perform_edge_actions` performed, and which of the operation's moves (by position) it was for."""
+
+    performed: PerformedMoves
+    positions: tuple[int, ...]
+
+    def until_recorded(self) -> contextlib.AbstractContextManager[None]:
+        """Around the write of the moves' rows: an error names the actions that already ran."""
+        return self.performed.until_recorded()
+
+    def taken(self, events: Sequence[StatusEvent]) -> None:
+        """Record the outcome of the moves with actions, from the operation's rows as the ledger recorded them."""
+        self.performed.taken([events[position] for position in self.positions])
+
+
+def _move_attempts(
+    members: Sequence[tuple[tuple[TransitionRequest, StatusEvent], ActionContext]],
+    definition: MissionDefinition | None,
+    authorities: Mapping[str, dict[str, str]],
+    read_dir: Path,
+) -> list[MoveAttempt]:
+    """The attempt each member makes, refused by name before any action runs when its facts could not be recorded."""
+    from .mission_rows import require_mission_ledger  # noqa: PLC0415
+    from .outcome_facts import MoveAttempt, new_attempt_id  # noqa: PLC0415
+    from .row_definition import work_package_row_definition  # noqa: PLC0415
+
+    (_request, first), _context = members[0]
+    if definition is None or not first.mission_id:
+        missing = "recorded no definition" if definition is None else "names no mission_id"
+        raise TransitionError(f"{first.wp_id}: the Mission {missing}, so what the actions of its move do could not be recorded. None of them ran.")
+    require_mission_ledger(read_dir, first.mission_id)
+    reference = work_package_row_definition(definition)
+    return [
+        MoveAttempt(
+            attempt_id=request.incorporation.consolidation_id if request.incorporation is not None else new_attempt_id(),
+            write_location=read_dir,
+            mission_id=first.mission_id,
+            event=event,
+            edge_event=context.event or "transition",
+            definition=reference,
+            authority=authorities.get(event.event_id),
+        )
+        for (request, event), context in members
+    ]
+
+
+def _recorded_definition_or_none(mission_dir: Path) -> MissionDefinition | None:
+    """The Mission's recorded copy; ``None`` when it records none or it cannot be read here."""
+    from runtime.next.mission_definition import MissionDefinitionError, frozen_definition  # noqa: PLC0415
+
+    try:
+        return frozen_definition(mission_dir)
+    except (MissionDefinitionError, OSError):
+        return None
+
+
 def _asset_guarded_definition(mission_dir: Path) -> MissionDefinition | None:
     """The Mission's recorded definition when its lifecycle names an asset guard; ``None`` otherwise or when unreadable."""
     from runtime.next.mission_definition import MissionDefinitionError, frozen_definition  # noqa: PLC0415
@@ -1082,10 +1204,15 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
             asset_verdicts=asset_verdicts,
         )
 
-        # Step 5: record, still under the lock.
-        recorded = _record_work_package_transition(canonical_feature_dir, prepared.rows, decisions)
+        # Step 5: the edge's actions, once its guards passed; a failure records no progression.
+        performed = _perform_edge_actions([(request, prepared.event)], decisions, lifecycle=lifecycle, read_dir=canonical_feature_dir, owned=request.owned)
+
+        # Step 6: record, still under the lock.
+        with performed.until_recorded():
+            recorded = _record_work_package_transition(canonical_feature_dir, prepared.rows, decisions)
         prepared = prepared.as_recorded(iter(recorded))
         event = prepared.event
+        performed.taken([event])
         authority.settle_step(decisions)
 
     # Step 7: fan-out after release (never blocks canonical persistence).
@@ -1219,23 +1346,29 @@ def emit_status_transition_batch(
         snapshot = _reduce_write_surface(feature_dir)
         from_lane: str = str(_derive_from_lane(feature_dir, wp_id, snapshot=snapshot))
         readiness = _resolve_dependency_readiness(feature_dir, wp_id, snapshot, owned=requests[0].owned)
+        lifecycle = resolve_work_package_lifecycle(feature_dir, owned=requests[0].owned)
         built = _prepare_batch(
             requests,
             feature_dir=feature_dir,
             mission_slug=mission_slug,
             mission_id=mission_id,
             from_lane=from_lane,
-            lifecycle=resolve_work_package_lifecycle(feature_dir, owned=requests[0].owned),
+            lifecycle=lifecycle,
             readiness=readiness,
             asset_verdicts=asset_verdicts,
         )
         if not built:
             return []
+        performed = _perform_edge_actions(
+            [(request, event) for event, _prepared, request in built], decisions, lifecycle=lifecycle, read_dir=feature_dir, owned=requests[0].owned
+        )
 
         # Each claim annotation follows the transition it describes: the port reads them as one unit.
-        recorded = iter(_record_work_package_transition(feature_dir, [row for _event, prepared, _request in built for row in prepared.rows], decisions))
+        with performed.until_recorded():
+            recorded = iter(_record_work_package_transition(feature_dir, [row for _event, prepared, _request in built for row in prepared.rows], decisions))
         moves = [(prepared.as_recorded(recorded), request) for _event, prepared, request in built]
         events = [prepared.event for prepared, _request in moves]
+        performed.taken(events)
         authority.settle_step(decisions)
 
     for event, (_prepared, request) in zip(events, moves, strict=True):

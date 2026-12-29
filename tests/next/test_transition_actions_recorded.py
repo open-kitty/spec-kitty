@@ -10,8 +10,8 @@ Verified at the public entry points:
 * ``mission-type add`` accepts one action of each kind, keeps them in authored order on
   every edge a ``from`` list expands to, and the recorded copy reads them back unchanged;
 * a malformed action is refused at supply by name, and nothing is recorded;
-* supply names each ``emit`` with ``TRANSITION_ACTION_NOT_EXECUTABLE``, human and ``--json``,
-  and gives ``land`` and ``run``, which Core executes, no notice;
+* supply names each edge whose actions Core cannot perform as authored with
+  ``TRANSITION_ACTION_NOT_EXECUTABLE``, human and ``--json``, and gives every other action no notice;
 * the Charter-served path records the same actions, and a served action the reader would
   refuse is a contract mismatch.
 """
@@ -70,6 +70,9 @@ _RECORDED = [
     ("run", f"checks-pack::asset:{_ASSET_ID}", {"note": "x"}),
     ("emit", "com.acme.work-package.landed.v1", {}),
 ]
+#: Recorded, but a move along the edge is refused: a joined identifier, and an action before ``land``.
+_JOINED_EMIT: list[dict[str, Any]] = [{"executor_action": "land"}, {"emit": "com.acme.work-package.landed.v1"}]
+_BEFORE_LAND: list[dict[str, Any]] = [{"emit": {"namespace": "com.acme", "type": "work-package.landed.v1"}}, {"executor_action": "land"}]
 
 
 def _with_actions(lifecycle_file: Path, edge: tuple[str, str], actions: list[dict[str, Any]]) -> None:
@@ -156,21 +159,32 @@ def test_mission_type_add_records_each_kind_in_order_on_every_expanded_edge(proj
 
 
 @pytest.mark.fast
-def test_mission_type_add_names_each_emit_with_a_not_executable_notice(project: Path, tmp_path: Path) -> None:
-    result = _add(_pack(tmp_path, _ACTIONS))
+@pytest.mark.parametrize(
+    ("actions", "says"),
+    [(_JOINED_EMIT, "emits com.acme.work-package.landed.v1"), (_BEFORE_LAND, "List land first"), (_ACTIONS, "gives its land a config")],
+    ids=["joined-emit", "before-land", "land-config"],
+)
+def test_mission_type_add_names_each_edge_it_cannot_perform_as_authored(project: Path, tmp_path: Path, actions: list[dict[str, Any]], says: str) -> None:
+    result = _add(_pack(tmp_path, actions))
 
     assert result.exit_code == 0, result.output
     text = " ".join(result.output.split())
     assert text.index(f"Notice {TRANSITION_ACTION_NOT_EXECUTABLE} (approved -> done)") > text.index("Supplied Mission Type software-dev")
-    assert "com.acme.work-package.landed.v1" in text and "a move along this edge is refused" in text
-    lines = [line for line in result.output.splitlines() if TRANSITION_ACTION_NOT_EXECUTABLE in line]
-    # Two edges, one emit each; `land` and `run` are executed, so they get no notice.
-    assert len(lines) == 2
+    assert says in text and "a move along this edge is refused" in text
+    assert text.count(f"Notice {TRANSITION_ACTION_NOT_EXECUTABLE}") == 2, "one per edge the authored transition expands to"
 
 
 @pytest.mark.fast
-def test_mission_type_add_json_row_carries_the_emit_notices(project: Path, tmp_path: Path) -> None:
-    result = _add(_pack(tmp_path, _ACTIONS), "--json")
+def test_mission_type_add_gives_actions_core_performs_no_notice(project: Path, tmp_path: Path) -> None:
+    result = _add(_pack(tmp_path, [{"executor_action": "land"}, *_ACTIONS[1:]]))
+
+    assert result.exit_code == 0, result.output
+    assert TRANSITION_ACTION_NOT_EXECUTABLE not in result.output
+
+
+@pytest.mark.fast
+def test_mission_type_add_json_row_carries_the_notices(project: Path, tmp_path: Path) -> None:
+    result = _add(_pack(tmp_path, _JOINED_EMIT), "--json")
 
     assert result.exit_code == 0, result.output
     row = json.loads(result.output[result.output.index("{") :])["supplied"][0]

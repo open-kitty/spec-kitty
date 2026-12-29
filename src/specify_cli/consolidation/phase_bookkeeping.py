@@ -57,6 +57,7 @@ from specify_cli.consolidation.bookkeeping_projection import (
     coordination_alias_files,
     remove_alias_files,
 )
+from specify_cli.consolidation.land_incorporation import run_incorporation
 from specify_cli.coordination.atomic_write import restore_generated_artifact_snapshots
 from specify_cli.consolidation.done_bookkeeping import (
     _record_merged_wps_done_for_merge,
@@ -306,6 +307,7 @@ def _phase_record_done(run: _MergeRunState) -> None:
         merge_state=run.state,
         all_wp_ids=run.all_wp_ids,
         attestation=run.lost_window_attestation,
+        incorporation=run_incorporation(run.main_repo, run.state, target=run.lanes_manifest.target_branch, strategy=getattr(run.strategy, "value", None)),
     )
 
 

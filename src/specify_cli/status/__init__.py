@@ -163,7 +163,6 @@ from .emit import (
     resolve_work_package_lifecycle,
 )
 from .transition_action_executor import (
-    ACTIONS_RECORD_KEY,
     TRANSITION_ACTION_NOT_EXECUTABLE,
     ActionContext,
     Incorporation,
@@ -591,7 +590,6 @@ __all__ = [
     "StatusReadRefused",
     "work_package_row_definition",
     # Transition actions (Charter ADR-0096): the executor's public face for consolidation.
-    "ACTIONS_RECORD_KEY",
     "TRANSITION_ACTION_NOT_EXECUTABLE",
     "ActionContext",
     "Incorporation",

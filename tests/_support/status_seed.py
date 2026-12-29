@@ -118,6 +118,15 @@ def status_rows(feature_dir: Path) -> list[dict[str, Any]]:
     return [row.to_dict() for row in sorted((*stream.transitions, *stream.annotations), key=lambda row: str(row.event_id))]
 
 
+def recorded_facts(feature_dir: Path, fact_type: str | None = None) -> list[dict[str, Any]]:
+    """The operational facts the Mission's ledger serves, each ``{wp_id, at, actor, **payload}``, in record order."""
+    from specify_cli.status.served_status import served_rows
+
+    rows = [row for row in served_rows(feature_dir) if row["kind"] == "operational_fact"]
+    facts = [{"wp_id": row["wp_id"], "at": row["at"], "actor": row["actor"], **row["payload"]} for row in rows]
+    return [fact for fact in facts if fact_type in (None, fact["fact_type"])]
+
+
 def replace_status_rows(feature_dir: Path, rows: Iterable[Mapping[str, Any]]) -> None:
     """Give the test a new ledger that holds exactly *rows*; whatever it recorded before is gone, for every Mission.
 

@@ -6,12 +6,13 @@ without acting on them. Supply reports each one, so it is not silently ignored:
 * ``EDGE_EVENT_NOT_SELECTING``: a Work Package edge's ``event``. A move names its
   target state; the event is recorded, not used to choose the edge.
 * ``TERMINAL_OUTCOME_RECORDED``: a terminal state's ``outcome``, recorded until S4.
-* ``TRANSITION_ACTION_NOT_EXECUTABLE``: a Work Package edge's ``emit`` actions, one notice
-  per edge. The definition is legal and recorded; this Core cannot perform an ``emit``, so
-  a move along that edge is refused with the same code (Operator ruling, 28 Dec 2026,
-  "Refuse execution, not definition supply"). Also an edge that declares ``land`` beside
-  another action, which is refused the same way. Core executes ``run`` and ``land``
-  (``specify_cli.status.transition_action_executor``), so they get no notice.
+* ``TRANSITION_ACTION_NOT_EXECUTABLE``: a Work Package edge whose actions this Core cannot
+  perform as authored, one notice per edge: an ``emit`` whose event is written as one joined
+  identifier, an action listed before the edge's ``land``, or a ``land`` with a ``config``,
+  which this Core's landing does not honour. The definition is legal and
+  recorded; a move along that edge is refused with the same code (Operator ruling, 28 Dec
+  2026, "Refuse execution, not definition supply"). Every other action is executed
+  (``specify_cli.status.transition_action_executor``) and gets no notice.
 * ``GUARD_NETWORK_LIMIT_NOT_ENFORCED``: a guard's ``limits.network``, recorded, not
   enforced.
 * ``GUARD_REPOSITORY_ACCESS_NOT_RESTRICTED``: an asset guard runs with the user's file
@@ -106,10 +107,10 @@ def _terminal_outcome_notices(lifecycle: RecordedLifecycle) -> list[_Notice]:
 
 
 def _transition_action_notices(lifecycle: RecordedLifecycle) -> list[_Notice]:
-    """One notice per edge that declares ``emit``, naming its events in authored order, and per edge with ``land`` beside another action."""
+    """One notice per edge with an ``emit`` of a joined identifier, an action before its ``land``, or a ``land`` with a ``config``."""
     notices: list[_Notice] = []
     for (source, target), edge in lifecycle.edges.items():
-        events = [action.operand for action in edge.actions if action.kind == "emit"]
+        events = [action.operand for action in edge.actions if action.kind == "emit" and action.event is None]
         if events:
             notices.append(
                 _Notice(
@@ -117,18 +118,30 @@ def _transition_action_notices(lifecycle: RecordedLifecycle) -> list[_Notice]:
                     subject=f"{source} -> {target}",
                     message=(
                         f"Edge {source} -> {target} of lifecycle {lifecycle.id!r} emits {', '.join(events)}: "
-                        "recorded; no Events capability this Core uses can carry an authored event, so a move along this edge is refused."
+                        "recorded; the joined identifier does not say where the namespace ends, so a move along this edge is refused. "
+                        "Write the event as {namespace, type}."
                     ),
                 )
             )
-        elif len(edge.actions) > 1 and any(action.lands for action in edge.actions):
+        elif any(action.lands for action in edge.actions[1:]):
             notices.append(
                 _Notice(
                     code=_TRANSITION_ACTION_NOT_EXECUTABLE,
                     subject=f"{source} -> {target}",
                     message=(
-                        f"Edge {source} -> {target} of lifecycle {lifecycle.id!r} declares land beside another action: "
-                        "recorded; this Core performs land only as an edge's one action, so a move along this edge is refused."
+                        f"Edge {source} -> {target} of lifecycle {lifecycle.id!r} lists another action before its land: "
+                        "recorded; the content has landed before the edge is taken, so a move along this edge is refused. List land first."
+                    ),
+                )
+            )
+        elif any(action.lands and action.config for action in edge.actions):
+            notices.append(
+                _Notice(
+                    code=_TRANSITION_ACTION_NOT_EXECUTABLE,
+                    subject=f"{source} -> {target}",
+                    message=(
+                        f"Edge {source} -> {target} of lifecycle {lifecycle.id!r} gives its land a config: "
+                        "recorded; this Core's landing does not honour one, so a move along this edge is refused."
                     ),
                 )
             )

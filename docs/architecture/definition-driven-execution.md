@@ -254,25 +254,34 @@ takes the edge, in the order the Operator ruled on 28 December 2026:
 3. The actions run in authored order.
 4. If one fails, the move is refused with `TRANSITION_ACTION_FAILED`. The refusal lists what already
    ran, because an unchanged state does not mean nothing happened.
-5. The move is recorded only when every action succeeded. Its row records the outcomes in
-   `policy_metadata.transition_actions`.
+5. The move is recorded only when every action succeeded.
 
 | Action | What Core does |
 |---|---|
-| `executor_action: land` | Performed by consolidation, which is the incorporation boundary. It takes the land-carrying edge from each work package's state, read from the recorded lifecycle and never from the names `approved` or `done`. Every land outcome names the run's one incorporation (`consolidation_id`, the content revision and the target), so one run is one landing. Whether undertakings land whole or in parts is still open (Wayfinder SA-1). Any other move along that edge is refused with `LAND_REQUIRES_INCORPORATION`. A Mission that a pull request landed takes the edge the same way: `accept --mode pr --merge-commit <sha>` records the acceptance, and `consolidate`, run after it, checks that the target holds the approved content and records the landing. `accept` never takes the edge itself, so one check decides every landing. A `land` with a `config` is refused with `TRANSITION_ACTION_NOT_EXECUTABLE`, because this Core's landing honours none. `land` must be the edge's only action: beside another one it is refused with the same code, because consolidation takes the edge before its landing is final, and the other action would run on content that may still be rolled back. Before anything moves, consolidation (and `--dry-run`) checks the edge each approved work package will take. It refuses when no single `land` edge leaves the state, when that edge does not enter `done`, or when its actions cannot be performed. |
+| `executor_action: land` | Performed by consolidation, which is the incorporation boundary. It takes the land-carrying edge from each work package's state, read from the recorded lifecycle and never from the names `approved` or `done`. Every land outcome names the run's one incorporation (`consolidation_id`, the content revision and the target), so one run is one landing. Whether undertakings land whole or in parts is still open (Wayfinder SA-1). Any other move along that edge is refused with `LAND_REQUIRES_INCORPORATION`. A Mission that a pull request landed takes the edge the same way: `accept --mode pr --merge-commit <sha>` records the acceptance, and `consolidate`, run after it, checks that the target holds the approved content and records the landing. `accept` never takes the edge itself, so one check decides every landing. A `land` with a `config` is refused with `TRANSITION_ACTION_NOT_EXECUTABLE`, because this Core's landing honours none. Consolidation takes the edge only after its landing is verified, so `land` must be the edge's first action: an edge that lists another action before it is refused with the same code, because that order could not be kept. Actions listed after `land` run once the content has landed. Before anything moves, consolidation (and `--dry-run`) checks the edge each approved work package will take. It refuses when no single `land` edge leaves the state, when that edge does not enter `done`, or when its actions cannot be performed. |
 | `run: {asset, config?}` | Runs a code asset carried in the Mission's recorded copy to `action/1`, under that copy's execution grant, the same way an asset guard runs. Exit 0 means done and anything else means failed. Core holds the Mission's status lock while it runs (30 seconds at most), so an action must not write status itself. Without a grant, when the asset is not carried, or when it is named by a pack-qualified reference (`<pack>::asset:<id>`), the move is refused with `TRANSITION_ACTION_NOT_EXECUTABLE`. |
-| `emit: <event>` | Refused with `TRANSITION_ACTION_NOT_EXECUTABLE`, naming the event. Supply still accepts the definition and names the edge with the same code. No Events capability Core uses can carry an authored event; the gap is referred to Events. |
+| `emit: {namespace, type}` | Records the authored event on the Mission's ledger as an `emission` fact. The fact is the event: its `event_id` is the event's identity. An event written as one joined identifier is refused with `TRANSITION_ACTION_NOT_EXECUTABLE`, because the identifier does not say where the namespace ends. Supply still accepts that definition and names the edge with the same code. |
 
-When a Mission has its own branch (a coordination topology, or the default `single_branch`), consolidation
-records done on that branch before it merges it onto the target. A landing that fails is rolled back together with those records. If the
-process dies in between, the status shows a landing that has not happened, until
-`spec-kitty consolidate --resume` or `--abort` settles it. The Operator accepted this as interim on
-28 December 2026.
+What an attempt did is on the Mission's ledger as operational facts, beside the status rows and never inside them:
 
-A refused move's outcomes are reported, not yet recorded: a refused progression
-is recorded once Events 13's `progression_outcome` fact is consumed. If the record cannot be
-written after the actions ran, the error names what they did, and taking the move again runs them
-again. Consolidation's completion checks still read the state `done`.
+| Fact | When it is written |
+|---|---|
+| `emission` | When an `emit` runs. It stands whatever follows it. |
+| `landing` | When consolidation performs a work package's `land`. Its `consolidation_id` names the run, and a resumed run that records the same landing again adds nothing. |
+| `progression_outcome` | When the attempt ends: `taken`, naming the status row, or `refused`, saying what failed and what had already run. |
+
+The facts of one attempt share its `attempt_id`: a new one for each attempted move, or the consolidation's id for the
+moves a consolidation makes. Their limits:
+
+- Only a move whose edge declares actions, and whose actions started, records an outcome. A move refused by a guard,
+  or because an action cannot be performed, records none.
+- Events has no fact for a `run` action. A `taken` outcome means it succeeded; a `refused` one names it.
+- If the status row cannot be written after the actions ran, the error names what they did and no outcome is recorded,
+  because Core cannot tell whether the ledger holds the row. Taking the move again runs the actions again.
+- If only the `taken` outcome cannot be written, the move stands and Core logs a warning.
+
+Consolidation records done only after the landing is verified, so a failed landing leaves no landing fact and no done.
+Its completion checks still read the state `done`.
 
 ## Missions recorded without a lifecycle
 
