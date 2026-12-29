@@ -61,6 +61,7 @@ from specify_cli.lanes.worktree_allocator import allocate_lane_worktree
 from specify_cli.migration.schema_version import REQUIRED_SCHEMA_VERSION
 from specify_cli.status.reducer import materialize
 from tests._meta_write_support import accept_before_consolidate
+from tests._support.mission_definition import ensure_recorded_lifecycle
 from tests.consolidation.approval_stamps import restamp_log_at_lane_tips
 from tests.terminus import conftest as _harness
 from tests.terminus.conftest import CoordMission
@@ -480,6 +481,7 @@ def _write_meta(mission: CoordMission, topology: Topology) -> None:
     else:
         meta["topology"] = "lanes"
     (mission.feature_dir / "meta.json").write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    ensure_recorded_lifecycle(mission.feature_dir)  # recorded beside meta.json at create (FR-003)
 
 
 def _lane_id(index: int) -> str:

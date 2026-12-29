@@ -3,6 +3,8 @@ id: checks
 title: Checks
 description: A small mission type authored in the packs-contract layout, used to test Core's executor input.
 requires_substantive_spec: true
+work_package_lifecycle:
+  lifecycle: work-package
 expected_output_artifacts:
 - artifact_key: output.report
   artifact_class: output
@@ -51,11 +53,23 @@ steps:
   description: Do the work
   role: implementer
   prompt_path: steps/implement.prompt.md
+  work_package_moves:
+  - transition: {from: planned, to: claimed}
+  - transition: {from: claimed, to: in_progress}
+  - transition: {from: in_progress, to: for_review}
+  completes_when:
+    work_packages_in: [for_review, in_review, approved, done, canceled]
 - id: review
   title: Review
   description: Review the work
   role: reviewer
   prompt_path: steps/review.prompt.md
+  work_package_moves:
+  - transition: {from: for_review, to: in_review}
+  - transition: {from: in_review, to: approved}
+  - transition: {from: in_review, to: in_progress}
+  completes_when:
+    work_packages_in: [approved, done, canceled]
 - id: accept
   title: Acceptance
   description: Record the report

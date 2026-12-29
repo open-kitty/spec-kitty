@@ -457,7 +457,11 @@ def query_current_state(
         )
 
     progress = _compute_wp_progress(task_board_dir, board=board)
-    facts = _query_lifecycle_facts(task_board_dir, progress, board, primary_metadata_dir)
+    try:
+        facts = _query_lifecycle_facts(task_board_dir, progress, board, primary_metadata_dir)
+    except MissionDefinitionError as exc:
+        # The recorded definition's own code, as the run plan below reports it.
+        raise QueryModeValidationError(f"Could not read query state for mission '{mission_slug}': {exc}", error_code=exc.error_code) from exc
 
     # Root discipline: the run store (and the template/policy reads that start
     # an ephemeral preview run) live at P for an owned mission.

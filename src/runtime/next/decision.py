@@ -576,17 +576,17 @@ def mission_work_for(repo_root: Path, mission_slug: str, feature_dir: Path | Non
 
 def mission_work_at(mission_dir: Path) -> MissionWork:
     """:func:`mission_work_for` for a caller holding only the Mission's PRIMARY directory."""
-    from runtime.next.mission_definition import frozen_definition
+    from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, frozen_definition
 
-    return _work_of(frozen_definition(mission_dir), mission_dir.name)
+    return _work_of(frozen_definition(mission_dir), mission_dir.name, f" ({mission_dir / FROZEN_DEFINITION_DIRNAME} is absent)")
 
 
-def _work_of(definition: MissionDefinition | None, mission: str) -> MissionWork:
+def _work_of(definition: MissionDefinition | None, mission: str, where: str = "") -> MissionWork:
     from runtime.next.lifecycle_definition import mission_work
     from runtime.next.mission_definition import MissionDefinitionNotFoundError
 
     if definition is None:
-        raise MissionDefinitionNotFoundError(f"Mission {mission!r} records no mission-type definition; it has no steps to execute.")
+        raise MissionDefinitionNotFoundError(f"Mission {mission!r} records no mission-type definition{where}; it has no steps to execute.")
     return mission_work(definition)
 
 

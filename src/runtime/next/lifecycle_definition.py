@@ -994,6 +994,12 @@ def _require_recorded(mission_dir: Path, definition: MissionDefinition | None) -
     """``definition``, or ``MISSION_DEFINITION_NOT_FOUND`` naming ``mission_dir`` when it recorded none."""
     from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, MissionDefinitionNotFoundError  # imports this module
 
+    if definition is None and not (mission_dir / "meta.json").is_file():
+        # Not a Mission that recorded nothing: its files are not in this checkout.
+        raise MissionDefinitionNotFoundError(
+            f"MISSION_DEFINITION_NOT_FOUND: {mission_dir.name} is not in this checkout ({mission_dir / 'meta.json'} is absent), "
+            "so its recorded definition cannot be read"
+        )
     if definition is None:
         raise MissionDefinitionNotFoundError(
             f"MISSION_DEFINITION_NOT_FOUND: {mission_dir.name} records no mission-type definition "

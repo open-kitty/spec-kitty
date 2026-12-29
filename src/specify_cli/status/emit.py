@@ -1166,8 +1166,8 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
     # slugs no longer over-serialize, and the primary and coordination directories of
     # one Mission take one lock file, the one ``BookkeepingTransaction`` takes.
     # Asset guards run here, before the lock (FR-006, research R-5); the pipeline re-checks the held state.
-    decisions = _decide_authority([request], read_dir=canonical_feature_dir)  # before the lock and before any guard runs (FR-017)
-    asset_verdicts = _asset_guard_verdicts([request], read_dir=canonical_feature_dir)
+    decisions = _decide_authority([request], read_dir=canonical_feature_dir, owned=request.owned)  # before the lock and before any guard runs (FR-017)
+    asset_verdicts = _asset_guard_verdicts([request], read_dir=canonical_feature_dir, owned=request.owned)
     lock_root = _feature_status_lock_root(canonical_feature_dir, request.repo_root)
     with feature_status_lock(lock_root, mission_lock_key(canonical_feature_dir, repo_root=lock_root)):
         # T023: mission_id (ULID) from meta.json is the canonical machine-facing
@@ -1182,8 +1182,8 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
         # Step 3: the dependency verdict, in-lock, against the write surface
         # (FR-013). The declaration reader resolves PRIMARY WP prompts even
         # when this flat shell writes a coord fallback surface.
-        readiness = _resolve_dependency_readiness(canonical_feature_dir, request.wp_id, snapshot)
-        lifecycle = resolve_work_package_lifecycle(canonical_feature_dir)
+        readiness = _resolve_dependency_readiness(canonical_feature_dir, request.wp_id, snapshot, owned=request.owned)
+        lifecycle = resolve_work_package_lifecycle(canonical_feature_dir, owned=request.owned)
 
         # Step 4: the status-owned pipeline (validate + build; pure).
         from .lane_head import read_lane_head  # noqa: PLC0415
@@ -1342,8 +1342,8 @@ def emit_status_transition_batch(
     for request in requests:
         _check_batch_request_identity(request, feature_dir=feature_dir, mission_slug=mission_slug, wp_id=wp_id)
 
-    decisions = _decide_authority(requests, read_dir=feature_dir)  # before the lock and before any guard runs (FR-017)
-    asset_verdicts = _asset_guard_verdicts(requests, read_dir=feature_dir)  # before the lock (FR-006, research R-5)
+    decisions = _decide_authority(requests, read_dir=feature_dir, owned=requests[0].owned)  # before the lock and before any guard runs (FR-017)
+    asset_verdicts = _asset_guard_verdicts(requests, read_dir=feature_dir, owned=requests[0].owned)  # before the lock (FR-006, research R-5)
     lock_root = _feature_status_lock_root(feature_dir, requests[0].repo_root)
     with feature_status_lock(lock_root, mission_lock_key(feature_dir, repo_root=lock_root)):
         mission_id = _load_mission_id(feature_dir)
@@ -1351,14 +1351,14 @@ def emit_status_transition_batch(
         # starting ``from_lane`` and its in-lock dependency verdict (FR-013).
         snapshot = _reduce_write_surface(feature_dir)
         from_lane: str = str(_derive_from_lane(feature_dir, wp_id, snapshot=snapshot))
-        readiness = _resolve_dependency_readiness(feature_dir, wp_id, snapshot)
+        readiness = _resolve_dependency_readiness(feature_dir, wp_id, snapshot, owned=requests[0].owned)
         built = _prepare_batch(
             requests,
             feature_dir=feature_dir,
             mission_slug=mission_slug,
             mission_id=mission_id,
             from_lane=from_lane,
-            lifecycle=resolve_work_package_lifecycle(feature_dir),
+            lifecycle=resolve_work_package_lifecycle(feature_dir, owned=requests[0].owned),
             readiness=readiness,
             asset_verdicts=asset_verdicts,
         )

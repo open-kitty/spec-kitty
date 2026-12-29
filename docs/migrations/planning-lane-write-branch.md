@@ -6,7 +6,7 @@ kind: How-To
 audience:
 - profile: external/project-owner
   guidance_text: Written for the operator of a Mission in flight when Spec Kitty is upgraded.
-updated: '2026-11-27T00:00:00Z'
+updated: '2026-12-29T00:00:00Z'
 related:
 - adr/4.x/2026-11-06-3-topology-is-settled-once-at-first-finalize
 - adr/4.x/2026-10-04-5-approval-stamp-bounds-the-approved-claim
@@ -221,8 +221,9 @@ When the branch exists only as a remote-tracking ref, create the local branch fi
 
 - **The Mission lookup refuses first when the coordination worktree is gone (8a).** The Mission
   directory and `lanes.json` exist only on the Mission branch, so `agent action implement` refuses
-  with "Error locating work package: ... has no tasks directory", before the workspace resolver can say `PLANNING_CHECKOUT_MISSING`. It fails closed
-  (no claim is recorded, nothing falls back), but the refusal does not name the remedy above. Run
+  with `MISSION_DEFINITION_NOT_FOUND` ("... is not in this checkout"), before the
+  workspace resolver can say `PLANNING_CHECKOUT_MISSING`. It fails closed (no claim is recorded,
+  nothing falls back), but the refusal does not name the remedy above. Run
   `spec-kitty doctor coordination --mission <slug> --fix` in that case too.
 - **`move-task --to done` asks for `--done-override-reason` (#7877)** for a `code_change` work
   package that a Mission finalized before #7816 placed in `lane-planning`, when it is moved to

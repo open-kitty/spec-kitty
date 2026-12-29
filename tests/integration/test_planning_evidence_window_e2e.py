@@ -310,8 +310,8 @@ def test_a_removed_coordination_worktree_fails_closed(tmp_path: Path) -> None:
 
     ``lanes.json`` and the Mission directory exist only on the Mission branch, so the Mission
     lookup refuses before the workspace resolver can say ``PLANNING_CHECKOUT_MISSING``:
-    ``agent action implement`` refuses with "Error locating work package: ... has no tasks
-    directory".
+    ``agent action implement`` refuses with ``MISSION_DEFINITION_NOT_FOUND``, saying the Mission's
+    directory is not in this checkout.
     It fails closed: no claim is recorded, no workspace is named and nothing falls back to the
     repository root checkout. The lookup refusal does not yet name contract C1's remedy
     (``spec-kitty doctor coordination --mission <slug> --fix``); recorded as a residual in
@@ -325,8 +325,9 @@ def test_a_removed_coordination_worktree_fails_closed(tmp_path: Path) -> None:
     implement_output = _flat(implemented)
 
     assert implemented.returncode != 0, f"implement must refuse without the Mission branch checkout. output:\n{implement_output[-3000:]}"
-    # Today's order: the work package lookup refuses first ("no tasks directory"), not the resolver.
-    assert "Error locating work package" in implement_output, implement_output[-3000:]
+    # Today's order: the recorded lifecycle is read first, not the workspace resolver.
+    assert "MISSION_DEFINITION_NOT_FOUND" in implement_output, implement_output[-3000:]
+    assert "is not in this checkout" in implement_output, implement_output[-3000:]
     assert f"Workspace: {mission.repo}" not in implement_output and f"Workspace: cd {mission.repo} " not in implement_output, implement_output[-3000:]
     claim_refs = _git(mission.repo, "for-each-ref", "--format=%(refname)", "refs/spec-kitty/")
     assert "WP02" not in claim_refs, f"no claim base may be recorded; refs={claim_refs}"

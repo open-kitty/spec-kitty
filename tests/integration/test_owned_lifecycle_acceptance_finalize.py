@@ -403,14 +403,19 @@ def test_planning_pin_orphan_refusal_inside_owned_checkout_leaves_p_and_r_unchan
     assert object_present.returncode == 0, "sanity: the orphaned commit object must still remain present"
 
     # Execution has begun: claim WP01 in P's own canonical event log.
+    from specify_cli.core.owned_mission import resolve_owned_mission
+    from specify_cli.status import TransitionRequest
     from specify_cli.status.emit import emit_status_transition
 
     emit_status_transition(
-        feature_dir=mission_dir,
-        mission_slug=checkouts.mission_slug,
-        wp_id="WP01",
-        to_lane="claimed",
-        actor="test-fixture",
+        TransitionRequest(
+            feature_dir=mission_dir,
+            mission_slug=checkouts.mission_slug,
+            wp_id="WP01",
+            to_lane="claimed",
+            actor="test-fixture",
+            owned=resolve_owned_mission(checkouts.repository_root, checkouts.owned_root, checkouts.mission_slug),
+        )
     )
 
     # A NEW planned WP so run 2's real bootstrap has something to seed BEFORE
