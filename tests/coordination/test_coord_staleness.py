@@ -33,6 +33,7 @@ from mission_runtime import MissionArtifactKind
 from specify_cli.cli.commands import _coordination_doctor as cd
 from specify_cli.cli.commands.agent import tasks_finalize
 from specify_cli.agent_tasks_ports import TasksPorts
+from tests._support.mission_definition import ensure_recorded_lifecycle
 from tests.mocked_env import setup_mocked_env
 from tests.specify_cli.cli.commands.agent.test_tasks_ports import (
     FakeCoordCommitRouter,
@@ -1100,6 +1101,7 @@ def test_d_finalize_tasks_surfaces_warn_and_exits_0(monkeypatch: pytest.MonkeyPa
     mission_slug = "d-mission"
     feature_dir = _make_strict_ancestor_repo(repo, mission_slug)
     _build_finalize_fixture(feature_dir)
+    ensure_recorded_lifecycle(feature_dir)
     ports = _fake_finalize_ports(feature_dir)
 
     monkeypatch.setattr(tasks_finalize, "_ft_validate", lambda st: None)
