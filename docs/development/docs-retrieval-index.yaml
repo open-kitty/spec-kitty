@@ -3425,7 +3425,6 @@ pages:
     - {slug: "spec-kitty-agent-status-emit", text: "spec-kitty agent status emit", level: 2}
     - {slug: "spec-kitty-agent-status-lifecycle", text: "spec-kitty agent status lifecycle", level: 2}
     - {slug: "spec-kitty-agent-status-materialize", text: "spec-kitty agent status materialize", level: 2}
-    - {slug: "spec-kitty-agent-status-migrate", text: "spec-kitty agent status migrate", level: 2}
     - {slug: "spec-kitty-agent-status-reconcile", text: "spec-kitty agent status reconcile", level: 2}
     - {slug: "spec-kitty-agent-status-validate", text: "spec-kitty agent status validate", level: 2}
     - {slug: "spec-kitty-agent-tasks", text: "spec-kitty agent tasks", level: 2}
@@ -3762,7 +3761,6 @@ pages:
     - {slug: "spec-kitty-tasks", text: "spec-kitty tasks", level: 2}
     - {slug: "spec-kitty-upgrade", text: "spec-kitty upgrade", level: 2}
     - {slug: "spec-kitty-validate-encoding", text: "spec-kitty validate-encoding", level: 2}
-    - {slug: "spec-kitty-validate-tasks", text: "spec-kitty validate-tasks", level: 2}
     - {slug: "spec-kitty-verify-setup", text: "spec-kitty verify-setup", level: 2}
     - {slug: "spec-kitty-workflow", text: "spec-kitty workflow", level: 2}
     - {slug: "spec-kitty-workflow-export", text: "spec-kitty workflow export", level: 2}
@@ -4773,7 +4771,7 @@ pages:
     - {slug: "spec-kitty-agent-status-validate", text: "`spec-kitty agent status validate`", level: 3}
     - {slug: "spec-kitty-agent-status-reconcile", text: "`spec-kitty agent status reconcile`", level: 3}
     - {slug: "spec-kitty-agent-status-doctor", text: "`spec-kitty agent status doctor`", level: 3}
-    - {slug: "spec-kitty-agent-status-migrate", text: "`spec-kitty agent status migrate`", level: 3}
+    - {slug: "how-a-mission-s-event-log-starts", text: "How a Mission's event log starts", level: 3}
     - {slug: "legacy-compatibility", text: "Legacy Compatibility", level: 3}
     - {slug: "subtask-completion-ownership-agent-tasks-mark-status", text: "Subtask completion ownership (`agent tasks mark-status`)", level: 2}
     - {slug: "9-lane-state-machine", text: "9-Lane State Machine", level: 2}
@@ -4782,7 +4780,6 @@ pages:
     - {slug: "guard-conditions", text: "Guard Conditions", level: 3}
     - {slug: "forced-rewinds-out-of-review", text: "Forced rewinds out of review", level: 3}
     - {slug: "migration-phases", text: "Migration Phases", level: 2}
-    - {slug: "migration-workflow", text: "Migration Workflow", level: 3}
     - {slug: "canonical-event-log-format", text: "Canonical Event Log Format", level: 2}
     - {slug: "the-actor", text: "The actor", level: 3}
     - {slug: "commit-attribution-stamp-policy-metadata-lane-head", text: "Commit attribution stamp (`policy_metadata.lane_head`)", level: 2}
@@ -4790,7 +4787,7 @@ pages:
     - {slug: "file-layout-per-feature", text: "File Layout (per feature)", level: 2}
     - {slug: "troubleshooting", text: "Troubleshooting", level: 2}
     - {slug: "coordination-status-write-guard", text: "Coordination status-write guard", level: 3}
-    - {slug: "pre-3-0-layout-rejection", text: "Pre-3.0 layout rejection", level: 3}
+    - {slug: "lane-directory-layout", text: "Lane-directory layout", level: 3}
   - path: "docs/architecture/trail-model.md"
     title: "Trail Model"
     divio_type: "explanation"
