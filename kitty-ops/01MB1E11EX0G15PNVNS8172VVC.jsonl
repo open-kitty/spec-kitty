@@ -1,1 +1,3 @@
 {"event": "started", "invocation_id": "01MB1E11EX0G15PNVNS8172VVC", "profile_id": "python-pedro", "action": "generate", "request_text": "Give move-task's early lifecycle refusals the invalid_transition JSON payload the status write returns", "actor": "claude", "mode_of_work": "task_execution", "governance_context_hash": "512f0dfba3d46194", "governance_context_available": true, "started_at": "2026-12-29T17:37:08.210461+00:00"}
+{"event": "completed", "invocation_id": "01MB1E11EX0G15PNVNS8172VVC", "completed_at": "2026-12-29T17:39:29.278967+00:00", "outcome": "done", "closed_by": "agent"}
+{"event": "commit_link", "invocation_id": "01MB1E11EX0G15PNVNS8172VVC", "at": "2026-12-29T17:39:29.282948+00:00", "sha": "02cd0d5110a4bf1b399b7eda56a19befec888a5e"}
