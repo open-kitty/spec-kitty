@@ -355,6 +355,14 @@ Run both before you delete the Mission and lane branches. If they are already de
    `spec-kitty doctor coordination --mission <handle> --fix`. After a squash it also reports that the
    branch has diverged from the target and exits 1. The worktree is there; go on with `accept`.
 
+If `consolidate` refuses with `LANDING_EVIDENCE_REFUSED` and names `EVIDENCE_WINDOW_UNCOMPUTABLE` for a work
+package, the commit recorded when the work was claimed may be gone, for example after a squash. Restore the
+branch that holds it. If that is not possible and you have checked that the reviewed work is on the target, attest it:
+
+```bash
+spec-kitty consolidate --mission <handle> --attest-lost-window <WP> --attest-reason "<what you checked>"
+```
+
 ## After Consolidation
 
 Complete the following three steps before declaring the mission done. A verdict
