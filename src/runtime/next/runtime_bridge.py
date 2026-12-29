@@ -93,6 +93,7 @@ from runtime.next import runtime_bridge_engine as _engine_adapter
 from runtime.next import runtime_bridge_guards as _guards
 from runtime.next import runtime_bridge_identity as _identity_seam
 from runtime.next import runtime_bridge_io as _io_seam
+from runtime.next.existing_work import ExistingWork, confirmation_notice
 from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, MissionDefinitionError
 
 # Public names kept for callers outside this package (CLI modules look them up
@@ -1643,6 +1644,37 @@ def _with_declared_events(decision: Decision, run_dir: Path) -> Decision:
     return dataclasses.replace(decision, events=events) if events else decision
 
 
+_ANALYSIS_REPORT = "analysis-report.md"
+
+
+def _with_existing_work(decision: Decision, ctx: DecideNextContext) -> Decision:
+    """Ask the performer to check and confirm an issued step whose work the Mission already holds.
+
+    Only for a step this run never completed: one entered again, through a transition its
+    definition declares, is entered to be done again. A step whose guards fail is not asked
+    about either, since confirming it would be refused.
+    """
+    step_id = decision.step_id
+    if decision.kind != DecisionKind.step or not step_id or decision.wp_id or not decision.prompt_file or decision.guard_failures:
+        return decision
+    if step_id in _engine_adapter._read_snapshot(ctx.run_dir).completed_steps:
+        return decision
+    seam = _io_seam.presence_seam(ctx.repo_root, ctx.mission_slug, owned=ctx.owned)
+    work = _io_seam.mission_existing_work(ctx.feature_dir, step_id, seam)
+    if work is None and step_id == _cores.ANALYZE_STEP_ID:
+        # The one step whose result Core checks itself: its guard, run below, passes only
+        # on a report that is current for the artifacts it analysed.
+        work = ExistingWork((_ANALYSIS_REPORT,), own_outputs=True)
+    if work is None or _check_cli_guards(
+        step_id, ctx.feature_dir, mission_family=ctx.mission_type, analysis_currency=ctx.analysis_currency, seam=seam, work=_ctx_work(ctx)
+    ):
+        return decision
+    prompt = Path(decision.prompt_file)
+    notice = confirmation_notice(work, agent=ctx.agent, mission_slug=ctx.mission_slug, declares_events=decision.events is not None)
+    prompt.write_text(f"{notice}\n\n{prompt.read_text(encoding='utf-8')}", encoding="utf-8")
+    return dataclasses.replace(decision, existing_work=list(work.files))
+
+
 @one_consultation_per_operation()
 def decide_next_via_runtime(
     agent: str,
@@ -1706,7 +1738,7 @@ def decide_next_via_runtime(
     for phase in (_dn_event_gate, _dn_dependency_gate, _dn_decision_materialize):
         decision = phase(ctx)
         if decision is not None:
-            return _with_remediation(_with_declared_events(decision, ctx.run_dir), ctx.remediation)
+            return _with_remediation(_with_existing_work(_with_declared_events(decision, ctx.run_dir), ctx), ctx.remediation)
 
     raise AssertionError(  # pragma: no cover — decision-materialize always resolves
         "decide_next_via_runtime: no phase produced a Decision"

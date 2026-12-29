@@ -176,6 +176,10 @@ class Decision:
     # with the step each goes to: ``{"event": ..., "to": ...}`` in authored order. Additive: emitted by
     # ``to_dict`` only when set, so a step left on no event keeps a byte-identical envelope.
     events: list[dict[str, str]] | None = None
+    # #8538: the filled-in files that suggest the issued step was already done without being
+    # reported (``existing_work``). The prompt asks the performer to check them and confirm the
+    # step instead of redoing it. Additive: emitted by ``to_dict`` only when set.
+    existing_work: list[str] | None = None
     # #8455: the governance gap an advancing ``next`` goes on with, ``{code, activation, detail}``
     # (``governance_provider.gap_record``): the stderr warning, machine-readable. Additive: emitted
     # by ``to_dict`` only when set, so every payload without a gap stays byte-identical.
@@ -253,6 +257,8 @@ class Decision:
             payload["next_command"] = self.next_command
         if self.events is not None:
             payload["events"] = self.events
+        if self.existing_work is not None:
+            payload["existing_work"] = self.existing_work
         # #8455: additive-only, like ``next_command``.
         if self.governance_gap is not None:
             payload["governance_gap"] = self.governance_gap
