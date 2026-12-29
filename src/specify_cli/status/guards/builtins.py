@@ -14,8 +14,8 @@ holds the predicate as a function, the builtin calls it rather than restating it
   ownership that cannot be resolved, is indeterminate. This carries the guarantee of the
   interim ``IMPLEMENTATION_MISSING`` check (FR-025).
 * ``review-approved``: ``wp_state._check_in_review_approval`` on a move out of ``in_review``,
-  ``wp_state._check_reviewer_approval`` on any other move. There is
-  no independence check at the move (spec C-007); independence stays at consolidation (#6715).
+  ``wp_state._check_reviewer_approval`` on any other move. It
+  checks no independence (spec C-007): that is ``review-independent``, below.
 * ``review-ref``: ``wp_state.has_review_ref``.
 * ``review-independent`` (packs contract 0.1.0-rc.8): every reviewer of the work package is
   separated from every implementer under the entry's ``separation`` rule, over the window of
