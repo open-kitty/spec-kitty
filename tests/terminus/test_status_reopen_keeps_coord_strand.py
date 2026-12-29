@@ -10,6 +10,9 @@ authority brings the coordination checkout back to the coordination tip it leave
 place, so the reopen lands on top of the committed ``done`` with no hand repair, and
 the strand repair leaves it alone.
 
+``done`` has no exit in the foundation lifecycle and force opens none (FR-009), so the
+Mission records a lifecycle that declares the reopen.
+
 Fixture (REAL failed consolidation, nothing hand-written):
 
 1. a coordination mission with two approved WPs;
@@ -120,7 +123,7 @@ def _marker(mission: CoordMission) -> dict[str, object]:
 
 
 def _failed_consolidation(tmp_path: Path) -> Stranded:
-    mission = build_coord_mission(tmp_path, wps=(_REOPENED_WP, _STRANDED_WP), mid8="01M5572A")
+    mission = build_coord_mission(tmp_path, wps=(_REOPENED_WP, _STRANDED_WP), extra_edges=[("done", "in_progress")], mid8="01M5572A")
     coord_worktree = mission.repo / ".worktrees" / f"{mission.slug}-coord"
     env = _cli_env(mission.home)
     env["REPRO_5572_COORD_WT"] = str(coord_worktree)

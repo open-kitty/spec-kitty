@@ -275,14 +275,21 @@ def _definition_without_evidence_guards(mission_type: str) -> Path:
     return without_guards(source, EVIDENCE_GUARDS, mission_type)
 
 
-def record_with_edge(feature_dir: Path, source_lane: str, target_lane: str) -> None:
-    """Record the software-dev that :func:`ensure_recorded_lifecycle` records, with one more unguarded edge in its lifecycle."""
+def record_with_edges(feature_dir: Path, *edges: tuple[str, str]) -> None:
+    """Record the software-dev that :func:`ensure_recorded_lifecycle` records, with ``edges`` added, unguarded, to its lifecycle.
+
+    For a guarantee that needs a move the foundation does not declare (force opens no edge,
+    FR-009). A state an added edge leaves is no longer terminal, as the lifecycle requires.
+    """
     with tempfile.TemporaryDirectory(prefix="definition-") as staging:
         definition = Path(staging) / "software-dev"
         shutil.copytree(_definition_without_evidence_guards("software-dev"), definition)
         (path,) = (definition / "lifecycles").glob("*.lifecycle.yaml")
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
-        data["transitions"].append({"from": source_lane, "to": target_lane})
+        data["transitions"].extend({"from": source, "to": target} for source, target in edges)
+        for state in data["states"]:
+            if state["id"] in {source for source, _target in edges}:
+                state.pop("terminal", None)
         path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
         record_mission_type(feature_dir, source=definition)
 

@@ -87,15 +87,18 @@ def review_claimed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[str
 
 
 @pytest.mark.parametrize("agent_flag", [(), ("--agent", "claude")], ids=["no-agent", "with-agent"])
-@pytest.mark.parametrize("verdict", ["approved", "done", "canceled"])
-def test_verdict_without_dispatch_flags_keeps_the_review_claim_profile(review_claimed: tuple[str, Path], verdict: str, agent_flag: tuple[str, ...]) -> None:
+@pytest.mark.parametrize("moves", [("approved",), ("approved", "done"), ("canceled",)], ids=["approved", "done", "canceled"])
+def test_verdict_without_dispatch_flags_keeps_the_review_claim_profile(
+    review_claimed: tuple[str, Path], moves: tuple[str, ...], agent_flag: tuple[str, ...]
+) -> None:
     mission_slug, feature_dir = review_claimed
 
-    result = _move_task(mission_slug, verdict, *agent_flag)
+    for lane in moves:
+        result = _move_task(mission_slug, lane, *agent_flag)
+        assert result.exit_code == 0, result.output
 
-    assert result.exit_code == 0, result.output
     wp = _wp_snapshot(feature_dir)
-    assert wp["lane"] == verdict
+    assert wp["lane"] == moves[-1]
     assert wp["agent_profile"] == _REVIEWER_PROFILE
     assert wp["agent_profile_version"] == "1.0"
     assert wp["role"] == "reviewer"

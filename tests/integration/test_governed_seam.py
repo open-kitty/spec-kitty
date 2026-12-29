@@ -193,10 +193,13 @@ def _prompt_of(output: str) -> str:
 
 
 def _move_to_for_review(repo: Path, slug: str) -> None:
+    from specify_cli.status import materialize_snapshot
     from specify_cli.status.emit import emit_status_transition
 
     feature_dir = repo / "kitty-specs" / slug
-    for lane in ("in_progress", "for_review"):
+    onward = ("planned", "claimed", "in_progress", "for_review")
+    current = str(materialize_snapshot(feature_dir).work_packages.get("WP01", {}).get("lane", "planned"))
+    for lane in onward[onward.index(current) + 1 :]:
         emit_status_transition(feature_dir=feature_dir, mission_slug=slug, wp_id="WP01", to_lane=lane, actor="fixture", force=True, reason="fixture")
     _commit(repo, "WP01 ready for review")
 

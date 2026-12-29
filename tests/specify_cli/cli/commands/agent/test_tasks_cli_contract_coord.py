@@ -74,7 +74,7 @@ from specify_cli.review.arbiter import (
     persist_arbiter_decision,
 )
 from specify_cli.status.models import Lane, ReviewResult, StatusEvent
-from tests._support.mission_definition import record_with_edge
+from tests._support.mission_definition import record_with_edges
 from tests._support.status_seed import seed_status_event
 from tests.integration.coord_topology_fixture import (
     CoordTopologyContext,
@@ -440,7 +440,7 @@ def _run_all_scenarios(mkdir: Any) -> dict[str, Scenario]:
     # ``planned`` is no longer an arbiter override; only a forced
     # ``planned -> approved/done`` after a rejection is.
     fd = _simple_mission(mkdir(), f"arbiter-{_MID8}")
-    record_with_edge(fd, *_ARBITER_EDGE)
+    record_with_edges(fd, _ARBITER_EDGE)
     _seed_chain(fd, [("planned", "claimed"), ("claimed", "in_progress"), ("in_progress", "for_review")])
     _seed_event(fd, "for_review", "planned", 4, review_ref="feedback://arbiter/WP01/review-cycle-1.md")
     # lanes.json is now a required precondition to leave 'planned' (#4758).
@@ -486,7 +486,7 @@ def _run_all_scenarios(mkdir: Any) -> dict[str, Scenario]:
     # scenario above, which never writes one) so `_persist_approved_review_
     # cycle`'s own "only when latest is rejected" guard would otherwise fire.
     fd = _simple_mission(mkdir(), f"arbiterapproved-{_MID8}")
-    record_with_edge(fd, *_ARBITER_EDGE)
+    record_with_edges(fd, _ARBITER_EDGE)
     _seed_chain(fd, [("planned", "claimed"), ("claimed", "in_progress"), ("in_progress", "for_review")])
     _write_review_cycle(fd, 1, "rejected")
     _seed_event(fd, "for_review", "planned", 4, review_ref="feedback://arbiter/WP01/review-cycle-1.md")
@@ -1163,7 +1163,7 @@ def test_persist_arbiter_decision_picks_numerically_highest_cycle(tmp_path: Path
 
 def _arbiter_fixture_ready_for_override(root_mkdir: Any, slug: str) -> Path:
     fd = _simple_mission(root_mkdir(), slug)
-    record_with_edge(fd, *_ARBITER_EDGE)
+    record_with_edges(fd, _ARBITER_EDGE)
     _seed_chain(fd, [("planned", "claimed"), ("claimed", "in_progress"), ("in_progress", "for_review")])
     _seed_event(fd, "for_review", "planned", 4, review_ref="feedback://arbiter/WP01/review-cycle-1.md")
     # lanes.json is now a required precondition to leave 'planned' (#4758,

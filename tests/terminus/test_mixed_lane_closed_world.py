@@ -157,7 +157,9 @@ def test_a_forced_recancel_does_not_cover_a_commit_made_after_the_approval(tmp_p
     late file must still not land.
     """
     late_path = "src/pkg/late_after_approval.py"
-    mission = build_coord_mission_mixed_lane_canceled(tmp_path, canceled_changes=(), stamp_attribution=True, mid8="01M5720R")
+    mission = build_coord_mission_mixed_lane_canceled(
+        tmp_path, canceled_changes=(), stamp_attribution=True, extra_edges=[("canceled", "canceled")], mid8="01M5720R"
+    )
     late_sha = _plant_straggler(mission, late_path)
     pre_sha = mission.rev(mission.target_branch)
 
@@ -207,6 +209,11 @@ def test_the_first_refusal_names_both_problems_and_following_it_reaches_exit_zer
     assert blob_present_at(mission.repo, mission.target_branch, late_path), "the re-approved file lands"
 
 
+#: The operator moves these tests make on a canceled work package. ``canceled`` has no exit in the foundation
+#: lifecycle and force opens none (FR-009), so the Mission records a lifecycle in which it can be reopened.
+_REOPENABLE_CANCELED = tuple(("canceled", lane) for lane in ("blocked", "for_review", "in_progress"))
+
+
 def _force_wp02(mission: CoordMission, to_lane: str) -> None:
     """Force canceled WP02 into *to_lane* through the real ``move-task`` shell (the event is stamped at the lane tip)."""
     moved = run_terminus(
@@ -226,7 +233,9 @@ def test_a_forced_window_of_a_canceled_work_package_does_not_cover_a_commit_made
     refusal names does not land the late file: WP01 was never approved again.
     """
     late_path = "src/pkg/late_after_approval.py"
-    mission = build_coord_mission_mixed_lane_canceled(tmp_path, canceled_changes=(), canceled_entered_implementation=False, mid8=f"01M5720{forced_lane[0].upper()}")
+    mission = build_coord_mission_mixed_lane_canceled(
+        tmp_path, canceled_changes=(), canceled_entered_implementation=False, extra_edges=_REOPENABLE_CANCELED, mid8=f"01M5720{forced_lane[0].upper()}"
+    )
     _force_wp02(mission, forced_lane)
     late_sha = _plant_straggler(mission, late_path)
     _force_wp02(mission, "canceled")
@@ -254,7 +263,9 @@ def test_a_commit_made_in_a_reopened_implementation_window_needs_the_approval_ag
     it all the same: the run refuses at claim time, before any branch moves, attested or not.
     """
     late_path = "src/pkg/late_after_approval.py"
-    mission = build_coord_mission_mixed_lane_canceled(tmp_path, canceled_changes=(), canceled_entered_implementation=False, mid8="01M5720W")
+    mission = build_coord_mission_mixed_lane_canceled(
+        tmp_path, canceled_changes=(), canceled_entered_implementation=False, extra_edges=_REOPENABLE_CANCELED, mid8="01M5720W"
+    )
     _force_wp02(mission, "in_progress")
     late_sha = _plant_straggler(mission, late_path)
     _force_wp02(mission, "canceled")
@@ -286,6 +297,7 @@ def test_a_reopened_canceled_work_package_cannot_delete_an_approved_file(tmp_pat
         tmp_path,
         canceled_changes=[PlantedChange(path, "wp02\n")],
         survivor_after=[PlantedChange(path, "wp01 reviewed\n")],
+        extra_edges=_REOPENABLE_CANCELED,
         mid8="01M5720D" if attested else "01M5720E",
     )
     _force_wp02(mission, "in_progress")

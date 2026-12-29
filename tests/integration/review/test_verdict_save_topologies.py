@@ -599,8 +599,7 @@ def test_a_verdict_straight_to_done_is_refused_and_records_nothing(tmp_path: Pat
     refused = _invoke_verdict(fixture, reviewer="reviewer-done", auto_commit=True, target_lane="done")
 
     assert refused.result.exit_code == 1, refused.result.output
-    assert refused.payload is not None and refused.payload["code"] == "invalid_transition"
-    assert refused.payload["verdict_durably_persisted"] is False and refused.payload["evidence_ref"] is None
+    assert refused.payload is not None and "in_review -> done is not an edge" in refused.payload["error"]
     assert _events_from_governed_ref(fixture) == events_before
 
 

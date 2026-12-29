@@ -33,7 +33,7 @@ from kernel.clock import now_utc_iso
 from tests._meta_write_support import ACCEPTED_META_FIELDS
 from tests._support.status_seed import seed_status_rows
 from tests._support.git_cli import git_out
-from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests._support.mission_definition import ensure_recorded_lifecycle, record_with_edges
 
 
 def _now_iso() -> str:
@@ -375,7 +375,7 @@ class CoordMission:
         return out
 
 
-def _write_meta(mission: CoordMission) -> None:
+def _write_meta(mission: CoordMission, extra_edges: Sequence[tuple[str, str]] = ()) -> None:
     meta = {
         "mission_slug": mission.slug,
         "mission_id": mission.mission_id,
@@ -391,7 +391,11 @@ def _write_meta(mission: CoordMission) -> None:
     (mission.feature_dir / "meta.json").write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     # Create records the Mission's definition beside its identity: its Work Package moves are
     # decided by the lifecycle that definition authors (FR-005).
-    ensure_recorded_lifecycle(mission.feature_dir)
+    # ``extra_edges`` are for a test whose subject needs a move the foundation does not declare.
+    if extra_edges:
+        record_with_edges(mission.feature_dir, *extra_edges)
+    else:
+        ensure_recorded_lifecycle(mission.feature_dir)
 
 
 def _write_manifest(mission: CoordMission, wp_ids: Sequence[str]) -> None:
@@ -652,6 +656,7 @@ def build_coord_mission(
     target_branch: str = "main",
     mid8: str = "01M5001A",
     extra_base_files: dict[str, str] | None = None,
+    extra_edges: Sequence[tuple[str, str]] = (),
 ) -> CoordMission:
     """Materialize a real coord-topology mission with every WP approved.
 
@@ -677,7 +682,7 @@ def build_coord_mission(
 
     # -- planning artifacts (the approved status log is written after the lanes exist) --
     (mission.feature_dir / "tasks").mkdir(parents=True)
-    _write_meta(mission)
+    _write_meta(mission, extra_edges)
     _write_manifest(mission, wps)
     for wp_id in wps:
         _write_wp_file(mission, wp_id)
@@ -1025,6 +1030,7 @@ def build_coord_mission_mixed_lane_canceled(
     wp02_final: Literal["canceled", "approved"] = "canceled",
     mid8: str = "01M5046A",
     extra_base_files: Mapping[str, str] | None = None,
+    extra_edges: Sequence[tuple[str, str]] = (),
 ) -> CoordMission:
     """One shared lane holding a real committed-then-canceled WP02 beside an
     approved WP01 (FR-007, SC-005, T003) — the fixture that reproduces #5046's
@@ -1125,7 +1131,7 @@ def build_coord_mission_mixed_lane_canceled(
     mission = _init_fixture_repo(tmp_path, mid8=mid8, slug=slug, target_branch="main", extra_base_files=extra_base_files)
 
     (mission.feature_dir / "tasks").mkdir(parents=True)
-    _write_meta(mission)
+    _write_meta(mission, extra_edges)
     planted_paths = {pc.path for pc in (*canceled_changes, *survivor_after, *survivor_before)}
     write_scope = tuple(sorted(planted_paths)) or (f"src/pkg/{survivor_wp.lower()}.py",)
     manifest = LanesManifest(

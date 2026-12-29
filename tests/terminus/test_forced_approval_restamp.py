@@ -18,12 +18,14 @@ from tests.terminus.mixed_lane_support import ATTEST_FLAG, collapse
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
 _LATE = "src/pkg/late.py"
+#: The foundation lifecycle declares neither move and force opens none (FR-009), so the Mission records one that does.
+_REAPPROVAL_EDGES = (("approved", "approved"), ("approved", "in_review"))
 
 
 @pytest.mark.regression
 def test_bare_forced_reapproval_with_a_git_identity_still_refuses_a_late_commit(tmp_path: Path) -> None:
     """#5721: review approved WP01, a commit landed on the lane, the operator forces WP01 to approved again."""
-    mission = build_coord_mission_mixed_lane_canceled(tmp_path, canceled_changes=(), stamp_attribution=True, mid8="01M5721X")
+    mission = build_coord_mission_mixed_lane_canceled(tmp_path, canceled_changes=(), stamp_attribution=True, extra_edges=_REAPPROVAL_EDGES, mid8="01M5721X")
     repo = mission.repo
     git(repo, "config", "user.name", "Real Operator")
     git(repo, "checkout", "-q", mission.lane_branches["WP02"])
@@ -48,7 +50,7 @@ def test_bare_forced_reapproval_with_a_git_identity_still_refuses_a_late_commit(
 
 
 def _mission_with_late_commit(tmp_path: Path) -> CoordMission:
-    mission = build_coord_mission_mixed_lane_canceled(tmp_path, canceled_changes=(), stamp_attribution=True, mid8="01M5721X")
+    mission = build_coord_mission_mixed_lane_canceled(tmp_path, canceled_changes=(), stamp_attribution=True, extra_edges=_REAPPROVAL_EDGES, mid8="01M5721X")
     repo = mission.repo
     git(repo, "config", "user.name", "Real Operator")
     git(repo, "checkout", "-q", mission.lane_branches["WP02"])

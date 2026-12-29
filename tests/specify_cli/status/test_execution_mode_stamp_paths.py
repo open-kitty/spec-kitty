@@ -23,6 +23,7 @@ from specify_cli.lanes.compute import PLANNING_LANE_ID
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.status.store import read_events
+from tests._support.mission_definition import record_with_edges
 from tests.utils import _seed_canonical_wp_state, write_wp
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -210,7 +211,8 @@ def test_approving_shells_warn_when_a_code_lane_approval_has_no_lane_head(
     ``single_branch`` fixture records no minted Mission branch, and only a Mission that lands one
     is bounded (S8, #7283), so it gets no warning at all.
     """
-    repo, mission_slug, _ = _build_mission(tmp_path, f"approve-{shell}-{topology}", topology=topology)
+    repo, mission_slug, feature_dir = _build_mission(tmp_path, f"approve-{shell}-{topology}", topology=topology)
+    record_with_edges(feature_dir, ("for_review", "approved"))  # a forced approval no review claim precedes; the foundation lifecycle declares none
     _seed_canonical_wp_state(repo, mission_slug, "WP01", "for_review", actor="claude", assignee="Owner", shell_pid="1234", timestamp="2026-09-28T01:00:00Z")
     monkeypatch.chdir(repo)
     monkeypatch.setenv("SPECIFY_REPO_ROOT", str(repo))
