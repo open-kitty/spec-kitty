@@ -79,14 +79,14 @@ def test_plan_advance_is_exactly_what_next_step_then_issues(tmp_path: Path) -> N
 
 
 @pytest.mark.parametrize("result", ["failed", "blocked"])
-def test_apply_result_records_a_non_success_result_as_blocked(tmp_path: Path, result: Any) -> None:
+def test_apply_result_keeps_a_step_reported_failed_or_blocked_issued(tmp_path: Path, result: Any) -> None:
     run_ref = _start_run(tmp_path)
     snapshot = _read_snapshot(Path(run_ref.run_dir))
 
     applied, completed_step_id = apply_result(snapshot, result)
 
     assert completed_step_id == "lead_in"
-    assert applied.issued_step_id is None
+    assert applied.issued_step_id == "lead_in", "the step is still the run's own: its next success completes it"
     assert "lead_in" not in applied.completed_steps
     assert applied.blocked_reason is not None and "lead_in" in applied.blocked_reason
     assert plan_advance(run_ref, "agent-1", result).decision.kind == "blocked"

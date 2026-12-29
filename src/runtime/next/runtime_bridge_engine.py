@@ -312,6 +312,11 @@ def commit_advance(
     return _engine.commit_advance(run_ref, plan, agent_id, emitter, before_run_completed=before_run_completed, record=record)
 
 
+def reissue_blocked_step(run_ref: Any, agent: str, emitter: Any, record: Any = None) -> bool:
+    """:func:`_engine.reissue_blocked_step`."""
+    return _engine.reissue_blocked_step(run_ref, agent, emitter, record)
+
+
 def check_reported_event(run_dir: Path, result: str, event: str | None, *, agent: str | None = None, site: StepGuardSite | None = None) -> None:
     """Wrap ``_internal_runtime.engine.check_reported_event`` (live attribute lookup): refuse,
     writing nothing, a result whose event selects no transition of the run's issued step,

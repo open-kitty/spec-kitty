@@ -291,6 +291,8 @@ spec-kitty next --agent <name> --mission <slug> --result failed --json
 spec-kitty next --agent <name> --mission <slug> --result blocked --json
 ```
 
+A step reported `failed` or `blocked` stays the run's step. When its work is done, report `--result success`: once the step's own checks pass, the block is cleared and the run goes on. The failure stays in the recorded history.
+
 If `--result` is omitted, the command stays in read-only query mode. Query mode may still accept `--agent` as a compatibility form, but it does not advance mission state.
 
 ## Things to Be Aware Of

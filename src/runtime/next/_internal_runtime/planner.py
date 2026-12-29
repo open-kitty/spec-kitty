@@ -106,6 +106,7 @@ def plan_next(
             kind=DecisionKind.blocked.value,
             run_id=snapshot.run_id,
             mission_key=snapshot.mission_key,
+            step_id=snapshot.issued_step_id,
             reason=snapshot.blocked_reason,
         )
 

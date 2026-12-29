@@ -465,7 +465,7 @@ def replay_recorded_history(template: MissionTemplate, snapshot: MissionRunSnaps
     rows = [row for row in rows if row[1].get("run_id") == snapshot.run_id]
     for index, (event_type, payload) in enumerate(rows):
         if event_type == NEXT_STEP_ISSUED:
-            snapshot = snapshot.model_copy(update={"issued_step_id": payload["step_id"]})
+            snapshot = snapshot.model_copy(update={"issued_step_id": payload["step_id"], "blocked_reason": None})
         elif event_type == DECISION_INPUT_REQUESTED:
             snapshot = snapshot.model_copy(update={"pending_decision_id": payload["decision_id"]})
         elif event_type == DECISION_INPUT_ANSWERED:
@@ -652,8 +652,10 @@ def apply_result(
     """The engine's one "complete the issued step" prelude (pure).
 
     Returns ``(snapshot, completed_step_id)``: the issued step moves to
-    ``completed_steps`` on ``success``, or a ``blocked_reason`` is recorded on
-    ``failed`` / ``blocked``; either way the issued marker is cleared.
+    ``completed_steps`` on ``success``, which also clears a ``blocked_reason`` an
+    earlier report left. ``failed`` / ``blocked`` record a ``blocked_reason`` and
+    leave the step issued, so the next ``success`` completes it (Operator decision,
+    29 Dec 2026; #8711 takes the way out from the definition instead).
     ``completed_step_id`` is ``None`` (and the snapshot unchanged) when no
     step was issued.
 
@@ -679,13 +681,12 @@ def apply_result(
             position = select_transition(template, completed_step_id, event, choose).to
         if completed_step_id not in completed_steps:
             completed_steps.append(completed_step_id)
-    elif result == "failed":
-        blocked_reason = f"Previous step '{completed_step_id}' failed; manual intervention required."
-    elif result == "blocked":
-        blocked_reason = f"Previous step '{completed_step_id}' reported blocked state."
+        blocked_reason = None
+    else:
+        blocked_reason = f"Step '{completed_step_id}' was reported {result}. When its work is done, report it with `--result success`: the run then goes on."
     applied = snapshot.model_copy(
         update={
-            "issued_step_id": None,
+            "issued_step_id": None if result == "success" else completed_step_id,
             "completed_steps": completed_steps,
             "blocked_reason": blocked_reason,
             "position": position,
@@ -828,7 +829,7 @@ def _advance_rows(plan: AdvancePlan, agent_id: str) -> tuple[list[_Row], str | N
     if plan.completed_step_id is not None:
         completed = NextStepAutoCompletedPayload(run_id=run_id, step_id=plan.completed_step_id, agent_id=agent_id, result=plan.result, **who)
         rows.append(_Row(NEXT_STEP_AUTO_COMPLETED, completed, "emit_next_step_auto_completed"))
-    issued_step_id: str | None = None
+    issued_step_id = snapshot.issued_step_id  # kept while the step stands reported failed or blocked
     pending_decision_id = snapshot.pending_decision_id
     if decision.kind == "step" and decision.step_id:
         issued_step_id = decision.step_id
@@ -934,6 +935,24 @@ def next_step(
         plan = plan_advance(run_ref, agent_id, result, policy_snapshot=policy_snapshot, actor_context=actor_context, event=event, guard_check=guard_check)
         _commit_advance(run_ref, plan, agent_id, emitter or NullEmitter(), before_run_completed=before_run_completed, record=record)
     return plan.decision
+
+
+def reissue_blocked_step(run_ref: MissionRunRef, agent_id: str, emitter: RuntimeEventEmitter, record: ProgressionRecorder | None = None) -> bool:
+    """Issue the run's own step again when it was reported failed or blocked; returns whether it was.
+
+    For a success that keeps the run at its step (it hands out more work): no completion
+    is recorded, so the new ``NextStepIssued`` is what says the block is cleared. A step
+    that is not blocked is left alone, nothing written.
+    """
+    run_dir = Path(run_ref.run_dir)
+    with run_cursor_lock(run_dir):
+        snapshot = _read_snapshot(run_dir)
+        if snapshot.issued_step_id is None or not snapshot.blocked_reason:
+            return False
+        issued = NextStepIssuedPayload(run_id=snapshot.run_id, step_id=snapshot.issued_step_id, agent_id=agent_id, **_actor_payload_fields(agent_id, snapshot))
+        _write_rows(run_dir, [_Row(NEXT_STEP_ISSUED, issued, "emit_next_step_issued")], emitter, record)
+        _write_snapshot(run_dir, snapshot.model_copy(update={"blocked_reason": None}))
+    return True
 
 
 class StaleAdvancePlan(MissionRuntimeError):
