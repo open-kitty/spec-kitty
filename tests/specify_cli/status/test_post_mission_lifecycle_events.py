@@ -527,7 +527,6 @@ def test_renderer_reopen_without_reason_omits_suffix(tmp_path: Path) -> None:
         },
         aggregate_id=MISSION_ID,
         aggregate_type="Mission",
-        mission_slug=feature_dir.name,
     )
     events = read_lifecycle_events(mission_event_log_path(feature_dir))
     lines = format_post_mission_events(events)

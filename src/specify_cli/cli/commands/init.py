@@ -1905,27 +1905,18 @@ def init(  # noqa: C901
             # existing repository it commits only the files it wrote, at the end
             # (#7555, `_commit_init_writes`; `--no-commit` opts out).
 
-            # Persist a local canonical ProjectInitialized event before any
-            # status fan-out so local readers always see a complete project
-            # history (issue #1067).
+            # Mint the project identity in .kittify/config.yaml. Init records no
+            # project-level event: ProjectInitialized has no Events 13 variant and
+            # was retired with its log `.kittify/canonical-events.jsonl` (Operator
+            # ruling, Decision Moment 01MASGC2E0CR4T75DPBNMESCCK).
             try:
                 from specify_cli.identity.project import ensure_identity
-                from specify_cli.status import emit_project_initialized
-                from specify_cli import __version__ as _sk_runtime_version
 
                 # WRITE-AUTHORIZED BOUNDARY (#2263, FR-003): project init may persist
                 # identity to .kittify/config.yaml. Do NOT swap to resolve_identity.
-                _identity = ensure_identity(project_path)
-                if _identity.project_uuid is not None:
-                    emit_project_initialized(
-                        project_path,
-                        project_uuid=str(_identity.project_uuid),
-                        project_slug=_identity.project_slug,
-                        actor="spec-kitty init",
-                        runtime_version=_sk_runtime_version or None,
-                    )
-            except Exception as _proj_init_exc:  # noqa: BLE001
-                _logger.debug("ProjectInitialized event emission skipped: %s", _proj_init_exc)
+                ensure_identity(project_path)
+            except Exception as _identity_exc:  # noqa: BLE001 -- best-effort, as it always was: init does not fail on it
+                _logger.debug("Project identity not persisted at init: %s", _identity_exc)
 
             tracker.complete("final", "project ready")
         except typer.Exit:

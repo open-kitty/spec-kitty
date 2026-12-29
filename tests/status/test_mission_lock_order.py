@@ -124,7 +124,6 @@ def _drive_lifecycle_append(repo: Path, primary: Path, coord: Path, _mp: pytest.
         {"mission_slug": SLUG, "wp_id": "WP07", "wp_title": "demo", "depends_on": [], "actor": "test"},
         aggregate_id="WP07",
         aggregate_type="WorkPackage",
-        mission_slug=SLUG,
         repo_root=repo,
     )
 

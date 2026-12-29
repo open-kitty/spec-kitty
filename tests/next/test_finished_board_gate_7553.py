@@ -13,8 +13,9 @@ answers those calls from the board instead:
   ``BOARD_STEP_NOT_DISPATCHABLE`` naming the WP and its resume command.
 
 A gate answer starts or advances no run, pairs no stale lifecycle record and writes no
-issuance record; the CLI records exactly one ``MissionNextInvoked`` row (C-005), which the
-tree-snapshot probe requires as its positive control.
+issuance record, so the checkout is left exactly as it was. (The CLI used to record one
+``MissionNextInvoked`` row per call, C-005; that row is retired, Decision Moment
+01MASGC7MC7G20RYWWD1AMAYW4.)
 """
 
 from __future__ import annotations
@@ -48,7 +49,6 @@ runner = CliRunner()
 _AWAITING = "MISSION_AWAITING_ACCEPTANCE"
 _NOT_DISPATCHABLE = "BOARD_STEP_NOT_DISPATCHABLE"
 _GATE_CODES = frozenset({_AWAITING, _NOT_DISPATCHABLE})
-_ROW_KINDS = frozenset({DecisionKind.blocked, DecisionKind.terminal})
 _SEED_AT = "2026-01-01T00:00:00+00:00"
 _FRESH_ACCEPTANCE = "2026-02-01T00:00:00+00:00"
 _STALE_ACCEPTANCE = "2025-12-01T00:00:00+00:00"
@@ -133,11 +133,6 @@ def _rows(repo: Path, slug: str) -> list[dict[str, object]]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-def _row_payload(row: dict[str, object]) -> dict[str, object]:
-    payload = row.get("payload")
-    return payload if isinstance(payload, dict) else row
-
-
 def _run_artifacts(repo: Path) -> tuple[bool, list[str]]:
     runs = repo / _RUNS_DIR
     files = sorted(p.relative_to(repo).as_posix() for p in runs.rglob("*") if p.is_file()) if runs.is_dir() else []
@@ -152,19 +147,15 @@ def _invoke_next(repo: Path, slug: str, result: str, monkeypatch: pytest.MonkeyP
 
 
 def _gated_cli_call(repo: Path, slug: str, result: str, monkeypatch: pytest.MonkeyPatch) -> tuple[int, dict[str, object]]:
-    """One CLI call that must be a gate answer: the tree changes only by one blocked/terminal row."""
+    """One CLI call that must be a gate answer: the tree is left unchanged, no row is recorded."""
     before = _tree_digest(repo)
     rows_before = _rows(repo, slug)
     runs_before = _run_artifacts(repo)
     code, payload = _invoke_next(repo, slug, result, monkeypatch)
     after = _tree_digest(repo)
     changed = {path for path in before.keys() | after.keys() if before.get(path) != after.get(path)}
-    assert changed == {_events_path(slug)}, (payload, sorted(changed))
-    rows_after = _rows(repo, slug)
-    assert rows_after[: len(rows_before)] == rows_before
-    new_rows = rows_after[len(rows_before) :]
-    assert len(new_rows) == 1, new_rows
-    assert _row_payload(new_rows[0]).get("decision_kind") in _ROW_KINDS, new_rows[0]
+    assert changed == set(), (payload, sorted(changed))
+    assert _rows(repo, slug) == rows_before
     assert _run_artifacts(repo) == runs_before
     return code, payload
 
@@ -571,9 +562,9 @@ def test_control_reopened_accepted_mission_follows_the_board(tmp_path: Path) -> 
 
 
 def test_gated_answer_reads_the_status_door_twice(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """One bootstrap door read, plus the ``MissionNextInvoked`` row's landed-routing read (accepted)."""
+    """One bootstrap door read, plus the event log's landed-routing read when ``next`` locates it (accepted)."""
     import specify_cli.status as status_package
-    from runtime.next.next_invocation_lifecycle import emit_mission_next_invoked
+    from runtime.next.next_invocation_lifecycle import mission_event_log_write
 
     repo, slug, _ = _board(tmp_path, {"WP01": Lane.APPROVED})
     real: Callable[..., Any] = status_package.resolve_status_read
@@ -587,7 +578,7 @@ def test_gated_answer_reads_the_status_door_twice(tmp_path: Path, monkeypatch: p
 
     decision = _bridge(repo, slug)
     assert len(calls) == 1, "the gate reuses the bootstrap's one door read"
-    emit_mission_next_invoked(_AGENT, "success", slug, repo, decision)
+    mission_event_log_write(slug, repo, decision)
 
     assert decision.error_code == _AWAITING
     assert len(calls) == 2

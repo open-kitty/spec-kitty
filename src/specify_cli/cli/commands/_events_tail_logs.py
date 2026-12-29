@@ -8,8 +8,11 @@ the deterministic human-readable event renderer. The CLI shell
 
 Design invariants (mission ``events-tail-multi-log-and-json-01M66F8A``):
 
-- C-001: the kind set is CLOSED — exactly the seven ledgers every writer in
-  ``src/`` already emits. Adding a kind is a spec change, not a code tweak.
+- C-001: the kind set is CLOSED — exactly the ledgers a writer in ``src/``
+  emits. Adding a kind is a spec change, not a code tweak. The former
+  ``canonical`` kind (``.kittify/canonical-events.jsonl``) left with its only
+  row, ``ProjectInitialized`` (Operator ruling, Decision Moment
+  01MASGC2E0CR4T75DPBNMESCCK).
 - C-002: NO new resolution code — every rule is a join over ``repo_root``,
   the resolved mission, or the caller-provided ``surface_dir``. The shell
   keeps owning the topology-aware surface resolution and its failure modes;
@@ -39,7 +42,7 @@ from typing import Any
 from runtime.next.run_index import runs_root as _runs_root
 
 from specify_cli.context.mission_resolver import ResolvedMission
-from specify_cli.status import mission_event_log_path, project_event_log_path
+from specify_cli.status import mission_event_log_path
 
 __all__ = [
     "SUPPORTED_LOG_KINDS",
@@ -57,7 +60,6 @@ SUPPORTED_LOG_KINDS = (
     "run",
     "glossary",
     "ops",
-    "canonical",
 )
 
 #: The COORD-partition kinds that consume the resolved status surface (#5466).
@@ -115,9 +117,6 @@ def resolve_log_path(
         return repo_root / ".kittify" / "events" / "glossary" / f"{resolved.mission_id}.events.jsonl"
     if kind == "ops":
         return repo_root / "kitty-ops" / "lifecycle.jsonl"
-    if kind == "canonical":
-        canonical_path: Path = project_event_log_path(repo_root)
-        return canonical_path
 
     # kind == "run" — latest-run selection with its typed refusal (FR-003/007).
     return latest_run_journal(repo_root, resolved)

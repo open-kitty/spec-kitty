@@ -309,7 +309,7 @@ def test_a_work_package_step_with_no_work_package_is_never_recorded_completed(tm
 
 def _progression(log: Path) -> list[tuple[str, dict[str, Any]]]:
     rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
-    return [(row["type"], row["payload"]) for row in rows if row["type"] != "MissionNextInvoked"]
+    return [(row["type"], row["payload"]) for row in rows]
 
 
 def test_a_fresh_clone_continues_from_the_committed_progression_record(mission: _Mission, tmp_path: Path) -> None:
@@ -384,7 +384,7 @@ def test_a_mission_recorded_on_protected_main_is_refused_before_anything_is_writ
     refused = mission.advance(expect_rc=1)
     assert refused["error_code"] == "PROGRESSION_RECORD_UNCOMMITTABLE", refused
     assert "--commit-to-target" in refused["reason"]
-    assert not (repo / "kitty-specs" / slug / "mission-events.jsonl").exists(), "nothing is written, the MissionNextInvoked row included"
+    assert not (repo / "kitty-specs" / slug / "mission-events.jsonl").exists(), "nothing is written"
 
     meta.write_text(json.dumps(direct_on_main_meta("software-dev")), encoding="utf-8")
     _git(repo, "commit", "-qam", "commit_to_target")
@@ -513,8 +513,7 @@ def test_an_uncommitted_record_is_committed_before_the_next_advance_and_each_row
     added = subprocess.run(
         ["git", "log", "-p", "--format=", "--", str(log.relative_to(mission.repo))], cwd=mission.repo, capture_output=True, text=True, check=True
     ).stdout.splitlines()
-    rows = [line[1:] for line in added if line.startswith("+{")]
-    progression = [row for row in rows if '"MissionNextInvoked"' not in row]
+    progression = [line[1:] for line in added if line.startswith("+{")]
     assert len(progression) == len(set(progression)), "each progression row is committed once"
     completed = [json.loads(row)["payload"]["step_id"] for row in progression if '"NextStepAutoCompleted"' in row]
     assert completed == ["assess", "collect"], "git log lists newest first: collect, then assess, each once"
@@ -570,7 +569,7 @@ def test_two_clones_records_union_through_the_merge_driver_and_two_runs_are_refu
 def test_an_advance_on_a_detached_head_is_refused_and_leaves_the_log_untouched(mission: _Mission) -> None:
     """The commit door refuses a detached HEAD: the advance is refused
     ``PROGRESSION_RECORD_UNCOMMITTABLE`` and, as the refusal says, nothing is written to the
-    Mission's log, not even its ``MissionNextInvoked`` row. Back on the branch it advances."""
+    Mission's log. Back on the branch it advances."""
     assert mission.advance()["step_id"] == "collect"
     mission.produce("register.md")
     _git(mission.repo, "add", "-A")

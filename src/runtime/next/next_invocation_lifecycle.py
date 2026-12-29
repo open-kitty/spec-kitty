@@ -28,33 +28,18 @@ same established precedent, per the charter's Internal Runtime Boundary
 ("Runtime code used by ``spec-kitty next`` ... should live inside this
 repository" and may freely consume CLI-owned domain modules).
 
-The three functions below are carried over VERBATIM from their former
-private, inlined homes -- same parameters, same best-effort/fail-closed
-``except Exception: return`` semantics -- with two narrow, non-behavioural
-adjustments made necessary by this module joining the genuinely
-``mypy --strict``-enforced set (``next_cmd.py`` itself sits in
-``pyproject.toml``'s transitional mypy quarantine, so this exact typing gap
-was never actually checked there):
+The lifecycle functions below were carried over from their former private,
+inlined homes -- same parameters, same best-effort/fail-closed
+``except Exception: return`` semantics. ``decision`` and ``repo_root`` are
+typed ``object`` so callers need not import ``Decision``; attributes are read
+with ``getattr`` and ``repo_root`` is coerced to a ``Path``.
 
-1. ``emit_mission_next_invoked``'s ``decision`` parameter is typed
-   ``object`` (per this WP's pinned target signature) -- attribute reads on
-   it use the two-argument ``getattr(obj, name)`` form instead of dotted
-   attribute access. ``getattr(obj, name)`` is runtime-identical to
-   ``obj.name`` (same ``AttributeError`` if the attribute is truly absent,
-   which never happens for a real ``Decision``) and is simply how one reads
-   an attribute off a statically ``object``-typed value without violating
-   ``mypy --strict``.
-2. ``emit_mission_next_invoked``'s ``repo_root`` is coerced to a real
-   ``Path`` before the ``placement_seam(...)`` call, mirroring the
-   coercion idiom the sibling ``pair_previous_lifecycle_record`` /
-   ``write_issuance_lifecycle_record`` functions already use in this same
-   file for the identical ``repo_root: object`` parameter (the original
-   ``_emit_mission_next_invoked`` passed ``repo_root`` uncoerced --
-   ``mission_runtime.placement_seam`` is itself fully typed
-   (``repo_root: Path``), so this was a real, latent type mismatch masked
-   only by ``next_cmd.py``'s mypy quarantine, never by anything at
-   runtime -- every real caller already passes a ``Path``, so the coercion
-   is a no-op for every existing call site).
+The third side effect, a ``MissionNextInvoked`` row appended to the Mission's
+``mission-events.jsonl``, is retired: the Events 13 contract has no variant for
+it (Operator ruling, Decision Moment 01MASGC7MC7G20RYWWD1AMAYW4). That log
+still holds the Mission's progression record
+(:mod:`runtime.next.progression_record`); :func:`mission_event_log_write` names
+where it is written so ``next`` can commit it.
 """
 
 from __future__ import annotations
@@ -62,7 +47,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING
 
 # interim-locked-append: this refusal type retires with kernel.event_log_append at #6193.
 from mission_runtime import MissionArtifactKind, OwnedCheckout, TopologySurface, mission_context_for, placement_seam
@@ -81,8 +66,9 @@ logger = logging.getLogger(__name__)
 _LANDED_CAPABLE_KINDS = frozenset({DecisionKind.terminal.value, DecisionKind.blocked.value})
 
 __all__ = [
-    "MissionNextInvokedWrite",
-    "emit_mission_next_invoked",
+    "MissionEventLogWrite",
+    "mission_event_log_write",
+    "pending_mission_event_log",
     "pair_previous_lifecycle_record",
     "write_issuance_lifecycle_record",
 ]
@@ -313,38 +299,38 @@ def _consolidated_target_dir(repo_root: Path, mission_slug: str, owned: OwnedChe
     try:
         surface: StatusReadSurface = resolve_status_read(repo_root, mission_slug, owned=owned)
     except (StatusReadPathNotFound, FileNotFoundError, StatusSurfaceRefUnreadable, WorktreeRegistryUnavailable) as exc:
-        logger.debug("MissionNextInvoked row for %r: the read door cannot answer (%s); using the write seam", mission_slug, exc)
+        logger.debug("event log of %r: the read door cannot answer (%s); using the write seam", mission_slug, exc)
         return None
     landed_dir: Path | None = surface.path if surface.source is StatusReadSource.CONSOLIDATED_TARGET else None
     return landed_dir
 
 
 @dataclass(frozen=True)
-class MissionNextInvokedWrite:
-    """Where :func:`emit_mission_next_invoked` appended its row (#5938).
+class MissionEventLogWrite:
+    """Where the Mission's ``mission-events.jsonl`` is written, for ``next`` to commit it (#5938).
 
-    ``next`` commits the row when it landed in the coordination worktree,
-    because nothing else ever would and ``consolidate`` refuses to tear down a
-    worktree holding an untracked file (``MERGE_UNSAFE_WORKTREE_DIRTY``).
+    ``next`` commits the log where it is written, because nothing else ever
+    would and ``consolidate`` refuses to tear down a worktree holding an
+    untracked file (``MERGE_UNSAFE_WORKTREE_DIRTY``).
     """
 
     log_path: Path
     surface_root: Path
     in_coordination_worktree: bool
-    #: A landed Mission's row goes to the PRIMARY directory on its target branch;
+    #: A landed Mission's log is the PRIMARY directory's on its target branch;
     #: nothing commits it there (post-landing writes have their own surfaces).
     mission_landed: bool = False
 
     @property
     def should_commit(self) -> bool:
-        """Commit the row where it was written, unless the Mission has landed (#5938)."""
+        """Commit the log where it was written, unless the Mission has landed (#5938)."""
         return not self.mission_landed
 
 
-def _mission_next_invoked_dir(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None, *, may_be_landed: bool) -> tuple[Path, Path, bool, bool]:
-    """The Mission directory the ``MissionNextInvoked`` row is appended to.
+def _mission_event_log_dir(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None, *, may_be_landed: bool) -> tuple[Path, Path, bool, bool]:
+    """The Mission directory whose ``mission-events.jsonl`` ``next`` commits.
 
-    runtime-status-read-door WP06 (FR-009): an in-flight Mission's row is a WRITE, so it resolves
+    runtime-status-read-door WP06 (FR-009): an in-flight Mission's log is a WRITE, so it resolves
     through the status write seam (``write_dir``), which materializes an unmaterialized
     coordination worktree or restores an empty one; the read projection it used before pointed at
     an absent directory in those cells and the row was dropped. The advancing run reports that
@@ -354,7 +340,7 @@ def _mission_next_invoked_dir(repo_root: Path, mission_slug: str, owned: OwnedCh
     consolidated target, consolidation tore its coordination checkout down, and ``next`` answers
     it with a terminal decision before the decision-log wrap. The read door decides that
     (``CONSOLIDATED_TARGET``, checked before any coordination probe; #7539: no second landed
-    derivation here), and the row lands in that directory, the PRIMARY Mission directory; no
+    derivation here), and the log is that directory's, the PRIMARY Mission directory; no
     coordination worktree is materialized or restored for it.
 
     Only a ``terminal`` or ``blocked`` decision can name a landed Mission (the merged
@@ -366,7 +352,7 @@ def _mission_next_invoked_dir(repo_root: Path, mission_slug: str, owned: OwnedCh
     Returns ``(mission_dir, surface_root, in_coordination_worktree, landed)``:
     the directory to append to, the root of the checkout that holds it, whether
     that checkout is the coordination worktree, and whether the Mission has
-    landed (#5938: ``next`` commits the row where it was written, unless landed).
+    landed (#5938: ``next`` commits the log where it was written, unless landed).
     """
     landed_dir = _consolidated_target_dir(repo_root, mission_slug, owned) if may_be_landed else None
     if landed_dir is not None:
@@ -375,7 +361,7 @@ def _mission_next_invoked_dir(repo_root: Path, mission_slug: str, owned: OwnedCh
     return location.path, location.surface_root, location.surface is TopologySurface.COORD, False
 
 
-def pending_mission_event_log(repo_root: Path, mission_slug: str) -> MissionNextInvokedWrite | None:
+def pending_mission_event_log(repo_root: Path, mission_slug: str) -> MissionEventLogWrite | None:
     """The in-flight Mission's event log as its checkout holds it, read without mutating anything.
 
     Resolved through the one status read door: only a log in a checkout can hold rows
@@ -400,64 +386,36 @@ def pending_mission_event_log(repo_root: Path, mission_slug: str) -> MissionNext
         return None
     surface_root = Path(top.stdout.strip())
     in_coordination = surface_root.resolve() != Path(repo_root).resolve()
-    return MissionNextInvokedWrite(surface.path / MISSION_EVENTS_FILE, surface_root, in_coordination)
+    return MissionEventLogWrite(surface.path / MISSION_EVENTS_FILE, surface_root, in_coordination)
 
 
-def emit_mission_next_invoked(
-    agent: str,
-    result: str,
+def mission_event_log_write(
     mission_slug: str,
     repo_root: object,
     decision: object,
     *,
     owned: OwnedCheckout | None = None,
-) -> MissionNextInvokedWrite | None:
-    """Append a ``MissionNextInvoked`` event to the mission event log.
+) -> MissionEventLogWrite | None:
+    """Where the Mission's ``mission-events.jsonl`` is written after ``decision``, for ``next`` to commit it.
 
-    Best-effort: an unresolvable ``feature_dir`` degrades to an
-    ``emit_event`` call with ``feature_dir=None`` (warning-logged, never
-    persisted) rather than raising — this observability write must never
-    break ``next`` itself.
-
-    Returns where the row was appended (#5938), or ``None`` when nothing was
-    persisted. The caller decides whether to commit it.
+    Nothing is appended here. Best-effort: a Mission directory that cannot be
+    resolved, or a log that does not exist, is ``None`` (warning-logged for the
+    former) -- locating the log must never break ``next`` itself.
     """
-    from specify_cli.mission_v1.events import MISSION_EVENTS_FILE, emit_event
+    from specify_cli.mission_v1.events import MISSION_EVENTS_FILE
 
-    # WP09/FR-001 (kind-correct): ``mission-events.jsonl`` is a legacy
-    # append-only per-mission event log, the same coord-aware STATUS-namespace
-    # shape as ``status.events.jsonl`` — route it through the seam on
-    # ``STATUS_STATE`` rather than the kind-blind resolver (NFR-001).
+    # WP09/FR-001 (kind-correct): ``mission-events.jsonl`` is an append-only
+    # per-mission event log, the same coord-aware STATUS-namespace shape as
+    # ``status.events.jsonl`` -- routed through the seam on ``STATUS_STATE``
+    # rather than the kind-blind resolver (NFR-001).
     repo_root_path = Path(str(repo_root)) if not isinstance(repo_root, Path) else repo_root
-
-    feature_dir: Path | None = None
-    surface_root = repo_root_path
-    in_coordination_worktree = False
-    landed = False
     try:
         may_be_landed = str(getattr(decision, "kind", "")) in _LANDED_CAPABLE_KINDS
-        feature_dir, surface_root, in_coordination_worktree, landed = _mission_next_invoked_dir(repo_root_path, mission_slug, owned, may_be_landed=may_be_landed)
-    except Exception as exc:  # best-effort observability write: never break ``next``
-        logger.warning("MissionNextInvoked row not persisted for mission %r: %s: %s", mission_slug, type(exc).__name__, exc)
-    # ``decision`` is typed ``object`` (this WP's pinned target signature) so
-    # calling code need not import ``Decision`` — narrow to ``Any`` once here
-    # for plain attribute access (identical at runtime to the original
-    # dotted-attribute reads: raises the same ``AttributeError`` if a field
-    # were ever truly absent, which never happens for a real ``Decision``).
-    decision_fields = cast(Any, decision)
-    emit_event(
-        "MissionNextInvoked",
-        {
-            "agent": agent,
-            "result_input": result,
-            "decision_kind": decision_fields.kind,
-            "action": decision_fields.action,
-            "wp_id": decision_fields.wp_id,
-            "mission_state": decision_fields.mission_state,
-        },
-        mission_name=decision_fields.mission,
-        feature_dir=feature_dir if feature_dir is not None and feature_dir.is_dir() else None,
-    )
-    if feature_dir is None or not (feature_dir / MISSION_EVENTS_FILE).is_file():
+        feature_dir, surface_root, in_coordination_worktree, landed = _mission_event_log_dir(repo_root_path, mission_slug, owned, may_be_landed=may_be_landed)
+    except Exception as exc:  # best-effort: never break ``next``
+        logger.warning("event log of mission %r not located: %s: %s", mission_slug, type(exc).__name__, exc)
         return None
-    return MissionNextInvokedWrite(feature_dir / MISSION_EVENTS_FILE, surface_root, in_coordination_worktree, mission_landed=landed)
+    log_path = feature_dir / MISSION_EVENTS_FILE
+    if not log_path.is_file():
+        return None
+    return MissionEventLogWrite(log_path, surface_root, in_coordination_worktree, mission_landed=landed)

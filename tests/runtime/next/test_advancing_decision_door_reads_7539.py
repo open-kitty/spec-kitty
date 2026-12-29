@@ -19,7 +19,7 @@ import pytest
 
 import specify_cli.status as status_package
 from mission_runtime import MissionTopology
-from runtime.next.next_invocation_lifecycle import emit_mission_next_invoked
+from runtime.next.next_invocation_lifecycle import mission_event_log_write
 from runtime.next.runtime_bridge import decide_next_via_runtime
 from tests.runtime._next_mission_scaffold import analysis_is_current
 from tests.runtime.next.test_board_query_read_door_7507 import CELLS, _coord_cell_mission
@@ -48,8 +48,8 @@ def test_advancing_decision_door_reads(tmp_path: Path, monkeypatch: pytest.Monke
     door_reads = _counting(monkeypatch, status_package, "resolve_status_read")
 
     decision = decide_next_via_runtime("pedro", slug, "success", repo, analysis_currency=analysis_is_current)
-    # The ``MissionNextInvoked`` row of a ``step`` asks the door nothing (#7539 squad fold 1).
-    emit_mission_next_invoked("pedro", "success", slug, repo, decision)
+    # Locating the event log after a ``step`` asks the door nothing (#7539 squad fold 1).
+    mission_event_log_write(slug, repo, decision)
 
     assert str(decision.kind) == "step", decision.reason
     assert decision.action == "implement"

@@ -78,9 +78,8 @@ Rules:
 ## Appending to an event log (interim)
 
 Until the Java write service owns a log (#6193), an append to any event log other than
-`status.events.jsonl` and `canonical-events.jsonl` goes through one door,
-`kernel.event_log_append` (#6606). Those two keep the Mission status lock and the
-`status.store` primitives.
+`status.events.jsonl` goes through one door, `kernel.event_log_append` (#6606). That log
+keeps the Mission status lock and the `status.store` primitives.
 
 - **Call `append_event_log_lines(path, lines)`.** Pass complete serialized rows without a
   trailing newline; the door adds the framing. You keep serializing your own row bytes:

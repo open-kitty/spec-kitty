@@ -91,7 +91,7 @@ from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, Final
+from typing import Any, Final, cast
 
 from pydantic import ValidationError
 
@@ -1461,7 +1461,7 @@ _DECISION_TERMINAL_STATUSES = frozenset({DecisionStatus.RESOLVED, DecisionStatus
 
 def _decision_entry_status(entry: Mapping[str, Any], *, side: str, decision_id: str) -> DecisionStatus:
     try:
-        return DecisionStatus(entry.get("status"))
+        return DecisionStatus(cast(str, entry.get("status")))  # a non-str value raises ValueError, refused below
     except ValueError as exc:
         raise DecisionIndexMergeError(f"{side}: decision {decision_id!r} has an invalid 'status' ({entry.get('status')!r})") from exc
 
@@ -1631,21 +1631,24 @@ def _mission_event_rows(path: Path, side: str) -> list[tuple[str, str, str]]:
     return rows
 
 
-#: The one row type of the log that is not progression: ``next`` writes it beside the record.
-_INVOCATION_ROW_TYPE = "MissionNextInvoked"
-
-
 class _MissionEventsConflict(MergeDriverError):
     """Two sides whose union the driver will not decide: the merge is left conflicted, with markers."""
 
 
 def _advanced_runs(rows: list[tuple[str, str, str]]) -> set[str]:
-    """The runs whose progression rows (any row but ``MissionNextInvoked``) ``rows`` hold."""
+    """The runs whose progression rows (the Events ``mission_next`` types) ``rows`` hold.
+
+    A row of any other type names no run: an earlier release's ``MissionNextInvoked`` rows,
+    retired (Decision Moment 01MASGC7MC7G20RYWWD1AMAYW4) but left in existing logs, never make
+    two sides' advances look concurrent.
+    """
+    from spec_kitty_events.mission_next import MISSION_NEXT_EVENT_TYPES
+
     runs: set[str] = set()
     for _line, canonical, _timestamp in rows:
         entry = json.loads(canonical)
         payload = entry.get("payload")
-        if entry.get("type") != _INVOCATION_ROW_TYPE and isinstance(payload, dict):
+        if entry.get("type") in MISSION_NEXT_EVENT_TYPES and isinstance(payload, dict):
             runs.add(str(payload.get("run_id")))
     return runs
 
@@ -1768,8 +1771,8 @@ def _ended(text: str) -> str:
 def run_mission_events_driver(base_path: str, ours_path: str, theirs_path: str) -> MergeDriverOutcome:
     """Union ``mission-events.jsonl`` conflict inputs; write the result to ``ours``.
 
-    The log is append-only (the Mission's ``MissionNextInvoked`` rows and its committed
-    progression record), so both sides' rows are kept (:func:`_union_mission_event_rows`).
+    The log is append-only (the Mission's committed progression record, and any rows an
+    earlier release wrote beside it), so both sides' rows are kept (:func:`_union_mission_event_rows`).
     A blob holding a line that is not a JSON object is refused, leaving git's conflict.
     Sides the union refuses (one deleted ancestor rows, or both advanced one run) are written back to ``ours`` as one
     conflict, each side whole between markers, so the log cannot be read past until it is

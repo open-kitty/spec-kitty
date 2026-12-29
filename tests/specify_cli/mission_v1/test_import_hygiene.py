@@ -3,8 +3,8 @@
 Mission ``dead-port-disposition-01M1TZVN`` (WP01) retired the mission-DSL v1
 runtime (``compat`` / ``runner`` / ``guards`` / ``schema``) and dropped the
 ``transitions`` dependency. ``mission_v1.events`` is the surviving module; it
-sits on a hot path (``runtime/next/next_invocation_lifecycle.py`` emits the
-``MissionNextInvoked`` observability event through it), so importing it must
+sits on a hot path (``runtime/next/progression_record.py`` and ``next`` name and
+commit the Mission event log through it), so importing it must
 never drag the retired state-machine stack -- or its transitive ``six`` --
 back into the process.
 

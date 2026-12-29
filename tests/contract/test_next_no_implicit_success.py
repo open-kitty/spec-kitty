@@ -72,29 +72,6 @@ class TestBareNextDoesNotAdvance:
         mock_decide.assert_not_called()
         assert result.exit_code == 0, result.output
 
-    def test_bare_next_does_not_emit_mission_next_invoked(self, tmp_path: Path) -> None:
-        """Bare next must not write a mission-next-invoked event (no advance)."""
-        decision = _make_query_decision()
-
-        with (
-            patch(
-                "specify_cli.cli.commands.next_cmd.locate_project_root",
-                return_value=tmp_path,
-            ),
-            patch(
-                "specify_cli.cli.commands.next_cmd._resolve_mission_slug",
-                return_value="fixture-mission",
-            ),
-            patch(
-                "runtime.next.runtime_bridge.query_current_state",
-                return_value=decision,
-            ),
-            patch("specify_cli.cli.commands.next_cmd._emit_mission_next_invoked") as mock_emit,
-        ):
-            runner.invoke(cli_app, ["next", "--mission", "fixture-mission", "--json"])
-
-        mock_emit.assert_not_called()
-
     def test_query_mode_returns_decision_kind_query(self, tmp_path: Path) -> None:
         decision = _make_query_decision(mission_state="implementing")
 
@@ -155,7 +132,7 @@ class TestBareNextDoesNotAdvance:
                 "specify_cli.cli.commands.next_cmd.decide_next",
                 return_value=decision,
             ) as mock_decide,
-            patch("specify_cli.cli.commands.next_cmd._emit_mission_next_invoked"),
+            patch("specify_cli.cli.commands.next_cmd._mission_event_log_write", return_value=None),
             patch("runtime.next.runtime_bridge.query_current_state") as mock_query,
         ):
             runner.invoke(

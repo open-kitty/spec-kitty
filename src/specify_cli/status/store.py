@@ -382,11 +382,10 @@ def append_raw_rows_atomic(path: Path, rows: list[dict[str, Any]]) -> None:
     primitive (F2-T1, F2.md section 3.3): read existing text, append the new
     sanitized rows, and ``os.replace`` a temp file so crash recovery never
     observes a half-written batch. Takes an explicit *path* rather than a
-    ``feature_dir`` so it can serve as the single durability mechanism for
-    BOTH ``status.events.jsonl`` (mission-scoped, inside a ``feature_dir``)
-    and ``.kittify/canonical-events.jsonl`` (project-scoped, not inside any
-    ``feature_dir``) -- F2.md section 3.1 item 3 names this as the intent a
-    ``feature_dir``-only signature cannot satisfy.
+    ``feature_dir`` so the lifecycle appenders
+    (:mod:`specify_cli.status.lifecycle_events`) share it with the
+    ``StatusEvent`` writer as the single durability mechanism for
+    ``status.events.jsonl``.
 
     No behavior change for existing ``StatusEvent`` callers: they continue to
     call the private :func:`_append_serialized_atomic` wrapper below, which

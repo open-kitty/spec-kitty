@@ -324,7 +324,6 @@ from .lifecycle_events import (
     emit_follow_up_recorded,
     emit_mission_created_local,
     emit_mission_reopened,
-    emit_project_initialized,
     emit_reviewer_self_approval,
     emit_wp_created_local,
     has_non_bootstrap_status_history,
@@ -332,7 +331,6 @@ from .lifecycle_events import (
     is_rewritten_lifecycle_envelope,
     _resolve_local_actor,
     mission_event_log_path,
-    project_event_log_path,
     read_lifecycle_events,
 )
 from .tail_reader import (
@@ -731,7 +729,6 @@ __all__ = [
     "MISSION_REOPENED",
     "WP_CREATED",
     "mission_event_log_path",
-    "project_event_log_path",
     "read_lifecycle_events",
     "MissionStatus",
     "PLAN_COMPLETED",
@@ -781,7 +778,6 @@ __all__ = [
     "emit_follow_up_recorded",
     "emit_mission_created_local",
     "emit_mission_reopened",
-    "emit_project_initialized",
     "_resolve_local_actor",
     "emit_reviewer_self_approval",
     "emit_wp_created_local",
