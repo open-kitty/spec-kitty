@@ -82,7 +82,7 @@ from specify_cli import status as _status_facade
 from specify_cli.workspace.context import MISSION_BRANCH_CHECKOUT_KIND, ResolvedWorkspace, husk_resolution_error
 
 if TYPE_CHECKING:
-    from runtime.next.mission_definition import DefinitionStep
+    from runtime.next.mission_definition import DefinitionStep, MissionDefinition
     from specify_cli.coordination.types import CommitReceipt
     from specify_cli.status import AgentAssignment
     from specify_cli.status.resolved_binding import ResolvedBinding
@@ -897,17 +897,11 @@ def implement_resolve_feedback_and_gate(
     return feature_dir, has_feedback, review_feedback_ref, review_feedback_file, review_feedback_source
 
 
-def _verb_step(repo_root: Path, mission_slug: str, verb: str, wp_id: str, owned: OwnedCheckout | None = None) -> DefinitionStep | None:
-    """The step ``agent action <verb>`` performs for ``wp_id``, from a recorded lifecycle (plan D3, D5).
-
-    Decided by where the work package stands (:meth:`MissionWork.step_performed`), so a
-    definition with several steps under one verb names the one that work is at. ``None``
-    for a Mission recorded without a lifecycle, or whose record cannot be read.
-    """
+def _recorded_definition(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None = None) -> MissionDefinition | None:
+    """The Mission's recorded definition when it has a work-package lifecycle; ``None`` when it has none or cannot be read."""
     # Deferred, as this module's other runtime imports are: ``runtime.next`` imports ``specify_cli``
     # while it loads, so a module-level import here would put the runtime on every CLI command's
     # import path (and risk a cycle). Only a recorded lifecycle needs it.
-    from runtime.next.lifecycle_definition import mission_work  # noqa: PLC0415
     from runtime.next.mission_definition import MissionDefinitionError  # noqa: PLC0415
     from runtime.next.runtime_bridge_io import recorded_definition  # noqa: PLC0415
 
@@ -915,7 +909,20 @@ def _verb_step(repo_root: Path, mission_slug: str, verb: str, wp_id: str, owned:
         definition = recorded_definition(repo_root, mission_slug, owned)
     except (MissionDefinitionError, ActionContextError, OSError, ValueError):
         return None
-    if definition is None or definition.lifecycle is None:
+    return definition if definition is not None and definition.lifecycle is not None else None
+
+
+def _verb_step(repo_root: Path, mission_slug: str, verb: str, wp_id: str, owned: OwnedCheckout | None = None) -> DefinitionStep | None:
+    """The step ``agent action <verb>`` performs for ``wp_id``, from a recorded lifecycle (plan D3, D5).
+
+    Decided by where the work package stands (:meth:`MissionWork.step_performed`), so a
+    definition with several steps under one verb names the one that work is at. ``None``
+    for a Mission recorded without a lifecycle, or whose record cannot be read.
+    """
+    from runtime.next.lifecycle_definition import mission_work  # noqa: PLC0415 (deferred: see _recorded_definition)
+
+    definition = _recorded_definition(repo_root, mission_slug, owned)
+    if definition is None:
         return None
     step = mission_work(definition).step_performed(verb, _standing(repo_root, mission_slug, wp_id))
     return definition.step(step.id) if step is not None else None
@@ -2017,6 +2024,30 @@ def _refuse_review_of_unmigrated_single_branch(main_repo_root: Path, mission_slu
         raise typer.Exit(1) from exc
 
 
+def _route_to_review(repo_root: Path, mission_slug: str, wp_id: str, lane: Lane) -> str:
+    """What to do with a work package that is not up for review, from the moves the Mission's recorded definition declares.
+
+    A lane with a declared move into ``for_review`` is handed in there. One whose step ``agent
+    action implement`` performs names that command. Any other names the moves out of the lane,
+    so no refusal prints a move the lifecycle does not have.
+    """
+    from runtime.next.lifecycle_definition import CLAIM_VERB, mission_work  # noqa: PLC0415 (deferred: see _recorded_definition)
+
+    definition = _recorded_definition(repo_root, mission_slug)
+    if definition is None or definition.lifecycle is None:
+        return "The Mission's recorded definition cannot be read, so the next move cannot be named."
+    targets = tuple(target for _source, target in definition.lifecycle.edges_from(lane))
+    if Lane.FOR_REVIEW in targets:
+        return f"When its work is done, hand it in: spec-kitty agent tasks move-task {wp_id} --to for_review --mission {mission_slug}"
+    work = mission_work(definition)
+    step = work.activity(lane)
+    if step is not None and work.verb(step.id) == CLAIM_VERB and (lane in work.handout_states(step) or lane in step.resumed_states()):
+        return f"It is at step '{step.id}': spec-kitty agent action {CLAIM_VERB} {wp_id} --mission {mission_slug} --agent <agent>"
+    if not targets:
+        return f"This Mission's lifecycle declares no move out of '{lane}': there is nothing to review."
+    return f"From '{lane}' this Mission's lifecycle moves a work package only to: {', '.join(targets)}."
+
+
 def review_resolve_wp_and_lane_gate(repo_root: Path, main_repo_root: Path, mission_slug: str, normalized_wp_id: str) -> ReviewLaneContext:
     """Load the WP and enforce the "must be for_review (or review-claimed)" gate."""
     from specify_cli.cli.commands.agent.workflow_cores import event_is_review_claim
@@ -2060,12 +2091,12 @@ def review_resolve_wp_and_lane_gate(repo_root: Path, main_repo_root: Path, missi
     if current_lane == Lane.IN_PROGRESS and not is_review_claimed:
         print(f"Error: {normalized_wp_id} is still being implemented, not claimed for review.")
         print("Only work packages in 'for_review' (or already review-claimed in_review) can start workflow review.")
-        print(f"Move it first: spec-kitty agent tasks move-task {normalized_wp_id} --to for_review --mission {mission_slug}")
+        print(_route_to_review(main_repo_root, mission_slug, normalized_wp_id, current_lane))
         raise typer.Exit(1)
     if current_lane not in {Lane.FOR_REVIEW, Lane.IN_REVIEW} and not is_review_claimed:
         print(f"Error: {normalized_wp_id} is in lane '{current_lane}', not 'for_review'.")
         print("Only work packages in 'for_review' (or already claimed for review) can start workflow review.")
-        print(f"Move it first: spec-kitty agent tasks move-task {normalized_wp_id} --to for_review --mission {mission_slug}")
+        print(_route_to_review(main_repo_root, mission_slug, normalized_wp_id, current_lane))
         raise typer.Exit(1)
 
     return ReviewLaneContext(

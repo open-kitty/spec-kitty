@@ -22,6 +22,7 @@ from specify_cli.status import RollbackPoint
 from specify_cli.status.emit import emit_status_transition
 from specify_cli.status.models import Lane, StatusEvent, TransitionRequest
 from specify_cli.task_utils import extract_scalar, split_frontmatter
+from tests._support.mission_definition import foundation_lifecycle, record_mission_type
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import lane_branch_name, lane_worktree_path, write_single_lane_manifest
 
@@ -175,6 +176,38 @@ def workflow_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         lambda **kwargs: True,
     )
     return repo_root
+
+
+_IMPLEMENT = "spec-kitty agent action implement WP01 --mission 001-test-feature --agent <agent>"
+_HAND_IN = "spec-kitty agent tasks move-task WP01 --to for_review --mission 001-test-feature"
+
+
+@pytest.mark.parametrize(
+    ("lane", "named"),
+    [
+        pytest.param("planned", _IMPLEMENT, id="not-started"),
+        pytest.param("claimed", _IMPLEMENT, id="claimed"),
+        pytest.param("in_progress", _HAND_IN, id="being-implemented"),
+        pytest.param("blocked", "From 'blocked' this Mission's lifecycle moves a work package only to:", id="blocked"),
+        pytest.param("approved", "From 'approved' this Mission's lifecycle moves a work package only to:", id="approved"),
+        pytest.param("done", "declares no move out of 'done': there is nothing to review", id="finished"),
+    ],
+)
+def test_a_refused_review_names_only_a_route_the_lifecycle_has(workflow_repo: Path, lane: str, named: str) -> None:
+    """The refusal names the command that fits where the package stands; it never prints a move the lifecycle lacks."""
+    feature_dir = workflow_repo / "kitty-specs" / "001-test-feature"
+    (feature_dir / "tasks").mkdir(parents=True)
+    write_single_lane_manifest(feature_dir, wp_ids=("WP01",), predicted_surfaces=("workflow",))
+    record_mission_type(feature_dir)
+    _write_wp_file(feature_dir / "tasks" / "WP01-test.md", "WP01", lane=lane)
+    _seed_wp_lane(feature_dir, "WP01", lane)
+
+    result = CliRunner().invoke(workflow.app, ["review", "WP01", "--mission", "001-test-feature", "--agent", "test-reviewer"])
+
+    assert result.exit_code == 1
+    assert named in result.stdout, result.stdout
+    hands_in = foundation_lifecycle().edges.get((lane, "for_review")) is not None
+    assert (_HAND_IN in result.stdout) == hands_in, result.stdout
 
 
 def test_workflow_review_rejects_planned_lane(workflow_repo: Path) -> None:
