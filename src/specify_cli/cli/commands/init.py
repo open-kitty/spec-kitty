@@ -748,6 +748,7 @@ def _refresh_generated_agent_surfaces(project_path: Path) -> None:
         AgentConfigError: the agent configuration cannot be read.
     """
     from specify_cli.gitignore_manager import refresh_agent_block
+    from specify_cli.session_presence.writers.markdown_rules import EDITED_ORIENTATION_REASON
     from specify_cli.skills.installer import RETIRED_EDITED_COPY_REASON, retired_edited_copy_warning
     from specify_cli.tool_surface.operations import ApplyConsent
     from specify_cli.tool_surface.providers.command_skills import warning_message
@@ -791,6 +792,12 @@ def _refresh_generated_agent_surfaces(project_path: Path) -> None:
             elif disposition.state == "consent_required":
                 kept.append(
                     f"Kept {disposition.path}: you edited it, so it was not updated. To take this release's version, delete it and re-run `spec-kitty init`."
+                )
+            elif disposition.state == "preserve" and disposition.reason == EDITED_ORIENTATION_REASON:
+                kept.append(
+                    f"Kept {disposition.path} as you edited it: the text between Spec Kitty's markers is no longer what Spec Kitty wrote, "
+                    "so it was not brought to this release. To take this release's block, delete the two marker lines and the text "
+                    "between them, then re-run `spec-kitty init`."
                 )
             elif (warning := warning_message(disposition)) is not None:
                 kept.append(warning)

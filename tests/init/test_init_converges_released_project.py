@@ -67,6 +67,9 @@ _GENERATED_COMMAND = ".claude/commands/spec-kitty.implement.md"
 _EDITED_GENERATED_COMMAND = MARKED_COMMAND_FILE + "\nOur team's own step.\n"
 _COMMAND_ARCHIVE = ".kittify/backups/project-command-files"
 _OWN_COMMAND = ".claude/commands/spec-kitty.team-notes.md"
+#: The agent file that carries Spec Kitty's block between two marker lines, in the fixture.
+_ORIENTATION_FILE = ".claude/CLAUDE.md"
+_ORIENTATION_OPEN = "<!-- spec-kitty:orientation -->"
 
 
 def _released_project(tmp_path: Path) -> tuple[Path, dict[str, str]]:
@@ -181,6 +184,12 @@ def test_init_converges_a_released_3_2_7_project_and_a_second_run_changes_nothin
     assert len(_profile_copies(project)) > 1, "the 3.2.7 fixture holds no generated profile copies"
     assert _recorded_version(project) == "3.2.7"
     edited_profile = (project / _EDITED_PROFILE).read_bytes()
+    # The team rewrote a line inside Spec Kitty's block of the agent file.
+    agent_file = project / _ORIENTATION_FILE
+    block = agent_file.read_text(encoding="utf-8")
+    assert block.startswith(_ORIENTATION_OPEN + "\n")
+    agent_file.write_text(block.replace(_ORIENTATION_OPEN + "\n", _ORIENTATION_OPEN + "\nOur team's own orientation line.\n", 1), encoding="utf-8")
+    edited_agent_file = agent_file.read_bytes()
 
     # The plain re-run, on both configured agents: Codex's command skills exist only under
     # their 3.2.7 names, and the re-run installs today's before it judges them.
@@ -217,6 +226,9 @@ def test_init_converges_a_released_3_2_7_project_and_a_second_run_changes_nothin
     assert _profile_copies(project) == {_EDITED_PROFILE}
     assert (project / _EDITED_PROFILE).read_bytes() == edited_profile
     assert f"Kept {_EDITED_PROFILE}" in output
+    # The edited block is not replaced, and the output says so instead of claiming the file is current.
+    assert agent_file.read_bytes() == edited_agent_file
+    assert f"Kept {_ORIENTATION_FILE} as you edited it" in output
     # The generated command file no longer sits where the agent reads it, and its text,
     # the team's edit included, is kept in the archive the output names.
     assert not (project / _GENERATED_COMMAND).exists()

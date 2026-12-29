@@ -32,7 +32,10 @@ from specify_cli.tool_surface.operations import FileState, InputObservation
 from ..content import SECTION_CLOSE, SECTION_OPEN, SessionPresenceContent
 from ..invocation import PAST_SPECIFY_INVOCATIONS, roster_invocation
 
-__all__ = ["MarkdownRulesWriter", "block_version", "is_tool_written_block", "managed_block"]
+__all__ = ["EDITED_ORIENTATION_REASON", "MarkdownRulesWriter", "block_version", "is_tool_written_block", "managed_block"]
+
+#: Why a file is preserved when the text between Spec Kitty's markers is not what Spec Kitty wrote.
+EDITED_ORIENTATION_REASON = "Edited managed orientation"
 
 
 @dataclass(frozen=True)
@@ -184,7 +187,7 @@ class MarkdownRulesWriter:
             start, end = _section_bounds(existing)
             block = existing[start:end]
             if not _canonical_section(block, content):
-                return replace(prepared, disposition="preserve", reason="Edited managed orientation")
+                return replace(prepared, disposition="preserve", reason=EDITED_ORIENTATION_REASON)
             # #5215: a tool-written block is current only when it equals the
             # rendering, newline style aside (the same comparison as
             # ``projection.orientation_drift``, so doctor and upgrade agree on a
