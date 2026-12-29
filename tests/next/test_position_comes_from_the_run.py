@@ -424,6 +424,81 @@ def test_work_reopened_after_review_is_handed_out(at: str, tmp_path: Path, monke
 
 
 # ---------------------------------------------------------------------------
+# A step reported failed or blocked
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("result", ["failed", "blocked"])
+def test_a_success_clears_the_block_of_a_failed_step(result: str, tmp_path: Path) -> None:
+    """The step stays the run's own while it is blocked; its next success goes on, and the failure stays recorded."""
+    from runtime.next._internal_runtime.engine import _CURSOR_FIELDS, _load_frozen_template, _read_snapshot, replay_recorded_history
+
+    def _cursor(snapshot: Any) -> dict[str, Any]:
+        return {name: getattr(snapshot, name) for name in _CURSOR_FIELDS}
+
+    repo, slug, feature_dir = _board(tmp_path, {"WP01": Lane.PLANNED})
+    _write_the_plan(repo, feature_dir)
+    run_dir = _seed_run_at(repo, slug, "plan")
+
+    stopped = _bridge(repo, slug, result)
+    asked = _query(repo, slug)
+    again = _bridge(repo, slug, result)
+
+    assert (stopped.kind, again.kind) == (DecisionKind.blocked, DecisionKind.blocked), stopped.to_dict()
+    assert stopped.mission_state == "plan", stopped.to_dict()
+    assert stopped.reason is not None and "'plan'" in stopped.reason and "--result success" in stopped.reason
+    assert (asked.mission_state, asked.reason) == ("plan", stopped.reason), asked.to_dict()
+    assert asked.next_command == f"spec-kitty next --agent {_AGENT} --mission {slug} --result success"
+
+    resumed = _bridge(repo, slug, "success")
+
+    assert (resumed.kind, resumed.mission_state) == (DecisionKind.step, "tasks"), resumed.to_dict()
+    assert _query(repo, slug).reason is None
+    rows = [json.loads(line) for line in (run_dir / "run.events.jsonl").read_text(encoding="utf-8").splitlines()]
+    ends = [row["payload"]["result"] for row in rows if row["event_type"] == "NextStepAutoCompleted" and row["payload"]["step_id"] == "plan"]
+    assert ends == [result, result, "success"], "the failures stay in the history"
+
+    # A clone rebuilds its run from the recorded rows: both reports replay to the same cursor.
+    template, live = _load_frozen_template(run_dir), _read_snapshot(run_dir)
+    start = live.model_copy(update={"issued_step_id": None, "completed_steps": [], "position": None, "pending_decision_id": None, "blocked_reason": None})
+    assert _cursor(replay_recorded_history(template, start, [(row["event_type"], row["payload"]) for row in rows])) == _cursor(live)
+
+
+@pytest.mark.parametrize("result", ["failed", "blocked"])
+def test_a_success_clears_the_block_of_a_step_that_hands_out_work(result: str, tmp_path: Path) -> None:
+    """The step is not finished, so the run stays at it: it hands out the next package, blocked no more, and says so in the record."""
+    from runtime.next._internal_runtime.engine import _load_frozen_template, _read_snapshot, cache_against_record, journal_rows
+
+    repo, slug, _ = _board(tmp_path, {"WP01": Lane.APPROVED, "WP02": Lane.PLANNED})
+    run_dir = _seed_run_at(repo, slug, "implement")
+    assert _bridge(repo, slug, result).kind == DecisionKind.blocked
+
+    resumed = _bridge(repo, slug)
+
+    assert (resumed.kind, resumed.mission_state, resumed.wp_id) == (DecisionKind.step, "implement", "WP02"), resumed.to_dict()
+    assert resumed.progression_recorded is True
+    assert _query(repo, slug).reason is None
+    assert _read_snapshot(run_dir).blocked_reason is None
+    rows = journal_rows(run_dir)
+    assert cache_against_record(run_dir, rows, _load_frozen_template(run_dir)) == "same", "the record alone says the block is cleared"
+    _bridge(repo, slug)
+    assert journal_rows(run_dir) == rows, "an unblocked step records nothing more"
+
+
+def test_a_failed_step_is_still_held_by_its_own_check(tmp_path: Path) -> None:
+    """The success that would clear the block is judged like any other: a step whose check refuses is not left."""
+    repo, slug, _ = _board(tmp_path, {"WP01": Lane.PLANNED})
+    run_dir = _seed_run_at(repo, slug, "tasks")
+    (repo / "kitty-specs" / slug / "tasks.md").unlink()
+    _bridge(repo, slug, "failed")
+
+    refused = _bridge(repo, slug, "success")
+
+    assert refused.mission_state == "tasks" and refused.guard_failures, refused.to_dict()
+    assert _run_position(run_dir)[0] == "tasks"
+
+
+# ---------------------------------------------------------------------------
 # A task file that is not text
 # ---------------------------------------------------------------------------
 

@@ -1142,6 +1142,19 @@ def _dn_stay_in_wp_step(ctx: DecideNextContext, step_id: str, work: MissionWork,
     return decision
 
 
+def _dn_clear_block(ctx: DecideNextContext, decision: Decision) -> Decision:
+    """``decision``, once the block an earlier ``failed`` or ``blocked`` report left on the step is cleared, if it hands out work."""
+    if decision.kind != DecisionKind.step:
+        return decision
+    try:
+        reissued = _engine_adapter.reissue_blocked_step(ctx.run_ref, ctx.agent, ctx.emitter_for_engine, _progression_recorder(ctx))
+    except LockAcquireTimeout as exc:
+        return _engine_advance_refused_decision(ctx, exc)
+    except _progression_record.ProgressionRecordUnwritable as exc:
+        return _advance_refused_decision(ctx, exc)
+    return dataclasses.replace(decision, progression_recorded=True) if reissued else decision
+
+
 def _has_reopened_work(ctx: DecideNextContext, work: MissionWork, step_ids: Iterable[str]) -> bool:
     """:func:`runtime_bridge_guards.waits_on_reopened_work`, and the board has an answer for the unfinished work."""
     resolved = _mapping._resolve_board_work(mission_slug=ctx.mission_slug, repo_root=ctx.repo_root, owned=ctx.owned, status_read=ctx.status_read)
@@ -1261,7 +1274,7 @@ def _dn_dependency_gate(ctx: DecideNextContext) -> Decision | None:
             )
         if not should_advance:
             # Stay in current step, return WP-level action
-            return _dn_stay_in_wp_step(ctx, current_step_id, work)
+            return _dn_clear_block(ctx, _dn_stay_in_wp_step(ctx, current_step_id, work))
         # All WPs done for this step — check guards before advancing. The step's
         # guard follows what the recorded definition declares (FR-014): the
         # work-package guard where it declares the work-package steps, else the
