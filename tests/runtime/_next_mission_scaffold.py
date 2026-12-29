@@ -185,17 +185,19 @@ def scaffold_custom_analyze_mission(
     family: str = CUSTOM_ANALYZE_FAMILY,
     steps: tuple[str, ...] = _CUSTOM_ANALYZE_STEPS,
     wps: dict[str, str] | None = None,
+    work_packages: bool = True,
 ) -> str:
     """A finalized-board mission of a NON-software-dev custom family.
 
     The Mission records a definition whose steps run in ``steps`` order; pass a
-    ``steps`` without ``analyze`` for the no-analyze control. Returns the mission slug.
+    ``steps`` without ``analyze`` for the no-analyze control, and ``work_packages=False``
+    for a Mission that has none. Returns the mission slug.
     """
     init_git_repo(repo_root)
     feature_dir = repo_root / "kitty-specs" / mission_slug
     feature_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text(json.dumps(direct_on_main_meta(family)), encoding="utf-8")
-    record_mission_type(feature_dir, family, source=write_definition(repo_root.parent / f"{family}-definition", family, steps, work_packages=True))
+    record_mission_type(feature_dir, family, source=write_definition(repo_root.parent / f"{family}-definition", family, steps, work_packages=work_packages))
     write_spec_md(feature_dir, ["FR-001"])
     (feature_dir / "plan.md").write_text("# Plan\n", encoding="utf-8")
     (feature_dir / "tasks.md").write_text("# Tasks\n", encoding="utf-8")

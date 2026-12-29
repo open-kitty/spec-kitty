@@ -412,6 +412,21 @@ def test_move_task_self_review_fallback_without_a_ledger_approves_nothing(tmp_pa
     assert predetermined_ledger.writes == []
 
 
+def test_move_task_self_review_fallback_with_an_unreadable_charter_pointer_approves_nothing(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
+    """The self-approval's ledger row could not name the project, so the move is refused before anything is written."""
+    predetermined_ledger.started(_SELF_REVIEW_MISSION_ID)
+    pointer = tmp_path / ".kittify" / "charter" / "charter-service.json"
+    pointer.parent.mkdir(parents=True, exist_ok=True)
+    pointer.write_text("{not json", encoding="utf-8")
+
+    result, feature_dir, _wp_file = _approve_by_self_review(tmp_path)
+
+    assert result.exit_code == 1
+    assert "CHARTER_POINTER_UNREADABLE" in result.output
+    assert '"approved"' not in (feature_dir / "status.events.jsonl").read_text(encoding="utf-8")
+    assert predetermined_ledger.writes == []
+
+
 # ---------------------------------------------------------------------------
 # WP05 (verdict-seam-write-unification-01KZ9Q35, FR-003) retired
 # ``_get_latest_review_cycle_verdict`` -- the frontmatter verdict-reader

@@ -162,6 +162,21 @@ def _refuse_interrupted_alias_fold(main_repo: Path, *, mission_slug: str) -> Non
     )
 
 
+def _refuse_unreadable_charter_pointer(main_repo: Path) -> None:
+    """Refuse a run whose ledger rows could not name the project's Charter activation, before anything is mutated.
+
+    A run ends by writing the retrospective's row, whose refusal there would only be a warning.
+    """
+    from specify_cli.core.errors import StructuredError
+    from specify_cli.status import require_project_activation
+
+    try:
+        require_project_activation(main_repo)
+    except StructuredError as refusal:
+        console.print(f"Error: {refusal}", markup=False, soft_wrap=True)
+        raise typer.Exit(1) from refusal
+
+
 def _refuse_uncommitted_service_storage(main_repo: Path) -> None:
     """Refuse a root checkout whose tracked Events service storage (``kitty-events/``) has uncommitted changes (T089).
 
@@ -253,6 +268,7 @@ def _pre_mutation_safety_preflight(
     # the composed-dir coordination deletions and let the run reach the stale
     # global merge lock instead of refusing with the abort-and-restart guidance.
     _refuse_interrupted_alias_fold(main_repo, mission_slug=mission_slug)
+    _refuse_unreadable_charter_pointer(main_repo)
     _refuse_uncommitted_service_storage(main_repo)
     assert_worktree_clean(
         main_repo,

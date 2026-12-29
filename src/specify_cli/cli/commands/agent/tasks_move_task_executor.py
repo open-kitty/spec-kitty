@@ -715,13 +715,14 @@ def _mt_require_self_approval_ledger(st: _MoveTaskState) -> None:
     if not st.self_review_fallback:
         return
     from specify_cli.mission_metadata import resolve_mission_identity
-    from specify_cli.status import MissionRowRefused, require_mission_ledger
+    from specify_cli.status import MissionRowRefused, require_mission_ledger, require_project_activation
 
     mission_dir, repository_root = _mt_ledger_address(st)
     mission_id = resolve_mission_identity(mission_dir).mission_id
     if not mission_id:
         raise MissionRowRefused(MissionRowRefused.NO_MISSION_ID, f"{mission_dir.name}: meta.json names no mission_id, so the Mission has no ledger")
     require_mission_ledger(repository_root, mission_id)
+    require_project_activation(repository_root)
 
 
 def _mt_record_self_approval(st: _MoveTaskState) -> None:

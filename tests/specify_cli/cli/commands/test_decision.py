@@ -1289,6 +1289,28 @@ def test_a_decision_on_a_mission_without_a_ledger_is_refused_by_name(tmp_path: P
     assert not list(decisions_dir.glob("DM-*.md"))
 
 
+def test_an_unreadable_charter_pointer_leaves_no_decision_behind(tmp_path: Path, _events: StubbedEvents) -> None:
+    """The row could not name the project's Charter activation, so neither an open nor a close writes anything locally."""
+    mission_dir = _setup_mission(tmp_path)
+    decision_id = _open_decision(tmp_path)
+    before, sent = _tree_bytes(mission_dir / "decisions"), len(_events.write.writes("mission-rows"))
+    pointer = tmp_path / ".kittify" / "charter" / "charter-service.json"
+    pointer.parent.mkdir(parents=True, exist_ok=True)
+    pointer.write_text("{not json", encoding="utf-8")
+
+    opened = _invoke(
+        ["decision", "open", "--mission", MISSION_SLUG, "--flow", "specify", "--step-id", "s2", "--input-key", "k2", "--question", "Q?"],
+        cwd=tmp_path,
+    )
+    closed = _invoke(_terminal_args("resolve", decision_id), cwd=tmp_path)
+
+    for result in (opened, closed):
+        assert result.exit_code == 1
+        assert json.loads(result.stderr)["code"] == "CHARTER_POINTER_UNREADABLE"
+    assert _tree_bytes(mission_dir / "decisions") == before
+    assert len(_events.write.writes("mission-rows")) == sent
+
+
 @pytest.mark.parametrize("verb", ["resolve", "defer", "cancel"])
 def test_closing_a_decision_on_a_mission_without_a_ledger_moves_nothing(tmp_path: Path, _events: StubbedEvents, verb: str) -> None:
     """An earlier Core's decision may record no opener, so no opening is re-sent first; the close is still refused before the index moves."""

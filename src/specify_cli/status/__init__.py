@@ -575,6 +575,17 @@ def created_missions(repo_root: Path, mid8: str) -> "tuple[Any, ...]":
     return rows
 
 
+def require_project_activation(location: Path) -> None:
+    """Refuse ``CHARTER_POINTER_UNREADABLE`` when the project of *location* could not name its Charter activation on a ledger row.
+
+    The write seam refuses such a row itself; a command that writes one only after other changes
+    asks here first, so that it stops with nothing changed.
+    """
+    from .ledger_services import project_activation
+
+    project_activation(location)
+
+
 def uninitialized_status_error(mission_slug: str, wp_id: str, feature_dir: Path) -> str:
     """Return the cycle-aware missing-status message without eager dependency-graph imports."""
     from .uninitialized_hint import uninitialized_status_error as _uninitialized_status_error
@@ -600,6 +611,7 @@ __all__ = [
     "mission_history",
     "record_mission_event",
     "require_mission_ledger",
+    "require_project_activation",
     "MissionRowRefused",
     "CoreReadCode",
     "StatusReadRefused",

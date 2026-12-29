@@ -44,7 +44,7 @@ from specify_cli.services.launch_protocol import API_PREFIX, READ_SERVICE, WRITE
 
 __all__ = ["EventsStub", "Recorded", "StubbedEvents", "running_stubs", "addressed_stubs"]
 
-_RECORDED_HEADERS = ("Idempotency-Key", "Sent-At", WRITE_PROTOCOL_HEADER)
+_RECORDED_HEADERS = ("Activation-Id", "Idempotency-Key", "Sent-At", WRITE_PROTOCOL_HEADER)
 
 
 def _write_routes() -> dict[str, tuple[str, bool]]:

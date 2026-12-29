@@ -15,6 +15,11 @@ answered with the first ids, a write cut short is completed with only its missin
 **Sent-At** is required on every write: the time of *this* attempt, RFC 3339 in the ``at`` form
 (``+00:00``). The service keeps the first attempt's value for rows a retry finds stored.
 
+**Activation-Id** names the project a row belongs to (spec-kitty-events#461): the Charter activation of a
+connected project, sent on every write and on no repair. It is read once per logical write, before
+anything is sent, and nothing can add it to a row afterwards, so a project whose pointer cannot be read
+is refused (``CHARTER_POINTER_UNREADABLE``, Operator ruling 2026-12-29). A project without Charter sends none.
+
 **Retries** are bounded and only where the contract makes them safe: a lost response (the transport
 failed, whether or not the service recorded the write), ``SERVICE_BUSY`` (after ``Retry-After``),
 ``SERVICE_DRAINING`` (re-read ``endpoint.json``: another instance may serve now) and
@@ -67,6 +72,8 @@ REQUEST_TIMEOUT_S = (3.05, 30.0)
 
 T = TypeVar("T")
 EndpointProvider = Callable[[], ServiceEndpoint]
+#: Answers the Charter activation id a write names its project by, ``None`` for a project without Charter.
+ActivationProvider = Callable[[], str | None]
 
 
 class CoreWriteCode(enum.StrEnum):
@@ -100,6 +107,8 @@ class CoreWriteCode(enum.StrEnum):
     UNKNOWN_REFUSAL = "EVENTS_WRITE_REFUSAL_UNKNOWN"
     #: A write call without an idempotency key: a Core defect, refused before sending.
     KEY_MISSING = "STATUS_WRITE_IDEMPOTENCY_KEY_MISSING"
+    #: The project's Charter pointer exists but names no usable activation: refused before sending.
+    POINTER_UNREADABLE = "CHARTER_POINTER_UNREADABLE"
 
 
 _REASON_CODE: dict[str, CoreWriteCode] = {
@@ -213,12 +222,21 @@ class EventsWriteClient:
 
     *endpoint* is called for the endpoint to use, and again when the service is draining or the token
     was refused (both mean: read ``endpoint.json`` again); the default for the CLI is
-    ``lambda: specify_cli.services.launcher.write_endpoint_for(repo_root)``. *sleep* is injectable for
-    tests.
+    ``lambda: specify_cli.services.launcher.write_endpoint_for(repo_root)``. *activation* answers the
+    project's Charter activation id, or raises :class:`StatusWriteRefused`; it has no default, because a
+    row written without its id can never be given one. *sleep* is injectable for tests.
     """
 
-    def __init__(self, endpoint: EndpointProvider, *, sleep: Callable[[float], None] = time.sleep, sent_at: Callable[[], str] = sent_at_now) -> None:
+    def __init__(
+        self,
+        endpoint: EndpointProvider,
+        *,
+        activation: ActivationProvider,
+        sleep: Callable[[float], None] = time.sleep,
+        sent_at: Callable[[], str] = sent_at_now,
+    ) -> None:
         self._endpoint_provider = endpoint
+        self._activation = activation
         self._sleep = sleep
         self._sent_at = sent_at
         self._api: Any = None
@@ -230,8 +248,8 @@ class EventsWriteClient:
         ack = self._write(
             "the transition",
             idempotency_key,
-            lambda api, sent_at: api.work_packages.record_work_package_transition(
-                mission_id, WRITE_PROTOCOL_MAJOR, sent_at, unit, idempotency_key=idempotency_key, _request_timeout=REQUEST_TIMEOUT_S
+            lambda api, sent_at, activation_id: api.work_packages.record_work_package_transition(
+                mission_id, WRITE_PROTOCOL_MAJOR, sent_at, unit, idempotency_key=idempotency_key, activation_id=activation_id, _request_timeout=REQUEST_TIMEOUT_S
             ),
         )
         return tuple(ack.event_ids)
@@ -241,8 +259,8 @@ class EventsWriteClient:
         ack = self._write(
             "the transition batch",
             idempotency_key,
-            lambda api, sent_at: api.work_packages.record_work_package_transition_batch(
-                mission_id, WRITE_PROTOCOL_MAJOR, sent_at, batch, idempotency_key=idempotency_key, _request_timeout=REQUEST_TIMEOUT_S
+            lambda api, sent_at, activation_id: api.work_packages.record_work_package_transition_batch(
+                mission_id, WRITE_PROTOCOL_MAJOR, sent_at, batch, idempotency_key=idempotency_key, activation_id=activation_id, _request_timeout=REQUEST_TIMEOUT_S
             ),
         )
         return tuple(tuple(unit.event_ids) for unit in ack.units)
@@ -252,8 +270,8 @@ class EventsWriteClient:
         ack = self._write(
             "the annotation",
             idempotency_key,
-            lambda api, sent_at: api.work_packages.record_inner_state_annotation(
-                mission_id, WRITE_PROTOCOL_MAJOR, sent_at, row, idempotency_key=idempotency_key, _request_timeout=REQUEST_TIMEOUT_S
+            lambda api, sent_at, activation_id: api.work_packages.record_inner_state_annotation(
+                mission_id, WRITE_PROTOCOL_MAJOR, sent_at, row, idempotency_key=idempotency_key, activation_id=activation_id, _request_timeout=REQUEST_TIMEOUT_S
             ),
         )
         return tuple(ack.event_ids)
@@ -263,8 +281,8 @@ class EventsWriteClient:
         ack = self._write(
             "the operational fact",
             idempotency_key,
-            lambda api, sent_at: api.work_packages.record_operational_fact(
-                mission_id, WRITE_PROTOCOL_MAJOR, sent_at, row, idempotency_key=idempotency_key, _request_timeout=REQUEST_TIMEOUT_S
+            lambda api, sent_at, activation_id: api.work_packages.record_operational_fact(
+                mission_id, WRITE_PROTOCOL_MAJOR, sent_at, row, idempotency_key=idempotency_key, activation_id=activation_id, _request_timeout=REQUEST_TIMEOUT_S
             ),
         )
         return tuple(ack.event_ids)
@@ -274,8 +292,8 @@ class EventsWriteClient:
         ack = self._write(
             "the Mission rows",
             idempotency_key,
-            lambda api, sent_at: api.missions.record_mission_rows(
-                mission_id, WRITE_PROTOCOL_MAJOR, sent_at, request, idempotency_key=idempotency_key, _request_timeout=REQUEST_TIMEOUT_S
+            lambda api, sent_at, activation_id: api.missions.record_mission_rows(
+                mission_id, WRITE_PROTOCOL_MAJOR, sent_at, request, idempotency_key=idempotency_key, activation_id=activation_id, _request_timeout=REQUEST_TIMEOUT_S
             ),
         )
         return tuple(ack.event_ids)
@@ -290,10 +308,11 @@ class EventsWriteClient:
 
     # -- one logical write --------------------------------------------------------------------------
 
-    def _write(self, what: str, idempotency_key: str, call: Callable[[Any, str], T]) -> T:
+    def _write(self, what: str, idempotency_key: str, call: Callable[[Any, str, str | None], T]) -> T:
         if not isinstance(idempotency_key, str) or not idempotency_key.strip():
             raise StatusWriteRefused(CoreWriteCode.KEY_MISSING, f"{what} was not sent: every write carries one Idempotency-Key per logical write")
-        return self._send(what, call)
+        activation_id = self._activation()
+        return self._send(what, lambda api, sent_at: call(api, sent_at, activation_id))
 
     def _send(self, what: str, call: Callable[[Any, str], T]) -> T:
         """Send *call* until it is acknowledged, a refusal no retry can change arrives, or the attempts run out."""

@@ -40,7 +40,7 @@ those repositories, not here. To connect a project, see
 
 | | |
 |---|---|
-| **Definition** | The tracked file `.kittify/charter/charter-service.json`. It names the Charter activation the project runs on (`activation_id`), carries a required `revision` text and the project's one statement about unavailability ([`on_unavailable`](#on_unavailable)). Its presence is the one discriminator between a governed and an ungoverned project. Delete it to disconnect the project. |
+| **Definition** | The tracked file `.kittify/charter/charter-service.json`. It names the Charter activation the project runs on (`activation_id`), carries a required `revision` text and the project's one statement about unavailability ([`on_unavailable`](#on_unavailable)). Core sends the `activation_id` with every ledger row it writes, as the row's project identity. The file's presence is the one discriminator between a governed and an ungoverned project. Delete it to disconnect the project. |
 | **Context** | Charter |
 | **Status** | canonical |
 | **Applicable to** | `4.x` |

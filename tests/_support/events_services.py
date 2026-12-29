@@ -58,7 +58,7 @@ class EventsServices:
         return Path(self.write_endpoint.storage_dir)
 
     def write_seam(self) -> EventsWriteClient:
-        return EventsWriteClient(lambda: write_endpoint_for(self.root, launcher=self.launcher))
+        return EventsWriteClient(lambda: write_endpoint_for(self.root, launcher=self.launcher), activation=lambda: None)
 
     def read_seam(self) -> EventsReadClient:
         """A fresh read seam (one per CLI invocation in Core): it caches nothing from another test."""

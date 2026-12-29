@@ -117,6 +117,7 @@ from runtime.next import runtime_bridge_retrospective as _retrospective_seam
 from specify_cli.core.governance_provider import one_consultation_per_operation
 from specify_cli.lanes.persistence import CorruptLanesError, MissingLanesError, is_execution_wedged
 from specify_cli.mission import get_mission_type
+from specify_cli.core.errors import StructuredError
 from specify_cli.status import CanonicalStatusNotFoundError, Lane
 from runtime.next.decision import (
     AnalysisCurrency,
@@ -1651,6 +1652,10 @@ def _dn_step_authority_gate(ctx: DecideNextContext, plan: Any) -> tuple[Decision
 def _dn_governance_gate(ctx: DecideNextContext, plan: Any) -> tuple[Decision | None, str | None, dict[str, str] | None]:
     """Ask an established governance provider about the step ``plan`` will issue, before it is persisted.
 
+    With no step to issue nothing is asked, but the advance may complete the run and write
+    ledger rows, which name the project's Charter activation: a pointer that names none
+    blocks the advance (``CHARTER_POINTER_UNREADABLE``).
+
     The question carries the Mission's type and the step's action, so the consequence
     of the answer is decided for the work actually handed on: a refusal, or an
     unavailability the project's ``on_unavailable: refuse`` covers, becomes a
@@ -1663,12 +1668,17 @@ def _dn_governance_gate(ctx: DecideNextContext, plan: Any) -> tuple[Decision | N
     consultation then refuses the step it would issue. Within the operation
     (``one_consultation_per_operation``) the prompt renders this same answer.
     """
-    step_id = getattr(getattr(plan, "decision", None), "step_id", None)
-    if not step_id:
-        return None, None, None
     from specify_cli.core.governance_provider import GovernanceRefusal, NotEstablished, gap_notice, gap_record, preflight, provider_state  # noqa: PLC0415
+    from specify_cli.status import require_project_activation  # noqa: PLC0415
 
     governance_root = ctx.owned.owned_root if ctx.owned is not None else ctx.repo_root
+    step_id = getattr(getattr(plan, "decision", None), "step_id", None)
+    if not step_id:
+        try:
+            require_project_activation(governance_root)
+        except StructuredError as exc:
+            return _governance_blocked_decision(ctx, exc), None, None
+        return None, None, None
     if isinstance(provider_state(governance_root), NotEstablished):
         return None, None, None
     action, _wp_id, _workspace = _state_to_action(step_id, ctx.mission_slug, ctx.feature_dir, ctx.repo_root, owned=ctx.owned)
@@ -1682,24 +1692,28 @@ def _dn_governance_gate(ctx: DecideNextContext, plan: Any) -> tuple[Decision | N
             outcome="The run was not advanced; this invocation of next is recorded, as every one is.",
         )
     except GovernanceRefusal as exc:
-        refusal = _mapping._materialize_decision(
-            _cores.DecisionEnvelope(
-                kind=DecisionKind.blocked,
-                agent=ctx.agent,
-                mission_slug=ctx.mission_slug,
-                mission=ctx.mission_type,
-                mission_state=ctx.current_step_id or "unknown",
-                timestamp=ctx.now,
-                reason=str(exc),
-                progress=ctx.progress,
-                origin=ctx.origin,
-                run_id=ctx.run_ref.run_id,
-                step_id=ctx.current_step_id,
-                error_code=exc.error_code,
-            )
-        )
-        return refusal, None, None
+        return _governance_blocked_decision(ctx, exc), None, None
     return None, gap_notice(guidance, operation), gap_record(guidance)
+
+
+def _governance_blocked_decision(ctx: DecideNextContext, exc: StructuredError) -> Decision:
+    """The ``blocked`` Decision of an advance refused by name before anything was persisted."""
+    return _mapping._materialize_decision(
+        _cores.DecisionEnvelope(
+            kind=DecisionKind.blocked,
+            agent=ctx.agent,
+            mission_slug=ctx.mission_slug,
+            mission=ctx.mission_type,
+            mission_state=ctx.current_step_id or "unknown",
+            timestamp=ctx.now,
+            reason=str(exc),
+            progress=ctx.progress,
+            origin=ctx.origin,
+            run_id=ctx.run_ref.run_id,
+            step_id=ctx.current_step_id,
+            error_code=exc.error_code,
+        )
+    )
 
 
 def _engine_advance_refused_decision(ctx: DecideNextContext, exc: Exception) -> Decision:

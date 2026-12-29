@@ -472,6 +472,14 @@ def close_cmd(
     # handle).
     feature_dir = placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.PRIMARY_METADATA)
 
+    # The teardown writes the retrospective's ledger row and only warns when that is refused.
+    from specify_cli.status import require_project_activation  # noqa: PLC0415 -- facade import (C-002)
+
+    try:
+        require_project_activation(repo_root)
+    except StructuredError as exc:
+        _refuse_ledger_write(exc, json_output=json_output)
+
     meta_path = feature_dir / "meta.json"
     mid8_value = _read_mission_mid8(meta_path)
 

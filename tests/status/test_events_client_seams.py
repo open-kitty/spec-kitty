@@ -79,7 +79,7 @@ def scripted(monkeypatch: pytest.MonkeyPatch) -> Callable[[list[Any]], tuple[Eve
             endpoint_reads.append(1)
             return _ENDPOINT
 
-        return EventsWriteClient(endpoint, sleep=slept.append), api, slept, endpoint_reads
+        return EventsWriteClient(endpoint, activation=lambda: None, sleep=slept.append), api, slept, endpoint_reads
 
     return factory
 

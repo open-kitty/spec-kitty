@@ -220,13 +220,14 @@ def _resolve_mission_id(repo_root: Path, mission_slug: str, *, owned: OwnedCheck
 
 
 def _require_ledger(repo_root: Path, mission_slug: str, *, owned: OwnedCheckout | None = None) -> None:
-    """Refuse ``MISSION_LEDGER_NOT_FOUND`` before any local write (NFR-001: a refusal leaves nothing written).
+    """Refuse ``MISSION_LEDGER_NOT_FOUND`` or ``CHARTER_POINTER_UNREADABLE`` before any local write (NFR-001: a refusal leaves nothing written).
 
-    The row write refuses such a Mission too, but it runs after the index and the artifact are saved.
+    The row write refuses such a Mission or project too, but it runs after the index and the artifact are saved.
     """
-    from specify_cli.status import require_mission_ledger  # deferred: the cold-import status boundary (#1461), as in ``emit``
+    from specify_cli.status import require_mission_ledger, require_project_activation  # deferred: the cold-import status boundary (#1461), as in ``emit``
 
     require_mission_ledger(repo_root, _resolve_mission_id(repo_root, mission_slug, owned=owned))
+    require_project_activation(repo_root)
 
 
 def _ledger_dir(repo_root: Path, mission_slug: str, *, owned: OwnedCheckout | None = None) -> Path:

@@ -20,16 +20,22 @@ no fallback: an address that cannot be used, or services that cannot be started,
 from __future__ import annotations
 
 import contextlib
+import re
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
+from specify_cli.core.governance_provider import POINTER_PATH, NotEstablished, provider_state
+from specify_cli.core.paths import WorkspaceRootNotFound, resolve_canonical_root
 from specify_cli.services.addressed import addressed_endpoint
 from specify_cli.services.launch_protocol import READ_SERVICE, WRITE_SERVICE, ServiceEndpoint
 from specify_cli.services.launcher import ServiceLauncher, read_endpoint_for, write_endpoint_for
 from specify_cli.status.read_client import EventsReadClient
-from specify_cli.status.write_client import EventsWriteClient
+from specify_cli.status.write_client import CoreWriteCode, EventsWriteClient, StatusWriteRefused
 
-__all__ = ["bound_launcher", "bound_seams", "ledger_launcher", "read_seam", "write_seam"]
+__all__ = ["bound_launcher", "bound_seams", "ledger_launcher", "project_activation", "read_seam", "write_seam"]
+
+#: The form the write contract accepts for an ``Activation-Id`` (its ``ActivationIdText``).
+_ACTIVATION_ID = re.compile(r"[A-Za-z0-9._:-]{1,128}")
 
 _launcher: ServiceLauncher | None = None
 _seams: tuple[Callable[[Path], EventsWriteClient], Callable[[Path], EventsReadClient]] | None = None
@@ -71,7 +77,37 @@ def write_seam(repo_root: Path) -> EventsWriteClient:
     """The write seam for the repository of *repo_root*; the endpoint is resolved (and the service started) on use."""
     if _seams is not None:
         return _seams[0](repo_root)
-    return EventsWriteClient(lambda: _write_endpoint(repo_root))
+    return EventsWriteClient(lambda: _write_endpoint(repo_root), activation=lambda: project_activation(repo_root))
+
+
+def project_activation(location: Path) -> str | None:
+    """The Charter activation id of the project holding *location*; ``None`` when the project has no Charter pointer.
+
+    *location* may be any directory of any checkout. The pointer is read in the repository's main working
+    tree, where the ledgers are, so a worktree whose branch lacks the file changes nothing.
+
+    Raises:
+        StatusWriteRefused: ``CHARTER_POINTER_UNREADABLE`` when the pointer exists but names no usable activation.
+    """
+    try:
+        root = resolve_canonical_root(location)
+    except WorkspaceRootNotFound:
+        root = location
+    state = provider_state(root)
+    if isinstance(state, NotEstablished):
+        return None
+    activation_id: str | None = state.pointer.activation_id if state.pointer is not None else None
+    if activation_id is None:
+        fault = state.fault or f"{POINTER_PATH.as_posix()} cannot be read"
+    elif not _ACTIVATION_ID.fullmatch(activation_id):
+        fault = f"{POINTER_PATH.as_posix()} names the activation {activation_id!r}, which a ledger row cannot carry (1 to 128 of A-Z a-z 0-9 . _ : -)"
+    else:
+        return activation_id
+    raise StatusWriteRefused(
+        CoreWriteCode.POINTER_UNREADABLE,
+        f"{fault}. No ledger row was written: each names the project by its Charter activation, which cannot be added later. "
+        "Fix the file and run the command again; delete it only to disconnect the project from Charter",
+    )
 
 
 def read_seam(repo_root: Path) -> EventsReadClient:

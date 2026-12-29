@@ -130,11 +130,16 @@ Create `.kittify/charter/charter-service.json` in the project and commit it:
 
 | Key | Meaning |
 |---|---|
-| `activation_id` | The Charter activation whose governance the project runs on. Required. |
+| `activation_id` | The Charter activation whose governance the project runs on. Required. At most 128 letters, digits, `.`, `_`, `:` or `-`. |
 | `revision` | Required text. Spec Kitty records the revision Charter reports with each answer, not this value. |
 | `on_unavailable` | `refuse` (the default when the key is absent) or `report`, which is transitional for 4.0.0. See [When Charter cannot be reached](#when-charter-cannot-be-reached). |
 
 This file is what makes the project governed through Charter. Delete it to disconnect the project.
+
+Spec Kitty also writes the activation id on every row it records in the Mission ledgers (`kitty-events/`), so that a
+reader can tell which project a row belongs to. Rows recorded before you connected the project carry no id, and it
+cannot be added to them later. In a linked worktree Spec Kitty reads the id from the repository root checkout, where
+the ledgers are.
 
 ## 4. Check the connection
 
@@ -163,6 +168,11 @@ activation determined that no governance applies to that step.
 | `agent action implement`, `agent action review` | Delivers the governance in force for the step | Refused before any change | Refused before any change | Goes on; the prompt states the gap, and a `Warning:` line on stderr says so |
 | `next` (advancing) | Delivers the governance in force for the step it issues | Refused before the run advances to that step | Refused before the run advances to that step | Goes on; the prompt states the gap. A `Warning:` line on stderr says so at a step of the Mission's definition such as `specify`, but not at a work-package step such as `implement`: there only the prompt states it (`agent action implement` and `review` print the line) |
 | Every other command, including status and `next` without a result | Not asked | Not asked | Not asked | Not asked |
+
+A command that writes a ledger row does not ask Charter for that, but it reads the activation id from
+`charter-service.json`. If the file is there and cannot be read, the command refuses with
+`CHARTER_POINTER_UNREADABLE` and the row is not written, whatever `on_unavailable` says. `next`, a self-reviewed
+`move-task`, `mission close` and `consolidate` check this before they change anything else.
 
 Creating a Mission always refuses without a definition from Charter. Spec Kitty never uses a local definition in
 its place. The same holds for recording one into a Mission in flight: `mission-type record` takes no `<path>` in a
@@ -219,7 +229,7 @@ comes first.
 |---|---|---|
 | `CHARTER_CLIENT_MISSING` | The `charter` extra is not installed, or the `spec-kitty` found first on your `PATH` is a copy without it. | Install with uv as in step 1 (`"spec-kitty-cli[charter]"`), after `pipx uninstall spec-kitty-cli` if pipx installed the CLI. |
 | `CHARTER_NOT_CONFIGURED` | `SPEC_KITTY_CHARTER_URL` is not set, or the token file cannot be read. | Set the variables (step 2). |
-| `CHARTER_POINTER_UNREADABLE` | `charter-service.json` is not valid JSON, lacks `activation_id` or `revision`, or names an unknown `on_unavailable`. | Fix the file (step 3). |
+| `CHARTER_POINTER_UNREADABLE` | `charter-service.json` is not valid JSON, lacks `activation_id` or `revision`, names an unknown `on_unavailable`, or holds an `activation_id` that a ledger row cannot carry. | Fix the file (step 3). |
 | `CHARTER_NO_ANSWER` | The service did not answer: it is not running, the connection timed out (after 3 s to connect or 30 s to read), or it answered 5xx, 408 or 429. When creating a Mission, it also means the activation or its packs changed while the definition was read. | Start the service or check the URL, then rerun the command. |
 | `CHARTER_CONTRACT_MISMATCH` | The service speaks a Charter contract version this Spec Kitty cannot read, or answered outside its contract. | Use the Charter service this Spec Kitty release reads: the contract version must match the installed client's exactly, prerelease included (this release: contract `0.2.0-rc.10`, Charter `service-v0.1.0-rc.10`; a service on any other contract, `0.2.0-rc.9` included, is refused). |
 | `CHARTER_DEFINITION_UNRECORDABLE` | The definition Charter supplied names a file outside the directory Spec Kitty records it in, or supplies one file twice (two steps with one id, or a skeleton at a step prompt's path), so recording it would not record what Charter served. Nothing was written. | Report it to whoever maintains the pack that holds the Mission Type. |
