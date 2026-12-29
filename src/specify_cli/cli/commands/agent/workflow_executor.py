@@ -675,16 +675,16 @@ def refuse_without_governance(main_repo_root: Path, mission_slug: str, *, action
         print(notice, file=sys.stderr)
 
 
-def verb_step_role(repo_root: Path, mission_slug: str, verb: str) -> tuple[str, str] | None:
-    """``(step id, role)`` of the step ``agent action <verb>`` performs (:func:`_verb_step`), when it declares a role."""
-    declared = _verb_step(repo_root, mission_slug, verb)
+def verb_step_role(repo_root: Path, mission_slug: str, verb: str, wp_id: str) -> tuple[str, str] | None:
+    """``(step id, role)`` of the step ``agent action <verb>`` performs for ``wp_id`` (:func:`_verb_step`), when it declares a role."""
+    declared = _verb_step(repo_root, mission_slug, verb, wp_id)
     if declared is None or not declared.role:
         return None
     return declared.id, declared.role
 
 
 @contextlib.contextmanager
-def step_authority(main_repo_root: Path, mission_slug: str, *, action: str) -> Iterator[None]:
+def step_authority(main_repo_root: Path, mission_slug: str, *, action: str, wp_id: str) -> Iterator[None]:
     """Within, the moves ``agent action <action>`` makes are the performed step's own (FR-017; ADR-0097 decisions 1, 2).
 
     ``agent action implement/review`` makes the moves the step declares in its
@@ -696,7 +696,7 @@ def step_authority(main_repo_root: Path, mission_slug: str, *, action: str) -> I
     """
     from specify_cli.core import authority  # noqa: PLC0415
 
-    declared = verb_step_role(main_repo_root, mission_slug, action)
+    declared = verb_step_role(main_repo_root, mission_slug, action, wp_id)
     if declared is None:
         yield
         return
@@ -897,12 +897,12 @@ def implement_resolve_feedback_and_gate(
     return feature_dir, has_feedback, review_feedback_ref, review_feedback_file, review_feedback_source
 
 
-def _verb_step(repo_root: Path, mission_slug: str, verb: str, owned: OwnedCheckout | None = None) -> DefinitionStep | None:
-    """The step ``agent action <verb>`` performs, from a recorded lifecycle (plan D3, D5).
+def _verb_step(repo_root: Path, mission_slug: str, verb: str, wp_id: str, owned: OwnedCheckout | None = None) -> DefinitionStep | None:
+    """The step ``agent action <verb>`` performs for ``wp_id``, from a recorded lifecycle (plan D3, D5).
 
-    The first step of the Mission's recorded definition that moves work packages under
-    ``verb`` (:meth:`MissionWork.verb`). ``None`` for a Mission recorded without a
-    lifecycle, or whose record cannot be read.
+    Decided by where the work package stands (:meth:`MissionWork.step_performed`), so a
+    definition with several steps under one verb names the one that work is at. ``None``
+    for a Mission recorded without a lifecycle, or whose record cannot be read.
     """
     # Deferred, as this module's other runtime imports are: ``runtime.next`` imports ``specify_cli``
     # while it loads, so a module-level import here would put the runtime on every CLI command's
@@ -917,14 +917,23 @@ def _verb_step(repo_root: Path, mission_slug: str, verb: str, owned: OwnedChecko
         return None
     if definition is None or definition.lifecycle is None:
         return None
-    work = mission_work(definition)
-    step = next((step for step in work.steps if step.moves_work_packages and work.verb(step.id) == verb), None)
+    step = mission_work(definition).step_performed(verb, _standing(repo_root, mission_slug, wp_id))
     return definition.step(step.id) if step is not None else None
 
 
-def _verb_step_title(repo_root: Path, mission_slug: str, verb: str, owned: OwnedCheckout | None = None) -> str | None:
-    """The title of the step ``agent action <verb>`` performs (:func:`_verb_step`); ``None`` keeps the incumbent banner."""
-    declared = _verb_step(repo_root, mission_slug, verb, owned)
+def _standing(repo_root: Path, mission_slug: str, wp_id: str) -> str | None:
+    """The state ``wp_id`` stands in on the Mission's status surface, or ``None`` when it cannot be read."""
+    from specify_cli.status import CanonicalStatusNotFoundError, get_wp_lane
+
+    try:
+        return str(get_wp_lane(_wf()._canonical_status_feature_dir(repo_root, mission_slug), wp_id))
+    except (CanonicalStatusNotFoundError, ActionContextError, OSError, ValueError):
+        return None
+
+
+def _verb_step_title(repo_root: Path, mission_slug: str, verb: str, wp_id: str, owned: OwnedCheckout | None = None) -> str | None:
+    """The title of the step ``agent action <verb>`` performs for ``wp_id`` (:func:`_verb_step`); ``None`` keeps the incumbent banner."""
+    declared = _verb_step(repo_root, mission_slug, verb, wp_id, owned)
     return declared.title if declared is not None else None
 
 
@@ -1799,7 +1808,7 @@ def build_implement_prompt_lines(
     lines.extend(render_governance_text(repo_root, "implement", mission_type=mission_type))
 
     # CRITICAL: WP isolation rules
-    lines.extend(render_isolation_banner(normalized_wp_id, "implement", _verb_step_title(repo_root, mission_slug, "implement", owned)))
+    lines.extend(render_isolation_banner(normalized_wp_id, "implement", _verb_step_title(repo_root, mission_slug, "implement", normalized_wp_id, owned)))
     lines.append("")
 
     # Inject worktree topology context for stacked branches
@@ -2500,7 +2509,7 @@ def build_review_prompt_lines(
         lines.extend(dependents_warning)
         lines.append("")
 
-    lines.extend(render_isolation_banner(normalized_wp_id, "review", _verb_step_title(repo_root, mission_slug, "review", owned)))
+    lines.extend(render_isolation_banner(normalized_wp_id, "review", _verb_step_title(repo_root, mission_slug, "review", normalized_wp_id, owned)))
     lines.append("")
 
     try:

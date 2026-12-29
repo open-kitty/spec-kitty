@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 import yaml
 
-from runtime.next.lifecycle_definition import work_package_lifecycle
+from runtime.next.lifecycle_definition import MissionWork, StepWork, work_package_lifecycle
 from runtime.next.mission_definition import (
     SUPPLIED_DEFINITIONS_DIR,
     MissionDefinitionAlteredError,
@@ -29,7 +29,7 @@ from runtime.next.mission_definition import (
     load_mission_definition,
     supply_definitions,
 )
-from tests._support.mission_definition import PINNED_DEFINITIONS, strip_lifecycle
+from tests._support.mission_definition import PINNED_DEFINITIONS, foundation_lifecycle, strip_lifecycle
 
 pytestmark = pytest.mark.unit
 
@@ -509,3 +509,36 @@ def test_a_definition_without_a_lifecycle_has_no_work_packages(mission_type: str
 
     assert work_package_lifecycle(definition) is None
     assert not definition.code_producing()
+
+
+_TWO_REVIEW_STEPS = MissionWork(
+    lifecycle=foundation_lifecycle(),
+    steps=(
+        StepWork(id="implement", moves=(("planned", "claimed"), ("claimed", "in_progress"), ("in_progress", "for_review"))),
+        StepWork(id="reopen", moves=(("approved", "in_progress"),)),
+        StepWork(id="review", moves=(("for_review", "in_review"), ("in_review", "approved")), completes_when=("approved",)),
+    ),
+)
+
+
+@pytest.mark.parametrize(
+    ("verb", "state", "step"),
+    [
+        ("implement", "planned", "implement"),
+        ("implement", "for_review", "implement"),
+        ("review", "for_review", "review"),
+        ("review", "in_review", "review"),
+        ("review", "approved", "reopen"),
+        ("review", "blocked", "reopen"),
+        ("review", None, "reopen"),
+    ],
+)
+def test_a_verb_performs_the_step_the_work_package_stands_at(verb: str, state: str | None, step: str) -> None:
+    """Of the steps that answer to one verb, the standing decides; one that no step touches, or that is unknown, names the first."""
+    performed = _TWO_REVIEW_STEPS.step_performed(verb, state)
+
+    assert performed is not None and performed.id == step
+
+
+def test_no_step_answers_to_a_verb_without_moves() -> None:
+    assert MissionWork(lifecycle=None, steps=(StepWork(id="write"),)).step_performed("review", None) is None

@@ -1823,7 +1823,7 @@ def implement(
         # consult it before the workspace or the claim, so a refusal changes nothing.
         _executor.refuse_without_governance(main_repo_root, mission_slug, action="implement", wp_id=normalized_wp_id)
         # FR-017: the moves this command makes below are the implement step's: its role is decided with them, at the door.
-        claim_stack.enter_context(_executor.step_authority(main_repo_root, mission_slug, action="implement"))
+        claim_stack.enter_context(_executor.step_authority(main_repo_root, mission_slug, action="implement", wp_id=normalized_wp_id))
 
         # FR-008/#1832 (C-IC05): SINGLE resolution path. Resolve the workspace
         # exactly once here, then *consume* that resolved context for the rest
@@ -2711,7 +2711,7 @@ def review(
         _executor.refuse_without_governance(main_repo_root, mission_slug, action="review", wp_id=normalized_wp_id)
 
         # FR-017: the review claim is the review step's move: its role is decided with it, at the door.
-        with _executor.step_authority(main_repo_root, mission_slug, action="review"):
+        with _executor.step_authority(main_repo_root, mission_slug, action="review", wp_id=normalized_wp_id):
             wp = _executor.review_claim_transition(
                 wp=wp,
                 feature_dir=feature_dir,

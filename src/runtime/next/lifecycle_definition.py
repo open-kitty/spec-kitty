@@ -1108,6 +1108,28 @@ class MissionWork:
         step = self.step(step_id)
         return CLAIM_VERB if step is not None and self.claims(step) else REVIEW_VERB
 
+    def step_performed(self, verb: str, state: str | None) -> StepWork | None:
+        """The step ``agent action <verb>`` performs for a Work Package standing in ``state``, or ``None`` when no step answers to ``verb``.
+
+        Several steps can answer to one verb: every step that moves Work Packages without
+        claiming them answers to ``review``. The Work Package's standing decides between
+        them: the step it belongs to (:meth:`activity`), else the first that moves it out
+        of ``state``, else the first that moves it there. A standing none of them touches,
+        or one that is not known (``None``), names the first in declaration order; whether
+        the verb may act on that standing is the verb's own refusal.
+        """
+        answering = [step for step in self.steps if step.moves_work_packages and self.verb(step.id) == verb]
+        if state is not None:
+            belongs = self.activity(state)
+            if belongs in answering:
+                return belongs
+            leaving = (step for step in answering if step.moves_from(state))
+            arriving = (step for step in answering if any(target == state for _source, target in step.moves))
+            touching = next(leaving, None) or next(arriving, None)
+            if touching is not None:
+                return touching
+        return next(iter(answering), None)
+
     def handout_states(self, step: StepWork) -> tuple[str, ...]:
         """The entry states ``next`` hands a Work Package out of for ``step``: the ones its verb begins from.
 
