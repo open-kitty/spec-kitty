@@ -216,6 +216,20 @@ class WriteCheckoutSwitchDirtyError(ProtectedMintRefusedError):
     error_code: str = "WRITE_CHECKOUT_DIRTY"
 
 
+class LedgerCommittedOnMissionBranchError(ProtectedMintRefusedError):
+    """A switch of the write checkout refused: it would take ledger rows out of the checkout, or back in time.
+
+    The Events services keep every Mission's ledger in the root checkout and the user commits it, so rows
+    committed on the current branch alone go with that branch. Core moves no ledger file: it refuses and names
+    the commands (operator ruling, 29 Dec 2026). Interim: retire it when open-kitty/spec-kitty-events#465 closes.
+    """
+
+    # Report the façade as home, as the sibling creation errors do (#5634).
+    __module__ = "specify_cli.core.mission_creation"
+
+    error_code: str = "LEDGER_COMMITTED_ON_MISSION_BRANCH"
+
+
 class LanesProtectedTargetError(MissionCreationError):
     """A ``lanes`` create on a protected target, refused before any write (#7632).
 

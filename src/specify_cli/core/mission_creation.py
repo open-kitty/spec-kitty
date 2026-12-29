@@ -168,6 +168,7 @@ from specify_cli.core.mission_creation_errors import (
     MissionBranchExistsError as MissionBranchExistsError,
     ProtectedMintRefusedError as ProtectedMintRefusedError,
     TargetReplacement as TargetReplacement,
+    LedgerCommittedOnMissionBranchError as LedgerCommittedOnMissionBranchError,
     WriteCheckoutSwitchDirtyError as WriteCheckoutSwitchDirtyError,
     WriteCheckoutSwitchOccupiedError as WriteCheckoutSwitchOccupiedError,
     _BOOTSTRAP_META_COMMIT_SKIPS as _BOOTSTRAP_META_COMMIT_SKIPS,

@@ -259,7 +259,7 @@ def _emit_switch_refusal_and_exit(exc: MissionCreationError, *, json_output: boo
     if json_output:
         _emit_json({"error_code": exc.error_code, "error": str(exc)})
     else:
-        console.print(f"[bold red]Error:[/bold red] {exc}")
+        console.print(f"[bold red]Error:[/bold red] {exc}", soft_wrap=True)
     raise typer.Exit(1) from exc
 
 
@@ -365,7 +365,7 @@ def _resolve_start_branch_phase(
                 }
             )
         else:
-            console.print(f"[bold red]Error:[/bold red] {exc}")
+            console.print(f"[bold red]Error:[/bold red] {exc}", soft_wrap=True)
         raise typer.Exit(1) from exc
 
 
@@ -570,7 +570,7 @@ def _emit_create_core_error_and_exit(
                 error_payload["error_code"] = exc.error_code
             _emit_json(error_payload)
         else:
-            console.print(f"[bold red]Error:[/bold red] {error_msg}")
+            console.print(f"[bold red]Error:[/bold red] {error_msg}", soft_wrap=True)
             _print_worktree_navigation_hint(mission_slug, error_msg)
     elif isinstance(exc, (MissionDefinitionError, GovernanceRefusal)):
         # No runnable Mission Type definition (none supplied, or one the executor

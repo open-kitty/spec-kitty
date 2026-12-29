@@ -39,6 +39,7 @@ from typing import TYPE_CHECKING, Annotated
 from specify_cli.cli.console import console
 import typer
 
+from kernel.git import LOCAL_REFS_PREFIX, ref_exists
 from specify_cli.core.git_ops import get_current_branch
 from specify_cli.core.paths import (
     MissionMetaReadError,
@@ -343,6 +344,11 @@ def _switch_to_start_branch(repo_root: Path | None, start_branch: str) -> str:
         return branch
 
     branch_exists = _git_local_or_remote_branch_exists(repo_root, branch)
+    if branch_exists:
+        from specify_cli.core.write_checkout_switch import refuse_ledger_loss
+
+        # `git switch` creates a local branch from the origin copy when only that exists.
+        refuse_ledger_loss(repo_root, branch if ref_exists(repo_root, f"{LOCAL_REFS_PREFIX}{branch}") else f"origin/{branch}")
     switch_cmd = ["git", "switch", branch] if branch_exists else ["git", "switch", "-c", branch]
     switch = subprocess.run(
         switch_cmd,
