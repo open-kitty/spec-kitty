@@ -468,8 +468,8 @@ def test_root_files_written_by_the_run_land_in_the_upgrade_commit(tmp_path: Path
     Real git, real ``commit_touched_checkout`` — no fakes in the path. This
     pins the class a depth-based root filter kept breaking: ``.gitattributes``
     (merge-driver migrations, which also run in worktrees and tripped the
-    ``spec-kitty merge`` dirty guard), ``.claudeignore``
-    (``m_3_2_8_provision_kitty_env``) and ``AGENTS.md`` (surface repair).
+    ``spec-kitty merge`` dirty guard), ``.claudeignore`` and ``AGENTS.md``
+    (surface repair).
     """
     from specify_cli.upgrade import autocommit
 

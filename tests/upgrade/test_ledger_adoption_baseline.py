@@ -17,6 +17,7 @@ and the run's requested target as an upper bound on selection.
 from __future__ import annotations
 
 import subprocess
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -24,16 +25,51 @@ import pytest
 from specify_cli.upgrade.init_seed import seed_migration_ledger_for_init
 from specify_cli.upgrade.ledger import MigrationLedger, build_record, clone_local_effect_in_place
 from specify_cli.upgrade.migrations import auto_discover_migrations
+from specify_cli.upgrade.migrations.base import BaseMigration, MigrationResult
 from specify_cli.upgrade.migrations.m_4_0_0rc8_backfill_migration_ledger import (
     BackfillMigrationLedgerMigration,
 )
 from specify_cli.upgrade.registry import MigrationRegistry, _within_target, migration_settled
 
 _RECORDED_VERSION = "3.2.7"  # the upgrade floor: the oldest version a project can upgrade from
-_BELOW = "3.2.8_provision_kitty_env"
+_BELOW = "3.2.6_tracked_probe"
 _ABOVE = "4_0_0rc5_heal_run_index_paths"
 _CLONE_LOCAL_BELOW = "0.13.1_exclude_worktrees"
 _RC8_LATER = "4.0.0rc8_project_intent_directive_rename"
+
+
+class _TrackedBelowFloor(BaseMigration):
+    """A tracked migration below the 3.2.7 floor: the adoption baseline's subject.
+
+    No shipped migration is one any more (the last, ``3.2.8_provision_kitty_env``, is
+    removed), so the rule is exercised on a planted class.
+    """
+
+    migration_id = _BELOW
+    description = "tracked probe below the upgrade floor"
+    target_version = "3.2.6"
+
+    def detect(self, project_path: Path) -> bool:
+        del project_path
+        return False
+
+    def can_apply(self, project_path: Path) -> tuple[bool, str]:
+        del project_path
+        return True, ""
+
+    def apply(self, project_path: Path, dry_run: bool = False) -> MigrationResult:
+        del project_path, dry_run
+        return MigrationResult(success=True)
+
+
+@pytest.fixture(autouse=True)
+def _tracked_below_floor() -> Iterator[None]:
+    auto_discover_migrations()
+    MigrationRegistry._migrations[_BELOW] = _TrackedBelowFloor
+    try:
+        yield
+    finally:
+        MigrationRegistry._migrations.pop(_BELOW, None)
 
 
 def _metadata(version: str, applied: str = " []\n") -> str:

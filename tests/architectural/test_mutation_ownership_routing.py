@@ -281,14 +281,6 @@ _ALLOWLIST: dict[CensusKey, str] = {
         op="Path.rmdir",
         op_ordinal=0,
     ): ("empty-only rmdir: prunes the folder only the guarded copy filled, after guard_destructive_removal removed it."),
-    # --- m_3_2_8 (1): atomic-write temp cleanup ----------------------------
-    CensusKey(
-        rel="src/specify_cli/upgrade/migrations/m_3_2_8_provision_kitty_env.py",
-        qualname="_atomic_write_claudeignore",
-        token_line="os . unlink ( tmp_path )",
-        op="os.unlink",
-        op_ordinal=0,
-    ): ("ephemeral atomic-write temp: removes the just-written tmp file on an os.replace failure — a machine temp this function created, never user content."),
 }
 
 
@@ -662,11 +654,12 @@ def _site_linenos(rel: str, op: str | None = None) -> list[int]:
 
 
 def test_mutation_drift_files_cover_the_allowlist() -> None:
-    """Companion floor: the drift test runs over at least the 4 allowlisted files
+    """Companion floor: the drift test runs over at least the 3 allowlisted files
     (21 before the migrations below the 3.2.7 upgrade floor were removed; 6 before
     runtime/migrate.py was removed with the bare ``migrate`` move, Operator round 12;
-    5 before the superseded migrations were removed)."""
-    assert len(_DRIFT_FILES) >= 4, _DRIFT_FILES
+    5 before the superseded migrations were removed; 4 before the 3.2.8 env
+    migration was removed)."""
+    assert len(_DRIFT_FILES) >= 3, _DRIFT_FILES
 
 
 @pytest.mark.parametrize("rel", _DRIFT_FILES)

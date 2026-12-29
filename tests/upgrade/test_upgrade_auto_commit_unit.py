@@ -170,7 +170,7 @@ def test_eligible_preserves_whitespace_only_filename(tmp_path: Path) -> None:
 # Root-level files written by the upgrade run (clean at baseline, dirty
 # after) are committed like any other path: the gitignore-backfill
 # migrations (.gitignore, #2385), the merge-driver / diff-attribute
-# migrations (.gitattributes), m_3_2_8_provision_kitty_env (.claudeignore)
+# migrations (.gitattributes)
 # and the session-presence surfaces AGENTS.md / GEMINI.md (surface repair,
 # #2491) all write at the root. A depth-based "no '/' → skip" rule plus a
 # hand-kept allowlist drifted four times and left them dirty (#2492

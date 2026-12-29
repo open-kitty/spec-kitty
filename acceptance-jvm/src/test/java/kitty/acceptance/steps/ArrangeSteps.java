@@ -292,9 +292,10 @@ public final class ArrangeSteps {
      * A recorded setup step the backfill scenario checks is recognised rather than redone: a
      * tracked-partition step above the upgrade floor (3.2.7), so it is still declared after the
      * steps below the floor were removed (#8132). 3.2.7_heal_provenance_paths, used before, was
-     * itself retired with Saving Grace (Core 4.0.0).
+     * itself retired with Saving Grace (Core 4.0.0), and 3.2.8_provision_kitty_env after it
+     * (Shattered Glass III).
      */
-    private static final String BACKFILL_MARKER_STEP = "3.2.8_provision_kitty_env";
+    private static final String BACKFILL_MARKER_STEP = "4.0.0rc5_retire_bundled_dashboard";
 
     private static final Pattern LEDGER_ID = Pattern.compile("\"id\"\\s*:\\s*\"([^\"]+)\"");
 

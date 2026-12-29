@@ -15,9 +15,8 @@ portable and is left untouched, so re-running (or a fresh ``next``) converges to
 zero further changes.
 
 The leak classifier is shared with the ``doctor run-index`` sibling
-(:func:`describe_leaks`) so "flagged by doctor" and "fixed by migrate" never
-drift apart — mirroring the ``m_3_2_7_heal_provenance_paths`` / ``doctor
-provenance`` precedent.
+(:func:`runtime.next.run_index.absolute_run_dir_entries`) so "flagged by doctor"
+and "fixed by migrate" never drift apart.
 """
 
 from __future__ import annotations
@@ -35,11 +34,6 @@ MIGRATION_ID = "4_0_0rc5_heal_run_index_paths"
 TARGET_VERSION = "4.0.0rc5"
 
 _RUNS_TOKEN_PREFIX = PurePosixPath(".kittify") / "runtime" / "runs"
-
-
-def _is_absolute(value: str) -> bool:
-    """True for a POSIX or Windows absolute path (indexes may cross OSes)."""
-    return Path(value).is_absolute() or PureWindowsPath(value).is_absolute()
 
 
 def _run_id_basename(value: str) -> str:
@@ -67,7 +61,7 @@ def _healed_token(value: str, project_path: Path, *, run_id: str | None) -> str:
       wrong directory whenever a foreign index's leaf diverged from its run id.
     """
     tokenized = run_index.serialize_run_dir(value, project_path)
-    if _is_absolute(tokenized):
+    if run_index.is_absolute_run_dir(tokenized):
         # serialize_run_dir left an out-of-tree/foreign absolute unchanged (C2):
         # re-anchor it to this repo's run store by the entry's canonical run_id.
         anchor = run_id if isinstance(run_id, str) and run_id else _run_id_basename(value)
@@ -77,18 +71,6 @@ def _healed_token(value: str, project_path: Path, *, run_id: str | None) -> str:
 
 def _load_index(project_path: Path) -> dict[str, Any]:
     return run_index.read_index_file(run_index.feature_runs_path(project_path))
-
-
-def _healable_entries(project_path: Path) -> list[tuple[str, str]]:
-    """Return ``(key, absolute_run_dir)`` for every entry needing a heal."""
-    healable: list[tuple[str, str]] = []
-    for key, entry in _load_index(project_path).items():
-        if not isinstance(entry, dict):
-            continue
-        run_dir = entry.get("run_dir")
-        if isinstance(run_dir, str) and run_dir and _is_absolute(run_dir):
-            healable.append((key, run_dir))
-    return healable
 
 
 def _planned_changes(index: dict[str, Any], project_path: Path) -> list[str]:
@@ -102,21 +84,12 @@ def _planned_changes(index: dict[str, Any], project_path: Path) -> list[str]:
         if not isinstance(entry, dict):
             continue
         run_dir = entry.get("run_dir")
-        if not (isinstance(run_dir, str) and run_dir and _is_absolute(run_dir)):
+        if not (isinstance(run_dir, str) and run_dir and run_index.is_absolute_run_dir(run_dir)):
             continue
         new_value = _healed_token(run_dir, project_path, run_id=entry.get("run_id"))
         changes.append(f"{FEATURE_RUNS_FILENAME}[{key}].run_dir: {run_dir} -> {new_value}")
         entry["run_dir"] = new_value
     return changes
-
-
-def describe_leaks(project_path: Path) -> list[str]:
-    """Human-readable description of every absolute-``run_dir`` leak (read-only).
-
-    The single source of truth the ``doctor run-index`` leak-check reads from,
-    using the same classification :meth:`HealRunIndexPathsMigration.detect` uses.
-    """
-    return [f"{FEATURE_RUNS_FILENAME}[{key}].run_dir={run_dir!r} (absolute; not portable across copy/move)" for key, run_dir in _healable_entries(project_path)]
 
 
 @MigrationRegistry.register
@@ -133,7 +106,7 @@ class HealRunIndexPathsMigration(BaseMigration):
     runs_on_worktrees = False
 
     def detect(self, project_path: Path) -> bool:
-        return bool(_healable_entries(project_path))
+        return bool(run_index.absolute_run_dir_entries(project_path))
 
     def can_apply(self, project_path: Path) -> tuple[bool, str]:
         if self.detect(project_path):

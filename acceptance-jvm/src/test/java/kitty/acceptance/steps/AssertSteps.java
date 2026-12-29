@@ -576,9 +576,10 @@ public final class AssertSteps {
      * A recorded setup step the backfill scenario checks is recognised rather than redone: a
      * tracked-partition step above the upgrade floor (3.2.7), so it is still declared after the
      * steps below the floor were removed (#8132). 3.2.7_heal_provenance_paths, used before, was
-     * itself retired with Saving Grace (Core 4.0.0).
+     * itself retired with Saving Grace (Core 4.0.0), and 3.2.8_provision_kitty_env after it
+     * (Shattered Glass III).
      */
-    private static final String BACKFILL_MARKER_STEP = "3.2.8_provision_kitty_env";
+    private static final String BACKFILL_MARKER_STEP = "4.0.0rc5_retire_bundled_dashboard";
 
     @Then("the previously pending setup step has taken effect")
     public void thePreviouslyPendingSetupStepHasTakenEffect() {
@@ -601,7 +602,7 @@ public final class AssertSteps {
         // The steps are listed in their declared (run) order; an earlier step precedes a later one.
         // Both steps are at or above the upgrade floor, so neither was removed with the steps
         // below it (#8132).
-        int earlier = report.indexOf("3.2.8_provision_kitty_env");
+        int earlier = report.indexOf(BACKFILL_MARKER_STEP);
         int later = report.indexOf("4.0.0rc8_narrow_agent_gitignore");
         assertThat(earlier).as("An earlier setup step is listed:%n%s", context.lastResult()).isNotNegative();
         assertThat(later).as("A later setup step is listed:%n%s", context.lastResult()).isNotNegative();

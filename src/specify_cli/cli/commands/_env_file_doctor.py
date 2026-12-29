@@ -3,13 +3,11 @@
 Self-registering ``doctor env-file`` subcommand: reports on the two-tier
 ``.kitty.env`` operator env-file scaffold (contracts/kitty-env-loader.md) --
 presence, ignore coverage (C-SEC-2), the ``SPEC_KITTY_HOME``/config.yaml
-pointer, and which governed vars are set from which tier. Reuses the
-provision migration's operator-var vocabulary
-(``m_3_2_8_provision_kitty_env.GOVERNED_OPERATOR_VARS``) so "doctor reports"
-and "provision seeds" never drift apart. The migration's secret-shaped vars
+pointer, and which governed vars are set from which tier
+(:data:`GOVERNED_OPERATOR_VARS`). The secret-shaped vars
 (``SPEC_KITTY_ORG_TOKEN``, ``SPEC_KITTY_ORG_AUTH_HEADER``) are not reported: they
 were the credentials of the org doctrine-pack fetch, which nothing reads now
-(Operation Afterimage R5); the shipped migration keeps them, unedited. The
+(Operation Afterimage R5). The
 fail-closed allowlist
 (``core.secret_redaction.redact``) so a governed var's VALUE is only ever
 rendered when it is on the printable allowlist (C-SEC-1) -- names/presence
@@ -39,7 +37,6 @@ from kernel.env_expand import expand_env_template
 from kernel.paths import get_runtime_state_root
 from specify_cli.core.paths import locate_project_root
 from specify_cli.core.secret_redaction import redact
-from specify_cli.upgrade.migrations.m_3_2_8_provision_kitty_env import GOVERNED_OPERATOR_VARS
 
 from . import _doctor_shared
 from ._doctor_shared import console
@@ -61,9 +58,17 @@ _ENV_FILE_CONFIG_PREFIX = f"{_ENV_FILE_CONFIG_KEY}:"
 # it is not an assignment-bound pin.
 _DEFAULT_ENV_FILE_TEMPLATE = f"${{SPEC_KITTY_HOME}}/{_ENV_FILENAME}"
 
-#: The governed vars this facet reports tier/presence for: the provision
-#: migration's operator vocabulary (kept as one authority, see module docstring).
-_ALL_GOVERNED_VARS: tuple[str, ...] = GOVERNED_OPERATOR_VARS
+#: The operator-settable flag and pointer vars this facet reports tier/presence for.
+#: Every name is on ``core.secret_redaction``'s printable allowlist.
+GOVERNED_OPERATOR_VARS: tuple[str, ...] = (
+    "SPEC_KITTY_HOME",
+    "SPEC_KITTY_NON_INTERACTIVE",
+    "SPEC_KITTY_FORCE_INTERACTIVE",
+    "SPEC_KITTY_SKIP_PRE_REVIEW_GATE",
+    "SPEC_KITTY_NO_BANNER",
+    "SPEC_KITTY_NO_NAG",
+    "SPEC_KITTY_NO_UPGRADE_CHECK",
+)
 
 
 @dataclass(frozen=True)
@@ -168,7 +173,7 @@ def _raw_tier_value(var: str, *, real_present: bool, repo_present: bool, repo_va
 
 def _governed_var_reports(repo_values: dict[str, str], home_values: dict[str, str]) -> list[GovernedVarReport]:
     reports: list[GovernedVarReport] = []
-    for var in _ALL_GOVERNED_VARS:
+    for var in GOVERNED_OPERATOR_VARS:
         real_present = var in os.environ
         repo_present = var in repo_values
         home_present = var in home_values

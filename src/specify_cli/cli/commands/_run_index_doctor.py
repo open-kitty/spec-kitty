@@ -3,9 +3,9 @@
 Self-registering ``doctor run-index`` subcommand: scans the current project's
 ``.kittify/runtime/feature-runs.json`` for absolute ``run_dir`` values that are
 not portable across a project copy/move, and reports each with a heal hint.
-Reuses the exact classification the heal migration
-(``specify_cli.upgrade.migrations.m_4_0_0rc5_heal_run_index_paths.describe_leaks``)
-uses, so "flagged by doctor" and "fixed by migrate" never drift apart.
+Reuses the exact classification the heal migration uses
+(``runtime.next.run_index.absolute_run_dir_entries``), so "flagged by doctor" and
+"fixed by migrate" never drift apart.
 
 Registered via ``doctor.py``'s auto-discovery seam (any ``cli/commands/_*_doctor.py``
 exposing ``register(app)``); mirrors ``_provenance_doctor.py``. Read-only — never
@@ -20,8 +20,8 @@ from typing import Annotated
 
 import typer
 
+from runtime.next.run_index import FEATURE_RUNS_FILENAME, absolute_run_dir_entries
 from specify_cli.core.paths import locate_project_root
-from specify_cli.upgrade.migrations.m_4_0_0rc5_heal_run_index_paths import describe_leaks
 
 from . import _doctor_shared
 from ._doctor_shared import console
@@ -29,6 +29,13 @@ from ._doctor_shared import console
 __all__ = ["register"]
 
 _HEAL_HINT = "spec-kitty migrate  # rewrites absolute run_dir paths to portable tokens"
+
+
+def describe_leaks(project_path: Path) -> list[str]:
+    """Human-readable description of every absolute-``run_dir`` leak (read-only)."""
+    return [
+        f"{FEATURE_RUNS_FILENAME}[{key}].run_dir={run_dir!r} (absolute; not portable across copy/move)" for key, run_dir in absolute_run_dir_entries(project_path)
+    ]
 
 
 def _run_index_audit(repo_root: Path, *, json_output: bool) -> None:

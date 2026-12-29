@@ -120,3 +120,25 @@ def test_save_index_never_persists_an_in_repo_absolute_run_dir(tmp_path: Path) -
     resolved = run_index.resolve_run_dir(stored, repo)
     assert not Path(stored).is_absolute()
     assert resolved.is_relative_to(repo)
+
+
+def test_absolute_run_dir_entries_names_only_the_nonportable_entries(tmp_path: Path) -> None:
+    """The classification ``doctor run-index`` reports and the heal migration rewrites."""
+    repo = tmp_path / "repo"
+    assert run_index.absolute_run_dir_entries(repo) == [], "no index file means nothing to report"
+
+    path = run_index.feature_runs_path(repo)
+    path.parent.mkdir(parents=True)
+    index = {
+        "01POSIX": {"run_id": "p", "run_dir": "/old/place/.kittify/runtime/runs/p"},
+        "01WIN": {"run_id": "w", "run_dir": "C:\\old\\place\\.kittify\\runtime\\runs\\w"},
+        "01TOKEN": {"run_id": "t", "run_dir": ".kittify/runtime/runs/t"},
+        "01EMPTY": {"run_id": "e", "run_dir": ""},
+        "01SHAPE": "not an entry",
+    }
+    path.write_text(json.dumps(index), encoding="utf-8")
+
+    assert run_index.absolute_run_dir_entries(repo) == [
+        ("01POSIX", "/old/place/.kittify/runtime/runs/p"),
+        ("01WIN", "C:\\old\\place\\.kittify\\runtime\\runs\\w"),
+    ]

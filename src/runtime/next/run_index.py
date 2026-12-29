@@ -39,7 +39,7 @@ monkeypatch seams survive), and ``state/contract.py`` imports
 from __future__ import annotations
 
 import json
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 from kernel.atomic import atomic_write
@@ -50,8 +50,10 @@ from runtime.next._internal_runtime.schema import MissionRuntimeError
 __all__ = [
     "FEATURE_RUNS_FILENAME",
     "RunDirOutsideRepoError",
+    "absolute_run_dir_entries",
     "feature_runs_path",
     "index_lock",
+    "is_absolute_run_dir",
     "read_index_file",
     "resolve_run_dir",
     "runs_root",
@@ -151,6 +153,27 @@ def write_index_file(path: Path, index: dict[str, Any]) -> None:
     """Atomically persist the run-index JSON to ``path`` (raw; no tokenization)."""
     content = json.dumps(index, indent=2, sort_keys=True)
     atomic_write(path, content, mkdir=True)
+
+
+def is_absolute_run_dir(value: str) -> bool:
+    """True for a POSIX or Windows absolute path (an index may cross operating systems)."""
+    return Path(value).is_absolute() or PureWindowsPath(value).is_absolute()
+
+
+def absolute_run_dir_entries(repo_root: Path) -> list[tuple[str, str]]:
+    """``(key, run_dir)`` for every index entry whose ``run_dir`` is an absolute path.
+
+    Such a value is not portable across a copy or move of the project. The one
+    classification ``doctor run-index`` reports and the heal migration rewrites.
+    """
+    entries: list[tuple[str, str]] = []
+    for key, entry in read_index_file(feature_runs_path(repo_root)).items():
+        if not isinstance(entry, dict):
+            continue
+        run_dir = entry.get("run_dir")
+        if isinstance(run_dir, str) and run_dir and is_absolute_run_dir(run_dir):
+            entries.append((key, run_dir))
+    return entries
 
 
 # ---------------------------------------------------------------------------

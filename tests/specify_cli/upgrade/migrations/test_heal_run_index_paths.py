@@ -9,10 +9,8 @@ from pathlib import Path
 import pytest
 
 from runtime.next import run_index
-from specify_cli.upgrade.migrations.m_4_0_0rc5_heal_run_index_paths import (
-    HealRunIndexPathsMigration,
-    describe_leaks,
-)
+from specify_cli.cli.commands._run_index_doctor import describe_leaks
+from specify_cli.upgrade.migrations.m_4_0_0rc5_heal_run_index_paths import HealRunIndexPathsMigration
 
 pytestmark = [pytest.mark.fast]
 

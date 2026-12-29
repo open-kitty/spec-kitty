@@ -363,8 +363,7 @@ def is_upgrade_commit_eligible(path: str, checkout: Path) -> bool:
     and the #2392 invariant says every such write must land in the one
     auto-commit. That includes root-level files: the gitignore-backfill
     migrations (``.gitignore``, #2385), the merge-driver/diff-attribute
-    migrations (``.gitattributes``), ``m_3_2_8_provision_kitty_env``
-    (``.claudeignore``) and the root-level session-presence surfaces
+    migrations (``.gitattributes``) and the root-level session-presence surfaces
     (``AGENTS.md``/``GEMINI.md``, auto-created by surface repair before the
     churn commit, #2491) all write at the root. An earlier depth-based
     rule ("no ``/`` in the path → operator-owned, skip") plus a hand-kept

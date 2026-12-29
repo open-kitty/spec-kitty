@@ -1092,3 +1092,9 @@ therefore retired:
   the retired steps instead of in the declared sequence.
 - A migration that is no longer needed is deleted with its `order_manifest.txt` entry. There is no
   way left to keep one registered as a no-op.
+- `3.2.8_provision_kitty_env` is deleted on the same ruling. It was listed as kept below the
+  upgrade floor only because `doctor env-file` imported its variable list, which now lives in
+  the doctor. It never ran on a supported project: ledger adoption settles it for a project
+  3.2.7 set up (its `target_version` is below 3.2.7), and the init seed settles it for a new one.
+  With it gone no registered tracked migration sits below the 3.2.7 floor, so the adoption
+  baseline of Amendment 2026-10-20 settles only clone-local steps for a 3.2.7 project.

@@ -39,8 +39,6 @@
 3.2.6_meta_traces_merge_drivers  # tie: shares target_version 3.2.6rc1; auto-discovery import order preserved
 # kept below the 3.2.7 upgrade floor -- environment provisioning: clone-local, every fresh clone re-applies it
 3.2.7_review_cycle_merge_driver  # tie: shares target_version 3.2.6rc1; auto-discovery import order preserved
-# kept below the 3.2.7 upgrade floor -- shared implementation: the doctor env-file check reads its governed operator variables
-3.2.8_provision_kitty_env
 4.0.0rc5_decision_index_merge_driver
 4_0_0rc5_heal_run_index_paths  # tie: shares target_version 4.0.0rc5; auto-discovery import order preserved
 4_0_0rc5_install_lane_tip_recorder  # tie: shares target_version 4.0.0rc5; auto-discovery import order preserved
