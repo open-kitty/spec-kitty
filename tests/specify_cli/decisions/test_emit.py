@@ -1,437 +1,139 @@
-"""Tests for decisions.emit — T016.
+"""Tests for decisions.emit: the decision rows Core sends to the Events services (WP15).
 
-Covers:
-- emit_decision_opened produces correct event_type and planning_interview origin_surface.
-- emit_decision_resolved with RESOLVED terminal_outcome emits correct event with final_answer.
-- emit_decision_resolved with DEFERRED terminal_outcome emits correct event with rationale.
-- Round-trip: each payload validates against the Pydantic model.
+Covers what Core sends, never what the service does with it:
+- the opening and each close are their own row types (Events 13), with the payload built from the index entry;
+- each row is one keyed write, ``<mission_id>:<decision_id>:<event_type>``, whose ``at`` is the entry's own time;
+- the Mission's recorded type is on every row; an untyped Mission is refused and nothing is sent.
 """
 
 from __future__ import annotations
 
 import json
-import logging
-from kernel.clock import UTC, datetime
 from pathlib import Path
 
+import pytest
 
+from kernel.clock import UTC, datetime
 from specify_cli.decisions.emit import emit_decision_opened, emit_decision_resolved
 from specify_cli.decisions.models import DecisionError, DecisionErrorCode, DecisionStatus, IndexEntry, OriginFlow
-from spec_kitty_events.decisionpoint import (
-    DECISION_POINT_OPENED,
-    DECISION_POINT_RESOLVED,
-    DECISIONPOINT_SCHEMA_VERSION,
-    DecisionPointOpenedInterviewPayload,
-    DecisionPointResolvedInterviewPayload,
-)
-from spec_kitty_events.decision_moment import OriginSurface
-
-
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
-
-import pytest
+from tests._support.decision_rows import decision_mission, sent_decision_rows
+from tests._support.ledger_harness import PredeterminedLedger
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 MISSION_SLUG = "test-mission-01KPWT8PXXX"
 MISSION_ID = "01KPWT8PNY8683QX3WBW6VXYM7"
 ACTOR = "test-actor"
-
-
-class _FakeWriteLocation:
-    """Minimal ``WriteLocation`` double exposing only the ``.path`` attribute
-    ``_mission_dir`` consumes."""
-
-    def __init__(self, path: Path) -> None:
-        self.path = path
-
-
-class _DirectMissionDirSeam:
-    """Stub placement seam returning ``repo_root/kitty-specs/<slug>`` directly.
-
-    write-side-seam-matrix-tracer-01KYP3MH WP02 Move A: ``emit.py`` routed
-    ``_mission_dir`` through ``placement_seam(...).read_dir(STATUS_STATE)``
-    rather than the kind-blind ``resolve_feature_dir_for_mission``.
-    coord-artifact-single-home-01M3V4BE WP09 (T049): the write-side writer now
-    resolves through ``write_dir(STATUS_STATE)`` instead — stub both so these
-    emission tests keep targeting event serialization, not mission/topology
-    lookup.
-    """
-
-    def __init__(self, repo_root: Path, mission_slug: str, *, owned: object = None) -> None:
-        self._repo_root = repo_root
-        self._mission_slug = mission_slug
-
-    def read_dir(self, kind: object) -> Path:
-        return self._repo_root / "kitty-specs" / self._mission_slug
-
-    def write_dir(self, kind: object) -> _FakeWriteLocation:
-        return _FakeWriteLocation(self._repo_root / "kitty-specs" / self._mission_slug)
-
-
+DECISION_ID = "01TTTTTTTTTTTTTTTTTTTTTTTT"
 RECORDED_TYPE = "research"
+_OPENED_AT = datetime(2026, 4, 23, 10, 0, 0, tzinfo=UTC)
+_CLOSED_AT = datetime(2026, 4, 23, 11, 0, 0, tzinfo=UTC)
 
 
 @pytest.fixture(autouse=True)
-def _direct_mission_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """These emission tests target event serialization, not mission lookup.
+def _mission(tmp_path: Path) -> None:
+    """The Mission records ``research`` (not ``software-dev``), so the rows can only carry it by reading the record."""
+    decision_mission(tmp_path, MISSION_SLUG, mission_id=MISSION_ID, mission_type=RECORDED_TYPE)
 
-    The Mission records ``research`` (not ``software-dev``) so the events can
-    only carry it by reading the record.
-    """
-    monkeypatch.setattr(
-        "specify_cli.decisions.emit.placement_seam",
-        _DirectMissionDirSeam,
+
+def _entry(status: DecisionStatus = DecisionStatus.OPEN, **fields: object) -> IndexEntry:
+    values: dict[str, object] = {
+        "decision_id": DECISION_ID,
+        "origin_flow": OriginFlow.SPECIFY,
+        "step_id": "specify.q1",
+        "slot_key": None,
+        "input_key": "auth_strategy",
+        "question": "Which auth strategy?",
+        "options": ("session", "oauth2"),
+        "status": status,
+        "created_at": _OPENED_AT,
+        "mission_id": MISSION_ID,
+        "mission_slug": MISSION_SLUG,
+    }
+    if status is not DecisionStatus.OPEN:
+        values["resolved_at"] = _CLOSED_AT
+    values.update(fields)
+    return IndexEntry(**values)  # type: ignore[arg-type]
+
+
+def test_the_opening_is_one_keyed_write_built_from_the_entry(tmp_path: Path, decision_ledger: PredeterminedLedger) -> None:
+    event_id = emit_decision_opened(tmp_path, MISSION_SLUG, decision_id=DECISION_ID, entry=_entry(), actor=ACTOR)
+
+    (row,) = sent_decision_rows(decision_ledger)
+    assert event_id
+    assert (row.event_type, row.mission_id, row.idempotency_key) == ("DecisionPointOpened", MISSION_ID, f"{MISSION_ID}:{DECISION_ID}:DecisionPointOpened")
+    assert row.at == _OPENED_AT.isoformat()
+    assert row.payload == {
+        "origin_surface": "planning_interview",
+        "decision_point_id": DECISION_ID,
+        "run_id": DECISION_ID,
+        "mission_slug": MISSION_SLUG,
+        "mission_type": RECORDED_TYPE,
+        "phase": "SPECIFY",
+        "origin_flow": "specify",
+        "question": "Which auth strategy?",
+        "options": ["session", "oauth2"],
+        "input_key": "auth_strategy",
+        "step_id": "specify.q1",
+        "actor_id": ACTOR,
+        "actor_type": "human",
+        "state_entered_at": _OPENED_AT.isoformat(),
+    }
+
+
+def test_the_opening_step_id_falls_back_to_the_slot_key(tmp_path: Path, decision_ledger: PredeterminedLedger) -> None:
+    emit_decision_opened(tmp_path, MISSION_SLUG, decision_id=DECISION_ID, entry=_entry(step_id=None, slot_key="slot.a"), actor=ACTOR)
+
+    (row,) = sent_decision_rows(decision_ledger)
+    assert row.payload["step_id"] == "slot.a"
+
+
+def test_a_resolution_is_a_resolved_row(tmp_path: Path, decision_ledger: PredeterminedLedger) -> None:
+    entry = _entry(DecisionStatus.RESOLVED, final_answer="oauth2", other_answer=True, rationale="team knows it", resolved_by="carol")
+    emit_decision_resolved(tmp_path, MISSION_SLUG, decision_id=DECISION_ID, entry=entry, actor=ACTOR)
+
+    (row,) = sent_decision_rows(decision_ledger)
+    assert (row.event_type, row.idempotency_key, row.at) == ("DecisionPointResolved", f"{MISSION_ID}:{DECISION_ID}:DecisionPointResolved", _CLOSED_AT.isoformat())
+    assert row.payload["terminal_outcome"] == "resolved"
+    assert (row.payload["final_answer"], row.payload["other_answer"], row.payload["rationale"], row.payload["resolved_by"]) == (
+        "oauth2",
+        True,
+        "team knows it",
+        "carol",
     )
-    mission_dir = tmp_path / "kitty-specs" / MISSION_SLUG
-    mission_dir.mkdir(parents=True, exist_ok=True)
-    (mission_dir / "meta.json").write_text(json.dumps({"mission_id": MISSION_ID, "mission_slug": MISSION_SLUG, "mission_type": RECORDED_TYPE}), encoding="utf-8")
+    assert row.payload["state_entered_at"] == _CLOSED_AT.isoformat()
 
 
-def _make_entry(
-    decision_id: str,
-    status: DecisionStatus = DecisionStatus.OPEN,
-    step_id: str | None = "charter.q1",
-    slot_key: str | None = None,
-    final_answer: str | None = None,
-    rationale: str | None = None,
-    other_answer: bool = False,
-    resolved_at: datetime | None = None,
-    resolved_by: str | None = None,
-) -> IndexEntry:
-    return IndexEntry(
-        decision_id=decision_id,
-        origin_flow=OriginFlow.CHARTER,
-        step_id=step_id,
-        slot_key=slot_key,
-        input_key="auth_strategy",
-        question="Which auth strategy?",
-        options=("session", "oauth2"),
-        status=status,
-        final_answer=final_answer,
-        rationale=rationale,
-        other_answer=other_answer,
-        created_at=datetime(2026, 4, 23, 10, 0, 0, tzinfo=UTC),
-        resolved_at=resolved_at,
-        resolved_by=resolved_by,
-        mission_id=MISSION_ID,
-        mission_slug=MISSION_SLUG,
-    )
+@pytest.mark.parametrize(
+    ("status", "row_type", "closer"),
+    [(DecisionStatus.DEFERRED, "DecisionPointDeferred", "deferred_by"), (DecisionStatus.CANCELED, "DecisionPointCanceled", "canceled_by")],
+)
+def test_a_deferral_or_cancellation_is_its_own_row(
+    tmp_path: Path, decision_ledger: PredeterminedLedger, status: DecisionStatus, row_type: str, closer: str
+) -> None:
+    emit_decision_resolved(tmp_path, MISSION_SLUG, decision_id=DECISION_ID, entry=_entry(status, rationale="later"), actor=ACTOR)
 
+    (row,) = sent_decision_rows(decision_ledger)
+    assert (row.event_type, row.idempotency_key) == (row_type, f"{MISSION_ID}:{DECISION_ID}:{row_type}")
+    assert row.payload[closer] == ACTOR
+    assert row.payload["rationale"] == "later"
+    assert "terminal_outcome" not in row.payload and "final_answer" not in row.payload
 
-def _read_events(repo_root: Path, mission_slug: str) -> list[dict]:
-    path = repo_root / "kitty-specs" / mission_slug / "status.events.jsonl"
-    if not path.exists():
-        return []
-    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
 
+def test_a_close_without_a_rationale_names_none(tmp_path: Path, decision_ledger: PredeterminedLedger) -> None:
+    emit_decision_resolved(tmp_path, MISSION_SLUG, decision_id=DECISION_ID, entry=_entry(DecisionStatus.DEFERRED), actor=ACTOR)
 
-# ---------------------------------------------------------------------------
-# Tests: emit_decision_opened
-# ---------------------------------------------------------------------------
+    (row,) = sent_decision_rows(decision_ledger)
+    assert row.payload["rationale"] == "no rationale"
 
 
-def test_emit_decision_opened_writes_event(tmp_path: Path) -> None:
-    """emit_decision_opened appends a DecisionPointOpened event."""
-    entry = _make_entry("01AAAAAAAAAAAAAAAAAAAAAAAA")
-    lamport = emit_decision_opened(tmp_path, MISSION_SLUG, decision_id="01AAAAAAAAAAAAAAAAAAAAAAAA", entry=entry, actor=ACTOR)
-
-    events = _read_events(tmp_path, MISSION_SLUG)
-    assert len(events) == 1
-    assert events[0]["event_type"] == DECISION_POINT_OPENED
-    assert lamport == 1
-
-
-def test_emit_decision_opened_event_type(tmp_path: Path) -> None:
-    """Event has event_type=DecisionPointOpened."""
-    entry = _make_entry("01BBBBBBBBBBBBBBBBBBBBBBBB")
-    emit_decision_opened(tmp_path, MISSION_SLUG, decision_id="01BBBBBBBBBBBBBBBBBBBBBBBB", entry=entry, actor=ACTOR)
-    events = _read_events(tmp_path, MISSION_SLUG)
-    assert events[0]["event_type"] == DECISION_POINT_OPENED
-
-
-def test_emit_decision_opened_origin_surface(tmp_path: Path) -> None:
-    """Payload has origin_surface=planning_interview."""
-    entry = _make_entry("01CCCCCCCCCCCCCCCCCCCCCCCC")
-    emit_decision_opened(tmp_path, MISSION_SLUG, decision_id="01CCCCCCCCCCCCCCCCCCCCCCCC", entry=entry, actor=ACTOR)
-    events = _read_events(tmp_path, MISSION_SLUG)
-    payload = events[0]["payload"]
-    assert payload["origin_surface"] == OriginSurface.PLANNING_INTERVIEW.value
-
-
-def test_emit_decision_opened_payload_roundtrip(tmp_path: Path) -> None:
-    """Payload round-trips through DecisionPointOpenedInterviewPayload."""
-    entry = _make_entry("01DDDDDDDDDDDDDDDDDDDDDDDD")
-    emit_decision_opened(tmp_path, MISSION_SLUG, decision_id="01DDDDDDDDDDDDDDDDDDDDDDDD", entry=entry, actor=ACTOR)
-    events = _read_events(tmp_path, MISSION_SLUG)
-    payload_dict = events[0]["payload"]
-    # Should not raise
-    model = DecisionPointOpenedInterviewPayload.model_validate(payload_dict)
-    assert model.decision_point_id == "01DDDDDDDDDDDDDDDDDDDDDDDD"
-    assert model.origin_surface == OriginSurface.PLANNING_INTERVIEW
-    assert model.question == "Which auth strategy?"
-    assert model.actor_id == ACTOR
-
-
-def test_emit_decision_opened_step_id_wire_uses_slot_key_fallback(tmp_path: Path) -> None:
-    """When step_id is None, slot_key is used as the wire step_id."""
-    entry = _make_entry("01EEEEEEEEEEEEEEEEEEEEEEEE", step_id=None, slot_key="specify.q1")
-    emit_decision_opened(tmp_path, MISSION_SLUG, decision_id="01EEEEEEEEEEEEEEEEEEEEEEEE", entry=entry, actor=ACTOR)
-    events = _read_events(tmp_path, MISSION_SLUG)
-    payload = events[0]["payload"]
-    assert payload["step_id"] == "specify.q1"
-
-
-# ---------------------------------------------------------------------------
-# Tests: emit_decision_resolved (resolved)
-# ---------------------------------------------------------------------------
-
-
-def test_emit_decision_resolved_writes_resolved_event(tmp_path: Path) -> None:
-    """emit_decision_resolved emits DecisionPointResolved."""
-    entry = _make_entry(
-        "01FFFFFFFFFFFFFFFFFFFFFFFG",
-        status=DecisionStatus.RESOLVED,
-        final_answer="oauth2",
-        resolved_at=datetime(2026, 4, 23, 10, 1, 0, tzinfo=UTC),
-        resolved_by=ACTOR,
-    )
-    lamport = emit_decision_resolved(tmp_path, MISSION_SLUG, decision_id="01FFFFFFFFFFFFFFFFFFFFFFFG", entry=entry, actor=ACTOR)
-    events = _read_events(tmp_path, MISSION_SLUG)
-    assert len(events) == 1
-    assert events[0]["event_type"] == DECISION_POINT_RESOLVED
-    assert lamport == 1
-
-
-def test_emit_decision_resolved_payload_has_final_answer(tmp_path: Path) -> None:
-    """Resolved event payload contains final_answer."""
-    entry = _make_entry(
-        "01GGGGGGGGGGGGGGGGGGGGGGGX",
-        status=DecisionStatus.RESOLVED,
-        final_answer="session",
-        resolved_at=datetime(2026, 4, 23, 10, 2, 0, tzinfo=UTC),
-        resolved_by=ACTOR,
-    )
-    emit_decision_resolved(tmp_path, MISSION_SLUG, decision_id="01GGGGGGGGGGGGGGGGGGGGGGGX", entry=entry, actor=ACTOR)
-    events = _read_events(tmp_path, MISSION_SLUG)
-    payload = events[0]["payload"]
-    assert payload["terminal_outcome"] == "resolved"
-    assert payload["final_answer"] == "session"
-
-
-def test_emit_decision_resolved_payload_roundtrip(tmp_path: Path) -> None:
-    """Resolved payload round-trips through DecisionPointResolvedInterviewPayload."""
-    entry = _make_entry(
-        "01HHHHHHHHHHHHHHHHHHHHHHHX",
-        status=DecisionStatus.RESOLVED,
-        final_answer="oauth2",
-        resolved_at=datetime(2026, 4, 23, 10, 3, 0, tzinfo=UTC),
-        resolved_by=ACTOR,
-    )
-    emit_decision_resolved(tmp_path, MISSION_SLUG, decision_id="01HHHHHHHHHHHHHHHHHHHHHHHX", entry=entry, actor=ACTOR)
-    events = _read_events(tmp_path, MISSION_SLUG)
-    payload_dict = events[0]["payload"]
-    model = DecisionPointResolvedInterviewPayload.model_validate(payload_dict)
-    assert model.terminal_outcome.value == "resolved"
-    assert model.final_answer == "oauth2"
-    assert model.origin_surface == OriginSurface.PLANNING_INTERVIEW
-
-
-# ---------------------------------------------------------------------------
-# Tests: emit_decision_resolved (deferred)
-# ---------------------------------------------------------------------------
-
-
-def test_emit_decision_resolved_deferred_has_rationale(tmp_path: Path) -> None:
-    """Deferred event has no final_answer and rationale is set."""
-    entry = _make_entry(
-        "01IIIIIIIIIIIIIIIIIIIIIIIIX",
-        status=DecisionStatus.DEFERRED,
-        rationale="discuss with team",
-        resolved_at=datetime(2026, 4, 23, 10, 4, 0, tzinfo=UTC),
-        resolved_by=ACTOR,
-    )
-    emit_decision_resolved(tmp_path, MISSION_SLUG, decision_id="01IIIIIIIIIIIIIIIIIIIIIIIIX", entry=entry, actor=ACTOR)
-    events = _read_events(tmp_path, MISSION_SLUG)
-    payload = events[0]["payload"]
-    assert payload["event_type"] if "event_type" in payload else events[0]["event_type"] == DECISION_POINT_RESOLVED
-    assert events[0]["event_type"] == DECISION_POINT_RESOLVED
-    assert payload["terminal_outcome"] == "deferred"
-    assert payload.get("final_answer") is None
-    assert payload["rationale"] == "discuss with team"
-
-
-def test_emit_decision_resolved_deferred_payload_roundtrip(tmp_path: Path) -> None:
-    """Deferred payload validates against Pydantic model."""
-    entry = _make_entry(
-        "01JJJJJJJJJJJJJJJJJJJJJJJX",
-        status=DecisionStatus.DEFERRED,
-        rationale="revisit later",
-        resolved_at=datetime(2026, 4, 23, 10, 5, 0, tzinfo=UTC),
-        resolved_by=ACTOR,
-    )
-    emit_decision_resolved(tmp_path, MISSION_SLUG, decision_id="01JJJJJJJJJJJJJJJJJJJJJJJX", entry=entry, actor=ACTOR)
-    events = _read_events(tmp_path, MISSION_SLUG)
-    payload_dict = events[0]["payload"]
-    model = DecisionPointResolvedInterviewPayload.model_validate(payload_dict)
-    assert model.terminal_outcome.value == "deferred"
-    assert model.final_answer is None
-    assert model.rationale == "revisit later"
-
-
-# ---------------------------------------------------------------------------
-# Tests: fan-out (#324) -- ordering, exact identity, transport-failure
-# ---------------------------------------------------------------------------
-
-
-def test_emit_decision_opened_fanout_sees_the_append_already_durable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Fan-out must run strictly after the local append, never racing it.
-
-    Proven by reading the events file back from *inside* the fake fan-out
-    call: if the append hadn't already completed and been flushed, the file
-    would be empty or missing at that point.
-    """
-    entry = _make_entry("01KAAAAAAAAAAAAAAAAAAAAAAA")
-    seen_lines: list[str] = []
-
-    def fake_fanout(*, envelope: dict, log_path: Path, repo_root: Path | None = None) -> None:
-        seen_lines.extend(log_path.read_text().splitlines())
-
-    monkeypatch.setattr("specify_cli.status.fire_lifecycle_fanout", fake_fanout)
-
-    emit_decision_opened(tmp_path, MISSION_SLUG, decision_id="01KAAAAAAAAAAAAAAAAAAAAAAA", entry=entry, actor=ACTOR)
-
-    assert len(seen_lines) == 1
-    assert json.loads(seen_lines[0])["event_type"] == DECISION_POINT_OPENED
-
-
-def test_emit_decision_opened_fanout_envelope_matches_the_local_event(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The envelope offered to fan-out carries the same identity/kind/payload
-    as the event already durably appended -- no second source of truth."""
-    entry = _make_entry("01KCCCCCCCCCCCCCCCCCCCCCCC")
-    captured: dict = {}
-
-    def fake_fanout(*, envelope: dict, log_path: Path, repo_root: Path | None = None) -> None:
-        captured["envelope"] = envelope
-        captured["log_path"] = log_path
-
-    monkeypatch.setattr("specify_cli.status.fire_lifecycle_fanout", fake_fanout)
-
-    emit_decision_opened(tmp_path, MISSION_SLUG, decision_id="01KCCCCCCCCCCCCCCCCCCCCCCC", entry=entry, actor=ACTOR)
-
-    local_event = _read_events(tmp_path, MISSION_SLUG)[0]
-    envelope = captured["envelope"]
-    assert envelope["event_id"] == local_event["event_id"]
-    assert envelope["event_type"] == DECISION_POINT_OPENED == local_event["event_type"]
-    assert envelope["aggregate_id"] == MISSION_SLUG
-    assert envelope["schema_version"] == DECISIONPOINT_SCHEMA_VERSION
-    assert envelope["timestamp"] == local_event["at"]
-    assert envelope["payload"] == local_event["payload"]
-    assert captured["log_path"] == tmp_path / "kitty-specs" / MISSION_SLUG / "status.events.jsonl"
-
-
-def test_emit_decision_opened_survives_a_fanout_exception(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
-    """A relay/transport failure is logged and dropped -- it can never roll
-    back or otherwise affect the canonical local write that already
-    happened before fan-out was attempted."""
-    entry = _make_entry("01KBBBBBBBBBBBBBBBBBBBBBBB")
-
-    def exploding_fanout(*, envelope: dict, log_path: Path, repo_root: Path | None = None) -> None:
-        raise RuntimeError("relay unreachable")
-
-    monkeypatch.setattr("specify_cli.status.fire_lifecycle_fanout", exploding_fanout)
-    caplog.set_level(logging.WARNING)
-
-    lamport = emit_decision_opened(tmp_path, MISSION_SLUG, decision_id="01KBBBBBBBBBBBBBBBBBBBBBBB", entry=entry, actor=ACTOR)
-
-    assert lamport == 1
-    events = _read_events(tmp_path, MISSION_SLUG)
-    assert len(events) == 1
-    assert events[0]["event_type"] == DECISION_POINT_OPENED
-    assert "Lifecycle fan-out failed" in caplog.text
-
-
-def test_emit_decision_resolved_fanout_envelope_matches_the_local_event(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    entry = _make_entry(
-        "01KDDDDDDDDDDDDDDDDDDDDDDD",
-        status=DecisionStatus.RESOLVED,
-        final_answer="oauth2",
-        resolved_at=datetime(2026, 4, 23, 10, 6, 0, tzinfo=UTC),
-        resolved_by=ACTOR,
-    )
-    captured: dict = {}
-
-    def fake_fanout(*, envelope: dict, log_path: Path, repo_root: Path | None = None) -> None:
-        captured["envelope"] = envelope
-
-    monkeypatch.setattr("specify_cli.status.fire_lifecycle_fanout", fake_fanout)
-
-    emit_decision_resolved(tmp_path, MISSION_SLUG, decision_id="01KDDDDDDDDDDDDDDDDDDDDDDD", entry=entry, actor=ACTOR)
-
-    local_event = _read_events(tmp_path, MISSION_SLUG)[0]
-    envelope = captured["envelope"]
-    assert envelope["event_id"] == local_event["event_id"]
-    assert envelope["event_type"] == DECISION_POINT_RESOLVED == local_event["event_type"]
-    assert envelope["payload"] == local_event["payload"]
-
-
-def test_emit_decision_resolved_survives_a_fanout_exception(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
-    entry = _make_entry(
-        "01KEEEEEEEEEEEEEEEEEEEEEEE",
-        status=DecisionStatus.RESOLVED,
-        final_answer="session",
-        resolved_at=datetime(2026, 4, 23, 10, 7, 0, tzinfo=UTC),
-        resolved_by=ACTOR,
-    )
-
-    def exploding_fanout(*, envelope: dict, log_path: Path, repo_root: Path | None = None) -> None:
-        raise RuntimeError("relay unreachable")
-
-    monkeypatch.setattr("specify_cli.status.fire_lifecycle_fanout", exploding_fanout)
-    caplog.set_level(logging.WARNING)
-
-    lamport = emit_decision_resolved(tmp_path, MISSION_SLUG, decision_id="01KEEEEEEEEEEEEEEEEEEEEEEE", entry=entry, actor=ACTOR)
-
-    assert lamport == 1
-    events = _read_events(tmp_path, MISSION_SLUG)
-    assert len(events) == 1
-    assert events[0]["event_type"] == DECISION_POINT_RESOLVED
-    assert "Lifecycle fan-out failed" in caplog.text
-
-
-# ---------------------------------------------------------------------------
-# Tests: the Mission Type on the wire is the recorded one
-# ---------------------------------------------------------------------------
-
-
-def test_opened_and_resolved_events_carry_the_recorded_mission_type(tmp_path: Path) -> None:
-    """Both events name the Mission's recorded type, never an assumed one."""
-    decision_id = "01TTTTTTTTTTTTTTTTTTTTTTTT"
-    emit_decision_opened(tmp_path, MISSION_SLUG, decision_id=decision_id, entry=_make_entry(decision_id), actor=ACTOR)
-    resolved = _make_entry(
-        decision_id,
-        status=DecisionStatus.RESOLVED,
-        final_answer="oauth2",
-        resolved_at=datetime(2026, 4, 23, 11, 0, 0, tzinfo=UTC),
-        resolved_by=ACTOR,
-    )
-    emit_decision_resolved(tmp_path, MISSION_SLUG, decision_id=decision_id, entry=resolved, actor=ACTOR)
-
-    assert [event["payload"]["mission_type"] for event in _read_events(tmp_path, MISSION_SLUG)] == [RECORDED_TYPE, RECORDED_TYPE]
-
-
-def test_a_mission_with_no_recorded_type_is_refused_and_nothing_is_appended(tmp_path: Path) -> None:
-    """An untyped Mission is refused with its reason; no event is written."""
+def test_a_mission_with_no_recorded_type_is_refused_and_nothing_is_sent(tmp_path: Path, decision_ledger: PredeterminedLedger) -> None:
     meta_path = tmp_path / "kitty-specs" / MISSION_SLUG / "meta.json"
     meta_path.write_text(json.dumps({"mission_id": MISSION_ID, "mission_slug": MISSION_SLUG}), encoding="utf-8")
-    decision_id = "01UUUUUUUUUUUUUUUUUUUUUUUU"
 
     with pytest.raises(DecisionError) as excinfo:
-        emit_decision_opened(tmp_path, MISSION_SLUG, decision_id=decision_id, entry=_make_entry(decision_id), actor=ACTOR)
+        emit_decision_opened(tmp_path, MISSION_SLUG, decision_id=DECISION_ID, entry=_entry(), actor=ACTOR)
 
     assert excinfo.value.code == DecisionErrorCode.MISSION_NOT_FOUND
     assert excinfo.value.details["reason"] == "mission_type_unrecorded"
-    assert _read_events(tmp_path, MISSION_SLUG) == []
+    assert decision_ledger.writes == []

@@ -35,9 +35,27 @@ from specify_cli.decisions.service import DecisionError
 
 import pytest
 
+from tests._support.events_stub import StubbedEvents
+
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 MISSION_SLUG = "test-decision-cli-mission"
-MISSION_ID = "01KTESTCLIMDECISION00001"
+MISSION_ID = "01KTESTC1MDEC1S10N00000000"
+
+
+def _ev(n: int) -> str:
+    """A minted-looking event id the patched emit answers with (``n`` keeps tests apart)."""
+    return f"01KTESTEVENT{n:014d}"
+
+
+@pytest.fixture(autouse=True)
+def _events(stubbed_events: StubbedEvents, monkeypatch: pytest.MonkeyPatch) -> StubbedEvents:  # noqa: F811 -- the imported fixture
+    """The CLI's rows go to the recording stub (by the production address variables), never to bound stand-ins."""
+    from specify_cli.status import ledger_services
+
+    monkeypatch.setattr(ledger_services, "_seams", None)
+    stubbed_events.read.serve_ledger(MISSION_ID)  # the Mission was made by `agent mission create`
+    return stubbed_events
+
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -59,6 +77,9 @@ def _setup_mission(tmp_path: Path) -> Path:
     mission_dir.mkdir(parents=True, exist_ok=True)
     meta = {"mission_id": MISSION_ID, "mission_slug": MISSION_SLUG, "mission_type": "software-dev"}
     (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    from tests._support.mission_definition import record_mission_type
+
+    record_mission_type(mission_dir)
     return mission_dir
 
 
@@ -104,7 +125,7 @@ def _open_decision(
     if dry_run:
         base_args.append("--dry-run")
 
-    with patch("specify_cli.decisions.emit.emit_decision_opened", return_value=1):
+    with patch("specify_cli.decisions.emit.emit_decision_opened", return_value=_ev(1)):
         result = _invoke(base_args, cwd=tmp_path)
 
     assert result.exit_code == 0, f"open failed: {result.output}"
@@ -165,7 +186,7 @@ def test_open_dry_run_no_index_written(tmp_path: Path) -> None:
 
 def test_open_happy_path_exit_0(tmp_path: Path) -> None:
     _setup_mission(tmp_path)
-    with patch("specify_cli.decisions.emit.emit_decision_opened", return_value=42):
+    with patch("specify_cli.decisions.emit.emit_decision_opened", return_value=_ev(42)):
         result = _invoke(
             [
                 "decision",
@@ -188,7 +209,7 @@ def test_open_happy_path_exit_0(tmp_path: Path) -> None:
     data = _parse_open_output(result.output)
     assert data["decision_id"] != "DRY_RUN"
     assert len(data["decision_id"]) == 26
-    assert data["contract"] == "decision_open_v2"
+    assert data["contract"] == "decision_open_v3"
     assert data["idempotent"] is False
     assert data["mission_id"] == MISSION_ID
     assert "artifact_path" in data
@@ -203,9 +224,43 @@ def test_open_happy_path_exit_0(tmp_path: Path) -> None:
     }
 
 
-def test_open_happy_path_event_lamport(tmp_path: Path) -> None:
+def test_open_sends_the_opening_to_the_events_service(tmp_path: Path, _events: StubbedEvents) -> None:
+    """The command sent: one keyed ``DecisionPointOpened`` row for the Mission, its id printed back."""
     _setup_mission(tmp_path)
-    with patch("specify_cli.decisions.emit.emit_decision_opened", return_value=57):
+    result = _invoke(
+        [
+            "decision",
+            "open",
+            "--mission",
+            MISSION_SLUG,
+            "--flow",
+            "plan",
+            "--step-id",
+            "plan.q1",
+            "--input-key",
+            "db",
+            "--question",
+            "Which DB?",
+            "--options",
+            '["pg", "sqlite"]',
+        ],
+        cwd=tmp_path,
+    )
+
+    assert result.exit_code == 0, result.output
+    data = _parse_open_output(result.output)
+    (sent,) = _events.write.writes("mission-rows")
+    row = sent.body["rows"][0]
+    assert sent.path == f"/api/v1/missions/{MISSION_ID}/mission-rows"
+    assert sent.headers["Idempotency-Key"] == f"{MISSION_ID}:{data['decision_id']}:DecisionPointOpened"
+    assert (row["event_type"], row["mission_id"]) == ("DecisionPointOpened", MISSION_ID)
+    assert row["payload"]["origin_flow"] == "plan" and row["payload"]["options"] == ["pg", "sqlite"]
+    assert data["event_id"]
+
+
+def test_open_happy_path_event_id(tmp_path: Path) -> None:
+    _setup_mission(tmp_path)
+    with patch("specify_cli.decisions.emit.emit_decision_opened", return_value=_ev(57)):
         result = _invoke(
             [
                 "decision",
@@ -228,7 +283,7 @@ def test_open_happy_path_event_lamport(tmp_path: Path) -> None:
 
     assert result.exit_code == 0
     data = _parse_open_output(result.output)
-    assert data["event_lamport"] == 57
+    assert data["event_id"] == _ev(57)
 
 
 # ---------------------------------------------------------------------------
@@ -305,7 +360,7 @@ def test_resolve_happy_path(tmp_path: Path) -> None:
     _setup_mission(tmp_path)
     decision_id = _open_decision(tmp_path)
 
-    with patch("specify_cli.decisions.emit.emit_decision_resolved", return_value=10):
+    with patch("specify_cli.decisions.emit.emit_decision_resolved", return_value=_ev(10)):
         result = _invoke(
             [
                 "decision",
@@ -336,7 +391,7 @@ def test_resolve_with_other_answer(tmp_path: Path) -> None:
     _setup_mission(tmp_path)
     decision_id = _open_decision(tmp_path, input_key="fav_color")
 
-    with patch("specify_cli.decisions.emit.emit_decision_resolved", return_value=11):
+    with patch("specify_cli.decisions.emit.emit_decision_resolved", return_value=_ev(11)):
         result = _invoke(
             [
                 "decision",
@@ -371,7 +426,7 @@ def test_defer_happy_path(tmp_path: Path) -> None:
     _setup_mission(tmp_path)
     decision_id = _open_decision(tmp_path, input_key="arch_choice")
 
-    with patch("specify_cli.decisions.emit.emit_decision_resolved", return_value=20):
+    with patch("specify_cli.decisions.emit.emit_decision_resolved", return_value=_ev(20)):
         result = _invoke(
             [
                 "decision",
@@ -401,7 +456,7 @@ def test_cancel_happy_path(tmp_path: Path) -> None:
     _setup_mission(tmp_path)
     decision_id = _open_decision(tmp_path, input_key="feature_x")
 
-    with patch("specify_cli.decisions.emit.emit_decision_resolved", return_value=30):
+    with patch("specify_cli.decisions.emit.emit_decision_resolved", return_value=_ev(30)):
         result = _invoke(
             [
                 "decision",
@@ -451,7 +506,7 @@ def test_verify_drift_exits_1(tmp_path: Path) -> None:
 
     # Create a deferred decision (no inline marker) → DEFERRED_WITHOUT_MARKER
     decision_id = _open_decision(tmp_path, input_key="orphan_q")
-    with patch("specify_cli.decisions.emit.emit_decision_resolved", return_value=5):
+    with patch("specify_cli.decisions.emit.emit_decision_resolved", return_value=_ev(5)):
         _invoke(
             [
                 "decision",
@@ -609,7 +664,7 @@ def test_cancel_empty_rationale_exits_1(tmp_path: Path) -> None:
 
 def test_open_idempotent_second_call(tmp_path: Path) -> None:
     _setup_mission(tmp_path)
-    with patch("specify_cli.decisions.emit.emit_decision_opened", return_value=1):
+    with patch("specify_cli.decisions.emit.emit_decision_opened", return_value=_ev(1)):
         result1 = _invoke(
             [
                 "decision",
@@ -656,7 +711,7 @@ def test_open_idempotent_second_call(tmp_path: Path) -> None:
 
 def test_open_idempotent_single_json_uses_persisted_decision_id(tmp_path: Path) -> None:
     _setup_mission(tmp_path)
-    with patch("specify_cli.decisions.emit.emit_decision_opened", return_value=1):
+    with patch("specify_cli.decisions.emit.emit_decision_opened", return_value=_ev(1)):
         result1 = _invoke(
             [
                 "decision",
@@ -699,7 +754,7 @@ def test_open_idempotent_single_json_uses_persisted_decision_id(tmp_path: Path) 
     second_response = _parse_open_output(result2.output)
     assert second_response["idempotent"] is True
     assert second_response["decision_id"] == first_response["decision_id"]
-    assert second_response["contract"] == "decision_open_v2"
+    assert second_response["contract"] == "decision_open_v3"
 
 
 # ---------------------------------------------------------------------------
@@ -711,7 +766,7 @@ def test_resolve_dry_run(tmp_path: Path) -> None:
     _setup_mission(tmp_path)
     fake_id = "01FAKE00000000000000000003"
 
-    with patch("specify_cli.decisions.emit.emit_decision_resolved", return_value=1):
+    with patch("specify_cli.decisions.emit.emit_decision_resolved", return_value=_ev(1)):
         result = _invoke(
             [
                 "decision",
@@ -776,7 +831,7 @@ def test_open_mission_path_traversal_rejected(tmp_path: Path) -> None:
 def test_open_emits_single_parseable_json_object(tmp_path: Path) -> None:
     """FR-003: decision open stdout is one stable machine JSON object."""
     _setup_mission(tmp_path)
-    with patch("specify_cli.decisions.emit.emit_decision_opened", return_value=1):
+    with patch("specify_cli.decisions.emit.emit_decision_opened", return_value=_ev(1)):
         result = _invoke(
             [
                 "decision",
@@ -801,7 +856,7 @@ def test_open_emits_single_parseable_json_object(tmp_path: Path) -> None:
 
     payload = json.loads(result.output)
     assert len(payload["decision_id"]) == 26, "decision_id must be a ULID"
-    assert payload["contract"] == "decision_open_v2"
+    assert payload["contract"] == "decision_open_v3"
     assert payload["recovery"]["idempotency_key"]["step_id"] == "fr003-step"
 
 
@@ -882,7 +937,7 @@ def test_list_status_filter_and_resolved_fields(tmp_path: Path) -> None:
     resolved_id = _open_decision(tmp_path, input_key="team_size")
     _open_decision(tmp_path, input_key="fav_color", step_id=None, slot_key="slot-1")
 
-    with patch("specify_cli.decisions.emit.emit_decision_resolved", return_value=7):
+    with patch("specify_cli.decisions.emit.emit_decision_resolved", return_value=_ev(7)):
         result = _invoke(
             [
                 "decision",
@@ -1100,60 +1155,6 @@ def test_cancel_corrupt_index_exits_1_no_traceback(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# #2899 landing squad (MAJOR) — a corrupt status.events.jsonl reached from
-# ``decision open``'s idempotent re-open repair path must present as a
-# structured diagnostic, NOT regress to the global hook's plain-text line.
-# WP07 changed ``_opened_event_exists`` to raise DecisionEventLogReadError
-# (not DecisionError); the CLI cmd_open catcher was not updated with it
-# (whack-a-field, sibling to the corrupt-index handling directly above).
-# ---------------------------------------------------------------------------
-
-
-def test_open_corrupt_events_log_exits_1_structured_no_traceback(tmp_path: Path) -> None:
-    """#2899: ``decision open`` re-open with a corrupt status.events.jsonl.
-
-    First open mints the index entry (idempotent re-open then hits
-    ``_repair_missing_opened_event`` → ``_opened_event_exists``, which reads
-    status.events.jsonl). With that file corrupt, the read fails closed with
-    DecisionEventLogReadError; the CLI must present it as a structured
-    ``{code, error, details}`` diagnostic (parity with the corrupt-index
-    handler on the same command), never a plain ``Error:`` line or traceback.
-    """
-    mission_dir = _setup_mission(tmp_path)
-    _open_decision(tmp_path, input_key="team_size", step_id="step-1")
-
-    events_file = mission_dir / "status.events.jsonl"
-    events_file.write_bytes(_MALFORMED_JSON)
-
-    with patch("specify_cli.decisions.emit.emit_decision_opened", return_value=1):
-        result = _invoke(
-            [
-                "decision",
-                "open",
-                "--mission",
-                MISSION_SLUG,
-                "--flow",
-                "specify",
-                "--step-id",
-                "step-1",
-                "--input-key",
-                "team_size",
-                "--question",
-                "How large is the team?",
-            ],
-            cwd=tmp_path,
-        )
-
-    assert result.exit_code == 1
-    assert result.exception is None or isinstance(result.exception, SystemExit)
-    assert "Traceback (most recent call last)" not in result.output
-    assert "Traceback (most recent call last)" not in result.stderr
-    payload = json.loads(result.stderr)
-    assert payload["code"] == "DESIGN_STATUS_EVENT_LOG_UNREADABLE"
-    assert payload["details"]["events_path"] == str(events_file)
-
-
-# ---------------------------------------------------------------------------
 # #5681 — interrupted resolve/defer/cancel: the retry repairs the missing
 # terminal event, and an unreadable event log is a structured diagnostic.
 # ---------------------------------------------------------------------------
@@ -1183,30 +1184,9 @@ def _tree_bytes(root: Path) -> dict[str, bytes]:
 
 
 @pytest.mark.parametrize("verb", ["resolve", "defer", "cancel"])
-def test_terminal_retry_with_corrupt_events_log_exits_1_structured(tmp_path: Path, verb: str) -> None:
-    """#5681 FR-012: the terminal retry reads the log; a corrupt log is structured, nothing written."""
-    mission_dir = _setup_mission(tmp_path)
-    decision_id = _open_decision(tmp_path)
-    _interrupt_terminal(tmp_path, verb, decision_id)
-    events_file = mission_dir / "status.events.jsonl"
-    events_file.write_bytes(_MALFORMED_JSON)
-    before = _tree_bytes(mission_dir)
-
-    result = _invoke(_terminal_args(verb, decision_id), cwd=tmp_path)
-
-    assert result.exit_code == 1
-    assert result.exception is None or isinstance(result.exception, SystemExit)
-    assert "Traceback (most recent call last)" not in result.output
-    payload = json.loads(result.stderr)
-    assert payload["code"] == "DESIGN_STATUS_EVENT_LOG_UNREADABLE"
-    assert payload["details"]["events_path"] == str(events_file)
-    assert _tree_bytes(mission_dir) == before
-
-
-@pytest.mark.parametrize("verb", ["resolve", "defer", "cancel"])
-def test_terminal_retry_repairs_missing_event_via_cli(tmp_path: Path, verb: str) -> None:
-    """#5681: the CLI retry of an interrupted terminal call writes the event and reports its lamport."""
-    mission_dir = _setup_mission(tmp_path)
+def test_terminal_retry_sends_the_close_via_cli(tmp_path: Path, verb: str, _events: StubbedEvents) -> None:
+    """#5681: the CLI retry of an interrupted terminal call sends the close as its keyed write and reports its id."""
+    _setup_mission(tmp_path)
     decision_id = _open_decision(tmp_path)
     _interrupt_terminal(tmp_path, verb, decision_id)
 
@@ -1215,9 +1195,15 @@ def test_terminal_retry_repairs_missing_event_via_cli(tmp_path: Path, verb: str)
     assert result.exit_code == 0, result.output
     data = json.loads(result.output)
     assert data["idempotent"] is True
-    assert isinstance(data["event_lamport"], int)
-    events = (mission_dir / "status.events.jsonl").read_text(encoding="utf-8")
-    assert events.count("DecisionPointResolved") == 1
+    assert data["event_id"]
+    row_type = {"resolve": "DecisionPointResolved", "defer": "DecisionPointDeferred", "cancel": "DecisionPointCanceled"}[verb]
+    closes = [w for w in _events.write.writes("mission-rows") if w.body["rows"][0]["event_type"] == row_type]
+    assert len(closes) == 1
+    (close,) = closes
+    assert close.path == f"/api/v1/missions/{MISSION_ID}/mission-rows"
+    assert close.headers["Idempotency-Key"] == f"{MISSION_ID}:{decision_id}:{row_type}"
+    assert close.headers["Sent-At"] and close.headers["Spec-Kitty-Write-Protocol"]
+    assert close.body["rows"][0]["payload"]["decision_point_id"] == decision_id
 
 
 # ---------------------------------------------------------------------------
@@ -1247,3 +1233,75 @@ def test_terminal_lock_timeout_exits_1_structured(tmp_path: Path, monkeypatch: p
     assert payload["details"]["lock_path"] == str(lock_path)
     assert "retry" in payload["error"].lower()
     assert _tree_bytes(mission_dir / "decisions") == before
+
+
+# ---------------------------------------------------------------------------
+# A write the Events service refuses (WP15)
+# ---------------------------------------------------------------------------
+
+
+def test_a_refused_row_write_leaves_the_decision_open_and_the_retry_sends_the_same_rows(tmp_path: Path, _events: StubbedEvents) -> None:
+    """A refused write is a structured failure that moves nothing; the retry sends the very same keyed rows."""
+    mission_dir = _setup_mission(tmp_path)
+    decision_id = _open_decision(tmp_path)
+    index_before = _store.index_path(mission_dir).read_bytes()
+    _events.write.refuse("mission-rows", 409, "TRANSITION_REJECTED", reason="stale_previous_event")
+
+    refused = _invoke(_terminal_args("resolve", decision_id), cwd=tmp_path)
+
+    assert refused.exit_code == 1
+    payload = json.loads(refused.stderr)
+    assert payload["code"] == "MISSION_ROW_MOVED", "the write client's refusal is surfaced by its own name"
+    assert _store.index_path(mission_dir).read_bytes() == index_before, "a refused write must not move the index"
+    refused_keys = [w.headers["Idempotency-Key"] for w in _events.write.writes("mission-rows")]
+
+    _events.write.refusals.pop("mission-rows")
+    retried = _invoke(_terminal_args("resolve", decision_id), cwd=tmp_path)
+
+    assert retried.exit_code == 0, retried.output
+    keys = [w.headers["Idempotency-Key"] for w in _events.write.writes("mission-rows")]
+    assert keys[: len(refused_keys)] == refused_keys
+    assert keys[len(refused_keys) :] == [f"{MISSION_ID}:{decision_id}:DecisionPointOpened", f"{MISSION_ID}:{decision_id}:DecisionPointResolved"]
+
+
+def test_a_decision_on_a_mission_without_a_ledger_is_refused_by_name(tmp_path: Path, _events: StubbedEvents) -> None:
+    """FR-004: only `agent mission create` starts a ledger, so a Mission made before Events 13 has none.
+
+    ``decision open`` refuses ``MISSION_LEDGER_NOT_FOUND`` as a structured diagnostic naming both routes,
+    sends no row, and leaves no traceback.
+    """
+    _setup_mission(tmp_path)
+    _events.read.served.clear()  # this Mission's ledger was never started
+
+    result = _invoke(
+        ["decision", "open", "--mission", MISSION_SLUG, "--flow", "specify", "--step-id", "s1", "--input-key", "k", "--question", "Q?"],
+        cwd=tmp_path,
+    )
+
+    assert result.exit_code == 1
+    assert "Traceback" not in result.output + result.stderr
+    payload = json.loads(result.stderr)
+    assert payload["code"] == "MISSION_LEDGER_NOT_FOUND"
+    assert "agent mission create" in payload["error"] and "12.x" in payload["error"] and "kitty-events/" in payload["error"]
+    assert _events.write.writes("mission-rows") == []
+    decisions_dir = tmp_path / "kitty-specs" / MISSION_SLUG / "decisions"
+    assert not (decisions_dir / "index.json").exists(), "a refused open must not leave a local decision behind"
+    assert not list(decisions_dir.glob("DM-*.md"))
+
+
+@pytest.mark.parametrize("verb", ["resolve", "defer", "cancel"])
+def test_closing_a_decision_on_a_mission_without_a_ledger_moves_nothing(tmp_path: Path, _events: StubbedEvents, verb: str) -> None:
+    """An earlier Core's decision may record no opener, so no opening is re-sent first; the close is still refused before the index moves."""
+    _setup_mission(tmp_path)
+    decision_id = _open_decision(tmp_path)
+    mission_dir = tmp_path / "kitty-specs" / MISSION_SLUG
+    index = _store.load_index(mission_dir)
+    _store.save_index(mission_dir, index.model_copy(update={"entries": tuple(e.model_copy(update={"opened_by": None}) for e in index.entries)}))
+    before = _store.index_path(mission_dir).read_bytes()
+    _events.read.served.clear()  # this Mission's ledger was never started
+
+    result = _invoke(_terminal_args(verb, decision_id), cwd=tmp_path)
+
+    assert result.exit_code == 1
+    assert json.loads(result.stderr)["code"] == "MISSION_LEDGER_NOT_FOUND"
+    assert _store.index_path(mission_dir).read_bytes() == before

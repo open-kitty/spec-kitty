@@ -9,16 +9,18 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
 
 import pytest
 
 from specify_cli.decisions.models import DecisionError, DecisionErrorCode, OriginFlow
 from specify_cli.decisions.service import open_decision
+from tests._support.decision_rows import sent_decision_rows
+from tests._support.ledger_harness import PredeterminedLedger
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.unit]
 
-MISSION_ID = "01KTEST_MISSION_ID_000009"
+MISSION_ID = "01KTESTM1SS10N1D0000000009"
 MISSION_SLUG = "decision-type-mission"
 
 
@@ -33,8 +35,8 @@ def _setup(repo_root: Path, **extra: str) -> None:
     (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
 
 
-def _open(repo_root: Path) -> None:
-    open_decision(
+def _open(repo_root: Path) -> str:
+    return open_decision(
         repo_root,
         MISSION_SLUG,
         origin_flow=OriginFlow.SPECIFY,
@@ -43,22 +45,22 @@ def _open(repo_root: Path) -> None:
         question="Which scope?",
         options=("narrow", "wide"),
         actor="alice",
-    )
+    ).decision_id
 
 
-def _events(repo_root: Path) -> list[dict[str, Any]]:
-    path = _mission_dir(repo_root) / "status.events.jsonl"
-    if not path.exists():
-        return []
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+@pytest.fixture(autouse=True)
+def _ledger(decision_ledger: PredeterminedLedger) -> None:
+    """The Mission was made by `agent mission create`: its ledger exists."""
+    decision_ledger.started(MISSION_ID)
 
 
-def test_a_research_missions_opened_event_says_research(tmp_path: Path) -> None:
+def test_a_research_missions_opened_event_says_research(tmp_path: Path, decision_ledger: PredeterminedLedger) -> None:
     _setup(tmp_path, mission_type="research")
+    record_mission_type(_mission_dir(tmp_path), "research")
 
     _open(tmp_path)
 
-    assert [event["payload"]["mission_type"] for event in _events(tmp_path)] == ["research"]
+    assert [row.payload["mission_type"] for row in sent_decision_rows(decision_ledger)] == ["research"]
 
 
 def test_a_mission_with_no_recorded_type_is_refused_before_anything_is_written(tmp_path: Path) -> None:
@@ -72,14 +74,14 @@ def test_a_mission_with_no_recorded_type_is_refused_before_anything_is_written(t
     assert sorted(path.name for path in _mission_dir(tmp_path).iterdir()) == ["meta.json"]
 
 
-def test_resolving_in_a_mission_that_records_no_type_is_refused_before_the_index_moves(tmp_path: Path) -> None:
-    """A legacy Mission with an open decision: resolve refuses before the index or the log change."""
+def test_resolving_in_a_mission_that_records_no_type_is_refused_before_the_index_moves(tmp_path: Path, decision_ledger: PredeterminedLedger) -> None:
+    """A legacy Mission with an open decision: resolve refuses before the index moves or a row is sent."""
     from specify_cli.decisions.service import resolve_decision
     from specify_cli.decisions.store import index_path
 
     _setup(tmp_path, mission_type="software-dev")
-    _open(tmp_path)
-    decision_id = _events(tmp_path)[0]["payload"]["decision_point_id"]
+    record_mission_type(_mission_dir(tmp_path))
+    decision_id = _open(tmp_path)
     _setup(tmp_path)  # the type disappears from meta.json
     index_before = index_path(_mission_dir(tmp_path)).read_bytes()
 
@@ -88,7 +90,7 @@ def test_resolving_in_a_mission_that_records_no_type_is_refused_before_the_index
 
     assert excinfo.value.details["reason"] == "mission_type_unrecorded"
     assert index_path(_mission_dir(tmp_path)).read_bytes() == index_before
-    assert [event["event_type"] for event in _events(tmp_path)] == ["DecisionPointOpened"]
+    assert [row.event_type for row in sent_decision_rows(decision_ledger)] == ["DecisionPointOpened"]
 
 
 def test_a_dry_run_resolve_refuses_an_untyped_mission_as_the_real_run_does(tmp_path: Path) -> None:
@@ -96,8 +98,8 @@ def test_a_dry_run_resolve_refuses_an_untyped_mission_as_the_real_run_does(tmp_p
     from specify_cli.decisions.service import resolve_decision
 
     _setup(tmp_path, mission_type="software-dev")
-    _open(tmp_path)
-    decision_id = _events(tmp_path)[0]["payload"]["decision_point_id"]
+    record_mission_type(_mission_dir(tmp_path))
+    decision_id = _open(tmp_path)
     _setup(tmp_path)
 
     with pytest.raises(DecisionError) as excinfo:

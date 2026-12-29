@@ -16,8 +16,9 @@ Before consolidation it asserts the single-home invariant:
 
 * SC-001 -- zero COORD-classified paths committed on the target in
   ``creation_base..target``;
-* SC-002 / NFR-002 -- exactly one status log on disk, carrying every decision
-  event, with a logical clock that never restarts and no duplicate event id.
+* SC-002 / NFR-002 -- exactly one status log on disk, with no duplicate event id.
+  (Decision rows are written to the Mission's Events ledger since WP15, so they are
+  not in this log; the one-ledger, receipt-ordered guarantee is the service's.)
 
 Consolidation must then succeed with no ``TARGET_BRANCH_CONTENT_CONFLICT``.
 
@@ -26,12 +27,6 @@ clean, ``doctor decisions`` ledger state ``primary``, every decision id found),
 and the decision ledger (PRIMARY partition) is committed at the ``spec-commit``
 commit point.
 
-On the "logical clock": status-log rows do not persist a clock field. The clock the
-decision commands report (``event_lamport``) is the 1-based append position of the
-event in the one status log (``decisions/emit.py``: "Lamport proxy"). Asserting that
-the reported value equals the event's position in the single log is therefore the
-non-vacuous form of "the clock never restarts": a second log, a split stream or a
-re-ordered projection all break the equality.
 """
 
 from __future__ import annotations
@@ -46,11 +41,12 @@ from pathlib import Path
 from typing import Any, Literal
 
 import pytest
-from spec_kitty_events.decisionpoint import DECISION_POINT_OPENED, DECISION_POINT_RESOLVED
 
 from mission_runtime import MissionTopology
 from mission_runtime.artifacts import kind_for_mission_file, kind_is_coordination_residue
 from specify_cli.consolidation.forecast import TARGET_BRANCH_CONTENT_CONFLICT
+from specify_cli.services.launch_protocol import API_PREFIX
+from tests._support.events_stub import EventsStub, StubbedEvents, stubbed_events  # noqa: F401 -- pytest fixture re-export
 from tests._factories.coord_mission import CoordMission, event_ids, index_entry_ids, make_coord_mission
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -197,24 +193,6 @@ def _assert_unique_event_ids(rows: Sequence[Mapping[str, Any]], where: str) -> N
     assert not duplicates, f"duplicate event ids in {where}: {duplicates}"
 
 
-def _decision_position(rows: Sequence[Mapping[str, Any]], decision_id: str, event_type: str) -> list[int]:
-    return [
-        index + 1 for index, row in enumerate(rows) if row.get("event_type") == event_type and (row.get("payload") or {}).get("decision_point_id") == decision_id
-    ]
-
-
-def _assert_clock_matches_log(rows: Sequence[Mapping[str, Any]], clock: Sequence[tuple[str, str, int]], where: str) -> None:
-    """The reported clock strictly increases and equals each event's position in *rows*."""
-    values = [value for _, _, value in clock]
-    assert len(values) == len({*values}) and values == sorted(values), f"clock is not strictly increasing: {values}"
-    for decision_id, event_type, value in clock:
-        positions = _decision_position(rows, decision_id, event_type)
-        assert positions == [value], (
-            f"{event_type} {decision_id}: reported clock {value}, position(s) in {where}: {positions} -- "
-            "the clock restarted, the stream forked, or the event is missing"
-        )
-
-
 # ---------------------------------------------------------------------------
 # The driven Mission
 # ---------------------------------------------------------------------------
@@ -224,7 +202,6 @@ def _assert_clock_matches_log(rows: Sequence[Mapping[str, Any]], clock: Sequence
 class _Run:
     mission: CoordMission
     decision_ids: list[str] = field(default_factory=list)
-    clock: list[tuple[str, str, int]] = field(default_factory=list)
     moved_base_sha: str | None = None
 
     @property
@@ -256,12 +233,6 @@ class _Run:
         return self.mission.coord_mission_dir / _STATUS_LOG
 
 
-def _clock_value(payload: Mapping[str, Any]) -> int:
-    value = payload.get("event_lamport")
-    assert isinstance(value, int) and value > 0, f"decision command reported no clock: {payload}"
-    return value
-
-
 def _decision_open(run: _Run, slot: str) -> str:
     payload = _json_payload(
         _cli(
@@ -271,13 +242,13 @@ def _decision_open(run: _Run, slot: str) -> str:
     )  # fmt: skip
     decision_id = str(payload["decision_id"])
     run.decision_ids.append(decision_id)
-    run.clock.append((decision_id, DECISION_POINT_OPENED, _clock_value(payload)))
+    assert payload["event_id"], payload
     return decision_id
 
 
 def _decision_resolve(run: _Run, decision_id: str) -> None:
     payload = _json_payload(_cli(run.repo, "agent", "decision", "resolve", decision_id, "--mission", run.handle, "--final-answer", "yes", "--json"))
-    run.clock.append((decision_id, DECISION_POINT_RESOLVED, _clock_value(payload)))
+    assert payload["event_id"], payload
 
 
 def _ledger_files(run: _Run) -> list[str]:
@@ -395,15 +366,30 @@ def _accept_commits_uncommitted_ledger(run: _Run) -> None:
     _assert_ledger_committed_at_tip(run, [f"{run.rel}/{_LEDGER_INDEX}", f"{run.rel}/decisions/DM-{decision_id}.md"])
 
 
-def _assert_fresh_clone_durable(run: _Run, name: str) -> None:
-    """T119: a fresh clone carries the whole decision ledger, and the decision commands read it clean."""
+#: The query ``doctor decisions`` reads a Mission's decision rows with (the four decision row types, in record order).
+_DECISION_HISTORY_QUERY = "&".join(
+    [*(f"eventType={t}" for t in ("DecisionPointOpened", "DecisionPointResolved", "DecisionPointDeferred", "DecisionPointCanceled")), "order=asc", "limit=500"]
+)
+
+
+def _assert_fresh_clone_durable(run: _Run, name: str, read: EventsStub) -> None:
+    """T119: a fresh clone carries the whole decision ledger, and the decision commands read it clean.
+
+    ``doctor decisions`` reads the Mission's decision rows; for that call only, none are served (the stub never
+    answers reads from what was sent): this leg judges where the ledger lives and what the index holds.
+    """
     clone = run.repo.parent / name
     subprocess.run(["git", "clone", "-q", str(run.repo), str(clone)], check=True, capture_output=True)
     verify = _json_payload(_cli(clone, "agent", "decision", "verify", "--mission", run.handle, "--json"))
     assert verify["status"] == "clean" and verify["findings"] == [], verify
-    doctor = _json_payload(_cli(clone, "doctor", "decisions", "--mission", run.handle, "--json"))
+    mission_id = json.loads((run.repo / run.rel / "meta.json").read_text(encoding="utf-8"))["mission_id"]
+    history = f"{API_PREFIX}/missions/{mission_id}/history?{_DECISION_HISTORY_QUERY}"
+    read.serve(history, {"missionId": mission_id, "rows": [], "anomalies": [], "next": None})
+    try:
+        doctor = _json_payload(_cli(clone, "doctor", "decisions", "--mission", run.handle, "--json"))
+    finally:
+        read.served.pop(history)
     assert doctor["ledger"]["state"] == "primary", doctor["ledger"]
-    assert doctor["forked"] is False
     expected = set(run.decision_ids)
     assert expected <= set(doctor["index_decision_ids"]), (expected, doctor["index_decision_ids"])
     assert expected <= index_entry_ids(clone / run.rel / _LEDGER_INDEX)
@@ -434,10 +420,6 @@ def _assert_single_home(run: _Run) -> None:
     rows = [json.loads(line) for line in run.coord_log.read_text(encoding="utf-8").splitlines() if line.strip()]
     _assert_unique_event_ids(rows, "the coordination status log")
     assert len(event_ids(run.coord_log)) == len(rows)
-    for decision_id in run.decision_ids:  # every decision is present in the one log
-        assert _decision_position(rows, decision_id, DECISION_POINT_OPENED), f"{decision_id} not in the status log"
-    _assert_clock_matches_log(rows, run.clock, "the coordination status log")
-    assert len(rows) >= max(value for _, _, value in run.clock), "the log is shorter than the reported clock"
 
 
 def _consolidate(run: _Run) -> str:
@@ -461,7 +443,6 @@ def _assert_consolidated(run: _Run) -> None:
 
     rows = _show_rows(run.repo, run.target, rel_log)
     _assert_unique_event_ids(rows, f"{run.target}:{rel_log}")
-    _assert_clock_matches_log(rows, run.clock, f"{run.target}:{rel_log}")
     assert set(run.decision_ids) <= index_entry_ids((run.repo, run.target, f"{run.rel}/{_LEDGER_INDEX}"))
 
 
@@ -470,20 +451,25 @@ def _assert_consolidated(run: _Run) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_coord_single_home_workflow(tmp_path: Path, shape: _Shape, base_mode: str) -> None:
-    """FR-015: a coordination Mission keeps ONE home for its artifacts from create to consolidate."""
+def test_coord_single_home_workflow(tmp_path: Path, shape: _Shape, base_mode: str, stubbed_events: StubbedEvents) -> None:  # noqa: F811
+    """FR-015: a coordination Mission keeps ONE home for its artifacts from create to consolidate.
+
+    The CLI children reach the recording stub through the production address variables.
+    """
     mission = make_coord_mission(tmp_path, shape.topology, via=shape.via, slug="e2e")
     run = _Run(mission)
+    mission_id = json.loads((mission.root_mission_dir / "meta.json").read_text(encoding="utf-8"))["mission_id"]
+    stubbed_events.read.serve_ledger(mission_id)
     (run.repo / ".git" / "info" / "exclude").write_text(".worktrees/\n.kittify/derived/\n.kittify/workspaces/\n*.lock\n")
 
     _plant_batch_one(run)
-    _assert_fresh_clone_durable(run, "fresh-clone-batch-one")
+    _assert_fresh_clone_durable(run, "fresh-clone-batch-one", stubbed_events.read)
     _plan_and_tasks(run)
     _implement_wp01(run)
     if base_mode == "moved_merge_base":
         _move_merge_base(run)
     _decide_mid_flight(run)
-    _assert_fresh_clone_durable(run, "fresh-clone-mid-flight")
+    _assert_fresh_clone_durable(run, "fresh-clone-mid-flight", stubbed_events.read)
     _approve_wp01(run)
     _accept_commits_uncommitted_ledger(run)
 
@@ -558,34 +544,3 @@ def test_duplicate_event_id_is_detected() -> None:
     _assert_unique_event_ids(rows[:2], "unique")
     with pytest.raises(AssertionError, match="duplicate event ids"):
         _assert_unique_event_ids(rows, "duplicated")
-
-
-def _decision_row(decision_id: str, event_type: str) -> dict[str, Any]:
-    return {"event_type": event_type, "payload": {"decision_point_id": decision_id}}
-
-
-def test_clock_check_accepts_a_log_position_clock_and_rejects_a_restart() -> None:
-    rows: list[dict[str, Any]] = [
-        {"event_type": "MissionCreated"},
-        _decision_row("D1", DECISION_POINT_OPENED),
-        _decision_row("D1", DECISION_POINT_RESOLVED),
-        {"event_type": "other"},
-        _decision_row("D2", DECISION_POINT_OPENED),
-    ]
-    good = [("D1", DECISION_POINT_OPENED, 2), ("D1", DECISION_POINT_RESOLVED, 3), ("D2", DECISION_POINT_OPENED, 5)]
-    _assert_clock_matches_log(rows, good, "fixture")
-    restarted = [("D1", DECISION_POINT_OPENED, 2), ("D1", DECISION_POINT_RESOLVED, 3), ("D2", DECISION_POINT_OPENED, 1)]
-    with pytest.raises(AssertionError, match="not strictly increasing"):
-        _assert_clock_matches_log(rows, restarted, "fixture")
-    forked = [("D1", DECISION_POINT_OPENED, 1)]  # a clock counted in a different log than the one read
-    with pytest.raises(AssertionError, match="clock restarted"):
-        _assert_clock_matches_log(rows, forked, "fixture")
-    with pytest.raises(AssertionError, match="clock restarted"):
-        _assert_clock_matches_log(rows[:1], good[:1], "fixture")  # the decision event is absent from the log
-
-
-def test_clock_value_requires_a_reported_clock() -> None:
-    assert _clock_value({"event_lamport": 7}) == 7
-    for bad in ({}, {"event_lamport": None}, {"event_lamport": 0}):
-        with pytest.raises(AssertionError, match="reported no clock"):
-            _clock_value(bad)

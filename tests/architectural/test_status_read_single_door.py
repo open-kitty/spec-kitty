@@ -201,7 +201,6 @@ LEGACY_READ_ALLOWLIST: dict[str, str] = {
     "src/mission_runtime/resolution.py::_resolve_status_surface_dir::resolve_status_surface": _SEAM_ARM,
     "src/specify_cli/acceptance/__init__.py::_status_read_feature_dir::read_dir(STATUS_STATE)": _PATH_CONSUMER,
     "src/specify_cli/agent_utils/status.py::build_kanban_status::read_dir(STATUS_STATE)": _PATH_CONSUMER,
-    "src/specify_cli/cli/commands/_decisions_doctor.py::_mission_dir::read_dir(STATUS_STATE)": _DOCTOR,
     "src/specify_cli/cli/commands/agent/mission_check_prerequisites.py::_status_events_log_path::read_dir(STATUS_STATE)": _DOCTOR,
     "src/specify_cli/cli/commands/agent/mission_finalize_lanes.py::_missing_status_surface_cause::read_dir(STATUS_STATE)": _DOCTOR,
     "src/specify_cli/cli/commands/agent/mission_finalize_planning_pin.py::_resolve_status_read_dir::read_dir(STATUS_STATE)": _PIN,

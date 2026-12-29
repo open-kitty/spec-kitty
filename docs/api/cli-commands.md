@@ -77,18 +77,16 @@ record is the 2026-10-01 amendment of
   [`agent-subcommands.md`](agent-subcommands.md)) materializes and seeds the coordination
   worktree for a coordination-routed Mission and commits the creation records there; the
   target branch receives no coordination record.
-- **`spec-kitty doctor decisions`** also reports forks. The decision ledger is a PRIMARY
-  partition kind, while its events live on the coordination surface. A ledger that exists only
-  on the coordination branch is reported as `DECISION_LEDGER_ONLY_ON_COORDINATION`, and two
-  logs that disagree as `DECISION_LOG_FORKED`. `--repair` copies a coordination-only ledger
-  into the PRIMARY partition without committing (commit it with `spec-commit` or `accept`),
-  and **exits 1 on a fork without dropping any entry**. `--repair` keeps an index entry whose
-  event exists on either surface; an entry with no event on any surface is still dropped.
-- **Fresh clone.** The coordination status log is not part of a fresh clone, so on one,
-  `doctor decisions` reports `clean: false` with `orphaned_in_index` entries: the index is
-  there, its events are not. Restore the coordination log before using `--repair`, because
-  `--repair` drops a genuine orphan. `agent decision verify` on the same clone is not
-  reported as forked, finds every opened decision id, and reports `ledger.state == "primary"`.
+- **`spec-kitty doctor decisions`** also reports where the decision ledger lives. The ledger is
+  a PRIMARY partition kind, and its rows are the Mission's Events ledger. A ledger that exists
+  only on the coordination branch is reported as `DECISION_LEDGER_ONLY_ON_COORDINATION`, and
+  `--repair` copies it into the PRIMARY partition without committing (commit it with
+  `spec-commit` or `accept`).
+- **No ledger.** Only `agent mission create` starts a Mission's Events ledger. For a Mission
+  with none (its decisions were recorded in a local file before Events 13), `doctor decisions`
+  and `doctor decisions --repair` refuse with `MISSION_LEDGER_NOT_FOUND` (exit 1) and judge and
+  delete nothing; `agent decision open`, `resolve`, `defer` and `cancel` refuse the same way.
+  `agent decision verify` judges no ledger divergence for it.
 - **Decision-index merge driver.** `.gitattributes` registers `merge=spec-kitty-decision-index`
   for `kitty-specs/**/decisions/index.json`, so concurrent additions on lane branches union
   by `decision_id` instead of conflicting. Projects initialised earlier get the driver from the
@@ -1151,10 +1149,8 @@ _Project health diagnostics; a bare invocation runs the default check set_
 │                         (FR-008).                                            │
 │ decisions               Diagnose or repair divergence between                │
 │                         ``decisions/index.json`` and the                     │
-│                         authoritative                                        │
-│                         ``DecisionPointOpened``/``DecisionPointResolved``    │
-│                         event log                                            │
-│                         (#4919).                                             │
+│                         Mission's decision rows, as the Events read service  │
+│                         serves them (#4919).                                 │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -1334,53 +1330,37 @@ _Project health diagnostics; a bare invocation runs the default check set_
  Usage: spec-kitty doctor decisions [OPTIONS]
 
  Diagnose or repair divergence between ``decisions/index.json`` and the
- authoritative ``DecisionPointOpened``/``DecisionPointResolved`` event log
- (#4919).
+ Mission's decision rows, as the Events read service serves them (#4919).
 
- Diagnose (default): read-only; reports decisions present in the event
- log but missing from the index, index entries with no backing event, a
- decision_id whose event group cannot be folded at all (e.g. two openings
- whose payloads differ beyond the moment each was recorded), and an index
- entry whose status disagrees with the folded log (a stale entry). A log
- line that cannot be read (invalid JSON, a non-object row or payload, or a
- missing or non-string decision point id) is never a crash: it is named,
- with its line number and reason, in the human report and under the
- ``unreadable_lines`` key of ``--json`` (always present, empty when every
- line reads). Always exits 0 (report only).
+ Diagnose (default): read-only; reports decisions in the Mission's ledger
+ but missing from the index, index entries with no backing row, a
+ decision_id whose rows cannot be folded at all (e.g. two openings that
+ differ, or a closing row that cannot follow the one before it), and an
+ index entry whose status disagrees with the folded rows (a stale entry).
+ It also reports a decisions ledger committed only on the coordination
+ branch. Always exits 0 (report only). A Mission the Events services hold no
+ ledger for is refused ``MISSION_LEDGER_NOT_FOUND`` (only ``agent mission
+ create`` starts a ledger), exit 1, and nothing is judged or deleted.
 
- It additionally prints an INFORMATIONAL finding naming each decision whose
- event log holds several ``DecisionPointOpened`` rows that are equal apart
- from the moment each was recorded -- the duplicate rows an interrupted or
- concurrent open left behind before #4848. The fold tolerates them and keeps
- the earliest; the log is left unchanged, and the finding never affects the
- exit code or the clean verdict. ``--json`` carries the same list as
- ``duplicate_openings_tolerated`` (always present, empty when there is
- nothing to report).
-
- ``--repair``: rebuilds ``index.json`` from the log via the single
- canonical ``event -> IndexEntry`` fold
+ ``--repair``: rebuilds ``index.json`` from the ledger via the single
+ canonical ``rows -> IndexEntry`` fold
  (:mod:`specify_cli.decisions.index_fold`) under the same sidecar lock the
- write path uses — never invents an entry absent from the log, never
- drops a log-backed entry. It refuses to rebuild at all while the log has
- an unreadable line (a rebuild would silently drop every decision whose
- events sit on that line): it writes nothing, reports the line(s), and
- exits **1**; fix or remove the line, then re-run. A no-op (no write)
- when the log and index already agree. The fold is order-independent: a
- decision's documented
- ``open -> defer -> resolve`` flow emits a ``deferred``-outcome event and
- a later ``resolved``-outcome event, and folds to ``resolved`` regardless
- of which one the (git-merge-driver-resorted) log lists first (#4919).
- When a decision cannot be reconciled, ``--repair`` leaves it unchanged
- (never drops it), names it in the report, and the command then exits
- **1**. It exits 0 only when every decision the repair touched
- folds cleanly and no log line was unreadable.
+ write path uses — never invents an entry absent from the ledger, never
+ drops a ledger-backed entry. A no-op (no write) when the ledger and index
+ already agree. The
+ rows are folded in the order the service records them: a decision's
+ documented ``open -> defer -> resolve`` flow folds to ``resolved``. When
+ a decision cannot be reconciled, ``--repair`` leaves it unchanged (never
+ drops it), names it in the report, and the command then exits **1**. It
+ exits 0 only when every decision the repair touched folds cleanly. A
+ coordination-only decisions ledger is copied into the PRIMARY ledger
+ (additive, no commit).
 
  Run ``--repair`` as an offline maintenance step, not concurrently with
  live decision traffic: a decision that is mid-open (its index entry
- written under the sidecar lock, its event not yet appended) is briefly
- invisible to a log-authoritative rebuild, so a repair racing that window
- can drop the in-flight entry (a later ``--repair`` heals it). Like
- ``fsck``, it is meant to run when writers are quiesced.
+ written under the sidecar lock, its row not yet recorded) is briefly
+ invisible to a ledger-authoritative rebuild, so a repair racing that
+ window can drop the in-flight entry (a later ``--repair`` heals it).
 
  Examples:
      spec-kitty doctor decisions --mission my-mission-01ABCD
@@ -1391,8 +1371,8 @@ _Project health diagnostics; a bare invocation runs the default check set_
 │ *  --mission          <str>  Mission handle (mission_id / mid8 / slug)       │
 │                              [required]                                      │
 │    --json                    Machine-readable JSON output                    │
-│    --repair                  Rebuild decisions/index.json from the event log │
-│                              (run offline; not against live decision         │
+│    --repair                  Rebuild decisions/index.json from the Mission's │
+│                              ledger (run offline; not against live decision  │
 │                              traffic)                                        │
 │    --help     -h             Show this message and exit.                     │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -4226,7 +4206,7 @@ _Maintainer and CI tooling for the pinned service binaries: fetch, vendor, inspe
 │         the cache.                                                           │
 │ status  Show the pin, the cache state and the running instance of a service  │
 │         (reads only: starts, writes and evicts nothing).                     │
-│ stop    Stop this clone's running instance of a service.                     │
+│ stop    Stop this repository's running instance of a service.                │
 │ vendor  Bump (or --check) pins/<service>.source.yaml from the service's own  │
 │         release; the only way to change a pin.                               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -4243,8 +4223,8 @@ _Maintainer and CI tooling for the pinned service binaries: fetch, vendor, inspe
 │ --service          <str>  The service: one of charter-service, read-service, │
 │                           write-service.                                     │
 │                           [default: write-service]                           │
-│ --all                     Every pinned service this CLI launches (the        │
-│                           CI-only read service only with --service).         │
+│ --all                     Every pinned service this CLI launches (the write  │
+│                           and the read service).                             │
 │ --offline                 Never download: use the cache or                   │
 │                           SPEC_KITTY_SERVICE_ASSET_DIR only.                 │
 │ --json                    Print JSON.                                        │
@@ -4274,7 +4254,7 @@ _Maintainer and CI tooling for the pinned service binaries: fetch, vendor, inspe
 ```
  Usage: spec-kitty service stop [OPTIONS]
 
- Stop this clone's running instance of a service.
+ Stop this repository's running instance of a service.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ --service          <str>  The service: one of charter-service, read-service, │
@@ -4296,8 +4276,9 @@ _Maintainer and CI tooling for the pinned service binaries: fetch, vendor, inspe
 │ --service                    <str>  The service: one of charter-service,     │
 │                                     read-service, write-service.             │
 │                                     [default: write-service]                 │
-│ --tag                        <str>  The service's release tag to pin         │
-│                                     (service-vX.Y.Z).                        │
+│ --tag                        <str>  The release tag to pin (vX.Y.Z for       │
+│                                     spec-kitty-events, service-vX.Y.Z for    │
+│                                     spec-kitty-charter).                     │
 │ --repository                 <str>  The service's release repository         │
 │                                     (https:// or file://); default: the      │
 │                                     current pin's, else the service's own    │

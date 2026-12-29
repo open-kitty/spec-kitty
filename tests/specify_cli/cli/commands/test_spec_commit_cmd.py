@@ -12,6 +12,9 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
+from tests._support.decision_rows import started_ledger
+from tests._support.ledger_harness import PredeterminedLedger, predetermined_ledger  # noqa: F401 -- pytest fixture re-export
+
 if TYPE_CHECKING:
     from click.testing import Result
 
@@ -854,7 +857,7 @@ def _ledger_expected_surface() -> str:
 
 @pytest.mark.integration
 @pytest.mark.git_repo
-def test_spec_commit_names_every_argument_fate(tmp_path: Path) -> None:
+def test_spec_commit_names_every_argument_fate(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:  # noqa: F811 -- the imported fixture; the decision is setup
     """R5 (#5501): a mixed coordination-routed batch names every argument's fate.
 
     Precondition (R-M4, post-tasks squad): this WP's lane base is WP01-05 --
@@ -870,6 +873,7 @@ def test_spec_commit_names_every_argument_fate(tmp_path: Path) -> None:
     from tests._factories.coord_mission import make_coord_mission
 
     coord = make_coord_mission(tmp_path, MissionTopology.COORD, materialized=True, slug="wp13-fate")
+    started_ledger(predetermined_ledger, coord.root_mission_dir)
     assert probe_coord_state(coord.repo_root, coord.mission_dir_name, coord.mid8, coordination_branch=coord.coordination_branch) is CoordState.MATERIALIZED, (
         "precondition: the coordination surface must be MATERIALIZED before dirtying (R-M4)"
     )

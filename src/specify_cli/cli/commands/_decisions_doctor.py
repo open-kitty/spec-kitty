@@ -7,54 +7,47 @@ the ``decisions`` ``@app.command`` shell in ``doctor.py`` stays a thin
 delegator; all diagnose/repair logic lives here.
 
 Diagnoses (default, read-only) or repairs (``--repair``) divergence between
-``decisions/index.json`` and the authoritative ``status.events.jsonl`` event
-log, via the SAME canonical ``event -> IndexEntry`` fold the forward write
-path (``decisions/service.py``) shares
+``decisions/index.json`` and the Mission's decision rows, as the Events read
+service serves them (:func:`specify_cli.status.mission_rows.mission_history`),
+via the SAME canonical ``rows -> IndexEntry`` fold the forward write path
+(``decisions/service.py``) shares
 (:mod:`specify_cli.decisions.index_fold`) — see
 ``kitty-specs/local-write-safety-01M2ZPZD/contracts/decisions-doctor.md``
 ("Single fold, no second reducer"). ``--repair`` runs under the SAME sidecar
 lock the write path uses (T010, I8), so a concurrent open/resolve cannot race
 a repair.
 
-Repair never invents an entry absent from the log, and never drops a
-log-backed entry: :func:`_rebuild_index_from_log` rebuilds the ENTIRE index
-from every ``decision_point_id`` group found in the log, via
-:func:`~specify_cli.decisions.index_fold.fold_events` — nothing in this
-module hand-interprets an opened/resolved payload.
+Repair never invents an entry absent from the ledger, and never drops a
+ledger-backed entry: :func:`_rebuild_index_from_log` rebuilds the ENTIRE index
+from every ``decision_point_id`` group the ledger holds, via
+:func:`~specify_cli.decisions.index_fold.fold_rows` — nothing in this
+module hand-interprets a decision row. A Mission the service holds no ledger
+for has nothing to reconcile against: it is reported as such and never
+repaired (every index entry would otherwise read as orphaned).
 
 Review-feedback-2 (cycle 2, operator-directed fold-in): two follow-ups on the
 otherwise-approved substance above.
 
 - **Fold A** — the log-derived fold cannot faithfully reconstruct a
   slot_key-origin decision (the wire only carries one collapsed ``step_id``
-  field, an upstream ``spec_kitty_events`` schema gap this WP does not own —
+  field, a schema gap of the Events contract —
   see :func:`_is_unrecoverable_slot_key_origin`). ``--repair`` now detects
   that case from the PRE-repair on-disk entry and refuses to rewrite its
   attribution rather than silently mis-attributing it, warning loudly
   instead (:func:`_emit_lossy_attribution_warning`).
-- **Fold B** — :func:`_repair` re-reads the event log AND the current index
+- **Fold B** — :func:`_repair` re-reads the ledger AND the current index
   itself, INSIDE the sidecar lock, rather than rebuilding from
   ``_diagnose``'s pre-lock snapshot — closing the window in which a
   concurrent open/resolve landing between the diagnose read and the lock
   acquisition would be silently dropped.
 
-- **Fold C** (#470 dead-symbol gate + robustness) — :func:`fold_events`
-  (:mod:`specify_cli.decisions.index_fold`) raises
-  :class:`~specify_cli.decisions.index_fold.FoldError` when a decision's
-  grouped event envelopes violate the fold's invariants (no
-  ``DecisionPointOpened``, several ``DecisionPointOpened`` whose payloads
-  differ beyond ``recorded_at``, a ``DecisionPointResolved`` combination the
-  reopen rule disallows, or an unrecognized event type) — a malformed
-  on-disk event log, not a programmer error. Before this fold-in nothing in
-  this module caught it, so one malformed decision_id's event group crashed
-  the WHOLE ``--repair``/diagnose run with an uncaught exception, including
-  every OTHER decision that was folding cleanly. :func:`_rebuild_index_from_log`
-  now catches ``FoldError`` per decision_id (mirroring Fold A's
-  keep-pre-repair-entry-unchanged shape): it keeps the PRE-repair on-disk
-  entry unchanged if one exists, drops the decision_id from the rebuilt
-  index if it does not, and records the decision_id in the returned
-  malformed-fold list either way so the caller can report the condition
-  cleanly instead of the doctor crashing.
+- **Fold C** (#470 dead-symbol gate + robustness) — :func:`fold_rows`
+  raises :class:`~specify_cli.decisions.index_fold.FoldError` when a
+  decision's rows violate the fold's invariants (no opening, openings that
+  differ, or a closing row the reopen rule disallows). :func:`_rebuild_index_from_log`
+  catches it per decision_id: it keeps the PRE-repair on-disk entry
+  unchanged if one exists, drops the decision_id from the rebuilt index if it
+  does not, and records the decision_id in the returned malformed-fold list.
 """
 
 from __future__ import annotations
@@ -66,18 +59,14 @@ from typing import Any
 
 import typer
 
-from mission_runtime import MissionArtifactKind, placement_seam
-from spec_kitty_events.decisionpoint import (
-    DECISION_POINT_OPENED,
-    DECISION_POINT_RESOLVED,
-)
+from specify_cli.core.errors import StructuredError
 
 from specify_cli.decisions import fork as _fork
 from specify_cli.decisions import index_fold as _index_fold
 from specify_cli.decisions import store as _store
 from specify_cli.decisions import lock as _lock
 from specify_cli.decisions.models import DecisionError, DecisionIndex, IndexEntry
-from specify_cli.decisions.service import _ledger_dir
+from specify_cli.decisions.service import _ledger_dir, _resolve_mission_id
 
 from ._doctor_shared import _json_error, console
 
@@ -85,9 +74,12 @@ __all__ = [
     "run_decisions_reconciliation",
 ]
 
-_EVENTS_FILENAME = "status.events.jsonl"
+#: A decision's rows grouped by ``decision_point_id`` (typed rows, record order), or ``None`` when the
+#: service holds no ledger for the Mission.
+_Grouped = dict[str, list[Any]]
 
-_DECISION_EVENT_TYPES = (DECISION_POINT_OPENED, DECISION_POINT_RESOLVED)
+#: The read refusal for a Mission the Events service holds no ledger for (``CoreReadCode.LEDGER_NOT_FOUND``).
+_LEDGER_NOT_FOUND = "MISSION_LEDGER_NOT_FOUND"
 
 
 @dataclass
@@ -122,134 +114,50 @@ class DecisionsReconciliationReport:
     #: ``{"decision_id", "index_status", "folded_status"}``. Empty on a
     #: healthy corpus.
     status_mismatch: list[dict[str, str]] = field(default_factory=list)
-    #: #6764: decision_ids whose event log holds more than one
-    #: ``DecisionPointOpened`` row that the canonical fold already TOLERATES
-    #: (#4848: payloads equal apart from ``recorded_at``; the fold keeps the
-    #: earliest). This is an INFORMATIONAL finding, not an error: the log was
-    #: written before #4848, it reads correctly, and nothing needs repairing.
-    #: It is therefore deliberately NOT part of :attr:`clean` and never affects
-    #: the exit code -- see :func:`run_decisions_reconciliation`. Empty on a log
-    #: written by the fixed writer.
-    duplicate_openings_tolerated: list[str] = field(default_factory=list)
-    #: WP17 (FR-010/FR-010a/FR-009c, #5023): the two-surface fork/ledger-home
-    #: report, computed only when ``repo_root`` is supplied to ``_diagnose``
-    #: (``None`` for the back-compat no-``repo_root`` call shape driven
-    #: directly by ``tests/status/test_authoritative_non_lane_registry_4897.py``).
-    fork_report: _fork.DecisionsForkReport | None = field(default=None, repr=False)
-    #: New WP17 finding codes (``DECISION_LOG_FORKED`` /
-    #: ``DECISION_LEDGER_ONLY_ON_COORDINATION``), additive to the existing
-    #: per-field report shape.
+    #: WP17 (FR-009c, #5023): where the decision ledger lives (PRIMARY,
+    #: coordination only, both), computed only when ``repo_root`` is supplied to
+    #: ``_diagnose`` together with its human-readable reconcile steps.
+    ledger: _fork.LedgerHomeFinding | None = field(default=None, repr=False)
+    reconcile_steps: list[str] = field(default_factory=list)
+    #: WP17 finding codes (``DECISION_LEDGER_ONLY_ON_COORDINATION``), additive
+    #: to the existing per-field report shape.
     findings: list[str] = field(default_factory=list)
     #: WP17: ``--repair`` copied a coordination-only ledger into the PRIMARY
     #: ledger dir (additive, no commit -- FR-009b).
     ledger_copied: bool = False
-    #: #5304: lines of ``status.events.jsonl`` that could not be parsed as a
-    #: decision event (invalid JSON, a valid-JSON non-object event, a
-    #: non-object ``payload``). Each item is ``{"line_number": int,
-    #: "reason": str}`` (1-based, blank lines skipped). A decision whose
-    #: events sit on an unreadable line is invisible to the id comparison and
-    #: to the fold, so this makes the report "not clean" and ``--repair``
-    #: refuses to run while any unreadable line remains (a rebuild would
-    #: silently drop that decision).
-    unreadable_lines: list[dict[str, object]] = field(default_factory=list)
 
     @property
     def clean(self) -> bool:
         base = not self.missing_from_index and not self.orphaned_in_index and not self.malformed_folds and not self.status_mismatch
-        return base and not self.findings and not self.unreadable_lines
+        return base and not self.findings
 
 
-def _mission_dir(repo_root: Path, mission_slug: str) -> Path:
-    """Resolve the COORD-partition ``kitty-specs/<mission_slug>/`` dir via the
-    kind-aware placement seam — the SAME ``STATUS_STATE`` kind
-    ``decisions/service.py`` and ``decisions/emit.py`` resolve, so this
-    reconciler reads ``status.events.jsonl`` from the same directory the
-    writers use.
+def _read_decision_rows(repo_root: Path, mission_slug: str) -> _Grouped:
+    """The Mission's decision rows from the Events read service, grouped by decision (record order).
 
-    #4966 AC-D2 (WP03 residual): the decisions LEDGER (``decisions/index.json``
-    / ``DM-<id>.md``) no longer resolves through this helper — see
-    :func:`_ledger_dir` below. Only the event log stays COORD-routed here.
+    A Mission with no ledger is refused ``MISSION_LEDGER_NOT_FOUND`` by the status door's own refusal
+    (``require_mission_ledger``, FR-004: only ``agent mission create`` starts a ledger), so nothing is
+    judged or rebuilt against a ledger that does not exist; any other refusal propagates, named by the
+    read client.
     """
-    mission_dir: Path = placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.STATUS_STATE)
-    return mission_dir
+    from specify_cli.status import mission_history, require_mission_ledger
+
+    mission_id = _resolve_mission_id(repo_root, mission_slug)
+    require_mission_ledger(repo_root, mission_id)
+    history = mission_history(repo_root, mission_id, _index_fold.DECISION_ROW_TYPES)
+    return _index_fold.group_decision_rows(history.rows)
 
 
-def _resolve_events_dir_for_doctor(repo_root: Path, mission_slug: str) -> Path:
-    """Resolve the COORD/``STATUS_STATE`` events dir for the READ-ONLY doctor path.
-
-    WP17 (US4.1, #5023): degrades to a deliberately nonexistent placeholder
-    when the coordination worktree is genuinely unmaterialized/the branch is
-    deleted (:class:`~specify_cli.missions._read_path_resolver
-    .StatusReadPathNotFound`, e.g. a fresh clone with no coordination
-    worktree) -- there is nothing live to read there yet, so the event log
-    degrades to empty exactly as an empty on-disk directory would, rather
-    than crashing a read-only diagnose. :func:`~specify_cli.decisions.fork
-    .detect_decision_forks` recovers the coordination side's content
-    separately via its own worktree-or-ref read, so the overall fork report
-    stays accurate even when this single-surface legacy read degrades.
-    """
-    from specify_cli.missions._read_path_resolver import StatusReadPathNotFound
-
-    try:
-        return _mission_dir(repo_root, mission_slug)
-    except StatusReadPathNotFound:
-        return repo_root / f".spec-kitty-doctor-unmaterialized-coord~{mission_slug}"
-
-
-def _events_path(mission_dir: Path) -> Path:
-    return mission_dir / _EVENTS_FILENAME
-
-
-def _read_decision_events(events_path: Path) -> tuple[dict[str, list[dict]], list[dict[str, object]]]:  # type: ignore[type-arg]
-    """Group DecisionPointOpened/Resolved event envelopes by
-    ``decision_point_id``, in on-disk (append) order.
-
-    #5304: returns ``(grouped, unreadable_lines)``. A line that cannot be
-    parsed as a decision event -- invalid JSON, a valid-JSON non-object, a
-    non-object ``payload`` -- is reported in *unreadable_lines* (each item
-    ``{"line_number": int, "reason": str}``, 1-based, blank lines skipped)
-    instead of crashing the whole doctor on one corrupt append. The decision
-    whose events sit on an unreadable line is simply absent from *grouped*,
-    so a rebuild sourced from it would silently drop it -- which is why
-    ``run_decisions_reconciliation`` refuses ``--repair`` while any
-    unreadable line remains.
-    """
-    grouped: dict[str, list[dict]] = {}  # type: ignore[type-arg]
-    unreadable: list[dict[str, object]] = []
-    if not events_path.exists():
-        return grouped, unreadable
-    for line_number, raw_line in enumerate(events_path.read_text(encoding="utf-8").splitlines(), start=1):
-        line = raw_line.strip()
-        if not line:
-            continue
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError as exc:
-            unreadable.append({"line_number": line_number, "reason": f"invalid JSON ({exc.msg})"})
-            continue
-        if not isinstance(event, dict):
-            unreadable.append({"line_number": line_number, "reason": f"event is not a JSON object ({type(event).__name__})"})
-            continue
-        if event.get("event_type") not in _DECISION_EVENT_TYPES:
-            continue
-        payload = event.get("payload")
-        if not isinstance(payload, dict):
-            unreadable.append({"line_number": line_number, "reason": f"payload is not a JSON object ({type(payload).__name__})"})
-            continue
-        decision_id = payload.get("decision_point_id")
-        if not isinstance(decision_id, str) or not decision_id:
-            unreadable.append({"line_number": line_number, "reason": "payload.decision_point_id is missing or not a string"})
-            continue
-        grouped.setdefault(decision_id, []).append(event)
-    return grouped, unreadable
+def is_ledger_not_found(exc: BaseException) -> bool:
+    """True for the ``MISSION_LEDGER_NOT_FOUND`` refusal, and nothing else."""
+    return isinstance(exc, StructuredError) and exc.error_code == _LEDGER_NOT_FOUND
 
 
 def _is_unrecoverable_slot_key_origin(entry: IndexEntry) -> bool:
     """True when *entry* is PRE-repair on-disk evidence of a slot_key origin.
 
-    Fold A (review-feedback-2, cycle 2): the wire event
-    (``spec_kitty_events.decisionpoint``) only ever carries a single
-    collapsed ``step_id`` field -- ``decisions/emit.py:213`` writes
+    Fold A (review-feedback-2, cycle 2): the opening row only ever carries a
+    single collapsed ``step_id`` field -- ``decisions/emit.py`` writes
     ``entry.step_id if entry.step_id is not None else entry.slot_key`` onto
     it before emission. Folding such a decision's events therefore
     reconstructs ``step_id=<the original slot_key value>, slot_key=None`` --
@@ -259,10 +167,9 @@ def _is_unrecoverable_slot_key_origin(entry: IndexEntry) -> bool:
     split losslessly, see ``index_fold.build_opened_entry``) -- this entry's
     ``step_id is None and slot_key is not None`` is exactly that surviving
     evidence.
-    # Follow-up: the real fix belongs upstream in ``spec_kitty_events`` (carry
-    # step_id AND slot_key distinctly on the wire) -- a client-repo boundary
-    # this WP does not own. Once fixed there, this refuse-to-rewrite path
-    # can be dropped for an unconditional rebuild.
+    # Follow-up: the real fix belongs in the Events contract (carry step_id
+    # AND slot_key distinctly on the wire). Once fixed there, this
+    # refuse-to-rewrite path can be dropped for an unconditional rebuild.
     """
     return entry.step_id is None and entry.slot_key is not None
 
@@ -319,7 +226,7 @@ def _reconcile_entry(existing: IndexEntry | None, folded: IndexEntry) -> IndexEn
 
 def _rebuild_index_from_log(
     current: DecisionIndex,
-    grouped: dict[str, list[dict]],  # type: ignore[type-arg]
+    grouped: _Grouped,
 ) -> tuple[DecisionIndex, list[str], list[str]]:
     """Rebuild the FULL index from the log via the T008 canonical fold.
 
@@ -367,7 +274,7 @@ def _rebuild_index_from_log(
     for decision_id, events in sorted(grouped.items()):
         existing = current_by_id.get(decision_id)
         try:
-            folded = _index_fold.fold_events(events)
+            folded = _index_fold.fold_rows(events)
         except _index_fold.FoldError:
             malformed_ids.append(decision_id)
             if existing is not None:
@@ -381,54 +288,27 @@ def _rebuild_index_from_log(
 
 
 def _fold_diagnostics(
-    grouped: dict[str, list[dict[str, Any]]],
+    grouped: _Grouped,
     index_by_id: dict[str, IndexEntry],
-) -> tuple[list[str], list[dict[str, str]], list[str]]:
-    """Run the canonical fold over every log-backed decision_id and report
+) -> tuple[list[str], list[dict[str, str]]]:
+    """Run the canonical fold over every ledger-backed decision_id and report
     what the id-set comparison alone cannot see (#4919):
 
-    - ``malformed_folds``: decision_ids whose grouped event envelopes raise
-      ``index_fold.FoldError`` (e.g. a genuinely unfoldable combination of
-      ``DecisionPointResolved`` outcomes) -- reported on EVERY run, not just
-      ``--repair``, so a read-only ``doctor decisions`` surfaces the problem.
-    - ``status_mismatch``: decision_ids present in BOTH the log and the
+    - ``malformed_folds``: decision_ids whose rows raise ``index_fold.FoldError``
+      -- reported on EVERY run, not just ``--repair``.
+    - ``status_mismatch``: decision_ids present in BOTH the ledger and the
       index whose folded status disagrees with the on-disk index status (a
-      stale entry -- e.g. the index still says ``deferred`` after a
-      ``resolve`` landed in the log).
-    - ``duplicate_openings_tolerated`` (#6764): decision_ids whose log holds
-      several ``DecisionPointOpened`` rows the fold ACCEPTS (#4848) -- an
-      informational finding only, so it never affects
-      :attr:`DecisionsReconciliationReport.clean`.
-
-    The duplicate count is computed in this same loop from the group already
-    read, so it costs no second log read and no second fold.
-
-    A decision missing from the index entirely (``missing_from_index``) is
-    folded here too (to catch malformed folds regardless of index
-    membership) but has no index entry to compare a status against.
-
-    A decision whose PRE-repair on-disk entry is unrecoverable slot_key-origin
-    evidence (:func:`_is_unrecoverable_slot_key_origin`) is compared too:
-    the wire collapses its step_id/slot_key attribution, but ``status`` IS
-    on the wire, so a stale status is reported -- and
-    ``--repair`` fixes the status while keeping the attribution
-    (:func:`_reconcile_entry`).
+      stale entry).
     """
     malformed_ids: list[str] = []
     status_mismatch: list[dict[str, str]] = []
-    duplicate_ids: list[str] = []
     for decision_id in sorted(grouped):
         existing = index_by_id.get(decision_id)
         try:
-            folded = _index_fold.fold_events(grouped[decision_id])
+            folded = _index_fold.fold_rows(grouped[decision_id])
         except _index_fold.FoldError:
             malformed_ids.append(decision_id)
             continue
-        # #6764: only a decision the fold FOLDED can hold *tolerated* duplicates --
-        # a differing-payload duplicate already continued as a malformed fold above,
-        # so the two findings are disjoint by construction.
-        if _index_fold.tolerated_duplicate_openings(grouped[decision_id]) > 0:
-            duplicate_ids.append(decision_id)
         if existing is not None and existing.status != folded.status:
             status_mismatch.append(
                 {
@@ -437,73 +317,43 @@ def _fold_diagnostics(
                     "folded_status": folded.status.value,
                 }
             )
-    return malformed_ids, status_mismatch, duplicate_ids
-
-
-def _all_decision_ids_from_fork_report(fork_report: _fork.DecisionsForkReport) -> set[str]:
-    """Union of every decision id found on EITHER surface, ANY stream (FR-010 rule 1).
-
-    An index entry is orphaned only when absent from this whole union, not
-    merely from one surface's ``status.events.jsonl`` (the pre-WP17 rule).
-    """
-    ids: set[str] = set()
-    for finding in fork_report.streams:
-        ids |= set(finding.decisions_only_on_primary)
-        ids |= set(finding.decisions_only_on_coordination)
-        ids |= set(finding.decisions_on_both)
-    return ids
+    return malformed_ids, status_mismatch
 
 
 def _diagnose(
-    events_dir: Path,
+    repo_root: Path,
     ledger_dir: Path,
     mission_slug: str,
     *,
-    repo_root: Path | None = None,
-) -> tuple[DecisionsReconciliationReport, dict[str, list[dict]]]:  # type: ignore[type-arg]
-    """Diagnose log/index divergence.
+    ledger_home: bool = True,
+) -> tuple[DecisionsReconciliationReport, _Grouped]:
+    """Diagnose ledger/index divergence.
 
-    ``events_dir`` (COORD/``STATUS_STATE``) and ``ledger_dir`` (PRIMARY/
-    ``DECISION_LEDGER``) are resolved separately (#4966 AC-D2) -- the event
-    log and the ledger content no longer share one directory.
+    The rows come from the Events read service; ``ledger_dir`` (PRIMARY/
+    ``DECISION_LEDGER``) holds the index (#4966 AC-D2). Beyond the id-set
+    comparison (missing/orphaned) this runs the canonical fold per decision_id
+    (:func:`_fold_diagnostics`), so an unfoldable decision or a stale index
+    status is caught by the read-only path too.
 
-    #4919: beyond the id-set comparison (missing/orphaned),
-    this now ALSO runs the canonical fold per decision_id
-    (:func:`_fold_diagnostics`) so a genuinely unfoldable decision or a stale
-    index status is caught by the read-only path too, not just ``--repair``.
-
-    #6764: the same fold pass also reports decisions whose log holds duplicate
-    ``DecisionPointOpened`` rows the fold tolerates (``duplicate_openings_tolerated``)
-    -- informational only, so :attr:`DecisionsReconciliationReport.clean` is
-    unaffected.
-
-    WP17 (FR-010/FR-010a/FR-009c, #5023): when *repo_root* is supplied, this
-    additionally runs the two-surface :func:`~specify_cli.decisions.fork
-    .detect_decision_forks` comparison, widens the orphan rule to the union
-    of every decision id on EITHER surface (rule 1), and records the new
-    ``DECISION_LOG_FORKED`` / ``DECISION_LEDGER_ONLY_ON_COORDINATION``
-    findings. ``repo_root=None`` (the default) reproduces the pre-WP17
-    single-surface behaviour byte-for-byte -- the shape
-    ``tests/status/test_authoritative_non_lane_registry_4897.py`` drives
-    directly.
+    WP17 (FR-009c, #5023): with *ledger_home* (the default) it also reports
+    where the decision ledger lives and records
+    ``DECISION_LEDGER_ONLY_ON_COORDINATION``.
     """
-    grouped, unreadable_lines = _read_decision_events(_events_path(events_dir))
+    grouped = _read_decision_rows(repo_root, mission_slug)
     index = _store.load_index(ledger_dir)
     log_ids = set(grouped)
     index_ids = {e.decision_id for e in index.entries}
     index_by_id = {e.decision_id: e for e in index.entries}
 
-    malformed_ids, status_mismatch, duplicate_ids = _fold_diagnostics(grouped, index_by_id)
+    malformed_ids, status_mismatch = _fold_diagnostics(grouped, index_by_id)
 
-    orphan_universe = set(log_ids)
-    fork_report: _fork.DecisionsForkReport | None = None
     findings: list[str] = []
-    if repo_root is not None:
-        fork_report = _fork.detect_decision_forks(repo_root, mission_slug)
-        orphan_universe |= _all_decision_ids_from_fork_report(fork_report)
-        if fork_report.forked:
-            findings.append("DECISION_LOG_FORKED")
-        if _fork.ledger_is_coordination_only(fork_report.ledger):
+    ledger: _fork.LedgerHomeFinding | None = None
+    reconcile_steps: list[str] = []
+    if ledger_home:
+        ledger, steps = _fork.coordination_ledger_report(repo_root, mission_slug)
+        reconcile_steps = list(steps)
+        if _fork.ledger_is_coordination_only(ledger):
             findings.append("DECISION_LEDGER_ONLY_ON_COORDINATION")
 
     report = DecisionsReconciliationReport(
@@ -511,88 +361,37 @@ def _diagnose(
         log_decision_ids=sorted(log_ids),
         index_decision_ids=sorted(index_ids),
         missing_from_index=sorted(log_ids - index_ids),
-        orphaned_in_index=sorted(index_ids - orphan_universe),
+        orphaned_in_index=sorted(index_ids - log_ids),
         malformed_folds=sorted(malformed_ids),
         status_mismatch=status_mismatch,
-        duplicate_openings_tolerated=sorted(duplicate_ids),
-        fork_report=fork_report,
+        ledger=ledger,
+        reconcile_steps=reconcile_steps,
         findings=findings,
-        unreadable_lines=unreadable_lines,
     )
     return report, grouped
 
 
-def _retain_event_backed_entries(
-    current: DecisionIndex,
-    rebuilt: DecisionIndex,
-    event_backed_ids: set[str],
-) -> DecisionIndex:
-    """Keep index entries whose events still exist on either surface.
-
-    ``_rebuild_index_from_log`` folds only the coordination ``status.events.jsonl``.
-    A prefix or single-home stream, and the empty placeholder used when the
-    coordination worktree is unmaterialized, does not contain every event-backed
-    id. Those entries must survive ``--repair`` (FR-011). A genuine orphan, absent
-    from *event_backed_ids*, is still dropped.
-    """
-    rebuilt_ids = {entry.decision_id for entry in rebuilt.entries}
-    retained = [entry for entry in current.entries if entry.decision_id in event_backed_ids and entry.decision_id not in rebuilt_ids]
-    if not retained:
-        return rebuilt
-    mission_id = rebuilt.mission_id or current.mission_id
-    return DecisionIndex(mission_id=mission_id, entries=tuple(rebuilt.entries) + tuple(retained))
-
-
 def _repair(
-    events_dir: Path,
+    repo_root: Path,
     ledger_dir: Path,
-    *,
-    repo_root: Path | None = None,
-    mission_slug: str | None = None,
-) -> tuple[list[str], list[str]] | None:
-    """Rebuild ``index.json`` from a FRESH in-lock read of the event log,
-    under the sidecar lock (I8: the SAME lock the write path uses, T010) — a
-    concurrent open/resolve cannot race a repair, and a repair cannot race a
-    concurrent open/resolve.
+    mission_slug: str,
+) -> tuple[list[str], list[str]]:
+    """Rebuild ``index.json`` from a FRESH in-lock read of the ledger, under the
+    sidecar lock (I8: the SAME lock the write path uses, T010) — a concurrent
+    open/resolve cannot race a repair, and a repair cannot race a concurrent
+    open/resolve.
 
-    Fold B (review-feedback-2, cycle 2): ``_diagnose``'s log/index reads run
-    BEFORE this lock is acquired, so by the time this acquisition succeeds
-    that snapshot may already be stale — a concurrent open/resolve landing
-    in the window between the diagnose read and the lock acquisition would
-    be silently dropped by a rebuild sourced from it. This function
-    therefore re-reads BOTH the event log and the current index itself,
-    INSIDE the lock, rather than accepting either as a pre-lock argument.
+    Fold B (review-feedback-2, cycle 2): ``_diagnose``'s reads run BEFORE this
+    lock is acquired, so this re-reads BOTH the ledger and the current index
+    INSIDE the lock rather than accepting either as a pre-lock argument.
 
-    ``events_dir`` (COORD) and ``ledger_dir`` (PRIMARY, #4966 AC-D2) are
-    resolved separately by the caller; the lock is taken against
-    ``ledger_dir`` — the SAME dir every holder of ``decisions/lock.py`` locks against.
-
-    Returns ``(lossy_ids, malformed_ids)``: the decision_ids
-    :func:`_rebuild_index_from_log` refused to rewrite (Fold A) and the
-    decision_ids whose event group raised ``FoldError`` (Fold C), so the
-    caller can report both conditions loudly instead of crashing.
-
-    Returns ``None`` when the in-lock re-read found unreadable lines and the
-    repair REFUSED (nothing saved): the caller must treat that as "no repair
-    happened" -- not as an empty-but-successful rebuild.
+    Returns ``(lossy_ids, malformed_ids)``. A Mission with no ledger is refused
+    ``MISSION_LEDGER_NOT_FOUND`` by the read, before anything is saved.
     """
     with _lock.decisions_lock(_lock.lock_path(ledger_dir), timeout_s=_lock.ACQUIRE_TIMEOUT_S, mission_slug=mission_slug, decision_id=None):
-        grouped, unreadable_in_lock = _read_decision_events(_events_path(events_dir))
-        if unreadable_in_lock:
-            # #5304: fail closed -- never rebuild the index from a log that
-            # could not be fully parsed (the decisions whose events sit on an
-            # unreadable line would be silently dropped). The pre-phase guard
-            # in ``run_decisions_reconciliation`` already refused the common
-            # case; this covers a line corrupting only in the diagnose->lock
-            # window. Nothing is saved, and the caller's post-repair
-            # re-diagnose re-reads the file and names the unreadable lines in
-            # the final report (exit 1), so the refusal is loud.
-            return None
+        grouped = _read_decision_rows(repo_root, mission_slug)
         current = _store.load_index(ledger_dir)
         rebuilt, lossy_ids, malformed_ids = _rebuild_index_from_log(current, grouped)
-        if repo_root is not None and mission_slug is not None:
-            fork_report = _fork.detect_decision_forks(repo_root, mission_slug)
-            rebuilt = _retain_event_backed_entries(current, rebuilt, _all_decision_ids_from_fork_report(fork_report))
         _store.save_index(ledger_dir, rebuilt)
         return lossy_ids, malformed_ids
 
@@ -634,10 +433,9 @@ def _emit_lossy_attribution_warning(report: DecisionsReconciliationReport) -> No
         return
     console.print(
         f"  [red]refused to rewrite[/red] ({len(report.lossy_attribution)}) decision(s) with "
-        "unrecoverable slot_key attribution -- the event-log wire schema "
-        "(spec_kitty_events.decisionpoint) only carries a single collapsed "
+        "unrecoverable slot_key attribution -- the opening row only carries a single collapsed "
         "step_id field, so a slot_key-origin decision cannot be faithfully "
-        f"rebuilt from the log alone; kept pre-repair attribution unchanged: {', '.join(report.lossy_attribution)}"
+        f"rebuilt from the ledger alone; kept pre-repair attribution unchanged: {', '.join(report.lossy_attribution)}"
     )
 
 
@@ -653,8 +451,8 @@ def _malformed_fold_remedy_text(report: DecisionsReconciliationReport) -> str | 
     return (
         "left in place: the pre-repair index entry is kept unchanged where one existed, "
         "otherwise the decision_id stays out of the index (never invented). Inspect with "
-        f"'spec-kitty agent decision list --mission {report.mission_slug}' and the raw event log "
-        "(status.events.jsonl)."
+        f"'spec-kitty agent decision list --mission {report.mission_slug}' and the Mission's decision rows "
+        "(the Events read service's Mission history)."
     )
 
 
@@ -667,8 +465,8 @@ def _emit_malformed_fold_warning(report: DecisionsReconciliationReport) -> None:
     if remedy is None:
         return
     console.print(
-        f"  [red]could not fold[/red] ({len(report.malformed_folds)}) decision(s) from a malformed event-log group -- "
-        "the DecisionPointOpened/Resolved envelopes for these decision_ids do not satisfy the canonical fold's "
+        f"  [red]could not fold[/red] ({len(report.malformed_folds)}) decision(s) from their ledger rows -- "
+        "the decision rows for these decision_ids do not satisfy the canonical fold's "
         f"invariants (index_fold.FoldError); {remedy} Affected: {', '.join(report.malformed_folds)}"
     )
 
@@ -680,57 +478,7 @@ def _emit_status_mismatch_warning(report: DecisionsReconciliationReport) -> None
     if not report.status_mismatch:
         return
     detail = ", ".join(f"{item['decision_id']} (index={item['index_status']}, log={item['folded_status']})" for item in report.status_mismatch)
-    console.print(f"  [red]stale status[/red] ({len(report.status_mismatch)}) index entry disagrees with the folded event log: {detail}")
-
-
-def _emit_duplicate_openings_notice(report: DecisionsReconciliationReport) -> None:
-    """#6764: name the decisions whose log holds duplicate ``DecisionPointOpened``
-    rows the fold already tolerates (#4848) -- informational, never a failure.
-
-    Colour is deliberately NOT red: the rows were written before #4848, they read
-    correctly, the log is left as-is, and the exit code does not change. The word
-    "informational" is spelled out so a reader cannot mistake it for an error.
-    """
-    if not report.duplicate_openings_tolerated:
-        return
-    console.print(
-        f"  [cyan]informational[/cyan] ({len(report.duplicate_openings_tolerated)}) decision(s) with duplicate "
-        "openings the fold tolerates (identical apart from their recorded time; the earliest is folded and "
-        f"the log is left unchanged): {', '.join(report.duplicate_openings_tolerated)}"
-    )
-
-
-def _emit_unreadable_lines_warning(report: DecisionsReconciliationReport) -> None:
-    """#5304: name each ``status.events.jsonl`` line that could not be parsed
-    as a decision event, instead of crashing the doctor on the first one. The
-    decisions whose events sit on these lines are invisible to the id
-    comparison and to the fold, and ``--repair`` refuses to run while any
-    unreadable line remains (a rebuild would silently drop them)."""
-    if not report.unreadable_lines:
-        return
-    detail = ", ".join(f"line {item['line_number']} ({item['reason']})" for item in report.unreadable_lines)
-    console.print(
-        f"  [red]unreadable event-log line(s)[/red] ({len(report.unreadable_lines)}) in status.events.jsonl: {detail} -- "
-        "the decision(s) on these lines cannot be reconciled; fix or remove the corrupt line(s) before repairing"
-    )
-
-
-def _surface_log_to_json(log: _fork.SurfaceLog | None) -> dict[str, object] | None:
-    if log is None:
-        return None
-    return {"source": log.source, "ref": log.ref, "path": log.path, "event_count": len(log.event_ids)}
-
-
-def _stream_finding_to_json(finding: _fork.StreamForkFinding) -> dict[str, object]:
-    return {
-        "stream": finding.stream,
-        "state": finding.state,
-        "primary": _surface_log_to_json(finding.primary),
-        "coordination": _surface_log_to_json(finding.coordination),
-        "decisions_only_on_primary": list(finding.decisions_only_on_primary),
-        "decisions_only_on_coordination": list(finding.decisions_only_on_coordination),
-        "decisions_on_both": list(finding.decisions_on_both),
-    }
+    console.print(f"  [red]stale status[/red] ({len(report.status_mismatch)}) index entry disagrees with the folded ledger: {detail}")
 
 
 def _ledger_finding_to_json(ledger: _fork.LedgerHomeFinding) -> dict[str, object]:
@@ -741,36 +489,30 @@ def _ledger_finding_to_json(ledger: _fork.LedgerHomeFinding) -> dict[str, object
     }
 
 
-def _emit_fork_report_human(fork_report: _fork.DecisionsForkReport) -> None:
-    """WP17: print one line per forked stream, the ledger home, then the
-    human-readable (never executed, C-003) reconcile steps."""
-    for finding in fork_report.streams:
-        if finding.state == "forked":
-            primary_count = len(finding.primary.event_ids) if finding.primary else 0
-            coord_count = len(finding.coordination.event_ids) if finding.coordination else 0
-            console.print(f"  [red]{finding.stream}[/red]: forked (primary={primary_count} event(s), coordination={coord_count} event(s))")
-    if _fork.ledger_is_coordination_only(fork_report.ledger):
+def _emit_ledger_home_human(report: DecisionsReconciliationReport) -> None:
+    """WP17: print the ledger home when it is coordination-only, then the
+    human-readable (never executed) reconcile steps."""
+    if report.ledger is not None and _fork.ledger_is_coordination_only(report.ledger):
         console.print(
             f"  [red]decisions ledger[/red]: only on the coordination branch "
-            f"({len(fork_report.ledger.entries_only_on_coordination)} entr(ies), "
-            f"{len(fork_report.ledger.dm_files_only_on_coordination)} DM file(s))"
+            f"({len(report.ledger.entries_only_on_coordination)} entr(ies), "
+            f"{len(report.ledger.dm_files_only_on_coordination)} DM file(s))"
         )
-    for step in fork_report.reconcile_steps:
+    for step in report.reconcile_steps:
         console.print(f"  [yellow]reconcile:[/yellow] {step}")
 
 
 def _emit_human(report: DecisionsReconciliationReport) -> None:
     if report.clean:
         suffix = " (repaired)" if report.repaired else ""
-        console.print(f"[green]ok[/green]: {report.mission_slug} -- decisions index matches the event log ({len(report.log_decision_ids)} decision(s)){suffix}.")
+        console.print(f"[green]ok[/green]: {report.mission_slug} -- decisions index matches the ledger ({len(report.log_decision_ids)} decision(s)){suffix}.")
     else:
         console.print(f"[yellow]diverged[/yellow]: {report.mission_slug}")
         if report.missing_from_index:
             console.print(f"  missing from index ({len(report.missing_from_index)}): {', '.join(report.missing_from_index)}")
         if report.orphaned_in_index:
-            console.print(f"  orphaned in index, no backing event ({len(report.orphaned_in_index)}): {', '.join(report.orphaned_in_index)}")
-    if report.fork_report is not None:
-        _emit_fork_report_human(report.fork_report)
+            console.print(f"  orphaned in index, no backing row ({len(report.orphaned_in_index)}): {', '.join(report.orphaned_in_index)}")
+    _emit_ledger_home_human(report)
     if report.ledger_copied:
         console.print(
             f"  [green]copied[/green] decisions ledger from the coordination branch -- commit with "
@@ -780,8 +522,6 @@ def _emit_human(report: DecisionsReconciliationReport) -> None:
     _emit_lossy_attribution_warning(report)
     _emit_malformed_fold_warning(report)
     _emit_status_mismatch_warning(report)
-    _emit_duplicate_openings_notice(report)
-    _emit_unreadable_lines_warning(report)
 
 
 def _emit_json(report: DecisionsReconciliationReport) -> None:
@@ -791,13 +531,8 @@ def _emit_json(report: DecisionsReconciliationReport) -> None:
     "left in place" + inspection-pointer text the human-mode warning prints
     -- so a ``--json`` refusal is not silently poorer than the human one.
 
-    WP17: additive keys only (``forked``, ``streams``, ``ledger``,
-    ``reconcile_steps``, ``findings``, ``ledger_copied``) -- present only
-    when a fork report was computed (``repo_root`` was supplied).
-
-    #6764: ``duplicate_openings_tolerated`` is likewise additive and always
-    present (``[]`` when a log holds no tolerated duplicates). It is an
-    informational finding: ``clean`` and the exit code are unaffected.
+    WP17: ``ledger`` and ``reconcile_steps`` are present when the ledger home
+    was computed.
     """
     payload: dict[str, object] = {
         "mission_slug": report.mission_slug,
@@ -810,17 +545,13 @@ def _emit_json(report: DecisionsReconciliationReport) -> None:
         "lossy_attribution": report.lossy_attribution,
         "malformed_folds": report.malformed_folds,
         "status_mismatch": report.status_mismatch,
-        "duplicate_openings_tolerated": report.duplicate_openings_tolerated,
-        "unreadable_lines": report.unreadable_lines,
         "remedy": _malformed_fold_remedy_text(report),
         "findings": report.findings,
         "ledger_copied": report.ledger_copied,
     }
-    if report.fork_report is not None:
-        payload["forked"] = report.fork_report.forked
-        payload["streams"] = [_stream_finding_to_json(s) for s in report.fork_report.streams]
-        payload["ledger"] = _ledger_finding_to_json(report.fork_report.ledger)
-        payload["reconcile_steps"] = list(report.fork_report.reconcile_steps)
+    if report.ledger is not None:
+        payload["ledger"] = _ledger_finding_to_json(report.ledger)
+        payload["reconcile_steps"] = list(report.reconcile_steps)
     console.print_json(json.dumps(payload, indent=2))
 
 
@@ -834,43 +565,23 @@ _INDEX_REBUILT_NOTE = (
 
 def _run_repair_phases(
     report: DecisionsReconciliationReport,
-    events_dir: Path,
     ledger_dir: Path,
     *,
     repo_root: Path,
     mission_slug: str,
     progress: dict[str, bool],
-) -> tuple[list[str], list[str], bool] | None:
+) -> tuple[list[str], list[str], bool]:
     """Run ``--repair``'s two locked phases; return ``(lossy, malformed, ledger_copied)``.
-
-    Returns ``None`` when the index rebuild refused inside its lock (unreadable
-    log lines): nothing was written, so neither the ledger copy nor the
-    ``index_rebuilt`` progress flag happens.
 
     Each phase takes the decisions lock through ``decisions/lock.py`` and may
     raise its refusal. ``progress["index_rebuilt"]`` turns true once the first
     phase has saved, so the caller can say so if the second phase is refused.
     """
-    forked = report.fork_report is not None and report.fork_report.forked
-    ledger_only_coord = report.fork_report is not None and _fork.ledger_is_coordination_only(report.fork_report.ledger)
-    if forked:
-        # C-003: a forked stream is NEVER auto-merged or re-sequenced -- no
-        # index rewrite for the forked decisions; the reconcile steps are
-        # printed instead (contract rule 2, US4.3).
-        lossy_ids: list[str] = []
-        malformed_ids = list(report.malformed_folds)
-    else:
-        # Positive control (US4.4): an unforked Mission still repairs a genuine
-        # orphan exactly as before.
-        repaired = _repair(events_dir, ledger_dir, repo_root=repo_root, mission_slug=mission_slug)
-        if repaired is None:
-            return None
-        lossy_ids, malformed_ids = repaired
-        progress["index_rebuilt"] = True
+    lossy_ids, malformed_ids = _repair(repo_root, ledger_dir, mission_slug)
+    progress["index_rebuilt"] = True
+    ledger_only_coord = report.ledger is not None and _fork.ledger_is_coordination_only(report.ledger)
     if ledger_only_coord:
-        # FR-009c / contract rule 4: additive-only, independent of the
-        # stream-fork branch above (a coordination-only ledger can exist on an
-        # otherwise unforked Mission, e.g. NFR-002 fixture (d)).
+        # FR-009c / contract rule 4: additive-only copy of a coordination-only ledger.
         _copy_coordination_only_ledger(repo_root, mission_slug, ledger_dir)
     return lossy_ids, malformed_ids, ledger_only_coord
 
@@ -883,18 +594,22 @@ def _emit_report(report: DecisionsReconciliationReport, json_output: bool) -> No
         _emit_human(report)
 
 
-def _emit_lock_refusal(exc: DecisionError, json_output: bool, *, index_rebuilt: bool) -> None:
-    """Render the decisions-lock refusal as this family's ONE document (#6763).
+def _emit_refusal(code: str, message: str, json_output: bool) -> None:
+    """Render a refusal as this family's ONE document, in place of any report (#6763).
 
-    It lands BEFORE any report is emitted, so ``--json`` callers get exactly one
-    C2 document and human callers exactly one error line, in the same
-    ``Error: [CODE] message`` shape the owned-refusal path uses (#5445).
+    ``--json`` callers get exactly one C2 document and human callers exactly one
+    error line, in the same ``Error: [CODE] message`` shape the owned-refusal
+    path uses (#5445).
     """
-    message = str(exc) + (_INDEX_REBUILT_NOTE if index_rebuilt else "")
     if json_output:
-        console.emit_json(_json_error(exc.code.value, message))
+        console.emit_json(_json_error(code, message))
     else:
-        console.print(f"[red]Error:[/red] [{exc.code.value}] {message}")
+        console.print(f"[red]Error:[/red] [{code}] {message}")
+
+
+def _emit_lock_refusal(exc: DecisionError, json_output: bool, *, index_rebuilt: bool) -> None:
+    """Render the decisions-lock refusal (#6763); it lands BEFORE any report is emitted."""
+    _emit_refusal(exc.code.value, str(exc) + (_INDEX_REBUILT_NOTE if index_rebuilt else ""), json_output)
 
 
 def run_decisions_reconciliation(
@@ -907,19 +622,21 @@ def run_decisions_reconciliation(
     """Entry point for ``doctor decisions`` (T012,
     ``contracts/decisions-doctor.md``).
 
-    Diagnose (default): read-only report of log/index divergence — entries
-    in the log missing from the index, index entries with no backing event,
-    a decision_id whose event group cannot be folded at all
-    (``malformed_folds``), an index entry whose status disagrees with the
-    folded log (``status_mismatch``), and the informational
-    ``duplicate_openings_tolerated`` list (#6764: decisions whose log holds
-    openings the fold already tolerates; it never affects the verdict, the
-    exit code or ``--repair``). Always exits 0, even when the
-    report is not clean (report-only, matching the ``doctor
+    Diagnose (default): read-only report of ledger/index divergence —
+    decisions in the Mission's ledger (the Events read service) missing from
+    the index, index entries with no backing row, a decision_id whose rows
+    cannot be folded at all (``malformed_folds``), and an index entry whose
+    status disagrees with the folded rows (``status_mismatch``). Always exits 0,
+    even when the report is not clean (report-only, matching the ``doctor
     review-cycle-reconcile`` precedent).
 
-    ``--repair``: rebuild ``index.json`` from the log via the canonical fold,
-    under the sidecar lock. A no-op (no write) when the log and index
+    A Mission the Events services hold no ledger for (FR-004: only ``agent
+    mission create`` starts one) is refused ``MISSION_LEDGER_NOT_FOUND``, with
+    the status door's own message naming both routes, and exits 1; nothing is
+    judged, rebuilt or deleted.
+
+    ``--repair``: rebuild ``index.json`` from the ledger via the canonical
+    fold, under the sidecar lock. A no-op (no write) when the ledger and index
     already agree. #4919: repair never drops a decision it cannot
     fold -- a malformed decision's pre-repair index entry is left unchanged
     (or stays absent if it never had one) and named in ``malformed_folds``.
@@ -949,24 +666,38 @@ def run_decisions_reconciliation(
 
     mission_root = resolve_mission_dir_with_bare_modern_fold(mission, repo_root, json_mode=json_output)
     mission_slug = mission_root.name
-    # #4966 AC-D2: the event log (COORD) and the ledger content (PRIMARY)
-    # resolve to separate dirs — see ``_mission_dir`` / ``_ledger_dir``.
-    events_dir = _resolve_events_dir_for_doctor(repo_root, mission_slug)
     ledger_dir = _ledger_dir(repo_root, mission_slug)
 
-    report, _grouped = _diagnose(events_dir, ledger_dir, mission_slug, repo_root=repo_root)
+    try:
+        report = _diagnose_and_repair(repo_root, ledger_dir, mission_slug, json_output=json_output, repair=repair)
+    except StructuredError as exc:
+        if not is_ledger_not_found(exc):
+            raise
+        _emit_refusal(exc.error_code, str(exc), json_output)
+        raise typer.Exit(1) from exc
+
+    _emit_report(report, json_output)
+
+    # #4919: --repair exits non-zero when it could not reconcile every
+    # decision (a malformed decision that remains after the rebuild attempt).
+    # The read-only diagnose path (repair=False) always exits 0 (report-only).
+    if repair and report.malformed_folds:
+        raise typer.Exit(1)
+
+    raise typer.Exit(0)
+
+
+def _diagnose_and_repair(repo_root: Path, ledger_dir: Path, mission_slug: str, *, json_output: bool, repair: bool) -> DecisionsReconciliationReport:
+    """Diagnose, and with *repair* run the locked phases and diagnose again; the report to emit.
+
+    A decisions-lock refusal is rendered here and exits 1; ``MISSION_LEDGER_NOT_FOUND`` propagates.
+    """
+    report, _grouped = _diagnose(repo_root, ledger_dir, mission_slug)
 
     if repair and not report.clean:
-        if report.unreadable_lines:
-            # #5304: never rebuild the index from a log that could not be
-            # fully parsed -- the rebuild would silently drop every decision
-            # whose events sit on an unreadable line. Report loudly (exactly
-            # one report, same as the malformed-fold refusal) and refuse.
-            _emit_report(report, json_output)
-            raise typer.Exit(1)
         progress: dict[str, bool] = {"index_rebuilt": False}
         try:
-            phases = _run_repair_phases(report, events_dir, ledger_dir, repo_root=repo_root, mission_slug=mission_slug, progress=progress)
+            lossy_ids, malformed_ids, ledger_only_coord = _run_repair_phases(report, ledger_dir, repo_root=repo_root, mission_slug=mission_slug, progress=progress)
         except DecisionError as exc:
             # #6763: only the decisions-lock refusal is this command's refusal;
             # any other DecisionError is not ours to reinterpret, so it keeps
@@ -975,34 +706,9 @@ def run_decisions_reconciliation(
                 raise
             _emit_lock_refusal(exc, json_output, index_rebuilt=progress["index_rebuilt"])
             raise typer.Exit(1) from exc
-        report, _grouped = _diagnose(events_dir, ledger_dir, mission_slug, repo_root=repo_root)
-        if phases is None:
-            # The in-lock re-read refused (a line went unreadable after the
-            # diagnose read): nothing was repaired, so say so and exit 1.
-            _emit_report(report, json_output)
-            raise typer.Exit(1)
-        lossy_ids, malformed_ids, ledger_only_coord = phases
+        report, _grouped = _diagnose(repo_root, ledger_dir, mission_slug)
         report.repaired = True
         report.lossy_attribution = sorted(lossy_ids)
         report.malformed_folds = sorted(malformed_ids)
         report.ledger_copied = ledger_only_coord
-
-    _emit_report(report, json_output)
-
-    # #4919 / WP17: --repair exits non-zero when it could not reconcile
-    # every decision -- a malformed decision that remains after the rebuild
-    # attempt, or a forked stream (C-003: never auto-merged, so it is
-    # reported and refused here rather than the command silently claiming
-    # success). The read-only diagnose path (repair=False) always exits 0
-    # (report-only) -- a forked/coordination-only-ledger Mission is proven
-    # "not clean" separately by ``decision verify`` (FR-010a).
-    if repair and report.fork_report is not None and report.fork_report.forked:
-        raise typer.Exit(1)
-    if repair and report.malformed_folds:
-        raise typer.Exit(1)
-    if repair and report.unreadable_lines:
-        # #5304: covers a line that went unreadable only during the repair
-        # window (the in-lock re-read refused to save; see ``_repair``).
-        raise typer.Exit(1)
-
-    raise typer.Exit(0)
+    return report

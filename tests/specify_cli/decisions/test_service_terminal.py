@@ -6,9 +6,7 @@ re-call, and that each terminal outcome updates the index and artifact correctly
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 
@@ -21,10 +19,12 @@ from specify_cli.decisions.service import (
     resolve_decision,
 )
 from specify_cli.decisions import store as _store
+from tests._support.decision_rows import decision_mission, sent_decision_rows
+from tests._support.ledger_harness import PredeterminedLedger
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
-MISSION_ID = "01KTEST_MISSION_ID_000001"
+MISSION_ID = "01KTESTM1SS10N1D000000000A"
 MISSION_SLUG = "test-mission"
 
 
@@ -38,27 +38,23 @@ def _mission_dir(repo_root: Path) -> Path:
 
 
 def _setup_meta(repo_root: Path) -> None:
-    """Create meta.json so open_decision can resolve mission_id."""
-    mission_dir = _mission_dir(repo_root)
-    mission_dir.mkdir(parents=True, exist_ok=True)
-    meta = {"mission_id": MISSION_ID, "mission_slug": MISSION_SLUG, "mission_type": "software-dev"}
-    (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    """A Mission open_decision can record rows for (meta.json with a ULID id, the recorded definition)."""
+    decision_mission(repo_root, MISSION_SLUG, mission_id=MISSION_ID)
 
 
 def _open_decision(repo_root: Path) -> str:
     """Open a fresh decision and return its decision_id."""
     _setup_meta(repo_root)
-    with patch("specify_cli.decisions.emit.emit_decision_opened", return_value=1):
-        resp = open_decision(
-            repo_root,
-            MISSION_SLUG,
-            origin_flow=OriginFlow.CHARTER,
-            step_id="step-1",
-            input_key="team_size",
-            question="How large is the team?",
-            options=("1-5", "6-20", "20+"),
-            actor="alice",
-        )
+    resp = open_decision(
+        repo_root,
+        MISSION_SLUG,
+        origin_flow=OriginFlow.SPECIFY,
+        step_id="step-1",
+        input_key="team_size",
+        question="How large is the team?",
+        options=("1-5", "6-20", "20+"),
+        actor="alice",
+    )
     return resp.decision_id
 
 
@@ -72,54 +68,25 @@ def _resolve(
     resolved_by: str | None = None,
     dry_run: bool = False,
 ):
-    with patch("specify_cli.decisions.emit.emit_decision_resolved", return_value=2):
-        return resolve_decision(
-            repo_root,
-            MISSION_SLUG,
-            decision_id,
-            final_answer=final_answer,
-            other_answer=other_answer,
-            rationale=rationale,
-            resolved_by=resolved_by,
-            actor="alice",
-            dry_run=dry_run,
-        )
+    return resolve_decision(
+        repo_root,
+        MISSION_SLUG,
+        decision_id,
+        final_answer=final_answer,
+        other_answer=other_answer,
+        rationale=rationale,
+        resolved_by=resolved_by,
+        actor="alice",
+        dry_run=dry_run,
+    )
 
 
-def _defer(
-    repo_root: Path,
-    decision_id: str,
-    *,
-    rationale: str = "not sure yet",
-    dry_run: bool = False,
-):
-    with patch("specify_cli.decisions.emit.emit_decision_resolved", return_value=2):
-        return defer_decision(
-            repo_root,
-            MISSION_SLUG,
-            decision_id,
-            rationale=rationale,
-            actor="alice",
-            dry_run=dry_run,
-        )
+def _defer(repo_root: Path, decision_id: str, *, rationale: str = "not sure yet", dry_run: bool = False):
+    return defer_decision(repo_root, MISSION_SLUG, decision_id, rationale=rationale, actor="alice", dry_run=dry_run)
 
 
-def _cancel(
-    repo_root: Path,
-    decision_id: str,
-    *,
-    rationale: str = "no longer needed",
-    dry_run: bool = False,
-):
-    with patch("specify_cli.decisions.emit.emit_decision_resolved", return_value=2):
-        return cancel_decision(
-            repo_root,
-            MISSION_SLUG,
-            decision_id,
-            rationale=rationale,
-            actor="alice",
-            dry_run=dry_run,
-        )
+def _cancel(repo_root: Path, decision_id: str, *, rationale: str = "no longer needed", dry_run: bool = False):
+    return cancel_decision(repo_root, MISSION_SLUG, decision_id, rationale=rationale, actor="alice", dry_run=dry_run)
 
 
 # ---------------------------------------------------------------------------
@@ -155,30 +122,22 @@ def test_resolve_writes_artifact(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_resolve_twice_same_answer_is_idempotent(tmp_path: Path) -> None:
-    # Re-pinned (#5681, NFR-004): real emit, so the second call is a true no-op
-    # rather than silently taking the missing-event repair branch under a mock.
-    did = _open_real(tmp_path)
-    _call("resolve", tmp_path, did)
-    resp2 = _call("resolve", tmp_path, did)
+def test_resolve_twice_same_answer_is_idempotent(tmp_path: Path, decision_ledger: PredeterminedLedger) -> None:
+    """An identical retry is idempotent and re-sends the first close as the same keyed write.
+
+    The service answers a landed keyed write with its first ids and appends nothing; Core's part is that
+    the retry is that write, row and key alike.
+    """
+    did = _open_decision(tmp_path)
+    first = _resolve(tmp_path, did)
+    resp2 = _resolve(tmp_path, did)
 
     assert resp2.idempotent is True
-    assert resp2.event_lamport is None
-    assert len(_rows(tmp_path, did, "resolved")) == 1
-
-
-def test_resolve_idempotent_emits_no_second_event(tmp_path: Path) -> None:
-    # Re-pinned (#5681, NFR-004): the old version mocked the emit, so no row ever
-    # landed and a correct retry must now treat that as interrupted. With a real
-    # emit: the retry neither calls the emit nor adds a second row.
-    did = _open_real(tmp_path)
-    _call("resolve", tmp_path, did)
-    with patch("specify_cli.decisions.emit.emit_decision_resolved") as mock_emit:
-        resp = _call("resolve", tmp_path, did)
-
-    mock_emit.assert_not_called()
-    assert resp.idempotent is True
-    assert len(_rows(tmp_path, did, "resolved")) == 1
+    closes = [r for r in sent_decision_rows(decision_ledger) if r.event_type == "DecisionPointResolved"]
+    assert len(closes) == 2
+    assert closes[0] == closes[1]
+    assert closes[0].idempotency_key == f"{MISSION_ID}:{did}:DecisionPointResolved"
+    assert first.event_id is not None
 
 
 # ---------------------------------------------------------------------------
@@ -197,6 +156,23 @@ def test_resolve_after_defer_transitions_to_resolved(tmp_path: Path) -> None:
     entry = next(e for e in _store.load_index(_mission_dir(tmp_path)).entries if e.decision_id == did)
     assert entry.status == DecisionStatus.RESOLVED
     assert entry.final_answer == "accept plan default"
+
+
+def test_each_close_is_its_own_row_type(tmp_path: Path, decision_ledger: PredeterminedLedger) -> None:
+    """Events 13: a deferral and a cancellation are their own rows, not a resolved row with an outcome."""
+    deferred = _open_decision(tmp_path)
+    _defer(tmp_path, deferred, rationale="need more info")
+    _resolve(tmp_path, deferred, final_answer="accept plan default")
+    canceled = open_decision(
+        tmp_path, MISSION_SLUG, origin_flow=OriginFlow.SPECIFY, step_id="step-2", input_key="budget", question="Budget?", actor="alice"
+    ).decision_id
+    _cancel(tmp_path, canceled, rationale="no longer applicable")
+
+    closes = [(r.event_type, r.payload) for r in sent_decision_rows(decision_ledger) if r.event_type != "DecisionPointOpened"]
+    assert [t for t, _ in closes] == ["DecisionPointDeferred", "DecisionPointResolved", "DecisionPointCanceled"]
+    assert closes[0][1]["deferred_by"] == "alice" and closes[0][1]["rationale"] == "need more info"
+    assert closes[1][1]["terminal_outcome"] == "resolved" and closes[1][1]["final_answer"] == "accept plan default"
+    assert closes[2][1]["canceled_by"] == "alice" and closes[2][1]["rationale"] == "no longer applicable"
 
 
 # ---------------------------------------------------------------------------
@@ -361,15 +337,14 @@ def test_cancel_dry_run_no_side_effects(tmp_path: Path) -> None:
 
 def test_resolve_other_answer_recorded(tmp_path: Path) -> None:
     did = _open_decision(tmp_path)
-    with patch("specify_cli.decisions.emit.emit_decision_resolved", return_value=2):
-        resolve_decision(
-            tmp_path,
-            MISSION_SLUG,
-            did,
-            final_answer="something custom",
-            other_answer=True,
-            actor="alice",
-        )
+    resolve_decision(
+        tmp_path,
+        MISSION_SLUG,
+        did,
+        final_answer="something custom",
+        other_answer=True,
+        actor="alice",
+    )
 
     entry = next(e for e in _store.load_index(_mission_dir(tmp_path)).entries if e.decision_id == did)
     assert entry.other_answer is True
@@ -381,254 +356,172 @@ def test_resolve_other_answer_recorded(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_defer_twice_same_rationale_is_idempotent(tmp_path: Path) -> None:
-    # Re-pinned (#5681, NFR-004): real emit; the retry writes nothing.
-    did = _open_real(tmp_path)
-    _call("defer", tmp_path, did)
-    resp2 = _call("defer", tmp_path, did)
+@pytest.mark.parametrize("verb", ["defer", "cancel"])
+def test_repeat_with_same_rationale_is_idempotent(tmp_path: Path, decision_ledger: PredeterminedLedger, verb: str) -> None:
+    did = _open_decision(tmp_path)
+    call = _defer if verb == "defer" else _cancel
+    call(tmp_path, did)
+    resp2 = call(tmp_path, did)
 
     assert resp2.idempotent is True
-    assert resp2.event_lamport is None
-    assert len(_rows(tmp_path, did, "deferred")) == 1
+    closes = [r for r in sent_decision_rows(decision_ledger) if r.event_type != "DecisionPointOpened"]
+    assert len(closes) == 2 and closes[0] == closes[1]
 
 
 # ---------------------------------------------------------------------------
-# cancel + re-cancel with same rationale is idempotent
-# ---------------------------------------------------------------------------
-
-
-def test_cancel_twice_same_rationale_is_idempotent(tmp_path: Path) -> None:
-    # Re-pinned (#5681, NFR-004): real emit; the retry writes nothing.
-    did = _open_real(tmp_path)
-    _call("cancel", tmp_path, did)
-    resp2 = _call("cancel", tmp_path, did)
-
-    assert resp2.idempotent is True
-    assert resp2.event_lamport is None
-    assert len(_rows(tmp_path, did, "canceled")) == 1
-
-
-# ---------------------------------------------------------------------------
-# Interrupted terminal call: the index is saved but the terminal event (or the
-# artifact) never landed. An identical retry must finish the job (#5681).
-# These use a REAL emit; only the append is made to fail.
+# Interrupted terminal call: the index is saved but the row was never recorded
+# (the write failed). An identical retry finishes the job (#5681) by re-sending
+# the same keyed write.
 # ---------------------------------------------------------------------------
 
 _TERMINAL_VERBS = ("resolve", "defer", "cancel")
-_OUTCOME = {"resolve": "resolved", "defer": "deferred", "cancel": "canceled"}
-
-
-def _open_real(repo_root: Path, input_key: str = "team_size") -> str:
-    """Open a decision with the real emit so the log carries its opened row."""
-    _setup_meta(repo_root)
-    resp = open_decision(
-        repo_root,
-        MISSION_SLUG,
-        origin_flow=OriginFlow.CHARTER,
-        step_id=f"step-{input_key}",
-        input_key=input_key,
-        question="How large is the team?",
-        options=("1-5", "6-20", "20+"),
-        actor="alice",
-    )
-    return resp.decision_id
+_ROW_TYPE = {"resolve": "DecisionPointResolved", "defer": "DecisionPointDeferred", "cancel": "DecisionPointCanceled"}
 
 
 def _call(verb: str, repo_root: Path, did: str):
     if verb == "resolve":
-        return resolve_decision(repo_root, MISSION_SLUG, did, final_answer="1-5", actor="alice")
+        return _resolve(repo_root, did)
     if verb == "defer":
-        return defer_decision(repo_root, MISSION_SLUG, did, rationale="not sure yet", actor="alice")
-    return cancel_decision(repo_root, MISSION_SLUG, did, rationale="no longer needed", actor="alice")
-
-
-def _event_log(repo_root: Path) -> Path:
-    return _mission_dir(repo_root) / "status.events.jsonl"
-
-
-def _rows(repo_root: Path, did: str, outcome: str) -> list[dict]:
-    path = _event_log(repo_root)
-    if not path.exists():
-        return []
-    out = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
-        row = json.loads(line)
-        payload = row.get("payload") or {}
-        if row.get("event_type") == "DecisionPointResolved" and payload.get("decision_point_id") == did and payload.get("terminal_outcome") == outcome:
-            out.append(row)
-    return out
-
-
-def _row_count(repo_root: Path) -> int:
-    path = _event_log(repo_root)
-    return sum(1 for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip())
+        return _defer(repo_root, did)
+    return _cancel(repo_root, did)
 
 
 def _boom(*_a, **_k):
     raise OSError("simulated interruption")
 
 
-def _interrupt_emit(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("specify_cli.decisions.emit._append_raw_event", _boom)
+def _fail_closes(m: pytest.MonkeyPatch) -> None:
+    """Make every close row's write fail (an interruption after the index save); openings still go through."""
+    from specify_cli.status import mission_rows
+
+    real = mission_rows.record_mission_rows
+
+    def record(repo_root, mission_id, rows, **kwargs):
+        if any(row.actual_instance.event_type != "DecisionPointOpened" for row in rows):
+            _boom()
+        return real(repo_root, mission_id, rows, **kwargs)
+
+    m.setattr("specify_cli.status.mission_rows.record_mission_rows", record)
 
 
 def _interrupted(verb: str, repo_root: Path, monkeypatch: pytest.MonkeyPatch) -> str:
-    """Run *verb* so the index is saved but the terminal event never lands."""
-    did = _open_real(repo_root)
+    """Run *verb* so the index is saved but its row write fails."""
+    did = _open_decision(repo_root)
     with monkeypatch.context() as m:
-        _interrupt_emit(m)
+        _fail_closes(m)
         with pytest.raises(OSError, match="simulated interruption"):
             _call(verb, repo_root, did)
     entry = next(e for e in _store.load_index(_mission_dir(repo_root)).entries if e.decision_id == did)
     assert entry.status != DecisionStatus.OPEN
-    assert _rows(repo_root, did, _OUTCOME[verb]) == []
     return did
 
 
 @pytest.mark.parametrize("verb", _TERMINAL_VERBS)
-def test_retried_terminal_call_writes_missing_event(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, verb: str) -> None:
+def test_retried_terminal_call_sends_the_close(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, decision_ledger: PredeterminedLedger, verb: str) -> None:
     did = _interrupted(verb, tmp_path, monkeypatch)
 
     resp = _call(verb, tmp_path, did)
 
-    rows = _rows(tmp_path, did, _OUTCOME[verb])
-    assert len(rows) == 1
+    closes = [r for r in sent_decision_rows(decision_ledger) if r.event_type == _ROW_TYPE[verb]]
+    assert len(closes) == 1
+    assert closes[0].idempotency_key == f"{MISSION_ID}:{did}:{_ROW_TYPE[verb]}"
     assert resp.idempotent is True
-    assert resp.event_lamport == _row_count(tmp_path)
+    assert resp.event_id is not None
     if verb == "resolve":
-        assert rows[0]["payload"]["final_answer"] == "1-5"
+        assert closes[0].payload["final_answer"] == "1-5"
         assert "1-5" in (_mission_dir(tmp_path) / "decisions" / f"DM-{did}.md").read_text(encoding="utf-8")
-    else:
-        assert rows[0]["payload"]["rationale"]
 
 
-def test_retried_resolve_after_defer_repairs_missing_resolved_event(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    did = _open_real(tmp_path)
-    defer_decision(tmp_path, MISSION_SLUG, did, rationale="not sure yet", actor="alice")
+def test_retried_close_is_built_from_the_index_not_the_clock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, decision_ledger: PredeterminedLedger) -> None:
+    """The retry's row is the interrupted write's row: its time is the index entry's ``resolved_at``."""
+    did = _interrupted("resolve", tmp_path, monkeypatch)
+    entry = next(e for e in _store.load_index(_mission_dir(tmp_path)).entries if e.decision_id == did)
+
+    _resolve(tmp_path, did)
+    _resolve(tmp_path, did)
+
+    first, second = [r for r in sent_decision_rows(decision_ledger) if r.event_type == "DecisionPointResolved"]
+    assert first == second
+    assert entry.resolved_at is not None
+    assert first.at == first.payload["state_entered_at"] == entry.resolved_at.isoformat()
+
+
+def test_retried_resolve_after_defer_sends_the_resolved_row(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, decision_ledger: PredeterminedLedger) -> None:
+    did = _open_decision(tmp_path)
+    _defer(tmp_path, did)
     with monkeypatch.context() as m:
-        _interrupt_emit(m)
+        _fail_closes(m)
         with pytest.raises(OSError, match="simulated interruption"):
-            _call("resolve", tmp_path, did)
-    assert len(_rows(tmp_path, did, "deferred")) == 1
-    assert _rows(tmp_path, did, "resolved") == []
+            _resolve(tmp_path, did)
 
-    resp = _call("resolve", tmp_path, did)
+    resp = _resolve(tmp_path, did)
 
     assert resp.idempotent is True
-    assert resp.event_lamport is not None
-    assert len(_rows(tmp_path, did, "resolved")) == 1
-    assert len(_rows(tmp_path, did, "deferred")) == 1
+    types = [r.event_type for r in sent_decision_rows(decision_ledger) if r.event_type != "DecisionPointOpened"]
+    assert types == ["DecisionPointDeferred", "DecisionPointResolved"]
 
 
-def test_repair_event_write_failure_raises_event_repair_failed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_repair_write_failure_raises_event_repair_failed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     did = _interrupted("resolve", tmp_path, monkeypatch)
     with monkeypatch.context() as m:
-        _interrupt_emit(m)
+        _fail_closes(m)
         with pytest.raises(DecisionError) as exc_info:
-            _call("resolve", tmp_path, did)
+            _resolve(tmp_path, did)
     assert exc_info.value.code == DecisionErrorCode.EVENT_REPAIR_FAILED
-    assert _rows(tmp_path, did, "resolved") == []
 
-    resp = _call("resolve", tmp_path, did)
-
-    assert resp.event_lamport is not None
-    assert len(_rows(tmp_path, did, "resolved")) == 1
+    assert _resolve(tmp_path, did).event_id is not None
 
 
-def test_repair_artifact_rewrite_failure_raises_event_repair_failed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_repair_artifact_rewrite_failure_raises_event_repair_failed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, decision_ledger: PredeterminedLedger) -> None:
     did = _interrupted("resolve", tmp_path, monkeypatch)
+    (_mission_dir(tmp_path) / "decisions" / f"DM-{did}.md").unlink()
     monkeypatch.setattr("specify_cli.decisions.store.write_artifact", _boom)
 
     with pytest.raises(DecisionError) as exc_info:
-        _call("resolve", tmp_path, did)
+        _resolve(tmp_path, did)
 
     assert exc_info.value.code == DecisionErrorCode.EVENT_REPAIR_FAILED
-    assert _rows(tmp_path, did, "resolved") == []
+    assert [r for r in sent_decision_rows(decision_ledger) if r.event_type == "DecisionPointResolved"] == []
 
 
-def test_retry_heals_artifact_after_interrupted_artifact_write(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    did = _open_real(tmp_path)
+def test_retry_heals_artifact_after_interrupted_artifact_write(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, decision_ledger: PredeterminedLedger) -> None:
+    did = _open_decision(tmp_path)
     with monkeypatch.context() as m:
         m.setattr("specify_cli.decisions.store.write_artifact", _boom)
         with pytest.raises(OSError, match="simulated interruption"):
-            _call("resolve", tmp_path, did)
+            _resolve(tmp_path, did)
     artifact = _mission_dir(tmp_path) / "decisions" / f"DM-{did}.md"
     assert "1-5" not in artifact.read_text(encoding="utf-8").split("Final answer", 1)[-1]
-    assert _rows(tmp_path, did, "resolved") == []
 
-    resp = _call("resolve", tmp_path, did)
+    resp = _resolve(tmp_path, did)
 
-    assert resp.event_lamport is not None
-    assert len(_rows(tmp_path, did, "resolved")) == 1
+    assert resp.event_id is not None
+    assert len([r for r in sent_decision_rows(decision_ledger) if r.event_type == "DecisionPointResolved"]) == 1
     assert "1-5" in artifact.read_text(encoding="utf-8").split("Final answer", 1)[-1]
 
 
 @pytest.mark.parametrize("verb", _TERMINAL_VERBS)
-def test_retry_on_consistent_decision_writes_nothing(tmp_path: Path, verb: str) -> None:
-    """Ratchet (green on the base): a consistent retry touches nothing."""
-    did = _open_real(tmp_path)
+def test_retry_on_consistent_decision_leaves_local_files_untouched(tmp_path: Path, verb: str) -> None:
+    """Ratchet: a consistent retry re-writes neither the index nor the artifact."""
+    did = _open_decision(tmp_path)
     _call(verb, tmp_path, did)
     paths = [
         _mission_dir(tmp_path) / "decisions" / "index.json",
         _mission_dir(tmp_path) / "decisions" / f"DM-{did}.md",
-        _event_log(tmp_path),
     ]
     before = [(p.read_bytes(), p.stat().st_mtime_ns) for p in paths]
-    count = len(_rows(tmp_path, did, _OUTCOME[verb]))
 
     resp = _call(verb, tmp_path, did)
 
     assert resp.idempotent is True
-    assert resp.event_lamport is None
     assert [(p.read_bytes(), p.stat().st_mtime_ns) for p in paths] == before
-    assert len(_rows(tmp_path, did, _OUTCOME[verb])) == count == 1
 
 
-def test_retry_with_unreadable_log_fails_closed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from specify_cli.decisions.service import DecisionEventLogReadError
+def test_close_by_another_actor_is_the_same_write(tmp_path: Path, decision_ledger: PredeterminedLedger) -> None:
+    """The closer is recorded in the index, so a retry by another actor rebuilds the same row."""
+    did = _open_decision(tmp_path)
+    resolve_decision(tmp_path, MISSION_SLUG, did, final_answer="1-5", actor="alice")
+    resolve_decision(tmp_path, MISSION_SLUG, did, final_answer="1-5", actor="bob")
 
-    did = _interrupted("resolve", tmp_path, monkeypatch)
-    log = _event_log(tmp_path)
-    with log.open("a", encoding="utf-8") as fh:
-        fh.write("{not json\n")
-    before = log.read_bytes()
-    artifact = _mission_dir(tmp_path) / "decisions" / f"DM-{did}.md"
-    artifact_before = artifact.read_bytes()
-
-    with pytest.raises(DecisionEventLogReadError):
-        _call("resolve", tmp_path, did)
-
-    assert log.read_bytes() == before
-    assert artifact.read_bytes() == artifact_before
-
-
-def test_retry_with_absent_log_writes_one_terminal_event(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    did = _interrupted("resolve", tmp_path, monkeypatch)
-    _event_log(tmp_path).unlink()
-
-    resp = _call("resolve", tmp_path, did)
-
-    assert resp.event_lamport is not None
-    assert len(_rows(tmp_path, did, "resolved")) == 1
-
-
-@pytest.mark.parametrize("verb", _TERMINAL_VERBS)
-def test_retry_repair_ignores_other_decisions_terminal_rows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, verb: str) -> None:
-    """FR-003: another decision's terminal row must not mask B's missing event."""
-    did_a = _open_real(tmp_path, "team_size")
-    did_b = _open_real(tmp_path, "budget")
-    _call(verb, tmp_path, did_a)
-    with monkeypatch.context() as m:
-        _interrupt_emit(m)
-        with pytest.raises(OSError, match="simulated interruption"):
-            _call(verb, tmp_path, did_b)
-    outcome = _OUTCOME[verb]
-    assert _rows(tmp_path, did_b, outcome) == []
-
-    resp = _call(verb, tmp_path, did_b)
-
-    assert resp.event_lamport is not None
-    assert len(_rows(tmp_path, did_b, outcome)) == 1
-    assert len(_rows(tmp_path, did_a, outcome)) == 1
+    first, second = [r for r in sent_decision_rows(decision_ledger) if r.event_type == "DecisionPointResolved"]
+    assert first == second and first.payload["resolved_by"] == "alice"

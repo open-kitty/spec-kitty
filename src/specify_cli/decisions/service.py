@@ -19,15 +19,11 @@ mission_id resolution:
 from __future__ import annotations
 
 from mission_runtime import MissionArtifactKind, OwnedCheckout, placement_seam
-import json
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
-
 import ulid as _ulid_mod
 
 from kernel.clock import datetime, now_utc
-from kernel.errors import GuardedReadError
 from kernel.guarded_read import read_guarded
 from specify_cli.decisions import emit as _emit
 from specify_cli.decisions import index_fold as _index_fold
@@ -43,42 +39,16 @@ from specify_cli.decisions.models import (
     IndexEntry,
     OriginFlow,
 )
+from specify_cli.core.errors import StructuredError
 from specify_cli.core.paths import MissionMetaReadError, load_meta_fail_closed
-from spec_kitty_events.decisionpoint import DECISION_POINT_OPENED, DECISION_POINT_RESOLVED
 
 __all__ = [
     "DecisionError",
-    "DecisionEventLogReadError",
     "open_decision",
     "resolve_decision",
     "defer_decision",
     "cancel_decision",
 ]
-
-
-# ---------------------------------------------------------------------------
-# Error class
-# ---------------------------------------------------------------------------
-
-
-class DecisionEventLogReadError(GuardedReadError, RuntimeError):
-    """Raised when ``status.events.jsonl`` exists but cannot be decoded while
-    checking whether a decision's opened event was already recorded.
-
-    Mirrors :class:`specify_cli.decisions.store.DecisionIndexReadError`
-    (mission cli-error-surface-seam, WP07/#4746): a fail-closed signal
-    distinguishing a genuine *read failure* (non-UTF-8 bytes or a malformed
-    JSON line) from the benign *missing-file* case, which
-    :func:`_opened_event_exists` still resolves to ``False`` (D5 — never
-    routed through the guard).
-
-    Not caught by ``cmd_open``'s existing ``except DecisionError`` /
-    ``except DecisionIndexReadError`` clauses (``decision.py``) — it
-    propagates to the global CLI error-presentation hook
-    (``contracts/error-envelope.md``) like every other
-    :class:`kernel.errors.GuardedReadError` subclass, rather than gaining a
-    bespoke per-command presentation.
-    """
 
 
 # ---------------------------------------------------------------------------
@@ -249,34 +219,14 @@ def _resolve_mission_id(repo_root: Path, mission_slug: str, *, owned: OwnedCheck
     return str(mission_id)
 
 
-def _write_mission_dir(repo_root: Path, mission_slug: str, *, owned: OwnedCheckout | None = None) -> Path:
-    """Return the WRITE location of ``kitty-specs/<mission_slug>/`` for decision events.
+def _require_ledger(repo_root: Path, mission_slug: str, *, owned: OwnedCheckout | None = None) -> None:
+    """Refuse ``MISSION_LEDGER_NOT_FOUND`` before any local write (NFR-001: a refusal leaves nothing written).
 
-    coord-artifact-single-home-01M3V4BE WP09 (FR-003/FR-003a, #5519): the
-    single STATUS_STATE accessor of this module (the read-side companion
-    was removed in #6766, caller-less since #6762's #4848 write-side
-    pre-resolution). Routed through
-    ``placement_seam(...).write_dir(STATUS_STATE)``, which materializes,
-    seeds, restores, or refuses loudly as the coordination state requires --
-    replacing the two direct ``materialize_coord_surface_for_write`` calls
-    this module used to make before every decision-event write (those
-    materialized but never seeded, so a pre-fix Mission forked its log at
-    the first decision). ``write_dir`` owns materialize/seed/refuse, so
-    resolving this path is now the single pre-write placement check: any
-    placement failure (``CoordinationWorktreeUnmaterialized``,
-    ``CoordinationBranchDeleted``, ``CoordSeedForkRefused``, a
-    ``STATUS_LOCK_HELD``-coded ``FeatureStatusLockTimeoutError``) fails
-    BEFORE any ledger write, so a refusal leaves the ledger untouched (zero
-    record loss, NFR-002) -- call this BEFORE ``_ledger_dir`` writes.
+    The row write refuses such a Mission too, but it runs after the index and the artifact are saved.
     """
-    mission_dir: Path = placement_seam(repo_root, mission_slug, owned=owned).write_dir(MissionArtifactKind.STATUS_STATE).path
-    return mission_dir
+    from specify_cli.status import require_mission_ledger  # deferred: the cold-import status boundary (#1461), as in ``emit``
 
-
-def _write_events_path(repo_root: Path, mission_slug: str, *, owned: OwnedCheckout | None = None) -> Path:
-    """Return the WRITE-side path to ``status.events.jsonl`` (see :func:`_write_mission_dir`)."""
-    path = _write_mission_dir(repo_root, mission_slug, owned=owned) / "status.events.jsonl"
-    return owned.files([path])[0] if owned is not None else path
+    require_mission_ledger(repo_root, _resolve_mission_id(repo_root, mission_slug, owned=owned))
 
 
 def _ledger_dir(repo_root: Path, mission_slug: str, *, owned: OwnedCheckout | None = None) -> Path:
@@ -320,113 +270,41 @@ def _ledger_dir(repo_root: Path, mission_slug: str, *, owned: OwnedCheckout | No
     return ledger_dir
 
 
-def _parse_opened_events(content: bytes | str) -> list[dict[str, Any]]:
-    """Parse every non-blank line of *content* as a JSON event object.
-
-    A malformed line's :class:`json.JSONDecodeError` is re-raised carrying
-    the 1-based line number in its message, then collapsed by
-    :func:`kernel.guarded_read.read_guarded` into
-    :class:`DecisionEventLogReadError` (D5: called only after the caller has
-    confirmed the events file exists — never for the absent-file case).
-    """
-    events: list[dict[str, Any]] = []
-    text = content.decode("utf-8") if isinstance(content, bytes) else content
-    for line_number, line in enumerate(text.splitlines(), start=1):
-        if not line.strip():
-            continue
-        try:
-            events.append(json.loads(line))
-        except json.JSONDecodeError as exc:
-            raise json.JSONDecodeError(f"malformed event log line {line_number}: {exc.msg}", exc.doc, exc.pos) from exc
-    return events
-
-
-def _opened_event_exists(events_path: Path, decision_id: str) -> bool:
-    """Return True when the log at *events_path* holds this decision's opened event.
-
-    *events_path* is the WRITE-side path the emit appends to (pre-resolved by
-    the calling write command, as for :func:`_terminal_event_exists`), so the
-    check and the repair append always use the same file.
-
-    Raises:
-        DecisionEventLogReadError: when ``status.events.jsonl`` exists but
-            cannot be decoded (non-UTF-8 bytes or a malformed JSON line) —
-            fail-closed (FR-012). Never raised when the file is simply
-            absent (D5); that case returns ``False``.
-    """
-    if not events_path.exists():
-        return False
-
-    events = read_guarded(
-        events_path,
-        _parse_opened_events,
-        errors=(json.JSONDecodeError,),
-        error_cls=DecisionEventLogReadError,
-    )
-    for event in events:
-        payload = event.get("payload")
-        if event.get("event_type") == DECISION_POINT_OPENED and isinstance(payload, dict) and payload.get("decision_point_id") == decision_id:
-            return True
-    return False
-
-
-def _append_missing_opened_event(
+def _send_opening(
     repo_root: Path,
     mission_slug: str,
     *,
     entry: IndexEntry,
     owned: OwnedCheckout | None = None,
-) -> int:
-    """Append the ``DecisionPointOpened`` row for *entry*; the caller checked it is missing.
+) -> str | None:
+    """(Re-)send the ``DecisionPointOpened`` row of an already-persisted *entry*.
 
-    Must run under the decisions lock (see :func:`_repair_missing_opened_event`).
+    The row is one keyed write built from the entry alone
+    (:mod:`specify_cli.decisions.emit`), so the service answers a re-send of a
+    landed opening with that row's id and appends nothing, and records a
+    missing one once (an open interrupted after its index append). Core does
+    not read the ledger to tell the two apart.
+
+    Returns the row's ``event_id``, or ``None`` when the entry predates the
+    persisted opening actor (a legacy entry the row cannot be rebuilt from).
 
     Raises:
-        DecisionError(EVENT_REPAIR_FAILED): the opening actor was not
-            persisted, or the event append failed.
+        StructuredError: refused by name (``MISSION_LEDGER_NOT_FOUND``, or the write client's
+            outcome); nothing was written.
+        DecisionError(EVENT_REPAIR_FAILED): the write failed otherwise.
     """
     if entry.opened_by is None:
-        raise DecisionError(
-            code=DecisionErrorCode.EVENT_REPAIR_FAILED,
-            details={"decision_id": entry.decision_id, "mission_slug": mission_slug},
-            message=(f"Cannot repair opened event for decision {entry.decision_id!r}: opening actor was not persisted"),
-        )
+        return None
     try:
-        return int(_emit.emit_decision_opened(repo_root, mission_slug, decision_id=entry.decision_id, entry=entry, actor=entry.opened_by, owned=owned))
+        return _emit.emit_decision_opened(repo_root, mission_slug, decision_id=entry.decision_id, entry=entry, actor=entry.opened_by, owned=owned)
+    except StructuredError:
+        raise  # a refusal by name (e.g. MISSION_LEDGER_NOT_FOUND): nothing was written
     except Exception as exc:
         raise DecisionError(
             code=DecisionErrorCode.EVENT_REPAIR_FAILED,
             details={"decision_id": entry.decision_id, "mission_slug": mission_slug},
-            message=f"Failed to repair opened event for decision {entry.decision_id!r}: {exc}",
+            message=f"Failed to record the opening of decision {entry.decision_id!r}: {exc}",
         ) from exc
-
-
-def _repair_missing_opened_event(
-    repo_root: Path,
-    mission_slug: str,
-    *,
-    events_path: Path,
-    entry: IndexEntry,
-    owned: OwnedCheckout | None = None,
-) -> int | None:
-    """Re-emit a missing opened event for an already-persisted decision.
-
-    Returns ``None`` (and writes nothing) when the decision's opened event is
-    already in the log; otherwise returns the repaired event's lamport. Must
-    run under the decisions lock (FR-002, the open half of #4848): every
-    ``DecisionPointOpened`` writer in the service holds it, so no opening row
-    can land between the check and the repair append. The check reads
-    *events_path*, the write-side log the caller pre-resolved, so it reads
-    the file the repair appends to.
-
-    Raises:
-        DecisionError(EVENT_REPAIR_FAILED): the opening actor was not
-            persisted, or the event append failed.
-        DecisionEventLogReadError: the log is unreadable (not wrapped).
-    """
-    if _opened_event_exists(events_path, entry.decision_id):
-        return None
-    return _append_missing_opened_event(repo_root, mission_slug, entry=entry, owned=owned)
 
 
 def _finish_interrupted_open(
@@ -434,147 +312,98 @@ def _finish_interrupted_open(
     mission_slug: str,
     mission_dir: Path,
     *,
-    events_path: Path,
     entry: IndexEntry,
     owned: OwnedCheckout | None = None,
-) -> tuple[int | None, Path]:
-    """Finish an interrupted open: re-write a missing artifact and the missing opening.
+) -> tuple[str | None, Path]:
+    """Finish an identical open: re-write a missing artifact, then re-send the opening.
 
-    Mirrors :func:`_repair_missing_terminal_event` (#4848 squad fold S2). An
-    open cut off after its index append can lack ``DM-<id>.md``, the
-    ``DecisionPointOpened`` row, or both. When either is missing the artifact
-    is re-written from the index entry first, then the row is appended if it
-    is missing. Must run under the decisions lock.
+    An open cut off after its index append can lack ``DM-<id>.md``, the
+    ``DecisionPointOpened`` row, or both. The artifact is local, so it is
+    re-written when absent; the row is re-sent as the same keyed write
+    (:func:`_send_opening`). Must run under the decisions lock.
 
-    Returns ``(repaired_lamport, artifact_path)``; the lamport is ``None``
-    when the row was already in the log.
+    Returns ``(event_id, artifact_path)``.
 
     Raises:
-        DecisionError(EVENT_REPAIR_FAILED): the artifact rewrite or the event
-            append failed; a later retry heals.
-        DecisionEventLogReadError: the log is unreadable (not wrapped).
+        DecisionError(EVENT_REPAIR_FAILED): the artifact rewrite or the row write failed; a later retry heals.
     """
     artifact = _store.artifact_path(mission_dir, entry.decision_id)
-    opened = _opened_event_exists(events_path, entry.decision_id)
-    if opened and artifact.exists():
-        return None, artifact
-    try:
-        artifact = _store.write_artifact(mission_dir, entry)
-    except Exception as exc:
-        raise DecisionError(
-            code=DecisionErrorCode.EVENT_REPAIR_FAILED,
-            details={"decision_id": entry.decision_id, "mission_slug": mission_slug},
-            message=f"Failed to re-write the artifact for decision {entry.decision_id!r}: {exc}",
-        ) from exc
-    if opened:
-        return None, artifact
-    return _append_missing_opened_event(repo_root, mission_slug, entry=entry, owned=owned), artifact
+    if not artifact.exists():
+        try:
+            artifact = _store.write_artifact(mission_dir, entry)
+        except Exception as exc:
+            raise DecisionError(
+                code=DecisionErrorCode.EVENT_REPAIR_FAILED,
+                details={"decision_id": entry.decision_id, "mission_slug": mission_slug},
+                message=f"Failed to re-write the artifact for decision {entry.decision_id!r}: {exc}",
+            ) from exc
+    return _send_opening(repo_root, mission_slug, entry=entry, owned=owned), artifact
 
 
-def _repair_opening_before_terminal(
+def _send_opening_before_terminal(
     repo_root: Path,
     mission_slug: str,
     mission_dir: Path,
     decision_id: str,
     *,
-    events_path: Path,
     owned: OwnedCheckout | None = None,
 ) -> None:
-    """Record a missing ``DecisionPointOpened`` row before a terminal row (#4848 squad fold S3).
+    """Re-send a decision's opening before its terminal row (#4848 squad fold S3).
 
-    An open interrupted after its index append leaves the decision without
-    its opening; a resolve / defer / cancel would then write a terminal row
-    that does not fold. Runs under the terminal call's decisions-lock hold,
-    before the index save, so a failed repair leaves the index untouched.
-    Covers idempotent terminal retries too. It runs before the conflict
-    check, so a call refused with ``TERMINAL_CONFLICT`` still records the
-    missing opening: that row heals the log and is never a second opening.
+    An open interrupted after its index append leaves the decision without its
+    opening row; a resolve / defer / cancel then records it first, so the
+    ledger holds the opening before the close. Runs under the terminal call's
+    decisions-lock hold, before the index save, so a failed write leaves the
+    index untouched. A landed opening is answered without a second row (the
+    write is keyed, :func:`_send_opening`); it runs before the conflict check,
+    as before.
 
     Skipped when the decision is not in the index (the terminal call reports
-    ``NOT_FOUND``) or when its opening actor was never persisted (a legacy
-    entry the repair cannot reconstruct; the terminal call proceeds as
-    before).
+    ``NOT_FOUND``) or when its opening actor was never persisted.
 
     Raises:
-        DecisionError(EVENT_REPAIR_FAILED): the event append failed.
-        DecisionEventLogReadError: the log is unreadable (not wrapped).
+        DecisionError(EVENT_REPAIR_FAILED): the row write failed.
     """
     index = _store.load_index(mission_dir)
     entry = next((e for e in index.entries if e.decision_id == decision_id), None)
-    if entry is None or entry.opened_by is None:
-        return
-    _repair_missing_opened_event(repo_root, mission_slug, events_path=events_path, entry=entry, owned=owned)
+    if entry is not None:
+        _send_opening(repo_root, mission_slug, entry=entry, owned=owned)
 
 
-def _terminal_event_exists(events_path: Path, decision_id: str, outcome: str) -> bool:
-    """Return True when the log at *events_path* holds this decision's terminal event of *outcome*.
-
-    The outcome is part of the match: in the allowed deferred -> resolved
-    reopen a prior ``deferred`` row must not mask a missing ``resolved`` row.
-    *events_path* is the WRITE-side path the emit appends to, so the check and
-    the append always use the same file (FR-003).
-
-    Invariant I-5: the log is read WITHOUT the mission status lock. That is
-    safe only because every ``DecisionPointResolved`` writer holds the
-    decisions lock (today the single emitter is :func:`_terminal_command`),
-    so no terminal row can land between this check and the repair append.
-
-    Raises:
-        DecisionEventLogReadError: the log exists but cannot be decoded
-            (fail closed, as on the open path). An absent log means missing.
-    """
-    if not events_path.exists():
-        return False
-    events = read_guarded(
-        events_path,
-        _parse_opened_events,
-        errors=(json.JSONDecodeError,),
-        error_cls=DecisionEventLogReadError,
-    )
-    for event in events:
-        payload = event.get("payload")
-        if (
-            event.get("event_type") == DECISION_POINT_RESOLVED
-            and isinstance(payload, dict)
-            and payload.get("decision_point_id") == decision_id
-            and payload.get("terminal_outcome") == outcome
-        ):
-            return True
-    return False
-
-
-def _repair_missing_terminal_event(
+def _send_terminal(
     repo_root: Path,
     mission_slug: str,
     *,
     mission_dir: Path,
-    events_path: Path,
     entry: IndexEntry,
     actor: str,
     owned: OwnedCheckout | None = None,
-) -> int | None:
-    """Finish an interrupted terminal call: re-write the artifact and the missing event.
+) -> str:
+    """Bring the artifact of a closed *entry* up to date and send the row that closes it; the row's ``event_id``.
 
-    Mirrors :func:`_repair_missing_opened_event`. Returns ``None`` (and writes
-    nothing) when the entry's terminal event is already in the log; otherwise
-    returns the repaired event's lamport. The event content comes from the
-    index entry. Must run under the decisions lock (I-5).
+    The artifact is re-written only when it is missing or differs from the entry.
+
+    The row is one keyed write built from the entry, so an idempotent retry of
+    a terminal call (the index already holds the outcome) re-sends it: the
+    service answers a landed row with its id and records a missing one once (a
+    call interrupted after the index save). Must run under the decisions lock.
 
     Raises:
-        DecisionError(EVENT_REPAIR_FAILED): the artifact rewrite or the event
-            append failed; the index is untouched and a later retry heals.
-        DecisionEventLogReadError: the log is unreadable (not wrapped).
+        DecisionError(EVENT_REPAIR_FAILED): the artifact write or the row write failed; the index is
+            already saved and a retry of the same call heals.
     """
-    if _terminal_event_exists(events_path, entry.decision_id, entry.status.value):
-        return None
     try:
-        _store.write_artifact(mission_dir, entry)
-        return int(_emit.emit_decision_resolved(repo_root, mission_slug, decision_id=entry.decision_id, entry=entry, actor=actor, owned=owned))
+        artifact = _store.artifact_path(mission_dir, entry.decision_id)
+        if not artifact.exists() or artifact.read_text(encoding="utf-8") != _store._render_artifact(entry):
+            _store.write_artifact(mission_dir, entry)
+        return _emit.emit_decision_resolved(repo_root, mission_slug, decision_id=entry.decision_id, entry=entry, actor=actor, owned=owned)
+    except StructuredError:
+        raise  # a refusal by name: nothing was written
     except Exception as exc:
         raise DecisionError(
             code=DecisionErrorCode.EVENT_REPAIR_FAILED,
             details={"decision_id": entry.decision_id, "mission_slug": mission_slug},
-            message=f"Failed to repair terminal event for decision {entry.decision_id!r}: {exc}",
+            message=f"Failed to record the terminal row of decision {entry.decision_id!r}: {exc}",
         ) from exc
 
 
@@ -644,25 +473,23 @@ def _record_open_locked(
     actor: str,
     mission_id: str,
     decision_id: str | None,
-    events_path: Path,
     owned: OwnedCheckout | None,
-) -> tuple[IndexEntry, bool, int | None, Path]:
+) -> tuple[IndexEntry, bool, str | None, Path]:
     """Record an open, or finish an interrupted one. The CALLER holds the decisions lock.
 
     A fresh open appends the index entry, writes the artifact and appends the
     ``DecisionPointOpened`` row; an identical open of a non-terminal entry
-    runs :func:`_finish_interrupted_open`, which re-writes the artifact and
-    appends the row only when an earlier call was interrupted before them. Both run inside the caller's
+    runs :func:`_finish_interrupted_open`, which re-writes a missing artifact
+    and re-sends the row as the same keyed write. Both run inside the caller's
     single hold of ``decisions/index.json.lock`` (FR-001/FR-002, the open half
-    of #4848), so a concurrent identical open waits and then finds the row.
+    of #4848), so a concurrent identical open waits and then finds the entry.
 
-    Returns ``(entry, idempotent, event_lamport, artifact_path)``.
+    Returns ``(entry, idempotent, event_id, artifact_path)``.
 
     Raises:
         DecisionError(ALREADY_CLOSED): the matching entry is terminal.
         DecisionError(EVENT_REPAIR_FAILED): an idempotent retry could not
-            re-write the artifact or repair the missing opened event.
-        DecisionEventLogReadError: an idempotent retry found the log unreadable.
+            re-write the artifact or re-send the opening.
     """
     existing, entry, is_new = _open_locked(
         mission_dir,
@@ -688,13 +515,13 @@ def _record_open_locked(
                 },
                 message=(f"Decision {existing.decision_id!r} is already in terminal state {existing.status.value!r}"),
             )
-        repaired_lamport, artifact_path = _finish_interrupted_open(repo_root, mission_slug, mission_dir, events_path=events_path, entry=existing, owned=owned)
-        return existing, True, repaired_lamport, artifact_path
+        event_id, artifact_path = _finish_interrupted_open(repo_root, mission_slug, mission_dir, entry=existing, owned=owned)
+        return existing, True, event_id, artifact_path
 
     assert entry is not None  # narrows for mypy: is_new=True implies entry
     artifact = _store.write_artifact(mission_dir, entry)
-    lamport = _emit.emit_decision_opened(repo_root, mission_slug, decision_id=entry.decision_id, entry=entry, actor=actor, owned=owned)
-    return entry, False, lamport, artifact
+    event_id = _emit.emit_decision_opened(repo_root, mission_slug, decision_id=entry.decision_id, entry=entry, actor=actor, owned=owned)
+    return entry, False, event_id, artifact
 
 
 # ---------------------------------------------------------------------------
@@ -758,9 +585,7 @@ def open_decision(
     # Refuse before any write when the Mission records no Mission Type: the
     # opened event must carry the Mission's own type, and none is assumed.
     _emit.recorded_mission_type(repo_root, mission_slug, owned=owned)
-    # #4966 AC-D2: the ledger dir is PRIMARY-partition-resolved (see
-    # ``_ledger_dir``) -- NOT the write-side ``_write_events_path`` used for
-    # ``status.events.jsonl`` below.
+    # #4966 AC-D2: the ledger dir is PRIMARY-partition-resolved (see ``_ledger_dir``).
     mission_dir = _ledger_dir(repo_root, mission_slug, owned=owned)
 
     if dry_run:
@@ -771,40 +596,26 @@ def open_decision(
             idempotent=False,
             mission_id=mission_id,
             artifact_path="",
-            event_lamport=None,
+            event_id=None,
         )
 
-    # #5113 / FR-013, corrected by coord-artifact-single-home-01M3V4BE WP09:
-    # resolve the event WRITE location BEFORE any ledger write.
-    # ``write_dir`` owns materialize/seed/refuse (replacing the former direct
-    # ``materialize_coord_surface_for_write`` call, which materialized but
-    # never seeded, so a pre-fix Mission forked its log at the first
-    # decision). A placement failure here fails BEFORE the ledger write
-    # below, so a refusal leaves the ledger untouched (zero record loss,
-    # NFR-002).
-    events_path = _write_events_path(repo_root, mission_slug, owned=owned)  # pre-resolve: any placement failure fails before write
+    _require_ledger(repo_root, mission_slug, owned=owned)
 
-    # T010 (D4/FR-004), #4848 (open half, FR-001/FR-002) and #6765: ONE hold
-    # of the lock PAIR covers the dedup lookup, the index append, the artifact
-    # write and the opening event -- or, for an identical open, the "is the
-    # opening in the log?" check and its repair. The pair is the log anchor
-    # (shared by every writer of this log, so two checkouts serialize) and the
-    # ledger-dir sidecar (which excludes an in-ledger repair), in that order.
-    # A concurrent identical open waits here and then finds the row, so a
-    # decision gets exactly one ``DecisionPointOpened``. Lock order: anchor,
-    # then sidecar, then the mission status lock the emit takes inside them
-    # (as in ``_terminal_command``). The wait is unbounded
-    # (``lock.OPEN_WAIT_S``) on both: the holder may be waiting, unbounded, on
-    # the status lock, and a second open of a different decision must queue
-    # behind it, not fail. ``on_minted`` runs after the locks are released.
-    with _lock.decisions_write_locks(
-        events_path=events_path,
-        ledger_dir=mission_dir,
+    # T010 (D4/FR-004) and #4848 (open half, FR-001/FR-002): ONE hold of the
+    # ledger-dir sidecar lock covers the dedup lookup, the index append, the
+    # artifact write and the opening row -- or, for an identical open, the
+    # artifact check and the keyed re-send of the row. A concurrent identical
+    # open waits here and then finds the entry, so a decision is opened once.
+    # The wait is unbounded (``lock.OPEN_WAIT_S``): a second open of a
+    # different decision queues behind the holder instead of failing.
+    # ``on_minted`` runs after the lock is released.
+    with _lock.decisions_lock(
+        _lock.lock_path(mission_dir),
         timeout_s=_lock.OPEN_WAIT_S,
         mission_slug=mission_slug,
         decision_id=decision_id,
     ):
-        entry, idempotent, lamport, artifact = _record_open_locked(
+        entry, idempotent, event_id, artifact = _record_open_locked(
             repo_root,
             mission_slug,
             mission_dir,
@@ -817,7 +628,6 @@ def open_decision(
             actor=actor,
             mission_id=mission_id,
             decision_id=decision_id,
-            events_path=events_path,
             owned=owned,
         )
 
@@ -829,7 +639,7 @@ def open_decision(
         idempotent=idempotent,
         mission_id=mission_id,
         artifact_path=str(artifact),
-        event_lamport=lamport,
+        event_id=event_id,
     )
 
 
@@ -933,64 +743,50 @@ def _terminal_command(
 ) -> DecisionTerminalResponse:
     """Shared implementation for resolve, defer, and cancel.
 
-    One hold of the decisions lock PAIR -- the event-log anchor lock and the
-    ledger-dir sidecar (``decisions/index.json.lock``), in that order -- covers
-    the index save, the artifact write and the terminal event (FR-007, #5681,
-    the terminal half of #4848 and the terminal half of #6765;
-    ``open_decision`` holds the same pair the same way for the open half).
-    Lock order: anchor, then sidecar, then the mission status lock the emit
-    takes inside them; no code path takes them in the reverse order. The
-    write-side pre-resolve below runs BEFORE the locks (it may materialize the
-    coordination surface). A waiter that cannot get either lock within
+    One hold of the ledger-dir sidecar lock (``decisions/index.json.lock``)
+    covers the index save, the artifact write and the terminal row (FR-007,
+    #5681, the terminal half of #4848; ``open_decision`` holds the same lock
+    the same way for the open half). A waiter that cannot get it within
     ``lock.ACQUIRE_TIMEOUT_S`` fails closed with ``DecisionError(LOCK_TIMEOUT)``
     and writes nothing.
 
-    Before the index save, a decision whose opening is missing from the log
-    (an interrupted open) gets its ``DecisionPointOpened`` row, under the
-    same lock hold (:func:`_repair_opening_before_terminal`), so the log
-    folds.
+    Before the index save, the decision's opening is re-sent
+    (:func:`_send_opening_before_terminal`): a keyed write, so a landed opening
+    gets no second row and an opening an interrupted open never sent is
+    recorded before the close.
 
-    An idempotent retry (index already holds this outcome and payload) checks
-    the write-side log for this decision's terminal event of that outcome and,
-    if it is missing (an earlier call was interrupted after the index save),
-    re-writes the artifact and appends it, returning the repaired lamport.
-    ``event_lamport`` is ``None`` when nothing needed repair.
+    The closer recorded in the index is ``resolved_by``, else *actor*, so a
+    retry by another actor rebuilds the same row.
+
+    An idempotent retry (the index already holds this outcome and payload)
+    re-writes the artifact and re-sends the terminal row as the same keyed
+    write (:func:`_send_terminal`): a row an earlier call sent is answered with
+    its id, and one an interrupted call never sent is recorded once.
 
     Raises:
         DecisionError(NOT_FOUND): if decision_id is not in the index.
         DecisionError(TERMINAL_CONFLICT): if already terminal with different payload.
         DecisionError(LOCK_TIMEOUT): the decisions lock could not be acquired
             within ``lock.ACQUIRE_TIMEOUT_S``; nothing was written.
-        DecisionError(EVENT_REPAIR_FAILED): the missing opening could not be
-            recorded, or an idempotent retry could not repair the artifact or
-            the missing terminal event.
-        DecisionEventLogReadError: the log is unreadable (opening check or
-            idempotent retry).
+        DecisionError(EVENT_REPAIR_FAILED): the opening could not be recorded,
+            or an idempotent retry could not write the artifact or the terminal row.
     """
-    # The terminal event names the Mission's recorded type: refuse an untyped Mission first, before
-    # a dry run answers and before the write surface is resolved (as ``open_decision`` does).
+    # The terminal row names the Mission's recorded type: refuse an untyped Mission first, before
+    # a dry run answers (as ``open_decision`` does).
     _emit.recorded_mission_type(repo_root, mission_slug, owned=owned)
     if dry_run:
-        return _terminal_response(decision_id, target_status, terminal_outcome, idempotent=False, lamport=None)
+        return _terminal_response(decision_id, target_status, terminal_outcome, idempotent=False, event_id=None)
 
-    # #5113 / FR-013, corrected by coord-artifact-single-home-01M3V4BE WP09:
-    # see ``open_decision``'s identical rationale -- resolve the event WRITE
-    # location before this terminal write (resolve / defer / cancel all
-    # route through here). The same path is what the opening and terminal
-    # repair checks read.
-    events_path = _write_events_path(repo_root, mission_slug, owned=owned)  # pre-resolve: any placement failure fails before write
-
-    # #4966 AC-D2: the ledger dir is PRIMARY-partition-resolved (see
-    # ``_ledger_dir``) -- NOT the write-side ``_write_events_path``.
+    _require_ledger(repo_root, mission_slug, owned=owned)
+    # #4966 AC-D2: the ledger dir is PRIMARY-partition-resolved (see ``_ledger_dir``).
     mission_dir = _ledger_dir(repo_root, mission_slug, owned=owned)
-    with _lock.decisions_write_locks(
-        events_path=events_path,
-        ledger_dir=mission_dir,
+    with _lock.decisions_lock(
+        _lock.lock_path(mission_dir),
         timeout_s=_lock.ACQUIRE_TIMEOUT_S,
         mission_slug=mission_slug,
         decision_id=decision_id,
     ):
-        _repair_opening_before_terminal(repo_root, mission_slug, mission_dir, decision_id, events_path=events_path, owned=owned)
+        _send_opening_before_terminal(repo_root, mission_slug, mission_dir, decision_id, owned=owned)
         updated_entry, idempotent = _apply_terminal_locked(
             mission_dir,
             decision_id,
@@ -999,24 +795,16 @@ def _terminal_command(
             other_answer=other_answer,
             rationale=rationale,
             summary_json=summary_json,
-            resolved_by=resolved_by,
+            resolved_by=resolved_by or actor,
             resolved_at=now_utc(),
         )
         if idempotent:
-            lamport = _repair_missing_terminal_event(
-                repo_root,
-                mission_slug,
-                mission_dir=mission_dir,
-                events_path=events_path,
-                entry=updated_entry,
-                actor=actor,
-                owned=owned,
-            )
+            event_id = _send_terminal(repo_root, mission_slug, mission_dir=mission_dir, entry=updated_entry, actor=actor, owned=owned)
         else:
             _store.write_artifact(mission_dir, updated_entry)
-            lamport = _emit.emit_decision_resolved(repo_root, mission_slug, decision_id=decision_id, entry=updated_entry, actor=actor, owned=owned)
+            event_id = _emit.emit_decision_resolved(repo_root, mission_slug, decision_id=decision_id, entry=updated_entry, actor=actor, owned=owned)
 
-    return _terminal_response(decision_id, target_status, terminal_outcome, idempotent=idempotent, lamport=lamport)
+    return _terminal_response(decision_id, target_status, terminal_outcome, idempotent=idempotent, event_id=event_id)
 
 
 def _terminal_response(
@@ -1025,14 +813,14 @@ def _terminal_response(
     terminal_outcome: str,
     *,
     idempotent: bool,
-    lamport: int | None,
+    event_id: str | None,
 ) -> DecisionTerminalResponse:
     return DecisionTerminalResponse(
         decision_id=decision_id,
         status=target_status,
         terminal_outcome=terminal_outcome,
         idempotent=idempotent,
-        event_lamport=lamport,
+        event_id=event_id,
     )
 
 

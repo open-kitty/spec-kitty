@@ -94,11 +94,6 @@ ALLOWED_CALLERS: frozenset[str] = frozenset(
         # rows of the Events ledger (authored-states-and-asset-guards-01MAPJKZ WP15).
         # Families 6 and 7 (the verdict-provenance and WP-status backfills) left
         # src with the ``migrate`` commands that were their only callers.
-        # Family 8 (WP07 census addendum): decision-point rows
-        # (DecisionPointOpened / DecisionPointResolved), one
-        # ``append_raw_rows_atomic`` + Lamport readback under one L1
-        # acquisition. Found by the WP03 writes gate as a raw unlocked
-        # ``open("a")`` the WP01 census had not enumerated.
-        "specify_cli.decisions.emit",
+        # Family 8 (decision points) left: its rows go to the Events ledger too (WP15).
     }
 )

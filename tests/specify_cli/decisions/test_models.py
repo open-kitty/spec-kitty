@@ -259,20 +259,20 @@ class TestDecisionOpenResponse:
             idempotent=False,
             mission_id=MISSION,
             artifact_path="kitty-specs/slug/decisions/DM-abc.md",
-            event_lamport=1,
+            event_id=ULID,
         )
         assert resp.decision_id == ULID
         assert resp.idempotent is False
-        assert resp.event_lamport == 1
+        assert resp.event_id == ULID
 
-    def test_event_lamport_optional(self) -> None:
+    def test_event_id_optional(self) -> None:
         resp = DecisionOpenResponse(
             decision_id=ULID,
             idempotent=True,
             mission_id=MISSION,
             artifact_path="path/to/file.md",
         )
-        assert resp.event_lamport is None
+        assert resp.event_id is None
 
 
 class TestDecisionTerminalResponse:
@@ -282,16 +282,16 @@ class TestDecisionTerminalResponse:
             status=DecisionStatus.RESOLVED,
             terminal_outcome="resolved",
             idempotent=False,
-            event_lamport=2,
+            event_id=ULID,
         )
         assert resp.status == DecisionStatus.RESOLVED
         assert resp.terminal_outcome == "resolved"
 
-    def test_event_lamport_optional(self) -> None:
+    def test_event_id_optional(self) -> None:
         resp = DecisionTerminalResponse(
             decision_id=ULID,
             status=DecisionStatus.DEFERRED,
             terminal_outcome="deferred",
             idempotent=False,
         )
-        assert resp.event_lamport is None
+        assert resp.event_id is None

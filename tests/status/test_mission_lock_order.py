@@ -113,12 +113,6 @@ def _direct_lock(feature_dir: Path, *, timeout: float = -1.0) -> Iterator[Path]:
         yield lock_path
 
 
-def _drive_decision_append(repo: Path, primary: Path, coord: Path, _mp: pytest.MonkeyPatch) -> None:
-    from specify_cli.decisions.emit import _append_raw_event
-
-    _append_raw_event(primary / "status.events.jsonl", {"event_id": "01TESTEVENT00000000000000"})
-
-
 def _drive_lifecycle_append(repo: Path, primary: Path, coord: Path, _mp: pytest.MonkeyPatch) -> None:
     from specify_cli.status.lifecycle_events import persist_lifecycle_event_local
 
@@ -162,7 +156,6 @@ def _drive_coord_seed(repo: Path, primary: Path, coord: Path, mp: pytest.MonkeyP
 
 _DRIVERS: dict[str, Driver] = {
     "emit_inner_state_changed": _drive_emit_inner_state,
-    "decisions append": _drive_decision_append,
     "lifecycle append": _drive_lifecycle_append,
     "start_implementation_status": _drive_lifecycle_start,
     "start_review_status": _drive_review_start,

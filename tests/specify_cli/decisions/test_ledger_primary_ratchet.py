@@ -28,7 +28,9 @@ from specify_cli.decisions.models import OriginFlow
 from specify_cli.decisions.service import open_decision
 from tests._factories import provision_test_charter
 from tests._factories.coord_mission import make_coord_mission
+from tests._support.decision_rows import started_ledger
 from tests._support.git_template import clone_template
+from tests._support.ledger_harness import PredeterminedLedger
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -62,7 +64,7 @@ def _mission_dir_and_root_for(tmp_path: Path, topology: MissionTopology) -> tupl
 
 
 @pytest.mark.parametrize("topology", [MissionTopology.COORD, MissionTopology.LANES])
-def test_ledger_writes_and_reads_stay_primary(tmp_path: Path, topology: MissionTopology) -> None:
+def test_ledger_writes_and_reads_stay_primary(tmp_path: Path, topology: MissionTopology, decision_ledger: PredeterminedLedger) -> None:
     """Open a decision through the production service; the ledger lands PRIMARY.
 
     ``decisions/service.py::_ledger_dir`` (≈L255-279) resolves
@@ -74,6 +76,7 @@ def test_ledger_writes_and_reads_stay_primary(tmp_path: Path, topology: MissionT
     """
     repo_root, mission_dir_name = _mission_dir_and_root_for(tmp_path, topology)
     root_mission_dir = repo_root / "kitty-specs" / mission_dir_name
+    started_ledger(decision_ledger, root_mission_dir)
 
     response = open_decision(
         repo_root,

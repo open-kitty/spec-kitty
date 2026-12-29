@@ -1,118 +1,95 @@
-"""Decision Point event emission helpers.
+"""Decision Point rows, written to the Mission's ledger through the Events services.
 
-Appends ``DecisionPointOpened(interview)`` and ``DecisionPointResolved(interview)``
-events to ``kitty-specs/<mission_slug>/status.events.jsonl`` using the
-public ``spec_kitty_events.decisionpoint`` payload models (4.0.0 contract).
+A decision's opening is one ``DecisionPointOpened`` row; its close is one ``DecisionPointResolved``,
+``DecisionPointDeferred`` or ``DecisionPointCanceled`` row (Events 13: a deferral and a cancellation
+are their own row types). Rows go through
+the status facade's ``record_mission_event`` (the Mission-level writers' one door), each payload is the generated client's
+model for its row type, and the service mints the row's ``event_id``.
 
-Event envelope format (one JSON line, sorted keys):
-    event_id, at, event_type, payload
-
-The payload is validated by the Pydantic model before serialization.
-
-After the local JSONL append succeeds, both events are also offered on the
-same best-effort ``event.publish`` fan-out path already used by
-``WPStatusChanged``/``MissionCreated`` (``status.fire_lifecycle_fanout``;
-open-core registers no handler). Fan-out is fire-and-forget: a handler
-failure is logged and dropped,
-never raised, and can never roll back or affect the local write that already
-happened above it.
+**Each row is one keyed write whose rows are fixed by the decisions index.** The
+``Idempotency-Key`` is ``<mission_id>:<decision_id>:<event_type>`` and the row is built from the index
+entry alone: ``at`` and ``state_entered_at`` are the entry's ``created_at`` (opening) or
+``resolved_at`` (close), never the current clock. So re-sending a decision's row after an interrupted
+command is answered with the first write's id, and appends nothing, when that write landed, and
+appends the row once when it did not. The service recognises the retry; Core never reads the ledger
+to find out.
 
 Values applied when the IndexEntry doesn't supply a value:
-    - ``phase``:        ``entry.origin_flow.value.upper()``   (e.g. "CHARTER")
+    - ``phase``:        ``entry.origin_flow.value.upper()``   (e.g. "SPECIFY")
     - ``run_id``:       ``decision_id``                       (no run context in V1)
     - ``actor_type``:   ``"human"``
     - ``mission_type``: the Mission Type recorded in ``meta.json`` (never assumed)
     - ``step_id`` (wire): ``entry.step_id`` if set, else ``entry.slot_key``
-      (wire field name is always ``step_id`` for 4.0.0 compat)
+    - ``rationale`` of a deferral or cancellation: ``"no rationale"`` when the entry records none
 
 Public API:
-    emit_decision_opened(repo_root, mission_slug, *, decision_id, entry, actor) -> int
-    emit_decision_resolved(repo_root, mission_slug, *, decision_id, entry, actor) -> int
+    emit_decision_opened(repo_root, mission_slug, *, decision_id, entry, actor) -> str
+    emit_decision_resolved(repo_root, mission_slug, *, decision_id, entry, actor) -> str
 """
 
 from __future__ import annotations
 
 from mission_runtime import MissionArtifactKind, OwnedCheckout, placement_seam
-import json
-import logging
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any
 
-import ulid as _ulid_mod
-
-from kernel.clock import now_utc
 from kernel.mission_type_key import read_mission_type
 from specify_cli.core.paths import MissionMetaReadError, load_meta_fail_closed
-from specify_cli.decisions.models import DecisionError, DecisionErrorCode, IndexEntry
-from spec_kitty_events.decisionpoint import (
-    DECISION_POINT_OPENED,
-    DECISION_POINT_RESOLVED,
-    DECISIONPOINT_SCHEMA_VERSION,
-    DecisionPointOpenedInterviewPayload,
-    DecisionPointResolvedInterviewPayload,
-)
-from spec_kitty_events.decision_moment import (
-    OriginFlow as _EventOriginFlow,
-    OriginSurface,
-    TerminalOutcome,
-)
+from specify_cli.decisions.models import DecisionError, DecisionErrorCode, DecisionStatus, IndexEntry
+
+if TYPE_CHECKING:
+    from specify_cli.status import MissionRowType
 
 __all__ = [
+    "ORIGIN_SURFACE",
     "emit_decision_opened",
     "emit_decision_resolved",
+    "terminal_row_type",
 ]
 
-logger = logging.getLogger(__name__)
+#: The surface every decision Core opens comes from (the contract's ``origin_surface`` value).
+ORIGIN_SURFACE = "planning_interview"
+#: The kind of actor that opens a decision (the contract's ``actor_type`` value).
+_ACTOR_TYPE = "human"
+#: The ``terminal_outcome`` a ``DecisionPointResolved`` row carries (always ``resolved`` under Events 13).
+_RESOLVED_OUTCOME = "resolved"
+#: A deferral or cancellation needs a rationale on the wire; the entry may record none.
+_NO_RATIONALE = "no rationale"
 
-_EVENTS_FILENAME = "status.events.jsonl"
-_ACTOR_TYPE: Literal["human", "llm", "service"] = "human"  # default; override for automated actors
+#: The row that closes a decision, by the status the index entry records (the contract's ``event_type`` values).
+_TERMINAL_ROW_TYPES: dict[DecisionStatus, str] = {
+    DecisionStatus.RESOLVED: "DecisionPointResolved",
+    DecisionStatus.DEFERRED: "DecisionPointDeferred",
+    DecisionStatus.CANCELED: "DecisionPointCanceled",
+}
+_OPENED_ROW_TYPE = "DecisionPointOpened"
 
 
-def _generate_ulid() -> str:
-    """Generate a new ULID string."""
-    return str(_ulid_mod.ULID())
+def terminal_row_type(status: DecisionStatus) -> MissionRowType:
+    """The row type that records a decision closing in *status* (``KeyError`` for ``OPEN``).
 
-
-def _mission_dir(repo_root: Path, mission_slug: str, *, owned: OwnedCheckout | None = None) -> Path:
-    """Return the WRITE location of ``kitty-specs/<mission_slug>/`` for decision events.
-
-    coord-artifact-single-home-01M3V4BE WP09 (FR-003/FR-003a, #5519): routed
-    through ``placement_seam(...).write_dir(STATUS_STATE)`` instead of
-    ``read_dir`` (write-side-seam-matrix-tracer-01KYP3MH WP02's Move A). A
-    decision event appended here is a COORD-partition RECORD, not a read --
-    ``read_dir`` degrades a genuinely ``EMPTY`` coordination surface to the
-    repository-root checkout (C-002's read-side leniency), which is exactly
-    the #5519 fork: the first ``DecisionPointOpened`` would land in the root
-    checkout instead of materializing/seeding the coordination Mission dir,
-    so a later writer that DOES resolve the coordination surface (e.g. the
-    tracer append, which already runs post-materialization) restarts the
-    Lamport-proxy clock against an orphaned second log. ``write_dir``
-    materializes, seeds, restores, or refuses loudly as the coordination
-    state requires -- it is the one write-location accessor every decision
-    event writer shares with ``decisions/service.py`` (both resolve
-    ``STATUS_STATE``, so reads and writes still agree on where the
-    coord-owned decision/status log lives under every topology).
-
-    This helper is the WRITE path only. A caller that only needs to READ
-    (list/verify/dry-run) must call ``read_dir`` directly instead -- never
-    through this function, which may materialize/seed/restore as a side
-    effect (``test_decision_fresh_coord_5113.py``'s list/verify/dry-run
-    never-materializes guards).
+    Function-local import: ``decisions.emit`` sits on the ``charter`` command's cold-import path
+    (tests/architectural/test_cold_import_status_boundary.py, #1461).
     """
-    mission_dir: Path = placement_seam(repo_root, mission_slug, owned=owned).write_dir(MissionArtifactKind.STATUS_STATE).path
-    return mission_dir
+    from specify_cli.status import MissionRowType
+
+    return MissionRowType(_TERMINAL_ROW_TYPES[status])
+
+
+def _primary_dir(repo_root: Path, mission_slug: str, *, owned: OwnedCheckout | None) -> Path:
+    primary_dir: Path = placement_seam(repo_root, mission_slug, owned=owned).read_dir(MissionArtifactKind.PRIMARY_METADATA)
+    return primary_dir
 
 
 def recorded_mission_type(repo_root: Path, mission_slug: str, *, owned: OwnedCheckout | None = None) -> str:
     """Return the Mission Type recorded in the Mission's ``meta.json``.
 
-    Decision events carry the Mission's own type; none is assumed. A Mission
+    Decision rows carry the Mission's own type; none is assumed. A Mission
     whose ``meta.json`` records no type (a legacy Mission that was never
     backfilled) is refused with ``MISSION_NOT_FOUND`` naming the backfill.
     """
-    primary_dir: Path = placement_seam(repo_root, mission_slug, owned=owned).read_dir(MissionArtifactKind.PRIMARY_METADATA)
     try:
-        meta = load_meta_fail_closed(primary_dir)
+        meta = load_meta_fail_closed(_primary_dir(repo_root, mission_slug, owned=owned))
     except MissionMetaReadError as exc:
         raise DecisionError(
             code=DecisionErrorCode.MISSION_NOT_FOUND,
@@ -135,102 +112,26 @@ def recorded_mission_type(repo_root: Path, mission_slug: str, *, owned: OwnedChe
     return mission_type
 
 
-def _events_path(repo_root: Path, mission_slug: str, *, owned: OwnedCheckout | None = None) -> Path:
-    """Return the WRITE-side path to ``status.events.jsonl`` (see :func:`_mission_dir`)."""
-    path = _mission_dir(repo_root, mission_slug, owned=owned) / _EVENTS_FILENAME
-    return owned.files([path])[0] if owned is not None else path
-
-
-def _count_rows(events_path: Path) -> int:
-    """Non-empty line count of the log (the Lamport-clock proxy)."""
-    with events_path.open("r", encoding="utf-8") as fh:
-        return sum(1 for ln in fh if ln.strip())
-
-
-def _append_raw_event(events_path: Path, event_dict: dict[str, Any]) -> int:
-    """Append *event_dict* as one JSON line to the mission status log.
-
-    Family 8 of the writer census (mission ``fsm-write-path-integrity-01M1TZV6``
-    WP07, ``design-notes/WP01-lock-rules.md`` addendum): the row lands through
-    ``append_raw_rows_atomic`` (write-ahead temp file + ``os.replace``, PII
-    stripped via ``sanitize_event_for_log`` inside the primitive) while the
-    mission status lock (L1) keyed on ``mission_lock_key`` is held, so a
-    concurrent ``BookkeepingTransaction`` rollback truncate can never erase it
-    (FR-002). The Lamport-proxy readback runs under the same acquisition so
-    the count is this row's line number, not a later writer's.
-
-    * No ``nullcontext()`` degrade (conscious per-site choice):
-      ``resolve_status_lock_root`` never raises and the lock itself degrades to
-      a deterministic per-tree file, so there is no case in which skipping
-      the lock is safer.
-    * Lock timeout: the lock's default (unbounded). Decision emission is
-      reached only from the planning interviews, the ``decision`` CLI, the
-      widen flows -- none of which holds the
-      verdict-save queue (rule a) or the merge sentinel (rule b), so neither
-      bounded-take rule applies; a finite default is the #3893 follow-up.
-    * Nothing inside the critical section spawns git (NFR-001).
-
-    Creates parent directories if needed. Returns the 1-based line count
-    after the append.
-    """
-    # Function-local on purpose: ``decisions.emit`` sits on the ``charter`` command's
-    # cold-import path and must not pull status orchestration in at import time
-    # (tests/architectural/test_cold_import_status_boundary.py, #1461).
-    from specify_cli.status import feature_status_lock, mission_lock_key  # noqa: PLC0415
-    from specify_cli.status._unsafe import append_raw_rows_atomic  # noqa: PLC0415
-    from specify_cli.workspace.root_resolver import resolve_status_lock_root  # noqa: PLC0415
-
-    feature_dir = events_path.parent
-    feature_dir.mkdir(parents=True, exist_ok=True)
-    lock_root = resolve_status_lock_root(feature_dir)
-    with feature_status_lock(lock_root, mission_lock_key(feature_dir, repo_root=lock_root)):
-        append_raw_rows_atomic(events_path, [event_dict])
-        return _count_rows(events_path)
-
-
-def _queue_decision_fanout(
-    events_path: Path,
-    event_dict: dict,  # type: ignore[type-arg]
-    *,
-    mission_slug: str,
+def _record(
     repo_root: Path,
-) -> None:
-    """Best-effort ``event.publish`` fan-out for an already-persisted decision event.
+    mission_slug: str,
+    event_type: MissionRowType,
+    payload: dict[str, Any],
+    *,
+    decision_id: str,
+    at: str,
+    actor: str,
+    owned: OwnedCheckout | None,
+) -> str:
+    """Send one decision row as its own keyed write; the row's ``event_id`` (the first write's, on a retry)."""
+    from specify_cli.mission_metadata import resolve_mission_identity
+    from specify_cli.status import record_mission_event
 
-    Mirrors ``lifecycle_events.py``'s ``_queue_lifecycle_event_if_enabled``: this
-    is called only AFTER :func:`_append_raw_event` has returned, so a relay
-    outage or codec rejection can never affect the canonical local write.
-    ``fire_lifecycle_fanout`` and every handler behind it already catch
-    and log their own failures; the ``except`` here is one more belt against
-    a defect in that chain reaching this seam -- never let fan-out raise into
-    a decision-emission caller.
-
-    ``repo_root`` (#5181): the caller's own ``repo_root`` argument, accepted by
-    :func:`fire_lifecycle_fanout` for API stability and not forwarded to handlers.
-    """
-    from specify_cli.status import fire_lifecycle_fanout
-
-    envelope = {
-        "event_id": event_dict["event_id"],
-        "event_type": event_dict["event_type"],
-        "aggregate_id": mission_slug,
-        "schema_version": DECISIONPOINT_SCHEMA_VERSION,
-        "timestamp": event_dict["at"],
-        "payload": event_dict["payload"],
-    }
-    try:
-        fire_lifecycle_fanout(envelope=envelope, log_path=events_path, repo_root=repo_root)
-    except Exception:
-        logger.warning(
-            "Lifecycle fan-out failed for %s; canonical decision log unaffected",
-            event_dict["event_type"],
-            exc_info=True,
-        )
-
-
-# ---------------------------------------------------------------------------
-# Public API
-# ---------------------------------------------------------------------------
+    feature_dir = _primary_dir(repo_root, mission_slug, owned=owned)
+    mission_id = resolve_mission_identity(feature_dir).mission_id
+    key = f"{mission_id}:{decision_id}:{event_type.value}"
+    event_id: str = record_mission_event(feature_dir, repo_root, event_type, payload, actor=actor, at=at, idempotency_key=key)
+    return event_id
 
 
 def emit_decision_opened(
@@ -241,60 +142,53 @@ def emit_decision_opened(
     entry: IndexEntry,
     actor: str,
     owned: OwnedCheckout | None = None,
-) -> int:
-    """Append a ``DecisionPointOpened`` (interview) event to status.events.jsonl.
+) -> str:
+    """Record the ``DecisionPointOpened`` row of *entry*; returns the row's ``event_id``.
 
-    Args:
-        repo_root:     Repository root (parent of ``kitty-specs/``).
-        mission_slug:  The mission slug.
-        decision_id:   The ULID decision_id (used as decision_point_id on the wire).
-        entry:         The IndexEntry for the newly-opened decision.
-        actor:         The actor performing the open (actor_id on the wire).
-
-    Returns:
-        Lamport proxy: 1-based line count of the appended event.
-
-    Defaults:
-        - phase      → ``entry.origin_flow.value.upper()``
-        - run_id     → ``decision_id``
-        - actor_type → ``"human"``
-        - mission_type → the Mission Type recorded in ``meta.json``
-        - step_id (wire) → ``entry.step_id or entry.slot_key``
+    Sending it again for the same entry is the same keyed write (module docstring).
     """
-    now = now_utc()
-    mission_type = recorded_mission_type(repo_root, mission_slug, owned=owned)
-    wire_step_id = entry.step_id if entry.step_id is not None else (entry.slot_key or "")
-
-    payload = DecisionPointOpenedInterviewPayload(
-        origin_surface=OriginSurface.PLANNING_INTERVIEW,
-        decision_point_id=decision_id,
-        mission_id=entry.mission_id,
-        run_id=decision_id,  # default: use decision_id as run_id in V1
-        mission_slug=entry.mission_slug,
-        mission_type=mission_type,
-        phase=entry.origin_flow.value.upper(),  # default: flow name uppercased
-        origin_flow=_EventOriginFlow(entry.origin_flow.value),
-        question=entry.question,
-        options=tuple(entry.options),
-        input_key=entry.input_key,
-        step_id=wire_step_id,
-        actor_id=actor,
-        actor_type=_ACTOR_TYPE,
-        state_entered_at=entry.created_at,
-        recorded_at=now,
-    )
-
-    # canonical-producer-exempt: #1198 -- canonical local-only decisions JSONL envelope.
-    event_dict = {
-        "event_id": _generate_ulid(),
-        "at": now.isoformat(),
-        "event_type": DECISION_POINT_OPENED,
-        "payload": json.loads(payload.model_dump_json()),
+    at = entry.created_at.isoformat()
+    payload: dict[str, Any] = {
+        "origin_surface": ORIGIN_SURFACE,
+        "decision_point_id": decision_id,
+        "run_id": decision_id,  # default: use decision_id as run_id in V1
+        "mission_slug": entry.mission_slug,
+        "mission_type": recorded_mission_type(repo_root, mission_slug, owned=owned),
+        "phase": entry.origin_flow.value.upper(),
+        "origin_flow": entry.origin_flow.value,
+        "question": entry.question,
+        "options": list(entry.options),
+        "input_key": entry.input_key,
+        "step_id": entry.step_id if entry.step_id is not None else (entry.slot_key or ""),
+        "actor_id": actor,
+        "actor_type": _ACTOR_TYPE,
+        "state_entered_at": at,
     }
-    events_path = _events_path(repo_root, mission_slug, owned=owned)
-    line_count = _append_raw_event(events_path, event_dict)
-    _queue_decision_fanout(events_path, event_dict, mission_slug=mission_slug, repo_root=repo_root)
-    return line_count
+    from specify_cli.status import MissionRowType
+
+    return _record(repo_root, mission_slug, MissionRowType(_OPENED_ROW_TYPE), payload, decision_id=decision_id, at=at, actor=actor, owned=owned)
+
+
+def _terminal_payload(entry: IndexEntry, *, decision_id: str, mission_type: str, closed_by: str, at: str) -> dict[str, Any]:
+    common: dict[str, Any] = {
+        "origin_surface": ORIGIN_SURFACE,
+        "decision_point_id": decision_id,
+        "run_id": decision_id,
+        "mission_slug": entry.mission_slug,
+        "mission_type": mission_type,
+        "state_entered_at": at,
+    }
+    if entry.status is DecisionStatus.RESOLVED:
+        return {
+            **common,
+            "terminal_outcome": _RESOLVED_OUTCOME,
+            "final_answer": entry.final_answer or "",
+            "other_answer": entry.other_answer,
+            "rationale": entry.rationale,
+            "resolved_by": closed_by,
+        }
+    closer = "deferred_by" if entry.status is DecisionStatus.DEFERRED else "canceled_by"
+    return {**common, "rationale": entry.rationale or _NO_RATIONALE, closer: closed_by}
 
 
 def emit_decision_resolved(
@@ -305,77 +199,20 @@ def emit_decision_resolved(
     entry: IndexEntry,
     actor: str,
     owned: OwnedCheckout | None = None,
-) -> int:
-    """Append a ``DecisionPointResolved`` (interview) event to status.events.jsonl.
+) -> str:
+    """Record the row that closes *entry* in its status (resolved, deferred or canceled); returns its ``event_id``.
 
-    The ``terminal_outcome`` is derived from ``entry.status``:
-        - ``DecisionStatus.RESOLVED`` → ``TerminalOutcome.RESOLVED``
-        - ``DecisionStatus.DEFERRED`` → ``TerminalOutcome.DEFERRED``
-        - ``DecisionStatus.CANCELED`` → ``TerminalOutcome.CANCELED``
-
-    Args:
-        repo_root:    Repository root (parent of ``kitty-specs/``).
-        mission_slug: The mission slug.
-        decision_id:  The ULID decision_id (decision_point_id on wire).
-        entry:        The IndexEntry AFTER the terminal state was applied.
-        actor:        The actor performing the resolution.
-
-    Returns:
-        Lamport proxy: 1-based line count of the appended event.
-
-    Defaults:
-        - run_id       → ``decision_id``
-        - mission_type → the Mission Type recorded in ``meta.json``
-        - summary      → ``None``  (transport concern; slot reserved in V1)
-        - actual_participants → ``()``
-        - closed_locally_while_widened → ``False``
-        - closure_message → ``None``
+    *entry* is the index entry AFTER the terminal state was applied. The closer is
+    ``entry.resolved_by``, else *actor*; the row's time is ``entry.resolved_at``.
     """
-    now = now_utc()
-    mission_type = recorded_mission_type(repo_root, mission_slug, owned=owned)
-    outcome = TerminalOutcome(entry.status.value)
-    resolved_by = entry.resolved_by or actor
-
-    if outcome == TerminalOutcome.RESOLVED:
-        payload = DecisionPointResolvedInterviewPayload(
-            origin_surface=OriginSurface.PLANNING_INTERVIEW,
-            decision_point_id=decision_id,
-            mission_id=entry.mission_id,
-            run_id=decision_id,  # default: use decision_id as run_id in V1
-            mission_slug=entry.mission_slug,
-            mission_type=mission_type,
-            terminal_outcome=outcome,
-            final_answer=entry.final_answer or "",
-            other_answer=entry.other_answer,
-            rationale=entry.rationale,
-            resolved_by=resolved_by,
-            state_entered_at=entry.resolved_at or now,
-            recorded_at=now,
-        )
-    else:
-        # deferred or canceled: final_answer must be absent, rationale required
-        payload = DecisionPointResolvedInterviewPayload(
-            origin_surface=OriginSurface.PLANNING_INTERVIEW,
-            decision_point_id=decision_id,
-            mission_id=entry.mission_id,
-            run_id=decision_id,
-            mission_slug=entry.mission_slug,
-            mission_type=mission_type,
-            terminal_outcome=outcome,
-            rationale=entry.rationale or "no rationale",
-            resolved_by=resolved_by,
-            state_entered_at=entry.resolved_at or now,
-            recorded_at=now,
-        )
-
-    # canonical-producer-exempt: #1198 -- canonical local-only decisions JSONL envelope.
-    event_dict = {
-        "event_id": _generate_ulid(),
-        "at": now.isoformat(),
-        "event_type": DECISION_POINT_RESOLVED,
-        "payload": json.loads(payload.model_dump_json()),
-    }
-    events_path = _events_path(repo_root, mission_slug, owned=owned)
-    line_count = _append_raw_event(events_path, event_dict)
-    _queue_decision_fanout(events_path, event_dict, mission_slug=mission_slug, repo_root=repo_root)
-    return line_count
+    if entry.resolved_at is None:
+        raise ValueError(f"decision {decision_id!r} records no resolved_at, so its terminal row has no time")
+    at = entry.resolved_at.isoformat()
+    payload = _terminal_payload(
+        entry,
+        decision_id=decision_id,
+        mission_type=recorded_mission_type(repo_root, mission_slug, owned=owned),
+        closed_by=entry.resolved_by or actor,
+        at=at,
+    )
+    return _record(repo_root, mission_slug, terminal_row_type(entry.status), payload, decision_id=decision_id, at=at, actor=actor, owned=owned)

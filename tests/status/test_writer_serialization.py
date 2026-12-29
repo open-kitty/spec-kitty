@@ -27,12 +27,9 @@ import pytest
 
 # Part 2 -- SC-008 lock-held assertions, one per writer family (see below).
 import specify_cli.status.store as status_store
-from kernel.clock import UTC, datetime
 from specify_cli.coordination.transaction import (
     BookkeepingTransaction,
 )
-from specify_cli.decisions.emit import emit_decision_opened
-from specify_cli.decisions.models import DecisionStatus, IndexEntry, OriginFlow
 from specify_cli.status import (
     TransitionRequest,
     WPInnerStateDelta,
@@ -127,8 +124,8 @@ def _acquire(repo: Path) -> Any:
 # (2) lifecycle appender, (3) BookkeepingTransaction, (4) retrospective
 # run-terminus, (5) retrospective lifecycle (left: Events ledger rows; families 6 and 7, the
 # verdict-provenance and runtime-state backfills, are retired) -- plus the batch door (FR-018, WP02) -- and the
-# WP07 addendum found by WP03's writes gate: (8) decision-point rows
-# (``decisions/emit.py``). Family (9), the legacy whole-log rebuild
+# WP07 addendum found by WP03's writes gate: (8) decision-point rows (retired in
+# WP15: they go to the Events services). Family (9), the legacy whole-log rebuild
 # (``migration/rebuild_state.py``), was retired with its module.
 #
 # Every store write funnels through ``store.append_raw_rows_atomic`` ->
@@ -219,30 +216,6 @@ def _family_2_lifecycle_appender(tmp_path: Path) -> Path:
     return fd
 
 
-def _family_8_decision_point(tmp_path: Path) -> Path:
-    fd = _flat_mission(tmp_path)
-    # Decision events carry the Mission's recorded type, so the Mission records one.
-    with _unrecorded():
-        (fd / "meta.json").write_text(json.dumps({"mission_id": MISSION_ID, "mission_slug": fd.name, "mission_type": "software-dev"}), encoding="utf-8")
-    entry = IndexEntry(
-        decision_id="01AAAAAAAAAAAAAAAAAAAAAAAA",
-        origin_flow=OriginFlow.CHARTER,
-        step_id="charter.q1",
-        slot_key=None,
-        input_key="pin",
-        question="Pin?",
-        options=("yes", "no"),
-        status=DecisionStatus.OPEN,
-        final_answer=None,
-        rationale=None,
-        other_answer=False,
-        created_at=datetime(2026, 1, 1, tzinfo=UTC),
-        resolved_at=None,
-        resolved_by=None,
-        mission_id=MISSION_ID,
-        mission_slug=fd.name,
-    )
-    assert emit_decision_opened(tmp_path, fd.name, decision_id=entry.decision_id, entry=entry, actor="pin") >= 1
     return fd
 
 
@@ -252,7 +225,6 @@ def _family_8_decision_point(tmp_path: Path) -> Path:
         pytest.param(_family_1_emit_single, id="1-emit-single"),
         pytest.param(_family_1_inner_state, id="1-inner-state"),
         pytest.param(_family_2_lifecycle_appender, id="2-lifecycle-appender"),
-        pytest.param(_family_8_decision_point, id="8-decision-point"),
     ],
 )
 def test_family_writes_only_while_holding_its_mission_lock(

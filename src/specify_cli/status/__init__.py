@@ -564,6 +564,13 @@ def mission_history(repo_root: Path, mission_id: str, event_types: "Sequence[Mis
     return history
 
 
+def require_mission_ledger(repo_root: Path, mission_id: str) -> None:
+    """Refuse ``MISSION_LEDGER_NOT_FOUND`` by name when the Mission has no ledger (:func:`.mission_rows.require_mission_ledger`)."""
+    from .mission_rows import require_mission_ledger as _require_mission_ledger
+
+    _require_mission_ledger(repo_root, mission_id)
+
+
 def uninitialized_status_error(mission_slug: str, wp_id: str, feature_dir: Path) -> str:
     """Return the cycle-aware missing-status message without eager dependency-graph imports."""
     from .uninitialized_hint import uninitialized_status_error as _uninitialized_status_error

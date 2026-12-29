@@ -14,7 +14,6 @@
 
 from __future__ import annotations
 
-import json
 import shutil
 from collections.abc import Callable
 from pathlib import Path
@@ -27,10 +26,11 @@ from specify_cli.decisions import store as _store
 from specify_cli.decisions.models import DecisionError, DecisionErrorCode, DecisionStatus, OriginFlow
 from specify_cli.decisions.service import cancel_decision, defer_decision, open_decision, resolve_decision
 from specify_cli.status import GuardContext, validate_transition
+from tests._support.decision_rows import decision_mission
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
-MISSION_ID = "01KTEST_REOPEN_PAIR_MISSION0"
+MISSION_ID = "01KTESTREGPENPA1RM1SS10N00"
 MISSION_SLUG = "reopen-pair-in-core"
 _ACTOR = "alice"
 
@@ -62,14 +62,11 @@ _TERMINAL_PAIRS = [(current, target) for current in _MOVES for target in _MOVES 
 
 def _open(repo_root: Path) -> str:
     (repo_root / ".kittify").mkdir(parents=True, exist_ok=True)
-    mission_dir = repo_root / "kitty-specs" / MISSION_SLUG
-    mission_dir.mkdir(parents=True, exist_ok=True)
-    meta = {"mission_id": MISSION_ID, "mission_slug": MISSION_SLUG, "mission_type": "software-dev"}
-    (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    decision_mission(repo_root, MISSION_SLUG, mission_id=MISSION_ID)
     response = open_decision(
         repo_root,
         MISSION_SLUG,
-        origin_flow=OriginFlow.CHARTER,
+        origin_flow=OriginFlow.SPECIFY,
         step_id="reopen-step",
         input_key="reopen-input",
         question="Reopen?",

@@ -164,7 +164,8 @@ class DecisionOpenResponse(BaseModel):
     idempotent: bool
     mission_id: str
     artifact_path: str
-    event_lamport: int | None = None
+    #: The minted ``event_id`` of the decision's ``DecisionPointOpened`` row (``None`` for a dry run).
+    event_id: str | None = None
 
 
 class DecisionTerminalResponse(BaseModel):
@@ -176,7 +177,8 @@ class DecisionTerminalResponse(BaseModel):
     status: DecisionStatus
     terminal_outcome: str
     idempotent: bool
-    event_lamport: int | None = None
+    #: The minted ``event_id`` of the row that closed the decision (``None`` for a dry run).
+    event_id: str | None = None
 
 
 # ---------------------------------------------------------------------------
