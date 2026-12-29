@@ -276,7 +276,8 @@ def implement(m: ReworkMission, agent: str, monkeypatch: pytest.MonkeyPatch) -> 
 def land(m: ReworkMission, *, force: bool = False) -> None:
     """``approved -> done`` as ``consolidate`` records it: through the transactional seam, carrying the incorporation that performs ``land``."""
     from specify_cli.coordination.status_transition import emit_status_transition_transactional
-    from specify_cli.status import APPROVED, DoneEvidence, Incorporation, Lane, ReviewApproval, TransitionRequest
+    from specify_cli.status import APPROVED, DoneEvidence, Lane, ReviewApproval, TransitionRequest
+    from tests._support.landing import LANDED
 
     emit_status_transition_transactional(
         TransitionRequest(
@@ -290,6 +291,6 @@ def land(m: ReworkMission, *, force: bool = False) -> None:
             reason="landed",
             evidence=DoneEvidence(review=ReviewApproval(reviewer=REVIEWER, verdict=APPROVED, reference=f"lane-approved:{WP}")).to_dict(),
             reason_source="operator",
-            incorporation=Incorporation(consolidation_id="test-consolidation", content_revision="0" * 40, target="main"),
+            incorporation=LANDED,
         )
     )
