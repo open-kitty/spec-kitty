@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -172,11 +173,16 @@ def test_commit_to_target_git_failure_is_a_git_error_reading(missions: Path, mon
     assert reading.cause is CaptureCause.GIT_ERROR and "packed-refs" in reading.detail, reading
 
 
+def _planning_reading(sha: str) -> LaneHeadReading:
+    """A stamp taken on the planning lane's shared write branch, marked so no reader mistakes it for a lane branch."""
+    return replace(LaneHeadReading.of_sha(sha), planning_lane=True)
+
+
 @pytest.mark.fast
 def test_lanes_planning_lane_is_stamped_at_its_write_branch(missions: Path) -> None:
     """FR-022 (Operator ruling, 28 Dec 2026; was C-009): a ``lanes`` Mission's planning-lane work package records its write branch's head."""
     target = _git(missions, "rev-parse", f"refs/heads/{_TARGET}")
-    assert read_lane_head(repo_root=missions, mission_slug=_LANES_SLUG, wp_id="WP01") == LaneHeadReading.of_sha(target)
+    assert read_lane_head(repo_root=missions, mission_slug=_LANES_SLUG, wp_id="WP01") == _planning_reading(target)
 
 
 @pytest.mark.fast
@@ -198,7 +204,7 @@ def test_mission_without_topology_or_target_keeps_the_lane_map_reading(missions:
     _write_mission(missions, _BARE_SLUG, topology=topology, mission_branch=None, target=target)
 
     reading = read_lane_head(repo_root=missions, mission_slug=_BARE_SLUG, wp_id="WP01")
-    assert reading == LaneHeadReading.of_sha(_git(missions, "rev-parse", f"refs/heads/{_TARGET}")), reading
+    assert reading == _planning_reading(_git(missions, "rev-parse", f"refs/heads/{_TARGET}")), reading
 
 
 # --------------------------------------------------------------------------- through the pipeline
