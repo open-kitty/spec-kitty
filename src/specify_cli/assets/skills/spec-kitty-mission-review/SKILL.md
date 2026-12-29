@@ -73,14 +73,17 @@ if present) and `mission_type`. These anchor every git diff you will run.
 git show <target-branch>:kitty-specs/<slug>/status.events.jsonl
 # or, through the CLI's status read door:
 spec-kitty agent tasks status --mission <slug> --json
+
+# Self-approved WPs are not in that file; this lists them
+spec-kitty agent status doctor --mission <slug>
 ```
 
 The event log tells you: how many rejection cycles each WP had, which WPs were
-forced (unusual transitions that bypassed normal flow), whether any WPs were
-approved by arbiter override rather than clean review, and whether any WP has a
-`ReviewerSelfApproval` event. A WP with 3+ rejection cycles that ended in an
+forced (unusual transitions that bypassed normal flow), and whether any WPs were
+approved by arbiter override rather than clean review. `agent status doctor` lists
+each WP its own implementer approved, as a `review_independence` finding. A WP with 3+ rejection cycles that ended in an
 arbiter-forced approval is a high-priority target for your analysis — the
-disagreement history is a signal. A WP with `ReviewerSelfApproval` is also
+disagreement history is a signal. A WP with a `review_independence` finding is also
 high-priority: flag it as an independence/process risk and verify whether an
 independent reviewer later re-reviewed it.
 
@@ -728,8 +731,8 @@ Then surface findings:
   does not apply them.
 
 If the record is absent and `retrospect create` fails, escalate — the terminus facilitator
-either did not run or was skipped without a recorded reason. Check `status.events.jsonl` for
-`RetrospectiveCaptureFailed` events and their `remediation_hint` field.
+either did not run or was skipped without a recorded reason. `spec-kitty retrospect summary --filter failed --json`
+lists the missions whose last capture failed; the error of `retrospect create` says why.
 ```
 
 ---

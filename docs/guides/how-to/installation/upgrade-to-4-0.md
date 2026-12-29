@@ -188,7 +188,8 @@ message names the supply command.
 
   A recorded definition is never changed. A Mission whose recorded definition predates requirement kinds is
   created again from a definition that declares them, and its spec carried over. After recording a definition,
-  commit `kitty-specs/<mission>/mission-type/` and re-run `setup-plan`. A type whose current definition requires a substantive spec but gates no kind is refused the
+  commit `kitty-specs/<mission>/mission-type/` and re-run `setup-plan`. A Mission an earlier release made is refused
+  even then: see [section 2](#2-upgrade-a-project-that-has-unfinished-missions). A type whose current definition requires a substantive spec but gates no kind is refused the
   same way, and the type's pack must declare a gated kind. `finalize-tasks` is unchanged:
   for a Mission with no requirement kinds it prints the notice above, applies no coverage gate, and refuses a work
   package that cites a requirement ID such as `FR-001` with `undeclared_kind`.
@@ -251,9 +252,12 @@ message names the supply command.
 
 ## 2. Upgrade a project that has unfinished Missions
 
-A Mission an earlier release created records no definition. Once no work of it is outstanding it needs none,
-and its history stays readable; one with outstanding work cannot be continued by 4.0 until a definition is
-recorded for it. For this upgrade-safety check (it does not judge whether a Mission was delivered):
+**Finish open Missions with Spec Kitty 3.2.7 before you upgrade, or start them again afterwards.** 4.0 keeps part
+of a Mission's history in its [Events services](install-spec-kitty.md#the-events-services), and a Mission an
+earlier release made has none there. So 4.0 refuses to plan such a Mission, record its decisions or reopen it
+(`MISSION_LEDGER_NOT_FOUND`). A Mission that has landed stays readable, but cannot be reopened.
+
+For this upgrade-safety check (it does not judge whether a Mission was delivered):
 
 - a Mission whose landing is recorded has no outstanding work;
 - an `approved`, `done` or `canceled` work package needs no further implementation; any other lane
@@ -263,8 +267,7 @@ recorded for it. For this upgrade-safety check (it does not judge whether a Miss
 - a Mission whose status cannot be read, for example because its coordination branch was deleted, is
   reported as `cannot be read` and counts as outstanding.
 
-`accept` refuses a Mission that records no definition (`MISSION_DEFINITION_NOT_FOUND`): record one first with
-`spec-kitty mission-type record`.
+`next` and `accept` also refuse a Mission that records no Mission Type definition (`MISSION_DEFINITION_NOT_FOUND`).
 
 So `spec-kitty upgrade` from a release before 4.0.0 first looks for Missions with outstanding work that record no
 definition, including Missions that live only on their own Mission branch. When it finds any, it names them,
@@ -276,23 +279,31 @@ changes nothing, and exits 1 with `UPGRADE_IN_FLIGHT_MISSIONS`. Choose one of tw
 spec-kitty upgrade --in-flight wait
 ```
 
-This exits 0 and changes nothing. Finish the named Missions with the release that created them, then upgrade.
-To keep working with the last release candidate, install it explicitly:
+This exits 0 and changes nothing. Finish the named Missions with the release that created them, then upgrade. If the
+CLI is already on 4.0, reinstall 3.2.7 first (`pipx install --force spec-kitty-cli==3.2.7`).
 
-```bash
-uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ --index-strategy unsafe-best-match "spec-kitty-cli==4.0.0rc9"
-```
-
-### Option B: upgrade, then record a definition per Mission (`salvage`)
+### Option B: upgrade, then start the Missions again (`salvage`)
 
 ```bash
 spec-kitty upgrade --in-flight salvage
-spec-kitty mission-type record <mission> ~/open-packs/packs/foundation/missions/software-dev
-spec-kitty next --agent <agent> --mission <mission>
+spec-kitty agent mission create <name> --mission-type <id>
+```
+
+Create a new Mission for each named one and carry over its `spec.md`, `plan.md` and other documents from
+`kitty-specs/<mission>/`. The old Mission stays as it is.
+
+#### Record a definition into an old Mission
+
+`next` and `accept` read an old Mission only once a definition is recorded in it. Recording does not lift the
+refusals above: planning, decisions and reopening stay refused.
+
+```bash
+spec-kitty mission-type add ~/open-packs/packs/foundation --mission-type software-dev
+spec-kitty mission-type record <mission> .kittify/mission-types/software-dev
 ```
 
 `mission-type record` records the definition you supply into the Mission, marked
-`recorded_after_creation: true`, so `next` can continue it. In a project connected to Charter it records the
+`recorded_after_creation: true`. In a project connected to Charter it records the
 definition Charter supplies instead (`spec-kitty mission-type record <mission>`, no path; add
 `--mission-type <id>` for a Mission whose `meta.json` names no type). It refuses, and writes nothing, when:
 

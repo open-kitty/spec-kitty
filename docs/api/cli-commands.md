@@ -4104,8 +4104,8 @@ _Cross-mission retrospective summary._
 
  Cross-mission retrospective summary.
 
- Reads kitty-specs/*/retrospective.yaml and kitty-specs/*/status.events.jsonl
- to produce a cross-mission view.
+ Reads kitty-specs/*/retrospective.yaml and, for each mission's last capture
+ outcome, its history in the Events read service.
 
  Distinguishes four record states: has_findings / ran_no_findings / missing /
  failed.
@@ -4194,13 +4194,13 @@ _Cross-mission retrospective summary._
 
 ## spec-kitty service
 
-_Maintainer and CI tooling for the pinned service binaries: fetch, vendor, inspect and stop_
+_The services Spec Kitty downloads and starts: fetch them ahead of time, inspect and stop them (vendor is for maintainers)_
 
 ```
  Usage: spec-kitty service [OPTIONS] COMMAND [ARGS]...
 
- Maintainer and CI tooling for the pinned service binaries: fetch, vendor,
- inspect and stop
+ The services Spec Kitty downloads and starts: fetch them ahead of time,
+ inspect and stop them (vendor is for maintainers)
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ --help  -h        Show this message and exit.                                │
@@ -4535,9 +4535,10 @@ _Emit the open-Ops reminder for the Claude Code Stop hook._
 │ --no-nag                            Suppress upgrade-nag output explicitly   │
 │ --in-flight                 <str>   Required when unfinished Missions        │
 │                                     without a recorded definition exist:     │
-│                                     'wait' stops with nothing changed;       │
-│                                     'salvage' upgrades, then continue each   │
-│                                     with `spec-kitty mission-type record`.   │
+│                                     'wait' stops with nothing changed, so    │
+│                                     you can finish them with the release     │
+│                                     that made them; 'salvage' upgrades, then │
+│                                     start them again.                        │
 │ --help                              Show this message and exit.              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```

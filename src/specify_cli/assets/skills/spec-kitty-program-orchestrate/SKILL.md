@@ -238,8 +238,8 @@ spec-kitty retrospect summary                              # cross-mission aggre
 Applying the record's proposals is governance work: hand them to the operator or the
 project's governance provider. Spec Kitty does not apply them.
 
-If `retrospective.yaml` is missing and `retrospect create` fails, escalate — check
-`status.events.jsonl` for `RetrospectiveCaptureFailed` events and their `remediation_hint`.
+If `retrospective.yaml` is missing and `retrospect create` fails, escalate with its error.
+`spec-kitty retrospect summary --filter failed --json` lists the missions whose last capture failed.
 
 ### 2j. Phase 9 — Post-Merge Remediation
 

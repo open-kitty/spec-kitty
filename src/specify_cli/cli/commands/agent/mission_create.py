@@ -65,6 +65,7 @@ START_TARGET_MISMATCH_MESSAGE = (
     "creation stores one planning branch. Omit --target-branch for "
     "the recommended PR-bound feature-branch flow."
 )
+_COMMIT_LEDGER_NOTE = "Commit kitty-events/ with the Mission: part of its history is kept there, and a clone without it cannot continue the Mission."
 
 
 @dataclass(frozen=True)
@@ -749,6 +750,7 @@ def _build_create_payload(result: MissionCreationResult, *, implied_switch: _Imp
         "requires_agent_authoring": True,
         "plan_guard": "SPEC_NOT_SUBSTANTIVE_OR_UNCOMMITTED",
         "next_step": ("Created scaffold only. Run `/spec-kitty.specify <intent>` in your agent or edit and commit spec_file before `spec-kitty plan`."),
+        "commit_note": _COMMIT_LEDGER_NOTE,
         # Coordination branch (WP03 / issue #1348) — top-level field so
         # downstream tooling (lane allocator, BookkeepingTransaction, merge)
         # can read the canonical ref without re-deriving it.
@@ -859,6 +861,7 @@ def _emit_create_result_phase(
         # ``uncommitted_artifacts`` — and claiming a commit would be false.
         _print_meta_outcome(result, mission_branch)
         console.print("   [yellow]Scaffold only:[/yellow] run [cyan]/spec-kitty.specify <intent>[/cyan] in your agent, or edit and commit spec.md before planning.")
+        console.print(f"   {_COMMIT_LEDGER_NOTE}")
 
 
 def create_mission(

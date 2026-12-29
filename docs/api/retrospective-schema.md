@@ -190,22 +190,17 @@ The synthesizer that judged and applied proposals was removed in 4.0.0.
 
 ## Retrospective status events
 
-Retrospective lifecycle events are written to `kitty-specs/<slug>/status.events.jsonl` alongside
-other mission lifecycle events. Filter by event name prefix `retrospective.` to isolate them.
+Spec Kitty records what happened to a retrospective in the Mission's history, which the Events services keep in
+`kitty-events/<mission id>/`, not in `status.events.jsonl`. `spec-kitty retrospect summary` reads it back.
 
-| Event name | When emitted | Description |
-|---|---|---|
-| `retrospective.requested` | At mission terminus | The runtime requested a retrospective |
-| `retrospective.started` | Facilitator dispatched | The retrospective facilitator began execution |
-| `retrospective.proposal.generated` | Per proposal | One event per generated proposal (×N) |
-| `retrospective.completed` | Facilitator finished | The retrospective completed successfully |
-| `retrospective.skipped` | Operator skipped | The operator explicitly skipped (HiC mode only) |
-| `retrospective.failed` | Facilitator failed | The facilitator encountered an error |
-| `retrospective.proposal.applied` | Per applied proposal | One event per applied proposal (×N) |
-| `retrospective.proposal.rejected` | Per rejected proposal | One event per proposal rejected during apply |
+| Row | When it is recorded |
+|---|---|
+| `RetrospectiveCaptured` | A retrospective record was written |
+| `RetrospectiveCaptureFailed` | Capturing the retrospective failed after a landing, or `retrospect backfill --emit-failures` could not write one |
+| `RetrospectiveSkipped` | `retrospect backfill --emit-skipped` skipped a Mission |
 
-The `retrospective.skipped` event and the corresponding `status: skipped` in the YAML record are
-both required. Neither alone is sufficient to record a valid skip.
+Older projects can hold `retrospective.*` lines in `status.events.jsonl`. They stay there; `retrospect summary`
+does not take a Mission's last capture outcome from them.
 
 ---
 

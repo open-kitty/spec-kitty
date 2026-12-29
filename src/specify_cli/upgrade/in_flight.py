@@ -22,10 +22,11 @@ So a writing ``upgrade`` from a release before 4.0.0rc10 stops while in-flight M
 exist (:data:`UPGRADE_IN_FLIGHT_MISSIONS`), names them, and changes nothing until
 the operator chooses (``--in-flight``):
 
-* ``wait``: stop now and change nothing; reinstall the earlier CLI release, finish the
-  work with it, then upgrade;
-* ``salvage``: upgrade anyway, then continue each Mission by recording a definition
-  the operator supplies for it (``spec-kitty mission-type record``, FR-010).
+* ``wait``: stop now and change nothing; finish the work with the release that
+  made the Missions, then upgrade;
+* ``salvage``: upgrade anyway, then start each Mission again. A definition can still be recorded into the
+  old one (``spec-kitty mission-type record``, FR-010), but it has no Events ledger, so planning,
+  decisions and reopening stay refused.
 
 A project whose earlier Missions are all finished upgrades without asking. This
 module only reads: the Mission list, each Mission's ``meta.json`` landing marker,
@@ -381,7 +382,8 @@ def in_flight_stop_message(missions: Iterable[InFlightMission]) -> str:
     """The stop text: the Missions by name, and the two choices."""
     lines = [
         f"{UPGRADE_IN_FLIGHT_MISSIONS}: these Missions have outstanding work and record no Mission Type definition; "
-        "this release runs a Mission only from its recorded definition, so upgrading would strand them:",
+        "this release refuses to plan a Mission an earlier release made, to record its decisions or to reopen it, "
+        "so upgrading would strand them:",
     ]
     lines.extend(f"  - {mission.slug}: {mission.reason}" for mission in missions)
     lines.extend(
@@ -389,10 +391,9 @@ def in_flight_stop_message(missions: Iterable[InFlightMission]) -> str:
             "This is an upgrade-safety check: approved, done and canceled work packages need no further work here. "
             "It does not judge whether a Mission was delivered.",
             "Nothing was changed. Choose one:",
-            f"  spec-kitty upgrade --in-flight {_IN_FLIGHT_WAIT}      stop here; reinstall the earlier spec-kitty CLI "
-            "(the release these Missions were created with), finish them with it, then upgrade",
-            f"  spec-kitty upgrade --in-flight {IN_FLIGHT_SALVAGE}   "
-            "upgrade now; then continue each Mission with `spec-kitty mission-type record <mission> <definition>`",
+            f"  spec-kitty upgrade --in-flight {_IN_FLIGHT_WAIT}      stop here; finish these Missions with the "
+            "release that made them (3.2.7 if you use the stable release), then upgrade",
+            f"  spec-kitty upgrade --in-flight {IN_FLIGHT_SALVAGE}   upgrade now, then start these Missions again with `spec-kitty agent mission create`",
         ]
     )
     return "\n".join(lines)

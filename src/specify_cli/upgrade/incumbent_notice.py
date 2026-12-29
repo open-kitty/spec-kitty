@@ -134,7 +134,8 @@ class IncumbentNotice:
             lines.append(
                 "These Missions have no outstanding work but have not landed, and record no Mission Type definition. "
                 "`spec-kitty next` and `spec-kitty accept` read the recorded definition, so they refuse them "
-                f"(MISSION_DEFINITION_NOT_FOUND) until you record one with `{self.record_command}`:"
+                f"(MISSION_DEFINITION_NOT_FOUND) until you record one with `{self.record_command}`. Planning, decisions and "
+                "reopening stay refused for a Mission an earlier release made, so finish it with that release, or start it again:"
             )
             lines.extend(f"  - {slug}" for slug in self.settled_unlanded_missions)
         lines.extend(self.release_notes)

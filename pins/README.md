@@ -5,7 +5,7 @@ This directory holds one pin lockfile for each service that core runs:
 `read-service` or `charter-service`.
 
 A pin records which released build of the service core runs: the
-`service-v*` tag of the service's own release repository, the commit it
+release tag of the service's own release repository, the commit it
 resolves to, the protocol versions, the core version range it needs and, for
 each target, the release asset's file name and SHA-256 digest. The wheel ships
 no service binary; the pinned assets are fetched and checked against these
@@ -25,7 +25,7 @@ default; both current pins name the `open-kitty` repositories. A pin written bef
 named the old organization; bump it with
 `--repository https://github.com/open-kitty/<repository>`.
 
-The events services release on spec-kitty-events' `service-v*` line
+The events services release with spec-kitty-events, under its `v*` tags since `v13.0.0-rc.1`
 (ADR 2026-10-29-1); the charter service releases on its own `service-v*` line
 from its own repository (spec-kitty-charter ADR-0046). A service's tag, assets
 and `SHA256SUMS` all live in that repository.
@@ -34,8 +34,8 @@ and `SHA256SUMS` all live in that repository.
 
 - `read-service.source.yaml`: the Mission Status read service from spec-kitty-events
   `v13.0.0-rc.1`, with its contract bundles, contract tools and conformance fixtures.
-- `write-service.source.yaml`: the write service from the same release. The CLI can
-  launch both, but no command uses them yet.
+- `write-service.source.yaml`: the write service from the same release. The CLI
+  downloads and starts both on first use, for the commands that work on a Mission.
 - `charter-service.source.yaml`: the Charter service from spec-kitty-charter
   `service-v0.1.0-rc.13`, a jar only (Java 25). It records and verifies the Charter release
   core's Charter journey runs against (Operator ruling, 2026-12-20). The CLI never

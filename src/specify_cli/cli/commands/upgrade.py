@@ -2121,22 +2121,20 @@ def _in_flight_gate(
     missions = find_in_flight_missions(project_path)
     if not missions or dry_run or choice == IN_FLIGHT_SALVAGE:
         if missions and not json_output:
-            _announce_in_flight(missions, dry_run=dry_run, project_path=project_path)
+            _announce_in_flight(missions, dry_run=dry_run)
         return missions
     _stop_for_in_flight(project_path, missions, choice=choice, json_output=json_output, versions=versions, crosses_release=crosses_release)
     return missions  # unreachable: _stop_for_in_flight always raises
 
 
-def _announce_in_flight(missions: tuple[InFlightMission, ...], *, dry_run: bool, project_path: Path) -> None:
-    from specify_cli.core.governance_provider import record_command
-
+def _announce_in_flight(missions: tuple[InFlightMission, ...], *, dry_run: bool) -> None:
     names = escape(", ".join(mission.slug for mission in missions))
     if dry_run:
         console.print(f"[yellow]In-flight Missions ({names}):[/yellow] a real run stops until you choose `--in-flight wait` or `--in-flight salvage`.")
         for mission in missions:
             console.print(f"  - {escape(mission.slug)}: {escape(mission.reason)}", highlight=False)
     else:
-        console.print(f"[yellow]Salvage chosen for in-flight Missions ({names}).[/yellow] Continue each with `{escape(record_command(project_path))}`.")
+        console.print(f"[yellow]Salvage chosen for in-flight Missions ({names}).[/yellow] Start each again with `spec-kitty agent mission create`.")
 
 
 def _stop_for_in_flight(
@@ -2153,8 +2151,8 @@ def _stop_for_in_flight(
     notice = collect_notice(project_path, crosses_release=crosses_release, include_generated=False)
     waited = choice is not None
     message = (
-        "Waiting, as chosen: nothing was changed. Reinstall the earlier spec-kitty CLI (the release these Missions were created with), "
-        "finish them with it, then upgrade: " + ", ".join(mission.slug for mission in missions)
+        "Waiting, as chosen: nothing was changed. Finish these Missions with the release that made them "
+        "(3.2.7 if you use the stable release), then upgrade: " + ", ".join(mission.slug for mission in missions)
         if waited
         else in_flight_stop_message(missions)
     )
@@ -2656,7 +2654,7 @@ def upgrade(
             "--in-flight",
             help=(
                 "Required when unfinished Missions without a recorded definition exist: 'wait' stops with nothing "
-                "changed; 'salvage' upgrades, then continue each with `spec-kitty mission-type record`."
+                "changed, so you can finish them with the release that made them; 'salvage' upgrades, then start them again."
             ),
         ),
     ] = None,

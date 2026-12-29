@@ -1089,8 +1089,8 @@ def backfill_cmd(  # noqa: C901
     "summary",
     help=(
         "Cross-mission retrospective summary.\n\n"
-        "Reads kitty-specs/*/retrospective.yaml and "
-        "kitty-specs/*/status.events.jsonl to produce a cross-mission view.\n\n"
+        "Reads kitty-specs/*/retrospective.yaml and, for each mission's last capture outcome, "
+        "its history in the Events read service.\n\n"
         "Distinguishes four record states: has_findings / ran_no_findings / missing / failed.\n\n"
         "No mutation is performed."
     ),

@@ -37,8 +37,18 @@ _Stylized splash — decorative only. Platform install paths and CLI steps are i
 - [Git](https://git-scm.com/downloads)
 - [pipx](https://pipx.pypa.io/stable/installation/) for the recommended CLI install path
 - Optional: [uv](https://docs.astral.sh/uv/) if your team standardizes on uv-managed tools
+- Java 25 or later, only where Spec Kitty has no ready-made build of its Events services: macOS, and any other platform than Linux (x64, arm64) and Windows (x64). It is found through `JAVA_HOME` or your `PATH`.
 
-Spec Kitty on its own needs no running service and no Java runtime: Missions run on the files in your repository. Governing a project with a Charter service is optional and is set up separately; you install and run that service yourself.
+Governing a project with a Charter service is optional and is set up separately; you install and run that service yourself.
+
+### The Events services
+
+Spec Kitty keeps part of each Mission's history (its planning phases, decisions and retrospective outcomes) through two small local programs, the Events write and read services. You do not install or start them: the first command that needs one downloads it from the [spec-kitty-events releases](https://github.com/open-kitty/spec-kitty-events/releases), checks it, keeps it in your user cache and starts it for that repository.
+
+- **Commands that start them:** those that create, plan, work on, review, accept, land or report on a Mission, for example `spec-kitty agent mission create`, `spec-kitty next`, `spec-kitty accept`, `spec-kitty consolidate` and `spec-kitty agent tasks status`. `spec-kitty upgrade` can start the read service. `spec-kitty init`, `spec-kitty mission-type add`, `spec-kitty mission list` and `spec-kitty dispatch` do not.
+- **Download ahead of time:** `spec-kitty service fetch --all` (just under 100 MB for each service on Linux x64).
+- **Without network access:** download the files your platform needs on another machine, put them in one directory and set `SPEC_KITTY_SERVICE_ASSET_DIR` to it. `spec-kitty service status --service write-service` and `--service read-service` list the file names: `linux-x64`, `linux-arm64`, `windows-x64`, or `jvm` (the `.jar`) for every other platform.
+- **Commit `kitty-events/`.** The services write that history to `kitty-events/<mission id>/` in your repository. Commit it with the Mission: another clone gets the history only through git. Without it, planning the Mission, recording its decisions and reopening it are refused with `MISSION_LEDGER_NOT_FOUND`.
 
 ## Installation
 

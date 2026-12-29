@@ -59,13 +59,13 @@ the same `python` and `python-exe` inputs as `.github/actions/sync-packs`. `test
 
 ## What a user does
 
-Nothing. No consumer command needs a service yet: standalone use runs on local files, and a
-governed project reaches a Charter service the consumer installs and runs themselves. Three services are
-pinned. The CLI can launch the Events write and read services (spec-kitty-events `v13.0.0-rc.1`), but no
-command uses them yet. It never launches the Charter service (`pins/charter-service.source.yaml`, spec-kitty-charter `service-v0.1.0-rc.13`), which records and
-verifies the Charter release Core's Charter journey runs against. Integration with the Events services is
-successor work ([#8363](https://github.com/open-kitty/spec-kitty/issues/8363)). The commands below
-are for maintainers and CI, and for a later release that pins a service a command starts.
+Nothing, on a platform with a native build (Linux x64 and arm64, Windows x64): the commands that work on a
+Mission download the Events write and read services (spec-kitty-events `v13.0.0-rc.1`) on first use and start
+them. Every other platform, macOS included, needs Java 25 or later to run the pinned jar. See the
+[install guide](../../guides/how-to/installation/install-spec-kitty.md#the-events-services). The CLI never
+launches the Charter service (`pins/charter-service.source.yaml`, spec-kitty-charter `service-v0.1.0-rc.13`);
+that pin records and verifies the Charter release Core's Charter journey runs against. These commands help
+when the default is not enough:
 
 - `spec-kitty service fetch [--service <name> | --all] [--offline]` fetches and verifies ahead of time.
   `--all` covers the services the CLI can launch: the write and the read service.

@@ -225,7 +225,7 @@ def test_salvage_upgrades_and_names_the_route(tmp_path: Path) -> None:
 
     output = result.stdout + result.stderr
     assert result.returncode == 0, output
-    assert "spec-kitty mission-type record" in output
+    assert "Start each again with `spec-kitty agent mission create`" in output
     assert _version(project) == get_version()
     # Once at 4.0.0rc10 or later, a later upgrade does not ask again: the earlier release is no longer the project's.
     again = run_upgrade(project, env)

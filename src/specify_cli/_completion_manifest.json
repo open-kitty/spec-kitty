@@ -891,7 +891,7 @@
      "deprecated": false
     },
     "summary": {
-     "help": "Cross-mission retrospective summary.\n\nReads kitty-specs/*/retrospective.yaml and kitty-specs/*/status.events.jsonl to produce a cross-mission view.\n\nDistinguishes four record states: has_findings / ran_no_findings / missing / failed.\n\nNo mutation is performed.",
+     "help": "Cross-mission retrospective summary.\n\nReads kitty-specs/*/retrospective.yaml and, for each mission's last capture outcome, its history in the Events read service.\n\nDistinguishes four record states: has_findings / ran_no_findings / missing / failed.\n\nNo mutation is performed.",
      "hidden": false,
      "deprecated": false
     }
@@ -908,7 +908,7 @@
    "deprecated": false
   },
   "service": {
-   "help": "Maintainer and CI tooling for the pinned service binaries: fetch, vendor, inspect and stop",
+   "help": "The services Spec Kitty downloads and starts: fetch them ahead of time, inspect and stop them (vendor is for maintainers)",
    "hidden": false,
    "deprecated": false,
    "commands": {
