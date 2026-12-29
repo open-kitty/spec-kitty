@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import socket
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -115,9 +116,14 @@ def _env() -> dict[str, str]:
     [
         ("https://events.example.com:8443", "t", "is not a service root"),
         ("http://10.0.0.5:8080", "t", "not a loopback host"),
-        ("http://127.0.0.1", "t", "names no port"),
+        ("http://127.0.0.1", "t", "names no valid port"),
         ("http://127.0.0.1:9/api/v1", "t", "is not a service root"),
+        ("http://127.0.0.1:99999", "t", "names no valid port"),
+        ("http://[::1:80", "t", "is not a service root"),
+        ("http://operator:s3cret@127.0.0.1:9", "t", "is not a service root"),
         ("http://127.0.0.1:9", "", "is empty"),
+        ("http://127.0.0.1:9", "s3cret\nsecond-line", "printable ASCII"),
+        ("http://127.0.0.1:9", "s3cret-é", "printable ASCII"),
     ],
 )
 def test_an_address_that_cannot_be_used_is_refused_by_name(tmp_path: Path, url: str, token: str, fragment: str) -> None:
@@ -127,6 +133,38 @@ def test_an_address_that_cannot_be_used_is_refused_by_name(tmp_path: Path, url: 
     with pytest.raises(AddressedServiceRefused, match=fragment) as excinfo:
         addressed_endpoint(WRITE_SERVICE, env)
     assert excinfo.value.error_code == AddressedServiceRefused.INVALID
+    assert "s3cret" not in str(excinfo.value)
+
+
+def test_a_token_file_that_is_not_text_is_refused_by_name(tmp_path: Path) -> None:
+    token_file = tmp_path / "token"
+    token_file.write_bytes(b"\xff\xfe\x00")
+    env = {"SPEC_KITTY_EVENTS_WRITE_URL": "http://127.0.0.1:9", "SPEC_KITTY_EVENTS_WRITE_TOKEN_FILE": str(token_file)}
+    with pytest.raises(AddressedServiceRefused, match="cannot be read") as excinfo:
+        addressed_endpoint(WRITE_SERVICE, env)
+    assert excinfo.value.error_code == AddressedServiceRefused.INVALID
+
+
+def test_no_request_or_token_goes_to_the_environments_http_proxy(
+    stubbed_events: StubbedEvents,  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A service is on loopback; a proxy would receive its bearer token and could not reach it."""
+    mission = new_mission_id()
+    stubbed_events.read.serve_ledger(mission)
+    with socket.create_server(("127.0.0.1", 0)) as proxy:
+        proxy.setblocking(False)
+        for name in ("no_proxy", "NO_PROXY"):
+            monkeypatch.delenv(name, raising=False)
+        for name in ("http_proxy", "all_proxy"):
+            monkeypatch.setenv(name, f"http://127.0.0.1:{proxy.getsockname()[1]}")
+
+        record_mission_rows(tmp_path, mission, [_started(mission)], actor="claude", idempotency_key="k")
+
+        with pytest.raises(BlockingIOError):
+            proxy.accept()
+    assert len(stubbed_events.write.writes()) == 1
 
 
 def test_a_url_without_its_token_file_is_refused_and_no_url_means_not_addressed() -> None:

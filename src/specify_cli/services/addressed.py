@@ -13,7 +13,7 @@ service, an addressed one is not bound to this checkout, so no repository identi
 
 **Loopback only.** The launch contract is plain HTTP on loopback with a bearer token; a remote or
 shared service is spec-kitty-events #417's open design. Any other host, scheme, or a path, user or
-query in the URL is refused by name.
+query in the URL is refused by name. No refusal repeats the token, or a URL that was not accepted: either may hold a secret.
 """
 
 from __future__ import annotations
@@ -35,6 +35,7 @@ ADDRESS_ENV: Mapping[str, tuple[str, str]] = {
     READ_SERVICE.service: ("SPEC_KITTY_EVENTS_READ_URL", "SPEC_KITTY_EVENTS_READ_TOKEN_FILE"),
 }
 _LOOPBACK = frozenset({"127.0.0.1", "::1", "localhost"})
+_NOT_A_ROOT = "the URL is not a service root of the form http://127.0.0.1:<port>"
 
 
 class AddressedServiceRefused(StructuredError):
@@ -58,9 +59,12 @@ def _invalid(variable: str, why: str) -> AddressedServiceRefused:
 
 
 def _host_port(url: str, variable: str) -> tuple[str, int]:
-    parts = urlsplit(url)
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        raise _invalid(variable, _NOT_A_ROOT) from None
     if parts.scheme != "http" or parts.path not in ("", "/") or parts.query or parts.fragment or parts.username or parts.password:
-        raise _invalid(variable, f"{url!r} is not a service root of the form http://127.0.0.1:<port>")
+        raise _invalid(variable, _NOT_A_ROOT)
     if parts.hostname not in _LOOPBACK:
         raise _invalid(variable, f"{parts.hostname!r} is not a loopback host; a remote Events service is not supported (spec-kitty-events #417)")
     try:
@@ -68,17 +72,19 @@ def _host_port(url: str, variable: str) -> tuple[str, int]:
     except ValueError:
         port = None
     if port is None:
-        raise _invalid(variable, f"{url!r} names no port")
+        raise _invalid(variable, "the URL names no valid port")
     return parts.hostname, port
 
 
 def _token(path: str, variable: str) -> str:
     try:
         token = Path(path).read_text(encoding="utf-8").strip()
-    except OSError as exc:
+    except (OSError, ValueError) as exc:  # ValueError: not UTF-8 text, or a path the OS cannot take
         raise _invalid(variable, f"the token file {path!r} cannot be read ({type(exc).__name__})") from None
     if not token:
         raise _invalid(variable, f"the token file {path!r} is empty")
+    if not all("!" <= character <= "~" for character in token):
+        raise _invalid(variable, f"the token file {path!r} does not hold one token of printable ASCII characters without spaces")
     return token
 
 

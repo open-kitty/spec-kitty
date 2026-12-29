@@ -23,13 +23,15 @@ from specify_cli.events.service_bridge import (
     transition_unit,
 )
 from specify_cli.status import ledger_services
+from specify_cli.status.mission_rows import MissionRowRefused, MissionRowType, mission_row, record_mission_rows
 from specify_cli.status.models import InnerStateChanged, Lane, StatusEvent, WPInnerStateDelta
-from specify_cli.status.row_definition import work_package_row_definition
+from specify_cli.status.row_definition import DefinitionMarkerKind, mission_row_definition, work_package_row_definition
 from tests._support.events_services import (  # noqa: F401 -- pytest fixture re-export (events_services)
     EventsServices,
     events_services,
     new_mission_id,
 )
+from tests._support.events_stub import StubbedEvents, stubbed_events  # noqa: F401 -- pytest fixture re-export
 from tests._support.mission_definition import record_mission_type
 
 _ACTOR = {"role": "implementer", "profile": "python-pedro", "tool": "claude", "model": "opus"}
@@ -50,6 +52,21 @@ def _event(mission_id: str | None, *, from_lane: Lane = Lane.GENESIS, to_lane: L
     }
     fields.update(extra)
     return StatusEvent(**fields)
+
+
+def _created(mission_id: str) -> Any:
+    payload = {
+        "friendly_name": "Demo",
+        "mission_number": None,
+        "mission_slug": "demo",
+        "mission_type": "software-dev",
+        "purpose_context": "A demo Mission.",
+        "purpose_tldr": "Demo.",
+        "target_branch": "main",
+        "wp_count": 1,
+    }
+    definition = mission_row_definition(None, marker=DefinitionMarkerKind.UNGOVERNED)
+    return mission_row(MissionRowType.MISSION_CREATED, mission_id=mission_id, at="2026-12-28T10:00:00+00:00", definition=definition, payload=payload)
 
 
 def _annotation(**delta: Any) -> InnerStateChanged:
@@ -112,6 +129,13 @@ def test_a_unit_is_one_transition_and_at_most_one_annotation_of_the_same_work_pa
         transition_unit(WorkPackageTransition(mission_dir, (event, _annotation(tracker_refs=["T-1"]))), definition=definition)
 
 
+def test_a_released_claim_is_refused_not_dropped(mission_dir: Path, definition: Any) -> None:
+    """Recorded without its release, the work package would stay held by the agent that gave it up."""
+    back = _event(new_mission_id(), from_lane=Lane.CLAIMED, to_lane=Lane.PLANNED)
+    with pytest.raises(TransitionNotExpressible, match="release of a runtime claim"):
+        transition_unit(WorkPackageTransition(mission_dir, (back, _annotation(release_runtime_claim=True))), definition=definition)
+
+
 def test_a_claims_facts_ride_its_annotation_and_a_disagreement_is_refused(mission_dir: Path, definition: Any) -> None:
     claim = _event(
         new_mission_id(), from_lane=Lane.PLANNED, to_lane=Lane.CLAIMED, policy_metadata={"agent": "claude", "shell_pid": 42, "pre_review_gate": {"outcome": "x"}}
@@ -131,6 +155,21 @@ def test_binding_is_the_one_call_that_makes_the_service_the_writer(unbound: None
     assert bound_work_package_transition_port() is bridge
 
 
+def test_a_transition_does_not_start_a_ledger(mission_dir: Path, definition: Any, stubbed_events: StubbedEvents) -> None:  # noqa: F811
+    """Only ``MissionCreated`` starts one (FR-004); the service itself would accept the transition."""
+    mission = new_mission_id()
+    unit = WorkPackageTransition(mission_dir, (_event(mission),))
+
+    with pytest.raises(MissionRowRefused) as refused:
+        ServiceEventBridge().record_work_package_transition(unit)
+    assert refused.value.error_code == "MISSION_LEDGER_NOT_FOUND"
+    assert stubbed_events.write.writes() == []
+
+    stubbed_events.read.serve_ledger(mission)
+    ServiceEventBridge().record_work_package_transition(unit)
+    assert len(stubbed_events.write.writes()) == 1
+
+
 @pytest.mark.integration
 def test_a_unit_is_recorded_by_the_write_service_and_served_back(events_services: EventsServices, tmp_path: Path) -> None:  # noqa: F811
     feature_dir = events_services.root / "kitty-specs" / f"demo-{ULID()}"
@@ -142,6 +181,7 @@ def test_a_unit_is_recorded_by_the_write_service_and_served_back(events_services
     claimed = _event(mission, to_lane=Lane(recorded.lifecycle.initial), policy_metadata={"lane_head": "abc"})
 
     with ledger_services.bound_launcher(events_services.launcher):
+        record_mission_rows(events_services.root, mission, [_created(mission)], actor="claude", idempotency_key=f"{mission}:create")
         ServiceEventBridge().record_work_package_transition(WorkPackageTransition(feature_dir, (claimed, _annotation(agent="claude"))))
         # The same logical write again (same Core row): answered with the first ids, stored once.
         ServiceEventBridge().record_work_package_transition(WorkPackageTransition(feature_dir, (claimed, _annotation(agent="claude"))))

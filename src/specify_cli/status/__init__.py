@@ -530,6 +530,13 @@ def ledger_write_seam(repo_root: Path) -> "EventsWriteClient":
     return write_seam(repo_root)
 
 
+def require_mission_ledger(repo_root: Path, mission_id: str) -> None:
+    """Refuse ``MISSION_LEDGER_NOT_FOUND`` by name when the Mission has no ledger (:func:`.mission_rows.require_mission_ledger`)."""
+    from .mission_rows import require_mission_ledger as _require_mission_ledger
+
+    _require_mission_ledger(repo_root, mission_id)
+
+
 def work_package_row_definition(definition: "MissionDefinition") -> "DefinitionReference":
     """The ``definition`` of a work-package row (:func:`.row_definition.work_package_row_definition`)."""
     from .row_definition import work_package_row_definition as _work_package_row_definition
@@ -586,6 +593,7 @@ __all__ = [
     "MissionRowType",
     "mission_history",
     "record_mission_event",
+    "require_mission_ledger",
     "work_package_row_definition",
     # lifecycle-consumption-and-legality-01MAMSVZ WP06 (R1): guard evaluation for step transitions.
     "GuardInputs",

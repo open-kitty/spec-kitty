@@ -176,7 +176,9 @@ def test_shared_package_drift_passes_with_aligned_sources(tmp_path: Path) -> Non
     assert "Shared package drift check passed." in result.stdout
 
 
-@pytest.mark.parametrize("override", ["spec-kitty-events==3.2.0", "openkitty-events-mission-write-client==13.0.0rc1"])
+@pytest.mark.parametrize(
+    "override", ["spec-kitty-events==3.2.0", "openkitty-events-mission-write-client==13.0.0rc1", "openkitty_events_mission_write_client==13.0.0rc1"]
+)
 def test_shared_package_drift_fails_when_override_remains(tmp_path: Path, override: str) -> None:
     cli = tmp_path / "pyproject.toml"
     lockfile = tmp_path / "uv.lock"

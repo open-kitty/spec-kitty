@@ -342,7 +342,8 @@ class _Apis:
     def __init__(self, endpoint: ServiceEndpoint) -> None:
         import openkitty_events_mission_write_client as client
 
-        configuration = client.Configuration(host=endpoint.base_url, access_token=endpoint.token, retries=False)
+        # proxy="": the client would otherwise send this loopback request, token included, to the environment's HTTP proxy.
+        configuration = client.Configuration(host=endpoint.base_url, access_token=endpoint.token, retries=False, proxy="")
         api_client = client.ApiClient(configuration)
         self.work_packages = client.WorkPackagesApi(api_client)
         self.missions = client.MissionsApi(api_client)

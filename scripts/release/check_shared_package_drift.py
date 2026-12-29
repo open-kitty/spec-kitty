@@ -29,6 +29,7 @@ except ModuleNotFoundError:  # pragma: no cover
 
 from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
+from packaging.utils import canonicalize_name
 from packaging.version import Version
 
 #: Events' generated ledger clients, released with its services (Option C).
@@ -392,7 +393,7 @@ def collect_override_issues(overrides: Iterable[str]) -> list[str]:
     issues: list[str] = []
     for entry in overrides:
         req = parse_requirement(entry)
-        if req.name.lower().startswith(OWN_PACKAGE_PREFIXES):
+        if canonicalize_name(req.name).startswith(OWN_PACKAGE_PREFIXES):
             issues.append(f"Emergency override still present for {req.name}: {entry}. Release pins must align without tool.uv override-dependencies.")
     return issues
 

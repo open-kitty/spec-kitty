@@ -35,11 +35,6 @@ the checkout's `pyproject.toml` must name `spec-kitty-cli`), and otherwise in th
 resource of the installed wheel. A `pins/` directory in the project you run spec-kitty in is ignored:
 the pin names the build this CLI runs, so a project cannot choose it.
 
-> **No pin exists yet.** `pins/` holds only its `README.md` until a service repository cuts its first
-> `service-v*` release. Until then `make sync-services` prints `no service pinned` and exits 0, and
-> every command that needs a service refuses with `SERVICE_PIN_INVALID`. The pull request that adds
-> the first pin also wires the `sync-services` action into CI and `sync-services` into `make dev-setup`.
-
 ## Fetch and verify in a checkout
 
 ```bash
@@ -60,24 +55,20 @@ macOS, `%LOCALAPPDATA%\spec-kitty\Cache` on Windows (one authority since #6488:
 
 The composite action `.github/actions/sync-services` restores the cache, keyed on
 `hashFiles('pins/*.source.yaml')`, and then runs `scripts/sync_services.py --service all`. It takes
-the same `python` and `python-exe` inputs as `.github/actions/sync-packs`. No job uses it yet;
-`tests/ci/test_sync_services.py` fails, saying "wire it now", once a pin exists and no workflow uses
-it.
+the same `python` and `python-exe` inputs as `.github/actions/sync-packs`. `tests/ci/test_sync_services.py` fails when a pin exists and no workflow uses it.
 
 ## What a user does
 
-Nothing. In 4.0.0 no consumer command needs a service: standalone use runs on local files, and a
-governed project reaches a Charter service the consumer installs and runs themselves. Two services are
-pinned, and the CLI launches neither: the read service, pinned for CI conformance only, and the Charter
-service (`pins/charter-service.source.yaml`, spec-kitty-charter `service-v0.1.0-rc.13`), which records and
+Nothing. No consumer command needs a service yet: standalone use runs on local files, and a
+governed project reaches a Charter service the consumer installs and runs themselves. Three services are
+pinned. The CLI can launch the Events write and read services (spec-kitty-events `v13.0.0-rc.1`), but no
+command uses them yet. It never launches the Charter service (`pins/charter-service.source.yaml`, spec-kitty-charter `service-v0.1.0-rc.13`), which records and
 verifies the Charter release Core's Charter journey runs against. Integration with the Events services is
 successor work ([#8363](https://github.com/open-kitty/spec-kitty/issues/8363)). The commands below
 are for maintainers and CI, and for a later release that pins a service a command starts.
 
 - `spec-kitty service fetch [--service <name> | --all] [--offline]` fetches and verifies ahead of time.
-  `--all` covers the services the CLI launches; the read service is pinned for CI conformance only
-  ([ADR 2026-10-29-1](../../adr/4.x/2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md) D-6),
-  so it is fetched only when named with `--service read-service`.
+  `--all` covers the services the CLI can launch: the write and the read service.
 - `spec-kitty service status [--service <name>] [--json]` shows the pin, the cache state and the
   running instance. It only reads, like `make sync-services ARGS=--check`: it starts nothing, writes
   nothing and evicts nothing. A cached copy that does not verify is reported `corrupt` and left in

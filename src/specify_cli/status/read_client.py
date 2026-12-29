@@ -332,6 +332,7 @@ class EventsReadClient:
             import openkitty_events_mission_status_client as client
 
             endpoint = self._endpoint_provider()
-            configuration = client.Configuration(host=endpoint.base_url, access_token=endpoint.token, retries=False)
+            # proxy="": the client would otherwise send this loopback request, token included, to the environment's HTTP proxy.
+            configuration = client.Configuration(host=endpoint.base_url, access_token=endpoint.token, retries=False, proxy="")
             self._api = client.MissionsApi(client.ApiClient(configuration))
         return self._api

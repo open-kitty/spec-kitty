@@ -135,12 +135,18 @@ def transition_row(event: StatusEvent, *, definition: DefinitionReference, autho
 
 
 def annotation_delta(annotation: InnerStateChanged) -> AnnotationDelta:
-    """The ``AnnotationDelta`` of Core's annotation; ``tracker_refs`` is obsolete and refused when set."""
+    """The ``AnnotationDelta`` of Core's annotation; a set member the contract does not carry is refused.
+
+    ``tracker_refs`` is obsolete. ``release_runtime_claim`` is not: recorded without it, a work package
+    sent back to ``planned`` would stay held by the agent that gave it up.
+    """
     from openkitty_events_mission_write_client import AnnotationDelta
 
     delta = annotation.delta
     if getattr(delta, "tracker_refs", None) or getattr(delta, "tracker_refs_replace", None):
         raise TransitionNotExpressible(f"{annotation.wp_id}: tracker_refs are not carried (the tracker integration is retired)")
+    if delta.release_runtime_claim:
+        raise TransitionNotExpressible(f"{annotation.wp_id}: the Events contract carries no release of a runtime claim")
     members: dict[str, Any] = {name: getattr(delta, name, None) for name in _DELTA_FIELDS}
     review = getattr(delta, "review", None)
     if review is not None:
@@ -193,12 +199,17 @@ def _recorded_definition(write_location: Path) -> DefinitionReference:
 
 
 class ServiceEventBridge:
-    """Send each work-package transition unit to the Events write service."""
+    """Send each work-package transition unit to the Events write service.
+
+    A transition never starts a ledger, only ``MissionCreated`` does (FR-004): the service would accept one,
+    so a Mission without a ledger is refused here, as :func:`~specify_cli.status.mission_rows.record_mission_rows` does.
+    """
 
     def record_work_package_transition(self, transition: WorkPackageTransition) -> None:
-        from specify_cli.status import ledger_write_seam
+        from specify_cli.status import ledger_write_seam, require_mission_ledger
 
         mission_id, unit, key = transition_unit(transition, definition=_recorded_definition(transition.write_location))
+        require_mission_ledger(transition.write_location, mission_id)
         ledger_write_seam(transition.write_location).record_transition_unit(mission_id, unit, idempotency_key=key)
 
 

@@ -421,14 +421,16 @@ each with a sha256). Core consumes `spec-kitty-events` as two artifact kinds:
 - **the Python package**, a SemVer range plus `uv.lock`;
 - **the pinned service build**, which core pins with one lockfile per service
   (`pins/<service>.source.yaml`: tag, commit and per-asset sha256), bumped only through
-  `spec-kitty service vendor`. The read-service pin is `pins/read-service.source.yaml`.
+  `spec-kitty service vendor`: `pins/read-service.source.yaml` and `pins/write-service.source.yaml`.
 
 The `spec-kitty-cli` wheel stays pure: it ships the pins, never a service binary. The CLI
 fetches the host binary on first need, executes it only when its digest matches the pin, and
 fails closed with a named code and remedy when it cannot. There is no Python fallback writer.
-Core reads and writes status only through the Events read and write services and their released
-clients. The CLI launches both, bounded by a configured root, and never addresses ledger files,
-their location or their persistence, which the services own (Operator rulings, 25 Dec 2026). The
+Decided, and being built by Mission `authored-states-and-asset-guards-01MAPJKZ`: Core reads and
+writes status only through the Events read and write services and their released clients. The CLI
+launches both, bounded by a configured root, and never addresses ledger files, their location or
+their persistence, which the services own (Operator rulings, 25 Dec 2026). Today both services are
+pinned and no command uses them yet: the CLI reads and writes `status.events.jsonl` directly. The
 client side that stays in core: the EventBridge port, the service launcher and the pinned clients.
 `make dev-setup` fetches the pinned extras only, CI jobs fetch through the `sync-services`
 action, and `release.yml` verifies the service pins before it builds. Core holds no copy of
@@ -436,8 +438,8 @@ the services or their contracts (only the five handoff fixtures `contracts/fixtu
 `tests/architectural/test_events_cutover_absent.py` keeps them absent. Java work on these
 modules is done in `spec-kitty-events`. `docs/architecture/event-ledger-writers-and-readers.md`
 stays frozen in core; corrections to it are made in `spec-kitty-events` (ADR `2026-10-29-1`
-D-1). Still open: the write-service pin (it waits for a `spec-kitty-events` release carrying
-`command-cli`) and binding the EventBridge to the launcher (#6195).
+D-1). Still open: binding the EventBridge to the write service (#6195) and moving the readers to
+the read service.
 
 Charter is reached only as a service, through the provider seam and the optional
 `openkitty-charter-client` package (see Architecture: Governance and Mission Types).

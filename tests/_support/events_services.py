@@ -87,14 +87,13 @@ def events_services(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Events
     root = tmp_path_factory.mktemp("events-root")
     subprocess.run(["git", "init", "-q", str(root)], check=True)
     launcher = ServiceLauncher(resolve=_resolve, start_timeout=_START_TIMEOUT_S, idle_timeout=_IDLE_TIMEOUT_S)
-    services = EventsServices(
-        root=root.resolve(),
-        write_endpoint=write_endpoint_for(root, launcher=launcher),
-        read_endpoint=read_endpoint_for(root, launcher=launcher),
-        launcher=launcher,
-    )
     try:
-        yield services
+        yield EventsServices(
+            root=root.resolve(),
+            write_endpoint=write_endpoint_for(root, launcher=launcher),
+            read_endpoint=read_endpoint_for(root, launcher=launcher),
+            launcher=launcher,
+        )
     finally:
         launcher.stop("read-service", root)
         launcher.stop("write-service", root)
