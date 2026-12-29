@@ -1592,7 +1592,8 @@ _Project health diagnostics; a bare invocation runs the default check set_
 
  Scans .kittify/runtime/feature-runs.json for run_dir values stored as
  absolute paths (nonportable — a copied or moved project resolves the
- original folder's cursor). Read-only; heal with ``spec-kitty migrate``.
+ original folder's cursor). Read-only: it names the entries and the hand
+ edit that repairs them; no command rewrites the index.
 
  Examples:
      spec-kitty doctor run-index
@@ -4462,84 +4463,73 @@ _Emit the open-Ops reminder for the Claude Code Stop hook._
 ```
  Usage: spec-kitty upgrade [OPTIONS]
 
- Upgrade a Spec Kitty project to the current version.
+ Bring a Spec Kitty project to this release, or show how to upgrade the CLI.
 
- Detects the project's current version and applies all necessary migrations
- to bring it to the installed CLI version.
+ Inside a project this runs the same step as ``spec-kitty init`` on an existing
+ project, then commits the files it changed: ``.gitignore`` and
+ ``.gitattributes``
+ are brought to what a fresh ``init`` writes, generated skills and agent files
+ are
+ refreshed, files earlier releases generated and this one does not are removed
+ where
+ Spec Kitty can prove it wrote them, and the release is recorded in
+ ``.kittify/metadata.yaml``. A file you edited is kept and named. Missions that
+ record
+ no Mission Type definition are named; nothing is changed in them. A second run
+ finds
+ nothing to change and makes no commit.
 
- **New flags (WP09)**:
-   ``--cli``     Emit CLI upgrade guidance only.  No project detection;
-                 succeeds outside any project (FR-014).
-   ``--project`` Run project migrations only; suppresses CLI nag.
-                 Errors outside a project.
-   ``--yes``/``-y``  Non-interactive confirmation (alias for ``--force``).
-                     Does NOT bypass schema-incompatibility blocks
- (CHK037/A-006).
-   ``--no-nag``  Suppress upgrade-nag banner even when a CLI update exists.
+ Nothing is committed when the project is not in a git repository or when
+ ``auto_commit`` is disabled; the changes stay in the working tree and the
+ reason is
+ printed. Files that had uncommitted changes before the run are never
+ committed.
 
- Mutual exclusion: ``--cli`` and ``--project`` together exit 2.
+ ``--cli`` shows how to upgrade the CLI itself and works outside a project;
+ outside a
+ project the bare command does the same. ``--cli`` and ``--project`` together
+ exit 2.
 
- **Exit codes** (R-08):
-   0  Success / ALLOW / ALLOW_WITH_NAG / a completed ``--dry-run`` preview
-   2  ``--cli --project`` flag conflict; ``--no-worktrees`` or ``--cli``
-      combined with ``--include-worktree`` / ``--all-worktrees``; an
-      ``--include-worktree`` path that is not a worktree directly under
-      ``.worktrees/`` (UPGRADE_WORKTREE_NOT_FOUND)
-   4  Project migration required (BLOCK_PROJECT_MIGRATION)
-   5  Project is too new for this CLI (BLOCK_CLI_UPGRADE) — not bypassable
-   6  Project metadata corrupt (BLOCK_PROJECT_CORRUPT)
-   1  General error; a project below the upgrade floor (UPGRADE_FLOOR_REFUSED),
-      previews included; a run in a worktree under ``.worktrees/``, on a
- Mission
-      branch where the upgrade commit would escape review, or a writing run on
-      a detached HEAD (UPGRADE_IN_WORKTREE / UPGRADE_ON_MISSION_BRANCH /
-      UPGRADE_ON_DETACHED_HEAD); a managed file left for your review, or a
- ``--dry-run``
-      preview that could not be completed; unfinished Missions with no recorded
-      definition and no ``--in-flight`` choice (UPGRADE_IN_FLIGHT_MISSIONS;
- ``--in-flight
-      wait`` exits 0 with nothing changed)
+ **Exit codes**:
+   0  Done, nothing to do, or a completed ``--dry-run``
+   1  A refusal with nothing changed: a project below the upgrade floor
+      (UPGRADE_FLOOR_REFUSED), one that records no version, one recorded at a
+ later
+      release than this CLI, a worktree under ``.worktrees/``
+ (UPGRADE_IN_WORKTREE),
+      a Mission branch (UPGRADE_ON_MISSION_BRANCH; the recovery is printed), a
+      detached HEAD (UPGRADE_ON_DETACHED_HEAD); or a step that could not finish
+      (UPGRADE_INCOMPLETE: the release is not recorded and nothing is
+ committed)
+   2  ``--cli`` with ``--project``
+   5  Project is too new for this CLI (not bypassable)
+   6  Project metadata cannot be read
 
  See also: ``docs/guides/how-to/installation/install-and-upgrade.md``
 
  Examples:
-     spec-kitty upgrade              # Upgrade to current version
-     spec-kitty upgrade --dry-run    # Preview changes
-     spec-kitty upgrade --target 0.6.5  # Upgrade to specific version
-     spec-kitty upgrade --cli        # Show CLI upgrade hint, no project needed
-     spec-kitty upgrade --project    # Project migrations only
-     spec-kitty upgrade --yes        # Non-interactive (same as --force)
-     spec-kitty upgrade --dry-run --json  # Machine-readable plan
+     spec-kitty upgrade              # Bring the project to this release and
+ commit
+     spec-kitty upgrade --dry-run    # Say what would change
+     spec-kitty upgrade --json       # Machine-readable result
+     spec-kitty upgrade --cli        # Show the CLI upgrade hint, no project
+ needed
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --dry-run                           Preview changes without applying         │
-│ --force                             Skip confirmation prompts                │
-│ --target                    <str>   Target version (defaults to current CLI  │
-│                                     version)                                 │
-│ --json                              Output results as JSON                   │
-│ --plan-json                         Output the complete preview plan as JSON │
-│ --verbose           -v              Show detailed migration information      │
-│ --no-worktrees                      Skip upgrading worktrees                 │
-│ --include-worktree          <path>  Upgrade and commit into this non-Mission │
-│                                     worktree (repeatable)                    │
-│ --all-worktrees                     Upgrade and commit into every            │
-│                                     non-Mission worktree under .worktrees/   │
-│ --cli                               Restrict to CLI guidance only; works     │
-│                                     outside any project (FR-014)             │
-│ --project                           Restrict to current-project compat +     │
-│                                     migrations (FR-015)                      │
-│ --yes               -y              Non-interactive confirmation; alias for  │
-│                                     --force (FR-017). Upgrade never runs the │
-│                                     mission-state repair; use `spec-kitty    │
-│                                     doctor mission-state --fix`.             │
-│ --no-nag                            Suppress upgrade-nag output explicitly   │
-│ --in-flight                 <str>   Required when unfinished Missions        │
-│                                     without a recorded definition exist:     │
-│                                     'wait' stops with nothing changed, so    │
-│                                     you can finish them with the release     │
-│                                     that made them; 'salvage' upgrades, then │
-│                                     start them again.                        │
-│ --help                              Show this message and exit.              │
+│ --dry-run            Say what would change; write nothing and commit nothing │
+│ --force              Accepted so existing scripts keep working; upgrade asks │
+│                      no question                                             │
+│ --json               Output the result as JSON                               │
+│ --verbose  -v        Accepted so existing scripts keep working; the output   │
+│                      is the same                                             │
+│ --cli                Restrict to CLI guidance only; works outside any        │
+│                      project                                                 │
+│ --project            Restrict to the current project; an error outside a     │
+│                      project                                                 │
+│ --yes      -y        Accepted so existing scripts keep working; upgrade asks │
+│                      no question                                             │
+│ --no-nag             Suppress upgrade-nag output explicitly                  │
+│ --help               Show this message and exit.                             │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 

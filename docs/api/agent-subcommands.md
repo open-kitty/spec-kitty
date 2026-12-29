@@ -2347,7 +2347,13 @@ _Task workflow commands for AI agents_
 │                                                         ancestry cannot be   │
 │                                                         verified; recorded   │
 │                                                         in history/event     │
-│                                                         reason               │
+│                                                         reason. Not accepted │
+│                                                         when the Mission's   │
+│                                                         lifecycle declares   │
+│                                                         land on the move:    │
+│                                                         `spec-kitty          │
+│                                                         consolidate` makes   │
+│                                                         it                   │
 │    --force                                              Force move even with │
 │                                                         unchecked subtasks   │
 │                                                         (does not bypass     │
