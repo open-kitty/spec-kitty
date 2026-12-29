@@ -5,12 +5,12 @@ status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-10-14'
-updated: '2026-10-29T00:00:00Z'
+updated: '2026-12-28T00:00:00Z'
 ---
 
 # An event-native core with one canonical event writer behind a domain port
 
-**Status:** Accepted (2026-10-14). Decided by the operator on 2026-10-14; this record writes the decision down. Amended 2026-10-22 by [ADR 2026-10-22-1](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/4.x/2026-10-22-1-the-java-write-service-is-the-canonical-event-writer.md) (D-1, D-2, D-5 and the Confirmation; see Amendments at the end). Amended by [ADR 2026-10-29-1](2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md) (the events services live in spec-kitty-events); see Amendment 2026-10-29.
+**Status:** Accepted (2026-10-14). Decided by the operator on 2026-10-14; this record writes the decision down. Amended 2026-10-22 by [ADR 2026-10-22-1](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/4.x/2026-10-22-1-the-java-write-service-is-the-canonical-event-writer.md) (D-1, D-2, D-5 and the Confirmation; see Amendments at the end). Amended by [ADR 2026-10-29-1](2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md) (the events services live in spec-kitty-events); see Amendment 2026-10-29. Amended 2026-12-28 (the in-process hook carries work-package status only); see the last Amendment.
 
 **Date:** 2026-10-14
 
@@ -233,3 +233,12 @@ This follows Martin Fowler's [Event Sourcing](https://martinfowler.com/eaaDev/Ev
 - **Where the writer lives.** The Java write service that 2026-10-22-1 made the canonical writer is built and released by `spec-kitty-events`. Core keeps the domain port, `bind_event_bridge` and the client adapter. D-1 to D-5 are otherwise unchanged.
 
 Nothing else in this record changes.
+
+## Amendment 2026-12-28 (Accepted): the in-process hook carries work-package status only
+
+Operator ruling, 28 December 2026 (#8538, WP15): the lifecycle half of the produce seam in `status/adapters.py` is retired.
+
+- **D-5.** `register_lifecycle_fanout_handler`, `fire_lifecycle_fanout` and `LifecycleFanOutHandler` are removed, with no alias. A Mission's lifecycle and decision rows are written to the Events services, so a subscriber reads them from the Mission's served history; a second, in-process route for the same rows had no known user. The status half (`register_status_fanout_handler`, `fire_status_fanout`) and the resolved-binding hook are unchanged.
+- **Repeated runs.** The Specify, Plan and Tasks phases and `WPCreated` are each recorded once per Mission: `setup-plan` and `finalize-tasks` read the Mission's history first and send only the rows it does not hold (`status/lifecycle_events.py::record_lifecycle_facts_once`). Two runs at the same moment can still both record a row; readers must not treat a second one as a different fact.
+
+D-1 to D-4 are unchanged.

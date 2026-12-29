@@ -9,6 +9,10 @@ removed from this repository (#6164), so the registries start empty and every
 publish/subscribe seam is explicitly kept live (ADR 2026-10-06-1): producing
 an event never depends on whether a drain is enabled.
 
+It carries work-package status only. A Mission's lifecycle and decision rows are
+written to the Events services and have no in-process notification: a subscriber
+reads them there (ADR 2026-10-14-1, Amendment 2026-12-28).
+
 All fire_* functions are non-raising: exceptions from individual
 handlers are caught and logged, never re-raised to the caller. An empty
 registry is a no-op.
@@ -26,7 +30,7 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-# Wall-time bound (seconds) for a single status/lifecycle fan-out handler. The
+# Wall-time bound (seconds) for a single status fan-out handler. The
 # fan-out contract is "fan-out failures never block canonical persistence" — a
 # guarantee that must cover a *hanging* handler (e.g. a handler that blocks
 # on I/O), not just a raising one.
@@ -119,14 +123,12 @@ def _run_fanout_handler_bounded(handler: Callable[..., None], kwargs: dict[str, 
 # Callback signature: keyword-only, mirrors emit_wp_status_changed
 StatusFanOutHandler = Callable[..., None]
 
-LifecycleFanOutHandler = Callable[..., None]
 
 # Callback signature: keyword-only, carries the resolved binding + WP identity
 # for the first-class ``WPResolvedBindingChanged`` bridge (FR-015 / IC-09).
 ResolvedBindingFanOutHandler = Callable[..., None]
 
 _status_handlers: list[StatusFanOutHandler] = []
-_lifecycle_handlers: list[LifecycleFanOutHandler] = []
 _resolved_binding_handlers: list[ResolvedBindingFanOutHandler] = []
 
 
@@ -162,16 +164,6 @@ def register_status_fanout_handler(cb: StatusFanOutHandler) -> None:
     _status_handlers.append(cb)
 
 
-def register_lifecycle_fanout_handler(cb: LifecycleFanOutHandler) -> None:
-    """Register a lifecycle fan-out callback (idempotent by qualified name)."""
-    key = _handler_key(cb)
-    for idx, existing in enumerate(_lifecycle_handlers):
-        if _handler_key(existing) == key:
-            _lifecycle_handlers[idx] = cb
-            return
-    _lifecycle_handlers.append(cb)
-
-
 def register_resolved_binding_fanout_handler(cb: ResolvedBindingFanOutHandler) -> None:
     """Register a ``WPResolvedBindingChanged`` fan-out callback (idempotent by name).
 
@@ -196,7 +188,6 @@ def reset_handlers() -> None:
     caller that owns a transport registers one.
     """
     _status_handlers.clear()
-    _lifecycle_handlers.clear()
     _resolved_binding_handlers.clear()
 
 
@@ -311,30 +302,5 @@ def fire_resolved_binding_fanout(*, repo_root: Path | None = None, **kwargs: Any
             logger.warning(
                 "Resolved-binding fan-out handler failed; canonical status log unaffected (wp_id=%s)",
                 kwargs.get("wp_id"),
-                exc_info=True,
-            )
-
-
-def fire_lifecycle_fanout(*, repo_root: Path | None = None, **kwargs: Any) -> None:
-    """Call all registered lifecycle fan-out handlers with **kwargs.
-
-    ``repo_root`` is accepted for API stability and not forwarded to handlers
-    (they receive ``{envelope, log_path}``).
-    """
-    del repo_root
-    for handler in _lifecycle_handlers:
-        try:
-            _run_fanout_handler_bounded(handler, kwargs, label="Lifecycle fan-out")
-        except _FanoutHandlerBusyError:
-            logger.warning(
-                "Lifecycle fan-out handler still in flight from a prior transition; skipped to avoid overlap",
-            )
-        except TimeoutError:
-            logger.warning(
-                "Lifecycle fan-out handler timed out; canonical lifecycle log unaffected",
-            )
-        except Exception:
-            logger.debug(
-                "Lifecycle fan-out handler failed; canonical lifecycle log unaffected",
                 exc_info=True,
             )

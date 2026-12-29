@@ -121,7 +121,7 @@ Core 4.0.0 deleted its governance package (`src/charter`) and the glossary pipel
 - **Consumers** read the producer API across its public contract boundary, never reaching into CLI internals. Team Kitty, including its "Multiplayer Mode" consumer line, is retired (Operator ruling, 25 December 2026).
 
 **"Sync" is residue vocabulary:** never design against or "re-enable" it. Background: [`docs/context/team-kitty.md`](docs/context/team-kitty.md).
-- **The produce seam stays:** `src/specify_cli/status/adapters.py` is the publish/subscribe surface for status events. Open-core registers no default handler, so every `fire_*` is a no-op until a transport owner registers one.
+- **The produce seam stays:** `src/specify_cli/status/adapters.py` is the publish/subscribe surface for work-package status events. Open-core registers no default handler, so every `fire_*` is a no-op until a transport owner registers one. Mission lifecycle and decision rows have no such hook: they are written to the Events services, and a subscriber reads them there (ADR `2026-10-14-1`, Amendment 2026-12-28).
 
 ---
 
@@ -495,7 +495,7 @@ Follow [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md) for releases. A release is
   unprotected targets alike, with the topic branch as its coordination branch (the
   coordination branch shares the Mission branch's name). `--validate-only` only previews;
   a later finalize failure undoes the settlement; refusals are `WRITE_CHECKOUT_OCCUPIED`,
-  `WRITE_CHECKOUT_DIRTY` and `TOPOLOGY_SETTLEMENT_REFUSED`. Until the landing, a default
+  `WRITE_CHECKOUT_DIRTY`, `LEDGER_COMMITTED_ON_MISSION_BRANCH` and `TOPOLOGY_SETTLEMENT_REFUSED`. Until the landing, a default
   Mission's PRIMARY-partition artifacts live on the topic branch; once `consolidate` records
   the landing, the placement seam resolves them on `target_branch`. Before a default Mission
   lands, its planning lane writes to the Mission branch too (#7860, `mission_runtime.planning_write_ref`,

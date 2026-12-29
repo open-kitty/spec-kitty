@@ -315,9 +315,9 @@ spec-kitty init my-project --ai claude
 
 ### SPEC_KITTY_STATUS_FANOUT_TIMEOUT
 
-Seconds each status and lifecycle fan-out handler may run before the CLI stops
+Seconds each status fan-out handler may run before the CLI stops
 waiting for it (#6607). Handlers are registered by a transport owner through
-`register_status_fanout_handler` and `register_lifecycle_fanout_handler`; open-core
+`register_status_fanout_handler`; open-core
 registers none, so the variable only matters once one is registered.
 
 - **Default**: `10` seconds.

@@ -139,24 +139,6 @@ def test_orphaned_handler_suppresses_an_overlapping_invocation(monkeypatch: pyte
     release.set()  # let the orphan unwind and clear the in-flight key
 
 
-@pytest.mark.performance
-def test_hanging_lifecycle_handler_does_not_block(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("SPEC_KITTY_STATUS_FANOUT_TIMEOUT", "0.3")
-    release = threading.Event()
-
-    def hanging_handler(**_kwargs: object) -> None:
-        release.wait(timeout=10)
-
-    adapters.register_lifecycle_fanout_handler(hanging_handler)
-    start = time.monotonic()
-    adapters.fire_lifecycle_fanout(wp_id="WP04")
-    elapsed = time.monotonic() - start
-    assert elapsed < 3.0, f"lifecycle fan-out blocked for {elapsed:.1f}s"
-    release.set()
-
-
 def test_new_timeout_env_var_zero_runs_handler_inline(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SPEC_KITTY_STATUS_FANOUT_TIMEOUT", "0")
     assert adapters._fanout_timeout_s() == 0.0

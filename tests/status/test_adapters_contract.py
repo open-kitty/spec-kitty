@@ -30,7 +30,6 @@ def _clean_handlers() -> Any:
 
 def test_empty_registry_fire_functions_are_noops() -> None:
     adapters.fire_status_fanout(repo_root=None, wp_id="WP01")
-    adapters.fire_lifecycle_fanout(repo_root=None, envelope={}, log_path=None)
     adapters.fire_resolved_binding_fanout(repo_root=None, wp_id="WP01")
 
 
@@ -44,18 +43,6 @@ def test_status_stub_receives_kwargs_once_with_repo_root_rejoined(tmp_path: Path
     adapters.fire_status_fanout(repo_root=tmp_path, wp_id="WP01", from_lane="planned", to_lane="claimed")
 
     assert received == [{"repo_root": tmp_path, "wp_id": "WP01", "from_lane": "planned", "to_lane": "claimed"}]
-
-
-def test_lifecycle_stub_does_not_receive_repo_root(tmp_path: Path) -> None:
-    received: list[dict[str, Any]] = []
-
-    def stub(**kwargs: Any) -> None:
-        received.append(kwargs)
-
-    adapters.register_lifecycle_fanout_handler(stub)
-    adapters.fire_lifecycle_fanout(repo_root=tmp_path, envelope={"k": "v"}, log_path=None)
-
-    assert received == [{"envelope": {"k": "v"}, "log_path": None}]
 
 
 def test_resolved_binding_stub_does_not_receive_repo_root(tmp_path: Path) -> None:
@@ -111,7 +98,6 @@ def test_no_handler_is_registered_after_import_in_a_fresh_interpreter() -> None:
         "from specify_cli.status import adapters as a; "
         "import specify_cli.status.emit, specify_cli.status.lifecycle_events; "
         "assert not a._status_handlers, a._status_handlers; "
-        "assert not a._lifecycle_handlers, a._lifecycle_handlers; "
         "assert not a._resolved_binding_handlers, a._resolved_binding_handlers"
     )
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)

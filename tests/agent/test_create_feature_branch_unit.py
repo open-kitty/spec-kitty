@@ -61,10 +61,6 @@ def _run_create_feature(
     with (
         contextlib.chdir(repo),
         patch(f"{_FEATURE_MODULE}.locate_project_root", return_value=repo),
-        # Keep the canonical local MissionCreated event while disabling the
-        # transport fan-out, so the failure-atomic persistence contract is
-        # exercised without touching the network.
-        patch("specify_cli.status.adapters.fire_lifecycle_fanout"),
     ):
         result = runner.invoke(app, args)
 
