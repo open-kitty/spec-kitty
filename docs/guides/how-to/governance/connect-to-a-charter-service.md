@@ -113,6 +113,9 @@ export SPEC_KITTY_CHARTER_TOKEN_FILE="$HOME/.charter/token"  # a file holding th
 
 Spec Kitty reads the token from the file on each call. It never stores the token in the project.
 
+A service on your own machine is contacted directly. A remote one is reached through the proxy your environment names
+(`http_proxy`, `https_proxy`), unless `no_proxy` lists it.
+
 ## 3. Connect the project
 
 Create `.kittify/charter/charter-service.json` in the project and commit it:

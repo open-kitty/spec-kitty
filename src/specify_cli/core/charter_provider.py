@@ -24,12 +24,14 @@ not Core's.
 from __future__ import annotations
 
 import base64
+import ipaddress
 import json
 import os
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import yaml
 from packaging.version import InvalidVersion, Version
@@ -256,7 +258,9 @@ class _Session:
         url = os.environ.get(URL_ENV, "").strip()
         if not url:
             raise _NoAnswer(UnavailableCode.NOT_CONFIGURED, f"no Charter endpoint is configured ({URL_ENV} is not set)")
-        configuration = module.Configuration(host=url.rstrip("/") + "/api/v1", access_token=_token(), retries=False)
+        # The client takes its proxy from the environment (``None``) and exempts no host by itself; "" is no proxy.
+        proxy = "" if _on_this_machine(url) else None
+        configuration = module.Configuration(host=url.rstrip("/") + "/api/v1", access_token=_token(), retries=False, proxy=proxy)
         session = cls(module.ApiClient(configuration), module)
         session.handshake()
         return session
@@ -296,6 +300,15 @@ class _Session:
             raise _NoAnswer(UnavailableCode.NO_ANSWER, f"{type(exc).__name__}: {exc}") from exc
         except pydantic.ValidationError as exc:
             raise _NoAnswer(UnavailableCode.CONTRACT_MISMATCH, f"the service answered outside its contract: {exc}") from exc
+
+
+def _on_this_machine(url: str) -> bool:
+    """Whether *url* names a loopback host: a proxy could not reach it and would only receive the bearer token."""
+    try:
+        host = urlsplit(url).hostname or ""
+        return host == "localhost" or ipaddress.ip_address(host).is_loopback
+    except ValueError:  # a host name, or a URL the client itself will reject
+        return False
 
 
 def _token() -> str | None:

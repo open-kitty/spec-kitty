@@ -198,7 +198,7 @@ def _client_module(service: _Service, version: str = "0.2.0rc13") -> types.Modul
         return value
 
     class Configuration:
-        def __init__(self, host: str, access_token: str | None, retries: object) -> None:
+        def __init__(self, host: str, access_token: str | None, retries: object, proxy: str | None = None) -> None:
             assert retries is False, "transport retries stay off"
             self.host = host
 
