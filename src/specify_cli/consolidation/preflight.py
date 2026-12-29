@@ -41,7 +41,7 @@ from specify_cli.consolidation._constants import (
 )
 from specify_cli.git.ref_advance import reset_would_obstruct_untracked
 from specify_cli.consolidation.approved_bound import is_approved_reviewed_attestation
-from specify_cli.consolidation.wp_evidence import is_no_implementation_attestation
+from specify_cli.consolidation.wp_evidence import is_lost_window_attestation, is_no_implementation_attestation
 from specify_cli.consolidation.git_probes import _has_branch_ref, _lane_already_integrated, sha_reachable_from
 from specify_cli.consolidation.state import load_state
 from specify_cli.post_merge.review_artifact_consistency import (
@@ -634,8 +634,10 @@ def _enters_lane(event: StatusEvent, to_lane: str) -> bool:
 
 
 def _is_operator_attestation(policy_metadata: dict[str, Any] | None) -> bool:
-    """True for an operator attestation that is never a review (approved-reviewed, #5668; no-implementation, #6715)."""
-    attested: bool = is_approved_reviewed_attestation(policy_metadata) or is_no_implementation_attestation(policy_metadata)
+    """True for an operator attestation that is never a review (approved-reviewed, #5668; no-implementation, #6715; lost-window)."""
+    attested: bool = (
+        is_approved_reviewed_attestation(policy_metadata) or is_no_implementation_attestation(policy_metadata) or is_lost_window_attestation(policy_metadata)
+    )
     return attested
 
 
@@ -712,9 +714,10 @@ def _review_force_counts(feature_dir: Path, wp_set: set[str]) -> dict[str, int]:
 
 
 def _is_discounted_force(event: dict[str, Any], *predicates: Callable[[dict[str, Any]], bool]) -> bool:
-    """True when a forced event is a review signal (*predicates*) or a no-implementation attestation (#6715)."""
-    metadata = event.get("policy_metadata")
-    if is_no_implementation_attestation(metadata if isinstance(metadata, dict) else None):
+    """True when a forced event is a review signal (*predicates*) or a no-implementation (#6715) or lost-window attestation."""
+    raw = event.get("policy_metadata")
+    metadata = raw if isinstance(raw, dict) else None
+    if is_no_implementation_attestation(metadata) or is_lost_window_attestation(metadata):
         return True
     return any(predicate(event) for predicate in predicates)
 

@@ -41,7 +41,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from typing import TYPE_CHECKING, Any, cast
 
 import ulid as _ulid_mod
@@ -761,6 +761,15 @@ def _wp_status_events(feature_dir: Path, wp_id: str) -> list[StatusEvent]:
     return [event for event in _store.read_events(feature_dir) if event.wp_id == wp_id]
 
 
+@dataclass(frozen=True)
+class DoneMoveEvidence:
+    """The ``implementation-ready`` evidence of one approved work package: ``code`` is ``None`` when the guard would pass it."""
+
+    code: str | None
+    detail: str
+    lost_window_attested: bool
+
+
 def _infer_owned_change(
     *,
     feature_dir: Path,
@@ -771,7 +780,7 @@ def _infer_owned_change(
 ) -> OwnedChangeEvidence:
     """Whether *wp_id*'s work window holds a change to its ``owned_files`` (``implementation-ready``, FR-024/FR-025).
 
-    The decision is ``consolidation.wp_evidence.owned_change_verdict`` over the recorded work
+    The decision is ``consolidation.wp_evidence.guard_evidence`` over the recorded work
     window, on every topology and for an owned checkout too (with its validated fact). A task
     file that authors ``owned_files: []`` declares that the work package owes no implementation,
     so the evidence passes with no change (Operator ruling, 28 Dec 2026); an omitted key declares
@@ -787,12 +796,6 @@ def _infer_owned_change(
     root = _repo_root_for_lane_head(feature_dir, repo_root)
     if root is None:
         return OwnedChangeEvidence(wp_evidence.EVIDENCE_WINDOW_UNCOMPUTABLE, f"{wp_id} has no work window: the repository root cannot be resolved")
-    declared, unresolved = wp_evidence.read_wp_ownership_declared(root, mission_slug, _primary_planning_dir(feature_dir, owned=owned), [wp_id], owned=owned)
-    ownership = declared.get(wp_id)
-    if ownership is None:
-        return OwnedChangeEvidence(wp_evidence.OWNERSHIP_UNRESOLVED, f"{wp_id}'s owned_files cannot be read ({unresolved.get(wp_id, 'no task file declares it')})")
-    if ownership.owes_no_implementation:
-        return OwnedChangeEvidence(None, f"{wp_id} declares owned_files: [] (it owes no implementation)")
 
     def events() -> list[StatusEvent] | None:
         try:
@@ -800,25 +803,36 @@ def _infer_owned_change(
         except (_store.StoreError, OSError):
             return None
 
-    verdict = wp_evidence.owned_change_verdict(root, mission_slug, wp_id, ownership.patterns, events, owned=owned)
-    return OwnedChangeEvidence(verdict.code, _owned_change_detail(wp_id, verdict))
+    code, detail = wp_evidence.guard_evidence(root, mission_slug, _primary_planning_dir(feature_dir, owned=owned), wp_id, events, owned=owned)
+    return OwnedChangeEvidence(code, detail)
 
 
-def _owned_change_detail(wp_id: str, verdict: Any) -> str:
-    """What the evidence read: the work window diffed, or why there is none (``wp_evidence.OwnedChangeVerdict``)."""
-    if verdict.window is None:
-        return (
-            f"{wp_id} has no work window: {verdict.detail}. Reset it to planned from in_progress "
-            "with --review-feedback-file (a reset out of review keeps the old window), "
-            "claim it again and commit its change after that claim, "
-            "or, when the work is there and reviewed, move it with --force and a --note that says so"
-        )
-    base, tip = verdict.window
-    if verdict.present:
-        return f"{wp_id}'s work window {base}..{tip} changes its owned_files"
-    if verdict.detail:
-        return f"{wp_id}'s work window {base}..{tip} could not be read: {verdict.detail}"
-    return f"no change to {wp_id}'s owned_files in its work window {base}..{tip}"
+def done_move_evidence(repo_root: Path, mission_slug: str, planning_feature_dir: Path, wp_ids: Iterable[str]) -> dict[str, DoneMoveEvidence]:
+    """What ``implementation-ready`` would read for each approved work package of *wp_ids* at ``approved -> done``, the move ``consolidate`` records.
+
+    Empty when the Mission's recorded lifecycle does not name the guard on that edge. Read-only: the
+    same evidence function as the move itself, over the Mission's status log.
+
+    Raises :class:`TransitionError` when the recorded definition cannot be read; an unreadable status
+    surface raises its reader's own error.
+    """
+    from specify_cli.consolidation import wp_evidence  # noqa: PLC0415 -- consolidation imports the status package
+
+    from .read_surface import read_status_events, resolve_status_read  # noqa: PLC0415
+    from .reducer import reduce  # noqa: PLC0415
+    from .transitions import edge_guarded_by  # noqa: PLC0415
+
+    if not edge_guarded_by(_resolve_work_package_lifecycle(planning_feature_dir), Lane.APPROVED, Lane.DONE, "implementation-ready"):
+        return {}
+    events = read_status_events(resolve_status_read(repo_root, mission_slug))
+    work_packages = reduce(events).work_packages
+    found: dict[str, DoneMoveEvidence] = {}
+    for wp_id in wp_ids:
+        if str((work_packages.get(wp_id) or {}).get("lane", "")) != Lane.APPROVED:
+            continue
+        code, detail = wp_evidence.guard_evidence(repo_root, mission_slug, planning_feature_dir, wp_id, lambda: events)
+        found[wp_id] = DoneMoveEvidence(code, detail, lost_window_attested=wp_evidence.lost_window_attested(events, wp_id))
+    return found
 
 
 def _infer_implementation_evidence(feature_dir: Path, wp_id: str) -> bool:

@@ -642,28 +642,43 @@ package's reviewer; the guard does not check that the lane really is empty. A wo
 declares no owned files and still commits content is judged at landing by the axes that read content,
 not by this guard.
 
-**Residuals.** A recorded window is a commit SHA, so the guard refuses as indeterminate where that
-commit is not on the branch any more:
+**A rebase keeps the window (Operator ruling, 29 December 2026: "Follow the rebased copy").** A
+recorded window opens at a commit SHA, and a rebase rewrites it: a Mission branch moved onto a newer
+target, or a planning lane on the target after `git pull --rebase`. The guard then opens the window at
+the commit's rebased copy: the one commit on the branch with the same patch-id, the rule the planning
+pin follows (Amendment 2026-11-22, #7793). A copy only the target or primary branch carries is the
+upstream's and never counts. No copy, or more than one, is indeterminate: Core does not guess. This
+relaxes the rule above that Core derives no substitute, for this case only.
 
-- a planning work package on the target branch whose unpushed claim commits were rewritten by
-  `git pull --rebase`;
-- a planning work package of a default Mission that landed through a squashed pull request and moves to
-  `done` afterwards, because its write branch is then the target, which does not hold the Mission
-  branch's commits;
-- a planning work package claimed before planning moves were stamped.
+**Residuals.** The guard still refuses as indeterminate where no window can be determined:
 
-The guard also refuses where no window was ever recorded: a claim whose capture failed, a claim made
-before the lane branch existed, and a Mission with no `lanes.json`, which `consolidate --skip-lanes`
-serves. Such a work package can be forced into review and approved, and `consolidate` then judges its
-content by the approval-stamp bound and lists the gap, as before. But `consolidate` records
+- the opening commit is on the branch in no form: a planning work package of a default Mission that
+  landed through a squashed pull request and moves to `done` afterwards, because its write branch is
+  then the target; or a rebase that changed, dropped or duplicated the commit, or an opening commit
+  with no change of its own (a merge);
+- no window was recorded: a planning work package claimed before planning moves were stamped, a claim
+  whose capture failed or that was made before the lane branch existed, and a Mission with no
+  `lanes.json`, which `consolidate --skip-lanes` serves.
+
+Such a work package can be forced into review and approved.
+
+**Landing it (Operator ruling, 29 December 2026: "Attest at consolidate").** `consolidate` records
 `approved -> done` unforced, so under a lifecycle that declares the guard on that edge (Open Packs
-v0.6.0) the run stops there and rolls back. Move the work package to `done` first, with
-`move-task <WP> --to done --force --note "<why>" --done-override-reason "<why>"`, then consolidate. A Mission recorded from an earlier definition is not affected.
+v0.6.0) it could not land such work. It now asks the guard's own evidence function about every approved
+work package before any branch moves, and refuses with `LANDING_EVIDENCE_REFUSED`; `--dry-run` reports
+the same. After checking that the reviewed work is there, the operator lands it with
+`consolidate --attest-lost-window <WP> --attest-reason "<what you checked>"`. That records a forced
+operator `approved -> approved` transition with `policy_metadata.attestation = "lost_window"`; it holds
+until the work package moves. It lifts `EVIDENCE_WINDOW_UNCOMPUTABLE` for the named work package and
+nothing else: a window that can be read and holds no owned change (`IMPLEMENTATION_MISSING`), unreadable
+evidence, and the other guards on the edge, `review-independent` included, stand. It is no review and
+no approval stamp. A Mission recorded from a definition without the guard on that edge is not affected.
 
-The routes are those the refusal prints: reset the work package to `planned` from `in_progress`, claim it
-again and commit its change after that claim, or move it with `--force` and a note. A reset out of
-`in_review` or `approved` is rework and keeps the old window (ADR `2026-11-08-2`), so it does not help. Force bridges the guard on a declared edge only, is
-recorded, and does not stand in for a review.
+The other routes are those the refusal of the move prints: reset the work package to `planned` from
+`in_progress`, claim it again and commit its change after that claim, or move it with `--force` and a
+note. A reset out of `in_review` or `approved` is rework and keeps the old window (ADR `2026-11-08-2`),
+so it does not help. Force bridges the guard on a declared edge only, is recorded, and does not stand in
+for a review.
 
 Before this change, `finalize-tasks` could write `owned_files: []` into the task file of
 a work package that had omitted the key. Such a file reads as a declaration and cannot be told apart

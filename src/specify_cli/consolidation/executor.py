@@ -110,6 +110,7 @@ from specify_cli.consolidation.coord_strand import (
 )
 from specify_cli.consolidation.entry_preflight import (
     _refuse_protected_status_target_or_continue,
+    _refuse_landing_evidence_or_continue,
     _refuse_skip_worktree_landing_or_continue,
     _refuse_unaccepted_mission_or_continue,
     _require_lanes_json_naming_mission_branch,
@@ -301,6 +302,7 @@ def _record_operator_attestations(
     reason: str | None,
     acceptably_canceled: frozenset[str],
     approved_wp_ids: tuple[str, ...] = (),
+    lost_window_wp_ids: tuple[str, ...] = (),
     feature_dir: Path | None = None,
     lanes_manifest: LanesManifest | None = None,
     frozen_dependency_tips: Mapping[str, str] | None,
@@ -308,7 +310,8 @@ def _record_operator_attestations(
 ) -> tuple[str, ...]:
     """Validate and record the operator attestations of the run, before any mutation.
 
-    ``--attest-canceled-superseded`` (FR-012) and ``--attest-approved-reviewed`` (#5668).
+    ``--attest-canceled-superseded`` (FR-012), ``--attest-approved-reviewed`` (#5668) and
+    ``--attest-lost-window`` (validated by the entry preflight, before the lock).
 
     Returns the WP ids whose attestation was recorded (``()`` when none was requested).
     Every request is validated before any is recorded, so a refusal records nothing.
@@ -329,14 +332,15 @@ def _record_operator_attestations(
     swaps a destination equal to the recorded target), where the run's checkout and every
     later write are; a coordination destination is unaffected.
     """
-    if not (wp_ids or approved_wp_ids):
+    if not (wp_ids or approved_wp_ids or lost_window_wp_ids):
         return ()
     approved_plan = _plan_approved_attestations(
         main_repo, feature_dir, lanes_manifest, approved_wp_ids, reason, acceptably_canceled, frozen_dependency_tips=frozen_dependency_tips
     )
     canceled = _record_canceled_attestations(main_repo, mission_slug, wp_ids=wp_ids, reason=reason, acceptably_canceled=acceptably_canceled, retarget=retarget)
     approved = _record_approved_attestations(main_repo, mission_slug, approved_plan, reason, retarget=retarget)
-    return canceled + approved
+    lost_window = _record_lost_window_attestations(main_repo, mission_slug, lost_window_wp_ids, reason, retarget=retarget)
+    return canceled + approved + lost_window
 
 
 def _resume_claim_inputs(
@@ -472,6 +476,30 @@ def _record_approved_attestations(
     return tuple(plan)
 
 
+def _record_lost_window_attestations(
+    main_repo: Path, mission_slug: str, wp_ids: tuple[str, ...], reason: str | None, *, retarget: tuple[str, str] | None = None
+) -> tuple[str, ...]:
+    """Record the ``--attest-lost-window`` requests the entry preflight admitted; ``()`` when there are none."""
+    if not wp_ids:
+        return ()
+    from specify_cli.consolidation.lost_window_attestation import record_lost_window_attestation
+
+    primary_feature_dir = placement_seam(main_repo, mission_slug).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK)
+    actor = _resolve_merge_actor(main_repo)
+    for wp_id in wp_ids:
+        record_lost_window_attestation(
+            repo_root=main_repo,
+            feature_dir=primary_feature_dir,
+            mission_slug=mission_slug,
+            wp_id=wp_id,
+            reason=reason or "",
+            actor=actor,
+            retarget=retarget,
+        )
+        console.print(f"[yellow]⚠️  Operator attestation recorded for the lost work window of {wp_id} by {actor}:[/yellow] {(reason or '').strip()}")
+    return wp_ids
+
+
 def _run_retarget_pair(main_repo: Path, canonical_id: str, retarget_record: Mapping[str, Any] | None) -> tuple[str, str] | None:
     """``(from, to)`` of the retarget this run carries: a persisted one wins, else this run's own (#7692)."""
     state = load_state(main_repo, canonical_id)
@@ -524,6 +552,7 @@ def _run_lane_based_consolidation_locked(
     attest_canceled_superseded: tuple[str, ...] = (),
     attest_reason: str | None = None,
     attest_approved_reviewed: tuple[str, ...] = (),
+    attest_lost_window: tuple[str, ...] = (),
     dependency_refs: tuple[str, ...] = (),
     retarget_record: dict[str, Any] | None = None,
 ) -> None:
@@ -581,6 +610,7 @@ def _run_lane_based_consolidation_locked(
             reason=attest_reason,
             acceptably_canceled=excluded_canceled_wp_ids,
             approved_wp_ids=attest_approved_reviewed,
+            lost_window_wp_ids=attest_lost_window,
             feature_dir=feature_dir,
             lanes_manifest=lanes_manifest,
             frozen_dependency_tips=frozen_dependency_tips,
@@ -1006,6 +1036,7 @@ def _run_lane_based_consolidation(
     attest_canceled_superseded: tuple[str, ...] = (),
     attest_reason: str | None = None,
     attest_approved_reviewed: tuple[str, ...] = (),
+    attest_lost_window: tuple[str, ...] = (),
     origin_check: str | None = None,
     dependency_refs: tuple[str, ...] = (),
     retarget: bool = False,
@@ -1202,6 +1233,7 @@ def _run_lane_based_consolidation(
     # proceed.
     retarget_pair = _refuse_protected_status_target_or_continue(main_repo, mission_slug, lanes_manifest, canonical_id, retarget=retarget)
     _refuse_skip_worktree_landing_or_continue(main_repo, mission_slug, lanes_manifest, canonical_id)
+    _refuse_landing_evidence_or_continue(main_repo, mission_slug, lanes_manifest, canonical_id, attested=attest_lost_window)
     _pre_mutation_safety_preflight_with_recovery(
         main_repo,
         mission_slug,
@@ -1238,6 +1270,7 @@ def _run_lane_based_consolidation(
             attest_canceled_superseded=attest_canceled_superseded,
             attest_reason=attest_reason,
             attest_approved_reviewed=attest_approved_reviewed,
+            attest_lost_window=attest_lost_window,
             dependency_refs=dependency_refs,
             retarget_record=_build_retarget_record(main_repo, retarget_pair, retarget_reason),
         )

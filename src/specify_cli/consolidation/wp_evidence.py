@@ -29,6 +29,7 @@ ownership read as committed (:func:`read_wp_ownership_at_ref`; ``consolidation.p
 
 from __future__ import annotations
 
+import functools
 import logging
 import re
 import tempfile
@@ -38,7 +39,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from specify_cli.consolidation.canceled_attestation import ATTESTATION_KEY
-from specify_cli.consolidation.git_probes import GitProbeError, changed_paths_in_range, sha_reachable_from
+from specify_cli.consolidation.git_probes import GitProbeError, changed_paths_in_range, resolve_commit, sha_reachable_from
 from specify_cli.lanes.compute import is_planning_lane
 from specify_cli.lanes.for_review_gate import status_only_excluded_prefixes
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
@@ -61,6 +62,10 @@ OWNERSHIP_UNRESOLVED = "OWNERSHIP_UNRESOLVED"
 #: status log are still read, so they are never taken for a review approval
 #: (``planning_approval_end``, ``preflight``).
 NO_IMPLEMENTATION = "no_implementation"
+
+#: ``policy_metadata[ATTESTATION_KEY]`` value of a lost-window attestation
+#: (``consolidate --attest-lost-window``, ``lost_window_attestation``).
+LOST_WINDOW = "lost_window"
 
 _APPROVED_MEMBERSHIP_LANES: frozenset[str] = REVIEWED_LANES
 
@@ -231,7 +236,7 @@ def _newest_forced_approval(events: Sequence[Any], wp_id: str) -> Any | None:
     for event in events:
         if event.wp_id != wp_id or str(event.to_lane) != "approved" or is_migration_actor(getattr(event, "actor", "")):
             continue
-        if not _is_no_implementation_attestation(event):
+        if not _is_no_implementation_attestation(event) and not is_lost_window_attestation(getattr(event, "policy_metadata", None)):
             newest = event
     return newest
 
@@ -321,9 +326,39 @@ class OwnedChangeVerdict:
 _NO_WINDOW_BRANCH = "it has no lane branch or write branch whose head bounds a work window (no lanes.json, or no lanes.json entry)"
 
 
-def _work_window_open(repo_root: Path, events: Sequence[Any], wp_id: str, tip: str) -> tuple[str | None, str]:
-    """``(open SHA, "")`` of *wp_id*'s recorded work window on *tip*, or ``(None, why)`` when it has none (a typed gap)."""
-    from specify_cli.status import WindowOpen, window_open_of
+#: Why the recorded window-open commit has no rebased copy to follow, by ``follow_pin_by_patch_id`` miss.
+_REBASE_MISS = {
+    "no_patch_id": "it carries no change to follow",
+    "no_match": "no commit on the branch carries its change",
+    "ambiguous": "more than one commit on the branch carries its change",
+    "upstream_only": "only the branch it was rebased onto carries its change",
+}
+
+
+def _rebased_open(repo_root: Path, recorded: str, tip: str, upstream_refs: Callable[[], tuple[str, ...]]) -> tuple[str | None, str]:
+    """``(SHA, "")`` of the rebased copy of the *recorded* window-open commit on *tip*, or ``(None, why)`` (Operator ruling, 29 Dec 2026).
+
+    A rebase rewrites SHAs and keeps each commit's change, so the copy is the one commit with the
+    same patch-id, found by the rule the planning pin follows
+    (:func:`~specify_cli.lanes.planning_base.follow_pin_by_patch_id`). None, or more than one, is no
+    copy: the window stays unusable, never guessed. Raises :class:`GitProbeError` when git fails.
+    """
+    from specify_cli.lanes.planning_base import follow_pin_by_patch_id
+
+    try:
+        resolve_commit(repo_root, recorded)
+    except GitProbeError:
+        return None, "the commit is not in this clone"
+    follow = follow_pin_by_patch_id(repo_root, recorded, tip, upstream_refs=upstream_refs())
+    return follow.sha, "" if follow.miss is None else _REBASE_MISS[follow.miss]
+
+
+def _work_window_open(repo_root: Path, events: Sequence[Any], wp_id: str, tip: str, upstream_refs: Callable[[], tuple[str, ...]]) -> tuple[str | None, str]:
+    """``(open SHA, "")`` of *wp_id*'s recorded work window on *tip*, or ``(None, why)`` when it has none (a typed gap).
+
+    A recorded commit that a rebase took off the branch is followed to its copy (:func:`_rebased_open`).
+    """
+    from specify_cli.status import WindowGapReason, WindowOpen, window_open_of
 
     def is_ancestor(ancestor: str, descendant: str) -> bool:
         reachable: bool = sha_reachable_from(repo_root, ancestor, descendant)
@@ -333,7 +368,21 @@ def _work_window_open(repo_root: Path, events: Sequence[Any], wp_id: str, tip: s
     if isinstance(outcome, WindowOpen):
         return outcome.sha, ""
     cause = f": {outcome.detail}" if outcome.detail else ""
+    if outcome.reason is WindowGapReason.NOT_ON_LANE and outcome.sha:
+        copy, miss = _rebased_open(repo_root, outcome.sha, tip, upstream_refs)
+        if copy is not None:
+            return copy, ""
+        cause = f": {outcome.sha} is not on the branch, and {miss}"
     return None, f"its work window is not usable ({outcome.reason.report_text}{cause})"
+
+
+def _upstream_refs(repo_root: Path, mission_slug: str, branch: str, owned: OwnedCheckout | None) -> tuple[str, ...]:
+    """The branches whose copy of a commit is not the Mission's own, for the write branch *branch*."""
+    from specify_cli.lanes.planning_base import upstream_refs_of
+    from specify_cli.lanes.single_branch_landing import stored_mission_meta
+
+    target = stored_mission_meta(repo_root, mission_slug, owned=owned).get("target_branch")
+    return upstream_refs_of(repo_root, branch, target if isinstance(target, str) else "")
 
 
 def owned_change_verdict(
@@ -350,20 +399,24 @@ def owned_change_verdict(
     The window runs from the ``wp_window`` its current cycle's opening move recorded to the head of
     the branch its work is written to now, read by the same reader that stamps both
     (:func:`~specify_cli.status.read_lane_head`, with the same *owned* fact). It is a tree diff
-    without Mission bookkeeping, so a change committed and then reverted counts as nothing. *events*
+    without Mission bookkeeping, so a change committed and then reverted counts as nothing. When a
+    rebase took the recorded opening commit off that branch, the window opens at its one rebased
+    copy (:func:`_rebased_open`). *events*
     returns the status events in append order (``None`` when unreadable).
     """
     from specify_cli.status import read_lane_head
 
     reading = read_lane_head(repo_root=repo_root, mission_slug=mission_slug, wp_id=wp_id, owned=owned)
-    if reading.sha is None:
+    if reading.sha is None or reading.branch is None:
         why = reading.detail if reading.cause is not None else _NO_WINDOW_BRANCH
         return OwnedChangeVerdict(code=EVIDENCE_WINDOW_UNCOMPUTABLE, detail=why)
     recorded = events()
     if recorded is None:
         return OwnedChangeVerdict(code=IMPLEMENTATION_UNREADABLE, detail="the status event log could not be read")
     try:
-        open_sha, why = _work_window_open(repo_root, recorded, wp_id, reading.sha)
+        open_sha, why = _work_window_open(
+            repo_root, recorded, wp_id, reading.sha, functools.partial(_upstream_refs, repo_root, mission_slug, reading.branch, owned)
+        )
     except GitProbeError as exc:
         return OwnedChangeVerdict(code=IMPLEMENTATION_UNREADABLE, detail=str(exc))
     if open_sha is None:
@@ -376,6 +429,73 @@ def owned_change_verdict(
     if has_owned_change(paths, patterns):
         return verdict
     return replace(verdict, code=IMPLEMENTATION_MISSING)
+
+
+def guard_evidence(
+    repo_root: Path,
+    mission_slug: str,
+    planning_dir: Path,
+    wp_id: str,
+    events: Callable[[], Sequence[Any] | None],
+    *,
+    owned: OwnedCheckout | None = None,
+) -> tuple[str | None, str]:
+    """``(code, detail)`` of the ``implementation-ready`` guard's owned-file evidence for *wp_id*; ``code`` is ``None`` when it passes.
+
+    The one answer both the move (``status.emit._infer_owned_change``) and consolidate's check before
+    anything moves (``status.done_move_evidence``) read. A task file that authors ``owned_files: []``
+    owes no implementation, so it passes with no change (Operator ruling, 28 Dec 2026); an omitted key
+    declares nothing. A work window that cannot be determined passes only when the operator attested
+    it at ``consolidate`` (:func:`lost_window_attested`; Operator ruling, 29 Dec 2026).
+    """
+    declared, unresolved = read_wp_ownership_declared(repo_root, mission_slug, planning_dir, [wp_id], owned=owned)
+    ownership = declared.get(wp_id)
+    if ownership is None:
+        return OWNERSHIP_UNRESOLVED, f"{wp_id}'s owned_files cannot be read ({unresolved.get(wp_id, 'no task file declares it')})"
+    if ownership.owes_no_implementation:
+        return None, f"{wp_id} declares owned_files: [] (it owes no implementation)"
+    verdict = owned_change_verdict(repo_root, mission_slug, wp_id, ownership.patterns, events, owned=owned)
+    if verdict.code == EVIDENCE_WINDOW_UNCOMPUTABLE and lost_window_attested(events() or (), wp_id):
+        return None, f"{wp_id} has no work window ({verdict.detail}); the operator attested its reviewed work at consolidate"
+    return verdict.code, _evidence_detail(wp_id, verdict)
+
+
+def _evidence_detail(wp_id: str, verdict: OwnedChangeVerdict) -> str:
+    """What the evidence read: the work window diffed, or why there is none."""
+    if verdict.window is None:
+        return (
+            f"{wp_id} has no work window: {verdict.detail}. Reset it to planned from in_progress "
+            "with --review-feedback-file (a reset out of review keeps the old window), "
+            "claim it again and commit its change after that claim, "
+            "or, when the work is there and reviewed, move it with --force and a --note that says so"
+        )
+    base, tip = verdict.window
+    if verdict.present:
+        return f"{wp_id}'s work window {base}..{tip} changes its owned_files"
+    if verdict.detail:
+        return f"{wp_id}'s work window {base}..{tip} could not be read: {verdict.detail}"
+    return f"no change to {wp_id}'s owned_files in its work window {base}..{tip}"
+
+
+def lost_window_attested(events: Sequence[Any], wp_id: str) -> bool:
+    """Whether the operator attested *wp_id*'s lost work window for the state it stands in now.
+
+    True only while nothing but self-transitions (operator attestations) follows the attestation: any
+    move of the work package, a reopening for rework included, ends it.
+    """
+    for event in reversed(events):
+        if event.wp_id != wp_id:
+            continue
+        if str(event.from_lane) != str(event.to_lane):
+            return False
+        if is_lost_window_attestation(event.policy_metadata) and not is_migration_actor(getattr(event, "actor", "")):
+            return True
+    return False
+
+
+def is_lost_window_attestation(policy_metadata: Mapping[str, object] | None) -> bool:
+    """True iff *policy_metadata* marks a ``consolidate --attest-lost-window`` attestation."""
+    return bool(policy_metadata) and (policy_metadata or {}).get(ATTESTATION_KEY) == LOST_WINDOW
 
 
 def is_no_implementation_attestation(policy_metadata: Mapping[str, object] | None) -> bool:
@@ -580,13 +700,17 @@ __all__ = [
     "EVIDENCE_WINDOW_UNCOMPUTABLE",
     "IMPLEMENTATION_MISSING",
     "IMPLEMENTATION_UNREADABLE",
+    "LOST_WINDOW",
     "NO_IMPLEMENTATION",
     "OWNERSHIP_UNRESOLVED",
     "OwnedChangeVerdict",
     "PlanningWindowUnresolved",
     "evidence_paths",
+    "guard_evidence",
     "has_owned_change",
+    "is_lost_window_attestation",
     "is_no_implementation_attestation",
+    "lost_window_attested",
     "owned_change_verdict",
     "planning_approval_end",
     "planning_evidence_window",

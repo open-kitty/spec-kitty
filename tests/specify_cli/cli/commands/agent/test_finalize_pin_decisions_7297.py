@@ -657,14 +657,15 @@ def test_the_text_mode_refusal_leads_with_its_code(repo: Path, capsys: pytest.Ca
 
 def test_remote_tracking_refs_degrade_to_none(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from kernel import git as kernel_git
+    from specify_cli.lanes import planning_base
 
-    assert pin_window._remote_tracking_refs(repo, []) == []
+    assert planning_base._remote_tracking_refs(repo, []) == []
 
     def boom(*_a: object, **_k: object) -> object:
         raise kernel_git.GitCommandError(argv=("for-each-ref",), cwd=repo, returncode=128, stderr="fatal")
 
-    monkeypatch.setattr(kernel_git, "run_git", boom)
-    assert pin_window._remote_tracking_refs(repo, ["main"]) == []
+    monkeypatch.setattr(planning_base, "run_git", boom)
+    assert planning_base._remote_tracking_refs(repo, ["main"]) == []
 
 
 # --- Tier R review B1: a ref that already contains the pin is downstream, not upstream --------

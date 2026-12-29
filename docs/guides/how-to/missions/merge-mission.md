@@ -247,6 +247,7 @@ Before you call the Mission done, run the mission review, check the retrospectiv
 | `--allow-sparse-checkout` | Proceed when legacy sparse-checkout state is detected | Off |
 | `--attest-canceled-superseded <WP>` | Attest, after checking by hand, that a canceled WP's content is absent or superseded. Repeatable, requires `--attest-reason "<what you checked>"`, never lifts a FAIL | Off |
 | `--attest-approved-reviewed <WP>` | Attest, after checking the lane by hand, that an approval with no recorded lane commit (`APPROVAL_STAMP_MISSING`, any approval made before 4.0.0rc5) covers the lane as it stands. Repeatable, requires `--attest-reason "<what you checked>"`. Does not lift `LANE_MOVED_AFTER_APPROVAL` | Off |
+| `--attest-lost-window <WP>` | Attest, after checking by hand, that the reviewed work of an approved WP is there although its work window cannot be determined (`LANDING_EVIDENCE_REFUSED` with `EVIDENCE_WINDOW_UNCOMPUTABLE`). Repeatable, requires `--attest-reason "<what you checked>"` | Off |
 
 Full reference: [CLI Commands](../../../api/cli-commands.md#spec-kitty-consolidate). Exit codes and refusal codes: [CLI reference](../../../api/cli-commands.md#spec-kitty-consolidate-exit-codes-and-refusal-codes).
 

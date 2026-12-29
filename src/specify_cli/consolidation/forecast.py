@@ -52,6 +52,8 @@ from specify_cli.consolidation._constants import (
     logger,
 )
 from specify_cli.consolidation.config import MergeStrategy
+from specify_cli.consolidation.canceled_attestation import AttestationError
+from specify_cli.consolidation.lost_window_attestation import landing_evidence_refusal
 from specify_cli.consolidation.mission_number.bake import assign_next_mission_number
 from specify_cli.consolidation.window_gap_report import WINDOW_GAPS_KEY, gap_report_json, print_gap_report
 from specify_cli.consolidation.preflight import (
@@ -628,8 +630,34 @@ def _refuse_protected_target_override_in_forecast(
 RETARGET_KEY = "retarget"
 
 
+def _refuse_landing_evidence_in_forecast(
+    main_repo: Path, mission_slug: str, lanes_manifest: LanesManifest, *, attested: tuple[str, ...], json_output: bool
+) -> None:
+    """``--dry-run`` parity for ``LANDING_EVIDENCE_REFUSED``: the entry preflight's own verdict, with *attested* lifted as the run would."""
+    try:
+        verdict = landing_evidence_refusal(main_repo, mission_slug, lanes_manifest, attested=attested)
+    except AttestationError as exc:
+        _emit_dry_run_error(error_msg=str(exc), json_output=json_output)
+        raise typer.Exit(1) from exc
+    if verdict is None:
+        return
+    _emit_dry_run_error(
+        error_msg=f"{verdict.error_code}: {verdict.message} Next step: {verdict.next_step}",
+        json_output=json_output,
+        error_code=verdict.error_code,
+    )
+    raise typer.Exit(1)
+
+
 def _entry_preflights_in_forecast(
-    main_repo: Path, mission_slug: str, lanes_manifest: LanesManifest, *, effective_target: str, retarget: bool, json_output: bool
+    main_repo: Path,
+    mission_slug: str,
+    lanes_manifest: LanesManifest,
+    *,
+    effective_target: str,
+    retarget: bool,
+    json_output: bool,
+    attest_lost_window: tuple[str, ...] = (),
 ) -> tuple[str, str] | None:
     """The entry preflight's refusals, in its order, for ``--dry-run`` (FR-009); returns the admitted retarget pair.
 
@@ -667,6 +695,7 @@ def _entry_preflights_in_forecast(
             error_code=skip_worktree.error_code,
         )
         raise typer.Exit(1)
+    _refuse_landing_evidence_in_forecast(main_repo, mission_slug, lanes_manifest, attested=attest_lost_window, json_output=json_output)
     return pair
 
 
@@ -682,6 +711,7 @@ def run_dry_run_forecast(
     json_output: bool,
     dependency_refs: tuple[str, ...] = (),
     retarget: bool = False,
+    attest_lost_window: tuple[str, ...] = (),
 ) -> None:
     """Render the ``merge --dry-run`` forecast and exit.
 
@@ -733,7 +763,13 @@ def run_dry_run_forecast(
     # deleted branch cannot surface as an unhandled status-read error either.
     _refuse_missing_mission_branch_in_forecast(get_main_repo_root(repo_root), resolved_feature, lanes_manifest, json_output=json_output)
     retarget_pair = _entry_preflights_in_forecast(
-        get_main_repo_root(repo_root), resolved_feature, lanes_manifest, effective_target=resolved_target_branch, retarget=retarget, json_output=json_output
+        get_main_repo_root(repo_root),
+        resolved_feature,
+        lanes_manifest,
+        effective_target=resolved_target_branch,
+        retarget=retarget,
+        json_output=json_output,
+        attest_lost_window=attest_lost_window,
     )
 
     # FR-007/FR-008/FR-009: Run the same review-artifact consistency gate

@@ -176,6 +176,7 @@ from .emit import (
     emit_inner_state_changed,
     emit_resolved_binding,
     emit_status_transition,
+    done_move_evidence,
 )
 from .resolved_binding import (
     ResolvedBinding,
@@ -902,6 +903,7 @@ __all__ = [
     "validate_materialization_drift",
     "validate_timestamp_continuity",
     "validate_transition",
+    "done_move_evidence",
     "lifecycle_allows_edge",
     "validate_transition_legality",
     "wp_snapshot_state",

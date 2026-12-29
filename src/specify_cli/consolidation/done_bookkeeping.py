@@ -159,12 +159,14 @@ def _lane_approved_reviewer(event_stream: EventStream, wp_id: str) -> str:
     implementer as its own reviewer. ``unknown`` when no approval is on the log, or when the
     latest one was recorded by a migration (``migration:*``): a migration restamps lanes and
     never reviews, so it is not named as the reviewer and no earlier approval stands in for it.
+    A lost-window attestation is no approval and is read past.
     """
     from specify_cli.status import Lane as _Lane
     from specify_cli.status import actor_identity_str, is_migration_actor
+    from specify_cli.consolidation.wp_evidence import is_lost_window_attestation
 
     for event in reversed(event_stream.transitions):
-        if event.wp_id == wp_id and _Lane(event.to_lane) == _Lane.APPROVED:
+        if event.wp_id == wp_id and _Lane(event.to_lane) == _Lane.APPROVED and not is_lost_window_attestation(event.policy_metadata):
             if is_migration_actor(event.actor):
                 return "unknown"
             return actor_identity_str(event.actor) or "unknown"

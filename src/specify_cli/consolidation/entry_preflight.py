@@ -57,6 +57,8 @@ from specify_cli.lanes.compute import lane_created_branch as _created_lane_branc
 from specify_cli.lanes.single_branch_landing import worktree_lanes
 
 from specify_cli.lanes.persistence import require_lanes_json
+from specify_cli.consolidation.canceled_attestation import AttestationError
+from specify_cli.consolidation.lost_window_attestation import landing_evidence_refusal
 from specify_cli.consolidation.preflight import refuse_protected_status_target
 from specify_cli.consolidation.preflight_retarget import (
     retarget_mode,
@@ -538,6 +540,28 @@ def _refuse_skip_worktree_landing_or_continue(main_repo: Path, mission_slug: str
     the ``--dry-run`` forecast reads too. Pre-lock, so a refusal writes no merge record (NFR-001).
     """
     verdict = skip_worktree_landing_refusal(main_repo, mission_slug, lanes_manifest, target_branch=lanes_manifest.target_branch)
+    if verdict is None:
+        return
+    console.print(f"Error: {verdict.error_code}: {verdict.message}", markup=False, soft_wrap=True)
+    console.print(f"  Next step: {verdict.next_step}", markup=False, soft_wrap=True)
+    console.print(_protected_refusal_footer(get_state_path(main_repo, canonical_id).exists()), markup=False)
+    raise typer.Exit(1)
+
+
+def _refuse_landing_evidence_or_continue(
+    main_repo: Path, mission_slug: str, lanes_manifest: LanesManifest, canonical_id: str, *, attested: tuple[str, ...]
+) -> None:
+    """Refuse, before any branch moves, work the lifecycle would not let the run record ``done`` (``LANDING_EVIDENCE_REFUSED``).
+
+    The verdict is :func:`~specify_cli.consolidation.lost_window_attestation.landing_evidence_refusal`, which
+    the ``--dry-run`` forecast reads too; *attested* are the ``--attest-lost-window`` work packages. Pre-lock,
+    so a refusal writes no merge record and records no attestation (NFR-001).
+    """
+    try:
+        verdict = landing_evidence_refusal(main_repo, mission_slug, lanes_manifest, attested=attested)
+    except AttestationError as exc:
+        console.print(f"Error: {exc}", markup=False, soft_wrap=True)
+        raise typer.Exit(1) from exc
     if verdict is None:
         return
     console.print(f"Error: {verdict.error_code}: {verdict.message}", markup=False, soft_wrap=True)

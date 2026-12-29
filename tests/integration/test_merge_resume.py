@@ -43,6 +43,7 @@ from tests._perf_helpers import assert_timing_budget
 from specify_cli.lanes.compute import lane_created_branch
 from tests.lane_test_utils import commit_branch_implementation, create_lane_branches, write_mission_meta
 from tests._support.git_cli import real_git_command
+from tests._support.mission_definition import record_without_guards
 from tests.consolidation.executor_family import patch_executor_family
 from tests.terminus.conftest import declare_owned_files, implementer_claim_events
 
@@ -69,6 +70,16 @@ def _init_git_repo(repo: Path) -> None:
     (repo / "README.md").write_text("init\n")
     _run(["git", "-C", str(repo), "add", "."])
     _run(["git", "-C", str(repo), "commit", "-m", "init"])
+
+
+def _write_meta(feature_dir: Path) -> None:
+    """The Mission's identity and definition, without the guard that reads a work window.
+
+    These runs mock the manifest and the done move, so there is no window to read; the guard's
+    landing check has its own tests (``tests/terminus/test_lost_work_window_attestation.py``).
+    """
+    write_mission_meta(feature_dir)
+    record_without_guards(feature_dir, ("implementation-ready",))
 
 
 def _make_manifest(repo: Path, slug: str, lane_count: int = 10) -> MagicMock:
@@ -268,7 +279,7 @@ class TestMergeResumeIdempotence:
         feature_dir.mkdir(parents=True)
         # Modernize the mission (3.2.x identity) so the mark-done coordination
         # write resolves a non-empty mid8 instead of tripping the #2091 guard.
-        write_mission_meta(feature_dir)
+        _write_meta(feature_dir)
 
         manifest = _make_manifest(tmp_path, slug, lane_count=3)
         _write_done_events(feature_dir, manifest, ["WP01", "WP02", "WP03"])
@@ -347,7 +358,7 @@ class TestMergeResumeAfterInterruption:
         feature_dir.mkdir(parents=True)
         # Modernize the mission (3.2.x identity) so the mark-done coordination
         # write resolves a non-empty mid8 instead of tripping the #2091 guard.
-        write_mission_meta(feature_dir)
+        _write_meta(feature_dir)
 
         manifest = _make_manifest(tmp_path, slug, lane_count=3)
         # WP01 already done; WP02/WP03 approved (real pre-merge shape) so the
@@ -425,7 +436,7 @@ def _run_bounded_merge_fixture(tmp_path: Path) -> tuple[float, list[str], list[s
     feature_dir.mkdir(parents=True)
     # Modernize the mission (3.2.x identity) so the mark-done coordination
     # write resolves a non-empty mid8 instead of tripping the #2091 guard.
-    write_mission_meta(feature_dir)
+    _write_meta(feature_dir)
 
     manifest = _make_manifest(tmp_path, slug, lane_count=10)
     wp_ids = [f"WP{i + 1:02d}" for i in range(10)]
@@ -541,7 +552,7 @@ class TestResumeLaneTipAnchorIntegrity:
         _init_git_repo(tmp_path)
         feature_dir = tmp_path / "kitty-specs" / self.SLUG
         feature_dir.mkdir(parents=True)
-        write_mission_meta(feature_dir)
+        _write_meta(feature_dir)
         manifest = _make_manifest(tmp_path, self.SLUG, lane_count=lane_count)
         wp_ids = [f"WP{i + 1:02d}" for i in range(lane_count)]
         impl_tips = {

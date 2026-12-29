@@ -606,9 +606,16 @@ def _seed_approved_wp01(ctx: CoordTopologyContext) -> None:
     """
     from specify_cli.status.models import Lane, StatusEvent
 
-    from tests._support.status_seed import seed_status_events
+    from tests._support.status_seed import replace_status_rows, seed_status_events
 
     pin, tip = record_wp01_implementation(ctx)
+    # The fixture's claim records the work window a real claim would: open at the planning commit.
+    log = ctx.coord_feature_dir / "status.events.jsonl"
+    rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line]
+    for row in rows:
+        if row["to_lane"] == "claimed":
+            row["policy_metadata"] = {"wp_window": {"schema_version": 1, "open_sha": pin}}
+    replace_status_rows(ctx.coord_feature_dir, rows)
     hops = [
         (Lane.CLAIMED, Lane.IN_PROGRESS, "implementer-ivan", pin),
         (Lane.IN_PROGRESS, Lane.FOR_REVIEW, "implementer-ivan", tip),
@@ -648,7 +655,7 @@ def _seed_approved_single_branch_wp01(ctx: FlatTopologyContext) -> None:
     from tests._support.status_seed import seed_status_events
     from tests.terminus.conftest import record_evidence_prerequisites
 
-    record_evidence_prerequisites(ctx.repo, ctx.primary_feature_dir, globs=("src/wp01/**",))
+    pin = record_evidence_prerequisites(ctx.repo, ctx.primary_feature_dir, globs=("src/wp01/**",))
     impl = ctx.repo / "src" / "wp01" / "impl.py"
     impl.parent.mkdir(parents=True)
     impl.write_text("VALUE = 1\n", encoding="utf-8")
@@ -674,6 +681,7 @@ def _seed_approved_single_branch_wp01(ctx: FlatTopologyContext) -> None:
                 actor=actor,
                 force=False,
                 execution_mode="direct_repo",
+                policy_metadata={"wp_window": {"schema_version": 1, "open_sha": pin}} if to == Lane.CLAIMED else None,
             )
             for idx, (frm, to, actor) in enumerate(hops)
         ],

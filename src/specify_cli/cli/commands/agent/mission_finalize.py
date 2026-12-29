@@ -261,7 +261,6 @@ from specify_cli.cli.commands.agent.mission_finalize_pin_window import (
     _bounds_the_mission as _bounds_the_mission,
     _own_changed_paths as _own_changed_paths,
     _owned_patterns_by_wp as _owned_patterns_by_wp,
-    _remote_tracking_refs as _remote_tracking_refs,
     _resolves as _resolves,
     follow_orphaned_pin as follow_orphaned_pin,
     resolve_pin_line as resolve_pin_line,

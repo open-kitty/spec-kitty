@@ -43,6 +43,7 @@ __all__ = [
     "pin_branch_line",
     "resolve_finalize_planning_base",
     "resolve_planning_base_commit",
+    "upstream_refs_of",
 ]
 
 PatchIdMiss = Literal["no_patch_id", "no_match", "ambiguous", "upstream_only"]
@@ -129,6 +130,32 @@ def follow_pin_by_patch_id(repo_root: Path, pin: str, tip: str, *, upstream_refs
     if len(candidates) == 1:
         return PatchIdFollow(sha=candidates[0], candidates=candidates)
     return PatchIdFollow(sha=None, miss="ambiguous" if candidates else "no_match", candidates=candidates)
+
+
+def upstream_refs_of(repo_root: Path, branch: str, target_branch: str) -> tuple[str, ...]:
+    """The branches whose copy of a commit is never *branch*'s own (#7793 review B2).
+
+    The target branch and the repository's primary branch, less *branch* itself, each with its
+    remote-tracking refs (``refs/remotes/<remote>/<name>``): a rebase moves *branch* onto one of
+    them, often ``origin/main`` while the local ``main`` is stale.
+    """
+    from specify_cli.core.git_ops import resolve_primary_branch
+
+    primary = resolve_primary_branch(repo_root, bias=False)
+    names = [ref for ref in (target_branch, primary) if ref and ref != branch]
+    return tuple(dict.fromkeys([*names, *_remote_tracking_refs(repo_root, names)]))
+
+
+def _remote_tracking_refs(repo_root: Path, names: list[str]) -> list[str]:
+    """Every ``refs/remotes/<remote>/<name>`` that exists for *names* (none when git cannot list them)."""
+    if not names:
+        return []
+    try:
+        listed = run_git(repo_root, "for-each-ref", "--format=%(refname)", "refs/remotes").stdout.decode("utf-8", "replace").split()
+    except GitCommandError:
+        return []
+    wanted = set(names)
+    return [ref for ref in listed if ref.count("/") >= 3 and ref.split("/", 3)[3] in wanted]
 
 
 def _on_any_upstream(repo_root: Path, sha: str, upstream_refs: tuple[str, ...]) -> bool:

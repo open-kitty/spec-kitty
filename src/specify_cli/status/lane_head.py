@@ -56,7 +56,7 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Protocol
 
@@ -121,6 +121,9 @@ class LaneHeadReading:
     ``planning_lane`` says the reading is of the planning lane's write branch (FR-022), a branch the
     lane shares with the Mission's planning or with the target, so a reader can tell it from a lane
     branch.
+
+    ``branch`` names the branch whose head ``sha`` is. It describes the reading and is no part of its
+    value: it is never compared or recorded.
     """
 
     sha: str | None
@@ -130,6 +133,7 @@ class LaneHeadReading:
     presync_sha: str | None = None
     pre_resolution_base_sha: str | None = None
     planning_lane: bool = False
+    branch: str | None = field(default=None, compare=False)
 
     @property
     def on_own_branch(self) -> bool:
@@ -468,7 +472,7 @@ def _write_branch_head(repo_root: Path, mission_slug: str, wp_id: str, write_bra
         why = f"{branch_role} {write_branch} does not exist"
         _warn_no_stamp(mission_slug, wp_id, _WRITE_BRANCH_LANE, why)
         return LaneHeadReading.failed(CaptureCause.LANE_BRANCH_MISSING, why)
-    return LaneHeadReading.of_sha(sha)
+    return replace(LaneHeadReading.of_sha(sha), branch=write_branch)
 
 
 def _single_branch_write_branch(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None) -> tuple[str, str] | None:
@@ -548,7 +552,7 @@ def _read_lane_head(*, repo_root: Path, mission_slug: str, wp_id: str, owned: Ow
             if window_opening
             else None
         )
-        return LaneHeadReading.of_sha(sha, _presync_of(repo_root, branch, sha), base)
+        return replace(LaneHeadReading.of_sha(sha, _presync_of(repo_root, branch, sha), base), branch=branch)
     other_branches = (lane_created_branch(manifest, other.lane_id) for other in manifest.lanes if other.lane_id != lane.lane_id and not is_planning_lane(other))
     if _any_branch_exists(repo_root, other_branches):
         _warn_no_stamp(mission_slug, wp_id, lane.lane_id, f"lane branch {branch} does not exist")

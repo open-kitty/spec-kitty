@@ -56,41 +56,21 @@ class _PinLine:
 def resolve_pin_line(repo_root: Path, mission_slug: str, target_branch: str, *, owned: OwnedCheckout | None = None) -> _PinLine:
     """The pin branch line of *mission_slug*, read from its stored ``meta.json`` (#7297 item 2).
 
-    ``upstream_refs`` are the target branch and the repository's primary branch, less the pin line
-    itself, each with its remote-tracking refs (``refs/remotes/<remote>/<name>``): a rebase moves a
-    Mission onto one of them, often ``origin/main`` while the local ``main`` is stale, and a copy of
-    the planning commit already there is that upstream's, not the Mission's (#7793 review B2).
+    A copy of the planning commit already on one of ``upstream_refs``
+    (:func:`~specify_cli.lanes.planning_base.upstream_refs_of`) is that upstream's, not the
+    Mission's (#7793 review B2).
     """
     from mission_runtime import is_single_branch
 
-    from specify_cli.core.git_ops import resolve_primary_branch
-    from specify_cli.lanes.planning_base import pin_branch_line
+    from specify_cli.lanes.planning_base import pin_branch_line, upstream_refs_of
     from specify_cli.lanes.single_branch_landing import stored_mission_meta
     from specify_cli.migration.backfill_topology import stored_topology
 
     meta: dict[str, Any] = stored_mission_meta(repo_root, mission_slug, owned=owned)
     branch = pin_branch_line(meta, target_branch)
     single_branch = is_single_branch(stored_topology(meta))
-    upstream: tuple[str, ...] = ()
-    if single_branch:
-        primary = resolve_primary_branch(repo_root, bias=False)
-        names = [ref for ref in (target_branch, primary) if ref and ref != branch]
-        upstream = tuple(dict.fromkeys([*names, *_remote_tracking_refs(repo_root, names)]))
+    upstream = upstream_refs_of(repo_root, branch, target_branch) if single_branch else ()
     return _PinLine(branch=branch, single_branch=single_branch, upstream_refs=upstream)
-
-
-def _remote_tracking_refs(repo_root: Path, names: list[str]) -> list[str]:
-    """Every ``refs/remotes/<remote>/<name>`` that exists for *names* (none when git cannot list them)."""
-    from kernel.git import GitCommandError, run_git
-
-    if not names:
-        return []
-    try:
-        listed = run_git(repo_root, "for-each-ref", "--format=%(refname)", "refs/remotes").stdout.decode("utf-8", "replace").split()
-    except GitCommandError:
-        return []
-    wanted = set(names)
-    return [ref for ref in listed if ref.count("/") >= 3 and ref.split("/", 3)[3] in wanted]
 
 
 def _owned_patterns_by_wp(planning_dir: Path) -> dict[str, tuple[str, ...]]:
