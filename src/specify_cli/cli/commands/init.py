@@ -656,8 +656,9 @@ def _finish_existing_project_convergence(project_path: Path) -> None:
       this clone's ``.git/info/exclude`` (#7729);
     * generated copies of surfaces Spec Kitty no longer generates (agent profiles, the
       ``charter`` command skill) are removed where a manifest proves them unchanged;
-    * generated project-local command files (written before 3.1.2) are removed where
-      they carry Spec Kitty's version marker;
+    * generated project-local command files (written before 3.1.2) are moved to
+      ``.kittify/backups/project-command-files/`` where they carry Spec Kitty's version
+      marker (the marker does not prove a file unchanged, so none is deleted);
     * generated skills and agent files are brought to this release
       (:func:`_refresh_generated_agent_surfaces`).
 
@@ -670,6 +671,7 @@ def _finish_existing_project_convergence(project_path: Path) -> None:
             excluded, or the generated agent files could not be refreshed.
     """
     from specify_cli.agent_utils.codex_home_exclusion import exclude_project_local_codex_home
+    from specify_cli.agent_utils.project_command_files import ARCHIVE_REL as command_archive
     from specify_cli.agent_utils.project_command_files import remove_generated_project_command_files
     from specify_cli.skills.generated_copy_removal import remove_proven_generated_copies
 
@@ -688,6 +690,14 @@ def _finish_existing_project_convergence(project_path: Path) -> None:
         )
     for change in (*codex_home.changes, *commands.changes):
         _console.print(change, style="dim", markup=False, soft_wrap=True)
+    if commands.archived:
+        _console.print(
+            f"The moved command files are kept under {command_archive}/ in case you had edited one; nothing reads them there. "
+            "Git shows that folder: take what you need from it, then delete it instead of committing it.",
+            style="yellow",
+            markup=False,
+            soft_wrap=True,
+        )
     for warning in (*codex_home.warnings, *copies.warnings, *commands.warnings):
         _console.print(warning, style="yellow", markup=False, soft_wrap=True)
     errors = (*codex_home.errors, *copies.errors)

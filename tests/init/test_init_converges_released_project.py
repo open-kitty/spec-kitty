@@ -62,6 +62,10 @@ _RETIRED_ATTRIBUTE_LINE = "kitty-specs/**/issue-matrix.md merge=spec-kitty-issue
 #: Command files as releases before 3.1.2 wrote them into the project. The agent folder
 #: was git-ignored, so a clone that did not run the 3.1.2 step itself still holds them.
 _GENERATED_COMMAND = ".claude/commands/spec-kitty.implement.md"
+#: The marker says Spec Kitty created the file, not that nobody changed it since; 3.2.7
+#: git-ignored ``.claude/``, so this edit exists nowhere else.
+_EDITED_GENERATED_COMMAND = MARKED_COMMAND_FILE + "\nOur team's own step.\n"
+_COMMAND_ARCHIVE = ".kittify/backups/project-command-files"
 _OWN_COMMAND = ".claude/commands/spec-kitty.team-notes.md"
 
 
@@ -80,7 +84,7 @@ def _released_project(tmp_path: Path) -> tuple[Path, dict[str, str]]:
     with (project / _EDITED_PROFILE).open("a", encoding="utf-8") as profile:
         profile.write("\nOur team's own addition.\n")
     (project / _GENERATED_COMMAND).parent.mkdir()
-    (project / _GENERATED_COMMAND).write_text(MARKED_COMMAND_FILE, encoding="utf-8")
+    (project / _GENERATED_COMMAND).write_text(_EDITED_GENERATED_COMMAND, encoding="utf-8")
     (project / _OWN_COMMAND).write_text("# Notes the team keeps beside the commands\n", encoding="utf-8")
     git(project, env, "init", "-q", "-b", "main")
     git(project, env, "config", "user.email", "fixture@example.com")
@@ -213,7 +217,12 @@ def test_init_converges_a_released_3_2_7_project_and_a_second_run_changes_nothin
     assert _profile_copies(project) == {_EDITED_PROFILE}
     assert (project / _EDITED_PROFILE).read_bytes() == edited_profile
     assert f"Kept {_EDITED_PROFILE}" in output
+    # The generated command file no longer sits where the agent reads it, and its text,
+    # the team's edit included, is kept in the archive the output names.
     assert not (project / _GENERATED_COMMAND).exists()
+    copies = list((project / _COMMAND_ARCHIVE).rglob(Path(_GENERATED_COMMAND).name))
+    assert [copy.read_text(encoding="utf-8") for copy in copies] == [_EDITED_GENERATED_COMMAND]
+    assert f"Moved {_GENERATED_COMMAND} to {copies[0].relative_to(project).as_posix()}" in output
     assert (project / _OWN_COMMAND).is_file()
     assert f"Kept {_OWN_COMMAND}" in output
     assert _recorded_version(project) == get_version()
