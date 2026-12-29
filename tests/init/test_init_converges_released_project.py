@@ -469,6 +469,7 @@ def test_init_names_an_unfinished_mission_it_cannot_continue_and_changes_nothing
                 execution_mode="worktree",
             )
         ],
+        record_definition=False,
     )
     git(project, env, "add", "-A")
     git(project, env, "commit", "-q", "-m", "an unfinished Mission")
