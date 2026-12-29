@@ -327,16 +327,18 @@ def test_bridge_guards_accept_equivalent_call_formatting(tmp_path: Path, monkeyp
 
 
 # The EventBridge port's second half (#6603): the work package transition
-# binding. Open-core binds none outside tests, like the emitter factory above;
-# the write-service client (#6675) is the planned binder, and adding it here
-# is the planned exit, not a reason to delete this tripwire.
+# binding. Open-core binds none outside tests, like the emitter factory above.
+# The write-service adapter (#6195) defines the binder that will bind it; until
+# the write path is switched, no ``src/`` module may call that binder either.
 _BIND_NAME = "bind_work_package_transition_port"
 _COMPOSITE_BIND_NAME = "bind_event_bridge"
-_BIND_NAMES: tuple[str, ...] = (_BIND_NAME, _COMPOSITE_BIND_NAME)
+_SERVICE_BIND_NAME = "bind_service_event_bridge"
+_BIND_NAMES: tuple[str, ...] = (_BIND_NAME, _COMPOSITE_BIND_NAME, _SERVICE_BIND_NAME)
 _BIND_DEFINITION = "src/runtime/next/event_bridge.py"
 # The composition-root binder (#6675) forwards to the transition binder; it defines a bind, it makes none.
 _COMPOSITE_BIND_DEFINITION = "src/runtime/next/_internal_runtime/events.py"
-_ALLOWED_BIND_SITES: tuple[str, ...] = (_COMPOSITE_BIND_DEFINITION, _BIND_DEFINITION)
+_SERVICE_BIND_DEFINITION = "src/specify_cli/events/service_bridge.py"
+_ALLOWED_BIND_SITES: tuple[str, ...] = (_COMPOSITE_BIND_DEFINITION, _BIND_DEFINITION, _SERVICE_BIND_DEFINITION)
 
 
 def _calls_name(source: str, name: str) -> bool:
@@ -351,7 +353,7 @@ def _bind_sites(root: Path) -> list[str]:
 
 
 def test_open_core_binds_no_work_package_transition_port() -> None:
-    """Only the definition module mentions a bind call; no ``src/`` module binds an adapter."""
+    """Only the modules that define a binder mention one; no ``src/`` module binds an adapter."""
     assert _bind_sites(_REPO_ROOT / "src") == list(_ALLOWED_BIND_SITES), (
         f"a src/ module binds a work package transition adapter: {_bind_sites(_REPO_ROOT / 'src')}. "
         "Open-core ships the local file adapter as the unbound default (#6603)."
@@ -369,6 +371,13 @@ def test_bind_scan_flags_a_composite_binding_site(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     assert _bind_sites(tmp_path) == [(tmp_path / "composer.py").as_posix()]
+
+
+def test_bind_scan_flags_a_caller_of_the_service_binder(tmp_path: Path) -> None:
+    (tmp_path / "startup.py").write_text(
+        f"from specify_cli.events.service_bridge import {_SERVICE_BIND_NAME}\nwith {_SERVICE_BIND_NAME}(repo_root):\n    pass\n", encoding="utf-8"
+    )
+    assert _bind_sites(tmp_path) == [(tmp_path / "startup.py").as_posix()]
 
 
 def _non_stdlib_imports(source: str) -> list[str]:

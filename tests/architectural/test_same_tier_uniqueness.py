@@ -89,12 +89,35 @@ _UNIVERSE_CARRYING_FIXTURES = frozenset({_UNIVERSE_FIXTURE, "records", "selected
 _COLLECTS_UNIVERSE = pytest.mark.timeout(_UNIVERSE_TIMEOUT_S)
 
 _PACKS_CORPUS = "packs.yml::built-in-corpus-suite"
+_CONTRACT_TOOLS = "ci-router.yml::tests-contract-tools"
 
 # Reviewed overlaps, each a (job, other job or family) pair bounded by a marker or file scope. The Packs lane fires on
 # kitty-specs / .kittify DATA diffs (#3008: a data-only PR used to skip every corpus reader), the module rows and
 # the code-scoped battery on CODE diffs, so a PR touching both runs the overlapping readers twice. Folding the overlay
 # concept into the same-tier relation itself is tracked in #3315.
 ALLOWLIST: tuple[lu.OverlapAllowance, ...] = (
+    lu.OverlapAllowance(
+        job_a=_CONTRACT_TOOLS,
+        job_b_family="ci-modules.yml::test[status]",
+        scope_marker=None,
+        scope_files=frozenset({"tests/status/test_events_client_seams.py"}),
+        reason=(
+            "Core's client seams against the pinned Events services: the contract-tools job fires on a service pin, uv.lock (the generated "
+            "clients) or sync-script change, which the status row does not see; the status row fires on its own src. Only a PR touching both runs it twice"
+        ),
+        issue="#8538",
+    ),
+    lu.OverlapAllowance(
+        job_a=_CONTRACT_TOOLS,
+        job_b_family="ci-modules.yml::test[core_misc]",
+        scope_marker=None,
+        scope_files=frozenset({"tests/specify_cli/services/test_launch_protocol.py"}),
+        reason=(
+            "the launch-protocol checks against the pinned contract bundles: the contract-tools job fires on a uv.lock, conftest or fixture "
+            "change the core_misc row does not see; the core_misc row fires on its own src. Only a PR touching both runs it twice"
+        ),
+        issue="#8538",
+    ),
     lu.OverlapAllowance(
         job_a=_PACKS_CORPUS,
         job_b_family="ci-modules.yml::test[cli]",
