@@ -912,10 +912,14 @@ def _recorded_definition(repo_root: Path, mission_slug: str, owned: OwnedCheckou
     return definition if definition is not None and definition.lifecycle is not None else None
 
 
+#: The states each verb's own claim moves a work package into (``start_implementation_status``, ``start_review_status``).
+_CLAIM_ENTERS: dict[str, frozenset[Lane]] = {"implement": frozenset({Lane.CLAIMED, Lane.IN_PROGRESS}), "review": frozenset({Lane.IN_REVIEW})}
+
+
 def _verb_step(repo_root: Path, mission_slug: str, verb: str, wp_id: str, owned: OwnedCheckout | None = None) -> DefinitionStep | None:
     """The step ``agent action <verb>`` performs for ``wp_id``, from a recorded lifecycle (plan D3, D5).
 
-    Decided by where the work package stands (:meth:`MissionWork.step_performed`), so a
+    Decided by the claim the verb makes from where the work package stands (:meth:`MissionWork.step_performed`), so a
     definition with several steps under one verb names the one that work is at. ``None``
     for a Mission recorded without a lifecycle, or whose record cannot be read.
     """
@@ -924,7 +928,7 @@ def _verb_step(repo_root: Path, mission_slug: str, verb: str, wp_id: str, owned:
     definition = _recorded_definition(repo_root, mission_slug, owned)
     if definition is None:
         return None
-    step = mission_work(definition).step_performed(verb, _standing(repo_root, mission_slug, wp_id))
+    step = mission_work(definition).step_performed(verb, _standing(repo_root, mission_slug, wp_id), enters=_CLAIM_ENTERS[verb])
     return definition.step(step.id) if step is not None else None
 
 

@@ -70,7 +70,7 @@ declared ``work_package_moves`` and ``completes_when``, from the recorded defini
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import PurePosixPath, PureWindowsPath
 from typing import TYPE_CHECKING, Any, Protocol
@@ -1108,18 +1108,22 @@ class MissionWork:
         step = self.step(step_id)
         return CLAIM_VERB if step is not None and self.claims(step) else REVIEW_VERB
 
-    def step_performed(self, verb: str, state: str | None) -> StepWork | None:
+    def step_performed(self, verb: str, state: str | None, *, enters: Collection[str] = ()) -> StepWork | None:
         """The step ``agent action <verb>`` performs for a Work Package standing in ``state``, or ``None`` when no step answers to ``verb``.
 
         Several steps can answer to one verb: every step that moves Work Packages without
-        claiming them answers to ``review``. The Work Package's standing decides between
-        them: the step it belongs to (:meth:`activity`), else the first that moves it out
-        of ``state``, else the first that moves it there. A standing none of them touches,
-        or one that is not known (``None``), names the first in declaration order; whether
+        claiming them answers to ``review``. ``enters`` are the states the verb moves work
+        into: the step that declares that very move out of ``state`` performs it. Without
+        one the Work Package's standing decides: the step it belongs to (:meth:`activity`),
+        else the first that moves it out of ``state``, else the first that moves it there.
+        A standing none of them touches, or one that is not known (``None``), names the first in declaration order; whether
         the verb may act on that standing is the verb's own refusal.
         """
         answering = [step for step in self.steps if step.moves_work_packages and self.verb(step.id) == verb]
         if state is not None:
+            moving = next((step for step in answering if any(source == state and target in enters for source, target in step.moves)), None)
+            if moving is not None:
+                return moving
             belongs = self.activity(state)
             if belongs in answering:
                 return belongs

@@ -424,23 +424,25 @@ def test_agent_action_review_decides_the_review_steps_role_with_its_claim(missio
     assert read_events(feature_dir) == before, "the review claim was refused, nothing written"
 
 
-def _with_a_step_before_review(root: Path) -> Path:
-    """The authority definition with a step ``reopen`` ahead of ``review``: it moves approved work back and answers to the same verb."""
+def _with_a_step_before_review(root: Path, source: str, to: str) -> Path:
+    """The authority definition with a step ``reopen`` ahead of ``review``: it moves work from ``source`` to ``to`` and answers to the same verb."""
     definition = _authority_definition(root / "two-review-steps")
     path = definition / "software-dev.mission-type.yaml"
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     at = next(index for index, step in enumerate(data["steps"]) if step["id"] == "review")
     review = data["steps"][at]
-    move = next(move for move in review["work_package_moves"] if "approved" in str(move))
-    data["steps"].insert(at, {**review, "id": "reopen", "title": "Reopen", "role": "coordinator", "work_package_moves": [move]})
+    data["steps"].insert(
+        at, {**review, "id": "reopen", "title": "Reopen", "role": "coordinator", "work_package_moves": [{"transition": {"from": source, "to": to}}]}
+    )
     path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
     return definition
 
 
-def test_agent_action_review_decides_the_role_of_the_step_the_work_is_at(mission: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
-    """Two steps answer to ``review``: the claim out of ``for_review`` is the ``review`` step's move, so its role decides, not the first step's."""
+@pytest.mark.parametrize(("source", "to"), [("approved", "planned"), ("for_review", "blocked")])
+def test_agent_action_review_decides_the_role_of_the_step_the_work_is_at(source: str, to: str, mission: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    """Two steps answer to ``review``, also when both move work out of ``for_review``: the claim is the ``review`` step's move, so its role decides."""
     repo, feature_dir = mission
-    record_mission_type(feature_dir, source=_with_a_step_before_review(repo.parent))
+    record_mission_type(feature_dir, source=_with_a_step_before_review(repo.parent, source, to))
     _hand_in(repo, feature_dir)
     _govern(repo, monkeypatch, _SOURCE, on_unavailable="report")
     resolver = _Resolver(authority.Holding.DOES_NOT_HOLD)
