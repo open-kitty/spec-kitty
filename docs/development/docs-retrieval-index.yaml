@@ -3667,7 +3667,6 @@ pages:
     - {slug: "spec-kitty-context-list", text: "spec-kitty context list", level: 2}
     - {slug: "spec-kitty-context-mission-resolve", text: "spec-kitty context mission-resolve", level: 2}
     - {slug: "spec-kitty-context-mission-show", text: "spec-kitty context mission-show", level: 2}
-    - {slug: "spec-kitty-cutover-guard", text: "spec-kitty cutover-guard", level: 2}
     - {slug: "spec-kitty-dispatch", text: "spec-kitty dispatch", level: 2}
     - {slug: "spec-kitty-docs", text: "spec-kitty docs", level: 2}
     - {slug: "spec-kitty-docs-query", text: "spec-kitty docs query", level: 2}
@@ -3677,7 +3676,6 @@ pages:
     - {slug: "spec-kitty-doctor-command-files", text: "spec-kitty doctor command-files", level: 2}
     - {slug: "spec-kitty-doctor-contracts", text: "spec-kitty doctor contracts", level: 2}
     - {slug: "spec-kitty-doctor-coordination", text: "spec-kitty doctor coordination", level: 2}
-    - {slug: "spec-kitty-doctor-cutover", text: "spec-kitty doctor cutover", level: 2}
     - {slug: "spec-kitty-doctor-decisions", text: "spec-kitty doctor decisions", level: 2}
     - {slug: "spec-kitty-doctor-env-file", text: "spec-kitty doctor env-file", level: 2}
     - {slug: "spec-kitty-doctor-event-logs", text: "spec-kitty doctor event-logs", level: 2}
@@ -3709,7 +3707,6 @@ pages:
     - {slug: "spec-kitty-migrate-backfill-merge-commit", text: "spec-kitty migrate backfill-merge-commit", level: 2}
     - {slug: "spec-kitty-migrate-backfill-mission-type", text: "spec-kitty migrate backfill-mission-type", level: 2}
     - {slug: "spec-kitty-migrate-backfill-provenance", text: "spec-kitty migrate backfill-provenance", level: 2}
-    - {slug: "spec-kitty-migrate-backfill-runtime-state", text: "spec-kitty migrate backfill-runtime-state", level: 2}
     - {slug: "spec-kitty-migrate-backfill-topology", text: "spec-kitty migrate backfill-topology", level: 2}
     - {slug: "spec-kitty-migrate-backfill-verdict-provenance", text: "spec-kitty migrate backfill-verdict-provenance", level: 2}
     - {slug: "spec-kitty-migrate-backfill-wp-status", text: "spec-kitty migrate backfill-wp-status", level: 2}
@@ -4790,7 +4787,6 @@ pages:
     - {slug: "guard-conditions", text: "Guard Conditions", level: 3}
     - {slug: "forced-rewinds-out-of-review", text: "Forced rewinds out of review", level: 3}
     - {slug: "migration-phases", text: "Migration Phases", level: 2}
-    - {slug: "configuration", text: "Configuration", level: 3}
     - {slug: "migration-workflow", text: "Migration Workflow", level: 3}
     - {slug: "canonical-event-log-format", text: "Canonical Event Log Format", level: 2}
     - {slug: "the-actor", text: "The actor", level: 3}
@@ -6600,21 +6596,6 @@ pages:
     - {slug: "what-happens-when-you-forget-step-2", text: "What happens when you forget step 2", level: 2}
     - {slug: "snapshot-lifetime", text: "Snapshot lifetime", level: 2}
     - {slug: "related", text: "Related", level: 2}
-  - path: "docs/development/how-to/cutover-guard.md"
-    title: "Cut-over guard: fail-closed pre-merge gate for runtime-state cut-over"
-    divio_type: "how-to"
-    abstract: "What `spec-kitty cutover-guard` checks, how it is wired into CI so it cannot be silently skipped, and how to register it as a required status check."
-    anchors:
-    - {slug: "what-the-guard-does", text: "What the guard does", level: 2}
-    - {slug: "exit-behavior", text: "Exit behavior", level: 3}
-    - {slug: "pre-accept-missions", text: "Pre-accept Missions", level: 2}
-    - {slug: "remedies", text: "Remedies", level: 3}
-    - {slug: "known-limits", text: "Known limits", level: 3}
-    - {slug: "how-it-is-invoked", text: "How it is invoked", level: 2}
-    - {slug: "how-it-triggers-in-ci-the-corpus-only-pr-requirement", text: "How it triggers in CI (the corpus-only-PR requirement)", level: 2}
-    - {slug: "registering-it-as-a-required-check-operator-action", text: "Registering it as a required check (operator action)", level: 2}
-    - {slug: "the-skipped-required-check-footgun", text: "The skipped-required-check footgun", level: 3}
-    - {slug: "local-verification-ci-equivalent-simulation", text: "Local verification (CI-equivalent simulation)", level: 2}
   - path: "docs/development/how-to/local-overrides.md"
     title: "Local Overrides for Cross-Package Development"
     divio_type: "how-to"
@@ -8784,16 +8765,6 @@ pages:
     - {slug: "lead-with-the-shipped-fix", text: "Lead with the shipped fix", level: 2}
     - {slug: "a-plain-directory-where-the-worktree-belongs-a-husk", text: "A plain directory where the worktree belongs (a husk)", level: 2}
     - {slug: "if-you-don-t-want-coordination-for-this-mission", text: "If you don't want coordination for this mission", level: 2}
-    - {slug: "related", text: "Related", level: 2}
-  - path: "docs/operations/cutover-flip-linked-worktree.md"
-    title: "Recovery: Cutover Flip Fails From a Linked Worktree"
-    divio_type: "how-to"
-    abstract: "Recovery when the runtime-state cutover flip fails closed with PlacementMismatchError inside a linked git worktree, even though migration events seeded."
-    anchors:
-    - {slug: "why-this-happens", text: "Why this happens", level: 2}
-    - {slug: "no-shipped-fix-for-this-case", text: "No shipped `--fix` for this case", level: 2}
-    - {slug: "fix-run-from-the-primary-checkout-preferred", text: "Fix: run from the primary checkout (preferred)", level: 2}
-    - {slug: "fix-apply-the-flip-s-exact-net-write-directly-when-you-can-t-leave-the-worktree", text: "Fix: apply the flip's exact net write directly (when you can't leave the worktree)", level: 2}
     - {slug: "related", text: "Related", level: 2}
   - path: "docs/operations/how-to-maintain.md"
     title: "How to Maintain — Spec Kitty Issue Tracker"

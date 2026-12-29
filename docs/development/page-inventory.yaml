@@ -2120,12 +2120,6 @@
   owning_workstream: none
   current_target: true
   notes: null
-- path: docs/development/how-to/cutover-guard.md
-  tag: current
-  divio_type: how-to
-  owning_workstream: none
-  current_target: true
-  notes: null
 - path: docs/development/how-to/local-overrides.md
   tag: current
   divio_type: how-to
@@ -2985,12 +2979,6 @@
   current_target: true
   notes: null
 - path: docs/operations/coord-worktree-missing.md
-  tag: current
-  divio_type: how-to
-  owning_workstream: none
-  current_target: true
-  notes: null
-- path: docs/operations/cutover-flip-linked-worktree.md
   tag: current
   divio_type: how-to
   owning_workstream: none
