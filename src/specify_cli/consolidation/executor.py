@@ -1080,6 +1080,8 @@ def _run_lane_based_consolidation(
     # so it may precede the origin gate below.
     if rematerialize_coordination_surface(main_repo, mission_slug):
         seam = placement_seam(main_repo, mission_slug)
+        # The Mission's record was only on the coordination branch until now; the restored worktree is all that was written.
+        _refuse_without_work_package_lifecycle_or_continue(main_repo, mission_slug, target_override)
     # #8241: a Mission whose acceptance was never recorded is refused first: the check is local
     # (it reads meta.json only), so it precedes the origin gate's remote contact.
     _refuse_unaccepted_mission_or_continue(main_repo, mission_slug, target_override)

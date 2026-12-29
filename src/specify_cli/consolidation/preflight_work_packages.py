@@ -24,7 +24,8 @@ def work_package_lifecycle_refusal(main_repo: Path, mission_slug: str, *, target
     (``undertaking_landing.lands_without_work_packages``).
 
     ``None`` also when the Mission's placement cannot be resolved or its ``meta.json`` is not in this
-    checkout: the placement seam refuses those with its own code. An interrupted run is not exempt:
+    checkout: the executor asks again once it has restored a missing coordination worktree, and the
+    placement seam refuses the rest with its own code. An interrupted run is not exempt:
     its remaining moves need the same lifecycle, and ``--abort`` does not come through here.
     Read-only.
     """

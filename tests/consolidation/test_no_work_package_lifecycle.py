@@ -19,6 +19,8 @@ import pytest
 
 from tests._support.mission_definition import record_without_lifecycle
 from tests.consolidation.stale_sibling_lane_support import StaleSiblingMission, build_stale_sibling_mission
+from tests.integration.test_default_mission_consolidate_lands_primary import build as build_default_mission
+from tests.integration.test_default_mission_consolidate_lands_primary import consolidate as consolidate_default_mission
 from tests.terminus.conftest import CoordMission, git_out, run_terminus
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.slow]
@@ -72,6 +74,24 @@ def test_consolidate_refuses_before_it_writes(tmp_path: Path, code: str) -> None
     for name in ("dry-run", "real"):
         output = _output(run_terminus(mission, ["consolidate", "--mission", mission.slug, *runs[name]]))
         assert code in output and output.count(f"{code}:") == 1, (name, output)
+
+
+def test_consolidate_asks_again_once_it_restores_the_coordination_worktree(tmp_path: Path) -> None:
+    """A Mission whose files live only on its coordination branch has no record to read until its worktree is back."""
+    built = build_default_mission(tmp_path)
+    mission_dir = built.coord_worktree / built.rel
+    shutil.rmtree(mission_dir / "mission-type")
+    record_without_lifecycle(mission_dir)
+    git_out(built.coord_worktree, "add", "-A")
+    git_out(built.coord_worktree, "commit", "-qm", "record")
+    git_out(built.root, "worktree", "remove", "--force", str(built.coord_worktree))
+    refs = git_out(built.root, "for-each-ref", "--format=%(refname) %(objectname)")
+
+    result = consolidate_default_mission(built)
+
+    output = _output(result)
+    assert result.returncode == 1 and _NO_LIFECYCLE in output and "Traceback" not in output, output
+    assert git_out(built.root, "for-each-ref", "--format=%(refname) %(objectname)") == refs, output
 
 
 def _lose_a_lane_checkout(scenario: StaleSiblingMission) -> Path:
