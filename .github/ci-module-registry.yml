@@ -6,7 +6,8 @@ description: Committed module-shard registry (FR-006/NFR-001/NFR-005, WP08 T042)
   this registry does not re-scrub. shard_count is a human choice per row; scripts/ci/shard_select.py deals a
   row's collected tests round-robin over its shards, so shards are balanced by test count, not by measured
   time (operator ruling 2026-12-28, which retired the shard-timings recapture and ci-shard-timings.json).
-  The measurements cited in row comments below are the history of each shard_count choice.
+  Each shard runs its tests on four workers (module-tests.yml); a row comment cites the measured
+  test time behind its count.
 source_scrub: tests/release/ci_retirement_scrub.json
 reusable_workflow_ceiling: 20
 modules:
@@ -47,23 +48,8 @@ modules:
   # test_dirs list REPLACES the tests/consolidation fallback claim, so tests/consolidation is named
   # explicitly alongside it or the guard reds.
   #
-  # shard_count=2 (#5510 FR-012, partial #5086): consolidation set the longest per-PR pipelines
-  # (last 7 green runs 15.5-26.2 min serial; CI xunit sum ~788 s; heaviest single test 39.3 s --
-  # D-21). Timings recaptured by `python scripts/ci/capture_shard_timings.py (retired 2026-12-28) --module consolidation
-  # --run-id landing-5510-consolidation-split --write` (1615 tests collected under
-  # `not performance and not stress`; 1609 passed, 0 skipped, 6 xfailed, 1 deselected by the
-  # marker; summed 507.3 s locally, exit 0), replacing the stale 782-entry list captured as `merge`
-  # before #3080/#5001 so positional pairing weights by measured time, not the uniform fallback.
-  # LPT-2 projection over the committed list: bins [253.7 s, 253.7 s], skew 0.00% (the heaviest
-  # single test, 17.5 s locally, cannot unbalance two ~254 s bins). CI translation: ~788 s / 2
-  # = ~394 s of tests per shard plus ~3 min setup/coverage = ~10 min per shard, against the NFR-006
-  # bound p90 <= 15 min per shard with the two shards within 25% of each other (measured later on
-  # the Mission PR's CI over >= 3 runs, `module-tests (consolidation shard 1/2)` and `(... 2/2)`;
-  # not a local claim). 3 shards were rejected (R3 3.6): unnecessary for the measured weight and
-  # more runner start-up overhead.
-  # The shard-timings recapture this note once described was retired (operator ruling 2026-12-28):
-  # shards are now balanced by test count.
-  shard_count: 2
+  # 3 shards on four workers: 3700-4700 s of tests in all, run one at a time (four full CI runs, 2026-12-29).
+  shard_count: 3
   # spec-kitty#5001 (terminus-merge-integrity): tests/terminus holds the real-CLI,
   # mock-free terminus reconciliation repros. The spine they exercise lives under
   # src/specify_cli/consolidation/** (reconciliation.py, executor.py, ref_advance via merge),
@@ -207,7 +193,8 @@ modules:
   - specify_cli.requirement_mapping
   - specify_cli.status_lanes
   tier: standard
-  shard_count: 2
+  # 1 shard on four workers: 940-1130 s of tests in all, run one at a time (four full CI runs, 2026-12-29).
+  shard_count: 1
 - module: lanes
   roots:
   - src/specify_cli/lanes/**
@@ -277,13 +264,8 @@ modules:
   test_dirs:
   - tests/upgrade
   - tests/readiness
-  # 4 shards: the module's ~840 tests run near-instant in pytest's measured
-  # "call" phase (module_test_durations sums to ~5s) but each carries heavy
-  # per-test fixture setup (project init / ensure_runtime) that the call-phase
-  # timings do not capture, so the SERIAL single-shard run overran the 30m job
-  # timeout. Splitting by test count keeps each serial shard well under budget;
-  # inter-shard skew stays 0% (the per-test call durations are near-uniform).
-  shard_count: 4
+  # 1 shard on four workers: 970-1060 s of tests in all, run one at a time (four full CI runs, 2026-12-29).
+  shard_count: 1
 - module: cli
   roots:
   - src/specify_cli/cli/**
@@ -317,15 +299,8 @@ modules:
   - specify_cli.template
   - specify_cli.workspace
   tier: standard
-  # shard_count=3 (#7788/#7790): adding tests/specify_cli/skills doubled the row's measured weight.
-  # Recaptured by `python scripts/ci/capture_shard_timings.py (retired 2026-12-28) --module cli --run-id
-  # local-7853-cli-skills --part <dir> --part-output <file>` for tests/cli, tests/init and
-  # tests/specify_cli/skills, then `--from-parts ... --write`: 2055 tests, 857.2 s serial locally (tests/cli
-  # 292.0 s, tests/init 137.1 s, tests/specify_cli/skills 428.1 s). LPT-3 bins [285.7 s x 3], skew 0.00%.
-  # Two shards would carry ~429 s each locally, about 11 min of tests per shard on CI at the
-  # consolidation row's measured CI/local ratio (~1.55) plus ~3 min setup, too close to the NFR-006
-  # 15 min per-shard bound; three keep each near 10 min.
-  shard_count: 3
+  # 1 shard on four workers: 560-780 s of tests in all, run one at a time (four full CI runs, 2026-12-29).
+  shard_count: 1
   # #7235: tests/init promoted from out_of_matrix_test_dirs (no lane reached it, so three
   # stale cases sat red on main unnoticed). It exercises cli/commands/init.py; ~146 s serial
   # (127 tests), about +75 s per shard. An explicit test_dirs list replaces the tests/cli
@@ -385,11 +360,8 @@ modules:
   - specify_cli.validators
   - specify_cli.workspace
   tier: standard
-  # 3 shards: ~1173 tests at ~1.2s wall each (CliRunner + ensure_runtime
-  # overhead the measured call-phase timings undercount) → ~23m SERIAL, which
-  # brushed the 30m job timeout. Three serial shards land each near ~8m;
-  # inter-shard skew stays 0% under LPT of the near-uniform per-test durations.
-  shard_count: 3
+  # 1 shard on four workers: 210-270 s of tests in all, run one at a time (four full CI runs, 2026-12-29).
+  shard_count: 1
   # ci-coverage-honesty-01M3CZVN (WP02 T007/FR-004): promoted the row's OWN-ROOT
   # secondary tree tests/specify_cli/agent_utils (import census confirms
   # specify_cli.agent_utils.status) into per-PR execution -- the #4732
@@ -474,15 +446,8 @@ modules:
   - specify_cli.version_utils
   - specify_cli.workspace
   tier: standard
-  # shard_count=3 kept (#7846; the tests/specify_cli/orchestrator_api tree it was recaptured with is
-  # gone since #8569, so each shard now carries less than the figures below): recaptured by
-  # `python scripts/ci/capture_shard_timings.py (retired 2026-12-28) --module execution_context --run-id
-  # local-7846-execution-context --part <dir> --part-output <file>` for each test_dirs entry, then
-  # `--from-parts ... --write`: 7037 tests, 1223.4 s serial locally (the new tree 239 tests, 121.0 s).
-  # LPT-3 bins [407.8 s x 3], skew 0.00%. The CI-runner capture of the same row before this change
-  # (#7850) was 709.1 s for 6797 tests, so the added tree is ~78 s of CI time (121.0 x 709.1 / 1102.4) and each shard carries
-  # ~260 s of tests, well inside the NFR-006 15 min per-shard bound; a fourth shard buys nothing.
-  shard_count: 3
+  # 2 shards on four workers: 2200-2620 s of tests in all, run one at a time (four full CI runs, 2026-12-29).
+  shard_count: 2
   # AGGREGATE module: no single tests/<module> mirror exists for
   # "execution_context" -- the roots above are covered by these real
   # directories instead (verified to exist and collect >0 tests, WP09 landing
@@ -574,7 +539,8 @@ modules:
   - specify_cli.version_utils
   - specify_cli.workspace
   tier: standard
-  shard_count: 5
+  # 2 shards on four workers: 1480-1620 s of tests in all, run one at a time (four full CI runs, 2026-12-29).
+  shard_count: 2
   # AGGREGATE module: no single tests/<module> mirror exists for "core_misc"
   # -- the roots above are covered by these real directories instead
   # (verified to exist and collect >0 tests, WP09 landing fold). Both
