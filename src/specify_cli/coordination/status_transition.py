@@ -14,7 +14,7 @@ single validation/build authority (decision Q4,
 inner-state) own only what a shell owns: the transaction acquire (L1), the
 in-lock from-lane derivation, the append, and the fan-out timing (deferred
 behind the commit). The doors run a move's asset guards before they acquire the
-transaction (``status.emit._asset_guard_verdicts``; FR-006, research R-5), so a slow
+transaction (``status.emit._decide_before_the_lock``; FR-006, research R-5), so a slow
 guard holds no lock; the in-lock pipeline re-checks the state they were run from and
 refuses a move whose state moved (``GUARD_STATE_MOVED``), with no retry. ``MissionStatus`` (``status/aggregate.py``) composes the
 single door and is the intended domain facade for callers; it is not the
@@ -1692,8 +1692,9 @@ def emit_status_transition_transactional(
     # Asset guards run before the transaction's lock (FR-006, research R-5); the pipeline
     # re-checks the held state in-lock and refuses a move whose state moved meanwhile.
     # FR-017: before the lock and before any guard runs; the held state is read from this door's own surface.
-    decisions = _emit._decide_authority([request], read_dir=identity.feature_dir, owned=identity.owned, held=_held_lane(request), repo_root=identity.repo_root)
-    asset_verdicts = _emit._asset_guard_verdicts([request], read_dir=identity.feature_dir, owned=identity.owned, held=_held_lane(request))
+    decisions, asset_verdicts = _emit._decide_before_the_lock(
+        [request], read_dir=identity.feature_dir, owned=identity.owned, held=_held_lane(request), repo_root=identity.repo_root
+    )
     with (
         _emit._actions_until_recorded() as performed,
         _acquire_status_transaction(
@@ -1994,9 +1995,10 @@ def emit_status_transition_batch_transactional(
         )
 
     # FR-017: before the lock and before any guard runs; the held state is read from this door's own surface.
-    decisions = _emit._decide_authority(requests, read_dir=identity.feature_dir, owned=identity.owned, held=_held_lane(first), repo_root=identity.repo_root)
-    # Asset guards run before the lock (FR-006, research R-5).
-    asset_verdicts = _emit._asset_guard_verdicts(requests, read_dir=identity.feature_dir, owned=identity.owned, held=_held_lane(first))
+    # Asset guards run before the lock too (FR-006, research R-5).
+    decisions, asset_verdicts = _emit._decide_before_the_lock(
+        requests, read_dir=identity.feature_dir, owned=identity.owned, held=_held_lane(first), repo_root=identity.repo_root
+    )
     with (
         _emit._actions_until_recorded() as performed,
         _acquire_status_transaction(

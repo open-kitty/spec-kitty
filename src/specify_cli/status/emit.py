@@ -502,9 +502,39 @@ def resolve_work_package_lifecycle(planning_feature_dir: Path, *, owned: OwnedCh
     return lifecycle
 
 
+def _decide_before_the_lock(
+    requests: Sequence[TransitionRequest],
+    *,
+    read_dir: Path,
+    owned: OwnedCheckout | None = None,
+    held: Callable[[], str] | None = None,
+    repo_root: Path | None = None,
+) -> tuple[tuple[authority.AuthorityDecision, ...], AssetGuardVerdicts | None]:
+    """What a door decides before it acquires its lock: the authority of the moves first, then their asset guards.
+
+    Both are decided from one read of the Mission's recorded definition. The shell reads
+    the definition again under its lock (:func:`resolve_work_package_lifecycle`): that read
+    decides the move, and refuses a record that cannot be read or no longer matches its
+    fingerprint, so a record that cannot be read here is ``None``, never a refusal.
+    """
+    mission_dir = _primary_planning_dir(read_dir, owned=owned)
+    definition = _recorded_definition_or_none(mission_dir)
+    decisions = _decide_authority(
+        requests,
+        lifecycle=definition.lifecycle if definition is not None else None,
+        read_dir=read_dir,
+        held=held,
+        repo_root=repo_root,
+    )
+    verdicts = _asset_guard_verdicts(requests, definition=definition, mission_dir=mission_dir, read_dir=read_dir, owned=owned, held=held)
+    return decisions, verdicts
+
+
 def _asset_guard_verdicts(
     requests: Sequence[TransitionRequest],
     *,
+    definition: MissionDefinition | None,
+    mission_dir: Path,
     read_dir: Path,
     owned: OwnedCheckout | None = None,
     held: Callable[[], str] | None = None,
@@ -517,8 +547,9 @@ def _asset_guard_verdicts(
     (``GUARD_STATE_MOVED``) when it moved meanwhile: no guard is re-run and nothing is
     retried. Forced members run nothing (force bypasses guards, as it always has).
 
-    *read_dir* is the Mission directory the door already resolved (the guard resolves
-    no surface of its own). ``held`` reads the state the Work Package holds now from the
+    *definition* is the Mission's recorded definition, read from *mission_dir*. *read_dir*
+    is the Mission directory the door already resolved (the guard resolves no surface of
+    its own). ``held`` reads the state the Work Package holds now from the
     door's own status surface (a transactional door's coordination branch); without it
     *read_dir* is read.
 
@@ -530,9 +561,8 @@ def _asset_guard_verdicts(
     first = requests[0] if requests else None
     if first is None or first.wp_id is None:
         return None
-    mission_dir = _primary_planning_dir(read_dir, owned=owned)
-    definition = _asset_guarded_definition(mission_dir)
-    if definition is None:
+    lifecycle = definition.lifecycle if definition is not None else None
+    if lifecycle is None or not any(guard.asset is not None for guard in lifecycle.guards.values()):
         return None
     wp_id = first.wp_id
     held_now = held if held is not None else lambda: str(_derive_from_lane(read_dir, wp_id))
@@ -566,8 +596,8 @@ def _asset_guard_verdicts(
 def _decide_authority(
     requests: Sequence[TransitionRequest],
     *,
+    lifecycle: RecordedLifecycle | None,
     read_dir: Path,
-    owned: OwnedCheckout | None = None,
     held: Callable[[], str] | None = None,
     repo_root: Path | None = None,
 ) -> tuple[authority.AuthorityDecision, ...]:
@@ -596,7 +626,7 @@ def _decide_authority(
     step = authority.pending_step_requirement()
     wp_id = first.wp_id
     held_now = held if held is not None else lambda: str(_derive_from_lane(read_dir, wp_id))
-    requirements = ([step] if step is not None else []) + _edge_authority_requirements(requests, read_dir, held_now, owned)
+    requirements = ([step] if step is not None else []) + _edge_authority_requirements(requests, lifecycle, held_now)
     if not requirements:
         return ()
     project_root = repo_root or _repo_root_for_lane_head(read_dir, first.repo_root) or read_dir
@@ -607,10 +637,9 @@ def _decide_authority(
 
 
 def _edge_authority_requirements(
-    requests: Sequence[TransitionRequest], read_dir: Path, held: Callable[[], str], owned: OwnedCheckout | None
+    requests: Sequence[TransitionRequest], lifecycle: RecordedLifecycle | None, held: Callable[[], str]
 ) -> list[authority.AuthorityRequirement]:
     """The ``authority`` each requested edge declares, the edges chained from the state ``held`` reads."""
-    lifecycle = _recorded_lifecycle_or_none(_primary_planning_dir(read_dir, owned=owned))
     if lifecycle is None or not any(edge.authority for edge in lifecycle.edges.values()):
         return []
     try:
@@ -629,15 +658,15 @@ def _edge_authority_requirements(
     return requirements
 
 
-def _recorded_lifecycle_or_none(mission_dir: Path) -> RecordedLifecycle | None:
-    """The recorded definition's lifecycle; ``None`` when it records none or cannot be read here (the in-lock read refuses that by name)."""
+def _recorded_definition_or_none(mission_dir: Path) -> MissionDefinition | None:
+    """The Mission's recorded definition; ``None`` when it records none or cannot be read here (the in-lock read refuses that by name)."""
     from runtime.next.mission_definition import MissionDefinitionError, frozen_definition  # noqa: PLC0415
 
     try:
-        definition = frozen_definition(mission_dir)
+        definition: MissionDefinition | None = frozen_definition(mission_dir)
     except (MissionDefinitionError, OSError):
         return None
-    return definition.lifecycle if definition is not None else None
+    return definition
 
 
 def _perform_edge_actions(
@@ -711,30 +740,6 @@ def _actions_until_recorded() -> Iterator[list[StatusEvent]]:
     except BaseException as exc:
         _note_unrecorded(exc, performed)
         raise
-
-
-def _recorded_definition_or_none(mission_dir: Path) -> MissionDefinition | None:
-    """The Mission's recorded copy; ``None`` when it records none or it cannot be read here."""
-    from runtime.next.mission_definition import MissionDefinitionError, frozen_definition  # noqa: PLC0415
-
-    try:
-        return frozen_definition(mission_dir)
-    except (MissionDefinitionError, OSError):
-        return None
-
-
-def _asset_guarded_definition(mission_dir: Path) -> MissionDefinition | None:
-    """The Mission's recorded definition when its lifecycle names an asset guard; ``None`` otherwise or when unreadable."""
-    from runtime.next.mission_definition import MissionDefinitionError, frozen_definition  # noqa: PLC0415
-
-    try:
-        definition = frozen_definition(mission_dir)
-    except (MissionDefinitionError, OSError):
-        return None
-    lifecycle = definition.lifecycle if definition is not None else None
-    if lifecycle is None or not any(guard.asset is not None for guard in lifecycle.guards.values()):
-        return None
-    return definition
 
 
 def _resolved_workspace(repo_root: Path | None, request: TransitionRequest, owned: OwnedCheckout | None) -> Path | None:
@@ -1250,9 +1255,8 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
     # Step 1: acquire. The lock is keyed on ``mission_lock_key`` (FR-004): colliding
     # slugs no longer over-serialize, and the primary and coordination directories of
     # one Mission take one lock file, the one ``BookkeepingTransaction`` takes.
-    # Asset guards run here, before the lock (FR-006, research R-5); the pipeline re-checks the held state.
-    decisions = _decide_authority([request], read_dir=canonical_feature_dir, owned=request.owned)  # before the lock and before any guard runs (FR-017)
-    asset_verdicts = _asset_guard_verdicts([request], read_dir=canonical_feature_dir, owned=request.owned)
+    # Authority (FR-017) and then the asset guards (FR-006, research R-5) are decided here, before the lock; the pipeline re-checks the held state.
+    decisions, asset_verdicts = _decide_before_the_lock([request], read_dir=canonical_feature_dir, owned=request.owned)
     lock_root = _feature_status_lock_root(canonical_feature_dir, request.repo_root)
     with feature_status_lock(lock_root, mission_lock_key(canonical_feature_dir, repo_root=lock_root)):
         # T023: mission_id (ULID) from meta.json is the canonical machine-facing
@@ -1435,8 +1439,8 @@ def emit_status_transition_batch(
     for request in requests:
         _check_batch_request_identity(request, feature_dir=feature_dir, mission_slug=mission_slug, wp_id=wp_id)
 
-    decisions = _decide_authority(requests, read_dir=feature_dir, owned=requests[0].owned)  # before the lock and before any guard runs (FR-017)
-    asset_verdicts = _asset_guard_verdicts(requests, read_dir=feature_dir, owned=requests[0].owned)  # before the lock (FR-006, research R-5)
+    # Authority (FR-017), then the asset guards (FR-006, research R-5), before the lock.
+    decisions, asset_verdicts = _decide_before_the_lock(requests, read_dir=feature_dir, owned=requests[0].owned)
     lock_root = _feature_status_lock_root(feature_dir, requests[0].repo_root)
     with feature_status_lock(lock_root, mission_lock_key(feature_dir, repo_root=lock_root)):
         mission_id = _load_mission_id(feature_dir)

@@ -453,12 +453,19 @@ def definition_file(directory: Path) -> Path:
     return found[0]
 
 
+def _parse_yaml(text: str) -> Any:
+    """The YAML document in ``text``, through libyaml where PyYAML was built with it: a definition is read on every status write."""
+    if yaml.__with_libyaml__:
+        return yaml.load(text, Loader=yaml.CSafeLoader)
+    return yaml.safe_load(text)
+
+
 def load_mission_definition(directory: Path) -> MissionDefinition:
     """Read and validate the one mission-type definition in ``directory``."""
     root = directory.resolve()
     path = definition_file(root)
     try:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+        raw = _parse_yaml(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
         raise MissionDefinitionMalformedError(f"{path} cannot be read: {exc}") from exc
     reader = _Reader(root, path)
@@ -529,7 +536,7 @@ class _Reader:
         """The YAML document at ``relative``, read through :meth:`file` so it is recorded and digested."""
         path = self.file(relative, where)
         try:
-            return yaml.safe_load(path.read_text(encoding="utf-8"))
+            return _parse_yaml(path.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
             raise MissionDefinitionMalformedError(f"{self.path.name}: {where}: {relative} cannot be read: {exc}") from exc
 
@@ -941,7 +948,7 @@ def frozen_definition(feature_dir: Path, *, verify: bool = True) -> MissionDefin
         return None
     definition = load_mission_definition(directory)
     try:
-        recorded = yaml.safe_load((directory / PROVENANCE_FILE).read_text(encoding="utf-8"))
+        recorded = _parse_yaml((directory / PROVENANCE_FILE).read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError):
         recorded = None
     recorded = recorded if isinstance(recorded, dict) else {}
@@ -1277,7 +1284,7 @@ def _pack_references(definition: Path, pack_root: Path, lifecycles_dirname: str,
 
 def _lenient_yaml(path: Path) -> Mapping[str, Any]:
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        data = _parse_yaml(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, yaml.YAMLError):
         return {}
     return data if isinstance(data, Mapping) else {}
