@@ -56,7 +56,7 @@ class ValidationResult:
         return len(self.errors) == 0
 
 
-def validate_event_schema(event: dict, lifecycle: RecordedLifecycle | None = None) -> list[str]:
+def validate_event_schema(event: dict) -> list[str]:
     """Validate a single event dict against the StatusEvent schema.
 
     Checks:
@@ -70,10 +70,8 @@ def validate_event_schema(event: dict, lifecycle: RecordedLifecycle | None = Non
     - If force=True, reason must be non-empty string
     - If the edge is in ``wp_state.REVIEW_REF_REQUIRED_EDGES`` (``for_review``,
       ``in_review`` and ``approved`` into ``in_progress``), review_ref must be
-      present and non-blank, with the writer's one exception
-      (``wp_state.integrity_refusal``): a forced move across an edge ``lifecycle``,
-      the Mission's recorded lifecycle, declares needs none (#6514, #6955, #7080).
-      Without a ``lifecycle`` no edge is known to be declared.
+      present and non-blank, forced or not, as the Events contract requires. The
+      write path records one on every such row (#6514, #6955, #7080).
 
     Extra unknown fields are NOT flagged (forward-compatible).
     """
@@ -132,18 +130,13 @@ def validate_event_schema(event: dict, lifecycle: RecordedLifecycle | None = Non
     if event.get("force") is True and not event.get("reason"):
         findings.append(f"Event {event_id}: force=true without reason")
 
-    # Review ref check, on the edges ``wp_state.REVIEW_REF_REQUIRED_EDGES`` owns. The writer
-    # accepts a forced move across a declared edge without one, so the auditor does too:
-    # a row Core itself accepted must not fail validation for good.
+    # Review ref check, on the edges ``wp_state.REVIEW_REF_REQUIRED_EDGES`` owns: the
+    # Events contract requires one on them, forced or not.
     source, target = event.get("from_lane"), event.get("to_lane")
-    if requires_review_ref(source, target) and not has_review_ref(event.get("review_ref")) and not _forced_across_declared_edge(event, lifecycle):
+    if requires_review_ref(source, target) and not has_review_ref(event.get("review_ref")):
         findings.append(f"Event {event_id}: {source}->{target} without review_ref")
 
     return findings
-
-
-def _forced_across_declared_edge(event: dict, lifecycle: RecordedLifecycle | None) -> bool:
-    return event.get("force") is True and lifecycle is not None and lifecycle_allows_edge(lifecycle, str(event.get("from_lane")), str(event.get("to_lane")))
 
 
 def validate_transition_legality(events: list[dict], lifecycle: RecordedLifecycle) -> list[str]:

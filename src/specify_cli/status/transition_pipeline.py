@@ -61,7 +61,7 @@ from specify_cli.core.subtask_rows import SubtaskRosterMissingError
 
 from .guards.context import pre_review_verdict
 from .transitions import attestation_marker, edge_guarded_by, resolve_lane_alias, validate_transition
-from .wp_state import annotate
+from .wp_state import annotate, has_review_ref, requires_review_ref
 
 if TYPE_CHECKING:
     from mission_runtime import OwnedCheckout
@@ -285,8 +285,8 @@ def _stamped_policy_metadata(
 _VERDICT_GATED_LANES: frozenset[str] = frozenset({Lane.IN_REVIEW, Lane.APPROVED})
 
 
-def _wire_review_ref(request: TransitionRequest) -> str | None:
-    """The pointer this transition should record: the caller's, else the structured one (#7080).
+def _wire_review_ref(request: TransitionRequest, from_lane: str, to_lane: str) -> str | None:
+    """The pointer this transition should record: the caller's, else the structured one (#7080), else a forced rewind's marker.
 
     ``move-task`` has threaded ``review_result.reference`` onto the wire since #3307
     (``tasks_transition_core.build_transition_plan``); the generic emit doors -- ``agent
@@ -303,17 +303,28 @@ def _wire_review_ref(request: TransitionRequest) -> str | None:
     ``review_ref == review_result.reference`` consistency rule still applies to it; a
     forced move skips the guards), and a blank or non-string structured reference is
     not a pointer (``has_review_ref``'s definition), so the requirement stays unsatisfied.
+
+    Force bridges the ``review-ref`` guard, but the Events contract still calls a pointerless
+    row on a ``REVIEW_REF_REQUIRED_EDGES`` edge invalid (#6514). So a forced rewind that cites
+    no review records the operator-rewind marker; a ``migration:`` actor is no operator and is
+    left alone.
     """
     # Annotated local, same reason as ``_stamped_policy_metadata``: with this repo's
     # ``follow_imports = "skip"`` a narrow-file ``mypy --strict`` sees
     # ``TransitionRequest.review_ref`` as ``Any``, so returning it verbatim trips
     # ``no-any-return``. The annotation re-asserts the field's already-declared type.
     request_review_ref: str | None = request.review_ref
-    if request_review_ref is not None:
+    if request_review_ref is not None and (has_review_ref(request_review_ref) or not request.force):
         return request_review_ref
     reference = getattr(request.review_result, "reference", None)
     if isinstance(reference, str) and reference.strip():
         return reference
+    if request.force and requires_review_ref(from_lane, to_lane) and not is_migration_actor(request.actor):
+        # Function-local: ``review.cycle`` imports the status package.
+        from specify_cli.review.cycle import OPERATOR_REWIND_SENTINEL  # noqa: PLC0415
+
+        marker: str = OPERATOR_REWIND_SENTINEL
+        return marker
     return None
 
 
@@ -500,7 +511,7 @@ def prepare_transition(
     # guard passes (C-004 fail-open, decision Q8). The pointer is derived ONCE
     # here and used for both the guard and the recorded event, so the two can
     # never disagree (#7080).
-    review_ref = _wire_review_ref(request)
+    review_ref = _wire_review_ref(request, from_lane, resolved_lane)
     ok, error_msg = validate_transition(
         from_lane,
         resolved_lane,

@@ -885,7 +885,7 @@ def _collect_status_validation_findings(feature_dir: Path, result: Any) -> bool:
         # A log with no Work Package transition needs no lifecycle: a Mission without Work Packages is clean.
         lifecycle = _recorded_lifecycle_or_finding(feature_dir, result) if status_events else None
         for event in status_events:
-            result.errors.extend(validate_event_schema(event, lifecycle))
+            result.errors.extend(validate_event_schema(event))
 
         if lifecycle is not None:
             result.errors.extend(validate_transition_legality(status_events, lifecycle))

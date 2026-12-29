@@ -500,8 +500,8 @@ def integrity_refusal(source: Lane, target: Lane, ctx: TransitionInputs) -> str 
     2. **Force needs an actor and a reason** (:func:`_check_force`).
     3. **An unforced move on a ``REVIEW_REF_REQUIRED_EDGES`` edge cites its review feedback**
        (:func:`has_review_ref`); a ``migration:`` actor is exempt. Force bridges a declared
-       edge's guards, the authored ``review-ref`` guard included, so Core re-imposes no
-       review_ref there; an undeclared edge is refused forced or not (FR-009).
+       edge's guards, the authored ``review-ref`` guard included, and the pipeline records
+       the operator-rewind marker on it (``transition_pipeline._wire_review_ref``); an undeclared edge is refused forced or not (FR-009).
     4. **Every unforced exit from ``in_review``** carries a ``review_result``
        (:func:`_check_review_result`) **consistent** with the evidence and the
        ``review_ref`` (:func:`_check_review_result_consistency`).

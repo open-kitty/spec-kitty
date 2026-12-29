@@ -3,8 +3,8 @@
 #6514: a forced ``for_review -> in_progress`` once appended a row with ``review_ref: null``
 that ``agent status validate`` then refused for good. The requirement is Core's integrity check
 on an unforced rewind (``status.wp_state.integrity_refusal``). A forced one bridges the authored
-``review-ref`` guard of its declared edge (Operator ruling, 26 Dec 2026), which the auditor
-accepts too, and no force crosses an undeclared edge (FR-009,
+``review-ref`` guard of its declared edge (Operator ruling, 26 Dec 2026) and records the
+operator-rewind marker, because the Events contract requires a pointer forced or not. No force crosses an undeclared edge (FR-009,
 ``tests/status/test_recorded_lifecycle_legality.py``).
 """
 
@@ -15,6 +15,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from spec_kitty_events import StatusTransitionPayload
+from spec_kitty_events import validate_transition as validate_wire_transition
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.status import app
@@ -134,7 +136,7 @@ def repo_in_gated_lane(request: pytest.FixtureRequest, tmp_path: Path) -> tuple[
 @pytest.mark.regression
 def test_a_forced_gated_rewind_on_a_declared_edge_yields_to_its_authored_guard(repo_in_gated_lane: tuple[Path, str]) -> None:
     """The lifecycle declares ``-> in_progress`` from this lane under its ``review-ref`` guard: force bridges that guard,
-    and Core re-imposes no review_ref of its own, at the write or in ``agent status validate``."""
+    and the row records the operator-rewind marker, so the Events contract and ``agent status validate`` accept it."""
     repo, lane = repo_in_gated_lane
     feature_dir = repo / "kitty-specs" / _MISSION_SLUG
     rows_before = len(_rows(feature_dir))
@@ -145,7 +147,11 @@ def test_a_forced_gated_rewind_on_a_declared_edge_yields_to_its_authored_guard(r
     assert len(_rows(feature_dir)) == rows_before + 1
     appended = _lane_rows(_rows(feature_dir))[-1]
     assert (appended["from_lane"], appended["to_lane"], appended["force"]) == (lane, "in_progress", True)
-    assert not appended.get("review_ref")
+    assert appended["review_ref"] == "force-override"
+    contract = validate_wire_transition(
+        StatusTransitionPayload.model_validate({key: appended[key] for key in StatusTransitionPayload.model_fields if key in appended})
+    )
+    assert contract.valid, contract.violations
     payload = json.loads(_invoke(repo, ["validate", "--mission", _MISSION_SLUG, "--json"]).stdout)
     assert payload["errors"] == [], payload
 
