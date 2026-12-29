@@ -83,7 +83,7 @@ class _ApiException(Exception):
 class _Service:
     """What the fake service answers; each field is one read."""
 
-    contract: str = "0.2.0-rc.12"
+    contract: str = "0.2.0-rc.13"
     context: _Context | Exception = field(default_factory=lambda: _Context([_Item("DIRECTIVE_010"), _Item("tdd", kind="tactic", enforcement=None)]))
     mission_type_state: _State = _State.ACTIVE
     #: The revision each successive list read answers at; the last one repeats.
@@ -187,7 +187,7 @@ def _guard_entry(source_kind: str = "mission_type") -> Any:
     )
 
 
-def _client_module(service: _Service, version: str = "0.2.0rc12") -> types.ModuleType:
+def _client_module(service: _Service, version: str = "0.2.0rc13") -> types.ModuleType:
     module = types.ModuleType("openkitty_charter_client")
     module.__version__ = version  # type: ignore[attr-defined]
     module.exceptions = types.SimpleNamespace(ApiException=_ApiException)  # type: ignore[attr-defined]
@@ -266,7 +266,7 @@ def established(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> gp.Establish
     return gp.Established(pointer=gp.Pointer(activation_id="proj", revision="r1", on_unavailable="report"))
 
 
-def _install(monkeypatch: pytest.MonkeyPatch, service: _Service, version: str = "0.2.0rc12") -> None:
+def _install(monkeypatch: pytest.MonkeyPatch, service: _Service, version: str = "0.2.0rc13") -> None:
     monkeypatch.setitem(sys.modules, "openkitty_charter_client", _client_module(service, version))
 
 
@@ -379,7 +379,7 @@ def test_a_service_on_another_contract_is_not_read(established: gp.Established, 
     assert guidance.code is gp.UnavailableCode.CONTRACT_MISMATCH
 
 
-@pytest.mark.parametrize("served", ["0.2.0-rc.11", "0.2.0-rc.13"])
+@pytest.mark.parametrize("served", ["0.2.0-rc.12", "0.2.0-rc.14"])
 def test_another_prerelease_contract_on_the_same_minor_is_not_read(established: gp.Established, monkeypatch: pytest.MonkeyPatch, served: str) -> None:
     # A contract prerelease can add or retire fields (rc.7 added requirementKinds and retired excluding;
     # rc.8 retired PackRegistration.level; rc.9 retired level from the reads);
@@ -391,11 +391,11 @@ def test_another_prerelease_contract_on_the_same_minor_is_not_read(established: 
     assert isinstance(guidance, gp.Unavailable)
     assert guidance.code is gp.UnavailableCode.CONTRACT_MISMATCH
     assert served in guidance.detail
-    assert "0.2.0rc12" in guidance.detail
+    assert "0.2.0rc13" in guidance.detail
 
 
 def test_the_contract_the_client_was_generated_for_is_read(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
-    _install(monkeypatch, _Service(contract="0.2.0-rc.12"))
+    _install(monkeypatch, _Service(contract="0.2.0-rc.13"))
 
     guidance = cp.consult(established, mission_type="software-dev", action="implement")
 
