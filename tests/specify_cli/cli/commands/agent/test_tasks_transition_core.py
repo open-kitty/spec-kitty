@@ -1550,6 +1550,16 @@ def test_exit_from_done_is_refused_forced_or_not(target: str, force: bool) -> No
     assert "is not an edge of this Mission's lifecycle" in outcome.error
     assert "Moves from 'done': none." in outcome.error
     assert "--force" not in outcome.error  # force would be refused too
+    assert outcome.diagnostic == {
+        "result": "error",
+        "code": "invalid_transition",
+        "error": outcome.error,
+        "current_lane": "done",
+        "requested_lane": "in_progress" if target == "doing" else target,
+        "verdict_durably_persisted": False,
+        "evidence_ref": None,
+        "destination_ref": None,
+    }
 
 
 @pytest.mark.parametrize("force", [False, True])

@@ -107,6 +107,7 @@ from specify_cli.cli.commands.agent.tasks_transition_core import (
     _is_approved_reopen,
     arbiter_persist_signal,
     guards_not_evaluated,
+    invalid_transition_diagnostic,
     is_review_rejection_edge,
 )
 from specify_cli.cli.commands.agent.tasks_verdict_persistence import (
@@ -2289,26 +2290,16 @@ def _do_move_task(args: _MoveTaskArgs, *, ports: TasksPorts | None = None) -> No
 def _transition_error_diagnostic(error: TransitionError, st: _MoveTaskState) -> dict[str, object]:
     """The ``--json`` refusal of a move the status pipeline refused.
 
-    ``code`` is ``invalid_transition`` for every such refusal, as consumers branch on it.
-    ``codes`` (additive) lists the codes the refusal names, when it leads with any: an asset
-    guard's ``GUARD_FAILED`` / ``GUARD_UNAVAILABLE`` / ``GUARD_UNAUTHORISED`` (FR-006),
-    ``GUARD_STATE_MOVED``, or the code of an unreadable recorded definition.
+    Its ``codes`` are those the refusal leads with: an asset guard's ``GUARD_FAILED`` /
+    ``GUARD_UNAVAILABLE`` / ``GUARD_UNAUTHORISED`` (FR-006), ``GUARD_STATE_MOVED``, or the
+    code of an unreadable recorded definition.
     """
-    current_lane = st.authoritative_lane_at_emit or st.old_lane
-    codes = _transition_refusal_codes(str(error))
-    diagnostic: dict[str, object] = {
-        "result": "error",
-        "code": "invalid_transition",
-        "error": str(error),
-        "current_lane": current_lane.value,
-        "requested_lane": (st.canonical_lane or resolve_lane_alias(str(st.target_lane))),
-        "verdict_durably_persisted": False,
-        "evidence_ref": None,
-        "destination_ref": None,
-    }
-    if codes:
-        diagnostic["codes"] = list(codes)
-    return diagnostic
+    return invalid_transition_diagnostic(
+        str(error),
+        current_lane=(st.authoritative_lane_at_emit or st.old_lane).value,
+        requested_lane=st.canonical_lane or resolve_lane_alias(str(st.target_lane)),
+        codes=_transition_refusal_codes(str(error)),
+    )
 
 
 _LEADING_CODES = re.compile(r"\[([A-Z][A-Z0-9_]*(?:, [A-Z][A-Z0-9_]*)*)\]")

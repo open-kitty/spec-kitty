@@ -828,6 +828,32 @@ def _guard_planned_rollback(req: MoveTaskRequest) -> RefuseExit1 | None:
     return None
 
 
+def invalid_transition_diagnostic(error: str, *, current_lane: str, requested_lane: str, codes: tuple[str, ...] = ()) -> dict[str, object]:
+    """The ``--json`` payload of a move the lifecycle or the status pipeline refused, before anything was recorded.
+
+    ``code`` is ``invalid_transition`` for every such refusal, as consumers branch on it.
+    ``codes`` (additive) lists the codes the refusal names, when it names any.
+    """
+    diagnostic: dict[str, object] = {
+        "result": "error",
+        "code": "invalid_transition",
+        "error": error,
+        "current_lane": current_lane,
+        "requested_lane": requested_lane,
+        "verdict_durably_persisted": False,
+        "evidence_ref": None,
+        "destination_ref": None,
+    }
+    if codes:
+        diagnostic["codes"] = list(codes)
+    return diagnostic
+
+
+def _refuse_invalid_transition(req: MoveTaskRequest, error: str, *, codes: tuple[str, ...] = ()) -> RefuseExit1:
+    current, requested = resolve_lane_alias(req.old_lane), resolve_lane_alias(req.target_lane)
+    return RefuseExit1(error, diagnostic=invalid_transition_diagnostic(error, current_lane=current, requested_lane=requested, codes=codes))
+
+
 def _guard_lifecycle_edge(req: MoveTaskRequest) -> RefuseExit1 | None:
     """Refuse a move along an edge the Mission's recorded lifecycle does not declare (FR-003).
 
@@ -848,15 +874,18 @@ def _guard_lifecycle_edge(req: MoveTaskRequest) -> RefuseExit1 | None:
     for target in _planned_hops(req.old_lane, req.target_lane, force=req.force):
         if not lifecycle_allows_edge(lifecycle, source, target):
             onward = ", ".join(f"--to {edge_target}" for _edge_source, edge_target in lifecycle.edges_from(source)) or "none"
-            return RefuseExit1(
+            return _refuse_invalid_transition(
+                req,
                 f"Cannot move {req.task_id} from '{source}' to '{target}': {source} -> {target} is not an edge of this "
-                f"Mission's lifecycle {lifecycle.id!r} (recorded in its mission-type definition). Moves from '{source}': {onward}."
+                f"Mission's lifecycle {lifecycle.id!r} (recorded in its mission-type definition). Moves from '{source}': {onward}.",
             )
         if not req.force and not _is_backward_transition(source, target) and not _events_records_unforced(source, target):
-            return RefuseExit1(
+            return _refuse_invalid_transition(
+                req,
                 f"Cannot move {req.task_id} from '{source}' to '{target}': LIFECYCLE_NOT_RECORDABLE: the lifecycle "
                 f"{lifecycle.id!r} declares {source} -> {target}, but this Core's status log (Events 12) cannot record "
-                "that move unforced. Nothing was written."
+                "that move unforced. Nothing was written.",
+                codes=("LIFECYCLE_NOT_RECORDABLE",),
             )
         source = target
     return None

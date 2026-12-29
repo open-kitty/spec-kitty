@@ -27,6 +27,7 @@ A Mission recorded without a lifecycle makes no move at all: ``tests/next/test_a
 
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 from collections.abc import Callable
@@ -186,6 +187,20 @@ def test_an_edge_events_12_cannot_record_is_refused_at_the_move_and_writes_nothi
     assert refused.exit_code != 0
     assert "LIFECYCLE_NOT_RECORDABLE" in refused.stdout
     assert "blocked -> planned" in refused.stdout
+    args = [
+        "move-task",
+        "WP01",
+        "--to",
+        "planned",
+        "--mission",
+        _PARITY_MISSION_SLUG,
+        "--no-auto-commit",
+        "--review-feedback-file",
+        str(repo / "feedback.md"),
+        "--json",
+    ]
+    payload = json.loads(CliRunner().invoke(tasks.app, args).stdout)
+    assert (payload["code"], payload["codes"]) == ("invalid_transition", ["LIFECYCLE_NOT_RECORDABLE"])
     assert read_events(feature_dir) == events_before
 
 
