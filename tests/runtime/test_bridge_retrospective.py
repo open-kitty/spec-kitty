@@ -155,7 +155,6 @@ def test_classify_and_emit_failure_calls_emit_capture_failed_with_classified_fie
         captured.update(kwargs)
 
     retro._classify_and_emit_failure(
-        mission_id="mission-1",
         mission_slug="slug-1",
         repo_root=tmp_path,
         exc=FileNotFoundError("boom"),
@@ -164,7 +163,7 @@ def test_classify_and_emit_failure_calls_emit_capture_failed_with_classified_fie
         emit_capture_failed=_fake_emit_capture_failed,
     )
 
-    assert captured["mission_id"] == "mission-1"
+    assert captured["mission_slug"] == "slug-1"
     assert captured["failure_category"] == "missing_artifacts"
     assert captured["remediation_hint"] == "Check that the Mission directory exists under kitty-specs/ and that the handle names it."
     assert captured["policy_source"] == {"enabled": "charter.yaml"}
@@ -177,7 +176,6 @@ def test_classify_and_emit_failure_swallows_emit_failure(tmp_path: Path, caplog:
     # Must not raise -- the original exception (classified) already won; a
     # secondary emit failure is logged, never propagated.
     retro._classify_and_emit_failure(
-        mission_id="mission-1",
         mission_slug="slug-1",
         repo_root=tmp_path,
         exc=RuntimeError("original"),
@@ -206,7 +204,6 @@ def test_classify_and_emit_failure_observes_patch_on_seam_for_classify_and_hint(
 
     captured: dict[str, Any] = {}
     retro._classify_and_emit_failure(
-        mission_id="mission-1",
         mission_slug="slug-1",
         repo_root=tmp_path,
         exc=RuntimeError("boom"),
@@ -299,7 +296,7 @@ def test_run_retrospective_learning_capture_treats_a_callback_build_failure_like
     The best-effort capture runs after the run is already terminal; letting this
     raise turned a completed advance into a false ``blocked`` Decision. Like a
     failure inside the capture, it is also recorded as a ``RetrospectiveCaptureFailed``
-    event, so the mission's event log shows the capture was attempted and failed.
+    row, so the Mission's ledger shows the capture was attempted and failed.
     """
     from specify_cli.retrospective import lifecycle_events
 
@@ -326,7 +323,6 @@ def test_run_retrospective_learning_capture_treats_a_callback_build_failure_like
         _capture()
 
     assert len(emitted) == 1
-    assert emitted[0]["mission_id"] == "m"
     assert emitted[0]["mission_slug"] == "s"
     assert emitted[0]["failure_category"] == "generator_exception"
     assert emitted[0]["failure_message"] == "retrospective writer unavailable"
@@ -415,7 +411,7 @@ def test_facilitator_observes_patch_on_seam_for_classify_and_emit_failure(monkey
         callback(mission_id="mission-1", feature_dir=tmp_path, repo_root=tmp_path)
 
     assert len(classify_calls) == 1
-    assert classify_calls[0]["mission_id"] == "mission-1"
+    assert classify_calls[0]["mission_slug"] == "slug-1"
     assert isinstance(classify_calls[0]["exc"], FileNotFoundError)
 
 

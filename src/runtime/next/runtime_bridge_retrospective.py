@@ -188,7 +188,6 @@ def _build_retrospective_facilitator_callback(
 
     def _facilitator(
         *,
-        mission_id: str,
         feature_dir: Path,  # noqa: ARG001
         repo_root: Path,
         **_kwargs: Any,
@@ -212,7 +211,6 @@ def _build_retrospective_facilitator_callback(
             )
         except FileNotFoundError as exc:
             _classify_and_emit_failure(
-                mission_id=mission_id,
                 mission_slug=mission_slug,
                 repo_root=repo_root,
                 exc=exc,
@@ -224,7 +222,6 @@ def _build_retrospective_facilitator_callback(
 
         except Exception as exc:  # noqa: BLE001
             _classify_and_emit_failure(
-                mission_id=mission_id,
                 mission_slug=mission_slug,
                 repo_root=repo_root,
                 exc=exc,
@@ -246,7 +243,6 @@ def _build_retrospective_facilitator_callback(
             )
         except Exception as exc:  # noqa: BLE001
             _classify_and_emit_failure(
-                mission_id=mission_id,
                 mission_slug=mission_slug,
                 repo_root=repo_root,
                 exc=exc,
@@ -258,9 +254,9 @@ def _build_retrospective_facilitator_callback(
 
         # Step 4: Emit RetrospectiveCaptured lifecycle event.
         # Guard against emit failure after a successful record write — without
-        # this guard, an emit-side failure (event log corruption, disk full
-        # during JSONL append, etc.) leaves an orphan retrospective.yaml on
-        # disk with no corresponding RetrospectiveCaptured event in the log.
+        # this guard, an emit-side failure (a write the Events service refused
+        # or could not take) leaves an orphan retrospective.yaml on disk with
+        # no corresponding RetrospectiveCaptured row in the Mission's ledger.
         # That breaks the summary classifier (read on disk + absence of
         # Captured/Failed event → state misreported as "missing" or "failed").
         # Mission review (TOCTOU finding) caught this; we now downgrade to a
@@ -280,7 +276,6 @@ def _build_retrospective_facilitator_callback(
                 exc_info=exc,
             )
             _classify_and_emit_failure(
-                mission_id=mission_id,
                 mission_slug=mission_slug,
                 repo_root=repo_root,
                 exc=exc,
@@ -355,7 +350,6 @@ def _run_retrospective_learning_capture(
         # got built cannot, so the event is recorded here.
         _emit_build_failure(
             exc,
-            mission_id=mission_id,
             mission_slug=mission_slug,
             repo_root=repo_root,
             provenance_kind=resolved_provenance,
@@ -382,7 +376,6 @@ def _log_capture_failure(mission_slug: str, block_on_failure: bool) -> None:
 def _emit_build_failure(
     exc: Exception,
     *,
-    mission_id: str,
     mission_slug: str,
     repo_root: Path,
     provenance_kind: str,
@@ -396,7 +389,6 @@ def _emit_build_failure(
     from specify_cli.retrospective.lifecycle_events import emit_capture_failed
 
     _classify_and_emit_failure(
-        mission_id=mission_id,
         mission_slug=mission_slug,
         repo_root=repo_root,
         exc=exc,
@@ -433,7 +425,6 @@ def _remediation_hint(exc: Exception, source_map: dict[str, str]) -> str | None:
 
 def _classify_and_emit_failure(
     *,
-    mission_id: str,
     mission_slug: str,
     repo_root: Path,
     exc: Exception,
@@ -457,7 +448,6 @@ def _classify_and_emit_failure(
 
     try:
         emit_capture_failed(
-            mission_id=mission_id,
             mission_slug=mission_slug,
             repo_root=repo_root,
             failure_category=failure_category,
@@ -470,4 +460,4 @@ def _classify_and_emit_failure(
         )
     except Exception:  # noqa: BLE001
         # If emission itself fails, log but don't mask the original exception.
-        logger.warning("Failed to emit RetrospectureCaptureFailed event", exc_info=True)
+        logger.warning("Failed to record the RetrospectiveCaptureFailed row", exc_info=True)

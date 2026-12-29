@@ -159,20 +159,10 @@ def emit_retrospective_event(
     events_path = feature_dir / "status.events.jsonl"
     events_path.parent.mkdir(parents=True, exist_ok=True)
 
-    # fsm-write-path-integrity WP01 (FR-002, writer family 4): the append is
-    # atomic (``append_raw_rows_atomic``) AND serialized under the mission
-    # status lock keyed on ``feature_dir.name`` -- the same lock the transition
-    # shells and ``BookkeepingTransaction`` hold -- so it can never land inside
-    # a rollback-truncate window. The critical section is the append only; the
-    # ``materialize`` below takes its own (re-entrant) lock and stays outside.
-    # No ``nullcontext()`` degrade at this site (conscious choice): the lock
-    # root resolver never fails, so there is no "no root" case to skip for.
-    # It is hardened because a raw writer is still an unlocked writer (Q3).
-    from specify_cli.retrospective.lifecycle_events import retro_status_lock
+    # A fixture seeding an older log: one atomic append, no concurrent writer to serialize against.
     from specify_cli.status._unsafe import append_raw_rows_atomic
 
-    with retro_status_lock(feature_dir):
-        append_raw_rows_atomic(events_path, [dict(envelope)])
+    append_raw_rows_atomic(events_path, [dict(envelope)])
 
     logger.debug("Appended retrospective event %s (%s) to %s", event_id, event_name, events_path)
     try:

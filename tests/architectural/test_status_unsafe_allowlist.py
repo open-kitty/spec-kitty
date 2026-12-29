@@ -103,7 +103,7 @@ BASELINE: frozenset[str] = frozenset(
         # file adapter, the door the three transition shells share, entered.
         "specify_cli.events.event_bridge",
         # Family 4, specify_cli.retrospective.events, left src (core-consumes-only-01MA3P9W).
-        "specify_cli.retrospective.lifecycle_events",
+        # Family 5, specify_cli.retrospective.lifecycle_events, left: Events ledger rows (WP15).
         # The verdict-provenance and WP-status backfills left src with their `migrate` commands.
         # WP07 census addendum (family 8): the one deliberate growth since the
         # WP03 landing -- a writer the gate itself found, hardened the WP01 way.

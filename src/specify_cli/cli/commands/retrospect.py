@@ -21,27 +21,22 @@ from specify_cli.coordination.commit_outcome import (
     render_commit_outcome,
 )
 from specify_cli.coordination.commit_router import CommitRouterResult, commit_for_mission
-from specify_cli.coordination.coord_seed import CoordSeedForkRefused
 from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
-from specify_cli.coordination.surface_resolver import (
-    CoordinationBranchDeleted,
-    CoordinationWorktreeUnmaterialized,
-)
 from specify_cli.core.constants import KITTIFY_DIR, KITTY_SPECS_DIR, RETROSPECTIVE_FILENAME
 from specify_cli.core.utils import safe_is_dir
 from specify_cli.mission_metadata import load_meta_or_empty
 from specify_cli.missions._read_path_resolver import (
     candidate_feature_dir_for_mission,
 )
-from specify_cli.status import FeatureStatusLockTimeoutError
-import contextlib
+import functools
+from collections.abc import Callable
 import json
 import subprocess
 from dataclasses import dataclass
 from kernel.clock import UTC, datetime, now_utc, parse_iso, parse_stamp, timedelta
 from kernel.git import status_entries
 from pathlib import Path
-from typing import Annotated, Literal, NoReturn
+from typing import Annotated, Literal
 
 import typer
 from specify_cli.cli.console import console as _console
@@ -63,6 +58,7 @@ from specify_cli.git.protection_policy import ProtectionPolicy
 from specify_cli.retrospective.generator import generate_retrospective
 from specify_cli.retrospective.lifecycle_events import (
     Actor as RetrospectiveActor,
+    FailureCategory,
     emit_captured,
     emit_capture_failed,
     emit_skipped as _emit_retro_skipped,
@@ -74,12 +70,14 @@ from specify_cli.retrospective.schema import GenActor, GenProvenance, Provenance
 from specify_cli.retrospective.summary import (
     classify_mission_record,
     iter_mission_instance_dirs,
+    latest_retrospective_row,
     legacy_registry_record_dir,
 )
 from specify_cli.status import read_events
 from specify_cli.status import StatusEvent
 from specify_cli.status import read_status_events, resolve_status_read
 from specify_cli.status import TERMINAL_LANES
+from specify_cli.core.errors import StructuredError
 
 app = typer.Typer(
     name="retrospect",
@@ -120,6 +118,31 @@ def _canonical_record_path(repo_root: Path, mission_slug: str, mission_id: str =
     return record_path
 
 
+_CAPTURED_ROW = "RetrospectiveCaptured"
+
+
+def _record_row_best_effort(row_type: str, mission_slug: str, write: Callable[[], object]) -> None:
+    """Write one retrospective row, best effort: a row Core could not write is warned about on stderr, never raised.
+
+    The command's own result and exit code do not depend on the row. The warning names the refusal's
+    code (``MISSION_ROW_NO_MISSION_ID``, ``MISSION_ROW_NO_DEFINITION``, a ``StatusWriteRefused`` code, ...)
+    and its message, so a row that was not recorded is never silent.
+    """
+    try:
+        write()
+    except Exception as exc:
+        code = getattr(exc, "error_code", None) or type(exc).__name__
+        message = str(exc.args[0]) if exc.args else str(exc)
+        _err_console.print(
+            f"[yellow]Warning:[/yellow] no {row_type} row was recorded for mission {escape(mission_slug)!r} ({escape(str(code))}): {escape(message)}",
+            soft_wrap=True,
+        )
+
+
+class _CapturedRowRefused(Exception):
+    """The backfill wrote the record, but its RetrospectiveCaptured row was refused (a named :class:`StructuredError`)."""
+
+
 def _canonical_status_events(repo_root: Path, mission_slug: str) -> list[StatusEvent]:
     """Lane transitions of *mission_slug* from its declared status source (FR-005, #1735).
 
@@ -130,114 +153,14 @@ def _canonical_status_events(repo_root: Path, mission_slug: str) -> list[StatusE
     primary-checkout feature dir only when the door cannot find the Mission or its
     ``meta.json`` is malformed (a legacy Mission). An unreadable coordination ref raises
     ``StatusSurfaceRefUnreadable``: it is never read as an empty history (FR-004).
-
-    WP14 (FR-003, contracts/commit-outcome.md): every append/commit caller uses
-    :func:`_canonical_events_write_path` instead (retrospect/agent-retrospect event appends
-    are a writer family, not a read substitute).
     """
     try:
         surface = resolve_status_read(repo_root, mission_slug)
     except (FileNotFoundError, ValueError):
         feature_dir: Path = candidate_feature_dir_for_mission(repo_root, mission_slug)
         return list(read_events(feature_dir))
-    return read_status_events(surface)
-
-
-def _canonical_events_write_path(repo_root: Path, mission_slug: str) -> Path:
-    """Return the canonical ``status.events.jsonl`` WRITE path for *mission_slug*.
-
-    WP14 (FR-003, contracts/commit-outcome.md): every append/commit caller
-    writes through the write-location accessor (``write_dir``), never
-    through the read resolver's root-checkout fallback -- a coordination-
-    routed Mission's event log must never be appended to, or committed from,
-    the repository root checkout. ``write_dir`` raises its own named errors
-    (``COORDINATION_BRANCH_DELETED``, ``COORDINATION_WORKTREE_UNMATERIALIZED``,
-    ``COORD_SEED_FORK_REFUSED``) rather than falling back -- those surface as
-    the command's own actionable error (fail-closed).
-    """
-    from mission_runtime import MissionArtifactKind, placement_seam
-
-    return placement_seam(repo_root, mission_slug).write_dir(MissionArtifactKind.STATUS_STATE).path / "status.events.jsonl"
-
-
-# B1 (cycle 2 review): the four named ``write_dir`` refusals
-# (contracts/write-location-accessor.md "Errors" table) that
-# ``_canonical_events_write_path`` can raise. A PUBLISHED coordination
-# Mission's event-log append now resolves without raising these for the
-# torn-down-coordination-branch shape (the `plan.design.published-status-
-# state-write` ruling in ``mission_runtime.resolution``), but a genuine
-# refusal -- a non-PUBLISHED Mission whose coordination branch is deleted or
-# unmaterialized, a forked coordination log, or a contended status lock --
-# must still surface as the command's own actionable error, never a raw
-# traceback and never a silent fallback to the repository root checkout.
-_WRITE_LOCATION_REFUSALS: tuple[type[Exception], ...] = (
-    CoordinationBranchDeleted,
-    CoordinationWorktreeUnmaterialized,
-    CoordSeedForkRefused,
-    FeatureStatusLockTimeoutError,
-)
-
-
-def _write_location_refusal_code(exc: Exception) -> str:
-    """The refusal's own stable error code (``.error_code`` or ``ActionContextError.code``)."""
-    code = getattr(exc, "error_code", None) or getattr(exc, "code", None)
-    return str(code) if code else "WRITE_LOCATION_REFUSED"
-
-
-def _emit_write_location_refusal(exc: Exception, *, mission_slug: str, json_output: bool) -> NoReturn:
-    """Render a named ``write_dir`` refusal as the command's actionable error and exit 1 (B1).
-
-    Each refusal's own message already names the Mission, the coordination
-    branch and a recovery command (contracts/write-location-accessor.md
-    "Errors" table); this renders that message through the command's own
-    envelope instead of letting it escape as an uncaught traceback.
-    """
-    code = _write_location_refusal_code(exc)
-    reason = str(exc)
-    if json_output:
-        _console.print_json(
-            json.dumps(
-                {
-                    "result": "blocked",
-                    "code": code,
-                    "mission_slug": mission_slug,
-                    "blocked_reason": reason,
-                    "exit_code": 1,
-                }
-            )
-        )
-    else:
-        _err_console.print(f"[red]Error {escape(code)}:[/red] {escape(reason)}", soft_wrap=True)
-    raise typer.Exit(1) from exc
-
-
-def _canonical_events_write_path_or_exit(repo_root: Path, mission_slug: str, *, json_output: bool) -> Path:
-    """:func:`_canonical_events_write_path`, converting a named refusal into the command's exit (B1).
-
-    Extracted so ``create_cmd`` stays at or below the C901 ceiling (NFR-004) --
-    the try/except is one branch here, not inlined into the command body.
-    """
-    try:
-        return _canonical_events_write_path(repo_root, mission_slug)
-    except _WRITE_LOCATION_REFUSALS as exc:
-        _emit_write_location_refusal(exc, mission_slug=mission_slug, json_output=json_output)
-
-
-def _warn_write_location_refusal(exc: Exception, *, mission_slug: str) -> None:
-    """Non-fatal counterpart of :func:`_emit_write_location_refusal` for the bulk backfill path (B1).
-
-    ``backfill`` processes many missions per invocation (#1771); one
-    mission's event-log write-location refusal must not abort the whole
-    batch. The retrospective record itself is written independently of the
-    event log, so the caller degrades to committing the record alone.
-    """
-    code = _write_location_refusal_code(exc)
-    _err_console.print(
-        f"[yellow]Warning:[/yellow] could not resolve the event-log write location for "
-        f"mission {escape(mission_slug)!r} ({escape(code)}): {escape(str(exc))}. "
-        f"The retrospective record is unaffected; its event log was not attached to this auto-commit.",
-        soft_wrap=True,
-    )
+    events: list[StatusEvent] = read_status_events(surface)
+    return events
 
 
 def _resolve_handle(
@@ -670,29 +593,19 @@ def create_cmd(
     # --overwrite / mode="error" / backfill, where persisted == new.
     persisted = read_gen_record(record_path)
 
-    # FR-006 (#1735/#1771): the event is appended to, and committed from, the
-    # ONE canonical status surface (coord-aware), never a primary-only copy.
-    # B1 (cycle 2 review): a genuine write-location refusal -- the
-    # retrospective record is already written and on disk at this point --
-    # surfaces as this command's own actionable error, never a raw traceback
-    # and never a silent fallback to the repository root checkout.
-    events_path = _canonical_events_write_path_or_exit(repo_root, persisted.mission_slug, json_output=json_output)
-
-    # Emit lifecycle event (non-fatal — record write already succeeded)
-    with contextlib.suppress(Exception):
-        emit_captured(
-            persisted,
-            repo_root,
-            provenance_kind="explicit_create",
-            actor=_cli_actor(),
-            event_log_dir=events_path.parent,
-        )
+    # Record the RetrospectiveCaptured row in the Mission's ledger (non-fatal —
+    # the record write already succeeded; a refusal is warned about).
+    _record_row_best_effort(
+        _CAPTURED_ROW,
+        persisted.mission_slug,
+        functools.partial(emit_captured, persisted, repo_root, provenance_kind="explicit_create", actor=_cli_actor()),
+    )
 
     # Auto-commit if enabled, through the mission commit router.
     _maybe_auto_commit(
         repo_root,
         persisted.mission_slug,
-        [path for path in (record_path, events_path) if path.exists()],
+        [record_path],
         f"chore(retrospective): author retrospective for {persisted.mission_slug}",
     )
 
@@ -865,30 +778,13 @@ def _discover_missions_for_backfill(
 
 
 def _auto_commit_backfilled(repo_root: Path, created: list[dict[str, object]]) -> None:
-    """Auto-commit each backfilled mission's record and canonical event log, one mission at a time.
-
-    FR-006 (#1735/#1771): the event log is the canonical status surface
-    (coord-aware); the mission commit router lands it on the coordination branch
-    of a coordination-topology mission, and the record on the target branch.
-    """
+    """Auto-commit each backfilled mission's record, one mission at a time (its rows are in the ledger)."""
     for entry in created:
         mslug = str(entry["mission_slug"])
-        # B1 (cycle 2 review): one mission's write-location refusal must not
-        # abort the whole batch (#1771 "per-mission failures are NOT fatal").
-        # The record commits alone -- it does not need the coordination
-        # write location -- and the refusal is a warning, never silent.
-        try:
-            events_path: Path | None = _canonical_events_write_path(repo_root, mslug)
-        except _WRITE_LOCATION_REFUSALS as exc:
-            _warn_write_location_refusal(exc, mission_slug=mslug)
-            events_path = None
-        files = [Path(str(entry["record_path"]))]
-        if events_path is not None and events_path.exists():
-            files.append(events_path)
         _maybe_auto_commit(
             repo_root,
             mslug,
-            files,
+            [Path(str(entry["record_path"]))],
             f"chore(retrospective): backfill retrospective for {mslug}",
         )
 
@@ -960,21 +856,44 @@ def backfill_cmd(  # noqa: C901
     created: list[dict[str, object]] = []
     created_paths: list[Path] = []
 
-    def _maybe_emit_skip(mission_id: str, mission_slug: str, reason: str) -> None:
-        """Emit a RetrospectiveSkipped event when --emit-skipped is set and not dry_run."""
+    def _maybe_emit_skip(mission_slug: str, reason: str) -> None:
+        """Record a RetrospectiveSkipped row when --emit-skipped is set and not dry_run."""
         if not emit_skipped or dry_run:
             return
-        with contextlib.suppress(Exception):
-            _emit_retro_skipped(
-                mission_id,
+        _record_row_best_effort(
+            "RetrospectiveSkipped",
+            mission_slug,
+            functools.partial(
+                _emit_retro_skipped,
                 mission_slug,
                 repo_root,
                 skip_reason=f"backfill_skip: {reason}",
                 skip_reason_source="cli_flag",
                 policy_source={},
                 actor=_cli_actor(),
-                event_log_dir=_canonical_events_write_path(repo_root, mission_slug).parent,
-            )
+            ),
+        )
+
+    def _maybe_emit_failure(mslug: str, category: FailureCategory, message: str, *, hint: str | None, missing: list[str] | None) -> None:
+        """Record a RetrospectiveCaptureFailed row when --emit-failures is set (best effort, warned on refusal)."""
+        if not emit_failures:
+            return
+        _record_row_best_effort(
+            "RetrospectiveCaptureFailed",
+            mslug,
+            functools.partial(
+                emit_capture_failed,
+                mslug,
+                repo_root,
+                failure_category=category,
+                failure_message=message,
+                remediation_hint=hint,
+                policy_source={},
+                attempted_provenance_kind="backfill",
+                missing_artifacts=missing,
+                actor=_cli_actor(),
+            ),
+        )
 
     work_candidates = []
     for c in candidates:
@@ -987,7 +906,7 @@ def backfill_cmd(  # noqa: C901
             if c.get("skip_reason") == "already_exists":
                 skip_entry["record_path"] = str(_canonical_record_path(repo_root, str(c["mission_slug"]), str(c["mission_id"])))
             skipped.append(skip_entry)
-            _maybe_emit_skip(str(c["mission_id"]), str(c["mission_slug"]), str(c["skip_reason"]))
+            _maybe_emit_skip(str(c["mission_slug"]), str(c["skip_reason"]))
         else:
             work_candidates.append(c)
 
@@ -1007,7 +926,7 @@ def backfill_cmd(  # noqa: C901
                     "record_path": str(record_path),
                 }
             )
-            _maybe_emit_skip(mid, mslug, "already_exists")
+            _maybe_emit_skip(mslug, "already_exists")
             return
 
         if dry_run:
@@ -1037,13 +956,10 @@ def backfill_cmd(  # noqa: C901
                 ),
             )
             written_path = write_gen_record(record, mode="error", repo_root=repo_root)
-            emit_captured(
-                record,
-                repo_root,
-                provenance_kind="backfill",
-                actor=_cli_actor(),
-                event_log_dir=_canonical_events_write_path(repo_root, mslug).parent,
-            )
+            try:
+                emit_captured(record, repo_root, provenance_kind="backfill", actor=_cli_actor())
+            except StructuredError as refusal:  # MissionRowRefused, RowDefinitionRefused, StatusWriteRefused
+                raise _CapturedRowRefused(str(refusal)) from refusal
             created.append(
                 {
                     "mission_id": mid,
@@ -1071,32 +987,17 @@ def backfill_cmd(  # noqa: C901
                 "remediation_hint": remediation,
             }
             failed.append(failed_entry)
-            if emit_failures:
-                with contextlib.suppress(Exception):
-                    emit_capture_failed(
-                        mid,
-                        mslug,
-                        repo_root,
-                        failure_category="missing_artifacts",
-                        failure_message=str(exc),
-                        remediation_hint=remediation,
-                        policy_source={},
-                        attempted_provenance_kind="backfill",
-                        missing_artifacts=[str(exc)],
-                        actor=_cli_actor(),
-                        event_log_dir=_canonical_events_write_path(repo_root, mslug).parent,
-                    )
-        except _WRITE_LOCATION_REFUSALS as exc:
+            _maybe_emit_failure(mslug, "missing_artifacts", str(exc), hint=remediation, missing=[str(exc)])
+        except _CapturedRowRefused as exc:
             # B1 (cycle 2 review): this mission's retrospective record WAS
             # generated and written to disk (``write_gen_record`` above
-            # already succeeded) -- only the event-log write-location
-            # resolution that follows it refused. Reporting this under
-            # ``generator_exception`` (the ``except Exception`` arm below)
-            # would mislabel a written record as a generator failure.
-            # ``emit_capture_failed`` only accepts the contract categories;
-            # ``other`` plus the remediation text names the write-location
-            # refusal without inventing a category the event schema rejects.
-            remediation = f"The retrospective record was written, but its event-log location could not be resolved: {exc}"
+            # already succeeded) -- only its RetrospectiveCaptured row was
+            # refused. Reporting this under ``generator_exception`` (the
+            # ``except Exception`` arm below) would mislabel a written record
+            # as a generator failure. ``emit_capture_failed`` only accepts the
+            # contract categories; ``other`` plus the remediation text names
+            # the refusal without inventing a category the row rejects.
+            remediation = f"The retrospective record was written, but its RetrospectiveCaptured row was not recorded: {exc}"
             failed_entry = {
                 "mission_id": mid,
                 "mission_slug": mslug,
@@ -1105,21 +1006,7 @@ def backfill_cmd(  # noqa: C901
                 "remediation_hint": remediation,
             }
             failed.append(failed_entry)
-            if emit_failures:
-                with contextlib.suppress(Exception):
-                    emit_capture_failed(
-                        mid,
-                        mslug,
-                        repo_root,
-                        failure_category="other",
-                        failure_message=str(exc),
-                        remediation_hint=remediation,
-                        policy_source={},
-                        attempted_provenance_kind="backfill",
-                        missing_artifacts=None,
-                        actor=_cli_actor(),
-                        event_log_dir=_canonical_record_path(repo_root, mslug, mid).parent,
-                    )
+            _maybe_emit_failure(mslug, "other", str(exc), hint=remediation, missing=None)
         except Exception as exc:
             failed_entry = {
                 "mission_id": mid,
@@ -1129,21 +1016,7 @@ def backfill_cmd(  # noqa: C901
                 "remediation_hint": str(exc),
             }
             failed.append(failed_entry)
-            if emit_failures:
-                with contextlib.suppress(Exception):
-                    emit_capture_failed(
-                        mid,
-                        mslug,
-                        repo_root,
-                        failure_category="generator_exception",
-                        failure_message=str(exc),
-                        remediation_hint=None,
-                        policy_source={},
-                        attempted_provenance_kind="backfill",
-                        missing_artifacts=None,
-                        actor=_cli_actor(),
-                        event_log_dir=_canonical_events_write_path(repo_root, mslug).parent,
-                    )
+            _maybe_emit_failure(mslug, "generator_exception", str(exc), hint=None, missing=None)
 
     if json_output:
         for c in work_candidates:
@@ -1329,42 +1202,21 @@ def summary_cmd(  # noqa: C901
             if safe_is_dir(kitty_dir):
                 feature_dir_for_classify = kitty_dir
 
-        state = classify_mission_record(feature_dir_for_classify)
+        state = classify_mission_record(feature_dir_for_classify, repo_root=resolved_project)
 
         # Back-compat: legacy in-registry record keyed by mission_id.
         if state == "missing" and mission_id:
             registry_dir = legacy_registry_record_dir(resolved_project, mission_id)
             if (registry_dir / RETROSPECTIVE_FILENAME).exists():
-                state = classify_mission_record(registry_dir)
+                state = classify_mission_record(registry_dir, repo_root=resolved_project)
 
         aggregate_counts[state] = aggregate_counts.get(state, 0) + 1
 
-        # Get policy_source from most recent Captured event in event log
+        # policy_source of the Mission's newest RetrospectiveCaptured row.
         policy_source_snap: dict[str, object] | None = None
-        events_path = feature_dir_for_classify / "status.events.jsonl"
-        if events_path.exists():
-            try:
-                best_captured = None
-                best_lp = -1
-                for raw in events_path.read_text(encoding="utf-8").splitlines():
-                    raw = raw.strip()
-                    if not raw:
-                        continue
-                    try:
-                        obj = json.loads(raw)
-                    except json.JSONDecodeError:
-                        continue
-                    if obj.get("type") == "RetrospectiveCaptured":
-                        lp = obj.get("lamport", 0)
-                        if isinstance(lp, int) and lp >= best_lp:
-                            best_captured = obj
-                            best_lp = lp
-                if best_captured:
-                    ps = best_captured.get("policy_source", {})
-                    if isinstance(ps, dict):
-                        policy_source_snap = ps
-            except Exception:
-                pass
+        captured = latest_retrospective_row(resolved_project, feature_dir_for_classify, (_CAPTURED_ROW,))
+        if captured is not None:
+            policy_source_snap = dict(captured.payload.policy_source)
 
         mission_entry: dict[str, object] = {
             "mission_id": mission_id or mission_dir.name,

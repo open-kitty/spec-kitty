@@ -4,7 +4,7 @@ Scaffolds a minimal mission in tmp_path, invokes
 ``_build_retrospective_facilitator_callback`` and calls it directly,
 then asserts:
   (a) A generator record is written to disk.
-  (b) A ``RetrospectiveCaptured`` event appears in status.events.jsonl.
+  (b) A ``RetrospectiveCaptured`` row is sent for the Mission.
   (c) The event has a non-empty ``policy_source``.
 
 T019: default post-completion flow under healthy conditions.
@@ -21,6 +21,10 @@ import pytest
 pytestmark = [pytest.mark.integration]
 
 import ulid as _ulid_mod
+
+from tests._support.ledger_harness import PredeterminedLedger
+from tests._support.mission_definition import record_mission_type
+from tests._support.retrospective_rows import written_rows
 
 
 # ---------------------------------------------------------------------------
@@ -84,6 +88,7 @@ def _scaffold_minimal_mission(tmp_path: Path, mission_slug: str) -> tuple[Path, 
         + "\n",
         encoding="utf-8",
     )
+    record_mission_type(feature_dir)
     return feature_dir, mission_id
 
 
@@ -93,12 +98,13 @@ def _scaffold_minimal_mission(tmp_path: Path, mission_slug: str) -> tuple[Path, 
 
 
 @pytest.mark.integration
-def test_default_flow_healthy_writes_record_and_emits_captured(tmp_path: Path) -> None:
+def test_default_flow_healthy_writes_record_and_emits_captured(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
     """Default flow: healthy mission → record on disk + RetrospectiveCaptured event."""
     from runtime.next.runtime_bridge_retrospective import _build_retrospective_facilitator_callback
 
     mission_slug = "default-flow-healthy-01KQ"
     feature_dir, mission_id = _scaffold_minimal_mission(tmp_path, mission_slug)
+    predetermined_ledger.started(mission_id)
 
     # Build and invoke the facilitator callback.
     callback = _build_retrospective_facilitator_callback(
@@ -120,26 +126,15 @@ def test_default_flow_healthy_writes_record_and_emits_captured(tmp_path: Path) -
     canonical = feature_dir / "retrospective.yaml"
     assert canonical.exists(), f"Expected record at {canonical}"
 
-    # (c) RetrospectiveCaptured event in status.events.jsonl.
-    events_raw = (feature_dir / "status.events.jsonl").read_text(encoding="utf-8").splitlines()
-    events = [json.loads(line) for line in events_raw if line.strip()]
-    captured_events = [e for e in events if e.get("type") == "RetrospectiveCaptured"]
-    assert captured_events, "Expected at least one RetrospectiveCaptured event"
+    # (c) Exactly one row was sent: the RetrospectiveCaptured row of this Mission.
+    rows = written_rows(predetermined_ledger)
+    assert [(row.event_type, row.mission_id) for row in rows] == [("RetrospectiveCaptured", mission_id)]
+    captured = rows[0].payload
 
-    captured = captured_events[0]
-
-    # (d) policy_source is non-empty (T021).
-    assert captured.get("policy_source"), f"policy_source must be non-empty on RetrospectiveCaptured; got: {captured.get('policy_source')!r}"
+    # (d) policy_source is non-empty and, with no charter or config present, every
+    # one of its values is '<default>' (T021).
+    assert captured.policy_source, f"policy_source must be non-empty on RetrospectiveCaptured; got: {captured.policy_source!r}"
+    assert set(captured.policy_source.values()) == {"<default>"}, captured.policy_source
 
     # (e) provenance_kind matches what we passed.
-    assert captured.get("provenance_kind") == "runtime_post_completion"
-
-    # (f) Every retrospective event carries policy_source, and with no charter or
-    # config present every one of its values is '<default>' (T021).
-    retro_events = [e for e in events if str(e.get("type", "")).startswith("Retrospective")]
-    for event in retro_events:
-        policy_source = event.get("policy_source")
-        assert policy_source, f"policy_source must be non-empty on {event.get('type')}"
-        assert set(policy_source.values()) == {"<default>"}, (
-            f"Expected only '<default>' policy sources with no config on {event.get('type')}; got {policy_source!r}"
-        )
+    assert captured.provenance_kind == "runtime_post_completion"

@@ -153,16 +153,16 @@ def has_uncommitted_progression(log_path: Path, surface_root: Path) -> bool:
     return False
 
 
-#: Files the end of a run writes beside the Mission's event log (the retrospective capture).
-_END_OF_RUN_FILES = ("retrospective.yaml", "status.events.jsonl")
+#: Files the end of a run writes beside the Mission's event log (the retrospective record; its row is in the ledger).
+_END_OF_RUN_FILES = ("retrospective.yaml",)
 
 
 def end_of_run_paths(log_path: Path, surface_root: Path) -> tuple[Path, ...]:
     """The files beside ``log_path`` that reaching a run's end changed and nothing committed yet.
 
-    Reaching the definition's end writes the retrospective record and its
-    ``RetrospectiveCaptured`` row into the Mission directory; committing them with
-    the record keeps the checkout clean for the next command (``accept``).
+    Reaching the definition's end writes the retrospective record into the Mission
+    directory (its ``RetrospectiveCaptured`` row goes to the Mission's ledger);
+    committing it with the log keeps the checkout clean for the next command (``accept``).
     """
     from kernel.git.listing import status_entries
 

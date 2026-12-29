@@ -1,13 +1,14 @@
 """Writer serialization pins (fsm-write-path-integrity WP01, US1 / SC-001 / SC-008).
 
-Part 1 -- the rollback-truncate race. ``BookkeepingTransaction._rollback``
-restores ``status.events.jsonl`` by truncating to the byte offset captured at
-the transaction's first append (``transaction.py``, ``fh.truncate(self._pre_emit_size)``).
-Any writer that appends WITHOUT holding the mission status lock can land inside
-that window and is silently truncated away with the rolled-back event.
+``BookkeepingTransaction._rollback`` restores ``status.events.jsonl`` by
+truncating to the byte offset captured at the transaction's first append
+(``transaction.py``, ``fh.truncate(self._pre_emit_size)``). Any writer that
+appends WITHOUT holding the mission status lock can land inside that window and
+is silently truncated away with the rolled-back event, so every writer family of
+the local log is pinned to write only while it holds its Mission lock.
 
-The retrospective lifecycle appender is the live post-merge writer that does
-exactly that on main, so it is the reproduction vehicle here.
+(The retrospective lifecycle appender, the original reproduction vehicle for the
+race, left the local log: its rows are Events ledger rows, authored-states WP15.)
 """
 
 from __future__ import annotations
@@ -23,18 +24,15 @@ from typing import Any
 
 import pytest
 
-import specify_cli.coordination.transaction as transaction_module
 
 # Part 2 -- SC-008 lock-held assertions, one per writer family (see below).
 import specify_cli.status.store as status_store
 from kernel.clock import UTC, datetime
 from specify_cli.coordination.transaction import (
-    BookkeepingCommitFailed,
     BookkeepingTransaction,
 )
 from specify_cli.decisions.emit import emit_decision_opened
 from specify_cli.decisions.models import DecisionStatus, IndexEntry, OriginFlow
-from specify_cli.retrospective.lifecycle_events import Actor, _append_retro_lifecycle_event, emit_capture_failed
 from specify_cli.status import (
     TransitionRequest,
     WPInnerStateDelta,
@@ -121,89 +119,14 @@ def _acquire(repo: Path) -> Any:
     )
 
 
-def _event_ids(events_path: Path) -> list[str]:
-    return [json.loads(line)["event_id"] for line in events_path.read_text(encoding="utf-8").splitlines() if line.strip()]
-
-
-def test_retro_append_waits_for_rollback_and_lands_after_truncate(
-    repo: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A retrospective lifecycle append never lands inside the rollback window.
-
-    Ordering (SC-001, permanent functional pin per C-009 -- this was the
-    red-first repro for the rollback-truncate race): the retrospective append
-    runs in a second thread and blocks on the mission status lock the
-    transaction holds; the forced commit failure rolls the transaction back
-    (truncate) and releases the lock; only then does the append land --
-    after the truncate, so it is never inside the window. Before WP01 the
-    append was unlocked, landed inside the window immediately, and was
-    truncated away with the transaction's own event.
-    """
-    # Seed: one committed transaction so the log exists pre-emit (a missing
-    # pre-emit log is unlinked wholesale on rollback -- a different arm).
-    with _acquire(repo) as txn:
-        seed = _make_event("WP01")
-        txn.append_event(seed)
-        txn.commit("status: seed")
-    events_path = txn.feature_dir / "status.events.jsonl"
-    assert _event_ids(events_path) == [seed.event_id]
-
-    def _forced_commit_failure(**_kwargs: Any) -> None:
-        raise RuntimeError("forced commit failure (test)")
-
-    monkeypatch.setattr(transaction_module, "safe_commit", _forced_commit_failure)
-
-    retro_event = {
-        "type": "RetrospectiveCaptureFailed",
-        "event_id": "01RETROEVENT00000000000001",
-        "lamport": 99,
-        "mission_id": MISSION_ID,
-        "mission_slug": MISSION_SLUG,
-    }
-    thread_errors: list[BaseException] = []
-
-    def _racing_append(feature_dir: Path) -> None:
-        try:
-            _append_retro_lifecycle_event(feature_dir, retro_event, lock_timeout=10.0)
-        except BaseException as exc:
-            thread_errors.append(exc)
-
-    doomed = _make_event("WP02")
-    racers: list[threading.Thread] = []
-
-    def _commit_racing_transaction() -> None:
-        with _acquire(repo) as txn:
-            txn.append_event(doomed)  # captures _pre_emit_size
-            racers.append(threading.Thread(target=_racing_append, args=(txn.feature_dir,)))
-            racers[0].start()
-            # Unlocked (main): the append lands now. Locked (fixed): the racer
-            # blocks here on the lock until the transaction releases it.
-            racers[0].join(timeout=2.0)
-            txn.commit("status: should fail")  # -> _rollback() -> truncate
-
-    with pytest.raises(BookkeepingCommitFailed, match=r"safe_commit (recovery )?failed on"):
-        _commit_racing_transaction()
-    (racer,) = racers
-
-    racer.join(timeout=15.0)
-    assert not racer.is_alive(), "racing append never completed"
-    assert not thread_errors, thread_errors
-
-    ids = _event_ids(events_path)
-    assert doomed.event_id not in ids, "positive control: rollback removed the txn event"
-    assert seed.event_id in ids
-    assert retro_event["event_id"] in ids, "SC-001: retro append was truncated away"
-
-
 # ---------------------------------------------------------------------------
 # Part 2 -- SC-008: a lock-held assertion for every writer family
 # ---------------------------------------------------------------------------
 #
 # Census (data-model.md section 2, FR-001): (1) emit single + inner-state,
 # (2) lifecycle appender, (3) BookkeepingTransaction, (4) retrospective
-# run-terminus, (5) retrospective lifecycle (families 6 and 7, the verdict-provenance and
-# runtime-state backfills, are retired) -- plus the batch door (FR-018, WP02) -- and the
+# run-terminus, (5) retrospective lifecycle (left: Events ledger rows; families 6 and 7, the
+# verdict-provenance and runtime-state backfills, are retired) -- plus the batch door (FR-018, WP02) -- and the
 # WP07 addendum found by WP03's writes gate: (8) decision-point rows
 # (``decisions/emit.py``). Family (9), the legacy whole-log rebuild
 # (``migration/rebuild_state.py``), was retired with its module.
@@ -293,20 +216,6 @@ def _family_2_lifecycle_appender(tmp_path: Path) -> Path:
     return fd
 
 
-def _family_5_retro_lifecycle(tmp_path: Path) -> Path:
-    fd = _flat_mission(tmp_path)
-    emit_capture_failed(
-        MISSION_ID,
-        fd.name,
-        tmp_path,
-        failure_category="other",
-        failure_message="pin",
-        remediation_hint=None,
-        policy_source={},
-        attempted_provenance_kind="runtime_post_completion",
-        missing_artifacts=None,
-        actor=Actor(kind="runtime", id="pin"),
-    )
     return fd
 
 
@@ -343,7 +252,6 @@ def _family_8_decision_point(tmp_path: Path) -> Path:
         pytest.param(_family_1_emit_single, id="1-emit-single"),
         pytest.param(_family_1_inner_state, id="1-inner-state"),
         pytest.param(_family_2_lifecycle_appender, id="2-lifecycle-appender"),
-        pytest.param(_family_5_retro_lifecycle, id="5-retro-lifecycle"),
         pytest.param(_family_8_decision_point, id="8-decision-point"),
     ],
 )

@@ -90,9 +90,8 @@ ALLOWED_CALLERS: frozenset[str] = frozenset(
         # Family 4 (retrospective run-terminus, ``specify_cli.retrospective.events``)
         # left src with its only caller, the deleted proposal synthesizer
         # (core-consumes-only-01MA3P9W); a test fixture now writes those rows.
-        # Family 5: retrospective lifecycle (live post-merge path), Lamport
-        # read + build + ``append_raw_rows_atomic`` under one L1 acquisition.
-        "specify_cli.retrospective.lifecycle_events",
+        # Family 5 (retrospective lifecycle) left: its rows are Mission-level
+        # rows of the Events ledger (authored-states-and-asset-guards-01MAPJKZ WP15).
         # Families 6 and 7 (the verdict-provenance and WP-status backfills) left
         # src with the ``migrate`` commands that were their only callers.
         # Family 8 (WP07 census addendum): decision-point rows

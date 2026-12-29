@@ -12,10 +12,10 @@ Design invariants:
       no-op (no new event). The function still commits any leftover uncommitted
       retrospective artifacts (#2280 idempotency-heal): a prior run may have
       captured the record but failed to commit it (the commit is fail-open), so a
-      clean re-run must land the dirty append rather than leave the durable event
-      log dirty. A clean tree makes the commit a no-op — no double commit.
-    * On failure, a ``retrospective.capture_failed`` event is appended to
-      ``kitty-specs/<slug>/status.events.jsonl`` so the gap is auditable.
+      clean re-run must land the dirty record rather than leave it uncommitted.
+      A clean tree makes the commit a no-op — no double commit.
+    * On failure, a ``RetrospectiveCaptureFailed`` row is recorded in the
+      Mission's ledger so the gap is auditable.
     * Destination: the bookkeeping commit lands on the caller-resolved landing
       branch when one is supplied (the consolidate run's resolved merge target,
       ``mission close --target``), and on the placement-resolved ``meta.json``
@@ -33,16 +33,11 @@ from typing import TYPE_CHECKING, Literal
 from kernel.git import GitCommandError, status_entries
 from specify_cli.core.constants import RETROSPECTIVE_FILENAME
 from specify_cli.mission_metadata import load_meta_or_empty, recorded_mid8
-from specify_cli.status import BOUNDED_STATUS_LOCK_TIMEOUT_SECONDS
 
 if TYPE_CHECKING:
     from specify_cli.retrospective.schema import ProvenanceKind
 
 logger = logging.getLogger(__name__)
-
-# The durable mission event log. Kept local (not imported from the migration-only
-# module) so the post-merge terminus owns its own literal.
-_STATUS_EVENTS_FILENAME = "status.events.jsonl"
 
 FailureCategory = Literal[
     "missing_artifacts",
@@ -115,60 +110,41 @@ def run_retrospective_postcondition(
         # Idempotency-heal (#2280): a prior run may have CAPTURED the record but
         # FAILED to commit it (the commit below is fail-open). Do NOT return
         # early — skipping straight to the commit-of-uncommitted-artifacts below
-        # re-commits any leftover dirty append instead of leaving the durable
-        # event log dirty forever. Capture itself is the only no-op here.
+        # re-commits a leftover dirty record instead of leaving it uncommitted
+        # forever. Capture itself is the only no-op here.
         logger.debug(
-            "retrospective.yaml already exists for mission %s — skipping capture; healing any uncommitted retrospective append",
+            "retrospective.yaml already exists for mission %s — skipping capture; healing any uncommitted retrospective record",
             mission_slug,
         )
     else:
         # Resolve mission_id (T034 — use canonical path from feature_dir, not a
         # stale NNN-slug-based path).  Legacy missions pre-083 may lack a ULID
-        # mission_id; fall back to empty string so the event is still valid.
+        # mission_id; the capture's rows are then refused by name (no ledger).
         mission_id = _resolve_mission_id(feature_dir)
 
-        # fsm-write-path-integrity WP01 (FR-003 b / NFR-003): this runs on the
-        # ``spec-kitty consolidate`` completion path, under the merge-global sentinel
-        # (L5). Every mission status-lock (L1) take the retrospective appenders
-        # make from here -- ``emit_captured`` reached through the runtime
-        # bridge, and ``emit_capture_failed`` below -- is bounded by the scoped
-        # timeout, so a stalled status writer surfaces as a structured
-        # ``FeatureStatusLockTimeoutError`` (caught by the fail-open handlers
-        # below, i.e. a failed retrospective step) instead of converting into
-        # an unbounded, repo-wide merge refusal (R7).
-        from specify_cli.retrospective.lifecycle_events import bounded_lock_timeout
-
         # T032 — Call the live capture path (not a duplicate implementation).
-        with bounded_lock_timeout(BOUNDED_STATUS_LOCK_TIMEOUT_SECONDS):
-            try:
-                _invoke_capture(
-                    mission_id=mission_id,
-                    mission_slug=mission_slug,
-                    feature_dir=feature_dir,
-                    repo_root=repo_root,
-                    provenance_kind=provenance_kind,
-                )
-            except Exception as exc:  # noqa: BLE001 — fail-open: record but don't abort
-                logger.warning(
-                    "post-merge retrospective capture failed for mission %s: %s",
-                    mission_slug,
-                    exc,
-                )
-                # T033 — Emit capture_failed event so the gap is auditable.
-                _emit_capture_failed(
-                    mission_id=mission_id,
-                    mission_slug=mission_slug,
-                    repo_root=repo_root,
-                    exc=exc,
-                )
+        try:
+            _invoke_capture(
+                mission_id=mission_id,
+                mission_slug=mission_slug,
+                feature_dir=feature_dir,
+                repo_root=repo_root,
+                provenance_kind=provenance_kind,
+            )
+        except Exception as exc:  # noqa: BLE001 — fail-open: record but don't abort
+            logger.warning(
+                "post-merge retrospective capture failed for mission %s: %s",
+                mission_slug,
+                exc,
+            )
+            # T033 — Record a RetrospectiveCaptureFailed row so the gap is auditable.
+            _emit_capture_failed(mission_slug=mission_slug, repo_root=repo_root, exc=exc)
 
-    # #2119 follow-up: commit whatever the capture wrote — the RetrospectiveCaptured
-    # event + retrospective.yaml on success, or the capture_failed event append on
-    # failure. Both merge and `mission close` funnel through here, so committing at
-    # this single seam keeps the two paths consistent and honours the atomic
-    # event-log discipline (FR-016): a merged/closed mission must never be left with
-    # an uncommitted append in its durable status.events.jsonl. Fail-open-but-loud —
-    # a commit failure is reported, never raised (must not abort merge/close).
+    # #2119 follow-up: commit the retrospective.yaml the capture wrote (its rows
+    # are in the Mission's ledger, not in a file). Both merge and `mission close`
+    # funnel through here, so committing at this single seam keeps the two paths
+    # consistent. Fail-open-but-loud — a commit failure is reported, never raised
+    # (must not abort merge/close).
     return _commit_captured_retrospective(
         mission_slug=mission_slug,
         feature_dir=feature_dir,
@@ -338,15 +314,15 @@ def _commit_captured_retrospective(
     provenance_kind: ProvenanceKind = "runtime_post_completion",
     destination_ref: str | None = None,
 ) -> str | None:
-    """Commit the just-captured retrospective + its event-log append.
+    """Commit the just-captured retrospective record.
 
     Returns the commit SHA, or ``None`` when nothing was committed.
 
     Routes through the ONE sanctioned protected-flow bookkeeping-commit surface
     (``git.bookkeeping_commit.commit_merge_bookkeeping``) that the ``spec-kitty
     merge`` executor also uses, so the auto-capture path (merge OR ``mission
-    close``) never leaves the durable event log with an uncommitted append and
-    there is no second guard-capability call site outside the merge executor.
+    close``) never leaves the record uncommitted and there is no second
+    guard-capability call site outside the merge executor.
 
     Fail-open-but-loud: any failure is reported via a WARNING (surfaced by the CLI
     logging bootstrap) with the exact remediation command, and NEVER raised — the
@@ -360,7 +336,7 @@ def _commit_captured_retrospective(
     ``safe_commit`` refuse with ``SafeCommitHeadMismatch`` while HEAD sat on the landing
     branch.
     """
-    candidates = [feature_dir / RETROSPECTIVE_FILENAME, feature_dir / _STATUS_EVENTS_FILENAME]
+    candidates = [feature_dir / RETROSPECTIVE_FILENAME]
     paths = _paths_with_uncommitted_changes(repo_root, candidates)
     if not paths:
         return None  # nothing the capture wrote is dirty — already committed or absent
@@ -376,8 +352,8 @@ def _commit_captured_retrospective(
 
     # #3716: on the ``mission close --discard`` leg the coordination context is
     # being torn down, so ``resolve_write_target_or_degrade`` fails closed and —
-    # with no degrade ref — the retrospective commit degrades, leaving the durable
-    # event log + retrospective.yaml uncommitted. Supply the mission's PRIMARY
+    # with no degrade ref — the retrospective commit degrades, leaving
+    # retrospective.yaml uncommitted. Supply the mission's PRIMARY
     # ``target_branch`` as the degrade path so the commit lands on the primary
     # surface (never the now-deleted coordination branch). Consulted ONLY when
     # placement resolution genuinely fails; the merge path (which resolves) is
@@ -411,16 +387,14 @@ def _commit_captured_retrospective(
 
 def _emit_capture_failed(
     *,
-    mission_id: str,
     mission_slug: str,
     repo_root: Path,
     exc: Exception,
 ) -> None:
-    """Emit a ``retrospective.capture_failed`` event (T033).
+    """Record a ``RetrospectiveCaptureFailed`` row (T033) so the gap is auditable.
 
-    Appends the event to ``kitty-specs/<slug>/status.events.jsonl`` so the
-    gap is auditable.  This helper is intentionally best-effort: if the emit
-    itself fails we log and swallow so the merge is never aborted.
+    Intentionally best-effort: if the write itself fails we log and swallow so
+    the merge is never aborted.
     """
     try:
         from specify_cli.retrospective.lifecycle_events import (  # noqa: PLC0415
@@ -432,7 +406,6 @@ def _emit_capture_failed(
         system_actor = Actor(kind="runtime", id="spec-kitty-merge-postcondition")
 
         emit_capture_failed(
-            mission_id=mission_id,
             mission_slug=mission_slug,
             repo_root=repo_root,
             failure_category=_classify,
@@ -442,13 +415,10 @@ def _emit_capture_failed(
             attempted_provenance_kind="runtime_post_completion",
             missing_artifacts=None,
             actor=system_actor,
-            execution_mode="main",
-            # FR-003 (b): explicit finite bound on the merge-path L1 take.
-            lock_timeout=BOUNDED_STATUS_LOCK_TIMEOUT_SECONDS,
         )
     except Exception as emit_exc:  # noqa: BLE001
         logger.warning(
-            "could not emit capture_failed event for mission %s: %s",
+            "could not record the RetrospectiveCaptureFailed row for mission %s: %s",
             mission_slug,
             emit_exc,
         )

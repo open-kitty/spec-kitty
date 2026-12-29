@@ -39,6 +39,8 @@ from specify_cli.cli.commands.retrospect import app as retrospect_app
 from specify_cli.retrospective.schema import GenFinding, GenRetrospectiveRecord
 from specify_cli.retrospective.writer import write_gen_record
 
+from tests._support.events_stub import StubbedEvents
+from tests._support.mission_definition import record_mission_type
 from tests.cli.commands.test_retrospect import (
     MISSION_ID_COMPLETED,
     MISSION_SLUG_COMPLETED,
@@ -47,6 +49,7 @@ from tests.cli.commands.test_retrospect import (
     _setup_project,
     _write_kitty_meta,
     _write_status_events_all_done,
+    sent_rows,
 )
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -72,8 +75,8 @@ def _legacy_record_with_gap() -> GenRetrospectiveRecord:
 def _seed_and_invoke_update(tmp_path: Path, *, emit_captured_replacement: MagicMock | None) -> tuple[Path, Result]:
     """Seed an on-disk has_findings+1-gap record, then invoke `create --update`.
 
-    ``emit_captured_replacement=None`` runs the REAL emitter (appending to the
-    mission's event log) directly -- the hosted live-work fan-out edge it used
+    ``emit_captured_replacement=None`` runs the REAL emitter (sending the row to
+    the stubbed write service) directly -- the hosted live-work fan-out edge it used
     to patch was removed with the hosted surfaces by #6164, so nothing is patched.
 
     Runs the REAL ``write_gen_record`` merge (not mocked); only mission
@@ -88,6 +91,7 @@ def _seed_and_invoke_update(tmp_path: Path, *, emit_captured_replacement: MagicM
     feature_dir = kitty_specs_dir / MISSION_SLUG_COMPLETED
     _write_kitty_meta(feature_dir, MISSION_ID_COMPLETED, MISSION_SLUG_COMPLETED)
     _write_status_events_all_done(feature_dir, MISSION_SLUG_COMPLETED)
+    record_mission_type(feature_dir)
 
     record_path = write_gen_record(_legacy_record_with_gap(), mode="overwrite", repo_root=repo_root)
     assert record_path.exists(), "sanity: existing record seeded on disk"
@@ -140,15 +144,15 @@ def test_update_result_and_event_agree_with_persisted_record(tmp_path: Path) -> 
     )
 
 
-def test_captured_event_row_matches_persisted_record_and_report(tmp_path: Path) -> None:
-    """The ``RetrospectiveCaptured`` row in the event log carries the PERSISTED record.
+def test_captured_event_row_matches_persisted_record_and_report(tmp_path: Path, stubbed_events: StubbedEvents) -> None:
+    """The ``RetrospectiveCaptured`` row the CLI sends carries the PERSISTED record.
 
-    Drives the real emitter (only the Zeitgeist fan-out edge is patched) and
-    reads the row back from the mission's ``status.events.jsonl``, so the
-    oracle is the durable event, not the argument handed to a spy. Its
+    Drives the real emitter and reads the row the CLI sent to the stubbed write
+    service, so the oracle is the command sent, not the argument handed to a spy. Its
     ``findings_status``/counts/record path must equal the on-disk YAML and
     the reported JSON (report == event == disk).
     """
+    stubbed_events.read.serve_ledger(MISSION_ID_COMPLETED)
     record_path, result = _seed_and_invoke_update(tmp_path, emit_captured_replacement=None)
 
     assert result.exit_code == 0, result.output
@@ -158,14 +162,12 @@ def test_captured_event_row_matches_persisted_record_and_report(tmp_path: Path) 
     assert on_disk["findings_status"] == "has_findings"
     assert len(on_disk.get("gaps", [])) == 1
 
-    events_path = record_path.parent / "status.events.jsonl"
-    rows = [json.loads(line) for line in events_path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    captured = [row for row in rows if row.get("type") == "RetrospectiveCaptured"]
+    captured = sent_rows(stubbed_events, "RetrospectiveCaptured")
     assert len(captured) == 1, captured
     event = captured[0]
 
     assert event["mission_id"] == MISSION_ID_COMPLETED
-    # #5868: the tracked event records a repository-relative record_path (never the
+    # #5868: the row records a repository-relative record_path (never the
     # absolute on-disk path, which leaked the operator's home into tracked history).
     assert event["record_path"] == record_path.relative_to(tmp_path).as_posix()
     assert event["findings_status"] == on_disk["findings_status"] == reported["findings_status"]

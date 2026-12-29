@@ -9,7 +9,7 @@ Source-of-truth:
     kitty-specs/mission-retrospective-learning-loop-01KQ6YEG/research.md  R-008
 
 WP03 addition (T017):
-    ``classify_mission_record(feature_dir)`` — distinguish the four per-mission
+    ``classify_mission_record(feature_dir, repo_root=...)`` — distinguish the four per-mission
     record states: ``has_findings``, ``ran_no_findings``, ``missing``, ``failed``.
     This function is additive; existing read-paths in this module are unchanged.
 """
@@ -649,61 +649,52 @@ def build_summary(
 MissionRecordState = Literal["has_findings", "ran_no_findings", "missing", "failed"]
 
 
-def _most_recent_gen_event(
-    feature_dir: Path,
-    event_type: str,
-) -> dict[str, Any] | None:
-    """Return the most-recent event dict matching ``type == event_type``, or None.
+#: The read service's answer for a Mission whose ledger it does not hold (``CoreReadCode.LEDGER_NOT_FOUND``).
+_LEDGER_NOT_FOUND = "MISSION_LEDGER_NOT_FOUND"
 
-    Reads ``status.events.jsonl`` from the given feature directory.
-    Returns the event with the highest ``lamport`` value, or the last
-    occurrence in log order when lamport values are absent/tied.
+#: The rows whose latest one says whether the last capture attempt failed (FR-013).
+_CAPTURE_OUTCOME_ROWS = ("RetrospectiveCaptured", "RetrospectiveCaptureFailed")
+
+
+def latest_retrospective_row(repo_root: Path, feature_dir: Path, event_types: tuple[str, ...]) -> Any | None:
+    """The Mission's newest row of *event_types* as the read service serves it (receipt order), or ``None``.
+
+    A Mission with no ``mission_id`` has no ledger, and one whose ledger the service does not hold
+    (``MISSION_LEDGER_NOT_FOUND``) has no rows; any other refusal is raised, never read as "none".
+    Returns the typed row (``event_type``, ``payload``).
     """
-    events_path = feature_dir / "status.events.jsonl"
-    if not events_path.exists():
+    from specify_cli.core.errors import StructuredError
+    from specify_cli.status import MissionRowType, mission_history
+
+    mission_id = load_meta_or_empty(feature_dir).get("mission_id")
+    if not isinstance(mission_id, str) or not mission_id:
         return None
-
-    best: dict[str, Any] | None = None
-    best_lamport: int = -1
-
     try:
-        for raw in events_path.read_text(encoding="utf-8").splitlines():
-            raw = raw.strip()
-            if not raw:
-                continue
-            try:
-                obj = json.loads(raw)
-            except json.JSONDecodeError:
-                continue
-            if obj.get("type") != event_type:
-                continue
-            lp = obj.get("lamport", 0)
-            if not isinstance(lp, int):
-                lp = 0
-            if best is None or lp >= best_lamport:
-                best = obj
-                best_lamport = lp
-    except OSError:
-        pass
-
-    return best
+        history = mission_history(repo_root, mission_id, [MissionRowType(t) for t in event_types], order="desc", limit=1)
+    except StructuredError as exc:  # a StatusReadRefused, named by its code
+        if exc.error_code == _LEDGER_NOT_FOUND:
+            return None
+        raise
+    return history.rows[0].row.actual_instance if history.rows else None
 
 
-def classify_mission_record(feature_dir: Path) -> MissionRecordState:
+def classify_mission_record(feature_dir: Path, *, repo_root: Path) -> MissionRecordState:
     """Classify the per-mission retrospective record state.
 
     The four states (FR-013):
     - ``"has_findings"``    — record on disk with findings_status=="has_findings"
     - ``"ran_no_findings"`` — record on disk with findings_status=="ran_no_findings"
-    - ``"missing"``         — no record on disk AND no recent Failed event
-    - ``"failed"``          — no record on disk AND most-recent ``RetrospectiveCaptureFailed``
-                              lamport > most-recent ``RetrospectiveCaptured`` lamport
+    - ``"missing"``         — no record on disk AND the Mission's newest capture-outcome row
+                              is not a ``RetrospectiveCaptureFailed``
+    - ``"failed"``          — no record on disk AND the Mission's newest
+                              ``RetrospectiveCaptured`` / ``RetrospectiveCaptureFailed`` row
+                              (receipt order, as the read service serves it) is a failure
 
     Args:
         feature_dir: Path to the mission directory inside ``.kittify/missions/<mission_id>/``
             OR the kitty-specs mission directory — whichever contains the
-            ``retrospective.yaml`` file. Callers typically pass the feature_dir that
-            contains the event log AND the record file.
+            ``retrospective.yaml`` file (and the ``meta.json`` naming its ``mission_id``).
+        repo_root: The project root whose Events services hold the Mission's ledger.
 
     Returns:
         One of the four state literals above.
@@ -742,20 +733,9 @@ def classify_mission_record(feature_dir: Path) -> MissionRecordState:
         # We couldn't read it cleanly; conservatively return has_findings.
         return "has_findings"
 
-    # No record on disk — check event log for RetrospectiveCaptureFailed.
-    last_failed = _most_recent_gen_event(feature_dir, "RetrospectiveCaptureFailed")
-    last_captured = _most_recent_gen_event(feature_dir, "RetrospectiveCaptured")
-
-    if last_failed is not None:
-        failed_lp = last_failed.get("lamport", 0)
-        if not isinstance(failed_lp, int):
-            failed_lp = 0
-        captured_lp = 0
-        if last_captured is not None:
-            captured_lp = last_captured.get("lamport", 0)
-            if not isinstance(captured_lp, int):
-                captured_lp = 0
-        if failed_lp > captured_lp:
-            return "failed"
+    # No record on disk — the Mission's newest capture outcome decides (FR-013).
+    latest = latest_retrospective_row(repo_root, feature_dir, _CAPTURE_OUTCOME_ROWS)
+    if latest is not None and latest.event_type == "RetrospectiveCaptureFailed":
+        return "failed"
 
     return "missing"

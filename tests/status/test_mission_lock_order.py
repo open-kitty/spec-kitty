@@ -102,11 +102,15 @@ def _drive_emit_inner_state(repo: Path, primary: Path, coord: Path, _mp: pytest.
     emit_inner_state_changed(primary, "WP01", WPInnerStateDelta(shell_pid="1"), actor="t", mission_slug=SLUG, repo_root=repo)
 
 
-def _drive_retro_lock(repo: Path, primary: Path, coord: Path, _mp: pytest.MonkeyPatch) -> None:
-    from specify_cli.retrospective.lifecycle_events import retro_status_lock
+@contextmanager
+def _direct_lock(feature_dir: Path, *, timeout: float = -1.0) -> Iterator[Path]:
+    """A direct caller's take of the Mission lock from *feature_dir*: the canonical key, the status lock root."""
+    from specify_cli.status import feature_status_lock
+    from specify_cli.workspace.root_resolver import resolve_status_lock_root
 
-    with retro_status_lock(primary):
-        pass
+    lock_root = resolve_status_lock_root(feature_dir)
+    with feature_status_lock(lock_root, mission_lock_key(feature_dir, repo_root=lock_root), timeout=timeout) as lock_path:
+        yield lock_path
 
 
 def _drive_decision_append(repo: Path, primary: Path, coord: Path, _mp: pytest.MonkeyPatch) -> None:
@@ -158,7 +162,6 @@ def _drive_coord_seed(repo: Path, primary: Path, coord: Path, mp: pytest.MonkeyP
 
 _DRIVERS: dict[str, Driver] = {
     "emit_inner_state_changed": _drive_emit_inner_state,
-    "retro_status_lock": _drive_retro_lock,
     "decisions append": _drive_decision_append,
     "lifecycle append": _drive_lifecycle_append,
     "start_implementation_status": _drive_lifecycle_start,
@@ -271,14 +274,12 @@ def test_the_sweep_distinguishes_converted_from_unconverted_callers(source: str,
 
 def test_a_direct_caller_serializes_with_the_core_door_on_the_other_directory(mission: Mission) -> None:
     """While the lifecycle path holds the Mission lock through the primary dir, the core door on the coord dir waits."""
-    from specify_cli.retrospective.lifecycle_events import retro_status_lock
-
     repo, primary, coord = mission
     holder_in, release = threading.Event(), threading.Event()
     outcome: list[BaseException | None] = []
 
     def _hold() -> None:
-        with retro_status_lock(primary):
+        with _direct_lock(primary):
             holder_in.set()
             release.wait(WAIT_SECONDS * 4)
 
@@ -304,8 +305,6 @@ def test_lifecycle_path_and_implement_claim_path_do_not_deadlock(mission: Missio
     With two lock files this deadlocks (each waits for the other, both time out). With one lock file the
     threads serialize: neither times out and their outer sections never overlap.
     """
-    from specify_cli.retrospective.lifecycle_events import retro_status_lock
-
     repo, primary, coord = mission
     a_in, b_in = threading.Event(), threading.Event()
     errors: dict[str, BaseException] = {}
@@ -326,7 +325,7 @@ def test_lifecycle_path_and_implement_claim_path_do_not_deadlock(mission: Missio
 
     def _lifecycle_then_claim() -> None:
         try:
-            with retro_status_lock(primary), _outer("A"):
+            with _direct_lock(primary), _outer("A"):
                 a_in.set()
                 b_in.wait(WAIT_SECONDS)
                 with mission_write_lock(coord, repo_root=repo, timeout=TIMEOUT_SECONDS * 4):
@@ -339,7 +338,7 @@ def test_lifecycle_path_and_implement_claim_path_do_not_deadlock(mission: Missio
             a_in.wait(WAIT_SECONDS * 4)
             with mission_write_lock(coord, repo_root=repo, timeout=TIMEOUT_SECONDS * 4), _outer("B"):
                 b_in.set()
-                with retro_status_lock(primary, lock_timeout=TIMEOUT_SECONDS * 4):
+                with _direct_lock(primary, timeout=TIMEOUT_SECONDS * 4):
                     pass
         except FeatureStatusLockTimeoutError as exc:
             errors["B"] = exc

@@ -17,6 +17,10 @@ pytestmark = [pytest.mark.unit]
 
 import ulid as _ulid_mod
 
+from tests._support.ledger_harness import PredeterminedLedger
+from tests._support.mission_definition import record_mission_type
+from tests._support.retrospective_rows import written_rows
+
 
 def _scaffold_minimal_mission(tmp_path: Path, mission_slug: str) -> tuple[Path, str]:
     """Create a minimal mission directory."""
@@ -69,6 +73,7 @@ def _scaffold_minimal_mission(tmp_path: Path, mission_slug: str) -> tuple[Path, 
         + "\n",
         encoding="utf-8",
     )
+    record_mission_type(feature_dir)
     return feature_dir, mission_id
 
 
@@ -166,7 +171,7 @@ def test_remediation_hint_empty_source_map() -> None:
 
 
 @pytest.mark.unit
-def test_record_exists_error_is_non_fatal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_record_exists_error_is_non_fatal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, predetermined_ledger: PredeterminedLedger) -> None:
     """RecordExistsError on write is non-fatal: callback continues and emits Captured."""
     from runtime.next.runtime_bridge_retrospective import _build_retrospective_facilitator_callback
     from specify_cli.retrospective.writer import RecordExistsError
@@ -174,6 +179,7 @@ def test_record_exists_error_is_non_fatal(tmp_path: Path, monkeypatch: pytest.Mo
 
     mission_slug = "record-exists-test-01KQ"
     feature_dir, mission_id = _scaffold_minimal_mission(tmp_path, mission_slug)
+    predetermined_ledger.started(mission_id)
 
     # Make write_gen_record raise RecordExistsError.
     def _raise_exists(*args, **kwargs):
@@ -194,21 +200,20 @@ def test_record_exists_error_is_non_fatal(tmp_path: Path, monkeypatch: pytest.Mo
         repo_root=tmp_path,
     )
 
-    # Captured event is still emitted even though write was skipped.
-    events_path = feature_dir / "status.events.jsonl"
-    events = [json.loads(line) for line in events_path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    captured_events = [e for e in events if e.get("type") == "RetrospectiveCaptured"]
-    assert captured_events, "RetrospectiveCaptured must be emitted even when write is skipped (RecordExistsError)"
+    # The Captured row is still sent even though the write was skipped.
+    sent = [(row.event_type, row.mission_id) for row in written_rows(predetermined_ledger)]
+    assert sent == [("RetrospectiveCaptured", mission_id)], "RetrospectiveCaptured must be sent even when write is skipped (RecordExistsError)"
 
 
 @pytest.mark.unit
-def test_write_io_error_emits_failure_and_re_raises(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_write_io_error_emits_failure_and_re_raises(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, predetermined_ledger: PredeterminedLedger) -> None:
     """Generic exception on write_gen_record: CaptureFailed emitted, exception re-raised."""
     from runtime.next.runtime_bridge_retrospective import _build_retrospective_facilitator_callback
     from specify_cli.retrospective import writer as writer_mod
 
     mission_slug = "write-io-error-test-01KQ"
     feature_dir, mission_id = _scaffold_minimal_mission(tmp_path, mission_slug)
+    predetermined_ledger.started(mission_id)
 
     def _raise_io(*args, **kwargs):
         raise OSError("Simulated write I/O error")
@@ -228,9 +233,6 @@ def test_write_io_error_emits_failure_and_re_raises(tmp_path: Path, monkeypatch:
             repo_root=tmp_path,
         )
 
-    # RetrospectiveCaptureFailed must be emitted before re-raise.
-    events_path = feature_dir / "status.events.jsonl"
-    assert events_path.exists()
-    events = [json.loads(line) for line in events_path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    failed_events = [e for e in events if e.get("type") == "RetrospectiveCaptureFailed"]
-    assert failed_events, "RetrospectiveCaptureFailed must be emitted when write_gen_record raises OSError"
+    # RetrospectiveCaptureFailed must be sent before the re-raise.
+    sent = [row.event_type for row in written_rows(predetermined_ledger)]
+    assert sent == ["RetrospectiveCaptureFailed"], "RetrospectiveCaptureFailed must be sent when write_gen_record raises OSError"

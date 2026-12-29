@@ -1,24 +1,23 @@
-"""Tests for lifecycle_events.py (WP03 — T015) and summary classifier (T017).
+"""Tests for the retrospective lifecycle rows (WP03 — T015) and the summary classifier (T017).
 
 Covers:
-- T015: Three canonical event types + emit helpers.
-- T017: classify_mission_record — four states.
+- T015: the three Mission-level rows the emit helpers write (``contracts/mission-write``), as the
+  command sent to the write seam (predetermined acknowledgements).
+- T017: classify_mission_record — four states; the capture outcome is the newest row the read
+  service serves (supplied by hand).
 
-FR-016: No env-var mutation in this test file.
+FR-016: No env-var mutation in this test file (the stubbed services' address is the fixture's).
 """
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
 
 from specify_cli.retrospective.lifecycle_events import (
     Actor,
-    RetrospectiveCaptured,
-    RetrospectiveCaptureFailed,
-    RetrospectiveSkipped,
+    FailureCategory,
     emit_captured,
     emit_capture_failed,
     emit_skipped,
@@ -33,6 +32,9 @@ from specify_cli.retrospective.schema import (
     RecordValidationError,
 )
 from specify_cli.retrospective.summary import classify_mission_record
+from tests._support.events_stub import StubbedEvents
+from tests._support.ledger_harness import PredeterminedLedger
+from tests._support.retrospective_rows import history_item, seed_retro_mission, served_history, written_rows
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -42,6 +44,8 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 MISSION_ID = "01KS049J4V9CSWBKJHTY2FB69H"
 MISSION_SLUG = "test-lifecycle-events-01KS049J"
+CAPTURED = "RetrospectiveCaptured"
+CAPTURE_FAILED = "RetrospectiveCaptureFailed"
 
 _RUNTIME_ACTOR = Actor(kind="runtime", id="spec-kitty-cli@3.2.0", display="spec-kitty runtime")
 _HUMAN_ACTOR = Actor(kind="human", id="robert@example.com", display="Robert Douglass")
@@ -56,6 +60,26 @@ _STRICT_POLICY_SOURCE = {
     "enabled": ".kittify/charter/charter.md:retrospective.enabled",
     "timing": ".kittify/charter/charter.md:retrospective.timing",
     "failure_policy": ".kittify/charter/charter.md:retrospective.failure_policy",
+}
+
+_CAPTURED_PAYLOAD = {
+    "actor": {"kind": "runtime", "id": "spec-kitty-generator", "display": None},
+    "evidence_ref_count": 0,
+    "findings_status": "ran_no_findings",
+    "generator_version": "1.0",
+    "policy_source": dict(_POLICY_SOURCE),
+    "proposal_count": 0,
+    "provenance_kind": "runtime_post_completion",
+    "record_path": f"kitty-specs/{MISSION_SLUG}/retrospective.yaml",
+}
+_FAILED_PAYLOAD = {
+    "actor": {"kind": "runtime", "id": "spec-kitty-generator", "display": None},
+    "attempted_provenance_kind": "runtime_post_completion",
+    "failure_category": "generator_exception",
+    "failure_message": "boom",
+    "missing_artifacts": None,
+    "policy_source": {},
+    "remediation_hint": None,
 }
 
 
@@ -94,470 +118,139 @@ def make_gen_record(
     )
 
 
-def _read_events(feature_dir: Path) -> list[dict]:
-    """Read all lines from status.events.jsonl as dicts."""
-    events_path = feature_dir / "status.events.jsonl"
-    if not events_path.exists():
-        return []
-    result = []
-    for line in events_path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if line:
-            result.append(json.loads(line))
-    return result
+@pytest.fixture
+def mission(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> Path:
+    """A Mission in ``kitty-specs/<slug>`` that can carry Mission-level rows (its ledger was started by MissionCreated)."""
+    predetermined_ledger.started(MISSION_ID)
+    return seed_retro_mission(tmp_path / "kitty-specs" / MISSION_SLUG, MISSION_ID, MISSION_SLUG)
+
+
+def _failed(
+    repo_root: Path,
+    *,
+    failure_category: FailureCategory = "missing_artifacts",
+    remediation_hint: str | None = "Run migrate normalize-lifecycle.",
+    missing_artifacts: list[str] | None = None,
+) -> str:
+    return emit_capture_failed(
+        MISSION_SLUG,
+        repo_root,
+        failure_category=failure_category,
+        failure_message="Missing artifacts",
+        remediation_hint=remediation_hint,
+        policy_source=_POLICY_SOURCE,
+        attempted_provenance_kind="runtime_post_completion",
+        missing_artifacts=["kitty-specs/test/spec.md"] if missing_artifacts is None and failure_category == "missing_artifacts" else missing_artifacts,
+        actor=_RUNTIME_ACTOR,
+    )
+
+
+def _skipped(repo_root: Path, reason: str) -> str:
+    return emit_skipped(MISSION_SLUG, repo_root, skip_reason=reason, skip_reason_source="cli_flag", policy_source=_STRICT_POLICY_SOURCE, actor=_HUMAN_ACTOR)
 
 
 # ---------------------------------------------------------------------------
-# T015: Event types — dataclass shape
-# ---------------------------------------------------------------------------
-
-
-class TestEventTypeShapes:
-    def test_retrospective_captured_to_dict(self) -> None:
-        """RetrospectiveCaptured.to_dict() produces the correct envelope shape."""
-        event = RetrospectiveCaptured(
-            event_id="01KS049J4V9CSWBKJHTY2FB100",
-            lamport=1,
-            at="2026-05-19T10:00:00+00:00",
-            actor=_RUNTIME_ACTOR,
-            mission_id=MISSION_ID,
-            mission_slug=MISSION_SLUG,
-            execution_mode="main",
-            findings_status="has_findings",
-            record_path="kitty-specs/" + MISSION_SLUG + "/retrospective.yaml",
-            generator_version="1.0",
-            policy_source=dict(_POLICY_SOURCE),
-            provenance_kind="runtime_post_completion",
-            proposal_count=2,
-            evidence_ref_count=3,
-        )
-        d = event.to_dict()
-
-        assert d["type"] == "RetrospectiveCaptured"
-        assert d["schema_version"] == 1
-        assert d["mission_id"] == MISSION_ID
-        assert d["mission_slug"] == MISSION_SLUG
-        assert d["wp_id"] is None
-        assert d["force"] is False
-        assert d["findings_status"] == "has_findings"
-        assert d["provenance_kind"] == "runtime_post_completion"
-        assert d["proposal_count"] == 2
-        assert d["evidence_ref_count"] == 3
-
-    def test_retrospective_capture_failed_to_dict(self) -> None:
-        """RetrospectiveCaptureFailed.to_dict() produces the correct envelope shape."""
-        event = RetrospectiveCaptureFailed(
-            event_id="01KS049J4V9CSWBKJHTY2FB101",
-            lamport=2,
-            at="2026-05-19T10:01:00+00:00",
-            actor=_RUNTIME_ACTOR,
-            mission_id=MISSION_ID,
-            mission_slug=MISSION_SLUG,
-            execution_mode="main",
-            failure_category="missing_artifacts",
-            failure_message="Missing status.events.jsonl",
-            remediation_hint="Check that the Mission directory exists.",
-            policy_source=dict(_POLICY_SOURCE),
-            attempted_provenance_kind="runtime_post_completion",
-            missing_artifacts=["kitty-specs/test-mission/status.events.jsonl"],
-        )
-        d = event.to_dict()
-
-        assert d["type"] == "RetrospectiveCaptureFailed"
-        assert d["failure_category"] == "missing_artifacts"
-        assert d["failure_message"] == "Missing status.events.jsonl"
-        assert d["remediation_hint"] is not None
-        assert d["missing_artifacts"] == ["kitty-specs/test-mission/status.events.jsonl"]
-        assert d["wp_id"] is None
-        assert d["force"] is False
-
-    def test_retrospective_skipped_to_dict(self) -> None:
-        """RetrospectiveSkipped.to_dict() produces the correct envelope shape."""
-        event = RetrospectiveSkipped(
-            event_id="01KS049J4V9CSWBKJHTY2FB102",
-            lamport=3,
-            at="2026-05-19T10:02:00+00:00",
-            actor=_HUMAN_ACTOR,
-            mission_id=MISSION_ID,
-            mission_slug=MISSION_SLUG,
-            execution_mode="main",
-            skip_reason="Strict gate blocking; will author retrospective post-merge.",
-            skip_reason_source="cli_flag",
-            policy_source=dict(_STRICT_POLICY_SOURCE),
-            bypassed_provenance_kind="runtime_strict_gate",
-            would_have_attempted=True,
-        )
-        d = event.to_dict()
-
-        assert d["type"] == "RetrospectiveSkipped"
-        assert d["skip_reason"] == "Strict gate blocking; will author retrospective post-merge."
-        assert d["skip_reason_source"] == "cli_flag"
-        assert d["bypassed_provenance_kind"] == "runtime_strict_gate"
-        assert d["would_have_attempted"] is True
-        assert d["wp_id"] is None
-        assert d["force"] is False
-
-    def test_all_events_have_sorted_keys_in_jsonl(self) -> None:
-        """When serialized with sort_keys=True, the keys must be already sorted."""
-        events = [
-            RetrospectiveCaptured(
-                event_id="A" * 26,
-                lamport=1,
-                at="2026-05-19T10:00:00+00:00",
-                actor=_RUNTIME_ACTOR,
-                mission_id=MISSION_ID,
-                mission_slug=MISSION_SLUG,
-                findings_status="ran_no_findings",
-                record_path="/path",
-                generator_version="1.0",
-                policy_source={},
-                provenance_kind="explicit_create",
-            ),
-            RetrospectiveCaptureFailed(
-                event_id="B" * 26,
-                lamport=2,
-                at="2026-05-19T10:01:00+00:00",
-                actor=_RUNTIME_ACTOR,
-                mission_id=MISSION_ID,
-                mission_slug=MISSION_SLUG,
-                failure_category="other",
-                failure_message="err",
-                policy_source={},
-                attempted_provenance_kind="runtime_post_completion",
-            ),
-            RetrospectiveSkipped(
-                event_id="C" * 26,
-                lamport=3,
-                at="2026-05-19T10:02:00+00:00",
-                actor=_HUMAN_ACTOR,
-                mission_id=MISSION_ID,
-                mission_slug=MISSION_SLUG,
-                skip_reason="test reason",
-                skip_reason_source="cli_flag",
-                policy_source={},
-            ),
-        ]
-        for event in events:
-            d = event.to_dict()
-            line = json.dumps(d, sort_keys=True)
-            parsed = json.loads(line)
-            keys = list(parsed.keys())
-            assert keys == sorted(keys), f"Keys not sorted for {d['type']}: {keys}"
-
-
-# ---------------------------------------------------------------------------
-# T015: Emit helpers
+# T015: the rows the emit helpers write
 # ---------------------------------------------------------------------------
 
 
 class TestEmitCaptured:
-    def test_emit_captured_writes_to_jsonl(self, tmp_path: Path) -> None:
-        """emit_captured appends a RetrospectiveCaptured event to status.events.jsonl."""
-        record = make_gen_record(findings_status="has_findings")
-        feature_dir = tmp_path / "kitty-specs" / MISSION_SLUG
-        feature_dir.mkdir(parents=True)
-
-        event = emit_captured(
-            record,
-            tmp_path,
-            provenance_kind="runtime_post_completion",
-            actor=_RUNTIME_ACTOR,
-        )
-
-        assert isinstance(event, RetrospectiveCaptured)
-        events = _read_events(feature_dir)
-        assert len(events) == 1
-        assert events[0]["type"] == "RetrospectiveCaptured"
-        assert events[0]["event_id"] == event.event_id
-        assert events[0]["mission_id"] == MISSION_ID
-
-    def test_emit_captured_record_path_is_repository_relative(self, tmp_path: Path) -> None:
-        """#5868: record_path is repository-relative POSIX, never an absolute host path."""
-        record = make_gen_record()
-        feature_dir = tmp_path / "kitty-specs" / MISSION_SLUG
-        feature_dir.mkdir(parents=True)
-
-        emit_captured(record, tmp_path, provenance_kind="explicit_create", actor=_RUNTIME_ACTOR)
-
-        events = _read_events(feature_dir)
-        assert len(events) == 1
-        record_path = events[0]["record_path"]
-        assert record_path == f"kitty-specs/{MISSION_SLUG}/retrospective.yaml"
-        assert not record_path.startswith("/")
-        assert str(tmp_path) not in record_path
-
-    def test_emit_captured_returns_ulid(self, tmp_path: Path) -> None:
-        """emit_captured returns an event with a ULID event_id."""
-        record = make_gen_record()
-        feature_dir = tmp_path / "kitty-specs" / MISSION_SLUG
-        feature_dir.mkdir(parents=True)
-
-        event = emit_captured(record, tmp_path, provenance_kind="explicit_create", actor=_RUNTIME_ACTOR)
-        assert len(event.event_id) == 26
-
-    def test_emit_captured_rejects_synthesize_fabricate_with_findings(self, tmp_path: Path) -> None:
-        """emit_captured rejects synthesize_fabricate + has_findings (defense-in-depth)."""
+    def test_emit_captured_writes_one_captured_row(self, tmp_path: Path, mission: Path, predetermined_ledger: PredeterminedLedger) -> None:
+        """emit_captured sends one RetrospectiveCaptured row for the Mission, its payload drawn from the record."""
         record = make_gen_record(
             findings_status="has_findings",
             helped=[GenFinding(id="h-001", category="process", summary="A finding")],
         )
-        feature_dir = tmp_path / "kitty-specs" / MISSION_SLUG
-        feature_dir.mkdir(parents=True)
+
+        event_id = emit_captured(record, tmp_path, provenance_kind="runtime_post_completion", actor=_RUNTIME_ACTOR)
+
+        (row,) = written_rows(predetermined_ledger)
+        assert len(event_id) == 26
+        assert (row.event_type, row.mission_id) == (CAPTURED, MISSION_ID)
+        assert row.definition.actual_instance.definition_ref == "software-dev"
+        payload = row.payload
+        assert payload.findings_status == "has_findings"
+        assert payload.provenance_kind == "runtime_post_completion"
+        assert payload.generator_version == "1.0"
+        assert payload.policy_source == _POLICY_SOURCE
+        assert (payload.proposal_count, payload.evidence_ref_count) == (0, 0)
+        assert (payload.actor.kind, payload.actor.id, payload.actor.display) == ("runtime", "spec-kitty-cli@3.2.0", "spec-kitty runtime")
+        assert predetermined_ledger.writes[0][2].context.actor == "spec-kitty-cli@3.2.0"
+
+    def test_emit_captured_record_path_is_repository_relative(self, tmp_path: Path, mission: Path, predetermined_ledger: PredeterminedLedger) -> None:
+        """#5868: record_path is repository-relative POSIX, never an absolute host path."""
+        emit_captured(make_gen_record(), tmp_path, provenance_kind="explicit_create", actor=_RUNTIME_ACTOR)
+
+        record_path = written_rows(predetermined_ledger)[0].payload.record_path
+        assert record_path == f"kitty-specs/{MISSION_SLUG}/retrospective.yaml"
+        assert str(tmp_path) not in record_path
+
+    def test_emit_captured_rejects_synthesize_fabricate_with_findings(self, tmp_path: Path, mission: Path, predetermined_ledger: PredeterminedLedger) -> None:
+        """emit_captured rejects synthesize_fabricate + has_findings (defense-in-depth); nothing is sent."""
+        record = make_gen_record(
+            findings_status="has_findings",
+            helped=[GenFinding(id="h-001", category="process", summary="A finding")],
+        )
 
         with pytest.raises(RecordValidationError) as exc_info:
-            emit_captured(
-                record,
-                tmp_path,
-                provenance_kind="synthesize_fabricate",
-                actor=_RUNTIME_ACTOR,
-            )
+            emit_captured(record, tmp_path, provenance_kind="synthesize_fabricate", actor=_RUNTIME_ACTOR)
         assert "synthesize_fabricate" in str(exc_info.value)
+        assert predetermined_ledger.writes == []
 
-    def test_emit_captured_synthesize_fabricate_ran_no_findings_ok(self, tmp_path: Path) -> None:
+    def test_emit_captured_synthesize_fabricate_ran_no_findings_ok(self, tmp_path: Path, mission: Path, predetermined_ledger: PredeterminedLedger) -> None:
         """emit_captured accepts synthesize_fabricate + ran_no_findings."""
-        record = make_gen_record(findings_status="ran_no_findings")
-        feature_dir = tmp_path / "kitty-specs" / MISSION_SLUG
-        feature_dir.mkdir(parents=True)
+        emit_captured(make_gen_record(findings_status="ran_no_findings"), tmp_path, provenance_kind="synthesize_fabricate", actor=_RUNTIME_ACTOR)
 
-        event = emit_captured(
-            record,
-            tmp_path,
-            provenance_kind="synthesize_fabricate",
-            actor=_RUNTIME_ACTOR,
-        )
-        assert event.provenance_kind == "synthesize_fabricate"
+        assert written_rows(predetermined_ledger)[0].payload.provenance_kind == "synthesize_fabricate"
 
-    def test_emit_captured_append_only(self, tmp_path: Path) -> None:
-        """emit_captured appends; does not overwrite existing events."""
+    def test_each_emit_is_its_own_write(self, tmp_path: Path, mission: Path, predetermined_ledger: PredeterminedLedger) -> None:
+        """Two captures are two logical writes, each with its own Idempotency-Key."""
         record = make_gen_record()
-        feature_dir = tmp_path / "kitty-specs" / MISSION_SLUG
-        feature_dir.mkdir(parents=True)
-
         emit_captured(record, tmp_path, provenance_kind="explicit_create", actor=_RUNTIME_ACTOR)
         emit_captured(record, tmp_path, provenance_kind="backfill", actor=_RUNTIME_ACTOR)
 
-        events = _read_events(feature_dir)
-        assert len(events) == 2
+        keys = [key for _what, _mid, _request, key in predetermined_ledger.writes]
+        assert len(keys) == 2
+        assert len(set(keys)) == 2
+        assert all(str(key).startswith(f"{MISSION_ID}:") for key in keys)
 
 
 class TestEmitCaptureFailed:
-    def test_emit_capture_failed_writes_to_jsonl(self, tmp_path: Path) -> None:
-        """emit_capture_failed appends to status.events.jsonl."""
-        feature_dir = tmp_path / "kitty-specs" / MISSION_SLUG
-        feature_dir.mkdir(parents=True)
+    def test_emit_capture_failed_writes_one_failed_row(self, tmp_path: Path, mission: Path, predetermined_ledger: PredeterminedLedger) -> None:
+        """emit_capture_failed sends one RetrospectiveCaptureFailed row with the failure as given."""
+        _failed(tmp_path)
 
-        event = emit_capture_failed(
-            MISSION_ID,
-            MISSION_SLUG,
-            tmp_path,
-            failure_category="missing_artifacts",
-            failure_message="Missing artifacts",
-            remediation_hint="Check that the Mission directory exists.",
-            policy_source=_POLICY_SOURCE,
-            attempted_provenance_kind="runtime_post_completion",
-            missing_artifacts=["kitty-specs/test/status.events.jsonl"],
-            actor=_RUNTIME_ACTOR,
-        )
+        (row,) = written_rows(predetermined_ledger)
+        assert (row.event_type, row.mission_id) == (CAPTURE_FAILED, MISSION_ID)
+        assert row.payload.failure_category == "missing_artifacts"
+        assert row.payload.failure_message == "Missing artifacts"
+        assert row.payload.missing_artifacts == ["kitty-specs/test/spec.md"]
+        assert row.payload.attempted_provenance_kind == "runtime_post_completion"
 
-        assert isinstance(event, RetrospectiveCaptureFailed)
-        events = _read_events(feature_dir)
-        assert len(events) == 1
-        assert events[0]["type"] == "RetrospectiveCaptureFailed"
-        assert events[0]["failure_category"] == "missing_artifacts"
-
-    def test_emit_capture_failed_remediation_hint_can_be_none(self, tmp_path: Path) -> None:
+    def test_emit_capture_failed_remediation_hint_can_be_none(self, tmp_path: Path, mission: Path, predetermined_ledger: PredeterminedLedger) -> None:
         """emit_capture_failed accepts None remediation_hint."""
-        feature_dir = tmp_path / "kitty-specs" / MISSION_SLUG
-        feature_dir.mkdir(parents=True)
+        _failed(tmp_path, failure_category="other", remediation_hint=None, missing_artifacts=None)
 
-        event = emit_capture_failed(
-            MISSION_ID,
-            MISSION_SLUG,
-            tmp_path,
-            failure_category="other",
-            failure_message="Unknown failure",
-            remediation_hint=None,
-            policy_source={},
-            attempted_provenance_kind="explicit_create",
-            missing_artifacts=None,
-            actor=_RUNTIME_ACTOR,
-        )
-        assert event.remediation_hint is None
-        events = _read_events(feature_dir)
-        assert events[0]["remediation_hint"] is None
+        assert written_rows(predetermined_ledger)[0].payload.remediation_hint is None
 
 
 class TestEmitSkipped:
-    def test_emit_skipped_writes_to_jsonl(self, tmp_path: Path) -> None:
-        """emit_skipped appends a RetrospectiveSkipped event."""
-        feature_dir = tmp_path / "kitty-specs" / MISSION_SLUG
-        feature_dir.mkdir(parents=True)
+    def test_emit_skipped_writes_one_skipped_row(self, tmp_path: Path, mission: Path, predetermined_ledger: PredeterminedLedger) -> None:
+        """emit_skipped sends one RetrospectiveSkipped row; the bypassed provenance is always the strict gate."""
+        _skipped(tmp_path, "Strict gate blocking; will author post-merge.")
 
-        event = emit_skipped(
-            MISSION_ID,
-            MISSION_SLUG,
-            tmp_path,
-            skip_reason="Strict gate blocking; will author post-merge.",
-            skip_reason_source="cli_flag",
-            policy_source=_STRICT_POLICY_SOURCE,
-            actor=_HUMAN_ACTOR,
-        )
+        (row,) = written_rows(predetermined_ledger)
+        assert (row.event_type, row.mission_id) == ("RetrospectiveSkipped", MISSION_ID)
+        assert row.payload.skip_reason == "Strict gate blocking; will author post-merge."
+        assert row.payload.bypassed_provenance_kind == "runtime_strict_gate"
+        assert row.payload.would_have_attempted is True
 
-        assert isinstance(event, RetrospectiveSkipped)
-        events = _read_events(feature_dir)
-        assert len(events) == 1
-        assert events[0]["type"] == "RetrospectiveSkipped"
-        assert events[0]["skip_reason"] == "Strict gate blocking; will author post-merge."
-
-    def test_emit_skipped_empty_reason_raises(self, tmp_path: Path) -> None:
-        """emit_skipped with empty skip_reason raises ValueError."""
-        feature_dir = tmp_path / "kitty-specs" / MISSION_SLUG
-        feature_dir.mkdir(parents=True)
-
+    @pytest.mark.parametrize("reason", ["", "   "], ids=["empty", "whitespace"])
+    def test_emit_skipped_without_a_reason_raises(self, tmp_path: Path, mission: Path, predetermined_ledger: PredeterminedLedger, reason: str) -> None:
+        """emit_skipped refuses an empty or whitespace-only skip_reason; nothing is sent."""
         with pytest.raises(ValueError, match="skip_reason MUST be non-empty"):
-            emit_skipped(
-                MISSION_ID,
-                MISSION_SLUG,
-                tmp_path,
-                skip_reason="",
-                skip_reason_source="cli_flag",
-                policy_source={},
-                actor=_HUMAN_ACTOR,
-            )
-
-    def test_emit_skipped_whitespace_only_reason_raises(self, tmp_path: Path) -> None:
-        """emit_skipped with whitespace-only skip_reason raises ValueError."""
-        feature_dir = tmp_path / "kitty-specs" / MISSION_SLUG
-        feature_dir.mkdir(parents=True)
-
-        with pytest.raises(ValueError, match="skip_reason MUST be non-empty"):
-            emit_skipped(
-                MISSION_ID,
-                MISSION_SLUG,
-                tmp_path,
-                skip_reason="   ",
-                skip_reason_source="cli_flag",
-                policy_source={},
-                actor=_HUMAN_ACTOR,
-            )
-
-    def test_emit_skipped_bypassed_provenance_always_runtime_strict_gate(self, tmp_path: Path) -> None:
-        """bypassed_provenance_kind is always runtime_strict_gate."""
-        feature_dir = tmp_path / "kitty-specs" / MISSION_SLUG
-        feature_dir.mkdir(parents=True)
-
-        event = emit_skipped(
-            MISSION_ID,
-            MISSION_SLUG,
-            tmp_path,
-            skip_reason="Test reason.",
-            skip_reason_source="cli_flag",
-            policy_source={},
-            actor=_HUMAN_ACTOR,
-        )
-        assert event.bypassed_provenance_kind == "runtime_strict_gate"
-        events = _read_events(feature_dir)
-        assert events[0]["bypassed_provenance_kind"] == "runtime_strict_gate"
-
-
-class TestEventRoundTrip:
-    """Verify all three event types serialize to JSONL and read back cleanly."""
-
-    def test_captured_round_trip(self, tmp_path: Path) -> None:
-        """RetrospectiveCaptured JSONL round-trip is byte-equal after sort_keys."""
-        record = make_gen_record(findings_status="ran_no_findings")
-        feature_dir = tmp_path / "kitty-specs" / MISSION_SLUG
-        feature_dir.mkdir(parents=True)
-
-        emitted = emit_captured(record, tmp_path, provenance_kind="explicit_create", actor=_RUNTIME_ACTOR)
-
-        events = _read_events(feature_dir)
-        assert len(events) == 1
-        raw_line = (feature_dir / "status.events.jsonl").read_text().strip()
-        parsed = json.loads(raw_line)
-
-        # The serialized event must round-trip without data loss.
-        assert parsed["event_id"] == emitted.event_id
-        assert parsed["findings_status"] == "ran_no_findings"
-        assert parsed["provenance_kind"] == "explicit_create"
-
-        # Keys must be sorted in the JSONL output.
-        keys = list(parsed.keys())
-        assert keys == sorted(keys)
-
-    def test_failed_round_trip(self, tmp_path: Path) -> None:
-        """RetrospectiveCaptureFailed JSONL round-trip is byte-equal after sort_keys."""
-        feature_dir = tmp_path / "kitty-specs" / MISSION_SLUG
-        feature_dir.mkdir(parents=True)
-
-        emitted = emit_capture_failed(
-            MISSION_ID,
-            MISSION_SLUG,
-            tmp_path,
-            failure_category="generator_exception",
-            failure_message="Timeout during analysis",
-            remediation_hint=None,
-            policy_source=_POLICY_SOURCE,
-            attempted_provenance_kind="runtime_post_completion",
-            missing_artifacts=None,
-            actor=_RUNTIME_ACTOR,
-        )
-
-        raw_line = (feature_dir / "status.events.jsonl").read_text().strip()
-        parsed = json.loads(raw_line)
-
-        assert parsed["event_id"] == emitted.event_id
-        assert parsed["failure_category"] == "generator_exception"
-
-        keys = list(parsed.keys())
-        assert keys == sorted(keys)
-
-    def test_skipped_round_trip(self, tmp_path: Path) -> None:
-        """RetrospectiveSkipped JSONL round-trip is byte-equal after sort_keys."""
-        feature_dir = tmp_path / "kitty-specs" / MISSION_SLUG
-        feature_dir.mkdir(parents=True)
-
-        emitted = emit_skipped(
-            MISSION_ID,
-            MISSION_SLUG,
-            tmp_path,
-            skip_reason="Testing round-trip.",
-            skip_reason_source="ci_environment",
-            policy_source=_STRICT_POLICY_SOURCE,
-            actor=_HUMAN_ACTOR,
-        )
-
-        raw_line = (feature_dir / "status.events.jsonl").read_text().strip()
-        parsed = json.loads(raw_line)
-
-        assert parsed["event_id"] == emitted.event_id
-        assert parsed["skip_reason"] == "Testing round-trip."
-        assert parsed["skip_reason_source"] == "ci_environment"
-
-        keys = list(parsed.keys())
-        assert keys == sorted(keys)
-
-    def test_lamport_increments_across_events(self, tmp_path: Path) -> None:
-        """Successive events get incrementing lamport values."""
-        feature_dir = tmp_path / "kitty-specs" / MISSION_SLUG
-        feature_dir.mkdir(parents=True)
-
-        record = make_gen_record()
-        e1 = emit_captured(record, tmp_path, provenance_kind="explicit_create", actor=_RUNTIME_ACTOR)
-        e2 = emit_capture_failed(
-            MISSION_ID,
-            MISSION_SLUG,
-            tmp_path,
-            failure_category="other",
-            failure_message="err",
-            remediation_hint=None,
-            policy_source={},
-            attempted_provenance_kind="explicit_create",
-            missing_artifacts=None,
-            actor=_RUNTIME_ACTOR,
-        )
-
-        assert e2.lamport > e1.lamport
+            _skipped(tmp_path, reason)
+        assert predetermined_ledger.writes == []
 
 
 # ---------------------------------------------------------------------------
@@ -622,149 +315,48 @@ class TestClassifyMissionRecord:
     def test_classify_has_findings(self, tmp_path: Path) -> None:
         """Record with findings_status=has_findings → 'has_findings'."""
         feature_dir = self._make_gen_record_yaml(tmp_path, MISSION_ID, "has_findings")
-        result = classify_mission_record(feature_dir)
+        result = classify_mission_record(feature_dir, repo_root=tmp_path)
         assert result == "has_findings"
 
     def test_classify_ran_no_findings(self, tmp_path: Path) -> None:
         """Record with findings_status=ran_no_findings → 'ran_no_findings'."""
         feature_dir = self._make_gen_record_yaml(tmp_path, MISSION_ID, "ran_no_findings")
-        result = classify_mission_record(feature_dir)
+        result = classify_mission_record(feature_dir, repo_root=tmp_path)
         assert result == "ran_no_findings"
 
-    def test_classify_missing_no_events(self, tmp_path: Path) -> None:
-        """No record + no events → 'missing'."""
+    def test_classify_missing_without_a_mission_id(self, tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
+        """No record + no mission_id (no ledger to ask) → 'missing'."""
         feature_dir = tmp_path / "empty"
         feature_dir.mkdir()
-        result = classify_mission_record(feature_dir)
-        assert result == "missing"
+        assert classify_mission_record(feature_dir, repo_root=tmp_path) == "missing"
 
-    def test_classify_missing_with_captured_event(self, tmp_path: Path) -> None:
-        """No record + captured event (no failed after) → 'missing'.
+    def test_classify_missing_when_the_service_holds_no_ledger(self, tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
+        """No record + MISSION_LEDGER_NOT_FOUND → 'missing' (a Mission that never recorded a row)."""
+        feature_dir = seed_retro_mission(tmp_path / "no-ledger", MISSION_ID)
+        assert classify_mission_record(feature_dir, repo_root=tmp_path) == "missing"
 
-        If there's a RetrospectiveCaptured event but no record on disk, the
-        record may have been cleaned up. classify_mission_record still returns
-        'missing' since it checks the YAML file.
-        """
-        feature_dir = tmp_path / "with-captured"
-        feature_dir.mkdir()
+    def test_classify_missing_when_the_newest_outcome_is_captured(self, tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
+        """No record + the newest served capture outcome is a RetrospectiveCaptured → 'missing' (the record was cleaned up)."""
+        feature_dir = seed_retro_mission(tmp_path / "with-captured", MISSION_ID)
+        predetermined_ledger.serve("mission_history", MISSION_ID, served_history(history_item(CAPTURED, MISSION_ID, _CAPTURED_PAYLOAD)))
+        assert classify_mission_record(feature_dir, repo_root=tmp_path) == "missing"
 
-        # Write a captured event to the event log.
-        events_path = feature_dir / "status.events.jsonl"
-        events_path.write_text(
-            json.dumps(
-                {
-                    "type": "RetrospectiveCaptured",
-                    "lamport": 5,
-                    "at": "2026-05-19T10:00:00+00:00",
-                    "mission_id": MISSION_ID,
-                    "mission_slug": MISSION_SLUG,
-                },
-                sort_keys=True,
-            )
-            + "\n",
-            encoding="utf-8",
+    def test_classify_failed_when_the_newest_outcome_is_a_failure(self, tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
+        """No record + the newest served capture outcome is a RetrospectiveCaptureFailed → 'failed'."""
+        feature_dir = seed_retro_mission(tmp_path / "with-failed", MISSION_ID)
+        predetermined_ledger.serve("mission_history", MISSION_ID, served_history(history_item(CAPTURE_FAILED, MISSION_ID, _FAILED_PAYLOAD)))
+        assert classify_mission_record(feature_dir, repo_root=tmp_path) == "failed"
+
+    def test_classify_asks_for_the_newest_capture_outcome(self, tmp_path: Path, stubbed_events: StubbedEvents) -> None:
+        """The read Core sends: the Mission's history of the two capture-outcome types, newest first."""
+        feature_dir = seed_retro_mission(tmp_path / "asked", MISSION_ID)
+        path = f"/missions/{MISSION_ID}/history?eventType={CAPTURED}&eventType={CAPTURE_FAILED}&order=desc&limit=500"
+        stubbed_events.read.serve(
+            path, {"missionId": MISSION_ID, "anomalies": [], "next": None, "rows": [history_item(CAPTURE_FAILED, MISSION_ID, _FAILED_PAYLOAD)]}
         )
 
-        result = classify_mission_record(feature_dir)
-        # No YAML file on disk → missing (even though there's a Captured event).
-        assert result == "missing"
-
-    def test_classify_failed_recent_failed_event(self, tmp_path: Path) -> None:
-        """No record + recent Failed event > any Captured event → 'failed'."""
-        feature_dir = tmp_path / "with-failed"
-        feature_dir.mkdir()
-
-        events_path = feature_dir / "status.events.jsonl"
-        events_path.write_text(
-            json.dumps(
-                {
-                    "type": "RetrospectureCaptureFailed",
-                    "lamport": 1,
-                    "at": "2026-05-19T09:00:00+00:00",
-                    "mission_id": MISSION_ID,
-                },
-                sort_keys=True,
-            )
-            + "\n"
-            + json.dumps(
-                {
-                    "type": "RetrospectiveCaptureFailed",
-                    "lamport": 5,
-                    "at": "2026-05-19T10:00:00+00:00",
-                    "mission_id": MISSION_ID,
-                    "mission_slug": MISSION_SLUG,
-                },
-                sort_keys=True,
-            )
-            + "\n",
-            encoding="utf-8",
-        )
-
-        result = classify_mission_record(feature_dir)
-        assert result == "failed"
-
-    def test_classify_failed_captured_then_failed(self, tmp_path: Path) -> None:
-        """No record + Captured lamport=3, Failed lamport=7 → 'failed'."""
-        feature_dir = tmp_path / "captured-then-failed"
-        feature_dir.mkdir()
-
-        events_path = feature_dir / "status.events.jsonl"
-        events_path.write_text(
-            json.dumps(
-                {
-                    "type": "RetrospectiveCaptured",
-                    "lamport": 3,
-                    "at": "2026-05-19T09:00:00+00:00",
-                },
-                sort_keys=True,
-            )
-            + "\n"
-            + json.dumps(
-                {
-                    "type": "RetrospectiveCaptureFailed",
-                    "lamport": 7,
-                    "at": "2026-05-19T10:00:00+00:00",
-                },
-                sort_keys=True,
-            )
-            + "\n",
-            encoding="utf-8",
-        )
-
-        result = classify_mission_record(feature_dir)
-        assert result == "failed"
-
-    def test_classify_not_failed_when_captured_after_failed(self, tmp_path: Path) -> None:
-        """No record + Failed lamport=3, Captured lamport=7 → 'missing' (not failed)."""
-        feature_dir = tmp_path / "failed-then-captured"
-        feature_dir.mkdir()
-
-        events_path = feature_dir / "status.events.jsonl"
-        events_path.write_text(
-            json.dumps(
-                {
-                    "type": "RetrospectiveCaptureFailed",
-                    "lamport": 3,
-                    "at": "2026-05-19T09:00:00+00:00",
-                },
-                sort_keys=True,
-            )
-            + "\n"
-            + json.dumps(
-                {
-                    "type": "RetrospectiveCaptured",
-                    "lamport": 7,
-                    "at": "2026-05-19T10:00:00+00:00",
-                },
-                sort_keys=True,
-            )
-            + "\n",
-            encoding="utf-8",
-        )
-
-        result = classify_mission_record(feature_dir)
-        # Captured is more recent than Failed → not "failed"
-        assert result == "missing"
+        assert classify_mission_record(feature_dir, repo_root=tmp_path) == "failed"
+        assert [r.path for r in stubbed_events.read.requests] == [f"/api/v1{path}"]
 
     def test_classify_record_with_unknown_findings_status_falls_back_to_has_findings(self, tmp_path: Path) -> None:
         """Record with unrecognized findings_status falls through to 'has_findings'."""
@@ -777,7 +369,7 @@ class TestClassifyMissionRecord:
             "findings_status: unknown_value\nschema_version: 1\n",
             encoding="utf-8",
         )
-        result = classify_mission_record(feature_dir)
+        result = classify_mission_record(feature_dir, repo_root=tmp_path)
         # Falls through to conservative "has_findings" return.
         assert result == "has_findings"
 
@@ -796,7 +388,7 @@ class TestClassifyMissionRecord:
             return original_read_text(self, *args, **kwargs)
 
         monkeypatch.setattr(Path, "read_text", failing_read_text)
-        result = classify_mission_record(feature_dir)
+        result = classify_mission_record(feature_dir, repo_root=tmp_path)
         # Both YAML and Pydantic fallback fail → "has_findings" conservative.
         assert result == "has_findings"
 
@@ -820,7 +412,7 @@ class TestClassifyMissionRecord:
         mock_record.proposals = []
         monkeypatch.setattr(_summary_mod, "read_record", lambda _path: mock_record)
 
-        result = classify_mission_record(feature_dir)
+        result = classify_mission_record(feature_dir, repo_root=tmp_path)
         assert result == "has_findings"
 
     def test_classify_pydantic_fallback_completed_no_findings(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -841,84 +433,8 @@ class TestClassifyMissionRecord:
         mock_record.proposals = []
         monkeypatch.setattr(_summary_mod, "read_record", lambda _path: mock_record)
 
-        result = classify_mission_record(feature_dir)
+        result = classify_mission_record(feature_dir, repo_root=tmp_path)
         assert result == "ran_no_findings"
-
-    def test_classify_non_integer_lamport_treated_as_zero(self, tmp_path: Path) -> None:
-        """Non-integer lamport values in events are treated as 0 for comparison."""
-        feature_dir = tmp_path / "bad-lamport"
-        feature_dir.mkdir()
-        events_path = feature_dir / "status.events.jsonl"
-        events_path.write_text(
-            json.dumps(
-                {
-                    "type": "RetrospectiveCaptureFailed",
-                    "lamport": "not-a-number",
-                    "at": "2026-05-19T10:00:00+00:00",
-                },
-                sort_keys=True,
-            )
-            + "\n",
-            encoding="utf-8",
-        )
-        result = classify_mission_record(feature_dir)
-        # lamport="not-a-number" is treated as 0, so failed_lp(0) > captured_lp(0) is False.
-        assert result == "missing"
-
-    def test_classify_non_integer_captured_lamport_treated_as_zero(self, tmp_path: Path) -> None:
-        """Non-integer captured lamport falls back to 0 so failed event can win."""
-        feature_dir = tmp_path / "bad-captured-lamport"
-        feature_dir.mkdir()
-        events_path = feature_dir / "status.events.jsonl"
-        events_path.write_text(
-            json.dumps(
-                {
-                    "type": "RetrospectiveCaptured",
-                    "lamport": "bad",
-                    "at": "2026-05-19T09:00:00+00:00",
-                },
-                sort_keys=True,
-            )
-            + "\n"
-            + json.dumps(
-                {
-                    "type": "RetrospectiveCaptureFailed",
-                    "lamport": 3,
-                    "at": "2026-05-19T10:00:00+00:00",
-                },
-                sort_keys=True,
-            )
-            + "\n",
-            encoding="utf-8",
-        )
-        result = classify_mission_record(feature_dir)
-        # captured_lp=0 (bad lamport), failed_lp=3 → failed_lp > captured_lp → "failed".
-        assert result == "failed"
-
-    def test_classify_no_retro_events_only_lane_events(self, tmp_path: Path) -> None:
-        """No record + only lane events (no retro type field) → 'missing'."""
-        feature_dir = tmp_path / "lane-only"
-        feature_dir.mkdir()
-
-        events_path = feature_dir / "status.events.jsonl"
-        events_path.write_text(
-            json.dumps(
-                {
-                    "actor": "claude",
-                    "at": "2026-05-19T09:00:00+00:00",
-                    "event_id": "01KS049J4V9CSWBKJHTY2FB001",
-                    "from_lane": "planned",
-                    "to_lane": "claimed",
-                    "wp_id": "WP01",
-                },
-                sort_keys=True,
-            )
-            + "\n",
-            encoding="utf-8",
-        )
-
-        result = classify_mission_record(feature_dir)
-        assert result == "missing"
 
 
 # ---------------------------------------------------------------------------
@@ -927,7 +443,7 @@ class TestClassifyMissionRecord:
 
 
 class TestLifecycleEventsEdgeCases:
-    """Branch-coverage tests for emit helpers and _next_lamport."""
+    """Branch-coverage tests for the emit helpers."""
 
     def test_emit_captured_empty_mission_slug_raises(self, tmp_path: Path) -> None:
         """emit_captured with empty mission_slug raises ValueError."""
@@ -947,7 +463,6 @@ class TestLifecycleEventsEdgeCases:
         """emit_capture_failed with empty mission_slug raises ValueError."""
         with pytest.raises(ValueError, match="mission_slug must be non-empty"):
             emit_capture_failed(
-                MISSION_ID,
                 "",  # empty mission_slug
                 tmp_path,
                 failure_category="other",
@@ -963,7 +478,6 @@ class TestLifecycleEventsEdgeCases:
         """emit_skipped with empty mission_slug raises ValueError."""
         with pytest.raises(ValueError, match="mission_slug must be non-empty"):
             emit_skipped(
-                MISSION_ID,
                 "",  # empty mission_slug
                 tmp_path,
                 skip_reason="Test reason.",
@@ -971,55 +485,6 @@ class TestLifecycleEventsEdgeCases:
                 policy_source={},
                 actor=_RUNTIME_ACTOR,
             )
-
-    def test_next_lamport_skips_blank_lines(self, tmp_path: Path) -> None:
-        """_next_lamport skips blank/whitespace lines in the events file."""
-        from specify_cli.retrospective.lifecycle_events import _next_lamport
-
-        feature_dir = tmp_path / "kitty-specs" / MISSION_SLUG
-        feature_dir.mkdir(parents=True)
-        events_path = feature_dir / "status.events.jsonl"
-        events_path.write_text(
-            '{"lamport": 5, "type": "RetrospectiveCaptured"}\n\n   \n{"lamport": 3, "type": "RetrospectiveCaptureFailed"}\n',
-            encoding="utf-8",
-        )
-        result = _next_lamport(feature_dir)
-        assert result == 6  # max(5,3) + 1
-
-    def test_next_lamport_skips_invalid_json_lines(self, tmp_path: Path) -> None:
-        """_next_lamport skips lines with invalid JSON (JSONDecodeError)."""
-        from specify_cli.retrospective.lifecycle_events import _next_lamport
-
-        feature_dir = tmp_path / "kitty-specs" / MISSION_SLUG
-        feature_dir.mkdir(parents=True)
-        events_path = feature_dir / "status.events.jsonl"
-        events_path.write_text(
-            '{"lamport": 7, "type": "RetrospectiveCaptured"}\nnot valid json {{{{\n{"lamport": 2, "type": "RetrospectiveCaptureFailed"}\n',
-            encoding="utf-8",
-        )
-        result = _next_lamport(feature_dir)
-        assert result == 8  # max(7,2) + 1
-
-    def test_next_lamport_handles_oserror_gracefully(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """_next_lamport returns 1 (safe default) if the events file is unreadable (OSError)."""
-        from specify_cli.retrospective.lifecycle_events import _next_lamport
-
-        feature_dir = tmp_path / "kitty-specs" / MISSION_SLUG
-        feature_dir.mkdir(parents=True)
-        events_path = feature_dir / "status.events.jsonl"
-        events_path.write_text('{"lamport": 5}\n', encoding="utf-8")
-
-        original_read_text = Path.read_text
-
-        def failing_read_text(self: Path, *args: object, **kwargs: object) -> str:
-            if self.name == "status.events.jsonl":
-                raise OSError("Simulated unreadable file")
-            return original_read_text(self, *args, **kwargs)
-
-        monkeypatch.setattr(Path, "read_text", failing_read_text)
-        result = _next_lamport(feature_dir)
-        # OSError is caught; last_lamport stays 0, so returns 0+1=1.
-        assert result == 1
 
 
 # ---------------------------------------------------------------------------
@@ -1061,21 +526,6 @@ class TestSummaryHelperEdgeCases:
         (mission_dir / "meta.json").write_text('{"status": "in_progress"}', encoding="utf-8")
         result = _mission_is_in_flight(mission_dir)
         assert result is True
-
-    def test_most_recent_gen_event_skips_blank_and_bad_json(self, tmp_path: Path) -> None:
-        """_most_recent_gen_event handles blank lines and JSONDecodeError gracefully."""
-        from specify_cli.retrospective.summary import _most_recent_gen_event
-
-        feature_dir = tmp_path / "events-test"
-        feature_dir.mkdir()
-        events_path = feature_dir / "status.events.jsonl"
-        events_path.write_text(
-            '{"type": "RetrospectiveCaptured", "lamport": 5}\n\nbad json {{{\n{"type": "RetrospectiveCaptured", "lamport": 3}\n',
-            encoding="utf-8",
-        )
-        result = _most_recent_gen_event(feature_dir, "RetrospectiveCaptured")
-        assert result is not None
-        assert result["lamport"] == 5
 
     def test_mission_is_in_flight_exception_returns_false(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """_mission_is_in_flight returns False on json.loads error."""
@@ -1122,23 +572,3 @@ class TestSummaryHelperEdgeCases:
         assert gen == 2
         assert app == 1
         assert rej == 1
-
-    def test_most_recent_gen_event_oserror_returns_none(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """_most_recent_gen_event returns None on OSError reading events file."""
-        from specify_cli.retrospective.summary import _most_recent_gen_event
-
-        feature_dir = tmp_path / "events-oserror"
-        feature_dir.mkdir()
-        events_path = feature_dir / "status.events.jsonl"
-        events_path.write_text('{"type": "RetrospectiveCaptured", "lamport": 1}\n', encoding="utf-8")
-
-        original_read_text = Path.read_text
-
-        def failing_read_text(self: Path, *args: object, **kwargs: object) -> str:
-            if self.name == "status.events.jsonl":
-                raise OSError("Simulated unreadable")
-            return original_read_text(self, *args, **kwargs)
-
-        monkeypatch.setattr(Path, "read_text", failing_read_text)
-        result = _most_recent_gen_event(feature_dir, "RetrospectiveCaptured")
-        assert result is None
