@@ -24,6 +24,7 @@ this module never imports ``runtime_bridge``; the bridge imports it.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NoReturn
@@ -34,6 +35,7 @@ from mission_runtime import OwnedCheckout
 from runtime.next import runtime_bridge_cores as _cores
 from runtime.next import runtime_bridge_decision_mapping as _mapping
 from runtime.next import runtime_bridge_engine as _engine_adapter
+from runtime.next import runtime_bridge_guards as _guards
 from runtime.next import runtime_bridge_io as _io_seam
 from runtime.next._internal_runtime import RecordedHistoryError
 from runtime.next._internal_runtime.schema import load_mission_template_file
@@ -72,14 +74,15 @@ def _advance_command(agent: str | None, mission_slug: str) -> str:
 def _query_next_command(decision: Decision, *, agent: str | None, mission_slug: str, accepted: bool) -> str:
     """The command a read-only envelope names next (FR-008), from the position it reports.
 
-    A run that completed (``mission_state="done"``) names ``accept``, or ``consolidate`` once
+    A run that completed (``mission_state="done"``) with no reopened work package names ``accept``, or ``consolidate`` once
     the acceptance is fresh. Everything else (a preview, an in-flight or blocked run) names the
     advance command: the board's endings never move the Mission past its own steps (direction
     §3.3). A landed Mission never reaches here: the merged short-circuit returns first.
     """
-    if decision.mission_state == "done":
-        command = _cores.CONSOLIDATE_COMMAND if accepted else _cores.ACCEPT_COMMAND
-        return command.format(mission_slug=mission_slug)
+    if decision.mission_state == "done" and accepted:
+        return _cores.CONSOLIDATE_COMMAND.format(mission_slug=mission_slug)
+    if decision.mission_state == "done" and decision.preview_step is None and decision.reason is None:
+        return _cores.ACCEPT_COMMAND.format(mission_slug=mission_slug)
     return _advance_command(agent, mission_slug)
 
 
@@ -133,14 +136,16 @@ class _WorkPreview:
     reason: str | None = None
 
 
-def _preview_board_work(step_id: str | None, task_board_dir: Path, progress: dict[str, Any] | None, board: BoardStatus) -> _WorkPreview:
-    """The board's work while the run stands at ``step_id``; empty at a step that moves no work package.
+def _preview_board_work(step_ids: Sequence[str], task_board_dir: Path, progress: dict[str, Any] | None, board: BoardStatus) -> _WorkPreview:
+    """The board's work while the run stands at ``step_ids`` (one step, or the completed ones of a run that ended).
 
+    Empty at a step that moves no work package, unless it waits on one that was reopened.
     The step that claims work packages also names the package it would claim (the selector's
     own, D3), or why none can be claimed.
     """
     work = mission_work_at(task_board_dir)
-    if step_id is None or not work.moves_work_packages(step_id):
+    at_work = len(step_ids) == 1 and work.moves_work_packages(step_ids[0])
+    if not at_work and not _guards.waits_on_reopened_work(work, step_ids, task_board_dir, board):
         return _WorkPreview()
     board_step = _mapping.board_work_step(task_board_dir, progress, board=board, work=work)
     if board_step is None:
@@ -552,6 +557,13 @@ def _query_read_runtime_plan(
     return run_ref, ephemeral_run_store, snapshot, runtime_decision
 
 
+def _standing_steps(snapshot: Any, runtime_decision: Any) -> tuple[str, ...]:
+    """The step the run stands at, or every completed step of a run that reached its end."""
+    if snapshot.issued_step_id is not None:
+        return (snapshot.issued_step_id,)
+    return tuple(snapshot.completed_steps) if runtime_decision.kind == DecisionKind.terminal else ()
+
+
 def _query_dispatch_decision(
     *,
     task_board_dir: Path,
@@ -598,5 +610,5 @@ def _query_dispatch_decision(
         now=now,
         progress=progress,
         emitted_run_id=emitted_run_id,
-        preview=_preview_board_work(snapshot.issued_step_id, task_board_dir, progress, board),
+        preview=_preview_board_work(_standing_steps(snapshot, runtime_decision), task_board_dir, progress, board),
     )

@@ -104,8 +104,7 @@ MISSING_TASK_FILES_MESSAGE = "Required: at least one tasks/WP*.md file"
 
 # WP07 (FR-016): the software-dev ``analyze`` step. The bridge gathers the
 # injected currency verdict into ``status_facts[ANALYSIS_CURRENCY_FACT]`` (only
-# for that step, or for the finalized-board override that would hand out
-# ``implement``); this module only decides over the gathered fact.
+# for that step); this module only decides over the gathered fact.
 ANALYZE_STEP_ID = "analyze"
 ANALYSIS_CURRENCY_FACT = "analysis_currency"
 ANALYSIS_MISSING_MESSAGE = "Analysis report missing: analysis-report.md has not been recorded"

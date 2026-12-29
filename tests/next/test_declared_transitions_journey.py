@@ -138,7 +138,7 @@ class _Mission:
         return _json(proc.stdout)
 
     def produce(self, name: str) -> None:
-        (self.repo / "kitty-specs" / self.slug / name).write_text(f"# {name}\n", encoding="utf-8")
+        (self.repo / "kitty-specs" / self.slug / name).write_text(f"# {name}\n\nWritten by the performer of the step.\n", encoding="utf-8")
 
     def journal(self) -> list[dict[str, Any]]:
         (run_dir,) = (self.repo / ".kittify" / "runtime" / "runs").iterdir()

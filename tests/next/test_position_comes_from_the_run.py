@@ -299,6 +299,9 @@ def test_a_step_whose_own_check_fails_is_not_taken_for_work_done(tmp_path: Path)
     decision = _bridge(repo, slug)
 
     assert (decision.mission_state, decision.existing_work) == ("tasks", None), decision.to_dict()
+    prompt = Path(str(decision.prompt_file)).read_text(encoding="utf-8")
+    assert prompt.startswith("## Before you start: part of this step's work already exists"), "the work that is there is named"
+    assert "FR-001" in prompt.split("Mission type: ")[0], "and so is what the check misses"
 
 
 @pytest.mark.parametrize("scaffold", ["template", "empty", "missing"])
@@ -356,6 +359,92 @@ def test_a_finished_board_walks_its_remaining_steps_to_the_end(tmp_path: Path) -
     assert before_the_end.next_command == f"spec-kitty next --agent {_AGENT} --mission {slug} --result success"
     assert (finished.kind, finished.mission_state) == (DecisionKind.terminal, "done"), finished.to_dict()
     assert _query(repo, slug).next_command == f"spec-kitty accept --mission {slug}"
+
+
+@pytest.mark.parametrize("entered", ["implement", "review"])
+def test_a_step_every_package_completes_asks_for_confirmation_on_entry(entered: str, tmp_path: Path) -> None:
+    """Nothing is left to hand out: the performer confirms the step; it is neither refused nor performed without a package."""
+    repo, slug, _ = _board(tmp_path, {"WP01": Lane.APPROVED})
+    _seed_run_at(repo, slug, {"implement": "analyze", "review": "implement"}[entered])
+
+    decision = _bridge(repo, slug)
+
+    assert (decision.kind, decision.mission_state, decision.action, decision.wp_id) == (DecisionKind.step, entered, entered, None), decision.to_dict()
+    prompt = Path(str(decision.prompt_file)).read_text(encoding="utf-8")
+    assert "has nothing left to do" in prompt
+    assert f"spec-kitty next --agent {_AGENT} --mission {slug} --result success" in prompt
+    assert "agent action" not in prompt, "there is no work package to act on"
+    assert _bridge(repo, slug).mission_state == {"implement": "review", "review": "accept"}[entered]
+
+
+@pytest.mark.parametrize("step", ["implement", "review"])
+def test_a_busy_package_is_named_on_entering_its_step(step: str, tmp_path: Path) -> None:
+    lane = {"implement": Lane.IN_PROGRESS, "review": Lane.IN_REVIEW}[step]
+    repo, slug, _ = _board(tmp_path, {"WP01": lane})
+    _seed_run_at(repo, slug, {"implement": "analyze", "review": "implement"}[step])
+
+    first, second = _bridge(repo, slug), _bridge(repo, slug)
+
+    assert (first.error_code, first.next_command) == (second.error_code, second.next_command)
+    assert first.next_command is not None and f"spec-kitty agent action {step} WP01" in first.next_command, first.to_dict()
+
+
+# ---------------------------------------------------------------------------
+# Work reopened after the run left the steps that move it
+# ---------------------------------------------------------------------------
+
+_REOPENED = [("WP02", Lane.APPROVED, Lane.PLANNED, "2026-01-02T00:00:00+00:00")]
+
+
+@pytest.mark.parametrize("at", ["accept", "done"])
+def test_work_reopened_after_review_is_handed_out(at: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The run stays where it is; ``next`` hands out the reopened package, and goes on once it is approved again."""
+    repo, slug, feature_dir = _board(tmp_path, {"WP01": Lane.APPROVED, "WP02": Lane.APPROVED})
+    run_dir = _seed_run_at(repo, slug, "accept")
+    if at == "done":
+        assert _bridge(repo, slug).kind == DecisionKind.terminal
+    before = _run_position(run_dir)
+    _advance_board(repo, slug, feature_dir, *_REOPENED[0])
+
+    query = _query(repo, slug)
+    code, payload = _invoke_next(repo, slug, "success", monkeypatch)
+
+    assert (query.mission_state, query.preview_step, query.wp_id) == (at, "implement", "WP02"), query.to_dict()
+    assert query.next_command == f"spec-kitty next --agent {_AGENT} --mission {slug} --result success"
+    assert (code, payload["kind"], payload["mission_state"], payload["action"], payload["wp_id"]) == (0, "step", at, "implement", "WP02"), payload
+    assert _run_position(run_dir) == before
+
+    _advance_board(repo, slug, feature_dir, "WP02", Lane.PLANNED, Lane.IN_PROGRESS, "2026-01-03T00:00:00+00:00")
+    busy = _bridge(repo, slug)
+    assert (busy.kind, busy.error_code) == (DecisionKind.blocked, _NOT_DISPATCHABLE), busy.to_dict()
+    assert busy.next_command is not None and "agent action implement WP02" in busy.next_command
+
+    _advance_board(repo, slug, feature_dir, "WP02", Lane.IN_PROGRESS, Lane.APPROVED, "2026-01-04T00:00:00+00:00")
+    assert _bridge(repo, slug).kind == DecisionKind.terminal
+
+
+# ---------------------------------------------------------------------------
+# A task file that is not text
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("stands_at", ["discovery", "tasks", "analyze"])
+def test_an_unreadable_task_file_never_ends_in_a_traceback(stands_at: str, tmp_path: Path) -> None:
+    """An issued step is delivered whatever the files hold, and a step that needs the file says which one it is."""
+    repo, slug, feature_dir = _board(tmp_path, {"WP01": Lane.PLANNED})
+    _write_the_plan(repo, feature_dir)
+    task_file = feature_dir / "tasks" / "WP01.md"
+    task_file.write_bytes(task_file.read_bytes() + b"\xe9\n")
+    _commit(repo, "a Latin-1 byte")
+    run_dir = None if stands_at == "discovery" else _seed_run_at(repo, slug, stands_at)
+
+    issued = [_bridge(repo, slug) for _ in range(2)]
+
+    if run_dir is None:
+        assert [(decision.kind, decision.mission_state) for decision in issued] == [(DecisionKind.step, "discovery"), (DecisionKind.step, "specify")]
+    else:
+        assert "WP01" in json.dumps(issued[1].to_dict()), issued[1].to_dict()
+        assert _run_position(run_dir)[0] == stands_at, "the run does not move onto work it cannot read"
 
 
 # ---------------------------------------------------------------------------

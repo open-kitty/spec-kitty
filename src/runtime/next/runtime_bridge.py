@@ -74,6 +74,7 @@ import dataclasses
 import logging
 import re
 import sys
+from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -93,7 +94,7 @@ from runtime.next import runtime_bridge_engine as _engine_adapter
 from runtime.next import runtime_bridge_guards as _guards
 from runtime.next import runtime_bridge_identity as _identity_seam
 from runtime.next import runtime_bridge_io as _io_seam
-from runtime.next.existing_work import ExistingWork, confirmation_notice
+from runtime.next.existing_work import ExistingWork, confirmation_notice, unfinished_notice
 from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, MissionDefinitionError
 
 # Public names kept for callers outside this package (CLI modules look them up
@@ -414,8 +415,7 @@ class DecideNextContext:
     # for every non-owned mission — the historical, byte-identical path.
     owned: OwnedCheckout | None = None
     # WP07 (FR-016): the injected analysis-currency check. The bridge calls it
-    # only on the ``analyze`` step and in the finalized-board override that
-    # would hand out ``implement``; ``None`` there fails closed.
+    # only on the ``analyze`` step; ``None`` there fails closed.
     analysis_currency: AnalysisCurrency | None = None
     # runtime-status-read-door WP06 (FR-003): the coordination worktree the decision-log wrap
     # materialized or restored, as the ``Decision.remediation`` entry; ``None`` otherwise.
@@ -981,8 +981,7 @@ def _definition_unreadable_decision(ctx: DecideNextContext, exc: MissionDefiniti
 def _dn_reissue_step_decision(ctx: DecideNextContext, step_id: str, guard_failures: list[str]) -> Decision:
     """Re-issue ``step_id`` as a ``kind=step`` decision carrying ``guard_failures``.
 
-    Shared by the non-WP guard refusal in ``_dn_dependency_gate`` and the
-    finalized-board override's analysis refusal (B3). An analyze-step refusal
+    The non-WP guard refusal in ``_dn_dependency_gate``. An analyze-step refusal
     carries its typed ``error_code``; a prompt-resolution error code wins over
     it (B5), and the decision then degrades to ``blocked`` as before.
     """
@@ -1090,6 +1089,9 @@ _UNRESOLVABLE_DISPATCH_ERRORS: tuple[type[Exception], ...] = (MissingLanesError,
 
 def _undispatchable_answer(ctx: DecideNextContext, step_id: str, exc: Exception) -> Decision:
     """The named block for work that cannot be handed out at ``step_id`` (ruling plan.next.missing_lanes_fold), never a traceback."""
+    if exc.__traceback__ is not None and not isinstance(exc, (MissingLanesError, CorruptLanesError)):
+        # Not one of the named causes: the block names the message only, so keep where it came from.
+        logger.warning("work of %s cannot be dispatched at step %s", ctx.mission_slug, step_id, exc_info=exc)
     inputs = _GateInputs(
         agent=ctx.agent,
         mission_slug=ctx.mission_slug,
@@ -1102,6 +1104,14 @@ def _undispatchable_answer(ctx: DecideNextContext, step_id: str, exc: Exception)
     if isinstance(exc, MissingLanesError):
         board = ctx.status_read.board if ctx.status_read is not None else None
         return _lanes_missing_answer(inputs, step_id, board, exc, repo_root=ctx.repo_root, owned=ctx.owned)
+    if isinstance(exc, CorruptLanesError):
+        # Every command that reads the board needs lanes.json, so none of them is named here.
+        reason = (
+            f"The next work package cannot be dispatched: {exc}. Restore lanes.json from git history, or delete it and run `next` again: "
+            "the answer then names the command that rebuilds it."
+        )
+        history = f"git log --oneline -- kitty-specs/{ctx.mission_slug}/lanes.json"
+        return _gate_envelope(inputs, kind=DecisionKind.blocked, mission_state=step_id, reason=reason, next_command=history)
     command = _mapping._inspect_board_recovery_command(ctx.mission_slug)
     reason = f"The next work package cannot be dispatched: {exc}. Inspect the board: `{command}`."
     return _gate_envelope(inputs, kind=DecisionKind.blocked, mission_state=step_id, reason=reason, next_command=command)
@@ -1130,6 +1140,38 @@ def _dn_stay_in_wp_step(ctx: DecideNextContext, step_id: str, work: MissionWork,
     if decision.kind == DecisionKind.blocked and decision.error_code is None:
         _name_resume_command(decision, ctx, work)
     return decision
+
+
+def _has_reopened_work(ctx: DecideNextContext, work: MissionWork, step_ids: Iterable[str]) -> bool:
+    """:func:`runtime_bridge_guards.waits_on_reopened_work`, and the board has an answer for the unfinished work."""
+    resolved = _mapping._resolve_board_work(mission_slug=ctx.mission_slug, repo_root=ctx.repo_root, owned=ctx.owned, status_read=ctx.status_read)
+    if isinstance(resolved, _mapping._WpBoardAction) or resolved.board_step is None:
+        return False
+    return _guards.waits_on_reopened_work(work, step_ids, resolved.task_board_dir, resolved.board)
+
+
+def _dn_board_keeps_the_run(ctx: DecideNextContext, plan: Any, *, enters_wp_step: bool) -> Decision | None:
+    """What the board answers before the planned advance is written: reopened work at the run's end, or a board that cannot be read.
+
+    A step that hands out work packages is not entered while the board cannot say which:
+    the run stays where it is, with the board's reason. ``None`` lets the advance go on.
+    """
+    if ctx.current_step_id is None and plan is not None and plan.decision.kind == DecisionKind.terminal:
+        return _dn_reopened_after_the_end(ctx)
+    if not enters_wp_step:
+        return None
+    board = _mapping._resolve_board_work(mission_slug=ctx.mission_slug, repo_root=ctx.repo_root, owned=ctx.owned, status_read=ctx.status_read)
+    if isinstance(board, _mapping._WpBoardAction) and board.blocked_reason is not None:
+        return _undispatchable_answer(ctx, ctx.current_step_id or "unknown", ValueError(board.blocked_reason))
+    return None
+
+
+def _dn_reopened_after_the_end(ctx: DecideNextContext) -> Decision | None:
+    """The reopened work of a run that already reached its definition's end; the run stays ended."""
+    work = _ctx_work(ctx)
+    if not _has_reopened_work(ctx, work, _engine_adapter._read_snapshot(ctx.run_dir).completed_steps):
+        return None
+    return dataclasses.replace(_dn_stay_in_wp_step(ctx, "done", work), step_id=None)
 
 
 def _name_resume_command(decision: Decision, ctx: DecideNextContext, work: MissionWork) -> None:
@@ -1250,6 +1292,8 @@ def _dn_dependency_gate(ctx: DecideNextContext) -> Decision | None:
             work=work,
         )
         if guard_failures:
+            if _has_reopened_work(ctx, work, (current_step_id,)):
+                return _dn_stay_in_wp_step(ctx, current_step_id, work, guard_failures)
             return _dn_reissue_step_decision(ctx, current_step_id, guard_failures)
 
     return None
@@ -1535,6 +1579,9 @@ def _dn_decision_materialize(ctx: DecideNextContext) -> Decision:
     except _UNRESOLVABLE_DISPATCH_ERRORS as exc:
         return _undispatchable_answer(ctx, ctx.current_step_id or "unknown", exc)
     preview_step_id = preview_plan.decision.step_id if preview_plan is not None else None
+    staying = _dn_board_keeps_the_run(ctx, preview_plan, enters_wp_step=preresolved is not None)
+    if staying is not None:
+        return staying
     refused, notice, gap = _dn_governance_gate(ctx, preview_plan)
     if refused is not None:
         return refused
@@ -1624,6 +1671,8 @@ def _dn_decision_materialize(ctx: DecideNextContext) -> Decision:
         wp_resolution=preresolved if runtime_decision.step_id == preview_step_id else None,
         status_read=ctx.status_read,
     )
+    if preresolved is not None and decision.kind == DecisionKind.blocked and decision.error_code is None:
+        _name_resume_command(decision, ctx, _ctx_work(ctx))
     # #8455: the gap announced on stderr, machine-readable in the JSON result.
     decision.governance_gap = gap
     decision.authority = authority_record
@@ -1648,28 +1697,41 @@ _ANALYSIS_REPORT = "analysis-report.md"
 
 
 def _with_existing_work(decision: Decision, ctx: DecideNextContext) -> Decision:
+    """:func:`_ask_to_confirm`, which is advice: whatever it runs into, the issued step is delivered as it stands."""
+    try:
+        return _ask_to_confirm(decision, ctx)
+    except Exception:  # noqa: BLE001 — the step is already issued and recorded; a failed lookup must not lose it
+        logger.warning("cannot tell whether step %s of %s was already done", decision.step_id, ctx.mission_slug, exc_info=True)
+        return decision
+
+
+def _ask_to_confirm(decision: Decision, ctx: DecideNextContext) -> Decision:
     """Ask the performer to check and confirm an issued step whose work the Mission already holds.
 
     Only for a step this run never completed: one entered again, through a transition its
     definition declares, is entered to be done again. A step whose guards fail is not asked
-    about either, since confirming it would be refused.
+    about either, since confirming it would be refused; its prompt names the work that is
+    there and what the check still misses.
     """
     step_id = decision.step_id
     if decision.kind != DecisionKind.step or not step_id or decision.wp_id or not decision.prompt_file or decision.guard_failures:
         return decision
     if step_id in _engine_adapter._read_snapshot(ctx.run_dir).completed_steps:
         return decision
+    prompt = Path(decision.prompt_file)
     seam = _io_seam.presence_seam(ctx.repo_root, ctx.mission_slug, owned=ctx.owned)
     work = _io_seam.mission_existing_work(ctx.feature_dir, step_id, seam)
     if work is None and step_id == _cores.ANALYZE_STEP_ID:
         # The one step whose result Core checks itself: its guard, run below, passes only
         # on a report that is current for the artifacts it analysed.
         work = ExistingWork((_ANALYSIS_REPORT,), own_outputs=True)
-    if work is None or _check_cli_guards(
-        step_id, ctx.feature_dir, mission_family=ctx.mission_type, analysis_currency=ctx.analysis_currency, seam=seam, work=_ctx_work(ctx)
-    ):
+    if work is None:
         return decision
-    prompt = Path(decision.prompt_file)
+    failures = _check_cli_guards(step_id, ctx.feature_dir, mission_family=ctx.mission_type, analysis_currency=ctx.analysis_currency, seam=seam, work=_ctx_work(ctx))
+    if failures:
+        if step_id != _cores.ANALYZE_STEP_ID and work.own_outputs:
+            prompt.write_text(f"{unfinished_notice(work, failures)}\n\n{prompt.read_text(encoding='utf-8')}", encoding="utf-8")
+        return decision
     notice = confirmation_notice(work, agent=ctx.agent, mission_slug=ctx.mission_slug, declares_events=decision.events is not None)
     prompt.write_text(f"{notice}\n\n{prompt.read_text(encoding='utf-8')}", encoding="utf-8")
     return dataclasses.replace(decision, existing_work=list(work.files))

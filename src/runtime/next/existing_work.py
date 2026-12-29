@@ -13,7 +13,7 @@ confirmed, and the performer judges whether the work is good enough.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -95,5 +95,18 @@ def confirmation_notice(work: ExistingWork, *, agent: str, mission_slug: str, de
             "- Check the existing work against the instructions below. Do not write it again.",
             f"- If it fulfils them, {confirm}.",
             "- If something is missing or wrong, do only that part, then confirm the step.",
+        ]
+    )
+
+
+def unfinished_notice(work: ExistingWork, failures: Sequence[str]) -> str:
+    """The section put at the top of a step whose work exists but whose own check does not pass yet."""
+    return "\n".join(
+        [
+            "## Before you start: part of this step's work already exists",
+            "",
+            f"This Mission already holds {', '.join(f'`{name}`' for name in work.files)}. Keep that work and add only what is missing:",
+            "",
+            *(f"- {failure}" for failure in failures),
         ]
     )

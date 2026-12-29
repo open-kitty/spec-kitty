@@ -91,7 +91,7 @@ Every query envelope keeps `kind: "query"`, and `mission_state` keeps its values
   | A run that completed, or an accepted Mission whose run never advanced, accepted after the latest WP transition | `spec-kitty consolidate --mission <slug>` |
 
   A query without `--agent` never invents an identity: the command carries the literal placeholder `<agent>`.
-- **`preview_step`** names, at a step that hands out work packages, the step whose work the advance would hand out, with `wp_id` for a claimable package. `mission_state` stays the step the run stands at.
+- **`preview_step`** names, at a step that hands out work packages, or that waits on a reopened one, the step whose work the advance would hand out, with `wp_id` for a claimable package. `mission_state` stays the step the run stands at.
 
 **The start handshake.** A fresh Mission has no run yet. Its query previews the first step (`mission_state: "not_started"`, `preview_step`) and names the advance command. Run the advance command (`--result success`) to start the run and issue that step.
 
@@ -216,9 +216,16 @@ The board says which work to hand out while the run stands at a step that moves 
   `spec-kitty agent mission finalize-tasks --mission <slug>` while every work package is still
   `planned`, and `spec-kitty doctor mission-state --fix --mission <slug>` once any work package has
   left `planned` (finalize-tasks refuses then; the doctor rebuilds `lanes.json` from the event log).
-- **Any other work package that cannot be dispatched** (a corrupt `lanes.json`, an unreadable task
-  file) returns `kind: "blocked"` with a `next_command` that inspects the board. In each of these
-  cases the run stays where it is.
+- **A corrupt `lanes.json`** returns `kind: "blocked"`. The `reason` says to restore the file from git
+  history, and `next_command` lists its versions.
+- **Any other work package that cannot be dispatched** (such as an unreadable task file) returns
+  `kind: "blocked"` with a `next_command` that inspects the board. In each of these cases the run
+  stays where it is.
+- **Nothing left to hand out.** When every work package is finished and completes the step, `next`
+  issues the step without a `wp_id`, and its prompt asks only to confirm it with `--result success`.
+- **Work reopened after the run passed `review`** is handed out where the run stands: at a later step
+  whose `completes_when` no longer holds, such as `accept`, or at the run's end (`mission_state:
+  "done"`). The run does not move back; it goes on once the work package completes the step again.
 
 **A Mission planned outside `next`.** Creating a Mission records its definition, and the Mission then
 stands at that definition's first step. Only a reported completion moves it on. A Mission whose plan
