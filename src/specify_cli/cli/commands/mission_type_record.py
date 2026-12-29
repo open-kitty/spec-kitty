@@ -105,7 +105,7 @@ def _not_here_message(repo_root: Path, mission: str, directory: Path) -> str:
     Recording onto a branch no checkout holds would need a commit made without a checkout;
     salvage records only in a checkout, so the operator switches to the Mission branch.
     """
-    from specify_cli.upgrade.in_flight import branch_missions
+    from specify_cli.missions.unfinished import branch_missions
 
     for found in branch_missions(repo_root):
         if found.matches(mission):

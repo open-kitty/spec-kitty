@@ -24,7 +24,7 @@ from specify_cli.tool_surface.providers.session_presence import (
     context_file_definition,
 )
 from specify_cli.tool_surface.status import STATE_PRESENT, STATE_STALE
-from specify_cli.upgrade.assessment import prepare_upgrade_repairs
+from specify_cli.tool_surface.upgrade_repairs import prepare_upgrade_repairs
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 

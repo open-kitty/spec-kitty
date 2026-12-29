@@ -14,7 +14,7 @@ import yaml
 from specify_cli.migration import schema_version as schema_version_module
 from specify_cli.migration.schema_version import CURRENT_SCHEMA_CAPABILITIES, CURRENT_SCHEMA_VERSION
 from kernel.clock import now_utc
-from specify_cli.upgrade.metadata import MigrationRecord, ProjectMetadata, VersionStamp
+from specify_cli.core.project_metadata import MigrationRecord, ProjectMetadata, VersionStamp
 from specify_cli.upgrade.runner import MigrationRunner
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]

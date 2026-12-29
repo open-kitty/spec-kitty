@@ -526,7 +526,7 @@ class SafeCommitIndexResidue(SafeCommitRecoveryFailed):
 
     Raised only AFTER HEAD moved, so it is a :class:`SafeCommitRecoveryFailed` carrying
     ``commit_sha``: callers that flatten a plain ``SafeCommitError`` into "not committed"
-    (``upgrade.autocommit.commit_touched_checkout``) re-raise it instead, and the upgrade
+    (``git.baseline_commit.commit_touched_checkout``) re-raise it instead, and the upgrade
     renderer reports that the commit DID land. It keeps its own ``error_code``.
     """
 

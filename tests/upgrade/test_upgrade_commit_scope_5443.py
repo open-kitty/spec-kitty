@@ -14,7 +14,7 @@ import pytest
 import yaml
 
 from specify_cli.migration.schema_version import CURRENT_SCHEMA_VERSION
-from specify_cli.upgrade import autocommit
+from specify_cli.git import baseline_commit as autocommit
 from tests.upgrade._legacy_upgrade_fixture import (
     MARKED_COMMAND_FILE,
     all_history_blob_text,

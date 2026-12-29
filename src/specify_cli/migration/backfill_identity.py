@@ -74,7 +74,7 @@ class BackfillResult:
 def _missing_tracked_meta(feature_dir: Path) -> str | None:
     """The restore-command notice for a tracked-but-absent ``meta.json``, or ``None`` (#6673)."""
     from specify_cli.core.paths import locate_project_root
-    from specify_cli.upgrade.tracked_meta_notice import classify_missing_tracked_meta
+    from specify_cli.migration.tracked_meta_notice import classify_missing_tracked_meta
 
     repo_root = locate_project_root(feature_dir) or feature_dir
     classified = classify_missing_tracked_meta(feature_dir, repo_root)
@@ -99,7 +99,7 @@ def _tracked_mission_id(feature_dir: Path) -> tuple[str | None, str | None]:
     """
     from specify_cli.core.paths import locate_project_root
     from specify_cli.mission_metadata import read_tracked_meta
-    from specify_cli.upgrade.tracked_meta_notice import tracked_meta_refusal
+    from specify_cli.migration.tracked_meta_notice import tracked_meta_refusal
 
     tracked = read_tracked_meta(feature_dir)
     if tracked.unavailable:

@@ -29,7 +29,7 @@ from specify_cli.upgrade.ledger import (
     build_record,
     compute_content_hash,
 )
-from specify_cli.upgrade.metadata import ProjectMetadata
+from specify_cli.core.project_metadata import ProjectMetadata
 from specify_cli.upgrade.migrations.base import BaseMigration, MigrationResult
 from specify_cli.upgrade.registry import MigrationRegistry
 from specify_cli.upgrade.runner import MigrationRunner

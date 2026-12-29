@@ -9,7 +9,7 @@ from typer.testing import CliRunner
 
 from specify_cli import app
 from specify_cli.tool_surface.operations import ApplyConsent
-from specify_cli.upgrade.assessment import apply_upgrade_repairs, preflight_upgrade_repairs, prepare_upgrade_repairs
+from specify_cli.tool_surface.upgrade_repairs import apply_upgrade_repairs, preflight_upgrade_repairs, prepare_upgrade_repairs
 from tests.upgrade.preview_support.snapshot import assert_unchanged, net_delta, snapshot
 
 pytestmark = pytest.mark.integration

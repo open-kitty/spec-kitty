@@ -34,7 +34,7 @@ from typer.testing import CliRunner
 
 from specify_cli.cli.commands.upgrade import upgrade
 from specify_cli.migration.schema_version import MAX_SUPPORTED_SCHEMA
-from specify_cli.upgrade.floor import PROJECT_TOO_NEW, UPGRADE_FLOOR_REFUSED, UPGRADE_FLOOR_VERSION, upgrade_eligibility_refusal
+from specify_cli.compat.floor import PROJECT_TOO_NEW, UPGRADE_FLOOR_REFUSED, UPGRADE_FLOOR_VERSION, upgrade_eligibility_refusal
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 

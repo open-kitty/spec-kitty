@@ -24,7 +24,7 @@ from specify_cli import app as root_app
 from specify_cli.cli.commands import upgrade as upgrade_module
 from specify_cli.core.agent_config import AgentConfigError
 from specify_cli.migration.schema_version import MAX_SUPPORTED_SCHEMA
-from specify_cli.upgrade import assessment
+from specify_cli.tool_surface import upgrade_repairs as assessment
 from specify_cli.upgrade.runner import MigrationRunner, UpgradeResult
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]

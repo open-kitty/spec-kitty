@@ -43,7 +43,7 @@ from specify_cli.gitignore_manager import GitignoreManager
 
 if TYPE_CHECKING:
     from specify_cli.git.commit_helpers import SafeCommitRecoveryFailed
-    from specify_cli.upgrade.assessment import PreparedUpgradeRepairs
+    from specify_cli.tool_surface.upgrade_repairs import PreparedUpgradeRepairs
 from specify_cli.core.agent_config import (
     AgentConfig,
     AgentConfigError,
@@ -475,7 +475,7 @@ def _refuse_project_below_upgrade_floor(project_path: Path) -> None:
     earlier init, a reset), which init keeps.
     """
     from specify_cli import __version__  # noqa: PLC0415
-    from specify_cli.upgrade.floor import UPGRADE_FLOOR_VERSION, recorded_version_shortfall  # noqa: PLC0415
+    from specify_cli.compat.floor import UPGRADE_FLOOR_VERSION, recorded_version_shortfall  # noqa: PLC0415
 
     shortfall = recorded_version_shortfall(project_path, __version__)
     if shortfall is None:
@@ -733,7 +733,7 @@ def _refresh_generated_agent_surfaces(project_path: Path) -> None:
     A project an earlier release set up holds that release's skill text, skills since
     retired, none of the skills added since, and that release's ``AGENTS.md`` /
     ``.claude/CLAUDE.md`` block. This runs the repair ``spec-kitty upgrade`` runs
-    (``upgrade.assessment``), with the same consent: a file is replaced or removed only
+    (``tool_surface.upgrade_repairs``), with the same consent: a file is replaced or removed only
     where its manifest proves Spec Kitty wrote the bytes on disk. A file the user edited
     is kept and named, whether Spec Kitty still ships it or not. It also refreshes the
     user-level copies (``~/.claude/commands``, ``~/.agents/skills``), as ``upgrade`` and
@@ -755,7 +755,7 @@ def _refresh_generated_agent_surfaces(project_path: Path) -> None:
     from specify_cli.tool_surface.operations import ApplyConsent
     from specify_cli.tool_surface.providers.command_skills import warning_message
     from specify_cli.tool_surface.repair import render_regenerated_surface_lines
-    from specify_cli.upgrade.assessment import apply_upgrade_repairs, preflight_upgrade_repairs, prepare_upgrade_repairs
+    from specify_cli.tool_surface.upgrade_repairs import apply_upgrade_repairs, preflight_upgrade_repairs, prepare_upgrade_repairs
 
     assert _console is not None
     if no_cli_managed_agents(load_agent_config(project_path)):
@@ -843,7 +843,7 @@ def _record_cli_version(project_path: Path) -> tuple[str, str] | None:
     record is left as it is). Every other key of the file is kept.
     """
     from specify_cli import __version__
-    from specify_cli.upgrade.metadata import ProjectMetadata
+    from specify_cli.core.project_metadata import ProjectMetadata
 
     kittify_dir = project_path / ".kittify"
     metadata = ProjectMetadata.load(kittify_dir)
@@ -864,7 +864,7 @@ def _warn_about_unfinished_missions(project_path: Path) -> None:
     operator is told which ones are affected and what the two ways on are.
     """
     from specify_cli.core.governance_provider import record_command
-    from specify_cli.upgrade.in_flight import survey_missions
+    from specify_cli.missions.unfinished import survey_missions
 
     assert _console is not None
     try:
@@ -1212,13 +1212,13 @@ def _capture_init_commit_baseline(project_path: Path, *, enabled: bool) -> set[s
     init commits only when ``project_path`` is itself the top of a git repository
     (it holds ``.git``): it never runs ``git init``, and a project created inside
     a larger repository is left for that repository's owner to commit. The
-    baseline is the upgrade committer's (``upgrade.autocommit``): every path
+    baseline is the upgrade committer's (``git.baseline_commit``): every path
     already dirty or ignored before init's first write stays out of the commit.
     When the git status cannot be read, nothing will be committed, and init says so.
     """
     if not enabled or not (project_path / ".git").exists():
         return None
-    from specify_cli.upgrade.autocommit import capture_upgrade_baseline
+    from specify_cli.git.baseline_commit import capture_upgrade_baseline
 
     # Explicit annotation: under ``follow_imports = "skip"`` the cross-module return reads as Any.
     baseline: set[str] | None = capture_upgrade_baseline(project_path)
@@ -1229,7 +1229,7 @@ def _capture_init_commit_baseline(project_path: Path, *, enabled: bool) -> set[s
 
 def _init_commit_warning(warning: str) -> str:
     """The upgrade committer's no-commit reason, worded for init (#7555 review)."""
-    from specify_cli.upgrade import autocommit
+    from specify_cli.git import baseline_commit as autocommit
 
     reasons = {
         autocommit.UPGRADE_COMMIT_SKIP_WARNING: "could not commit the files init wrote; review them and commit them yourself.",
@@ -1269,7 +1269,7 @@ def _commit_init_writes(project_path: Path, baseline: set[str] | None) -> None:
     from specify_cli import __version__
     from specify_cli.core.git_ops import has_unborn_head
     from specify_cli.git.commit_helpers import SafeCommitError, SafeCommitRecoveryFailed
-    from specify_cli.upgrade.autocommit import commit_touched_checkout
+    from specify_cli.git.baseline_commit import commit_touched_checkout
 
     assert _console is not None
     root_commit = has_unborn_head(project_path)
@@ -1314,7 +1314,7 @@ def _commit_init_root(project_path: Path, baseline: set[str]) -> tuple[bool, lis
     """
     from specify_cli import __version__
     from specify_cli.git.commit_helpers import SafeCommitRecoveryFailed, SafeCommitUnrequestedPaths
-    from specify_cli.upgrade.autocommit import commit_touched_checkout
+    from specify_cli.git.baseline_commit import commit_touched_checkout
 
     assert _console is not None
     try:
@@ -1350,7 +1350,7 @@ def _commit_init_root(project_path: Path, baseline: set[str]) -> tuple[bool, lis
 
 def _init_written_paths_summary(project_path: Path, baseline: set[str]) -> str:
     """init's uncommitted files grouped by top-level entry, e.g. ``.kittify/ (12 files), .gitignore``."""
-    from specify_cli.upgrade.autocommit import prepare_upgrade_commit_files
+    from specify_cli.git.baseline_commit import prepare_upgrade_commit_files
 
     groups: dict[str, int] = {}
     for path in prepare_upgrade_commit_files(project_path, baseline):
@@ -2100,7 +2100,7 @@ def init(  # noqa: C901
         import platform as plat
         import sys as system
         from specify_cli import __version__
-        from specify_cli.upgrade.metadata import ProjectMetadata
+        from specify_cli.core.project_metadata import ProjectMetadata
 
         metadata = ProjectMetadata(
             version=__version__,

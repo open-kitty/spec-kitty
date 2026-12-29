@@ -18,7 +18,7 @@ import pytest
 from unittest.mock import patch
 
 from kernel.repo_root import GitCommonDirUnavailableError, NotInsideRepositoryError
-from specify_cli.upgrade.metadata import ProjectMetadata
+from specify_cli.core.project_metadata import ProjectMetadata
 from specify_cli.upgrade.migrations import auto_discover_migrations
 from specify_cli.upgrade.migrations.base import BaseMigration, MigrationResult
 from specify_cli.upgrade import runner as runner_module

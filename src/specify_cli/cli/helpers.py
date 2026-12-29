@@ -98,7 +98,7 @@ class BannerGroup(TyperGroup):
             if name == "migrate":
                 ctx.meta["defer_root_bootstrap"] = True
             if name == "upgrade" and command is not None:
-                from specify_cli.upgrade.intent import parse_upgrade_intent
+                from specify_cli.cli.upgrade_intent import parse_upgrade_intent
 
                 ctx.meta["upgrade_intent"] = parse_upgrade_intent(command, upgrade_args, project_available=(Path.cwd() / ".kittify").is_dir())
         return remaining

@@ -30,7 +30,7 @@ the withdrawn decision-input mechanism).
 
 One part reads more than existence, and only for a run that crosses into 4.0.0rc10: the
 Missions that record no definition, have not landed and have no outstanding work
-(:func:`specify_cli.upgrade.in_flight.survey_missions`, the same read the in-flight stop
+(:func:`specify_cli.missions.unfinished.survey_missions`, the same read the in-flight stop
 makes; a Mission just created, with no work packages and no run, is one of them, #8527).
 They pass the stop by the Operator's ruling, but ``next`` and ``accept`` refuse them until
 a definition is recorded, so the notice names them with that remedy.
@@ -162,7 +162,7 @@ def collect_notice(project_path: Path, *, crosses_release: bool, include_generat
     Missions are named only for a run that crosses into recorded-definition-only execution.
     """
     from specify_cli.core.governance_provider import record_command
-    from specify_cli.upgrade.in_flight import survey_missions
+    from specify_cli.missions.unfinished import survey_missions
     from specify_cli.upgrade.migrations.m_4_0_0_remove_pack_rendered_commands import generated_copies_left
 
     return IncumbentNotice(

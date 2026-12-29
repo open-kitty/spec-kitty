@@ -36,7 +36,7 @@ from tests.architectural._gate_coverage import load_spliced_workflow
 from tests.architectural._interpreter_shard_roster import INTERPRETER_SHARD_JOB_KEYS, shard_roster_non_vacuity_violation
 
 from specify_cli.upgrade.ledger import MigrationLedger
-from specify_cli.upgrade.metadata import ProjectMetadata
+from specify_cli.core.project_metadata import ProjectMetadata
 from specify_cli.upgrade.migrations.base import BaseMigration, MigrationResult
 from specify_cli.upgrade.migrations import auto_discover_migrations
 from specify_cli.upgrade.registry import MigrationRegistry
@@ -184,7 +184,7 @@ class TestAtomicWrites:
         # Assumption check
         assert "spec_kitty:" in before or "Spec Kitty" in before
 
-        import specify_cli.upgrade.metadata as metadata_module
+        import specify_cli.core.project_metadata as metadata_module
 
         def _boom(*_args, **_kwargs):
             raise RuntimeError("simulated crash")

@@ -15,7 +15,7 @@ import types
 import click
 import pytest
 
-from specify_cli.upgrade.intent import _click_of, _parse_values
+from specify_cli.cli.upgrade_intent import _click_of, _parse_values
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 

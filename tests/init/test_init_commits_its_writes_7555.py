@@ -121,7 +121,7 @@ def test_init_preserves_the_users_staged_changes(tmp_path: Path) -> None:
 
 def test_init_words_the_committers_reasons_for_init() -> None:
     from specify_cli.cli.commands.init import _init_commit_warning
-    from specify_cli.upgrade import autocommit
+    from specify_cli.git import baseline_commit as autocommit
 
     for reason in (
         autocommit.UPGRADE_COMMIT_SKIP_WARNING,

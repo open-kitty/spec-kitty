@@ -17,7 +17,8 @@ from pathlib import Path
 import pytest
 
 from specify_cli.cli.commands import upgrade as upgrade_cmd
-from specify_cli.upgrade import autocommit
+from specify_cli.git import baseline_commit as autocommit
+from specify_cli.upgrade import migration_commit as upgrade_autocommit
 from specify_cli.upgrade.outcome import SurfaceRepairReport, UpgradeOutcome
 from specify_cli.upgrade.runner import UpgradeResult
 from tests.upgrade._legacy_upgrade_fixture import MARKED_COMMAND_FILE, build_legacy, flat, head, run_upgrade, status_z
@@ -29,7 +30,7 @@ _SALVAGE = ("--in-flight", "salvage")
 _INPUT_ROOT_CHANGED = "Profile source/config input root changed"
 _SHIM = f'''\
 """Test shim: every tool-surface repair batch reports a changed precondition (no writes)."""
-import specify_cli.upgrade.assessment as _assessment
+import specify_cli.tool_surface.upgrade_repairs as _assessment
 from specify_cli.tool_surface.operations import Diagnostic, OwnerApplyResult
 
 
@@ -74,7 +75,7 @@ def test_failed_surface_repair_commits_nothing(tmp_path: Path) -> None:
     assert "Upgrade failed." in output
     assert head(project, env) == head0, "a failed surface repair must leave no upgrade commit"
     assert "Auto-committed upgrade changes" not in output
-    assert flat(autocommit.FAILED_RUN_LEFT_UNCOMMITTED_WARNING) in output
+    assert flat(upgrade_autocommit.FAILED_RUN_LEFT_UNCOMMITTED_WARNING) in output
     assert (project / "src" / "app.py").read_text(encoding="utf-8") == _DIRTY_SOURCE
     assert (project / _CUSTOM).read_text(encoding="utf-8") == _CUSTOM_BODY
     assert (project / _UNTRACKED_NOTE).read_text(encoding="utf-8") == "operator scratch\n"
@@ -147,4 +148,4 @@ def test_no_commit_reason_after_failed_surface_repair_is_the_failed_run_reason()
         metadata_dirty_at_baseline=False,
         churn_present=True,
     )
-    assert reason == autocommit.FAILED_RUN_LEFT_UNCOMMITTED_WARNING
+    assert reason == upgrade_autocommit.FAILED_RUN_LEFT_UNCOMMITTED_WARNING

@@ -139,7 +139,7 @@ def render_floor_refusal(recorded_version: object, *, parseable: bool = True, le
     is a project that records no version; *ledger_shortfall* then says why its migration
     ledger does not show the floor (#8216).
     """
-    from specify_cli.upgrade.floor import UPGRADE_FLOOR_VERSION  # noqa: PLC0415 - keep the catalog import-light
+    from specify_cli.compat.floor import UPGRADE_FLOOR_VERSION  # noqa: PLC0415 - keep the catalog import-light
 
     if recorded_version is None:
         return _UNRECORDED_VERSION.format(ledger_shortfall=_safe(ledger_shortfall), floor=UPGRADE_FLOOR_VERSION)

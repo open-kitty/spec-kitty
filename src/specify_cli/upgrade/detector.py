@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .floor import recorded_project_version
+from specify_cli.compat.floor import recorded_project_version
 
 if TYPE_CHECKING:
     from .migrations.base import BaseMigration
@@ -36,7 +36,7 @@ class VersionDetector:
             The ``spec_kitty.version`` stored in metadata, as text, or
             ``"unknown"`` when the file is absent or unreadable or names no
             version. The reading is the upgrade floor's
-            (:func:`specify_cli.upgrade.floor.recorded_project_version`): a null
+            (:func:`specify_cli.compat.floor.recorded_project_version`): a null
             or empty value names no version, and an unquoted ``4.0`` is text, so
             no caller receives a value that is not a string (#8216).
         """

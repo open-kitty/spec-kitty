@@ -3,7 +3,7 @@
 Every class of the ruling is pinned here on real directory shapes, with the filesystem-error
 cases injected at the read seam so the verdict is the same for every uid (#5622). The consumer
 contract (refuse on unknown, never mint over a repository) is pinned at the identity entry
-points in ``tests/specify_cli/upgrade/test_read_tracked_meta_6673.py`` and
+points in ``tests/specify_cli/migration/test_read_tracked_meta_6673.py`` and
 ``tests/specify_cli/migration/test_backfill_identity_tracked_absent_6673.py``.
 """
 

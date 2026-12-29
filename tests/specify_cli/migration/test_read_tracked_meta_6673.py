@@ -90,7 +90,7 @@ def test_committed_meta_is_read_back_after_the_working_tree_copy_is_deleted(tmp_
 
     # A staged edit is not what `git checkout --` or HEAD would give back: the reader refuses rather than
     # write HEAD's bytes over it, and the notice's remedy keeps the edit.
-    from specify_cli.upgrade.tracked_meta_notice import classify_missing_tracked_meta
+    from specify_cli.migration.tracked_meta_notice import classify_missing_tracked_meta
 
     (mission_dir / "meta.json").write_text(json.dumps({**_META, "friendly_name": "staged edit"}) + "\n", encoding="utf-8")
     _git(mission_dir, "add", "meta.json")
@@ -230,7 +230,7 @@ def test_a_git_that_refuses_to_answer_is_not_read_as_nothing_tracked(tmp_path: P
     assert tracked.unavailable is True, "a refusing git was read as 'nothing tracked' (the fabricating branch)"
     # #7131: the notice must not assert that the tracked file is missing (git never established that
     # the path is tracked) and must not prescribe `git checkout --`, which fails for the same reason.
-    from specify_cli.upgrade.tracked_meta_notice import classify_missing_tracked_meta
+    from specify_cli.migration.tracked_meta_notice import classify_missing_tracked_meta
 
     classified = classify_missing_tracked_meta(mission_dir, root)
     assert classified is not None
@@ -252,7 +252,7 @@ def test_an_ownership_refusal_is_not_reported_as_a_missing_tracked_file(tmp_path
     preflight tests use. The refusal itself must survive untouched; only the diagnosis changes.
     """
     from kernel.git import GitResult
-    from specify_cli.upgrade.tracked_meta_notice import classify_missing_tracked_meta
+    from specify_cli.migration.tracked_meta_notice import classify_missing_tracked_meta
 
     root = _repo(tmp_path)
     mission_dir = _commit_meta(root)
@@ -283,7 +283,7 @@ def test_an_ownership_refusal_is_not_reported_as_a_missing_tracked_file(tmp_path
 
 def test_a_present_meta_that_lost_its_identity_keeps_its_own_lead_on_an_unreadable_repository(tmp_path: Path) -> None:
     """The present-file refusal shares the cause tail but not the "missing" lead (#7131)."""
-    from specify_cli.upgrade.tracked_meta_notice import tracked_meta_refusal
+    from specify_cli.migration.tracked_meta_notice import tracked_meta_refusal
 
     root = _repo(tmp_path)
     mission_dir = _commit_meta(root)
@@ -304,7 +304,7 @@ def test_a_present_meta_that_lost_its_identity_keeps_its_own_lead_on_an_unreadab
 
 def test_an_unreadable_committed_blob_is_not_reported_as_a_missing_tracked_file(tmp_path: Path) -> None:
     """A repository git can open but whose committed object it cannot read needs an object repair (#7131)."""
-    from specify_cli.upgrade.tracked_meta_notice import classify_missing_tracked_meta
+    from specify_cli.migration.tracked_meta_notice import classify_missing_tracked_meta
 
     root = _repo(tmp_path)
     mission_dir = _commit_meta(root)
@@ -337,7 +337,7 @@ def test_the_refusal_notice_names_the_unusable_copy_and_its_repair(tmp_path: Pat
 
     A corrupt committed copy is repaired first because `git checkout --` would restore the same unusable bytes.
     """
-    from specify_cli.upgrade.tracked_meta_notice import classify_missing_tracked_meta
+    from specify_cli.migration.tracked_meta_notice import classify_missing_tracked_meta
 
     root = _repo(tmp_path)
     mission_dir = root / "kitty-specs" / _SLUG
@@ -403,7 +403,7 @@ def test_residue_git_above_a_mission_is_not_a_refusal(tmp_path: Path, monkeypatc
 
 def test_a_pointer_file_git_cannot_follow_is_a_repository_and_refuses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """#7093's positive control: a ``.git`` pointer file names a repository the caller cannot read."""
-    from specify_cli.upgrade.tracked_meta_notice import classify_missing_tracked_meta
+    from specify_cli.migration.tracked_meta_notice import classify_missing_tracked_meta
 
     mission_dir, ancestor = _mission_under_ancestor(tmp_path, monkeypatch)
     (ancestor / ".git").write_text("gitdir: /nonexistent/gitdir\n", encoding="utf-8")
@@ -445,7 +445,7 @@ def test_an_unknown_git_refuses_and_names_the_git_path_and_both_repairs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, shape: Callable[[Path], None], why: str
 ) -> None:
     """#7262 refuse-on-unknown: the notice names the ``.git`` and the real repair, never a file restore (#7131)."""
-    from specify_cli.upgrade.tracked_meta_notice import classify_missing_tracked_meta
+    from specify_cli.migration.tracked_meta_notice import classify_missing_tracked_meta
 
     mission_dir, ancestor = _mission_under_ancestor(tmp_path, monkeypatch)
     shape(ancestor / ".git")
@@ -496,7 +496,7 @@ def test_an_unreadable_git_stays_fail_closed(tmp_path: Path, monkeypatch: pytest
 
 def test_an_explicit_git_redirect_refuses_and_names_the_variable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """#7117: a redirected repository/index/object store cannot be ruled out by the names on disk."""
-    from specify_cli.upgrade.tracked_meta_notice import classify_missing_tracked_meta
+    from specify_cli.migration.tracked_meta_notice import classify_missing_tracked_meta
 
     mission_dir, ancestor = _mission_under_ancestor(tmp_path, monkeypatch)
     monkeypatch.setenv("GIT_DIR", str(tmp_path / "missing-store"))
@@ -514,7 +514,7 @@ def test_an_explicit_git_redirect_refuses_and_names_the_variable(tmp_path: Path,
 def test_a_git_that_cannot_be_run_refuses_only_under_a_repository(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, repository_above: bool) -> None:
     """Operator ruling on #7262: git that cannot start is classified too; it no longer mints over a repository."""
     from kernel.git import GitCommandError
-    from specify_cli.upgrade.tracked_meta_notice import classify_missing_tracked_meta
+    from specify_cli.migration.tracked_meta_notice import classify_missing_tracked_meta
 
     mission_dir, ancestor = _mission_under_ancestor(tmp_path, monkeypatch)
     (ancestor / ".git" / "hooks").mkdir(parents=True)
@@ -603,7 +603,7 @@ def test_a_git_that_cannot_be_run_names_an_unknown_git_rather_than_git(tmp_path:
 def test_anchor_tail_reads_grammatically_for_an_unreadable_git_entry(tmp_path: Path) -> None:
     """#7287 review: the reason slots into "`<anchor>` is {why}", so it must read as a predicate."""
     from kernel.git_anchor import AnchorKind, GitAnchor
-    from specify_cli.upgrade.tracked_meta_notice import _anchor_tail
+    from specify_cli.migration.tracked_meta_notice import _anchor_tail
 
     tail = _anchor_tail(GitAnchor(AnchorKind.UNKNOWN, tmp_path / "kitty-specs" / "x" / ".git", "unreadable"), tmp_path)
 
@@ -614,7 +614,7 @@ def test_anchor_tail_reads_grammatically_for_an_unreadable_git_entry(tmp_path: P
 def test_anchor_tail_for_an_unresolvable_start_names_the_folder_not_a_git(tmp_path: Path) -> None:
     """#7287 review: a start whose path cannot be resolved has no `.git` to repair or remove."""
     from kernel.git_anchor import UNRESOLVABLE_START_REASON, AnchorKind, GitAnchor
-    from specify_cli.upgrade.tracked_meta_notice import _anchor_tail
+    from specify_cli.migration.tracked_meta_notice import _anchor_tail
 
     folder = tmp_path / "kitty-specs" / "loop"
     tail = _anchor_tail(GitAnchor(AnchorKind.UNKNOWN, folder, UNRESOLVABLE_START_REASON), tmp_path)

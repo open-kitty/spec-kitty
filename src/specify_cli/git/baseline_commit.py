@@ -24,6 +24,10 @@ Callers:
 * ``specify_cli.upgrade.runner.MigrationRunner._upgrade_worktrees`` — each
   sibling worktree it visits (never an integrating one, #5457), right after
   that worktree's migration/metadata writes (#2385).
+* ``specify_cli.cli.commands.init`` — the files ``init`` writes (#7555, #7612).
+
+What only the migration run adds (held-for-review wording, the failed-run reasons,
+the worktree gate) is in ``specify_cli.upgrade.migration_commit``.
 """
 
 from __future__ import annotations
@@ -33,8 +37,6 @@ import subprocess
 import sys
 import threading
 from collections import deque
-from collections.abc import Iterable
-from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -59,29 +61,11 @@ BRANCH_DETECTION_FAILED_WARNING = "Could not determine the current branch; skipp
 # ``MigrationRunner._upgrade_worktrees``; ``commit_touched_checkout`` itself only
 # returns METADATA_DIRTY_AT_BASELINE_WARNING (the baseline-unavailable reason is
 # produced by the caller, never returned here).
-FAILED_RUN_LEFT_UNCOMMITTED_WARNING = (
-    "The upgrade failed, so its changes were left uncommitted — review them, then re-run `spec-kitty upgrade` or commit them yourself."
-)
-
 BASELINE_UNAVAILABLE_WARNING = "Could not read the git status before the upgrade; nothing was committed — review the changes and commit them yourself."
 
 METADATA_DIRTY_AT_BASELINE_WARNING = (
     ".kittify/metadata.yaml had uncommitted changes before the upgrade; its new schema stamp was left uncommitted — commit it yourself."
 )
-
-REPAIR_ERRORS_LEFT_UNCOMMITTED_WARNING = (
-    "Activation or repair preparation reported errors, so the upgrade changes were left uncommitted — review them and commit them yourself."
-)
-
-# Format strings: the first MUST start with ``Skipped auto-commit`` (a documented
-# substring of the held-files-and-no-commit message).
-HELD_FOR_REVIEW_SKIPPED_COMMIT_WARNING = "Skipped auto-commit of {count} file(s) held for manual review: {paths}"
-
-HELD_FOR_REVIEW_NOT_COMMITTED_WARNING = "Held for manual review (not committed): {paths}"
-
-#: #8191: a migration may write a file and still ask for it to be reviewed (``.gitignore``
-#: by ``4.0.0rc8_narrow_agent_gitignore``); when the commit carries it, say so.
-HELD_FOR_REVIEW_COMMITTED_WARNING = "Changed by this upgrade and included in its commit; review them: {paths}"
 
 _METADATA_PATH = ".kittify/metadata.yaml"
 
@@ -204,46 +188,6 @@ def _recorded_origin(
     return None, False
 
 
-def _checkout_relative(checkout: Path, path: str | Path) -> str:
-    """*path* as the checkout-relative POSIX path a commit list holds (an absolute path under *checkout* is relativized)."""
-    candidate = Path(path)
-    if candidate.is_absolute():
-        # Resolve the parent only: a held file that is itself a symlink keeps its own name, as git commits the link.
-        with suppress(ValueError):
-            candidate = (candidate.parent.resolve() / candidate.name).relative_to(checkout.resolve())
-    return to_posix(candidate)
-
-
-def held_for_review_warnings(
-    checkout: Path,
-    held_paths: Iterable[str | Path],
-    *,
-    committed: bool,
-    committed_paths: Iterable[str],
-) -> list[str]:
-    """The warnings naming files a migration asked the operator to review, worded by what the commit did (#8191).
-
-    The one rule for the main checkout and every upgraded worktree. Nothing committed:
-    one "skipped auto-commit" line. A commit landed: held files it does not carry are
-    "not committed", and held files it does carry (a migration wrote them and still asked
-    for a review) are named as committed, never as held back.
-    """
-    held = sorted({_checkout_relative(checkout, path) for path in held_paths})
-    if not held:
-        return []
-    if not committed:
-        return [HELD_FOR_REVIEW_SKIPPED_COMMIT_WARNING.format(count=len(held), paths=", ".join(held))]
-    in_commit = {to_posix(Path(path)) for path in committed_paths}
-    kept_out = [path for path in held if path not in in_commit]
-    carried = [path for path in held if path in in_commit]
-    warnings = []
-    if kept_out:
-        warnings.append(HELD_FOR_REVIEW_NOT_COMMITTED_WARNING.format(paths=", ".join(kept_out)))
-    if carried:
-        warnings.append(HELD_FOR_REVIEW_COMMITTED_WARNING.format(paths=", ".join(carried)))
-    return warnings
-
-
 def _normalize_status_path(path: str) -> str:
     """Normalize a NUL-delimited porcelain path without trimming valid spaces."""
     normalized = to_posix(path)
@@ -260,18 +204,6 @@ def should_auto_commit(repo_root: Path, *, dry_run: bool) -> bool:
     not write, so it is never a commit candidate. Deliberately does not read or
     duplicate the ``$HOME`` eligibility guard in
     :func:`is_upgrade_commit_eligible` (C-001, D-7) — that stays where it is.
-    """
-    if dry_run:
-        return False
-    return bool(get_auto_commit_default(repo_root))
-
-
-def should_auto_commit_for_worktree(repo_root: Path, *, dry_run: bool) -> bool:
-    """Decide whether the **worktree fan-out** should auto-commit upgrade churn.
-
-    Identical in shape to :func:`should_auto_commit` (D-10): neither consults
-    the main checkout's manual-review state. Held files are named per worktree
-    by the runner and never suppress that worktree's commit (#5443).
     """
     if dry_run:
         return False

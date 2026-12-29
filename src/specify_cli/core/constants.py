@@ -9,6 +9,12 @@ from kernel.project_layout import KITTY_SPECS_DIR
 KITTIFY_DIR = ".kittify"
 WORKTREES_DIR = ".worktrees"
 
+# The two files of the migration ledger (ADR 2026-10-17-1), relative to the project root.
+#: Tracked partition — a sibling of ``metadata.yaml`` (confirmed not git-ignored).
+TRACKED_LEDGER_RELPATH = ".kittify/migration-ledger.jsonl"
+#: Per-clone partition — inside the already-IGNORED ``.kittify/migrations/`` surface.
+CLONE_LOCAL_LEDGER_RELPATH = ".kittify/migrations/clone-local.jsonl"
+
 # Canonical filename for retrospective records — the single source of truth for
 # the name "retrospective.yaml" (FR-010 / Sonar S1192).  All path-composition
 # sites MUST import and use this constant; bare string literals are forbidden.
@@ -73,6 +79,8 @@ __all__ = [
     "RETROSPECTIVE_FILENAME",
     "OCCURRENCE_MAP_FILENAME",
     "WORKTREES_DIR",
+    "TRACKED_LEDGER_RELPATH",
+    "CLONE_LOCAL_LEDGER_RELPATH",
     "MISSION_TYPE_SOFTWARE_DEV",
     "MISSION_TYPE_DOCUMENTATION",
     "MISSION_TYPE_RESEARCH",

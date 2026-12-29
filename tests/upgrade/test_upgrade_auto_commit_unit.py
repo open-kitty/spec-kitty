@@ -11,7 +11,7 @@ import pytest
 import typer
 
 import specify_cli.cli.commands.upgrade as upgrade_cmd
-from specify_cli.upgrade import autocommit
+from specify_cli.git import baseline_commit as autocommit
 from specify_cli.upgrade.migrations.base import MigrationResult
 from specify_cli.upgrade.runner import UpgradeResult
 
@@ -999,7 +999,7 @@ def test_upgrade_no_migrations_keeps_current_worktree_metadata_clean(
 ) -> None:
     """A clean, already-current upgrade must not rewrite worktree timestamps."""
     from specify_cli.migration.schema_version import REQUIRED_SCHEMA_VERSION
-    from specify_cli.upgrade.metadata import ProjectMetadata
+    from specify_cli.core.project_metadata import ProjectMetadata
     from specify_cli.upgrade.runner import MigrationRunner
 
     project_path = _setup_upgrade_project(tmp_path)

@@ -25,7 +25,7 @@ import pytest
 import yaml
 from kernel.clock import datetime
 
-from specify_cli.upgrade.metadata import ProjectMetadata, _mask_volatile_metadata
+from specify_cli.core.project_metadata import ProjectMetadata, _mask_volatile_metadata
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 

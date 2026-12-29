@@ -24,7 +24,7 @@ import pytest
 from kernel.clock import now_utc
 from specify_cli.core.git_ops import git_exclude_file, run_command
 from specify_cli.upgrade.ledger import MigrationLedger, build_record
-from specify_cli.upgrade.metadata import ProjectMetadata
+from specify_cli.core.project_metadata import ProjectMetadata
 from specify_cli.upgrade.migrations.base import BaseMigration, MigrationResult
 from specify_cli.upgrade.migrations.m_0_13_1_exclude_worktrees import ExcludeWorktreesMigration
 from specify_cli.upgrade.migrations.m_3_2_6_decisions_event_log_merge_driver import (

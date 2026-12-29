@@ -23,7 +23,7 @@ from specify_cli.upgrade.migrations.m_4_0_0rc5_decision_index_merge_driver impor
 from specify_cli.upgrade.runner import MigrationRunner
 from kernel.clock import now_utc
 from specify_cli.upgrade.ledger import MigrationLedger, build_record
-from specify_cli.upgrade.metadata import ProjectMetadata
+from specify_cli.core.project_metadata import ProjectMetadata
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 

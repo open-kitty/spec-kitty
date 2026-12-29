@@ -20,7 +20,7 @@ from pathlib import Path
 from kernel.clock import now_utc
 
 from specify_cli.upgrade.ledger import MigrationLedger
-from specify_cli.upgrade.metadata import MigrationRecord, ProjectMetadata
+from specify_cli.core.project_metadata import MigrationRecord, ProjectMetadata
 from specify_cli.upgrade.migrations.m_4_0_0rc8_backfill_migration_ledger import (
     BackfillMigrationLedgerMigration,
 )

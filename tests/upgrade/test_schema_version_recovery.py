@@ -30,8 +30,8 @@ from specify_cli.migration.schema_version import (
     REQUIRED_SCHEMA_VERSION,
     get_project_schema_version,
 )
-from specify_cli.upgrade import metadata as metadata_module
-from specify_cli.upgrade.metadata import ProjectMetadata
+from specify_cli.core import project_metadata as metadata_module
+from specify_cli.core.project_metadata import ProjectMetadata
 from specify_cli.upgrade.migrations.base import BaseMigration, MigrationResult
 from specify_cli.upgrade.runner import MigrationRunner
 

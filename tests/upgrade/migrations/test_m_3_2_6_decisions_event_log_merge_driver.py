@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from specify_cli.upgrade.ledger import MigrationLedger, build_record
-from specify_cli.upgrade.metadata import ProjectMetadata
+from specify_cli.core.project_metadata import ProjectMetadata
 from specify_cli.upgrade.migrations.m_3_2_6_decisions_event_log_merge_driver import (
     DecisionsEventLogMergeDriverMigration,
 )

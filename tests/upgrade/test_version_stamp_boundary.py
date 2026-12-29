@@ -19,8 +19,8 @@ from typer.testing import CliRunner
 
 from specify_cli.cli.commands import upgrade as upgrade_module
 from specify_cli.migration.schema_version import MAX_SUPPORTED_SCHEMA
-from specify_cli.upgrade import assessment
-from specify_cli.upgrade.metadata import ProjectMetadata, VersionStamp
+from specify_cli.tool_surface import upgrade_repairs as assessment
+from specify_cli.core.project_metadata import ProjectMetadata, VersionStamp
 from specify_cli.upgrade.migrations.base import BaseMigration, MigrationResult
 from specify_cli.upgrade.outcome import SurfaceRepairReport, UpgradeOutcome
 from specify_cli.upgrade.registry import MigrationRegistry

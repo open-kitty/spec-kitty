@@ -13,7 +13,8 @@ from pathlib import Path
 import pytest
 
 from specify_cli.cli.commands import upgrade as upgrade_cmd
-from specify_cli.upgrade import autocommit
+from specify_cli.git import baseline_commit as autocommit
+from specify_cli.upgrade import migration_commit as upgrade_autocommit
 from specify_cli.upgrade import runner as upgrade_runner
 from specify_cli.upgrade.outcome import UpgradeOutcome
 from specify_cli.upgrade.runner import UpgradeResult
@@ -98,12 +99,12 @@ _DEFAULTS = {"dry_run": False, "should_commit_main": True, "baseline_available":
     [
         ({}, {"dry_run": True, "churn_present": True}, None),
         ({"committed": True}, {"churn_present": True}, None),
-        ({"success": False}, {"churn_present": True}, autocommit.FAILED_RUN_LEFT_UNCOMMITTED_WARNING),
+        ({"success": False}, {"churn_present": True}, upgrade_autocommit.FAILED_RUN_LEFT_UNCOMMITTED_WARNING),
         ({"success": False}, {}, None),
-        ({"success": False}, {"baseline_available": False, "churn_present": True}, autocommit.FAILED_RUN_LEFT_UNCOMMITTED_WARNING),
+        ({"success": False}, {"baseline_available": False, "churn_present": True}, upgrade_autocommit.FAILED_RUN_LEFT_UNCOMMITTED_WARNING),
         ({}, {"should_commit_main": False, "churn_present": True}, None),
         ({}, {"baseline_available": False}, autocommit.BASELINE_UNAVAILABLE_WARNING),
-        ({"prepare": True}, {}, autocommit.REPAIR_ERRORS_LEFT_UNCOMMITTED_WARNING),
+        ({"prepare": True}, {}, upgrade_autocommit.REPAIR_ERRORS_LEFT_UNCOMMITTED_WARNING),
         ({}, {"metadata_dirty_at_baseline": True}, autocommit.METADATA_DIRTY_AT_BASELINE_WARNING),
         ({}, {"metadata_dirty_at_baseline": True, "churn_present": True}, None),
         ({}, {}, None),
@@ -160,7 +161,7 @@ def test_report_adds_held_warning_and_one_reason(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(autocommit, "prepare_upgrade_commit_files", lambda _p, _b: [Path("x")])
     outcome = _outcome(success=False, held=("a.md",))
     upgrade_cmd._report_commit_outcome(outcome, dry_run=False, should_commit_main=False, project_path=tmp_path, baseline=set(), commit_warned=False)
-    assert outcome.result.warnings == [autocommit.FAILED_RUN_LEFT_UNCOMMITTED_WARNING]
+    assert outcome.result.warnings == [upgrade_autocommit.FAILED_RUN_LEFT_UNCOMMITTED_WARNING]
 
 
 def test_report_adds_no_reason_when_the_commit_already_warned(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -194,7 +195,7 @@ def test_worktree_failed_run_with_changes_says_so_and_does_not_commit(monkeypatc
     warnings, _ = upgrade_runner._commit_worktree_churn(
         _worktree(tmp_path), baseline=set(), from_version="2", to_version="4", failed=True, held_paths=["h.md"], wrote=True
     )
-    assert warnings == [f"Worktree wt-a: {autocommit.FAILED_RUN_LEFT_UNCOMMITTED_WARNING}"]
+    assert warnings == [f"Worktree wt-a: {upgrade_autocommit.FAILED_RUN_LEFT_UNCOMMITTED_WARNING}"]
 
 
 def test_worktree_failed_run_without_changes_is_silent(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

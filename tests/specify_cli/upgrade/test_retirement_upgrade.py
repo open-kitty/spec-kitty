@@ -33,7 +33,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from specify_cli.upgrade.floor import UPGRADE_FLOOR_REFUSED
+from specify_cli.compat.floor import UPGRADE_FLOOR_REFUSED
 from tests.upgrade._legacy_upgrade_fixture import git, prepare_home, run_upgrade, upgrade_env
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox]

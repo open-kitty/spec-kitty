@@ -8,7 +8,7 @@ import inspect
 import pytest
 
 from specify_cli.tool_surface.service import build_providers
-from specify_cli.upgrade import assessment
+from specify_cli.tool_surface import upgrade_repairs as assessment
 
 pytestmark = pytest.mark.fast
 

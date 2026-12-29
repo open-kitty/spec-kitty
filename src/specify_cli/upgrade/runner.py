@@ -19,11 +19,13 @@ from specify_cli.core.constants import KITTIFY_DIR, WORKTREES_DIR
 from specify_cli.gitignore_manager import GitignorePathError
 from specify_cli.migration.schema_version import REQUIRED_SCHEMA_VERSION
 
-from . import autocommit
+from specify_cli.git import baseline_commit
+
+from . import migration_commit
 from .detector import VersionDetector
-from .floor import validate_upgrade_target
+from specify_cli.compat.floor import validate_upgrade_target
 from .ledger import SETTLED_RESULT, SKIPPED_RESULT, MigrationLedger, build_record
-from .metadata import _METADATA_HEADER, ProjectMetadata, VersionStamp, canonical_schema_capabilities
+from specify_cli.core.project_metadata import _METADATA_HEADER, ProjectMetadata, VersionStamp, canonical_schema_capabilities
 from .migrations.base import BaseMigration, MigrationEvidenceUnavailableError, MigrationResult, MigrationStateUnreadableError
 from .registry import MigrationRegistry
 from .worktree_pass import (
@@ -177,17 +179,17 @@ def _commit_worktree_churn(
     committed_paths: list[str] = []
     reason: str | None = None
     if baseline is None:
-        reason = autocommit.BASELINE_UNAVAILABLE_WARNING
+        reason = baseline_commit.BASELINE_UNAVAILABLE_WARNING
     elif failed:
-        if autocommit.prepare_upgrade_commit_files(worktree, baseline):
-            reason = autocommit.FAILED_RUN_LEFT_UNCOMMITTED_WARNING
+        if baseline_commit.prepare_upgrade_commit_files(worktree, baseline):
+            reason = migration_commit.FAILED_RUN_LEFT_UNCOMMITTED_WARNING
     else:
-        committed, committed_paths, reason = autocommit.commit_touched_checkout(worktree, baseline, from_version, to_version)
+        committed, committed_paths, reason = baseline_commit.commit_touched_checkout(worktree, baseline, from_version, to_version)
         if not committed and reason is None and wrote and not held_paths:
             reason = PRE_DIRTY_NOT_COMMITTED_WARNING
     warnings = [prefix + reason] if reason else []
     if held_paths and not failed:
-        held = autocommit.held_for_review_warnings(worktree, held_paths, committed=committed, committed_paths=committed_paths)
+        held = migration_commit.held_for_review_warnings(worktree, held_paths, committed=committed, committed_paths=committed_paths)
         warnings.extend(prefix + warning for warning in held)
     return warnings, committed
 

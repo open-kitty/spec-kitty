@@ -53,9 +53,9 @@ _PROTECTED_FLOW_ALLOWLISTS: dict[str, frozenset[str]] = {
     "MERGE_BOOKKEEPING": frozenset({_ENUM_HOME, "src/specify_cli/git/bookkeeping_commit.py"}),
     # The bona-fide upgrade bookkeeping flow. Main checkout AND every sibling
     # worktree (#2385 / epic #2392) land their upgrade commit through the ONE
-    # shared seam `upgrade/autocommit.py` — a single sanctioned protected-flow
+    # shared seam `git/baseline_commit.py` — a single sanctioned protected-flow
     # commit surface, mirroring the MERGE_BOOKKEEPING consolidation above.
-    "UPGRADE_BOOKKEEPING": frozenset({_ENUM_HOME, "src/specify_cli/upgrade/autocommit.py"}),
+    "UPGRADE_BOOKKEEPING": frozenset({_ENUM_HOME, "src/specify_cli/git/baseline_commit.py"}),
     # No reachable caller today (S6 debt: wire or delete).
     "RELEASE_FLOW": frozenset({_ENUM_HOME}),
     # post-merge-write-authoring-finish-01KYRRM5 WP04 (#3033 FR-003/FR-004):

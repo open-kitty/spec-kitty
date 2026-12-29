@@ -57,7 +57,7 @@ BOUNDARY_SANCTIONED_MODULES: dict[str, str] = {
         "primitive -- resolves paths and branch strings for the coordination "
         "workspace, not a MissionArtifactKind placement decision."
     ),
-    "src/specify_cli/upgrade/autocommit.py": (
+    "src/specify_cli/git/baseline_commit.py": (
         "Upgrade-migration autocommit primitive -- deliberately commits "
         "migration bookkeeping onto whatever branch is CURRENTLY checked out "
         "(an upgrade runs in-place on the operator's checkout); not a "

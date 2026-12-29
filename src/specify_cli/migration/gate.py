@@ -169,7 +169,7 @@ def check_upgrade_floor_for_migrate(subcommand: str | None, *, dry_run: bool, pr
     *project_root* are the parsed values of the command, never tokens of the command line.
     The projects judged are the one the command resolves from the current directory and the
     one *project_root* names. The floor rule and the message are the compat gate's
-    (:func:`specify_cli.upgrade.floor.recorded_version_shortfall`,
+    (:func:`specify_cli.compat.floor.recorded_version_shortfall`,
     :func:`specify_cli.compat.messages.render_floor_refusal`).
     """
     if subcommand in _MIGRATE_NO_PROJECT_WRITE or dry_run:
@@ -210,7 +210,7 @@ def _refuse_root_below_floor(repo_root: Path) -> None:
         return
     from specify_cli import __version__  # noqa: PLC0415
     from specify_cli.compat.messages import render_floor_refusal  # noqa: PLC0415
-    from specify_cli.upgrade.floor import recorded_version_shortfall  # noqa: PLC0415
+    from specify_cli.compat.floor import recorded_version_shortfall  # noqa: PLC0415
 
     shortfall = recorded_version_shortfall(repo_root, __version__)
     if shortfall is None:

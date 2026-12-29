@@ -471,7 +471,7 @@ def test_root_files_written_by_the_run_land_in_the_upgrade_commit(tmp_path: Path
     ``spec-kitty merge`` dirty guard), ``.claudeignore`` and ``AGENTS.md``
     (surface repair).
     """
-    from specify_cli.upgrade import autocommit
+    from specify_cli.git import baseline_commit as autocommit
 
     root = tmp_path / "repo"
     _init_repo(root)
@@ -515,7 +515,7 @@ def test_upgrade_commit_preserves_both_sides_of_a_run_rename(tmp_path: Path) -> 
     report success after committing only the destination and leaving the
     source deletion staged.
     """
-    from specify_cli.upgrade import autocommit
+    from specify_cli.git import baseline_commit as autocommit
 
     root = tmp_path / "repo"
     _init_repo(root)
@@ -540,7 +540,7 @@ def test_upgrade_commit_preserves_both_sides_of_a_run_rename(tmp_path: Path) -> 
 
 def test_upgrade_commit_does_not_sweep_dirty_source_through_rename(tmp_path: Path) -> None:
     """Pre-run operator dirt taints the destination when the run renames it."""
-    from specify_cli.upgrade import autocommit
+    from specify_cli.git import baseline_commit as autocommit
 
     root = tmp_path / "repo"
     _init_repo(root)
@@ -565,7 +565,7 @@ def test_upgrade_commit_does_not_sweep_dirty_source_through_filesystem_move(
     tmp_path: Path,
 ) -> None:
     """Production migrations use filesystem moves, which porcelain splits."""
-    from specify_cli.upgrade import autocommit
+    from specify_cli.git import baseline_commit as autocommit
 
     root = tmp_path / "repo"
     _init_repo(root)
@@ -588,7 +588,7 @@ def test_upgrade_commit_does_not_sweep_dirty_source_through_filesystem_move(
 
 def test_upgrade_commit_does_not_sweep_copy_of_dirty_source(tmp_path: Path) -> None:
     """Run-local copy provenance taints a copy porcelain cannot relate."""
-    from specify_cli.upgrade import autocommit
+    from specify_cli.git import baseline_commit as autocommit
 
     root = tmp_path / "repo"
     _init_repo(root)
@@ -610,7 +610,7 @@ def test_upgrade_commit_does_not_sweep_copy_of_dirty_source(tmp_path: Path) -> N
 
 def test_upgrade_commit_fails_closed_when_mutation_journal_overflows(tmp_path: Path, monkeypatch) -> None:
     """A baseline older than retained provenance must never auto-commit."""
-    from specify_cli.upgrade import autocommit
+    from specify_cli.git import baseline_commit as autocommit
 
     root = tmp_path / "repo"
     _init_repo(root)
@@ -639,7 +639,7 @@ def test_upgrade_commit_fails_closed_when_mutation_journal_overflows(tmp_path: P
 
 def test_upgrade_commit_keeps_unrelated_identical_run_write_eligible(tmp_path: Path) -> None:
     """Content equality alone is not ownership or copy provenance."""
-    from specify_cli.upgrade import autocommit
+    from specify_cli.git import baseline_commit as autocommit
 
     root = tmp_path / "repo"
     _init_repo(root)
@@ -661,7 +661,7 @@ def test_upgrade_commit_keeps_unrelated_identical_run_write_eligible(tmp_path: P
 
 def test_upgrade_commit_taints_explicit_transformed_relocation(tmp_path: Path) -> None:
     """Manual read/write/unlink relocations declare provenance explicitly."""
-    from specify_cli.upgrade import autocommit
+    from specify_cli.git import baseline_commit as autocommit
 
     root = tmp_path / "repo"
     _init_repo(root)
@@ -688,7 +688,7 @@ def test_upgrade_commit_detects_new_file_beneath_preexisting_untracked_directory
     tmp_path: Path,
 ) -> None:
     """Per-file porcelain keeps new churn visible under operator-owned dirs."""
-    from specify_cli.upgrade import autocommit
+    from specify_cli.git import baseline_commit as autocommit
 
     root = tmp_path / "repo"
     _init_repo(root)
@@ -713,7 +713,7 @@ def test_upgrade_commit_detects_new_file_beneath_preexisting_untracked_directory
 
 def test_upgrade_commit_preserves_trailing_space_path_identity(tmp_path: Path) -> None:
     """A run-created spaced path must not alias pre-run operator dirt."""
-    from specify_cli.upgrade import autocommit
+    from specify_cli.git import baseline_commit as autocommit
 
     root = tmp_path / "repo"
     _init_repo(root)

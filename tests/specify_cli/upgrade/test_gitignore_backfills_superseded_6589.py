@@ -24,7 +24,7 @@ from kernel.clock import now_utc
 from specify_cli.core.agent_config import AgentConfig, save_agent_config
 from specify_cli.gitignore_manager import AGENT_BLOCK_BEGIN, SPEC_KITTY_GITIGNORE_MARKER
 from specify_cli.upgrade.ledger import MigrationLedger, build_record
-from specify_cli.upgrade.metadata import ProjectMetadata
+from specify_cli.core.project_metadata import ProjectMetadata
 from specify_cli.upgrade.migrations import auto_discover_migrations
 from specify_cli.upgrade.migrations.m_4_0_0rc8_narrow_agent_gitignore import NarrowAgentGitignoreMigration
 from specify_cli.upgrade.registry import MigrationRegistry

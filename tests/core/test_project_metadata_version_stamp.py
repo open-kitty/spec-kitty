@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from specify_cli.upgrade.metadata import ProjectMetadata, VersionStamp
+from specify_cli.core.project_metadata import ProjectMetadata, VersionStamp
 
 _BASE = (
     "spec_kitty:\n  version: '1.0.0'\n  initialized_at: '2026-01-01T00:00:00+00:00'\n"

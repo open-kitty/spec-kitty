@@ -30,7 +30,7 @@ from kernel.clock import now_utc
 from specify_cli.core.agent_config import AgentConfig, save_agent_config
 from specify_cli.gitignore_manager import SPEC_KITTY_GITIGNORE_MARKER
 from specify_cli.upgrade.ledger import MigrationLedger, build_record
-from specify_cli.upgrade.metadata import ProjectMetadata
+from specify_cli.core.project_metadata import ProjectMetadata
 from specify_cli.upgrade.migrations import auto_discover_migrations
 from specify_cli.upgrade.registry import MigrationRegistry
 from specify_cli.upgrade.runner import MigrationRunner, UpgradeResult

@@ -589,7 +589,7 @@ def _scan_project(
         max_supported: Maximum supported schema version.
         cli_version: The installed CLI version. When given, a readable project
             (LEGACY, STALE or COMPATIBLE schema) below the upgrade floor is
-            reported as BELOW_FLOOR (:func:`specify_cli.upgrade.floor.recorded_version_shortfall`).
+            reported as BELOW_FLOOR (:func:`specify_cli.compat.floor.recorded_version_shortfall`).
 
     Returns:
         A :class:`ProjectStatus`.
@@ -707,11 +707,11 @@ def _below_floor_or(status: ProjectStatus, cli_version: str | None) -> ProjectSt
     ``spec-kitty upgrade``, the remedy those states name, refuses such a project. A recorded
     version decides when there is one, below the floor or not a version at all; metadata that
     names no version is judged by the migration ledger, the rule ``spec-kitty upgrade``
-    applies (:func:`specify_cli.upgrade.floor.unrecorded_version_shortfall`, #8216).
+    applies (:func:`specify_cli.compat.floor.unrecorded_version_shortfall`, #8216).
     """
     if cli_version is None or status.project_root is None:
         return status
-    from specify_cli.upgrade.floor import recorded_version_shortfall  # noqa: PLC0415 - off the no-project path
+    from specify_cli.compat.floor import recorded_version_shortfall  # noqa: PLC0415 - off the no-project path
 
     shortfall = recorded_version_shortfall(status.project_root, cli_version)
     if shortfall is None:

@@ -37,7 +37,7 @@ def _legacy(tmp_path: Path) -> tuple[Path, dict[str, str]]:
 
 def test_only_ignored_present_non_baseline_deletions_are_the_migrations_untracks(tmp_path: Path) -> None:
     """The collector keeps a staged deletion only when the file is on disk, now ignored, and was clean at baseline."""
-    from specify_cli.upgrade.autocommit import capture_upgrade_baseline, migration_index_untracks
+    from specify_cli.git.baseline_commit import capture_upgrade_baseline, migration_index_untracks
 
     project, env = _legacy(tmp_path)
     git(project, env, "rm", "--cached", "-q", "--", "docs/old.md")  # operator's, before the run
@@ -65,7 +65,7 @@ def test_index_residue_after_the_commit_landed_is_reported_as_landed(tmp_path: P
     from kernel.git import GitCommandError
     from specify_cli.cli.commands import upgrade as upgrade_cmd
     from specify_cli.git import commit_helpers
-    from specify_cli.upgrade.autocommit import UPGRADE_COMMIT_SKIP_WARNING, capture_upgrade_baseline
+    from specify_cli.git.baseline_commit import UPGRADE_COMMIT_SKIP_WARNING, capture_upgrade_baseline
     from specify_cli.upgrade.outcome import UpgradeOutcome
     from specify_cli.upgrade.runner import UpgradeResult
 

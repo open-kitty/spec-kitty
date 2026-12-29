@@ -22,7 +22,7 @@ Contracts pinned here:
   depend on a command shell's wording.
 * An install corrupted by the pre-fix behaviour, whose files still match the
   manifest-recorded (corrupted) hash, is restored by every repair path:
-  ``spec-kitty upgrade`` (via ``upgrade.assessment.prepare_upgrade_repairs``
+  ``spec-kitty upgrade`` (via ``tool_surface.upgrade_repairs.prepare_upgrade_repairs``
   / ``apply_upgrade_repairs`` on every invocation, including the "already up
   to date" path), ``doctor tool-surfaces --kind charter-skill --fix``,
   ``install_all_skills`` (the one-shot skill-pack migration path), and, for
@@ -512,7 +512,7 @@ def test_doctrine_skill_repair_converges_via_real_upgrade_cli(tmp_path: Path, mo
     ``_make_project`` fixture does not carry the full installed surface a real
     ``upgrade`` plans against. On a real project,
     ``spec-kitty upgrade --yes`` repairs doctrine skills through
-    ``upgrade.assessment.prepare_upgrade_repairs``/``apply_upgrade_repairs``
+    ``tool_surface.upgrade_repairs.prepare_upgrade_repairs``/``apply_upgrade_repairs``
     (the ``ManagedSkillsProvider``, ``kinds=(CHARTER_SKILL,)``) on EVERY
     invocation -- including the "Project is already up to date!" path where
     no version migration runs at all (``_finalizer_step_surface_repair`` in
@@ -604,7 +604,7 @@ def test_doctrine_skill_repair_converges_via_install_all_skills(tmp_path: Path) 
     steady-state ``spec-kitty upgrade`` repair covered by
     ``test_doctrine_skill_repair_converges_via_real_upgrade_cli`` above: that command
     repairs doctrine skills through
-    ``upgrade.assessment.prepare_upgrade_repairs``/``apply_upgrade_repairs``
+    ``tool_surface.upgrade_repairs.prepare_upgrade_repairs``/``apply_upgrade_repairs``
     (the ``ManagedSkillsProvider``), which never calls
     ``install_all_skills``. This test is kept as a separate, narrower proof
     that the one-shot migration function converges the same corruption. No

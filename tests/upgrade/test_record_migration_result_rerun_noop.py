@@ -11,7 +11,7 @@ from pathlib import Path
 
 from kernel.clock import now_utc
 
-from specify_cli.upgrade.metadata import ProjectMetadata
+from specify_cli.core.project_metadata import ProjectMetadata
 from specify_cli.upgrade.migrations.m_4_0_0rc5_decision_index_merge_driver import DecisionIndexMergeDriverMigration
 from specify_cli.upgrade.runner import MigrationRunner
 

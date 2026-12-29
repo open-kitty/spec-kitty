@@ -57,11 +57,11 @@ import typer
 
 if TYPE_CHECKING:
     from specify_cli.migration.schema_version import SchemaStampChange
-    from specify_cli.upgrade.assessment import PreparedUpgradeRepairs
+    from specify_cli.tool_surface.upgrade_repairs import PreparedUpgradeRepairs
     from specify_cli.tool_surface.operations import FileState
     from specify_cli.tool_surface.repair import DriftPolicySummary
     from specify_cli.upgrade.migrations.base import BaseMigration
-    from specify_cli.upgrade.floor import UpgradeTargetRefusal
+    from specify_cli.compat.floor import UpgradeTargetRefusal
 from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
@@ -76,12 +76,10 @@ from specify_cli.core.env import is_truthy
 from specify_cli.core.version_compare import is_version_newer
 from specify_cli.git.commit_helpers import SafeCommitRecoveryFailed
 from specify_cli.gitignore_manager import GitignorePathError
-from specify_cli.upgrade import autocommit
-from specify_cli.upgrade.autocommit import (
-    capture_upgrade_baseline,
-    should_auto_commit,
-    should_auto_commit_for_worktree,
-)
+from specify_cli.git import baseline_commit
+from specify_cli.git.baseline_commit import capture_upgrade_baseline, should_auto_commit
+from specify_cli.upgrade import migration_commit
+from specify_cli.upgrade.migration_commit import should_auto_commit_for_worktree
 from specify_cli.upgrade.outcome import (
     SUCCESS_KINDS,
     MergeDriverConfigState,
@@ -92,7 +90,8 @@ from specify_cli.upgrade.outcome import (
     UpgradeOutcomeKind,
 )
 from specify_cli.upgrade.checkout_guard import upgrade_checkout_refusal
-from specify_cli.upgrade.in_flight import InFlightMission, in_flight_payload, stop_applies
+from specify_cli.missions.unfinished import InFlightMission
+from specify_cli.upgrade.in_flight_stop import in_flight_payload, stop_applies
 from specify_cli.upgrade.incumbent_notice import IncumbentNotice, collect_notice
 from specify_cli.upgrade.ledger import MigrationLedgerLockTimeoutError
 from specify_cli.upgrade.runner import RepositoryProbe, UpgradeResult, migration_skipped_outside_repository, sequenced_predecessors
@@ -548,7 +547,7 @@ def _check_project_not_too_new(
     """
     try:
         from specify_cli.migration.schema_version import MAX_SUPPORTED_SCHEMA
-        from specify_cli.upgrade.floor import project_schema_too_new
+        from specify_cli.compat.floor import project_schema_too_new
 
         # The first leg of ``upgrade_eligibility_refusal``; it runs here, before the
         # JSON preview and the baseline capture, so ``--yes`` never reaches past it.
@@ -849,7 +848,7 @@ def _stamp_no_migrations_metadata(kittify_dir: Path, *, target_version: str, dry
     environment string from an earlier one."""
     import platform as platform_module
 
-    from specify_cli.upgrade.metadata import ProjectMetadata
+    from specify_cli.core.project_metadata import ProjectMetadata
 
     metadata = ProjectMetadata.load(kittify_dir)
     if metadata and metadata.version != target_version and not dry_run:
@@ -1473,7 +1472,7 @@ class _FinalizerRenderContext:
 
 
 def _prepare_finalizer_repairs(project_path: Path, ctx: _FinalizerRenderContext) -> tuple[str, ...]:
-    from specify_cli.upgrade.assessment import prepare_upgrade_repairs
+    from specify_cli.tool_surface.upgrade_repairs import prepare_upgrade_repairs
     from specify_cli.tool_surface.operations import ApplyConsent
     from specify_cli.core.agent_config import AgentConfigError
 
@@ -1489,7 +1488,7 @@ def _finalizer_repair_preflight(prepared: PreparedUpgradeRepairs | None, errors:
     if prepared is None:
         yield errors
         return
-    from specify_cli.upgrade.assessment import preflight_upgrade_repairs
+    from specify_cli.tool_surface.upgrade_repairs import preflight_upgrade_repairs
 
     with preflight_upgrade_repairs(prepared) as diagnostics:
         yield errors + tuple(d.message for d in diagnostics)
@@ -1504,7 +1503,7 @@ def _supporting_repair_preview(project_path: Path) -> tuple[str, bool]:
     """Describe canonical retained effects without entering any write boundary."""
     from specify_cli.core.agent_config import AgentConfigError
     from specify_cli.tool_surface.operations import ApplyConsent
-    from specify_cli.upgrade.assessment import prepare_upgrade_repairs
+    from specify_cli.tool_surface.upgrade_repairs import prepare_upgrade_repairs
 
     hint = "Use --plan-json for full repair details."
     try:
@@ -1620,7 +1619,7 @@ def _command_skill_legacy_retired(prepared: PreparedUpgradeRepairs) -> bool:
 
 def _apply_prepared_surface_repairs(outcome: UpgradeOutcome, ctx: _FinalizerRenderContext, prepared: PreparedUpgradeRepairs) -> SurfaceRepairReport:
     """Apply the prepared repairs and report drift, failures and the summary the JSON payload reads."""
-    from specify_cli.upgrade.assessment import apply_upgrade_repairs
+    from specify_cli.tool_surface.upgrade_repairs import apply_upgrade_repairs
     from specify_cli.tool_surface.repair import DriftPolicySummary
 
     results = apply_upgrade_repairs(prepared)
@@ -1780,7 +1779,7 @@ def _finalizer_step_commit_churn(
         ctx.commit_paths = []
         return False
     try:
-        committed, paths, warning = autocommit.commit_touched_checkout(
+        committed, paths, warning = baseline_commit.commit_touched_checkout(
             project_path,
             baseline_changed_paths,
             outcome.result.from_version,
@@ -1815,16 +1814,16 @@ def _churn_left_uncommitted_by_config(
     and a failed run (its own reason, ``FAILED_RUN_LEFT_UNCOMMITTED_WARNING``,
     is appended by :func:`_report_commit_outcome`). What remains —
     ``should_commit_main`` False for neither of those reasons — can only be the
-    config opt-out (``autocommit.should_auto_commit``'s sole remaining gate, C2).
+    config opt-out (``baseline_commit.should_auto_commit``'s sole remaining gate, C2).
 
-    Uses :func:`autocommit.prepare_upgrade_commit_files` — the same,
+    Uses :func:`baseline_commit.prepare_upgrade_commit_files` — the same,
     side-effect-free churn-detection routine ``commit_touched_checkout``
     itself uses — so "would there have been anything to commit" never
     duplicates or drifts from the real eligibility/baseline-diff rules.
     """
     if dry_run or not outcome.result.success or should_commit_main or outcome.committed:
         return False
-    return bool(autocommit.prepare_upgrade_commit_files(project_path, baseline_changed_paths))
+    return bool(baseline_commit.prepare_upgrade_commit_files(project_path, baseline_changed_paths))
 
 
 def _no_commit_reason(
@@ -1851,17 +1850,17 @@ def _no_commit_reason(
     if dry_run or outcome.committed:
         return None
     if not outcome.result.success:
-        return autocommit.FAILED_RUN_LEFT_UNCOMMITTED_WARNING if churn_present else None
+        return migration_commit.FAILED_RUN_LEFT_UNCOMMITTED_WARNING if churn_present else None
     if not should_commit_main:
         return None
     if not baseline_available:
-        return autocommit.BASELINE_UNAVAILABLE_WARNING
+        return baseline_commit.BASELINE_UNAVAILABLE_WARNING
     if outcome.repair_preparation_errors:
-        return autocommit.REPAIR_ERRORS_LEFT_UNCOMMITTED_WARNING
+        return migration_commit.REPAIR_ERRORS_LEFT_UNCOMMITTED_WARNING
     if _main_checkout_run_failed(outcome):
-        return autocommit.FAILED_RUN_LEFT_UNCOMMITTED_WARNING if churn_present else None
+        return migration_commit.FAILED_RUN_LEFT_UNCOMMITTED_WARNING if churn_present else None
     if metadata_dirty_at_baseline and not churn_present:
-        return autocommit.METADATA_DIRTY_AT_BASELINE_WARNING
+        return baseline_commit.METADATA_DIRTY_AT_BASELINE_WARNING
     return None
 
 
@@ -1869,12 +1868,12 @@ def _held_files_warnings(outcome: UpgradeOutcome, *, dry_run: bool, committed_pa
     """Name the files held for manual review, worded by what the commit did (FR-021, #8191).
 
     A migration may write a file and still ask for it to be reviewed, so a held file can be
-    in the commit; :func:`autocommit.held_for_review_warnings` says which. Dry runs and
+    in the commit; :func:`migration_commit.held_for_review_warnings` says which. Dry runs and
     failed runs print their own state instead.
     """
     if dry_run or not outcome.result.success or not outcome.manual_review_paths:
         return []
-    return autocommit.held_for_review_warnings(
+    return migration_commit.held_for_review_warnings(
         outcome.project_root or Path.cwd(),
         outcome.manual_review_paths,
         committed=outcome.committed,
@@ -1901,7 +1900,7 @@ def _report_commit_outcome(
     if commit_warned:
         return
     needs_churn_probe = not dry_run and not outcome.committed and baseline is not None
-    churn_present = bool(needs_churn_probe and autocommit.prepare_upgrade_commit_files(project_path, baseline))
+    churn_present = bool(needs_churn_probe and baseline_commit.prepare_upgrade_commit_files(project_path, baseline))
     reason = _no_commit_reason(
         outcome,
         dry_run=dry_run,
@@ -2086,7 +2085,7 @@ def _print_incumbent_notice(notice: IncumbentNotice) -> None:
 
 
 def _validate_in_flight_choice(choice: str | None, *, json_output: bool) -> None:
-    from specify_cli.upgrade.in_flight import IN_FLIGHT_CHOICES
+    from specify_cli.upgrade.in_flight_stop import IN_FLIGHT_CHOICES
 
     if choice is None or choice in IN_FLIGHT_CHOICES:
         return
@@ -2114,7 +2113,8 @@ def _in_flight_gate(
     ``UPGRADE_IN_FLIGHT_MISSIONS`` (exit 1); ``wait`` stops with nothing changed (exit 0).
     Either stop prints the incumbent notice first: the notice itself never stops anything.
     """
-    from specify_cli.upgrade.in_flight import IN_FLIGHT_SALVAGE, find_in_flight_missions
+    from specify_cli.missions.unfinished import find_in_flight_missions
+    from specify_cli.upgrade.in_flight_stop import IN_FLIGHT_SALVAGE
 
     if not crosses_release:
         return ()
@@ -2146,7 +2146,7 @@ def _stop_for_in_flight(
     versions: tuple[str, str],
     crosses_release: bool,
 ) -> None:
-    from specify_cli.upgrade.in_flight import UPGRADE_IN_FLIGHT_MISSIONS, in_flight_payload, in_flight_stop_message
+    from specify_cli.upgrade.in_flight_stop import UPGRADE_IN_FLIGHT_MISSIONS, in_flight_payload, in_flight_stop_message
 
     notice = collect_notice(project_path, crosses_release=crosses_release, include_generated=False)
     waited = choice is not None
@@ -2369,9 +2369,9 @@ def _run_full_plan_json(
     from packaging.version import InvalidVersion, Version
     from specify_cli.migration.schema_version import MAX_SUPPORTED_SCHEMA, get_project_schema_version, pending_schema_stamp_change
     from specify_cli.tool_surface.operations import ApplyConsent
-    from specify_cli.upgrade.assessment import prepare_upgrade_repairs
+    from specify_cli.tool_surface.upgrade_repairs import prepare_upgrade_repairs
     from specify_cli.upgrade.detector import VersionDetector
-    from specify_cli.upgrade.floor import (
+    from specify_cli.compat.floor import (
         INVALID_PROJECT_VERSION,
         PROJECT_TOO_NEW,
         UPGRADE_FLOOR_REFUSED,
@@ -2604,7 +2604,7 @@ def _load_upgrade_system_with_heal() -> tuple[Any, Any, Any, Any]:
         from specify_cli.upgrade.detector import VersionDetector
         from specify_cli.upgrade.migrations import auto_discover_migrations
         from specify_cli.upgrade.registry import MigrationRegistry
-        from specify_cli.upgrade.floor import validate_upgrade_target
+        from specify_cli.compat.floor import validate_upgrade_target
         from specify_cli.upgrade.runner import MigrationRunner
 
         auto_discover_migrations()
@@ -3211,7 +3211,7 @@ def _run_planner_json(
         kwargs["latest_version_provider"] = latest_version_provider
 
     from specify_cli.upgrade.detector import VersionDetector
-    from specify_cli.upgrade.floor import UPGRADE_FLOOR_REFUSED, upgrade_eligibility_refusal
+    from specify_cli.compat.floor import UPGRADE_FLOOR_REFUSED, upgrade_eligibility_refusal
 
     current_version = VersionDetector(project_path).detect_version()
     target_refusal = upgrade_eligibility_refusal(project_path, current_version, target_version)
@@ -3262,7 +3262,8 @@ def _in_flight_preview(project_path: Path, current_version: str, target_version:
     without ``--in-flight`` would stop on them, else ``None``; the lists are empty when
     the upgrade does not cross into recorded-definition-only execution.
     """
-    from specify_cli.upgrade.in_flight import UPGRADE_IN_FLIGHT_MISSIONS, find_in_flight_missions
+    from specify_cli.missions.unfinished import find_in_flight_missions
+    from specify_cli.upgrade.in_flight_stop import UPGRADE_IN_FLIGHT_MISSIONS
 
     missions = find_in_flight_missions(project_path) if stop_applies(current_version, target_version) else ()
     return {**in_flight_payload(missions, choice=None), "in_flight_stop_code": UPGRADE_IN_FLIGHT_MISSIONS if missions else None}
@@ -3285,7 +3286,7 @@ def _project_target_refusal(payload: dict[str, object], refusal: UpgradeTargetRe
     downgrade) yields to all three planner blocks.
     """
     from specify_cli.compat.planner import Decision, Fr023Case, ProjectState, exit_code_for
-    from specify_cli.upgrade.floor import PROJECT_TOO_NEW, UPGRADE_FLOOR_REFUSED
+    from specify_cli.compat.floor import PROJECT_TOO_NEW, UPGRADE_FLOOR_REFUSED
 
     if refusal.code == PROJECT_TOO_NEW:
         return semantic_code

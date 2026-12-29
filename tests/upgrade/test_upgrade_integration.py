@@ -37,7 +37,8 @@ from typer.testing import CliRunner
 
 import specify_cli.cli.commands.upgrade as upgrade_cmd
 from specify_cli.cli.commands.upgrade import upgrade
-from specify_cli.upgrade import autocommit
+from specify_cli.git import baseline_commit as autocommit
+from specify_cli.upgrade import migration_commit as upgrade_autocommit
 from specify_cli.upgrade.migrations.base import MigrationResult
 from specify_cli.upgrade.runner import UpgradeResult
 
@@ -47,7 +48,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 @pytest.mark.parametrize("current", ["unknown", "3.2.7rc1"])
 @pytest.mark.parametrize("target", ["", "not-a-version", "3.2.7\\x1b[31m"])
 def test_target_validator_refuses_malformed_before_selection(current: str, target: str) -> None:
-    from specify_cli.upgrade.floor import validate_upgrade_target
+    from specify_cli.compat.floor import validate_upgrade_target
 
     error = validate_upgrade_target(current, target)
     assert error is not None
@@ -57,13 +58,13 @@ def test_target_validator_refuses_malformed_before_selection(current: str, targe
 
 @pytest.mark.parametrize("target", ["4.0.0rc1", "4.0.0rc2", "4.0.0", "4.0.1", "99.0"])
 def test_target_validator_keeps_equal_and_higher_eligibility(target: str) -> None:
-    from specify_cli.upgrade.floor import validate_upgrade_target
+    from specify_cli.compat.floor import validate_upgrade_target
 
     assert validate_upgrade_target("4.0.0rc1", target) is None
 
 
 def test_target_validator_diagnoses_malformed_known_current() -> None:
-    from specify_cli.upgrade.floor import validate_upgrade_target
+    from specify_cli.compat.floor import validate_upgrade_target
 
     assert validate_upgrade_target("broken", "3.2.7rc1") == "Invalid project metadata version: broken"
 
@@ -71,7 +72,7 @@ def test_target_validator_diagnoses_malformed_known_current() -> None:
 @pytest.mark.parametrize("current", ["0.6.4", "2.0.11", "3.2.6.2", "3.2.7rc1"])
 def test_target_validator_refuses_a_project_below_the_upgrade_floor(current: str) -> None:
     """A project last upgraded before 3.2.7 is refused, naming the release to upgrade through."""
-    from specify_cli.upgrade.floor import UPGRADE_FLOOR_REFUSED, UPGRADE_FLOOR_VERSION, validate_upgrade_target
+    from specify_cli.compat.floor import UPGRADE_FLOOR_REFUSED, UPGRADE_FLOOR_VERSION, validate_upgrade_target
 
     error = validate_upgrade_target(current, "4.0.0")
 
@@ -84,14 +85,14 @@ def test_target_validator_refuses_a_project_below_the_upgrade_floor(current: str
 
 @pytest.mark.parametrize("current", ["3.2.7", "3.2.8", "4.0.0rc1", "4.0.0rc8"])
 def test_target_validator_accepts_a_project_at_or_above_the_upgrade_floor(current: str) -> None:
-    from specify_cli.upgrade.floor import validate_upgrade_target
+    from specify_cli.compat.floor import validate_upgrade_target
 
     assert validate_upgrade_target(current, "4.0.0") is None
 
 
 def test_target_validator_refuses_an_unknown_version_project_without_a_ledger(tmp_path: Path) -> None:
     """No readable version and no migration ledger: the project cannot be shown to be at the floor."""
-    from specify_cli.upgrade.floor import UPGRADE_FLOOR_REFUSED, validate_upgrade_target
+    from specify_cli.compat.floor import UPGRADE_FLOOR_REFUSED, validate_upgrade_target
 
     (tmp_path / ".kittify").mkdir()
 
@@ -121,7 +122,7 @@ def test_a_target_refusal_carries_the_code_callers_branch_on(tmp_path: Path, cur
     ``validate_upgrade_target`` returns the same message, and only the floor's
     starts with its code.
     """
-    from specify_cli.upgrade.floor import upgrade_target_refusal, validate_upgrade_target
+    from specify_cli.compat.floor import upgrade_target_refusal, validate_upgrade_target
 
     if with_kittify:
         (tmp_path / ".kittify").mkdir()
@@ -160,7 +161,7 @@ def _write_ledger(root: Path, partition: str, lines: list[str]) -> None:
 @pytest.mark.parametrize("partition", _LEDGER_PARTITIONS)
 def test_target_validator_accepts_an_unknown_version_project_whose_ledger_proves_the_floor(tmp_path: Path, partition: str) -> None:
     """A well-formed ledger record written by a release at or above the floor establishes eligibility."""
-    from specify_cli.upgrade.floor import validate_upgrade_target
+    from specify_cli.compat.floor import validate_upgrade_target
 
     _write_ledger(tmp_path, partition, [_ledger_line("4.0.0rc1", "3.2.6_retired_step"), _ledger_line("4.0.0rc8")])
 
@@ -169,7 +170,7 @@ def test_target_validator_accepts_an_unknown_version_project_whose_ledger_proves
 
 def test_a_malformed_ledger_line_does_not_hide_a_record_at_the_floor(tmp_path: Path) -> None:
     """A leftover merge marker is skipped; the well-formed record beside it still proves the floor (#8216)."""
-    from specify_cli.upgrade.floor import validate_upgrade_target
+    from specify_cli.compat.floor import validate_upgrade_target
 
     _write_ledger(tmp_path, _LEDGER_PARTITIONS[0], ["<<<<<<< HEAD", _ledger_line("4.0.0rc8"), '{"id": "no-other-fields"}'])
 
@@ -191,7 +192,7 @@ def test_a_malformed_ledger_line_does_not_hide_a_record_at_the_floor(tmp_path: P
 )
 def test_target_validator_refuses_an_unknown_version_project_whose_ledger_proves_nothing(tmp_path: Path, lines: list[str], reason: str) -> None:
     """An empty, malformed or implausible ledger is not evidence that the project is at the floor."""
-    from specify_cli.upgrade.floor import UPGRADE_FLOOR_REFUSED, validate_upgrade_target
+    from specify_cli.compat.floor import UPGRADE_FLOOR_REFUSED, validate_upgrade_target
 
     _write_ledger(tmp_path, _LEDGER_PARTITIONS[0], lines)
 
@@ -205,7 +206,7 @@ def test_target_validator_refuses_an_unknown_version_project_whose_ledger_proves
 @pytest.mark.parametrize("build", ["0.5.0-dev", "0.0.0-dev"])
 def test_a_development_build_below_the_floor_is_not_held_to_it(tmp_path: Path, build: str) -> None:
     """The floor binds releases; a dev or test build below it upgrades what it stamped itself."""
-    from specify_cli.upgrade.floor import validate_upgrade_target
+    from specify_cli.compat.floor import validate_upgrade_target
 
     (tmp_path / ".kittify").mkdir()
 
@@ -216,14 +217,14 @@ def test_a_development_build_below_the_floor_is_not_held_to_it(tmp_path: Path, b
 
 
 def test_target_validator_leaves_a_directory_without_kittify_alone(tmp_path: Path) -> None:
-    from specify_cli.upgrade.floor import validate_upgrade_target
+    from specify_cli.compat.floor import validate_upgrade_target
 
     assert validate_upgrade_target("unknown", "4.0.0", tmp_path) is None
 
 
 def test_upgrade_refuses_a_project_below_the_floor_and_writes_nothing(tmp_path: Path) -> None:
     """The real command exits non-zero with the floor remedy, before any migration runs."""
-    from specify_cli.upgrade.floor import UPGRADE_FLOOR_REFUSED
+    from specify_cli.compat.floor import UPGRADE_FLOOR_REFUSED
 
     project = tmp_path / "proj"
     _init_project(project, version="3.2.6")
@@ -386,7 +387,7 @@ def test_failed_run_exit_code_equals_outcome_exit_code(tmp_path: Path, monkeypat
     project = tmp_path / "proj"
     _init_project(project)
 
-    monkeypatch.setattr("specify_cli.upgrade.assessment.prepare_upgrade_repairs", _fail_repair_preparation)
+    monkeypatch.setattr("specify_cli.tool_surface.upgrade_repairs.prepare_upgrade_repairs", _fail_repair_preparation)
 
     result = _run_upgrade(
         ["--target", "4.0.0a1", "--yes", "--no-worktrees", "--json"],
@@ -405,7 +406,7 @@ def test_failed_run_exit_code_equals_outcome_exit_code_human_mode(tmp_path: Path
     project = tmp_path / "proj"
     _init_project(project)
 
-    monkeypatch.setattr("specify_cli.upgrade.assessment.prepare_upgrade_repairs", _fail_repair_preparation)
+    monkeypatch.setattr("specify_cli.tool_surface.upgrade_repairs.prepare_upgrade_repairs", _fail_repair_preparation)
 
     result = _run_upgrade(["--target", "4.0.0a1", "--yes", "--no-worktrees"], cwd=project)
 
@@ -504,6 +505,7 @@ def test_auto_commit_disabled_reports_left_uncommitted_human_mode(tmp_path: Path
     _setup_minimal_kittify_project(project_path)
     monkeypatch.setattr(Path, "cwd", lambda: project_path)
     monkeypatch.setattr(autocommit, "get_auto_commit_default", lambda _repo: False)
+    monkeypatch.setattr(upgrade_autocommit, "get_auto_commit_default", lambda _repo: False)
     _stub_churn_git_status(monkeypatch, {".kittify/metadata.yaml"})
     _stub_fake_migration_run(monkeypatch)
 
@@ -539,6 +541,7 @@ def test_auto_commit_disabled_json_mode_still_reports_auto_committed_false(
     _setup_minimal_kittify_project(project_path)
     monkeypatch.setattr(Path, "cwd", lambda: project_path)
     monkeypatch.setattr(autocommit, "get_auto_commit_default", lambda _repo: False)
+    monkeypatch.setattr(upgrade_autocommit, "get_auto_commit_default", lambda _repo: False)
     _stub_churn_git_status(monkeypatch, {".kittify/metadata.yaml"})
     _stub_fake_migration_run(monkeypatch)
 
@@ -581,9 +584,10 @@ def test_auto_commit_disabled_worktree_decision_reaches_runner_fanout(tmp_path: 
     _setup_minimal_kittify_project(project_path)
     monkeypatch.setattr(Path, "cwd", lambda: project_path)
     monkeypatch.setattr(autocommit, "get_auto_commit_default", lambda _repo: False)
+    monkeypatch.setattr(upgrade_autocommit, "get_auto_commit_default", lambda _repo: False)
     _stub_churn_git_status(monkeypatch, {".kittify/metadata.yaml"})
 
-    assert autocommit.should_auto_commit_for_worktree(project_path, dry_run=False) is False
+    assert upgrade_autocommit.should_auto_commit_for_worktree(project_path, dry_run=False) is False
 
     fake_migration = MagicMock(
         migration_id="4.0.0a4_fake_churn_migration",
@@ -663,7 +667,7 @@ def test_dry_run_repair_assessment_failure_is_visible_and_write_free(
 ) -> None:
     from dataclasses import replace
     from specify_cli.tool_surface.operations import Diagnostic
-    from specify_cli.upgrade import assessment as repair_assessment
+    from specify_cli.tool_surface import upgrade_repairs as repair_assessment
     from tests.upgrade.preview_support.snapshot import assert_unchanged, snapshot
 
     project = tmp_path / "project"

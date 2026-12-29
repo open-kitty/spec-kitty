@@ -31,7 +31,8 @@ from specify_cli.cli.commands import upgrade as upgrade_module
 from specify_cli.cli.console import console
 from specify_cli.git.commit_helpers import SafeCommitRecoveryFailed
 from specify_cli.tool_surface.operations import Disposition, OwnerApplyResult, OwnerAssessment
-from specify_cli.upgrade import assessment, autocommit
+from specify_cli.git import baseline_commit as autocommit
+from specify_cli.tool_surface import upgrade_repairs as assessment
 from specify_cli.upgrade.migrations.base import MigrationResult
 from specify_cli.upgrade.outcome import SurfaceRepairReport, UpgradeOutcome
 from specify_cli.upgrade.runner import UpgradeResult

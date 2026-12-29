@@ -25,7 +25,7 @@ from kernel.clock import now_utc
 from packaging.version import Version
 from specify_cli.upgrade.ledger import LedgerRecord, MigrationLedger, build_record
 from specify_cli.upgrade.manifest import load_order_manifest
-from specify_cli.upgrade.metadata import ProjectMetadata
+from specify_cli.core.project_metadata import ProjectMetadata
 from specify_cli.upgrade.migrations.base import BaseMigration, MigrationResult
 from specify_cli.upgrade.migrations import auto_discover_migrations
 from specify_cli.upgrade.registry import MigrationRegistry

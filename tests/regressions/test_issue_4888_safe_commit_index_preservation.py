@@ -220,7 +220,7 @@ def test_upgrade_autocommit_preserves_partially_staged_unrelated_file(tmp_path: 
     """``upgrade``'s auto-commit step (``commit_touched_checkout``) inherits
     the same index-preservation guarantee -- it is a thin wrapper over
     ``safe_commit`` with no staging logic of its own."""
-    from specify_cli.upgrade import autocommit
+    from specify_cli.git import baseline_commit as autocommit
 
     repo = _init_repo(tmp_path)
     (repo / ".kittify").mkdir()
@@ -267,7 +267,7 @@ def test_upgrade_forced_failure_surfaces_stash_ref_and_landed_sha(
     ``UPGRADE_COMMIT_SKIP_WARNING`` -- an exit-0 "please commit manually"
     that hides the stash ref and misstates whether the commit landed.
     """
-    from specify_cli.upgrade import autocommit
+    from specify_cli.git import baseline_commit as autocommit
 
     repo = _init_repo(tmp_path)
     (repo / ".kittify").mkdir()
@@ -318,7 +318,7 @@ def test_upgrade_finalizer_step_flips_exit_code_non_zero_on_recovery_failure(
     ``SafeCommitRecoveryFailed`` into a non-zero-exit-code, rendered error --
     never a silent exit-0 skip warning."""
     from specify_cli.cli.commands import upgrade as upgrade_cmd
-    from specify_cli.upgrade import autocommit
+    from specify_cli.git import baseline_commit as autocommit
     from specify_cli.upgrade.outcome import UpgradeOutcome
     from specify_cli.upgrade.runner import UpgradeResult
 

@@ -20,7 +20,7 @@ from specify_cli.runtime import agent_commands, agent_skills
 from specify_cli.runtime.asset_preparation import apply_assets, recheck_assets
 from specify_cli.skills.registry import SkillRegistry
 from specify_cli.tool_surface.operations import ApplyConsent, OwnerAssessment
-from specify_cli.upgrade.intent import _click_of, parse_upgrade_intent
+from specify_cli.cli.upgrade_intent import _click_of, parse_upgrade_intent
 from tests import _click_universe as typer_click
 from tests.upgrade.preview_support.snapshot import Snapshot, assert_unchanged, net_delta
 from tests.upgrade.preview_support.snapshot import snapshot as _raw_snapshot

@@ -27,7 +27,7 @@ import pytest
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.upgrade.ledger import MigrationLedger
-from specify_cli.upgrade.metadata import ProjectMetadata
+from specify_cli.core.project_metadata import ProjectMetadata
 from specify_cli.upgrade.migrations.base import MigrationResult
 from specify_cli.upgrade.registry import migration_settled
 from specify_cli.upgrade.runner import MigrationRunner

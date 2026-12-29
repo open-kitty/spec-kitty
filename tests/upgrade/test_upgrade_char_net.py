@@ -64,7 +64,7 @@ from mission_runtime import CommitTarget
 
 import specify_cli.cli.commands.upgrade as upgrade_cmd
 from specify_cli.core.commit_guard import GuardCapability
-from specify_cli.upgrade import autocommit
+from specify_cli.git import baseline_commit as autocommit
 from specify_cli.upgrade.migrations.base import MigrationResult
 from specify_cli.upgrade.runner import UpgradeResult
 

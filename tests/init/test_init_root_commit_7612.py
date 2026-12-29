@@ -26,7 +26,7 @@ from rich.console import Console
 
 from specify_cli.cli.commands import init as init_module
 from specify_cli.git.commit_helpers import SafeCommitRecoveryFailed, SafeCommitUnrequestedPaths
-from specify_cli.upgrade import autocommit
+from specify_cli.git import baseline_commit as autocommit
 from tests.integration.cli_mission_fixture_7545 import dirty, flat, git, isolated_env, run_sk
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(600)]

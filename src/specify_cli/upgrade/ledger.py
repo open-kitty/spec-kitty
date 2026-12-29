@@ -63,12 +63,9 @@ from specify_cli.core.atomic import atomic_write
 from specify_cli.core.git_ops import is_git_repo
 from specify_cli.version_utils import get_version
 
-from .metadata import _LEGACY_MIGRATION_ID_MAP
+from specify_cli.core.constants import CLONE_LOCAL_LEDGER_RELPATH, TRACKED_LEDGER_RELPATH
+from specify_cli.core.project_metadata import _LEGACY_MIGRATION_ID_MAP
 
-#: Tracked partition — a sibling of ``metadata.yaml`` (confirmed not git-ignored).
-TRACKED_LEDGER_RELPATH = ".kittify/migration-ledger.jsonl"
-#: Per-clone partition — inside the already-IGNORED ``.kittify/migrations/`` surface.
-CLONE_LOCAL_LEDGER_RELPATH = ".kittify/migrations/clone-local.jsonl"
 #: Folder, under the per-user state directory, that holds every ledger lock
 #: file. Machine scope, never the checkout: a lock inside the repository is an
 #: untracked file in ``git status`` whenever ``.gitignore`` lacks the entry.

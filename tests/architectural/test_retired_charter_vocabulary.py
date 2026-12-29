@@ -205,7 +205,7 @@ _TOMBSTONE_FILES: dict[str, str] = {
     "src/specify_cli/skills/data/historical_skill_renders.json": (
         "frozen digests of every render each skill ever shipped, retired ids included, so the sync can prove and drain them (#7700)"
     ),
-    "src/specify_cli/upgrade/metadata.py": "recorded migration ids of consumer projects",
+    "src/specify_cli/core/project_metadata.py": "recorded migration ids of consumer projects",
     "src/specify_cli/upgrade/incumbent_notice.py": (
         "the upgrade notice lists, by existence, the incumbent governance paths 4.0.0 no longer reads, "
         "the retired project doctrine layer directory among them (core-consumes-only-01MA3P9W FR-008)"

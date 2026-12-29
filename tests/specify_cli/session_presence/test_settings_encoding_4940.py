@@ -393,7 +393,7 @@ class TestPrepareCommandsApplyPrepared:
         (kittify_dir / "config.yaml").write_text("agents:\n  available:\n    - claude\n", encoding="utf-8")
 
         from kernel.clock import now_utc
-        from specify_cli.upgrade.metadata import ProjectMetadata
+        from specify_cli.core.project_metadata import ProjectMetadata
 
         ProjectMetadata(
             version="3.2.7",

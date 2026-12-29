@@ -31,7 +31,8 @@ from typer.testing import CliRunner
 from specify_cli import app as cli_app
 from specify_cli.status.ledger_services import bound_seams
 from specify_cli.status.models import Lane, StatusEvent
-from specify_cli.upgrade.in_flight import UPGRADE_IN_FLIGHT_MISSIONS, find_in_flight_missions, stop_applies
+from specify_cli.missions.unfinished import find_in_flight_missions
+from specify_cli.upgrade.in_flight_stop import UPGRADE_IN_FLIGHT_MISSIONS, stop_applies
 from specify_cli.version_utils import get_version
 from tests._support.mission_definition import PINNED_DEFINITIONS, record_mission_type, write_definition
 from tests._support.status_seed import seed_status_events

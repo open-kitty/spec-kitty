@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from kernel.clock import parse_iso
-from specify_cli.upgrade.metadata import ProjectMetadata
+from specify_cli.core.project_metadata import ProjectMetadata
 from specify_cli.upgrade.migrations.base import BaseMigration, MigrationResult
 from specify_cli.upgrade.worktree_pass import (
     WorktreePass,

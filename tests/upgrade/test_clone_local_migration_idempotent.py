@@ -21,7 +21,7 @@ from collections.abc import Iterator
 from kernel.clock import now_utc
 from specify_cli.core.git_ops import git_exclude_file, run_command
 from specify_cli.upgrade.ledger import MigrationLedger
-from specify_cli.upgrade.metadata import ProjectMetadata
+from specify_cli.core.project_metadata import ProjectMetadata
 from specify_cli.upgrade.migrations._merge_driver_seeding import MergeDriverSeedingMigration
 from specify_cli.upgrade.migrations.base import BaseMigration
 from specify_cli.upgrade.migrations.m_0_13_1_exclude_worktrees import ExcludeWorktreesMigration

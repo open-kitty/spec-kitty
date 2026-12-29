@@ -6,8 +6,9 @@ that rule. ``spec-kitty upgrade`` refuses through :func:`upgrade_target_refusal`
 planner (every mutating command), ``spec-kitty migrate`` and ``spec-kitty init`` refuse through
 :func:`recorded_version_shortfall`. A project that records no version is judged by one
 rule for all of them, :func:`unrecorded_version_shortfall` (#8216); only ``upgrade`` applies it
-to a ``.kittify/`` with no metadata file at all. It lives outside ``runner.py`` so a caller does not load the
-migration runner's own dependencies; importing it still runs ``specify_cli.upgrade/__init__``.
+to a ``.kittify/`` with no metadata file at all. It lives in ``compat`` so a caller does not load the
+upgrade package; only the rule for a project that records no version reads the migration ledger, and imports
+it when it runs.
 """
 
 from __future__ import annotations
@@ -20,8 +21,6 @@ from packaging.version import InvalidVersion, Version
 
 from specify_cli.core.constants import KITTIFY_DIR
 from specify_cli.migration.schema_version import METADATA_READ_ERRORS
-
-from .ledger import recorded_cli_versions
 
 
 def _display_version(value: str) -> str:
@@ -81,6 +80,9 @@ def _ledger_floor_shortfall(project_path: Path) -> str | None:
     proves nothing. When the floor is not shown, the malformed lines are named so the
     operator can repair them.
     """
+    # Function-local: the ledger belongs to the upgrade package, which imports this module.
+    from specify_cli.upgrade.ledger import recorded_cli_versions
+
     found = recorded_cli_versions(project_path)
     if found is None:
         return "it has no migration ledger"

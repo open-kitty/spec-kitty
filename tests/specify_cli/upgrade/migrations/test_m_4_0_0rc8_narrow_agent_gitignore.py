@@ -19,7 +19,7 @@ from specify_cli.agent_utils.ignore_entries import STATE_DIR_ENTRIES
 from specify_cli.agent_utils.ignore_entries import _SECRET_ENTRIES as SECRET_ENTRIES
 from specify_cli.core.agent_config import AgentConfig, save_agent_config
 from specify_cli.gitignore_manager import AGENT_BLOCK_BEGIN, AGENT_BLOCK_END, SPEC_KITTY_GITIGNORE_MARKER
-from specify_cli.upgrade.metadata import ProjectMetadata
+from specify_cli.core.project_metadata import ProjectMetadata
 from specify_cli.upgrade.migrations import auto_discover_migrations
 from specify_cli.agent_utils.ignore_narrowing import LEGACY_AGENT_ENTRIES
 from specify_cli.agent_utils.ignore_narrowing import visibility_warning as _visibility_warning
@@ -235,7 +235,7 @@ def test_legacy_entry_list_is_frozen() -> None:
 
 
 def test_runner_narrows_an_rc7_project_end_to_end(tmp_path: Path) -> None:
-    from specify_cli.upgrade.autocommit import capture_upgrade_baseline, commit_touched_checkout
+    from specify_cli.git.baseline_commit import capture_upgrade_baseline, commit_touched_checkout
 
     project = _project(tmp_path, f"{SPEC_KITTY_GITIGNORE_MARKER}\n.claude/\n.kiro/\n", "claude")
     ProjectMetadata(version="4.0.0rc7", initialized_at=now_utc()).save(project / ".kittify")

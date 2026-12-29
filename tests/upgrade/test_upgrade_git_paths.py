@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from specify_cli.migration.mission_state import MissionStateRepairError, _assert_git_safe
-from specify_cli.upgrade import autocommit
+from specify_cli.git import baseline_commit as autocommit
 
 pytestmark = [pytest.mark.git_repo]
 
@@ -46,7 +46,7 @@ def _commit(repo: Path, message: str = "c") -> None:
 
 
 # ---------------------------------------------------------------------------
-# upgrade/autocommit.git_status_paths
+# git/baseline_commit.git_status_paths
 # ---------------------------------------------------------------------------
 
 

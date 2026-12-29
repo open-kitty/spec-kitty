@@ -26,7 +26,7 @@ from mission_runtime import mission_has_landed
 from specify_cli.migration.backfill_merged_at import backfill_merged_at
 from specify_cli.status.landing_evidence import LandingVerdict, read_landing_evidence
 from specify_cli.status.models import Lane, StatusEvent
-from specify_cli.upgrade.metadata import ProjectMetadata
+from specify_cli.core.project_metadata import ProjectMetadata
 from specify_cli.upgrade.migrations.m_4_0_0rc8_backfill_merged_at import BackfillMergedAtMigration
 from specify_cli.upgrade.runner import MigrationRunner
 from tests._support.ledger_harness import PredeterminedLedger

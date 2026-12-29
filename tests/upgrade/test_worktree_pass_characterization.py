@@ -29,7 +29,7 @@ import pytest
 from kernel.git import GitCommandError
 from specify_cli.gitignore_manager import GitignorePathError
 from specify_cli.migration.schema_version import REQUIRED_SCHEMA_VERSION
-from specify_cli.upgrade import autocommit
+from specify_cli.upgrade import migration_commit as upgrade_autocommit
 from specify_cli.upgrade.ledger import MigrationLedger, build_record
 from specify_cli.upgrade.migrations.base import BaseMigration, MigrationResult, MigrationStateUnreadableError
 from specify_cli.upgrade.runner import MigrationRunner
@@ -41,7 +41,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 WT = "wip-a"
 PREFIX = f"Worktree {WT}: "
 #: The one no-commit line a worktree whose run failed (or errored) and left changes gets.
-LEFT_UNCOMMITTED = PREFIX + autocommit.FAILED_RUN_LEFT_UNCOMMITTED_WARNING
+LEFT_UNCOMMITTED = PREFIX + upgrade_autocommit.FAILED_RUN_LEFT_UNCOMMITTED_WARNING
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -329,7 +329,7 @@ def test_held_paths_are_named_and_do_not_block_the_commit(project: tuple[Path, P
     result = _run(root, [_migration("char_held", Script(apply=held))])
 
     assert result["errors"] == []
-    assert result["warnings"] == [PREFIX + autocommit.HELD_FOR_REVIEW_NOT_COMMITTED_WARNING.format(paths="a.md, b.md")]
+    assert result["warnings"] == [PREFIX + upgrade_autocommit.HELD_FOR_REVIEW_NOT_COMMITTED_WARNING.format(paths="a.md, b.md")]
     assert _report(result)["outcomes"] == [(WT, "upgraded_committed")]
     _assert_worktree(wt, head, ledger=[("char_held", "success")], version=_TARGET_VERSION, schema=STAMPED, committed=True)
 
@@ -474,7 +474,7 @@ def test_worktrees_run_in_name_order_and_each_reports_its_own_outcome(project: t
 
     assert seen == ["wip-a", "wip-b", "wip-c"]
     assert _report(result) == {
-        "warnings": ["Worktree wip-a: " + autocommit.FAILED_RUN_LEFT_UNCOMMITTED_WARNING],
+        "warnings": ["Worktree wip-a: " + upgrade_autocommit.FAILED_RUN_LEFT_UNCOMMITTED_WARNING],
         "errors": ["Worktree wip-a: a broke"],
         "worktree_failures": ["Worktree wip-a: a broke"],
         "outcomes": [("wip-a", "failed"), ("wip-b", "upgraded_committed"), ("wip-c", "upgraded_committed")],

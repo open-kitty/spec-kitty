@@ -34,9 +34,9 @@ from specify_cli.context.mission_resolver import residue_notice_path
 from specify_cli.core.constants import KITTIFY_DIR, KITTY_SPECS_DIR
 from specify_cli.gitignore_manager import GitignorePathError
 
-from .autocommit import capture_upgrade_baseline
+from specify_cli.git.baseline_commit import capture_upgrade_baseline
 from .ledger import MigrationLedger
-from .metadata import ProjectMetadata
+from specify_cli.core.project_metadata import ProjectMetadata
 from .migrations.base import BaseMigration, MigrationResult, MigrationStateUnreadableError
 from .registry import migration_settled, migration_settled_in_view
 from .worktree_selection import (

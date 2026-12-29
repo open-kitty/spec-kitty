@@ -4,7 +4,7 @@
 ``last_upgraded_at``, ``schema_version``) in the runner or the no-migrations
 path, but the CLI's final surface repair runs afterwards and can still fail.
 This boundary snapshots the stamp before the first write and puts it back
-when the run fails or raises, via :class:`~specify_cli.upgrade.metadata.VersionStamp`
+when the run fails or raises, via :class:`~specify_cli.core.project_metadata.VersionStamp`
 -- the same restore authority the runner uses for a failed migration (#3334).
 """
 
@@ -17,7 +17,7 @@ from pathlib import Path
 
 import typer
 
-from .metadata import VersionStamp
+from specify_cli.core.project_metadata import VersionStamp
 from .outcome import UpgradeOutcome, UpgradeOutcomeKind
 
 logger = logging.getLogger(__name__)

@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from specify_cli.upgrade.autocommit import UPGRADE_COMMIT_SKIP_WARNING, capture_upgrade_baseline, commit_touched_checkout
+from specify_cli.git.baseline_commit import UPGRADE_COMMIT_SKIP_WARNING, capture_upgrade_baseline, commit_touched_checkout
 
 pytestmark = [pytest.mark.git_repo]
 
