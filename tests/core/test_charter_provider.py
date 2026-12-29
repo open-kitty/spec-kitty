@@ -64,11 +64,12 @@ class _Context:
     revision: str = "sha256:rev"
     governance_fingerprint: str = "fp1"
     inapplicable: list[Any] = field(default_factory=list)
-    not_in_force: list[_Ref] = field(default_factory=list)
+    skipped: Any = field(default_factory=lambda: _skipped())
 
-    @property
-    def skipped(self) -> Any:
-        return types.SimpleNamespace(mission_type_not_in_force=self.not_in_force)
+
+def _skipped(*not_in_force: _Ref) -> Any:
+    """The answer's ``skipped`` report, naming the mission types that are not in force."""
+    return types.SimpleNamespace(mission_type_not_in_force=list(not_in_force))
 
 
 class _ApiException(Exception):
@@ -306,7 +307,7 @@ def test_nothing_in_force_is_an_authoritative_nothing_applies(established: gp.Es
 
 
 def test_a_mission_type_not_in_force_is_a_refusal_not_unavailability(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
-    _install(monkeypatch, _Service(context=_Context([], not_in_force=[_Ref("mission_type", "qa")])))
+    _install(monkeypatch, _Service(context=_Context([], skipped=_skipped(_Ref("mission_type", "qa")))))
 
     guidance = cp.consult(established, mission_type="qa", action="implement")
 
