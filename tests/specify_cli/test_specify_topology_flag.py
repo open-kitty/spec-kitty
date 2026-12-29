@@ -344,6 +344,7 @@ def _write_wp_file(feature_dir: Path, wp_id: str, owned_glob: str) -> None:
         f"work_package_id: {wp_id}\n"
         f"title: {wp_id} dependency-free root\n"
         "dependencies: []\n"
+        "subtasks: []\n"
         "execution_mode: code_change\n"
         "agent: python-pedro\n"
         "owned_files:\n"
@@ -376,54 +377,30 @@ _SEED_IMPLEMENTER = "implementer-ivan"
 _SEED_REVIEWER = "reviewer-renata"
 
 
-def _seed_wp_approved(feature_dir: Path, slug: str, wp_id: str) -> None:
-    """Drive a WP from planned to approved via the REAL status-emit pipeline.
+def _review_and_approve(feature_dir: Path, slug: str, wp_id: str) -> None:
+    """Take a work package its real claim left ``in_progress`` through review, unforced, as Open Packs v0.6.0 guards it.
 
-    The implementing hops and the review hops carry DISTINCT recorded actors: the
-    #5939 single_branch independence axis refuses an approval whose actor matches
-    the implementer of record (or where either is unrecorded), #6370."""
+    The reviewer records a role and a tool of its own: ``review-independent`` judges the recorded actors.
+    """
+    from specify_cli.status.actor import compose_status_actor, role_for_hop
     from specify_cli.status.emit import emit_status_transition
     from specify_cli.status.models import ReviewResult, TransitionRequest
 
-    _seed_planned(feature_dir, slug, wp_id)
-    for to_lane in ("claimed", "in_progress", "for_review", "in_review"):
-        # Post-#2160 the ``in_progress -> for_review`` gate is fail-closed and
-        # requires completed subtasks or force+reason. This helper manufactures
-        # a terminal ``approved`` state for an end-to-end topology test — it is
-        # not exercising the subtask gate — so the gating hop is seeded with force.
-        gating = to_lane == "for_review"
+    approval = ReviewResult(reviewer=_SEED_REVIEWER, verdict="approved", reference=f"review-{wp_id}")
+    review = {"review": {"reviewer": _SEED_REVIEWER, "verdict": "approved", "reference": f"review-{wp_id}"}}
+    for from_lane, to_lane in (("in_progress", "for_review"), ("for_review", "in_review"), ("in_review", "approved")):
+        tool = _SEED_IMPLEMENTER if to_lane == "for_review" else _SEED_REVIEWER
         emit_status_transition(
             TransitionRequest(
                 feature_dir=feature_dir,
                 mission_slug=slug,
                 wp_id=wp_id,
                 to_lane=to_lane,
-                actor=_SEED_REVIEWER if to_lane == "in_review" else _SEED_IMPLEMENTER,
-                force=gating,
-                reason="seed: manufacture reviewable state" if gating else None,
+                actor=compose_status_actor(role=role_for_hop(from_lane, to_lane), tool=tool, binding=None),
+                evidence=review if to_lane == "approved" else None,
+                review_result=approval if to_lane == "approved" else None,
             )
         )
-    emit_status_transition(
-        TransitionRequest(
-            feature_dir=feature_dir,
-            mission_slug=slug,
-            wp_id=wp_id,
-            to_lane="approved",
-            actor=_SEED_REVIEWER,
-            evidence={
-                "review": {
-                    "reviewer": _SEED_REVIEWER,
-                    "verdict": "approved",
-                    "reference": f"review-{wp_id}",
-                }
-            },
-            review_result=ReviewResult(
-                reviewer=_SEED_REVIEWER,
-                verdict="approved",
-                reference=f"review-{wp_id}",
-            ),
-        )
-    )
 
 
 def _finalize_single_branch_lanes(repo: Path, feature_dir: Path, meta: dict[str, object]) -> None:
@@ -583,8 +560,10 @@ def test_single_branch_mission_survives_implement_and_merge_end_to_end(tmp_path:
         _git(repo, "add", relpath)
         _git(repo, "commit", "-m", f"feat({slug}): adds {relpath}")
 
+    # WP01 is parked in ``blocked``, which it leaves only for ``in_progress`` (``unblock``).
+    emit_status_transition(TransitionRequest(feature_dir=feature_dir, mission_slug=slug, wp_id="WP01", to_lane="in_progress", actor=_SEED_IMPLEMENTER))
     for wp_id in ("WP01", "WP02"):
-        _seed_wp_approved(feature_dir, slug, wp_id)
+        _review_and_approve(feature_dir, slug, wp_id)
     _git(repo, "add", "-A")
     _git(repo, "commit", "-m", f"chore({slug}): WPs approved")
     record_fixture_acceptance(repo, slug)  # #8241: consolidate refuses an unaccepted Mission

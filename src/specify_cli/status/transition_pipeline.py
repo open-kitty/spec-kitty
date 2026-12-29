@@ -435,7 +435,8 @@ def prepare_transition(
 
     Raises:
         TypeError: when ``wp_id``/``to_lane``/``actor`` is missing.
-        TransitionError: when :func:`validate_transition` refuses the edge.
+        TransitionError: when :func:`validate_transition` refuses the edge, or an unforced
+            approval names no reviewer (``REVIEWER_NOT_NAMED``).
     """
     if request.wp_id is None or request.to_lane is None or request.actor is None:
         raise TypeError("Each status transition requires wp_id, to_lane, and actor")
@@ -528,6 +529,11 @@ def prepare_transition(
     )
     if not ok:
         raise _emit.TransitionError(error_msg)
+    from .work_package_lifecycle import reviewer_not_named_refusal  # noqa: PLC0415  (that module imports emit)
+
+    unnamed = reviewer_not_named_refusal(request.wp_id, resolved_lane, request.actor, force=request.force)
+    if unnamed is not None:
+        raise _emit.TransitionError(unnamed)
 
     # Step 7: build the event, then its claim annotation. The annotation is
     # minted after the event and shares its ``at``; ULIDs are not monotonic

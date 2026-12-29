@@ -1169,7 +1169,6 @@ AS_IMPLEMENTER_HOP_INVALID = "AS_IMPLEMENTER_HOP_INVALID"
 
 
 #: An approval whose recorded actor would name no reviewer.
-REVIEWER_NOT_NAMED = "REVIEWER_NOT_NAMED"
 
 
 def _mt_require_as_implementer_hop(st: _MoveTaskState) -> None:
@@ -1553,27 +1552,20 @@ def _mt_lane_commit_failure_message(st: _MoveTaskState, branch_name: str, exc: S
 
 
 def _mt_require_named_approver(st: _MoveTaskState) -> None:
-    """Refuse an unforced move into ``approved`` or ``done`` that names no reviewer (Operator ruling "Refuse unless named", 29 Dec 2026).
+    """Refuse an approval that names no reviewer before the walk's earlier hops are recorded.
 
-    The actor is the one the approving hop will record: ``--agent``, else, for a move out of
-    ``in_review``, the identity that claimed the review, else the stand-in ``user``. A stand-in
-    names nobody, so no guard could tell the approver from the implementer. This is no independence
-    check: that is the recorded lifecycle's ``review-independent`` guard.
+    ``prepare_transition`` refuses the approving hop itself, for every door. Asked there only, a
+    ``move-task`` that walks several hops would already have recorded the ones before it. The actor
+    is the one that hop will record: ``--agent``, else, for a move out of ``in_review``, the
+    identity that claimed the review, else the stand-in ``user``.
     """
-    if st.force or st.target_lane not in (Lane.APPROVED, Lane.DONE):
-        return
     from specify_cli.cli.commands.agent.tasks_move_task_hops import _mt_hop_actor, _mt_hop_structured_actor
-    from specify_cli.status import ActorClass, classify_actor
+    from specify_cli.status import REVIEWER_NOT_NAMED, reviewer_not_named_refusal
 
     actor = _mt_hop_structured_actor(st, st.old_lane, st.target_lane, _mt_hop_actor(st, None, str(st.old_lane), str(st.target_lane)))
-    if classify_actor(actor) not in (ActorClass.PLACEHOLDER, ActorClass.UNKNOWN):
-        return
-    raise ActionContextError(
-        REVIEWER_NOT_NAMED,
-        f"{REVIEWER_NOT_NAMED}: {st.task_id} cannot be approved without a reviewer identity: the approval would be recorded as the "
-        f"stand-in '{actor['tool'] or 'user'}'. A person passes --agent <their name> (for example --agent alice); "
-        "an agent passes --agent <tool>:<model>:<profile>.",
-    )
+    refusal = reviewer_not_named_refusal(st.task_id, st.target_lane, actor, force=st.force)
+    if refusal is not None:
+        raise ActionContextError(REVIEWER_NOT_NAMED, refusal)
 
 
 def _mt_gather_review_facts(st: _MoveTaskState) -> None:

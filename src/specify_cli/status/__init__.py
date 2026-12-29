@@ -366,7 +366,9 @@ from .review_roles import (
 from .work_package_lifecycle import (
     GENERIC_IMPLEMENTATION_ACTORS,
     ActorClass,
+    REVIEWER_NOT_NAMED,
     classify_actor,
+    reviewer_not_named_refusal,
     is_participant,
     is_stand_in,
     WorkPackageClaimConflict,
@@ -719,6 +721,8 @@ __all__ = [
     "refuse_seed_shaped_identity",
     "GENERIC_IMPLEMENTATION_ACTORS",
     "ActorClass",
+    "REVIEWER_NOT_NAMED",
+    "reviewer_not_named_refusal",
     "classify_actor",
     "is_participant",
     "is_stand_in",

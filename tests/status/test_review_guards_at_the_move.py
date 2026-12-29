@@ -8,12 +8,14 @@ are retired for every definition (Operator ruling, 28 Dec 2026).
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
 import pytest
 from typer.testing import CliRunner, Result
 
+from specify_cli.cli.commands.agent.status import app as status_app
 from specify_cli.cli.commands.agent.tasks import app as tasks_app
 from tests.specify_cli.cli.commands.agent import _rework_loop_harness as h
 
@@ -86,6 +88,20 @@ def test_an_approval_that_names_no_reviewer_is_refused(tmp_path: Path, monkeypat
     assert "REVIEWER_NOT_NAMED: WP01 cannot be approved without a reviewer identity" in message
     assert "--agent <their name>" in message
     assert h.events(m) == before
+
+
+@pytest.mark.parametrize(("actor", "admitted"), [("user", False), ("unknown", False), ("alice", True)])
+def test_status_emit_asks_an_approval_for_its_reviewer_too(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, actor: str, admitted: bool) -> None:
+    """The check is in the shared pipeline, so the generic door cannot go round it."""
+    m = h.build_mission(tmp_path, monkeypatch)
+    _in_review(m, None)
+    before = h.events(m)
+    review = json.dumps({"reviewer": actor, "verdict": "approved", "reference": "PR#1"})
+
+    result = CliRunner().invoke(status_app, ["emit", h.WP, "--to", "approved", "--actor", actor, "--mission", m.mission_slug, "--review-result-json", review])
+
+    assert (result.exit_code == 0) is admitted, result.output
+    assert admitted or ("REVIEWER_NOT_NAMED" in result.output and h.events(m) == before)
 
 
 def test_a_person_who_names_themselves_approves_an_agents_work(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

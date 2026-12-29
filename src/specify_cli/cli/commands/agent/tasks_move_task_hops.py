@@ -29,6 +29,7 @@ from specify_cli.status import (
     APPROVED,
     IMPLEMENTER_RESUBMISSION_ROLE,
     REJECTED,
+    actor_full_identity,
     ResolvedBinding,
     Lane,
     ReviewResult,
@@ -168,7 +169,8 @@ def _mt_hop_actor(st: _MoveTaskState, event: StatusEvent | None, current_event_l
     defaulting to the git user -- covering both the approval
     (``in_review -> approved/done``) and rejection (``in_review -> planned``)
     verdict hops alike, since neither carries ``--to rejected`` (no such
-    lane). A WP with no recorded review claim keeps the pre-existing
+    lane). The ``done`` hop of a walk that has just recorded the approval keeps
+    that approval's reviewer. A WP with no recorded review claim keeps the pre-existing
     ``"user"`` fallback (FR-006: never fabricate an unasserted identity).
     """
     from specify_cli.cli.commands.agent.tasks_move_task import _mt_resolve_active_reviewer_identity
@@ -182,6 +184,9 @@ def _mt_hop_actor(st: _MoveTaskState, event: StatusEvent | None, current_event_l
         resolved_reviewer = _mt_resolve_active_reviewer_identity(st)
         if resolved_reviewer:
             return resolved_reviewer
+    if event is not None and from_lane_for_hop == Lane.APPROVED and target == Lane.DONE:
+        # The same walk's approval named the reviewer; its ``done`` hop is that reviewer's too.
+        return actor_full_identity(event.actor) or "user"
     return "user"
 
 

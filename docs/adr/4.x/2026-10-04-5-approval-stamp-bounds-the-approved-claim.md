@@ -599,7 +599,9 @@ that move only: `consolidate` records `approved -> done` unforced, and a guard o
 
 An unforced move into `approved` or `done` that would record a stand-in as the reviewer (no `--agent`,
 and no named review claim) is refused with `REVIEWER_NOT_NAMED` on every Mission (Operator ruling
-"Refuse unless named", 29 December 2026). It is no independence check: a stand-in names nobody a guard
+"Refuse unless named", 29 December 2026), by `move-task` and `agent status emit` alike: the check is in
+the shared transition pipeline. A `migration:` seed and a system write, such as the `done` that
+`consolidate` records, name no reviewer and pass. It is no independence check: a stand-in names nobody a guard
 could compare. A person passes their name (`--agent alice`), and may complete a review that was claimed
 without one.
 
@@ -656,7 +658,10 @@ target, or a planning lane on the target after `git pull --rebase`. The guard th
 the commit's rebased copy: the one commit on the branch with the same patch-id, the rule the planning
 pin follows (Amendment 2026-11-22, #7793). A copy only the target or primary branch carries is the
 upstream's and never counts. No copy, or more than one, is indeterminate: Core does not guess. This
-relaxes the rule above that Core derives no substitute, for this case only.
+relaxes the rule above that Core derives no substitute, for this case only. One limit: where the write
+branch is itself the target or primary branch, Core cannot tell an upstream copy from the branch's own.
+If the opening commit's change had already landed there, the window can open at that copy, and a later
+change by someone else to an owned path then counts as this work package's.
 
 **Residuals.** The guard still refuses as indeterminate where no window can be determined:
 

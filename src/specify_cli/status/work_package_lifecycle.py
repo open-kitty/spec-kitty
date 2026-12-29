@@ -202,6 +202,28 @@ def is_stand_in(actor: object | None) -> bool:
     return classify_actor(actor) in _STAND_IN_CLASSES
 
 
+#: An unforced approval that would record a stand-in as its reviewer (Operator ruling "Refuse unless named", 29 Dec 2026).
+REVIEWER_NOT_NAMED = "REVIEWER_NOT_NAMED"
+_APPROVING_LANES = frozenset({Lane.APPROVED, Lane.DONE})
+
+
+def reviewer_not_named_refusal(wp_id: str, to_lane: str, actor: object | None, *, force: bool) -> str | None:
+    """Why an unforced move into ``approved`` or ``done`` recorded by *actor* is refused, or ``None``.
+
+    A placeholder or a blank actor names nobody, so no guard could tell the approver from the
+    implementer. A migration seed and a system write (``consolidate``'s own ``done``) are no
+    approval by anyone and pass. This is no independence check: that is the recorded lifecycle's
+    ``review-independent`` guard.
+    """
+    if force or to_lane not in _APPROVING_LANES or classify_actor(actor) not in (ActorClass.PLACEHOLDER, ActorClass.UNKNOWN):
+        return None
+    return (
+        f"{REVIEWER_NOT_NAMED}: {wp_id} cannot be approved without a reviewer identity: the approval would be recorded as the "
+        f"stand-in '{_actor_key(actor) or 'user'}'. A person passes --agent <their name> (for example --agent alice); "
+        "an agent passes --agent <tool>:<model>:<profile>. On `agent status emit` the option is --actor."
+    )
+
+
 def _actors_compatible(existing: object | None, requested: object | None, *, allow_generic_existing: bool = False) -> bool:
     existing_key = _actor_key(existing)
     requested_key = _actor_key(requested)
