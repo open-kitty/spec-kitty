@@ -30,8 +30,8 @@ _RETIRED_MYPY_PREFIX = _DOTTED.join(("specify_cli", "sync"))
 _DEP_NAME_TERMINATORS = "[=<>!~;@ "
 _EXPECTED_SHARED_RANGES = {
     "spec-kitty-events": "spec-kitty-events>=12.0.0,<13",
-    "openkitty-events-mission-status-client": "openkitty-events-mission-status-client>=13.0.0rc1,<14",
-    "openkitty-events-mission-write-client": "openkitty-events-mission-write-client>=13.0.0rc1,<14",
+    "openkitty-events-mission-status-client": "openkitty-events-mission-status-client>=13.0.0,<14",
+    "openkitty-events-mission-write-client": "openkitty-events-mission-write-client>=13.0.0,<14",
 }
 
 

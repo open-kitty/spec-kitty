@@ -3,7 +3,7 @@
 A substitute must preserve the dependency's observable contract, including the states it can and cannot
 produce. Each answer the stub sends -- acknowledgements, refusals, reads it was given, the not-found of a read
 it was not -- is validated here against the response schema of that route and status in the pinned
-``mission-write`` / ``mission-status`` bundles (``v13.0.0-rc.1``, ``bundle/<module>/openapi.yaml``).
+``mission-write`` / ``mission-status`` bundles (``v13.0.0``, ``bundle/<module>/openapi.yaml``).
 """
 
 from __future__ import annotations

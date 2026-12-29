@@ -77,7 +77,7 @@ SHUTDOWN_PATH = f"{API_PREFIX}/shutdown"
 WRITE_PROTOCOL_HEADER = "Spec-Kitty-Write-Protocol"
 
 #: The storage directory both services serve, under the root: ``<main working tree>/kitty-events``
-#: (LAUNCHER.md, the default ``--storage-dir``; Core passes it explicitly to both services).
+#: (LAUNCHER.md requires ``--storage-dir`` and leaves the place to Core, which names this one to both services).
 STORAGE_DIRECTORY = "kitty-events"
 #: The storage directory as a repository-relative path prefix: Core's guards (the ``implement`` dirty check,
 #: the evidence axis, the lane sparse exclusion, the consolidation preflight) name it, and never read it (T089).

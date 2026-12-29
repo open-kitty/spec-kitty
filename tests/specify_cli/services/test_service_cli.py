@@ -381,7 +381,7 @@ def _git_repo(path: Path) -> Path:
 
 
 def _endpoint() -> ServiceEndpoint:
-    return ServiceEndpoint("127.0.0.1", 4711, TOKEN, "01INSTANCE", 4242, (2,), "2026-10-30T00:00:00Z", "mission-write", "13.0.0-rc.1", "/r/kitty-events")
+    return ServiceEndpoint("127.0.0.1", 4711, TOKEN, "01INSTANCE", 4242, (2,), "2026-10-30T00:00:00Z", "mission-write", "13.0.0", "/r/kitty-events")
 
 
 def test_instance_state_of_a_service_the_cli_never_launches_is_absent(tmp_path: Path) -> None:

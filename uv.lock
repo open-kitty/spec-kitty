@@ -1219,7 +1219,7 @@ wheels = [
 
 [[package]]
 name = "openkitty-events-mission-status-client"
-version = "13.0.0rc1"
+version = "13.0.0"
 source = { registry = "https://open-kitty.github.io/spec-kitty/simple/" }
 dependencies = [
     { name = "pydantic" },
@@ -1229,12 +1229,12 @@ dependencies = [
     { name = "urllib3" },
 ]
 wheels = [
-    { url = "https://github.com/open-kitty/spec-kitty-events/releases/download/v13.0.0-rc.1/openkitty_events_mission_status_client-13.0.0rc1-py3-none-any.whl", hash = "sha256:d0177059aa5f302f003356ef4da7b8b16a6ddc2c0eadc56ed7fef23f2bf168dc" },
+    { url = "https://github.com/open-kitty/spec-kitty-events/releases/download/v13.0.0/openkitty_events_mission_status_client-13.0.0-py3-none-any.whl", hash = "sha256:b0762ecb44c6de768e5b85d159b0abf668263715d0acb4766b036e881720f90f" },
 ]
 
 [[package]]
 name = "openkitty-events-mission-write-client"
-version = "13.0.0rc1"
+version = "13.0.0"
 source = { registry = "https://open-kitty.github.io/spec-kitty/simple/" }
 dependencies = [
     { name = "pydantic" },
@@ -1244,7 +1244,7 @@ dependencies = [
     { name = "urllib3" },
 ]
 wheels = [
-    { url = "https://github.com/open-kitty/spec-kitty-events/releases/download/v13.0.0-rc.1/openkitty_events_mission_write_client-13.0.0rc1-py3-none-any.whl", hash = "sha256:b95bda5c075a56634c0290a142d8d6010beefaf8810c12ea7ff4a4f345b4fa62" },
+    { url = "https://github.com/open-kitty/spec-kitty-events/releases/download/v13.0.0/openkitty_events_mission_write_client-13.0.0-py3-none-any.whl", hash = "sha256:60fde039e8aee84a176e4e62f97f3b7bc330f9d71ba3fc0906b5788e69022b9f" },
 ]
 
 [[package]]
@@ -2170,8 +2170,8 @@ requires-dist = [
     { name = "mutmut", marker = "extra == 'test'", specifier = ">=3.5.0" },
     { name = "mypy", marker = "extra == 'lint'", specifier = ">=1.10.0" },
     { name = "openkitty-charter-client", marker = "extra == 'charter'", specifier = "==0.2.0rc13" },
-    { name = "openkitty-events-mission-status-client", specifier = ">=13.0.0rc1,<14" },
-    { name = "openkitty-events-mission-write-client", specifier = ">=13.0.0rc1,<14" },
+    { name = "openkitty-events-mission-status-client", specifier = ">=13.0.0,<14" },
+    { name = "openkitty-events-mission-write-client", specifier = ">=13.0.0,<14" },
     { name = "packaging", specifier = ">=23.0" },
     { name = "pip-audit", marker = "extra == 'lint'", specifier = ">=2.7.0" },
     { name = "platformdirs", specifier = ">=4.9.2" },

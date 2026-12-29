@@ -54,7 +54,7 @@ def _start_fake(git_common_dir: Path, mode: str = "healthy", kind: ServiceKind =
 
 
 def _endpoint(port: int) -> ServiceEndpoint:
-    return ServiceEndpoint("127.0.0.1", port, "t" * 43, "01INSTANCE", 1, (2,), "2026-10-30T00:00:00Z", "mission-write", "13.0.0-rc.1", "/r/kitty-events")
+    return ServiceEndpoint("127.0.0.1", port, "t" * 43, "01INSTANCE", 1, (2,), "2026-10-30T00:00:00Z", "mission-write", "13.0.0", "/r/kitty-events")
 
 
 @pytest.fixture

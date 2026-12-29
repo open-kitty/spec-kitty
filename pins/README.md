@@ -33,7 +33,7 @@ and `SHA256SUMS` all live in that repository.
 ## What is pinned
 
 - `read-service.source.yaml`: the Mission Status read service from spec-kitty-events
-  `v13.0.0-rc.1`, with its contract bundles, contract tools and conformance fixtures.
+  `v13.0.0`, with its contract bundles, contract tools and conformance fixtures.
 - `write-service.source.yaml`: the write service from the same release. The CLI
   downloads and starts both on first use, for the commands that work on a Mission.
 - `charter-service.source.yaml`: the Charter service from spec-kitty-charter

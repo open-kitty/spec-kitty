@@ -2,28 +2,28 @@
 # Bump only with `spec-kitty service vendor --service <name> --tag <tag>`; never edit by hand.
 service: write-service
 repository: https://github.com/open-kitty/spec-kitty-events
-tag: v13.0.0-rc.1
-commit: 21994b003b3d7669761df015b4cf4d693a7ebe0a
+tag: v13.0.0
+commit: 4be5d446d12540b95db37253fb168a26f7e88e05
 protocol_versions:
 - 2
 requires_core: '>=4.0.0rc10,<5'
 assets:
   jvm:
-    name: command-cli-13.0.0-rc.1.jar
-    sha256: ea9be630e4693258024beaf1024ec466d12ee3e159f8c6760a34dc391748b7d4
+    name: command-cli-13.0.0.jar
+    sha256: 767f4a3e12d7dd28453bbac37c2a4c8ef52fe525265a960e828b5fc923029f39
   linux-arm64:
-    name: command-cli-13.0.0-rc.1-linux-arm64
-    sha256: 14313093f6521b59846ecb0f8f5899b28223d3d6a36758d839c0b1f5c91f4ef6
+    name: command-cli-13.0.0-linux-arm64
+    sha256: 0c52dfc79775cfcaf15c39718709dd724782068fc8e5c9d5e6c2d78d5de77428
   linux-x64:
-    name: command-cli-13.0.0-rc.1-linux-x64
-    sha256: af2e37bbc0e870e7227b0d9665acb2f2797dcf9807afbc89de4810e1722f187d
+    name: command-cli-13.0.0-linux-x64
+    sha256: 64b3552888c6d42bd846e77d38d48ed9aa77e2dc2c9f0892ebc438b62bfea4c9
   windows-x64:
-    name: command-cli-13.0.0-rc.1-windows-x64.exe
-    sha256: f689fac5a9beea928a8c0090c12751301bc9ff26328349e7b3352d5f902057a8
+    name: command-cli-13.0.0-windows-x64.exe
+    sha256: cf6a134074e9a329ea9428ac2fe056d6417c0b8ffb39bcc7c379c187caf4afde
 extras:
   contract_tools:
-    name: contract-tools-13.0.0-rc.1.tar.gz
-    sha256: 8a513fa8a8569b2e51df569eec7071c5dee760807502fff6ea0d4209d040f55b
+    name: contract-tools-13.0.0.tar.gz
+    sha256: 69533fcd18d7c0f74704b2495cbb8829b63e703fb992660d129f0dfd8ed20b6e
   contracts:
-    name: contract-bundles-13.0.0-rc.1.tar.gz
-    sha256: 036ee68635eaa47190a728a0248bd60c8dca00c9cc3e0f7904b6726fe7c3fcf5
+    name: contract-bundles-13.0.0.tar.gz
+    sha256: 7bc9a0b518e5694780d9819b2a5196cdb6cbb54971c16ed0f320b005acf4d0d5

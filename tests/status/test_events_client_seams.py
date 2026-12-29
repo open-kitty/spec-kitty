@@ -37,7 +37,7 @@ from tests._support.events_services import (  # noqa: F401 -- pytest fixture re-
     transition_unit,
 )
 
-_ENDPOINT = ServiceEndpoint("127.0.0.1", 1, "t" * 43, "01INSTANCE", 1, (2,), "2026-12-28T00:00:00Z", "mission-write", "13.0.0-rc.1", "/r/kitty-events")
+_ENDPOINT = ServiceEndpoint("127.0.0.1", 1, "t" * 43, "01INSTANCE", 1, (2,), "2026-12-28T00:00:00Z", "mission-write", "13.0.0", "/r/kitty-events")
 _MISSION = "01MAXRD2W0TGV25W57THDCXZ1Q"
 _KEY = "01MAXRD2W0TGV25W57THDCXZ1Q:WP01:claimed"
 _UNIT = transition_unit(_MISSION, "WP01", None, "planned")

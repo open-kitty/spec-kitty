@@ -61,7 +61,7 @@ _MODE_ENV = "FAKE_SERVICE_MODE"
 _TEST_START_TIMEOUT_S = 10.0
 _TEST_IDLE_TIMEOUT_S = 120
 #: The contract release the tests' launcher expects (injected; the fake publishes the same by default).
-_CONTRACT_VERSION = "13.0.0-rc.1"
+_CONTRACT_VERSION = "13.0.0"
 WRITE_SERVICE = policy_for("write-service")
 READ_SERVICE = policy_for("read-service")
 #: The write service's state directory under the git common dir (LAUNCHER.md, "Start").

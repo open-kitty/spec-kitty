@@ -2,28 +2,28 @@
 # Bump only with `spec-kitty service vendor --service <name> --tag <tag>`; never edit by hand.
 service: read-service
 repository: https://github.com/open-kitty/spec-kitty-events
-tag: v13.0.0-rc.1
-commit: 21994b003b3d7669761df015b4cf4d693a7ebe0a
+tag: v13.0.0
+commit: 4be5d446d12540b95db37253fb168a26f7e88e05
 protocol_versions:
 - 1
 requires_core: '>=4.0.0rc10,<5'
 assets:
   jvm:
-    name: mission-status-api-13.0.0-rc.1.jar
-    sha256: b0ece545185df1ce9cea4389d2d29291c9837f8c079a759fed586fd328cbe967
+    name: mission-status-api-13.0.0.jar
+    sha256: a72898829075db6b1fd0fd3a402bf876b9eee7b4d4014e734953edf8b61dbc44
   linux-arm64:
-    name: mission-status-api-13.0.0-rc.1-linux-arm64
-    sha256: 53f446deb78807a72bd50a7a2a105ca3623972c66e7f479acad51f4c5b5fea8e
+    name: mission-status-api-13.0.0-linux-arm64
+    sha256: f6504023d22327831f37ee8156c2887bc0e6c5c27053bbdaaa19a31a4c77b920
   linux-x64:
-    name: mission-status-api-13.0.0-rc.1-linux-x64
-    sha256: 969590a08b3f013e04ccb480d7da9a171fd9b9f88aa39a1b6129cd6d4e11e25c
+    name: mission-status-api-13.0.0-linux-x64
+    sha256: 0692e2a7fafabbea051cb98506ee467b2cb92def25f16bb10bb94469e7f9b440
   windows-x64:
-    name: mission-status-api-13.0.0-rc.1-windows-x64.exe
-    sha256: 56db28a87d5fca9a562e213f410132d3e74767b02c522c7eb70575986ac3199c
+    name: mission-status-api-13.0.0-windows-x64.exe
+    sha256: 7bd298bb6dee3f0554fa5de2f97d5b62c5644a2d68271213c4b5140b8e6731ed
 extras:
   contract_tools:
-    name: contract-tools-13.0.0-rc.1.tar.gz
-    sha256: 8a513fa8a8569b2e51df569eec7071c5dee760807502fff6ea0d4209d040f55b
+    name: contract-tools-13.0.0.tar.gz
+    sha256: 69533fcd18d7c0f74704b2495cbb8829b63e703fb992660d129f0dfd8ed20b6e
   contracts:
-    name: contract-bundles-13.0.0-rc.1.tar.gz
-    sha256: 036ee68635eaa47190a728a0248bd60c8dca00c9cc3e0f7904b6726fe7c3fcf5
+    name: contract-bundles-13.0.0.tar.gz
+    sha256: 7bc9a0b518e5694780d9819b2a5196cdb6cbb54971c16ed0f320b005acf4d0d5

@@ -83,8 +83,8 @@ dependencies = [
     # services' ledger routes (status/write_client.py, status/read_client.py). Released on GitHub with
     # the v13 services and pinned at the same Events version as pins/{write,read}-service.source.yaml
     # (the clients are strict within a major); served by the release index below.
-    "openkitty-events-mission-status-client>=13.0.0rc1,<14",
-    "openkitty-events-mission-write-client>=13.0.0rc1,<14",
+    "openkitty-events-mission-status-client>=13.0.0,<14",
+    "openkitty-events-mission-write-client>=13.0.0,<14",
     "jsonschema>=4.0",  # JSON Schema validation for mission configs
     "python-ulid>=3.0",  # ULID generation for event IDs
     "google-re2>=1.1",  # RE2 engine for linear-time regex (ReDoS prevention)

@@ -42,7 +42,7 @@ def _endpoint_payload(**overrides: Any) -> dict[str, Any]:
         "pid": 4242,
         "protocol_versions": [2],
         "started_at": "2026-10-27T18:00:00Z",
-        "contract": {"name": "mission-write", "version": "13.0.0-rc.1"},
+        "contract": {"name": "mission-write", "version": "13.0.0"},
         "storage_dir": "/work/repo/kitty-events",
     }
     payload.update(overrides)
@@ -114,7 +114,7 @@ def test_a_well_formed_private_endpoint_file_reads(tmp_path: Path) -> None:
 
     assert (endpoint.host, endpoint.port, endpoint.instance_id) == ("127.0.0.1", 48213, INSTANCE_ID)
     assert endpoint.protocol_versions == (2,)
-    assert (endpoint.contract_name, endpoint.contract_version, endpoint.storage_dir) == ("mission-write", "13.0.0-rc.1", "/work/repo/kitty-events")
+    assert (endpoint.contract_name, endpoint.contract_version, endpoint.storage_dir) == ("mission-write", "13.0.0", "/work/repo/kitty-events")
     assert endpoint.base_url == "http://127.0.0.1:48213/api/v1"
     assert TOKEN not in repr(endpoint)
 
