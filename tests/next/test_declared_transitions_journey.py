@@ -198,7 +198,9 @@ def test_a_mission_follows_its_declared_transitions_to_end(mission: _Mission) ->
     assert mission.query()["step_id"] == "assess"
 
     # A declared back-edge re-issues a step already completed.
-    assert mission.advance("gather_more")["step_id"] == "collect"
+    # Its output exists, but the step was completed before: it is to be done again, not confirmed.
+    again = mission.advance("gather_more")
+    assert (again["step_id"], again.get("existing_work")) == ("collect", None)
     assert mission.advance()["step_id"] == "assess"
     assert mission.advance("sufficient")["step_id"] == "write-up"
 

@@ -1372,6 +1372,10 @@ def _print_guard_failures(decision) -> None:
 def _print_prompt_pointer(decision) -> None:
     if decision.prompt_file:
         print()
+        existing = getattr(decision, "existing_work", None)
+        if existing:
+            print(f"  This step may already be done: the Mission holds {', '.join(existing)}.")
+            print("  Check that work and confirm the step with --result success; do not write it again.")
         print("  Next step: read the prompt file:")
         print(f"    cat {decision.prompt_file}")
 

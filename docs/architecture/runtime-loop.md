@@ -220,9 +220,23 @@ The board says which work to hand out while the run stands at a step that moves 
   file) returns `kind: "blocked"` with a `next_command` that inspects the board. In each of these
   cases the run stays where it is.
 
-**A Mission planned outside `next`.** A Mission whose work packages were finalized without advancing
-its run has no recorded position, so it starts at its definition's first step. Confirm each step that
-is already done with `--result success` until the run reaches the work.
+**A Mission planned outside `next`.** Creating a Mission records its definition, and the Mission then
+stands at that definition's first step. Only a reported completion moves it on. A Mission whose plan
+was written without advancing its run therefore starts at the first step, whatever files or work
+packages it holds.
+
+**A step that is already done** is confirmed, not performed again. When `next` issues a step this run
+never completed, and the Mission already holds the work for it, the decision lists the files in
+`existing_work` and the prompt starts by asking the performer to check them and confirm the step with
+`--result success`. The files count when:
+
+- the step's guards pass, and
+- every output the step declares as blocking is filled in: it has content of its own and none of its
+  template's placeholder lines. For `analyze`, the analysis report must be current.
+
+A step that declares no blocking output, such as `discovery`, is asked about when a later step's
+output is filled in. This is advice to the performer: the files never move the run, and a step that
+is entered again through a declared transition is performed again.
 
 **An accepted Mission** whose run never advanced is `terminal`, and no run is started for it. The
 acceptance is the one recorded in `meta.json` (`accepted_at`), and it counts only while it is newer

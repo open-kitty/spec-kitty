@@ -78,6 +78,7 @@ from runtime.next._internal_runtime import (
     start_mission_run,
 )
 from runtime.next import progression_record as _record
+from runtime.next.existing_work import ExistingWork, existing_work
 from runtime.next.mission_definition import (
     FROZEN_DEFINITION_DIRNAME,
     MissionDefinition,
@@ -1128,6 +1129,13 @@ class _ArtifactPresenceHomes:
     def definition(self) -> MissionDefinition | None:
         """The Mission's recorded definition, read beside its ``meta.json`` (its PRIMARY home)."""
         return _recorded_definition(self.read_dir(_META_JSON))
+
+
+def mission_existing_work(feature_dir: Path, step_id: str, seam: PlacementSeam | None) -> ExistingWork | None:
+    """:func:`existing_work.existing_work` for ``step_id``, each file read from its canonical home."""
+    homes = _ArtifactPresenceHomes(feature_dir, seam)
+    definition = homes.definition()
+    return existing_work(definition, step_id, homes.read_dir) if definition is not None else None
 
 
 def artifact_search_paths(

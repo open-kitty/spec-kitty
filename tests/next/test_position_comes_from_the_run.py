@@ -250,6 +250,75 @@ def test_a_planning_step_advances_to_its_successor_whatever_the_board_says(board
     assert _run_position(run_dir)[0] == "plan"
 
 
+_PLANNED = ["spec.md", "plan.md", "tasks.md", "tasks/WP*.md"]
+
+
+def _write_the_plan(repo: Path, feature_dir: Path, *, mapped: bool = True) -> None:
+    for name in ("spec.md", "plan.md", "tasks.md"):
+        (feature_dir / name).write_text(f"# {name}\n\n- **FR-001**: The work to be done, written by its author.\n", encoding="utf-8")
+    if mapped:
+        work_package = feature_dir / "tasks" / "WP01.md"
+        text = work_package.read_text(encoding="utf-8")
+        work_package.write_text(text.replace("title: WP01", "title: WP01\nrequirement_refs: [FR-001]"), encoding="utf-8")
+    _commit(repo, "plan the Mission")
+
+
+def test_steps_already_done_are_confirmed_not_performed_again(tmp_path: Path) -> None:
+    """A Mission planned without ``next`` (Architect, 29 December 2026): its position still starts at step one.
+
+    Each planning step says that its work exists and how to confirm it, and only the reported
+    completion moves the run.
+    """
+    repo, slug, feature_dir = _board(tmp_path, {"WP01": Lane.PLANNED})
+    _write_the_plan(repo, feature_dir)
+
+    issued = [_bridge(repo, slug) for _ in range(5)]
+
+    assert [(decision.mission_state, decision.existing_work) for decision in issued] == [
+        ("discovery", _PLANNED),
+        ("specify", ["spec.md"]),
+        ("plan", ["plan.md"]),
+        ("tasks", ["tasks.md", "tasks/WP*.md"]),
+        ("analyze", ["analysis-report.md"]),
+    ]
+    for decision in issued:
+        prompt = Path(str(decision.prompt_file)).read_text(encoding="utf-8")
+        assert prompt.startswith("## Check before you start: this step may already be done")
+        assert f"spec-kitty next --agent {_AGENT} --mission {slug} --result success" in prompt
+        assert "Mission type: " in prompt, "the step's own instructions stay in the prompt"
+    work = _bridge(repo, slug)
+    assert (work.mission_state, work.wp_id, work.existing_work) == ("implement", "WP01", None)
+
+
+def test_a_step_whose_own_check_fails_is_not_taken_for_work_done(tmp_path: Path) -> None:
+    """The files are filled in, but a work package maps to no requirement: ``tasks`` still has work to do."""
+    repo, slug, feature_dir = _board(tmp_path, {"WP01": Lane.PLANNED})
+    _write_the_plan(repo, feature_dir, mapped=False)
+    _seed_run_at(repo, slug, "plan")
+
+    decision = _bridge(repo, slug)
+
+    assert (decision.mission_state, decision.existing_work) == ("tasks", None), decision.to_dict()
+
+
+@pytest.mark.parametrize("scaffold", ["template", "empty", "missing"])
+def test_an_unfilled_output_is_not_taken_for_work_done(scaffold: str, tmp_path: Path) -> None:
+    """``create`` copies the definition's template to ``spec.md``: the file exists, the work does not."""
+    repo, slug, feature_dir = _board(tmp_path, {})
+    for name in ("spec.md", "plan.md", "tasks.md"):
+        (feature_dir / name).unlink()
+    if scaffold == "template":
+        (feature_dir / "spec.md").write_bytes((feature_dir / "mission-type" / "templates" / "spec-template.md").read_bytes())
+    elif scaffold == "empty":
+        (feature_dir / "spec.md").write_text("", encoding="utf-8")
+    _commit(repo, "scaffold")
+
+    issued = [_bridge(repo, slug) for _ in range(2)]
+
+    assert [(decision.mission_state, decision.existing_work) for decision in issued] == [("discovery", None), ("specify", None)]
+    assert "may already be done" not in Path(str(issued[1].prompt_file)).read_text(encoding="utf-8")
+
+
 def test_the_board_picks_the_work_and_the_position_stays(tmp_path: Path) -> None:
     """A step that moves work packages hands out the board's next one; ``test_next_dependency_wedge_5669.py`` holds the review case."""
     repo, slug, _ = _board(tmp_path, {"WP01": Lane.FOR_REVIEW, "WP02": Lane.PLANNED})

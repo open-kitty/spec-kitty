@@ -328,14 +328,24 @@ def describe_plan_gap(plan_file: Path, definition: MissionDefinition | None) -> 
         return None
     if not plan_file.is_file():
         return f"plan.md is a required output of step {requirement.step_id!r} and does not exist."
-    body = _HTML_COMMENT.sub("", plan_file.read_text(encoding="utf-8"))
-    template_text = requirement.template.read_text(encoding="utf-8") if requirement.template is not None else ""
+    return describe_scaffold_gap(plan_file, requirement.template)
+
+
+def describe_scaffold_gap(output_file: Path, template: Path | None) -> str | None:
+    """Why ``output_file`` is still (partly) the scaffold of ``template``; ``None`` when it is filled in.
+
+    Filled in means: none of the template's placeholder lines is left, and the file carries
+    content of its own. It says nothing about whether that content is right.
+    """
+    name = output_file.name
+    body = _HTML_COMMENT.sub("", output_file.read_text(encoding="utf-8"))
+    template_text = template.read_text(encoding="utf-8") if template is not None else ""
     retained = sorted(_placeholder_lines(template_text) & {line.strip() for line in body.splitlines()})
     if retained:
-        return f"plan.md still carries {len(retained)} placeholder line(s) of its template, for example: {retained[0]}"
+        return f"{name} still carries {len(retained)} placeholder line(s) of its template, for example: {retained[0]}"
     template_lines = frozenset(line.strip() for line in _HTML_COMMENT.sub("", template_text).splitlines())
     if not any(_is_authored(line, template_lines) for line in body.splitlines()):
-        return "plan.md carries no content of its own beyond its template."
+        return f"{name} carries no content of its own beyond its template."
     return None
 
 
