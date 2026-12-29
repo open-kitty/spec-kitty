@@ -42,7 +42,6 @@ pytestmark = [pytest.mark.git_repo, pytest.mark.regression]
 runner = CliRunner()
 
 _NOT_DISPATCHABLE = "BOARD_STEP_NOT_DISPATCHABLE"
-_ROW_KINDS = frozenset({DecisionKind.blocked, DecisionKind.terminal})
 _SEED_AT = "2026-01-01T00:00:00+00:00"
 _FRESH_ACCEPTANCE = "2026-02-01T00:00:00+00:00"
 _AGENT = "claude"
@@ -126,11 +125,6 @@ def _rows(repo: Path, slug: str) -> list[dict[str, object]]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-def _row_payload(row: dict[str, object]) -> dict[str, object]:
-    payload = row.get("payload")
-    return payload if isinstance(payload, dict) else row
-
-
 def _run_artifacts(repo: Path) -> tuple[bool, list[str]]:
     runs = repo / _RUNS_DIR
     files = sorted(p.relative_to(repo).as_posix() for p in runs.rglob("*") if p.is_file()) if runs.is_dir() else []
@@ -145,19 +139,15 @@ def _invoke_next(repo: Path, slug: str, result: str, monkeypatch: pytest.MonkeyP
 
 
 def _unmoved_cli_call(repo: Path, slug: str, result: str, monkeypatch: pytest.MonkeyPatch) -> tuple[int, dict[str, object]]:
-    """One CLI call that issues no step: the tree changes only by one blocked/terminal row."""
+    """One CLI call that issues no step: the tree is left unchanged, no row is recorded."""
     before = _tree_digest(repo)
     rows_before = _rows(repo, slug)
     runs_before = _run_artifacts(repo)
     code, payload = _invoke_next(repo, slug, result, monkeypatch)
     after = _tree_digest(repo)
     changed = {path for path in before.keys() | after.keys() if before.get(path) != after.get(path)}
-    assert changed == {_events_path(slug)}, (payload, sorted(changed))
-    rows_after = _rows(repo, slug)
-    assert rows_after[: len(rows_before)] == rows_before
-    new_rows = rows_after[len(rows_before) :]
-    assert len(new_rows) == 1, new_rows
-    assert _row_payload(new_rows[0]).get("decision_kind") in _ROW_KINDS, new_rows[0]
+    assert changed == set(), (payload, sorted(changed))
+    assert _rows(repo, slug) == rows_before
     assert _run_artifacts(repo) == runs_before
     return code, payload
 
