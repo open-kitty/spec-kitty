@@ -102,6 +102,22 @@ def _command_skill_copies(project_path: Path) -> tuple[list[_GeneratedCopy], lis
     return copies, problems
 
 
+def _profile_manifest_problem(project_path: Path) -> list[str]:
+    """One warning when the profile manifest is present but unreadable (it then proves no copy)."""
+    import json
+
+    manifest = project_path / _MANIFESTS[_AGENT_PROFILE]
+    try:
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError) as exc:
+        return [f"{_MANIFESTS[_AGENT_PROFILE]} is unreadable ({exc}); no agent-profile copy is proven, none removed"]
+    if not isinstance(data, dict) or not isinstance(data.get("entries"), list):
+        return [f"{_MANIFESTS[_AGENT_PROFILE]} has no list of entries; no agent-profile copy is proven, none removed"]
+    return []
+
+
 def _profile_copies(project_path: Path) -> tuple[list[_GeneratedCopy], list[str]]:
     """Recorded profile copies; one outside a configured agent's profile location is never a candidate.
 
@@ -117,7 +133,7 @@ def _profile_copies(project_path: Path) -> tuple[list[_GeneratedCopy], list[str]
     except AgentConfigError as exc:
         return [], [f".kittify/config.yaml is unreadable ({exc}); no agent-profile copy is removed"]
     copies: list[_GeneratedCopy] = []
-    problems: list[str] = []
+    problems: list[str] = _profile_manifest_problem(project_path)
     for path, digest in recorded_profile_copies(project_path):
         if profile_location_agent(path) in configured:
             copies.append(_GeneratedCopy(path, _AGENT_PROFILE, digest))

@@ -152,6 +152,17 @@ def test_an_unreadable_command_manifest_proves_nothing(tmp_path: Path) -> None:
     assert any(f"Kept {_CHARTER_SKILL}" in warning for warning in result.warnings), result.warnings
 
 
+def test_an_unreadable_profile_manifest_proves_nothing_and_is_named(tmp_path: Path) -> None:
+    project, _env = _rc9_project(tmp_path)
+    profiles = _recorded_profiles(project)
+    (project / ".kittify" / "agent_profiles_manifest.json").write_text("{not json", encoding="utf-8")
+
+    result = RemovePackRenderedCopiesMigration().apply(project)
+
+    assert all((project / path).is_file() for path in profiles), "an unproven copy was removed"
+    assert any(".kittify/agent_profiles_manifest.json is unreadable" in warning for warning in result.warnings), result.warnings
+
+
 def test_a_copy_edited_after_it_was_proven_is_kept_by_the_guard(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The guard re-proves each copy at removal: one edited between the plan and the removal stays."""
     from specify_cli.skills import generated_copy_removal as module
