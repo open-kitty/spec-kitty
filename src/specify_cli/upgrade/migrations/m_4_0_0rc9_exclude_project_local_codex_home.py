@@ -27,7 +27,7 @@ un-ignores ``.codex/`` (``!.codex/`` in a ``.gitignore``) wins over the exclude
 rule: the step warns and succeeds rather than failing every upgrade. A narrower
 negation (``!.codex/config.toml``) is pre-empted by the folder rule, since git
 does not descend into an excluded folder; the note names ``git add -f``. Listing the other
-agent-folder files git now shows is ``4.0.0rc9_report_newly_visible_agent_files``.
+agent-folder files git now shows is ``4.0.0rc9_report_exposed_agent_files``.
 """
 
 from __future__ import annotations
