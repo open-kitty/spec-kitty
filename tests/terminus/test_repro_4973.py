@@ -36,6 +36,7 @@ import pytest
 
 from specify_cli.coordination.status_transition import emit_status_transition_transactional
 from specify_cli.status.models import TransitionRequest
+from tests._support.landing import LANDED
 from tests.terminus.conftest import CoordMission, build_coord_mission, run_terminus
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -74,6 +75,7 @@ def _strand_done(mission: CoordMission, wp_id: str) -> str:
         actor="spec-kitty-merge",
         repo_root=mission.repo,
         evidence={"review": {"reviewer": "reviewer-renata", "verdict": "approved", "reference": "review-approve-4973"}},
+        incorporation=LANDED,
     )
     emit_status_transition_transactional(request)
     return mission.rev(mission.coord_branch)

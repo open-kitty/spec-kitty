@@ -53,6 +53,7 @@ from specify_cli.status import Lane
 # (relocated from tests/regression/ in the 2026-08 landing fold, once the
 # defect closed and this became a permanent guard living with its siblings
 # in tests/merge/)
+from tests._support.landing import LANDED
 from tests.consolidation.test_issue_2367_bake_strand import (
     COHERENT_WP,
     COORD_BRANCH,
@@ -192,7 +193,7 @@ def test_write_set_excludes_pre_existing_done_wp(tmp_path: Path) -> None:
     # #5385: a failed merge no longer leaves a committed ``done`` behind (the door
     # restores the coordination branch), so commit STRANDED_WP's ``done`` through
     # the REAL per-WP done emit (a legitimately-done WP from an earlier merge).
-    done_bookkeeping._mark_wp_merged_done(repo, MISSION_SLUG, STRANDED_WP, "main")
+    done_bookkeeping._mark_wp_merged_done(repo, MISSION_SLUG, STRANDED_WP, "main", incorporation=LANDED)
 
     # STRANDED_WP is now durably done on the committed coord ref (pre-existing for
     # any subsequent merge). Build a minimal run over [STRANDED_WP, WPZZ].

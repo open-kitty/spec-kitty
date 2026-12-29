@@ -21,6 +21,7 @@ from specify_cli.status.models import WPInnerStateDelta
 from specify_cli.status.reducer import materialize
 from specify_cli.status.resolved_binding import RESOLVED_PROFILE_ABSENT, ResolvedBinding
 from specify_cli.status.store import read_event_stream
+from tests._support.mission_definition import record_without_land
 from tests.specify_cli.status.test_execution_mode_stamp_paths import _build_mission
 from tests.utils import _seed_canonical_wp_state
 
@@ -92,6 +93,7 @@ def test_verdict_without_dispatch_flags_keeps_the_review_claim_profile(
     review_claimed: tuple[str, Path], moves: tuple[str, ...], agent_flag: tuple[str, ...]
 ) -> None:
     mission_slug, feature_dir = review_claimed
+    record_without_land(feature_dir)
 
     for lane in moves:
         result = _move_task(mission_slug, lane, *agent_flag)

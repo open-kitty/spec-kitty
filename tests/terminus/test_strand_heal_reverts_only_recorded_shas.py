@@ -31,6 +31,7 @@ from specify_cli.cli.commands.doctor import app as doctor_app
 from specify_cli.consolidation.state import ConsolidationState, load_state, marker_strand_shas, save_state
 from specify_cli.coordination.status_transition import emit_status_transition_transactional
 from specify_cli.status.models import TransitionRequest
+from tests._support.landing import LANDED
 from tests.terminus.conftest import CoordMission, build_coord_mission
 from tests.terminus.conftest import _git as git
 from tests.terminus.conftest import _git_out as git_out
@@ -68,6 +69,7 @@ def _strand_commit(mission: CoordMission) -> tuple[str, str]:
         actor=_MERGE_ACTOR,
         repo_root=mission.repo,
         evidence={"review": {"reviewer": _REVIEWER, "verdict": "approved", "reference": "review-approve-5572"}},
+        incorporation=LANDED,
     )
     emit_status_transition_transactional(request)
     strand_sha = mission.rev(mission.coord_branch)
