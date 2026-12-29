@@ -341,8 +341,11 @@ def test_move_task_direct_approval_without_agent_uses_hop_specific_actors(tmp_pa
     _assert_no_wp_activity_log(wp_file)
 
 
-def test_move_task_self_review_fallback_without_agent_records_the_review_claimant(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
-    """Self-review fallback payload must not impersonate the assigned implementer."""
+_SELF_REVIEW_MISSION_ID = "01J6XW9KQT7M0YB3N4R5CQZ2EX"
+
+
+def _approve_by_self_review(tmp_path: Path) -> tuple[Result, Path, Path]:
+    """Run ``move-task WP01 --to approved --self-review-fallback`` on a WP in ``in_review``: the result, the Mission dir, the WP file."""
     mission_slug = "test-move-task-self-review-actor"
     feature_dir, wp_file = _build_wp_file(tmp_path, mission_slug, "WP01")
     _seed_wp_event(feature_dir, "WP01", "in_review")
@@ -350,9 +353,8 @@ def test_move_task_self_review_fallback_without_agent_records_the_review_claiman
     # claimed the review ("test", the seeding actor), never the assigned implementer.
     _seed_snapshot_agent(feature_dir, "WP01", "testbot")
     # The self-approval row is addressed by the Mission's id and names its recorded definition.
-    (feature_dir / "meta.json").write_text(json.dumps({"mission_id": "01J6XW9KQT7M0YB3N4R5CQZ2EX", "mission_slug": mission_slug}), encoding="utf-8")
+    (feature_dir / "meta.json").write_text(json.dumps({"mission_id": _SELF_REVIEW_MISSION_ID, "mission_slug": mission_slug}), encoding="utf-8")
     record_mission_type(feature_dir)
-    predetermined_ledger.started("01J6XW9KQT7M0YB3N4R5CQZ2EX")
 
     with setup_mocked_env(
         tmp_path,
@@ -382,6 +384,14 @@ def test_move_task_self_review_fallback_without_agent_records_the_review_claiman
                 "--no-auto-commit",
             ],
         )
+    return result, feature_dir, wp_file
+
+
+def test_move_task_self_review_fallback_without_agent_records_the_review_holder(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
+    """Self-review fallback payload must not impersonate the assigned implementer."""
+    predetermined_ledger.started(_SELF_REVIEW_MISSION_ID)
+
+    result, _feature_dir, wp_file = _approve_by_self_review(tmp_path)
 
     assert result.exit_code == 0, result.output
     sent = [row.actual_instance for _what, _mission, request, _key in predetermined_ledger.writes for row in request.rows]
@@ -390,6 +400,16 @@ def test_move_task_self_review_fallback_without_agent_records_the_review_claiman
     assert self_approvals[0].payload.implementing_actor == "test"
     # WP-file activity log retired (#2816): attribution lives in the event log only.
     _assert_no_wp_activity_log(wp_file)
+
+
+def test_move_task_self_review_fallback_without_a_ledger_approves_nothing(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
+    """The self-approval goes to the ledger after the move, so a missing ledger refuses the move before anything is written."""
+    result, feature_dir, _wp_file = _approve_by_self_review(tmp_path)
+
+    assert result.exit_code == 1
+    assert "MISSION_LEDGER_NOT_FOUND" in result.output
+    assert '"approved"' not in (feature_dir / "status.events.jsonl").read_text(encoding="utf-8")
+    assert predetermined_ledger.writes == []
 
 
 # ---------------------------------------------------------------------------

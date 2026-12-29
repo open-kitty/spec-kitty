@@ -693,22 +693,48 @@ def _mt_release_review_lock(st: _MoveTaskState) -> None:
         )
 
 
+def _mt_ledger_address(st: _MoveTaskState) -> tuple[Path, Path]:
+    """``(Mission directory, repository root)`` the Mission's ledger is addressed through.
+
+    The PRIMARY directory (``meta.json`` and the recorded definition), never the coordination
+    status directory a transition is written to.
+    """
+    from mission_runtime import MissionArtifactKind, placement_seam
+
+    if st.owned is not None:
+        return st.owned.mission_dir, st.owned.repository_root
+    return placement_seam(st.main_repo_root, st.mission_slug).read_dir(MissionArtifactKind.PRIMARY_METADATA), st.main_repo_root
+
+
+def _mt_require_self_approval_ledger(st: _MoveTaskState) -> None:
+    """Refuse a self-review fallback by name when its record cannot be written, before anything is written.
+
+    The record goes to the ledger after the approval (:func:`_mt_record_self_approval`); without this
+    check a Mission with no ledger kept the approval and lost the record that it was a self-review.
+    """
+    if not st.self_review_fallback:
+        return
+    from specify_cli.mission_metadata import resolve_mission_identity
+    from specify_cli.status import MissionRowRefused, require_mission_ledger
+
+    mission_dir, repository_root = _mt_ledger_address(st)
+    mission_id = resolve_mission_identity(mission_dir).mission_id
+    if not mission_id:
+        raise MissionRowRefused(MissionRowRefused.NO_MISSION_ID, f"{mission_dir.name}: meta.json names no mission_id, so the Mission has no ledger")
+    require_mission_ledger(repository_root, mission_id)
+
+
 def _mt_record_self_approval(st: _MoveTaskState) -> None:
     """Record the self-review fallback (``ReviewerSelfApproval``) on the Mission's ledger, after the move persisted.
 
-    Addressed through the Mission's PRIMARY directory (``meta.json`` and the recorded definition),
-    never the coordination status directory the transition was written to. A refusal propagates by name.
+    A refusal propagates by name.
     """
-    from mission_runtime import MissionArtifactKind, placement_seam
     from specify_cli.status import emit_reviewer_self_approval
 
-    if st.owned is not None:
-        mission_dir = st.owned.mission_dir
-    else:
-        mission_dir = placement_seam(st.main_repo_root, st.mission_slug).read_dir(MissionArtifactKind.PRIMARY_METADATA)
+    mission_dir, repository_root = _mt_ledger_address(st)
     emit_reviewer_self_approval(
         mission_dir,
-        st.owned.repository_root if st.owned is not None else st.main_repo_root,
+        repository_root,
         mission_slug=st.mission_slug,
         wp_id=st.task_id,
         implementing_actor=st.final_hop_actor or "",

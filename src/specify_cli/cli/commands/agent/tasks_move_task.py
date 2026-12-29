@@ -183,6 +183,7 @@ from specify_cli.cli.commands.agent.tasks_move_task_executor import (
     _mt_persist_wp_file as _mt_persist_wp_file,
     _mt_release_review_lock as _mt_release_review_lock,
     _mt_execute as _mt_execute,
+    _mt_require_self_approval_ledger as _mt_require_self_approval_ledger,
     _RollbackResetSummary as _RollbackResetSummary,
     _mt_build_rollback_summary as _mt_build_rollback_summary,
     _mt_rollback_subtasks_reset as _mt_rollback_subtasks_reset,
@@ -2187,6 +2188,7 @@ def _do_move_task(args: _MoveTaskArgs, *, ports: TasksPorts | None = None) -> No
         # #7582 FR-013: a narrowed reset is refused before any write (the rejection's
         # review-cycle record is committed by ``_mt_finalize_plan``).
         _mt_validate_reset_subtasks(st, ports)
+        _mt_require_self_approval_ledger(st)
         _mt_require_as_implementer_hop(st)
         # Fail on an unbootstrapped event log before review/workspace gates can
         # mask the actionable root cause (for example, a dependency cycle that
