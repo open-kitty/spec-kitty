@@ -764,12 +764,15 @@ def _collect_self_approval_warnings(
 ) -> None:
     """Append ReviewerSelfApproval warnings from the Mission's served history (WP05 split helper).
 
-    Behavior-preserving extraction of the event-log scan formerly inlined in
-    ``_collect_hollow_review_warnings`` (FR-005, keeps CC <= 15).
+    A Mission with no ledger adds no warning (nothing is known of any work package); the run says so instead.
     """
-    from specify_cli.status import reviewer_self_approvals
+    from specify_cli.status import SELF_APPROVALS_UNAVAILABLE, reviewer_self_approvals
 
-    for payload in reviewer_self_approvals(feature_dir):
+    rows = reviewer_self_approvals(feature_dir)
+    if rows is None:
+        console.print(f"\n[yellow]Warning:[/yellow] {SELF_APPROVALS_UNAVAILABLE}", soft_wrap=True)
+        return
+    for payload in (row.payload for row in rows):
         wp_id = str(payload.wp_id or "")
         if wp_id not in wp_set:
             continue

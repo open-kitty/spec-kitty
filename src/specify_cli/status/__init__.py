@@ -284,7 +284,7 @@ from .lifecycle import (
     merge_marker_at,
     PostMissionRow,
     reviewer_self_approvals,
-    served_lifecycle_rows,
+    SELF_APPROVALS_UNAVAILABLE,
 )
 from .validate import (
     StatusValidationReadError,
@@ -794,7 +794,7 @@ __all__ = [
     "is_missing_ledger_refusal",
     "PostMissionRow",
     "reviewer_self_approvals",
-    "served_lifecycle_rows",
+    "SELF_APPROVALS_UNAVAILABLE",
     "emit_mission_reopened",
     "_resolve_local_actor",
     "emit_reviewer_self_approval",

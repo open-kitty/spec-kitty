@@ -174,18 +174,23 @@ def served_lifecycle_rows(feature_dir: Path, event_types: tuple[str, ...], repo_
     whose ledger the service does not hold (``MISSION_LEDGER_NOT_FOUND``: a Mission created before its
     lifecycle rows moved to the services), has none. Any other refusal propagates.
     """
+    return _rows_of_ledger(feature_dir, event_types, repo_root) or ()
+
+
+def _rows_of_ledger(feature_dir: Path, event_types: tuple[str, ...], repo_root: Path | None) -> tuple[PostMissionRow, ...] | None:
+    """:func:`served_lifecycle_rows`, with ``None`` for a Mission that has no ledger to read them from."""
     from specify_cli.status.mission_rows import MissionRowType, mission_history
     from specify_cli.status.read_client import CoreReadCode, StatusReadRefused
 
     mission_id = resolve_mission_identity(feature_dir).mission_id
     if not mission_id:
-        return ()
+        return None
     root = repo_root if repo_root is not None else feature_dir.parent.parent
     try:
         history = mission_history(root, mission_id, [MissionRowType(event_type) for event_type in event_types])
     except StatusReadRefused as refusal:
         if refusal.code is CoreReadCode.LEDGER_NOT_FOUND:
-            return ()
+            return None
         raise
     rows: list[PostMissionRow] = []
     for item in history.rows:
@@ -201,11 +206,20 @@ def post_mission_rows(feature_dir: Path, repo_root: Path | None = None) -> tuple
     return served_lifecycle_rows(feature_dir, (MISSION_REOPENED, FOLLOW_UP_RECORDED), repo_root)
 
 
-def reviewer_self_approvals(feature_dir: Path, repo_root: Path | None = None) -> tuple[Any, ...]:
-    """The payloads of the Mission's ``ReviewerSelfApproval`` rows, in record order (:func:`served_lifecycle_rows`)."""
+#: What a reader of :func:`reviewer_self_approvals` says when it answers ``None``.
+SELF_APPROVALS_UNAVAILABLE = (
+    "The Mission has no ledger in the Events services, so whether a work package was approved by self-review fallback (ReviewerSelfApproval) cannot be determined."
+)
+
+
+def reviewer_self_approvals(feature_dir: Path, repo_root: Path | None = None) -> tuple[PostMissionRow, ...] | None:
+    """The Mission's ``ReviewerSelfApproval`` rows, in record order, or ``None`` when it has no ledger to read them from.
+
+    ``None`` is not "no self-approval": the caller says the evidence is unavailable (:data:`SELF_APPROVALS_UNAVAILABLE`).
+    """
     from specify_cli.status.lifecycle_events import REVIEWER_SELF_APPROVAL
 
-    return tuple(row.payload for row in served_lifecycle_rows(feature_dir, (REVIEWER_SELF_APPROVAL,), repo_root))
+    return _rows_of_ledger(feature_dir, (REVIEWER_SELF_APPROVAL,), repo_root)
 
 
 def _row_time(row: PostMissionRow) -> datetime | None:

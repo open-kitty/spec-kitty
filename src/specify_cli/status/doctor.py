@@ -20,7 +20,7 @@ from pydantic import ValidationError
 
 from kernel.clock import now_utc, parse_iso
 from specify_cli.lanes.branch_naming import lane_id_for_worktree_dir
-from specify_cli.status_lanes import TERMINAL_LANES
+from specify_cli.status_lanes import REVIEWED_LANES, TERMINAL_LANES
 from specify_cli.frontmatter import FrontmatterError
 from .models import Lane, StatusEvent, WPInnerStateDelta
 from .reducer import SNAPSHOT_FILENAME, reduce
@@ -412,15 +412,30 @@ def check_drift(feature_dir: Path) -> list[Finding]:
     return findings
 
 
-def check_reviewer_self_approval(feature_dir: Path, repo_root: Path | None = None) -> list[Finding]:
+def check_reviewer_self_approval(feature_dir: Path, repo_root: Path | None = None, *, approvals_recorded: bool = True) -> list[Finding]:
     """Flag explicit self-review fallback rows (``ReviewerSelfApproval``) as review-independence risk.
 
-    Read from the Mission's served history (:func:`specify_cli.status.lifecycle.reviewer_self_approvals`).
+    Read from the Mission's served history (:func:`specify_cli.status.lifecycle.reviewer_self_approvals`);
+    a Mission with no ledger gets one finding that says the evidence is unavailable, unless the caller
+    knows that no work package was ever approved (*approvals_recorded* is ``False``).
     """
-    from specify_cli.status.lifecycle import reviewer_self_approvals
+    from specify_cli.status.lifecycle import SELF_APPROVALS_UNAVAILABLE, reviewer_self_approvals
 
+    rows = reviewer_self_approvals(feature_dir, repo_root)
+    if rows is None:
+        if not approvals_recorded:
+            return []
+        return [
+            Finding(
+                severity=Severity.WARNING,
+                category=Category.REVIEW_INDEPENDENCE,
+                wp_id=None,
+                message=SELF_APPROVALS_UNAVAILABLE,
+                recommended_action="Restore the Mission's ledger (kitty-events/) in this checkout, or check review independence by hand before merge/release.",
+            )
+        ]
     findings: list[Finding] = []
-    for payload in reviewer_self_approvals(feature_dir, repo_root):
+    for payload in (row.payload for row in rows):
         wp_id = str(payload.wp_id or "")
         findings.append(
             Finding(
@@ -837,7 +852,8 @@ def _collect_log_dependent_findings(
         from mission_runtime import MissionArtifactKind, placement_seam
 
         identity_dir = placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.PRIMARY_METADATA)
-    findings.extend(check_reviewer_self_approval(identity_dir, repo_root))
+    approvals_recorded = any(str(event.to_lane) in REVIEWED_LANES for event in events)
+    findings.extend(check_reviewer_self_approval(identity_dir, repo_root, approvals_recorded=approvals_recorded))
 
     membership: list[Finding] = []
     if events:

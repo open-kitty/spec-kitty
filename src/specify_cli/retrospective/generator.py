@@ -48,7 +48,7 @@ from specify_cli.retrospective.schema import (
     ProvenanceKind,
     validate_record,
 )
-# NOTE: ``REVIEWER_SELF_APPROVAL`` and ``Lane`` are imported lazily inside the
+# NOTE: ``reviewer_self_approvals`` and ``Lane`` are imported lazily inside the
 # consuming functions rather than at module scope. This module is reached
 # during ``status`` package initialization via:
 #   status/__init__.py → status/models.py → retrospective/__init__.py → generator.py
@@ -583,7 +583,7 @@ def _event_id_range_for(
 def _build_event_mining_findings(
     *,
     events: list[dict[str, Any]],
-    self_approvals: Sequence[PostMissionRow],
+    self_approvals: Sequence[PostMissionRow] | None,
     events_rel: str,
     finding_id_counters: dict[str, list[int]],
     ev_reg: _EvidenceRegistry,
@@ -613,9 +613,21 @@ def _build_event_mining_findings(
             )
         )
 
-    # Self-review fallback → not_helpful
+    # Self-review fallback → not_helpful; approvals, but no ledger to read it from → gaps
+    if self_approvals is None and _detect_done_wps(events):
+        from specify_cli.status import SELF_APPROVALS_UNAVAILABLE
+
+        gaps.append(
+            GenFinding(
+                id=_next_finding_id("g", finding_id_counters),
+                category="process",
+                summary="Self-review evidence is unavailable",
+                details=SELF_APPROVALS_UNAVAILABLE,
+                evidence_refs=[ev_reg.add_file(events_rel)],
+            )
+        )
     approvals_by_wp: dict[str, list[PostMissionRow]] = {}
-    for row in self_approvals:
+    for row in self_approvals or ():
         approvals_by_wp.setdefault(row.payload.wp_id, []).append(row)
     for wp_id, approvals in sorted(approvals_by_wp.items()):
         ev_id = ev_reg.add_ledger_rows([row.event_id for row in approvals], f"reviewer_self_approval_{wp_id}")
@@ -1102,7 +1114,7 @@ def _build_ingestor_findings(
 def _build_findings(
     *,
     events: list[dict[str, Any]],
-    self_approvals: Sequence[PostMissionRow],
+    self_approvals: Sequence[PostMissionRow] | None,
     spec_text: str,
     research_text: str | None,
     data_model_text: str | None,
@@ -1339,7 +1351,7 @@ def generate_retrospective(
         FileNotFoundError: If the mission directory cannot be resolved.
         RecordValidationError: If the generator produces an invalid record (indicates a bug).
     """
-    from specify_cli.status import REVIEWER_SELF_APPROVAL, served_lifecycle_rows
+    from specify_cli.status import reviewer_self_approvals
 
     if invoked_at is None:
         invoked_at = now_utc_iso()
@@ -1386,7 +1398,7 @@ def generate_retrospective(
 
     wp_files = _load_wp_files(feature_dir)
     events = _load_events(feature_dir)
-    self_approvals = served_lifecycle_rows(feature_dir, (REVIEWER_SELF_APPROVAL,), repo_root)
+    self_approvals = reviewer_self_approvals(feature_dir, repo_root)
 
     # ------------------------------------------------------------------
     # Step 3: Build evidence_refs via registry (stable, sorted order)

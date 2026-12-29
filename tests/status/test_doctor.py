@@ -250,6 +250,18 @@ def test_check_reviewer_self_approval_reports_independence_risk(tmp_path: Path, 
     assert "self-review fallback" in findings[0].message
 
 
+def test_check_reviewer_self_approval_reports_a_missing_ledger(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
+    """With no ledger the check cannot tell, so it says that instead of finding nothing."""
+    feature_dir = tmp_path / "kitty-specs" / "034-test"
+    feature_dir.mkdir(parents=True)
+    (feature_dir / "meta.json").write_text(json.dumps({"mission_id": "01J6XW9KQT7M0YB3N4R5CQZ2EX", "mission_slug": "034-test"}), encoding="utf-8")
+
+    (finding,) = check_reviewer_self_approval(feature_dir, tmp_path)
+
+    assert (finding.severity, finding.category, finding.wp_id) == (Severity.WARNING, Category.REVIEW_INDEPENDENCE, None)
+    assert "cannot be determined" in finding.message
+
+
 def test_check_issue_matrix_reports_missing_and_unknown(tmp_path: Path) -> None:
     feature_dir = tmp_path / "kitty-specs" / "034-test"
     feature_dir.mkdir(parents=True)

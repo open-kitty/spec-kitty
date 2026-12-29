@@ -37,6 +37,7 @@ from tests._support.eacces import deny_path_method
 from tests._support.events_stub import StubbedEvents
 from tests._support.mission_definition import ensure_recorded_lifecycle
 from tests._support.retrospective_rows import seed_retro_mission
+from tests._support.served_rows import served_wire_page
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -2015,6 +2016,7 @@ def _build_retrospect_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, e
     )
     ensure_recorded_lifecycle(feature_dir)  # its Work Package moves are decided by the recorded lifecycle (FR-005)
     events.read.serve_ledger(MISSION_ID_COMPLETED)  # MissionCreated started the Mission's ledger
+    events.read.serve(f"/missions/{MISSION_ID_COMPLETED}/history?eventType=ReviewerSelfApproval&order=asc&limit=500", served_wire_page(MISSION_ID_COMPLETED, []))
     _walk_wp01_to_done(feature_dir, repo)
     _git(repo, "add", "--", ".kittify", "kitty-specs")
     _git(repo, "commit", "-q", "-m", "init")
