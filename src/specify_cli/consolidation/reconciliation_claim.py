@@ -374,6 +374,7 @@ def _build_claim(
         coord_base_ref=coord_base_ref,
         events=event_log.read(),
         mission_tip=mission_branch_tip,
+        mission_base=pre_mission.base.sha,
     )
     presence_refusal = _presence_range_unreadable_refusal(lanes_manifest, work_packages, presence, coord_base_ref)
     if presence_refusal is not None:

@@ -22,6 +22,8 @@ Design references: plan.md D-2/D-3 (steps 2-4); data-model.md (``WorkWindow``,
 
 from __future__ import annotations
 
+import contextlib
+import itertools
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from enum import StrEnum
@@ -400,6 +402,28 @@ def merges_in_canceled_windows(
             for sha in held:
                 inside.setdefault(sha, wp_id)
     return inside
+
+
+def canceled_window_commits(repo_root: Path, events: Sequence[StatusEvent], canceled_wp_ids: frozenset[str], other_wp_ids: frozenset[str]) -> frozenset[str]:
+    """The commits made in a canceled work package's windows and in none of *other_wp_ids*' windows.
+
+    A window without both stamps, or whose range git cannot read, gives no commits: the caller then
+    keeps judging them as approved work, the stricter reading.
+    """
+    if not canceled_wp_ids:
+        return frozenset()
+
+    def commits(wp_ids: frozenset[str]) -> set[str]:
+        found: set[str] = set()
+        for window in itertools.chain.from_iterable(wp_windows(events, wp_ids).values()):
+            stamps = window_stamps(window)
+            if stamps is not None:
+                with contextlib.suppress(GitProbeError):
+                    found.update(commits_in_range(repo_root, *stamps))
+        return found
+
+    canceled = commits(canceled_wp_ids)
+    return frozenset(canceled - commits(other_wp_ids)) if canceled else frozenset()
 
 
 def _window_commits(
@@ -1088,6 +1112,7 @@ __all__ = [
     "UnattributableReason",
     "CanceledPathState",
     "canceled_spine_content",
+    "canceled_window_commits",
     "approval_window_open_stamp",
     "first_governed_open_stamp",
     "GapEntry",
