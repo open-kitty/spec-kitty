@@ -2632,6 +2632,9 @@ pages:
     - {slug: "amendment-2026-11-26-an-unreviewed-resolution-merge-is-refused-at-claim-time-re-review-is-the-exit-5604-5721", text: "Amendment 2026-11-26: an unreviewed resolution merge is refused at claim time; re-review is the exit (#5604, #5721)", level: 2}
     - {slug: "amendment-2026-12-07-pr-mode-acceptance-does-not-run-consolidate-and-does-not-rule-it-out-8009", text: "Amendment 2026-12-07: pr-mode acceptance does not run `consolidate`, and does not rule it out (#8009)", level: 2}
     - {slug: "amendment-2026-12-25-the-orchestrator-api-path-is-withdrawn-8569", text: "Amendment 2026-12-25: the orchestrator-api path is withdrawn (#8569)", level: 2}
+    - {slug: "amendment-2026-12-28-a-canceled-planning-work-package-is-lifted-by-its-canceled-superseded-attestation-8630", text: "Amendment 2026-12-28: a canceled planning work package is lifted by its canceled-superseded attestation (#8630)", level: 2}
+    - {slug: "amendment-2026-12-28-b-the-interim-owned-file-and-review-independence-checks-are-retired-for-every-definition-8630", text: "Amendment 2026-12-28 b: the interim owned-file and review-independence checks are retired for every definition (#8630)", level: 2}
+    - {slug: "amendment-2026-12-28-c-the-evidence-window-is-the-recorded-work-window-planning-lanes-record-it-and-an-authored-empty-owned-files-owes-no-implementation-8630", text: "Amendment 2026-12-28 c: the evidence window is the recorded work window, planning lanes record it, and an authored empty `owned_files` owes no implementation (#8630)", level: 2}
   - path: "docs/adr/4.x/2026-10-05-1-bare-slug-coordination-directory-alias.md"
     title: "ADR: a bare-slug coordination Mission has one exact directory alias set, and one directory on the target"
     divio_type: "none"
@@ -2903,6 +2906,7 @@ pages:
     - {slug: "amendment-2026-10-30-6688-a-successor-s-settlement-follows-its-predecessor-s-outcome", text: "Amendment 2026-10-30 (#6688: a successor's settlement follows its predecessor's outcome)", level: 2}
     - {slug: "amendment-2026-12-19-mission-core-consumes-only-01ma3p9w-fr-019-retiring-shipped-migrations-with-the-code-they-need", text: "Amendment 2026-12-19 (Mission core-consumes-only-01MA3P9W, FR-019: retiring shipped migrations with the code they need)", level: 2}
     - {slug: "amendment-2026-12-23-operation-afterimage-r5-the-runs-first-structural-reselection-is-retired", text: "Amendment 2026-12-23 (Operation Afterimage R5: the `runs_first` structural reselection is retired)", level: 2}
+    - {slug: "amendment-2026-12-29-operation-shattered-glass-iii-the-superseded-substitute-mechanism-is-retired", text: "Amendment 2026-12-29 (Operation Shattered Glass III: the superseded-substitute mechanism is retired)", level: 2}
   - path: "docs/adr/4.x/2026-10-20-1-command-skills-use-spec-conformant-names.md"
     title: "ADR: command skills use spec-conformant spec-kitty-<command> names, and Antigravity gets its commands as skills"
     divio_type: "none"
@@ -2988,6 +2992,7 @@ pages:
     - {slug: "amendment-2026-10-31-accepted-the-optional-companion-services-wheel", text: "Amendment 2026-10-31 (Accepted): the optional companion services wheel", level: 2}
     - {slug: "amendment-2026-12-18-native-builds-are-optional-the-jar-is-always-there", text: "Amendment 2026-12-18: native builds are optional; the jar is always there", level: 2}
     - {slug: "amendment-2026-12-19-the-companion-wheel-and-the-install-slot-are-retired", text: "Amendment 2026-12-19: the companion wheel and the install slot are retired", level: 2}
+    - {slug: "amendment-2026-12-25-the-services-own-status-ledgers-d-6-is-superseded", text: "Amendment 2026-12-25: the services own status ledgers; D-6 is superseded", level: 2}
   - path: "docs/adr/4.x/2026-10-31-1-the-docsite-is-built-with-doc-kitty.md"
     title: "ADR: the docsite is built with doc-kitty, consumed as a pinned git dependency, at directory URLs with every legacy URL redirected"
     divio_type: "none"
@@ -3777,7 +3782,6 @@ pages:
     - {slug: "docsite-build-doc-kitty", text: "Docsite build (doc-kitty)", level: 2}
     - {slug: "charter-md-project-principles", text: "charter.md (Project Principles)", level: 2}
     - {slug: "mission-configuration-advanced", text: "Mission Configuration (Advanced)", level: 2}
-    - {slug: "ledger-local-execution-state-projection-refresh", text: "ledger (local execution-state projection refresh)", level: 2}
     - {slug: "vcs-configuration", text: "VCS configuration", level: 2}
     - {slug: "project-level-vcs-settings", text: "Project-Level VCS Settings", level: 3}
     - {slug: "checking-current-vcs", text: "Checking Current VCS", level: 3}
@@ -6713,6 +6717,7 @@ pages:
     - {slug: "what-a-user-does", text: "What a user does", level: 2}
     - {slug: "bump-a-pin", text: "Bump a pin", level: 2}
     - {slug: "run-a-local-build-of-a-service", text: "Run a local build of a service", level: 2}
+    - {slug: "point-the-cli-at-a-running-events-service", text: "Point the CLI at a running Events service", level: 2}
     - {slug: "refusal-codes", text: "Refusal codes", level: 2}
   - path: "docs/development/how-to/unclog-ci.md"
     title: "Pull the safety cord: unclog a deadlocked Actions queue"
@@ -6794,7 +6799,6 @@ pages:
     - {slug: "the-other-close-out-gates", text: "The other close-out gates", level: 3}
     - {slug: "contracts-gates", text: "Contracts gates", level: 2}
     - {slug: "what-runs-where", text: "What runs where", level: 3}
-    - {slug: "a-reader-or-test-only-change-selects-no-corpus-job", text: "A reader or test-only change selects no corpus job", level: 3}
     - {slug: "mission-status-api-workflow", text: "Mission Status API workflow", level: 3}
     - {slug: "what-only-a-merge-can-confirm", text: "What only a merge can confirm", level: 3}
     - {slug: "see-also", text: "See also", level: 2}
