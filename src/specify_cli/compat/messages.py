@@ -77,7 +77,7 @@ MESSAGES: dict[Fr023Case, str] = {
     Fr023Case.NONE: "",
     Fr023Case.CLI_UPDATE_AVAILABLE: ("Spec Kitty {latest} is available; you have {installed}.\n{hint_command_or_note}"),
     Fr023Case.PROJECT_MIGRATION_NEEDED: (
-        "This project needs Spec Kitty project migrations before this command can run.\nRun: spec-kitty upgrade\nPreview first: spec-kitty upgrade --dry-run"
+        "This project must be brought to this Spec Kitty release before this command can run.\nRun: spec-kitty upgrade\nPreview first: spec-kitty upgrade --dry-run"
     ),
     Fr023Case.PROJECT_TOO_NEW_FOR_CLI: (
         "This project uses Spec Kitty project schema {schema_version}, "
@@ -119,30 +119,28 @@ _UNPARSEABLE_RECORDED_VERSION = (
 )
 
 
-#: The gate's text for a project that records no version and whose migration ledger does
-#: not show the floor (#8216). Like the unparseable text it is the floor's case, worded
-#: for this reason; ``upgrade`` and ``init`` refuse such a project too.
+#: The gate's text for a project that records no version. Like the unparseable text it is
+#: the floor's case, worded for this reason; ``upgrade`` and ``init`` refuse such a project too.
 _UNRECORDED_VERSION = (
-    "This project's .kittify/metadata.yaml records no Spec Kitty version and {ledger_shortfall}, "
+    "This project's .kittify/metadata.yaml records no Spec Kitty version, "
     "so it cannot be shown to be at {floor} or later and this command cannot run.\n"
-    "If Spec Kitty {floor} or later last upgraded it, restore spec_kitty.version in that file: git log -- .kittify/metadata.yaml shows its earlier versions.\n"
-    'Otherwise see "Upgrading a project older than {floor}" in the Spec Kitty upgrade guide.'
+    "{fix}\n"
+    'If that release is older than {floor}, see "Upgrading a project older than {floor}" in the Spec Kitty upgrade guide.'
 )
 
 
-def render_floor_refusal(recorded_version: object, *, parseable: bool = True, ledger_shortfall: object = None) -> str:
+def render_floor_refusal(recorded_version: object, *, parseable: bool = True) -> str:
     """The upgrade-floor gate's message for a project that records *recorded_version* (#8132).
 
     One text for the compat gate and ``migrate``. *recorded_version* is untrusted project
     text and is sanitised like every interpolated value (CHK016). *parseable* is ``False``
     for a recorded version that is not a version at all. A *recorded_version* of ``None``
-    is a project that records no version; *ledger_shortfall* then says why its migration
-    ledger does not show the floor (#8216).
+    is a project that records no version.
     """
-    from specify_cli.compat.floor import UPGRADE_FLOOR_VERSION  # noqa: PLC0415 - keep the catalog import-light
+    from specify_cli.compat.floor import NO_RECORDED_VERSION_FIX, UPGRADE_FLOOR_VERSION  # noqa: PLC0415 - keep the catalog import-light
 
     if recorded_version is None:
-        return _UNRECORDED_VERSION.format(ledger_shortfall=_safe(ledger_shortfall), floor=UPGRADE_FLOOR_VERSION)
+        return _UNRECORDED_VERSION.format(fix=NO_RECORDED_VERSION_FIX, floor=UPGRADE_FLOOR_VERSION)
     template = MESSAGES[Fr023Case.PROJECT_BELOW_UPGRADE_FLOOR] if parseable else _UNPARSEABLE_RECORDED_VERSION
     return template.format(recorded_version=_safe(recorded_version), floor=UPGRADE_FLOOR_VERSION)
 
@@ -170,7 +168,7 @@ def render_human(plan: Plan) -> str:
     """
     if plan.fr023_case == Fr023Case.PROJECT_BELOW_UPGRADE_FLOOR:
         status = plan.project_status
-        return render_floor_refusal(status.recorded_version, parseable=status.recorded_version_parseable, ledger_shortfall=status.floor_ledger_shortfall)
+        return render_floor_refusal(status.recorded_version, parseable=status.recorded_version_parseable)
     template = MESSAGES.get(plan.fr023_case, "")
     if not template:
         return ""

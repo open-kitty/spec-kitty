@@ -4,11 +4,10 @@ Migrations for projects older than :data:`UPGRADE_FLOOR_VERSION` were removed, s
 project must be upgraded through that release first. This module is the one authority for
 that rule. ``spec-kitty upgrade`` refuses through :func:`upgrade_target_refusal`; the compat
 planner (every mutating command), ``spec-kitty migrate`` and ``spec-kitty init`` refuse through
-:func:`recorded_version_shortfall`. A project that records no version is judged by one
-rule for all of them, :func:`unrecorded_version_shortfall` (#8216); only ``upgrade`` applies it
-to a ``.kittify/`` with no metadata file at all. It lives in ``compat`` so a caller does not load the
-upgrade package; only the rule for a project that records no version reads the migration ledger, and imports
-it when it runs.
+:func:`recorded_version_shortfall`. A project that records no version is refused by all of
+them: nothing else in a project shows which release last upgraded it. Only ``upgrade`` applies
+that to a ``.kittify/`` with no metadata file at all. It lives in ``compat`` so a caller does not
+load the upgrade package.
 """
 
 from __future__ import annotations
@@ -29,7 +28,7 @@ def _display_version(value: str) -> str:
     return escaped if len(escaped) <= 256 else escaped[:253] + "..."
 
 
-#: The oldest project version this CLI upgrades from. Migrations for older
+#: The oldest project version this CLI upgrades from. The steps for older
 #: projects were removed; such a project upgrades through this release first.
 UPGRADE_FLOOR_VERSION = "3.2.7"
 
@@ -70,67 +69,34 @@ def _below_floor_refusal(from_version: str) -> str:
     )
 
 
-def _ledger_floor_shortfall(project_path: Path) -> str | None:
-    """Why the migration ledger does not show this project at the floor, or ``None`` when it does.
-
-    No release at or below the floor writes the ledger, and every record carries the
-    version of the CLI that wrote it. So the ledger proves the floor when any well-formed
-    record names a release at or above the floor; a malformed line (a leftover merge
-    marker, say) is skipped and does not hide that record. Mere presence of the file
-    proves nothing. When the floor is not shown, the malformed lines are named so the
-    operator can repair them.
-    """
-    # Function-local: the ledger belongs to the upgrade package, which imports this module.
-    from specify_cli.upgrade.ledger import recorded_cli_versions
-
-    found = recorded_cli_versions(project_path)
-    if found is None:
-        return "it has no migration ledger"
-    floor = Version(UPGRADE_FLOOR_VERSION)
-    for recorded in found.versions:
-        try:
-            if Version(recorded) >= floor:
-                return None
-        except (InvalidVersion, TypeError):  # a non-string cli_version proves nothing
-            continue
-    if not found.versions and not found.unreadable:
-        return "its migration ledger is empty"
-    reason = f"no well-formed record in its migration ledger was written by spec-kitty {UPGRADE_FLOOR_VERSION} or later"
-    if found.unreadable:
-        named = " and ".join(found.unreadable[:3]) + (f" and {len(found.unreadable) - 3} more" if len(found.unreadable) > 3 else "")
-        reason += f" and it skipped {named} as not ledger records - repair them"
-    return reason
-
-
-def unrecorded_version_shortfall(project_path: Path | None) -> str | None:
-    """Why a project that records no version cannot be shown to be at the floor, or ``None``.
-
-    The one rule for a project whose ``.kittify/metadata.yaml`` names no version (missing,
-    unreadable, no ``version`` key, or a null, empty or ``unknown`` value), shared by
-    ``spec-kitty upgrade`` (:func:`upgrade_target_refusal`), the compat gate, ``migrate``
-    and ``init`` (:func:`recorded_version_shortfall`, #8216). Without ``.kittify/`` there is
-    no project to judge. Otherwise only the migration ledger can show the floor
-    (:func:`_ledger_floor_shortfall`); without that evidence the project's missing
-    migrations would be skipped silently, so the reason is returned.
-    """
-    if project_path is None or not (project_path / KITTIFY_DIR).is_dir():
-        return None
-    return _ledger_floor_shortfall(project_path)
+#: What a project that records no version is told to do. Every command named exists:
+#: the two git commands read and restore the file, ``spec-kitty upgrade`` then converges it.
+NO_RECORDED_VERSION_FIX = (
+    "Restore the file from the project's history (`git log -- .kittify/metadata.yaml` lists its earlier versions, "
+    "`git checkout <commit> -- .kittify/metadata.yaml` restores one), or set spec_kitty.version in it to the Spec Kitty "
+    "release that last upgraded the project. Then run `spec-kitty upgrade`."
+)
 
 
 def _unknown_version_refusal(project_path: Path | None) -> str | None:
-    """``upgrade``'s message for a project that records no version and has no ledger evidence."""
-    shortfall = unrecorded_version_shortfall(project_path)
-    if shortfall is None:
+    """``upgrade``'s message for a project that records no version, or ``None`` when there is no project.
+
+    A ``.kittify/`` whose ``metadata.yaml`` is missing, or names no version (no ``version``
+    key, or a null, empty or ``unknown`` value), cannot be shown to be at the floor: nothing
+    else in the project records which release last upgraded it (operator decision 29 December
+    2026; the migration ledger that once stood in as evidence, #8216, is no longer read).
+    Bringing it to this release would hide the steps of every release it may have skipped, so
+    it is refused and the operator records the version.
+    """
+    if project_path is None or not (project_path / KITTIFY_DIR).is_dir():
         return None
     floor = UPGRADE_FLOOR_VERSION
     return (
         f"{UPGRADE_FLOOR_REFUSED}: this project records no Spec Kitty version (.kittify/metadata.yaml is "
-        f"missing or names none) and {shortfall}, so it cannot be shown to be at {floor} or later. "
-        f"If Spec Kitty {floor} or later last upgraded it, restore .kittify/metadata.yaml from the project's "
-        f"history. Otherwise upgrade through {floor} first: install spec-kitty-cli=={floor}, run "
-        "`spec-kitty upgrade` and commit the result, then reinstall this release and run `spec-kitty upgrade` "
-        "again. See docs/migrations/upgrade-floor.md."
+        f"missing or names none), so it cannot be shown to be at {floor} or later. Nothing was changed. "
+        f"{NO_RECORDED_VERSION_FIX} If that release is older than {floor}, upgrade through {floor} first: install "
+        f"spec-kitty-cli=={floor}, run `spec-kitty upgrade` and commit the result, then reinstall this release and run "
+        "`spec-kitty upgrade` again. See docs/migrations/upgrade-floor.md."
     )
 
 
@@ -138,9 +104,8 @@ def upgrade_target_refusal(from_version: str, target_version: str, project_path:
     """Validate PEP 440 before selection; equal and future targets remain eligible.
 
     A project whose recorded version is below :data:`UPGRADE_FLOOR_VERSION` is
-    refused: the migrations that would bring it to the floor are not shipped. With
-    *project_path*, a project whose version is unknown is refused too unless its
-    migration ledger shows a release at or above the floor wrote to it.
+    refused: the steps that would bring it to the floor are not shipped. With
+    *project_path*, a project whose version is unknown is refused too.
 
     The floor binds a target at or above it, which every release is. A development
     or test build that reports a version below the floor (``0.0.0-dev``, or the
@@ -212,7 +177,7 @@ def recorded_project_version(project_path: Path) -> str | None:
     is plainly recorded must not escape the floor because another key is malformed.
     ``None`` covers an absent or unparseable file and a file that names no version (no
     ``spec_kitty`` mapping, no ``version`` key, or a null, empty or ``unknown`` value). Such
-    a project is judged by its migration ledger (:func:`unrecorded_version_shortfall`);
+    a project is refused by every command that would change it (:func:`recorded_version_shortfall`);
     reading it never fails a command that only reports. Any other value is a recorded version and is returned as
     text, whether or not it parses: YAML reads an unquoted ``4.0`` as a number.
     """
@@ -234,14 +199,12 @@ class RecordedVersionShortfall:
 
     *recorded* is the version as the project records it (untrusted text), or ``None`` when
     it records none. *parseable* is ``False`` when it is not a PEP 440 version: it then
-    proves nothing about the floor. For a project that records no version, *ledger_shortfall*
-    says why its migration ledger does not show the floor either
-    (:func:`unrecorded_version_shortfall`) and *parseable* is ``False``.
+    proves nothing about the floor. A project that records no version has *recorded*
+    ``None`` and *parseable* ``False``.
     """
 
     recorded: str | None
     parseable: bool
-    ledger_shortfall: str | None = None
 
     @property
     def display(self) -> str:
@@ -256,9 +219,9 @@ def recorded_version_shortfall(project_path: Path, cli_version: str) -> Recorded
     ``init``). It fails closed on a recorded version: one below the floor is a shortfall,
     and so is one that does not parse, which ``spec-kitty upgrade`` refuses too
     (:func:`upgrade_target_refusal`). A project that records no version
-    (:func:`recorded_project_version`) while it has a ``.kittify/metadata.yaml`` is judged as
-    ``upgrade`` judges it, by its migration ledger (:func:`unrecorded_version_shortfall`,
-    #8216). A ``.kittify/`` with no metadata file is not judged here: it is the
+    (:func:`recorded_project_version`) while it has a ``.kittify/metadata.yaml`` is a
+    shortfall too, as ``upgrade`` refuses it: nothing else shows which release last upgraded
+    it. A ``.kittify/`` with no metadata file is not judged here: it is the
     not-initialized state (the gate's ``UNINITIALIZED``, ``init``'s FR-007
     back-up-then-proceed case), and the root walk these callers use also reaches the
     user-global runtime home ``~/.kittify`` that way. As in
@@ -275,8 +238,7 @@ def recorded_version_shortfall(project_path: Path, cli_version: str) -> Recorded
     if recorded is None:
         if not (project_path / KITTIFY_DIR / "metadata.yaml").is_file():
             return None
-        reason = unrecorded_version_shortfall(project_path)
-        return RecordedVersionShortfall(None, parseable=False, ledger_shortfall=reason) if reason is not None else None
+        return RecordedVersionShortfall(None, parseable=False)
     try:
         below = Version(recorded) < floor
     except InvalidVersion:
@@ -286,6 +248,7 @@ def recorded_version_shortfall(project_path: Path, cli_version: str) -> Recorded
 
 __all__ = [
     "INVALID_PROJECT_VERSION",
+    "NO_RECORDED_VERSION_FIX",
     "PROJECT_TOO_NEW",
     "UPGRADE_FLOOR_REFUSED",
     "UPGRADE_FLOOR_VERSION",

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:spec-kitty:contract:compat-planner:2",
   "title": "spec-kitty upgrade --json output",
-  "description": "Stable JSON contract for the compatibility planner output emitted by `spec-kitty upgrade --json` and `spec-kitty upgrade --dry-run --json`. Stable across patch releases of spec-kitty-cli; minor releases may add fields with sensible defaults; major releases may break the contract with CHANGELOG notice. This is the live contract, schema_version 2 (#8143). It supersedes schema_version 1, kept unchanged as the archived record of Mission cli-upgrade-nag-lazy-project-migrations-01KQ6YDN (kitty-specs/.../contracts/compat-planner.json); that version 1 also stays the `compatibility` envelope of the frozen `upgrade --plan-json` contract.",
+  "description": "Stable JSON contract for the compatibility planner output emitted by `spec-kitty upgrade --cli --json` (project mode of `spec-kitty upgrade --json` answers with its own small result object instead, see the CLI reference). Stable across patch releases of spec-kitty-cli; minor releases may add fields with sensible defaults; major releases may break the contract with CHANGELOG notice. This is the live contract, schema_version 2 (#8143). It supersedes schema_version 1, kept unchanged as the archived record of Mission cli-upgrade-nag-lazy-project-migrations-01KQ6YDN (kitty-specs/.../contracts/compat-planner.json); the `upgrade --plan-json` contract that embedded version 1 is retired with that option.",
   "type": "object",
   "required": [
     "schema_version",
@@ -50,13 +50,13 @@
         "BLOCK_INCOMPATIBLE_FLAGS",
         "BLOCK_UPGRADE_FLOOR"
       ],
-      "description": "Planner decision. BLOCK_UPGRADE_FLOOR: the project is below the upgrade floor (or records no version and no ledger evidence of it), so `spec-kitty upgrade` refuses it; refusal_code names the refusal. It takes precedence over BLOCK_PROJECT_MIGRATION and BLOCK_PROJECT_CORRUPT, as the real run refuses a below-floor project before it reads the schema state; only BLOCK_CLI_UPGRADE precedes it."
+      "description": "Planner decision. BLOCK_UPGRADE_FLOOR: the project is below the upgrade floor (or records no version), so `spec-kitty upgrade` refuses it; refusal_code names the refusal. It takes precedence over BLOCK_PROJECT_MIGRATION and BLOCK_PROJECT_CORRUPT, as the real run refuses a below-floor project before it reads the schema state; only BLOCK_CLI_UPGRADE precedes it."
     },
     "exit_code": {
       "type": "integer",
       "minimum": 0,
       "maximum": 255,
-      "description": "Exit code of the command this payload describes: for an invoked unsafe command, its exit code; for `upgrade --json` and `upgrade --dry-run --json`, the planner's code for the decision, which is the real `spec-kitty upgrade` run's exit code for BLOCK_UPGRADE_FLOOR (1) and for a project too new for the CLI (5). A BLOCK_INCOMPATIBLE_FLAGS target refusal (a downgrade, an unparseable version) reads 2 here while the real run exits 1. The process exit code of `--dry-run --json` is 0 regardless of this field, except that it is 5 for a project too new for the CLI, 1 for BLOCK_UPGRADE_FLOOR, as in the real run, and 1 for a preview whose supporting-repair assessment could not be completed (with this field also 1). Any other block exits 0: read a refusal from decision, refusal_code and this field."
+      "description": "Exit code of the command this payload describes: for an invoked unsafe command, its exit code; for `upgrade --cli --json`, the planner's code for the decision (the process exit code of `--cli --dry-run --json` is 0 regardless of this field)."
     },
     "cli": {
       "type": "object",
@@ -106,7 +106,7 @@
             "corrupt",
             "below_floor"
           ],
-          "description": "ProjectState. See data-model.md §1.4. below_floor: the recorded version is below the upgrade floor, or no version is recorded and the migration ledger does not show the floor (#8143)."
+          "description": "ProjectState. See data-model.md §1.4. below_floor: the recorded version is below the upgrade floor, or no version is recorded."
         },
         "project_root": {
           "type": ["string", "null"],
@@ -191,7 +191,7 @@
     },
     "pending_migrations": {
       "type": "array",
-      "description": "Ordered list of project migrations the planner would apply for the current project. Empty unless decision == BLOCK_PROJECT_MIGRATION (or --dry-run for a stale project).",
+      "description": "Always empty. `spec-kitty upgrade` brings a project to this release in one converging step, so there is no list of steps; `decision` says whether the project must be upgraded. The array stays so that consumers of schema_version 2 keep parsing.",
       "items": {
         "type": "object",
         "required": ["migration_id", "target_schema_version", "description"],
@@ -368,19 +368,9 @@
         "command": "pipx upgrade spec-kitty-cli",
         "note": null
       },
-      "pending_migrations": [
-        {
-          "migration_id": "m_3_0_0_canonical_context",
-          "target_schema_version": 3,
-          "description": "Adopt canonical context layout",
-          "files_modified": [
-            ".kittify/metadata.yaml",
-            ".kittify/charter/charter.md"
-          ]
-        }
-      ],
+      "pending_migrations": [],
       "refusal_code": null,
-      "rendered_human": "This project needs Spec Kitty project migrations before this command can run.\nRun: spec-kitty upgrade\nPreview first: spec-kitty upgrade --dry-run"
+      "rendered_human": "This project must be brought to this Spec Kitty release before this command can run.\nRun: spec-kitty upgrade\nPreview first: spec-kitty upgrade --dry-run"
     },
     {
       "schema_version": 2,

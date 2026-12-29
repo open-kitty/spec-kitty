@@ -17,7 +17,6 @@ Design notes
 from __future__ import annotations
 
 import contextlib
-import logging
 import os
 import sys
 from dataclasses import dataclass, replace
@@ -47,60 +46,6 @@ def is_ci_env() -> bool:
     """
     raw = os.environ.get("CI", "")
     return bool(raw and raw.strip().lower() not in ("0", "false", "no", "off", ""))
-
-
-# ---------------------------------------------------------------------------
-# Migration registry auto-load guard
-# ---------------------------------------------------------------------------
-
-_REGISTRY_AUTOLOADED = False
-
-_LOGGER = logging.getLogger(__name__)
-
-
-def _ensure_registry_loaded() -> None:
-    """Auto-discover migrations once per process, fail-open on any error.
-
-    A stale ``.pyc`` from an interrupted install (Windows file locking /
-    antivirus) can kill the whole ``specify_cli.upgrade`` import chain before
-    discovery even runs; that failure class is self-healed once — cache purge
-    plus retry — before degrading (#4124, ``specify_cli.bytecode_heal``). Any
-    remaining failure degrades *loudly* to an empty registry: the upgrade
-    nag/preview quietly goes away either way, but the operator now gets one
-    warning saying why, and the manual fix.
-    """
-    global _REGISTRY_AUTOLOADED
-    if _REGISTRY_AUTOLOADED:
-        return
-    try:
-        _load_migration_registry_with_heal()
-    except Exception as exc:  # noqa: BLE001 — fail-open: empty pending_migrations is preferable to crash
-        _LOGGER.warning(
-            "upgrade migrations unavailable: %s. If this persists, delete the "
-            "__pycache__ directories under the installed specify_cli package "
-            "and reinstall spec-kitty. Continuing without the upgrade check.",
-            exc,
-        )
-    finally:
-        _REGISTRY_AUTOLOADED = True
-
-
-def _load_migration_registry_with_heal() -> None:
-    """Import and auto-discover migrations, healing a stale bytecode cache once."""
-    from specify_cli.bytecode_heal import invoke_with_bytecode_heal
-
-    def _load() -> None:
-        from specify_cli.upgrade.migrations import auto_discover_migrations
-
-        auto_discover_migrations()
-
-    invoke_with_bytecode_heal(
-        _load,
-        on_healed=lambda removed: _LOGGER.warning(
-            "repaired %d stale bytecode cache file(s) left by an interrupted install; migrations reloaded from source",
-            removed,
-        ),
-    )
 
 
 #: ``schema_version`` of the ``compat-planner.json`` contract this module emits.
@@ -156,8 +101,7 @@ class ProjectState(StrEnum):
     COMPATIBLE = "compatible"
     TOO_NEW = "too_new"
     CORRUPT = "corrupt"
-    #: Recorded version below the upgrade floor or not a version at all (#8132), or unknown
-    #: with no ledger evidence of the floor (#8143).
+    #: Recorded version below the upgrade floor, not a version at all (#8132), or not recorded.
     BELOW_FLOOR = "below_floor"
 
 
@@ -199,9 +143,7 @@ class ProjectStatus:
         recorded_version: The project's recorded Spec Kitty version when
             state == BELOW_FLOOR (for the human message; not in the JSON contract).
         recorded_version_parseable: False when that recorded version is not a
-            version at all, which is gated like one below the floor.
-        floor_ledger_shortfall: When state == BELOW_FLOOR and the metadata
-            records no version, why its migration ledger does not show the floor (#8216).
+            version at all, or is not recorded, which is gated like one below the floor.
     """
 
     state: ProjectState
@@ -212,12 +154,15 @@ class ProjectStatus:
     metadata_error: str | None
     recorded_version: str | None = None
     recorded_version_parseable: bool = True
-    floor_ledger_shortfall: str | None = None
 
 
 @dataclass(frozen=True)
 class MigrationStep:
-    """One step in the pending migration plan.
+    """One entry of ``pending_migrations`` in the ``compat-planner.json`` contract.
+
+    The planner emits none: ``spec-kitty upgrade`` brings a project to this release in
+    one converging step and keeps no list of steps. The type stays for the contract's
+    array, which is always empty.
 
     Attributes:
         migration_id: Stable slug (e.g. ``"m_3_0_0_canonical_context"``).
@@ -243,8 +188,8 @@ class Plan:
         cli_status: CLI version snapshot.
         project_status: Project schema snapshot.
         safety: Safety classification of the invocation.
-        pending_migrations: Ordered migration steps (non-empty iff
-            decision == BLOCK_PROJECT_MIGRATION).
+        pending_migrations: Always empty (see :class:`MigrationStep`); what tells a
+            consumer that the project must be upgraded is ``decision``.
         install_method: Detected install method.
         upgrade_hint: Upgrade hint for the detected install method.
         fr023_case: Stable FR-023 JSON token.
@@ -706,8 +651,8 @@ def _below_floor_or(status: ProjectStatus, cli_version: str | None) -> ProjectSt
     project keeps its own, stronger block. The floor overrides STALE and LEGACY because
     ``spec-kitty upgrade``, the remedy those states name, refuses such a project. A recorded
     version decides when there is one, below the floor or not a version at all; metadata that
-    names no version is judged by the migration ledger, the rule ``spec-kitty upgrade``
-    applies (:func:`specify_cli.compat.floor.unrecorded_version_shortfall`, #8216).
+    names no version is refused as ``spec-kitty upgrade`` refuses it
+    (:func:`specify_cli.compat.floor.recorded_version_shortfall`).
     """
     if cli_version is None or status.project_root is None:
         return status
@@ -721,83 +666,7 @@ def _below_floor_or(status: ProjectStatus, cli_version: str | None) -> ProjectSt
         state=ProjectState.BELOW_FLOOR,
         recorded_version=shortfall.recorded,
         recorded_version_parseable=shortfall.parseable,
-        floor_ledger_shortfall=shortfall.ledger_shortfall,
     )
-
-
-def _migration_step_from(migration: Any) -> MigrationStep:
-    """Convert a registry ``BaseMigration`` into a contract ``MigrationStep``.
-
-    ``target_schema_version`` is read from the migration when present and
-    otherwise inferred best-effort from the target version's major component so
-    the JSON contract always carries an integer.
-
-    Args:
-        migration: A registry migration instance.
-
-    Returns:
-        The corresponding :class:`MigrationStep`.
-    """
-    schema_int: int | None = getattr(migration, "target_schema_version", None)
-    if schema_int is None:
-        try:
-            from packaging.version import Version
-
-            schema_int = int(Version(migration.target_version).major)
-        except Exception:  # noqa: BLE001
-            schema_int = 0
-
-    files_raw = getattr(migration, "files_modified", None)
-    files: tuple[Path, ...] | None = None
-    if files_raw is not None:
-        try:
-            files = tuple(Path(f) for f in files_raw)
-        except Exception:  # noqa: BLE001
-            files = None
-
-    return MigrationStep(
-        migration_id=str(migration.migration_id),
-        target_schema_version=int(schema_int),
-        description=str(getattr(migration, "description", "")),
-        files_modified=files,
-    )
-
-
-def _pending_migrations_for(project: ProjectStatus, target_version: str | None = None) -> tuple[MigrationStep, ...]:
-    """Return the pending migration steps a real upgrade run would apply.
-
-    Drives the preview through the *same* selector the real run uses
-    (:meth:`VersionDetector.applicable_migrations` →
-    :meth:`MigrationRegistry.get_applicable`) so the compat preview can never
-    diverge from the applied set (FR-009). When ``target_version`` is omitted it
-    defaults to the installed CLI version, matching the real run's default
-    target.
-
-    Returns an empty tuple when the project root is unknown or the registry is
-    unavailable (fail-open: an empty preview beats a crash).
-
-    Args:
-        project: Project status snapshot.
-        target_version: Version the real run would target; defaults to the
-            installed CLI version.
-
-    Returns:
-        Tuple of :class:`MigrationStep` instances, in application order.
-    """
-    _ensure_registry_loaded()
-    if project.project_root is None:
-        return ()
-    if target_version is None:
-        from specify_cli import __version__
-
-        target_version = __version__
-    try:
-        from specify_cli.upgrade.detector import VersionDetector
-
-        migrations = VersionDetector(project.project_root).applicable_migrations(target_version)
-        return tuple(_migration_step_from(m) for m in migrations)
-    except Exception:  # noqa: BLE001
-        return ()
 
 
 def plan(
@@ -810,7 +679,6 @@ def plan(
     project_root_resolver: Callable[[Path], Path | None] | None = None,
     read_only: bool = False,
     query_latest: bool = False,
-    include_migrations: bool = True,
 ) -> Plan:
     """Build the compatibility plan for this invocation.
 
@@ -837,8 +705,6 @@ def plan(
         query_latest: Resolve the latest CLI version for a user-requested upgrade
             query, including piped/CI output. With ``read_only``, the cache is
             never written.
-        include_migrations: False when the upgrade caller owns validated target
-            selection, so invalid targets cannot trigger implicit discovery.
 
     Returns:
         A :class:`Plan`.  Never raises.
@@ -853,7 +719,6 @@ def plan(
             project_root_resolver=project_root_resolver,
             read_only=read_only,
             query_latest=query_latest,
-            include_migrations=include_migrations,
         )
     except Exception:  # noqa: BLE001 — fail-closed
         # Build the minimal fail-closed plan
@@ -1071,7 +936,6 @@ def _plan_impl(
     project_root_resolver: Callable[[Path], Path | None] | None,
     read_only: bool = False,
     query_latest: bool = False,
-    include_migrations: bool = True,
 ) -> Plan:
     """Inner implementation of plan() — may raise; caller wraps in try/except."""
     from specify_cli.compat._detect.runtime import detect_runtime
@@ -1222,13 +1086,9 @@ def _plan_impl(
         fr023_case = Fr023Case.INSTALL_METHOD_UNKNOWN
 
     # --- Step 9: Pending migrations ---
-    # Computed via the real detector (FR-009) but still gated on the block
-    # decision here to keep the general per-command compat check off the
-    # migration-discovery hot path. The `upgrade` preview overrides this with
-    # the unconditional real set (see cli/commands/upgrade.py).
-    pending_migrations = (
-        _pending_migrations_for(project_status, cli_status.installed_version) if include_migrations and decision == Decision.BLOCK_PROJECT_MIGRATION else ()
-    )
+    # None: the decision above already says whether the project must be upgraded, and
+    # `spec-kitty upgrade` is one converging step, not a list. The contract keeps the array.
+    pending_migrations: tuple[MigrationStep, ...] = ()
 
     # --- Step 10: Exit code ---
     exit_code = exit_code_for(decision)
