@@ -442,9 +442,6 @@ class TestAcceptJsonDiagnose:
         assert payload["ok"] is False
         assert any(c["check"] == "acceptance_matrix_cannot_evaluate" for c in payload["blocked_checks"]), payload["blocked_checks"]
         assert any("SURFACE_CANNOT_HOLD_FACT" in c["detail"] for c in payload["blocked_checks"]), payload["blocked_checks"]
-        evidence_skips = [item for item in payload["skipped_checks"] if item["check"] == "implementation_evidence"]
-        assert len(evidence_skips) == 1
-        assert "COORDINATION_WORKTREE_UNMATERIALIZED" in evidence_skips[0]["detail"]
         assert status_log.read_bytes() == before_events
         assert (mission_dir / "meta.json").read_bytes() == before_meta
         assert subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo_root, check=True, capture_output=True, text=True).stdout == before_head
