@@ -95,10 +95,12 @@ def test_a_lost_window_refuses_before_anything_moves_and_an_attestation_lands_it
     rc, flat = _consolidate(mission, *_attest("WP01"))
     assert rc == 0, flat
     assert blob_present_at(mission.repo, mission.target_branch, WP01_PATH) and blob_present_at(mission.repo, mission.target_branch, WP02_PATH)
-    (attestation,) = _attestations(mission)
-    assert attestation["wp_id"] == "WP01" and attestation["reason_source"] == "operator" and _REASON in str(attestation["reason"])
-    done = next(event for event in _log(mission) if event.get("wp_id") == "WP01" and event.get("to_lane") == "done")
-    assert done["force"] is False, "the landing itself is recorded unforced"
+    (landing,) = _attestations(mission)
+    assert (landing["wp_id"], landing["from_lane"], landing["to_lane"], landing["force"]) == ("WP01", "approved", "done", False), (
+        "the declared landing move carries it"
+    )
+    assert _REASON in str(landing["reason"]) and landing["policy_metadata"]["attested_by"]  # type: ignore[index]
+    assert not [event for event in _log(mission) if event.get("from_lane") == event.get("to_lane") and "from_lane" in event], "no self-transition is written"
     reviewers = {event["wp_id"]: event["evidence"]["review"]["reviewer"] for event in _log(mission) if event.get("to_lane") == "done"}  # type: ignore[index]
     assert reviewers["WP01"] == reviewers["WP02"], "the attesting operator is not named as the reviewer"
 

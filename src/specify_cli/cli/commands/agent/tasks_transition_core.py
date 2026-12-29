@@ -207,6 +207,9 @@ class MoveTaskRequest:
     # #5196: the WP's latest implementer (``status.latest_implementer_actor``),
     # resolved by the shell. ``None`` (default) grants no role allowance.
     latest_implementer: str | None = None
+    # The current review was claimed without a name (a stand-in such as ``user``), so a named
+    # reviewer may complete it.
+    review_claim_unnamed: bool = False
     # #7601: the branch the WP-file commit runs on (the branch the protected-branch
     # checks judged). ``None`` (default) means ``target_branch``, as before.
     commit_branch: str | None = None
@@ -525,7 +528,7 @@ _ROLE_HINT = (
 
 
 def _reviewer_arm(req: MoveTaskRequest) -> bool:
-    """A reviewer distinct from the latest implementer acting on a ``for_review`` WP.
+    """A reviewer distinct from the latest implementer acting on a ``for_review`` WP, or on a review nobody claimed by name.
 
     A generic requester (``user``, ``implement-command``, ``unknown``) names no
     reviewer at all, so it never qualifies as one.
@@ -536,8 +539,9 @@ def _reviewer_arm(req: MoveTaskRequest) -> bool:
     that first. A future direct reuse must replicate that guard. (#5196)
     """
     requester_key = _actor_key(req.agent)
+    source = resolve_lane_alias(req.old_lane)
     return (
-        resolve_lane_alias(req.old_lane) == Lane.FOR_REVIEW.value
+        (source == Lane.FOR_REVIEW.value or (source == Lane.IN_REVIEW.value and req.review_claim_unnamed))
         and resolve_lane_alias(req.target_lane) in _REVIEWER_ARM_TARGETS
         and not is_stand_in(req.agent)
         and requester_key != _actor_key(req.latest_implementer)
@@ -561,8 +565,8 @@ def _implementer_arm(req: MoveTaskRequest) -> bool:
 def _ownership_role_allowance(req: MoveTaskRequest) -> bool:
     """Pure role allowance (contracts/ownership-role-allowance.md, #5196).
 
-    ``in_review -> *`` and ``-> done`` are never allowed here; an unknown or
-    generic latest implementer allows nothing.
+    ``in_review -> *`` is allowed only for a review nobody claimed by name, ``-> done``
+    never; an unknown or generic latest implementer allows nothing.
     """
     if not req.latest_implementer or not is_participant(req.latest_implementer):
         return False

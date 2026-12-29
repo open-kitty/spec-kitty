@@ -15,7 +15,7 @@ tree, and these tests pin the four regression checks the issue names:
 1. new ``tests/``/``docs/`` on one approved lane succeed;
 2. a path missing from the actual candidate still fails;
 3. an unapproved lane cannot satisfy a path;
-4. (retired 2026-12-28, operator ruling; ``tests/architectural/data/removed_tests.json``) mission
+4. (retired 2026-12-28, operator ruling, #8630) mission
    artifacts (``contracts/``) stay on the primary planning surface: Open Packs v0.6.0 declares
    ``contracts/`` as no deliverable, so the case had no subject left.
 """

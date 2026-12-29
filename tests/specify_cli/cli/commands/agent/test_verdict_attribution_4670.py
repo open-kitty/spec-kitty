@@ -354,11 +354,14 @@ def test_genuine_human_approval_stays_human(tmp_path: Path, monkeypatch: pytest.
     )
 
     approval = ["WP01", "--to", "approved", "--mission", mission_slug, "--note", "Review passed"]
-    # On an Open Packs v0.6.0 Mission ``review-independent`` decides at the move (the interim
-    # REVIEW_NOT_INDEPENDENT check is retired there): a person reviewing records profile ``human``
-    # (DM 01MAVAQ05FVZTF92BXMWVY8KN1), separated from the agent that implemented, so the
-    # unforced approval is admitted.
-    approved = _move(approval)
+    # Unforced, an approval that names nobody is refused at the move (Operator ruling "Refuse
+    # unless named", 29 Dec 2026).
+    refused = _move(approval)
+    assert refused.exit_code != 0, refused.output
+    assert "REVIEWER_NOT_NAMED" in refused.output
+
+    # Forced, the approval is recorded, and attributed to the human -- never a fabricated agent.
+    approved = _move([*approval, "--force"])
     assert approved.exit_code == 0, approved.output
 
     actor = _latest_actor_for(feature_dir, "WP01", Lane.APPROVED)

@@ -301,7 +301,7 @@ def _bake_failure_on_second_wp() -> Iterator[list[str]]:
     real_mark = done_bookkeeping._mark_wp_merged_done
     calls: list[str] = []
 
-    def fake_mark(repo_root: Path, mission_slug: str, wp_id: str, target_branch: str) -> None:
+    def fake_mark(repo_root: Path, mission_slug: str, wp_id: str, target_branch: str, attestation: object) -> None:
         calls.append(wp_id)
         if wp_id == COHERENT_WP:
             raise RuntimeError(_INJECTED_BAKE_FAILURE)

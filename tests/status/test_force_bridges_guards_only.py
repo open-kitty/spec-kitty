@@ -219,8 +219,7 @@ def test_exempt_marker_values_mirror_the_consolidate_attestations() -> None:
     """The status layer names the markers literally (it does not import consolidation); they must stay equal."""
     from specify_cli.consolidation.approved_bound import APPROVED_REVIEWED
     from specify_cli.consolidation.canceled_attestation import ATTESTATION_KEY, CANCELED_SUPERSEDED
-    from specify_cli.consolidation.wp_evidence import LOST_WINDOW
     from specify_cli.status import transitions
 
     assert transitions._ATTESTATION_KEY == ATTESTATION_KEY
-    assert set(transitions._CONSOLIDATE_ATTESTATION_SELF_TRANSITIONS) == {APPROVED_REVIEWED, CANCELED_SUPERSEDED, LOST_WINDOW}
+    assert set(transitions._CONSOLIDATE_ATTESTATION_SELF_TRANSITIONS) == {APPROVED_REVIEWED, CANCELED_SUPERSEDED}

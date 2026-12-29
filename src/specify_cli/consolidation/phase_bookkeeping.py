@@ -277,6 +277,7 @@ def _phase_record_done_and_project(run: _MergeRunState) -> None:
                 target_branch=lanes_manifest.target_branch,
                 merge_state=run.state,
                 all_wp_ids=run.all_wp_ids,
+                attestation=run.lost_window_attestation,
             )
         except Exception as exc:
             # Site is inside ``if not run.done_marked_before_target:`` →

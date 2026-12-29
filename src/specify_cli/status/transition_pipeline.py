@@ -471,6 +471,8 @@ def prepare_transition(
             wp_id=request.wp_id,
             repo_root=request.repo_root or repo_root,
             owned=request.owned,
+            # Only the landing move carries one (``consolidate --attest-lost-window``).
+            attestation=attestation_marker(request.policy_metadata) if resolved_lane == Lane.DONE else None,
         )
     history = None
     if not request.force and edge_guarded_by(lifecycle, from_lane, resolved_lane, _REVIEW_INDEPENDENT):

@@ -8,8 +8,8 @@ checkout that holds it (``kitty-specs/<slug>/contracts/``) together with that ch
 ``kitty-specs/<slug>/contracts/`` read from the repository root checkout would name a different,
 untested directory (#3085a). Build paths (``src/``, ``tests/``) keep the project-relative frame.
 
-The artifact-miss cases and the end-to-end case (C-007) are retired 2026-12-28 (operator ruling;
-``tests/architectural/data/removed_tests.json``): Open Packs v0.6.0 declares ``contracts/`` as no
+The artifact-miss cases and the end-to-end case (C-007) are retired 2026-12-28 (operator ruling,
+#8630): Open Packs v0.6.0 declares ``contracts/`` as no
 deliverable. The surviving guarantee, a declared deliverable blocks acceptance while missing, is
 ``test_declared_deliverable_blocks_accept.py``; the frame rule itself stays covered by ``TestMissFrame``.
 """

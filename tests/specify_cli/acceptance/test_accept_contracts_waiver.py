@@ -2,8 +2,8 @@
 
 The meta.json declaration ``"contracts": "none"`` with a non-empty
 ``contracts_rationale`` waives a ``contracts`` deliverable. The end-to-end cases on the
-pinned software-dev definition are retired 2026-12-28 (operator ruling;
-``tests/architectural/data/removed_tests.json``): Open Packs v0.6.0 declares ``contracts/``
+pinned software-dev definition are retired 2026-12-28 (operator ruling,
+#8630): Open Packs v0.6.0 declares ``contracts/``
 as a non-blocking evidence output and no deliverable, so there is nothing for the waiver to
 clear there. What stays: the waiver is never applied where the validator cannot apply it (a
 ``contracts/`` path that is no mission artifact, research's prefix mode). The reader's

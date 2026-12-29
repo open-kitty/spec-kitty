@@ -593,7 +593,15 @@ Operator ruling of 28 December 2026. Core's interim checks of Amendment 2026-10-
 `consolidate`, for every recorded definition, not only for those that declare the matching guard. The
 recorded lifecycle's guards are the authority: `implementation-ready` decides owned-file evidence and
 `review-independent` decides independence at the move. A lifecycle that declares neither is not
-checked by Core; a forced move bridges the guards and is not re-checked at landing.
+checked by Core, so without `review-independent` nothing stops an implementer from approving their own
+work (Operator ruling "Remove it everywhere", 29 December 2026). A forced move bridges the guards of
+that move only: `consolidate` records `approved -> done` unforced, and a guard on that edge decides there.
+
+An unforced move into `approved` or `done` that would record a stand-in as the reviewer (no `--agent`,
+and no named review claim) is refused with `REVIEWER_NOT_NAMED` on every Mission (Operator ruling
+"Refuse unless named", 29 December 2026). It is no independence check: a stand-in names nobody a guard
+could compare. A person passes their name (`--agent alice`), and may complete a review that was claimed
+without one.
 
 `--attest-no-implementation` had nothing left to lift and is removed from `accept` and
 `consolidate`, with `accept --attest-reason` (Root Dispatcher direction, 28 December 2026).
@@ -656,8 +664,7 @@ relaxes the rule above that Core derives no substitute, for this case only.
   landed through a squashed pull request and moves to `done` afterwards, because its write branch is
   then the target; or a rebase that changed, dropped or duplicated the commit, or an opening commit
   with no change of its own (a merge);
-- no window was recorded: a planning work package claimed before planning moves were stamped, a claim
-  whose capture failed or that was made before the lane branch existed, and a Mission with no
+- no window was recorded: a claim whose capture failed, or a Mission with no
   `lanes.json`, which `consolidate --skip-lanes` serves.
 
 Such a work package can be forced into review and approved.
@@ -667,9 +674,11 @@ Such a work package can be forced into review and approved.
 v0.6.0) it could not land such work. It now asks the guard's own evidence function about every approved
 work package before any branch moves, and refuses with `LANDING_EVIDENCE_REFUSED`; `--dry-run` reports
 the same. After checking that the reviewed work is there, the operator lands it with
-`consolidate --attest-lost-window <WP> --attest-reason "<what you checked>"`. That records a forced
-operator `approved -> approved` transition with `policy_metadata.attestation = "lost_window"`; it holds
-until the work package moves. It lifts `EVIDENCE_WINDOW_UNCOMPUTABLE` for the named work package and
+`consolidate --attest-lost-window <WP> --attest-reason "<what you checked>"`. The
+`approved -> done` move the run records carries it: `policy_metadata.attestation = "lost_window"`,
+`attested_by`, and the operator's words in its reason. No other event is written, so the attestation
+needs no transition the lifecycle does not declare, and a landing that is rolled back takes it along; an
+interrupted run is resumed with the same flags. It lifts `EVIDENCE_WINDOW_UNCOMPUTABLE` for the named work package and
 nothing else: a window that can be read and holds no owned change (`IMPLEMENTATION_MISSING`), unreadable
 evidence, and the other guards on the edge, `review-independent` included, stand. It is no review and
 no approval stamp. A Mission recorded from a definition without the guard on that edge is not affected.

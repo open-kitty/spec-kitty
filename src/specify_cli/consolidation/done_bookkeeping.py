@@ -24,6 +24,7 @@ from specify_cli.core.constants import KITTY_SPECS_DIR
 from specify_cli.core.git_ops import run_command
 from specify_cli.consolidation._constants import _STATUS_EVENTS_FILENAME, logger
 from specify_cli.consolidation.git_probes import path_is_under_worktrees
+from specify_cli.consolidation.lost_window_attestation import LostWindowAttestation
 from specify_cli.consolidation.state import ConsolidationState, save_state
 from specify_cli.lanes.single_branch_landing import is_single_branch_meta, stored_mission_meta
 from specify_cli.status import MERGE_ACTOR, build_system_actor
@@ -159,14 +160,12 @@ def _lane_approved_reviewer(event_stream: EventStream, wp_id: str) -> str:
     implementer as its own reviewer. ``unknown`` when no approval is on the log, or when the
     latest one was recorded by a migration (``migration:*``): a migration restamps lanes and
     never reviews, so it is not named as the reviewer and no earlier approval stands in for it.
-    A lost-window attestation is no approval and is read past.
     """
     from specify_cli.status import Lane as _Lane
     from specify_cli.status import actor_identity_str, is_migration_actor
-    from specify_cli.consolidation.wp_evidence import is_lost_window_attestation
 
     for event in reversed(event_stream.transitions):
-        if event.wp_id == wp_id and _Lane(event.to_lane) == _Lane.APPROVED and not is_lost_window_attestation(event.policy_metadata):
+        if event.wp_id == wp_id and _Lane(event.to_lane) == _Lane.APPROVED:
             if is_migration_actor(event.actor):
                 return "unknown"
             return actor_identity_str(event.actor) or "unknown"
@@ -324,8 +323,11 @@ def _mark_wp_merged_done(
     mission_slug: str,
     wp_id: str,
     target_branch: str,
+    attestation: LostWindowAttestation = LostWindowAttestation(),
 ) -> None:
     """Record merge-complete state for a merged WP using canonical status events.
+
+    *attestation* is the run's ``--attest-lost-window`` request; the ``done`` move of a work package it names carries it.
 
     Includes event-log dedup: if the target transition already exists in the log
     the emission is skipped so that retries are idempotent.
@@ -453,7 +455,8 @@ def _mark_wp_merged_done(
                 wp_id=wp_id,
                 to_lane="done",
                 actor=build_system_actor(MERGE_ACTOR),
-                reason=(f"{wp_id} landed on {target_branch} (single_branch, no lane consolidation)" if direct_repo else f"Merged {wp_id} into {target_branch}"),
+                reason=(f"{wp_id} landed on {target_branch} (single_branch, no lane consolidation)" if direct_repo else f"Merged {wp_id} into {target_branch}")
+                + attestation.reason_suffix(wp_id),
                 evidence=evidence.to_dict(),
                 workspace_context=f"merge:{repo_root}",
                 repo_root=repo_root,
@@ -462,11 +465,15 @@ def _mark_wp_merged_done(
                 policy_metadata={
                     "merge_phase": "direct_repo" if direct_repo else "lane_integrated",
                     "target_branch": target_branch,
+                    **attestation.policy_metadata(wp_id),
                 },
             ),
         )
     except TransitionError as exc:
         console.print(f"[yellow]Warning:[/yellow] Failed to mark {wp_id} done after merge: {exc}")
+        return
+    if wp_id in attestation.wp_ids:
+        console.print(f"[yellow]⚠️  Operator attestation recorded for the lost work window of {wp_id} by {attestation.actor}:[/yellow] {attestation.reason.strip()}")
 
 
 def _not_done_wps(surface: StatusReadSurface, wp_ids: list[str]) -> list[str]:
@@ -761,6 +768,7 @@ def _record_merged_wps_done_for_merge(
     target_branch: str,
     merge_state: ConsolidationState,
     all_wp_ids: list[str],
+    attestation: LostWindowAttestation = LostWindowAttestation(),
 ) -> None:
     """Record done transitions for merged WPs and validate the canonical surface."""
     console.print("  [dim]Recording merged work packages as done...[/dim]")
@@ -790,7 +798,7 @@ def _record_merged_wps_done_for_merge(
             merge_state.set_current_wp(wp_id)
             save_state(merge_state, main_repo)
 
-            _mark_wp_merged_done(main_repo, mission_slug, wp_id, target_branch)
+            _mark_wp_merged_done(main_repo, mission_slug, wp_id, target_branch, attestation)
 
             merge_state.mark_wp_complete(wp_id)
             save_state(merge_state, main_repo)

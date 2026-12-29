@@ -69,17 +69,61 @@ def test_a_reviewer_with_another_profile_and_tool_is_admitted(tmp_path: Path, mo
     assert (_moves(m)[-1]["to_lane"], _moves(m)[-1]["actor"]["profile"]) == ("approved", "reviewer-renata")
 
 
-def test_a_person_reviewing_with_no_agent_records_profile_human_and_is_admitted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """DM 01MAVAQ05FVZTF92BXMWVY8KN1: a person records profile ``human``, separated from the agent implementer."""
+@pytest.mark.parametrize("review_claimed", [True, False])
+def test_an_approval_that_names_no_reviewer_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, review_claimed: bool) -> None:
+    """Operator ruling "Refuse unless named", 29 Dec 2026: no ``--agent``, and no named review claim to take the reviewer from."""
+    m = h.build_mission(tmp_path, monkeypatch)
+    if review_claimed:
+        _in_review(m, None)
+    else:
+        h.drive_to_for_review(m)
+    before = h.events(m)
+
+    result = _move(m, "approved")
+
+    assert result.exit_code != 0, result.output
+    message = " ".join(result.output.split())
+    assert "REVIEWER_NOT_NAMED: WP01 cannot be approved without a reviewer identity" in message
+    assert "--agent <their name>" in message
+    assert h.events(m) == before
+
+
+def test_a_person_who_names_themselves_approves_an_agents_work(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The way in the refusal names works as printed."""
     m = h.build_mission(tmp_path, monkeypatch)
     _in_review(m, None)
+
+    result = _move(m, "approved", "--agent", "alice")
+
+    assert result.exit_code == 0, result.output
+    assert (_moves(m)[-1]["to_lane"], _moves(m)[-1]["actor"]["tool"]) == ("approved", "alice")
+
+
+def test_an_approval_takes_the_reviewer_from_a_named_review_claim(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    m = h.build_mission(tmp_path, monkeypatch)
+    _in_review(m, h.REVIEWER)
 
     result = _move(m, "approved")
 
     assert result.exit_code == 0, result.output
-    review_claim, approval = _moves(m)[-2:]
-    for event in (review_claim, approval):
-        assert (event["actor"]["tool"], event["actor"]["role"], event["actor"]["profile"]) == ("user", "reviewer", "human")
+    assert _moves(m)[-1]["actor"]["profile"] == "reviewer-renata"
+
+
+def test_the_route_the_bare_claim_warning_names_lets_a_same_tool_reviewer_approve(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Back to ``planned``, claimed again with a full identity: the bare claim no longer counts."""
+    m = h.build_mission(tmp_path, monkeypatch)
+    for target in ("claimed", "in_progress"):
+        assert h.move(m, h.WP, target, "claude").exit_code == 0
+    feedback = tmp_path / "feedback.md"
+    feedback.write_text("Claimed without an identity.\n", encoding="utf-8")
+
+    reset = _move(m, "planned", "--review-feedback-file", str(feedback))
+    assert reset.exit_code == 0, reset.output
+    h.drive_to_for_review(m)
+    assert _move(m, "in_review", "--agent", "claude:opus:reviewer-renata").exit_code == 0
+    result = _move(m, "approved", "--agent", "claude:opus:reviewer-renata")
+
+    assert result.exit_code == 0, result.output
 
 
 def _own_nothing_committed(m: h.ReworkMission) -> None:

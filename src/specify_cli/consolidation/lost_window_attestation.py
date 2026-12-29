@@ -11,11 +11,11 @@ only. A window that can be read and holds no change to ``owned_files`` (``IMPLEM
 stands, as do unreadable evidence and ownership. It is no review: the other guards on the edge, the
 approval-stamp bound and the review-artifact gate judge the work package as before.
 
-**Record shape.** Like the other ``consolidate`` attestations
-(:mod:`~specify_cli.consolidation.approved_attestation`): a forced ``approved -> approved`` operator
-transition through the canonical transactional status seam, with
-``policy_metadata["attestation"] = "lost_window"``. It holds until the work package moves
-(``wp_evidence.lost_window_attested``), so a re-run needs no second one.
+**Record shape.** The landing move itself: the unforced ``approved -> done`` that ``consolidate``
+records carries ``policy_metadata["attestation"] = "lost_window"`` and ``"attested_by"``, and its
+reason holds the operator's words. No other event is written, so nothing needs a transition the
+lifecycle does not declare, and a landing that is rolled back takes its attestation with it. An
+interrupted run is resumed with the same flags.
 
 **Before anything moves.** :func:`landing_evidence_refusal` asks the guard's own evidence reader
 for every work package the run would record ``done``, so ``consolidate`` and its ``--dry-run`` refuse
@@ -25,6 +25,7 @@ up front instead of rolling a landing back.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -32,8 +33,7 @@ from specify_cli.consolidation.canceled_attestation import ATTEST_REASON_FLAG, A
 from specify_cli.consolidation.wp_evidence import EVIDENCE_WINDOW_UNCOMPUTABLE, LOST_WINDOW
 from specify_cli.coordination.types import Refused
 from specify_cli.lanes.models import LanesManifest
-from specify_cli.status import Lane, StatusEvent, StoreError, TransitionRequest, build_system_actor
-from specify_cli.status_lanes import OPERATOR_REASON_SOURCE
+from specify_cli.status import StoreError
 
 if TYPE_CHECKING:
     from specify_cli.status.emit import DoneMoveEvidence
@@ -78,8 +78,8 @@ def landing_evidence_refusal(
     """``LANDING_EVIDENCE_REFUSED`` when the run could not record an approved work package ``done``, else ``None``. Read-only.
 
     *attested* are the work packages this run names with ``--attest-lost-window``: each one's lost
-    window is lifted, and one attested by an earlier run may be named again, so the same command can be
-    re-run. Raises :class:`AttestationError` for a name that has no lost window to attest.
+    window is lifted, and one already recorded ``done`` on its attestation may be named again, so an
+    interrupted run is resumed with the same flags. Raises :class:`AttestationError` for a name that has no lost window to attest.
     """
     from specify_cli.consolidation.done_bookkeeping import acceptably_canceled_wp_ids
 
@@ -87,8 +87,8 @@ def landing_evidence_refusal(
         excluded_canceled_wp_ids = frozenset(acceptably_canceled_wp_ids(main_repo, mission_slug))
     evidence = _done_move_evidence(main_repo, mission_slug, lanes_manifest, excluded_canceled_wp_ids)
     refused = {wp_id: (found.code, found.detail) for wp_id, found in evidence.items() if found.code is not None}
-    already_attested = {wp_id for wp_id, found in evidence.items() if found.lost_window_attested}
-    not_lost = [wp_id for wp_id in attested if wp_id not in already_attested and refused.get(wp_id, ("", ""))[0] != EVIDENCE_WINDOW_UNCOMPUTABLE]
+    already_landed = {wp_id for wp_id, found in evidence.items() if found.landed_on_attestation}
+    not_lost = [wp_id for wp_id in attested if wp_id not in already_landed and refused.get(wp_id, ("", ""))[0] != EVIDENCE_WINDOW_UNCOMPUTABLE]
     if not_lost:
         raise AttestationError(
             f"{ATTEST_LOST_WINDOW_FLAG} applies only to an approved work package whose work window cannot be determined; "
@@ -120,44 +120,26 @@ def _next_step(mission_slug: str, lost: Sequence[str], *, others: bool) -> str:
     return "; ".join(steps) + "."
 
 
-def record_lost_window_attestation(
-    *,
-    repo_root: Path,
-    feature_dir: Path,
-    mission_slug: str,
-    wp_id: str,
-    reason: str,
-    actor: str,
-    retarget: tuple[str, str] | None = None,
-) -> StatusEvent | None:
-    """Append ONE attestation for the approved *wp_id* through the canonical transactional seam.
+@dataclass(frozen=True)
+class LostWindowAttestation:
+    """The run's ``--attest-lost-window`` request: the work packages it names, the operator's reason and identity."""
 
-    *feature_dir* is the PRIMARY, meta-bearing Mission directory; *retarget* is a consolidate
-    retarget's ``(recorded, new)`` pair (#7692). The events contract requires evidence on a move into
-    ``approved``: it names the operator and the attestation, and no reader takes it for a review
-    (``wp_evidence.is_lost_window_attestation``).
-    """
-    from specify_cli.coordination.status_transition import emit_status_transition_transactional
+    wp_ids: frozenset[str] = frozenset()
+    reason: str = ""
+    actor: str = ""
 
-    request = TransitionRequest(
-        feature_dir=feature_dir,
-        mission_slug=mission_slug,
-        wp_id=wp_id,
-        to_lane=Lane.APPROVED,
-        actor=build_system_actor(actor),
-        repo_root=repo_root,
-        force=True,
-        reason=f"{_REASON_PREFIX}{reason.strip()}",
-        reason_source=OPERATOR_REASON_SOURCE,
-        evidence={"review": {"reviewer": actor, "verdict": "approved", "reference": f"operator-attestation:{wp_id}"}},
-        policy_metadata={ATTESTATION_KEY: LOST_WINDOW},
-    )
-    return emit_status_transition_transactional(request, retarget=retarget)
+    def policy_metadata(self, wp_id: str) -> dict[str, str]:
+        """What *wp_id*'s landing move records of the attestation; empty when the run does not name it."""
+        return {ATTESTATION_KEY: LOST_WINDOW, "attested_by": self.actor} if wp_id in self.wp_ids else {}
+
+    def reason_suffix(self, wp_id: str) -> str:
+        """The operator's words, for *wp_id*'s landing move; empty when the run does not name it."""
+        return f"; {_REASON_PREFIX}{self.reason.strip()}" if wp_id in self.wp_ids else ""
 
 
 __all__ = [
     "ATTEST_LOST_WINDOW_FLAG",
     "LANDING_EVIDENCE_REFUSED",
+    "LostWindowAttestation",
     "landing_evidence_refusal",
-    "record_lost_window_attestation",
 ]

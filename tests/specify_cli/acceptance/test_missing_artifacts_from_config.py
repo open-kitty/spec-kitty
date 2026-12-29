@@ -15,7 +15,7 @@ Tests here pin, with dict/set-equality assertions:
 * The optional set is derived from the Mission's recorded definition (its
   non-blocking mission-level outputs) and INCLUDES ``checklists/`` when the
   definition declares it (the token the old hardcoded list dropped).
-* (Retired 2026-12-28, operator ruling; ``tests/architectural/data/removed_tests.json``:
+* (Retired 2026-12-28, operator ruling, #8630:
   the end-to-end ``contracts`` severity case, since Open Packs v0.6.0 declares
   ``contracts/`` as no deliverable; ``test_declared_deliverable_blocks_accept.py``
   carries the surviving guarantee.)

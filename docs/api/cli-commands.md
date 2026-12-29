@@ -146,8 +146,8 @@ Stable codes that appear in the output. Match on the code, not on the surroundin
   the [status model](../architecture/status-model.md#commit-attribution-stamp-policy_metadatalane_head).
 - **`--attest-lost-window <WP>`** (repeatable, shares `--attest-reason`) records, after you checked by
   hand that the reviewed work is there, an operator attestation for an approved work package whose work
-  window cannot be determined. It lifts `EVIDENCE_WINDOW_UNCOMPUTABLE` for that work package only, and holds
-  until the work package moves. `--dry-run` takes it into account and records nothing.
+  window cannot be determined. It lifts `EVIDENCE_WINDOW_UNCOMPUTABLE` for that work package only, and is
+  recorded on its `approved -> done` move; resume an interrupted run with the same flags. `--dry-run` takes it into account and records nothing.
 - **`--attest-approved-reviewed <WP>`** (repeatable, shares `--attest-reason`) records, after you
   checked by hand that the lane holds only reviewed work, an operator attestation for an approved
   work package whose approval recorded no lane head. It lifts `APPROVAL_STAMP_MISSING` for that work

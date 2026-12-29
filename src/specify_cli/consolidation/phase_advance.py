@@ -570,6 +570,7 @@ def _phase_bake_and_pre_target_done(run: _MergeRunState) -> None:
                 target_branch=lanes_manifest.target_branch,
                 merge_state=run.state,
                 all_wp_ids=run.all_wp_ids,
+                attestation=run.lost_window_attestation,
             )
         except Exception as exc:
             # Working-tree bytes + strand marker only; an orphan primary-tree bake

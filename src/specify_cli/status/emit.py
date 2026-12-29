@@ -763,11 +763,14 @@ def _wp_status_events(feature_dir: Path, wp_id: str) -> list[StatusEvent]:
 
 @dataclass(frozen=True)
 class DoneMoveEvidence:
-    """The ``implementation-ready`` evidence of one approved work package: ``code`` is ``None`` when the guard would pass it."""
+    """The ``implementation-ready`` evidence of one approved work package: ``code`` is ``None`` when the guard would pass it.
+
+    ``landed_on_attestation`` marks one already recorded ``done`` on a lost-window attestation (a re-run names it again).
+    """
 
     code: str | None
     detail: str
-    lost_window_attested: bool
+    landed_on_attestation: bool = False
 
 
 def _infer_owned_change(
@@ -777,6 +780,7 @@ def _infer_owned_change(
     wp_id: str,
     repo_root: Path | None,
     owned: OwnedCheckout | None = None,
+    attestation: str | None = None,
 ) -> OwnedChangeEvidence:
     """Whether *wp_id*'s work window holds a change to its ``owned_files`` (``implementation-ready``, FR-024/FR-025).
 
@@ -787,6 +791,8 @@ def _infer_owned_change(
     nothing and is judged on the window like any other. It never falls back to the incumbent "any
     prior event" reading: no repository root, unreadable ownership, an unrecorded window or one
     that cannot be read is an indeterminate code, which the guard's ``on_indeterminate`` decides.
+    *attestation* is the landing move's own attestation marker: ``consolidate --attest-lost-window``
+    lifts a window that cannot be determined (Operator ruling, 29 Dec 2026).
     A guard input reader: deleted by PR4 (Events write service), which serves the guard's facts.
     """
     from specify_cli.consolidation import wp_evidence  # noqa: PLC0415 -- consolidation imports the status package
@@ -803,7 +809,15 @@ def _infer_owned_change(
         except (_store.StoreError, OSError):
             return None
 
-    code, detail = wp_evidence.guard_evidence(root, mission_slug, _primary_planning_dir(feature_dir, owned=owned), wp_id, events, owned=owned)
+    code, detail = wp_evidence.guard_evidence(
+        root,
+        mission_slug,
+        _primary_planning_dir(feature_dir, owned=owned),
+        wp_id,
+        events,
+        owned=owned,
+        lost_window_attested=attestation == wp_evidence.LOST_WINDOW,
+    )
     return OwnedChangeEvidence(code, detail)
 
 
@@ -828,10 +842,15 @@ def done_move_evidence(repo_root: Path, mission_slug: str, planning_feature_dir:
     work_packages = reduce(events).work_packages
     found: dict[str, DoneMoveEvidence] = {}
     for wp_id in wp_ids:
-        if str((work_packages.get(wp_id) or {}).get("lane", "")) != Lane.APPROVED:
+        lane = str((work_packages.get(wp_id) or {}).get("lane", ""))
+        if lane == Lane.DONE:
+            landing = next(event for event in reversed(events) if event.wp_id == wp_id)
+            if wp_evidence.is_lost_window_attestation(landing.policy_metadata):
+                found[wp_id] = DoneMoveEvidence(None, f"{wp_id} is recorded done on the operator's attestation", landed_on_attestation=True)
+        if lane != Lane.APPROVED:
             continue
         code, detail = wp_evidence.guard_evidence(repo_root, mission_slug, planning_feature_dir, wp_id, lambda: events)
-        found[wp_id] = DoneMoveEvidence(code, detail, lost_window_attested=wp_evidence.lost_window_attested(events, wp_id))
+        found[wp_id] = DoneMoveEvidence(code, detail)
     return found
 
 

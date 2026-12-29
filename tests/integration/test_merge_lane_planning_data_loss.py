@@ -205,7 +205,7 @@ class TestMergeIncludesPlanningLane:
 
         completed_wps_seen: list[str] = []
 
-        def fake_mark_wp_merged_done(repo_root, mission_slug, wp_id, target_branch):  # noqa: ANN001
+        def fake_mark_wp_merged_done(repo_root, mission_slug, wp_id, target_branch, attestation):  # noqa: ANN001
             completed_wps_seen.append(wp_id)
 
         def fake_run_command(cmd, *args, **kwargs):  # noqa: ANN001

@@ -200,8 +200,9 @@ A force `move-task` or `agent action implement` adds to a move itself never cros
 recorded lifecycle does not declare (consolidation's done bookkeeping is the one exception, listed
 under "Still to come"). `move-task` adds one to a rollback for the status log's wire contract, and `agent action implement`
 adds one when the implementer of record withdraws a `for_review` work package. Both refuse a move
-along an undeclared edge, and nothing is written. Only an operator's explicit `--force`, with an actor
-and a reason (`--force --note` on `agent action implement`), crosses one. Open Packs v0.6.0's
+along an undeclared edge, and nothing is written. An operator's explicit `--force`, with an actor
+and a reason (`--force --note` on `agent action implement`), bridges the guards of a declared edge and
+never crosses an undeclared one. Open Packs v0.6.0's
 foundation lifecycle declares `for_review -> in_progress` (event `withdraw`, `authority: operator`,
 guarded by `review-ref`), so a withdrawal walks that edge on operator authority.
 
@@ -267,9 +268,9 @@ are listed under "Still to come".
 
 ## Upgrade notes
 
-- **A rollback the lifecycle does not declare needs `--force`.** A Mission with a recorded lifecycle
-  makes no move along an edge the lifecycle does not declare. Such a move needs an explicit `--force`
-  with an actor and a reason.
+- **A move the lifecycle does not declare is refused, with or without `--force`.** A Mission with a
+  recorded lifecycle moves only along the edges its lifecycle declares, rollbacks included. `--force`,
+  with an actor and a reason, bridges the guards of a declared edge.
 - **The workspace-context and rollback-reason checks need `transition-context-complete`.** A Mission
   whose lifecycle does not name this guard loses the incumbent's workspace-context check on a start
   and its reason check on a rollback. The foundation lifecycle does not name it.

@@ -205,7 +205,7 @@ def _patches(
         lane_merge_calls.append(lane_id)
         return lane_result
 
-    def fake_mark_done(repo_root, mission_slug, wp_id, target_branch):  # noqa: ANN001
+    def fake_mark_done(repo_root, mission_slug, wp_id, target_branch, attestation):  # noqa: ANN001
         mark_done_calls.append(wp_id)
 
     # FR-012: a resumed transaction is post-fix only if it carries the marker a

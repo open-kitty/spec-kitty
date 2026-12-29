@@ -166,20 +166,20 @@ class _MoveFacts:
 _ATTESTATION_KEY = "attestation"
 
 #: TRANSITIONAL EXEMPTION from FR-009 (operator ruling "Exempt attestations now", Decision Moment
-#: 01MAY7F27C9E4TD84E2CVVYDGG, 28 Dec 2026), deleted by PR4 (Events write service). The
-#: ``consolidate`` attestations Core records (``--attest-approved-reviewed``,
-#: ``--attest-canceled-superseded``, ``--attest-lost-window``) are forced self-transitions, an edge no recorded lifecycle
+#: 01MAY7F27C9E4TD84E2CVVYDGG, 28 Dec 2026), deleted by PR4 (Events write service). The two
+#: ``consolidate`` attestations Core still records (``--attest-approved-reviewed``,
+#: ``--attest-canceled-superseded``) are forced self-transitions, an edge no recorded lifecycle
 #: declares. Until PR4 records them as annotations (WP06 T105), each passes the declared-edge check,
 #: and only as: a forced self-transition, carrying its own ``policy_metadata["attestation"]`` marker,
-#: in a lane its attestation records (marker -> lanes). ``done -> done`` and ``canceled -> canceled`` are included,
+#: in a lane its attestation records (marker -> lanes). These are exactly the moves the forced path
+#: admitted before FR-009 (commit 1a9cf8c250): ``done -> done`` and ``canceled -> canceled`` included,
 #: no other move out of ``done`` or ``canceled``. The no-implementation attestation is no longer
 #: recorded (its interim check is deleted), so it has no entry. REMOVE this table and
-#: :func:`_is_exempt_attestation` with PR4. Values mirror ``consolidation.approved_bound.APPROVED_REVIEWED``,
-#: ``consolidation.canceled_attestation.CANCELED_SUPERSEDED`` and ``consolidation.wp_evidence.LOST_WINDOW``.
+#: :func:`_is_exempt_attestation` with PR4. Values mirror ``consolidation.approved_bound.APPROVED_REVIEWED``
+#: and ``consolidation.canceled_attestation.CANCELED_SUPERSEDED``.
 _CONSOLIDATE_ATTESTATION_SELF_TRANSITIONS: dict[str, frozenset[Lane]] = {
     "approved_reviewed": frozenset({Lane.APPROVED, Lane.DONE}),
     "canceled_superseded": frozenset({Lane.CANCELED}),
-    "lost_window": frozenset({Lane.APPROVED}),
 }
 
 

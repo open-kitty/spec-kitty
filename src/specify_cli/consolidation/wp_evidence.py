@@ -236,7 +236,7 @@ def _newest_forced_approval(events: Sequence[Any], wp_id: str) -> Any | None:
     for event in events:
         if event.wp_id != wp_id or str(event.to_lane) != "approved" or is_migration_actor(getattr(event, "actor", "")):
             continue
-        if not _is_no_implementation_attestation(event) and not is_lost_window_attestation(getattr(event, "policy_metadata", None)):
+        if not _is_no_implementation_attestation(event):
             newest = event
     return newest
 
@@ -439,14 +439,16 @@ def guard_evidence(
     events: Callable[[], Sequence[Any] | None],
     *,
     owned: OwnedCheckout | None = None,
+    lost_window_attested: bool = False,
 ) -> tuple[str | None, str]:
     """``(code, detail)`` of the ``implementation-ready`` guard's owned-file evidence for *wp_id*; ``code`` is ``None`` when it passes.
 
     The one answer both the move (``status.emit._infer_owned_change``) and consolidate's check before
     anything moves (``status.done_move_evidence``) read. A task file that authors ``owned_files: []``
     owes no implementation, so it passes with no change (Operator ruling, 28 Dec 2026); an omitted key
-    declares nothing. A work window that cannot be determined passes only when the operator attested
-    it at ``consolidate`` (:func:`lost_window_attested`; Operator ruling, 29 Dec 2026).
+    declares nothing. *lost_window_attested* says that the move itself carries the operator's
+    ``consolidate --attest-lost-window`` attestation (Operator ruling, 29 Dec 2026): it lifts a work
+    window that cannot be determined, and nothing else.
     """
     declared, unresolved = read_wp_ownership_declared(repo_root, mission_slug, planning_dir, [wp_id], owned=owned)
     ownership = declared.get(wp_id)
@@ -455,7 +457,7 @@ def guard_evidence(
     if ownership.owes_no_implementation:
         return None, f"{wp_id} declares owned_files: [] (it owes no implementation)"
     verdict = owned_change_verdict(repo_root, mission_slug, wp_id, ownership.patterns, events, owned=owned)
-    if verdict.code == EVIDENCE_WINDOW_UNCOMPUTABLE and lost_window_attested(events() or (), wp_id):
+    if verdict.code == EVIDENCE_WINDOW_UNCOMPUTABLE and lost_window_attested:
         return None, f"{wp_id} has no work window ({verdict.detail}); the operator attested its reviewed work at consolidate"
     return verdict.code, _evidence_detail(wp_id, verdict)
 
@@ -475,22 +477,6 @@ def _evidence_detail(wp_id: str, verdict: OwnedChangeVerdict) -> str:
     if verdict.detail:
         return f"{wp_id}'s work window {base}..{tip} could not be read: {verdict.detail}"
     return f"no change to {wp_id}'s owned_files in its work window {base}..{tip}"
-
-
-def lost_window_attested(events: Sequence[Any], wp_id: str) -> bool:
-    """Whether the operator attested *wp_id*'s lost work window for the state it stands in now.
-
-    True only while nothing but self-transitions (operator attestations) follows the attestation: any
-    move of the work package, a reopening for rework included, ends it.
-    """
-    for event in reversed(events):
-        if event.wp_id != wp_id:
-            continue
-        if str(event.from_lane) != str(event.to_lane):
-            return False
-        if is_lost_window_attestation(event.policy_metadata) and not is_migration_actor(getattr(event, "actor", "")):
-            return True
-    return False
 
 
 def is_lost_window_attestation(policy_metadata: Mapping[str, object] | None) -> bool:
@@ -710,7 +696,6 @@ __all__ = [
     "has_owned_change",
     "is_lost_window_attestation",
     "is_no_implementation_attestation",
-    "lost_window_attested",
     "owned_change_verdict",
     "planning_approval_end",
     "planning_evidence_window",

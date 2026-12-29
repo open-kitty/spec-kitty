@@ -12,7 +12,7 @@ tokens to drop duplicate entries from ``missing_optional``, so the blocking
 branch and only for real declared-artifact matches (never a basename
 collision and never a build/repo-root placeholder).
 
-Test (a) is retired 2026-12-28 (operator ruling; ``tests/architectural/data/removed_tests.json``):
+Test (a) is retired 2026-12-28 (operator ruling, #8630):
 Open Packs v0.6.0 declares ``contracts/`` as no deliverable. The rest pin this (plan.md's WP2 revert-test row, plus a tasks-phase
 addition — see WP02's own task file, T009, for the TASKS-FRESH-003 /
 TASKS-FRESH3-001 provenance of test (d)):

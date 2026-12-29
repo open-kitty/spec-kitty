@@ -144,7 +144,7 @@ from specify_cli.status import (
     read_authored_wp_frontmatter,
     resolve_lane_alias,
 )
-from specify_cli.status import latest_implementer_actor, latest_implementer_identity
+from specify_cli.status import is_stand_in, latest_implementer_actor, latest_implementer_identity
 from specify_cli.task_utils import (
     WorkPackage,
     ensure_lane,
@@ -904,6 +904,7 @@ def _mt_build_request(
     review_ready: bool,
     review_guidance: tuple[str, ...],
     latest_implementer: str | None = None,
+    review_claim_unnamed: bool = False,
 ) -> MoveTaskRequest:
     """Assemble the pass-1 ``MoveTaskRequest`` (late facts default to skip-safe)."""
     feedback_source_str, feedback_exists, feedback_is_file, feedback_content = feedback
@@ -947,6 +948,7 @@ def _mt_build_request(
         effective_approval_ref=None,
         mission_slug=st.mission_slug,
         latest_implementer=latest_implementer,
+        review_claim_unnamed=review_claim_unnamed,
         lifecycle=st.lifecycle,
     )
 
@@ -1164,6 +1166,10 @@ def _mt_lifecycle(st: _MoveTaskState) -> RecordedLifecycle | None:
 
 #: #7712: ``--as-implementer`` on a move it does not apply to.
 AS_IMPLEMENTER_HOP_INVALID = "AS_IMPLEMENTER_HOP_INVALID"
+
+
+#: An approval whose recorded actor would name no reviewer.
+REVIEWER_NOT_NAMED = "REVIEWER_NOT_NAMED"
 
 
 def _mt_require_as_implementer_hop(st: _MoveTaskState) -> None:
@@ -1546,6 +1552,30 @@ def _mt_lane_commit_failure_message(st: _MoveTaskState, branch_name: str, exc: S
     return f"[yellow]Warning:[/yellow] could not auto-commit lane deliverables for {st.task_id}: {exc}"
 
 
+def _mt_require_named_approver(st: _MoveTaskState) -> None:
+    """Refuse an unforced move into ``approved`` or ``done`` that names no reviewer (Operator ruling "Refuse unless named", 29 Dec 2026).
+
+    The actor is the one the approving hop will record: ``--agent``, else, for a move out of
+    ``in_review``, the identity that claimed the review, else the stand-in ``user``. A stand-in
+    names nobody, so no guard could tell the approver from the implementer. This is no independence
+    check: that is the recorded lifecycle's ``review-independent`` guard.
+    """
+    if st.force or st.target_lane not in (Lane.APPROVED, Lane.DONE):
+        return
+    from specify_cli.cli.commands.agent.tasks_move_task_hops import _mt_hop_actor, _mt_hop_structured_actor
+    from specify_cli.status import ActorClass, classify_actor
+
+    actor = _mt_hop_structured_actor(st, st.old_lane, st.target_lane, _mt_hop_actor(st, None, str(st.old_lane), str(st.target_lane)))
+    if classify_actor(actor) not in (ActorClass.PLACEHOLDER, ActorClass.UNKNOWN):
+        return
+    raise ActionContextError(
+        REVIEWER_NOT_NAMED,
+        f"{REVIEWER_NOT_NAMED}: {st.task_id} cannot be approved without a reviewer identity: the approval would be recorded as the "
+        f"stand-in '{actor['tool'] or 'user'}'. A person passes --agent <their name> (for example --agent alice); "
+        "an agent passes --agent <tool>:<model>:<profile>.",
+    )
+
+
 def _mt_gather_review_facts(st: _MoveTaskState) -> None:
     """Gather the early (guard-gating) facts and build the pass-1 request."""
     from specify_cli.cli.commands.agent import tasks as _tasks
@@ -1607,6 +1637,7 @@ def _mt_gather_review_facts(st: _MoveTaskState) -> None:
     # The same read resolves the implementer of record's full identity, which a
     # hand-back into ``in_progress`` returns ownership to (#7588 follow-up).
     latest_implementer: str | None = None
+    review_claim_unnamed = False
     try:
         events = _tasks.read_events_transactional(
             feature_dir=st.feature_dir,
@@ -1616,6 +1647,7 @@ def _mt_gather_review_facts(st: _MoveTaskState) -> None:
         )
         latest_implementer = latest_implementer_actor(events, st.task_id)
         st.implementer_identity = latest_implementer_identity(events, st.task_id)
+        review_claim_unnamed = st.old_lane == Lane.IN_REVIEW and is_stand_in(_mt_resolve_active_reviewer_identity(st))
     except Exception:  # noqa: BLE001 — fail closed toward today's behaviour (R-03)
         latest_implementer = None
         st.implementer_identity = None
@@ -1629,6 +1661,7 @@ def _mt_gather_review_facts(st: _MoveTaskState) -> None:
         review_ready=review_ready,
         review_guidance=review_guidance,
         latest_implementer=latest_implementer,
+        review_claim_unnamed=review_claim_unnamed,
     )
 
 
@@ -2195,6 +2228,7 @@ def _do_move_task(args: _MoveTaskArgs, *, ports: TasksPorts | None = None) -> No
         _mt_run_decision(st)
         _mt_run_pre_review_gate(st)
         _mt_complete_deferred_for_review_readiness(st)
+        _mt_require_named_approver(st)
         _mt_finalize_plan(st, ports)
         try:
             _mt_execute(st, ports)

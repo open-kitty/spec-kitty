@@ -485,8 +485,9 @@ def profileless_identity_warning(wp_id: str, actor: object) -> str | None:
     return (
         f"Warning: {wp_id} was claimed as '{tool}' with no profile or model recorded, so no approval by another '{tool}' "
         f"identity can be shown to be independent of this implementer: a profile or model recorded on one side only never "
-        f"separates them. Record your identity: claim with --agent {tool}:<model>:<profile> (or --profile <profile>), or "
-        f"submit with `spec-kitty agent tasks move-task {wp_id} --to for_review --agent {tool}::<profile>`."
+        f"separates them, and a later submission does not replace this claim. To record your identity, send the work package back with "
+        f"`spec-kitty agent tasks move-task {wp_id} --to planned --review-feedback-file <file>`, claim it again with "
+        f"--agent {tool}:<model>:<profile> (or --profile <profile>), then submit it."
     )
 
 

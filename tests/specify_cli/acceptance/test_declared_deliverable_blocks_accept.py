@@ -1,7 +1,7 @@
 """A deliverable the recorded definition declares blocks strict acceptance while it is missing.
 
 The surviving guarantee of the retired contracts / path-convention matrix (operator ruling
-2026-12-28; ``tests/architectural/data/removed_tests.json``). Open Packs v0.6.0's software-dev
+2026-12-28, #8630). Open Packs v0.6.0's software-dev
 declares ``contracts/`` only as a non-blocking evidence output and no
 ``path_conventions.deliverables``, so the fixture records the pinned definition with that one
 deliverable declared and drives the real ``accept`` command. The paired control adds the

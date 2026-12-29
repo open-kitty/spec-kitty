@@ -47,6 +47,7 @@ from specify_cli.consolidation._constants import (
     COORD_MOVED_AFTER_LANDING_EXIT_CODE,
 )
 from specify_cli.consolidation.config import MergeStrategy
+from specify_cli.consolidation.lost_window_attestation import LostWindowAttestation
 from specify_cli.consolidation import landed_coordination, rollback
 from specify_cli.consolidation.reconciliation import (
     ApprovedWpCommitSet,
@@ -203,6 +204,8 @@ class _MergeRunState:
     # run recorded (status events written before the claim), for truthful
     # claim-time refusal text.
     recorded_attestations: tuple[str, ...] = ()
+    #: ``--attest-lost-window``: carried by the landing move of each work package it names.
+    lost_window_attestation: LostWindowAttestation = LostWindowAttestation()
     target_baseline_sha: str = "HEAD~1"
     baseline_mission_id: str | None = None
     done_marked_before_target: bool = False
